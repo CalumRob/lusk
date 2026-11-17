@@ -1,12 +1,13 @@
 import { h } from 'vue'
 import type { VNode } from 'vue'
-import type { ContentEvidence, ContentSection } from '@/fiche/content/themeContent'
+import type { ContentEvidence, ContentSection, MobiliteContentSection } from '@/fiche/content/themeContent'
 import CahierAedarAccessSection from './CahierAedarAccessSection.vue'
 import CahierAedarDiversityLossSection from './CahierAedarDiversityLossSection.vue'
 import CahierAedarExplorerSection from './CahierAedarExplorerSection.vue'
 import CahierAedarOverviewSection from './CahierAedarOverviewSection.vue'
 import CahierAedarProfileSection from './CahierAedarProfileSection.vue'
 import CahierMobiliteSection from './CahierMobiliteSection.vue'
+import CahierHabitatSruSection from './hlm-snapshot/CahierHabitatSruSection.vue'
 
 export interface CahierComparisonState {
   status: 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
@@ -28,9 +29,25 @@ interface SectionRenderer {
 // Deliberately a closed Cahier lookup, not a plugin/acquisition framework.
 // Each binding narrows its evidence before passing the real figure contract.
 // Adding a ContentEvidence kind fails type checking until it has a renderer.
+// Adding a Mobilité section key fails this record until the shared delegate
+// admits it explicitly; a missing key must not silently render a null body.
+// AEDAR keys are excluded because they have their own typed bindings above.
+type MobiliteSectionKey = Exclude<MobiliteContentSection['key'], `aedar-${string}`>
+const MOBILITE_SECTION_KEYS = {
+  reseaux: true,
+  'stationnement-ravitaillement': true,
+  'couverture-du-territoire': true,
+  'visiter-la-bretagne': true,
+} satisfies Record<MobiliteSectionKey, true>
+
+function isMobiliteSection(section: ContentSection): section is MobiliteContentSection {
+  return section.key in MOBILITE_SECTION_KEYS
+}
+
 const mobilite: SectionRenderer = {
   classes: ['mobilite-delegate'], flip: false, argument: false,
-  body: ({ section, unit, comparison }) => h(CahierMobiliteSection, { section, unit, comparison }),
+  body: ({ section, unit, comparison }) => isMobiliteSection(section)
+    ? h(CahierMobiliteSection, { section, unit, comparison }) : null,
 }
 export const CAHIER_SECTION_RENDERERS = {
   'aedar-car-overview': {
@@ -62,6 +79,11 @@ export const CAHIER_SECTION_RENDERERS = {
   'mobilite-stationnement-ravitaillement': mobilite,
   'mobilite-share': mobilite,
   'mobilite-raccordement': mobilite,
+  'habitat-sru-parc-social': {
+    classes: ['figure-spread'], flip: false, argument: false,
+    body: ({ section }) => section.evidence?.kind === 'habitat-sru-parc-social'
+      ? h(CahierHabitatSruSection, { evidence: section.evidence }) : null,
+  },
 } satisfies Record<ContentEvidence['kind'], SectionRenderer>
 
 const fallback: SectionRenderer = { classes: ['figure-spread'], flip: true, argument: true, body: null }

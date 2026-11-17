@@ -15,7 +15,7 @@ import type { Payload } from '@/payload/types'
 import { cahierPaginationFor } from '@/fiche/prototype/cahierPagination'
 import { CAHIER_SECTION_RENDERERS } from '@/fiche/prototype/cahierSectionRenderers'
 import type { CahierExportCapture } from '@/fiche/prototype/cahierExportCapture'
-import { projeterRequeteExport } from '@/fiche/prototype/cahierExportCapture'
+import { cahierCaptureFamily, projeterRequeteExport } from '@/fiche/prototype/cahierExportCapture'
 import { projeterRequeteExportFigures } from '@/fiche/prototype/cahierExportAdapters'
 import type { CahierFigureProjection } from '@/fiche/prototype/cahierExportAdapters'
 import CahierGroupedVerticalBarChart from '@/fiche/prototype/CahierGroupedVerticalBarChart.vue'
@@ -372,7 +372,7 @@ describe('Cahier export capture — mounted shared path (#1021)', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('captures every mounted section through the same public venue', async () => {
+  it('captures every mounted supported-family section through the same public venue', async () => {
     const { wrapper, content } = await render()
     const seam = seamOf(wrapper)
     expect(typeof seam.captureSection).toBe('function')
@@ -380,7 +380,11 @@ describe('Cahier export capture — mounted shared path (#1021)', () => {
     const all = seam.captureAll()
     expect(all).toHaveLength(9)
     const families = new Set(all.map((capture) => capture.figures[0]?.family))
-    const registeredKinds = Object.keys(CAHIER_SECTION_RENDERERS) as ContentEvidence['kind'][]
+    // The local Habitat kind is intentionally outside the supported family map;
+    // its mounted venue/unsupported-admission proof lives in
+    // cahier-habitat-section.spec.ts, not in this supported-family suite.
+    const registeredKinds = (Object.keys(CAHIER_SECTION_RENDERERS) as ContentEvidence['kind'][])
+      .filter((kind) => cahierCaptureFamily(kind) !== null)
     expect(all.map((capture) => capture.identity.evidenceKind).sort())
       .toEqual([...registeredKinds].sort())
     expect(families).toEqual(new Set([

@@ -231,7 +231,7 @@ function explorerPublication(fact: AedarFact, comparison: AedarComparisonCell[] 
   }
 }
 
-describe('Cahier export adapters — nine-section admission and request immutability (#1022)', () => {
+describe('Cahier export adapters - nine supported-family section admission and request immutability (#1022)', () => {
   it('projects every registered section through the family adapters, not a section registry', () => {
     const fixture = cahierExportFixture()
     const families = new Set<string>()

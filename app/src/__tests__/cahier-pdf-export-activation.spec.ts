@@ -28,6 +28,16 @@ describe('shared PDF activation policy — wait for completeness (#1023)', () =>
     }
   })
 
+  it('refuses a figure-free capture as unsupported while supported families stay exportable', () => {
+    const supported = capturePdfFixture('reseaux')
+    expect(evaluerDisponibiliteExportPdf(supported)).toEqual({ ready: true })
+    expect(evaluerDisponibiliteExportPdf({ ...supported, figures: [] })).toEqual({
+      ready: false,
+      reason: 'capture-unavailable',
+      message: 'Cette section n’est pas prête pour l’export.',
+    })
+  })
+
   it('blocks a pending, failed or absent section body', () => {
     expect(blockReason(capturePdfFixture('aedar-equipment-profile', {
       readiness: { status: 'pending', reason: 'chapter-pending', availability: 'incomplete' },

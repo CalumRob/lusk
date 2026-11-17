@@ -20,9 +20,8 @@ import {
 import type {
   ContentSection,
   ExplorationTarget,
-  SingleUnitThemeContent,
-  ThemeContent,
 } from '@/fiche/content/themeContent'
+import type { CahierPresentationContent } from './cahierPresentation'
 import {
   routePourCibleExploration,
   routePourSectionExploration,
@@ -46,7 +45,7 @@ import { provideCahierExportVenue } from './cahierExportVenue'
 import { useCahierBaselineGrid } from './useCahierBaselineGrid'
 
 const props = withDefaults(defineProps<{
-  content: ThemeContent | SingleUnitThemeContent
+  content: CahierPresentationContent
   pagination: CahierPagination
   presentation?: 'ruled' | 'plain'
   layoutVariant?: 'standard' | 'indexed-sections'
@@ -428,10 +427,10 @@ onBeforeUnmount(() => {
       'cahier--indexed-sections': props.layoutVariant === 'indexed-sections',
     }"
     :style="{
-      '--cahier-theme': 'var(--theme-mobilite-line)',
-      '--cahier-theme-strong': 'var(--theme-mobilite-strong)',
-      '--cahier-ground': 'var(--theme-mobilite-soft)',
-      '--cahier-theme-emphasis': 'var(--theme-mobilite)',
+      '--cahier-theme': `var(--theme-${props.content.theme}-line)`,
+      '--cahier-theme-strong': `var(--theme-${props.content.theme}-strong)`,
+      '--cahier-ground': `var(--theme-${props.content.theme}-soft)`,
+      '--cahier-theme-emphasis': `var(--theme-${props.content.theme})`,
       '--cahier-region-emphasis': 'var(--brand-200)',
       '--cahier-mode-foot': 'var(--mode-transit)',
       '--cahier-mode-bike': 'var(--mode-bike)',

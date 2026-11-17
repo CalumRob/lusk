@@ -100,12 +100,27 @@ state synchronously: no acquisition, no screen mutation, no DOM parsing and no
 private Vue introspection. Placeholder sections are not capturable, and the
 selected members stay distinct from producer-served eligible contributors.
 
-`cahier-export-capture.spec.ts` covers the closed nine-kind admission, the
+`cahier-export-capture.spec.ts` covers the closed ten-kind registry admission
+(nine supported families plus the explicit unsupported local kind), the
 cross-family capture, sources/provenance, effective comparison presentation and
 the projection; the mounted `cahier-export-capture-mounted.spec.ts` drives the
-real owners (horizon, modes, TYPEQU acquisition, independent comparison layers,
-real map/legend pending/loaded/failure transitions, late group/territory changes
-and screen stability).
+nine supported-family sections and the real owners (horizon, modes, TYPEQU
+acquisition, independent comparison layers, real map/legend pending/loaded/
+failure transitions, late group/territory changes and screen stability).
+
+### Supported-family and explicitly non-exportable kinds
+
+`cahierCaptureFamily` is the closed export decision for a rendered evidence
+kind. It returns either a supported `CahierCaptureFamily` or an explicit `null`;
+there is no wildcard or default branch. A new `ContentEvidence` kind therefore
+fails type checking until the owner records one of those decisions. `null` means
+the kind has no published PDF figure family, composer template or publication
+clock: its capture keeps the section identity, readiness, comparison selection
+and real sources, publishes no figures and no invented generation tokens, and
+the activation policy refuses it as `capture-unavailable` before generation.
+The current explicit `null` kind is the local `habitat-sru-parc-social`
+snapshot; it is not a published Habitat PDF capability. The nine supported
+families remain the only candidates for the adapters and composer.
 
 ## Export family adapters (#1022)
 
@@ -152,17 +167,23 @@ their producer order and `numericValue`; when ticks are omitted, the declared
 numeric axis (or published point `axisValue`) supplies identity/coordinates
 without an array-index policy.
 
-`cahier-export-adapters.spec.ts` covers the nine-section admission and literal
-family expectations; `cahier-export-capture-mounted.spec.ts` projects every
-mounted capture and checks a real ramp tooltip against its exported readings.
+`cahier-export-adapters.spec.ts` covers the nine supported-family section
+admission and literal family expectations; `cahier-export-capture-mounted.spec.ts`
+projects every mounted supported-family capture and checks a real ramp tooltip
+against its exported readings. The mounted Habitat section has its own venue
+capture proof in `cahier-habitat-section.spec.ts`: real identity/readiness and
+sources, zero figures, no generation tokens, and the generic unsupported-capture
+refusal.
 
 ## Shared PDF controls (#1023)
 
 `CahierPdfAction.vue` is the one action/dialog mounted by
 `VarianteCahierLibre` inside each `.concept-group-heading` whose renderer has a
 body. It is not copied into an AEDAR composition or the Mobilité delegate, and
-there is no section-key list: the nine native sections receive the same action
-because they share the heading loop.
+there is no section-key list: every section with a body receives the same action
+because it shares the heading loop. That includes the nine supported-family
+sections and the local non-exportable Habitat section, whose action stays inert
+or blocked honestly rather than simulating a PDF.
 
 The action owns only interaction state through `cahierPdfExportController`:
 capture at activation, the direct route for zero/one-to-three offered series,
@@ -184,6 +205,11 @@ served `no-served-reference`, and explicit unavailable cells remain exportable.
 unobserved/loading/error/unavailable direct reference is never treated as
 `no-served-reference`.
 
+A capture with no figures is refused as `capture-unavailable`: the shared
+composer has nothing to render. This is a generic capture-capability guard, not
+a section-key exception, and it is how an explicitly non-exportable rendered
+kind stays honest without manufacturing a family.
+
 The action keeps its visible focus while blocked or preparing: it is not natively
 `disabled`, it exposes `aria-disabled`/`aria-busy`, the controller refuses a
 duplicate activation, and the blocked reason is associated through
@@ -204,8 +230,10 @@ asynchronously without remounting; no production stub is shipped.
 `cahier-pdf-export-activation.spec.ts`, `cahier-pdf-export-controller.spec.ts`,
 `cahier-pdf-action.spec.ts` and the mounted `cahier-pdf-shell.spec.ts` exercise
 the policy matrix, controller machine, desktop/mobile/keyboard action and the
-real nine-section mount with an injected generator. Production generation
-remains E's acceptance work.
+real nine supported-family mount with an injected generator; the mounted local
+Habitat section's venue capture and unsupported-admission proof lives in
+`cahier-habitat-section.spec.ts`. Production generation remains E's acceptance
+work.
 
 The production Mobilité path is `layoutVariant: 'indexed-sections'`, whose
 common section heading has no section number. Its mobile header keeps the title

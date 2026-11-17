@@ -280,6 +280,14 @@ export function evaluerDisponibiliteExportPdf(capture: CahierExportCapture): Cah
       break
   }
 
+  // A capture with no figure is a section the shared composer cannot render.
+  // This is a capability fact, never a section-key list: every supported family
+  // publishes at least one figure, while a source-only local reading is honest
+  // about having no exported drawing.
+  if (capture.figures.length === 0) {
+    return bloque('capture-unavailable')
+  }
+
   for (const figure of capture.figures) {
     if (figure.family === 'aedar-car-overview' && figure.model.sourcePending) {
       return bloque('source-pending')

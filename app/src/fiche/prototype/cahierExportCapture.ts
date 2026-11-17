@@ -560,9 +560,11 @@ export type CahierExportProjection =
 
 /**
  * Closed mapping from the rendered evidence kind to its figure family. Adding a
- * `ContentEvidence` kind fails type checking here until it has a family.
+ * `ContentEvidence` kind fails type checking here until it is explicitly
+ * admitted; a local, non-published evidence kind returns null instead of
+ * inventing a PDF family or publication clock.
  */
-export function cahierCaptureFamily(kind: ContentEvidence['kind']): CahierCaptureFamily {
+export function cahierCaptureFamily(kind: ContentEvidence['kind']): CahierCaptureFamily | null {
   switch (kind) {
     case 'aedar-car-overview': return 'aedar-car-overview'
     case 'aedar-diversity-loss': return 'aedar-diversity-loss'
@@ -573,6 +575,9 @@ export function cahierCaptureFamily(kind: ContentEvidence['kind']): CahierCaptur
     case 'mobilite-stationnement-ravitaillement': return 'mobilite-bars'
     case 'mobilite-share': return 'mobilite-share'
     case 'mobilite-raccordement': return 'mobilite-curve'
+    // #1039 local snapshot: renderable section, no published PDF family,
+    // composer template or publication clock. Capture stays figure-free.
+    case 'habitat-sru-parc-social': return null
   }
 }
 
@@ -892,6 +897,9 @@ function comparisonStatisticLabels(
     case 'aedar-diversity-loss':
     case 'aedar-equipment-profile':
       break
+    case 'habitat-sru-parc-social':
+      add(evidence.comparisonLabel)
+      break
   }
   return labels
 }
@@ -1096,6 +1104,9 @@ function captureSources(evidence: ContentEvidence | null): readonly CahierCaptur
       for (const column of evidence.columns) {
         for (const source of column.sources) add(contentSourceCapture(source))
       }
+      break
+    case 'habitat-sru-parc-social':
+      for (const source of evidence.sources) add(contentSourceCapture(source))
       break
   }
   return sources
@@ -1357,6 +1368,9 @@ function captureFigures(options: {
           unavailableComparisons: evidence.unavailableComparisons ?? [],
         },
       }]
+    // #1039 local snapshot: no published PDF figure family is invented.
+    case 'habitat-sru-parc-social':
+      return []
   }
 }
 

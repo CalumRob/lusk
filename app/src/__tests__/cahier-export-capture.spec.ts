@@ -78,9 +78,11 @@ function layer(
 }
 
 describe('Cahier export capture — closed admission and coherent identity (#1021)', () => {
-  it('admits every registered evidence kind through the closed family map', () => {
+  it('records an explicit supported family or unsupported decision for every registered kind', () => {
     const kinds = Object.keys(CAHIER_SECTION_RENDERERS) as ContentEvidence['kind'][]
-    const families = new Set(kinds.map((kind) => cahierCaptureFamily(kind)))
+    const families = new Set(kinds
+      .map((kind) => cahierCaptureFamily(kind))
+      .filter((family): family is NonNullable<typeof family> => family !== null))
     expect(families).toEqual(new Set([
       'aedar-car-overview',
       'aedar-diversity-loss',
@@ -91,11 +93,14 @@ describe('Cahier export capture — closed admission and coherent identity (#102
       'mobilite-share',
       'mobilite-curve',
     ]))
+    // The local #1039 snapshot is renderable but has no published export family.
+    expect(cahierCaptureFamily('habitat-sru-parc-social')).toBeNull()
   })
 
-  it('captures all nine registered sections from their real evidence models', () => {
+  it('captures all nine supported-family registered sections from their real evidence models', () => {
     const { content, sections } = cahierExportFixture()
-    const registeredKinds = new Set(Object.keys(CAHIER_SECTION_RENDERERS))
+    const registeredKinds = new Set(Object.keys(CAHIER_SECTION_RENDERERS)
+      .filter((kind) => cahierCaptureFamily(kind as ContentEvidence['kind']) !== null))
     const renderedKinds = new Set(sections.map((section) => section.evidence?.kind))
     expect(renderedKinds).toEqual(registeredKinds)
 

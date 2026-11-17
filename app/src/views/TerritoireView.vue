@@ -26,7 +26,7 @@ import { SemanticMemberError } from '@/payload/semanticResourceClient'
  * honest empty state when the territory (or its type) is unknown.
  */
 import { AlertCircle, ChevronRight, SearchX } from 'lucide-vue-next'
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, toRaw, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, onBeforeUnmount, onMounted, provide, ref, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
@@ -99,6 +99,12 @@ const selection = computed<Theme | null>(() => {
   }
   return THEME_DEFAUT
 })
+/** #1039 — throwaway Habitat body inside the real fiche/Cahier, dev only. */
+const HlmSnapshotPrototype = import.meta.env.DEV
+  ? defineAsyncComponent(() => import('@/fiche/prototype/hlm-snapshot/HlmSnapshotPrototype.vue'))
+  : null
+const prototypeHabitat = computed(() => import.meta.env.DEV
+  && selection.value === 'habitat' && route.query.prototype === 'hlm')
 /** #868 : bootstrap lean — la référence compacte générée fournit l'identité
  *  validée et les identités de navigation/jointure ; aucun modèle par territoire. */
 const referenceTerritoire = useTerritoryReference(typeRoute, idRoute, computed(() => true))
@@ -726,7 +732,7 @@ const ongletsFiche: readonly Theme[] = [
  * ou non — le chapitre demandé puis les autres thèmes du registre se
  * réchauffent en arrière-plan, sous la porte de demande #986. Le rendu ne lit
  * que l'actif. */
-watch([() => referenceTerritoire.reference.value, selection, () => idRoute.value, retryAcquisition],
+watch([() => referenceTerritoire.reference.value, selection, () => idRoute.value, retryAcquisition, prototypeHabitat],
   async ([reference, theme, code], _old, onCleanup) => {
     if (!theme || !reference || !typeValide.value) {
       faitsThemeRows.value = null
@@ -738,6 +744,12 @@ watch([() => referenceTerritoire.reference.value, selection, () => idRoute.value
       statutComparaison.value = 'idle'
       statutNuageComparaison.value = 'idle'
       cleFaitsPrets = null
+      demandeScheduler.reset()
+      return
+    }
+    // The explicitly requested local prototype owns only its Habitat fixture;
+    // do not acquire unrelated production numerics behind its reading surface.
+    if (prototypeHabitat.value) {
       demandeScheduler.reset()
       return
     }
@@ -822,9 +834,9 @@ watch([() => referenceTerritoire.reference.value, selection, () => idRoute.value
  * publication-token mismatch fails closed inside the cache). `undefined`
  * members read the producer's declared default nested in the facts response. */
 watch([() => referenceTerritoire.reference.value, selection, () => idRoute.value,
-  () => membresAcquisition.value, statutAcquisition, retryThemeComparaison],
+  () => membresAcquisition.value, statutAcquisition, retryThemeComparaison, prototypeHabitat],
   async ([reference, theme, code, selectionMembres], _old, onCleanup) => {
-    if (theme === 'mobilite' || statutAcquisition.value !== 'ready' || !reference || !typeValide.value || !theme) {
+    if (prototypeHabitat.value || theme === 'mobilite' || statutAcquisition.value !== 'ready' || !reference || !typeValide.value || !theme) {
       statutComparaison.value = 'idle'
       statutNuageComparaison.value = 'idle'
       return
@@ -1228,7 +1240,7 @@ watch(
 <template>
   <section
     class="fiche"
-    :class="[classesFond, { 'fiche--mobilite-editoriale': productionMobilite, 'presentation-editorial': mobiliteEditorialeActive }]"
+    :class="[classesFond, { 'fiche--mobilite-editoriale': productionMobilite, 'fiche--cahier': productionMobilite || prototypeHabitat, 'presentation-editorial': mobiliteEditorialeActive || prototypeHabitat }]"
     :aria-busy="chargementFiche ? 'true' : 'false'"
   >
     <div class="fiche-en-tete-surface">
@@ -1295,7 +1307,7 @@ watch(
       <!-- #627/#868 : le thème actif échoue fermé — jamais de repli sur les
            numériques statiques (runtime retiré) ; chaque échec reste réessayable. -->
       <div
-        v-if="selection !== 'mobilite' && statutAcquisition === 'error'"
+        v-if="!prototypeHabitat && selection !== 'mobilite' && statutAcquisition === 'error'"
         class="etat-erreur"
         role="alert"
       >
@@ -1313,7 +1325,7 @@ watch(
         <p>Les indicateurs de ce thème ne sont pas disponibles.</p>
         <button type="button" @click="rechargerFaitsMobilite">Réessayer</button>
       </div>
-      <div v-if="selection !== 'mobilite' && statutAcquisition === 'ready' && preuvesThemeIndisponibles"
+      <div v-if="!prototypeHabitat && selection !== 'mobilite' && statutAcquisition === 'ready' && preuvesThemeIndisponibles"
         class="etat-erreur" role="alert">
         <p>Les lectures de ce thème ne sont pas disponibles.</p>
         <button type="button" @click="retryAcquisitionTheme">Réessayer</button>
@@ -1346,7 +1358,9 @@ watch(
             :aria-labelledby="idOnglet(selection)"
           >
             <!-- The production cahier owns Mobilité's editorial body and AEDAR evidence. -->
-            <ProductionMobilite v-if="productionMobilite && contenuMobilite && paginationCahier"
+            <HlmSnapshotPrototype v-if="prototypeHabitat && HlmSnapshotPrototype && territoire && payloadPourRendu"
+              :territory="territoire" :payload="payloadPourRendu" :comparison-members="membresAcquisition" />
+            <ProductionMobilite v-else-if="productionMobilite && contenuMobilite && paginationCahier"
               :content="contenuMobilite" :pagination="paginationCahier"
               :aedar-data="aedarData" :aedar-status="aedarStatus" :retry-aedar="retryAedar"
               :aedar-summary-data="aedarSummaryData" :aedar-summary-status="aedarSummaryStatus"
@@ -1583,7 +1597,7 @@ watch(
   padding: var(--space-6) var(--grid-margin-mobile) var(--space-12);
 }
 
-.fiche--mobilite-editoriale .fiche-contenu {
+.fiche--cahier .fiche-contenu {
   max-width: 1640px;
 }
 

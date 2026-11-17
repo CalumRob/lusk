@@ -9,6 +9,7 @@ import type {
   TerritoryFacts,
   TerritoryIdentity,
 } from './territoryFacts'
+import type { HabitatSruEvidence, HabitatSruSection } from './habitatSruSnapshot'
 import { CONTENU_SOUS_GROUPES_FICHE } from './ficheGrammar'
 import {
   buildMobiliteNetworksSection,
@@ -394,8 +395,9 @@ export type ContentEvidence =
   | MobiliteStationnementRavitaillementEvidence
   | MobiliteShareEvidence
   | MobiliteRaccordementEvidence
+  | HabitatSruEvidence
 
-interface ContentSectionBase<Key extends string, Evidence> {
+export interface ContentSectionBase<Key extends string, Evidence> {
   key: Key
   label: string
   availability: FactAvailability
@@ -442,7 +444,7 @@ export type MobiliteContentSection =
   | MobiliteShareSection
   | MobiliteRaccordementSection
 
-export type ContentSection = MobiliteContentSection
+export type ContentSection = MobiliteContentSection | HabitatSruSection
 
 export interface AccesAuxServicesContentUnit {
   key: 'acces-aux-services'

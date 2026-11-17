@@ -1,0 +1,245 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
+import { number, percent, statusOrder } from './model'
+import type { HabitatSruEvidence, HabitatSruStatus } from '@/fiche/content/habitatSruSnapshot'
+import CahierFigureFrame from '../CahierFigureFrame.vue'
+import CahierFigureAxes from '../CahierFigureAxes.vue'
+import CahierFigureAxisLabels from '../CahierFigureAxisLabels.vue'
+import CahierFigureLegend from '../CahierFigureLegend.vue'
+import CahierFigureTooltip from '../CahierFigureTooltip.vue'
+import { cloudTooltipAnchor, nearestCloudPoint } from './cloudGeometry'
+
+const props = defineProps<{ evidence: HabitatSruEvidence }>()
+const plot = ref<HTMLElement | null>(null)
+const renderedWidth = ref(760)
+const selectedCode = ref<string | null>(null)
+const pinnedCode = ref<string | null>(null)
+let observer: ResizeObserver | undefined
+
+onMounted(() => {
+  observer = new ResizeObserver(([entry]) => {
+    if (entry) renderedWidth.value = Math.max(250, entry.contentRect.width)
+  })
+  if (plot.value) observer.observe(plot.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+const geometry = computed(() => ({
+  width: renderedWidth.value,
+  height: renderedWidth.value < 500 ? 300 : 340,
+  margin: { top: 26, right: 18, bottom: 55, left: 60 },
+}))
+const points = computed(() => props.evidence.points)
+const focalPoint = computed(() => points.value.find((point) => point.isFocal) ?? null)
+const maximum = computed(() => Math.max(5, Math.ceil(Math.max(
+  props.evidence.target ?? 0,
+  ...points.value.flatMap((point) => [point.x, point.y]),
+) / 5) * 5))
+const x = (value: number) => geometry.value.margin.left + value / maximum.value * (geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
+const y = (value: number) => geometry.value.height - geometry.value.margin.bottom - value / maximum.value * (geometry.value.height - geometry.value.margin.bottom - geometry.value.margin.top)
+const plotted = computed(() => points.value.map((point) => ({ point, x: x(point.x), y: y(point.y) })))
+const ticks = computed(() => Array.from({ length: 5 }, (_, index) => maximum.value * index / 4))
+const xTicks = computed(() => ticks.value.map((tick) => ({ key: tick, position: x(tick), label: number(tick, tick % 1 ? 1 : 0) })))
+const yTicks = computed(() => ticks.value.map((tick) => ({ key: tick, position: y(tick), label: number(tick, tick % 1 ? 1 : 0) })))
+
+const activePlot = computed(() => plotted.value.find((plot) => plot.point.code === selectedCode.value) ?? null)
+const active = computed(() => activePlot.value?.point ?? null)
+const statuses = computed(() => statusOrder.filter((status) =>
+  points.value.some((point) => point.status === status)))
+const entries = computed<FigureLegendEntry[]>(() => [
+  ...statuses.value.map((status) => ({
+    key: status,
+    label: props.evidence.points.find((point) => point.status === status)?.statusLabel ?? status,
+    marker: 'dot' as const,
+  })),
+  ...(props.evidence.target !== null
+    ? [{ key: 'objective', label: `Objectif ${percent(props.evidence.target)}`, marker: 'dash' as const }]
+    : []),
+])
+const markColors = Object.fromEntries([
+  ...statusOrder.map((status) => [status, `var(--hlm-status-${status})`]),
+  ['objective', 'var(--ink)'],
+]) as Readonly<Record<string, string>>
+
+const tooltipAnchor = computed(() => {
+  if (!activePlot.value) return { x: '50%', y: '8px', above: false }
+  return cloudTooltipAnchor(
+    { x: activePlot.value.x, y: activePlot.value.y },
+    geometry.value,
+    renderedWidth.value,
+  )
+})
+const tooltipRows = computed(() => {
+  const point = active.value
+  if (!point) return []
+  return [
+    { label: point.actualLabel, value: percent(point.x), tone: 'neutral' as const },
+    { label: 'Base virtuelle', value: percent(point.y), tone: 'neutral' as const },
+    ...(point.target !== null
+      ? [{ label: 'Objectif légal', value: percent(point.target), tone: 'neutral' as const }]
+      : []),
+  ]
+})
+
+const focalLabel = computed(() => {
+  const point = focalPoint.value
+  if (!point) return null
+  const px = x(point.x)
+  const py = y(point.y)
+  const anchorEnd = px > geometry.value.width - geometry.value.margin.right - 100
+  const below = py < geometry.value.margin.top + 18
+  return {
+    x: px + (anchorEnd ? -8 : 8),
+    y: py + (below ? 16 : -8),
+    anchor: anchorEnd ? 'end' : 'start',
+  }
+})
+
+function pointAtPointer(event: PointerEvent) {
+  const svg = event.currentTarget as SVGSVGElement
+  const box = svg.getBoundingClientRect()
+  if (!box.width || !box.height) return null
+  const px = (event.clientX - box.left) * geometry.value.width / box.width
+  const py = (event.clientY - box.top) * geometry.value.height / box.height
+  return nearestCloudPoint(plotted.value, px, py, 24 * geometry.value.width / box.width)?.point ?? null
+}
+function onPointerMove(event: PointerEvent): void {
+  if (event.pointerType !== 'mouse') return
+  selectedCode.value = pointAtPointer(event)?.code ?? null
+  pinnedCode.value = null
+}
+function onPointerUp(event: PointerEvent): void {
+  const point = pointAtPointer(event)
+  selectedCode.value = point?.code ?? null
+  pinnedCode.value = point?.code ?? null
+}
+function onPointerLeave(): void {
+  if (pinnedCode.value === null) selectedCode.value = null
+}
+function onFocus(): void {
+  if (selectedCode.value === null) {
+    selectedCode.value = focalPoint.value?.code ?? points.value[0]?.code ?? null
+  }
+}
+function onBlur(): void {
+  if (pinnedCode.value === null) selectedCode.value = null
+}
+function cycle(delta: number): void {
+  if (!points.value.length) return
+  const current = points.value.findIndex((point) => point.code === selectedCode.value)
+  const index = (current + delta + points.value.length) % points.value.length
+  selectedCode.value = points.value[index]!.code
+  pinnedCode.value = null
+}
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    selectedCode.value = null
+    pinnedCode.value = null
+    return
+  }
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  event.preventDefault()
+  cycle(event.key === 'ArrowRight' ? 1 : -1)
+}
+function pointColor(status: HabitatSruStatus): string {
+  return `var(--hlm-status-${status})`
+}
+</script>
+
+<template>
+  <figure class="snapshot-cloud">
+    <figcaption class="cahier-figure-title">{{ evidence.figureTitles.cloud }}</figcaption>
+    <CahierFigureFrame
+      x-title="Base SRU, sinon résidences principales (%)"
+      y-title="Base virtuelle (%)"
+      :geometry="geometry"
+      size="standard"
+    >
+      <template #plot>
+        <div ref="plot" class="snapshot-cloud-plot" :style="{ aspectRatio: `${geometry.width} / ${geometry.height}` }">
+          <svg
+            class="snapshot-cloud-svg"
+            :viewBox="`0 0 ${geometry.width} ${geometry.height}`"
+            role="img"
+            tabindex="0"
+            :aria-label="`${points.length} communes. ${focalPoint?.name ?? evidence.focalName} est repérée par son nom. Flèches gauche et droite pour examiner les points ; Échap pour fermer le détail.`"
+            :aria-describedby="active ? 'hlm-cloud-tooltip' : undefined"
+            @keydown="onKeydown"
+            @focus="onFocus"
+            @blur="onBlur"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointerleave="onPointerLeave"
+          >
+            <CahierFigureAxes :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
+            <g v-if="evidence.target !== null" class="snapshot-objectives" aria-hidden="true">
+              <line
+                v-if="focalPoint && focalPoint.legalRate !== null"
+                :x1="x(evidence.target)"
+                :x2="x(evidence.target)"
+                :y1="geometry.margin.top"
+                :y2="geometry.height - geometry.margin.bottom"
+              />
+              <line
+                :x1="geometry.margin.left"
+                :x2="geometry.width - geometry.margin.right"
+                :y1="y(evidence.target)"
+                :y2="y(evidence.target)"
+              />
+            </g>
+            <g class="snapshot-cloud-points" aria-hidden="true">
+              <circle
+                v-for="plot in plotted"
+                :key="plot.point.code"
+                :cx="plot.x"
+                :cy="plot.y"
+                r="4"
+                :fill="pointColor(plot.point.status)"
+                :class="{ 'is-selected': selectedCode === plot.point.code }"
+              />
+            </g>
+            <text
+              v-if="focalLabel"
+              class="snapshot-cloud-focal-label"
+              :x="focalLabel.x"
+              :y="focalLabel.y"
+              :text-anchor="focalLabel.anchor"
+            >{{ evidence.focalName }}</text>
+          </svg>
+          <CahierFigureAxisLabels :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" />
+          <CahierFigureTooltip
+            v-if="active"
+            id="hlm-cloud-tooltip"
+            class="cahier-figure-tooltip--chart snapshot-cloud-tooltip"
+            :class="{ 'is-above': tooltipAnchor.above }"
+            :style="{ pointerEvents: 'none' }"
+            :title="active.name"
+            :subtitle="`${active.statusLabel} · ${active.sourceLabel}`"
+            :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y }"
+            aria-live="polite"
+            :rows="tooltipRows"
+          />
+        </div>
+      </template>
+      <CahierFigureLegend :entries="entries" :mark-colors="markColors" label="Situations SRU et objectif" />
+      <p v-if="evidence.partialEpciNote" class="cahier-evidence-source snapshot-cloud-note">{{ evidence.partialEpciNote }}</p>
+    </CahierFigureFrame>
+  </figure>
+</template>
+
+<style scoped>
+.snapshot-cloud { min-width: 0; margin: var(--space-10) 0 0; }
+.snapshot-cloud-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
+.snapshot-cloud-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.snapshot-cloud-svg:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
+.snapshot-objectives line { stroke: var(--ink); stroke-width: 1.8; stroke-dasharray: 7 5; opacity: .85; }
+.snapshot-cloud-points circle { opacity: .78; }
+.snapshot-cloud-points circle.is-selected { opacity: 1; stroke: var(--ink); stroke-width: 2; }
+.snapshot-cloud-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
+.snapshot-cloud-note { margin-top: var(--space-3); }
+.snapshot-cloud-tooltip.is-above { transform: translate(-50%, -100%); }
+</style>
+<style>
+@import "../cahierEvidenceSource.css";
+</style>

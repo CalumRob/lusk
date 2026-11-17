@@ -1,7 +1,8 @@
 import { computed, inject, provide, ref, unref } from 'vue'
 import type { InjectionKey, MaybeRef, Ref } from 'vue'
 import { comparaisonTerritorialeEligible } from '@/fiche/comparisonContext'
-import type { AedarRampMode, ContentSection, ThemeContent, SingleUnitThemeContent } from '@/fiche/content/themeContent'
+import type { AedarRampMode, ContentSection } from '@/fiche/content/themeContent'
+import type { CahierPresentationContent } from './cahierPresentation'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
 import { AEDAR_DEFAULT_VISIBLE_RAMP_MODES } from '@/fiche/content/aedarTimeRampFacts'
 import type { CahierComparisonState } from './cahierSectionRenderers'
@@ -21,7 +22,7 @@ export interface AedarSectionContext {
 const AEDAR_SECTION_CONTEXT: InjectionKey<AedarSectionContext> = Symbol('Cahier AEDAR sections')
 
 export function provideAedarSectionContext(
-  content: MaybeRef<ThemeContent | SingleUnitThemeContent>,
+  content: MaybeRef<Pick<CahierPresentationContent, 'units' | 'territory'>>,
   chapterActive: Readonly<Ref<boolean>>,
   comparison: Readonly<Ref<CahierComparisonState>>,
 ): AedarSectionContext {
