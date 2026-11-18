@@ -46,11 +46,13 @@ export function cloudTooltipAnchor(
   point: { x: number; y: number },
   geometry: CloudPlotGeometry,
   renderedWidth: number,
+  scrollLeft = 0,
 ): CloudTooltipAnchor {
   const tooltipWidth = Math.min(TOOLTIP_MAX_WIDTH, Math.max(0, renderedWidth - TOOLTIP_EDGE_GAP * 2))
-  const half = renderedWidth > 0 ? tooltipWidth / 2 / renderedWidth : 0.5
-  const xPercent = geometry.width > 0 ? point.x / geometry.width : 0
-  const clamped = Math.max(half, Math.min(1 - half, xPercent))
+  const inset = tooltipWidth / 2 + TOOLTIP_EDGE_GAP
+  const clamped = renderedWidth > 0 && geometry.width > 0
+    ? Math.max(scrollLeft + inset, Math.min(scrollLeft + renderedWidth - inset, point.x)) / geometry.width
+    : 0.5
   const yPercent = geometry.height > 0 ? point.y / geometry.height : 0
   const above = yPercent > 0.45
   return {

@@ -20,9 +20,6 @@ const communes = fixture as HlmCommune[]
 const focal = computed(() => props.territory.type === 'commune' ? communes.find((commune) => commune.code === props.territory.territoire) : null)
 const comparisonNone = computed(() => control.value?.selection.etat === 'vide')
 const group = computed(() => {
-  // The shared Bretagne preset delegates cohort resolution for aggregate levels.
-  if (props.comparisonMembers === undefined && !comparisonNone.value && control.value
-    && (props.territory.type === 'epci' || props.territory.type === 'departement')) return communes
   const members = new Set(developperMembresCommunes(props.comparisonMembers ?? [], props.payload.territoires).map((member) => member.territory_id))
   return communes.filter((commune) => members.has(commune.code))
 })
@@ -32,22 +29,38 @@ const partialEpci = computed(() => {
     || current.selection.etat === 'defaut' && current.presetDefaut === 'epci')
 })
 const section = computed(() => {
-  const comparison = { group: group.value, comparisonLabel: control.value?.libelleActif ?? null, comparisonNone: comparisonNone.value }
+  const comparison = { comparisonLabel: control.value?.libelleActif ?? null, comparisonNone: comparisonNone.value }
   if (focal.value) return buildHabitatSruSection({
       territory: { type: 'commune', code: focal.value.code, name: focal.value.name },
       focal: focal.value,
+      group: group.value,
       ...comparison,
       partialEpci: Boolean(partialEpci.value),
     })
   const { type, territoire: code, nom: name } = props.territory
   if (type !== 'epci' && type !== 'departement') return null
-  const members = communes.filter((commune) => (type === 'epci' ? commune.epciCode : commune.dept) === code)
-  if (!members.length) return null
+  const membersByCode = new Map<string, HlmCommune[]>()
+  for (const commune of communes) {
+    const code = type === 'epci' ? commune.epciCode : commune.dept
+    const members = membersByCode.get(code)
+    if (members) members.push(commune)
+    else membersByCode.set(code, [commune])
+  }
+  const members = membersByCode.get(code)
+  if (!members?.length) return null
+  const current = control.value
+  // An undefined acquisition selection delegates to the level-native Bretagne
+  // cohort; a typed selection uses its exact same-level IDs, not their union.
+  const selected = props.comparisonMembers === undefined
+    ? null
+    : new Set(props.comparisonMembers?.filter((member) => member.territory_type === type).map((member) => member.territory_id))
+  const peers = comparisonNone.value ? [] : (current?.territoires ?? [])
+    .filter((peer) => peer.type === type && (selected === null || selected.has(peer.territoire)))
+    .map((peer) => ({ code: peer.territoire, name: peer.nom, members: membersByCode.get(peer.territoire) ?? [] }))
   return buildHabitatAggregateSection({
-    territory: { type, code, name }, members, ...comparison,
-    partialEpci: (type === 'epci' && members.some((commune) => commune.epciPartial))
-      || (props.comparisonMembers ?? []).some((member) => member.territory_type === 'epci'
-        && group.value.some((commune) => commune.epciCode === member.territory_id && commune.epciPartial)),
+    territory: { type, code, name }, members, peers, ...comparison,
+    partialEpci: type === 'epci' && (members.some((commune) => commune.epciPartial)
+      || peers.some((peer) => peer.members.some((commune) => commune.epciPartial))),
   })
 })
 const introduction = computed(() => section.value

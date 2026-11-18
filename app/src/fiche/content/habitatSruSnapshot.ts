@@ -42,8 +42,9 @@ export interface HabitatSruMetricEvidence {
 export interface HabitatSruCloudPointEvidence {
   code: string
   name: string
-  status: HabitatSruStatus
-  statusLabel: string
+  /** Null for same-level aggregate points: SRU status is communal only. */
+  status: HabitatSruStatus | null
+  statusLabel: string | null
   x: number
   y: number
   /** Published legal rate, or null when the point's actual base is RPLS / RP. */
@@ -85,7 +86,8 @@ export interface HabitatSruEvidence {
   /** One section-level caveat, e.g. a focal outside a custom comparison group. */
   comparisonNote: string | null
   categories: readonly HabitatSruCategoryEvidence[]
-  /** Entrant, discordant and unknown counts, kept honest without extra columns. */
+  categoryUnit: 'communes'
+  /** Unclassified proximity counts, kept honest without extra columns. */
   omittedNote: string | null
   proximityNote: string
   partialEpciNote: string | null

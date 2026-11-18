@@ -16,7 +16,7 @@ import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
 import { number, ratiosOf, sourceOf, statusLabels, statusOf, statusOrder, stockOf } from './model'
 import type { HlmCommune } from './model'
-import { snapshotCategories, snapshotComparison, valueFor } from './snapshotProjection'
+import { compareSnapshotValues, snapshotCategories, snapshotComparison, valueFor } from './snapshotProjection'
 import type { SnapshotMetric } from './snapshotProjection'
 
 const SOURCES: readonly ContentSource[] = [
@@ -150,7 +150,6 @@ function cloudPointFor(commune: HlmCommune, focalCode: string | null): HabitatSr
 }
 
 interface HabitatComparisonInput {
-  group: readonly HlmCommune[]
   comparisonLabel: string | null
   comparisonNone: boolean
   partialEpci: boolean
@@ -159,15 +158,17 @@ interface HabitatComparisonInput {
 export interface HabitatSruSectionInput extends HabitatComparisonInput {
   territory: { type: 'commune'; code: string; name: string }
   focal: HlmCommune
+  group: readonly HlmCommune[]
 }
 
-function comparisonCategories(input: HabitatComparisonInput) {
-  const counts = displayCounts(input.group)
+function comparisonCategories(input: HabitatComparisonInput, communes: readonly HlmCommune[]) {
+  const counts = displayCounts(communes)
   return {
     comparisonLabel: input.comparisonLabel,
     comparisonNone: input.comparisonNone,
     partialEpci: input.partialEpci,
     categories: CATEGORY_LABELS.map((category) => ({ ...category, count: counts[category.key] })),
+    categoryUnit: 'communes' as const,
     omittedNote: input.comparisonNone ? null : omittedNote(counts),
     proximityNote: PROXIMITY_NOTE,
   }
@@ -208,7 +209,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
         metricFor('actual', focal, group, input.comparisonNone),
         metricFor('virtual', focal, group, input.comparisonNone),
       ],
-      ...comparisonCategories(input),
+      ...comparisonCategories(input, group),
       comparisonNote: input.comparisonNone || group.some((commune) => commune.code === focal.code)
         ? null
         : 'Commune suivie hors du groupe : pas de rang.',
@@ -222,9 +223,16 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
   }
 }
 
+export interface HabitatAggregatePeer {
+  code: string
+  name: string
+  members: readonly HlmCommune[]
+}
+
 interface HabitatAggregateInput extends HabitatComparisonInput {
   territory: { type: 'epci' | 'departement'; code: string; name: string }
   members: readonly HlmCommune[]
+  peers: readonly HabitatAggregatePeer[]
 }
 
 function summedShares(communes: readonly HlmCommune[]) {
@@ -246,13 +254,23 @@ function summedShares(communes: readonly HlmCommune[]) {
 export function buildHabitatAggregateSection(input: HabitatAggregateInput): HabitatSruSection {
   const { territory, members } = input
   const shares = summedShares(members)
-  const reference = summedShares(input.comparisonNone ? [] : input.group)
+  const peers = input.comparisonNone ? [] : input.peers
+  const observations = peers.map((peer) => ({ ...peer, shares: summedShares(peer.members) }))
   const counts = displayCounts(members)
-  const metric = (key: SnapshotMetric, title: string): HabitatSruMetricEvidence => ({
-    key, title, focalValue: shares[key], comparisonMean: reference[key],
-    comparisonRank: null, objectiveVisible: false,
-    unavailableNote: !input.comparisonNone && reference[key] === null ? 'Comparaison indisponible' : null,
-  })
+  const level = territory.type === 'epci' ? 'EPCI' : 'départements'
+  const metric = (key: SnapshotMetric, title: string): HabitatSruMetricEvidence => {
+    const comparison = compareSnapshotValues(territory.code, key, observations.map((peer) => ({ code: peer.code, value: peer.shares[key] })))
+    return {
+      key, title, focalValue: shares[key], comparisonMean: comparison.mean,
+      comparisonRank: comparison.rank, objectiveVisible: false,
+      unavailableNote: !input.comparisonNone && comparison.mean === null ? 'Comparaison indisponible' : null,
+    }
+  }
+  const points = [...observations.filter((peer) => peer.code !== territory.code), { ...territory, shares }]
+    .flatMap(({ code, name, shares: { actual: x, virtual: y } }): HabitatSruCloudPointEvidence[] => x === null || y === null ? [] : [{
+      code, name, x, y, isFocal: code === territory.code, status: null, statusLabel: null,
+      legalRate: null, target: null, actualLabel: 'Résidences principales', sourceLabel: 'Stocks SRU ou RPLS et recensement',
+    }])
   return {
     key: 'parc-social-communal',
     label: territory.type === 'epci' ? 'Le parc social intercommunal' : 'Le parc social départemental',
@@ -266,16 +284,18 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
       })),
       prose: [
         [text('Le même stock social est rapporté à deux bases du recensement : les résidences principales seules, puis les résidences principales et secondaires. Chaque part est calculée à partir des effectifs additionnés, pas d’une moyenne des taux communaux.')],
-        [text('Le stock provient de l’inventaire SRU lorsqu’il est disponible et du RPLS sinon. Ces parts ne sont pas des taux légaux SRU : les badges décrivent les situations des communes, pas un objectif pour le territoire.')],
+        [text('Le stock provient de l’inventaire SRU lorsqu’il est disponible et du RPLS sinon. Ces parts ne sont pas des taux légaux SRU : les situations concernent les communes, pas un objectif pour le territoire.')],
+        ...(!input.comparisonNone ? [[text(`Chaque territoire mesurable pèse autant dans la moyenne du groupe comparé. Le tableau dénombre les communes qui composent ces ${level}, pas les territoires eux-mêmes.`)]] : []),
       ],
       sources: SOURCES,
-      figureTitles: { bars: 'La place du logement social', cloud: 'Le parc social dans les communes du territoire' },
+      figureTitles: { bars: 'La place du logement social', cloud: input.comparisonNone ? 'Le parc social dans le territoire' : `Le parc social parmi les ${level}` },
       metrics: [metric('actual', 'Base résidences principales'), metric('virtual', 'Base virtuelle : principales + secondaires')],
-      ...comparisonCategories(input),
-      comparisonNote: null,
+      ...comparisonCategories(input, peers.flatMap((peer) => peer.members)),
+      comparisonNote: input.comparisonNone || !peers.length || peers.some((peer) => peer.code === territory.code)
+        ? null : 'Territoire suivi hors du groupe : pas de rang.',
       partialEpciNote: input.partialEpci ? '* Pour les EPCI à cheval sur la Bretagne, seules les communes bretonnes sont prises en compte.' : null,
       footerNote: 'Prototype #1039 · données d’exploration, hors publication. Les logements vacants sont exclus. Les inventaires SRU et RPLS n’ont pas le même périmètre.',
-      points: members.map((commune) => cloudPointFor(commune, null)).filter((point) => point !== null),
+      points,
     },
     provenance: SOURCES.map((source) => `${source.source} ${source.version}`),
     lecture: null,

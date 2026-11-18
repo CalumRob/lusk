@@ -7,7 +7,7 @@ import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
 import { cahierCaptureFamily, captureCahierSection } from '@/fiche/prototype/cahierExportCapture'
 import { evaluerDisponibiliteExportPdf } from '@/fiche/prototype/cahierPdfExport'
-import { habitatStatusBadge } from '@/fiche/prototype/hlm-snapshot/section'
+import { buildHabitatAggregateSection, habitatStatusBadge } from '@/fiche/prototype/hlm-snapshot/section'
 import { cloudTooltipAnchor, nearestCloudPoint } from '@/fiche/prototype/hlm-snapshot/cloudGeometry'
 import { CONTROLE_COMPARAISON_KEY } from '@/fiche/comparisonContext'
 import { computed } from 'vue'
@@ -57,6 +57,30 @@ function captureFor(section: ContentSection) {
 }
 
 describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
+  it('compares independently summed peer shares, ranks the focal only in its cohort, and counts communes', () => {
+    const territory = { type: 'epci' as const, code: 'a', name: 'Focal' }
+    const members = [snapshotCommune({ code: 'a1', principal: 100, secondary: 100, inventory: 20 })]
+    const peer = { code: 'b', name: 'Peer', members: [
+      snapshotCommune({ code: 'b1', principal: 1000, secondary: 100, inventory: 100 }),
+      snapshotCommune({ code: 'b2', principal: 1000, secondary: 0, inventory: 0 }),
+    ] }
+    const incomplete = { code: 'c', name: 'Incomplete', members: [snapshotCommune({ code: 'c1', inventory: null, rpls: null })] }
+    const input = { territory, members, comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false }
+    const evidence = buildHabitatAggregateSection({ ...input, peers: [{ ...territory, members }, peer, incomplete] }).evidence!
+    expect(evidence.metrics[0]).toMatchObject({ focalValue: 20, comparisonMean: 12.5, comparisonRank: { position: 1, size: 2 }, objectiveVisible: false })
+    expect(evidence.metrics[1].comparisonMean).toBeCloseTo((10 + 100 * 100 / 2100) / 2)
+    expect(evidence.points.map(({ code, x, status, target }) => ({ code, x, status, target }))).toEqual([
+      { code: 'b', x: 5, status: null, target: null }, { code: 'a', x: 20, status: null, target: null },
+    ])
+    expect(evidence.categories.reduce((sum, item) => sum + item.count, 0)).toBe(4)
+    expect(evidence.categoryUnit).toBe('communes')
+    const custom = buildHabitatAggregateSection({ ...input, peers: [peer] }).evidence!
+    expect(custom.metrics[0]).toMatchObject({ comparisonMean: 5, comparisonRank: null })
+    expect(custom.comparisonNote).toContain('hors du groupe')
+    const none = buildHabitatAggregateSection({ ...input, peers: [], comparisonNone: true }).evidence!
+    expect(none.metrics[0]).toMatchObject({ comparisonMean: null, comparisonRank: null })
+    expect(none.points.map((point) => point.code)).toEqual(['a'])
+  })
   it('registers a typed evidence body for the closed renderer lookup', () => {
     const section = habitatSection()
     const renderer = cahierSectionRendererFor(section.evidence, false)
@@ -187,6 +211,8 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       expect.stringContaining('INSEE — recensement'),
     ])
     expect(wrapper.get('.snapshot-status-badge').text()).toBe('Objectif : 20 % — Objectif atteint')
+    expect(wrapper.get('.snapshot-status-badge').classes()).toContain('cahier-figure-legend')
+    expect(wrapper.find('.snapshot-status-badge .cahier-figure-legend-icon').exists()).toBe(true)
     expect(wrapper.get('.snapshot-compare-title').text()).toBe(GROUPE_COMPARE_LABEL)
     expect(wrapper.find('.snapshot-bars .cahier-figure-legend').text()).toContain('Objectif 20,0 %')
     expect(wrapper.find('.snapshot-bars').text()).not.toContain('repère hypothétique')
@@ -230,6 +256,9 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     const points = wrapper.findAll('.snapshot-cloud-points circle')
     expect(points).toHaveLength(9)
     expect(points.every((point) => point.attributes('r') === '4')).toBe(true)
+    expect(wrapper.get('.snapshot-cloud-points .is-met').attributes('fill')).toBe('var(--paper)')
+    expect(wrapper.get('.snapshot-cloud-points .is-deficit').attributes('fill')).toBe('var(--hlm-status-deficit)')
+    expect(wrapper.find('.snapshot-cloud .cahier-figure-legend-icon').exists()).toBe(true)
     expect(wrapper.find('.snapshot-cloud-points path').exists()).toBe(false)
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend-mark--dash').exists()).toBe(true)
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend').text()).toContain('Objectif 20,0 %')
@@ -241,6 +270,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
   it('anchors the real shared tooltip to the inspected point, clamps it and lets points stay reachable', async () => {
     const wrapper = await render()
     const svg = wrapper.get('.snapshot-cloud-svg')
+    expect(wrapper.get('.snapshot-cloud-scroll[role="region"][tabindex="0"]').element.contains(svg.element)).toBe(true)
     await svg.trigger('focus')
     const tooltip = wrapper.get('[role="tooltip"]')
     expect(tooltip.text()).toContain('Saint-Malo')
@@ -332,5 +362,7 @@ describe('cloud point geometry (#1039 v3)', () => {
     expect(right.above).toBe(true)
     expect(right.y).toContain('- 10px')
     expect(cloudTooltipAnchor({ x: 40, y: 40 }, { width: 760, height: 340 }, 0).x).toBe('50.000%')
+    const scrolled = cloudTooltipAnchor({ x: 440, y: 100 }, { width: 440, height: 300 }, 300, 140)
+    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(318, 2)
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Check, Minus } from 'lucide-vue-next'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
@@ -13,17 +14,20 @@ import { number } from './model'
 import { habitatStatusBadge } from './section'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
+const statusIcons: Readonly<Record<string, typeof Check>> = { met: Check, deficit: Minus }
 
 const status = computed(() => {
   const kind = props.evidence.status
   if (!kind || kind === 'entrant') return null
   return kind === 'discordant'
     ? { key: 'near', label: 'Proches*', marker: 'dot' as const }
-    : { key: kind, label: habitatStatusBadge(props.evidence), marker: 'dot' as const }
+    : { key: kind, label: habitatStatusBadge(props.evidence), ...(kind === 'met' || kind === 'deficit'
+      ? { marker: 'icon' as const, iconKey: kind }
+      : { marker: 'dot' as const }) }
 })
 const statusColors = computed(() => status.value ? { [status.value.key]: `var(--hlm-status-${status.value.key})` } : {})
 
-const categoryAria = computed(() => `Situations SRU du groupe comparé${props.evidence.comparisonLabel ? ` — ${props.evidence.comparisonLabel}` : ''}`)
+const categoryAria = computed(() => `Situations SRU : nombre de ${props.evidence.categoryUnit} du groupe comparé${props.evidence.comparisonLabel ? ` — ${props.evidence.comparisonLabel}` : ''}`)
 
 function sourceFor(source: ContentSource): AedarEvidenceSource {
   return {
@@ -45,10 +49,11 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         <div v-if="evidence.memberStatuses" class="snapshot-status-scalars">
           <CahierFigureScalar v-for="item in evidence.memberStatuses" :key="item.key"
             :value="number(item.count)" :label="item.label" label-role="metric"
+            :icon="statusIcons[item.key]"
             :aria-label="`${item.label} : ${number(item.count)} communes`" />
         </div>
         <CahierFigureLegend v-else-if="status" class="snapshot-status-badge"
-          :entries="[status]" :mark-colors="statusColors" label="Situation SRU" />
+          :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
         <template v-if="!evidence.comparisonNone">
           <p class="snapshot-compare-title type-figure-label">{{ GROUPE_COMPARE_LABEL }}</p>
@@ -97,9 +102,9 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 
 <style scoped>
 .habitat-sru {
-  --hlm-status-met: var(--theme-milieux-strong);
-  --hlm-status-deficit: var(--theme-habitat-strong);
-  --hlm-status-carence: color-mix(in oklab, var(--editorial-margin) 65%, var(--ink));
+  --hlm-status-met: var(--ink);
+  --hlm-status-deficit: var(--editorial-margin);
+  --hlm-status-carence: color-mix(in oklab, var(--editorial-margin) 45%, var(--ink));
   --hlm-status-exempt: var(--theme-mobilite-strong);
   --hlm-status-entrant: var(--editorial-muted);
   --hlm-status-near: var(--theme-programmes-strong);
@@ -126,11 +131,8 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   margin-block: var(--space-4);
 }
 .snapshot-status-badge {
-  width: fit-content;
-  margin: var(--space-4) auto;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--fine-rule);
-  border-radius: var(--radius-full);
+  justify-content: center;
+  margin-block: var(--space-4);
 }
 .snapshot-compare-title { margin: var(--space-4) 0 0; color: var(--cahier-default); text-align: center; }
 

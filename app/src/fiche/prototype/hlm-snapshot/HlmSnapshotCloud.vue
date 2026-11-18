@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { Circle } from 'lucide-vue-next'
 import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
 import { number, percent, statusLabels, statusOrder } from './model'
 import type { HabitatSruEvidence, HabitatSruStatus } from '@/fiche/content/habitatSruSnapshot'
@@ -11,17 +12,23 @@ import CahierFigureTooltip from '../CahierFigureTooltip.vue'
 import { cloudTooltipAnchor, nearestCloudPoint } from './cloudGeometry'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
+const scrollport = ref<HTMLElement | null>(null)
 const plot = ref<HTMLElement | null>(null)
-const renderedWidth = ref(760)
+const renderedWidth = ref(440)
+const scrollLeft = ref(0)
+const viewportWidth = ref(440)
+const tooltipId = `hlm-cloud-tooltip-${useId()}`
 const selectedCode = ref<string | null>(null)
 const pinnedCode = ref<string | null>(null)
 let observer: ResizeObserver | undefined
 
 onMounted(() => {
-  observer = new ResizeObserver(([entry]) => {
-    if (entry) renderedWidth.value = Math.max(250, entry.contentRect.width)
+  observer = new ResizeObserver(() => {
+    if (plot.value?.clientWidth) renderedWidth.value = plot.value.clientWidth
+    syncScroll()
   })
   if (plot.value) observer.observe(plot.value)
+  if (scrollport.value) observer.observe(scrollport.value)
 })
 onBeforeUnmount(() => observer?.disconnect())
 
@@ -31,6 +38,8 @@ const geometry = computed(() => ({
   margin: { top: 26, right: 18, bottom: 55, left: 60 },
 }))
 const points = computed(() => props.evidence.points)
+const kind = computed(() => props.evidence.territory.type)
+const unit = computed(() => kind.value === 'epci' ? 'EPCI' : kind.value === 'departement' ? 'départements' : 'communes')
 const focalPoint = computed(() => points.value.find((point) => point.isFocal) ?? null)
 const maximum = computed(() => Math.max(5, Math.ceil(Math.max(
   props.evidence.target ?? 0,
@@ -45,7 +54,7 @@ const yTicks = computed(() => ticks.value.map((tick) => ({ key: tick, position: 
 
 const activePlot = computed(() => plotted.value.find((plot) => plot.point.code === selectedCode.value) ?? null)
 const active = computed(() => activePlot.value?.point ?? null)
-function displayStatus(status: HabitatSruStatus): HabitatSruStatus | null {
+function displayStatus(status: HabitatSruStatus | null): HabitatSruStatus | null {
   return status === 'discordant' ? 'near' : status === 'entrant' ? null : status
 }
 const statuses = computed(() => statusOrder.filter((status) =>
@@ -54,12 +63,14 @@ const entries = computed<FigureLegendEntry[]>(() => [
   ...statuses.value.map((status) => ({
     key: status,
     label: statusLabels[status],
-    marker: 'dot' as const,
+    marker: status === 'met' ? 'icon' as const : 'dot' as const,
+    iconKey: status === 'met' ? 'met' : undefined,
   })),
   ...(props.evidence.target !== null
     ? [{ key: 'objective', label: `Objectif ${percent(props.evidence.target)}`, marker: 'dash' as const }]
     : []),
 ])
+const legendIcons = { met: Circle }
 const markColors = Object.fromEntries([
   ...statusOrder.map((status) => [status, `var(--hlm-status-${status})`]),
   ['objective', 'var(--ink)'],
@@ -70,7 +81,8 @@ const tooltipAnchor = computed(() => {
   return cloudTooltipAnchor(
     { x: activePlot.value.x, y: activePlot.value.y },
     geometry.value,
-    renderedWidth.value,
+    viewportWidth.value,
+    scrollLeft.value,
   )
 })
 const tooltipRows = computed(() => {
@@ -120,10 +132,27 @@ function onPointerUp(event: PointerEvent): void {
 function onPointerLeave(): void {
   if (pinnedCode.value === null) selectedCode.value = null
 }
-function onFocus(): void {
+function syncScroll(): void {
+  if (!scrollport.value?.clientWidth) return
+  scrollLeft.value = scrollport.value.scrollLeft
+  viewportWidth.value = scrollport.value.clientWidth
+}
+function revealSelected(): void {
+  const frame = scrollport.value
+  const point = activePlot.value
+  if (!frame || !point || !frame.clientWidth) return
+  const margin = 16
+  if (point.x < frame.scrollLeft + margin) frame.scrollLeft = point.x - margin
+  if (point.x > frame.scrollLeft + frame.clientWidth - margin) frame.scrollLeft = point.x - frame.clientWidth + margin
+  if (point.y < frame.scrollTop + margin) frame.scrollTop = point.y - margin
+  if (point.y > frame.scrollTop + frame.clientHeight - margin) frame.scrollTop = point.y - frame.clientHeight + margin
+  syncScroll()
+}
+function onFocus(event: FocusEvent): void {
   if (selectedCode.value === null) {
     selectedCode.value = focalPoint.value?.code ?? points.value[0]?.code ?? null
   }
+  if ((event.currentTarget as SVGSVGElement).matches(':focus-visible')) revealSelected()
 }
 function onBlur(): void {
   if (pinnedCode.value === null) selectedCode.value = null
@@ -144,8 +173,11 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
   event.preventDefault()
   cycle(event.key === 'ArrowRight' ? 1 : -1)
+  revealSelected()
 }
-function pointColor(status: HabitatSruStatus): string {
+function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
+  if (status === null) return isFocal ? 'var(--ink)' : 'var(--cahier-theme-strong)'
+  if (status === 'met') return 'var(--paper)'
   return `var(--hlm-status-${displayStatus(status) ?? 'entrant'})`
 }
 </script>
@@ -153,8 +185,9 @@ function pointColor(status: HabitatSruStatus): string {
 <template>
   <figure class="snapshot-cloud">
     <figcaption class="cahier-figure-title">{{ evidence.figureTitles.cloud }}</figcaption>
+    <div ref="scrollport" class="snapshot-cloud-scroll" role="region" tabindex="0" aria-label="Graphique défilant" @scroll.passive="syncScroll">
     <CahierFigureFrame
-      x-title="Base SRU, sinon résidences principales (%)"
+      :x-title="kind === 'commune' ? 'Base SRU, sinon résidences principales (%)' : 'Résidences principales (%)'"
       y-title="Base virtuelle (%)"
       :geometry="geometry"
       size="standard"
@@ -166,8 +199,8 @@ function pointColor(status: HabitatSruStatus): string {
             :viewBox="`0 0 ${geometry.width} ${geometry.height}`"
             role="img"
             tabindex="0"
-            :aria-label="`${points.length} communes. ${focalPoint ? `${focalPoint.name} est repérée par son nom. ` : ''}Flèches gauche et droite pour examiner les points ; Échap pour fermer le détail.`"
-            :aria-describedby="active ? 'hlm-cloud-tooltip' : undefined"
+            :aria-label="`${points.length} ${unit}. ${focalPoint ? `Repère : ${focalPoint.name}. ` : ''}Flèches gauche et droite pour examiner les points ; Échap pour fermer le détail.`"
+            :aria-describedby="active ? tooltipId : undefined"
             @keydown="onKeydown"
             @focus="onFocus"
             @blur="onBlur"
@@ -198,8 +231,8 @@ function pointColor(status: HabitatSruStatus): string {
                 :cx="plot.x"
                 :cy="plot.y"
                 r="4"
-                :fill="pointColor(plot.point.status)"
-                :class="{ 'is-selected': selectedCode === plot.point.code }"
+                :fill="pointColor(plot.point.status, plot.point.isFocal)"
+                :class="{ 'is-selected': selectedCode === plot.point.code, 'is-met': plot.point.status === 'met', 'is-deficit': plot.point.status === 'deficit' }"
               />
             </g>
             <text
@@ -213,31 +246,37 @@ function pointColor(status: HabitatSruStatus): string {
           <CahierFigureAxisLabels :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" />
           <CahierFigureTooltip
             v-if="active"
-            id="hlm-cloud-tooltip"
+            :id="tooltipId"
             class="cahier-figure-tooltip--chart snapshot-cloud-tooltip"
             :class="{ 'is-above': tooltipAnchor.above }"
-            :style="{ pointerEvents: 'none' }"
+            :style="{ pointerEvents: 'none', maxWidth: `${Math.max(0, viewportWidth - 24)}px` }"
             :title="active.name"
-            :subtitle="active.status === 'entrant' || active.status === 'discordant' ? active.sourceLabel : `${active.statusLabel} · ${active.sourceLabel}`"
+            :subtitle="active.status === 'discordant' ? `Proches* · ${active.sourceLabel}` : !active.statusLabel || active.status === 'entrant' ? active.sourceLabel : `${active.statusLabel} · ${active.sourceLabel}`"
             :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y }"
             aria-live="polite"
             :rows="tooltipRows"
           />
         </div>
       </template>
-      <CahierFigureLegend :entries="entries" :mark-colors="markColors" :label="evidence.target === null ? 'Situations SRU' : 'Situations SRU et objectif'" />
-      <p v-if="evidence.partialEpciNote" class="cahier-evidence-source snapshot-cloud-note">{{ evidence.partialEpciNote }}</p>
     </CahierFigureFrame>
+    </div>
+    <CahierFigureLegend v-if="entries.length" :entries="entries" :icons="legendIcons" :mark-colors="markColors" :label="evidence.target === null ? 'Situations SRU' : 'Situations SRU et objectif'" />
+    <p v-if="evidence.partialEpciNote" class="cahier-evidence-source snapshot-cloud-note">{{ evidence.partialEpciNote }}</p>
   </figure>
 </template>
 
 <style scoped>
 .snapshot-cloud { min-width: 0; margin: 0; }
+.snapshot-cloud-scroll { max-block-size: max(14rem, 65svh); overflow: auto; }
+.snapshot-cloud-scroll > .cahier-figure-frame { min-inline-size: 440px; }
 .snapshot-cloud-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .snapshot-cloud-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.snapshot-cloud-svg:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
+.snapshot-cloud-scroll:focus-visible,
+.snapshot-cloud-svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .snapshot-objectives line { stroke: var(--ink); stroke-width: 1.8; stroke-dasharray: 7 5; opacity: .85; }
 .snapshot-cloud-points circle { opacity: .78; }
+.snapshot-cloud-points circle.is-met { stroke: var(--hlm-status-met); stroke-width: 1.6; opacity: 1; }
+.snapshot-cloud-points circle.is-deficit { opacity: 1; }
 .snapshot-cloud-points circle.is-selected { opacity: 1; stroke: var(--ink); stroke-width: 2; }
 .snapshot-cloud-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
 .snapshot-cloud-note { margin-top: var(--space-3); }

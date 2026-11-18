@@ -12,12 +12,16 @@ export const valueFor = (c: HlmCommune, metric: SnapshotMetric): number | null =
   return r ? metric === 'actual' ? r.x : r.y : null
 }
 export function snapshotComparison(focal: HlmCommune, group: readonly HlmCommune[], metric: SnapshotMetric): SnapshotComparison {
-  const values = group.flatMap(c => { const value = valueFor(c, metric); return value === null ? [] : [{ c, value }] })
-  const candidate = values.find(c => c.c.code === focal.code)
+  return compareSnapshotValues(focal.code, metric, group.map(c => ({ code: c.code, value: valueFor(c, metric) })))
+}
+
+export function compareSnapshotValues(code: string, metric: SnapshotMetric, group: readonly { code: string; value: number | null }[]): SnapshotComparison {
+  const values = group.filter((c): c is { code: string; value: number } => c.value !== null)
+  const candidate = values.find(c => c.code === code)
   const rank = candidate && values.length >= 2 ? {
     position: 1 + values.filter(c => c.value > candidate.value).length,
     size: values.length, ties: values.filter(c => c.value === candidate.value).length,
-    direction: 'plus-est-mieux' as const, key: `hlm-${metric}-${focal.code}`,
+    direction: 'plus-est-mieux' as const, key: `hlm-${metric}-${code}`,
   } : null
   return { mean: values.length ? values.reduce((sum, c) => sum + c.value, 0) / values.length : null,
     eligible: values.length, omitted: group.length - values.length, rank }
