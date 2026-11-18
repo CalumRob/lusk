@@ -1,36 +1,41 @@
 /**
- * THROWAWAY #1039 — pure zoom/pan domain for the snapshot cloud.
+ * Cahier scatter cloud — pure zoom/pan domain.
  *
  * The cloud keeps its SVG size. Zoom narrows the visible data domain: both axes
  * share one span (`maximum / zoom`), and an origin per axis says where that
  * window starts. Ticks follow the visible domain, so the axis really changes.
  */
 
-export const CLOUD_ZOOM_MIN = 1
-export const CLOUD_ZOOM_MAX = 8
-export const CLOUD_ZOOM_STEP = 1.5
+export const CAHIER_SCATTER_ZOOM_MIN = 1
+export const CAHIER_SCATTER_ZOOM_MAX = 8
+export const CAHIER_SCATTER_ZOOM_STEP = 1.5
 /** Pixels of pointer travel before a press becomes a drag (no click-open). */
-export const CLOUD_DRAG_TOLERANCE = 4
+export const CAHIER_SCATTER_DRAG_TOLERANCE = 4
 
 const WHEEL_RATE = 0.01
 const LINE_HEIGHT = 16
 const PAGE_HEIGHT = 400
 
-export interface CloudAxisTick {
+export interface CahierScatterTick {
   readonly value: number
   readonly digits: number
 }
 
-export function clampCloudZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) return CLOUD_ZOOM_MIN
-  const bounded = Math.min(CLOUD_ZOOM_MAX, Math.max(CLOUD_ZOOM_MIN, zoom))
+/** Full-view maximum: every value fits, rounded up to `step` and never below `floor`. */
+export function scatterMaximum(values: readonly number[], step = 5, floor = 5): number {
+  return Math.max(floor, Math.ceil(Math.max(...values) / step) * step)
+}
+
+export function clampScatterZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return CAHIER_SCATTER_ZOOM_MIN
+  const bounded = Math.min(CAHIER_SCATTER_ZOOM_MAX, Math.max(CAHIER_SCATTER_ZOOM_MIN, zoom))
   // Stepping out with ÷1.5 leaves float residue; snap back to the exact full view.
-  return bounded - CLOUD_ZOOM_MIN < 1e-9 ? CLOUD_ZOOM_MIN : bounded
+  return bounded - CAHIER_SCATTER_ZOOM_MIN < 1e-9 ? CAHIER_SCATTER_ZOOM_MIN : bounded
 }
 
 /** Width of the visible window on either axis, in data units. */
 export function visibleSpan(maximum: number, zoom: number): number {
-  return maximum / clampCloudZoom(zoom)
+  return maximum / clampScatterZoom(zoom)
 }
 
 /** Keep the window inside [0, maximum]. */
@@ -62,10 +67,10 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
 }
 
 /**
- * Ticks for the visible window. At full view the original five ticks 0…maximum
- * are kept; once zoomed, round steps (1, 2, 2.5, 5 × 10ⁿ) cover [origin, origin+span].
+ * Ticks for the visible window. At full view the five ticks 0…maximum are kept;
+ * once zoomed, round steps (1, 2, 2.5, 5 × 10ⁿ) cover [origin, origin+span].
  */
-export function axisTicks(origin: number, span: number, maximum: number): CloudAxisTick[] {
+export function axisTicks(origin: number, span: number, maximum: number): CahierScatterTick[] {
   if (span >= maximum) {
     return Array.from({ length: 5 }, (_, index) => {
       const value = maximum * index / 4
@@ -78,7 +83,7 @@ export function axisTicks(origin: number, span: number, maximum: number): CloudA
   const step = (normalised <= 1 ? 1 : normalised <= 2 ? 2 : normalised <= 2.5 ? 2.5 : normalised <= 5 ? 5 : 10) * magnitude
   const digits = step < 1 ? 1 : 0
   const end = origin + span + step * 1e-9
-  const ticks: CloudAxisTick[] = []
+  const ticks: CahierScatterTick[] = []
   for (let index = Math.ceil(origin / step - 1e-9); index * step <= end; index += 1) {
     const value = Number((index * step).toFixed(digits))
     ticks.push({ value, digits })

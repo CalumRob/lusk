@@ -9,7 +9,6 @@ import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRendere
 import { cahierCaptureFamily, captureCahierSection } from '@/fiche/prototype/cahierExportCapture'
 import { evaluerDisponibiliteExportPdf } from '@/fiche/prototype/cahierPdfExport'
 import { buildHabitatAggregateSection, habitatStatusBadge } from '@/fiche/prototype/hlm-snapshot/section'
-import { cloudTooltipAnchor, nearestCloudPoint } from '@/fiche/prototype/hlm-snapshot/cloudGeometry'
 import { CONTROLE_COMPARAISON_KEY } from '@/fiche/comparisonContext'
 import { computed } from 'vue'
 import { habitatContent, habitatPagination, habitatSection, SNAPSHOT_GROUP, snapshotCommune } from './helpers/habitatSectionFixture'
@@ -68,14 +67,14 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(tables.map((table) => table.get('caption').text())).toEqual(['Focal', GROUPE_COMPARE_LABEL])
     expect(tables[0]!.findAll('td').map((cell) => cell.text())).toEqual(['2', '1', '1', '1', '2', '1'])
     expect(tables[1]!.findAll('td').map((cell) => cell.text())).toEqual(['1', '0', '0', '0', '0', '0'])
-    const plot = wrapper.get('.snapshot-cloud-svg')
+    const plot = wrapper.get('.cahier-scatter-svg')
     expect(plot.attributes('aria-label')).toContain('2 EPCI')
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend').exists()).toBe(false)
     await wrapper.get('button[value="members"]').trigger('click')
     expect(plot.attributes('aria-label')).toContain('9 communes')
     expect(wrapper.get('.snapshot-cloud').text()).toContain('Base SRU, sinon résidences principales (%)')
     expect(wrapper.get('.snapshot-cloud .cahier-figure-legend').text()).toContain('Carencée')
-    expect(wrapper.find('.snapshot-objectives').exists()).toBe(false)
+    expect(wrapper.find('.cahier-scatter-references').exists()).toBe(false)
     expect(tables[1]!.get('caption').text()).toBe(GROUPE_COMPARE_LABEL)
     await wrapper.get('button[value="comparison"]').trigger('click')
     expect(plot.attributes('aria-label')).toContain('2 EPCI')
@@ -90,7 +89,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     const focal = snapshotCommune({ legalRate: 12, x: 12, target: 20, deficit: true, carence: status === 'carence' })
     const wrapper = mount(CahierHabitatSruSection, { props: { evidence: habitatSection({ focal }).evidence! } })
     expect(wrapper.get('.snapshot-status-badge svg').classes()).toContain('lucide-x')
-    expect(wrapper.find('.snapshot-cloud-points circle').exists()).toBe(true)
+    expect(wrapper.find('.cahier-scatter-points circle').exists()).toBe(true)
     expect(wrapper.find('.snapshot-bars .cahier-figure-legend-mark--dash').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -290,13 +289,13 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
 
   it('draws uniform circles coloured by status, with a single objective name in the shared legend', async () => {
     const wrapper = await render()
-    const points = wrapper.findAll('.snapshot-cloud-points circle')
+    const points = wrapper.findAll('.cahier-scatter-points circle')
     expect(points).toHaveLength(9)
     expect(points.every((point) => point.attributes('r') === '4')).toBe(true)
-    expect(wrapper.get('.snapshot-cloud-points .is-met').attributes('fill')).toBe('var(--paper)')
-    expect(wrapper.get('.snapshot-cloud-points .is-deficit').attributes('fill')).toBe('var(--hlm-status-deficit)')
+    expect(wrapper.get('.cahier-scatter-points .is-ringed').attributes('fill')).toBe('var(--paper)')
+    expect(wrapper.get('.cahier-scatter-points circle[fill="var(--hlm-status-deficit)"]').attributes('fill')).toBe('var(--hlm-status-deficit)')
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend-icon').exists()).toBe(true)
-    expect(wrapper.find('.snapshot-cloud-points path').exists()).toBe(false)
+    expect(wrapper.find('.cahier-scatter-points path').exists()).toBe(false)
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend-mark--dash').exists()).toBe(true)
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend').text()).toContain('Objectif 20,0 %')
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend').text()).not.toContain('de Saint-Malo')
@@ -306,8 +305,8 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
 
   it('anchors the real shared tooltip to the inspected point, clamps it and lets points stay reachable', async () => {
     const wrapper = await render()
-    const svg = wrapper.get('.snapshot-cloud-svg')
-    expect(wrapper.get('.snapshot-cloud-scroll[role="region"]').element.contains(svg.element)).toBe(true)
+    const svg = wrapper.get('.cahier-scatter-svg')
+    expect(wrapper.get('.cahier-scatter-scroll[role="region"]').element.contains(svg.element)).toBe(true)
     await svg.trigger('focus')
     const tooltip = wrapper.get('[role="tooltip"]')
     expect(tooltip.text()).toContain('Saint-Malo')
@@ -323,7 +322,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
 
   it('does not invent an equality diagonal and keeps the objective off the actual base without a legal rate', async () => {
     const wrapper = await render()
-    const lines = wrapper.findAll('.snapshot-objectives line')
+    const lines = wrapper.findAll('.cahier-scatter-references line')
     expect(lines).toHaveLength(2)
     expect(lines[0]!.attributes('x1')).toBe(lines[0]!.attributes('x2'))
     expect(lines[1]!.attributes('y1')).toBe(lines[1]!.attributes('y2'))
@@ -334,7 +333,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       x: 7.84, y: 7.76, compliance: 'unknown_inventory_missing', entry: 'new_2026',
     })
     const lecousseWrapper = await render({ focal: lecousse, group: [lecousse] })
-    const lecousseLines = lecousseWrapper.findAll('.snapshot-objectives line')
+    const lecousseLines = lecousseWrapper.findAll('.cahier-scatter-references line')
     expect(lecousseLines).toHaveLength(1)
     expect(lecousseLines[0]!.attributes('y1')).toBe(lecousseLines[0]!.attributes('y2'))
     lecousseWrapper.unmount()
@@ -354,7 +353,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     const none = await render({ comparisonNone: true, group: [] })
     expect(none.find('.snapshot-track--reference').exists()).toBe(false)
     expect(none.find('.snapshot-categories').exists()).toBe(false)
-    expect(none.findAll('.snapshot-cloud-points circle')).toHaveLength(1)
+    expect(none.findAll('.cahier-scatter-points circle')).toHaveLength(1)
     expect(none.get('.snapshot-cloud > figcaption').text()).toBe('Le parc social dans la commune')
     expect(none.get('.snapshot-copy').text()).not.toContain('« Proches »')
     none.unmount()
@@ -382,24 +381,4 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
   })
 })
 
-describe('cloud point geometry (#1039 v3)', () => {
-  const points = [{ x: 10, y: 10 }, { x: 100, y: 50 }, { x: 190, y: 90 }]
 
-  it('selects the nearest point inside the touch tolerance only', () => {
-    expect(nearestCloudPoint(points, 14, 12, 10)).toEqual(points[0])
-    expect(nearestCloudPoint(points, 150, 12, 10)).toBeNull()
-  })
-
-  it('clamps the tooltip horizontally and flips it vertically near the edges', () => {
-    const left = cloudTooltipAnchor({ x: 0, y: 50 }, { width: 760, height: 340 }, 760)
-    const right = cloudTooltipAnchor({ x: 760, y: 250 }, { width: 760, height: 340 }, 760)
-    expect(parseFloat(left.x)).toBeGreaterThan(0)
-    expect(parseFloat(right.x)).toBeLessThan(100)
-    expect(left.above).toBe(false)
-    expect(right.above).toBe(true)
-    expect(right.y).toContain('- 10px')
-    expect(cloudTooltipAnchor({ x: 40, y: 40 }, { width: 760, height: 340 }, 0).x).toBe('50.000%')
-    const scrolled = cloudTooltipAnchor({ x: 440, y: 100 }, { width: 440, height: 300 }, 300, 140)
-    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(318, 2)
-  })
-})

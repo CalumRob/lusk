@@ -1,0 +1,477 @@
+<script setup lang="ts" generic="P extends CahierScatterPoint">
+/**
+ * Cahier scatter cloud — a domain-neutral, zoomable and pannable point plot.
+ *
+ * Owns the plot mechanics only: zoom (ctrl/⌘+wheel and pinch always; plain wheel once
+ * zoomed), drag pan, the fixed icon control row, keyboard inspection, hover and tooltip,
+ * and the `open` event for a chosen point. Callers own every label, colour, status and
+ * destination; they map their rows to points and tooltip content through props.
+ */
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import CahierFigureFrame from './CahierFigureFrame.vue'
+import CahierFigureAxes from './CahierFigureAxes.vue'
+import CahierFigureAxisLabels from './CahierFigureAxisLabels.vue'
+import CahierFigureTooltip from './CahierFigureTooltip.vue'
+import CahierActionButton from './CahierActionButton.vue'
+import {
+  nearestScatterPoint,
+  scatterGeometry,
+  scatterTooltipAnchor,
+} from './cahierScatterGeometry'
+import type {
+  CahierScatterPoint,
+  CahierScatterReference,
+  CahierScatterTooltipContent,
+} from './cahierScatterGeometry'
+import {
+  axisTicks,
+  CAHIER_SCATTER_DRAG_TOLERANCE,
+  CAHIER_SCATTER_ZOOM_MAX,
+  CAHIER_SCATTER_ZOOM_MIN,
+  CAHIER_SCATTER_ZOOM_STEP,
+  clampScatterZoom,
+  panOrigin,
+  scatterMaximum,
+  visibleSpan,
+  wheelZoomFactor,
+  zoomOrigin,
+} from './cahierScatterViewport'
+
+const props = withDefaults(defineProps<{
+  points: readonly P[]
+  title: string
+  xTitle: string
+  yTitle: string
+  /** Tooltip content for an inspected point; the caller owns the wording and rows. */
+  describe: (point: P) => CahierScatterTooltipContent
+  /** Reference lines at data values, drawn clipped to the plot. */
+  references?: readonly CahierScatterReference[]
+  /** Text drawn beside the first focal point; null draws none. */
+  focalText?: string | null
+  /** Values the full-view domain must contain. */
+  domainValues: readonly number[]
+  /** A change resets zoom and the inspected point (for example, a different view). */
+  domainKey?: unknown
+  /** DOM id of the scrollable region; callers reference it from their own controls. */
+  regionId: string
+  /** Accessible summary of the plot, composed by the caller. */
+  plotLabel: string
+  emptyText?: string
+  /** Formats one tick; the default is fr-FR with `digits` decimals. */
+  formatTick?: (value: number, digits: number) => string
+  /** Smallest nice-number step for the full-view maximum. */
+  domainStep?: number
+}>(), {
+  references: () => [],
+  focalText: null,
+  domainKey: undefined,
+  emptyText: '',
+  formatTick: (value: number, digits: number) => new Intl.NumberFormat('fr-FR', {
+    maximumFractionDigits: digits,
+    minimumFractionDigits: digits,
+  }).format(value),
+  domainStep: 5,
+})
+const emit = defineEmits<{ open: [key: string] }>()
+
+const scrollport = ref<HTMLElement | null>(null)
+const plot = ref<HTMLElement | null>(null)
+const renderedWidth = ref(440)
+const scrollLeft = ref(0)
+const viewportWidth = ref(440)
+const maxScroll = ref(0)
+const tooltipId = `cahier-scatter-tooltip-${useId()}`
+const clipId = `cahier-scatter-clip-${useId()}`
+const selectedKey = ref<string | null>(null)
+const pinnedKey = ref<string | null>(null)
+const zoom = ref(CAHIER_SCATTER_ZOOM_MIN)
+const originX = ref(0)
+const originY = ref(0)
+const zoomed = computed(() => zoom.value > CAHIER_SCATTER_ZOOM_MIN)
+const scrollable = computed(() => maxScroll.value > 1 || zoomed.value)
+let observer: ResizeObserver | undefined
+let drag: { id: number; startX: number; startY: number; x: number; y: number; moved: boolean } | null = null
+
+onMounted(() => {
+  observer = new ResizeObserver(() => {
+    if (plot.value?.clientWidth) renderedWidth.value = plot.value.clientWidth
+    syncScroll()
+  })
+  if (plot.value) observer.observe(plot.value)
+  if (scrollport.value) observer.observe(scrollport.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+const geometry = computed(() => scatterGeometry(renderedWidth.value))
+const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
+const plotHeight = computed(() => geometry.value.height - geometry.value.margin.top - geometry.value.margin.bottom)
+const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
+const maximum = computed(() => scatterMaximum(props.domainValues, props.domainStep, props.domainStep))
+const span = computed(() => visibleSpan(maximum.value, zoom.value))
+watch(() => [props.domainKey, maximum.value], () => {
+  selectedKey.value = pinnedKey.value = null
+  resetZoom()
+  scrollport.value?.scrollTo({ left: 0 })
+})
+const x = (value: number) => geometry.value.margin.left + (value - originX.value) / span.value * plotWidth.value
+const y = (value: number) => geometry.value.height - geometry.value.margin.bottom - (value - originY.value) / span.value * plotHeight.value
+const plotted = computed(() => props.points.map((point) => {
+  const px = x(point.x)
+  const py = y(point.y)
+  const inside = px >= geometry.value.margin.left && px <= geometry.value.width - geometry.value.margin.right
+    && py >= geometry.value.margin.top && py <= geometry.value.height - geometry.value.margin.bottom
+  return { point, x: px, y: py, inside }
+}))
+const xTicks = computed(() => axisTicks(originX.value, span.value, maximum.value)
+  .map((tick) => ({ key: tick.value, position: x(tick.value), label: props.formatTick(tick.value, tick.digits) })))
+const yTicks = computed(() => axisTicks(originY.value, span.value, maximum.value)
+  .map((tick) => ({ key: tick.value, position: y(tick.value), label: props.formatTick(tick.value, tick.digits) })))
+
+const activePlot = computed(() => plotted.value.find((plot) => plot.point.key === selectedKey.value) ?? null)
+const active = computed(() => activePlot.value?.point ?? null)
+const content = computed(() => active.value ? props.describe(active.value) : null)
+
+const tooltipAnchor = computed(() => {
+  if (!activePlot.value) return { x: '50%', y: '8px', above: false }
+  return scatterTooltipAnchor(
+    { x: activePlot.value.x, y: activePlot.value.y },
+    geometry.value,
+    viewportWidth.value,
+    scrollLeft.value,
+  )
+})
+
+const focalLabel = computed(() => {
+  const point = focalPoint.value
+  if (!point) return null
+  const px = x(point.x)
+  const py = y(point.y)
+  const { margin, width, height } = geometry.value
+  if (px < margin.left || px > width - margin.right || py < margin.top || py > height - margin.bottom) return null
+  const anchorEnd = px > width - margin.right - 100
+  const below = py < margin.top + 18
+  return {
+    x: px + (anchorEnd ? -8 : 8),
+    y: py + (below ? 16 : -8),
+    anchor: anchorEnd ? 'end' : 'start',
+  }
+})
+
+/** Reference line geometry: `x` references are vertical, `y` references horizontal. */
+function referenceLine(reference: CahierScatterReference) {
+  const { margin, width, height } = geometry.value
+  return reference.axis === 'x'
+    ? { x1: x(reference.value), x2: x(reference.value), y1: margin.top, y2: height - margin.bottom }
+    : { x1: margin.left, x2: width - margin.right, y1: y(reference.value), y2: y(reference.value) }
+}
+
+const canPanBack = computed(() => zoomed.value ? originX.value > 1e-9 : scrollLeft.value > 1)
+const canPanForward = computed(() => zoomed.value
+  ? originX.value < maximum.value - span.value - 1e-9
+  : scrollLeft.value < maxScroll.value - 1)
+
+function clampUnit(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+/** Cursor position as fractions of the plot: fx from the left, fy from the bottom. */
+function plotFraction(event: { clientX: number; clientY: number }, svg: SVGSVGElement): { fx: number; fy: number } {
+  const box = svg.getBoundingClientRect()
+  if (!box.width || !box.height) return { fx: 0.5, fy: 0.5 }
+  const px = (event.clientX - box.left) * geometry.value.width / box.width
+  const py = (event.clientY - box.top) * geometry.value.height / box.height
+  return {
+    fx: clampUnit((px - geometry.value.margin.left) / plotWidth.value),
+    fy: clampUnit((geometry.value.height - geometry.value.margin.bottom - py) / plotHeight.value),
+  }
+}
+function pointAtPointer(event: PointerEvent): P | null {
+  const svg = event.currentTarget as SVGSVGElement
+  const box = svg.getBoundingClientRect()
+  if (!box.width || !box.height) return null
+  const px = (event.clientX - box.left) * geometry.value.width / box.width
+  const py = (event.clientY - box.top) * geometry.value.height / box.height
+  const candidates = plotted.value.filter((plot) => plot.inside)
+  return nearestScatterPoint(candidates, px, py, 24 * geometry.value.width / box.width)?.point ?? null
+}
+
+/** Zoom to `next`, keeping the data under the anchor fractions fixed. Returns whether it changed. */
+function setZoom(next: number, fx = 0.5, fy = 0.5): boolean {
+  const target = clampScatterZoom(next)
+  if (target === zoom.value) return false
+  originX.value = zoomOrigin(originX.value, maximum.value, zoom.value, target, fx)
+  originY.value = zoomOrigin(originY.value, maximum.value, zoom.value, target, fy)
+  zoom.value = target
+  return true
+}
+function zoomIn(): void { setZoom(zoom.value * CAHIER_SCATTER_ZOOM_STEP) }
+function zoomOut(): void { setZoom(zoom.value / CAHIER_SCATTER_ZOOM_STEP) }
+function resetZoom(): void {
+  zoom.value = CAHIER_SCATTER_ZOOM_MIN
+  originX.value = 0
+  originY.value = 0
+}
+/** Shift the zoomed window by pixels of the plot (positive x: content moves right). */
+function panBy(pixelsX: number, pixelsY: number): void {
+  if (!zoomed.value) return
+  originX.value = panOrigin(originX.value, maximum.value, span.value, pixelsX, plotWidth.value)
+  originY.value = panOrigin(originY.value, maximum.value, span.value, pixelsY, plotHeight.value, true)
+}
+function onWheel(event: WheelEvent): void {
+  const pinch = event.ctrlKey || event.metaKey
+  if (!pinch && !zoomed.value) return
+  const { fx, fy } = plotFraction(event, event.currentTarget as SVGSVGElement)
+  const changed = setZoom(zoom.value * wheelZoomFactor(event.deltaY, event.deltaMode), fx, fy)
+  if (pinch || changed) event.preventDefault()
+}
+function onPointerDown(event: PointerEvent): void {
+  if (event.button !== 0) return
+  drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false }
+  ;(event.currentTarget as Element).setPointerCapture?.(event.pointerId)
+}
+function onPointerMove(event: PointerEvent): void {
+  if (drag !== null && drag.id === event.pointerId) {
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > CAHIER_SCATTER_DRAG_TOLERANCE) {
+      drag.moved = true
+    }
+    if (drag.moved) {
+      const box = (event.currentTarget as SVGSVGElement).getBoundingClientRect()
+      if (box.width && box.height) {
+        panBy(
+          (event.clientX - drag.x) * geometry.value.width / box.width,
+          (event.clientY - drag.y) * geometry.value.height / box.height,
+        )
+      }
+      drag.x = event.clientX
+      drag.y = event.clientY
+      return
+    }
+  }
+  if (event.pointerType !== 'mouse') return
+  selectedKey.value = pointAtPointer(event)?.key ?? null
+  pinnedKey.value = null
+}
+function onPointerUp(event: PointerEvent): void {
+  if (drag !== null && drag.id === event.pointerId) {
+    const moved = drag.moved
+    drag = null
+    if (moved) return
+  }
+  const point = pointAtPointer(event)
+  selectedKey.value = point?.key ?? null
+  pinnedKey.value = point?.key ?? null
+  if (point) emit('open', point.key)
+}
+function onPointerCancel(event: PointerEvent): void {
+  if (drag !== null && drag.id === event.pointerId) drag = null
+}
+function onPointerLeave(): void {
+  if (pinnedKey.value === null) selectedKey.value = null
+}
+function syncScroll(): void {
+  if (!scrollport.value?.clientWidth) return
+  scrollLeft.value = scrollport.value.scrollLeft
+  viewportWidth.value = scrollport.value.clientWidth
+  maxScroll.value = scrollport.value.scrollWidth - viewportWidth.value
+}
+/** Pan buttons and keys: the zoomed window when zoomed, otherwise the horizontal overflow. */
+function pan(direction: -1 | 1): void {
+  if (zoomed.value) {
+    panBy(-direction * plotWidth.value / 4, 0)
+    return
+  }
+  if (direction < 0 ? scrollLeft.value <= 1 : scrollLeft.value >= maxScroll.value - 1) return
+  scrollport.value?.scrollBy({ left: direction * Math.max(48, viewportWidth.value * 0.4) })
+}
+function onScrollKeydown(event: KeyboardEvent): void {
+  if (!scrollable.value || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+  event.preventDefault()
+  pan(event.key === 'ArrowRight' ? 1 : -1)
+}
+function revealSelected(): void {
+  const frame = scrollport.value
+  const point = activePlot.value
+  if (!frame || !point || !frame.clientWidth) return
+  const margin = 16
+  if (point.x < frame.scrollLeft + margin) frame.scrollLeft = point.x - margin
+  if (point.x > frame.scrollLeft + frame.clientWidth - margin) frame.scrollLeft = point.x - frame.clientWidth + margin
+  syncScroll()
+}
+function onFocus(event: FocusEvent): void {
+  if (selectedKey.value === null) {
+    selectedKey.value = focalPoint.value?.key ?? props.points[0]?.key ?? null
+  }
+  if ((event.currentTarget as SVGSVGElement).matches(':focus-visible')) revealSelected()
+}
+function onBlur(): void {
+  if (pinnedKey.value === null) selectedKey.value = null
+}
+function cycle(delta: number): void {
+  if (!props.points.length) return
+  const current = props.points.findIndex((point) => point.key === selectedKey.value)
+  const index = (current + delta + props.points.length) % props.points.length
+  selectedKey.value = props.points[index]!.key
+  pinnedKey.value = null
+}
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    selectedKey.value = null
+    pinnedKey.value = null
+    return
+  }
+  if (event.key === 'Enter') {
+    if (active.value) {
+      event.preventDefault()
+      emit('open', active.value.key)
+    }
+    return
+  }
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  event.preventDefault()
+  cycle(event.key === 'ArrowRight' ? 1 : -1)
+  revealSelected()
+}
+/** Ring and selection stroke as inline style, so the selected point's ink outline wins. */
+function pointStyle(point: P, selected: boolean): Record<string, string> | undefined {
+  if (selected) return { stroke: 'var(--ink)', strokeWidth: '2' }
+  return point.ring ? { stroke: point.ring, strokeWidth: '1.6' } : undefined
+}
+</script>
+
+<template>
+  <figure class="cahier-scatter-cloud">
+    <figcaption class="cahier-figure-title">{{ title }}</figcaption>
+    <slot name="header" />
+    <!-- Fixed five-slot row: every slot is always rendered, so nothing reflows when
+      pan arrows become usable, unavailable or hidden. Pan arrows are hidden with
+      visibility (space kept) when there is nothing to pan. -->
+    <div class="cahier-scatter-tools" role="group" aria-label="Zoom et défilement du graphique">
+      <CahierActionButton class="cahier-scatter-tool" :class="{ 'is-unavailable': !scrollable }"
+        aria-label="Défiler vers la gauche" title="Défiler vers la gauche" :aria-controls="regionId"
+        :disabled="!scrollable || !canPanBack" @click="pan(-1)">
+        <ArrowLeft />
+      </CahierActionButton>
+      <CahierActionButton class="cahier-scatter-tool" aria-label="Dézoomer" title="Dézoomer"
+        :disabled="!zoomed" @click="zoomOut">
+        <ZoomOut />
+      </CahierActionButton>
+      <CahierActionButton class="cahier-scatter-tool" aria-label="Zoomer" title="Zoomer"
+        :disabled="zoom >= CAHIER_SCATTER_ZOOM_MAX" @click="zoomIn">
+        <ZoomIn />
+      </CahierActionButton>
+      <CahierActionButton class="cahier-scatter-tool" aria-label="Réinitialiser le zoom" title="Réinitialiser le zoom"
+        :disabled="!zoomed" @click="resetZoom">
+        <RotateCcw />
+      </CahierActionButton>
+      <CahierActionButton class="cahier-scatter-tool" :class="{ 'is-unavailable': !scrollable }"
+        aria-label="Défiler vers la droite" title="Défiler vers la droite" :aria-controls="regionId"
+        :disabled="!scrollable || !canPanForward" @click="pan(1)">
+        <ArrowRight />
+      </CahierActionButton>
+    </div>
+    <p v-if="!points.length" class="cahier-evidence-source">{{ emptyText }}</p>
+    <div :id="regionId" ref="scrollport" class="cahier-scatter-scroll" role="region" :tabindex="scrollable ? 0 : -1"
+      :aria-label="scrollable ? 'Graphique défilant : flèches gauche et droite pour faire défiler' : 'Graphique'"
+      @scroll.passive="syncScroll" @keydown.self="onScrollKeydown">
+    <CahierFigureFrame
+      :x-title="xTitle"
+      :y-title="yTitle"
+      :geometry="geometry"
+      size="standard"
+    >
+      <template #plot>
+        <div ref="plot" class="cahier-scatter-plot" :style="{ aspectRatio: `${geometry.width} / ${geometry.height}` }">
+          <svg
+            class="cahier-scatter-svg"
+            :class="{ 'is-zoomed': zoomed }"
+            :viewBox="`0 0 ${geometry.width} ${geometry.height}`"
+            role="img"
+            tabindex="0"
+            :aria-label="plotLabel"
+            :aria-describedby="active ? tooltipId : undefined"
+            @keydown="onKeydown"
+            @focus="onFocus"
+            @blur="onBlur"
+            @wheel="onWheel"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerCancel"
+            @pointerleave="onPointerLeave"
+          >
+            <defs>
+              <clipPath :id="clipId">
+                <rect :x="geometry.margin.left" :y="geometry.margin.top" :width="plotWidth" :height="plotHeight" />
+              </clipPath>
+            </defs>
+            <CahierFigureAxes :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
+            <g :clip-path="`url(#${clipId})`">
+              <g v-if="references.length" class="cahier-scatter-references" aria-hidden="true">
+                <line v-for="(reference, index) in references" :key="index" v-bind="referenceLine(reference)" />
+              </g>
+              <g class="cahier-scatter-points" aria-hidden="true">
+                <circle
+                  v-for="plotPoint in plotted"
+                  :key="plotPoint.point.key"
+                  :cx="plotPoint.x"
+                  :cy="plotPoint.y"
+                  r="4"
+                  :fill="plotPoint.point.fill"
+                  :style="pointStyle(plotPoint.point, selectedKey === plotPoint.point.key)"
+                  :class="{ 'is-selected': selectedKey === plotPoint.point.key, 'is-solid': plotPoint.point.solid, 'is-ringed': !!plotPoint.point.ring }"
+                />
+              </g>
+            </g>
+            <text
+              v-if="focalLabel && focalText"
+              class="cahier-scatter-focal-label"
+              :x="focalLabel.x"
+              :y="focalLabel.y"
+              :text-anchor="focalLabel.anchor"
+            >{{ focalText }}</text>
+          </svg>
+          <CahierFigureAxisLabels :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" />
+          <CahierFigureTooltip
+            v-if="content"
+            :id="tooltipId"
+            class="cahier-figure-tooltip--chart cahier-scatter-tooltip"
+            :class="{ 'is-above': tooltipAnchor.above }"
+            :style="{ pointerEvents: 'none', maxWidth: `${Math.max(0, viewportWidth - 24)}px` }"
+            :title="content.title"
+            :subtitle="content.subtitle"
+            :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y }"
+            aria-live="polite"
+            :rows="content.rows"
+          />
+        </div>
+      </template>
+    </CahierFigureFrame>
+    </div>
+    <slot name="footer" />
+  </figure>
+</template>
+
+<style scoped>
+.cahier-scatter-cloud { min-width: 0; margin: 0; }
+.cahier-scatter-tools { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: var(--space-1); margin-block: var(--space-2); }
+.cahier-scatter-tools .cahier-scatter-tool { display: inline-grid; place-items: center; flex: none; min-inline-size: var(--space-8); min-block-size: var(--space-8); padding: 0; }
+.cahier-scatter-tools .cahier-scatter-tool svg { inline-size: 1.25em; block-size: 1.25em; }
+.cahier-scatter-tools .cahier-scatter-tool.is-unavailable { visibility: hidden; }
+.cahier-scatter-scroll { overflow-x: auto; }
+.cahier-scatter-scroll > .cahier-figure-frame { min-inline-size: 440px; }
+.cahier-scatter-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
+.cahier-scatter-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.cahier-scatter-svg.is-zoomed { cursor: grab; touch-action: none; }
+.cahier-scatter-svg.is-zoomed:active { cursor: grabbing; }
+.cahier-scatter-scroll:focus-visible,
+.cahier-scatter-svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.cahier-scatter-references line { stroke: var(--ink); stroke-width: 1.8; stroke-dasharray: 7 5; opacity: .85; }
+.cahier-scatter-points circle { opacity: .78; }
+.cahier-scatter-points circle.is-solid { opacity: 1; }
+.cahier-scatter-points circle.is-selected { opacity: 1; stroke: var(--ink); stroke-width: 2; }
+.cahier-scatter-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
+.cahier-scatter-tooltip.is-above { transform: translate(-50%, -100%); }
+</style>
+<style>
+@import "./cahierEvidenceSource.css";
+</style>

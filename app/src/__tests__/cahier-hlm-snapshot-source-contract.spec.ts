@@ -8,10 +8,12 @@ import { habitatStatusBadge } from '@/fiche/prototype/hlm-snapshot/section'
 import { habitatSection } from './helpers/habitatSectionFixture'
 
 const hlmDirectory = join(process.cwd(), 'src', 'fiche', 'prototype', 'hlm-snapshot')
+const prototypeDirectory = join(process.cwd(), 'src', 'fiche', 'prototype')
 const sources = {
   section: readFileSync(join(hlmDirectory, 'CahierHabitatSruSection.vue'), 'utf8'),
   bars: readFileSync(join(hlmDirectory, 'HlmSnapshotBars.vue'), 'utf8'),
   cloud: readFileSync(join(hlmDirectory, 'HlmSnapshotCloud.vue'), 'utf8'),
+  scatter: readFileSync(join(prototypeDirectory, 'CahierScatterCloud.vue'), 'utf8'),
 }
 
 /** Only the scoped blocks are the section's own presentation; shared CSS is imported. */
@@ -61,7 +63,7 @@ describe('HLM snapshot strict Cahier source contract (#1039)', () => {
   })
 
   it('routes the focal label, headers and counts through figure roles', () => {
-    expect(cssRule(scopedStyle(sources.cloud), '.snapshot-cloud-focal-label'))
+    expect(cssRule(scopedStyle(sources.scatter), '.cahier-scatter-focal-label'))
       .toContain('font: var(--type-figure-label)')
 
     const sectionStyle = scopedStyle(sources.section)
