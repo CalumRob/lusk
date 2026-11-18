@@ -479,6 +479,17 @@
   color: var(--cahier-default, var(--editorial-muted));
 }
 
+/* The compared count, in the free cell under the compared label: it never takes the
+ * rank's cell, so the rank keeps the reference's place under the compared value. */
+.cahier-figure-tooltip-comparison-detail {
+  grid-column: 1;
+  color: var(--cahier-default, var(--editorial-muted));
+  font: inherit;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .cahier-figure-tooltip-comparison-value {
   color: var(--cahier-comparison-mint);
   font-weight: 700;

@@ -36,7 +36,7 @@ function rentRow(rent: HabitatRentEvidence | null, comparisonOn: boolean): reado
     value: euroPerM2(rent.focal),
     tone: 'neutral',
     marker: 'slash',
-    comparison: comparisonOn && rent.comparison !== null ? { value: euroPerM2(rent.comparison) } : null,
+    comparison: comparisonOn && rent.comparison !== null ? comparisonReading(euroPerM2(rent.comparison), rent.rank) : null,
   }]
 }
 const points = (value: number | null) => value === null ? '—' : `${new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format(value)} pt`

@@ -89,7 +89,9 @@ function rankExtreme(comparison: CahierTooltipComparison): boolean {
         <dd>{{ row.value }}<small v-if="row.detail" class="cahier-figure-tooltip-detail">{{ row.detail }}</small></dd>
         <dd v-if="row.comparison" class="cahier-figure-tooltip-row-comparison">
           <span class="cahier-figure-tooltip-comparison-label">{{ GROUPE_COMPARE_LABEL }}</span>
-          <span class="cahier-figure-tooltip-comparison-value">{{ row.comparison.value }}<small v-if="row.comparison.detail" class="cahier-figure-tooltip-detail">{{ row.comparison.detail }}</small></span>
+          <span class="cahier-figure-tooltip-comparison-value">{{ row.comparison.value }}</span>
+          <!-- The count sits in the free cell under the label, so the rank keeps the reference's place under the value. -->
+          <small v-if="row.comparison.detail" class="cahier-figure-tooltip-comparison-detail">{{ row.comparison.detail }}</small>
           <small v-if="row.comparison.rank" class="cahier-figure-tooltip-comparison-rank cahier-rank-ink" :class="{ 'is-extreme': rankExtreme(row.comparison) }">{{ row.comparison.rank }}</small>
         </dd>
       </div>

@@ -148,13 +148,13 @@ function composition(
  * Explicit mapping of our product groups to the SDES 2025 published rent buckets
  * (`loymoy_*`, the aggregate workbook's rent columns). A group gets a rent only
  * when one published bucket covers it:
- * - hlm_avant_1977 → PLUS avant 1977. Conventionné codes 50–55, 99 (64 308); SDES's bucket
- *   also counts 135 non-conventionné 50–53 (64 443), which our group leaves in PLI by rule.
+ * - hlm_avant_1977 → PLUS avant 1977. SDES's rule: conventionné codes 50–55, 99 and non-conventionné
+ *   50–53 (64 308 + 135 = 64 443, the published count exactly). Non-conventionné 54, 55, 99 go to PLI.
  * - plai → PLAI. Codes 10/11; the counts reconcile exactly (19 977).
  * - plus_pla_ordinaire → PLUS après 1977. Codes 12/13; SDES counts 98 941, ours 98 371 (−570, SDES's own rules).
  * - pls → PLS. Codes 14/15/17; SDES counts 9 333, ours 9 433 (+100, SDES's own rules).
- * No rent: pli (16 + non-conventionné pre-1977; the SDES PLI bucket also holds code 49, which is
- * our autres) and autres (no bucket).
+ * No rent: pli (16 + non-conventionné 54, 55, 99 = 662; the SDES PLI bucket also holds code 49,
+ * which is our autres, so the bucket is wider than the group) and autres (no bucket).
  */
 const RENT_BUCKET: Partial<Record<HabitatProduitKey, 'plai' | 'plus_ap' | 'plus_av' | 'pls'>> = {
   hlm_avant_1977: 'plus_av',
@@ -193,16 +193,21 @@ function groupRents(
   const focal = level[territory.code]?.[bucket]?.[0] ?? null
   let weighted = 0
   let weight = 0
+  const peerRents: (number | null)[] = []
   for (const peer of peers ?? []) {
     const [rent, count] = level[peer.code]?.[bucket] ?? [null, null]
     if (rent !== null && count !== null && count > 0) {
       weighted += rent * count
       weight += count
     }
+    // The rank reads the same-level peers, never the territory itself.
+    if (peer.code !== territory.code) peerRents.push(rent)
   }
   const comparison = peers && peers.length && weight > 0 ? weighted / weight : null
+  // Served rank of the territory's rent among the peers with a published rent (1 = highest rent).
+  const rank = servedRank(focal, peerRents)
   if (focal === null && comparison === null) return null
-  return { focal, comparison }
+  return { focal, comparison, rank }
 }
 
 function groupShare(agg: Aggregation, key: HabitatProduitKey): number | null {

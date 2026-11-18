@@ -20,6 +20,8 @@ export interface HabitatRentEvidence {
   focal: number | null
   /** Stock-weighted mean of the peers' published values; null without a comparison. */
   comparison: number | null
+  /** The territory's rent served rank among the same-level peers with a published value (1 = highest). */
+  rank: ComparisonRank | null
 }
 
 export interface HabitatProduitSegmentEvidence {

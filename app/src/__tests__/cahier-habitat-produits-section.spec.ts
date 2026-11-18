@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import CahierHabitatProduitsSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatProduitsSection.vue'
@@ -39,10 +41,12 @@ describe('Habitat section 2 — six product groups (#1039)', () => {
     const totals = Object.values(produitsFixture.communes).map((row) => row.g)
     expect(totals.reduce((sum, g) => sum + g[plaiIndex]!, 0)).toBe(19977)
     expect(totals.reduce((sum, g) => sum + g.reduce((a, b) => a + b, 0), 0)).toBe(195273)
-    // Brittany 2025 by group: HLM avant 1977 = conventionné 50–55, 99 (64 678 − 370 non-conventionné).
+    // SDES correspondence, Brittany 2025: HLM avant 1977 = conventionné 50–55, 99 (64 308) plus
+    // non-conventionné 50–53 (135) = 64 443, the published « PLUS avant 1977 » count exactly.
+    // PLI = code 16 (427) plus non-conventionné 54, 55, 99 (235) = 662.
     const groupTotal = (key: string) => totals.reduce((sum, g) => sum + g[produitsFixture.meta.groups.indexOf(key)]!, 0)
-    expect(groupTotal('hlm_avant_1977')).toBe(64308)
-    expect(groupTotal('pli')).toBe(797)
+    expect(groupTotal('hlm_avant_1977')).toBe(64443)
+    expect(groupTotal('pli')).toBe(662)
     expect(groupTotal('autres')).toBe(2387)
     expect(groupTotal('plus_pla_ordinaire')).toBe(98371)
     expect(groupTotal('pls')).toBe(9433)
@@ -230,10 +234,13 @@ describe('Published rents by product group (#1039)', () => {
     const segments = section('commune', '35288').evidence!.composition.segments
     const rent = (key: string) => segments.find((segment) => segment.key === key)!.rent
     expect(rent('hlm_avant_1977')!.focal).toBe(5.02)
-    expect(rent('plai')).toEqual({ focal: 5.81, comparison: expect.any(Number) })
+    // One peer (22002, 5,73): the focal 5,81 is the higher rent → 1er of 2.
+    expect(rent('plai')!.focal).toBe(5.81)
+    expect(rent('plai')!.comparison).toBeCloseTo(5.73, 6)
+    expect(rent('plai')!.rank).toEqual({ position: 1, size: 2, ties: null })
     expect(rent('plus_pla_ordinaire')!.focal).toBe(6.3)
     expect(rent('pls')!.focal).toBe(9.64)
-    // PLI (16 + non-conventionné pre-1977) and Autres have no single published bucket.
+    // PLI (16 + non-conventionné 54, 55, 99) and Autres have no single published bucket.
     expect(rent('pli')).toBeNull()
     expect(rent('autres')).toBeNull()
   })
@@ -280,6 +287,51 @@ describe('Published rents by product group (#1039)', () => {
     const row = wrapper.get('.cahier-figure-tooltip .cahier-figure-tooltip-row')
     expect(row.get('dd').text()).toMatch(/^107,3\s*6\s?794 logements$/)
     expect(row.get('.cahier-figure-tooltip-row-comparison').text()).toMatch(/logements/)
+    wrapper.unmount()
+  })
+})
+
+describe('Rent ranks and the rank layout (#1039)', () => {
+  it('the territory rent rank is served among the same-level peers, 1 = highest (worked example)', () => {
+    // Focal PLAI 5,81 €/m² against peers 22002 (5,73) and 29019 (6,23): one peer is higher → 2e of 3.
+    const peers = [{ code: '22002', codes: ['22002'] }, { code: '29019', codes: ['29019'] }]
+    const evidence = buildHabitatProduitsSection({
+      territory: { type: 'commune', code: '35288', name: 'Saint-Malo' },
+      focalCodes: ['35288'], comparisonPeers: peers, comparisonLabel: 'EPCI', comparisonNone: false,
+    }).evidence!
+    const plai = evidence.composition.segments.find((segment) => segment.key === 'plai')!
+    expect(plai.rent!.rank).toEqual({ position: 2, size: 3, ties: null })
+  })
+
+  it('the rent row shows the rank beside the Groupe comparé rent, in the reference place under the compared value', async () => {
+    const peers = [{ code: '22002', codes: ['22002'] }, { code: '29019', codes: ['29019'] }]
+    const evidence = buildHabitatProduitsSection({
+      territory: { type: 'commune', code: '35288', name: 'Saint-Malo' },
+      focalCodes: ['35288'], comparisonPeers: peers, comparisonLabel: 'EPCI', comparisonNone: false,
+    }).evidence!
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
+    await wrapper.get('.produits-composition .cahier-grouped-vertical-bar-chart__category-hitbox:nth-of-type(2)').trigger('mouseenter')
+    const comparison = wrapper.get('.cahier-figure-tooltip .cahier-figure-tooltip-row:nth-of-type(2) .cahier-figure-tooltip-row-comparison')
+    expect(comparison.get('.cahier-figure-tooltip-comparison-value').text()).toBe('6,23 €/m²')
+    expect(comparison.get('.cahier-figure-tooltip-comparison-rank').text()).toBe('2e/3')
+    wrapper.unmount()
+  })
+
+  it('the rank is a sibling of the value in the comparison grid, never inside the value, so a count cannot displace it', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    const hit = wrapper.findComponent(CahierLineChart).get('.cahier-line-chart__hit')
+    await hit.trigger('focus')
+    for (let step = 0; step < 7; step++) await hit.trigger('keydown', { key: 'ArrowRight' })
+    const comparison = wrapper.get('.cahier-figure-tooltip .cahier-figure-tooltip-row-comparison')
+    const rank = comparison.get('.cahier-figure-tooltip-comparison-rank')
+    expect(rank.element.parentElement).toBe(comparison.element)
+    expect(comparison.get('.cahier-figure-tooltip-comparison-value').find('.cahier-figure-tooltip-comparison-rank').exists()).toBe(false)
+    expect(comparison.get('.cahier-figure-tooltip-comparison-value').find('small').exists()).toBe(false)
+    expect(comparison.get('.cahier-figure-tooltip-comparison-detail').element.parentElement).toBe(comparison.element)
+    // The grid places the count in column 1 and the rank in column 2 (reference rule).
+    const css = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'cahierFigure.css'), 'utf8')
+    expect(css).toMatch(/\.cahier-figure-tooltip-comparison-detail \{\s*grid-column: 1;/)
+    expect(css).toMatch(/\.cahier-figure-tooltip-comparison-rank \{\s*grid-column: 2;/)
     wrapper.unmount()
   })
 })
