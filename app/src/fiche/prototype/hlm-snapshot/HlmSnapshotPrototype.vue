@@ -73,7 +73,7 @@ const produitsSection = computed(() => {
     return buildHabitatProduitsSection({
       territory: { type, code, name },
       focalCodes: [code],
-      comparisonCodes: comparisonNone.value ? null : group.value.map((commune) => commune.code),
+      comparisonPeers: comparisonNone.value ? null : group.value.map((commune) => ({ code: commune.code, codes: [commune.code] })),
       ...comparison,
     })
   }
@@ -96,9 +96,10 @@ const produitsSection = computed(() => {
   return buildHabitatProduitsSection({
     territory: { type, code, name },
     focalCodes: members.map((commune) => commune.code),
-    comparisonCodes: peers.length
-      ? peers.flatMap((peer) => membersByCode.get(peer.territoire) ?? []).map((commune) => commune.code)
-      : null,
+    comparisonPeers: peers.length ? peers.map((peer) => ({
+      code: peer.territoire,
+      codes: (membersByCode.get(peer.territoire) ?? []).map((commune) => commune.code),
+    })) : null,
     ...comparison,
   })
 })

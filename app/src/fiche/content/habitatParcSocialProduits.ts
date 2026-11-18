@@ -1,7 +1,6 @@
 /**
  * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section:
- * the 2025 social-housing stock by product group and its cohort trajectory.
- * This is a real `ContentEvidence` kind, not a unit-body escape hatch.
+ * product composition, indexed stock trajectory and first-letting period flows.
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 
@@ -18,25 +17,30 @@ export interface HabitatProduitSegmentEvidence {
   key: HabitatProduitKey
   label: string
   count: number
+  share: number
   color: string
 }
 
-export interface HabitatDonutEvidence {
+export interface HabitatCompositionEvidence {
   scopeName: string
   total: number
   segments: readonly HabitatProduitSegmentEvidence[]
 }
 
-export interface HabitatCohortBinEvidence {
+export interface HabitatPeriodEvidence {
   label: string
   /** One count per product group, in the section's group order. */
   counts: readonly number[]
+  /** 100 % shares of the period's surviving stock, same order. */
+  shares: readonly number[]
 }
 
-export interface HabitatStockYearEvidence {
+export interface HabitatStockPointEvidence {
   year: number
-  /** Null is a real gap: no verified vintage, never an interpolated number. */
-  total: number | null
+  focalTotal: number | null
+  focalIndex: number | null
+  comparisonTotal: number | null
+  comparisonIndex: number | null
 }
 
 export interface HabitatParcProduitsEvidence {
@@ -45,14 +49,18 @@ export interface HabitatParcProduitsEvidence {
   focalName: string
   comparisonLabel: string | null
   comparisonNone: boolean
-  figureTitles: { donut: string; comparison: string; trajectory: string }
-  focalDonut: HabitatDonutEvidence
-  comparisonDonut: HabitatDonutEvidence | null
-  cohortBins: readonly HabitatCohortBinEvidence[]
-  stockLine: readonly HabitatStockYearEvidence[]
+  figureTitles: { composition: string; stock: string; flow: string }
+  composition: HabitatCompositionEvidence
+  comparisonComposition: HabitatCompositionEvidence | null
+  periods: readonly HabitatPeriodEvidence[]
+  comparisonPeriods: readonly HabitatPeriodEvidence[] | null
+  stockTrajectory: readonly HabitatStockPointEvidence[]
+  /** Which same-level peer rule the compared index follows. */
+  indexBasis: string
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]
   survivorCaveat: string
+  scopeNote: string
   footerNote: string
 }
 

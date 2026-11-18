@@ -159,12 +159,25 @@ export interface CahierGroupedVerticalBarCategory {
   axisLabel: string
 }
 
+/** One stacked part of a grouped-bar column; parts sum to the series value. */
+export interface CahierGroupedBarSegment {
+  key: string
+  label: string
+  color: string
+  /** Plotted part, on the same scale as the series value (e.g. a share). */
+  value: number
+  /** Optional native count carried in the tooltip only, never in the geometry. */
+  count?: number
+}
+
 export interface CahierGroupedVerticalBarSeries {
   key: string
   label: string
   color: string
   /** One value per category, in the same order; null means unavailable. */
   values: readonly (number | null)[]
+  /** Optional stacked decomposition, one part list per category. When present the parts sum to `values`. */
+  segments?: readonly (readonly CahierGroupedBarSegment[] | null)[]
   /** A mode/category glyph the product already owns; otherwise the chart falls back to a colour dot. */
   icon?: Component
   /** This series is a compared layer drawn for a focal series key and attached under its tooltip row. */

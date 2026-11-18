@@ -81,6 +81,31 @@ function barHeight(value: number): number {
   return Math.max(1, Math.abs(yFor(value) - yFor(0)))
 }
 
+/** Stacked geometry: parts are cumulative from the baseline, one bar per column. */
+function stackedRects(seriesIndex: number, categoryIndex: number) {
+  const series = visibleSeries.value[seriesIndex]
+  const parts = series?.segments?.[categoryIndex]
+  if (!series || !parts?.length) return null
+  const x = barX(categoryIndex, seriesIndex)
+  const width = barWidth()
+  let cursor = 0
+  return parts.map((part) => {
+    const top = yFor(cursor + part.value)
+    const bottom = yFor(cursor)
+    cursor += part.value
+    return {
+      key: part.key,
+      label: part.label,
+      value: part.value,
+      x,
+      width,
+      y: Math.min(top, bottom),
+      height: Math.max(1, Math.abs(bottom - top)),
+      color: part.color,
+    }
+  })
+}
+
 const xTicks = computed<CahierFigureAxisTick[]>(() => props.figure.categories.map((category, index) => ({
   key: category.key,
   position: figureGeometry.value.margin.left + (index + 0.5) * groupWidth.value,
@@ -113,6 +138,31 @@ const tooltipRows = computed<readonly CahierTooltipRow[]>(() =>
 const selectedCategoryTitle = computed(() => selectedCategoryIndex.value === null
   ? ''
   : props.figure.categories[selectedCategoryIndex.value]!.label)
+
+const integerFormat = new Intl.NumberFormat('fr-FR')
+const shareFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+const stackedTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
+  const index = selectedCategoryIndex.value
+  if (index === null) return []
+  const rows: CahierTooltipRow[] = []
+  for (const series of visibleSeries.value) {
+    const parts = series.segments?.[index]
+    if (!parts?.length) continue
+    const total = series.values[index] ?? parts.reduce((sum, part) => sum + part.value, 0)
+    for (const part of parts) {
+      const native = part.count ?? part.value
+      rows.push({
+        label: `${series.label} · ${part.label}`,
+        value: `${props.figure.formatValue?.(native) ?? integerFormat.format(native)} · ${shareFormat.format(total > 0 ? 100 * part.value / total : 0)} %`,
+        tone: 'neutral',
+        marker: 'dot',
+        markerColor: part.color,
+      })
+    }
+  }
+  return rows
+})
+const activeTooltipRows = computed(() => stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value)
 
 const tooltipAnchor = computed<CahierFigureTooltipAnchor | undefined>(() => {
   if (selectedCategoryIndex.value === null) return undefined
@@ -164,15 +214,25 @@ function categoryHitboxStyle(index: number): Record<string, string> {
           <g v-for="(series, seriesIndex) in visibleSeries" :key="series.key">
             <template v-for="(category, categoryIndex) in figure.categories" :key="`${series.key}-${category.key}`">
               <template v-if="series.values[categoryIndex] !== null && series.values[categoryIndex] !== undefined && Number.isFinite(series.values[categoryIndex])">
-              <rect
-                class="cahier-grouped-vertical-bar-chart__bar"
-                :x="barX(categoryIndex, seriesIndex)"
-                :y="Math.min(yFor(series.values[categoryIndex]!), yFor(0))"
-                :width="barWidth()"
-                :height="barHeight(series.values[categoryIndex]!)"
-                :fill="series.color"
-                aria-hidden="true"
-              />
+                <template v-if="stackedRects(seriesIndex, categoryIndex)">
+                  <rect
+                    v-for="part in stackedRects(seriesIndex, categoryIndex)!"
+                    :key="`${series.key}-${category.key}-${part.key}`"
+                    class="cahier-grouped-vertical-bar-chart__bar cahier-grouped-vertical-bar-chart__bar--stacked"
+                    :x="part.x" :y="part.y" :width="part.width" :height="part.height"
+                    :fill="part.color" aria-hidden="true"
+                  />
+                </template>
+                <rect
+                  v-else
+                  class="cahier-grouped-vertical-bar-chart__bar"
+                  :x="barX(categoryIndex, seriesIndex)"
+                  :y="Math.min(yFor(series.values[categoryIndex]!), yFor(0))"
+                  :width="barWidth()"
+                  :height="barHeight(series.values[categoryIndex]!)"
+                  :fill="series.color"
+                  aria-hidden="true"
+                />
               </template>
             </template>
           </g>
@@ -197,7 +257,7 @@ function categoryHitboxStyle(index: number): Record<string, string> {
           v-if="selectedCategoryIndex !== null"
           class="cahier-grouped-vertical-bar-chart__tooltip cahier-figure-tooltip--chart"
           :title="selectedCategoryTitle"
-          :rows="tooltipRows"
+          :rows="activeTooltipRows"
           :anchor="tooltipAnchor"
           aria-live="polite"
         />
@@ -213,6 +273,7 @@ function categoryHitboxStyle(index: number): Record<string, string> {
 .cahier-grouped-vertical-bar-chart__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: 1; }
 .cahier-grouped-vertical-bar-chart__grid .cahier-grouped-vertical-bar-chart__axis { stroke: var(--cahier-theme-strong); stroke-width: 1.5; }
 .cahier-grouped-vertical-bar-chart__bar { fill-opacity: 0.78; shape-rendering: crispEdges; }
+.cahier-grouped-vertical-bar-chart__bar--stacked { fill-opacity: 0.92; stroke: var(--paper, var(--editorial-paper)); stroke-width: 0.5; }
 .cahier-grouped-vertical-bar-chart__hitboxes { position: absolute; inset: 0; }
 .cahier-grouped-vertical-bar-chart__category-hitbox { position: absolute; display: block; margin: 0; padding: 0; border: 0; background: transparent; cursor: help; }
 .cahier-grouped-vertical-bar-chart__category-hitbox:hover, .cahier-grouped-vertical-bar-chart__category-hitbox:focus-visible { outline: 1px solid color-mix(in srgb, var(--cahier-theme-strong) 34%, transparent); outline-offset: -1px; }
