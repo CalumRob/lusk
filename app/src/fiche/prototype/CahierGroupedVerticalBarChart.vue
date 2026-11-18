@@ -7,7 +7,11 @@ import type {
   CahierGroupedVerticalBarFigureData,
   CahierTooltipRow,
 } from '@/fiche/cahierFigureGrammaire'
-import { cahierIntegerYAxisScale, cahierSignedNiceYAxisScale } from '@/fiche/cahierFigureGrammaire'
+import {
+  cahierChartTooltipXShare,
+  cahierIntegerYAxisScale,
+  cahierSignedNiceYAxisScale,
+} from '@/fiche/cahierFigureGrammaire'
 import type { CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
 import {
   groupedBarAccessibleLabel,
@@ -25,12 +29,9 @@ const props = withDefaults(defineProps<{
   hiddenSeriesKeys?: readonly string[]
   /** Opt-in: a signed gain/loss scale with 0 as a nice, symmetric tick (see cahierSignedNiceYAxisScale). */
   signedNiceScale?: boolean
-  /** Opt-in: the owner's tooltip rows for the selected category replace the default rows. */
-  describeCategory?: (index: number) => readonly CahierTooltipRow[]
 }>(), {
   hiddenSeriesKeys: () => [],
   signedNiceScale: false,
-  describeCategory: undefined,
 })
 
 const BASE_FIGURE_GEOMETRY = {
@@ -173,11 +174,8 @@ const stackedTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
   }
   return rows
 })
-const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
-  const index = selectedCategoryIndex.value
-  if (index !== null && props.describeCategory) return props.describeCategory(index)
-  return stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value
-})
+const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() =>
+  stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value)
 
 /** The zero line: the bottom of a non-negative scale, or the interior zero of a signed one. */
 const baselineY = computed(() => Math.max(figureGeometry.value.margin.top,
@@ -190,8 +188,10 @@ const tooltipAnchor = computed<CahierFigureTooltipAnchor | undefined>(() => {
     return value === null || value === undefined || !Number.isFinite(value) ? [] : [value]
   })
   const highest = Math.max(0, ...values)
+  const rendered = plotElement.value?.getBoundingClientRect().width ?? 0
+  const share = (figureGeometry.value.margin.left + (selectedCategoryIndex.value + 0.5) * groupWidth.value) / figureGeometry.value.width
   return {
-    x: `${((figureGeometry.value.margin.left + (selectedCategoryIndex.value + 0.5) * groupWidth.value) / figureGeometry.value.width) * 100}%`,
+    x: `${cahierChartTooltipXShare(share, rendered, window.innerWidth) * 100}%`,
     y: `${Math.max(0.14, Math.min(0.84, yFor(highest) / figureGeometry.value.height)) * 100}%`,
   }
 })
@@ -295,5 +295,5 @@ function categoryHitboxStyle(index: number): Record<string, string> {
 .cahier-grouped-vertical-bar-chart__hitboxes { position: absolute; inset: 0; }
 .cahier-grouped-vertical-bar-chart__category-hitbox { position: absolute; display: block; margin: 0; padding: 0; border: 0; background: transparent; cursor: help; }
 .cahier-grouped-vertical-bar-chart__category-hitbox:hover, .cahier-grouped-vertical-bar-chart__category-hitbox:focus-visible { outline: 1px solid color-mix(in srgb, var(--cahier-theme-strong) 34%, transparent); outline-offset: -1px; }
-.cahier-grouped-vertical-bar-chart__tooltip { width: min(300px, calc(100vw - 32px)); pointer-events: none; }
+.cahier-grouped-vertical-bar-chart__tooltip { width: min(320px, calc(100vw - 32px)); max-width: calc(100% - 16px); pointer-events: none; }
 </style>

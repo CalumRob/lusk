@@ -147,6 +147,22 @@ export function cahierIntegerYAxisScale(values: readonly (number | null | undefi
   return { minimum, maximum, ticks }
 }
 
+/** The reference Cahier chart tooltip width (Mobilité and line readings), in px. */
+export const CAHIER_CHART_TOOLTIP_MAX_WIDTH_PX = 320
+
+/**
+ * Horizontal anchor for a chart tooltip, as a share of the plot width: the
+ * tooltip is centred on the hovered column and clamped so that its full width
+ * stays inside the rendered plot (the Mobilité reading rule).
+ */
+export function cahierChartTooltipXShare(xShare: number, renderedPx: number, viewportPx: number): number {
+  const tipWidth = renderedPx > 0
+    ? Math.min(CAHIER_CHART_TOOLTIP_MAX_WIDTH_PX, Math.max(0, viewportPx - 32), Math.max(0, renderedPx - 16))
+    : 0
+  const half = renderedPx > 0 ? tipWidth / 2 / renderedPx : 0.5
+  return Math.max(half, Math.min(1 - half, xShare))
+}
+
 /** A nice step (1, 2, 2.5, 5 or 10 × a power of ten) at least `rough`. */
 function niceStep(rough: number): number {
   const exponent = 10 ** Math.floor(Math.log10(rough))

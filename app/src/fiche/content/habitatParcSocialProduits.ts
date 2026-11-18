@@ -1,9 +1,9 @@
 /**
  * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section:
- * product composition, indexed stock, and the gain/loss and first-letting
- * ramp readings of the bottom-right quadrant.
+ * product composition, indexed stock and the stock/first-letting gap per product.
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
+import type { ComparisonRank } from './territoryFacts'
 
 /** Six product groups: PLAI merges FINAN_CODE 10/11 in every year. */
 export type HabitatProduitKey =
@@ -20,6 +20,8 @@ export interface HabitatProduitSegmentEvidence {
   count: number
   share: number
   color: string
+  /** The focal share's served rank among the same-level peers; null without a comparison. */
+  rank: ComparisonRank | null
 }
 
 export interface HabitatCompositionEvidence {
@@ -35,6 +37,8 @@ export interface HabitatStockPointEvidence {
   /** Summed stock of the same-level peers (park-size weighted). */
   comparisonTotal: number | null
   comparisonIndex: number | null
+  /** The focal index's served rank among the same-level peers' indices that year. */
+  comparisonRank: ComparisonRank | null
 }
 
 /** Percentage-point gap: share of 2015–2024 first lettings minus share of the 2025 stock. */
@@ -47,29 +51,8 @@ export interface HabitatGainLossEvidence {
   comparisonRecentShare: number | null
   comparisonStockShare: number | null
   comparisonGain: number | null
-}
-
-/**
- * Survivor-based estimate at one first-letting year: the product's share of the
- * 2025 surviving stock whose first-letting year is ≤ that year, out of the whole
- * surviving stock first let by then.
- */
-export interface HabitatRampPointEvidence {
-  year: number
-  focalShare: number | null
-  comparisonShare: number | null
-}
-
-export interface HabitatRampSeriesEvidence {
-  key: HabitatProduitKey
-  label: string
-  points: readonly HabitatRampPointEvidence[]
-}
-
-export interface HabitatFluxEvidence {
-  gainLoss: readonly HabitatGainLossEvidence[]
-  rampYears: readonly number[]
-  ramp: readonly HabitatRampSeriesEvidence[]
+  /** The focal gap's served rank among the same-level peers' gaps for this product. */
+  rank: ComparisonRank | null
 }
 
 export interface HabitatParcProduitsEvidence {
@@ -78,14 +61,14 @@ export interface HabitatParcProduitsEvidence {
   focalName: string
   comparisonLabel: string | null
   comparisonNone: boolean
-  figureTitles: { composition: string; stock: string }
+  figureTitles: { composition: string; stock: string; gainLoss: string }
   /** One-line footnote under the composition figure (PLAI merges pre-2008 très social codes). */
   compositionNote: string
   composition: HabitatCompositionEvidence
   comparisonComposition: HabitatCompositionEvidence | null
   stockTrajectory: readonly HabitatStockPointEvidence[]
   stockAxisMinimum: number
-  flux: HabitatFluxEvidence
+  gainLoss: readonly HabitatGainLossEvidence[]
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]
   survivorCaveat: string

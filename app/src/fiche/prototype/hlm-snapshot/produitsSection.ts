@@ -1,31 +1,27 @@
 /**
  * THROWAWAY #1039 — factual projection for section 2. Counts come from the
- * compact commune fixtures; renderers never derive groups, shares or indices.
+ * compact commune fixture; renderers never derive groups, shares, indices or
+ * ranks. Ranks are the focal value's position among the same-level peers
+ * (the focal excluded), largest value first, as the served rank of section 1.
  */
 import type {
   HabitatCompositionEvidence,
-  HabitatFluxEvidence,
   HabitatGainLossEvidence,
   HabitatParcProduitsSection,
   HabitatProduitKey,
-  HabitatRampSeriesEvidence,
   HabitatStockPointEvidence,
 } from '@/fiche/content/habitatParcSocialProduits'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
+import type { ComparisonRank } from '@/fiche/content/territoryFacts'
 import { text } from '@/fiche/content/themeContent'
 import fixture from './produits-data.json'
-import annualFixture from './produits-annual.json'
 import { PRODUIT_COLORS } from './produitsColors'
 
 const GROUPS = fixture.meta.groups as readonly HabitatProduitKey[]
-const ANNUAL_GROUPS = annualFixture.meta.groups as readonly HabitatProduitKey[]
-if (ANNUAL_GROUPS.join() !== GROUPS.join()) throw new Error('annual fixture groups differ from the stock fixture')
 const COMPOSITION_ORDER: readonly HabitatProduitKey[] = [
   'plai', 'hlm_historiques', 'plus_pla_ordinaire', 'pls', 'pli', 'autres',
 ]
 const YEARS = fixture.meta.years as readonly number[]
-const COHORT_COUNT = fixture.meta.cohorts.length
-const ANNUAL_YEARS = annualFixture.meta.years as readonly number[]
 
 export const PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
@@ -83,7 +79,6 @@ const ARGUMENT: readonly TextBlock[] = [
 
 interface CommuneRow { g: number[]; h: number[][]; s: number[] }
 const ROWS = fixture.communes as unknown as Record<string, CommuneRow>
-const ANNUAL_ROWS = annualFixture.communes as unknown as Record<string, readonly number[]>
 
 interface Aggregation {
   /** Stock 2025 counts by product group (GROUPS order). */
@@ -92,108 +87,114 @@ interface Aggregation {
   recent: number[]
   /** Total social park by year, 2012–2025. */
   stock: number[]
-  /** Cohort bins (COHORT_COUNT × GROUPS); the first two bins are the pre-2000 base. */
-  cohorts: number[][]
-  /** First lettings by year × group, flat year-major (ANNUAL_YEARS × GROUPS). */
-  annual: number[]
 }
 
 function aggregate(codes: readonly string[]): Aggregation {
   const groups = GROUPS.map(() => 0)
   const stock = YEARS.map(() => 0)
-  const cohorts = Array.from({ length: COHORT_COUNT }, () => GROUPS.map(() => 0))
-  const annual = ANNUAL_YEARS.flatMap(() => GROUPS.map(() => 0))
+  const recent = GROUPS.map(() => 0)
   for (const code of codes) {
     const row = ROWS[code]
-    if (row) {
-      row.g.forEach((value, i) => { groups[i]! += value })
-      row.h.forEach((bin, b) => bin.forEach((value, i) => { cohorts[b]![i]! += value }))
-      row.s.forEach((value, i) => { stock[i]! += value })
-    }
-    const flows = ANNUAL_ROWS[code]
-    flows?.forEach((value, k) => { annual[k]! += value })
+    if (!row) continue
+    row.g.forEach((value, i) => { groups[i]! += value })
+    row.h.slice(-2).forEach((bin) => bin.forEach((value, i) => { recent[i]! += value }))
+    row.s.forEach((value, i) => { stock[i]! += value })
   }
-  const recent = GROUPS.map((_, i) => cohorts.slice(-2).reduce((total, bin) => total + bin[i]!, 0))
-  return { groups, recent, stock, cohorts, annual }
+  return { groups, recent, stock }
 }
 const share = (value: number, total: number): number => total > 0 ? 100 * value / total : 0
-const ratio = (value: number, total: number): number | null => total > 0 ? 100 * value / total : null
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
 
-function composition(scopeName: string, groups: readonly number[]): HabitatCompositionEvidence {
+/** The served rank of a focal value among same-level peer values: 1 is the largest. */
+export function servedRank(focal: number | null, others: readonly (number | null)[]): ComparisonRank | null {
+  if (focal === null || !Number.isFinite(focal)) return null
+  const values = others.filter((value): value is number => value !== null && Number.isFinite(value))
+  const size = values.length + 1
+  if (size < 2) return null
+  const position = 1 + values.filter((value) => value > focal).length
+  const equal = values.filter((value) => value === focal).length + 1
+  return { position, size, ties: equal > 1 ? equal : null }
+}
+
+function composition(
+  scopeName: string,
+  groups: readonly number[],
+  ranks: readonly (ComparisonRank | null)[] | null,
+): HabitatCompositionEvidence {
   const total = sum(groups)
   return {
     scopeName,
     total,
-    segments: COMPOSITION_ORDER.map((key) => {
+    segments: COMPOSITION_ORDER.map((key, index) => {
       const count = groups[GROUPS.indexOf(key)] ?? 0
-      return { key, label: PRODUIT_LABELS[key], count, share: share(count, total), color: PRODUIT_COLORS[key] }
+      return {
+        key,
+        label: PRODUIT_LABELS[key],
+        count,
+        share: share(count, total),
+        color: PRODUIT_COLORS[key],
+        rank: ranks?.[index] ?? null,
+      }
     }),
   }
 }
 
-function trajectory(focal: Aggregation, peers: readonly Aggregation[]): {
+function groupShare(agg: Aggregation, key: HabitatProduitKey): number | null {
+  const total = sum(agg.groups)
+  return total > 0 ? 100 * (agg.groups[GROUPS.indexOf(key)] ?? 0) / total : null
+}
+
+function gapOf(agg: Aggregation, key: HabitatProduitKey): number | null {
+  const recentTotal = sum(agg.recent)
+  const stockTotal = sum(agg.groups)
+  if (recentTotal <= 0 || stockTotal <= 0) return null
+  const i = GROUPS.indexOf(key)
+  return share(agg.recent[i] ?? 0, recentTotal) - share(agg.groups[i] ?? 0, stockTotal)
+}
+
+function indexOf(agg: Aggregation, year: number): number | null {
+  const base = agg.stock[0] ?? 0
+  const i = YEARS.indexOf(year)
+  return base > 0 && i >= 0 ? 100 * (agg.stock[i] ?? 0) / base : null
+}
+
+function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: readonly Aggregation[]): {
   points: readonly HabitatStockPointEvidence[]
   axisMinimum: number
 } {
   const peerStocks = YEARS.map((_, i) => peers.reduce((total, peer) => total + (peer.stock[i] ?? 0), 0))
   const focalBase = focal.stock[0] ?? 0
   const peerBase = peerStocks[0] ?? 0
-  const points = YEARS.map((year, i) => ({
-    year,
-    focalTotal: focal.stock[i] ?? 0,
-    focalIndex: focalBase > 0 ? share(focal.stock[i] ?? 0, focalBase) : null,
-    comparisonTotal: peerStocks[i] ?? 0,
-    comparisonIndex: peerBase > 0 ? share(peerStocks[i] ?? 0, peerBase) : null,
-  }))
+  const points = YEARS.map((year, i) => {
+    const focalIndex = focalBase > 0 ? share(focal.stock[i] ?? 0, focalBase) : null
+    return {
+      year,
+      focalTotal: focal.stock[i] ?? 0,
+      focalIndex,
+      comparisonTotal: peerStocks[i] ?? 0,
+      comparisonIndex: peerBase > 0 ? share(peerStocks[i] ?? 0, peerBase) : null,
+      comparisonRank: servedRank(focalIndex, units.map((unit) => indexOf(unit, year))),
+    }
+  })
   const axisMinimum = Math.min(100, ...points.flatMap((point) => [
     point.focalIndex, point.comparisonIndex,
   ].filter((value): value is number => value !== null)))
   return { points, axisMinimum }
 }
 
-/**
- * Survivor-based cumulative cohorts. The pre-2000 base is the first two cohort
- * bins (LOCAT < 2000, exact); each annual value then adds one first-letting year.
- * Share at year Y = product's cumulative count / all products' cumulative count.
- */
-function rampSeries(agg: Aggregation | null): readonly (readonly (number | null)[])[] {
-  const G = GROUPS.length
-  const base = GROUPS.map((_, g) => (agg?.cohorts[0]?.[g] ?? 0) + (agg?.cohorts[1]?.[g] ?? 0))
-  const running = [...base]
-  return ANNUAL_YEARS.map((_, y) => {
-    if (agg) for (let g = 0; g < G; g++) running[g]! += agg.annual[y * G + g] ?? 0
-    const total = sum(running)
-    return GROUPS.map((_, g) => ratio(running[g]!, total))
-  })
-}
-
-function rampFor(focal: Aggregation, peer: Aggregation | null): readonly HabitatRampSeriesEvidence[] {
-  const focalShares = rampSeries(focal)
-  const peerShares = rampSeries(peer)
-  return COMPOSITION_ORDER.map((key) => {
-    const g = GROUPS.indexOf(key)
-    return {
-      key,
-      label: PRODUIT_LABELS[key],
-      points: ANNUAL_YEARS.map((year, y) => ({
-        year,
-        focalShare: focalShares[y]?.[g] ?? null,
-        comparisonShare: peer ? peerShares[y]?.[g] ?? null : null,
-      })),
-    }
-  })
-}
-
-function gainLoss(focal: Aggregation, peer: Aggregation | null): readonly HabitatGainLossEvidence[] {
-  const recentShare = (agg: Aggregation, i: number): number => share(agg.recent[i] ?? 0, sum(agg.recent))
-  const stockShare = (agg: Aggregation, i: number): number => share(agg.groups[i] ?? 0, sum(agg.groups))
+function gainLoss(
+  focal: Aggregation,
+  peer: Aggregation | null,
+  units: readonly Aggregation[],
+): readonly HabitatGainLossEvidence[] {
+  const recentTotal = sum(focal.recent)
+  const stockTotal = sum(focal.groups)
   return COMPOSITION_ORDER.map((key) => {
     const i = GROUPS.indexOf(key)
-    const focalRecentShare = recentShare(focal, i)
-    const focalStockShare = stockShare(focal, i)
-    const comparisonRecentShare = peer ? recentShare(peer, i) : null
-    const comparisonStockShare = peer ? stockShare(peer, i) : null
+    const focalRecentShare = share(focal.recent[i] ?? 0, recentTotal)
+    const focalStockShare = share(focal.groups[i] ?? 0, stockTotal)
+    const comparisonRecentShare = peer ? share(peer.recent[i] ?? 0, sum(peer.recent)) : null
+    const comparisonStockShare = peer ? share(peer.groups[i] ?? 0, sum(peer.groups)) : null
     return {
       key,
       label: SHORT_PRODUIT_LABELS[key],
@@ -205,6 +206,7 @@ function gainLoss(focal: Aggregation, peer: Aggregation | null): readonly Habita
       comparisonGain: comparisonRecentShare !== null && comparisonStockShare !== null
         ? comparisonRecentShare - comparisonStockShare
         : null,
+      rank: servedRank(gapOf(focal, key), units.map((unit) => gapOf(unit, key))),
     }
   })
 }
@@ -222,13 +224,11 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
   const focal = aggregate(input.focalCodes)
   const peers = input.comparisonNone || !input.comparisonPeers?.length ? [] : input.comparisonPeers
   const peerAggregates = peers.map((peer) => aggregate(peer.codes))
+  // Ranks read the same-level peers, never the focal territory itself.
+  const units = peers.filter((peer) => peer.code !== input.territory.code).map((peer) => aggregate(peer.codes))
   const peerTotals = peers.length ? aggregate(peers.flatMap((peer) => peer.codes)) : null
-  const stock = trajectory(focal, peerAggregates)
-  const flux: HabitatFluxEvidence = {
-    gainLoss: gainLoss(focal, peerTotals),
-    rampYears: ANNUAL_YEARS,
-    ramp: rampFor(focal, peerTotals),
-  }
+  const stock = trajectory(focal, peerAggregates, units)
+  const compositionRanks = COMPOSITION_ORDER.map((key) => servedRank(groupShare(focal, key), units.map((unit) => groupShare(unit, key))))
   return {
     key: 'parc-social-produits',
     label: input.territory.type === 'commune'
@@ -247,13 +247,14 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       figureTitles: {
         composition: 'La composition du parc social',
         stock: 'Stock social : indice 2012 = 100',
+        gainLoss: 'Mises en location 2015–2024 moins stock 2025',
       },
       compositionNote: COMPOSITION_NOTE,
-      composition: composition(input.territory.name, focal.groups),
-      comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups) : null,
+      composition: composition(input.territory.name, focal.groups, compositionRanks),
+      comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups, null) : null,
       stockTrajectory: stock.points,
       stockAxisMinimum: stock.axisMinimum,
-      flux,
+      gainLoss: gainLoss(focal, peerTotals, units),
       prose: ARGUMENT,
       sources: SOURCES,
       survivorCaveat: SURVIVOR_CAVEAT,

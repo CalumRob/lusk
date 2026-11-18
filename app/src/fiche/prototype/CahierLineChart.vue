@@ -6,6 +6,7 @@
  * supplies labels, colours, values and the tooltip reading.
  */
 import { computed, ref } from 'vue'
+import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import type {
   CahierFigureAxisTick,
   CahierFigureGeometry,
@@ -99,9 +100,7 @@ const tooltipAnchor = computed<CahierFigureTooltipAnchor | undefined>(() => {
     y = Math.max(...(series?.points.filter((v): v is number => v !== null) ?? [props.yMinimum]))
   }
   const rendered = plotElement.value?.getBoundingClientRect().width ?? 0
-  const tipWidth = rendered > 0 ? Math.min(320, Math.max(0, window.innerWidth - 32), Math.max(0, rendered - 16)) : 0
-  const half = rendered > 0 ? tipWidth / 2 / rendered : 0.5
-  const xPercent = Math.max(half, Math.min(1 - half, x / geometry.value.width))
+  const xPercent = cahierChartTooltipXShare(x / geometry.value.width, rendered, window.innerWidth)
   return { x: `${xPercent * 100}%`, y: `${Math.max(0.14, Math.min(0.84, yFor(y) / geometry.value.height)) * 100}%` }
 })
 

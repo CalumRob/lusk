@@ -3,50 +3,88 @@
 import { computed } from 'vue'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatParcProduitsEvidence } from '@/fiche/content/habitatParcSocialProduits'
-import type { CahierGroupedVerticalBarFigureData } from '@/fiche/cahierFigureGrammaire'
+import type {
+  CahierGroupedVerticalBarFigureData,
+  CahierTooltipComparison,
+  CahierTooltipRow,
+} from '@/fiche/cahierFigureGrammaire'
 import type { CahierLineReading, CahierLineSelection, CahierLineSeries } from '../cahierLineChart'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
+import { formatServedRank, formatServedRankAria } from '@/fiche/figureGrammaire'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierGroupedVerticalBarChart from '../CahierGroupedVerticalBarChart.vue'
 import CahierLineChart from '../CahierLineChart.vue'
 import CahierProse from '../CahierProse.vue'
-import CahierHabitatFlux from './CahierHabitatFlux.vue'
-import { AXIS_PRODUIT_LABELS } from './produitsSection'
+import { AXIS_PRODUIT_LABELS, PRODUIT_LABELS } from './produitsSection'
 
 const props = defineProps<{ evidence: HabitatParcProduitsEvidence }>()
-const percent = (value: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`
 /** Owner-facing focal colour: the Habitat theme strong tone, as section 1 bars use. */
 const FOCAL = 'var(--cahier-theme-strong)'
 const COMPARISON = 'var(--cahier-comparison-mint)'
-/** Throwaway variant switch: `?flux=c|ramp`, default c. */
-const FLUX_VARIANTS = ['c', 'ramp'] as const
-const fluxVariant = ((): (typeof FLUX_VARIANTS)[number] => {
-  const requested = new URLSearchParams(globalThis.location?.search ?? '').get('flux')
-  return (FLUX_VARIANTS as readonly string[]).includes(requested ?? '') ? requested as (typeof FLUX_VARIANTS)[number] : 'c'
-})()
+const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+const percent = (value: number) => `${decimal.format(value)} %`
+const points = (value: number | null) => value === null ? '—' : `${new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format(value)} pt`
+const hasComparison = computed(() => !props.evidence.comparisonNone)
 
-const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
-  categories: props.evidence.composition.segments.map((segment) => ({
-    key: segment.key,
-    label: segment.label,
-    axisLabel: AXIS_PRODUIT_LABELS[segment.key],
+/** The shared comparison reading: the group's value, with the focal's served rank. */
+function comparisonReading(value: string, rank: { position: number; size: number; ties?: number | null } | null): CahierTooltipComparison {
+  return {
+    value,
+    rank: formatServedRank(rank),
+    rankEvidence: rank,
+    rankAria: formatServedRankAria(rank),
+  }
+}
+
+const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => {
+  const focalSegments = props.evidence.composition.segments
+  const comparisonSegments = props.evidence.comparisonComposition?.segments ?? null
+  return {
+    categories: focalSegments.map((segment) => ({
+      key: segment.key,
+      label: segment.label,
+      axisLabel: AXIS_PRODUIT_LABELS[segment.key],
+    })),
+    series: [
+      {
+        key: 'focal', label: props.evidence.focalName, color: FOCAL,
+        values: focalSegments.map((segment) => segment.share),
+      },
+      ...(comparisonSegments ? [{
+        key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON,
+        values: comparisonSegments.map((segment) => segment.share),
+        comparisonFor: 'focal',
+        ranks: focalSegments.map((segment) => segment.rank),
+      }] : []),
+    ],
+    xAxisTitle: 'Par plafond de loyer, du plus bas au plus haut',
+    yAxisTitle: 'Part du parc (%)',
+    description: `Répartition du parc social de ${props.evidence.focalName} par produit. « Autres » est un solde sans rang.`,
+    formatValue: percent,
+    formatAxisTick: percent,
+  }
+})
+
+const gainFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
+  categories: props.evidence.gainLoss.map((gap) => ({
+    key: gap.key, label: PRODUIT_LABELS[gap.key], axisLabel: AXIS_PRODUIT_LABELS[gap.key],
   })),
   series: [
     {
       key: 'focal', label: props.evidence.focalName, color: FOCAL,
-      values: props.evidence.composition.segments.map((segment) => segment.share),
+      values: props.evidence.gainLoss.map((gap) => gap.focalGain),
     },
-    ...(props.evidence.comparisonComposition ? [{
-      key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON,
-      values: props.evidence.comparisonComposition.segments.map((segment) => segment.share),
-      comparisonFor: 'focal',
+    ...(hasComparison.value ? [{
+      key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON, comparisonFor: 'focal',
+      values: props.evidence.gainLoss.map((gap) => gap.comparisonGain),
+      ranks: props.evidence.gainLoss.map((gap) => gap.rank),
     }] : []),
   ],
   xAxisTitle: 'Par plafond de loyer, du plus bas au plus haut',
-  yAxisTitle: 'Part du parc (%)',
-  description: `Répartition du parc social de ${props.evidence.focalName} par produit. « Autres » est un solde sans rang.`,
-  formatValue: percent,
-  formatAxisTick: percent,
+  yAxisTitle: 'Écart (points)',
+  description: 'Part des mises en location 2015–2024 moins part du stock 2025, par produit.',
+  formatValue: points,
+  formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value),
 }))
 
 const stockMaximum = computed(() => Math.max(100, ...props.evidence.stockTrajectory.flatMap((point) => [
@@ -62,7 +100,7 @@ const stockSeries = computed<readonly CahierLineSeries[]>(() => [
     key: 'focal', label: props.evidence.focalName, color: FOCAL,
     points: props.evidence.stockTrajectory.map((point) => point.focalIndex),
   },
-  ...(!props.evidence.comparisonNone ? [{
+  ...(hasComparison.value ? [{
     key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON, comparison: true,
     points: props.evidence.stockTrajectory.map((point) => point.comparisonIndex),
   }] : []),
@@ -71,21 +109,16 @@ function describeStock(selection: CahierLineSelection): CahierLineReading | null
   if (selection.kind !== 'x') return null
   const point = props.evidence.stockTrajectory[selection.index]
   if (!point) return null
-  return {
-    title: String(point.year),
-    rows: [
-      {
-        label: props.evidence.focalName, tone: 'neutral' as const,
-        value: `${new Intl.NumberFormat('fr-FR').format(point.focalTotal ?? 0)} logements · indice ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(point.focalIndex ?? 0)}`,
-        markerColor: FOCAL,
-      },
-      ...(!props.evidence.comparisonNone ? [{
-        label: GROUPE_COMPARE_LABEL, tone: 'neutral' as const,
-        value: `${new Intl.NumberFormat('fr-FR').format(point.comparisonTotal ?? 0)} logements · indice ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(point.comparisonIndex ?? 0)}`,
-        markerColor: COMPARISON,
-      }] : []),
-    ],
+  const row: CahierTooltipRow = {
+    label: props.evidence.focalName,
+    value: point.focalIndex === null ? '—' : decimal.format(point.focalIndex),
+    tone: 'neutral',
+    markerColor: FOCAL,
+    comparison: hasComparison.value
+      ? comparisonReading(point.comparisonIndex === null ? '—' : decimal.format(point.comparisonIndex), point.comparisonRank)
+      : null,
   }
+  return { title: String(point.year), rows: [row] }
 }
 
 function sourceFor(source: ContentSource): AedarEvidenceSource {
@@ -135,7 +168,8 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         </p>
       </div>
       <div class="produits-flux-cell">
-        <CahierHabitatFlux :evidence="evidence" :variant="fluxVariant" />
+        <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.gainLoss }}</p>
+        <CahierGroupedVerticalBarChart :figure="gainFigure" signed-nice-scale />
       </div>
     </div>
     <p class="cahier-evidence-source produits-note">{{ evidence.survivorCaveat }}</p>
@@ -157,6 +191,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .produits-stock,
 .produits-copy { min-width: 0; margin: 0; }
 .produits-stock-cell { display: grid; gap: var(--space-3); }
+.produits-flux-cell { display: grid; gap: var(--space-3); }
 .produits-copy { display: grid; gap: var(--space-3); }
 .produits-copy .argument-copy { margin: 0; text-align: left; }
 .produits-sources { display: grid; gap: var(--space-1); }
