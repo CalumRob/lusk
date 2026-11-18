@@ -73,7 +73,8 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
             </thead>
             <tbody>
               <tr>
-                <td v-for="category in table.categories" :key="category.key">{{ number(category.count) }}</td>
+                <td v-for="category in table.categories" :key="category.key" :data-category="category.key"
+                  :style="{ '--snapshot-count-status': `var(--hlm-status-${category.key})` }">{{ number(category.count) }}</td>
               </tr>
             </tbody>
           </table>
@@ -147,10 +148,11 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   color: var(--cahier-comparison-mint);
   font: var(--type-figure-comparison);
 }
-/* The focal territory's own counts read in the Habitat theme and at the figure-value size;
- * the comparison table keeps the mint comparison role above. */
+/* The focal territory's counts take the SRU status colour of their column (the same
+ * --hlm-status-* as the cloud legend) at the figure-value size. The comparison table
+ * keeps the mint comparison role above. */
 .snapshot-categories--focal td {
-  color: var(--cahier-theme-strong);
+  color: var(--snapshot-count-status);
   font: var(--type-figure-value);
 }
 

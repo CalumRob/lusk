@@ -246,14 +246,76 @@ describe('focal territory SRU count table (#1039 owner feedback)', () => {
     wrapper.unmount()
   })
 
-  it('styles the focal counts with the Habitat theme strong colour and figure-value token, not raw sizes', () => {
+  it('colours each focal count by its SRU status variable at the figure-value size, not raw sizes', () => {
     const source = readFileSync(join(hlmDirectory, 'CahierHabitatSruSection.vue'), 'utf8')
     const match = source.match(/\.snapshot-categories--focal td \{([^}]*)\}/u)
     expect(match).not.toBeNull()
-    expect(match![1]).toContain('color: var(--cahier-theme-strong)')
+    expect(match![1]).toContain('color: var(--snapshot-count-status)')
     expect(match![1]).toContain('font: var(--type-figure-value)')
-    expect(match![1]).not.toMatch(/font-size|#[0-9a-fA-F]{3,8}\b|rgba?\(/u)
+    expect(match![1]).not.toMatch(/font-size|#[0-9a-fA-F]{3,8}\b|rgba?\(|cahier-theme-strong/u)
     const comparison = source.match(/\.snapshot-categories td \{([^}]*)\}/u)
     expect(comparison![1]).toContain('color: var(--cahier-comparison-mint)')
+  })
+
+  it('binds each focal count to the --hlm-status-<key> of its own column', () => {
+    const territory = { type: 'epci' as const, code: 'a', name: 'Focal' }
+    const wrapper = mount(CahierHabitatSruSection, { props: { evidence: buildHabitatAggregateSection({
+      territory,
+      members: SNAPSHOT_GROUP,
+      comparisonLabel: 'EPCI',
+      comparisonNone: false,
+      partialEpci: false,
+      peers: [{ code: 'b', name: 'Peer', members: [snapshotCommune({ code: 'b1' })] }],
+    }).evidence! } })
+    const [focal, comparison] = wrapper.findAll('.snapshot-categories')
+    const focalCells = focal!.findAll('td')
+    expect(focalCells.map((cell) => cell.attributes('data-category'))).toEqual(
+      focal!.findAll('th').map((header) => header.attributes('data-category')),
+    )
+    for (const cell of focalCells) {
+      const key = cell.attributes('data-category')
+      expect(cell.attributes('style')).toContain(`--snapshot-count-status: var(--hlm-status-${key})`)
+    }
+    expect(comparison!.classes()).not.toContain('snapshot-categories--focal')
+    wrapper.unmount()
+  })
+})
+
+describe('cloud control row is fixed and icon-only (#1039 owner feedback)', () => {
+  const LABELS = ['Défiler vers la gauche', 'Dézoomer', 'Zoomer', 'Réinitialiser le zoom', 'Défiler vers la droite']
+
+  it('always renders the same five icon-only buttons with French aria-label and title, and no visible group titles', async () => {
+    const { wrapper } = await mountCloud()
+    const row = wrapper.get('.snapshot-cloud-tools')
+    expect(row.text()).toBe('')
+    expect(wrapper.text()).not.toContain('Défilement horizontal')
+    const buttons = row.findAll('button')
+    expect(buttons.map((button) => button.attributes('aria-label'))).toEqual(LABELS)
+    expect(buttons.map((button) => button.attributes('title'))).toEqual(LABELS)
+    expect(buttons.every((button) => button.find('svg').exists())).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps every slot in place across zoom, reset and edge states: unavailable things are disabled or hidden, never removed', async () => {
+    const { wrapper } = await mountCloud()
+    const snapshot = () => wrapper.findAll('.snapshot-cloud-tools button').map((button) => ({
+      label: button.attributes('aria-label'),
+      disabled: button.attributes('disabled') !== undefined,
+      hidden: button.classes('is-unavailable'),
+    }))
+    const rest = snapshot()
+    expect(rest.map((slot) => slot.label)).toEqual(LABELS)
+    expect(rest.find((slot) => slot.label === 'Dézoomer')!.disabled).toBe(true)
+    expect(rest.find((slot) => slot.label === 'Défiler vers la gauche')!.hidden).toBe(true)
+
+    await wrapper.get('button[aria-label="Zoomer"]').trigger('click')
+    const zoomed = snapshot()
+    expect(zoomed.map((slot) => slot.label)).toEqual(LABELS)
+    expect(zoomed.find((slot) => slot.label === 'Dézoomer')!.disabled).toBe(false)
+    expect(zoomed.find((slot) => slot.label === 'Défiler vers la gauche')!.hidden).toBe(false)
+
+    await wrapper.get('button[aria-label="Réinitialiser le zoom"]').trigger('click')
+    expect(snapshot()).toEqual(rest)
+    wrapper.unmount()
   })
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { routeLocationKey, routerKey } from 'vue-router'
-import { Circle } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Circle, RotateCcw, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
 import { number, percent, statusLabels, statusOrder } from './model'
 import type { HabitatSruEvidence, HabitatSruStatus } from '@/fiche/content/habitatSruSnapshot'
@@ -367,20 +367,32 @@ function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
       <CahierFigureViewControl v-model="view" :options="views" label="Vue du nuage" :controls="scrollportId" />
       <p v-if="!canCompare && !evidence.comparisonNone" class="cahier-evidence-source">Aucun autre territoire du groupe ne peut être représenté.</p>
     </div>
-    <div class="snapshot-cloud-tools">
-      <div class="snapshot-cloud-zoom" role="group" aria-label="Zoom du graphique">
-        <span class="type-figure-label">Zoom</span>
-        <CahierActionButton aria-label="Dézoomer" :aria-disabled="!zoomed" @click="zoomOut">−</CahierActionButton>
-        <CahierActionButton aria-label="Zoomer" :aria-disabled="zoom >= CLOUD_ZOOM_MAX" @click="zoomIn">+</CahierActionButton>
-        <CahierActionButton aria-label="Réinitialiser le zoom" :aria-disabled="!zoomed" @click="resetZoom">Réinitialiser</CahierActionButton>
-      </div>
-      <div v-if="scrollable" class="snapshot-cloud-pan" role="group" aria-label="Défilement du graphique">
-        <span class="type-figure-label">Défilement horizontal</span>
-        <CahierActionButton aria-label="Défiler vers la gauche" :aria-controls="scrollportId"
-          :aria-disabled="!canPanBack" @click="pan(-1)">←</CahierActionButton>
-        <CahierActionButton aria-label="Défiler vers la droite" :aria-controls="scrollportId"
-          :aria-disabled="!canPanForward" @click="pan(1)">→</CahierActionButton>
-      </div>
+    <!-- Fixed five-slot row: every slot is always rendered, so nothing reflows when
+      pan arrows become usable, unavailable or hidden. Pan arrows are hidden with
+      visibility (space kept) when there is nothing to pan. -->
+    <div class="snapshot-cloud-tools" role="group" aria-label="Zoom et défilement du graphique">
+      <CahierActionButton class="snapshot-cloud-tool" :class="{ 'is-unavailable': !scrollable }"
+        aria-label="Défiler vers la gauche" title="Défiler vers la gauche" :aria-controls="scrollportId"
+        :disabled="!scrollable || !canPanBack" @click="pan(-1)">
+        <ArrowLeft />
+      </CahierActionButton>
+      <CahierActionButton class="snapshot-cloud-tool" aria-label="Dézoomer" title="Dézoomer"
+        :disabled="!zoomed" @click="zoomOut">
+        <ZoomOut />
+      </CahierActionButton>
+      <CahierActionButton class="snapshot-cloud-tool" aria-label="Zoomer" title="Zoomer"
+        :disabled="zoom >= CLOUD_ZOOM_MAX" @click="zoomIn">
+        <ZoomIn />
+      </CahierActionButton>
+      <CahierActionButton class="snapshot-cloud-tool" aria-label="Réinitialiser le zoom" title="Réinitialiser le zoom"
+        :disabled="!zoomed" @click="resetZoom">
+        <RotateCcw />
+      </CahierActionButton>
+      <CahierActionButton class="snapshot-cloud-tool" :class="{ 'is-unavailable': !scrollable }"
+        aria-label="Défiler vers la droite" title="Défiler vers la droite" :aria-controls="scrollportId"
+        :disabled="!scrollable || !canPanForward" @click="pan(1)">
+        <ArrowRight />
+      </CahierActionButton>
     </div>
     <p v-if="!points.length" class="cahier-evidence-source">Aucun point disponible pour cette vue.</p>
     <div :id="scrollportId" ref="scrollport" class="snapshot-cloud-scroll" role="region" :tabindex="scrollable ? 0 : -1"
@@ -479,10 +491,10 @@ function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
 <style scoped>
 .snapshot-cloud { min-width: 0; margin: 0; }
 .snapshot-cloud-views { margin-block: var(--space-3); text-align: center; }
-.snapshot-cloud-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-block: var(--space-2); }
-.snapshot-cloud-zoom, .snapshot-cloud-pan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.snapshot-cloud-tools button { min-inline-size: 44px; min-block-size: 44px; }
-.snapshot-cloud-tools button[aria-disabled="true"] { color: var(--text-muted); cursor: default; }
+.snapshot-cloud-tools { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: var(--space-1); margin-block: var(--space-2); }
+.snapshot-cloud-tools .snapshot-cloud-tool { display: inline-grid; place-items: center; flex: none; min-inline-size: var(--space-8); min-block-size: var(--space-8); padding: 0; }
+.snapshot-cloud-tools .snapshot-cloud-tool svg { inline-size: 1.25em; block-size: 1.25em; }
+.snapshot-cloud-tools .snapshot-cloud-tool.is-unavailable { visibility: hidden; }
 .snapshot-cloud-scroll { overflow-x: auto; }
 .snapshot-cloud-scroll > .cahier-figure-frame { min-inline-size: 440px; }
 .snapshot-cloud-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
