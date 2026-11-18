@@ -14,7 +14,7 @@ import type {
 } from '@/fiche/content/habitatSruSnapshot'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
-import { number, ratiosOf, sourceOf, statusLabels, statusOf } from './model'
+import { number, ratiosOf, sourceOf, statusLabels, statusOf, statusOrder, stockOf } from './model'
 import type { HlmCommune } from './model'
 import { snapshotCategories, snapshotComparison, valueFor } from './snapshotProjection'
 import type { SnapshotMetric } from './snapshotProjection'
@@ -58,9 +58,8 @@ export const HABITAT_SNAPSHOT_SOURCE_REGISTER: readonly ContentSource[] = [
   },
 ]
 
-const PROXIMITY_NOTE = '* « Proches » : tous les seuils d’une même voie EPCI ou unité urbaine sont atteints ou à moins de 10 % en dessous.'
+const PROXIMITY_NOTE = '* « Proches » : Commune hors champ, mais tous les seuils de la loi SRU sont atteints ou à moins de 10 % en dessous.'
 const PARTIAL_EPCI_NOTE = '* Périmètre breton seulement : les moyennes, les rangs et le nuage portent sur les communes bretonnes du groupe ; les conditions SRU utilisent le groupement administratif complet.'
-const MIXED_REFERENCE_NOTE = 'Groupe mixte : taux SRU publiés ou parts RPLS selon la commune ; les comptes SRU et RPLS n’ont pas le même périmètre.'
 const FOOTER_NOTE = 'Prototype #1039 · données d’exploration, hors publication. La base légale est représentée par le taux SRU publié ; son effectif exact n’est pas diffusé. Les logements vacants sont exclus de la base virtuelle. Selon la commune, les comptes SRU et RPLS n’ont pas le même périmètre.'
 
 const CATEGORY_LABELS: readonly {
@@ -80,17 +79,13 @@ const CATEGORY_LABELS: readonly {
   { key: 'outside', label: 'Non concerné', definition: null },
 ]
 
-function plural(count: number, singular: string, pluralForm: string): string {
-  return `${count} ${count > 1 ? pluralForm : singular}`
+function omittedNote(counts: Record<HabitatSruStatus, number>): string | null {
+  return counts.unknown ? `${counts.unknown} ${counts.unknown === 1 ? 'proximité à vérifier' : 'proximités à vérifier'}.` : null
 }
 
-function omittedNote(counts: Record<HabitatSruStatus, number>): string | null {
-  const parts = [
-    counts.entrant ? plural(counts.entrant, 'sans inventaire', 'sans inventaire') : null,
-    counts.discordant ? plural(counts.discordant, 'discordance', 'discordances') : null,
-    counts.unknown ? plural(counts.unknown, 'proximité à vérifier', 'proximités à vérifier') : null,
-  ].filter((part): part is string => part !== null)
-  return parts.length ? `${parts.join(' · ')}.` : null
+function displayCounts(communes: readonly HlmCommune[]) {
+  const counts = snapshotCategories(communes)
+  return { ...counts, near: counts.near + counts.discordant, discordant: 0, entrant: 0 }
 }
 
 function badgeObjective(target: number | null): string | null {
@@ -136,7 +131,7 @@ function metricFor(
   }
 }
 
-function cloudPointFor(commune: HlmCommune, focalCode: string): HabitatSruCloudPointEvidence | null {
+function cloudPointFor(commune: HlmCommune, focalCode: string | null): HabitatSruCloudPointEvidence | null {
   const ratios = ratiosOf(commune)
   if (!ratios) return null
   return {
@@ -154,24 +149,32 @@ function cloudPointFor(commune: HlmCommune, focalCode: string): HabitatSruCloudP
   }
 }
 
-export interface HabitatSruSectionInput {
-  territory: { type: 'commune'; code: string; name: string }
-  focal: HlmCommune
+interface HabitatComparisonInput {
   group: readonly HlmCommune[]
   comparisonLabel: string | null
   comparisonNone: boolean
   partialEpci: boolean
 }
 
+export interface HabitatSruSectionInput extends HabitatComparisonInput {
+  territory: { type: 'commune'; code: string; name: string }
+  focal: HlmCommune
+}
+
+function comparisonCategories(input: HabitatComparisonInput) {
+  const counts = displayCounts(input.group)
+  return {
+    comparisonLabel: input.comparisonLabel,
+    comparisonNone: input.comparisonNone,
+    partialEpci: input.partialEpci,
+    categories: CATEGORY_LABELS.map((category) => ({ ...category, count: counts[category.key] })),
+    omittedNote: input.comparisonNone ? null : omittedNote(counts),
+    proximityNote: PROXIMITY_NOTE,
+  }
+}
+
 export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSruSection {
   const { focal, group } = input
-  const counts = snapshotCategories(group)
-  const categories = CATEGORY_LABELS.map((category) => ({
-    ...category,
-    count: counts[category.key],
-  }))
-  const mixedReference = group.some((commune) => commune.inventory !== null)
-    && group.some((commune) => commune.inventory === null)
   const ordered = [
     ...group.filter((commune) => commune.code !== focal.code),
     focal,
@@ -205,20 +208,74 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
         metricFor('actual', focal, group, input.comparisonNone),
         metricFor('virtual', focal, group, input.comparisonNone),
       ],
-      comparisonLabel: input.comparisonLabel,
-      comparisonNone: input.comparisonNone,
-      partialEpci: input.partialEpci,
-      mixedReference,
+      ...comparisonCategories(input),
       comparisonNote: input.comparisonNone || group.some((commune) => commune.code === focal.code)
         ? null
         : 'Commune suivie hors du groupe : pas de rang.',
-      categories,
-      omittedNote: input.comparisonNone ? null : omittedNote(counts),
-      proximityNote: PROXIMITY_NOTE,
       partialEpciNote: input.partialEpci ? PARTIAL_EPCI_NOTE : null,
-      mixedReferenceNote: input.comparisonNone ? null : mixedReference ? MIXED_REFERENCE_NOTE : null,
       footerNote: FOOTER_NOTE,
       points,
+    },
+    provenance: SOURCES.map((source) => `${source.source} ${source.version}`),
+    lecture: null,
+    explorationTargets: [],
+  }
+}
+
+interface HabitatAggregateInput extends HabitatComparisonInput {
+  territory: { type: 'epci' | 'departement'; code: string; name: string }
+  members: readonly HlmCommune[]
+}
+
+function summedShares(communes: readonly HlmCommune[]) {
+  let stock = 0, principal = 0, secondary = 0
+  for (const commune of communes) {
+    const count = stockOf(commune)
+    // Do not report a territory-wide share for an incomplete inventory.
+    if (count === null) return { actual: null, virtual: null }
+    stock += count
+    principal += commune.principal
+    secondary += commune.secondary
+  }
+  return {
+    actual: principal > 0 ? 100 * stock / principal : null,
+    virtual: principal + secondary > 0 ? 100 * stock / (principal + secondary) : null,
+  }
+}
+
+export function buildHabitatAggregateSection(input: HabitatAggregateInput): HabitatSruSection {
+  const { territory, members } = input
+  const shares = summedShares(members)
+  const reference = summedShares(input.comparisonNone ? [] : input.group)
+  const counts = displayCounts(members)
+  const metric = (key: SnapshotMetric, title: string): HabitatSruMetricEvidence => ({
+    key, title, focalValue: shares[key], comparisonMean: reference[key],
+    comparisonRank: null, objectiveVisible: false,
+    unavailableNote: !input.comparisonNone && reference[key] === null ? 'Comparaison indisponible' : null,
+  })
+  return {
+    key: 'parc-social-communal',
+    label: territory.type === 'epci' ? 'Le parc social intercommunal' : 'Le parc social départemental',
+    availability: 'complete',
+    indicators: [],
+    evidence: {
+      kind: 'habitat-sru-parc-social', territory, focalName: territory.name,
+      status: null, statusLabel: null, target: null, entry: null, classificationNote: null,
+      memberStatuses: statusOrder.filter((key) => counts[key] > 0).map((key) => ({
+        key, count: counts[key], label: CATEGORY_LABELS.find((category) => category.key === key)?.label ?? statusLabels[key],
+      })),
+      prose: [
+        [text('Le même stock social est rapporté à deux bases du recensement : les résidences principales seules, puis les résidences principales et secondaires. Chaque part est calculée à partir des effectifs additionnés, pas d’une moyenne des taux communaux.')],
+        [text('Le stock provient de l’inventaire SRU lorsqu’il est disponible et du RPLS sinon. Ces parts ne sont pas des taux légaux SRU : les badges décrivent les situations des communes, pas un objectif pour le territoire.')],
+      ],
+      sources: SOURCES,
+      figureTitles: { bars: 'La place du logement social', cloud: 'Le parc social dans les communes du territoire' },
+      metrics: [metric('actual', 'Base résidences principales'), metric('virtual', 'Base virtuelle : principales + secondaires')],
+      ...comparisonCategories(input),
+      comparisonNote: null,
+      partialEpciNote: input.partialEpci ? '* Pour les EPCI à cheval sur la Bretagne, seules les communes bretonnes sont prises en compte.' : null,
+      footerNote: 'Prototype #1039 · données d’exploration, hors publication. Les logements vacants sont exclus. Les inventaires SRU et RPLS n’ont pas le même périmètre.',
+      points: members.map((commune) => cloudPointFor(commune, null)).filter((point) => point !== null),
     },
     provenance: SOURCES.map((source) => `${source.source} ${source.version}`),
     lecture: null,
@@ -229,5 +286,5 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
 /** Badge copy is app-owned presentation over the evidence's served status/target. */
 export function habitatStatusBadge(evidence: HabitatSruEvidence): string {
   const objective = badgeObjective(evidence.target)
-  return objective ? `${objective} — ${evidence.statusLabel}` : evidence.statusLabel
+  return objective ? `${objective} — ${evidence.statusLabel}` : evidence.statusLabel ?? ''
 }

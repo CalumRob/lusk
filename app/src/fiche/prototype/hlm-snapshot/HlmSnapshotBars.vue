@@ -74,14 +74,13 @@ function tooltipRows(metric: HabitatSruMetricEvidence): readonly CahierTooltipRo
           <div class="snapshot-bar-head snapshot-bar-head--reference">
             <span class="type-figure-label">
               {{ GROUPE_COMPARE_LABEL }}<sup v-if="evidence.partialEpci" aria-hidden="true">*</sup>
-              <small v-if="evidence.mixedReference">Mixte SRU / RPLS</small>
             </span>
             <span class="type-figure-comparison">{{ percent(metric.comparisonMean) }}</span>
           </div>
           <div
             class="snapshot-track snapshot-track--reference"
             role="img"
-            :aria-label="`Moyenne du ${GROUPE_COMPARE_LABEL.toLowerCase()}${evidence.comparisonLabel ? ` (${evidence.comparisonLabel})` : ''} : ${percent(metric.comparisonMean)}`"
+            :aria-label="`${evidence.memberStatuses ? 'Part agrégée' : 'Moyenne'} du ${GROUPE_COMPARE_LABEL.toLowerCase()}${evidence.comparisonLabel ? ` (${evidence.comparisonLabel})` : ''} : ${percent(metric.comparisonMean)}`"
           >
             <span
               v-if="metric.comparisonMean !== null"
@@ -125,7 +124,6 @@ function tooltipRows(metric: HabitatSruMetricEvidence): readonly CahierTooltipRo
 .snapshot-bar-pair-title { margin: 0 0 var(--space-4); color: var(--ink); }
 .snapshot-bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1); }
 .snapshot-bar-head .type-figure-label { color: var(--cahier-default); text-transform: uppercase; overflow-wrap: anywhere; }
-.snapshot-bar-head .type-figure-label small { display: block; font: var(--type-figure-legend); letter-spacing: normal; text-transform: none; }
 .snapshot-bar-head .type-figure-label sup { font: inherit; vertical-align: super; }
 .snapshot-bar-head--reference { margin-top: var(--space-3); }
 .snapshot-bar-head--reference .type-figure-comparison { color: var(--brand-200); }

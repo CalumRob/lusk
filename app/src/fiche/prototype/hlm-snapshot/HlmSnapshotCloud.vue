@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
-import { number, percent, statusOrder } from './model'
+import { number, percent, statusLabels, statusOrder } from './model'
 import type { HabitatSruEvidence, HabitatSruStatus } from '@/fiche/content/habitatSruSnapshot'
 import CahierFigureFrame from '../CahierFigureFrame.vue'
 import CahierFigureAxes from '../CahierFigureAxes.vue'
@@ -45,12 +45,15 @@ const yTicks = computed(() => ticks.value.map((tick) => ({ key: tick, position: 
 
 const activePlot = computed(() => plotted.value.find((plot) => plot.point.code === selectedCode.value) ?? null)
 const active = computed(() => activePlot.value?.point ?? null)
+function displayStatus(status: HabitatSruStatus): HabitatSruStatus | null {
+  return status === 'discordant' ? 'near' : status === 'entrant' ? null : status
+}
 const statuses = computed(() => statusOrder.filter((status) =>
-  points.value.some((point) => point.status === status)))
+  points.value.some((point) => displayStatus(point.status) === status)))
 const entries = computed<FigureLegendEntry[]>(() => [
   ...statuses.value.map((status) => ({
     key: status,
-    label: props.evidence.points.find((point) => point.status === status)?.statusLabel ?? status,
+    label: statusLabels[status],
     marker: 'dot' as const,
   })),
   ...(props.evidence.target !== null
@@ -143,7 +146,7 @@ function onKeydown(event: KeyboardEvent): void {
   cycle(event.key === 'ArrowRight' ? 1 : -1)
 }
 function pointColor(status: HabitatSruStatus): string {
-  return `var(--hlm-status-${status})`
+  return `var(--hlm-status-${displayStatus(status) ?? 'entrant'})`
 }
 </script>
 
@@ -163,7 +166,7 @@ function pointColor(status: HabitatSruStatus): string {
             :viewBox="`0 0 ${geometry.width} ${geometry.height}`"
             role="img"
             tabindex="0"
-            :aria-label="`${points.length} communes. ${focalPoint?.name ?? evidence.focalName} est repérée par son nom. Flèches gauche et droite pour examiner les points ; Échap pour fermer le détail.`"
+            :aria-label="`${points.length} communes. ${focalPoint ? `${focalPoint.name} est repérée par son nom. ` : ''}Flèches gauche et droite pour examiner les points ; Échap pour fermer le détail.`"
             :aria-describedby="active ? 'hlm-cloud-tooltip' : undefined"
             @keydown="onKeydown"
             @focus="onFocus"
@@ -215,21 +218,21 @@ function pointColor(status: HabitatSruStatus): string {
             :class="{ 'is-above': tooltipAnchor.above }"
             :style="{ pointerEvents: 'none' }"
             :title="active.name"
-            :subtitle="`${active.statusLabel} · ${active.sourceLabel}`"
+            :subtitle="active.status === 'entrant' || active.status === 'discordant' ? active.sourceLabel : `${active.statusLabel} · ${active.sourceLabel}`"
             :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y }"
             aria-live="polite"
             :rows="tooltipRows"
           />
         </div>
       </template>
-      <CahierFigureLegend :entries="entries" :mark-colors="markColors" label="Situations SRU et objectif" />
+      <CahierFigureLegend :entries="entries" :mark-colors="markColors" :label="evidence.target === null ? 'Situations SRU' : 'Situations SRU et objectif'" />
       <p v-if="evidence.partialEpciNote" class="cahier-evidence-source snapshot-cloud-note">{{ evidence.partialEpciNote }}</p>
     </CahierFigureFrame>
   </figure>
 </template>
 
 <style scoped>
-.snapshot-cloud { min-width: 0; margin: var(--space-10) 0 0; }
+.snapshot-cloud { min-width: 0; margin: 0; }
 .snapshot-cloud-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .snapshot-cloud-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .snapshot-cloud-svg:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }

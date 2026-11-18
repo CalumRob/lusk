@@ -186,20 +186,17 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       expect.stringContaining('SDES — RPLS'),
       expect.stringContaining('INSEE — recensement'),
     ])
-    expect(wrapper.find('.snapshot-status-badge').exists()).toBe(false)
-    expect(wrapper.get('.snapshot-status-row .snapshot-status-legend').text()).toBe('Objectif : 20 % — Objectif atteint')
-    expect(wrapper.find('.snapshot-status-legend .cahier-figure-legend-mark--dot').exists()).toBe(true)
-    expect(wrapper.get('.snapshot-compare-helper .cahier-figure-legend-label').text()).toBe(GROUPE_COMPARE_LABEL)
+    expect(wrapper.get('.snapshot-status-badge').text()).toBe('Objectif : 20 % — Objectif atteint')
+    expect(wrapper.get('.snapshot-compare-title').text()).toBe(GROUPE_COMPARE_LABEL)
     expect(wrapper.find('.snapshot-bars .cahier-figure-legend').text()).toContain('Objectif 20,0 %')
     expect(wrapper.find('.snapshot-bars').text()).not.toContain('repère hypothétique')
     expect(wrapper.find('.snapshot-bars').text()).not.toMatch(/moyenne des parts communales|Rangs décroissants/iu)
     expect(wrapper.text()).not.toContain('Dans le groupe comparé')
     expect(wrapper.text()).not.toMatch(/effectif\s+\d+/u)
-    expect(wrapper.text()).toContain('* « Proches » : tous les seuils d’une même voie EPCI ou unité urbaine sont atteints ou à moins de 10 % en dessous.')
     wrapper.unmount()
   })
 
-  it('keeps one category row, omits the deleted deficit wording and footnotes unpublished states', async () => {
+  it('groups discordant counts under Proches and omits unpublished status labels', async () => {
     const wrapper = await render()
     const headers = wrapper.findAll('.snapshot-categories th')
     expect(headers.map((header) => header.attributes('data-category'))).toEqual([
@@ -210,8 +207,9 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(headers[2]!.attributes('title')).toContain('Déficit prononcé au sens de la loi SRU')
     expect(headers[5]!.text().replace(/\u00AD/gu, '')).toBe('Non concerné')
     expect(wrapper.get('.snapshot-categories tbody').findAll('td').map((cell) => cell.text()))
-      .toEqual(['2', '1', '1', '1', '1', '1'])
-    expect(wrapper.get('.snapshot-figure-col').text()).toContain('1 sans inventaire · 1 discordance.')
+      .toEqual(['2', '1', '1', '1', '2', '1'])
+    expect(wrapper.get('.snapshot-status-col').text()).toContain('Commune hors champ, mais tous les seuils de la loi SRU sont atteints ou à moins de 10 % en dessous.')
+    expect(wrapper.text()).not.toMatch(/sans inventaire|inventaire non disponible|statut et taux discordants/i)
     wrapper.unmount()
   })
 
@@ -295,10 +293,10 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     none.unmount()
   })
 
-  it('keeps the mixed-source caveat once, under the prose', async () => {
+  it('keeps the mixed-source caveat in the prose, not under the comparison label', async () => {
     const wrapper = await render()
-    const mixed = wrapper.findAll('.cahier-evidence-source').filter((note) => note.text().includes('Groupe mixte'))
-    expect(mixed).toHaveLength(1)
+    expect(wrapper.get('.snapshot-copy .argument-copy').text()).toContain('Lorsque le groupe comparé mêle des taux SRU publiés et des parts RPLS')
+    expect(wrapper.get('.snapshot-bars').text()).not.toContain('Mixte SRU / RPLS')
     expect(wrapper.find('.snapshot-bars .cahier-evidence-source').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -308,7 +306,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       group: SNAPSHOT_GROUP.filter((commune) => commune.code !== '35288'),
       comparisonLabel: 'groupe personnalisé',
     })
-    const notes = wrapper.findAll('.snapshot-figure-col .cahier-evidence-source')
+    const notes = wrapper.findAll('.snapshot-status-col .cahier-evidence-source')
       .filter((note) => note.text().includes('hors du groupe'))
     expect(notes).toHaveLength(1)
     expect(wrapper.find('.snapshot-bars').text()).not.toContain('hors du groupe')

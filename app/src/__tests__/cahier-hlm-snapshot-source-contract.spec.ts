@@ -91,46 +91,33 @@ describe('HLM snapshot strict Cahier source contract (#1039)', () => {
     wrapper.unmount()
   })
 
-  it('renders the combined objective/status as one shared single-item legend, not a chip', () => {
+  it('renders the combined objective/status as a badge', () => {
     const wrapper = mountSection()
-    expect(wrapper.find('.snapshot-status-badge').exists()).toBe(false)
-    const legend = wrapper.get('.snapshot-status-row .cahier-figure-legend')
-    expect(legend.classes()).toContain('snapshot-status-legend')
-    const items = legend.findAll('.cahier-figure-legend-item')
-    expect(items).toHaveLength(1)
-    expect(items[0]!.text()).toBe(habitatStatusBadge(habitatSection().evidence!))
-    expect(items[0]!.find('.cahier-figure-legend-mark--dot').exists()).toBe(true)
-    expect(items[0]!.get('.cahier-figure-legend-mark').attributes('style'))
-      .toContain('var(--hlm-status-met)')
+    expect(wrapper.get('.snapshot-status-badge').text()).toBe(habitatStatusBadge(habitatSection().evidence!))
     wrapper.unmount()
   })
 
-  it('renders the comparison helper through the legend primitive with comparison ink', () => {
+  it('uses a glyph-free axis label for the comparison table', () => {
     const wrapper = mountSection()
-    const helper = wrapper.get('.snapshot-compare-helper')
-    expect(helper.element.tagName).toBe('UL')
-    expect(helper.classes()).toContain('cahier-figure-legend')
-    expect(helper.find('.cahier-figure-legend-label').text()).toBe(GROUPE_COMPARE_LABEL)
-    expect(helper.find('.cahier-figure-legend-mark--square').exists()).toBe(true)
-    expect(helper.get('.cahier-figure-legend-mark').attributes('style'))
-      .toContain('var(--brand-200)')
+    const title = wrapper.get('.snapshot-compare-title')
+    expect(title.classes()).toContain('type-figure-label')
+    expect(title.text()).toBe(GROUPE_COMPARE_LABEL)
+    expect(title.find('.cahier-figure-legend-mark').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('places bars, status, table and notes in the left column, prose and sources right', () => {
+  it('orders the quadrants as status, prose, bars, cloud', () => {
     const wrapper = mountSection()
     const left = wrapper.get('.snapshot-figure-col')
-    const right = wrapper.get('.snapshot-copy')
-    const order = ['snapshot-bars', 'snapshot-status-row', 'snapshot-compare-helper', 'snapshot-categories', 'snapshot-notes']
-    expect(order.map((name) => [...left.element.children]
-      .findIndex((child) => String(child.className).includes(name)))).toEqual([0, 1, 2, 3, 4])
-    expect(String(right.element.children[0]!.className)).toContain('cahier-prose')
-    expect(String(right.element.children[1]!.className)).toContain('snapshot-sources')
-    expect(right.findAll('.cahier-evidence-source a')).toHaveLength(3)
-    expect(left.findAll('.cahier-evidence-source').length).toBeGreaterThan(0)
-    expect(wrapper.get('.snapshot-opening').element.compareDocumentPosition(
-      wrapper.get('.snapshot-cloud').element,
-    ) & 4).toBeTruthy()
+    const right = wrapper.get('.snapshot-status-col')
+    expect(left.text()).not.toContain('Mixte SRU / RPLS')
+    expect(right.find('.snapshot-status-badge').exists()).toBe(true)
+    expect(right.find('.snapshot-categories').exists()).toBe(true)
+    const prose = wrapper.get('.snapshot-copy')
+    expect(prose.findAll('.cahier-evidence-source a')).toHaveLength(3)
+    expect(prose.element.compareDocumentPosition(left.element) & 4).toBeTruthy()
+    expect([...wrapper.get('.snapshot-opening').element.children])
+      .toEqual([right.element, prose.element, left.element, wrapper.get('.snapshot-cloud').element])
     wrapper.unmount()
   })
 })

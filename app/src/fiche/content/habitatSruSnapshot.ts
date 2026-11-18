@@ -66,10 +66,12 @@ export interface HabitatSruCategoryEvidence {
 
 export interface HabitatSruEvidence {
   kind: 'habitat-sru-parc-social'
-  territory: { type: 'commune'; code: string; name: string }
+  territory: { type: 'commune' | 'epci' | 'departement'; code: string; name: string }
   focalName: string
-  status: HabitatSruStatus
-  statusLabel: string
+  status: HabitatSruStatus | null
+  statusLabel: string | null
+  /** Counts of member communes, never a status assigned to the territory itself. */
+  memberStatuses?: readonly { key: HabitatSruStatus; label: string; count: number }[]
   target: number | null
   entry: string | null
   classificationNote: string | null
@@ -80,7 +82,6 @@ export interface HabitatSruEvidence {
   comparisonLabel: string | null
   comparisonNone: boolean
   partialEpci: boolean
-  mixedReference: boolean
   /** One section-level caveat, e.g. a focal outside a custom comparison group. */
   comparisonNote: string | null
   categories: readonly HabitatSruCategoryEvidence[]
@@ -88,7 +89,6 @@ export interface HabitatSruEvidence {
   omittedNote: string | null
   proximityNote: string
   partialEpciNote: string | null
-  mixedReferenceNote: string | null
   footerNote: string
   points: readonly HabitatSruCloudPointEvidence[]
 }

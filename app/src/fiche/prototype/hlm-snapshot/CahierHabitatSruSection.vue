@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
+import CahierFigureScalar from '../CahierFigureScalar.vue'
 import CahierProse from '../CahierProse.vue'
 import HlmSnapshotBars from './HlmSnapshotBars.vue'
 import HlmSnapshotCloud from './HlmSnapshotCloud.vue'
@@ -14,28 +14,14 @@ import { habitatStatusBadge } from './section'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
 
-const badge = computed(() => habitatStatusBadge(props.evidence))
-
-/** One shared legend item carries the combined objective/status reading. */
-const statusEntry = computed<readonly FigureLegendEntry[]>(() => [{
-  key: 'status',
-  label: badge.value,
-  marker: 'dot',
-}])
-const statusColors = computed<Readonly<Record<string, string>>>(() => ({
-  status: `var(--hlm-status-${props.evidence.status})`,
-}))
-
-/** The classical comparison helper uses the app-owned wording and comparison ink. */
-const comparisonHelperEntry: readonly FigureLegendEntry[] = [{
-  key: 'comparison',
-  label: GROUPE_COMPARE_LABEL,
-  marker: 'square',
-  tone: 'peer',
-}]
-const comparisonHelperColors: Readonly<Record<string, string>> = {
-  comparison: 'var(--brand-200)',
-}
+const status = computed(() => {
+  const kind = props.evidence.status
+  if (!kind || kind === 'entrant') return null
+  return kind === 'discordant'
+    ? { key: 'near', label: 'Proches*', marker: 'dot' as const }
+    : { key: kind, label: habitatStatusBadge(props.evidence), marker: 'dot' as const }
+})
+const statusColors = computed(() => status.value ? { [status.value.key]: `var(--hlm-status-${status.value.key})` } : {})
 
 const categoryAria = computed(() => `Situations SRU du groupe comparé${props.evidence.comparisonLabel ? ` — ${props.evidence.comparisonLabel}` : ''}`)
 
@@ -54,25 +40,18 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 <template>
   <div class="habitat-sru">
     <div class="snapshot-opening">
-      <div class="snapshot-figure-col">
-        <HlmSnapshotBars :evidence="evidence" />
-
-        <div class="snapshot-status-row" :data-status="evidence.status">
-          <CahierFigureLegend
-            class="snapshot-status-legend"
-            :entries="statusEntry"
-            :mark-colors="statusColors"
-            label="Statut SRU de la commune"
-          />
+      <figure class="snapshot-status-col">
+        <figcaption class="cahier-figure-title">{{ evidence.memberStatuses ? 'Les situations SRU des communes' : 'La situation au regard de la loi SRU' }}</figcaption>
+        <div v-if="evidence.memberStatuses" class="snapshot-status-scalars">
+          <CahierFigureScalar v-for="item in evidence.memberStatuses" :key="item.key"
+            :value="number(item.count)" :label="item.label" label-role="metric"
+            :aria-label="`${item.label} : ${number(item.count)} communes`" />
         </div>
+        <CahierFigureLegend v-else-if="status" class="snapshot-status-badge"
+          :entries="[status]" :mark-colors="statusColors" label="Situation SRU" />
 
         <template v-if="!evidence.comparisonNone">
-          <CahierFigureLegend
-            class="snapshot-compare-helper"
-            :entries="comparisonHelperEntry"
-            :mark-colors="comparisonHelperColors"
-            :label="GROUPE_COMPARE_LABEL"
-          />
+          <p class="snapshot-compare-title type-figure-label">{{ GROUPE_COMPARE_LABEL }}</p>
           <table class="snapshot-categories" :aria-label="categoryAria">
             <thead>
               <tr>
@@ -97,30 +76,20 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         <p v-else class="cahier-evidence-source">Aucune comparaison sélectionnée.</p>
 
         <div class="snapshot-notes">
-          <p v-if="evidence.entry === 'new_2026'" class="cahier-evidence-source">
-            Entrée dans le dispositif en 2026 · l’inventaire est absent : le repli RPLS ne permet pas de conclure à l’atteinte de l’objectif.
-          </p>
-          <p v-else-if="evidence.classificationNote" class="cahier-evidence-source">{{ evidence.classificationNote }}</p>
           <p v-if="evidence.omittedNote" class="cahier-evidence-source">{{ evidence.omittedNote }}</p>
           <p v-if="evidence.comparisonNote" class="cahier-evidence-source">{{ evidence.comparisonNote }}</p>
-          <p v-if="!evidence.comparisonNone" class="cahier-evidence-source">{{ evidence.proximityNote }}</p>
-          <p v-if="evidence.mixedReferenceNote" class="cahier-evidence-source">{{ evidence.mixedReferenceNote }}</p>
+          <p v-if="!evidence.comparisonNone || evidence.memberStatuses || status?.key === 'near'" class="cahier-evidence-source">{{ evidence.proximityNote }}</p>
         </div>
-      </div>
-
-      <div class="snapshot-copy">
+      </figure>
+      <aside class="argument-side snapshot-copy">
         <CahierProse class="argument-copy" :blocks="evidence.prose" />
         <div class="snapshot-sources">
-          <CahierEvidenceSource
-            v-for="source in evidence.sources"
-            :key="source.id"
-            :source="sourceFor(source)"
-          />
+          <CahierEvidenceSource v-for="source in evidence.sources" :key="source.id" :source="sourceFor(source)" />
         </div>
-      </div>
+      </aside>
+      <HlmSnapshotBars class="snapshot-figure-col" :evidence="evidence" />
+      <HlmSnapshotCloud :evidence="evidence" />
     </div>
-
-    <HlmSnapshotCloud :evidence="evidence" />
 
     <p class="cahier-evidence-source snapshot-footer">{{ evidence.footerNote }}</p>
   </div>
@@ -128,15 +97,14 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 
 <style scoped>
 .habitat-sru {
-  --hlm-status-met: var(--theme-habitat-strong);
-  --hlm-status-deficit: var(--theme-habitat);
-  --hlm-status-carence: color-mix(in srgb, var(--theme-habitat) 64%, var(--editorial-margin));
-  --hlm-status-exempt: color-mix(in srgb, var(--theme-habitat) 38%, var(--editorial-muted));
-  --hlm-status-entrant: var(--editorial-ink);
-  --hlm-status-discordant: var(--editorial-margin);
-  --hlm-status-near: color-mix(in srgb, var(--theme-habitat) 55%, var(--editorial-ink));
+  --hlm-status-met: var(--theme-milieux-strong);
+  --hlm-status-deficit: var(--theme-habitat-strong);
+  --hlm-status-carence: color-mix(in oklab, var(--editorial-margin) 65%, var(--ink));
+  --hlm-status-exempt: var(--theme-mobilite-strong);
+  --hlm-status-entrant: var(--editorial-muted);
+  --hlm-status-near: var(--theme-programmes-strong);
   --hlm-status-outside: var(--editorial-muted);
-  --hlm-status-unknown: var(--editorial-muted);
+  --hlm-status-unknown: var(--editorial-ink);
   min-width: 0;
 }
 
@@ -144,17 +112,27 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-10);
-  align-items: start;
+  align-items: center;
 }
 
-.snapshot-figure-col { min-width: 0; }
-.snapshot-copy { min-width: 0; }
-.snapshot-status-row { margin: var(--space-5) 0 var(--space-4); }
-/* The shared legend already centres its items; keep the intent local so the
- * combined status and the comparison helper stay centred in the left column. */
-.snapshot-status-legend,
-.snapshot-compare-helper { justify-content: center; }
-.snapshot-compare-helper { margin-block: 0; }
+.snapshot-figure-col, .snapshot-status-col, .snapshot-copy { min-width: 0; margin: 0; }
+.snapshot-copy { display: grid; gap: var(--space-3); }
+.snapshot-copy .argument-copy { margin: 0; text-align: left; }
+.snapshot-status-scalars {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-block: var(--space-4);
+}
+.snapshot-status-badge {
+  width: fit-content;
+  margin: var(--space-4) auto;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--fine-rule);
+  border-radius: var(--radius-full);
+}
+.snapshot-compare-title { margin: var(--space-4) 0 0; color: var(--cahier-default); text-align: center; }
 
 .snapshot-categories {
   width: 100%;
@@ -176,7 +154,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 }
 
 .snapshot-notes { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
-.snapshot-sources { display: grid; gap: var(--space-1); margin-top: var(--space-5); }
+.snapshot-sources { display: grid; gap: var(--space-1); }
 .snapshot-footer {
   margin: var(--space-6) 0 0;
   padding-top: var(--space-3);
@@ -197,7 +175,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 @media (max-width: 760px) {
   .snapshot-opening { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 }
-/* Six owner labels cannot share one row inside the narrow left column without
+/* Six owner labels cannot share one row inside the narrow status column without
  * touching. Keep the real table (name, headers, definitions, comparison counts)
  * and lay its cells out as three columns of two label-above-count pairs. The
  * wide breakpoint below 1280 keeps the original single header + count row. */
