@@ -161,19 +161,19 @@ describe('Cahier typography roles', () => {
 
   it('uses the existing light mint token only for the numeric comparison reference', () => {
     expect(cssRule(comparisonSource, '.cahier-comparison-value .region-emphasis'))
-      .toContain('color: var(--brand-200)')
+      .toContain('color: var(--cahier-comparison-mint)')
     expect(cssRule(comparisonSource, '.cahier-comparison-value'))
       .toContain('color: var(--cahier-default)')
     expect(comparisonSource).toContain('Groupe comparé :')
   })
 
-  it('keeps the tooltip comparison one type step smaller with a brand-200 value and rank', () => {
+  it('keeps the tooltip comparison one type step smaller with a comparison mint value and rank', () => {
     expect(cssRule(figureCss, '.cahier-figure-tooltip-row-comparison'))
       .toContain('font: var(--type-figure-comparison)')
     expect(cssRule(figureCss, '.cahier-figure-tooltip-comparison-value'))
-      .toContain('color: var(--brand-200)')
+      .toContain('color: var(--cahier-comparison-mint)')
     expect(cssRule(figureCss, '.cahier-figure-tooltip-comparison-rank'))
-      .toContain('color: var(--brand-200)')
+      .toContain('color: var(--cahier-comparison-mint)')
   })
 
   it('keeps a tooltip self-sufficient outside a figure frame', () => {

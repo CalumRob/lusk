@@ -101,7 +101,7 @@ function comparisonAccessibleName(): string {
 }
 
 .cahier-comparison-value .region-emphasis {
-  color: var(--brand-200);
+  color: var(--cahier-comparison-mint);
   font-weight: 700;
 }
 .cahier-comparison-value__state { position: relative; width: 2.75rem; height: 2.75rem; display: inline-grid; flex: 0 0 2.75rem; place-items: center; }

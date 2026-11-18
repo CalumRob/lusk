@@ -59,6 +59,7 @@ describe('DESIGN.md §2 — Brand ramp', () => {
     expectToken('--brand-50', '#F0F6F5')
     expectToken('--brand-100', '#CCE3DE')
     expectToken('--brand-200', '#83ACA7')
+    expectToken('--cahier-comparison-mint', '#719B96')
     expectToken('--brand-500', '#57726F')
   })
 

@@ -79,7 +79,7 @@ describe('Rang de la sélection — valeur du Groupe comparé', () => {
     expect(mark.attributes('aria-label')).toContain('Médiane des communes de Rennes Métropole')
     const chip = wrapper.get('.cahier-rank')
     expect(chip.attributes('title')).toContain('moins = mieux')
-    expect(getComputedStyle(chip.element).color).toBe(getComputedStyle(document.documentElement).getPropertyValue('--brand-200').trim())
+    expect(getComputedStyle(chip.element).color).toBe(getComputedStyle(document.documentElement).getPropertyValue('--cahier-comparison-mint').trim())
     expect(chip.attributes('aria-label')).toBeUndefined()
     expect(chip.attributes('aria-hidden')).toBe('true')
   })

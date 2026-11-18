@@ -241,7 +241,7 @@ const stateMessage = computed(() => mobiliteShareStateMessage({
   flex: 0 0 auto;
 }
 .mobilite-share-track__segment--share { background: var(--brand-500); }
-.mobilite-share-track__segment--share-comparison { background: var(--brand-200); }
+.mobilite-share-track__segment--share-comparison { background: var(--cahier-comparison-mint); }
 .mobilite-share-track__segment--complement { background: transparent; }
 .mobilite-share-track__track--empty {
   display: flex;

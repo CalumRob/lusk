@@ -151,7 +151,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 }
 .snapshot-categories td {
   padding: var(--space-2) var(--space-1);
-  color: var(--brand-200);
+  color: var(--cahier-comparison-mint);
   font: var(--type-figure-comparison);
 }
 

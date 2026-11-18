@@ -394,7 +394,7 @@ const legendEntries = computed<readonly FigureLegendEntry[]>(() => {
 })
 const legendColors = {
   territory: 'var(--brand-500)',
-  comparison: 'var(--brand-200)',
+  comparison: 'var(--cahier-comparison-mint)',
 }
 const legendSelected = computed(() => showComparison.value ? ['comparison'] : [])
 
@@ -595,7 +595,7 @@ const unavailableState = computed(() => {
 }
 .mobilite-raccordement-curve__comparison {
   fill: none;
-  stroke: var(--brand-200);
+  stroke: var(--cahier-comparison-mint);
   stroke-width: 2.5;
   stroke-dasharray: 10 6;
   stroke-linecap: round;
@@ -618,7 +618,7 @@ const unavailableState = computed(() => {
 }
 .mobilite-raccordement-curve__cursor-point--comparison {
   fill: var(--paper);
-  stroke: var(--brand-200);
+  stroke: var(--cahier-comparison-mint);
   stroke-width: 2;
 }
 .mobilite-raccordement-curve__hit-surface {

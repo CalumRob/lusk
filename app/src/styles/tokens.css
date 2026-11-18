@@ -55,6 +55,8 @@
   --brand-50: #F0F6F5;
   --brand-100: #CCE3DE; /* the mint — original requested color */
   --brand-200: #83ACA7;
+  /* Cahier comparison reference values, ranks and marks; not a brand ramp step. */
+  --cahier-comparison-mint: #719B96;
   --brand-300: color-mix(in oklab, var(--brand-500) 60%, #FFFFFF);
   --brand-500: #57726F; /* the anchor */
   --brand-600: color-mix(in oklab, var(--brand-500) 85%, #0C1B19); /* hover, primary button */

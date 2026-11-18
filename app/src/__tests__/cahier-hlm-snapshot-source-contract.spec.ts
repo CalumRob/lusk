@@ -69,7 +69,7 @@ describe('HLM snapshot strict Cahier source contract (#1039)', () => {
       .toContain('font: var(--type-figure-label)')
     const countRule = cssRule(sectionStyle, '.snapshot-categories td')
     expect(countRule).toContain('font: var(--type-figure-comparison)')
-    expect(countRule).toContain('color: var(--brand-200)')
+    expect(countRule).toContain('color: var(--cahier-comparison-mint)')
     expect(countRule).not.toContain('--type-figure-value')
     expect(countRule).not.toContain('--ink')
   })

@@ -126,10 +126,10 @@ function tooltipRows(metric: HabitatSruMetricEvidence): readonly CahierTooltipRo
 .snapshot-bar-head .type-figure-label { color: var(--cahier-default); text-transform: uppercase; overflow-wrap: anywhere; }
 .snapshot-bar-head .type-figure-label sup { font: inherit; vertical-align: super; }
 .snapshot-bar-head--reference { margin-top: var(--space-3); }
-.snapshot-bar-head--reference .type-figure-comparison { color: var(--brand-200); }
+.snapshot-bar-head--reference .type-figure-comparison { color: var(--cahier-comparison-mint); }
 .snapshot-track { position: relative; height: .875rem; background: color-mix(in srgb, var(--cahier-default) 18%, var(--paper)); border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); }
 .snapshot-track-fill { display: block; height: 100%; background: var(--cahier-theme-strong); }
-.snapshot-track--reference .snapshot-track-fill { background: var(--brand-200); }
+.snapshot-track--reference .snapshot-track-fill { background: var(--cahier-comparison-mint); }
 .snapshot-track:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
 .snapshot-objective { position: absolute; top: -8px; bottom: -8px; border-left: 2px dashed var(--ink); }
 .snapshot-bars :deep(.cahier-rank) { margin-top: var(--space-2); }

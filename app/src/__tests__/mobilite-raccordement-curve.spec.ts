@@ -434,12 +434,12 @@ describe('CahierMobiliteRaccordementCurve — approved travel-time figure (#1006
     wrapper.unmount()
   })
 
-  it('uses the brand territory line and the brand-200 dashed reference from the shared tokens', () => {
+  it('uses the brand territory line and the Cahier mint dashed reference from the shared tokens', () => {
     const source = readFileSync(join(
       process.cwd(), 'src', 'fiche', 'prototype', 'CahierMobiliteRaccordementCurve.vue',
     ), 'utf8')
     expect(source).toContain('stroke: var(--brand-500)')
-    expect(source).toMatch(/\.mobilite-raccordement-curve__comparison\s*\{[^}]*stroke: var\(--brand-200\)/u)
+    expect(source).toMatch(/\.mobilite-raccordement-curve__comparison\s*\{[^}]*stroke: var\(--cahier-comparison-mint\)/u)
     expect(source).toMatch(/\.mobilite-raccordement-curve__comparison\s*\{[^}]*stroke-dasharray/u)
     // Compact AEDAR-ramp proportions, never a protected AEDAR component.
     expect(source).toContain('height: 300')
