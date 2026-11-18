@@ -14,7 +14,7 @@ import type {
 } from '@/fiche/content/habitatSruSnapshot'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
-import { number, ratiosOf, sourceOf, statusLabels, statusOf, statusOrder, stockOf } from './model'
+import { number, ratiosOf, sourceOf, statusLabels, statusOf, stockOf } from './model'
 import type { HlmCommune } from './model'
 import { compareSnapshotValues, snapshotCategories, snapshotComparison, valueFor } from './snapshotProjection'
 import type { SnapshotMetric } from './snapshotProjection'
@@ -86,6 +86,10 @@ function omittedNote(counts: Record<HabitatSruStatus, number>): string | null {
 function displayCounts(communes: readonly HlmCommune[]) {
   const counts = snapshotCategories(communes)
   return { ...counts, near: counts.near + counts.discordant, discordant: 0, entrant: 0 }
+}
+
+function categoriesFor(counts: ReturnType<typeof displayCounts>): readonly HabitatSruCategoryEvidence[] {
+  return CATEGORY_LABELS.map((category) => ({ ...category, count: counts[category.key] }))
 }
 
 function badgeObjective(target: number | null): string | null {
@@ -167,7 +171,7 @@ function comparisonCategories(input: HabitatComparisonInput, communes: readonly 
     comparisonLabel: input.comparisonLabel,
     comparisonNone: input.comparisonNone,
     partialEpci: input.partialEpci,
-    categories: CATEGORY_LABELS.map((category) => ({ ...category, count: counts[category.key] })),
+    categories: categoriesFor(counts),
     categoryUnit: 'communes' as const,
     omittedNote: input.comparisonNone ? null : omittedNote(counts),
     proximityNote: PROXIMITY_NOTE,
@@ -279,9 +283,10 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
     evidence: {
       kind: 'habitat-sru-parc-social', territory, focalName: territory.name,
       status: null, statusLabel: null, target: null, entry: null, classificationNote: null,
-      memberStatuses: statusOrder.filter((key) => counts[key] > 0).map((key) => ({
-        key, count: counts[key], label: CATEGORY_LABELS.find((category) => category.key === key)?.label ?? statusLabels[key],
-      })),
+      memberStatuses: categoriesFor(counts),
+      memberOmittedNote: omittedNote(counts),
+      memberPoints: members.map((commune) => cloudPointFor(commune, null))
+        .filter((point): point is HabitatSruCloudPointEvidence => point !== null),
       prose: [
         [text('Le même stock social est rapporté à deux bases du recensement : les résidences principales seules, puis les résidences principales et secondaires. Chaque part est calculée à partir des effectifs additionnés, pas d’une moyenne des taux communaux.')],
         [text('Le stock provient de l’inventaire SRU lorsqu’il est disponible et du RPLS sinon. Ces parts ne sont pas des taux légaux SRU : les situations concernent les communes, pas un objectif pour le territoire.')],

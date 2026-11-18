@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, Minus } from 'lucide-vue-next'
+import { Check, X } from 'lucide-vue-next'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
-import CahierFigureScalar from '../CahierFigureScalar.vue'
 import CahierProse from '../CahierProse.vue'
 import HlmSnapshotBars from './HlmSnapshotBars.vue'
 import HlmSnapshotCloud from './HlmSnapshotCloud.vue'
@@ -14,20 +13,26 @@ import { number } from './model'
 import { habitatStatusBadge } from './section'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
-const statusIcons: Readonly<Record<string, typeof Check>> = { met: Check, deficit: Minus }
+const statusIcons = { met: Check, deficit: X, carence: X }
 
 const status = computed(() => {
   const kind = props.evidence.status
   if (!kind || kind === 'entrant') return null
   return kind === 'discordant'
     ? { key: 'near', label: 'Proches*', marker: 'dot' as const }
-    : { key: kind, label: habitatStatusBadge(props.evidence), ...(kind === 'met' || kind === 'deficit'
+    : { key: kind, label: habitatStatusBadge(props.evidence), ...(kind in statusIcons
       ? { marker: 'icon' as const, iconKey: kind }
       : { marker: 'dot' as const }) }
 })
 const statusColors = computed(() => status.value ? { [status.value.key]: `var(--hlm-status-${status.value.key})` } : {})
 
-const categoryAria = computed(() => `Situations SRU : nombre de ${props.evidence.categoryUnit} du groupe comparé${props.evidence.comparisonLabel ? ` — ${props.evidence.comparisonLabel}` : ''}`)
+const statusTables = computed(() => {
+  const { memberStatuses, focalName, comparisonNone, comparisonLabel, categories } = props.evidence
+  return [
+    ...(memberStatuses ? [{ key: 'focal', title: focalName, context: focalName, categories: memberStatuses }] : []),
+    ...(!comparisonNone ? [{ key: 'comparison', title: GROUPE_COMPARE_LABEL, context: comparisonLabel ?? GROUPE_COMPARE_LABEL, categories }] : []),
+  ]
+})
 
 function sourceFor(source: ContentSource): AedarEvidenceSource {
   return {
@@ -46,22 +51,16 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
     <div class="snapshot-opening">
       <figure class="snapshot-status-col">
         <figcaption class="cahier-figure-title">{{ evidence.memberStatuses ? 'Les situations SRU des communes' : 'La situation au regard de la loi SRU' }}</figcaption>
-        <div v-if="evidence.memberStatuses" class="snapshot-status-scalars">
-          <CahierFigureScalar v-for="item in evidence.memberStatuses" :key="item.key"
-            :value="number(item.count)" :label="item.label" label-role="metric"
-            :icon="statusIcons[item.key]"
-            :aria-label="`${item.label} : ${number(item.count)} communes`" />
-        </div>
-        <CahierFigureLegend v-else-if="status" class="snapshot-status-badge"
+        <CahierFigureLegend v-if="status" class="snapshot-status-badge"
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
-        <template v-if="!evidence.comparisonNone">
-          <p class="snapshot-compare-title type-figure-label">{{ GROUPE_COMPARE_LABEL }}</p>
-          <table class="snapshot-categories" :aria-label="categoryAria">
+          <table v-for="table in statusTables" :key="table.key" class="snapshot-categories" role="table"
+            :aria-label="`Situations SRU : nombre de ${evidence.categoryUnit} — ${table.context}`">
+            <caption class="snapshot-compare-title type-figure-label">{{ table.title }}</caption>
             <thead>
               <tr>
                 <th
-                  v-for="category in evidence.categories"
+                  v-for="category in table.categories"
                   :key="category.key"
                   scope="col"
                   :data-category="category.key"
@@ -73,14 +72,14 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
             </thead>
             <tbody>
               <tr>
-                <td v-for="category in evidence.categories" :key="category.key">{{ number(category.count) }}</td>
+                <td v-for="category in table.categories" :key="category.key">{{ number(category.count) }}</td>
               </tr>
             </tbody>
           </table>
-        </template>
-        <p v-else class="cahier-evidence-source">Aucune comparaison sélectionnée.</p>
+        <p v-if="evidence.comparisonNone" class="cahier-evidence-source">Aucune comparaison sélectionnée.</p>
 
         <div class="snapshot-notes">
+          <p v-if="evidence.memberOmittedNote" class="cahier-evidence-source">{{ evidence.focalName }} : {{ evidence.memberOmittedNote }}</p>
           <p v-if="evidence.omittedNote" class="cahier-evidence-source">{{ evidence.omittedNote }}</p>
           <p v-if="evidence.comparisonNote" class="cahier-evidence-source">{{ evidence.comparisonNote }}</p>
           <p v-if="!evidence.comparisonNone || evidence.memberStatuses || status?.key === 'near'" class="cahier-evidence-source">{{ evidence.proximityNote }}</p>
@@ -123,23 +122,16 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .snapshot-figure-col, .snapshot-status-col, .snapshot-copy { min-width: 0; margin: 0; }
 .snapshot-copy { display: grid; gap: var(--space-3); }
 .snapshot-copy .argument-copy { margin: 0; text-align: left; }
-.snapshot-status-scalars {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-block: var(--space-4);
-}
 .snapshot-status-badge {
   justify-content: center;
   margin-block: var(--space-4);
 }
-.snapshot-compare-title { margin: var(--space-4) 0 0; color: var(--cahier-default); text-align: center; }
+.snapshot-compare-title { padding-block-end: var(--space-2); color: var(--cahier-default); text-align: center; }
 
 .snapshot-categories {
   width: 100%;
   border-collapse: collapse;
-  margin: var(--space-3) 0 0;
+  margin: var(--space-4) 0 0;
   text-align: center;
 }
 .snapshot-categories th {
@@ -193,18 +185,19 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   .snapshot-categories tr { display: contents; }
   .snapshot-categories th,
   .snapshot-categories td { padding: 0; }
-  .snapshot-categories th:nth-child(1) { grid-area: 1 / 1 / 2 / 2; }
-  .snapshot-categories td:nth-child(1) { grid-area: 2 / 1 / 3 / 2; }
-  .snapshot-categories th:nth-child(2) { grid-area: 1 / 2 / 2 / 3; }
-  .snapshot-categories td:nth-child(2) { grid-area: 2 / 2 / 3 / 3; }
-  .snapshot-categories th:nth-child(3) { grid-area: 1 / 3 / 2 / 4; }
-  .snapshot-categories td:nth-child(3) { grid-area: 2 / 3 / 3 / 4; }
-  .snapshot-categories th:nth-child(4) { grid-area: 3 / 1 / 4 / 2; }
-  .snapshot-categories td:nth-child(4) { grid-area: 4 / 1 / 5 / 2; }
-  .snapshot-categories th:nth-child(5) { grid-area: 3 / 2 / 4 / 3; }
-  .snapshot-categories td:nth-child(5) { grid-area: 4 / 2 / 5 / 3; }
-  .snapshot-categories th:nth-child(6) { grid-area: 3 / 3 / 4 / 4; }
-  .snapshot-categories td:nth-child(6) { grid-area: 4 / 3 / 5 / 4; }
+  .snapshot-compare-title { grid-column: 1 / -1; }
+  .snapshot-categories th:nth-child(1) { grid-area: 2 / 1; }
+  .snapshot-categories td:nth-child(1) { grid-area: 3 / 1; }
+  .snapshot-categories th:nth-child(2) { grid-area: 2 / 2; }
+  .snapshot-categories td:nth-child(2) { grid-area: 3 / 2; }
+  .snapshot-categories th:nth-child(3) { grid-area: 2 / 3; }
+  .snapshot-categories td:nth-child(3) { grid-area: 3 / 3; }
+  .snapshot-categories th:nth-child(4) { grid-area: 4 / 1; }
+  .snapshot-categories td:nth-child(4) { grid-area: 5 / 1; }
+  .snapshot-categories th:nth-child(5) { grid-area: 4 / 2; }
+  .snapshot-categories td:nth-child(5) { grid-area: 5 / 2; }
+  .snapshot-categories th:nth-child(6) { grid-area: 4 / 3; }
+  .snapshot-categories td:nth-child(6) { grid-area: 5 / 3; }
 }
 </style>
 <style>

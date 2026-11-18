@@ -16,9 +16,17 @@
   cursor: pointer;
 }
 
-.cahier-action-button:hover {
+.cahier-action-button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--cahier-theme) 8%, transparent);
 }
+
+.cahier-action-button[aria-pressed="true"] {
+  border-color: currentColor;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.cahier-action-button:disabled { color: var(--text-muted); cursor: default; }
 
 .cahier-action-button:focus-visible {
   outline: 2px solid var(--accent-primary);

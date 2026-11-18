@@ -80,7 +80,7 @@ function tooltipRows(metric: HabitatSruMetricEvidence): readonly CahierTooltipRo
           <div
             class="snapshot-track snapshot-track--reference"
             role="img"
-            :aria-label="`${evidence.memberStatuses ? 'Part agrégée' : 'Moyenne'} du ${GROUPE_COMPARE_LABEL.toLowerCase()}${evidence.comparisonLabel ? ` (${evidence.comparisonLabel})` : ''} : ${percent(metric.comparisonMean)}`"
+            :aria-label="`Moyenne du ${GROUPE_COMPARE_LABEL.toLowerCase()}${evidence.comparisonLabel ? ` (${evidence.comparisonLabel})` : ''} : ${percent(metric.comparisonMean)}`"
           >
             <span
               v-if="metric.comparisonMean !== null"

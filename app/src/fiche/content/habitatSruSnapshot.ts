@@ -72,7 +72,8 @@ export interface HabitatSruEvidence {
   status: HabitatSruStatus | null
   statusLabel: string | null
   /** Counts of member communes, never a status assigned to the territory itself. */
-  memberStatuses?: readonly { key: HabitatSruStatus; label: string; count: number }[]
+  memberStatuses?: readonly HabitatSruCategoryEvidence[]
+  memberOmittedNote?: string | null
   target: number | null
   entry: string | null
   classificationNote: string | null
@@ -93,6 +94,8 @@ export interface HabitatSruEvidence {
   partialEpciNote: string | null
   footerNote: string
   points: readonly HabitatSruCloudPointEvidence[]
+  /** Aggregate pages can also inspect the focal territory's communal observations. */
+  memberPoints?: readonly HabitatSruCloudPointEvidence[]
 }
 
 export interface HabitatSruSection

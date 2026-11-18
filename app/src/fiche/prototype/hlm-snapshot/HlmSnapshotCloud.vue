@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { Circle } from 'lucide-vue-next'
 import type { FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
 import { number, percent, statusLabels, statusOrder } from './model'
@@ -9,6 +9,9 @@ import CahierFigureAxes from '../CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '../CahierFigureAxisLabels.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
 import CahierFigureTooltip from '../CahierFigureTooltip.vue'
+import CahierFigureViewControl from '../CahierFigureViewControl.vue'
+import CahierActionButton from '../CahierActionButton.vue'
+import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { cloudTooltipAnchor, nearestCloudPoint } from './cloudGeometry'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
@@ -17,6 +20,8 @@ const plot = ref<HTMLElement | null>(null)
 const renderedWidth = ref(440)
 const scrollLeft = ref(0)
 const viewportWidth = ref(440)
+const maxScroll = ref(0)
+const scrollportId = `hlm-cloud-plot-${useId()}`
 const tooltipId = `hlm-cloud-tooltip-${useId()}`
 const selectedCode = ref<string | null>(null)
 const pinnedCode = ref<string | null>(null)
@@ -37,10 +42,29 @@ const geometry = computed(() => ({
   height: renderedWidth.value < 500 ? 300 : 340,
   margin: { top: 26, right: 18, bottom: 55, left: 60 },
 }))
-const points = computed(() => props.evidence.points)
-const kind = computed(() => props.evidence.territory.type)
+type View = 'members' | 'comparison'
+const preferredView = ref<View>('comparison')
+const canCompare = computed(() => !props.evidence.comparisonNone && props.evidence.points.some((point) => !point.isFocal))
+const view = computed<View>({
+  get: () => canCompare.value ? preferredView.value : 'members',
+  set: (value) => { preferredView.value = value },
+})
+const views = computed(() => [
+  { value: 'members' as const, label: 'Communes du territoire' },
+  { value: 'comparison' as const, label: GROUPE_COMPARE_LABEL, disabled: !canCompare.value },
+])
+const memberView = computed(() => props.evidence.memberPoints !== undefined && view.value === 'members')
+const points = computed(() => memberView.value ? props.evidence.memberPoints! : props.evidence.points)
+const kind = computed(() => memberView.value ? 'commune' : props.evidence.territory.type)
 const unit = computed(() => kind.value === 'epci' ? 'EPCI' : kind.value === 'departement' ? 'départements' : 'communes')
+const title = computed(() => memberView.value
+  ? `Le parc social dans les communes · ${props.evidence.focalName}`
+  : props.evidence.figureTitles.cloud)
 const focalPoint = computed(() => points.value.find((point) => point.isFocal) ?? null)
+watch(() => [memberView.value, props.evidence.territory.code], () => {
+  selectedCode.value = pinnedCode.value = null
+  scrollport.value?.scrollTo({ left: 0 })
+})
 const maximum = computed(() => Math.max(5, Math.ceil(Math.max(
   props.evidence.target ?? 0,
   ...points.value.flatMap((point) => [point.x, point.y]),
@@ -136,6 +160,16 @@ function syncScroll(): void {
   if (!scrollport.value?.clientWidth) return
   scrollLeft.value = scrollport.value.scrollLeft
   viewportWidth.value = scrollport.value.clientWidth
+  maxScroll.value = scrollport.value.scrollWidth - viewportWidth.value
+}
+function pan(direction: -1 | 1): void {
+  if (direction < 0 ? scrollLeft.value <= 1 : scrollLeft.value >= maxScroll.value - 1) return
+  scrollport.value?.scrollBy({ left: direction * Math.max(48, viewportWidth.value * 0.4) })
+}
+function onScrollKeydown(event: KeyboardEvent): void {
+  if (maxScroll.value <= 1 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+  event.preventDefault()
+  pan(event.key === 'ArrowRight' ? 1 : -1)
 }
 function revealSelected(): void {
   const frame = scrollport.value
@@ -144,8 +178,6 @@ function revealSelected(): void {
   const margin = 16
   if (point.x < frame.scrollLeft + margin) frame.scrollLeft = point.x - margin
   if (point.x > frame.scrollLeft + frame.clientWidth - margin) frame.scrollLeft = point.x - frame.clientWidth + margin
-  if (point.y < frame.scrollTop + margin) frame.scrollTop = point.y - margin
-  if (point.y > frame.scrollTop + frame.clientHeight - margin) frame.scrollTop = point.y - frame.clientHeight + margin
   syncScroll()
 }
 function onFocus(event: FocusEvent): void {
@@ -184,8 +216,22 @@ function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
 
 <template>
   <figure class="snapshot-cloud">
-    <figcaption class="cahier-figure-title">{{ evidence.figureTitles.cloud }}</figcaption>
-    <div ref="scrollport" class="snapshot-cloud-scroll" role="region" tabindex="0" aria-label="Graphique défilant" @scroll.passive="syncScroll">
+    <figcaption class="cahier-figure-title">{{ title }}</figcaption>
+    <div v-if="evidence.memberPoints" class="snapshot-cloud-views">
+      <CahierFigureViewControl v-model="view" :options="views" label="Vue du nuage" :controls="scrollportId" />
+      <p v-if="!canCompare && !evidence.comparisonNone" class="cahier-evidence-source">Aucun autre territoire du groupe ne peut être représenté.</p>
+    </div>
+    <div v-if="maxScroll > 1" class="snapshot-cloud-pan" role="group" aria-label="Défilement du graphique">
+      <span class="type-figure-label">Défilement horizontal</span>
+      <CahierActionButton aria-label="Défiler vers la gauche" :aria-controls="scrollportId"
+        :aria-disabled="scrollLeft <= 1" @click="pan(-1)">←</CahierActionButton>
+      <CahierActionButton aria-label="Défiler vers la droite" :aria-controls="scrollportId"
+        :aria-disabled="scrollLeft >= maxScroll - 1" @click="pan(1)">→</CahierActionButton>
+    </div>
+    <p v-if="!points.length" class="cahier-evidence-source">Aucun point disponible pour cette vue.</p>
+    <div :id="scrollportId" ref="scrollport" class="snapshot-cloud-scroll" role="region" :tabindex="maxScroll > 1 ? 0 : -1"
+      :aria-label="maxScroll > 1 ? 'Graphique défilant : flèches gauche et droite pour faire défiler' : 'Graphique'"
+      @scroll.passive="syncScroll" @keydown.self="onScrollKeydown">
     <CahierFigureFrame
       :x-title="kind === 'commune' ? 'Base SRU, sinon résidences principales (%)' : 'Résidences principales (%)'"
       y-title="Base virtuelle (%)"
@@ -267,7 +313,11 @@ function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
 
 <style scoped>
 .snapshot-cloud { min-width: 0; margin: 0; }
-.snapshot-cloud-scroll { max-block-size: max(14rem, 65svh); overflow: auto; }
+.snapshot-cloud-views { margin-block: var(--space-3); text-align: center; }
+.snapshot-cloud-pan { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-block: var(--space-2); }
+.snapshot-cloud-pan button { min-inline-size: 44px; min-block-size: 44px; }
+.snapshot-cloud-pan button[aria-disabled="true"] { color: var(--text-muted); cursor: default; }
+.snapshot-cloud-scroll { overflow-x: auto; }
 .snapshot-cloud-scroll > .cahier-figure-frame { min-inline-size: 440px; }
 .snapshot-cloud-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .snapshot-cloud-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; -webkit-tap-highlight-color: transparent; }

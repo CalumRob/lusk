@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ContentSection } from '@/fiche/content/themeContent'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
+import CahierHabitatSruSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatSruSection.vue'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
 import { cahierCaptureFamily, captureCahierSection } from '@/fiche/prototype/cahierExportCapture'
 import { evaluerDisponibiliteExportPdf } from '@/fiche/prototype/cahierPdfExport'
@@ -57,6 +58,42 @@ function captureFor(section: ContentSection) {
 }
 
 describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
+  it('keeps separate member status counts and switches the cloud without changing the selected comparison', async () => {
+    const territory = { type: 'epci' as const, code: 'a', name: 'Focal' }
+    const members = SNAPSHOT_GROUP
+    const peer = { code: 'b', name: 'Peer', members: [snapshotCommune({ code: 'b1' })] }
+    const input = { territory, members, comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false, peers: [peer] }
+    const wrapper = mount(CahierHabitatSruSection, { props: { evidence: buildHabitatAggregateSection(input).evidence! } })
+    const tables = wrapper.findAll('.snapshot-categories')
+    expect(tables.map((table) => table.get('caption').text())).toEqual(['Focal', GROUPE_COMPARE_LABEL])
+    expect(tables[0]!.findAll('td').map((cell) => cell.text())).toEqual(['2', '1', '1', '1', '2', '1'])
+    expect(tables[1]!.findAll('td').map((cell) => cell.text())).toEqual(['1', '0', '0', '0', '0', '0'])
+    const plot = wrapper.get('.snapshot-cloud-svg')
+    expect(plot.attributes('aria-label')).toContain('2 EPCI')
+    expect(wrapper.find('.snapshot-cloud .cahier-figure-legend').exists()).toBe(false)
+    await wrapper.get('button[value="members"]').trigger('click')
+    expect(plot.attributes('aria-label')).toContain('9 communes')
+    expect(wrapper.get('.snapshot-cloud').text()).toContain('Base SRU, sinon résidences principales (%)')
+    expect(wrapper.get('.snapshot-cloud .cahier-figure-legend').text()).toContain('Carencée')
+    expect(wrapper.find('.snapshot-objectives').exists()).toBe(false)
+    expect(tables[1]!.get('caption').text()).toBe(GROUPE_COMPARE_LABEL)
+    await wrapper.get('button[value="comparison"]').trigger('click')
+    expect(plot.attributes('aria-label')).toContain('2 EPCI')
+    await wrapper.setProps({ evidence: buildHabitatAggregateSection({ ...input, comparisonNone: true }).evidence! })
+    expect(plot.attributes('aria-label')).toContain('9 communes')
+    expect(wrapper.get('button[value="comparison"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('.snapshot-categories')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it.each(['deficit', 'carence'] as const)('uses an X in the focal %s status badge but retains circular points and dashed objectives', (status) => {
+    const focal = snapshotCommune({ legalRate: 12, x: 12, target: 20, deficit: true, carence: status === 'carence' })
+    const wrapper = mount(CahierHabitatSruSection, { props: { evidence: habitatSection({ focal }).evidence! } })
+    expect(wrapper.get('.snapshot-status-badge svg').classes()).toContain('lucide-x')
+    expect(wrapper.find('.snapshot-cloud-points circle').exists()).toBe(true)
+    expect(wrapper.find('.snapshot-bars .cahier-figure-legend-mark--dash').exists()).toBe(true)
+    wrapper.unmount()
+  })
   it('compares independently summed peer shares, ranks the focal only in its cohort, and counts communes', () => {
     const territory = { type: 'epci' as const, code: 'a', name: 'Focal' }
     const members = [snapshotCommune({ code: 'a1', principal: 100, secondary: 100, inventory: 20 })]
@@ -270,7 +307,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
   it('anchors the real shared tooltip to the inspected point, clamps it and lets points stay reachable', async () => {
     const wrapper = await render()
     const svg = wrapper.get('.snapshot-cloud-svg')
-    expect(wrapper.get('.snapshot-cloud-scroll[role="region"][tabindex="0"]').element.contains(svg.element)).toBe(true)
+    expect(wrapper.get('.snapshot-cloud-scroll[role="region"]').element.contains(svg.element)).toBe(true)
     await svg.trigger('focus')
     const tooltip = wrapper.get('[role="tooltip"]')
     expect(tooltip.text()).toContain('Saint-Malo')
