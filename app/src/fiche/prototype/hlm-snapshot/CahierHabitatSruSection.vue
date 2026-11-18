@@ -55,6 +55,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
           <table v-for="table in statusTables" :key="table.key" class="snapshot-categories" role="table"
+            :class="{ 'snapshot-categories--focal': table.key === 'focal' }"
             :aria-label="`Situations SRU : nombre de ${evidence.categoryUnit} — ${table.context}`">
             <caption class="snapshot-compare-title type-figure-label">{{ table.title }}</caption>
             <thead>
@@ -145,6 +146,12 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   padding: var(--space-2) var(--space-1);
   color: var(--cahier-comparison-mint);
   font: var(--type-figure-comparison);
+}
+/* The focal territory's own counts read in the Habitat theme and at the figure-value size;
+ * the comparison table keeps the mint comparison role above. */
+.snapshot-categories--focal td {
+  color: var(--cahier-theme-strong);
+  font: var(--type-figure-value);
 }
 
 .snapshot-notes { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
