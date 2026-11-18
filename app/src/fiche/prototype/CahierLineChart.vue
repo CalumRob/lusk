@@ -184,9 +184,9 @@ const accessible = computed(() => `${props.title}. ${props.xLabels.join(', ')}.`
                 :x1="geometry.margin.left" :x2="geometry.width - geometry.margin.right" :y1="tick.position" :y2="tick.position" />
               <line v-for="tick in visibleXTicks" :key="`x-${tick.key}`"
                 :x1="tick.position" :x2="tick.position" :y1="geometry.margin.top" :y2="plotBottom" />
-              <line class="cahier-line-chart__axis" :x1="geometry.margin.left"
-                :x2="geometry.width - geometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
             </g>
+            <line class="cahier-line-chart__axis cahier-figure-baseline" aria-hidden="true" :x1="geometry.margin.left"
+              :x2="geometry.width - geometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
             <g class="cahier-line-chart__series" aria-hidden="true">
               <path v-for="item in paths" :key="item.series.key" :d="item.d"
                 :class="{ 'is-comparison': item.series.comparison, 'is-selected': selectedSeries === item.series.key }"
@@ -238,7 +238,6 @@ const accessible = computed(() => `${props.title}. ${props.xLabels.join(', ')}.`
 .cahier-line-chart__plot { position: relative; width: 100%; }
 .cahier-line-chart__svg { display: block; width: 100%; height: auto; overflow: visible; }
 .cahier-line-chart__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: 1; }
-.cahier-line-chart__grid .cahier-line-chart__axis { stroke: var(--cahier-theme-strong); stroke-width: 1.5; }
 .cahier-line-chart__series path { stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .cahier-line-chart__series path.is-comparison { stroke-width: 2; stroke-dasharray: 10 6; opacity: 0.72; }
 .cahier-line-chart__series path.is-selected { stroke-width: 3.5; }

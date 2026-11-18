@@ -372,8 +372,8 @@ const ratioComparisonStatus = computed(() => props.comparison.status)
           >
             <g class="mobilite-comparison-bars__grid" aria-hidden="true">
               <line v-for="tick in yAxisTicks" :key="`y-${tick.key}`" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="tick.position" :y2="tick.position" />
-              <line class="mobilite-comparison-bars__axis" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
             </g>
+            <line class="mobilite-comparison-bars__axis cahier-figure-baseline" aria-hidden="true" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
             <g
               v-for="(category, categoryIndex) in figure.categories"
               :key="category.key"
@@ -527,7 +527,6 @@ const ratioComparisonStatus = computed(() => props.comparison.status)
 .mobilite-comparison-bars__plot { position: relative; width: 100%; }
 .mobilite-comparison-bars__svg { display: block; width: 100%; height: auto; overflow: visible; }
 .mobilite-comparison-bars__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: 1; }
-.mobilite-comparison-bars__grid .mobilite-comparison-bars__axis { stroke: var(--cahier-theme-strong); stroke-width: 1.5; }
 .mobilite-comparison-bars__bar { fill-opacity: .78; shape-rendering: crispEdges; }
 .mobilite-comparison-bars__segment { fill-opacity: .9; shape-rendering: crispEdges; }
 .mobilite-comparison-bars__comparison { fill-opacity: .62; shape-rendering: crispEdges; }

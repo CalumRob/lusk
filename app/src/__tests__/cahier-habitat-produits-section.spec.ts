@@ -1,11 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import CahierHabitatProduitsSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatProduitsSection.vue'
 import CahierLineChart from '@/fiche/prototype/CahierLineChart.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import { buildHabitatProduitsSection, PRODUIT_LABELS } from '@/fiche/prototype/hlm-snapshot/produitsSection'
 import { PRODUIT_COLORS } from '@/fiche/prototype/hlm-snapshot/produitsColors'
-import fixture from '@/fiche/prototype/hlm-snapshot/produits-data.json'
 import communesFixture from '@/fiche/prototype/hlm-snapshot/snapshot-data.json'
 import type { HlmCommune } from '@/fiche/prototype/hlm-snapshot/model'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
@@ -26,7 +25,13 @@ function section(type: 'commune' | 'epci' | 'departement', code: string, compari
   })
 }
 
-describe('Habitat section 2 — AEDAR-shaped composition (#1039)', () => {
+/** Select the flux variant through the real URL query the throwaway reads at setup. */
+function setFlux(query: string) {
+  window.history.replaceState({}, '', `/${query}`)
+}
+afterEach(() => setFlux(''))
+
+describe('Habitat section 2 — composition (#1039)', () => {
   it('orders products by targeting and attaches the compared bar like AEDAR', () => {
     const evidence = section('commune', '35288').evidence!
     expect(evidence.composition.segments.map((s) => s.key)).toEqual([
@@ -35,9 +40,19 @@ describe('Habitat section 2 — AEDAR-shaped composition (#1039)', () => {
     expect(PRODUIT_LABELS.plus_pla_ordinaire).toBe('PLUS & PLA ordinaire')
     expect(new Set(Object.values(PRODUIT_COLORS)).size).toBe(7)
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
-    expect(wrapper.findAll('.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(14)
-    const hitboxes = wrapper.findAll('.cahier-grouped-vertical-bar-chart__category-hitbox')
-    expect(hitboxes).toHaveLength(7)
+    const composition = wrapper.get('.produits-composition')
+    expect(composition.findAll('.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(14)
+    expect(composition.findAll('.cahier-grouped-vertical-bar-chart__category-hitbox')).toHaveLength(7)
+    wrapper.unmount()
+  })
+
+  it('colours the focal bars with the Habitat theme strong tone and the compared bars mint', () => {
+    const wrapper = mount(CahierHabitatProduitsSection, {
+      props: { evidence: section('commune', '35288').evidence! },
+    })
+    const bars = wrapper.get('.produits-composition').findAll('.cahier-grouped-vertical-bar-chart__bar')
+    expect(bars.slice(0, 7).map((bar) => bar.attributes('fill'))).toEqual(Array(7).fill('var(--cahier-theme-strong)'))
+    expect(bars.slice(7).map((bar) => bar.attributes('fill'))).toEqual(Array(7).fill('var(--cahier-comparison-mint)'))
     wrapper.unmount()
   })
 
@@ -56,24 +71,25 @@ describe('Habitat section 2 — AEDAR-shaped composition (#1039)', () => {
     const evidence = section('commune', '35288', true).evidence!
     expect(evidence.comparisonComposition).toBeNull()
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
-    expect(wrapper.findAll('.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(7)
+    expect(wrapper.get('.produits-composition').findAll('.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(7)
     wrapper.unmount()
   })
 })
 
-describe('Stock index — park-size weighted comparison', () => {
+describe('Stock index — summed peer stock, worked example (#1039)', () => {
   it('indexes the SUMMED peer stock, not a mean of peer indices, without an eligibility floor', () => {
+    // 22002: 4 → 4 homes; 29019: 16 239 → 16 302 homes (fixture s[0], s[1]).
+    // Summed index 2013 = 100 × (4 + 16 302) / (4 + 16 239) = 100.387859…
+    // A mean of the two peer indices would give (100 + 100.3878) / 2 = 100.194, so this distinguishes them.
     const built = buildHabitatProduitsSection({
       territory: { type: 'commune', code: 'x', name: 'Focal' },
       focalCodes: ['35288'],
       comparisonPeers: [{ code: 'p1', codes: ['22002'] }, { code: 'p2', codes: ['29019'] }],
       comparisonLabel: 'EPCI', comparisonNone: false,
     }).evidence!
-    const p1 = fixture.communes['22002']!.s
-    const p2 = fixture.communes['29019']!.s
-    const expected = 100 * (p1[1]! + p2[1]!) / (p1[0]! + p2[0]!)
-    expect(built.stockTrajectory[1]!.comparisonIndex).toBeCloseTo(expected)
     expect(built.stockTrajectory[0]!.comparisonIndex).toBe(100)
+    expect(built.stockTrajectory[1]!.comparisonIndex).toBeCloseTo(100.387859, 5)
+    expect(built.stockTrajectory[1]!.comparisonTotal).toBe(16306)
     expect(built.stockTrajectory[0]!.focalIndex).toBe(100)
   })
 
@@ -87,44 +103,109 @@ describe('Stock index — park-size weighted comparison', () => {
     expect(wrapper.find('.produits-axis-note').exists()).toBe(normal.stockAxisMinimum < 100)
     wrapper.unmount()
   })
+
+  it('draws the focal stock line in the theme strong tone and the compared line in mint', () => {
+    const wrapper = mount(CahierHabitatProduitsSection, {
+      props: { evidence: section('commune', '35288').evidence! },
+    })
+    const stock = wrapper.findComponent(CahierLineChart)
+    expect(stock.props('series').map((line: { color: string }) => line.color)).toEqual([
+      'var(--cahier-theme-strong)', 'var(--cahier-comparison-mint)',
+    ])
+    wrapper.unmount()
+  })
 })
 
-describe('Stock-to-flow slope', () => {
-  it('uses the 2015–2024 first-letting cohorts and one line per product and scope', async () => {
-    const built = section('commune', '35288').evidence!
-    expect(built.slopes).toHaveLength(7)
-    for (const slope of built.slopes) {
-      expect(slope.focalStockShare).toBeGreaterThanOrEqual(0)
-      expect(slope.focalRecentShare).toBeGreaterThanOrEqual(0)
-      expect(slope.comparisonStockShare).toBeGreaterThanOrEqual(0)
-    }
-    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: built } })
-    expect(wrapper.findAll('.cahier-line-chart')).toHaveLength(2)
-    // No permanent point markers: inspection circles appear only under hover/focus.
-    expect(wrapper.findAll('.cahier-line-chart__cursor circle')).toHaveLength(0)
-    const hits = wrapper.findAll('.cahier-line-chart__series-hit')
-    expect(hits).toHaveLength(14)
-    await hits[0]!.trigger('mouseenter')
+describe('Flux quadrant — three throwaway variants (#1039)', () => {
+  it('defaults to variant a: annual first lettings stacked by product, with the PLAI comparison in the tooltip', async () => {
+    const evidence = section('commune', '35288').evidence!
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
+    expect(wrapper.get('.habitat-flux').attributes('data-flux')).toBe('a')
+    const flux = wrapper.get('.produits-flux-cell')
+    expect(flux.findAll('.cahier-grouped-vertical-bar-chart__category-hitbox')).toHaveLength(25)
+    expect(flux.findAll('.cahier-figure-legend-item')).toHaveLength(7)
+    // 2015 is the 16th year (index 15) of 2000–2024.
+    await flux.findAll('.cahier-grouped-vertical-bar-chart__category-hitbox')[15]!.trigger('mouseenter')
     const tooltip = wrapper.get('.cahier-figure-tooltip').text()
-    expect(tooltip).toContain('→')
+    expect(tooltip).toContain('Groupe comparé · PLAI')
+    expect(tooltip).toContain('des mises en location')
+    wrapper.unmount()
+  })
+
+  it('reconciles the annual first lettings with the 2015–2024 cohort bins (worked example)', () => {
+    const evidence = section('commune', '35288').evidence!
+    const recent = evidence.flux.annual
+      .filter((flow) => flow.year >= 2015 && flow.year <= 2024)
+      .reduce((total, flow) => total + flow.focalTotal, 0)
+    // Cohort bins for 35288: 2015–2019 = 458 and 2020–2024 = 561 (fixture h[4], h[5]).
+    expect(recent).toBe(1019)
+    expect(evidence.flux.annual).toHaveLength(25)
+  })
+
+  it('variant b draws one small panel per product (Autres skipped) on a shared scale, focal and mint', () => {
+    setFlux('?flux=b')
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    expect(wrapper.get('.habitat-flux').attributes('data-flux')).toBe('b')
+    const panels = wrapper.findAll('.flux-panel')
+    expect(panels).toHaveLength(6)
+    const ticks = panels.map((panel) => panel.findAll('.cahier-figure-tick-label--y').map((tick) => tick.text()).join('|'))
+    expect(new Set(ticks).size).toBe(1)
+    for (const panel of panels) {
+      expect(panel.findAll('.cahier-line-chart__series path')).toHaveLength(2)
+    }
+    wrapper.unmount()
+  })
+
+  it('variant b tooltip gives the focal share with its count and the compared share for one period', async () => {
+    setFlux('?flux=b')
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    const panel = wrapper.findAll('.flux-panel')[1]!
+    await panel.find('.cahier-line-chart__hit').trigger('focus')
+    await panel.find('.cahier-line-chart__hit').trigger('keydown', { key: 'ArrowRight' })
+    const tooltip = panel.get('.cahier-figure-tooltip').text()
+    expect(tooltip).toContain('PLAI')
     expect(tooltip).toContain('Groupe comparé')
     wrapper.unmount()
   })
 
-  it('keeps labels at both ends without collision', () => {
-    const wrapper = mount(CahierLineChart, {
-      props: {
-        xLabels: ['A', 'B'],
-        series: [
-          { key: 'a', label: 'Produit A', color: 'var(--a)', points: [40, 25] },
-          { key: 'b', label: 'Produit B', color: 'var(--b)', points: [40, 25] },
-        ],
-        yMinimum: 0, yMaximum: 40, yTicks: [0, 20, 40], inspect: 'series', endLabels: true,
-      },
-    })
-    const labels = wrapper.findAll('.cahier-line-chart__end-labels text')
-    expect(labels).toHaveLength(2)
-    expect(Number(labels[1]!.attributes('y')) - Number(labels[0]!.attributes('y'))).toBeGreaterThanOrEqual(14)
+  it('variant c draws percentage-point gaps per product with a zero baseline and the compared gap in mint', async () => {
+    setFlux('?flux=c')
+    const evidence = section('commune', '35288').evidence!
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
+    expect(wrapper.get('.habitat-flux').attributes('data-flux')).toBe('c')
+    const flux = wrapper.get('.produits-flux-cell')
+    expect(flux.findAll('.cahier-grouped-vertical-bar-chart__category-hitbox')).toHaveLength(7)
+    const labels = flux.findAll('.cahier-figure-tick-label--y').map((tick) => tick.text())
+    expect(labels).toContain('0')
+    expect(flux.find('.cahier-grouped-vertical-bar-chart__baseline').classes()).toContain('cahier-figure-baseline')
+    // PLAI (second category): 237 of 1 019 recent lettings = 23.26 %; 317 of 7 087 stock = 4.47 %.
+    await flux.findAll('.cahier-grouped-vertical-bar-chart__category-hitbox')[1]!.trigger('mouseenter')
+    const tooltip = wrapper.get('.cahier-figure-tooltip').text()
+    expect(tooltip).toContain('+18,8 pt')
+    expect(tooltip).toContain('Groupe comparé')
+    wrapper.unmount()
+  })
+
+  it('gain/loss equals recent share minus stock share (worked example, PLAI of 35288)', () => {
+    const plai = section('commune', '35288').evidence!.flux.gainLoss.find((gap) => gap.key === 'plai')!
+    expect(plai.focalRecentShare).toBeCloseTo(23.2581, 3)
+    expect(plai.focalStockShare).toBeCloseTo(4.47298, 4)
+    expect(plai.focalGain).toBeCloseTo(18.7851, 3)
+  })
+
+  it('falls back to variant a for an unknown flux value', () => {
+    setFlux('?flux=z')
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    expect(wrapper.get('.habitat-flux').attributes('data-flux')).toBe('a')
+    wrapper.unmount()
+  })
+
+  it('shows only the compared layers that exist when there is no comparison', () => {
+    setFlux('?flux=b')
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288', true).evidence! } })
+    for (const panel of wrapper.findAll('.flux-panel')) {
+      expect(panel.findAll('.cahier-line-chart__series path')).toHaveLength(1)
+    }
     wrapper.unmount()
   })
 })

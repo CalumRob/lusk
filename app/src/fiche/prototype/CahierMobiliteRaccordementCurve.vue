@@ -455,14 +455,15 @@ const unavailableState = computed(() => {
                   :y1="geometry.margin.top"
                   :y2="plotBottom"
                 />
-                <line
-                  class="mobilite-raccordement-curve__axis"
-                  :x1="geometry.margin.left"
-                  :x2="geometry.width - geometry.margin.right"
-                  :y1="plotBottom"
-                  :y2="plotBottom"
-                />
               </g>
+              <line
+                class="mobilite-raccordement-curve__axis cahier-figure-baseline"
+                aria-hidden="true"
+                :x1="geometry.margin.left"
+                :x2="geometry.width - geometry.margin.right"
+                :y1="plotBottom"
+                :y2="plotBottom"
+              />
 
               <path class="mobilite-raccordement-curve__territory" data-series="territory" :d="territoryPath" />
               <path
@@ -581,10 +582,6 @@ const unavailableState = computed(() => {
 .mobilite-raccordement-curve__grid line {
   stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent);
   stroke-width: 1;
-}
-.mobilite-raccordement-curve__grid .mobilite-raccordement-curve__axis {
-  stroke: var(--cahier-theme-strong);
-  stroke-width: 1.5;
 }
 .mobilite-raccordement-curve__territory {
   fill: none;

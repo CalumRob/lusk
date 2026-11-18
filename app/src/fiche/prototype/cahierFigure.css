@@ -55,6 +55,14 @@
   stroke: color-mix(in srgb, var(--cahier-default, var(--editorial-muted)) 58%, transparent);
 }
 
+/* The x-axis baseline of a plotted Cahier figure is neutral dark ink for every
+ * figure, never the theme colour: the theme carries series, not the frame. */
+.cahier-figure-baseline {
+  fill: none;
+  stroke: var(--ink, var(--editorial-ink));
+  stroke-width: 1.5;
+}
+
 .cahier-figure-tick-label,
 .cahier-figure-axis-title {
   fill: var(--cahier-default, var(--editorial-muted));

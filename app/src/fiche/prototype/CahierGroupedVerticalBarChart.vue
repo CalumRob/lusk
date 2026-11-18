@@ -20,8 +20,14 @@ import CahierFigureFrame from './CahierFigureFrame.vue'
 import CahierFigureTooltip from './CahierFigureTooltip.vue'
 import { useMeasuredCahierFigureGeometry } from './useMeasuredCahierFigureGeometry'
 
-const props = withDefaults(defineProps<{ figure: CahierGroupedVerticalBarFigureData; hiddenSeriesKeys?: readonly string[] }>(), {
+const props = withDefaults(defineProps<{
+  figure: CahierGroupedVerticalBarFigureData
+  hiddenSeriesKeys?: readonly string[]
+  /** Optional extra tooltip rows for the selected category (owner-supplied, read-only). */
+  describeCategory?: (index: number) => readonly CahierTooltipRow[]
+}>(), {
   hiddenSeriesKeys: () => [],
+  describeCategory: undefined,
 })
 
 const BASE_FIGURE_GEOMETRY = {
@@ -162,7 +168,15 @@ const stackedTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
   }
   return rows
 })
-const activeTooltipRows = computed(() => stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value)
+const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
+  const base = stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value
+  const index = selectedCategoryIndex.value
+  return index === null || !props.describeCategory ? base : [...base, ...props.describeCategory(index)]
+})
+
+/** The zero line: the bottom of a non-negative scale, or the interior zero of a signed one. */
+const baselineY = computed(() => Math.max(figureGeometry.value.margin.top,
+  Math.min(plotBottom.value, yFor(0))))
 
 const tooltipAnchor = computed<CahierFigureTooltipAnchor | undefined>(() => {
   if (selectedCategoryIndex.value === null) return undefined
@@ -209,8 +223,8 @@ function categoryHitboxStyle(index: number): Record<string, string> {
         >
           <g class="cahier-grouped-vertical-bar-chart__grid" aria-hidden="true">
             <line v-for="tick in yTicks" :key="`y-${tick.key}`" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="tick.position" :y2="tick.position" />
-            <line class="cahier-grouped-vertical-bar-chart__axis" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
           </g>
+          <line class="cahier-grouped-vertical-bar-chart__baseline cahier-figure-baseline" aria-hidden="true" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="baselineY" :y2="baselineY" />
           <g v-for="(series, seriesIndex) in visibleSeries" :key="series.key">
             <template v-for="(category, categoryIndex) in figure.categories" :key="`${series.key}-${category.key}`">
               <template v-if="series.values[categoryIndex] !== null && series.values[categoryIndex] !== undefined && Number.isFinite(series.values[categoryIndex])">
@@ -271,7 +285,6 @@ function categoryHitboxStyle(index: number): Record<string, string> {
 .cahier-grouped-vertical-bar-chart__plot { position: relative; width: 100%; }
 .cahier-grouped-vertical-bar-chart__svg { display: block; width: 100%; height: auto; overflow: visible; }
 .cahier-grouped-vertical-bar-chart__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: 1; }
-.cahier-grouped-vertical-bar-chart__grid .cahier-grouped-vertical-bar-chart__axis { stroke: var(--cahier-theme-strong); stroke-width: 1.5; }
 .cahier-grouped-vertical-bar-chart__bar { fill-opacity: 0.78; shape-rendering: crispEdges; }
 .cahier-grouped-vertical-bar-chart__bar--stacked { fill-opacity: 0.92; stroke: var(--paper, var(--editorial-paper)); stroke-width: 0.5; }
 .cahier-grouped-vertical-bar-chart__hitboxes { position: absolute; inset: 0; }
