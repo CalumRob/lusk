@@ -165,6 +165,7 @@ const SECTION_PAGE_FALLBACKS: Readonly<Record<ContentSection['key'], string | nu
   'aedar-equipment-profile': null,
   'aedar-equipment-explorer': null,
   'parc-social-communal': null,
+  'parc-social-produits': null,
   'stationnement-ravitaillement': 'places_stationnement_velo_1000',
   'couverture-du-territoire': 'offre_tc',
   'visiter-la-bretagne': 'raccordement_courbe',

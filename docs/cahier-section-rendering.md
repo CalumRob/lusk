@@ -118,9 +118,10 @@ the kind has no published PDF figure family, composer template or publication
 clock: its capture keeps the section identity, readiness, comparison selection
 and real sources, publishes no figures and no invented generation tokens, and
 the activation policy refuses it as `capture-unavailable` before generation.
-The current explicit `null` kind is the local `habitat-sru-parc-social`
-snapshot; it is not a published Habitat PDF capability. The nine supported
-families remain the only candidates for the adapters and composer.
+The current explicit `null` kinds are the two local #1039 Habitat snapshots
+(`habitat-sru-parc-social` and `habitat-parc-social-produits`); neither is a
+published Habitat PDF capability. The nine supported families remain the only
+candidates for the adapters and composer.
 
 ## Export family adapters (#1022)
 

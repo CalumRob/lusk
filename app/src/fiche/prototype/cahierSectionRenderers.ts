@@ -8,6 +8,7 @@ import CahierAedarOverviewSection from './CahierAedarOverviewSection.vue'
 import CahierAedarProfileSection from './CahierAedarProfileSection.vue'
 import CahierMobiliteSection from './CahierMobiliteSection.vue'
 import CahierHabitatSruSection from './hlm-snapshot/CahierHabitatSruSection.vue'
+import CahierHabitatProduitsSection from './hlm-snapshot/CahierHabitatProduitsSection.vue'
 
 export interface CahierComparisonState {
   status: 'idle' | 'loading' | 'ready' | 'error' | 'unavailable'
@@ -83,6 +84,11 @@ export const CAHIER_SECTION_RENDERERS = {
     classes: ['figure-spread'], flip: false, argument: false,
     body: ({ section }) => section.evidence?.kind === 'habitat-sru-parc-social'
       ? h(CahierHabitatSruSection, { evidence: section.evidence }) : null,
+  },
+  'habitat-parc-social-produits': {
+    classes: ['figure-spread'], flip: false, argument: false,
+    body: ({ section }) => section.evidence?.kind === 'habitat-parc-social-produits'
+      ? h(CahierHabitatProduitsSection, { evidence: section.evidence }) : null,
   },
 } satisfies Record<ContentEvidence['kind'], SectionRenderer>
 

@@ -575,9 +575,10 @@ export function cahierCaptureFamily(kind: ContentEvidence['kind']): CahierCaptur
     case 'mobilite-stationnement-ravitaillement': return 'mobilite-bars'
     case 'mobilite-share': return 'mobilite-share'
     case 'mobilite-raccordement': return 'mobilite-curve'
-    // #1039 local snapshot: renderable section, no published PDF family,
+    // #1039 local snapshots: renderable sections, no published PDF family,
     // composer template or publication clock. Capture stays figure-free.
-    case 'habitat-sru-parc-social': return null
+    case 'habitat-sru-parc-social':
+    case 'habitat-parc-social-produits': return null
   }
 }
 
@@ -898,6 +899,7 @@ function comparisonStatisticLabels(
     case 'aedar-equipment-profile':
       break
     case 'habitat-sru-parc-social':
+    case 'habitat-parc-social-produits':
       add(evidence.comparisonLabel)
       break
   }
@@ -1106,6 +1108,7 @@ function captureSources(evidence: ContentEvidence | null): readonly CahierCaptur
       }
       break
     case 'habitat-sru-parc-social':
+    case 'habitat-parc-social-produits':
       for (const source of evidence.sources) add(contentSourceCapture(source))
       break
   }
@@ -1368,8 +1371,9 @@ function captureFigures(options: {
           unavailableComparisons: evidence.unavailableComparisons ?? [],
         },
       }]
-    // #1039 local snapshot: no published PDF figure family is invented.
+    // #1039 local snapshots: no published PDF figure family is invented.
     case 'habitat-sru-parc-social':
+    case 'habitat-parc-social-produits':
       return []
   }
 }

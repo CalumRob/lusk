@@ -13,6 +13,7 @@ import type { Payload, Territoire } from '@/payload/types'
 import fixture from './snapshot-data.json'
 import type { HlmCommune } from './model'
 import { buildHabitatAggregateSection, buildHabitatSruSection, HABITAT_SNAPSHOT_SOURCE_REGISTER } from './section'
+import { buildHabitatProduitsSection } from './produitsSection'
 
 const props = defineProps<{ territory: Territoire; payload: Payload; comparisonMembers: readonly MembreSelection[] | null | undefined }>()
 const control = inject(CONTROLE_COMPARAISON_KEY, computed(() => null))
@@ -63,6 +64,44 @@ const section = computed(() => {
       || peers.some((peer) => peer.members.some((commune) => commune.epciPartial))),
   })
 })
+// Section 2 uses the very same comparison control and same-level peer rule as
+// section 1; it only reads the product-count fixture instead of the SRU fixture.
+const produitsSection = computed(() => {
+  const comparison = { comparisonLabel: control.value?.libelleActif ?? null, comparisonNone: comparisonNone.value }
+  const { type, territoire: code, nom: name } = props.territory
+  if (type === 'commune') {
+    return buildHabitatProduitsSection({
+      territory: { type, code, name },
+      focalCodes: [code],
+      comparisonCodes: comparisonNone.value ? null : group.value.map((commune) => commune.code),
+      ...comparison,
+    })
+  }
+  if (type !== 'epci' && type !== 'departement') return null
+  const membersByCode = new Map<string, typeof communes>()
+  for (const commune of communes) {
+    const key = type === 'epci' ? commune.epciCode : commune.dept
+    const members = membersByCode.get(key)
+    if (members) members.push(commune)
+    else membersByCode.set(key, [commune])
+  }
+  const members = membersByCode.get(code)
+  if (!members?.length) return null
+  const current = control.value
+  const selected = props.comparisonMembers === undefined
+    ? null
+    : new Set(props.comparisonMembers?.filter((member) => member.territory_type === type).map((member) => member.territory_id))
+  const peers = comparisonNone.value ? [] : (current?.territoires ?? [])
+    .filter((peer) => peer.type === type && (selected === null || selected.has(peer.territoire)))
+  return buildHabitatProduitsSection({
+    territory: { type, code, name },
+    focalCodes: members.map((commune) => commune.code),
+    comparisonCodes: peers.length
+      ? peers.flatMap((peer) => membersByCode.get(peer.territoire) ?? []).map((commune) => commune.code)
+      : null,
+    ...comparison,
+  })
+})
 const introduction = computed(() => section.value
   ? []
   : [[text('Le parc social n’est pas disponible pour ce territoire dans ce prototype.')]])
@@ -81,7 +120,7 @@ const content = computed<CahierPresentationContent>(() => ({
     key: 'parc-social',
     label: 'Le parc social',
     introduction: introduction.value,
-    sections: section.value ? [section.value] : [],
+    sections: [section.value, produitsSection.value].filter((item): item is NonNullable<typeof item> => item !== null),
   }],
   sourceRegister: HABITAT_SNAPSHOT_SOURCE_REGISTER,
 }))

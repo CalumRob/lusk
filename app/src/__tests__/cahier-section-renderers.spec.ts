@@ -7,7 +7,7 @@ describe('Cahier section renderer admission (#956)', () => {
     expect(Object.keys(CAHIER_SECTION_RENDERERS).sort()).toEqual([
       'aedar-access', 'aedar-car-overview', 'aedar-diversity-loss',
       'aedar-equipment-explorer', 'aedar-equipment-profile',
-      'habitat-sru-parc-social',
+      'habitat-parc-social-produits', 'habitat-sru-parc-social',
       'mobilite-networks', 'mobilite-raccordement', 'mobilite-share',
       'mobilite-stationnement-ravitaillement',
     ])

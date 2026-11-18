@@ -95,6 +95,7 @@ describe('Cahier export capture — closed admission and coherent identity (#102
     ]))
     // The local #1039 snapshot is renderable but has no published export family.
     expect(cahierCaptureFamily('habitat-sru-parc-social')).toBeNull()
+    expect(cahierCaptureFamily('habitat-parc-social-produits')).toBeNull()
   })
 
   it('captures all nine supported-family registered sections from their real evidence models', () => {

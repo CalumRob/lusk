@@ -10,6 +10,7 @@ import type {
   TerritoryIdentity,
 } from './territoryFacts'
 import type { HabitatSruEvidence, HabitatSruSection } from './habitatSruSnapshot'
+import type { HabitatParcProduitsEvidence, HabitatParcProduitsSection } from './habitatParcSocialProduits'
 import { CONTENU_SOUS_GROUPES_FICHE } from './ficheGrammar'
 import {
   buildMobiliteNetworksSection,
@@ -396,6 +397,7 @@ export type ContentEvidence =
   | MobiliteShareEvidence
   | MobiliteRaccordementEvidence
   | HabitatSruEvidence
+  | HabitatParcProduitsEvidence
 
 export interface ContentSectionBase<Key extends string, Evidence> {
   key: Key
@@ -444,7 +446,7 @@ export type MobiliteContentSection =
   | MobiliteShareSection
   | MobiliteRaccordementSection
 
-export type ContentSection = MobiliteContentSection | HabitatSruSection
+export type ContentSection = MobiliteContentSection | HabitatSruSection | HabitatParcProduitsSection
 
 export interface AccesAuxServicesContentUnit {
   key: 'acces-aux-services'
