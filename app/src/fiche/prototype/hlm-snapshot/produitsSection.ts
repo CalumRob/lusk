@@ -11,6 +11,7 @@ import type {
   HabitatProduitKey,
   HabitatStockPointEvidence,
 } from '@/fiche/content/habitatParcSocialProduits'
+import { HABITAT_PRODUITS_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import type { ComparisonRank } from '@/fiche/content/territoryFacts'
 import { text } from '@/fiche/content/themeContent'
@@ -231,11 +232,7 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
   const compositionRanks = COMPOSITION_ORDER.map((key) => servedRank(groupShare(focal, key), units.map((unit) => groupShare(unit, key))))
   return {
     key: 'parc-social-produits',
-    label: input.territory.type === 'commune'
-      ? 'Les produits du parc social'
-      : input.territory.type === 'epci'
-        ? 'Les produits du parc social intercommunal'
-        : 'Les produits du parc social départemental',
+    label: HABITAT_PRODUITS_COPY.sectionTitle,
     availability: 'complete',
     indicators: [],
     evidence: {
@@ -244,11 +241,7 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       focalName: input.territory.name,
       comparisonLabel: input.comparisonLabel,
       comparisonNone: input.comparisonNone,
-      figureTitles: {
-        composition: 'La composition du parc social',
-        stock: 'Stock social : indice 2012 = 100',
-        gainLoss: 'Mises en location 2015–2024 moins stock 2025',
-      },
+      figureTitles: HABITAT_PRODUITS_COPY.figures,
       compositionNote: COMPOSITION_NOTE,
       composition: composition(input.territory.name, focal.groups, compositionRanks),
       comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups, null) : null,

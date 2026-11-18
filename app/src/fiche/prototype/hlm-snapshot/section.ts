@@ -12,6 +12,7 @@ import type {
   HabitatSruSection,
   HabitatSruStatus,
 } from '@/fiche/content/habitatSruSnapshot'
+import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
 import { number, ratiosOf, sourceOf, statusLabels, statusOf, stockOf } from './model'
@@ -191,7 +192,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
 
   return {
     key: 'parc-social-communal',
-    label: 'Le parc social communal',
+    label: HABITAT_SRU_COPY.sectionTitle,
     availability: 'complete',
     indicators: [],
     evidence: {
@@ -205,10 +206,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
       classificationNote: focal.classificationNote || null,
       prose: proseFor(focal, input.comparisonNone),
       sources: SOURCES,
-      figureTitles: {
-        bars: 'La place du logement social',
-        cloud: input.comparisonNone ? 'Le parc social dans la commune' : 'Le parc social dans le groupe comparé',
-      },
+      figureTitles: HABITAT_SRU_COPY.figures,
       metrics: [
         metricFor('actual', focal, group, input.comparisonNone),
         metricFor('virtual', focal, group, input.comparisonNone),
@@ -277,7 +275,7 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
     }])
   return {
     key: 'parc-social-communal',
-    label: territory.type === 'epci' ? 'Le parc social intercommunal' : 'Le parc social départemental',
+    label: HABITAT_SRU_COPY.sectionTitle,
     availability: 'complete',
     indicators: [],
     evidence: {
@@ -293,7 +291,7 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
         ...(!input.comparisonNone ? [[text(`Chaque territoire mesurable pèse autant dans la moyenne du groupe comparé. Le tableau dénombre les communes qui composent ces ${level}, pas les territoires eux-mêmes.`)]] : []),
       ],
       sources: SOURCES,
-      figureTitles: { bars: 'La place du logement social', cloud: input.comparisonNone ? 'Le parc social dans le territoire' : `Le parc social parmi les ${level}` },
+      figureTitles: HABITAT_SRU_COPY.figures,
       metrics: [metric('actual', 'Base résidences principales'), metric('virtual', 'Base virtuelle : principales + secondaires')],
       ...comparisonCategories(input, peers.flatMap((peer) => peer.members)),
       comparisonNote: input.comparisonNone || !peers.length || peers.some((peer) => peer.code === territory.code)

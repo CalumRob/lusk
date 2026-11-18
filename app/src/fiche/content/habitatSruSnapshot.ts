@@ -79,7 +79,7 @@ export interface HabitatSruEvidence {
   classificationNote: string | null
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]
-  figureTitles: { bars: string; cloud: string }
+  figureTitles: { status: string; bars: string; cloud: string }
   metrics: readonly [HabitatSruMetricEvidence, HabitatSruMetricEvidence]
   comparisonLabel: string | null
   comparisonNone: boolean

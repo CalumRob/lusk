@@ -39,9 +39,8 @@ const memberView = computed(() => props.evidence.memberPoints !== undefined && v
 const points = computed(() => memberView.value ? props.evidence.memberPoints! : props.evidence.points)
 const kind = computed(() => memberView.value ? 'commune' : props.evidence.territory.type)
 const unit = computed(() => kind.value === 'epci' ? 'EPCI' : kind.value === 'departement' ? 'départements' : 'communes')
-const title = computed(() => memberView.value
-  ? `Le parc social dans les communes · ${props.evidence.focalName}`
-  : props.evidence.figureTitles.cloud)
+/** One fixed title for both cloud views and every territory level (app-owned copy). */
+const title = computed(() => props.evidence.figureTitles.cloud)
 const focalPoint = computed(() => points.value.find((point) => point.isFocal) ?? null)
 
 function displayStatus(status: HabitatSruStatus | null): HabitatSruStatus | null {

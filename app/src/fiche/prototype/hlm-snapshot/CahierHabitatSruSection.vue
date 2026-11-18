@@ -50,7 +50,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   <div class="habitat-sru">
     <div class="snapshot-opening">
       <figure class="snapshot-status-col">
-        <figcaption class="cahier-figure-title">{{ evidence.memberStatuses ? 'Les situations SRU des communes' : 'La situation au regard de la loi SRU' }}</figcaption>
+        <figcaption class="cahier-figure-title">{{ evidence.figureTitles.status }}</figcaption>
         <CahierFigureLegend v-if="status" class="snapshot-status-badge"
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 

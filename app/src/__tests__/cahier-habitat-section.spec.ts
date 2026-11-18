@@ -200,7 +200,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(capture!.identity).toMatchObject({
       sectionKey: 'parc-social-communal',
       evidenceKind: 'habitat-sru-parc-social',
-      sectionLabel: 'Le parc social communal',
+      sectionLabel: 'Vingt pour cent de quoi ?',
       unit: { key: 'parc-social', label: 'Le parc social' },
       territory: { type: 'commune', code: '35288', name: 'Saint-Malo' },
     })
@@ -235,8 +235,8 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     const wrapper = await render()
     expect(wrapper.find('.evidence-placeholder').exists()).toBe(false)
     expect(wrapper.find('[data-section="parc-social-communal"]').exists()).toBe(true)
-    expect(wrapper.find('.snapshot-bars > figcaption.cahier-figure-title').text()).toBe('La place du logement social')
-    expect(wrapper.find('.snapshot-cloud > figcaption.cahier-figure-title').text()).toBe('Le parc social dans le groupe comparé')
+    expect(wrapper.find('.snapshot-bars > figcaption.cahier-figure-title').text()).toBe('Deux bases, un même parc')
+    expect(wrapper.find('.snapshot-cloud > figcaption.cahier-figure-title').text()).toBe('Le parc social, commune par commune')
     expect(wrapper.find('.snapshot-bars h3, .snapshot-bars h4').exists()).toBe(false)
     expect(wrapper.find('.snapshot-bars .cahier-evidence-source').exists()).toBe(false)
     const sources = wrapper.findAll('.snapshot-copy .cahier-evidence-source')
@@ -354,7 +354,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(none.find('.snapshot-track--reference').exists()).toBe(false)
     expect(none.find('.snapshot-categories').exists()).toBe(false)
     expect(none.findAll('.cahier-scatter-points circle')).toHaveLength(1)
-    expect(none.get('.snapshot-cloud > figcaption').text()).toBe('Le parc social dans la commune')
+    expect(none.get('.snapshot-cloud > figcaption').text()).toBe('Le parc social, commune par commune')
     expect(none.get('.snapshot-copy').text()).not.toContain('« Proches »')
     none.unmount()
   })
