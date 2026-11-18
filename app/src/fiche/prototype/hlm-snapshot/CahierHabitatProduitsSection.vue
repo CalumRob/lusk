@@ -2,80 +2,115 @@
 /** THROWAWAY #1039 — second Habitat Cahier section: four-quadrant composition. */
 import { computed } from 'vue'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
-import type {
-  HabitatParcProduitsEvidence,
-  HabitatPeriodEvidence,
-} from '@/fiche/content/habitatParcSocialProduits'
-import type {
-  CahierGroupedBarSegment,
-  CahierGroupedVerticalBarFigureData,
-} from '@/fiche/cahierFigureGrammaire'
+import type { HabitatParcProduitsEvidence } from '@/fiche/content/habitatParcSocialProduits'
+import type { CahierGroupedVerticalBarFigureData, FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
+import type { CahierLineSeries, CahierLineSelection, CahierLineReading } from '../cahierLineChart'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierGroupedVerticalBarChart from '../CahierGroupedVerticalBarChart.vue'
+import CahierLineChart from '../CahierLineChart.vue'
 import CahierProse from '../CahierProse.vue'
-import CahierStackedShareBars from '../CahierStackedShareBars.vue'
-import HlmStockTrajectory from './HlmStockTrajectory.vue'
 
 const props = defineProps<{ evidence: HabitatParcProduitsEvidence }>()
+const percent = (value: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`
 
-const compositionRows = computed(() => [
+const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
+  categories: props.evidence.composition.segments.map((segment) => ({
+    key: segment.key,
+    label: segment.label,
+    axisLabel: segment.key === 'tres_social' ? 'Très soc.'
+      : segment.key === 'plus_pla_ordinaire' ? 'PLUS'
+        : segment.key === 'hlm_historiques' ? 'HLM' : segment.label,
+  })),
+  series: [
+    {
+      key: 'focal', label: props.evidence.focalName, color: 'var(--ink, var(--editorial-ink))',
+      values: props.evidence.composition.segments.map((segment) => segment.share),
+    },
+    ...(props.evidence.comparisonComposition ? [{
+      key: 'comparison', label: GROUPE_COMPARE_LABEL, color: 'var(--cahier-comparison-mint)',
+      values: props.evidence.comparisonComposition.segments.map((segment) => segment.share),
+      comparisonFor: 'focal',
+    }] : []),
+  ],
+  xAxisTitle: 'Produits, du plus ciblé au plus abordable',
+  yAxisTitle: 'Part du parc (%)',
+  description: `Répartition du parc social de ${props.evidence.focalName} par produit. « Autres » est un solde sans rang.`,
+  formatValue: percent,
+  formatAxisTick: percent,
+}))
+
+const stockMaximum = computed(() => Math.max(100, ...props.evidence.stockTrajectory.flatMap((point) => [
+  point.focalIndex ?? 0, point.comparisonIndex ?? 0,
+])))
+const stockTicks = computed(() => {
+  const low = props.evidence.stockAxisMinimum
+  const high = stockMaximum.value
+  return [low, (low + high) / 2, high]
+})
+const stockSeries = computed<readonly CahierLineSeries[]>(() => [
   {
-    key: 'focal',
-    label: props.evidence.focalName,
-    total: props.evidence.composition.total,
-    segments: props.evidence.composition.segments.map((segment) => ({ ...segment, value: segment.count })),
+    key: 'focal', label: props.evidence.focalName, color: 'var(--ink, var(--editorial-ink))',
+    points: props.evidence.stockTrajectory.map((point) => point.focalIndex),
   },
-  ...(props.evidence.comparisonComposition ? [{
-    key: 'comparison',
-    label: GROUPE_COMPARE_LABEL,
-    total: props.evidence.comparisonComposition.total,
-    segments: props.evidence.comparisonComposition.segments.map((segment) => ({ ...segment, value: segment.count })),
+  ...(!props.evidence.comparisonNone ? [{
+    key: 'comparison', label: GROUPE_COMPARE_LABEL, color: 'var(--cahier-comparison-mint)', comparison: true,
+    points: props.evidence.stockTrajectory.map((point) => point.comparisonIndex),
   }] : []),
 ])
-
-const AXIS_LABELS: Readonly<Record<string, string>> = {
-  'avant-1977': 'av.77',
-  '1977-1999': '77–99',
-  '2000-2007': '00–07',
-  '2008-2014': '08–14',
-  '2015-2019': '15–19',
-  '2020-2024': '20–24',
-}
-
-function seriesFor(label: string, periods: readonly HabitatPeriodEvidence[], key: string, color: string) {
+function describeStock(selection: CahierLineSelection): CahierLineReading | null {
+  if (selection.kind !== 'x') return null
+  const point = props.evidence.stockTrajectory[selection.index]
+  if (!point) return null
   return {
-    key,
-    label,
-    color,
-    values: periods.map(() => 100),
-    segments: periods.map((period) => period.counts.map((count, group): CahierGroupedBarSegment => ({
-      key: `${key}-${period.label}-${group}`,
-      label: props.evidence.composition.segments[group]?.label ?? `Groupe ${group}`,
-      color: props.evidence.composition.segments[group]?.color ?? 'var(--editorial-muted)',
-      value: period.shares[group] ?? 0,
-      count,
-    }))),
+    title: String(point.year),
+    rows: [
+      {
+        label: props.evidence.focalName, tone: 'neutral' as const,
+        value: `${new Intl.NumberFormat('fr-FR').format(point.focalTotal ?? 0)} logements · indice ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(point.focalIndex ?? 0)}`,
+        markerColor: 'var(--ink, var(--editorial-ink))',
+      },
+      ...(!props.evidence.comparisonNone ? [{
+        label: GROUPE_COMPARE_LABEL, tone: 'neutral' as const,
+        value: `${new Intl.NumberFormat('fr-FR').format(point.comparisonTotal ?? 0)} logements · indice ${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(point.comparisonIndex ?? 0)}`,
+        markerColor: 'var(--cahier-comparison-mint)',
+      }] : []),
+    ],
   }
 }
 
-const flowFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
-  categories: props.evidence.periods.map((period) => ({
-    key: period.label,
-    label: `Période ${period.label}`,
-    axisLabel: AXIS_LABELS[period.label] ?? period.label,
-  })),
-  series: [
-    seriesFor(props.evidence.focalName, props.evidence.periods, 'focal', 'var(--ink, var(--editorial-ink))'),
-    ...(props.evidence.comparisonPeriods
-      ? [seriesFor(GROUPE_COMPARE_LABEL, props.evidence.comparisonPeriods, 'comparison', 'var(--cahier-comparison-mint)')]
-      : []),
-  ],
-  xAxisTitle: 'Année de première mise en location',
-  yAxisTitle: 'Part du parc survivant (%)',
-  description: `Parts des produits par cohorte de première mise en location, à ${props.evidence.territory.name}. ${props.evidence.survivorCaveat}`,
-  formatValue: (value) => new Intl.NumberFormat('fr-FR').format(value),
-}))
+const slopeMaximum = computed(() => Math.ceil(Math.max(40, ...props.evidence.slopes.flatMap((s) => [
+  s.focalStockShare, s.focalRecentShare, s.comparisonStockShare, s.comparisonRecentShare,
+])) / 10) * 10)
+const slopeTicks = computed(() => [0, slopeMaximum.value / 2, slopeMaximum.value])
+const slopeSeries = computed<readonly CahierLineSeries[]>(() => props.evidence.slopes.flatMap((slope) => [
+  {
+    key: `focal-${slope.key}`, label: slope.label, color: slope.color,
+    points: [slope.focalStockShare, slope.focalRecentShare],
+  },
+  ...(!props.evidence.comparisonNone ? [{
+    key: `comparison-${slope.key}`, label: slope.label, color: 'var(--cahier-comparison-mint)',
+    points: [slope.comparisonStockShare, slope.comparisonRecentShare], comparison: true,
+  }] : []),
+]))
+function describeSlope(selection: CahierLineSelection): CahierLineReading | null {
+  if (selection.kind !== 'series') return null
+  const key = selection.key.replace(/^(focal|comparison)-/, '')
+  const slope = props.evidence.slopes.find((item) => item.key === key)
+  if (!slope) return null
+  const label = props.evidence.composition.segments.find((item) => item.key === key)?.label ?? slope.label
+  return {
+    title: label,
+    rows: [
+      { label: 'Stock → mises en location', value: `${percent(slope.focalStockShare)} → ${percent(slope.focalRecentShare)}`, tone: 'neutral', markerColor: slope.color },
+      ...(!props.evidence.comparisonNone ? [{
+        label: GROUPE_COMPARE_LABEL,
+        value: `${percent(slope.comparisonStockShare)} → ${percent(slope.comparisonRecentShare)}`,
+        tone: 'neutral' as const, markerColor: 'var(--cahier-comparison-mint)',
+      }] : []),
+    ],
+  }
+}
 
 function sourceFor(source: ContentSource): AedarEvidenceSource {
   return {
@@ -83,6 +118,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
     version: source.version,
     url: source.url ?? '',
     credit: null,
+    datedLinks: source.datedLinks,
     referenceDate: source.referenceDate,
     publicationDate: source.publicationDate,
   }
@@ -92,32 +128,52 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 <template>
   <div class="habitat-produits">
     <div class="produits-opening">
-      <CahierStackedShareBars
-        class="produits-composition"
-        :title="evidence.figureTitles.composition"
-        :rows="compositionRows"
-        value-unit="logements"
-        legend-label="Produits du parc social"
-      />
+      <div class="produits-composition">
+        <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.composition }}</p>
+        <CahierGroupedVerticalBarChart :figure="compositionFigure" />
+      </div>
       <aside class="argument-side produits-copy">
         <CahierProse class="argument-copy" :blocks="evidence.prose" />
         <div class="produits-sources">
-          <CahierEvidenceSource v-for="source in evidence.sources" :key="source.id" :source="sourceFor(source)" />
+          <CahierEvidenceSource :source="sourceFor(evidence.sources[0]!)" />
         </div>
       </aside>
-      <HlmStockTrajectory
+      <div class="produits-stock-cell">
+      <CahierLineChart
         class="produits-stock"
         :title="evidence.figureTitles.stock"
-        :focal-name="evidence.focalName"
-        :points="evidence.stockTrajectory"
-        :index-note="evidence.indexBasis"
+        :x-labels="evidence.stockTrajectory.map((point) => String(point.year))"
+        :series="stockSeries"
+        :y-minimum="evidence.stockAxisMinimum"
+        :y-maximum="stockMaximum"
+        :y-ticks="stockTicks"
+        x-title="Année"
+        y-title="Indice (2012 = 100)"
+        :format-tick="(value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value)"
+        :describe="describeStock"
+        legend-label="Séries de l’indice"
       />
-      <div class="produits-flow">
-        <p class="cahier-figure-title produits-flow-title">{{ evidence.figureTitles.flow }}</p>
-        <CahierGroupedVerticalBarChart :figure="flowFigure" />
+      <p v-if="evidence.stockAxisMinimum < 100" class="cahier-evidence-source produits-axis-note">
+        L’indice passe sous 100 : l’axe est prolongé au-dessous.
+      </p>
       </div>
+      <CahierLineChart
+        class="produits-slope"
+        :title="evidence.figureTitles.slope"
+        :x-labels="['Stock 2025', 'Mises en location 2015–2024']"
+        :series="slopeSeries"
+        :y-minimum="0"
+        :y-maximum="slopeMaximum"
+        :y-ticks="slopeTicks"
+        y-title="Part du parc ou des mises en location (%)"
+        :format-tick="(value) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value)} %`"
+        inspect="series"
+        end-labels
+        :describe="describeSlope"
+        legend-label="Produits"
+      />
     </div>
-    <p class="cahier-evidence-source produits-scope">{{ evidence.scopeNote }}</p>
+    <p class="cahier-evidence-source produits-note">{{ evidence.survivorCaveat }}</p>
     <p class="cahier-evidence-source produits-footer">{{ evidence.footerNote }}</p>
   </div>
 </template>
@@ -131,14 +187,15 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   align-items: center;
 }
 .produits-composition,
+.produits-stock-cell,
 .produits-stock,
-.produits-flow,
+.produits-slope,
 .produits-copy { min-width: 0; margin: 0; }
 .produits-copy { display: grid; gap: var(--space-3); }
 .produits-copy .argument-copy { margin: 0; text-align: left; }
 .produits-sources { display: grid; gap: var(--space-1); }
-.produits-flow-title { text-align: center; }
-.produits-scope,
+.produits-title { text-align: center; }
+.produits-note,
 .produits-footer {
   margin: var(--space-6) 0 0;
   padding-top: var(--space-3);

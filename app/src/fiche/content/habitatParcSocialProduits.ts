@@ -1,6 +1,6 @@
 /**
  * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section:
- * product composition, indexed stock trajectory and first-letting period flows.
+ * product composition, indexed stock and the stock-to-recent-flow slope.
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 
@@ -27,20 +27,23 @@ export interface HabitatCompositionEvidence {
   segments: readonly HabitatProduitSegmentEvidence[]
 }
 
-export interface HabitatPeriodEvidence {
-  label: string
-  /** One count per product group, in the section's group order. */
-  counts: readonly number[]
-  /** 100 % shares of the period's surviving stock, same order. */
-  shares: readonly number[]
-}
-
 export interface HabitatStockPointEvidence {
   year: number
   focalTotal: number | null
   focalIndex: number | null
+  /** Summed stock of the same-level peers (park-size weighted). */
   comparisonTotal: number | null
   comparisonIndex: number | null
+}
+
+export interface HabitatSlopeEvidence {
+  key: HabitatProduitKey
+  label: string
+  color: string
+  focalStockShare: number
+  focalRecentShare: number
+  comparisonStockShare: number
+  comparisonRecentShare: number
 }
 
 export interface HabitatParcProduitsEvidence {
@@ -49,18 +52,15 @@ export interface HabitatParcProduitsEvidence {
   focalName: string
   comparisonLabel: string | null
   comparisonNone: boolean
-  figureTitles: { composition: string; stock: string; flow: string }
+  figureTitles: { composition: string; stock: string; slope: string }
   composition: HabitatCompositionEvidence
   comparisonComposition: HabitatCompositionEvidence | null
-  periods: readonly HabitatPeriodEvidence[]
-  comparisonPeriods: readonly HabitatPeriodEvidence[] | null
   stockTrajectory: readonly HabitatStockPointEvidence[]
-  /** Which same-level peer rule the compared index follows. */
-  indexBasis: string
+  stockAxisMinimum: number
+  slopes: readonly HabitatSlopeEvidence[]
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]
   survivorCaveat: string
-  scopeNote: string
   footerNote: string
 }
 

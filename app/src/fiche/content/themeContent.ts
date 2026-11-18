@@ -32,6 +32,8 @@ export interface ContentSource {
    * source clock instead; `version` and both dates stay the producer's facts.
    */
   displayVersion?: string
+  /** Dated vintages of one source, each with its own producer URL. */
+  datedLinks?: readonly { label: string; url: string }[]
   /** Producer-owned public URL of the source record, when published. */
   url?: string | null
   /** Producer-owned licence wording of the source record, when published. */
@@ -226,6 +228,8 @@ export interface AedarEvidenceSource {
   sourceId?: string
   /** Producer-owned licence of the source record. */
   licence?: string | null
+  /** Dated vintages of one source, each linking to its own producer URL. */
+  datedLinks?: readonly { label: string; url: string }[]
   referenceDate?: string | null
   publicationDate?: string | null
   /** Publication clock carried with this evidence, when the ready payload declares one. */
