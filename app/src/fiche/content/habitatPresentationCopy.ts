@@ -9,7 +9,7 @@ export const HABITAT_SRU_COPY = {
   figures: {
     status: 'Face à la loi SRU',
     bars: 'Deux bases, un même parc',
-    cloud: 'Le parc social, commune par commune',
+    cloud: 'Le parc social, territoire par territoire',
   },
 } as const
 

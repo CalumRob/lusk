@@ -241,6 +241,8 @@ export interface CahierGroupedVerticalBarFigureData {
   formatAriaValue?: (value: number) => string
   /** Optional shorter format for numeric y-axis ticks. */
   formatAxisTick?: (value: number) => string
+  /** Optional extra shared rows per category, appended after the series rows (e.g. a mean rent). */
+  categoryRows?: readonly (readonly CahierTooltipRow[] | null)[]
 }
 
 export interface CahierFigureTickOptions {
@@ -403,6 +405,8 @@ export type CahierTooltipTone = 't' | 'b' | 'c' | 'neutral'
 /** The compared reading rendered directly beneath its focal row. */
 export interface CahierTooltipComparison {
   value: string
+  /** Optional secondary value shown after the compared value (e.g. a dwelling count). */
+  detail?: string | null
   /** Producer-served ordinal, already formatted (`1er/3`); never derived from local facts. */
   rank?: string | null
   /** The structured producer ordinal behind `rank`: the shared extreme-rank
@@ -418,6 +422,8 @@ export interface CahierTooltipRow {
   label: string
   ariaLabel?: string
   value: string
+  /** Optional secondary value shown after the value (e.g. a dwelling count). */
+  detail?: string | null
   tone?: CahierTooltipTone
   icon?: Component
   markerColor?: string

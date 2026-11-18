@@ -38,7 +38,7 @@ describe('shared Cahier presentation shell', () => {
     expect(wrapper.get('.concept-group-heading h3').text()).toBe('Vingt pour cent de quoi ?')
     expect(wrapper.find('.evidence-placeholder').exists()).toBe(false)
     expect(wrapper.get('.snapshot-bars figcaption').text()).toBe('Deux bases, un même parc')
-    expect(wrapper.get('.snapshot-cloud figcaption').text()).toBe('Le parc social, commune par commune')
+    expect(wrapper.get('.snapshot-cloud figcaption').text()).toBe('Le parc social, territoire par territoire')
     expect(wrapper.get('.cahier-spine').text()).toContain('Le parc social')
     expect(wrapper.find('#figure-sources').exists()).toBe(true)
     wrapper.unmount()

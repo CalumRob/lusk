@@ -174,8 +174,11 @@ const stackedTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
   }
   return rows
 })
-const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() =>
-  stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value)
+const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
+  const base = stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value
+  const extra = selectedCategoryIndex.value === null ? null : props.figure.categoryRows?.[selectedCategoryIndex.value]
+  return extra?.length ? [...base, ...extra] : base
+})
 
 /** The zero line: the bottom of a non-negative scale, or the interior zero of a signed one. */
 const baselineY = computed(() => Math.max(figureGeometry.value.margin.top,

@@ -60,7 +60,7 @@ describe('Habitat section titles are fixed across levels, cloud views and compar
       figures: {
         status: 'Face à la loi SRU',
         bars: 'Deux bases, un même parc',
-        cloud: 'Le parc social, commune par commune',
+        cloud: 'Le parc social, territoire par territoire',
       },
     })
     expect(HABITAT_PRODUITS_COPY).toEqual({

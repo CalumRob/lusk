@@ -9,6 +9,7 @@ import type {
   HabitatGainLossEvidence,
   HabitatParcProduitsSection,
   HabitatProduitKey,
+  HabitatRentEvidence,
   HabitatStockPointEvidence,
 } from '@/fiche/content/habitatParcSocialProduits'
 import { HABITAT_PRODUITS_COPY } from '@/fiche/content/habitatPresentationCopy'
@@ -16,17 +17,18 @@ import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import type { ComparisonRank } from '@/fiche/content/territoryFacts'
 import { text } from '@/fiche/content/themeContent'
 import fixture from './produits-data.json'
+import rentsFixture from './produits-rents.json'
 import { PRODUIT_COLORS } from './produitsColors'
 
 const GROUPS = fixture.meta.groups as readonly HabitatProduitKey[]
 const COMPOSITION_ORDER: readonly HabitatProduitKey[] = [
-  'plai', 'hlm_historiques', 'plus_pla_ordinaire', 'pls', 'pli', 'autres',
+  'hlm_avant_1977', 'plai', 'plus_pla_ordinaire', 'pls', 'pli', 'autres',
 ]
 const YEARS = fixture.meta.years as readonly number[]
 
 export const PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
-  hlm_historiques: 'HLM historiques',
+  hlm_avant_1977: 'HLM avant 1977',
   plus_pla_ordinaire: 'PLUS & PLA ordinaire',
   pls: 'PLS',
   pli: 'PLI',
@@ -34,7 +36,7 @@ export const PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
 }
 export const SHORT_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
-  hlm_historiques: 'HLM anc.',
+  hlm_avant_1977: 'Avant 1977',
   plus_pla_ordinaire: 'PLUS/PLA',
   pls: 'PLS',
   pli: 'PLI',
@@ -43,7 +45,7 @@ export const SHORT_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> =
 /** Composition's own axis labels, shared by the composition and the gain/loss figures. */
 export const AXIS_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
-  hlm_historiques: 'HLM',
+  hlm_avant_1977: 'Avant 1977',
   plus_pla_ordinaire: 'PLUS',
   pls: 'PLS',
   pli: 'PLI',
@@ -63,7 +65,7 @@ const VINTAGES: readonly { label: string; url: string }[] = [
 const SOURCES: readonly ContentSource[] = [{
   id: 'rpls',
   source: 'SDES — RPLS',
-  version: 'fichier détaillé et agrégats communaux',
+  version: 'fichier détaillé, agrégats communaux et loyers moyens par financement (1er janvier 2025)',
   referenceDate: null,
   publicationDate: null,
   url: 'https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1/datafiles/f3c2f2cb-8fb1-40fd-8733-964247744c9a/csv',
@@ -74,7 +76,7 @@ export const PRODUITS_SOURCE_REGISTER: readonly ContentSource[] = SOURCES
 const COMPOSITION_NOTE = 'PLAI : inclut les financements très sociaux antérieurs (PLA-LM, PLATS).'
 const SURVIVOR_CAVEAT = 'Les parts de première mise en location ne mesurent que le stock encore présent en 2025, pas la production de chaque année.'
 const ARGUMENT: readonly TextBlock[] = [
-  [text('Le parc social se lit des plafonds de loyer les plus bas aux plus hauts : le PLAI, puis les HLM historiques et le PLUS, le PLS et enfin le PLI. « Autres » est un solde sans rang dans cette gamme.')],
+  [text('Le parc social se lit des loyers moyens les plus bas aux plus hauts : les HLM avant 1977, puis le PLAI, le PLUS, le PLS et enfin le PLI. « Autres » est un solde sans rang dans cette gamme.')],
   [text(SURVIVOR_CAVEAT)],
 ]
 
@@ -121,6 +123,7 @@ function composition(
   scopeName: string,
   groups: readonly number[],
   ranks: readonly (ComparisonRank | null)[] | null,
+  rents: readonly (HabitatRentEvidence | null)[] | null,
 ): HabitatCompositionEvidence {
   const total = sum(groups)
   return {
@@ -135,9 +138,71 @@ function composition(
         share: share(count, total),
         color: PRODUIT_COLORS[key],
         rank: ranks?.[index] ?? null,
+        rent: rents?.[index] ?? null,
       }
     }),
   }
+}
+
+/**
+ * Explicit mapping of our product groups to the SDES 2025 published rent buckets
+ * (`loymoy_*`, the aggregate workbook's rent columns). A group gets a rent only
+ * when one published bucket covers it:
+ * - hlm_avant_1977 → PLUS avant 1977. Conventionné codes 50–55, 99 (64 308); SDES's bucket
+ *   also counts 135 non-conventionné 50–53 (64 443), which our group leaves in PLI by rule.
+ * - plai → PLAI. Codes 10/11; the counts reconcile exactly (19 977).
+ * - plus_pla_ordinaire → PLUS après 1977. Codes 12/13; SDES counts 98 941, ours 98 371 (−570, SDES's own rules).
+ * - pls → PLS. Codes 14/15/17; SDES counts 9 333, ours 9 433 (+100, SDES's own rules).
+ * No rent: pli (16 + non-conventionné pre-1977; the SDES PLI bucket also holds code 49, which is
+ * our autres) and autres (no bucket).
+ */
+const RENT_BUCKET: Partial<Record<HabitatProduitKey, 'plai' | 'plus_ap' | 'plus_av' | 'pls'>> = {
+  hlm_avant_1977: 'plus_av',
+  plai: 'plai',
+  plus_pla_ordinaire: 'plus_ap',
+  pls: 'pls',
+}
+type RentBucket = 'plai' | 'plus_ap' | 'plus_av' | 'pls' | 'pli'
+type RentPair = readonly [number | null, number | null]
+interface RentFile {
+  communes: Record<string, Record<RentBucket, RentPair>>
+  epci: Record<string, Record<RentBucket, RentPair>>
+  departement: Record<string, Record<RentBucket, RentPair>>
+}
+const RENTS = rentsFixture as unknown as RentFile
+const RENT_LEVEL: Record<'commune' | 'epci' | 'departement', keyof RentFile> = {
+  commune: 'communes',
+  epci: 'epci',
+  departement: 'departement',
+}
+
+/**
+ * The focal rent is the territory's own published value (commune, EPCI or
+ * département, never recomputed or averaged). The Groupe comparé rent is the
+ * stock-weighted mean of the peers' published values, weighted by each peer's
+ * published dwelling count in that same bucket (not a mean of the peer means).
+ */
+function groupRents(
+  key: HabitatProduitKey,
+  territory: { type: 'commune' | 'epci' | 'departement'; code: string },
+  peers: readonly HabitatPeerInput[] | null,
+): HabitatRentEvidence | null {
+  const bucket = RENT_BUCKET[key]
+  if (!bucket) return null
+  const level = RENTS[RENT_LEVEL[territory.type]]
+  const focal = level[territory.code]?.[bucket]?.[0] ?? null
+  let weighted = 0
+  let weight = 0
+  for (const peer of peers ?? []) {
+    const [rent, count] = level[peer.code]?.[bucket] ?? [null, null]
+    if (rent !== null && count !== null && count > 0) {
+      weighted += rent * count
+      weight += count
+    }
+  }
+  const comparison = peers && peers.length && weight > 0 ? weighted / weight : null
+  if (focal === null && comparison === null) return null
+  return { focal, comparison }
 }
 
 function groupShare(agg: Aggregation, key: HabitatProduitKey): number | null {
@@ -243,8 +308,13 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       comparisonNone: input.comparisonNone,
       figureTitles: HABITAT_PRODUITS_COPY.figures,
       compositionNote: COMPOSITION_NOTE,
-      composition: composition(input.territory.name, focal.groups, compositionRanks),
-      comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups, null) : null,
+      composition: composition(
+        input.territory.name,
+        focal.groups,
+        compositionRanks,
+        COMPOSITION_ORDER.map((key) => groupRents(key, input.territory, peers)),
+      ),
+      comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups, null, null) : null,
       stockTrajectory: stock.points,
       stockAxisMinimum: stock.axisMinimum,
       gainLoss: gainLoss(focal, peerTotals, units),

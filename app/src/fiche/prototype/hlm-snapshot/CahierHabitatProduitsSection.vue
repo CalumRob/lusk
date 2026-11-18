@@ -2,7 +2,7 @@
 /** THROWAWAY #1039 — second Habitat Cahier section: four-quadrant composition. */
 import { computed } from 'vue'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
-import type { HabitatParcProduitsEvidence } from '@/fiche/content/habitatParcSocialProduits'
+import type { HabitatParcProduitsEvidence, HabitatRentEvidence } from '@/fiche/content/habitatParcSocialProduits'
 import type {
   CahierGroupedVerticalBarFigureData,
   CahierTooltipComparison,
@@ -22,14 +22,35 @@ const props = defineProps<{ evidence: HabitatParcProduitsEvidence }>()
 const FOCAL = 'var(--cahier-theme-strong)'
 const COMPARISON = 'var(--cahier-comparison-mint)'
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+const rentDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const integer = new Intl.NumberFormat('fr-FR')
 const percent = (value: number) => `${decimal.format(value)} %`
+const euroPerM2 = (value: number | null) => value === null ? '—' : `${rentDecimal.format(value)} €/m²`
+const dwellings = (value: number | null) => value === null ? null : `${integer.format(value)} logements`
+
+/** The composition's rent as one shared row beneath the category: the territory's value and the group's. */
+function rentRow(rent: HabitatRentEvidence | null, comparisonOn: boolean): readonly CahierTooltipRow[] | null {
+  if (!rent) return null
+  return [{
+    label: 'Loyer moyen',
+    value: euroPerM2(rent.focal),
+    tone: 'neutral',
+    marker: 'slash',
+    comparison: comparisonOn && rent.comparison !== null ? { value: euroPerM2(rent.comparison) } : null,
+  }]
+}
 const points = (value: number | null) => value === null ? '—' : `${new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format(value)} pt`
 const hasComparison = computed(() => !props.evidence.comparisonNone)
 
 /** The shared comparison reading: the group's value, with the focal's served rank. */
-function comparisonReading(value: string, rank: { position: number; size: number; ties?: number | null } | null): CahierTooltipComparison {
+function comparisonReading(
+  value: string,
+  rank: { position: number; size: number; ties?: number | null } | null,
+  detail: string | null = null,
+): CahierTooltipComparison {
   return {
     value,
+    detail,
     rank: formatServedRank(rank),
     rankEvidence: rank,
     rankAria: formatServedRankAria(rank),
@@ -57,11 +78,12 @@ const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => {
         ranks: focalSegments.map((segment) => segment.rank),
       }] : []),
     ],
-    xAxisTitle: 'Par plafond de loyer, du plus bas au plus haut',
+    xAxisTitle: 'Par loyer moyen au m², du plus bas au plus haut',
     yAxisTitle: 'Part du parc (%)',
     description: `Répartition du parc social de ${props.evidence.focalName} par produit. « Autres » est un solde sans rang.`,
     formatValue: percent,
     formatAxisTick: percent,
+    categoryRows: focalSegments.map((segment) => rentRow(segment.rent, hasComparison.value)),
   }
 })
 
@@ -80,7 +102,7 @@ const gainFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
       ranks: props.evidence.gainLoss.map((gap) => gap.rank),
     }] : []),
   ],
-  xAxisTitle: 'Par plafond de loyer, du plus bas au plus haut',
+  xAxisTitle: 'Par loyer moyen au m², du plus bas au plus haut',
   yAxisTitle: 'Écart (points)',
   description: 'Part des mises en location 2015–2024 moins part du stock 2025, par produit.',
   formatValue: points,
@@ -112,10 +134,15 @@ function describeStock(selection: CahierLineSelection): CahierLineReading | null
   const row: CahierTooltipRow = {
     label: props.evidence.focalName,
     value: point.focalIndex === null ? '—' : decimal.format(point.focalIndex),
+    detail: dwellings(point.focalTotal),
     tone: 'neutral',
     markerColor: FOCAL,
     comparison: hasComparison.value
-      ? comparisonReading(point.comparisonIndex === null ? '—' : decimal.format(point.comparisonIndex), point.comparisonRank)
+      ? comparisonReading(
+        point.comparisonIndex === null ? '—' : decimal.format(point.comparisonIndex),
+        point.comparisonRank,
+        dwellings(point.comparisonTotal),
+      )
       : null,
   }
   return { title: String(point.year), rows: [row] }

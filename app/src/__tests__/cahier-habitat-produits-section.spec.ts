@@ -28,7 +28,8 @@ function section(type: 'commune' | 'epci' | 'departement', code: string, compari
   })
 }
 
-const COMPOSITION_KEYS = ['plai', 'hlm_historiques', 'plus_pla_ordinaire', 'pls', 'pli', 'autres']
+// Axis order by observed mean rent, lowest first (owner decision, iteration 6).
+const COMPOSITION_KEYS = ['hlm_avant_1977', 'plai', 'plus_pla_ordinaire', 'pls', 'pli', 'autres']
 
 describe('Habitat section 2 — six product groups (#1039)', () => {
   it('merges PLAI (FINAN_CODE 10/11 in all years): six groups, merged PLAI totals 19,977 in the 2025 Bretagne stock', () => {
@@ -38,6 +39,14 @@ describe('Habitat section 2 — six product groups (#1039)', () => {
     const totals = Object.values(produitsFixture.communes).map((row) => row.g)
     expect(totals.reduce((sum, g) => sum + g[plaiIndex]!, 0)).toBe(19977)
     expect(totals.reduce((sum, g) => sum + g.reduce((a, b) => a + b, 0), 0)).toBe(195273)
+    // Brittany 2025 by group: HLM avant 1977 = conventionné 50–55, 99 (64 678 − 370 non-conventionné).
+    const groupTotal = (key: string) => totals.reduce((sum, g) => sum + g[produitsFixture.meta.groups.indexOf(key)]!, 0)
+    expect(groupTotal('hlm_avant_1977')).toBe(64308)
+    expect(groupTotal('pli')).toBe(797)
+    expect(groupTotal('autres')).toBe(2387)
+    expect(groupTotal('plus_pla_ordinaire')).toBe(98371)
+    expect(groupTotal('pls')).toBe(9433)
+    expect(produitsFixture.meta.groups).toContain('hlm_avant_1977')
     expect(PRODUIT_LABELS.plai).toBe('PLAI')
     expect(Object.keys(PRODUIT_LABELS)).toHaveLength(6)
   })
@@ -49,7 +58,7 @@ describe('Habitat section 2 — six product groups (#1039)', () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
     expect(wrapper.get('.produits-composition-note').text()).toBe(evidence.compositionNote)
     expect(wrapper.get('.produits-composition .cahier-figure-axis-title--x').text())
-      .toBe('Par plafond de loyer, du plus bas au plus haut')
+      .toBe('Par loyer moyen au m², du plus bas au plus haut')
     expect(new Set(Object.values(PRODUIT_COLORS)).size).toBe(6)
     wrapper.unmount()
   })
@@ -151,7 +160,8 @@ describe('Gain/loss figure (#1039)', () => {
 
   it('tooltip uses the shared row model: product title, one focal row with the signed gap, the group value and its served rank', async () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
-    await wrapper.get('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox').trigger('mouseenter')
+    // PLAI is the second category (after HLM avant 1977, the lowest rent).
+    await wrapper.get('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox:nth-of-type(2)').trigger('mouseenter')
     const tooltip = wrapper.get('.cahier-figure-tooltip')
     expect(tooltip.get('strong').text()).toBe('PLAI')
     expect(tooltip.findAll('.cahier-figure-tooltip-row')).toHaveLength(1)
@@ -187,7 +197,7 @@ describe('Shared tooltip anatomy and rank presence (#1039)', () => {
     const tooltip = wrapper.get('.cahier-figure-tooltip')
     expect(tooltip.get('strong').text()).toBe('2019')
     expect(tooltip.findAll('.cahier-figure-tooltip-row')).toHaveLength(1)
-    expect(tooltip.get('.cahier-figure-tooltip-row dd').text()).toBe('107,3')
+    expect(tooltip.get('.cahier-figure-tooltip-row dd').text()).toMatch(/^107,3/)
     expect(tooltip.get('.cahier-figure-tooltip-comparison-rank').text()).toMatch(RANK_TEXT)
     wrapper.unmount()
   })
@@ -212,6 +222,89 @@ describe('Shared tooltip anatomy and rank presence (#1039)', () => {
       const css = readFileSync(join(dir, file), 'utf8')
       expect(css, file).toMatch(/__tooltip \{ width: min\(320px, calc\(100vw - 32px\)\); max-width: calc\(100% - 16px\); pointer-events: none; \}/)
     }
+  })
+})
+
+describe('Published rents by product group (#1039)', () => {
+  it('shows the rent only where one published SDES bucket covers the group', () => {
+    const segments = section('commune', '35288').evidence!.composition.segments
+    const rent = (key: string) => segments.find((segment) => segment.key === key)!.rent
+    expect(rent('hlm_avant_1977')!.focal).toBe(5.02)
+    expect(rent('plai')).toEqual({ focal: 5.81, comparison: expect.any(Number) })
+    expect(rent('plus_pla_ordinaire')!.focal).toBe(6.3)
+    expect(rent('pls')!.focal).toBe(9.64)
+    // PLI (16 + non-conventionné pre-1977) and Autres have no single published bucket.
+    expect(rent('pli')).toBeNull()
+    expect(rent('autres')).toBeNull()
+  })
+
+  it('the Groupe comparé rent is the stock-weighted mean of the peers, not a mean of their means (worked example)', () => {
+    // 22002: PLAI 5,73 €/m² on 7 dwellings; 29019: PLAI 6,23 €/m² on 889 dwellings.
+    // Weighted = (5,73 × 7 + 6,23 × 889) / (7 + 889) = 6,2261; a plain mean would give 5,98.
+    const peers = [{ code: '22002', codes: ['22002'] }, { code: '29019', codes: ['29019'] }]
+    const evidence = buildHabitatProduitsSection({
+      territory: { type: 'commune', code: '35288', name: 'Saint-Malo' },
+      focalCodes: ['35288'], comparisonPeers: peers, comparisonLabel: 'EPCI', comparisonNone: false,
+    }).evidence!
+    const plai = evidence.composition.segments.find((segment) => segment.key === 'plai')!
+    expect(plai.rent!.comparison).toBeCloseTo(6.2261, 4)
+    expect(plai.rent!.comparison).not.toBeCloseTo(5.98, 2)
+  })
+
+  it('the composition tooltip shows the mean rent as one shared row beneath the group, for the territory and the Groupe comparé', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    await wrapper.get('.produits-composition .cahier-grouped-vertical-bar-chart__category-hitbox:nth-of-type(2)').trigger('mouseenter')
+    const tooltip = wrapper.get('.cahier-figure-tooltip')
+    expect(tooltip.get('strong').text()).toBe('PLAI')
+    const rows = tooltip.findAll('.cahier-figure-tooltip-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[1]!.get('dt').text()).toBe('Loyer moyen')
+    expect(rows[1]!.get('dd').text()).toBe('5,81 €/m²')
+    expect(rows[1]!.get('.cahier-figure-tooltip-row-comparison').text()).toContain('5,73 €/m²')
+    wrapper.unmount()
+  })
+
+  it('a group without a published rent shows no rent row', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    // PLI is the fifth category: no published rent bucket covers it.
+    await wrapper.get('.produits-composition .cahier-grouped-vertical-bar-chart__category-hitbox:nth-of-type(5)').trigger('mouseenter')
+    expect(wrapper.get('.cahier-figure-tooltip').text()).not.toContain('Loyer moyen')
+    wrapper.unmount()
+  })
+
+  it('the stock tooltip restores the dwelling count beside the index for the territory and the Groupe comparé', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    const hit = wrapper.findComponent(CahierLineChart).get('.cahier-line-chart__hit')
+    await hit.trigger('focus')
+    for (let step = 0; step < 7; step++) await hit.trigger('keydown', { key: 'ArrowRight' })
+    const row = wrapper.get('.cahier-figure-tooltip .cahier-figure-tooltip-row')
+    expect(row.get('dd').text()).toMatch(/^107,3\s*6\s?794 logements$/)
+    expect(row.get('.cahier-figure-tooltip-row-comparison').text()).toMatch(/logements/)
+    wrapper.unmount()
+  })
+})
+
+describe('Long labels truncate on one line in the shared tooltip (#1039)', () => {
+  it('the row label keeps the full text in title and aria, and the rule ellipsises it', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const css = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'cahierFigure.css'), 'utf8')
+    const rule = css.match(/\.cahier-figure-tooltip-label \{([^}]*)\}/)
+    expect(rule).not.toBeNull()
+    expect(rule![1]).toContain('text-overflow: ellipsis')
+    expect(rule![1]).toContain('white-space: nowrap')
+    const { default: CahierFigureTooltip } = await import('@/fiche/prototype/CahierFigureTooltip.vue')
+    const label = 'CA du Pays de Saint Malo Agglomération'
+    const tip = mount(CahierFigureTooltip, { props: {
+      title: 'PLAI',
+      rows: [{ label, value: '8,2 %', tone: 'neutral', comparison: { value: '10,2 %', rank: '48e/61' } }],
+    } })
+    const text = tip.get('.cahier-figure-tooltip-label')
+    expect(text.text()).toBe(label)
+    // The full label reaches assistive technology through the row's group label (no native title on figure marks).
+    expect(tip.get('[role="group"]').attributes('aria-label')).toContain(label)
+    expect(text.attributes('title')).toBeUndefined()
+    tip.unmount()
   })
 })
 
