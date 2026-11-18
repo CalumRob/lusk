@@ -1,16 +1,17 @@
 /**
  * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section:
- * product composition, indexed stock and the stock-to-recent-flow slope.
+ * product composition, indexed stock, and the gain/loss and first-letting
+ * ramp readings of the bottom-right quadrant.
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 
+/** Six product groups: PLAI merges FINAN_CODE 10/11 in every year. */
 export type HabitatProduitKey =
   | 'plai'
-  | 'tres_social'
+  | 'hlm_historiques'
   | 'plus_pla_ordinaire'
   | 'pls'
   | 'pli'
-  | 'hlm_historiques'
   | 'autres'
 
 export interface HabitatProduitSegmentEvidence {
@@ -36,25 +37,6 @@ export interface HabitatStockPointEvidence {
   comparisonIndex: number | null
 }
 
-/** One year of first lettings (LOCAT 2000–2024), focal counts by product in composition order. */
-export interface HabitatAnnualFlowEvidence {
-  year: number
-  focalCounts: readonly number[]
-  focalTotal: number
-  /** PLAI share of the Groupe comparé's first lettings that year; null when no comparison. */
-  comparisonPlaiShare: number | null
-}
-
-/** Share of one product among first lettings in one cohort period (surviving 2025 stock). */
-export interface HabitatPeriodShareEvidence {
-  key: HabitatProduitKey
-  label: string
-  focalCounts: readonly number[]
-  focalTotals: readonly number[]
-  focalShares: readonly (number | null)[]
-  comparisonShares: readonly (number | null)[]
-}
-
 /** Percentage-point gap: share of 2015–2024 first lettings minus share of the 2025 stock. */
 export interface HabitatGainLossEvidence {
   key: HabitatProduitKey
@@ -67,11 +49,27 @@ export interface HabitatGainLossEvidence {
   comparisonGain: number | null
 }
 
+/**
+ * Survivor-based estimate at one first-letting year: the product's share of the
+ * 2025 surviving stock whose first-letting year is ≤ that year, out of the whole
+ * surviving stock first let by then.
+ */
+export interface HabitatRampPointEvidence {
+  year: number
+  focalShare: number | null
+  comparisonShare: number | null
+}
+
+export interface HabitatRampSeriesEvidence {
+  key: HabitatProduitKey
+  label: string
+  points: readonly HabitatRampPointEvidence[]
+}
+
 export interface HabitatFluxEvidence {
-  annual: readonly HabitatAnnualFlowEvidence[]
-  periods: readonly string[]
-  periodShares: readonly HabitatPeriodShareEvidence[]
   gainLoss: readonly HabitatGainLossEvidence[]
+  rampYears: readonly number[]
+  ramp: readonly HabitatRampSeriesEvidence[]
 }
 
 export interface HabitatParcProduitsEvidence {
@@ -81,6 +79,8 @@ export interface HabitatParcProduitsEvidence {
   comparisonLabel: string | null
   comparisonNone: boolean
   figureTitles: { composition: string; stock: string }
+  /** One-line footnote under the composition figure (PLAI merges pre-2008 très social codes). */
+  compositionNote: string
   composition: HabitatCompositionEvidence
   comparisonComposition: HabitatCompositionEvidence | null
   stockTrajectory: readonly HabitatStockPointEvidence[]

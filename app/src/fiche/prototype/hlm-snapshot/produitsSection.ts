@@ -3,13 +3,12 @@
  * compact commune fixtures; renderers never derive groups, shares or indices.
  */
 import type {
-  HabitatAnnualFlowEvidence,
   HabitatCompositionEvidence,
   HabitatFluxEvidence,
   HabitatGainLossEvidence,
   HabitatParcProduitsSection,
-  HabitatPeriodShareEvidence,
   HabitatProduitKey,
+  HabitatRampSeriesEvidence,
   HabitatStockPointEvidence,
 } from '@/fiche/content/habitatParcSocialProduits'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
@@ -20,36 +19,39 @@ import { PRODUIT_COLORS } from './produitsColors'
 
 const GROUPS = fixture.meta.groups as readonly HabitatProduitKey[]
 const ANNUAL_GROUPS = annualFixture.meta.groups as readonly HabitatProduitKey[]
+if (ANNUAL_GROUPS.join() !== GROUPS.join()) throw new Error('annual fixture groups differ from the stock fixture')
 const COMPOSITION_ORDER: readonly HabitatProduitKey[] = [
-  'tres_social', 'plai', 'hlm_historiques', 'plus_pla_ordinaire', 'pls', 'pli', 'autres',
+  'plai', 'hlm_historiques', 'plus_pla_ordinaire', 'pls', 'pli', 'autres',
 ]
 const YEARS = fixture.meta.years as readonly number[]
 const COHORT_COUNT = fixture.meta.cohorts.length
 const ANNUAL_YEARS = annualFixture.meta.years as readonly number[]
-if (ANNUAL_GROUPS.join() !== GROUPS.join()) throw new Error('annual fixture groups differ from the stock fixture')
 
 export const PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
-  tres_social: 'Très social avant PLAI',
+  hlm_historiques: 'HLM historiques',
   plus_pla_ordinaire: 'PLUS & PLA ordinaire',
   pls: 'PLS',
   pli: 'PLI',
-  hlm_historiques: 'HLM historiques',
   autres: 'Autres',
 }
 export const SHORT_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
-  tres_social: 'Très social',
+  hlm_historiques: 'HLM anc.',
   plus_pla_ordinaire: 'PLUS/PLA',
   pls: 'PLS',
   pli: 'PLI',
-  hlm_historiques: 'HLM anc.',
   autres: 'Autres',
 }
-/** Cohort periods in fixture order (h bins), by first-letting year. */
-export const PERIOD_LABELS: readonly string[] = [
-  'Avant 1977', '1977–1999', '2000–2007', '2008–2014', '2015–2019', '2020–2024',
-]
+/** Composition's own axis labels, shared by the composition and the gain/loss figures. */
+export const AXIS_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
+  plai: 'PLAI',
+  hlm_historiques: 'HLM',
+  plus_pla_ordinaire: 'PLUS',
+  pls: 'PLS',
+  pli: 'PLI',
+  autres: 'Autres',
+}
 
 const VINTAGES: readonly { label: string; url: string }[] = [
   { label: '2012–2018', url: 'https://www.statistiques.developpement-durable.gouv.fr/media/2278/download?inline' },
@@ -72,9 +74,10 @@ const SOURCES: readonly ContentSource[] = [{
 }]
 export const PRODUITS_SOURCE_REGISTER: readonly ContentSource[] = SOURCES
 
+const COMPOSITION_NOTE = 'PLAI : inclut les financements très sociaux antérieurs (PLA-LM, PLATS).'
 const SURVIVOR_CAVEAT = 'Les parts de première mise en location ne mesurent que le stock encore présent en 2025, pas la production de chaque année.'
 const ARGUMENT: readonly TextBlock[] = [
-  [text('Le parc social se lit des produits les plus socialement ciblés aux plus abordables : le très social et les PLAI, puis les HLM historiques et le PLUS, le PLS et enfin le PLI. « Autres » est un solde sans rang dans cette gamme.')],
+  [text('Le parc social se lit des plafonds de loyer les plus bas aux plus hauts : le PLAI, puis les HLM historiques et le PLUS, le PLS et enfin le PLI. « Autres » est un solde sans rang dans cette gamme.')],
   [text(SURVIVOR_CAVEAT)],
 ]
 
@@ -89,7 +92,7 @@ interface Aggregation {
   recent: number[]
   /** Total social park by year, 2012–2025. */
   stock: number[]
-  /** Cohort bins (COHORT_COUNT × GROUPS). */
+  /** Cohort bins (COHORT_COUNT × GROUPS); the first two bins are the pre-2000 base. */
   cohorts: number[][]
   /** First lettings by year × group, flat year-major (ANNUAL_YEARS × GROUPS). */
   annual: number[]
@@ -110,7 +113,7 @@ function aggregate(codes: readonly string[]): Aggregation {
     const flows = ANNUAL_ROWS[code]
     flows?.forEach((value, k) => { annual[k]! += value })
   }
-  const recent = GROUPS.map((_, i) => cohorts.slice(-2).reduce((sum, bin) => sum + bin[i]!, 0))
+  const recent = GROUPS.map((_, i) => cohorts.slice(-2).reduce((total, bin) => total + bin[i]!, 0))
   return { groups, recent, stock, cohorts, annual }
 }
 const share = (value: number, total: number): number => total > 0 ? 100 * value / total : 0
@@ -149,36 +152,35 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[]): {
   return { points, axisMinimum }
 }
 
-function annualFlows(focal: Aggregation, peer: Aggregation | null): readonly HabitatAnnualFlowEvidence[] {
+/**
+ * Survivor-based cumulative cohorts. The pre-2000 base is the first two cohort
+ * bins (LOCAT < 2000, exact); each annual value then adds one first-letting year.
+ * Share at year Y = product's cumulative count / all products' cumulative count.
+ */
+function rampSeries(agg: Aggregation | null): readonly (readonly (number | null)[])[] {
   const G = GROUPS.length
-  const plai = GROUPS.indexOf('plai')
-  return ANNUAL_YEARS.map((year, y) => {
-    const counts = COMPOSITION_ORDER.map((key) => focal.annual[y * G + GROUPS.indexOf(key)] ?? 0)
-    const peerTotal = peer ? sum(GROUPS.map((_, g) => peer.annual[y * G + g] ?? 0)) : 0
-    return {
-      year,
-      focalCounts: counts,
-      focalTotal: sum(counts),
-      comparisonPlaiShare: peer ? ratio(peer.annual[y * G + plai] ?? 0, peerTotal) : null,
-    }
+  const base = GROUPS.map((_, g) => (agg?.cohorts[0]?.[g] ?? 0) + (agg?.cohorts[1]?.[g] ?? 0))
+  const running = [...base]
+  return ANNUAL_YEARS.map((_, y) => {
+    if (agg) for (let g = 0; g < G; g++) running[g]! += agg.annual[y * G + g] ?? 0
+    const total = sum(running)
+    return GROUPS.map((_, g) => ratio(running[g]!, total))
   })
 }
 
-function periodShares(focal: Aggregation, peer: Aggregation | null): readonly HabitatPeriodShareEvidence[] {
-  const totalsOf = (agg: Aggregation) => agg.cohorts.map((bin) => sum(bin))
-  const focalTotals = totalsOf(focal)
-  const peerTotals = peer ? totalsOf(peer) : null
+function rampFor(focal: Aggregation, peer: Aggregation | null): readonly HabitatRampSeriesEvidence[] {
+  const focalShares = rampSeries(focal)
+  const peerShares = rampSeries(peer)
   return COMPOSITION_ORDER.map((key) => {
-    const i = GROUPS.indexOf(key)
+    const g = GROUPS.indexOf(key)
     return {
       key,
-      label: SHORT_PRODUIT_LABELS[key],
-      focalCounts: focal.cohorts.map((bin) => bin[i] ?? 0),
-      focalTotals,
-      focalShares: focal.cohorts.map((bin, b) => ratio(bin[i] ?? 0, focalTotals[b] ?? 0)),
-      comparisonShares: peer && peerTotals
-        ? peer.cohorts.map((bin, b) => ratio(bin[i] ?? 0, peerTotals[b] ?? 0))
-        : focal.cohorts.map(() => null),
+      label: PRODUIT_LABELS[key],
+      points: ANNUAL_YEARS.map((year, y) => ({
+        year,
+        focalShare: focalShares[y]?.[g] ?? null,
+        comparisonShare: peer ? peerShares[y]?.[g] ?? null : null,
+      })),
     }
   })
 }
@@ -223,10 +225,9 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
   const peerTotals = peers.length ? aggregate(peers.flatMap((peer) => peer.codes)) : null
   const stock = trajectory(focal, peerAggregates)
   const flux: HabitatFluxEvidence = {
-    annual: annualFlows(focal, peerTotals),
-    periods: PERIOD_LABELS,
-    periodShares: periodShares(focal, peerTotals),
     gainLoss: gainLoss(focal, peerTotals),
+    rampYears: ANNUAL_YEARS,
+    ramp: rampFor(focal, peerTotals),
   }
   return {
     key: 'parc-social-produits',
@@ -247,6 +248,7 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
         composition: 'La composition du parc social',
         stock: 'Stock social : indice 2012 = 100',
       },
+      compositionNote: COMPOSITION_NOTE,
       composition: composition(input.territory.name, focal.groups),
       comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups) : null,
       stockTrajectory: stock.points,

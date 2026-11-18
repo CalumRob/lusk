@@ -11,26 +11,25 @@ import CahierGroupedVerticalBarChart from '../CahierGroupedVerticalBarChart.vue'
 import CahierLineChart from '../CahierLineChart.vue'
 import CahierProse from '../CahierProse.vue'
 import CahierHabitatFlux from './CahierHabitatFlux.vue'
+import { AXIS_PRODUIT_LABELS } from './produitsSection'
 
 const props = defineProps<{ evidence: HabitatParcProduitsEvidence }>()
 const percent = (value: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`
 /** Owner-facing focal colour: the Habitat theme strong tone, as section 1 bars use. */
 const FOCAL = 'var(--cahier-theme-strong)'
 const COMPARISON = 'var(--cahier-comparison-mint)'
-/** Throwaway variant switch: `?flux=a|b|c`, default a. */
-const FLUX_VARIANTS = ['a', 'b', 'c'] as const
+/** Throwaway variant switch: `?flux=c|ramp`, default c. */
+const FLUX_VARIANTS = ['c', 'ramp'] as const
 const fluxVariant = ((): (typeof FLUX_VARIANTS)[number] => {
   const requested = new URLSearchParams(globalThis.location?.search ?? '').get('flux')
-  return (FLUX_VARIANTS as readonly string[]).includes(requested ?? '') ? requested as (typeof FLUX_VARIANTS)[number] : 'a'
+  return (FLUX_VARIANTS as readonly string[]).includes(requested ?? '') ? requested as (typeof FLUX_VARIANTS)[number] : 'c'
 })()
 
 const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
   categories: props.evidence.composition.segments.map((segment) => ({
     key: segment.key,
     label: segment.label,
-    axisLabel: segment.key === 'tres_social' ? 'Très soc.'
-      : segment.key === 'plus_pla_ordinaire' ? 'PLUS'
-        : segment.key === 'hlm_historiques' ? 'HLM' : segment.label,
+    axisLabel: AXIS_PRODUIT_LABELS[segment.key],
   })),
   series: [
     {
@@ -43,7 +42,7 @@ const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
       comparisonFor: 'focal',
     }] : []),
   ],
-  xAxisTitle: 'Produits, du plus ciblé au plus abordable',
+  xAxisTitle: 'Par plafond de loyer, du plus bas au plus haut',
   yAxisTitle: 'Part du parc (%)',
   description: `Répartition du parc social de ${props.evidence.focalName} par produit. « Autres » est un solde sans rang.`,
   formatValue: percent,
@@ -108,6 +107,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
       <div class="produits-composition">
         <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.composition }}</p>
         <CahierGroupedVerticalBarChart :figure="compositionFigure" />
+        <p class="cahier-evidence-source produits-composition-note">{{ evidence.compositionNote }}</p>
       </div>
       <aside class="argument-side produits-copy">
         <CahierProse class="argument-copy" :blocks="evidence.prose" />
@@ -161,6 +161,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .produits-copy .argument-copy { margin: 0; text-align: left; }
 .produits-sources { display: grid; gap: var(--space-1); }
 .produits-title { text-align: center; }
+.produits-composition-note { margin: var(--space-2) 0 0; }
 .produits-note,
 .produits-footer {
   margin: var(--space-6) 0 0;

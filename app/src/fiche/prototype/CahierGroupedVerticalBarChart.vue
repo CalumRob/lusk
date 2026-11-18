@@ -7,7 +7,7 @@ import type {
   CahierGroupedVerticalBarFigureData,
   CahierTooltipRow,
 } from '@/fiche/cahierFigureGrammaire'
-import { cahierIntegerYAxisScale } from '@/fiche/cahierFigureGrammaire'
+import { cahierIntegerYAxisScale, cahierSignedNiceYAxisScale } from '@/fiche/cahierFigureGrammaire'
 import type { CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
 import {
   groupedBarAccessibleLabel,
@@ -23,10 +23,13 @@ import { useMeasuredCahierFigureGeometry } from './useMeasuredCahierFigureGeomet
 const props = withDefaults(defineProps<{
   figure: CahierGroupedVerticalBarFigureData
   hiddenSeriesKeys?: readonly string[]
-  /** Optional extra tooltip rows for the selected category (owner-supplied, read-only). */
+  /** Opt-in: a signed gain/loss scale with 0 as a nice, symmetric tick (see cahierSignedNiceYAxisScale). */
+  signedNiceScale?: boolean
+  /** Opt-in: the owner's tooltip rows for the selected category replace the default rows. */
   describeCategory?: (index: number) => readonly CahierTooltipRow[]
 }>(), {
   hiddenSeriesKeys: () => [],
+  signedNiceScale: false,
   describeCategory: undefined,
 })
 
@@ -50,7 +53,9 @@ const seriesCount = computed(() => visibleSeries.value.length)
 const finiteValues = computed(() => visibleSeries.value.flatMap((series) =>
   series.values.flatMap((value) => value === null || !Number.isFinite(value) ? [] : [value]),
 ))
-const yDomain = computed(() => cahierIntegerYAxisScale(finiteValues.value))
+const yDomain = computed(() => props.signedNiceScale
+  ? cahierSignedNiceYAxisScale(finiteValues.value)
+  : cahierIntegerYAxisScale(finiteValues.value))
 const yTickLabels = computed(() => yDomain.value.ticks.map(formatAxisTick))
 const figureGeometry = useMeasuredCahierFigureGeometry(
   plotElement,
@@ -169,9 +174,9 @@ const stackedTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
   return rows
 })
 const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
-  const base = stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value
   const index = selectedCategoryIndex.value
-  return index === null || !props.describeCategory ? base : [...base, ...props.describeCategory(index)]
+  if (index !== null && props.describeCategory) return props.describeCategory(index)
+  return stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value
 })
 
 /** The zero line: the bottom of a non-negative scale, or the interior zero of a signed one. */
