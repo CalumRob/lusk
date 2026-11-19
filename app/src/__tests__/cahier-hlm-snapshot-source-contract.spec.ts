@@ -116,7 +116,11 @@ describe('HLM snapshot strict Cahier source contract (#1039)', () => {
     expect(right.find('.snapshot-status-badge').exists()).toBe(true)
     expect(right.find('.snapshot-categories').exists()).toBe(true)
     const prose = wrapper.get('.snapshot-copy')
-    expect(prose.findAll('.cahier-evidence-source a')).toHaveLength(3)
+    // SRU label, RPLS label, the RPLS « 2025 » dated link, and the INSEE label.
+    expect(prose.findAll('.cahier-evidence-source a')).toHaveLength(4)
+    expect(prose.findAll('.cahier-evidence-source a').map((link) => link.text())).toEqual([
+      'Ministère chargé du logement — Communes et inventaire SRU', 'SDES — RPLS', '2025', 'INSEE — recensement de la population, logements',
+    ])
     expect(prose.element.compareDocumentPosition(left.element) & 4).toBeTruthy()
     expect([...wrapper.get('.snapshot-opening').element.children])
       .toEqual([right.element, prose.element, left.element, wrapper.get('.snapshot-cloud').element])

@@ -40,6 +40,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
     version: source.version,
     url: source.url ?? '',
     credit: null,
+    datedLinks: source.datedLinks,
     referenceDate: source.referenceDate,
     publicationDate: source.publicationDate,
   }

@@ -180,7 +180,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(capture.figures).toEqual([])
     expect(capture.generation).toEqual({ contentVersion: null, referenceContentVersion: null })
     expect(capture.sources.map((source) => source.label)).toEqual([
-      'Ministère chargé du logement — inventaire SRU',
+      'Ministère chargé du logement — Communes et inventaire SRU',
       'SDES — RPLS',
       'INSEE — recensement de la population, logements',
     ])

@@ -8,10 +8,12 @@ import CahierLineChart from '@/fiche/prototype/CahierLineChart.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import { buildHabitatProduitsSection, PRODUIT_LABELS, servedRank } from '@/fiche/prototype/hlm-snapshot/produitsSection'
 import { PRODUIT_COLORS } from '@/fiche/prototype/hlm-snapshot/produitsColors'
-import { cahierNiceDomain, cahierSignedNiceYAxisScale } from '@/fiche/cahierFigureGrammaire'
+import * as grammaire from '@/fiche/cahierFigureGrammaire'
+import { cahierNiceDomain } from '@/fiche/cahierFigureGrammaire'
 import communesFixture from '@/fiche/prototype/hlm-snapshot/snapshot-data.json'
 import produitsFixture from '@/fiche/prototype/hlm-snapshot/produits-data.json'
 import type { HlmCommune } from '@/fiche/prototype/hlm-snapshot/model'
+import { HABITAT_SNAPSHOT_SOURCE_REGISTER } from '@/fiche/prototype/hlm-snapshot/section'
 import { cahierSectionRendererFor } from '@/fiche/prototype/cahierSectionRenderers'
 import { cahierCaptureFamily } from '@/fiche/prototype/cahierExportCapture'
 
@@ -222,50 +224,56 @@ describe('Index of the stock — nice bounds, the 100 tick, no origin rank (#103
   })
 })
 
-describe('Gain/loss figure — first lettings and stock, both dates named (#1039)', () => {
-  it('the gap is the 2015–2024 share minus the share of the stock on 1 January 2025 (worked example, PLAI of 35288)', () => {
-    const plai = section('commune', '35288').evidence!.gainLoss.find((gap) => gap.key === 'plai')!
-    expect(plai.focalRecentShare).toBeCloseTo(23.2581, 3)
-    expect(plai.focalStockShare).toBeCloseTo(5.43248, 4)
-    expect(plai.focalGain).toBeCloseTo(17.8256, 3)
+describe('First lettings figure — share of 2015–2024 first lettings per product (#1039)', () => {
+  it('the value is the product’s share of the dwellings first let in 2015–2024 (worked example, PLAI of 35288)', () => {
+    const plai = section('commune', '35288').evidence!.firstLettings.find((row) => row.key === 'plai')!
+    expect(plai.focalShare).toBeCloseTo(23.2581, 3)
+    expect(plai.label).toBe('PLAI')
   })
 
-  it('the axis names both date ranges, in the owner rent order, with a zero tick (signed scale)', () => {
+  it('the six products in the owner rent order, all with the focal share', () => {
+    const rows = section('commune', '35288').evidence!.firstLettings
+    expect(rows.map((row) => row.key)).toEqual(PRODUCT_KEYS)
+    expect(rows.reduce((total, row) => total + row.focalShare, 0)).toBeCloseTo(100, 6)
+  })
+
+  it('the value axis names the period, and 0 keeps its tick', () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
     const axis = wrapper.get('.produits-flux-cell .cahier-figure-axis-title--y').text()
-    expect(axis).toContain('2015–2024')
-    expect(axis).toContain('1er janvier 2025')
+    expect(axis).toContain('Part des logements mis en location en 2015–2024 (%)')
     expect(wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox')).toHaveLength(6)
     expect(wrapper.findAll('.produits-flux-cell .cahier-figure-tick-label--y').map((tick) => tick.text())).toContain('0')
-    expect(cahierSignedNiceYAxisScale([-45, 35])).toEqual({ minimum: -50, maximum: 50, ticks: [-50, -25, 0, 25, 50] })
     wrapper.unmount()
   })
 
-  it('the tooltip shows the two dated share rows and the signed gap row, each with the Groupe comparé value and rank', async () => {
+  it('the tooltip shows one row, « Mises en location 2015–2024 », with the Groupe comparé value and rank', async () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
     await wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox')[1]!.trigger('mouseenter')
     const tooltip = wrapper.get('.cahier-figure-tooltip')
     expect(tooltip.get('strong').text()).toBe('PLAI')
     const rows = tooltip.findAll('.cahier-figure-tooltip-row')
-    expect(rows.map((row) => row.get('dt').text())).toEqual([
-      'Mises en location 2015–2024', 'Parc au 1er janvier 2025', 'Écart en points',
-    ])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.get('dt').text()).toBe('Mises en location 2015–2024')
     expect(rows[0]!.get('dd').text()).toBe('23,3 %')
-    expect(rows[1]!.get('dd').text()).toBe('5,4 %')
-    expect(rows[2]!.get('dd').text()).toBe('+17,8 pt')
-    for (const row of rows) {
-      expect(row.get('.cahier-figure-tooltip-row-comparison').text()).toContain('Groupe comparé')
-      expect(row.get('.cahier-figure-tooltip-comparison-rank').text()).toMatch(RANK_TEXT)
-    }
+    expect(rows[0]!.get('.cahier-figure-tooltip-row-comparison').text()).toContain('Groupe comparé')
+    expect(rows[0]!.get('.cahier-figure-tooltip-comparison-rank').text()).toMatch(RANK_TEXT)
     wrapper.unmount()
   })
 
-  it('no comparison: the gap row carries no comparison value', async () => {
+  it('no comparison: no comparison bars and no comparison row', async () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288', true).evidence! } })
+    // Six focal bars and no comparison bars (with the comparison, there are twelve).
+    expect(wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__bar')).toHaveLength(6)
+    expect(section('commune', '35288', true).evidence!.firstLettings.every((row) => row.comparisonShare === null)).toBe(true)
     await wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox')[1]!.trigger('mouseenter')
-    expect(wrapper.findAll('.cahier-figure-tooltip-row')).toHaveLength(3)
+    expect(wrapper.findAll('.cahier-figure-tooltip-row')).toHaveLength(1)
     expect(wrapper.find('.cahier-figure-tooltip-row-comparison').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it('the signed gain/loss helper and its gap figure are gone', () => {
+    expect((grammaire as Record<string, unknown>).cahierSignedNiceYAxisScale).toBeUndefined()
+    expect(section('commune', '35288').evidence).not.toHaveProperty('gainLoss')
   })
 })
 
@@ -305,14 +313,32 @@ describe('Rank layout inside the comparison row (#1039)', () => {
 })
 
 describe('Prose, sources and registration', () => {
-  it('keeps only argument prose and a one-line survivor caveat', () => {
+  it('carries the two-paragraph argument, survivor caveat folded in, and no separate caveat line', () => {
     const evidence = section('commune', '35288').evidence!
+    expect(evidence.prose.map((block) => block.map((part) => part.value).join(''))).toEqual([
+      'Un logement social n’est pas l’autre. Selon son financement (HLM d’avant 1977, PLAI, PLUS ou PLS), il se loue plus ou moins cher et vise des ménages plus ou moins modestes.',
+      'Voici de quoi le parc est fait, comment il a évolué depuis 2012, et ce qui y est entré depuis 2015. Seuls comptent les logements encore au parc en 2025 : ce n’est pas la production de chaque année.',
+    ])
+    expect(evidence).not.toHaveProperty('survivorCaveat')
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
+    expect(wrapper.find('.produits-note').exists()).toBe(false)
+    wrapper.unmount()
     const prose = evidence.prose.flat().map((part) => part.value).join(' ')
-    expect(prose).toContain('stock encore présent en 2025')
     expect(prose).not.toContain('très social')
     for (const word of ['pèse', 'moyenne', '11 logements', '195 098', 'COG', 'vintage']) {
       expect(prose).not.toContain(word)
     }
+  })
+
+  it('section 1 sources: the SRU line links to the data.gouv dataset, and the RPLS line carries one dated link to the same file', () => {
+    const register = HABITAT_SNAPSHOT_SOURCE_REGISTER
+    const sru = register.find((source) => source.id === 'sru-2026')!
+    expect(sru.source).toBe('Ministère chargé du logement — Communes et inventaire SRU')
+    expect(sru.version).toBe('2026 · inventaire 2025')
+    expect(sru.url).toBe('https://www.data.gouv.fr/datasets/communes-et-inventaire-sru')
+    const rpls = register.find((source) => source.id === 'rpls-2025')!
+    expect(rpls.source).toBe('SDES — RPLS')
+    expect(rpls.datedLinks).toEqual([{ label: '2025', url: rpls.url }])
   })
 
   it('renders one RPLS source with separate clickable vintages', () => {

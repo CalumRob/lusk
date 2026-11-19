@@ -57,22 +57,16 @@ export interface HabitatStockPointEvidence {
 }
 
 /**
- * One product of the first-letting figure. Shares are of the 2015–2024 first lettings
- * still in stock (`recent`) and of the stock on 1 January 2025 (`stock`); the gap is their
- * difference in points.
+ * One product of the first-letting figure: its share of the territory's dwellings first let
+ * in 2015–2024 (among those still in stock on 1 January 2025), and the served rank of that
+ * share among the same-level peers (1 = largest, the focal excluded).
  */
-export interface HabitatGainLossEvidence {
+export interface HabitatFirstLettingEvidence {
   key: HabitatProduitKey
   label: string
-  focalRecentShare: number
-  focalStockShare: number
-  focalGain: number
-  comparisonRecentShare: number | null
-  comparisonStockShare: number | null
-  comparisonGain: number | null
-  recentRank: ComparisonRank | null
-  stockRank: ComparisonRank | null
-  gainRank: ComparisonRank | null
+  focalShare: number
+  comparisonShare: number | null
+  rank: ComparisonRank | null
 }
 
 export interface HabitatParcProduitsEvidence {
@@ -81,14 +75,13 @@ export interface HabitatParcProduitsEvidence {
   focalName: string
   comparisonLabel: string | null
   comparisonNone: boolean
-  figureTitles: { composition: string; stock: string; gainLoss: string }
+  figureTitles: { composition: string; stock: string; firstLettings: string }
   composition: HabitatCompositionEvidence
   comparisonComposition: HabitatCompositionEvidence | null
   stockTrajectory: readonly HabitatStockPointEvidence[]
-  gainLoss: readonly HabitatGainLossEvidence[]
+  firstLettings: readonly HabitatFirstLettingEvidence[]
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]
-  survivorCaveat: string
   footerNote: string
 }
 

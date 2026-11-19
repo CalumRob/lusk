@@ -15,6 +15,7 @@ import { cahierNiceDomain } from '@/fiche/cahierFigureGrammaire'
 import type { CahierLineReading, CahierLineSelection, CahierLineSeries } from '../cahierLineChart'
 import type { CahierDonutReading, CahierDonutRing } from '../cahierDonut'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
+import { HABITAT_PRODUITS_COPY } from '@/fiche/content/habitatPresentationCopy'
 import { formatServedRank, formatServedRankAria } from '@/fiche/figureGrammaire'
 import CahierDonutChart from '../CahierDonutChart.vue'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
@@ -31,10 +32,8 @@ const COMPARISON = 'var(--cahier-comparison-mint)'
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const rentDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const integer = new Intl.NumberFormat('fr-FR')
-const signedPoints = new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 })
 const percent = (value: number) => `${decimal.format(value)} %`
 const euroPerM2 = (value: number | null) => value === null ? '—' : `${rentDecimal.format(value)} €/m²`
-const points = (value: number | null) => value === null ? '—' : `${signedPoints.format(value)} pt`
 const hasComparison = computed(() => !props.evidence.comparisonNone)
 
 /** The shared comparison reading: the group's value, with the focal's served rank (none when unranked). */
@@ -139,54 +138,36 @@ function describeProduct(key: string): CahierDonutReading | null {
   return { title: segment.label, rows }
 }
 
-// ---- Bottom-right: the first-letting gap in points, both dates named on the axis and rows --
-const gainFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
-  categories: props.evidence.gainLoss.map((gap) => ({
-    key: gap.key, label: PRODUIT_LABELS[gap.key], axisLabel: AXIS_PRODUIT_LABELS[gap.key],
+// ---- Bottom-right: the share of first lettings 2015–2024, per product (rent order) ---------
+const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
+  categories: props.evidence.firstLettings.map((row) => ({
+    key: row.key, label: PRODUIT_LABELS[row.key], axisLabel: AXIS_PRODUIT_LABELS[row.key],
   })),
   series: [
     {
       key: 'focal', label: props.evidence.focalName, color: FOCAL,
-      values: props.evidence.gainLoss.map((gap) => gap.focalGain),
+      values: props.evidence.firstLettings.map((row) => row.focalShare),
     },
     ...(hasComparison.value ? [{
       key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON, comparisonFor: 'focal',
-      values: props.evidence.gainLoss.map((gap) => gap.comparisonGain),
-      ranks: props.evidence.gainLoss.map((gap) => gap.gainRank),
+      values: props.evidence.firstLettings.map((row) => row.comparisonShare),
+      ranks: props.evidence.firstLettings.map((row) => row.rank),
     }] : []),
   ],
   xAxisTitle: 'Par loyer moyen au m², du plus bas au plus haut',
-  yAxisTitle: 'Écart en points : mises 2015–2024 moins parc au 1er janvier 2025',
-  description: 'Part des mises en location 2015–2024 moins part du parc au 1er janvier 2025, par produit.',
-  formatValue: points,
-  formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value),
+  yAxisTitle: HABITAT_PRODUITS_COPY.firstLettingsAxisTitle,
+  description: 'Part des logements mis en location en 2015–2024, par produit, parmi les logements de chaque territoire mis en location sur la période.',
+  formatValue: percent,
+  formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value),
   replaceRows: true,
-  categoryRows: props.evidence.gainLoss.map((gap) => [
+  categoryRows: props.evidence.firstLettings.map((row) => [
     {
       label: 'Mises en location 2015–2024',
-      value: percent(gap.focalRecentShare),
+      value: percent(row.focalShare),
       tone: 'neutral' as const,
       markerColor: FOCAL,
-      comparison: hasComparison.value && gap.comparisonRecentShare !== null
-        ? comparisonReading(percent(gap.comparisonRecentShare), gap.recentRank)
-        : null,
-    },
-    {
-      label: 'Parc au 1er janvier 2025',
-      value: percent(gap.focalStockShare),
-      tone: 'neutral' as const,
-      markerColor: FOCAL,
-      comparison: hasComparison.value && gap.comparisonStockShare !== null
-        ? comparisonReading(percent(gap.comparisonStockShare), gap.stockRank)
-        : null,
-    },
-    {
-      label: 'Écart en points',
-      value: points(gap.focalGain),
-      tone: 'neutral' as const,
-      markerColor: FOCAL,
-      comparison: hasComparison.value && gap.comparisonGain !== null
-        ? comparisonReading(points(gap.comparisonGain), gap.gainRank)
+      comparison: hasComparison.value && row.comparisonShare !== null
+        ? comparisonReading(percent(row.comparisonShare), row.rank)
         : null,
     },
   ]),
@@ -242,11 +223,10 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         />
       </div>
       <div class="produits-flux-cell">
-        <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.gainLoss }}</p>
-        <CahierGroupedVerticalBarChart :figure="gainFigure" signed-nice-scale />
+        <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.firstLettings }}</p>
+        <CahierGroupedVerticalBarChart :figure="firstLettingFigure" />
       </div>
     </div>
-    <p class="cahier-evidence-source produits-note">{{ evidence.survivorCaveat }}</p>
     <p class="cahier-evidence-source produits-footer">{{ evidence.footerNote }}</p>
   </div>
 </template>
@@ -271,8 +251,6 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .produits-copy .argument-copy { margin: 0; text-align: left; }
 .produits-sources { display: grid; gap: var(--space-1); }
 .produits-title { text-align: center; }
-.produits-price-note { margin: 0; }
-.produits-note,
 .produits-footer {
   margin: var(--space-6) 0 0;
   padding-top: var(--space-3);

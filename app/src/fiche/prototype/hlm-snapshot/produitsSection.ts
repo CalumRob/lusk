@@ -6,7 +6,7 @@
  */
 import type {
   HabitatCompositionEvidence,
-  HabitatGainLossEvidence,
+  HabitatFirstLettingEvidence,
   HabitatParcProduitsSection,
   HabitatProduitKey,
   HabitatRentEvidence,
@@ -73,11 +73,7 @@ const SOURCES: readonly ContentSource[] = [{
 }]
 export const PRODUITS_SOURCE_REGISTER: readonly ContentSource[] = SOURCES
 
-const SURVIVOR_CAVEAT = 'Les parts de première mise en location ne mesurent que le stock encore présent en 2025, pas la production de chaque année.'
-const ARGUMENT: readonly TextBlock[] = [
-  [text('Le parc social se lit des loyers moyens les plus bas aux plus hauts : les HLM avant 1977, puis le PLAI, le PLUS, le PLS et enfin le PLI. « Autres » est un solde sans rang dans cette gamme.')],
-  [text(SURVIVOR_CAVEAT)],
-]
+const PROSE: readonly TextBlock[] = HABITAT_PRODUITS_COPY.prose.map((paragraph) => [text(paragraph)])
 
 interface CommuneRow { g: number[]; h: number[][]; s: number[] }
 const ROWS = fixture.communes as unknown as Record<string, CommuneRow>
@@ -247,43 +243,22 @@ function recentShareOf(agg: Aggregation, key: HabitatProduitKey): number | null 
 }
 
 /** Gap in points: recent share minus the share of the stock on 1 January 2025. */
-function gapOf(agg: Aggregation, key: HabitatProduitKey): number | null {
-  const recent = recentShareOf(agg, key)
-  const stock = groupShare(agg, key)
-  return recent === null || stock === null ? null : recent - stock
-}
-
 /**
- * The first-letting figure, per product: the share of 2015–2024 first lettings, the share
- * of the stock on 1 January 2025, and their difference in points. Each value carries its
- * served rank among the same-level peers (the focal excluded; 1 = largest).
+ * The first-letting figure, per product: its share of the territory's dwellings first let in
+ * 2015–2024, with the served rank of that share among the same-level peers (1 = largest).
  */
-function gainLoss(
+function firstLettings(
   focal: Aggregation,
   peer: Aggregation | null,
   units: readonly Aggregation[],
-): readonly HabitatGainLossEvidence[] {
-  return COMPOSITION_ORDER.map((key) => {
-    const focalRecent = recentShareOf(focal, key) ?? 0
-    const focalStock = groupShare(focal, key) ?? 0
-    const comparisonRecent = peer ? recentShareOf(peer, key) : null
-    const comparisonStock = peer ? groupShare(peer, key) : null
-    return {
-      key,
-      label: PRODUIT_LABELS[key],
-      focalRecentShare: focalRecent,
-      focalStockShare: focalStock,
-      focalGain: focalRecent - focalStock,
-      comparisonRecentShare: comparisonRecent,
-      comparisonStockShare: comparisonStock,
-      comparisonGain: comparisonRecent !== null && comparisonStock !== null
-        ? comparisonRecent - comparisonStock
-        : null,
-      recentRank: servedRank(recentShareOf(focal, key), units.map((unit) => recentShareOf(unit, key))),
-      stockRank: servedRank(groupShare(focal, key), units.map((unit) => groupShare(unit, key))),
-      gainRank: servedRank(gapOf(focal, key), units.map((unit) => gapOf(unit, key))),
-    }
-  })
+): readonly HabitatFirstLettingEvidence[] {
+  return COMPOSITION_ORDER.map((key) => ({
+    key,
+    label: PRODUIT_LABELS[key],
+    focalShare: recentShareOf(focal, key) ?? 0,
+    comparisonShare: peer ? recentShareOf(peer, key) : null,
+    rank: servedRank(recentShareOf(focal, key), units.map((unit) => recentShareOf(unit, key))),
+  }))
 }
 
 export interface HabitatPeerInput { code: string; codes: readonly string[] }
@@ -326,10 +301,9 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       composition: focalComposition,
       comparisonComposition,
       stockTrajectory: stock,
-      gainLoss: gainLoss(focal, peerTotals, units),
-      prose: ARGUMENT,
+      firstLettings: firstLettings(focal, peerTotals, units),
+      prose: PROSE,
       sources: SOURCES,
-      survivorCaveat: SURVIVOR_CAVEAT,
       footerNote: 'Prototype #1039 · données d’exploration, hors publication.',
     },
     provenance: SOURCES.map((source) => `${source.source} ${source.version}`),

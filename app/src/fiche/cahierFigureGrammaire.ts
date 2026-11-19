@@ -197,26 +197,6 @@ export function cahierNiceDomain(
   return { minimum: Number(minimum.toFixed(10)), maximum: Number(maximum.toFixed(10)), ticks }
 }
 
-/**
- * Opt-in signed scale for gain/loss bars: 0 is always a tick, steps are nice
- * (1, 2, 2.5, 5 × 10ⁿ), and a scale that goes below zero is symmetric about 0.
- * Non-negative data keeps a 0-based scale. Used only where a figure asks for it.
- */
-export function cahierSignedNiceYAxisScale(values: readonly (number | null | undefined)[]): CahierIntegerYAxisScale {
-  const finiteValues = values.filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value))
-  const low = Math.min(0, ...finiteValues)
-  const high = Math.max(0, ...finiteValues)
-  const magnitude = Math.max(-low, high)
-  if (magnitude === 0) return { minimum: 0, maximum: 1, ticks: [0, 1] }
-  const step = niceStep(magnitude / 2)
-  const edge = Math.ceil(magnitude / step) * step
-  const minimum = low < 0 ? -edge : 0
-  const maximum = low < 0 ? edge : Math.max(step, Math.ceil(high / step) * step)
-  const ticks: number[] = []
-  for (let tick = minimum; tick <= maximum + step / 2; tick += step) ticks.push(Number(tick.toFixed(10)))
-  return { minimum, maximum, ticks }
-}
-
 export interface CahierFigureAxisTick {
   key: string | number
   position: number

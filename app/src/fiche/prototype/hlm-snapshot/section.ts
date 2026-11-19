@@ -23,19 +23,20 @@ import type { SnapshotMetric } from './snapshotProjection'
 const SOURCES: readonly ContentSource[] = [
   {
     id: 'sru-2026',
-    source: 'Ministère chargé du logement — inventaire SRU',
+    source: 'Ministère chargé du logement — Communes et inventaire SRU',
     version: '2026 · inventaire 2025',
     referenceDate: '2025-01-01',
     publicationDate: null,
-    url: 'https://www.ecologie.gouv.fr/politiques-publiques/larticle-55-loi-solidarite-renouvellement-urbain-sru',
+    url: 'https://www.data.gouv.fr/datasets/communes-et-inventaire-sru',
   },
   {
     id: 'rpls-2025',
     source: 'SDES — RPLS',
-    version: '2025',
+    version: 'agrégats communaux',
     referenceDate: '2025-01-01',
     publicationDate: null,
     url: 'https://www.statistiques.developpement-durable.gouv.fr/media/8938/download?inline',
+    datedLinks: [{ label: '2025', url: 'https://www.statistiques.developpement-durable.gouv.fr/media/8938/download?inline' }],
   },
   {
     id: 'rp-2023',

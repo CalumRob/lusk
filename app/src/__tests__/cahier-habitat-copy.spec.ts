@@ -68,8 +68,13 @@ describe('Habitat section titles are fixed across levels, cloud views and compar
       figures: {
         composition: 'Le parc par financement',
         stock: 'Le parc depuis 2012',
-        gainLoss: 'Les nouveaux logements, plus ou moins sociaux',
+        firstLettings: 'Les nouveaux logements, plus ou moins sociaux',
       },
+      firstLettingsAxisTitle: 'Part des logements mis en location en 2015–2024 (%)',
+      prose: [
+        'Un logement social n’est pas l’autre. Selon son financement (HLM d’avant 1977, PLAI, PLUS ou PLS), il se loue plus ou moins cher et vise des ménages plus ou moins modestes.',
+        'Voici de quoi le parc est fait, comment il a évolué depuis 2012, et ce qui y est entré depuis 2015. Seuls comptent les logements encore au parc en 2025 : ce n’est pas la production de chaque année.',
+      ],
     })
   })
 
@@ -95,7 +100,7 @@ describe('Habitat section titles are fixed across levels, cloud views and compar
         const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: evidence.evidence! } })
         expect(wrapper.get('.produits-donut-cell > .cahier-figure-title').text()).toBe(HABITAT_PRODUITS_COPY.figures.composition)
         expect(wrapper.get('.produits-stock figcaption').text()).toBe(HABITAT_PRODUITS_COPY.figures.stock)
-        expect(wrapper.get('.produits-flux-cell > .cahier-figure-title').text()).toBe(HABITAT_PRODUITS_COPY.figures.gainLoss)
+        expect(wrapper.get('.produits-flux-cell > .cahier-figure-title').text()).toBe(HABITAT_PRODUITS_COPY.figures.firstLettings)
         wrapper.unmount()
       })
     }
