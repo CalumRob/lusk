@@ -22,17 +22,12 @@ withDefaults(
   },
 )
 
-function withDetail(value: string, detail?: string | null): string {
-  return detail ? `${value}, ${detail}` : value
-}
-
 function comparisonAria(comparison: CahierTooltipComparison): string {
-  return comparison.ariaLabel
-    ?? groupeCompareAria(withDetail(comparison.value, comparison.detail), comparison.rankAria ?? comparison.rank)
+  return comparison.ariaLabel ?? groupeCompareAria(comparison.value, comparison.rankAria ?? comparison.rank)
 }
 
 function rowAriaLabel(row: CahierTooltipRow): string {
-  const focal = row.ariaLabel ?? `${row.label} : ${withDetail(row.value, row.detail)}`
+  const focal = row.ariaLabel ?? `${row.label} : ${row.value}`
   return row.comparison ? `${focal}. ${comparisonAria(row.comparison)}` : focal
 }
 
@@ -86,12 +81,10 @@ function rankExtreme(comparison: CahierTooltipComparison): boolean {
           />
           <span class="cahier-figure-tooltip-label">{{ row.label }}</span>
         </dt>
-        <dd>{{ row.value }}<small v-if="row.detail" class="cahier-figure-tooltip-detail">{{ row.detail }}</small></dd>
+        <dd>{{ row.value }}</dd>
         <dd v-if="row.comparison" class="cahier-figure-tooltip-row-comparison">
           <span class="cahier-figure-tooltip-comparison-label">{{ GROUPE_COMPARE_LABEL }}</span>
           <span class="cahier-figure-tooltip-comparison-value">{{ row.comparison.value }}</span>
-          <!-- The count sits in the free cell under the label, so the rank keeps the reference's place under the value. -->
-          <small v-if="row.comparison.detail" class="cahier-figure-tooltip-comparison-detail">{{ row.comparison.detail }}</small>
           <small v-if="row.comparison.rank" class="cahier-figure-tooltip-comparison-rank cahier-rank-ink" :class="{ 'is-extreme': rankExtreme(row.comparison) }">{{ row.comparison.rank }}</small>
         </dd>
       </div>

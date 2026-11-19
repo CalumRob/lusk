@@ -427,23 +427,12 @@
 }
 
 /* A long label (a territory name) stays on one line: the ellipsis shows it is cut,
- * and the full text remains in the title attribute and in the row's aria label. */
+ * and the full text remains in the row's aria label. */
 .cahier-figure-tooltip-label {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Secondary value of a row (a dwelling count), on its own line under the value,
- * right-aligned, so a long label keeps the row width at 390 px. Never wrapped. */
-.cahier-figure-tooltip-detail {
-  display: block;
-  text-align: end;
-  color: var(--cahier-default, var(--editorial-muted));
-  font: inherit;
-  font-weight: 400;
   white-space: nowrap;
 }
 
@@ -477,17 +466,6 @@
 
 .cahier-figure-tooltip-comparison-label {
   color: var(--cahier-default, var(--editorial-muted));
-}
-
-/* The compared count, in the free cell under the compared label: it never takes the
- * rank's cell, so the rank keeps the reference's place under the compared value. */
-.cahier-figure-tooltip-comparison-detail {
-  grid-column: 1;
-  color: var(--cahier-default, var(--editorial-muted));
-  font: inherit;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .cahier-figure-tooltip-comparison-value {

@@ -6,7 +6,8 @@
  */
 import type {
   HabitatCompositionEvidence,
-  HabitatGainLossEvidence,
+  HabitatPricePresence,
+  HabitatPricePresencePoint,
   HabitatParcProduitsSection,
   HabitatProduitKey,
   HabitatRentEvidence,
@@ -215,14 +216,6 @@ function groupShare(agg: Aggregation, key: HabitatProduitKey): number | null {
   return total > 0 ? 100 * (agg.groups[GROUPS.indexOf(key)] ?? 0) / total : null
 }
 
-function gapOf(agg: Aggregation, key: HabitatProduitKey): number | null {
-  const recentTotal = sum(agg.recent)
-  const stockTotal = sum(agg.groups)
-  if (recentTotal <= 0 || stockTotal <= 0) return null
-  const i = GROUPS.indexOf(key)
-  return share(agg.recent[i] ?? 0, recentTotal) - share(agg.groups[i] ?? 0, stockTotal)
-}
-
 function indexOf(agg: Aggregation, year: number): number | null {
   const base = agg.stock[0] ?? 0
   const i = YEARS.indexOf(year)
@@ -245,6 +238,7 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: re
       comparisonTotal: peerStocks[i] ?? 0,
       comparisonIndex: peerBase > 0 ? share(peerStocks[i] ?? 0, peerBase) : null,
       comparisonRank: servedRank(focalIndex, units.map((unit) => indexOf(unit, year))),
+      totalRank: servedRank(focal.stock[i] ?? 0, units.map((unit) => unit.stock[i] ?? null)),
     }
   })
   const axisMinimum = Math.min(100, ...points.flatMap((point) => [
@@ -253,33 +247,41 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: re
   return { points, axisMinimum }
 }
 
-function gainLoss(
-  focal: Aggregation,
-  peer: Aggregation | null,
-  units: readonly Aggregation[],
-): readonly HabitatGainLossEvidence[] {
-  const recentTotal = sum(focal.recent)
-  const stockTotal = sum(focal.groups)
-  return COMPOSITION_ORDER.map((key) => {
-    const i = GROUPS.indexOf(key)
-    const focalRecentShare = share(focal.recent[i] ?? 0, recentTotal)
-    const focalStockShare = share(focal.groups[i] ?? 0, stockTotal)
-    const comparisonRecentShare = peer ? share(peer.recent[i] ?? 0, sum(peer.recent)) : null
-    const comparisonStockShare = peer ? share(peer.groups[i] ?? 0, sum(peer.groups)) : null
-    return {
-      key,
-      label: SHORT_PRODUIT_LABELS[key],
-      focalRecentShare,
-      focalStockShare,
-      focalGain: focalRecentShare - focalStockShare,
-      comparisonRecentShare,
-      comparisonStockShare,
-      comparisonGain: comparisonRecentShare !== null && comparisonStockShare !== null
-        ? comparisonRecentShare - comparisonStockShare
-        : null,
-      rank: servedRank(gapOf(focal, key), units.map((unit) => gapOf(unit, key))),
+/** The product keys of the price-vs-presence figure: the four with a clean published rent. */
+const PRICE_PRESENCE_KEYS: readonly HabitatProduitKey[] = ['hlm_avant_1977', 'plai', 'plus_pla_ordinaire', 'pls']
+
+/**
+ * Price vs presence: x is the product's share of the territory's social stock, y its
+ * published mean rent. The Groupe comparé point uses the group's share and its
+ * stock-weighted rent (see groupRents). A product without a published rent is listed in
+ * `unpublishedRent` and gets no point; its value is never invented.
+ */
+function pricePresenceOf(
+  composition: HabitatCompositionEvidence,
+  comparison: HabitatCompositionEvidence | null,
+): HabitatPricePresence {
+  const points: HabitatPricePresencePoint[] = []
+  const unpublishedRent: HabitatProduitKey[] = []
+  for (const key of PRICE_PRESENCE_KEYS) {
+    const segment = composition.segments.find((item) => item.key === key)!
+    const peer = comparison?.segments.find((item) => item.key === key) ?? null
+    const rent = segment.rent
+    if (!rent || rent.focal === null) {
+      unpublishedRent.push(key)
+      continue
     }
-  })
+    points.push({
+      key,
+      label: PRODUIT_LABELS[key],
+      focalShare: segment.share,
+      focalRent: rent.focal,
+      comparisonShare: peer ? peer.share : null,
+      comparisonRent: rent.comparison,
+      shareRank: segment.rank,
+      rentRank: rent.rank,
+    })
+  }
+  return { points, unpublishedRent }
 }
 
 export interface HabitatPeerInput { code: string; codes: readonly string[] }
@@ -300,6 +302,13 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
   const peerTotals = peers.length ? aggregate(peers.flatMap((peer) => peer.codes)) : null
   const stock = trajectory(focal, peerAggregates, units)
   const compositionRanks = COMPOSITION_ORDER.map((key) => servedRank(groupShare(focal, key), units.map((unit) => groupShare(unit, key))))
+  const focalComposition = composition(
+    input.territory.name,
+    focal.groups,
+    compositionRanks,
+    COMPOSITION_ORDER.map((key) => groupRents(key, input.territory, peers)),
+  )
+  const comparisonComposition = peerTotals ? composition('Groupe comparé', peerTotals.groups, null, null) : null
   return {
     key: 'parc-social-produits',
     label: HABITAT_PRODUITS_COPY.sectionTitle,
@@ -313,16 +322,11 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       comparisonNone: input.comparisonNone,
       figureTitles: HABITAT_PRODUITS_COPY.figures,
       compositionNote: COMPOSITION_NOTE,
-      composition: composition(
-        input.territory.name,
-        focal.groups,
-        compositionRanks,
-        COMPOSITION_ORDER.map((key) => groupRents(key, input.territory, peers)),
-      ),
-      comparisonComposition: peerTotals ? composition('Groupe comparé', peerTotals.groups, null, null) : null,
+      composition: focalComposition,
+      comparisonComposition,
       stockTrajectory: stock.points,
       stockAxisMinimum: stock.axisMinimum,
-      gainLoss: gainLoss(focal, peerTotals, units),
+      pricePresence: pricePresenceOf(focalComposition, comparisonComposition),
       prose: ARGUMENT,
       sources: SOURCES,
       survivorCaveat: SURVIVOR_CAVEAT,

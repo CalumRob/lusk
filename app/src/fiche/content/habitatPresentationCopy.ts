@@ -18,6 +18,6 @@ export const HABITAT_PRODUITS_COPY = {
   figures: {
     composition: 'Le parc par financement',
     stock: 'Le parc depuis 2012',
-    gainLoss: 'Les nouveaux logements, plus ou moins sociaux',
+    pricePresence: 'Le prix de la présence',
   },
 } as const

@@ -170,23 +170,31 @@ function niceStep(rough: number): number {
 }
 
 /**
- * Opt-in signed scale for gain/loss bars: 0 is always a tick, steps are nice
- * (1, 2, 2.5, 5 × 10ⁿ), and a scale that goes below zero is symmetric about 0.
- * Non-negative data keeps a 0-based scale. Used only where a figure asks for it.
+ * Nice bounds for a point axis that need not start at zero (a rent band, a share):
+ * the step is 1, 2, 2.5 or 5 times a power of ten, giving about four intervals, and
+ * the bounds are rounded out to whole steps. With `includeZero` the axis contains 0.
+ * Non-finite values are ignored; an empty axis is [0, 1].
  */
-export function cahierSignedNiceYAxisScale(values: readonly (number | null | undefined)[]): CahierIntegerYAxisScale {
-  const finiteValues = values.filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value))
-  const low = Math.min(0, ...finiteValues)
-  const high = Math.max(0, ...finiteValues)
-  const magnitude = Math.max(-low, high)
-  if (magnitude === 0) return { minimum: 0, maximum: 1, ticks: [0, 1] }
-  const step = niceStep(magnitude / 2)
-  const edge = Math.ceil(magnitude / step) * step
-  const minimum = low < 0 ? -edge : 0
-  const maximum = low < 0 ? edge : Math.max(step, Math.ceil(high / step) * step)
+export function cahierNiceDomain(
+  values: readonly (number | null | undefined)[],
+  options: { includeZero?: boolean } = {},
+): CahierIntegerYAxisScale {
+  const finite = values.filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value))
+  if (!finite.length) return { minimum: 0, maximum: 1, ticks: [0, 1] }
+  let low = Math.min(...finite)
+  let high = Math.max(...finite)
+  if (options.includeZero) {
+    low = Math.min(0, low)
+    high = Math.max(0, high)
+  }
+  if (high === low) high = low + 1
+  const step = niceStep((high - low) / 4)
+  const minimum = Math.floor(low / step) * step
+  let maximum = Math.ceil(high / step) * step
+  if (maximum <= minimum) maximum = minimum + step
   const ticks: number[] = []
   for (let tick = minimum; tick <= maximum + step / 2; tick += step) ticks.push(Number(tick.toFixed(10)))
-  return { minimum, maximum, ticks }
+  return { minimum: Number(minimum.toFixed(10)), maximum: Number(maximum.toFixed(10)), ticks }
 }
 
 export interface CahierFigureAxisTick {
@@ -405,8 +413,6 @@ export type CahierTooltipTone = 't' | 'b' | 'c' | 'neutral'
 /** The compared reading rendered directly beneath its focal row. */
 export interface CahierTooltipComparison {
   value: string
-  /** Optional secondary value shown after the compared value (e.g. a dwelling count). */
-  detail?: string | null
   /** Producer-served ordinal, already formatted (`1er/3`); never derived from local facts. */
   rank?: string | null
   /** The structured producer ordinal behind `rank`: the shared extreme-rank
@@ -422,8 +428,6 @@ export interface CahierTooltipRow {
   label: string
   ariaLabel?: string
   value: string
-  /** Optional secondary value shown after the value (e.g. a dwelling count). */
-  detail?: string | null
   tone?: CahierTooltipTone
   icon?: Component
   markerColor?: string

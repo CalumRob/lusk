@@ -46,7 +46,8 @@ describe('section 2 tooltip contract (#1039)', () => {
   it('the section feeds ranks only through the shared series and row fields', () => {
     const source = read(SECTION)
     expect(source).toMatch(/ranks: focalSegments\.map\(\(segment\) => segment\.rank\)/)
-    expect(source).toMatch(/ranks: props\.evidence\.gainLoss\.map\(\(gap\) => gap\.rank\)/)
+    expect(source).toMatch(/comparisonReading\(percent\(point\.comparisonShare\), point\.shareRank\)/)
+    expect(source).toMatch(/comparisonReading\(euroPerM2\(point\.comparisonRent\), point\.rentRank\)/)
     expect(source).toMatch(/comparison: hasComparison\.value/)
     expect(source).toMatch(/comparisonReading\(/)
   })

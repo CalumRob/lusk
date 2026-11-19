@@ -2,18 +2,26 @@
 /** THROWAWAY #1039 — second Habitat Cahier section: four-quadrant composition. */
 import { computed } from 'vue'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
-import type { HabitatParcProduitsEvidence, HabitatRentEvidence } from '@/fiche/content/habitatParcSocialProduits'
+import type {
+  HabitatParcProduitsEvidence,
+  HabitatRentEvidence,
+  HabitatPricePresencePoint,
+} from '@/fiche/content/habitatParcSocialProduits'
 import type {
   CahierGroupedVerticalBarFigureData,
   CahierTooltipComparison,
   CahierTooltipRow,
 } from '@/fiche/cahierFigureGrammaire'
+import { cahierNiceDomain } from '@/fiche/cahierFigureGrammaire'
 import type { CahierLineReading, CahierLineSelection, CahierLineSeries } from '../cahierLineChart'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
+import { HABITAT_PRODUITS_COPY } from '@/fiche/content/habitatPresentationCopy'
 import { formatServedRank, formatServedRankAria } from '@/fiche/figureGrammaire'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierGroupedVerticalBarChart from '../CahierGroupedVerticalBarChart.vue'
 import CahierLineChart from '../CahierLineChart.vue'
+import CahierPointPlot from '../CahierPointPlot.vue'
+import type { CahierPointPlotProduct } from '../cahierPointPlot'
 import CahierProse from '../CahierProse.vue'
 import { AXIS_PRODUIT_LABELS, PRODUIT_LABELS } from './produitsSection'
 
@@ -26,7 +34,20 @@ const rentDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, m
 const integer = new Intl.NumberFormat('fr-FR')
 const percent = (value: number) => `${decimal.format(value)} %`
 const euroPerM2 = (value: number | null) => value === null ? '—' : `${rentDecimal.format(value)} €/m²`
-const dwellings = (value: number | null) => value === null ? null : `${integer.format(value)} logements`
+const hasComparison = computed(() => !props.evidence.comparisonNone)
+
+/** The shared comparison reading: the group's value, with the focal's served rank. */
+function comparisonReading(
+  value: string,
+  rank: { position: number; size: number; ties?: number | null } | null,
+): CahierTooltipComparison {
+  return {
+    value,
+    rank: formatServedRank(rank),
+    rankEvidence: rank,
+    rankAria: formatServedRankAria(rank),
+  }
+}
 
 /** The composition's rent as one shared row beneath the category: the territory's value and the group's. */
 function rentRow(rent: HabitatRentEvidence | null, comparisonOn: boolean): readonly CahierTooltipRow[] | null {
@@ -38,23 +59,6 @@ function rentRow(rent: HabitatRentEvidence | null, comparisonOn: boolean): reado
     marker: 'slash',
     comparison: comparisonOn && rent.comparison !== null ? comparisonReading(euroPerM2(rent.comparison), rent.rank) : null,
   }]
-}
-const points = (value: number | null) => value === null ? '—' : `${new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format(value)} pt`
-const hasComparison = computed(() => !props.evidence.comparisonNone)
-
-/** The shared comparison reading: the group's value, with the focal's served rank. */
-function comparisonReading(
-  value: string,
-  rank: { position: number; size: number; ties?: number | null } | null,
-  detail: string | null = null,
-): CahierTooltipComparison {
-  return {
-    value,
-    detail,
-    rank: formatServedRank(rank),
-    rankEvidence: rank,
-    rankAria: formatServedRankAria(rank),
-  }
 }
 
 const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => {
@@ -87,28 +91,6 @@ const compositionFigure = computed<CahierGroupedVerticalBarFigureData>(() => {
   }
 })
 
-const gainFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
-  categories: props.evidence.gainLoss.map((gap) => ({
-    key: gap.key, label: PRODUIT_LABELS[gap.key], axisLabel: AXIS_PRODUIT_LABELS[gap.key],
-  })),
-  series: [
-    {
-      key: 'focal', label: props.evidence.focalName, color: FOCAL,
-      values: props.evidence.gainLoss.map((gap) => gap.focalGain),
-    },
-    ...(hasComparison.value ? [{
-      key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON, comparisonFor: 'focal',
-      values: props.evidence.gainLoss.map((gap) => gap.comparisonGain),
-      ranks: props.evidence.gainLoss.map((gap) => gap.rank),
-    }] : []),
-  ],
-  xAxisTitle: 'Par loyer moyen au m², du plus bas au plus haut',
-  yAxisTitle: 'Écart (points)',
-  description: 'Part des mises en location 2015–2024 moins part du stock 2025, par produit.',
-  formatValue: points,
-  formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 0 }).format(value),
-}))
-
 const stockMaximum = computed(() => Math.max(100, ...props.evidence.stockTrajectory.flatMap((point) => [
   point.focalIndex ?? 0, point.comparisonIndex ?? 0,
 ])))
@@ -127,26 +109,74 @@ const stockSeries = computed<readonly CahierLineSeries[]>(() => [
     points: props.evidence.stockTrajectory.map((point) => point.comparisonIndex),
   }] : []),
 ])
+/** One ordinary row per measure: the index, then the dwelling count, each with its own comparison and rank. */
 function describeStock(selection: CahierLineSelection): CahierLineReading | null {
   if (selection.kind !== 'x') return null
   const point = props.evidence.stockTrajectory[selection.index]
   if (!point) return null
-  const row: CahierTooltipRow = {
+  const indexRow: CahierTooltipRow = {
     label: props.evidence.focalName,
     value: point.focalIndex === null ? '—' : decimal.format(point.focalIndex),
-    detail: dwellings(point.focalTotal),
     tone: 'neutral',
     markerColor: FOCAL,
     comparison: hasComparison.value
-      ? comparisonReading(
-        point.comparisonIndex === null ? '—' : decimal.format(point.comparisonIndex),
-        point.comparisonRank,
-        dwellings(point.comparisonTotal),
-      )
+      ? comparisonReading(point.comparisonIndex === null ? '—' : decimal.format(point.comparisonIndex), point.comparisonRank)
       : null,
   }
-  return { title: String(point.year), rows: [row] }
+  const dwellingRow: CahierTooltipRow = {
+    label: 'Logements',
+    value: point.focalTotal === null ? '—' : integer.format(point.focalTotal),
+    tone: 'neutral',
+    marker: 'slash',
+    comparison: hasComparison.value
+      ? comparisonReading(point.comparisonTotal === null ? '—' : integer.format(point.comparisonTotal), point.totalRank)
+      : null,
+  }
+  return { title: String(point.year), rows: [indexRow, dwellingRow] }
 }
+
+/** The price-vs-presence rows: the product's share of the stock, then its published rent. */
+function priceRows(point: HabitatPricePresencePoint): readonly CahierTooltipRow[] {
+  return [
+    {
+      label: 'Part du parc',
+      value: percent(point.focalShare),
+      tone: 'neutral',
+      markerColor: FOCAL,
+      comparison: hasComparison.value && point.comparisonShare !== null
+        ? comparisonReading(percent(point.comparisonShare), point.shareRank)
+        : null,
+    },
+    {
+      label: 'Loyer moyen',
+      value: euroPerM2(point.focalRent),
+      tone: 'neutral',
+      marker: 'slash',
+      comparison: hasComparison.value && point.comparisonRent !== null
+        ? comparisonReading(euroPerM2(point.comparisonRent), point.rentRank)
+        : null,
+    },
+  ]
+}
+const pricePlotProducts = computed<CahierPointPlotProduct[]>(() => props.evidence.pricePresence.points.map((point) => ({
+  key: point.key,
+  label: point.label,
+  focal: { x: point.focalShare, y: point.focalRent },
+  comparison: hasComparison.value && point.comparisonShare !== null && point.comparisonRent !== null
+    ? { x: point.comparisonShare, y: point.comparisonRent }
+    : null,
+  rows: priceRows(point),
+})))
+/** Nice bounds: presence from zero; rent need not start at zero (rents sit in a narrow band). */
+const priceXDomain = computed(() => cahierNiceDomain(
+  props.evidence.pricePresence.points.flatMap((point) => [point.focalShare, point.comparisonShare]),
+  { includeZero: true },
+))
+const priceYDomain = computed(() => cahierNiceDomain(
+  props.evidence.pricePresence.points.flatMap((point) => [point.focalRent, point.comparisonRent]),
+))
+const unpublishedRentNote = computed(() => props.evidence.pricePresence.unpublishedRent
+  .map((key) => PRODUIT_LABELS[key]).join(', '))
 
 function sourceFor(source: ContentSource): AedarEvidenceSource {
   return {
@@ -195,8 +225,24 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         </p>
       </div>
       <div class="produits-flux-cell">
-        <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.gainLoss }}</p>
-        <CahierGroupedVerticalBarChart :figure="gainFigure" signed-nice-scale />
+        <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.pricePresence }}</p>
+        <CahierPointPlot
+          class="produits-price-plot"
+          :products="pricePlotProducts"
+          :x-domain="priceXDomain"
+          :y-domain="priceYDomain"
+          x-title="Part du parc social (%)"
+          y-title="Loyer moyen (€/m²)"
+          :focal-color="FOCAL"
+          :comparison-color="COMPARISON"
+          connectors
+          :format-x-tick="(value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value)"
+          :format-y-tick="(value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)"
+          :plot-label="`${HABITAT_PRODUITS_COPY.figures.pricePresence} : ${evidence.focalName}`"
+        />
+        <p v-if="unpublishedRentNote" class="cahier-evidence-source produits-price-note">
+          Loyer non publié pour {{ unpublishedRentNote }} : pas de point.
+        </p>
       </div>
     </div>
     <p class="cahier-evidence-source produits-note">{{ evidence.survivorCaveat }}</p>
@@ -224,6 +270,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .produits-sources { display: grid; gap: var(--space-1); }
 .produits-title { text-align: center; }
 .produits-composition-note { margin: var(--space-2) 0 0; }
+.produits-price-note { margin: 0; }
 .produits-note,
 .produits-footer {
   margin: var(--space-6) 0 0;

@@ -68,7 +68,7 @@ describe('Habitat section titles are fixed across levels, cloud views and compar
       figures: {
         composition: 'Le parc par financement',
         stock: 'Le parc depuis 2012',
-        gainLoss: 'Les nouveaux logements, plus ou moins sociaux',
+        pricePresence: 'Le prix de la présence',
       },
     })
   })
@@ -95,7 +95,7 @@ describe('Habitat section titles are fixed across levels, cloud views and compar
         const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: evidence.evidence! } })
         expect(wrapper.get('.produits-composition > .cahier-figure-title').text()).toBe(HABITAT_PRODUITS_COPY.figures.composition)
         expect(wrapper.get('.produits-stock figcaption').text()).toBe(HABITAT_PRODUITS_COPY.figures.stock)
-        expect(wrapper.get('.produits-flux-cell > .cahier-figure-title').text()).toBe(HABITAT_PRODUITS_COPY.figures.gainLoss)
+        expect(wrapper.get('.produits-flux-cell > .cahier-figure-title').text()).toBe(HABITAT_PRODUITS_COPY.figures.pricePresence)
         wrapper.unmount()
       })
     }
