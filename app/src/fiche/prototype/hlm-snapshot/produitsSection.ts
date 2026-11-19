@@ -6,8 +6,7 @@
  */
 import type {
   HabitatCompositionEvidence,
-  HabitatPricePresence,
-  HabitatPricePresencePoint,
+  HabitatGainLossEvidence,
   HabitatParcProduitsSection,
   HabitatProduitKey,
   HabitatRentEvidence,
@@ -237,7 +236,8 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: re
       focalIndex,
       comparisonTotal: peerStocks[i] ?? 0,
       comparisonIndex: peerBase > 0 ? share(peerStocks[i] ?? 0, peerBase) : null,
-      comparisonRank: servedRank(focalIndex, units.map((unit) => indexOf(unit, year))),
+      // The origin year is 100 for everyone: no rank is meaningful there.
+      comparisonRank: i === 0 ? null : servedRank(focalIndex, units.map((unit) => indexOf(unit, year))),
       totalRank: servedRank(focal.stock[i] ?? 0, units.map((unit) => unit.stock[i] ?? null)),
     }
   })
@@ -247,41 +247,50 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: re
   return { points, axisMinimum }
 }
 
-/** The product keys of the price-vs-presence figure: the four with a clean published rent. */
-const PRICE_PRESENCE_KEYS: readonly HabitatProduitKey[] = ['hlm_avant_1977', 'plai', 'plus_pla_ordinaire', 'pls']
+/** Share of a product among the 2015–2024 first lettings still in stock (the recent cohorts). */
+function recentShareOf(agg: Aggregation, key: HabitatProduitKey): number | null {
+  const total = sum(agg.recent)
+  return total > 0 ? 100 * (agg.recent[GROUPS.indexOf(key)] ?? 0) / total : null
+}
+
+/** Gap in points: recent share minus the share of the stock on 1 January 2025. */
+function gapOf(agg: Aggregation, key: HabitatProduitKey): number | null {
+  const recent = recentShareOf(agg, key)
+  const stock = groupShare(agg, key)
+  return recent === null || stock === null ? null : recent - stock
+}
 
 /**
- * Price vs presence: x is the product's share of the territory's social stock, y its
- * published mean rent. The Groupe comparé point uses the group's share and its
- * stock-weighted rent (see groupRents). A product without a published rent is listed in
- * `unpublishedRent` and gets no point; its value is never invented.
+ * The first-letting figure, per product: the share of 2015–2024 first lettings, the share
+ * of the stock on 1 January 2025, and their difference in points. Each value carries its
+ * served rank among the same-level peers (the focal excluded; 1 = largest).
  */
-function pricePresenceOf(
-  composition: HabitatCompositionEvidence,
-  comparison: HabitatCompositionEvidence | null,
-): HabitatPricePresence {
-  const points: HabitatPricePresencePoint[] = []
-  const unpublishedRent: HabitatProduitKey[] = []
-  for (const key of PRICE_PRESENCE_KEYS) {
-    const segment = composition.segments.find((item) => item.key === key)!
-    const peer = comparison?.segments.find((item) => item.key === key) ?? null
-    const rent = segment.rent
-    if (!rent || rent.focal === null) {
-      unpublishedRent.push(key)
-      continue
-    }
-    points.push({
+function gainLoss(
+  focal: Aggregation,
+  peer: Aggregation | null,
+  units: readonly Aggregation[],
+): readonly HabitatGainLossEvidence[] {
+  return COMPOSITION_ORDER.map((key) => {
+    const focalRecent = recentShareOf(focal, key) ?? 0
+    const focalStock = groupShare(focal, key) ?? 0
+    const comparisonRecent = peer ? recentShareOf(peer, key) : null
+    const comparisonStock = peer ? groupShare(peer, key) : null
+    return {
       key,
       label: PRODUIT_LABELS[key],
-      focalShare: segment.share,
-      focalRent: rent.focal,
-      comparisonShare: peer ? peer.share : null,
-      comparisonRent: rent.comparison,
-      shareRank: segment.rank,
-      rentRank: rent.rank,
-    })
-  }
-  return { points, unpublishedRent }
+      focalRecentShare: focalRecent,
+      focalStockShare: focalStock,
+      focalGain: focalRecent - focalStock,
+      comparisonRecentShare: comparisonRecent,
+      comparisonStockShare: comparisonStock,
+      comparisonGain: comparisonRecent !== null && comparisonStock !== null
+        ? comparisonRecent - comparisonStock
+        : null,
+      recentRank: servedRank(recentShareOf(focal, key), units.map((unit) => recentShareOf(unit, key))),
+      stockRank: servedRank(groupShare(focal, key), units.map((unit) => groupShare(unit, key))),
+      gainRank: servedRank(gapOf(focal, key), units.map((unit) => gapOf(unit, key))),
+    }
+  })
 }
 
 export interface HabitatPeerInput { code: string; codes: readonly string[] }
@@ -326,7 +335,7 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       comparisonComposition,
       stockTrajectory: stock.points,
       stockAxisMinimum: stock.axisMinimum,
-      pricePresence: pricePresenceOf(focalComposition, comparisonComposition),
+      gainLoss: gainLoss(focal, peerTotals, units),
       prose: ARGUMENT,
       sources: SOURCES,
       survivorCaveat: SURVIVOR_CAVEAT,

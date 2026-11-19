@@ -10,6 +10,7 @@ import type {
 import {
   cahierChartTooltipXShare,
   cahierIntegerYAxisScale,
+  cahierSignedNiceYAxisScale,
 } from '@/fiche/cahierFigureGrammaire'
 import type { CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
 import {
@@ -26,8 +27,11 @@ import { useMeasuredCahierFigureGeometry } from './useMeasuredCahierFigureGeomet
 const props = withDefaults(defineProps<{
   figure: CahierGroupedVerticalBarFigureData
   hiddenSeriesKeys?: readonly string[]
+  /** Opt-in: a signed gain/loss scale with 0 as a nice, symmetric tick (see cahierSignedNiceYAxisScale). */
+  signedNiceScale?: boolean
 }>(), {
   hiddenSeriesKeys: () => [],
+  signedNiceScale: false,
 })
 
 const BASE_FIGURE_GEOMETRY = {
@@ -50,7 +54,9 @@ const seriesCount = computed(() => visibleSeries.value.length)
 const finiteValues = computed(() => visibleSeries.value.flatMap((series) =>
   series.values.flatMap((value) => value === null || !Number.isFinite(value) ? [] : [value]),
 ))
-const yDomain = computed(() => cahierIntegerYAxisScale(finiteValues.value))
+const yDomain = computed(() => props.signedNiceScale
+  ? cahierSignedNiceYAxisScale(finiteValues.value)
+  : cahierIntegerYAxisScale(finiteValues.value))
 const yTickLabels = computed(() => yDomain.value.ticks.map(formatAxisTick))
 const figureGeometry = useMeasuredCahierFigureGeometry(
   plotElement,
@@ -171,8 +177,13 @@ const stackedTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
 const activeTooltipRows = computed<readonly CahierTooltipRow[]>(() => {
   const base = stackedTooltipRows.value.length ? stackedTooltipRows.value : tooltipRows.value
   const extra = selectedCategoryIndex.value === null ? null : props.figure.categoryRows?.[selectedCategoryIndex.value]
+  if (props.figure.replaceRows && extra?.length) return extra
   return extra?.length ? [...base, ...extra] : base
 })
+
+/** The zero line: the bottom of a non-negative scale, or the interior zero of a signed one. */
+const baselineY = computed(() => Math.max(figureGeometry.value.margin.top,
+  Math.min(plotBottom.value, yFor(0))))
 
 /** The zero line: the bottom of a non-negative scale, or the interior zero of a signed one. */
 
@@ -224,7 +235,7 @@ function categoryHitboxStyle(index: number): Record<string, string> {
           <g class="cahier-grouped-vertical-bar-chart__grid" aria-hidden="true">
             <line v-for="tick in yTicks" :key="`y-${tick.key}`" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="tick.position" :y2="tick.position" />
           </g>
-          <line class="cahier-grouped-vertical-bar-chart__baseline cahier-figure-baseline" aria-hidden="true" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
+          <line class="cahier-grouped-vertical-bar-chart__baseline cahier-figure-baseline" aria-hidden="true" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="baselineY" :y2="baselineY" />
           <g v-for="(series, seriesIndex) in visibleSeries" :key="series.key">
             <template v-for="(category, categoryIndex) in figure.categories" :key="`${series.key}-${category.key}`">
               <template v-if="series.values[categoryIndex] !== null && series.values[categoryIndex] !== undefined && Number.isFinite(series.values[categoryIndex])">

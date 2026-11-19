@@ -1,7 +1,7 @@
 /**
- * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section:
- * product composition with published rents, indexed stock, and the price-vs-presence
- * points of the bottom-right figure.
+ * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section: product
+ * composition with published rents (donut), indexed stock, and the first-letting
+ * gap per product (gain/loss).
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 import type { ComparisonRank } from './territoryFacts'
@@ -50,31 +50,29 @@ export interface HabitatStockPointEvidence {
   /** Summed stock of the same-level peers (park-size weighted). */
   comparisonTotal: number | null
   comparisonIndex: number | null
-  /** The focal index's served rank among the same-level peers' indices that year. */
+  /** The focal index's served rank among the same-level peers' indices; null at the origin year. */
   comparisonRank: ComparisonRank | null
   /** The focal dwelling count's served rank among the same-level peers' counts that year. */
   totalRank: ComparisonRank | null
 }
 
 /**
- * One product of the price-vs-presence figure: x is its share of the social stock,
- * y its published mean rent. A point is absent when the territory's rent is not published.
+ * One product of the first-letting figure. Shares are of the 2015–2024 first lettings
+ * still in stock (`recent`) and of the stock on 1 January 2025 (`stock`); the gap is their
+ * difference in points.
  */
-export interface HabitatPricePresencePoint {
+export interface HabitatGainLossEvidence {
   key: HabitatProduitKey
   label: string
-  focalShare: number
-  focalRent: number
-  comparisonShare: number | null
-  comparisonRent: number | null
-  shareRank: ComparisonRank | null
-  rentRank: ComparisonRank | null
-}
-
-export interface HabitatPricePresence {
-  points: readonly HabitatPricePresencePoint[]
-  /** Products whose rent is not published for the territory: no point is drawn for them. */
-  unpublishedRent: readonly HabitatProduitKey[]
+  focalRecentShare: number
+  focalStockShare: number
+  focalGain: number
+  comparisonRecentShare: number | null
+  comparisonStockShare: number | null
+  comparisonGain: number | null
+  recentRank: ComparisonRank | null
+  stockRank: ComparisonRank | null
+  gainRank: ComparisonRank | null
 }
 
 export interface HabitatParcProduitsEvidence {
@@ -83,14 +81,14 @@ export interface HabitatParcProduitsEvidence {
   focalName: string
   comparisonLabel: string | null
   comparisonNone: boolean
-  figureTitles: { composition: string; stock: string; pricePresence: string }
-  /** One-line footnote under the composition figure (PLAI merges pre-2008 très social codes). */
+  figureTitles: { composition: string; stock: string; gainLoss: string }
+  /** One-line footnote under the donut (PLAI merges pre-2008 très social codes). */
   compositionNote: string
   composition: HabitatCompositionEvidence
   comparisonComposition: HabitatCompositionEvidence | null
   stockTrajectory: readonly HabitatStockPointEvidence[]
   stockAxisMinimum: number
-  pricePresence: HabitatPricePresence
+  gainLoss: readonly HabitatGainLossEvidence[]
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]
   survivorCaveat: string
