@@ -13,6 +13,7 @@ import type { CahierFigureTooltipAnchor, FigureLegendEntry } from '@/fiche/cahie
 import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import CahierFigureLegend from './CahierFigureLegend.vue'
 import CahierFigureTooltip from './CahierFigureTooltip.vue'
+import { CAHIER_DONUT_DIM_OPACITY } from './cahierDonut'
 import type { CahierDonutReading, CahierDonutRing } from './cahierDonut'
 
 const props = defineProps<{
@@ -35,6 +36,7 @@ const INK = 'var(--ink, var(--editorial-ink))'
 interface Arc {
   ringKey: string
   ring: number
+  dimmed: boolean
   key: string
   label: string
   color: string
@@ -66,14 +68,13 @@ const arcs = computed<Arc[]>(() => props.rings.slice(0, BANDS.length).flatMap((r
     const end = cursor / total
     const mid = (start + end) / 2 * TAU
     const rMid = (r0 + r1) / 2
-    // The comparison ring uses the AEDAR decile comparison rule: the colour mixed 45 % into transparent.
-    const color = ring.dimmed ? `color-mix(in srgb, ${segment.color} 45%, transparent)` : segment.color
     return {
       ringKey: ring.key,
       ring: ringIndex,
+      dimmed: ring.dimmed === true,
       key: segment.key,
       label: segment.label,
-      color,
+      color: segment.color,
       start,
       end,
       d: sectorPath(r0, r1, start * TAU, end * TAU),
@@ -83,17 +84,29 @@ const arcs = computed<Arc[]>(() => props.rings.slice(0, BANDS.length).flatMap((r
   })
 }))
 
-/** The shown product: it stays while the pointer is in a gap, and clears only when it leaves. */
-const active = ref<{ ringKey: string; key: string } | null>(null)
+/**
+ * The shown product, shared by both rings: hovering or focusing a segment of either ring
+ * emphasises that product's segment in both rings. It stays while the pointer is in a gap,
+ * and clears only when it leaves.
+ */
+const active = ref<string | null>(null)
 const anchor = ref<CahierFigureTooltipAnchor | undefined>(undefined)
 const plotElement = ref<HTMLElement | null>(null)
-const activeKey = computed(() => active.value?.key ?? null)
-const reading = computed(() => activeKey.value === null ? null : props.describe(activeKey.value))
+const reading = computed(() => active.value === null ? null : props.describe(active.value))
 
-function isActive(arc: Arc): boolean {
-  return active.value !== null && active.value.ringKey === arc.ringKey && active.value.key === arc.key
+function isEmphasised(arc: Arc): boolean {
+  return active.value === arc.key
 }
-const anyActive = computed(() => active.value !== null)
+
+/**
+ * The one opacity rule. Emphasised (the hovered product, in either ring) is full colour.
+ * De-emphasised (any other segment while a product is shown) and the comparison ring at rest
+ * both take CAHIER_DONUT_DIM_OPACITY, so the resting comparison ring matches a de-emphasised focal.
+ */
+function opacityOf(arc: Arc): number {
+  if (isEmphasised(arc)) return 1
+  return active.value !== null || arc.dimmed ? CAHIER_DONUT_DIM_OPACITY : 1
+}
 
 function arcAt(x: number, y: number): Arc | null {
   const dx = x - CENTER
@@ -126,7 +139,7 @@ function onPointerMove(event: PointerEvent): void {
   const point = svgPoint(event)
   const arc = arcAt(point.x, point.y)
   if (arc) {
-    if (!isActive(arc)) active.value = { ringKey: arc.ringKey, key: arc.key }
+    if (active.value !== arc.key) active.value = arc.key
     const box = plotElement.value?.getBoundingClientRect()
     if (box && box.width > 0 && box.height > 0) {
       anchor.value = anchorFromFractions((event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height)
@@ -139,7 +152,7 @@ function onPointerLeave(): void {
 }
 
 function focusArc(arc: Arc): void {
-  active.value = { ringKey: arc.ringKey, key: arc.key }
+  active.value = arc.key
   anchor.value = anchorFromFractions(arc.mid.x / VIEW, arc.mid.y / VIEW)
 }
 function blurArc(): void {
@@ -163,7 +176,7 @@ const ringEntries = computed<FigureLegendEntry[]>(() => props.rings.map((ring) =
 })))
 const ringMarkColors = computed<Readonly<Record<string, string>>>(() => Object.fromEntries(props.rings.map((ring) => [
   ring.key,
-  ring.dimmed ? `color-mix(in srgb, ${INK} 45%, transparent)` : INK,
+  ring.dimmed ? `color-mix(in srgb, ${INK} ${CAHIER_DONUT_DIM_OPACITY * 100}%, transparent)` : INK,
 ])))
 const productEntries = computed<FigureLegendEntry[]>(() => (props.rings[0]?.segments ?? [])
   .filter((segment) => segment.value > 0)
@@ -187,9 +200,9 @@ const productMarkColors = computed<Readonly<Record<string, string>>>(() => Objec
           :id="arcId(arc)"
           :key="`${arc.ringKey}:${arc.key}`"
           class="cahier-donut__arc"
-          :class="{ 'is-active': isActive(arc), 'is-muted': anyActive && !isActive(arc) }"
+          :class="{ 'is-active': isEmphasised(arc) }"
           :d="arc.d"
-          :style="{ fill: arc.color }"
+          :style="{ fill: arc.color, opacity: opacityOf(arc) }"
           tabindex="0"
           role="img"
           :aria-label="`${props.rings.find((ring) => ring.key === arc.ringKey)?.label ?? ''} · ${arc.label} : ${percent.format(arc.share)} %`"
@@ -209,7 +222,7 @@ const productMarkColors = computed<Readonly<Record<string, string>>>(() => Objec
         />
       </svg>
       <CahierFigureTooltip
-        v-if="activeKey !== null && reading"
+        v-if="active !== null && reading"
         class="cahier-donut__tooltip cahier-figure-tooltip--chart"
         :title="reading.title"
         :rows="reading.rows"
@@ -237,7 +250,6 @@ const productMarkColors = computed<Readonly<Record<string, string>>>(() => Objec
 .cahier-donut__plot { position: relative; width: 100%; }
 .cahier-donut__svg { display: block; width: min(19rem, 100%); height: auto; margin-inline: auto; overflow: visible; }
 .cahier-donut__arc { stroke: none; pointer-events: none; }
-.cahier-donut__arc.is-muted { opacity: 0.55; }
 .cahier-donut__arc:focus { outline: none; }
 .cahier-donut__arc:focus-visible { stroke: var(--focus-ring-color, var(--ink, var(--editorial-ink))); stroke-width: 2; }
 .cahier-donut__hit { fill: transparent; pointer-events: all; cursor: help; }

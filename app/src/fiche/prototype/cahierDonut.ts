@@ -1,6 +1,13 @@
 /** Shared, domain-neutral contracts of the Cahier concentric donut. */
 import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 
+/**
+ * The one dimming value of the donut: the opacity of a de-emphasised segment (a product
+ * not hovered or focused), and the resting opacity of the comparison ring. Both read this
+ * constant, so the comparison ring at rest looks exactly like a de-emphasised focal segment.
+ */
+export const CAHIER_DONUT_DIM_OPACITY = 0.55
+
 export interface CahierDonutSegment {
   key: string
   label: string
@@ -15,8 +22,8 @@ export interface CahierDonutRing {
   label: string
   segments: readonly CahierDonutSegment[]
   /**
-   * The comparison ring: its colours are the segment colours mixed 45 % into transparent,
-   * the rule the AEDAR decile comparison uses (aedarFigureReadings: `color-mix(… 45%, transparent)`).
+   * The comparison ring: at rest its segments take the dim opacity (CAHIER_DONUT_DIM_OPACITY),
+   * the same treatment as a de-emphasised focal segment, so it reads lighter than the focal ring.
    */
   dimmed?: boolean
 }

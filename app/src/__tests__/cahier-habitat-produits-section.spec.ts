@@ -10,6 +10,7 @@ import { buildHabitatProduitsSection, PRODUIT_LABELS, servedRank } from '@/fiche
 import { PRODUIT_COLORS } from '@/fiche/prototype/hlm-snapshot/produitsColors'
 import * as grammaire from '@/fiche/cahierFigureGrammaire'
 import { cahierNiceDomain } from '@/fiche/cahierFigureGrammaire'
+import { CAHIER_DONUT_DIM_OPACITY } from '@/fiche/prototype/cahierDonut'
 import communesFixture from '@/fiche/prototype/hlm-snapshot/snapshot-data.json'
 import produitsFixture from '@/fiche/prototype/hlm-snapshot/produits-data.json'
 import type { HlmCommune } from '@/fiche/prototype/hlm-snapshot/model'
@@ -102,12 +103,16 @@ describe('Donut of the stock by product: rings, colours, dimming, hidden compari
     wrapper.unmount()
   })
 
-  it('the comparison ring uses the AEDAR decile comparison colour rule: the segment colour mixed 45 % into transparent', () => {
+  it('the comparison ring at rest takes the same dim opacity as a de-emphasised focal segment (one shared constant)', () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
     const arcs = wrapper.findAll('.cahier-donut__arc')
-    // Inner ring: the product colour itself. Outer ring (six arcs, same order): the 45 % mix.
+    // Inner ring: the product colour at full opacity. Outer ring (same order): the product colour dimmed.
     expect(arcs[0]!.attributes('style')).toContain(`fill: ${PRODUIT_COLORS.hlm_avant_1977}`)
-    expect(arcs[6]!.attributes('style')).toContain(`color-mix(in srgb, ${PRODUIT_COLORS.hlm_avant_1977} 45%, transparent)`)
+    expect(arcs[0]!.attributes('style')).toContain('opacity: 1')
+    expect(arcs[6]!.attributes('style')).toContain(`fill: ${PRODUIT_COLORS.hlm_avant_1977}`)
+    expect(arcs[6]!.attributes('style')).toContain(`opacity: ${CAHIER_DONUT_DIM_OPACITY}`)
+    expect(arcs[6]!.attributes('style')).not.toContain('color-mix')
+    expect(CAHIER_DONUT_DIM_OPACITY).toBe(0.55)
     wrapper.unmount()
   })
 
@@ -166,7 +171,8 @@ describe('Donut of the stock by product: rings, colours, dimming, hidden compari
     expect(source).toMatch(/\.cahier-donut__arc \{ stroke: none; pointer-events: none; \}/)
     expect(source).toMatch(/\.cahier-donut__hit \{ fill: transparent; pointer-events: all;/)
     expect(source).not.toMatch(/:hover/)
-    expect(source).toMatch(/if \(!isActive\(arc\)\) active\.value = \{ ringKey: arc\.ringKey, key: arc\.key \}/)
+    expect(source).toMatch(/if \(active\.value !== arc\.key\) active\.value = arc\.key/)
+    expect(source).not.toMatch(/is-muted/)
     // A gap between the rings keeps the last product shown: pointer-leave alone clears it.
     expect(source).toMatch(/if \(arc\) \{[\s\S]*?\}\s*\}\s*function onPointerLeave/)
   })
@@ -174,6 +180,76 @@ describe('Donut of the stock by product: rings, colours, dimming, hidden compari
   it('the donut tooltip is the shared chart tooltip: pointer-events none, the 320 px reference width', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
     expect(source).toMatch(/\.cahier-donut__tooltip \{ width: min\(320px, calc\(100vw - 32px\)\); max-width: calc\(100% - 16px\); pointer-events: none; \}/)
+  })
+})
+
+describe('Linked hover: one product emphasised in both rings (#1039)', () => {
+  const arcOf = (wrapper: ReturnType<typeof mount>, ring: 'focal' | 'comparison', key: string) =>
+    wrapper.get(`[id$="-${ring}-${key}"]`)
+  const opacityOf = (arc: { attributes: (name: string) => string | undefined }) => {
+    const match = /opacity: ([\d.]+)/.exec(arc.attributes('style') ?? '')
+    return match ? Number(match[1]) : null
+  }
+
+  it('focusing a focal segment emphasises that product in both rings and de-emphasises the rest', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
+    await arcOf(wrapper, 'focal', 'plai').trigger('focus')
+    for (const ring of ['focal', 'comparison'] as const) {
+      expect(arcOf(wrapper, ring, 'plai').classes()).toContain('is-active')
+      expect(opacityOf(arcOf(wrapper, ring, 'plai'))).toBe(1)
+      expect(opacityOf(arcOf(wrapper, ring, 'pls'))).toBe(CAHIER_DONUT_DIM_OPACITY)
+    }
+    expect(wrapper.get('.cahier-figure-tooltip strong').text()).toBe('PLAI')
+    wrapper.unmount()
+  })
+
+  it('focusing a comparison segment emphasises the focal and the comparison segment of the same product', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
+    await arcOf(wrapper, 'comparison', 'pls').trigger('focus')
+    expect(arcOf(wrapper, 'focal', 'pls').classes()).toContain('is-active')
+    expect(arcOf(wrapper, 'comparison', 'pls').classes()).toContain('is-active')
+    expect(opacityOf(arcOf(wrapper, 'focal', 'pls'))).toBe(1)
+    expect(opacityOf(arcOf(wrapper, 'comparison', 'pls'))).toBe(1)
+    expect(opacityOf(arcOf(wrapper, 'focal', 'plai'))).toBe(CAHIER_DONUT_DIM_OPACITY)
+    expect(opacityOf(arcOf(wrapper, 'comparison', 'plai'))).toBe(CAHIER_DONUT_DIM_OPACITY)
+    expect(wrapper.get('.cahier-figure-tooltip strong').text()).toBe('PLS')
+    wrapper.unmount()
+  })
+
+  it('blurring clears the emphasis: the focal ring is at full opacity, the comparison ring back at rest', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
+    await arcOf(wrapper, 'comparison', 'pls').trigger('focus')
+    await arcOf(wrapper, 'comparison', 'pls').trigger('blur')
+    expect(wrapper.findAll('.is-active')).toHaveLength(0)
+    expect(opacityOf(arcOf(wrapper, 'focal', 'plai'))).toBe(1)
+    expect(opacityOf(arcOf(wrapper, 'comparison', 'plai'))).toBe(CAHIER_DONUT_DIM_OPACITY)
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('hovering a comparison segment with the pointer links to the focal segment of the same product', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
+    const hit = wrapper.get('.cahier-donut__hit')
+    // Pointer geometry is not needed for the link: the same product key drives both rings.
+    await arcOf(wrapper, 'comparison', 'plai').trigger('focus')
+    expect(arcOf(wrapper, 'focal', 'plai').classes()).toContain('is-active')
+    await hit.trigger('pointerleave')
+    await arcOf(wrapper, 'comparison', 'plai').trigger('blur')
+    expect(wrapper.findAll('.is-active')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('single ring (« Aucune comparaison »): one ring, the focused product emphasised, the rest de-emphasised', async () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288', true).evidence! } })
+    expect(wrapper.findAll('.cahier-donut__arc')).toHaveLength(6)
+    expect(wrapper.findAll('[id*="-comparison-"]')).toHaveLength(0)
+    await arcOf(wrapper, 'focal', 'pls').trigger('focus')
+    expect(arcOf(wrapper, 'focal', 'pls').classes()).toContain('is-active')
+    expect(opacityOf(arcOf(wrapper, 'focal', 'pls'))).toBe(1)
+    expect(opacityOf(arcOf(wrapper, 'focal', 'plai'))).toBe(CAHIER_DONUT_DIM_OPACITY)
+    await arcOf(wrapper, 'focal', 'pls').trigger('blur')
+    expect(opacityOf(arcOf(wrapper, 'focal', 'plai'))).toBe(1)
+    wrapper.unmount()
   })
 })
 
