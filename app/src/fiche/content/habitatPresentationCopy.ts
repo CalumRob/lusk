@@ -22,6 +22,19 @@ export const HABITAT_PRODUITS_COPY = {
   },
   /** Value axis of the first-letting figure. It has no x title: the categories are the products. */
   firstLettingsYAxisTitle: 'Mises en location 2015–24 (%)',
+  /** Row labels of the section-2 tooltips (the facts come from the projection, the words from here). */
+  rows: {
+    logements: 'Logements',
+    partDuParc: 'Part du parc',
+    loyerMoyen: 'Loyer moyen',
+    misesEnLocation: 'Mises en location 2015–2024',
+  },
+  /** Stock index axes and the legends of the section-2 figures. */
+  axes: { stockX: 'Année', stockY: 'Indice (2012 = 100)' },
+  legends: { stock: 'Séries de l’indice', products: 'Produits', rings: 'Anneaux' },
+  descriptions: {
+    firstLettings: 'Part des logements mis en location en 2015–2024, par produit, parmi les logements de chaque territoire mis en location sur la période.',
+  },
   /** The section's argument, then the survivor caveat folded into the second paragraph. */
   prose: [
     'Un logement social n’est pas l’autre. Selon son financement (HLM d’avant 1977, PLAI, PLUS ou PLS), il se loue plus ou moins cher et vise des ménages plus ou moins modestes.',

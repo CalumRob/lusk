@@ -12,6 +12,7 @@ import type {
   HabitatRentEvidence,
   HabitatStockPointEvidence,
 } from '@/fiche/content/habitatParcSocialProduits'
+import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { HABITAT_PRODUITS_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import type { ComparisonRank } from '@/fiche/content/territoryFacts'
@@ -34,15 +35,7 @@ export const PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   pli: 'PLI',
   autres: 'Autres',
 }
-export const SHORT_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
-  plai: 'PLAI',
-  hlm_avant_1977: 'Avant 1977',
-  plus_pla_ordinaire: 'PLUS/PLA',
-  pls: 'PLS',
-  pli: 'PLI',
-  autres: 'Autres',
-}
-/** Composition's own axis labels, shared by the composition and the gain/loss figures. */
+/** Composition's own short axis labels. */
 export const AXIS_PRODUIT_LABELS: Readonly<Record<HabitatProduitKey, string>> = {
   plai: 'PLAI',
   hlm_avant_1977: 'Avant 1977',
@@ -71,7 +64,6 @@ const SOURCES: readonly ContentSource[] = [{
   url: 'https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1/datafiles/f3c2f2cb-8fb1-40fd-8733-964247744c9a/csv',
   datedLinks: VINTAGES,
 }]
-export const PRODUITS_SOURCE_REGISTER: readonly ContentSource[] = SOURCES
 
 const PROSE: readonly TextBlock[] = HABITAT_PRODUITS_COPY.prose.map((paragraph) => [text(paragraph)])
 
@@ -242,7 +234,6 @@ function recentShareOf(agg: Aggregation, key: HabitatProduitKey): number | null 
   return total > 0 ? 100 * (agg.recent[GROUPS.indexOf(key)] ?? 0) / total : null
 }
 
-/** Gap in points: recent share minus the share of the stock on 1 January 2025. */
 /**
  * The first-letting figure, per product: its share of the territory's dwellings first let in
  * 2015–2024, with the served rank of that share among the same-level peers (1 = largest).
@@ -276,6 +267,10 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
   const peerAggregates = peers.map((peer) => aggregate(peer.codes))
   // Ranks read the same-level peers, never the focal territory itself.
   const units = peers.filter((peer) => peer.code !== input.territory.code).map((peer) => aggregate(peer.codes))
+  // Focal in the cohort (same rule as section 1): the comparison aggregate sums every selected member,
+  // so a focal that is a selected member is part of the Groupe comparé totals, the comparison ring, the
+  // comparison bars and the weighted rents. Ranks read `units` (the non-focal peers only), so the focal is
+  // never ranked against itself. Under an EPCI preset the focal commune is in its own cohort, as in section 1.
   const peerTotals = peers.length ? aggregate(peers.flatMap((peer) => peer.codes)) : null
   const stock = trajectory(focal, peerAggregates, units)
   const compositionRanks = COMPOSITION_ORDER.map((key) => servedRank(groupShare(focal, key), units.map((unit) => groupShare(unit, key))))
@@ -285,7 +280,7 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
     compositionRanks,
     COMPOSITION_ORDER.map((key) => groupRents(key, input.territory, peers)),
   )
-  const comparisonComposition = peerTotals ? composition('Groupe comparé', peerTotals.groups, null, null) : null
+  const comparisonComposition = peerTotals ? composition(GROUPE_COMPARE_LABEL, peerTotals.groups, null, null) : null
   return {
     key: 'parc-social-produits',
     label: HABITAT_PRODUITS_COPY.sectionTitle,

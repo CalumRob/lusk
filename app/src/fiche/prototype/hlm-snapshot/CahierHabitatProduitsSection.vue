@@ -84,7 +84,7 @@ function describeStock(selection: CahierLineSelection): CahierLineReading | null
       : null,
   }
   const dwellingRow: CahierTooltipRow = {
-    label: 'Logements',
+    label: HABITAT_PRODUITS_COPY.rows.logements,
     value: point.focalTotal === null ? '—' : integer.format(point.focalTotal),
     tone: 'neutral',
     marker: 'slash',
@@ -120,7 +120,7 @@ function describeProduct(key: string): CahierDonutReading | null {
   if (!segment) return null
   const peer = props.evidence.comparisonComposition?.segments.find((item) => item.key === key) ?? null
   const rows: CahierTooltipRow[] = [{
-    label: 'Part du parc',
+    label: HABITAT_PRODUITS_COPY.rows.partDuParc,
     value: percent(segment.share),
     tone: 'neutral',
     markerColor: PRODUIT_COLORS[segment.key],
@@ -129,7 +129,7 @@ function describeProduct(key: string): CahierDonutReading | null {
   const rent: HabitatRentEvidence | null = segment.rent
   if (rent && rent.focal !== null) {
     rows.push({
-      label: 'Loyer moyen',
+      label: HABITAT_PRODUITS_COPY.rows.loyerMoyen,
       value: euroPerM2(rent.focal),
       tone: 'neutral',
       marker: 'slash',
@@ -156,13 +156,13 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
     }] : []),
   ],
   yAxisTitle: HABITAT_PRODUITS_COPY.firstLettingsYAxisTitle,
-  description: 'Part des logements mis en location en 2015–2024, par produit, parmi les logements de chaque territoire mis en location sur la période.',
+  description: HABITAT_PRODUITS_COPY.descriptions.firstLettings,
   formatValue: percent,
   formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value),
   replaceRows: true,
   categoryRows: props.evidence.firstLettings.map((row) => [
     {
-      label: 'Mises en location 2015–2024',
+      label: HABITAT_PRODUITS_COPY.rows.misesEnLocation,
       value: percent(row.focalShare),
       tone: 'neutral' as const,
       markerColor: FOCAL,
@@ -198,11 +198,11 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :y-minimum="stockDomain.minimum"
           :y-maximum="stockDomain.maximum"
           :y-ticks="stockTicks"
-          x-title="Année"
-          y-title="Indice (2012 = 100)"
+          :x-title="HABITAT_PRODUITS_COPY.axes.stockX"
+          :y-title="HABITAT_PRODUITS_COPY.axes.stockY"
           :format-tick="(value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value)"
           :describe="describeStock"
-          legend-label="Séries de l’indice"
+          :legend-label="HABITAT_PRODUITS_COPY.legends.stock"
         />
       </div>
       <aside class="argument-side produits-copy">
@@ -219,8 +219,8 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :title="`${evidence.figureTitles.composition} : ${evidence.focalName}`"
           :rings="donutRings"
           :describe="describeProduct"
-          :legend-label="'Produits'"
-          :ring-legend-label="'Anneaux'"
+          :legend-label="HABITAT_PRODUITS_COPY.legends.products"
+          :ring-legend-label="HABITAT_PRODUITS_COPY.legends.rings"
         />
       </div>
       <div class="produits-flux-cell">

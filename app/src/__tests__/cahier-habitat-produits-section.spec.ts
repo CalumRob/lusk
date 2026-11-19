@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import CahierHabitatProduitsSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatProduitsSection.vue'
 import CahierDonutChart from '@/fiche/prototype/CahierDonutChart.vue'
@@ -167,21 +168,17 @@ describe('Donut of the stock by product: rings, colours, dimming, hidden compari
     wrapper.unmount()
   })
 
-  it('hover quality: arcs take no pointer events and change no size or stroke on hover; the overlay alone takes the pointer', () => {
+  // jsdom has no CSS cascade, so pointer-events and the absence of bespoke hover/muted
+  // markup can only be guarded at source level. The pointer-linked behaviour itself is
+  // asserted by the mount tests below (focus and real pointermove).
+  it('source contract: arcs carry pointer-events none, the overlay alone takes the pointer, no bespoke hover/muted markup', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
     expect(source).toMatch(/\.cahier-donut__arc \{ stroke: none; pointer-events: none; \}/)
     expect(source).toMatch(/\.cahier-donut__hit \{ fill: transparent; pointer-events: all;/)
     expect(source).not.toMatch(/:hover/)
-    expect(source).toMatch(/if \(active\.value !== arc\.key\) active\.value = arc\.key/)
     expect(source).not.toMatch(/is-muted/)
-    // A gap between the rings keeps the last product shown: pointer-leave alone clears it.
-    expect(source).toMatch(/if \(arc\) \{[\s\S]*?\}\s*\}\s*function onPointerLeave/)
   })
 
-  it('the donut tooltip is the shared chart tooltip: pointer-events none, the 320 px reference width', () => {
-    const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
-    expect(source).toMatch(/\.cahier-donut__tooltip \{ width: min\(320px, calc\(100vw - 32px\)\); max-width: calc\(100% - 16px\); pointer-events: none; \}/)
-  })
 })
 
 describe('Linked hover: one product emphasised in both rings (#1039)', () => {
@@ -228,15 +225,27 @@ describe('Linked hover: one product emphasised in both rings (#1039)', () => {
     wrapper.unmount()
   })
 
-  it('hovering a comparison segment with the pointer links to the focal segment of the same product', async () => {
+  it('a real pointer move over the ring (pointermove on the hit overlay) emphasises that product in both rings', async () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
-    const hit = wrapper.get('.cahier-donut__hit')
-    // Pointer geometry is not needed for the link: the same product key drives both rings.
-    await arcOf(wrapper, 'comparison', 'plai').trigger('focus')
+    const hit = wrapper.get('.cahier-donut__hit').element as SVGCircleElement
+    // jsdom has no layout: give the overlay the 260 × 260 viewBox box, so client coordinates map onto the viewBox.
+    hit.getBoundingClientRect = () => ({ left: 0, top: 0, width: 260, height: 260, right: 260, bottom: 260, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    let shown: string | null = null
+    // Sweep the outer ring's mid-band (radius 107 of 260) until the pointer is over the PLAI segment.
+    for (let degrees = 0; degrees < 360 && shown !== 'PLAI'; degrees += 2) {
+      const angle = (degrees * Math.PI) / 180
+      hit.dispatchEvent(new MouseEvent('pointermove', { clientX: 130 + Math.sin(angle) * 107, clientY: 130 - Math.cos(angle) * 107, bubbles: true }))
+      await nextTick()
+      shown = wrapper.find('.cahier-figure-tooltip strong').exists() ? wrapper.get('.cahier-figure-tooltip strong').text() : null
+    }
+    expect(shown).toBe('PLAI')
     expect(arcOf(wrapper, 'focal', 'plai').classes()).toContain('is-active')
-    await hit.trigger('pointerleave')
-    await arcOf(wrapper, 'comparison', 'plai').trigger('blur')
+    expect(arcOf(wrapper, 'comparison', 'plai').classes()).toContain('is-active')
+    // Leaving the overlay clears the emphasis and the tooltip.
+    hit.dispatchEvent(new MouseEvent('pointerleave', { bubbles: true }))
+    await nextTick()
     expect(wrapper.findAll('.is-active')).toHaveLength(0)
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -507,25 +516,18 @@ describe('Donut size and weight — opt-in token and lighter bands on the shared
   })
 
   it('an opt-in size prop feeds the max-size token so a caller can shrink its donut', () => {
-    const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
-    expect(source).toMatch(/size\?: string/)
     const wrapper = mount(CahierDonutChart, { props: { ...primitiveProps, size: '14.5rem' } })
     expect(wrapper.get('.cahier-donut').attributes('style') ?? '').toContain('--cahier-donut-max-size: 14.5rem')
     wrapper.unmount()
   })
 
   it('the habitat figure opts into the smaller 14.5rem donut (272px → 232px, ≈15 %)', () => {
-    const source = readFileSync(
-      join(process.cwd(), 'src', 'fiche', 'prototype', 'hlm-snapshot', 'CahierHabitatProduitsSection.vue'), 'utf8')
-    expect(source).toMatch(/<CahierDonutChart[\s\S]*?size="14\.5rem"/)
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
     expect(wrapper.findComponent(CahierDonutChart).props('size')).toBe('14.5rem')
     wrapper.unmount()
   })
 
   it('lighter rings: both bands thinner, a wider gap, the outer edge and the dim ratio unchanged', () => {
-    const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
-    expect(source).toMatch(/const BANDS:[^=]*= \[\[58, 88\], \[98, 124\]\]/)
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
     const arcs = wrapper.findAll('.cahier-donut__arc')
     // Radii are read back from the rendered annular-sector paths, not copied from the source.

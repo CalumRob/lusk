@@ -14,5 +14,3 @@ export const PRODUIT_COLORS: Readonly<Record<HabitatProduitKey, string>> = {
   pli: 'var(--theme-programmes)',               // PLI — Programmes anchor
   autres: 'var(--editorial-muted)',             // residual group — neutral muted ink
 }
-
-export const STOCK_LINE_COLOR = 'var(--ink, var(--editorial-ink))'

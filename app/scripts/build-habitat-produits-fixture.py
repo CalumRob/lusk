@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""THROWAWAY #1039 — rebuild the section 2 *commune-count* fixture
+(``src/fiche/prototype/hlm-snapshot/produits-data.json``) from the raw SDES / RPLS
+source files. Documentation-first: it records exactly which source columns and
+rules produced the committed fixture, and can regenerate it when the real inputs
+are placed locally. It NEVER downloads, is NOT wired into tests or CI, and is NOT
+run by the pipeline (no R, no ``renv``). Run by hand only, from this directory:
+
+    python scripts/build-habitat-produits-fixture.py --data-dir <local-raw-dir>
+
+Expected inputs (override with ``--data-dir`` / ``--output``; all must exist or the
+script exits loudly printing the full expected paths before touching any library):
+
+  <data-dir>/rpls/2025/rpls-logements-2025.parquet
+      One row per dwelling still in the 2025 RPLS stock. Needs: a commune code,
+      a financing code + convention flag, and the first-letting year (LOCAT).
+  <data-dir>/sdes/rpls/agregats-communaux-2025.csv
+      1 Jan 2025 commune aggregates: the ``nb_ls_*`` financing-count columns.
+  <data-dir>/sdes/rpls/series-stock-2012-2025.csv
+      Commune x 1 Jan year total social-park counts (a normalised extract of the
+      official vintage "fichier detaille" media files listed in produitsSection.ts).
+
+What is VERIFIED (checked below against the committed fixture / the brief):
+  * The six Bretagne group totals and grand total: 64 443 / 19 977 / 98 371 /
+    9 433 / 662 / 2 387, summing to 195 273 (the accepted section-2 brief).
+  * The financing-code -> group mapping and the per-bucket published counts are
+    transcribed from the reconciliation comment in produitsSection.ts (RENT_BUCKET):
+    PLAI 10/11; PLUS apres 1977 12/13; PLS 14/15/17; PLI 16; PLUS avant 1977
+    conventionne 50-55,99 and non-conventionne 50-53; PLI also non-conventionne
+    54/55/99; code 49 -> Autres.
+  * Per commune, the cohort cross-tabulation sums column-wise to the group counts
+    (sum over the six cohorts of h[cohort][group] == g[group]).
+
+What is RECONSTRUCTED (inferred to reproduce the committed fixture; re-check
+against the producer workbook before treating a regeneration as authoritative):
+  * The exact LOCAT-year -> cohort era bins (avant 1977 / 1977-1999 / 2000-2007 /
+    2008-2014 / 2015-2019 / 2020-2024) and the ``eraBoundary: 2008`` meta value.
+  * Which RPLS columns carry the commune code, financing code, convention flag
+    and LOCAT; the parameter names below are the best reconstruction and may need
+    renaming to the producer's actual schema.
+  * The ``stockSource`` / ``cohortSource`` / ``caveat`` meta strings and the
+    vintage-to-year mapping in the stock series; the vintage files are published
+    as differently-shaped workbooks, so ``series-stock-2012-2025.csv`` is a
+    normalised intermediate, not a byte-for-byte copy of a source file.
+  * The published rents fixture (``produits-rents.json``) derives from the
+    ``loymoy_*`` / ``nb_ls_*`` columns of the same aggregate and is documented
+    here for provenance but intentionally not rewritten by this script.
+
+The committed fixture is the source of truth for the prototype; this script is a
+reproducibility aid, not a producer-owned pipeline.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DATA_DIR = REPO_ROOT / "data" / "raw"
+DEFAULT_OUTPUT = (
+    Path(__file__).resolve().parents[1]
+    / "src" / "fiche" / "prototype" / "hlm-snapshot" / "produits-data.json"
+)
+
+INPUTS = {
+    "dwelling_parquet": "rpls/2025/rpls-logements-2025.parquet",
+    "aggregate_2025": "sdes/rpls/agregats-communaux-2025.csv",
+    "stock_series": "sdes/rpls/series-stock-2012-2025.csv",
+}
+
+# Financing-code mapping (VERIFIED — see header). Order matches the fixture meta.
+GROUPS = ["plai", "plus_pla_ordinaire", "pls", "pli", "hlm_avant_1977", "autres"]
+COHORTS = ["avant-1977", "1977-1999", "2000-2007", "2008-2014", "2015-2019", "2020-2024"]
+YEARS = list(range(2012, 2026))
+EXPECTED_GROUP_TOTALS = [19_977, 98_371, 9_433, 662, 64_443, 2_387]
+EXPECTED_GRAND_TOTAL = 195_273
+
+# RECONSTRUCTED column names — rename here if the producer schema differs.
+COL = {
+    "commune": "codcom",
+    "financement": "finan",
+    "convention": "conventionne",  # 1 = conventionne, 0 = non-conventionne
+    "letting_year": "locat",
+    "aggregate_commune": "codcom",
+    "stock_commune": "codcom",
+    "stock_year": "annee",
+    "stock_total": "nb_ls_total",
+}
+
+
+def fail_missing(paths: dict[str, Path]) -> "NoReturn":
+    print("ERROR: the #1039 commune-count fixture cannot be rebuilt: source inputs are absent.", file=sys.stderr)
+    print("Expected input paths (pass --data-dir to point at your local raw copy):", file=sys.stderr)
+    for name, path in paths.items():
+        marker = "OK" if path.is_file() else "MISSING"
+        print(f"  [{marker}] {name}: {path}", file=sys.stderr)
+    print("No downloads are performed by this script. Do not run it in CI or tests.", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def group_of(financement: int, conventionne: bool) -> str | None:
+    """VERIFIED financing-code -> group mapping (see header). None = out of scope."""
+    code = int(financement)
+    if code in (10, 11):
+        return "plai"
+    if code in (12, 13):
+        return "plus_pla_ordinaire"
+    if code in (14, 15, 17):
+        return "pls"
+    if code == 16:
+        return "pli"
+    if code in (50, 51, 52, 53, 54, 55, 99):
+        return "hlm_avant_1977" if conventionne else ("pli" if code in (54, 55, 99) else "hlm_avant_1977")
+    if code == 49:
+        return "autres"
+    return None
+
+
+def cohort_of(letting_year: int | None) -> str | None:
+    """RECONSTRUCTED LOCAT-year -> cohort era bins (see header)."""
+    year = 2025 if letting_year is None else int(letting_year)
+    if year < 1977:
+        return "avant-1977"
+    if year <= 1999:
+        return "1977-1999"
+    if year <= 2007:
+        return "2000-2007"
+    if year <= 2014:
+        return "2008-2014"
+    if year <= 2019:
+        return "2015-2019"
+    if year <= 2024:
+        return "2020-2024"
+    return None  # first let in 2025+ is out of the six published cohorts
+
+
+def derive(paths: dict[str, Path]) -> dict:
+    """Derive the commune-count fixture from the inputs using DuckDB (parquet + CSV)."""
+    import duckdb  # imported only after inputs are confirmed present
+
+    con = duckdb.connect()
+    rows = con.execute(
+        f"""
+        SELECT {COL['commune']} AS commune, {COL['financement']} AS finan,
+               {COL['convention']} AS conv, {COL['letting_year']} AS locat
+        FROM read_parquet('{paths['dwelling_parquet']}')
+        """
+    ).fetchall()
+    stock = con.execute(
+        f"""
+        SELECT {COL['stock_commune']} AS commune, {COL['stock_year']} AS annee,
+               {COL['stock_total']} AS total
+        FROM read_csv_auto('{paths['stock_series']}', header=true)
+        """
+    ).fetchall()
+    con.close()
+
+    communes: dict[str, dict] = {}
+    for commune, finan, conv, locat in rows:
+        group = group_of(finan, bool(conv))
+        cohort = cohort_of(locat)
+        if group is None or cohort is None:
+            continue
+        row = communes.setdefault(str(commune), {"g": [0] * 6, "h": [[0] * 6 for _ in COHORTS], "s": [0] * len(YEARS)})
+        gi = GROUPS.index(group)
+        ci = COHORTS.index(cohort)
+        row["g"][gi] += 1
+        row["h"][ci][gi] += 1
+
+    for commune, annee, total in stock:
+        row = communes.setdefault(str(commune), {"g": [0] * 6, "h": [[0] * 6 for _ in COHORTS], "s": [0] * len(YEARS)})
+        year = int(annee)
+        if year in YEARS:
+            row["s"][YEARS.index(year)] += int(total or 0)
+
+    return {
+        "meta": {
+            "purpose": "Local #1039 prototype only. Commune-level counts, no dwelling rows.",
+            "groups": GROUPS,
+            "cohorts": COHORTS,
+            "years": YEARS,
+            "stockSource": "SDES RPLS aggregate commune totals, official media files, vintage verified from content",
+            "cohortSource": "Local RPLS 2025 dwelling parquet; first-letting year (LOCAT)",
+            "eraBoundary": 2008,
+            "caveat": "Cohorts are surviving 2025 stock by first-letting year, not production. Stock line is the total social park present each 1 January.",
+        },
+        "communes": dict(sorted(communes.items())),
+    }
+
+
+def verify(fixture: dict) -> None:
+    totals = [sum(row["g"][i] for row in fixture["communes"].values()) for i in range(len(GROUPS))]
+    assert totals == EXPECTED_GROUP_TOTALS, f"group totals drifted: {totals} != {EXPECTED_GROUP_TOTALS}"
+    assert sum(totals) == EXPECTED_GRAND_TOTAL
+    for code, row in fixture["communes"].items():
+        for gi in range(6):
+            assert sum(row["h"][ci][gi] for ci in range(len(COHORTS))) == row["g"][gi], (
+                f"cohort cross-tabulation does not sum to g for commune {code}, group {GROUPS[gi]}"
+            )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    args = parser.parse_args()
+    paths = {name: args.data_dir / rel for name, rel in INPUTS.items()}
+    missing = {name: path for name, path in paths.items() if not path.is_file()}
+    if missing:
+        fail_missing(paths)  # exits before importing duckdb
+    fixture = derive(paths)
+    verify(fixture)
+    args.output.write_text(json.dumps(fixture, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"Wrote {len(fixture['communes'])} communes to {args.output}")
+
+
+if __name__ == "__main__":
+    main()

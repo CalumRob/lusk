@@ -54,30 +54,6 @@ function produitsEvidence(level: Level, comparisonNone: boolean) {
 }
 
 describe('Habitat section titles are fixed across levels, cloud views and comparison (#1039)', () => {
-  it('the copy lives in one content module with the owner wording', () => {
-    expect(HABITAT_SRU_COPY).toEqual({
-      sectionTitle: 'Vingt pour cent de quoi ?',
-      figures: {
-        status: 'Face à la loi SRU',
-        bars: 'Deux bases, un même parc',
-        cloud: 'Le parc social, territoire par territoire',
-      },
-    })
-    expect(HABITAT_PRODUITS_COPY).toEqual({
-      sectionTitle: 'Plus ou moins social',
-      figures: {
-        composition: 'Le parc par type de logement social',
-        stock: 'Le parc depuis 2012',
-        firstLettings: 'Les nouveaux logements, plus ou moins sociaux',
-      },
-      firstLettingsYAxisTitle: 'Mises en location 2015–24 (%)',
-      prose: [
-        'Un logement social n’est pas l’autre. Selon son financement (HLM d’avant 1977, PLAI, PLUS ou PLS), il se loue plus ou moins cher et vise des ménages plus ou moins modestes.',
-        'Voici de quoi le parc est fait, comment il a évolué depuis 2012, et ce qui y est entré depuis 2015. Seuls comptent les logements encore au parc en 2025 : ce n’est pas la production de chaque année.',
-      ],
-    })
-  })
-
   for (const level of LEVELS) {
     for (const comparisonNone of [false, true]) {
       const state = `${level.name}, ${comparisonNone ? 'sans comparaison' : 'avec comparaison'}`

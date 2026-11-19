@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
- * Source contract for the section 2 figures (#1039): every tooltip is the shared
- * CahierFigureTooltip fed by the shared row model, and ranks are computed in the
- * projection, never in the section component.
+ * Source contract for the section 2 figures (#1039). Only the two checks a mount cannot make
+ * are kept here: the section draws no bespoke tooltip, and ranks are computed in the projection.
+ * What each tooltip shows is asserted by behaviour in cahier-habitat-produits-section.spec.ts.
  */
 const PROTOTYPE = join(process.cwd(), 'src', 'fiche', 'prototype')
 const SECTION = join(PROTOTYPE, 'hlm-snapshot', 'CahierHabitatProduitsSection.vue')
@@ -21,35 +21,8 @@ describe('section 2 tooltip contract (#1039)', () => {
     expect(source).not.toMatch(/describeCategory/)
   })
 
-  it('the section reads only shared row types and the shared chart components', () => {
-    const source = read(SECTION)
-    expect(source).toMatch(/import type \{[^}]*CahierTooltipRow[^}]*\} from '@\/fiche\/cahierFigureGrammaire'/)
-    expect(source).toMatch(/import type \{[^}]*CahierLineReading[^}]*\} from '\.\.\/cahierLineChart'/)
-    expect(source).toMatch(/import CahierGroupedVerticalBarChart from '\.\.\/CahierGroupedVerticalBarChart\.vue'/)
-    expect(source).toMatch(/import CahierLineChart from '\.\.\/CahierLineChart\.vue'/)
-    expect(source).not.toMatch(/\bfrom '\.\.\/CahierFigure[A-Za-z]*\.vue'/)
-  })
-
-  it('both shared chart primitives render the shared CahierFigureTooltip', () => {
-    for (const file of ['CahierGroupedVerticalBarChart.vue', 'CahierLineChart.vue']) {
-      const source = read(join(PROTOTYPE, file))
-      expect(source, file).toMatch(/import CahierFigureTooltip from '\.\/CahierFigureTooltip\.vue'/)
-      expect(source, file).toMatch(/<CahierFigureTooltip/)
-    }
-  })
-
   it('ranks are computed in the projection, not in the section component', () => {
     expect(read(SECTION)).not.toMatch(/servedRank\(/)
     expect(read(PROJECTION)).toMatch(/servedRank\(/)
-  })
-
-  it('the section feeds ranks only through the shared series and row fields', () => {
-    const source = read(SECTION)
-    expect(source).toMatch(/ranks: props\.evidence\.firstLettings\.map\(\(row\) => row\.rank\)/)
-    expect(source).toMatch(/comparisonReading\(percent\(peer\.share\), segment\.rank\)/)
-    expect(source).toMatch(/comparisonReading\(euroPerM2\(rent\.comparison\), rent\.rank\)/)
-    expect(source).toMatch(/comparisonReading\(percent\(peer\.share\), segment\.rank\)/)
-    expect(source).toMatch(/comparison: hasComparison\.value/)
-    expect(source).toMatch(/comparisonReading\(/)
   })
 })
