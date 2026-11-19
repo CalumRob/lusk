@@ -215,6 +215,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.composition }}</p>
         <CahierDonutChart
           class="produits-donut"
+          size="17rem"
           :title="`${evidence.figureTitles.composition} : ${evidence.focalName}`"
           :rings="donutRings"
           :describe="describeProduct"

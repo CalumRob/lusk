@@ -485,3 +485,41 @@ describe('Prose, sources and registration', () => {
     expect(() => readFileSync(join(dir, 'cahierPointPlot.ts'), 'utf8')).toThrow()
   })
 })
+
+describe('Donut size — opt-in token on the shared primitive (#1039)', () => {
+  const primitiveProps = {
+    title: 'Composition du parc',
+    rings: [{ key: 'focal', label: 'Territoire', segments: [
+      { key: 'a', label: 'A', value: 1, color: '#000' },
+      { key: 'b', label: 'B', value: 1, color: '#111' },
+    ] }],
+    describe: () => null,
+    legendLabel: 'Produits',
+    ringLegendLabel: 'Anneaux',
+  }
+
+  it('the primitive owns a 19rem max-size token by default, not a one-off scoped width', () => {
+    const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
+    expect(source).toMatch(/width: min\(var\(--cahier-donut-max-size, 19rem\), 100%\)/)
+    const wrapper = mount(CahierDonutChart, { props: primitiveProps })
+    expect(wrapper.get('.cahier-donut').attributes('style') ?? '').not.toContain('cahier-donut-max-size')
+    wrapper.unmount()
+  })
+
+  it('an opt-in size prop feeds the max-size token so a caller can shrink its donut', () => {
+    const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
+    expect(source).toMatch(/size\?: string/)
+    const wrapper = mount(CahierDonutChart, { props: { ...primitiveProps, size: '17rem' } })
+    expect(wrapper.get('.cahier-donut').attributes('style') ?? '').toContain('--cahier-donut-max-size: 17rem')
+    wrapper.unmount()
+  })
+
+  it('the habitat figure opts into the smaller 17rem donut (304px → 272px, ≈11 %)', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src', 'fiche', 'prototype', 'hlm-snapshot', 'CahierHabitatProduitsSection.vue'), 'utf8')
+    expect(source).toMatch(/<CahierDonutChart[\s\S]*?size="17rem"/)
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    expect(wrapper.findComponent(CahierDonutChart).props('size')).toBe('17rem')
+    wrapper.unmount()
+  })
+})

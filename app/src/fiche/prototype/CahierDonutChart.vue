@@ -24,6 +24,11 @@ const props = defineProps<{
   describe: (segmentKey: string) => CahierDonutReading | null
   legendLabel: string
   ringLegendLabel: string
+  /**
+   * Maximum rendered diameter, as a CSS length. Opt-in: the primitive's shared
+   * default stays 19rem, so a caller can shrink its donut without a scoped override.
+   */
+  size?: string
 }>()
 
 const VIEW = 260
@@ -187,7 +192,10 @@ const productMarkColors = computed<Readonly<Record<string, string>>>(() => Objec
 </script>
 
 <template>
-  <figure class="cahier-donut">
+  <figure
+    class="cahier-donut"
+    :style="props.size ? { '--cahier-donut-max-size': props.size } : undefined"
+  >
     <div ref="plotElement" class="cahier-donut__plot">
       <svg
         class="cahier-donut__svg"
@@ -248,7 +256,7 @@ const productMarkColors = computed<Readonly<Record<string, string>>>(() => Objec
 <style scoped>
 .cahier-donut { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
 .cahier-donut__plot { position: relative; width: 100%; }
-.cahier-donut__svg { display: block; width: min(19rem, 100%); height: auto; margin-inline: auto; overflow: visible; }
+.cahier-donut__svg { display: block; width: min(var(--cahier-donut-max-size, 19rem), 100%); height: auto; margin-inline: auto; overflow: visible; }
 .cahier-donut__arc { stroke: none; pointer-events: none; }
 .cahier-donut__arc:focus { outline: none; }
 .cahier-donut__arc:focus-visible { stroke: var(--focus-ring-color, var(--ink, var(--editorial-ink))); stroke-width: 2; }
