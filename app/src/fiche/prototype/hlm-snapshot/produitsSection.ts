@@ -73,7 +73,6 @@ const SOURCES: readonly ContentSource[] = [{
 }]
 export const PRODUITS_SOURCE_REGISTER: readonly ContentSource[] = SOURCES
 
-const COMPOSITION_NOTE = 'PLAI : inclut les financements très sociaux antérieurs (PLA-LM, PLATS).'
 const SURVIVOR_CAVEAT = 'Les parts de première mise en location ne mesurent que le stock encore présent en 2025, pas la production de chaque année.'
 const ARGUMENT: readonly TextBlock[] = [
   [text('Le parc social se lit des loyers moyens les plus bas aux plus hauts : les HLM avant 1977, puis le PLAI, le PLUS, le PLS et enfin le PLI. « Autres » est un solde sans rang dans cette gamme.')],
@@ -221,10 +220,7 @@ function indexOf(agg: Aggregation, year: number): number | null {
   return base > 0 && i >= 0 ? 100 * (agg.stock[i] ?? 0) / base : null
 }
 
-function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: readonly Aggregation[]): {
-  points: readonly HabitatStockPointEvidence[]
-  axisMinimum: number
-} {
+function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: readonly Aggregation[]): readonly HabitatStockPointEvidence[] {
   const peerStocks = YEARS.map((_, i) => peers.reduce((total, peer) => total + (peer.stock[i] ?? 0), 0))
   const focalBase = focal.stock[0] ?? 0
   const peerBase = peerStocks[0] ?? 0
@@ -241,10 +237,7 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: re
       totalRank: servedRank(focal.stock[i] ?? 0, units.map((unit) => unit.stock[i] ?? null)),
     }
   })
-  const axisMinimum = Math.min(100, ...points.flatMap((point) => [
-    point.focalIndex, point.comparisonIndex,
-  ].filter((value): value is number => value !== null)))
-  return { points, axisMinimum }
+  return points
 }
 
 /** Share of a product among the 2015–2024 first lettings still in stock (the recent cohorts). */
@@ -330,11 +323,9 @@ export function buildHabitatProduitsSection(input: HabitatProduitsSectionInput):
       comparisonLabel: input.comparisonLabel,
       comparisonNone: input.comparisonNone,
       figureTitles: HABITAT_PRODUITS_COPY.figures,
-      compositionNote: COMPOSITION_NOTE,
       composition: focalComposition,
       comparisonComposition,
-      stockTrajectory: stock.points,
-      stockAxisMinimum: stock.axisMinimum,
+      stockTrajectory: stock,
       gainLoss: gainLoss(focal, peerTotals, units),
       prose: ARGUMENT,
       sources: SOURCES,

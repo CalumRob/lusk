@@ -82,12 +82,9 @@ export interface HabitatParcProduitsEvidence {
   comparisonLabel: string | null
   comparisonNone: boolean
   figureTitles: { composition: string; stock: string; gainLoss: string }
-  /** One-line footnote under the donut (PLAI merges pre-2008 très social codes). */
-  compositionNote: string
   composition: HabitatCompositionEvidence
   comparisonComposition: HabitatCompositionEvidence | null
   stockTrajectory: readonly HabitatStockPointEvidence[]
-  stockAxisMinimum: number
   gainLoss: readonly HabitatGainLossEvidence[]
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]

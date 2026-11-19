@@ -223,9 +223,6 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :describe="describeStock"
           legend-label="Séries de l’indice"
         />
-        <p v-if="evidence.stockAxisMinimum < 100" class="cahier-evidence-source produits-axis-note">
-          L’indice passe sous 100 : l’axe est prolongé au-dessous.
-        </p>
       </div>
       <aside class="argument-side produits-copy">
         <CahierProse class="argument-copy" :blocks="evidence.prose" />
@@ -243,7 +240,6 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :legend-label="'Produits'"
           :ring-legend-label="'Anneaux'"
         />
-        <p class="cahier-evidence-source produits-composition-note">{{ evidence.compositionNote }}</p>
       </div>
       <div class="produits-flux-cell">
         <p class="cahier-figure-title produits-title">{{ evidence.figureTitles.gainLoss }}</p>
@@ -275,8 +271,6 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .produits-copy .argument-copy { margin: 0; text-align: left; }
 .produits-sources { display: grid; gap: var(--space-1); }
 .produits-title { text-align: center; }
-.produits-composition-note,
-.produits-axis-note,
 .produits-price-note { margin: 0; }
 .produits-note,
 .produits-footer {

@@ -65,12 +65,13 @@ describe('Habitat section 2 - six product groups and SDES counts (#1039)', () =>
     expect(Object.keys(PRODUIT_LABELS)).toHaveLength(6)
   })
 
-  it('orders the six products by observed rent, lowest first, with the PLAI footnote on one line', () => {
+  it('orders the six products by observed rent, lowest first, with no composition footnote', () => {
     const evidence = section('commune', '35288').evidence!
     expect(evidence.composition.segments.map((s) => s.key)).toEqual(PRODUCT_KEYS)
-    expect(evidence.compositionNote).toBe('PLAI : inclut les financements très sociaux antérieurs (PLA-LM, PLATS).')
+    expect(evidence).not.toHaveProperty('compositionNote')
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence } })
-    expect(wrapper.get('.produits-composition-note').text()).toBe(evidence.compositionNote)
+    expect(wrapper.find('.produits-composition-note').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('PLA-LM')
     expect(new Set(Object.values(PRODUIT_COLORS)).size).toBe(6)
     wrapper.unmount()
   })
@@ -182,6 +183,9 @@ describe('Index of the stock — nice bounds, the 100 tick, no origin rank (#103
     expect(ticks).toContain(100)
     expect(stock.props('yMinimum') as number).toBeLessThanOrEqual(100)
     expect(wrapper.findAll('.cahier-figure-tick-label--y').map((tick) => tick.text())).toContain('100')
+    // No explanatory note about the axis: the axis behaviour alone carries it.
+    expect(wrapper.props('evidence')).not.toHaveProperty('stockAxisMinimum')
+    expect(wrapper.text()).not.toContain('prolongé')
     wrapper.unmount()
   })
 
