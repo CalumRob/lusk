@@ -5,6 +5,7 @@ import { mount } from '@vue/test-utils'
 import CahierHabitatProduitsSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatProduitsSection.vue'
 import CahierDonutChart from '@/fiche/prototype/CahierDonutChart.vue'
 import CahierLineChart from '@/fiche/prototype/CahierLineChart.vue'
+import CahierGroupedVerticalBarChart from '@/fiche/prototype/CahierGroupedVerticalBarChart.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import { buildHabitatProduitsSection, PRODUIT_LABELS, servedRank } from '@/fiche/prototype/hlm-snapshot/produitsSection'
 import { PRODUIT_COLORS } from '@/fiche/prototype/hlm-snapshot/produitsColors'
@@ -313,11 +314,14 @@ describe('First lettings figure — share of 2015–2024 first lettings per prod
     expect(rows.reduce((total, row) => total + row.focalShare, 0)).toBeCloseTo(100, 6)
   })
 
-  it('the axis titles are short: « Part (%) » on y, the period « Mis en location en 2015–2024 » on x; 0 keeps its tick', () => {
+  it('the recent-entries bars: y title « Mises en location 2015–24 (%) », no x title; 0 keeps its tick', () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
-    expect(wrapper.get('.produits-flux-cell .cahier-figure-axis-title--y').text()).toBe('Part (%)')
-    expect(wrapper.get('.produits-flux-cell .cahier-figure-axis-title--x').text()).toBe('Mis en location en 2015–2024')
+    expect(wrapper.get('.produits-flux-cell .cahier-figure-axis-title--y').text()).toBe('Mises en location 2015–24 (%)')
+    expect(wrapper.find('.produits-flux-cell .cahier-figure-axis-title--x').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Par loyer moyen')
+    // Same shared Cahier geometry as the Mobilité figures: 640 × 300.
+    expect(wrapper.get('.produits-flux-cell .cahier-grouped-vertical-bar-chart__plot svg').attributes('viewBox')).toBe('0 0 640 300')
+    expect(wrapper.get('.produits-stock svg').attributes('viewBox')).toBe('0 0 640 300')
     expect(wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox')).toHaveLength(6)
     expect(wrapper.findAll('.produits-flux-cell .cahier-figure-tick-label--y').map((tick) => tick.text())).toContain('0')
     wrapper.unmount()
@@ -385,6 +389,36 @@ describe('Rank layout inside the comparison row (#1039)', () => {
     expect(comparison.findAll('small')).toHaveLength(1)
     expect(comparison.get('.cahier-figure-tooltip-comparison-value').find('small').exists()).toBe(false)
     expect(wrapper.find('.cahier-figure-tooltip-detail').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('Shared Cahier geometry: section 2 figures are the same 640 × 300 as the Mobilité figures (#1039)', () => {
+  it('a line chart and a grouped bar chart keep the shared 640 × 300 Cahier base', () => {
+    const line = mount(CahierLineChart, { props: {
+      xLabels: ['2012', '2013'],
+      series: [{ key: 'a', label: 'A', color: '#000', points: [100, 101] }],
+      yMinimum: 99, yMaximum: 102, yTicks: [100, 101, 102],
+    } })
+    expect(line.get('.cahier-line-chart__svg').attributes('viewBox')).toBe('0 0 640 300')
+    line.unmount()
+    const bars = mount(CahierGroupedVerticalBarChart, { props: {
+      figure: {
+        categories: [{ key: 'a', label: 'A', axisLabel: 'A' }],
+        series: [{ key: 's', label: 'S', color: '#000', values: [1] }],
+        xAxisTitle: 'Catégorie',
+        yAxisTitle: 'Valeur',
+        description: 'd',
+      },
+    } })
+    expect(bars.get('.cahier-grouped-vertical-bar-chart__svg').attributes('viewBox')).toBe('0 0 640 300')
+    bars.unmount()
+  })
+
+  it('the donut keeps its own 260 × 260 geometry and no section-2 figure is taller than the shared base', () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    expect(wrapper.get('.cahier-donut__svg').attributes('viewBox')).toBe('0 0 260 260')
+    expect(wrapper.findAll('[viewBox="0 0 640 410"]')).toHaveLength(0)
     wrapper.unmount()
   })
 })

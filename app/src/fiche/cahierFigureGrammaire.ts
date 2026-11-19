@@ -240,7 +240,8 @@ export interface CahierGroupedVerticalBarSeries {
 export interface CahierGroupedVerticalBarFigureData {
   categories: readonly CahierGroupedVerticalBarCategory[]
   series: readonly CahierGroupedVerticalBarSeries[]
-  xAxisTitle: string
+  /** Optional: a figure with no x title reserves no title lane below its category labels. */
+  xAxisTitle?: string
   yAxisTitle: string
   description: string
   /** Optional localized value formatting for the visible tooltip rows. */

@@ -253,7 +253,7 @@ function categoryHitboxStyle(index: number): Record<string, string> {
           </g>
         </svg>
         <CahierFigureAxisLabels :geometry="figureGeometry" :x-ticks="xTicks" :y-ticks="yTicks" :x-label-offset="8" />
-        <div class="cahier-grouped-vertical-bar-chart__hitboxes" role="group" :aria-label="`Détails par ${figure.xAxisTitle.toLocaleLowerCase('fr-FR')}`">
+        <div class="cahier-grouped-vertical-bar-chart__hitboxes" role="group" :aria-label="`Détails par ${(figure.xAxisTitle ?? 'catégorie').toLocaleLowerCase('fr-FR')}`">
           <button
             v-for="(category, index) in figure.categories"
             :key="category.key"

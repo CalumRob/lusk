@@ -29,6 +29,7 @@ const props = defineProps<{ evidence: HabitatParcProduitsEvidence }>()
 /** Owner-facing focal colour: the Habitat theme strong tone, as section 1 bars use. */
 const FOCAL = 'var(--cahier-theme-strong)'
 const COMPARISON = 'var(--cahier-comparison-mint)'
+
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const rentDecimal = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const integer = new Intl.NumberFormat('fr-FR')
@@ -154,8 +155,7 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
       ranks: props.evidence.firstLettings.map((row) => row.rank),
     }] : []),
   ],
-  xAxisTitle: HABITAT_PRODUITS_COPY.firstLettingsAxisTitles.x,
-  yAxisTitle: HABITAT_PRODUITS_COPY.firstLettingsAxisTitles.y,
+  yAxisTitle: HABITAT_PRODUITS_COPY.firstLettingsYAxisTitle,
   description: 'Part des logements mis en location en 2015–2024, par produit, parmi les logements de chaque territoire mis en location sur la période.',
   formatValue: percent,
   formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value),
