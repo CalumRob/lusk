@@ -126,7 +126,7 @@ describe('Donut of the stock by product: rings, colours, dimming, hidden compari
 
   it('segments start at 12 o’clock and run clockwise: the first arc begins on the top of the outer band', () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
-    expect(wrapper.findAll('.cahier-donut__arc')[0]!.attributes('d')).toMatch(/^M130\.00,46\.00 /)
+    expect(wrapper.findAll('.cahier-donut__arc')[0]!.attributes('d')).toMatch(/^M130\.00,42\.00 /)
     wrapper.unmount()
   })
 
@@ -486,7 +486,7 @@ describe('Prose, sources and registration', () => {
   })
 })
 
-describe('Donut size — opt-in token on the shared primitive (#1039)', () => {
+describe('Donut size and weight — opt-in token and lighter bands on the shared primitive (#1039)', () => {
   const primitiveProps = {
     title: 'Composition du parc',
     rings: [{ key: 'focal', label: 'Territoire', segments: [
@@ -509,17 +509,39 @@ describe('Donut size — opt-in token on the shared primitive (#1039)', () => {
   it('an opt-in size prop feeds the max-size token so a caller can shrink its donut', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
     expect(source).toMatch(/size\?: string/)
-    const wrapper = mount(CahierDonutChart, { props: { ...primitiveProps, size: '17rem' } })
-    expect(wrapper.get('.cahier-donut').attributes('style') ?? '').toContain('--cahier-donut-max-size: 17rem')
+    const wrapper = mount(CahierDonutChart, { props: { ...primitiveProps, size: '14.5rem' } })
+    expect(wrapper.get('.cahier-donut').attributes('style') ?? '').toContain('--cahier-donut-max-size: 14.5rem')
     wrapper.unmount()
   })
 
-  it('the habitat figure opts into the smaller 17rem donut (304px → 272px, ≈11 %)', () => {
+  it('the habitat figure opts into the smaller 14.5rem donut (272px → 232px, ≈15 %)', () => {
     const source = readFileSync(
       join(process.cwd(), 'src', 'fiche', 'prototype', 'hlm-snapshot', 'CahierHabitatProduitsSection.vue'), 'utf8')
-    expect(source).toMatch(/<CahierDonutChart[\s\S]*?size="17rem"/)
+    expect(source).toMatch(/<CahierDonutChart[\s\S]*?size="14\.5rem"/)
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
-    expect(wrapper.findComponent(CahierDonutChart).props('size')).toBe('17rem')
+    expect(wrapper.findComponent(CahierDonutChart).props('size')).toBe('14.5rem')
+    wrapper.unmount()
+  })
+
+  it('lighter rings: both bands thinner, a wider gap, the outer edge and the dim ratio unchanged', () => {
+    const source = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierDonutChart.vue'), 'utf8')
+    expect(source).toMatch(/const BANDS:[^=]*= \[\[58, 88\], \[98, 124\]\]/)
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
+    const arcs = wrapper.findAll('.cahier-donut__arc')
+    // Radii are read back from the rendered annular-sector paths, not copied from the source.
+    const radiiOf = (d: string) => {
+      const n = d.match(/-?\d+(?:\.\d+)?/g)!.map(Number)
+      return { outer: n[3], inner: n[11] }
+    }
+    const focal = radiiOf(arcs[0]!.attributes('d')!)
+    const comparison = radiiOf(arcs[6]!.attributes('d')!)
+    expect(focal).toEqual({ outer: 88, inner: 58 })
+    expect(comparison).toEqual({ outer: 124, inner: 98 })
+    expect(focal.outer - focal.inner).toBe(30) // was 40 viewBox units
+    expect(comparison.outer - comparison.inner).toBe(26) // was 34
+    expect(comparison.inner - focal.outer).toBe(10) // gap was 6
+    expect(comparison.outer).toBe(124) // outer edge, hit circle and viewBox stay put
+    expect(CAHIER_DONUT_DIM_OPACITY).toBe(0.55)
     wrapper.unmount()
   })
 })

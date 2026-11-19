@@ -33,8 +33,13 @@ const props = defineProps<{
 
 const VIEW = 260
 const CENTER = 130
-/** Ring bands in viewBox units, inner first. */
-const BANDS: readonly (readonly [number, number])[] = [[44, 84], [90, 124]]
+/**
+ * Ring bands in viewBox units, inner first. Both bands are deliberately thin and the gap
+ * between them wider than the old 40 / 34 bands with a 6-unit gap, so the two rings read as
+ * distinct concentric tracks instead of one heavy disc. The outer edge stays at 124, so the
+ * overlay hit circle, viewBox and hit geometry do not move.
+ */
+const BANDS: readonly (readonly [number, number])[] = [[58, 88], [98, 124]]
 const TAU = 2 * Math.PI
 const INK = 'var(--ink, var(--editorial-ink))'
 
