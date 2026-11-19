@@ -313,10 +313,11 @@ describe('First lettings figure — share of 2015–2024 first lettings per prod
     expect(rows.reduce((total, row) => total + row.focalShare, 0)).toBeCloseTo(100, 6)
   })
 
-  it('the value axis names the period, and 0 keeps its tick', () => {
+  it('the axis titles are short: « Part (%) » on y, the period « Mis en location en 2015–2024 » on x; 0 keeps its tick', () => {
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: section('commune', '35288').evidence! } })
-    const axis = wrapper.get('.produits-flux-cell .cahier-figure-axis-title--y').text()
-    expect(axis).toContain('Part des logements mis en location en 2015–2024 (%)')
+    expect(wrapper.get('.produits-flux-cell .cahier-figure-axis-title--y').text()).toBe('Part (%)')
+    expect(wrapper.get('.produits-flux-cell .cahier-figure-axis-title--x').text()).toBe('Mis en location en 2015–2024')
+    expect(wrapper.text()).not.toContain('Par loyer moyen')
     expect(wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox')).toHaveLength(6)
     expect(wrapper.findAll('.produits-flux-cell .cahier-figure-tick-label--y').map((tick) => tick.text())).toContain('0')
     wrapper.unmount()

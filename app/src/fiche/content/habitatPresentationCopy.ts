@@ -20,8 +20,11 @@ export const HABITAT_PRODUITS_COPY = {
     stock: 'Le parc depuis 2012',
     firstLettings: 'Les nouveaux logements, plus ou moins sociaux',
   },
-  /** Value axis of the first-letting figure: the period is named on the axis itself. */
-  firstLettingsAxisTitle: 'Part des logements mis en location en 2015–2024 (%)',
+  /** Axis titles of the first-letting figure: the period lives on the x axis. */
+  firstLettingsAxisTitles: {
+    x: 'Mis en location en 2015–2024',
+    y: 'Part (%)',
+  },
   /** The section's argument, then the survivor caveat folded into the second paragraph. */
   prose: [
     'Un logement social n’est pas l’autre. Selon son financement (HLM d’avant 1977, PLAI, PLUS ou PLS), il se loue plus ou moins cher et vise des ménages plus ou moins modestes.',

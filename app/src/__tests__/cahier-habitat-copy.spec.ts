@@ -70,7 +70,7 @@ describe('Habitat section titles are fixed across levels, cloud views and compar
         stock: 'Le parc depuis 2012',
         firstLettings: 'Les nouveaux logements, plus ou moins sociaux',
       },
-      firstLettingsAxisTitle: 'Part des logements mis en location en 2015–2024 (%)',
+      firstLettingsAxisTitles: { x: 'Mis en location en 2015–2024', y: 'Part (%)' },
       prose: [
         'Un logement social n’est pas l’autre. Selon son financement (HLM d’avant 1977, PLAI, PLUS ou PLS), il se loue plus ou moins cher et vise des ménages plus ou moins modestes.',
         'Voici de quoi le parc est fait, comment il a évolué depuis 2012, et ce qui y est entré depuis 2015. Seuls comptent les logements encore au parc en 2025 : ce n’est pas la production de chaque année.',
