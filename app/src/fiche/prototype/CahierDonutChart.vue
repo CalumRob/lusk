@@ -8,7 +8,7 @@
  * The last hovered product stays shown while the pointer crosses a gap between rings, and
  * the tooltip follows the pointer (never pinned), with pointer-events none.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { CahierFigureTooltipAnchor, FigureLegendEntry } from '@/fiche/cahierFigureGrammaire'
 import { cahierChartTooltipXShare } from '@/fiche/cahierFigureGrammaire'
 import CahierFigureLegend from './CahierFigureLegend.vue'
@@ -30,6 +30,9 @@ const props = defineProps<{
    */
   size?: string
 }>()
+
+/** Instance-unique id prefix: two donuts with the same title must not collide on one page. */
+const instanceId = useId()
 
 const VIEW = 260
 const CENTER = 130
@@ -178,7 +181,7 @@ function stepFocus(current: Arc, direction: 1 | -1): void {
   element?.focus()
 }
 function arcId(arc: Arc): string {
-  return `cahier-donut-${props.title.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24)}-${arc.ringKey}-${arc.key}`
+  return `cahier-donut-${instanceId}-${props.title.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24)}-${arc.ringKey}-${arc.key}`
 }
 
 const ringEntries = computed<FigureLegendEntry[]>(() => props.rings.map((ring) => ({

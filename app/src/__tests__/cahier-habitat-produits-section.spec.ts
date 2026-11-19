@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import CahierHabitatProduitsSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatProduitsSection.vue'
 import CahierDonutChart from '@/fiche/prototype/CahierDonutChart.vue'
@@ -102,6 +102,23 @@ describe('Donut of the stock by product: rings, colours, dimming, hidden compari
     expect(rings[0]!.segments.map((segment) => segment.key)).toEqual(PRODUCT_KEYS)
     // Six inner arcs, and five outer: the two peers hold no « Autres » dwelling, so that group has no arc.
     expect(wrapper.findAll('.cahier-donut__arc')).toHaveLength(11)
+    wrapper.unmount()
+  })
+
+  it('arc focus ids are instance-unique: two donuts sharing a title do not collide', () => {
+    const rings = [{
+      key: 'focal', label: 'Territoire', segments: [{ key: 'plai', label: 'PLAI', value: 1, color: '#000000' }],
+    }]
+    const props = { title: 'Même titre', rings, describe: () => null, legendLabel: 'Produits', ringLegendLabel: 'Anneaux' }
+    // Both donuts live in the same app, exactly as two same-titled figures on one page would.
+    const TwoDonuts = defineComponent({
+      render: () => h('div', [h(CahierDonutChart, props), h(CahierDonutChart, props)]),
+    })
+    const wrapper = mount(TwoDonuts)
+    const ids = wrapper.findAll('.cahier-donut__arc').map((arc) => arc.attributes('id') ?? '')
+    expect(ids).toHaveLength(2)
+    expect(ids.every((id) => id.startsWith('cahier-donut-'))).toBe(true)
+    expect(new Set(ids).size).toBe(2)
     wrapper.unmount()
   })
 

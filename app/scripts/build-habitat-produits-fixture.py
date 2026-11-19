@@ -3,9 +3,13 @@
 (``src/fiche/prototype/hlm-snapshot/produits-data.json``) from the raw SDES / RPLS
 source files. Documentation-first: it records exactly which source columns and
 rules produced the committed fixture, and can regenerate it when the real inputs
-are placed locally. It NEVER downloads, is NOT wired into tests or CI, and is NOT
-run by the pipeline (no R, no ``renv``). Run by hand only, from this directory:
+are placed locally. It READS raw source data under ``pipeline/data/raw`` (the repo
+default) and NEVER writes to pipeline data: its only write is the committed fixture
+JSON under ``app/src/fiche/prototype/hlm-snapshot/``. It NEVER downloads, is NOT
+wired into tests or CI, and is NOT run by the pipeline (no R, no ``renv``).
+Run by hand only, from this directory:
 
+    python scripts/build-habitat-produits-fixture.py              # reads pipeline/data/raw
     python scripts/build-habitat-produits-fixture.py --data-dir <local-raw-dir>
 
 Expected inputs (override with ``--data-dir`` / ``--output``; all must exist or the
@@ -20,16 +24,22 @@ script exits loudly printing the full expected paths before touching any library
       Commune x 1 Jan year total social-park counts (a normalised extract of the
       official vintage "fichier detaille" media files listed in produitsSection.ts).
 
-What is VERIFIED (checked below against the committed fixture / the brief):
+What is VERIFIED (checked below, or transcribed from the source of truth):
   * The six Bretagne group totals and grand total: 64 443 / 19 977 / 98 371 /
     9 433 / 662 / 2 387, summing to 195 273 (the accepted section-2 brief).
+  * Per commune, the cohort cross-tabulation sums column-wise to the group counts
+    (sum over the six cohorts of h[cohort][group] == g[group]).
+  * The whole regenerated payload (group/cohort/year metadata and every commune's
+    ``g``/``h``/``s`` arrays) is compared field-by-field against the committed
+    fixture. ``--baseline`` defaults to that committed file and is read BEFORE any
+    write, so a regeneration that changes per-commune data while keeping the totals
+    above is still detected and reported. Any difference fails loudly; pass
+    ``--allow-drift`` only after reviewing an intentional producer-source update.
   * The financing-code -> group mapping and the per-bucket published counts are
     transcribed from the reconciliation comment in produitsSection.ts (RENT_BUCKET):
     PLAI 10/11; PLUS apres 1977 12/13; PLS 14/15/17; PLI 16; PLUS avant 1977
     conventionne 50-55,99 and non-conventionne 50-53; PLI also non-conventionne
     54/55/99; code 49 -> Autres.
-  * Per commune, the cohort cross-tabulation sums column-wise to the group counts
-    (sum over the six cohorts of h[cohort][group] == g[group]).
 
 What is RECONSTRUCTED (inferred to reproduce the committed fixture; re-check
 against the producer workbook before treating a regeneration as authoritative):
@@ -58,11 +68,13 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATA_DIR = REPO_ROOT / "data" / "raw"
+DEFAULT_DATA_DIR = REPO_ROOT / "pipeline" / "data" / "raw"
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[1]
     / "src" / "fiche" / "prototype" / "hlm-snapshot" / "produits-data.json"
 )
+# The committed fixture is the read-only comparison baseline by default.
+DEFAULT_BASELINE = DEFAULT_OUTPUT
 
 INPUTS = {
     "dwelling_parquet": "rpls/2025/rpls-logements-2025.parquet",
@@ -190,7 +202,46 @@ def derive(paths: dict[str, Path]) -> dict:
     }
 
 
-def verify(fixture: dict) -> None:
+def diff_paths(a: object, b: object, path: str = "", out: list[str] | None = None,
+               limit: int = 20) -> list[str]:
+    """Human-readable paths at which two JSON payloads differ (capped at `limit`)."""
+    if out is None:
+        out = []
+    if len(out) >= limit:
+        return out
+    if isinstance(a, dict) and isinstance(b, dict):
+        for key in sorted(set(a) | set(b)):
+            if key not in a:
+                out.append(f"{path}.{key}: only in baseline")
+            elif key not in b:
+                out.append(f"{path}.{key}: only in regenerated")
+            else:
+                diff_paths(a[key], b[key], f"{path}.{key}", out, limit)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            out.append(f"{path}: length {len(a)} != {len(b)}")
+        for index, (left, right) in enumerate(zip(a, b)):
+            diff_paths(left, right, f"{path}[{index}]", out, limit)
+    elif a != b:
+        out.append(f"{path}: {a!r} != {b!r}")
+    return out
+
+
+def comparable(fixture: dict) -> dict:
+    """The structural payload that must match the committed fixture exactly.
+
+    The free-text meta strings (``purpose`` / ``stockSource`` / ``cohortSource`` /
+    ``caveat``) are RECONSTRUCTED prose (see header) and are excluded here; every
+    commune's ``g``/``h``/``s`` arrays and the group/cohort/year metadata are not.
+    """
+    meta = fixture["meta"]
+    return {
+        "meta": {key: meta[key] for key in ("groups", "cohorts", "years", "eraBoundary") if key in meta},
+        "communes": fixture["communes"],
+    }
+
+
+def verify(fixture: dict, baseline: dict | None = None, allow_drift: bool = False) -> list[str]:
     totals = [sum(row["g"][i] for row in fixture["communes"].values()) for i in range(len(GROUPS))]
     assert totals == EXPECTED_GROUP_TOTALS, f"group totals drifted: {totals} != {EXPECTED_GROUP_TOTALS}"
     assert sum(totals) == EXPECTED_GRAND_TOTAL
@@ -199,19 +250,47 @@ def verify(fixture: dict) -> None:
             assert sum(row["h"][ci][gi] for ci in range(len(COHORTS))) == row["g"][gi], (
                 f"cohort cross-tabulation does not sum to g for commune {code}, group {GROUPS[gi]}"
             )
+    if baseline is None:
+        print("WARNING: no committed fixture baseline; per-commune comparison skipped.", file=sys.stderr)
+        return []
+    differences = diff_paths(comparable(fixture), comparable(baseline))
+    if differences:
+        summary = "\n".join(f"  {line}" for line in differences)
+        if allow_drift:
+            print(f"DRIFT ACCEPTED (--allow-drift) vs committed fixture:\n{summary}", file=sys.stderr)
+        else:
+            print(
+                "ERROR: regenerated fixture differs from the committed fixture "
+                "(pass --allow-drift only after reviewing the source change):\n" + summary,
+                file=sys.stderr,
+            )
+            raise SystemExit(3)
+    else:
+        print("Compared regenerated fixture field-by-field with the committed fixture: identical.")
+    return differences
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
+                        help="committed fixture to compare against before writing (read-only)")
+    parser.add_argument("--allow-drift", action="store_true",
+                        help="write even if the payload differs from --baseline (after review)")
     args = parser.parse_args()
     paths = {name: args.data_dir / rel for name, rel in INPUTS.items()}
     missing = {name: path for name, path in paths.items() if not path.is_file()}
     if missing:
         fail_missing(paths)  # exits before importing duckdb
+    baseline = None
+    if args.baseline.is_file():
+        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
+    else:
+        print(f"WARNING: baseline fixture absent at {args.baseline}; per-commune comparison skipped.",
+              file=sys.stderr)
     fixture = derive(paths)
-    verify(fixture)
+    verify(fixture, baseline=baseline, allow_drift=args.allow_drift)
     args.output.write_text(json.dumps(fixture, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"Wrote {len(fixture['communes'])} communes to {args.output}")
 

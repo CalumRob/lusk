@@ -1,7 +1,7 @@
 /**
  * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section: product
  * composition with published rents (donut), indexed stock, and the first-letting
- * gap per product (gain/loss).
+ * share per product.
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 import type { ComparisonRank } from './territoryFacts'
