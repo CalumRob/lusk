@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
-import CahierFigureTooltip from '../CahierFigureTooltip.vue'
+import CahierFigureScalar from '../CahierFigureScalar.vue'
 import CahierProse from '../CahierProse.vue'
 import CahierRank from '../CahierRank.vue'
 import HlmSnapshotBars from './HlmSnapshotBars.vue'
@@ -16,7 +16,6 @@ import { habitatStatusBadge } from './section'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
 const statusIcons = { met: Check, deficit: X, carence: X }
-const levyTooltipId = `hlm-levy-tooltip-${useId()}`
 
 const status = computed(() => {
   const kind = props.evidence.status
@@ -58,15 +57,19 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         <CahierFigureLegend v-if="status" class="snapshot-status-badge"
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
-        <div v-if="evidence.levy.line" class="snapshot-levy">
-          <p class="snapshot-levy-line cahier-tooltip-trigger" tabindex="0"
-            :aria-label="evidence.levy.inline?.ariaLabel ?? evidence.levy.line" :aria-describedby="levyTooltipId"
-          >{{ evidence.levy.line }}<span v-if="evidence.levy.inline" class="snapshot-levy-compare"> · {{ evidence.levy.inline.label }} <span class="type-figure-comparison">{{ evidence.levy.inline.value }}</span> · <CahierRank :served-rank="evidence.levy.inline.rank" placement="inline" /></span></p>
-          <CahierFigureTooltip :id="levyTooltipId" class="cahier-figure-tooltip--popover snapshot-levy-tooltip"
-            :title="evidence.levy.tooltipTitle" :subtitle="evidence.levy.note" :rows="evidence.levy.rows" popover />
+        <div class="snapshot-levy-focal">
+          <div class="summary-metrics summary-metrics--paired">
+            <CahierFigureScalar v-for="scalar in evidence.levy.focal" :key="scalar.label"
+              :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel">
+              <template v-if="scalar.rank" #reference>
+                <CahierRank :served-rank="scalar.rank" placement="comparison" />
+              </template>
+            </CahierFigureScalar>
+          </div>
         </div>
 
-          <table v-for="table in statusTables" :key="table.key" class="snapshot-categories" role="table"
+        <template v-for="table in statusTables" :key="table.key">
+          <table class="snapshot-categories" role="table"
             :class="{ 'snapshot-categories--focal': table.key === 'focal' }"
             :aria-label="`Situations SRU : nombre de ${evidence.categoryUnit} — ${table.context}`">
             <caption class="snapshot-compare-title type-figure-label">{{ table.title }}</caption>
@@ -90,6 +93,14 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
               </tr>
             </tbody>
           </table>
+          <div v-if="table.key === 'comparison' && evidence.levy.group" class="snapshot-levy-group">
+            <p class="snapshot-compare-title type-figure-label">{{ GROUPE_COMPARE_LABEL }}</p>
+            <div class="summary-metrics summary-metrics--paired">
+              <CahierFigureScalar v-for="scalar in evidence.levy.group.scalars" :key="scalar.label"
+                :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel" />
+            </div>
+          </div>
+        </template>
         <p v-if="evidence.comparisonNone" class="cahier-evidence-source">Aucune comparaison sélectionnée.</p>
 
         <div class="snapshot-notes">
@@ -140,25 +151,17 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   justify-content: center;
   margin-block: var(--space-4);
 }
-.snapshot-levy { position: relative; margin-top: var(--space-2); text-align: center; }
-.snapshot-levy-line {
-  margin: 0; color: var(--cahier-default); font: var(--type-figure-label); letter-spacing: normal;
-  cursor: help;
+/* The same paired-scalar grammar as the AEDAR overview, scoped to this figure. */
+.snapshot-levy-focal { margin-block: var(--space-4); }
+.snapshot-levy-group { margin-top: var(--space-6); }
+.summary-metrics { display: grid; gap: 42px; }
+.summary-metrics--paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10%; width: min(100%, var(--cahier-figure-width-standard, 760px)); margin-inline: auto;
 }
-.snapshot-levy-line:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
-/* The comparison half stays a wrap-friendly unit: on a 390px screen it drops
- * to the next line instead of squeezing the median or the served rank. */
-.snapshot-levy-compare { display: inline-block; max-width: 100%; color: var(--cahier-default); }
-.snapshot-levy-compare .type-figure-comparison { color: var(--cahier-comparison-mint); }
-/* Two shared-tooltip rows open upward: the reading sits low on the page, so a
- * downward tooltip would leave the 390px viewport. The figure frame still owns
- * the popover CSS; only this placement is local. */
-.snapshot-levy-tooltip {
-  bottom: calc(100% + var(--space-2)); top: auto; left: 50%;
-  width: min(340px, calc(100vw - 24px)); text-align: left; z-index: var(--z-popover);
-}
-.snapshot-levy-tooltip :deep(.cahier-figure-tooltip-label) {
-  white-space: normal; overflow: visible; text-overflow: clip;
+@container cahier-page (max-width: 900px) { .summary-metrics { gap: 32px; } }
+@container cahier-page (max-width: 620px) {
+  .summary-metrics--paired { grid-template-columns: 1fr; gap: var(--space-6); }
 }
 .snapshot-compare-title { padding-block-end: var(--space-2); color: var(--cahier-default); text-align: center; }
 

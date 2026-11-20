@@ -5,8 +5,8 @@
 import { ratiosOf, statusOf } from './model'
 import type { HlmCommune, HlmStatus } from './model'
 export type SnapshotMetric = 'actual' | 'virtual'
-/** #1039: comparison-only metrics; the levy reading reuses the same served-rank shape. */
-export type LevySnapshotMetric = 'levy' | 'levyPayers' | 'shortfall' | 'levyPerShortfall'
+/** #1039: levy scalars reuse the same served-rank shape as the other SRU metrics. */
+export type LevySnapshotMetric = 'levy' | 'shortfall'
 export interface SnapshotRank { position: number; size: number; ties: number; direction: 'plus-est-mieux'; key: string }
 export interface SnapshotComparison { mean: number | null; eligible: number; omitted: number; rank: SnapshotRank | null }
 export const valueFor = (c: HlmCommune, metric: SnapshotMetric): number | null => {

@@ -13,19 +13,16 @@ export const HABITAT_SRU_COPY = {
   },
   /** The single commune-level legal line under the status badge and its tooltip words. */
   levy: {
-    amountPrefix: 'Prélèvement 2026',
-    none: 'Aucun prélèvement',
-    communeSingular: 'commune',
-    communePlural: 'communes',
-    /** Short inline label: names the statistic without claiming a « group levy ». */
-    inlineLabel: 'médiane du groupe',
-    tooltipTitle: 'Prélèvement SRU 2026',
-    rows: {
+    /** Fixed labels of the two paired scalars, at every territory level. */
+    scalarLabels: {
+      levy: 'Prélèvement 2026',
       shortfall: 'Logements manquants',
-      shortfallSum: 'Logements manquants (somme des communes)',
-      perShortfall: 'Prélèvement par logement manquant',
     },
-    note: 'Rapporté aux logements manquants, le prélèvement est fixé d’après la base fiscale et non d’après ce déficit.',
+    /** An ineligible commune has a legal state, not a zero amount. */
+    notEligible: 'Non éligible',
+    noShortfall: '—',
+    /** Aggregate and group sums are labelled as sums of communes. */
+    sumSuffix: ' (somme des communes)',
   },
 } as const
 
