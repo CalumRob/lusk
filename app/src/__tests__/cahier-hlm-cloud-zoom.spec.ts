@@ -176,15 +176,15 @@ describe('CahierHabitatSruSection focal SRU count table (#1039)', () => {
     wrapper.unmount()
   })
 
-  it('colours each focal count by its SRU status variable at the figure-value size, not raw sizes', () => {
+  it('colours each focal count by its SRU status variable at the shared status-count size, not raw sizes', () => {
     const source = readFileSync(join(hlmDirectory, 'CahierHabitatSruSection.vue'), 'utf8')
     const match = source.match(/\.snapshot-categories--focal td \{([^}]*)\}/u)
     expect(match).not.toBeNull()
     expect(match![1]).toContain('color: var(--snapshot-count-status)')
-    expect(match![1]).toContain('font: var(--type-figure-value)')
-    expect(match![1]).not.toMatch(/font-size|#[0-9a-fA-F]{3,8}\b|rgba?\(|cahier-theme-strong/u)
+    expect(match![1]).not.toMatch(/font:|font-size|#[0-9a-fA-F]{3,8}\b|rgba?\(|cahier-theme-strong/u)
     const comparison = source.match(/\.snapshot-categories td \{([^}]*)\}/u)
     expect(comparison![1]).toContain('color: var(--cahier-comparison-mint)')
+    expect(comparison![1]).toContain('font: var(--type-figure-status-count)')
   })
 
   it('binds each focal count to the --hlm-status-<key> of its own column', () => {

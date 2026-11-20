@@ -117,12 +117,18 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     expect(rankText(nil.group!.scalars[1])).toBe('1er/3')
   })
 
-  it('STATE: scope false → Non éligible / em dash and no rank (1 089 communes)', () => {
+  it('STATE: scope false → dash / dash and no rank (1 089 communes)', () => {
     const levy = communeEvidence('22001').levy
     expect(levy.eligible).toBe(false)
-    expect(values(levy.focal)).toEqual(['Non éligible', '—'])
+    expect(values(levy.focal)).toEqual(['—', '—'])
     expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
     expect(communes.filter((commune) => commune.scope === false)).toHaveLength(1089)
+  })
+
+  it('uses the dash for an out-of-scope prélèvement, matching the shortfall state', () => {
+    const levy = communeEvidence('22001').levy
+    expect(values(levy.focal)).toEqual(['—', '—'])
+    expect(levy.focal[0]!.value).toBe(levy.focal[1]!.value)
   })
 
   it('STATE: scope true + exempt true → 0 € / em dash, consistent with the Exemptée badge, no rank', () => {
@@ -179,10 +185,26 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     expect(section).toContain('--color-figure-series-label: var(--cahier-theme-strong)')
     expect(section).toContain('--color-figure-series-label: var(--cahier-comparison-mint)')
     expect(section).toContain('color-value')
-    expect(section).toContain('font: var(--type-figure-comparison-strong)')
+    expect(section).toContain('font: var(--type-figure-status-count)')
     const tokens = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8')
-    expect(tokens).toContain('--type-figure-comparison-strong: 700 0.6875rem/1.25 var(--font-figure-comparison)')
+    expect(tokens).toContain('--type-figure-status-count: 700 0.8125rem/1.25 var(--font-figure-value)')
+    expect(tokens).toContain('--type-figure-value: 700 1rem/1 var(--font-figure-value)')
     expect(tokens).toContain('--type-figure-comparison: 500 0.6875rem/1.25 var(--font-figure-comparison)')
+    expect(tokens).not.toContain('--type-figure-comparison-strong')
+  })
+
+  it('enlarges only the SRU status badge through the shared legend size opt-in', () => {
+    const dir = join(process.cwd(), 'src/fiche/prototype')
+    const section = readFileSync(join(dir, 'hlm-snapshot/CahierHabitatSruSection.vue'), 'utf8')
+    expect(section).toContain('size="large"')
+    const legend = readFileSync(join(dir, 'CahierFigureLegend.vue'), 'utf8')
+    expect(legend).toContain("size?: 'default' | 'large'")
+    const css = readFileSync(join(dir, 'cahierFigure.css'), 'utf8')
+    expect(css).toContain('.cahier-figure-legend--large')
+    expect(css).toContain('font: var(--type-figure-title)')
+    for (const file of ['hlm-snapshot/CahierHabitatProduitsSection.vue', 'CahierAedarOverviewSection.vue', 'CahierMobiliteSection.vue']) {
+      expect(readFileSync(join(dir, file), 'utf8'), file).not.toContain('size="large"')
+    }
   })
 
   it('consumes the paired-metrics layout from the shared Cahier stylesheet, not a local copy', () => {
@@ -232,6 +254,17 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     expect(values(dept.focal)).toEqual(['353 633 €', '5 542'])
     expect(values(dept.group!.scalars)).toEqual(['2 317 467 €', '18 742'])
     expect(rankText(dept.group!.scalars[0])).toBe('4e/4')
+  })
+
+  it('shows dashes for group sums when no compared commune is eligible, 0 € when eligible peers pay nothing', () => {
+    // Allineuc 22001 and Aucaleuc 22003 have EPCI groups with no subject commune.
+    for (const code of ['22001', '22003']) {
+      const levy = communeEvidence(code).levy
+      expect(values(levy.group!.scalars)).toEqual(['—', '—'])
+    }
+    // Daoulas 29043 has one eligible peer with a shortfall but no payer.
+    const noPayer = communeEvidence('29043').levy
+    expect(values(noPayer.group!.scalars)).toEqual(['0 €', '334'])
   })
 
   it('uses the focal title instead of a redundant focal table caption on aggregates', () => {

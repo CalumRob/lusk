@@ -149,11 +149,14 @@ function groupScalars(
 ) {
   const copy = HABITAT_SRU_COPY.levy
   const sums = levySums(members)
+  // No eligible commune means no published sum at all: dashes, not zeroes.
+  const levyValue = sums.eligible > 0 ? euro(sums.levy) : copy.unknown
+  const shortfallValue = sums.eligible > 0 ? number(sums.shortfall) : copy.unknown
   return [
-    levyScalar(copy.scalarLabels.levy, euro(sums.levy), ranks.levy,
-      `Groupe comparé : somme des prélèvements des communes éligibles, ${euro(sums.levy)}.${rankNote(ranks.levy)}`),
-    levyScalar(copy.scalarLabels.shortfall, number(sums.shortfall), ranks.shortfall,
-      `Groupe comparé : somme des logements manquants des communes éligibles, ${number(sums.shortfall)}.${rankNote(ranks.shortfall)}`),
+    levyScalar(copy.scalarLabels.levy, levyValue, sums.eligible > 0 ? ranks.levy : null,
+      `Groupe comparé : somme des prélèvements des communes éligibles, ${levyValue}.${rankNote(ranks.levy)}`),
+    levyScalar(copy.scalarLabels.shortfall, shortfallValue, sums.eligible > 0 ? ranks.shortfall : null,
+      `Groupe comparé : somme des logements manquants des communes éligibles, ${shortfallValue}.${rankNote(ranks.shortfall)}`),
   ] as const
 }
 
@@ -170,8 +173,8 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
       : null,
   } : { levy: null, shortfall: null }
   // Hors champ → a state; exempt → in scope but pays nothing; subject → its levy.
-  const levyValue = state === 'out-of-scope' ? copy.notEligible : euro(focal.levy ?? 0)
-  const shortfallValue = eligible && hasShortfall(focal) ? number(focal.shortfall!) : copy.noShortfall
+  const levyValue = state === 'out-of-scope' ? copy.unknown : euro(focal.levy ?? 0)
+  const shortfallValue = eligible && hasShortfall(focal) ? number(focal.shortfall!) : copy.unknown
   return {
     eligible,
     focal: [
@@ -208,8 +211,8 @@ function aggregateLevy(
       ])
       : null,
   } : { levy: null, shortfall: null }
-  const levyValue = eligible ? euro(focal.levy) : copy.notEligible
-  const shortfallValue = eligible && focal.shortfallKnown > 0 ? number(focal.shortfall) : copy.noShortfall
+  const levyValue = eligible ? euro(focal.levy) : copy.unknown
+  const shortfallValue = eligible && focal.shortfallKnown > 0 ? number(focal.shortfall) : copy.unknown
   return {
     eligible,
     focal: [

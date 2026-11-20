@@ -4,7 +4,7 @@ import CahierFigureLegendMark from './CahierFigureLegendMark.vue'
 import { AlertTriangle, LoaderCircle } from 'lucide-vue-next'
 import { ref, useId } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   entries: readonly FigureLegendEntry[]
   icons?: Readonly<Record<string, import('vue').Component>>
   markColors?: Readonly<Record<string, string>>
@@ -17,7 +17,9 @@ const props = defineProps<{
   chipInks?: Readonly<Record<string, string>>
   comparisonStatus?: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error'
   comparisonError?: string
-}>()
+  /** Opt-in larger size for a figure's single status badge. */
+  size?: 'default' | 'large'
+}>(), { size: 'default' })
 const emit = defineEmits<{ toggle: [key: string]; activate: [key: string] }>()
 const explanationOpen = ref(false)
 const explanationId = `legend-comparison-help-${useId()}`
@@ -34,7 +36,7 @@ function chipStyle(key: string): Record<string, string> | undefined {
 </script>
 
 <template>
-  <ul class="cahier-figure-legend" :aria-label="props.label">
+  <ul class="cahier-figure-legend" :class="{ 'cahier-figure-legend--large': props.size === 'large' }" :aria-label="props.label">
     <li v-for="entry in props.entries" :key="entry.key" class="cahier-figure-legend-item" :aria-label="entry.ariaLabel">
       <button v-if="['reference', 'comparison'].includes(entry.key) && props.comparisonStatus === 'error'" class="cahier-figure-legend-toggle cahier-figure-legend-comparison-error" type="button" :aria-label="entry.ariaLabel" :aria-expanded="explanationOpen" :aria-describedby="explanationOpen ? explanationId : undefined" @mouseenter="explanationOpen = true" @mouseleave="explanationOpen = false" @focus="explanationOpen = true" @blur="explanationOpen = false" @click="explanationOpen = true" @keydown="closeExplanation">
         <AlertTriangle aria-hidden="true" /><span class="cahier-figure-legend-label">{{ entry.label }}</span>

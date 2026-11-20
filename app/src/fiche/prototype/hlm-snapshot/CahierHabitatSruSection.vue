@@ -55,7 +55,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
       <figure class="snapshot-status-col">
         <figcaption class="cahier-figure-title">{{ evidence.figureTitles.status }}</figcaption>
         <p class="snapshot-focal-title snapshot-compare-title type-figure-label">{{ evidence.focalName }}</p>
-        <CahierFigureLegend v-if="status" class="snapshot-status-badge"
+        <CahierFigureLegend v-if="status" class="snapshot-status-badge" size="large"
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
         <div class="snapshot-levy-focal">
@@ -181,15 +181,11 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .snapshot-categories td {
   padding: var(--space-2) var(--space-1);
   color: var(--cahier-comparison-mint);
-  font: var(--type-figure-comparison-strong);
+  font: var(--type-figure-status-count);
 }
-/* The focal territory's counts take the SRU status colour of their column (the same
- * --hlm-status-* as the cloud legend) at the figure-value size. The comparison table
- * keeps the mint comparison role above. */
-.snapshot-categories--focal td {
-  color: var(--snapshot-count-status);
-  font: var(--type-figure-value);
-}
+/* Both tables share the count role and size; only the ink differs: the focal
+ * territory's counts take the SRU status colour of their column, the group stays mint. */
+.snapshot-categories--focal td { color: var(--snapshot-count-status); }
 
 .snapshot-notes { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
 .snapshot-sources { display: grid; gap: var(--space-1); }

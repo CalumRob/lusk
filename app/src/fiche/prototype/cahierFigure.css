@@ -122,6 +122,9 @@
   letter-spacing: normal;
 }
 
+/* Opt-in for a figure's single status badge; other legends keep the caption size. */
+.cahier-figure-legend--large { font: var(--type-figure-title); }
+
 .cahier-figure-legend-item {
   display: inline-flex;
   align-items: center;

@@ -18,9 +18,8 @@ export const HABITAT_SRU_COPY = {
       levy: 'Prélèvement 2026',
       shortfall: 'Logements manquants',
     },
-    /** An ineligible commune has a legal state, not a zero amount. */
-    notEligible: 'Non éligible',
-    noShortfall: '—',
+    /** An unknown levy or shortfall reads as a dash, never an invented zero. */
+    unknown: '—',
   },
 } as const
 
