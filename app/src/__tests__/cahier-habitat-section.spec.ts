@@ -64,7 +64,9 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     const input = { territory, members, comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false, peers: [peer] }
     const wrapper = mount(CahierHabitatSruSection, { props: { evidence: buildHabitatAggregateSection(input).evidence! } })
     const tables = wrapper.findAll('.snapshot-categories')
-    expect(tables.map((table) => table.get('caption').text())).toEqual(['Focal', GROUPE_COMPARE_LABEL])
+    // The focal title above the scalars identifies that table: no duplicate caption.
+    expect(tables[0]!.find('caption').exists()).toBe(false)
+    expect(tables[1]!.get('caption').text()).toBe(GROUPE_COMPARE_LABEL)
     expect(tables[0]!.findAll('td').map((cell) => cell.text())).toEqual(['2', '1', '1', '1', '2', '1'])
     expect(tables[1]!.findAll('td').map((cell) => cell.text())).toEqual(['1', '0', '0', '0', '0', '0'])
     const plot = wrapper.get('.cahier-scatter-svg')

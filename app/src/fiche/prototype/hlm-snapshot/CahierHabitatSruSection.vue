@@ -70,7 +70,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           <table class="snapshot-categories" role="table"
             :class="{ 'snapshot-categories--focal': table.key === 'focal' }"
             :aria-label="`Situations SRU : nombre de ${evidence.categoryUnit} — ${table.context}`">
-            <caption class="snapshot-compare-title type-figure-label">{{ table.title }}</caption>
+            <caption v-if="table.key === 'comparison'" class="snapshot-compare-title type-figure-label">{{ table.title }}</caption>
             <thead>
               <tr>
                 <th

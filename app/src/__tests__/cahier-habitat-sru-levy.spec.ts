@@ -234,6 +234,16 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     expect(rankText(dept.group!.scalars[0])).toBe('4e/4')
   })
 
+  it('uses the focal title instead of a redundant focal table caption on aggregates', () => {
+    const wrapper = render(aggregateEvidence('epci', '243500782', communes.filter((c) => c.epciCode === '243500782'), epciPeers(), false))
+    const tables = wrapper.findAll('.snapshot-categories')
+    expect(tables).toHaveLength(2)
+    expect(tables[0]!.find('caption').exists()).toBe(false)
+    expect(tables[1]!.get('caption').text()).toBe(GROUPE_COMPARE_LABEL)
+    expect(wrapper.get('.snapshot-focal-title').text()).toBe('243500782')
+    wrapper.unmount()
+  })
+
   it('counts only eligible peers in the rank denominator', () => {
     const levy = communeEvidence('56107').levy
     expect(levy.group!.scalars[0]!.rank).toMatchObject({ position: 1, size: 14, direction: 'plus-est-mieux' })
