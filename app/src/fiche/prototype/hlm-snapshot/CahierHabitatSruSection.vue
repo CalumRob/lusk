@@ -94,7 +94,6 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
             </tbody>
           </table>
           <div v-if="table.key === 'comparison' && evidence.levy.group" class="snapshot-levy-group">
-            <p class="snapshot-compare-title type-figure-label">{{ GROUPE_COMPARE_LABEL }}</p>
             <div class="summary-metrics summary-metrics--paired">
               <CahierFigureScalar v-for="scalar in evidence.levy.group.scalars" :key="scalar.label"
                 :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel" />
@@ -153,7 +152,10 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 }
 /* The paired-metrics grid itself lives in the shared Cahier figure stylesheet. */
 .snapshot-levy-focal { margin-block: var(--space-4); }
-.snapshot-levy-group { margin-top: var(--space-6); }
+/* The sums sit inside the group block already captioned by the table above. */
+.snapshot-levy-group {
+  margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--fine-rule);
+}
 .snapshot-compare-title { padding-block-end: var(--space-2); color: var(--cahier-default); text-align: center; }
 
 .snapshot-categories {

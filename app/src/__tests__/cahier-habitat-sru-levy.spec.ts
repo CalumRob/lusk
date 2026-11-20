@@ -173,7 +173,10 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     expect(values(levy.group!.scalars)).toEqual(['805 420 €', '5 241'])
     const wrapper = render(communeEvidence('56107'))
     const group = wrapper.get('.snapshot-levy-group')
-    expect(group.get('.snapshot-compare-title').text()).toBe(GROUPE_COMPARE_LABEL)
+    // The single GROUPE COMPARÉ caption above the table covers the sums too.
+    expect(group.find('.snapshot-compare-title').exists()).toBe(false)
+    expect(wrapper.findAll('.snapshot-status-col .snapshot-compare-title')
+      .filter((heading) => heading.text() === GROUPE_COMPARE_LABEL)).toHaveLength(1)
     expect(group.findAll('.cahier-figure-scalar')).toHaveLength(2)
     const table = wrapper.findAll('.snapshot-categories').at(-1)!
     expect(table.element.compareDocumentPosition(group.element) & 4).toBeTruthy()
@@ -185,6 +188,10 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     expect(values(epci.focal)).toEqual(['62 134 €', '521'])
     expect(values(epci.group!.scalars)).toEqual(['291 499 €', '5 021'])
     expect(rankText(epci.focal[0])).toBe('2e/5')
+    const wrapper = render(aggregateEvidence('epci', '243500782', communes.filter((c) => c.epciCode === '243500782'), epciPeers(), false))
+    expect(wrapper.findAll('.snapshot-status-col .snapshot-compare-title')
+      .filter((heading) => heading.text() === GROUPE_COMPARE_LABEL)).toHaveLength(1)
+    wrapper.unmount()
 
     const dept = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), departementPeers(), false).levy
     expect(values(dept.focal)).toEqual(['353 633 €', '5 542'])
