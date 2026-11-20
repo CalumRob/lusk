@@ -334,6 +334,19 @@
   letter-spacing: normal;
 }
 
+/* Paired scalar metrics, shared by the AEDAR overview and the Habitat levy pair. */
+.summary-metrics { display: grid; gap: 42px; }
+.summary-metrics--paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10%;
+  width: min(100%, var(--cahier-figure-width-standard, 760px));
+  margin-inline: auto;
+}
+@container cahier-page (max-width: 900px) { .summary-metrics { gap: 32px; } }
+@container cahier-page (max-width: 620px) {
+  .summary-metrics--paired { grid-template-columns: 1fr; gap: var(--space-6); }
+}
+
 .cahier-figure-tooltip {
   position: absolute;
   z-index: 20;

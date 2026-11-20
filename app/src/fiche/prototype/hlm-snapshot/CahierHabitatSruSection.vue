@@ -151,18 +151,9 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   justify-content: center;
   margin-block: var(--space-4);
 }
-/* The same paired-scalar grammar as the AEDAR overview, scoped to this figure. */
+/* The paired-metrics grid itself lives in the shared Cahier figure stylesheet. */
 .snapshot-levy-focal { margin-block: var(--space-4); }
 .snapshot-levy-group { margin-top: var(--space-6); }
-.summary-metrics { display: grid; gap: 42px; }
-.summary-metrics--paired {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 10%; width: min(100%, var(--cahier-figure-width-standard, 760px)); margin-inline: auto;
-}
-@container cahier-page (max-width: 900px) { .summary-metrics { gap: 32px; } }
-@container cahier-page (max-width: 620px) {
-  .summary-metrics--paired { grid-template-columns: 1fr; gap: var(--space-6); }
-}
 .snapshot-compare-title { padding-block-end: var(--space-2); color: var(--cahier-default); text-align: center; }
 
 .snapshot-categories {

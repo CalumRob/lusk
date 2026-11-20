@@ -106,19 +106,24 @@ type LevyRank = ReturnType<typeof compareSnapshotValues>['rank']
 
 const euro = (value: number) => `${number(value)} €`
 
-/** A commune is eligible only when it is genuinely subject to the 2026 levy. */
-const levyEligible = (commune: HlmCommune) => commune.levy !== null
-  && commune.levy !== undefined && commune.exempt !== true && commune.scope !== false
+/** « Exemptée » is a SRU situation, not an exclusion from the SRU scope. */
+type LevyState = 'out-of-scope' | 'exempt' | 'subject'
+const levyState = (commune: HlmCommune): LevyState =>
+  commune.scope === false ? 'out-of-scope' : commune.exempt === true ? 'exempt' : 'subject'
+const levySubject = (commune: HlmCommune) => levyState(commune) === 'subject'
+const hasShortfall = (commune: HlmCommune) => commune.shortfall !== null && commune.shortfall !== undefined
 
-interface LevySums { levy: number; shortfall: number; eligible: number }
+interface LevySums { levy: number; shortfall: number; eligible: number; shortfallKnown: number }
 
-/** Sums over eligible communes only; an unmeasured shortfall adds nothing, not a fake zero. */
+/** Sums over subject communes only; an unmeasured shortfall neither adds a fake zero nor counts in a rank. */
 function levySums(members: readonly HlmCommune[]): LevySums {
-  const eligible = members.filter(levyEligible)
+  const subject = members.filter(levySubject)
+  const withShortfall = subject.filter(hasShortfall)
   return {
-    levy: eligible.reduce((sum, commune) => sum + commune.levy!, 0),
-    shortfall: eligible.reduce((sum, commune) => sum + (commune.shortfall ?? 0), 0),
-    eligible: eligible.length,
+    levy: subject.reduce((sum, commune) => sum + (commune.levy ?? 0), 0),
+    shortfall: withShortfall.reduce((sum, commune) => sum + commune.shortfall!, 0),
+    eligible: subject.length,
+    shortfallKnown: withShortfall.length,
   }
 }
 
@@ -151,15 +156,19 @@ function groupScalars(members: readonly HlmCommune[]) {
 
 function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparisonNone: boolean): HabitatSruLevyEvidence {
   const copy = HABITAT_SRU_COPY.levy
-  const eligible = levyEligible(focal)
-  const eligiblePeers = group.filter(levyEligible)
+  const state = levyState(focal)
+  const eligible = state === 'subject'
+  const subjectPeers = group.filter(levySubject)
+  const shortfallPeers = subjectPeers.filter(hasShortfall)
   const ranks = eligible && !comparisonNone ? {
-    levy: levyRank(focal.code, 'levy', eligiblePeers.map((commune) => ({ code: commune.code, value: commune.levy! }))),
-    shortfall: levyRank(focal.code, 'shortfall', eligiblePeers.map((commune) => ({ code: commune.code, value: commune.shortfall ?? 0 }))),
+    levy: levyRank(focal.code, 'levy', subjectPeers.map((commune) => ({ code: commune.code, value: commune.levy ?? 0 }))),
+    shortfall: hasShortfall(focal)
+      ? levyRank(focal.code, 'shortfall', shortfallPeers.map((commune) => ({ code: commune.code, value: commune.shortfall! })))
+      : null,
   } : { levy: null, shortfall: null }
-  const levyValue = !eligible ? copy.notEligible : euro(focal.levy!)
-  const shortfallValue = !eligible || focal.shortfall === null || focal.shortfall === undefined
-    ? copy.noShortfall : number(focal.shortfall)
+  // Hors champ → a state; exempt → in scope but pays nothing; subject → its levy.
+  const levyValue = state === 'out-of-scope' ? copy.notEligible : euro(focal.levy ?? 0)
+  const shortfallValue = eligible && hasShortfall(focal) ? number(focal.shortfall!) : copy.noShortfall
   return {
     eligible,
     focal: [
@@ -183,18 +192,22 @@ function aggregateLevy(
   const eligible = focal.eligible > 0
   const peerSums = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
     .filter((peer) => peer.sums.eligible > 0)
+  const shortfallPeers = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
+    .filter((peer) => peer.sums.shortfallKnown > 0)
   const ranks = eligible && !comparisonNone ? {
     levy: levyRank(code, 'levy', [
       ...peerSums.map((peer) => ({ code: peer.code, value: peer.sums.levy })),
       { code, value: focal.levy },
     ]),
-    shortfall: levyRank(code, 'shortfall', [
-      ...peerSums.map((peer) => ({ code: peer.code, value: peer.sums.shortfall })),
-      { code, value: focal.shortfall },
-    ]),
+    shortfall: focal.shortfallKnown > 0
+      ? levyRank(code, 'shortfall', [
+        ...shortfallPeers.map((peer) => ({ code: peer.code, value: peer.sums.shortfall })),
+        { code, value: focal.shortfall },
+      ])
+      : null,
   } : { levy: null, shortfall: null }
   const levyValue = eligible ? euro(focal.levy) : copy.notEligible
-  const shortfallValue = eligible ? number(focal.shortfall) : copy.noShortfall
+  const shortfallValue = eligible && focal.shortfallKnown > 0 ? number(focal.shortfall) : copy.noShortfall
   return {
     eligible,
     focal: [

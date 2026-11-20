@@ -89,22 +89,38 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     expect(rankText(levy.focal[1])).toBe('3e/14')
   })
 
-  it('shows 0 € for an eligible non-payer, and an em dash for a missing shortfall', () => {
+  it('STATE: scope true + exempt false + levy 0 → 0 € with a legitimate levy rank', () => {
     const nil = communeEvidence('22093').levy
+    expect(nil.eligible).toBe(true)
     expect(values(nil.focal)).toEqual(['0 €', '1 234'])
     expect(rankText(nil.focal[0])).toBe('3e/3')
-    const missing = communeEvidence('35150').levy
-    expect(missing.eligible).toBe(true)
-    expect(values(missing.focal)).toEqual(['0 €', '—'])
+    expect(rankText(nil.focal[1])).toBe('1er/3')
   })
 
-  it('shows Non éligible / em dash and no rank for out-of-scope and exempt communes', () => {
-    for (const code of ['22001', '22203']) {
-      const levy = communeEvidence(code).levy
-      expect(levy.eligible).toBe(false)
-      expect(values(levy.focal)).toEqual(['Non éligible', '—'])
-      expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
-    }
+  it('STATE: scope false → Non éligible / em dash and no rank (1 089 communes)', () => {
+    const levy = communeEvidence('22001').levy
+    expect(levy.eligible).toBe(false)
+    expect(values(levy.focal)).toEqual(['Non éligible', '—'])
+    expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
+    expect(communes.filter((commune) => commune.scope === false)).toHaveLength(1089)
+  })
+
+  it('STATE: scope true + exempt true → 0 € / em dash, consistent with the Exemptée badge, no rank', () => {
+    const levy = communeEvidence('22203').levy
+    expect(byCode('22203')).toMatchObject({ scope: true, exempt: true })
+    expect(levy.eligible).toBe(false)
+    expect(values(levy.focal)).toEqual(['0 €', '—'])
+    expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
+    expect(communes.filter((commune) => commune.scope === true && commune.exempt === true)).toHaveLength(7)
+  })
+
+  it('an unknown shortfall is not ranked as zero; Lécousse keeps only its levy rank', () => {
+    const focal = byCode('35150')
+    expect(focal).toMatchObject({ scope: true, entry: 'new_2026', shortfall: null })
+    const levy = communeEvidence('35150').levy
+    expect(values(levy.focal)).toEqual(['0 €', '—'])
+    expect(levy.focal[0]!.rank).toMatchObject({ position: 1, size: 2 })
+    expect(levy.focal[1]!.rank).toBeNull()
   })
 
   it('uses the shared paired-scalar structure, stacked, with no button or tooltip', () => {
@@ -135,6 +151,18 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     const wrapper = render(communeEvidence('56107'))
     expect(wrapper.get('.snapshot-levy-focal .cahier-figure-scalar-reference').text()).toBe('1er/14')
     wrapper.unmount()
+  })
+
+  it('consumes the paired-metrics layout from the shared Cahier stylesheet, not a local copy', () => {
+    const dir = join(process.cwd(), 'src/fiche/prototype')
+    const shared = readFileSync(join(dir, 'cahierFigure.css'), 'utf8')
+    expect(shared).toContain('.summary-metrics--paired')
+    expect(shared).toContain('@container cahier-page (max-width: 620px)')
+    for (const file of ['CahierAedarOverviewSection.vue', 'hlm-snapshot/CahierHabitatSruSection.vue']) {
+      const scoped = readFileSync(join(dir, file), 'utf8')
+        .match(/<style scoped>([\s\S]*?)<\/style>/u)?.[1] ?? ''
+      expect(scoped, file).not.toContain('.summary-metrics')
+    }
   })
 })
 

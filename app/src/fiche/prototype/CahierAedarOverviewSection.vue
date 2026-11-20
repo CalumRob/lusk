@@ -94,15 +94,4 @@ const scalarServedRank = aedarOverviewScalarServedRank
 .aedar-comparison-retry:hover { background: var(--surface-tertiary); color: var(--text-primary); }
 .aedar-comparison-retry:active { background: var(--border-subtle); }
 .aedar-comparison-retry:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
-.cahier--sans-grille .summary-metrics--paired {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 10%;
-  width: min(100%, var(--cahier-figure-width-standard, 760px));
-  margin-inline: auto;
-}
-.summary-metrics { display: grid; gap: 42px; }
-@container cahier-page (max-width: 900px) { .summary-metrics { gap: 32px; } }
-@container cahier-page (max-width: 620px) {
-  .cahier--sans-grille .summary-metrics--paired { grid-template-columns: 1fr; gap: var(--space-6); }
-}
 </style>
