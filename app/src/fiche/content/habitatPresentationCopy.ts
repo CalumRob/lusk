@@ -11,6 +11,20 @@ export const HABITAT_SRU_COPY = {
     bars: 'Deux bases, un même parc',
     cloud: 'Le parc social, territoire par territoire',
   },
+  /** The single commune-level legal line under the status badge and its tooltip words. */
+  levy: {
+    amountPrefix: 'Prélèvement 2026',
+    none: 'Aucun prélèvement',
+    communeSingular: 'commune',
+    communePlural: 'communes',
+    tooltipTitle: 'Prélèvement SRU 2026',
+    rows: {
+      shortfall: 'Logements manquants',
+      shortfallSum: 'Logements manquants (somme des communes)',
+      perShortfall: 'Prélèvement par logement manquant',
+    },
+    note: 'Rapporté aux logements manquants, le prélèvement est fixé d’après la base fiscale et non d’après ce déficit.',
+  },
 } as const
 
 export const HABITAT_PRODUITS_COPY = {

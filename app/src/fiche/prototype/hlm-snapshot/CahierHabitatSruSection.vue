@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { Check, X } from 'lucide-vue-next'
+import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
+import CahierFigureTooltip from '../CahierFigureTooltip.vue'
 import CahierProse from '../CahierProse.vue'
 import HlmSnapshotBars from './HlmSnapshotBars.vue'
 import HlmSnapshotCloud from './HlmSnapshotCloud.vue'
@@ -14,6 +16,10 @@ import { habitatStatusBadge } from './section'
 
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
 const statusIcons = { met: Check, deficit: X, carence: X }
+const levyTooltipId = `hlm-levy-tooltip-${useId()}`
+const levyTooltipRows = computed<readonly CahierTooltipRow[]>(() => props.evidence.levy.rows.map((row) => ({
+  label: row.label, value: row.value, tone: 'neutral' as const,
+})))
 
 const status = computed(() => {
   const kind = props.evidence.status
@@ -54,6 +60,16 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
         <figcaption class="cahier-figure-title">{{ evidence.figureTitles.status }}</figcaption>
         <CahierFigureLegend v-if="status" class="snapshot-status-badge"
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
+
+        <div v-if="evidence.levy.line" class="snapshot-levy">
+          <p class="snapshot-levy-line">
+            <span>{{ evidence.levy.line }}</span>
+            <button type="button" class="cahier-tooltip-trigger snapshot-levy-trigger"
+              :aria-label="evidence.levy.tooltipTitle" :aria-describedby="levyTooltipId">?</button>
+          </p>
+          <CahierFigureTooltip :id="levyTooltipId" class="cahier-figure-tooltip--popover snapshot-levy-tooltip"
+            :title="evidence.levy.tooltipTitle" :subtitle="evidence.levy.note" :rows="levyTooltipRows" popover />
+        </div>
 
           <table v-for="table in statusTables" :key="table.key" class="snapshot-categories" role="table"
             :class="{ 'snapshot-categories--focal': table.key === 'focal' }"
@@ -129,6 +145,18 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   justify-content: center;
   margin-block: var(--space-4);
 }
+.snapshot-levy { position: relative; margin-top: var(--space-2); text-align: center; }
+.snapshot-levy-line {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  margin: 0; color: var(--cahier-default); font: var(--type-figure-label); letter-spacing: normal;
+}
+.snapshot-levy-trigger {
+  display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0;
+  border: 1px solid var(--fine-rule); border-radius: 50%; background: transparent;
+  color: var(--cahier-default); font: inherit; cursor: help;
+}
+.snapshot-levy-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.snapshot-levy-tooltip { top: calc(100% + var(--space-2)); left: 50%; text-align: left; }
 .snapshot-compare-title { padding-block-end: var(--space-2); color: var(--cahier-default); text-align: center; }
 
 .snapshot-categories {

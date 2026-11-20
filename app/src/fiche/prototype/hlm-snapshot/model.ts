@@ -25,6 +25,10 @@ export interface HlmCommune {
   entry?: string
   x: number
   y: number
+  /** 2026 SRU levy in EUR for a subject commune; null for non-subjects. */
+  levy?: number | null
+  /** Missing dwellings for a subject commune; null when not measured or non-subject. */
+  shortfall?: number | null
 }
 export const statusLabels: Record<HlmStatus, string> = {
   met: 'Objectif atteint', deficit: 'Déficitaire', carence: 'Carencée', exempt: 'Exemptée',

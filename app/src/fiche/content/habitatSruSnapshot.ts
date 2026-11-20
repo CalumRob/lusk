@@ -65,12 +65,24 @@ export interface HabitatSruCategoryEvidence {
   definition: string | null
 }
 
+export interface HabitatSruLevyEvidence {
+  /** The single resolved line under the status badge; null when no line applies. */
+  line: string | null
+  /** Shared-tooltip title and its honest one-clause caveat (ratio, not price). */
+  tooltipTitle: string
+  note: string
+  /** Shared-tooltip rows, already formatted by the projection; the renderer only paints them. */
+  rows: readonly { label: string; value: string }[]
+}
+
 export interface HabitatSruEvidence {
   kind: 'habitat-sru-parc-social'
   territory: { type: 'commune' | 'epci' | 'departement'; code: string; name: string }
   focalName: string
   status: HabitatSruStatus | null
   statusLabel: string | null
+  /** The 2026 SRU levy reading for the focal commune or member communes. */
+  levy: HabitatSruLevyEvidence
   /** Counts of member communes, never a status assigned to the territory itself. */
   memberStatuses?: readonly HabitatSruCategoryEvidence[]
   memberOmittedNote?: string | null

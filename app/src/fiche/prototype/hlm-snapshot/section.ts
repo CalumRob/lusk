@@ -8,6 +8,7 @@ import type {
   HabitatSruCategoryEvidence,
   HabitatSruCloudPointEvidence,
   HabitatSruEvidence,
+  HabitatSruLevyEvidence,
   HabitatSruMetricEvidence,
   HabitatSruSection,
   HabitatSruStatus,
@@ -97,6 +98,54 @@ function categoriesFor(counts: ReturnType<typeof displayCounts>): readonly Habit
 function badgeObjective(target: number | null): string | null {
   if (target === null) return null
   return `Objectif : ${number(target, Number.isInteger(target) ? 0 : 1)} %`
+}
+
+/** App-owned tooltip rows: shortfall plus the ratio, labelled as a ratio, never a price. */
+function levyRows(
+  levy: number | null,
+  shortfall: number | null,
+  summed: boolean,
+): HabitatSruLevyEvidence['rows'] {
+  if (levy === null || shortfall === null) return []
+  const copy = HABITAT_SRU_COPY.levy
+  const rows: { label: string; value: string }[] = [
+    { label: summed ? copy.rows.shortfallSum : copy.rows.shortfall, value: number(shortfall) },
+  ]
+  if (shortfall > 0) {
+    rows.push({ label: copy.rows.perShortfall, value: `${number(levy / shortfall)} €` })
+  }
+  return rows
+}
+
+function levyEvidence(line: string | null, rows: HabitatSruLevyEvidence['rows']): HabitatSruLevyEvidence {
+  return { line, tooltipTitle: HABITAT_SRU_COPY.levy.tooltipTitle, note: HABITAT_SRU_COPY.levy.note, rows }
+}
+
+/** The three commune display states, resolved once from the joined fixture. */
+function communeLevy(focal: HlmCommune): HabitatSruLevyEvidence {
+  const copy = HABITAT_SRU_COPY.levy
+  const levy = focal.levy ?? null
+  const noLine = levy === null || focal.exempt === true
+  const line = noLine ? null
+    : levy! > 0 ? `${copy.amountPrefix} : ${number(levy)} €`
+      : copy.none
+  return levyEvidence(line, noLine ? [] : levyRows(levy, focal.shortfall ?? null, false))
+}
+
+/** EPCI and département: plain sums of member communes, never a territory-wide rate. */
+function aggregateLevy(members: readonly HlmCommune[]): HabitatSruLevyEvidence {
+  const copy = HABITAT_SRU_COPY.levy
+  const subject = members.filter((commune) => commune.levy !== null && commune.levy !== undefined)
+  if (!subject.length) return levyEvidence(null, [])
+  const total = subject.reduce((sum, commune) => sum + commune.levy!, 0)
+  const payers = subject.filter((commune) => commune.levy! > 0).length
+  const unit = payers === 1 ? copy.communeSingular : copy.communePlural
+  const line = payers > 0
+    ? `${copy.amountPrefix} : ${number(total)} € · ${number(payers)} ${unit}`
+    : copy.none
+  const withShortfall = members.filter((commune) => commune.shortfall !== null && commune.shortfall !== undefined)
+  const shortfall = withShortfall.length ? withShortfall.reduce((sum, commune) => sum + commune.shortfall!, 0) : null
+  return levyEvidence(line, payers > 0 ? levyRows(total, shortfall, true) : [])
 }
 
 function proseFor(focal: HlmCommune, comparisonNone: boolean): readonly TextBlock[] {
@@ -202,6 +251,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
       focalName: focal.name,
       status,
       statusLabel: statusLabels[status],
+      levy: communeLevy(focal),
       target: focal.target,
       entry: focal.entry ?? null,
       classificationNote: focal.classificationNote || null,
@@ -281,7 +331,8 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
     indicators: [],
     evidence: {
       kind: 'habitat-sru-parc-social', territory, focalName: territory.name,
-      status: null, statusLabel: null, target: null, entry: null, classificationNote: null,
+      status: null, statusLabel: null, levy: aggregateLevy(members),
+      target: null, entry: null, classificationNote: null,
       memberStatuses: categoriesFor(counts),
       memberOmittedNote: omittedNote(counts),
       memberPoints: members.map((commune) => cloudPointFor(commune, null))
