@@ -63,6 +63,18 @@ function departementPeers() {
 function departementPeersIncludingFocal() {
   return [...departementPeers(), { code: '35', name: '35', members: communes.filter((c) => c.dept === '35') }]
 }
+function realDepartementPeers() {
+  return ['22', '29', '35', '56'].map((code) => ({ code, name: code, members: communes.filter((c) => c.dept === code) }))
+}
+function realEpciPeers() {
+  const groups = new Map<string, HlmCommune[]>()
+  for (const commune of communes) {
+    const list = groups.get(commune.epciCode) ?? []
+    list.push(commune)
+    groups.set(commune.epciCode, list)
+  }
+  return [...groups].map(([code, members]) => ({ code, name: code, members }))
+}
 
 const render = (evidence: ReturnType<typeof communeEvidence>) => mount(CahierHabitatSruSection, { props: { evidence } })
 const values = (scalars: readonly { value: string }[]) => scalars.map((scalar) => spaces(scalar.value))
@@ -83,7 +95,7 @@ describe('SRU levy fixture join (#1039)', () => {
 describe('SRU levy focal paired scalars (#1039)', () => {
   it('shows amount and shortfall for an eligible payer; ranks live on the compared scalars', () => {
     const levy = communeEvidence('56107').levy
-    expect(levy.eligible).toBe(true)
+    expect(levy.state).toBe('subject')
     expect(values(levy.focal)).toEqual(['220 337 €', '681'])
     expect(levy.focal.map((scalar) => scalar.label)).toEqual([
       HABITAT_SRU_COPY.levy.scalarLabels.levy, HABITAT_SRU_COPY.levy.scalarLabels.shortfall,
@@ -114,7 +126,7 @@ describe('SRU levy focal paired scalars (#1039)', () => {
 
   it('STATE: scope true + exempt false + levy 0 → 0 € with a legitimate levy rank', () => {
     const nil = communeEvidence('22093').levy
-    expect(nil.eligible).toBe(true)
+    expect(nil.state).toBe('subject')
     expect(values(nil.focal)).toEqual(['0 €', '1 234'])
     expect(rankText(nil.group!.scalars[0])).toBe('3e/3')
     expect(rankText(nil.group!.scalars[1])).toBe('1er/3')
@@ -122,22 +134,16 @@ describe('SRU levy focal paired scalars (#1039)', () => {
 
   it('STATE: scope false → dash / dash and no rank (1 089 communes)', () => {
     const levy = communeEvidence('22001').levy
-    expect(levy.eligible).toBe(false)
+    expect(levy.state).toBe('out-of-scope')
     expect(values(levy.focal)).toEqual(['—', '—'])
     expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
     expect(communes.filter((commune) => commune.scope === false)).toHaveLength(1089)
   })
 
-  it('uses the dash for an out-of-scope prélèvement, matching the shortfall state', () => {
-    const levy = communeEvidence('22001').levy
-    expect(values(levy.focal)).toEqual(['—', '—'])
-    expect(levy.focal[0]!.value).toBe(levy.focal[1]!.value)
-  })
-
   it('STATE: scope true + exempt true → 0 € / em dash, consistent with the Exemptée badge, no rank', () => {
     const levy = communeEvidence('22203').levy
     expect(byCode('22203')).toMatchObject({ scope: true, exempt: true })
-    expect(levy.eligible).toBe(false)
+    expect(levy.state).toBe('exempt')
     expect(values(levy.focal)).toEqual(['0 €', '—'])
     expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
     expect(communes.filter((commune) => commune.scope === true && commune.exempt === true)).toHaveLength(7)
@@ -170,16 +176,12 @@ describe('SRU levy focal paired scalars (#1039)', () => {
   })
 
   it('places ranks with the shared CahierRank component in each scalar reference slot', () => {
-    const source = readFileSync(join(process.cwd(), 'src/fiche/prototype/hlm-snapshot/CahierHabitatSruSection.vue'), 'utf8')
-    expect(source).toContain('<CahierFigureScalar')
-    expect(source).toContain('<CahierRank')
-    expect(source).toContain('label-role="metric"')
-    expect(source).toContain('#reference')
-    expect(source).not.toContain('CahierFigureTooltip')
-    expect(source).not.toContain('<Teleport')
-    expect(source).not.toContain('médiane')
     const wrapper = render(communeEvidence('56107'))
-    expect(wrapper.get('.snapshot-levy-group .cahier-figure-scalar-reference').text()).toBe('1er/14')
+    const reference = wrapper.get('.snapshot-levy-group .cahier-figure-scalar-reference')
+    expect(reference.get('.cahier-rank').classes()).toContain('cahier-rank--comparison')
+    expect(reference.text()).toBe('1er/14')
+    expect(wrapper.find('.snapshot-status-col [role="tooltip"]').exists()).toBe(false)
+    expect(wrapper.get('.snapshot-status-col').text()).not.toContain('médiane')
     wrapper.unmount()
   })
 
@@ -190,16 +192,16 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     expect(section).toContain('color-value')
     expect(section).toContain('font: var(--type-figure-status-count)')
     const tokens = readFileSync(join(process.cwd(), 'src/styles/tokens.css'), 'utf8')
-    expect(tokens).toContain('--type-figure-status-count: 700 0.8125rem/1.25 var(--font-figure-value)')
-    expect(tokens).toContain('--type-figure-value: 700 1rem/1 var(--font-figure-value)')
-    expect(tokens).toContain('--type-figure-comparison: 500 0.6875rem/1.25 var(--font-figure-comparison)')
+    // Exact values are locked in tokens.spec.ts; here only guard the dead token.
     expect(tokens).not.toContain('--type-figure-comparison-strong')
   })
 
   it('enlarges only the SRU status badge through the shared legend size opt-in', () => {
     const dir = join(process.cwd(), 'src/fiche/prototype')
-    const section = readFileSync(join(dir, 'hlm-snapshot/CahierHabitatSruSection.vue'), 'utf8')
-    expect(section).toContain('size="large"')
+    const wrapper = render(communeEvidence('56107'))
+    expect(wrapper.get('.snapshot-status-badge').classes()).toContain('cahier-figure-legend--large')
+    expect(wrapper.find('.snapshot-levy-focal .cahier-figure-legend--large').exists()).toBe(false)
+    wrapper.unmount()
     const legend = readFileSync(join(dir, 'CahierFigureLegend.vue'), 'utf8')
     expect(legend).toContain("size?: 'default' | 'large'")
     const css = readFileSync(join(dir, 'cahierFigure.css'), 'utf8')
@@ -213,8 +215,9 @@ describe('SRU levy focal paired scalars (#1039)', () => {
   it('consumes the paired-metrics layout from the shared Cahier stylesheet, not a local copy', () => {
     const dir = join(process.cwd(), 'src/fiche/prototype')
     const shared = readFileSync(join(dir, 'cahierFigure.css'), 'utf8')
-    expect(shared).toContain('.summary-metrics--paired')
+    expect(shared).toContain('.cahier--sans-grille .summary-metrics--paired')
     expect(shared).toContain('@container cahier-page (max-width: 620px)')
+    expect(shared).toContain('.cahier--sans-grille .summary-metrics--paired { grid-template-columns: 1fr')
     for (const file of ['CahierAedarOverviewSection.vue', 'hlm-snapshot/CahierHabitatSruSection.vue']) {
       const scoped = readFileSync(join(dir, file), 'utf8')
         .match(/<style scoped>([\s\S]*?)<\/style>/u)?.[1] ?? ''
@@ -224,7 +227,7 @@ describe('SRU levy focal paired scalars (#1039)', () => {
 })
 
 describe('SRU levy comparison-group paired scalars (#1039)', () => {
-  it('sums levies and shortfalls over eligible group members under the group table', () => {
+  it('sums levies and shortfalls over subject group members under the group table', () => {
     const levy = communeEvidence('56107').levy
     expect(levy.group).not.toBeNull()
     expect(values(levy.group!.scalars)).toEqual(['805 420 €', '5 241'])
@@ -268,6 +271,36 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     // Daoulas 29043 has one eligible peer with a shortfall but no payer.
     const noPayer = communeEvidence('29043').levy
     expect(values(noPayer.group!.scalars)).toEqual(['0 €', '334'])
+  })
+
+  it('gates each compared sum on its own measure: known shortfalls, not just subject communes', () => {
+    // Lécousse is subject but has no published shortfall: 0 € for the levy, dash for the gap.
+    const onlyUnknown = [byCode('35150')]
+    const levy = aggregateEvidence('epci', 'test', onlyUnknown,
+      [{ code: 'test', name: 'test', members: onlyUnknown }], false).levy
+    expect(values(levy.group!.scalars)).toEqual(['0 €', '—'])
+    expect(levy.group!.scalars[1]!.rank).toBeNull()
+    expect(levy.group!.scalars[1]!.ariaLabel).not.toContain('Rang')
+    // Daoulas's group has an eligible, measured peer that pays nothing: 0 € and a real sum.
+    expect(values(communeEvidence('29043').levy.group!.scalars)).toEqual(['0 €', '334'])
+  })
+
+  it('OWNER RANKS: exact strings from real fixture cohorts', () => {
+    const dept = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), realDepartementPeers(), false).levy
+    const epci = aggregateEvidence('epci', '243500782', communes.filter((c) => c.epciCode === '243500782'), realEpciPeers(), false).levy
+    const focal = byCode('35299')
+    const commune = buildHabitatSruSection({
+      territory: { type: 'commune', code: focal.code, name: focal.name }, focal,
+      group: communes.filter((c) => c.epciCode === focal.epciCode),
+      comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false,
+    }).evidence!.levy
+    const ranks = [dept, epci, commune].map((levy) => levy.group!.scalars.map((scalar) => formatServedRank(scalar.rank)))
+    expect(ranks).toEqual([
+      ['4e/4', '2e/4'],
+      ['8e/15', '9e/15'],
+      ['1er/4', '2e/4'],
+    ])
+    expect(ranks.flat().join(' ')).not.toContain('=')
   })
 
   it('uses the focal title instead of a redundant focal table caption on aggregates', () => {

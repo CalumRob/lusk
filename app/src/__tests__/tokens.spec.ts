@@ -223,6 +223,7 @@ describe('DESIGN.md §3 — Typography', () => {
     expectToken('--type-figure-value', '700 1rem/1 var(--font-figure-value)')
     expectToken('--type-figure-legend', '500 0.8125rem/1.35 var(--font-figure-legend)')
     expectToken('--type-figure-comparison', '500 0.6875rem/1.25 var(--font-figure-comparison)')
+    expectToken('--type-figure-status-count', '700 0.8125rem/1.25 var(--font-figure-value)')
   })
 
   it('tokenizes the numeric style (Manrope 600, tabular-nums)', () => {

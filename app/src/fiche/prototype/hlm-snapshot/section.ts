@@ -10,6 +10,7 @@ import type {
   HabitatSruEvidence,
   HabitatSruLevyEvidence,
   HabitatSruLevyScalarEvidence,
+  HabitatSruLevyState,
   HabitatSruMetricEvidence,
   HabitatSruSection,
   HabitatSruStatus,
@@ -107,13 +108,12 @@ type LevyRank = ReturnType<typeof compareSnapshotValues>['rank']
 const euro = (value: number) => `${number(value)} €`
 
 /** « Exemptée » is a SRU situation, not an exclusion from the SRU scope. */
-type LevyState = 'out-of-scope' | 'exempt' | 'subject'
-const levyState = (commune: HlmCommune): LevyState =>
+const levyState = (commune: HlmCommune): HabitatSruLevyState =>
   commune.scope === false ? 'out-of-scope' : commune.exempt === true ? 'exempt' : 'subject'
 const levySubject = (commune: HlmCommune) => levyState(commune) === 'subject'
 const hasShortfall = (commune: HlmCommune) => commune.shortfall !== null && commune.shortfall !== undefined
 
-interface LevySums { levy: number; shortfall: number; eligible: number; shortfallKnown: number }
+interface LevySums { levy: number; shortfall: number; subject: number; shortfallKnown: number }
 
 /** Sums over subject communes only; an unmeasured shortfall neither adds a fake zero nor counts in a rank. */
 function levySums(members: readonly HlmCommune[]): LevySums {
@@ -122,7 +122,7 @@ function levySums(members: readonly HlmCommune[]): LevySums {
   return {
     levy: subject.reduce((sum, commune) => sum + (commune.levy ?? 0), 0),
     shortfall: withShortfall.reduce((sum, commune) => sum + commune.shortfall!, 0),
-    eligible: subject.length,
+    subject: subject.length,
     shortfallKnown: withShortfall.length,
   }
 }
@@ -136,8 +136,8 @@ function levyRank(code: string, metric: LevySnapshotMetric, values: readonly { c
   return compareSnapshotValues(code, metric, [...distinct].map(([entryCode, value]) => ({ code: entryCode, value }))).rank
 }
 
-const rankNote = (rank: LevyRank) => rank
-  ? ` Rang ${formatServedRankAria(rank)} parmi les communes éligibles du groupe comparé.`
+const rankNote = (rank: LevyRank, value: string, dash: string) => rank && value !== dash
+  ? ` Rang ${formatServedRankAria(rank)} parmi les communes soumises au SRU du groupe comparé.`
   : ''
 
 function levyScalar(
@@ -146,31 +146,32 @@ function levyScalar(
   return { label, value, rank, ariaLabel }
 }
 
-/** The compared pair: sums across eligible communes, carrying the focal's served ranks. */
+/** The compared pair: sums over communes subject to SRU, carrying the focal's served ranks. */
 function groupScalars(
   members: readonly HlmCommune[],
   ranks: { levy: LevyRank; shortfall: LevyRank },
 ) {
   const copy = HABITAT_SRU_COPY.levy
   const sums = levySums(members)
-  // No eligible commune means no published sum at all: dashes, not zeroes.
-  const levyValue = sums.eligible > 0 ? euro(sums.levy) : copy.unknown
-  const shortfallValue = sums.eligible > 0 ? number(sums.shortfall) : copy.unknown
+  // A sum exists only when its own measure exists: subject communes for the levy,
+  // published shortfalls for the gap. A dash never carries a rank sentence.
+  const levyValue = sums.subject > 0 ? euro(sums.levy) : copy.unknown
+  const shortfallValue = sums.shortfallKnown > 0 ? number(sums.shortfall) : copy.unknown
   return [
-    levyScalar(copy.scalarLabels.levy, levyValue, sums.eligible > 0 ? ranks.levy : null,
-      `Groupe comparé : somme des prélèvements des communes éligibles, ${levyValue}.${rankNote(ranks.levy)}`),
-    levyScalar(copy.scalarLabels.shortfall, shortfallValue, sums.eligible > 0 ? ranks.shortfall : null,
-      `Groupe comparé : somme des logements manquants des communes éligibles, ${shortfallValue}.${rankNote(ranks.shortfall)}`),
+    levyScalar(copy.scalarLabels.levy, levyValue, levyValue === copy.unknown ? null : ranks.levy,
+      `Groupe comparé : somme des prélèvements des communes soumises au SRU, ${levyValue}.${rankNote(ranks.levy, levyValue, copy.unknown)}`),
+    levyScalar(copy.scalarLabels.shortfall, shortfallValue, shortfallValue === copy.unknown ? null : ranks.shortfall,
+      `Groupe comparé : somme des logements manquants des communes soumises au SRU, ${shortfallValue}.${rankNote(ranks.shortfall, shortfallValue, copy.unknown)}`),
   ] as const
 }
 
 function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparisonNone: boolean): HabitatSruLevyEvidence {
   const copy = HABITAT_SRU_COPY.levy
   const state = levyState(focal)
-  const eligible = state === 'subject'
+  const subject = state === 'subject'
   const subjectPeers = group.filter(levySubject)
   const shortfallPeers = subjectPeers.filter(hasShortfall)
-  const ranks = eligible && !comparisonNone ? {
+  const ranks = subject && !comparisonNone ? {
     levy: levyRank(focal.code, 'levy', subjectPeers.map((commune) => ({ code: commune.code, value: commune.levy ?? 0 }))),
     shortfall: hasShortfall(focal)
       ? levyRank(focal.code, 'shortfall', shortfallPeers.map((commune) => ({ code: commune.code, value: commune.shortfall! })))
@@ -178,9 +179,9 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
   } : { levy: null, shortfall: null }
   // Hors champ → a state; exempt → in scope but pays nothing; subject → its levy.
   const levyValue = state === 'out-of-scope' ? copy.unknown : euro(focal.levy ?? 0)
-  const shortfallValue = eligible && hasShortfall(focal) ? number(focal.shortfall!) : copy.unknown
+  const shortfallValue = subject && hasShortfall(focal) ? number(focal.shortfall!) : copy.unknown
   return {
-    eligible,
+    state,
     focal: [
       levyScalar(copy.scalarLabels.levy, levyValue, null, `${copy.scalarLabels.levy} : ${levyValue}.`),
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null, `${copy.scalarLabels.shortfall} : ${shortfallValue}.`),
@@ -189,7 +190,7 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
   }
 }
 
-/** EPCI and département: the focal pair sums over its member communes, ranks over eligible peers. */
+/** EPCI and département: the focal pair sums over its member communes, ranks over subject peers. */
 function aggregateLevy(
   code: string,
   members: readonly HlmCommune[],
@@ -198,12 +199,13 @@ function aggregateLevy(
 ): HabitatSruLevyEvidence {
   const copy = HABITAT_SRU_COPY.levy
   const focal = levySums(members)
-  const eligible = focal.eligible > 0
+  const state: HabitatSruLevyState = focal.subject > 0 ? 'subject' : 'out-of-scope'
+  const subject = state === 'subject'
   const peerSums = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
-    .filter((peer) => peer.sums.eligible > 0)
+    .filter((peer) => peer.sums.subject > 0)
   const shortfallPeers = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
     .filter((peer) => peer.sums.shortfallKnown > 0)
-  const ranks = eligible && !comparisonNone ? {
+  const ranks = subject && !comparisonNone ? {
     levy: levyRank(code, 'levy', [
       ...peerSums.map((peer) => ({ code: peer.code, value: peer.sums.levy })),
       { code, value: focal.levy },
@@ -215,15 +217,15 @@ function aggregateLevy(
       ])
       : null,
   } : { levy: null, shortfall: null }
-  const levyValue = eligible ? euro(focal.levy) : copy.unknown
-  const shortfallValue = eligible && focal.shortfallKnown > 0 ? number(focal.shortfall) : copy.unknown
+  const levyValue = subject ? euro(focal.levy) : copy.unknown
+  const shortfallValue = subject && focal.shortfallKnown > 0 ? number(focal.shortfall) : copy.unknown
   return {
-    eligible,
+    state,
     focal: [
       levyScalar(copy.scalarLabels.levy, levyValue, null,
-        `Somme des prélèvements des communes éligibles : ${levyValue}.`),
+        `Somme des prélèvements des communes soumises au SRU : ${levyValue}.`),
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null,
-        `Somme des logements manquants des communes éligibles : ${shortfallValue}.`),
+        `Somme des logements manquants des communes soumises au SRU : ${shortfallValue}.`),
     ],
     group: comparisonNone ? null : { scalars: groupScalars(peers.flatMap((peer) => peer.members), ranks) },
   }

@@ -46,8 +46,8 @@ VERIFIED (asserted below before writing):
   * 32 payers (levy > 0) whose levies sum, rounded once, to 2 671 100 EUR.
   * The 7 exempt communes all have levy 0; the fixture's ``exempt`` already
     matches the CSV for all 113 codes.
-  * Every pre-existing fixture field is byte-identical to the baseline; only the
-    two new optional keys are added.
+  * The full regenerated payload (including levy/shortfall) is byte-identical to
+    the committed baseline, read from git HEAD unless --baseline is given.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -63,6 +64,8 @@ DEFAULT_FIXTURE = (
     REPO_ROOT / "app" / "src" / "fiche" / "prototype" / "hlm-snapshot" / "snapshot-data.json"
 )
 DEFAULT_LEVY_CSV = REPO_ROOT.parent / "social-housing" / "out" / "prelevement_sru.csv"
+# The committed fixture, read from git rather than from the file being rewritten.
+BASELINE_GIT_PATH = "app/src/fiche/prototype/hlm-snapshot/snapshot-data.json"
 
 EXPECTED_COMMUNES = 1202
 EXPECTED_SUBJECTS = 113
@@ -83,17 +86,18 @@ def read_inputs(fixture_path: Path, csv_path: Path) -> tuple[list[dict], dict[st
             fail(f"{name} input is absent: {path}")
     communes = json.loads(fixture_path.read_text(encoding="utf-8"))
     with csv_path.open(encoding="utf-8-sig", newline="") as handle:
-        subjects = {row["code"]: row for row in csv.DictReader(handle)}
-    return communes, subjects
+        rows = list(csv.DictReader(handle))
+    codes = [row["code"] for row in rows]
+    duplicates = sorted({code for code in codes if codes.count(code) > 1})
+    if duplicates:
+        fail(f"levy CSV contains duplicate commune codes: {duplicates}")
+    return communes, {row["code"]: row for row in rows}
 
 
 def derive(communes: list[dict], subjects: dict[str, dict]) -> list[dict]:
     by_code = {commune["code"]: commune for commune in communes}
     if len(by_code) != len(communes):
         fail("fixture contains duplicate commune codes")
-    if len(subjects) != len(list(subjects)):
-        fail("levy CSV contains duplicate commune codes")
-
     missing = sorted(code for code in subjects if code not in by_code)
     if missing:
         fail(f"{len(missing)} CSV codes do not join the fixture: {missing[:10]}")
@@ -141,18 +145,26 @@ def verify(communes: list[dict], baseline: list[dict]) -> None:
     for commune in communes:
         if commune["exempt"] is True and commune["levy"] > 0:
             fail(f"exempt commune {commune['code']} must not pay a levy")
-    # Every pre-existing field is untouched: only `levy`/`shortfall` are new.
+    # Compare the full regenerated payload against the committed baseline (git by
+    # default), including levy/shortfall: any drift fails loudly with a diff.
     before = {c["code"]: c for c in baseline}
-    for commune in communes:
-        original = dict(before[commune["code"]])
-        original.pop("levy", None)
-        original.pop("shortfall", None)
-        current = {k: v for k, v in commune.items() if k not in ("levy", "shortfall")}
-        if original != current:
-            fail(f"pre-existing fixture fields changed for commune {commune['code']}")
+    after = {c["code"]: c for c in communes}
+    diffs: list[str] = []
+    for code in sorted(set(before) | set(after)):
+        if code not in before:
+            diffs.append(f"{code}: only in regenerated fixture")
+        elif code not in after:
+            diffs.append(f"{code}: only in baseline")
+        else:
+            for key in sorted(set(before[code]) | set(after[code])):
+                old, new = before[code].get(key), after[code].get(key)
+                if old != new:
+                    diffs.append(f"{code}.{key}: {old!r} -> {new!r}")
+    if diffs:
+        fail("regenerated fixture drifted from the committed baseline:\n  " + "\n  ".join(diffs[:20]))
     print(
         f"Verified {EXPECTED_SUBJECTS} subject communes, {EXPECTED_PAYERS} payers, "
-        f"{total} EUR total levy; all other fixture fields unchanged."
+        f"{total} EUR total levy; full fixture identical to the committed baseline."
     )
 
 
@@ -160,10 +172,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, default=DEFAULT_FIXTURE)
     parser.add_argument("--levy-csv", type=Path, default=DEFAULT_LEVY_CSV)
+    parser.add_argument("--baseline", type=Path, default=None,
+                        help="committed fixture to compare against; defaults to git HEAD")
     args = parser.parse_args()
 
     communes, subjects = read_inputs(args.fixture, args.levy_csv)
-    baseline = json.loads(args.fixture.read_text(encoding="utf-8"))
+    if args.baseline is None:
+        committed = subprocess.run(
+            ["git", "show", f"HEAD:{BASELINE_GIT_PATH}"],
+            cwd=REPO_ROOT, capture_output=True, check=False,
+        )
+        if committed.returncode != 0:
+            fail(f"cannot read committed baseline from git: {committed.stderr.decode('utf-8', 'replace').strip()}")
+        baseline = json.loads(committed.stdout.decode("utf-8"))
+    else:
+        if not args.baseline.is_file():
+            fail(f"baseline fixture is absent: {args.baseline}")
+        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
     updated = derive(communes, subjects)
     verify(updated, baseline)
     args.fixture.write_text(

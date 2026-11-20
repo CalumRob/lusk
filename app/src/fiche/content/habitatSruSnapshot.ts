@@ -65,17 +65,20 @@ export interface HabitatSruCategoryEvidence {
   definition: string | null
 }
 
+/** One state drives both the value and the rank; a dash never coexists with a rank. */
+export type HabitatSruLevyState = 'out-of-scope' | 'exempt' | 'subject'
+
 export interface HabitatSruLevyScalarEvidence {
   label: string
   value: string
-  /** Served rank of the focal scalar among eligible peers; null when ineligible or off. */
+  /** Served rank of the focal scalar among subject peers; null for a dash or when off. */
   rank: { position: number; size: number; ties?: number | null; direction: 'plus-est-mieux'; key: string } | null
   ariaLabel: string
 }
 
 export interface HabitatSruLevyEvidence {
-  /** Whether the focal commune (or any member commune) is subject to the levy. */
-  eligible: boolean
+  /** SRU situation of the focal commune, or of an aggregate's member communes. */
+  state: HabitatSruLevyState
   /** The paired scalars under the status badge: levy, then missing dwellings. */
   focal: readonly [HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence]
   /** The paired group sums under the comparison table; null under « Aucune comparaison ». */

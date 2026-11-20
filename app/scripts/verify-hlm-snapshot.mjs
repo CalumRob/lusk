@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
-const base = 'http://localhost:5280'
+const base = process.env.HLM_BASE ?? 'http://127.0.0.1:5282'
 const evidence = process.env.HLM_SCREENSHOTS
 if (evidence) await mkdir(evidence, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome' })
@@ -15,22 +15,21 @@ const routes = [
 ]
 
 try {
-  for (const viewport of [undefined, { width: 390, height: 844 }]) {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport })
     const size = page.viewportSize()
     for (const [route, focal, peerLabel, memberLabel] of routes) {
       const response = await page.goto(`${base}/territoire/${route}?theme=habitat&prototype=hlm`)
       assert.equal(response?.status(), 200)
       const cloud = page.locator('.snapshot-cloud')
-      const svg = cloud.locator('.snapshot-cloud-svg')
-      const region = cloud.getByRole('region', { name: /^Graphique défilant/ })
+      const svg = cloud.locator('.cahier-scatter-svg')
+      const region = cloud.getByRole('region', { name: /^Graphique/ })
       const right = cloud.getByRole('button', { name: 'Défiler vers la droite' })
       const left = cloud.getByRole('button', { name: 'Défiler vers la gauche' })
-      await right.waitFor()
       await region.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       assert.match(await svg.getAttribute('aria-label'), new RegExp(`^${peerLabel}`))
-      assert.equal(await cloud.locator('.snapshot-cloud-focal-label').textContent(), focal)
-      assert.equal(await page.locator('.snapshot-sources a').count(), 3)
+      assert.equal(await cloud.locator('.cahier-scatter-focal-label').textContent(), focal)
+      assert.equal(await page.locator('.snapshot-sources a').count(), 4)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), size.width)
       const metrics = () => region.evaluate((e) => ({ width: e.clientWidth, content: e.scrollWidth, left: e.scrollLeft, page: scrollY }))
       const regionId = await region.getAttribute('id')
@@ -38,36 +37,40 @@ try {
         const e = document.getElementById(id)
         return e && (direction === 'right' ? e.scrollLeft > from : e.scrollLeft < from)
       }, { id: regionId, from, direction }, { timeout: 3000 })
-      assert.equal(await right.getAttribute('aria-controls'), regionId)
-      const start = await metrics()
-      assert(start.content > start.width)
+      // The scroll affordances only render when the cloud overflows (narrow layouts).
+      let start = null, pointer = null, keyboard = null, horizontal = null, shifted = null, vertical = null
+      if ((await right.count()) > 0) {
+        assert.equal(await right.getAttribute('aria-controls'), regionId)
+        start = await metrics()
+        assert(start.content > start.width)
 
-      await right.click()
-      await offsetChanged(start.left, 'right')
-      const pointer = await metrics()
-      await left.click()
-      await offsetChanged(pointer.left, 'left')
-      await region.press('ArrowRight')
-      await offsetChanged(start.left, 'right')
-      const keyboard = await metrics()
-      await region.press('ArrowLeft')
-      await offsetChanged(keyboard.left, 'left')
+        await right.click()
+        await offsetChanged(start.left, 'right')
+        pointer = await metrics()
+        await left.click()
+        await offsetChanged(pointer.left, 'left')
+        await region.press('ArrowRight')
+        await offsetChanged(start.left, 'right')
+        keyboard = await metrics()
+        await region.press('ArrowLeft')
+        await offsetChanged(keyboard.left, 'left')
 
-      const bounds = await region.boundingBox()
-      assert(bounds)
-      await page.mouse.move(bounds.x + 30, bounds.y + 70)
-      await page.mouse.wheel(130, 0) // Horizontal trackpad/wheel delta.
-      await offsetChanged(start.left, 'right')
-      const horizontal = await metrics()
-      await page.keyboard.down('Shift')
-      await page.mouse.wheel(0, -130) // Conventional wheel on the horizontal scrollport.
-      await page.keyboard.up('Shift')
-      await offsetChanged(horizontal.left, 'left')
-      const shifted = await metrics()
-      await page.mouse.wheel(0, 130)
-      await page.waitForFunction((from) => scrollY > from, shifted.page, { timeout: 3000 })
-      const vertical = await metrics()
-      assert.equal(vertical.left, shifted.left)
+        const bounds = await region.boundingBox()
+        assert(bounds)
+        await page.mouse.move(bounds.x + 30, bounds.y + 70)
+        await page.mouse.wheel(130, 0) // Horizontal trackpad/wheel delta.
+        await offsetChanged(start.left, 'right')
+        horizontal = await metrics()
+        await page.keyboard.down('Shift')
+        await page.mouse.wheel(0, -130) // Conventional wheel on the horizontal scrollport.
+        await page.keyboard.up('Shift')
+        await offsetChanged(horizontal.left, 'left')
+        shifted = await metrics()
+        await page.mouse.wheel(0, 130)
+        await page.waitForFunction((from) => scrollY > from, shifted.page, { timeout: 3000 })
+        vertical = await metrics()
+        assert.equal(vertical.left, shifted.left)
+      }
 
       // Focus via keyboard in the actual browser, then inspect a point and dismiss it.
       await region.focus()
@@ -80,12 +83,51 @@ try {
       await page.keyboard.press('Escape')
       await tooltip.waitFor({ state: 'hidden' })
 
+      // The focal title identifies the first table; only the compared table has a caption.
+      assert.equal(await page.locator('.snapshot-focal-title').textContent(), focal)
       const captions = await page.locator('.snapshot-categories caption').allTextContents()
-      assert.deepEqual(captions, memberLabel ? [focal, 'Groupe comparé'] : ['Groupe comparé'])
+      assert.deepEqual(captions, ['Groupe comparé'])
       const counts = await page.locator('.snapshot-categories').evaluateAll((tables) =>
         tables.map((table) => Array.from(table.querySelectorAll('td'), (cell) => cell.textContent)))
-      const swatch = await page.locator('.snapshot-categories td').first().evaluate((cell) => getComputedStyle(cell).color)
+      const swatch = await page.locator('.snapshot-categories:not(.snapshot-categories--focal) td').first().evaluate((cell) => getComputedStyle(cell).color)
       assert.equal(swatch, 'rgb(113, 155, 150)')
+
+      let levyLayout = null
+      if (size.width === 390) {
+        // Runtime proof that the paired scalars stack and stay inside their cells
+        // and the status figure, with no overlapping scalar boxes.
+        levyLayout = await page.evaluate(() => {
+          const fig = document.querySelector('.snapshot-status-col').getBoundingClientRect()
+          const pairs = ['.snapshot-levy-focal', '.snapshot-levy-group'].map((root) => {
+            const pair = document.querySelector(`${root} .summary-metrics--paired`)
+            const cols = getComputedStyle(pair).gridTemplateColumns.split(/\s+/).filter(Boolean).length
+            const scalars = [...pair.querySelectorAll('.cahier-figure-scalar')].map((scalar) => {
+              const box = scalar.getBoundingClientRect()
+              const value = scalar.querySelector('.cahier-figure-scalar-value strong').getBoundingClientRect()
+              const rank = scalar.querySelector('.cahier-rank-ink')?.getBoundingClientRect() ?? null
+              return {
+                box: { l: box.left, r: box.right, t: box.top, b: box.bottom },
+                value: { l: value.left, r: value.right, b: value.bottom },
+                rank: rank ? { l: rank.left, r: rank.right, t: rank.top } : null,
+              }
+            })
+            return { cols, scalars }
+          })
+          return { fig: { l: fig.left, r: fig.right }, pairs }
+        })
+        assert.deepEqual(levyLayout.pairs.map((pair) => pair.cols), [1, 1], 'both scalar pairs must be one column at 390')
+        for (const pair of levyLayout.pairs) {
+          const [first, second] = pair.scalars
+          assert(first.box.b <= second.box.t + 1, 'scalar cells must not overlap')
+          for (const scalar of pair.scalars) {
+            for (const item of [scalar.value, scalar.rank].filter(Boolean)) {
+              assert(item.l >= scalar.box.l - 1 && item.r <= scalar.box.r + 1, 'scalar content must stay in its cell')
+              assert(item.l >= levyLayout.fig.l - 1 && item.r <= levyLayout.fig.r + 1, 'scalar content must stay in the figure')
+            }
+            if (scalar.rank) assert(scalar.rank.t >= scalar.value.b - 1, 'rank must sit below its value')
+          }
+        }
+      }
       const name = route.replace('/', '-')
       if (evidence) await cloud.screenshot({ path: resolve(evidence, `${name}-${size.width}-comparison.png`) })
 
@@ -114,7 +156,7 @@ try {
         assert.equal(await page.locator('.snapshot-categories').count(), 1)
       }
 
-      console.log(JSON.stringify({ route, size, captions, counts, swatch, peerLabel, memberLabel, start, pointer, keyboard, horizontal, shifted, vertical }))
+      console.log(JSON.stringify({ route, size, captions, counts, swatch, levyLayout, peerLabel, memberLabel, start, pointer, keyboard, horizontal, shifted, vertical }))
     }
     await page.close()
   }
