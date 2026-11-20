@@ -127,9 +127,13 @@ function levySums(members: readonly HlmCommune[]): LevySums {
   }
 }
 
-/** Same served-rank mechanism as the bars: rank 1 = largest, ties shown. */
+/** Same served-rank mechanism as the bars: rank 1 = largest, ties shown.
+ *  A territory may appear twice in a selection (the focal alongside its peers):
+ *  keep its last value once so the rank size counts distinct territories only. */
 function levyRank(code: string, metric: LevySnapshotMetric, values: readonly { code: string; value: number }[]): LevyRank {
-  return compareSnapshotValues(code, metric, values).rank
+  const distinct = new Map<string, number>()
+  for (const entry of values) distinct.set(entry.code, entry.value)
+  return compareSnapshotValues(code, metric, [...distinct].map(([entryCode, value]) => ({ code: entryCode, value }))).rank
 }
 
 const rankNote = (rank: LevyRank) => rank

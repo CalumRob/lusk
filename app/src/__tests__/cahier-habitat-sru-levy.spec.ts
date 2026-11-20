@@ -60,6 +60,9 @@ function epciPeers() {
 function departementPeers() {
   return ['22', '29', '56'].map((code) => ({ code, name: code, members: communes.filter((c) => c.dept === code) }))
 }
+function departementPeersIncludingFocal() {
+  return [...departementPeers(), { code: '35', name: '35', members: communes.filter((c) => c.dept === '35') }]
+}
 
 const render = (evidence: ReturnType<typeof communeEvidence>) => mount(CahierHabitatSruSection, { props: { evidence } })
 const values = (scalars: readonly { value: string }[]) => scalars.map((scalar) => spaces(scalar.value))
@@ -275,6 +278,28 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     expect(tables[1]!.get('caption').text()).toBe(GROUPE_COMPARE_LABEL)
     expect(wrapper.get('.snapshot-focal-title').text()).toBe('243500782')
     wrapper.unmount()
+  })
+
+  it('REGRESSION: a focal already in the peer group is not counted twice in the rank size', () => {
+    const members = communes.filter((c) => c.dept === '35')
+    const withFocal = aggregateEvidence('departement', '35', members, departementPeersIncludingFocal(), false).levy
+    const withoutFocal = aggregateEvidence('departement', '35', members, departementPeers(), false).levy
+    for (const levy of [withFocal, withoutFocal]) {
+      expect(levy.group!.scalars[0]!.rank).toMatchObject({ size: 4, position: 4 })
+      expect(levy.group!.scalars[1]!.rank).toMatchObject({ size: 4 })
+      expect(formatServedRank(levy.group!.scalars[0]!.rank)).toBe('4e/4')
+    }
+  })
+
+  it('REGRESSION: the commune rank denominator counts distinct communes even if the focal appears twice', () => {
+    const focal = byCode('56107')
+    const group = [...communes.filter((c) => c.epciCode === focal.epciCode), focal]
+    const evidence = buildHabitatSruSection({
+      territory: { type: 'commune', code: focal.code, name: focal.name },
+      focal, group, comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false,
+    }).evidence!
+    expect(evidence.levy.group!.scalars[0]!.rank).toMatchObject({ position: 1, size: 14 })
+    expect(evidence.levy.group!.scalars[1]!.rank).toMatchObject({ position: 3, size: 14 })
   })
 
   it('counts only eligible peers in the rank denominator', () => {
