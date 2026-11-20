@@ -21,8 +21,6 @@ export const HABITAT_SRU_COPY = {
     /** An ineligible commune has a legal state, not a zero amount. */
     notEligible: 'Non éligible',
     noShortfall: '—',
-    /** Aggregate and group sums are labelled as sums of communes. */
-    sumSuffix: ' (somme des communes)',
   },
 } as const
 

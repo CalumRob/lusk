@@ -70,7 +70,7 @@ describe('HLM snapshot strict Cahier source contract (#1039)', () => {
     expect(cssRule(sectionStyle, '.snapshot-categories th'))
       .toContain('font: var(--type-figure-label)')
     const countRule = cssRule(sectionStyle, '.snapshot-categories td')
-    expect(countRule).toContain('font: var(--type-figure-comparison)')
+    expect(countRule).toContain('font: var(--type-figure-comparison-strong)')
     expect(countRule).toContain('color: var(--cahier-comparison-mint)')
     expect(countRule).not.toContain('--type-figure-value')
     expect(countRule).not.toContain('--ink')
@@ -101,7 +101,7 @@ describe('HLM snapshot strict Cahier source contract (#1039)', () => {
 
   it('uses a glyph-free axis label for the comparison table', () => {
     const wrapper = mountSection()
-    const title = wrapper.get('.snapshot-compare-title')
+    const title = wrapper.get('.snapshot-categories .snapshot-compare-title')
     expect(title.classes()).toContain('type-figure-label')
     expect(title.text()).toBe(GROUPE_COMPARE_LABEL)
     expect(title.find('.cahier-figure-legend-mark').exists()).toBe(false)

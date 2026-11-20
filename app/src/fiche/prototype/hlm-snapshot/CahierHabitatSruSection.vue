@@ -54,17 +54,15 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
     <div class="snapshot-opening">
       <figure class="snapshot-status-col">
         <figcaption class="cahier-figure-title">{{ evidence.figureTitles.status }}</figcaption>
+        <p class="snapshot-focal-title snapshot-compare-title type-figure-label">{{ evidence.focalName }}</p>
         <CahierFigureLegend v-if="status" class="snapshot-status-badge"
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
         <div class="snapshot-levy-focal">
           <div class="summary-metrics summary-metrics--paired">
             <CahierFigureScalar v-for="scalar in evidence.levy.focal" :key="scalar.label"
-              :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel">
-              <template v-if="scalar.rank" #reference>
-                <CahierRank :served-rank="scalar.rank" placement="comparison" />
-              </template>
-            </CahierFigureScalar>
+              :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel"
+              color-value />
           </div>
         </div>
 
@@ -96,7 +94,12 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           <div v-if="table.key === 'comparison' && evidence.levy.group" class="snapshot-levy-group">
             <div class="summary-metrics summary-metrics--paired">
               <CahierFigureScalar v-for="scalar in evidence.levy.group.scalars" :key="scalar.label"
-                :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel" />
+                :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel"
+                color-value>
+                <template v-if="scalar.rank" #reference>
+                  <CahierRank :served-rank="scalar.rank" placement="comparison" />
+                </template>
+              </CahierFigureScalar>
             </div>
           </div>
         </template>
@@ -150,12 +153,16 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   justify-content: center;
   margin-block: var(--space-4);
 }
-/* The paired-metrics grid itself lives in the shared Cahier figure stylesheet. */
+.snapshot-focal-title { margin: 0; }
+/* The paired-metrics grid itself lives in the shared Cahier figure stylesheet.
+ * Each pair tints its shared scalar values with its own role colour. */
 .snapshot-levy-focal { margin-block: var(--space-4); }
+.snapshot-levy-focal :deep(.cahier-figure-scalar) { --color-figure-series-label: var(--cahier-theme-strong); }
 /* The sums sit inside the group block already captioned by the table above. */
 .snapshot-levy-group {
   margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--fine-rule);
 }
+.snapshot-levy-group :deep(.cahier-figure-scalar) { --color-figure-series-label: var(--cahier-comparison-mint); }
 .snapshot-compare-title { padding-block-end: var(--space-2); color: var(--cahier-default); text-align: center; }
 
 .snapshot-categories {
@@ -174,7 +181,7 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 .snapshot-categories td {
   padding: var(--space-2) var(--space-1);
   color: var(--cahier-comparison-mint);
-  font: var(--type-figure-comparison);
+  font: var(--type-figure-comparison-strong);
 }
 /* The focal territory's counts take the SRU status colour of their column (the same
  * --hlm-status-* as the cloud legend) at the figure-value size. The comparison table

@@ -142,15 +142,18 @@ function levyScalar(
   return { label, value, rank, ariaLabel }
 }
 
-/** The second paired block: sums across the eligible communes of the comparison group. */
-function groupScalars(members: readonly HlmCommune[]) {
+/** The compared pair: sums across eligible communes, carrying the focal's served ranks. */
+function groupScalars(
+  members: readonly HlmCommune[],
+  ranks: { levy: LevyRank; shortfall: LevyRank },
+) {
   const copy = HABITAT_SRU_COPY.levy
   const sums = levySums(members)
   return [
-    levyScalar(`${copy.scalarLabels.levy}${copy.sumSuffix}`, euro(sums.levy), null,
-      `Groupe comparé : somme des prélèvements des communes éligibles, ${euro(sums.levy)}.`),
-    levyScalar(`${copy.scalarLabels.shortfall}${copy.sumSuffix}`, number(sums.shortfall), null,
-      `Groupe comparé : somme des logements manquants des communes éligibles, ${number(sums.shortfall)}.`),
+    levyScalar(copy.scalarLabels.levy, euro(sums.levy), ranks.levy,
+      `Groupe comparé : somme des prélèvements des communes éligibles, ${euro(sums.levy)}.${rankNote(ranks.levy)}`),
+    levyScalar(copy.scalarLabels.shortfall, number(sums.shortfall), ranks.shortfall,
+      `Groupe comparé : somme des logements manquants des communes éligibles, ${number(sums.shortfall)}.${rankNote(ranks.shortfall)}`),
   ] as const
 }
 
@@ -172,11 +175,10 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
   return {
     eligible,
     focal: [
-      levyScalar(copy.scalarLabels.levy, levyValue, ranks.levy, `${copy.scalarLabels.levy} : ${levyValue}.${rankNote(ranks.levy)}`),
-      levyScalar(copy.scalarLabels.shortfall, shortfallValue, ranks.shortfall,
-        `${copy.scalarLabels.shortfall} : ${shortfallValue}.${rankNote(ranks.shortfall)}`),
+      levyScalar(copy.scalarLabels.levy, levyValue, null, `${copy.scalarLabels.levy} : ${levyValue}.`),
+      levyScalar(copy.scalarLabels.shortfall, shortfallValue, null, `${copy.scalarLabels.shortfall} : ${shortfallValue}.`),
     ],
-    group: comparisonNone ? null : { scalars: groupScalars(group) },
+    group: comparisonNone ? null : { scalars: groupScalars(group, ranks) },
   }
 }
 
@@ -211,12 +213,12 @@ function aggregateLevy(
   return {
     eligible,
     focal: [
-      levyScalar(`${copy.scalarLabels.levy}${copy.sumSuffix}`, levyValue, ranks.levy,
-        `Somme des prélèvements des communes éligibles : ${levyValue}.${rankNote(ranks.levy)}`),
-      levyScalar(`${copy.scalarLabels.shortfall}${copy.sumSuffix}`, shortfallValue, ranks.shortfall,
-        `Somme des logements manquants des communes éligibles : ${shortfallValue}.${rankNote(ranks.shortfall)}`),
+      levyScalar(copy.scalarLabels.levy, levyValue, null,
+        `Somme des prélèvements des communes éligibles : ${levyValue}.`),
+      levyScalar(copy.scalarLabels.shortfall, shortfallValue, null,
+        `Somme des logements manquants des communes éligibles : ${shortfallValue}.`),
     ],
-    group: comparisonNone ? null : { scalars: groupScalars(peers.flatMap((peer) => peer.members)) },
+    group: comparisonNone ? null : { scalars: groupScalars(peers.flatMap((peer) => peer.members), ranks) },
   }
 }
 

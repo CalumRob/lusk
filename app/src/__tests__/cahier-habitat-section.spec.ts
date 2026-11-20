@@ -249,7 +249,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(wrapper.get('.snapshot-status-badge').text()).toBe('Objectif : 20 % — Objectif atteint')
     expect(wrapper.get('.snapshot-status-badge').classes()).toContain('cahier-figure-legend')
     expect(wrapper.find('.snapshot-status-badge .cahier-figure-legend-icon').exists()).toBe(true)
-    expect(wrapper.get('.snapshot-compare-title').text()).toBe(GROUPE_COMPARE_LABEL)
+    expect(wrapper.get('.snapshot-categories .snapshot-compare-title').text()).toBe(GROUPE_COMPARE_LABEL)
     expect(wrapper.find('.snapshot-bars .cahier-figure-legend').text()).toContain('Objectif 20,0 %')
     expect(wrapper.find('.snapshot-bars').text()).not.toContain('repère hypothétique')
     expect(wrapper.find('.snapshot-bars').text()).not.toMatch(/moyenne des parts communales|Rangs décroissants/iu)
