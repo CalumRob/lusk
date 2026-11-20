@@ -156,8 +156,12 @@ function comparisonCell(value: string | null, rank: LevyRank, ariaLabel: string)
   return { value, rank: formatServedRank(rank), rankAria: formatServedRankAria(rank), rankEvidence: rank, ariaLabel }
 }
 
-function levyEvidence(line: string | null, rows: HabitatSruLevyEvidence['rows']): HabitatSruLevyEvidence {
-  return { line, tooltipTitle: HABITAT_SRU_COPY.levy.tooltipTitle, note: HABITAT_SRU_COPY.levy.note, rows }
+function levyEvidence(
+  line: string | null,
+  inline: HabitatSruLevyEvidence['inline'],
+  rows: HabitatSruLevyEvidence['rows'],
+): HabitatSruLevyEvidence {
+  return { line, inline, tooltipTitle: HABITAT_SRU_COPY.levy.tooltipTitle, note: HABITAT_SRU_COPY.levy.note, rows }
 }
 
 const rankAria = (rank: LevyRank) => formatServedRankAria(rank) ?? 'non disponible'
@@ -170,10 +174,10 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
   const line = noLine ? null
     : levy! > 0 ? `${copy.amountPrefix} : ${number(levy)} €`
       : copy.none
-  if (noLine) return levyEvidence(line, [])
+  if (noLine) return levyEvidence(line, null, [])
 
-  const medianLevy = median(levyStats(group).payerLevies)
-  const share = levyStats(group).share
+  const groupStats = levyStats(group)
+  const medianLevy = median(groupStats.payerLevies)
   const medianShortfall = median(group.map((commune) => commune.shortfall ?? 0))
   const medianRatio = median(group.map(ratioOfLevy))
   const ranks = {
@@ -181,18 +185,13 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
     shortfall: levyRank(focal.code, 'shortfall', group.map((commune) => ({ code: commune.code, value: commune.shortfall ?? 0 }))),
     ratio: levyRank(focal.code, 'levyPerShortfall', group.map((commune) => ({ code: commune.code, value: ratioOfLevy(commune) }))),
   }
-  const focalLevy = levy! > 0 ? euro(levy) : copy.none
+  const inline = comparisonNone ? null : {
+    label: copy.inlineLabel,
+    value: euro(medianLevy),
+    rank: ranks.levy,
+    ariaLabel: `Groupe comparé : ${copy.inlineLabel}, ${euro(medianLevy)} ; ${shareLabel(groupStats.share)} de communes qui paient ; rang ${rankAria(ranks.levy)}, communes qui ne paient pas comptées à 0 €.`,
+  }
   const rows: CahierTooltipRow[] = [
-    {
-      label: copy.rows.levy, value: focalLevy, tone: 'neutral',
-      ariaLabel: `${copy.rows.levy} : ${focalLevy}. Référence : ${copy.rows.levyMedian} (${euro(medianLevy)}) ; ${copy.rows.payerShare} : ${shareLabel(share)}.`,
-      comparison: comparisonNone ? null : comparisonCell(
-        euro(medianLevy), ranks.levy,
-        `Groupe comparé : ${copy.rows.levyMedian}, ${euro(medianLevy)} ; ${shareLabel(share)} de communes qui paient ; rang ${rankAria(ranks.levy)}, communes qui ne paient pas comptées à 0 €.`,
-      ),
-    },
-    { label: copy.rows.levyMedian, value: euro(medianLevy), tone: 'neutral', comparison: null },
-    { label: copy.rows.payerShare, value: shareLabel(share), tone: 'neutral', comparison: null },
     {
       label: copy.rows.shortfall, value: number(focal.shortfall ?? 0), tone: 'neutral',
       comparison: comparisonNone ? null : comparisonCell(
@@ -208,7 +207,7 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
       ),
     },
   ]
-  return levyEvidence(line, rows)
+  return levyEvidence(line, inline, rows)
 }
 
 /** EPCI and département: plain sums of member communes, compared with same-level peers. */
@@ -220,7 +219,7 @@ function aggregateLevy(
 ): HabitatSruLevyEvidence {
   const copy = HABITAT_SRU_COPY.levy
   const focal = levyStats(members)
-  if (!focal.subject.length) return levyEvidence(null, [])
+  if (!focal.subject.length) return levyEvidence(null, null, [])
   const unit = focal.payers === 1 ? copy.communeSingular : copy.communePlural
   const line = focal.payers > 0
     ? `${copy.amountPrefix} : ${number(focal.total)} € · ${number(focal.payers)} ${unit}`
@@ -232,30 +231,19 @@ function aggregateLevy(
   ])
   const ranks = {
     levy: rankOf('levy', [...peerStats.map((peer) => peer.total), focal.total]),
-    payers: rankOf('levyPayers', [...peerStats.map((peer) => peer.payers), focal.payers]),
     shortfall: rankOf('shortfall', [...peerStats.map((peer) => peer.shortfall), focal.shortfall]),
     ratio: rankOf('levyPerShortfall', [...peerStats.map((peer) => peer.ratio), focal.ratio]),
   }
   const medianLevy = median(peerStats.map((peer) => peer.total))
-  const medianPayers = median(peerStats.map((peer) => peer.payers))
   const medianShortfall = median(peerStats.map((peer) => peer.shortfall))
   const medianRatio = median(peerStats.map((peer) => peer.ratio))
+  const inline = comparisonNone ? null : {
+    label: copy.inlineLabel,
+    value: euro(medianLevy),
+    rank: ranks.levy,
+    ariaLabel: `Groupe comparé : ${copy.inlineLabel}, ${euro(medianLevy)} ; rang ${rankAria(ranks.levy)} (somme des communes membres).`,
+  }
   const rows: CahierTooltipRow[] = [
-    {
-      label: copy.rows.levy, value: euro(focal.total), tone: 'neutral',
-      comparison: comparisonNone ? null : comparisonCell(
-        euro(medianLevy), ranks.levy,
-        `Groupe comparé : ${copy.rows.levyMedianPeers}, ${euro(medianLevy)} ; rang ${rankAria(ranks.levy)} (somme des communes membres).`,
-      ),
-    },
-    { label: copy.rows.levyMedianPeers, value: euro(medianLevy), tone: 'neutral', comparison: null },
-    {
-      label: copy.rows.payers, value: `${number(focal.payers)} ${unit}`, tone: 'neutral',
-      comparison: comparisonNone ? null : comparisonCell(
-        medianPayers === null ? null : number(medianPayers), ranks.payers,
-        `Groupe comparé : médiane du nombre de communes qui paient, ${number(medianPayers)} ; rang ${rankAria(ranks.payers)}.`,
-      ),
-    },
     {
       label: copy.rows.shortfallSum, value: number(focal.shortfall), tone: 'neutral',
       comparison: comparisonNone ? null : comparisonCell(
@@ -271,7 +259,7 @@ function aggregateLevy(
       ),
     },
   ]
-  return levyEvidence(line, rows)
+  return levyEvidence(line, inline, rows)
 }
 
 function proseFor(focal: HlmCommune, comparisonNone: boolean): readonly TextBlock[] {

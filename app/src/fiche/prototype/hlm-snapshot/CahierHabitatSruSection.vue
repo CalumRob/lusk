@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, useId } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
@@ -8,6 +8,7 @@ import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
 import CahierFigureTooltip from '../CahierFigureTooltip.vue'
 import CahierProse from '../CahierProse.vue'
+import CahierRank from '../CahierRank.vue'
 import HlmSnapshotBars from './HlmSnapshotBars.vue'
 import HlmSnapshotCloud from './HlmSnapshotCloud.vue'
 import { number } from './model'
@@ -16,24 +17,6 @@ import { habitatStatusBadge } from './section'
 const props = defineProps<{ evidence: HabitatSruEvidence }>()
 const statusIcons = { met: Check, deficit: X, carence: X }
 const levyTooltipId = `hlm-levy-tooltip-${useId()}`
-const levyOpen = ref(false)
-const levyTrigger = ref<HTMLElement | null>(null)
-const levyTooltipStyle = ref<Record<string, string>>({ left: '50%', top: '0' })
-
-/** The figure sits inside an isolated stacking context below the sticky tabs, so
- *  the shared tooltip is teleported to the body and layered with the popover token. */
-function placeLevy(): void {
-  const trigger = levyTrigger.value
-  if (!trigger) return
-  const bounds = trigger.getBoundingClientRect()
-  const half = Math.min(360, window.innerWidth - 24) / 2
-  const center = Math.max(half + 12, Math.min(bounds.left + bounds.width / 2, window.innerWidth - half - 12))
-  levyTooltipStyle.value = { left: `${center}px`, top: `${bounds.top}px` }
-}
-function openLevy(): void { placeLevy(); levyOpen.value = true }
-function closeLevy(): void { levyOpen.value = false }
-onBeforeUnmount(() => window.removeEventListener('scroll', closeLevy, true))
-window.addEventListener('scroll', closeLevy, true)
 
 const status = computed(() => {
   const kind = props.evidence.status
@@ -76,16 +59,11 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
         <div v-if="evidence.levy.line" class="snapshot-levy">
-          <p class="snapshot-levy-line">{{ evidence.levy.line }}</p>
-          <button ref="levyTrigger" type="button" class="cahier-tooltip-trigger snapshot-levy-trigger"
-            :aria-label="evidence.levy.tooltipTitle" :aria-describedby="levyTooltipId"
-            @mouseenter="openLevy" @mouseleave="closeLevy" @focus="openLevy" @blur="closeLevy"
-            @keydown.esc="closeLevy">?</button>
-          <Teleport to="body">
-            <CahierFigureTooltip :id="levyTooltipId"
-              class="snapshot-levy-tooltip" :class="{ 'is-open': levyOpen }" :style="levyTooltipStyle"
-              :title="evidence.levy.tooltipTitle" :subtitle="evidence.levy.note" :rows="evidence.levy.rows" />
-          </Teleport>
+          <p class="snapshot-levy-line cahier-tooltip-trigger" tabindex="0"
+            :aria-label="evidence.levy.inline?.ariaLabel ?? evidence.levy.line" :aria-describedby="levyTooltipId"
+          >{{ evidence.levy.line }}<span v-if="evidence.levy.inline" class="snapshot-levy-compare"> · {{ evidence.levy.inline.label }} <span class="type-figure-comparison">{{ evidence.levy.inline.value }}</span> · <CahierRank :served-rank="evidence.levy.inline.rank" placement="inline" /></span></p>
+          <CahierFigureTooltip :id="levyTooltipId" class="cahier-figure-tooltip--popover snapshot-levy-tooltip"
+            :title="evidence.levy.tooltipTitle" :subtitle="evidence.levy.note" :rows="evidence.levy.rows" popover />
         </div>
 
           <table v-for="table in statusTables" :key="table.key" class="snapshot-categories" role="table"
@@ -162,30 +140,23 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   justify-content: center;
   margin-block: var(--space-4);
 }
-.snapshot-levy {
-  position: relative; display: flex; align-items: center; justify-content: center;
-  gap: var(--space-2); margin-top: var(--space-2); text-align: center;
-}
+.snapshot-levy { position: relative; margin-top: var(--space-2); text-align: center; }
 .snapshot-levy-line {
   margin: 0; color: var(--cahier-default); font: var(--type-figure-label); letter-spacing: normal;
+  cursor: help;
 }
-.snapshot-levy-trigger {
-  display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0;
-  border: 1px solid var(--fine-rule); border-radius: 50%; background: transparent;
-  color: var(--cahier-default); font: inherit; cursor: help;
-}
-.snapshot-levy-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-/* Five comparison rows open upward from the body-level tooltip so the sticky
- * theme tabs cannot cover them. Long row labels wrap instead of truncating the
- * reference measure (« médian du groupe comparé », commune shortfall sums). */
+.snapshot-levy-line:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
+/* The comparison half stays a wrap-friendly unit: on a 390px screen it drops
+ * to the next line instead of squeezing the median or the served rank. */
+.snapshot-levy-compare { display: inline-block; max-width: 100%; color: var(--cahier-default); }
+.snapshot-levy-compare .type-figure-comparison { color: var(--cahier-comparison-mint); }
+/* Two shared-tooltip rows open upward: the reading sits low on the page, so a
+ * downward tooltip would leave the 390px viewport. The figure frame still owns
+ * the popover CSS; only this placement is local. */
 .snapshot-levy-tooltip {
-  position: fixed; z-index: var(--z-popover); text-align: left;
-  width: min(360px, calc(100vw - 24px));
-  transform: translate(-50%, calc(-100% - 8px));
-  opacity: 0; visibility: hidden; pointer-events: none;
-  transition: opacity 120ms ease, visibility 120ms ease;
+  bottom: calc(100% + var(--space-2)); top: auto; left: 50%;
+  width: min(340px, calc(100vw - 24px)); text-align: left; z-index: var(--z-popover);
 }
-.snapshot-levy-tooltip.is-open { opacity: 1; visibility: visible; }
 .snapshot-levy-tooltip :deep(.cahier-figure-tooltip-label) {
   white-space: normal; overflow: visible; text-overflow: clip;
 }

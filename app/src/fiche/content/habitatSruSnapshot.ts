@@ -66,13 +66,26 @@ export interface HabitatSruCategoryEvidence {
   definition: string | null
 }
 
+export interface HabitatSruLevyInline {
+  /** App-owned label for the reference statistic shown on the same line. */
+  label: string
+  /** Formatted peer median (no invented group levy). */
+  value: string
+  /** The served rank consumed by the shared CahierRank chip. */
+  rank: { position: number; size: number; ties?: number | null; direction: 'plus-est-mieux'; key: string } | null
+  /** Full accessible reading, including the non-payer-as-zero rule. */
+  ariaLabel: string
+}
+
 export interface HabitatSruLevyEvidence {
-  /** The single resolved line under the status badge; null when no line applies. */
+  /** The base resolved line under the status badge; null when no line applies. */
   line: string | null
+  /** Groupe comparé median and served rank on that same line; null when comparison is off. */
+  inline: HabitatSruLevyInline | null
   /** Shared-tooltip title and its honest one-clause caveat (ratio, not price). */
   tooltipTitle: string
   note: string
-  /** Shared-tooltip rows (label · value · Groupe comparé value · rank), resolved in the projection. */
+  /** The two shared-tooltip rows, each with its Groupe comparé value and rank. */
   rows: readonly CahierTooltipRow[]
 }
 
