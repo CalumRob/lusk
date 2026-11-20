@@ -19,6 +19,11 @@ export const HABITAT_SRU_COPY = {
     communePlural: 'communes',
     tooltipTitle: 'Prélèvement SRU 2026',
     rows: {
+      levy: 'Prélèvement 2026',
+      levyMedian: 'Prélèvement médian des communes qui paient',
+      levyMedianPeers: 'Prélèvement médian du groupe comparé',
+      payerShare: 'Part de communes qui paient',
+      payers: 'Communes qui paient',
       shortfall: 'Logements manquants',
       shortfallSum: 'Logements manquants (somme des communes)',
       perShortfall: 'Prélèvement par logement manquant',

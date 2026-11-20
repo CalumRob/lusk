@@ -5,6 +5,8 @@
 import { ratiosOf, statusOf } from './model'
 import type { HlmCommune, HlmStatus } from './model'
 export type SnapshotMetric = 'actual' | 'virtual'
+/** #1039: comparison-only metrics; the levy reading reuses the same served-rank shape. */
+export type LevySnapshotMetric = 'levy' | 'levyPayers' | 'shortfall' | 'levyPerShortfall'
 export interface SnapshotRank { position: number; size: number; ties: number; direction: 'plus-est-mieux'; key: string }
 export interface SnapshotComparison { mean: number | null; eligible: number; omitted: number; rank: SnapshotRank | null }
 export const valueFor = (c: HlmCommune, metric: SnapshotMetric): number | null => {
@@ -15,7 +17,7 @@ export function snapshotComparison(focal: HlmCommune, group: readonly HlmCommune
   return compareSnapshotValues(focal.code, metric, group.map(c => ({ code: c.code, value: valueFor(c, metric) })))
 }
 
-export function compareSnapshotValues(code: string, metric: SnapshotMetric, group: readonly { code: string; value: number | null }[]): SnapshotComparison {
+export function compareSnapshotValues(code: string, metric: SnapshotMetric | LevySnapshotMetric, group: readonly { code: string; value: number | null }[]): SnapshotComparison {
   const values = group.filter((c): c is { code: string; value: number } => c.value !== null)
   const candidate = values.find(c => c.code === code)
   const rank = candidate && values.length >= 2 ? {

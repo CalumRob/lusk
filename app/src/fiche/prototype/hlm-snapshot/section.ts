@@ -16,10 +16,12 @@ import type {
 import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
+import type { CahierTooltipComparison, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
+import { formatServedRank, formatServedRankAria } from '@/fiche/figureGrammaire'
 import { number, ratiosOf, sourceOf, statusLabels, statusOf, stockOf } from './model'
 import type { HlmCommune } from './model'
 import { compareSnapshotValues, snapshotCategories, snapshotComparison, valueFor } from './snapshotProjection'
-import type { SnapshotMetric } from './snapshotProjection'
+import type { LevySnapshotMetric, SnapshotMetric } from './snapshotProjection'
 
 const SOURCES: readonly ContentSource[] = [
   {
@@ -100,52 +102,176 @@ function badgeObjective(target: number | null): string | null {
   return `Objectif : ${number(target, Number.isInteger(target) ? 0 : 1)} %`
 }
 
-/** App-owned tooltip rows: shortfall plus the ratio, labelled as a ratio, never a price. */
-function levyRows(
-  levy: number | null,
-  shortfall: number | null,
-  summed: boolean,
-): HabitatSruLevyEvidence['rows'] {
-  if (levy === null || shortfall === null) return []
-  const copy = HABITAT_SRU_COPY.levy
-  const rows: { label: string; value: string }[] = [
-    { label: summed ? copy.rows.shortfallSum : copy.rows.shortfall, value: number(shortfall) },
-  ]
-  if (shortfall > 0) {
-    rows.push({ label: copy.rows.perShortfall, value: `${number(levy / shortfall)} €` })
+type LevyRank = ReturnType<typeof compareSnapshotValues>['rank']
+
+/** Median, never a mean: a few fiscal-base outliers would distort the group reference. */
+function median(values: readonly number[]): number | null {
+  if (!values.length) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+}
+
+/** The ratio is rapporté to missing dwellings, never a price per dwelling. */
+const ratioOfLevy = (commune: HlmCommune) => (commune.shortfall ?? 0) > 0
+  ? (commune.levy ?? 0) / commune.shortfall! : 0
+
+function shareLabel(share: number | null): string {
+  if (share === null) return 'Non disponible'
+  const percent = Math.round(share * 1000) / 10
+  return `${number(percent, Number.isInteger(percent) ? 0 : 1)} %`
+}
+
+const euro = (value: number | null) => value === null ? 'Non disponible' : `${number(value)} €`
+
+interface LevyStats {
+  subject: readonly HlmCommune[]
+  total: number
+  payers: number
+  payerLevies: number[]
+  share: number | null
+  shortfall: number
+  ratio: number
+}
+
+function levyStats(members: readonly HlmCommune[]): LevyStats {
+  const subject = members.filter((commune) => commune.levy !== null && commune.levy !== undefined)
+  const total = subject.reduce((sum, commune) => sum + commune.levy!, 0)
+  const payerLevies = subject.filter((commune) => commune.levy! > 0).map((commune) => commune.levy!)
+  const shortfall = members.reduce((sum, commune) => sum + (commune.shortfall ?? 0), 0)
+  return {
+    subject, total, payers: payerLevies.length, payerLevies,
+    share: members.length ? payerLevies.length / members.length : null,
+    shortfall, ratio: shortfall > 0 ? total / shortfall : 0,
   }
-  return rows
+}
+
+/** Same served-rank mechanism as the other SRU metrics: rank 1 = largest, ties shown. */
+function levyRank(code: string, metric: LevySnapshotMetric, values: readonly { code: string; value: number }[]): LevyRank {
+  return compareSnapshotValues(code, metric, values).rank
+}
+
+function comparisonCell(value: string | null, rank: LevyRank, ariaLabel: string): CahierTooltipComparison | null {
+  if (value === null) return null
+  return { value, rank: formatServedRank(rank), rankAria: formatServedRankAria(rank), rankEvidence: rank, ariaLabel }
 }
 
 function levyEvidence(line: string | null, rows: HabitatSruLevyEvidence['rows']): HabitatSruLevyEvidence {
   return { line, tooltipTitle: HABITAT_SRU_COPY.levy.tooltipTitle, note: HABITAT_SRU_COPY.levy.note, rows }
 }
 
-/** The three commune display states, resolved once from the joined fixture. */
-function communeLevy(focal: HlmCommune): HabitatSruLevyEvidence {
+const rankAria = (rank: LevyRank) => formatServedRankAria(rank) ?? 'non disponible'
+
+/** The three commune display states and their comparison rows, resolved once. */
+function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparisonNone: boolean): HabitatSruLevyEvidence {
   const copy = HABITAT_SRU_COPY.levy
   const levy = focal.levy ?? null
   const noLine = levy === null || focal.exempt === true
   const line = noLine ? null
     : levy! > 0 ? `${copy.amountPrefix} : ${number(levy)} €`
       : copy.none
-  return levyEvidence(line, noLine ? [] : levyRows(levy, focal.shortfall ?? null, false))
+  if (noLine) return levyEvidence(line, [])
+
+  const medianLevy = median(levyStats(group).payerLevies)
+  const share = levyStats(group).share
+  const medianShortfall = median(group.map((commune) => commune.shortfall ?? 0))
+  const medianRatio = median(group.map(ratioOfLevy))
+  const ranks = {
+    levy: levyRank(focal.code, 'levy', group.map((commune) => ({ code: commune.code, value: commune.levy ?? 0 }))),
+    shortfall: levyRank(focal.code, 'shortfall', group.map((commune) => ({ code: commune.code, value: commune.shortfall ?? 0 }))),
+    ratio: levyRank(focal.code, 'levyPerShortfall', group.map((commune) => ({ code: commune.code, value: ratioOfLevy(commune) }))),
+  }
+  const focalLevy = levy! > 0 ? euro(levy) : copy.none
+  const rows: CahierTooltipRow[] = [
+    {
+      label: copy.rows.levy, value: focalLevy, tone: 'neutral',
+      ariaLabel: `${copy.rows.levy} : ${focalLevy}. Référence : ${copy.rows.levyMedian} (${euro(medianLevy)}) ; ${copy.rows.payerShare} : ${shareLabel(share)}.`,
+      comparison: comparisonNone ? null : comparisonCell(
+        euro(medianLevy), ranks.levy,
+        `Groupe comparé : ${copy.rows.levyMedian}, ${euro(medianLevy)} ; ${shareLabel(share)} de communes qui paient ; rang ${rankAria(ranks.levy)}, communes qui ne paient pas comptées à 0 €.`,
+      ),
+    },
+    { label: copy.rows.levyMedian, value: euro(medianLevy), tone: 'neutral', comparison: null },
+    { label: copy.rows.payerShare, value: shareLabel(share), tone: 'neutral', comparison: null },
+    {
+      label: copy.rows.shortfall, value: number(focal.shortfall ?? 0), tone: 'neutral',
+      comparison: comparisonNone ? null : comparisonCell(
+        number(medianShortfall), ranks.shortfall,
+        `Groupe comparé : médiane des logements manquants, ${number(medianShortfall)} ; rang ${rankAria(ranks.shortfall)}.`,
+      ),
+    },
+    {
+      label: copy.rows.perShortfall, value: `${number(ratioOfLevy(focal))} €`, tone: 'neutral',
+      comparison: comparisonNone ? null : comparisonCell(
+        `${number(medianRatio)} €`, ranks.ratio,
+        `Groupe comparé : médiane du rapport prélèvement / logements manquants, ${number(medianRatio)} € ; rang ${rankAria(ranks.ratio)}.`,
+      ),
+    },
+  ]
+  return levyEvidence(line, rows)
 }
 
-/** EPCI and département: plain sums of member communes, never a territory-wide rate. */
-function aggregateLevy(members: readonly HlmCommune[]): HabitatSruLevyEvidence {
+/** EPCI and département: plain sums of member communes, compared with same-level peers. */
+function aggregateLevy(
+  code: string,
+  members: readonly HlmCommune[],
+  peers: readonly { code: string; members: readonly HlmCommune[] }[],
+  comparisonNone: boolean,
+): HabitatSruLevyEvidence {
   const copy = HABITAT_SRU_COPY.levy
-  const subject = members.filter((commune) => commune.levy !== null && commune.levy !== undefined)
-  if (!subject.length) return levyEvidence(null, [])
-  const total = subject.reduce((sum, commune) => sum + commune.levy!, 0)
-  const payers = subject.filter((commune) => commune.levy! > 0).length
-  const unit = payers === 1 ? copy.communeSingular : copy.communePlural
-  const line = payers > 0
-    ? `${copy.amountPrefix} : ${number(total)} € · ${number(payers)} ${unit}`
+  const focal = levyStats(members)
+  if (!focal.subject.length) return levyEvidence(null, [])
+  const unit = focal.payers === 1 ? copy.communeSingular : copy.communePlural
+  const line = focal.payers > 0
+    ? `${copy.amountPrefix} : ${number(focal.total)} € · ${number(focal.payers)} ${unit}`
     : copy.none
-  const withShortfall = members.filter((commune) => commune.shortfall !== null && commune.shortfall !== undefined)
-  const shortfall = withShortfall.length ? withShortfall.reduce((sum, commune) => sum + commune.shortfall!, 0) : null
-  return levyEvidence(line, payers > 0 ? levyRows(total, shortfall, true) : [])
+  const peerStats = peers.map((peer) => levyStats(peer.members))
+  const rankOf = (metric: LevySnapshotMetric, values: readonly number[]) => levyRank(code, metric, [
+    ...peers.map((peer, index) => ({ code: peer.code, value: values[index]! })),
+    { code, value: values[values.length - 1]! },
+  ])
+  const ranks = {
+    levy: rankOf('levy', [...peerStats.map((peer) => peer.total), focal.total]),
+    payers: rankOf('levyPayers', [...peerStats.map((peer) => peer.payers), focal.payers]),
+    shortfall: rankOf('shortfall', [...peerStats.map((peer) => peer.shortfall), focal.shortfall]),
+    ratio: rankOf('levyPerShortfall', [...peerStats.map((peer) => peer.ratio), focal.ratio]),
+  }
+  const medianLevy = median(peerStats.map((peer) => peer.total))
+  const medianPayers = median(peerStats.map((peer) => peer.payers))
+  const medianShortfall = median(peerStats.map((peer) => peer.shortfall))
+  const medianRatio = median(peerStats.map((peer) => peer.ratio))
+  const rows: CahierTooltipRow[] = [
+    {
+      label: copy.rows.levy, value: euro(focal.total), tone: 'neutral',
+      comparison: comparisonNone ? null : comparisonCell(
+        euro(medianLevy), ranks.levy,
+        `Groupe comparé : ${copy.rows.levyMedianPeers}, ${euro(medianLevy)} ; rang ${rankAria(ranks.levy)} (somme des communes membres).`,
+      ),
+    },
+    { label: copy.rows.levyMedianPeers, value: euro(medianLevy), tone: 'neutral', comparison: null },
+    {
+      label: copy.rows.payers, value: `${number(focal.payers)} ${unit}`, tone: 'neutral',
+      comparison: comparisonNone ? null : comparisonCell(
+        medianPayers === null ? null : number(medianPayers), ranks.payers,
+        `Groupe comparé : médiane du nombre de communes qui paient, ${number(medianPayers)} ; rang ${rankAria(ranks.payers)}.`,
+      ),
+    },
+    {
+      label: copy.rows.shortfallSum, value: number(focal.shortfall), tone: 'neutral',
+      comparison: comparisonNone ? null : comparisonCell(
+        number(medianShortfall), ranks.shortfall,
+        `Groupe comparé : médiane des sommes de logements manquants, ${number(medianShortfall)} ; rang ${rankAria(ranks.shortfall)}.`,
+      ),
+    },
+    {
+      label: copy.rows.perShortfall, value: `${number(focal.ratio)} €`, tone: 'neutral',
+      comparison: comparisonNone ? null : comparisonCell(
+        `${number(medianRatio)} €`, ranks.ratio,
+        `Groupe comparé : médiane du rapport prélèvement / logements manquants, ${number(medianRatio)} € ; rang ${rankAria(ranks.ratio)}.`,
+      ),
+    },
+  ]
+  return levyEvidence(line, rows)
 }
 
 function proseFor(focal: HlmCommune, comparisonNone: boolean): readonly TextBlock[] {
@@ -251,7 +377,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
       focalName: focal.name,
       status,
       statusLabel: statusLabels[status],
-      levy: communeLevy(focal),
+      levy: communeLevy(focal, group, input.comparisonNone),
       target: focal.target,
       entry: focal.entry ?? null,
       classificationNote: focal.classificationNote || null,
@@ -331,7 +457,7 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
     indicators: [],
     evidence: {
       kind: 'habitat-sru-parc-social', territory, focalName: territory.name,
-      status: null, statusLabel: null, levy: aggregateLevy(members),
+      status: null, statusLabel: null, levy: aggregateLevy(territory.code, members, peers, input.comparisonNone),
       target: null, entry: null, classificationNote: null,
       memberStatuses: categoriesFor(counts),
       memberOmittedNote: omittedNote(counts),

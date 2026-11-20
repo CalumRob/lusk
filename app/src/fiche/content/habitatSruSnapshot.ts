@@ -6,6 +6,7 @@
  * is not a producer contract, a production Habitat API or a published SRU
  * reading: the fixture and its projection live beside the prototype.
  */
+import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 
 export type HabitatSruStatus =
@@ -71,8 +72,8 @@ export interface HabitatSruLevyEvidence {
   /** Shared-tooltip title and its honest one-clause caveat (ratio, not price). */
   tooltipTitle: string
   note: string
-  /** Shared-tooltip rows, already formatted by the projection; the renderer only paints them. */
-  rows: readonly { label: string; value: string }[]
+  /** Shared-tooltip rows (label · value · Groupe comparé value · rank), resolved in the projection. */
+  rows: readonly CahierTooltipRow[]
 }
 
 export interface HabitatSruEvidence {
