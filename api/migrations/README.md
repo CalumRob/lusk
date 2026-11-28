@@ -1040,9 +1040,17 @@ deployment.
 Run from `pipeline/`, with the serving credential set process-scoped by the owner
 (never in a shared shell). **Rehearse the whole sequence first on a restored copy of
 production (never `lusk`)**, record timings and receipts, then repeat live. Order:
-fresh `pg_dump` (restore-tested) -> 046 -> 047 -> 048 -> `adopt --dry-run` -> `adopt` ->
-verify -> deploy the new API -> HTTP sweep -> contract migration (#1141) -> **sweep again**.
+fresh `pg_dump` (restore-tested) -> 046 -> 047 -> 048 -> **offline sortie preflight** ->
+`adopt --dry-run` -> `adopt` -> verify -> deploy the new API -> HTTP sweep ->
+contract migration (#1141) -> **sweep again**.
 
+0. `Rscript scripts/verifier-sortie-adoptable.R <sortie>` -- offline step 0. It
+   splits the sortie into a temporary Artefact de ressource store and runs the
+   same per-resource lineage freeze as `adopt`/`apply`, printing one OK/REFUSED
+   line per resource and per-shape counts. It opens no database and writes
+   nothing to the kept sortie. Exit 0 requires every resource to pass; any
+   refusal exits non-zero. Run it on the rehearsal and again on the exact live
+   sortie/lock pair before `adopt --dry-run` (for the kept #1143 sortie: 35/35).
 1. `Rscript scripts/publication.R adopt <sortie> --dry-run` -- opens the same
    session as `apply` (snapshot + reference lock), proves every resource's live rows
    equal its artefact (every persisted column, every row of the resource, vintage
