@@ -69,9 +69,11 @@ test_that("real collection projectors carry the provenance used by resource line
 
 test_that("adopt collection fixtures use the real projector and cannot mask missing provenance", {
   reference <- artefacts_fixture_reference()
-  period <- .adopt_db_collection_projection(reference, "acv")
-  membres <- .adopt_db_collection_projection(reference, "membres")
+  period <- .adopt_db_collection_projection(reference, "subventions_par_domaine")
+  membres <- .adopt_db_collection_projection(reference, "couverture_programmes")
   for (projection in list(period, membres)) {
+    expect_gt(nrow(projection$facts), 0L)
+    expect_gt(nrow(projection$provenance), 0L)
     expected <- unique(projection$facts[c("indicator_id", "source_id", "vintage_id")])
     expected <- expected[order(expected$source_id, expected$vintage_id), , drop = FALSE]
     rownames(expected) <- NULL

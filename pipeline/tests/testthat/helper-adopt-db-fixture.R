@@ -104,28 +104,15 @@
 .adopt_db_collection_projection <- function(reference, indicator) {
   communes <- reference$rows$territory_id[reference$rows$territory_type == "commune"]
   fixture <- programme_collection_fixture(communes)
-  metadata <- fixture$metadata
-  source_indicator <- if (identical(indicator, "acv"))
-    "subventions_par_domaine" else "couverture_programmes"
-  metadata$observed_collection_contracts[[indicator]] <-
-    metadata$observed_collection_contracts[[source_indicator]]
-  metadata$observed_collection_contracts[[source_indicator]] <- NULL
-  metadata$detail_labels[[indicator]] <- metadata$detail_labels[[source_indicator]]
-  metadata$detail_labels[[source_indicator]] <- NULL
-  metadata$indicator_labels[[indicator]] <- metadata$indicator_labels[[source_indicator]]
-  metadata$indicator_labels[[source_indicator]] <- NULL
-  if (!is.null(metadata$indicator_pages[[source_indicator]])) {
-    metadata$indicator_pages[[indicator]] <- metadata$indicator_pages[[source_indicator]]
-    metadata$indicator_pages[[indicator]]$indicator <- indicator
-    metadata$indicator_pages[[source_indicator]] <- NULL
-  }
   # The REAL registered projector owns descriptor, facts, datasets, vintages and
-  # provenance. The adopt fixture no longer patches lineage by hand.
-  register_programme_observed_collections(metadata)[[indicator]]$project(fixture$canonical)
+  # provenance. The adopt fixture no longer patches lineage by hand or aliases
+  # the canonical fact key (an alias would silently project zero rows).
+  register_programme_observed_collections(fixture$metadata)[[indicator]]$project(
+    fixture$canonical)
 }
 
 .adopt_db_anchored_collection <- function(reference)
-  .adopt_db_collection_projection(reference, "membres")
+  .adopt_db_collection_projection(reference, "couverture_programmes")
 
 .adopt_db_series_projection <- function(metadata, reference) {
   payload <- compute_payload_test(communes_fixture_milieux_ocsge(), theme = theme_milieux())
@@ -216,13 +203,18 @@
   milieux_metadata$indicator_pages$artif_par_habitant$series_dataset_id <- "artif_par_habitant"
   jsonlite::write_json(milieux_metadata, milieux_metadata_path, auto_unbox = TRUE,
     null = "null", pretty = TRUE)
-  jsonlite::write_json(list(theme = "programmes", indicator_keys = list("membres", "acv"),
-    sources = list(membres = "programme_source", acv = "programme_source"),
-    source_records = list(programme_source = list(name = "Programmes")),
-    observed_collection_contracts = list(membres = list(kind = "anchored_membership"),
-      acv = list(kind = "period_detail")),
-    indicator_pages = list(membres = list(sources = list("programme_source")),
-      acv = list(sources = list("programme_source")))),
+  jsonlite::write_json(list(theme = "programmes",
+    indicator_keys = list("couverture_programmes", "subventions_par_domaine"),
+    sources = list(couverture_programmes = "acv",
+      subventions_par_domaine = "subventions_scdl"),
+    source_records = list(acv = list(name = "ACV"),
+      subventions_scdl = list(name = "Subventions SCDL")),
+    observed_collection_contracts = list(
+      couverture_programmes = list(kind = "anchored_membership"),
+      subventions_par_domaine = list(kind = "period_detail")),
+    indicator_pages = list(
+      couverture_programmes = list(sources = list("acv")),
+      subventions_par_domaine = list(sources = list("subventions_scdl")))),
     file.path(metadata_directory, "theme_programmes_fixture.json"), auto_unbox = TRUE,
     null = "null", pretty = TRUE)
   # No fake "aedar" indicator declaration: AEDAR is discovered through the producer's
@@ -272,7 +264,7 @@
     jsonlite::read_json(milieux_metadata_path, simplifyVector = FALSE), reference$rows)
   write_owned_series_artifact(serie,
     file.path(sortie, "series-serving", "artif_par_habitant"), "artif_par_habitant")
-  period <- .adopt_db_collection_projection(reference, "acv")
+  period <- .adopt_db_collection_projection(reference, "subventions_par_domaine")
   membres <- .adopt_db_anchored_collection(reference)
   aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference)
   # Exercise the same canonical writer/reader boundary as a kept sortie. The
@@ -287,7 +279,8 @@
     scalar = list(densite = densite, part_passoires = passoires),
     declared_profile = list(structure_age = structure_age, distribution_dpe = dpe),
     owned_series = list(artif_par_habitant = serie),
-    observed_collection = list(acv = period, membres = membres),
+    observed_collection = list(subventions_par_domaine = period,
+      couverture_programmes = membres),
     aedar = list(aedar = aedar))
   sources <- sort(unique(c(scalar$provenance$source_id, structure_age$provenance$source_id,
     dpe$provenance$source_id, serie$provenance$source_id, period$facts$source_id,
