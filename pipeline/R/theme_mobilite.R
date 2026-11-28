@@ -108,6 +108,22 @@ VINTAGES_RACCORDEMENT <- tibble::tribble(
   "2026-10-21", "odbl", "2026-10-10", "2026-10-10"
 )
 
+RACCORDEMENT_NATIONAL_PIN_IDS <- c(
+  "raccordement_national_envelope", "raccordement_national_matrix",
+  "population_raccordement")
+RACCORDEMENT_NATIONAL_PIN_SHA256 <- c(
+  raccordement_national_envelope = RACCORDEMENT_NATIONAL_ENVELOPPE_SHA256,
+  raccordement_national_matrix = MATRICE_RACCORDEMENT_NATIONAL_SHA256,
+  population_raccordement = POPULATION_RACCORDEMENT_SHA256)
+
+# The national curve is derived from these three byte-pinned package inputs.
+# Going forward their observed hashes travel in source-digests.json; a pre-existing
+# kept sortie requires the explicit operator attestation accepted by the owner.
+declaration_source_derivee_raccordement <- function() list(
+  source_id = "raccordement_gtfs_national", kind = "package",
+  inputs = RACCORDEMENT_NATIONAL_PIN_IDS,
+  expected_sha256 = RACCORDEMENT_NATIONAL_PIN_SHA256)
+
 # VINTAGES_MOBILITE_OCSGE_RESEAUX -----------------------------------------------
 # Les quatre états départementaux sont des entrées techniques du manifeste
 # (pour le téléchargement) mais forment une seule source éditoriale pour la
@@ -120,6 +136,12 @@ VINTAGES_MOBILITE_OCSGE_RESEAUX <- tibble::tribble(
   "IGN — OCS GE v2.0 (Nouvelle Génération) — occupation du sol et usage des réseaux routiers en Bretagne",
   "2023–2025", "lov2", "2023-01-01", "2026-07-03"
 )
+
+# Producer-owned derived-source declaration (#1189). The editorial id stays in
+# provenance; the freeze resolves it to the exact locked inputs used to build it.
+declaration_source_derivee_ocsge <- function() list(
+  source_id = "ocsge_reseaux_routiers", kind = "locked",
+  inputs = c(IDS_OCSGE_RESEAUX, "communes_limites", "epci"))
 
 # vintages_mobilite ------------------------------------------------------------
 # Le builder de vintages du thème : la projection générique depuis le

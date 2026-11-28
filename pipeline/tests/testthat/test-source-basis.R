@@ -34,9 +34,11 @@ test_that("les deux registres ne se chevauchent pas et couvrent tout digest (#11
   expect_setequal(
     ids,
     unique(c(unlist(lapply(manifestes, function(m) as.character(m$id))),
-             names(LECTURES_RESEAU)))
+             names(LECTURES_RESEAU), names(lectures_raccordement())))
   )
-  bases <- vapply(ids, base_vintage, character(1))
+  # Package pins are producer-attested, not central-lock vintage sources.
+  ids_base <- setdiff(ids, names(lectures_raccordement()))
+  bases <- vapply(ids_base, base_vintage, character(1))
   expect_false(anyNA(bases))
   expect_true(all(bases %in% BASIS_VINTAGE))
 })

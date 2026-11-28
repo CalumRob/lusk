@@ -101,44 +101,18 @@
     eligible_territories = eligible)
 }
 
-.adopt_db_anchored_collection <- function(reference) {
-  eligible <- reference$rows[reference$rows$territory_type == "commune",
-                            c("territory_id", "territory_type"), drop = FALSE]
-  indicator <- "membres"
-  descriptor <- list(indicator_id = indicator, theme_id = "programmes",
-    kind = "anchored_membership", label = "Membres", unit = "count",
-    allowed_levels = "commune", comparison_detail = NA_character_,
-    comparison_period = NA_character_, direction = "none", descriptor_version = "membres-v1")
-  categories <- data.frame(indicator_id = indicator, detail_key = "petite_ville",
-    label = "Petite ville", ordinal = 0L, source_id = "programme_source",
-    anchor_levels = "{commune}", rider_label = NA_character_, clock_policy = "dataset",
-    stringsAsFactors = FALSE)
-  facts <- data.frame(indicator_id = indicator, territory_id = eligible$territory_id,
-    territory_type = eligible$territory_type, detail_key = "petite_ville",
-    convention_valant_ort = FALSE, source_id = "programme_source", vintage_id = "v1",
-    stringsAsFactors = FALSE)
-  structure(list(descriptor = descriptor, categories = categories, facts = facts,
-    datasets = data.frame(source_id = "programme_source", name = "Programmes",
-      stringsAsFactors = FALSE),
-    vintages = data.frame(source_id = "programme_source", vintage_id = "v1", version = "v1",
-      reference_date = as.Date("2023-01-01"), publication_date = as.Date("2024-01-01"),
-      stringsAsFactors = FALSE), provenance = data.frame(source_id = character(),
-        vintage_id = character(), stringsAsFactors = FALSE)), class = "collection-projection")
+.adopt_db_collection_projection <- function(reference, indicator) {
+  communes <- reference$rows$territory_id[reference$rows$territory_type == "commune"]
+  fixture <- programme_collection_fixture(communes)
+  # The REAL registered projector owns descriptor, facts, datasets, vintages and
+  # provenance. The adopt fixture no longer patches lineage by hand or aliases
+  # the canonical fact key (an alias would silently project zero rows).
+  register_programme_observed_collections(fixture$metadata)[[indicator]]$project(
+    fixture$canonical)
 }
 
-# The splitter derives an artefact's `digests_lignage` from its provenance
-# source ids (splitter_ressources.R:461). Both collection helpers carry facts
-# with a source_id but an intentionally empty provenance (they are shared with
-# adapter-only tests), which would leave the adopt artefact with NO attested
-# lineage and make the shared freeze guard refuse the resource. Give every
-# collection fact its provenance row so the lineage digest resolves from the
-# sortie's source-digests.json and from `fixture$lock`, exactly as the real
-# publisher's projection does.
-.adopt_db_collection_lineage <- function(projection) {
-  data.frame(source_id = as.character(projection$facts$source_id),
-             vintage_id = as.character(projection$facts$vintage_id),
-             stringsAsFactors = FALSE)
-}
+.adopt_db_anchored_collection <- function(reference)
+  .adopt_db_collection_projection(reference, "couverture_programmes")
 
 .adopt_db_series_projection <- function(metadata, reference) {
   payload <- compute_payload_test(communes_fixture_milieux_ocsge(), theme = theme_milieux())
@@ -174,18 +148,9 @@
     reference_version = reference$content_version)
   comparison$membership <- aedar_comparison_membership_rows(
     adaptateur_aedar_reference_rows(FALSE))
-  hashes <- stats::setNames(rep(paste(rep("a", 64), collapse = ""),
-    length(c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins", "density_reference",
-      "density_artifact", "density_aggregate_content_version", "density_reference_identity",
-      "density_reference_sha256", "density_reference_vintage"))),
-    c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins", "density_reference",
-      "density_artifact", "density_aggregate_content_version", "density_reference_identity",
-      "density_reference_sha256", "density_reference_vintage"))
-  hashes[["density_reference_identity"]] <- MANIFEST_CLASSES_DENSITE$id[[1L]]
-  hashes[["density_reference_sha256"]] <- MANIFEST_CLASSES_DENSITE$sha256[[1L]]
-  hashes[["density_reference_vintage"]] <- MANIFEST_CLASSES_DENSITE$vintage[[1L]]
-  identity <- as.character(jsonlite::toJSON(as.list(hashes), auto_unbox = TRUE))
-  input_version <- paste(as.character(openssl::sha256(charToRaw(identity))), collapse = "")
+  evidence <- adaptateur_aedar_manifest_evidence(reference$content_version)
+  identity <- evidence$input_identity
+  input_version <- evidence$input_content_version
   write_aedar_canonical(projection, directory)
   metadata <- list(source_snapshot_id = comparison$source_snapshot_id,
     aedar_content_version = comparison$aedar_content_version,
@@ -229,13 +194,18 @@
   milieux_metadata$indicator_pages$artif_par_habitant$series_dataset_id <- "artif_par_habitant"
   jsonlite::write_json(milieux_metadata, milieux_metadata_path, auto_unbox = TRUE,
     null = "null", pretty = TRUE)
-  jsonlite::write_json(list(theme = "programmes", indicator_keys = list("membres", "acv"),
-    sources = list(membres = "programme_source", acv = "programme_source"),
-    source_records = list(programme_source = list(name = "Programmes")),
-    observed_collection_contracts = list(membres = list(kind = "anchored_membership"),
-      acv = list(kind = "period_detail")),
-    indicator_pages = list(membres = list(sources = list("programme_source")),
-      acv = list(sources = list("programme_source")))),
+  jsonlite::write_json(list(theme = "programmes",
+    indicator_keys = list("couverture_programmes", "subventions_par_domaine"),
+    sources = list(couverture_programmes = "acv",
+      subventions_par_domaine = "subventions_scdl"),
+    source_records = list(acv = list(name = "ACV"),
+      subventions_scdl = list(name = "Subventions SCDL")),
+    observed_collection_contracts = list(
+      couverture_programmes = list(kind = "anchored_membership"),
+      subventions_par_domaine = list(kind = "period_detail")),
+    indicator_pages = list(
+      couverture_programmes = list(sources = list("acv")),
+      subventions_par_domaine = list(sources = list("subventions_scdl")))),
     file.path(metadata_directory, "theme_programmes_fixture.json"), auto_unbox = TRUE,
     null = "null", pretty = TRUE)
   # No fake "aedar" indicator declaration: AEDAR is discovered through the producer's
@@ -285,11 +255,10 @@
     jsonlite::read_json(milieux_metadata_path, simplifyVector = FALSE), reference$rows)
   write_owned_series_artifact(serie,
     file.path(sortie, "series-serving", "artif_par_habitant"), "artif_par_habitant")
-  period <- adaptateur_collection_projection()
-  period$provenance <- .adopt_db_collection_lineage(period)
+  period <- .adopt_db_collection_projection(reference, "subventions_par_domaine")
   membres <- .adopt_db_anchored_collection(reference)
-  membres$provenance <- .adopt_db_collection_lineage(membres)
-  aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference)
+  aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference,
+    directory = file.path(sortie, "aedar"))
   # Exercise the same canonical writer/reader boundary as a kept sortie. The
   # reader owns the descriptor and scalar source fields; no fixture supplies either.
   aedar <- read_aedar_canonical(aedar_manifest$directory,
@@ -302,7 +271,8 @@
     scalar = list(densite = densite, part_passoires = passoires),
     declared_profile = list(structure_age = structure_age, distribution_dpe = dpe),
     owned_series = list(artif_par_habitant = serie),
-    observed_collection = list(acv = period, membres = membres),
+    observed_collection = list(subventions_par_domaine = period,
+      couverture_programmes = membres),
     aedar = list(aedar = aedar))
   sources <- sort(unique(c(scalar$provenance$source_id, structure_age$provenance$source_id,
     dpe$provenance$source_id, serie$provenance$source_id, period$facts$source_id,
@@ -401,6 +371,9 @@
       stop("Unknown adopt fixture resource: ", paste(setdiff(ids, builds$ressource), collapse = ", "),
            call. = FALSE)
     builds <- builds[match(ids, as.character(builds$ressource)), , drop = FALSE]
+    # This test seam substitutes an already-built subset for the splitter; its
+    # expected inventory is exactly that subset, not the original full sortie.
+    attr(builds, "inventaire_attendu") <- builds[c("ressource", "forme")]
     artefacts <- artefacts[as.character(builds$ressource)]
   }
   envir <- parent.frame()

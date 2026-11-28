@@ -10,12 +10,13 @@
 #                                reads, read-only, through the shared serving-session
 #                                seam: `listing > live.json` then
 #                                `LUSK_LIVE_LISTING=live.json plan <sortie>`.
-#   adopt <sortie> [--dry-run] -> split the kept sortie, prove EVERY resource's
+#   adopt <sortie> [--dry-run] [--attestation <file>]
+#                             -> split the kept sortie, prove EVERY resource's
 #                                live rows equal its artefact, then write only
 #                                registry rows, descriptors and adopted receipts in
 #                                one transaction. Any mismatch refuses with zero
 #                                writes. Typed readings are ignored.
-#   apply <ids...> [--confirm-definition <id>] [--retire <id>]
+#   apply <ids...> [--confirm-definition <id>] [--retire <id>] [--attestation <file>]
 #                             -> publishes explicit resources through the SAME
 #                                serving-session seam and the SAME lock/registre
 #                                options as adopt. Refuses before any write on

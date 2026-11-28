@@ -280,10 +280,20 @@ resume_derive_ressource <- function(artefact_live, artefact_built, forme = "scal
 
 # -- Gel restreint au lignage de la ressource ----------------------------------
 
-verifier_gel_lignage_ressource <- function(artefact, registre = NULL, lock = NULL) {
+verifier_gel_lignage_ressource <- function(artefact, registre = NULL, lock = NULL,
+                                           sortie = NULL, attestation = NULL) {
   lignage <- artefact$digests_lignage
   if (!is.list(lignage)) lignage <- list()
   if (is.null(registre)) registre <- lire_lock(lock)
+  attestation <- normaliser_attestation_raccordement(attestation)
+  # Legacy sidecars may still carry the editorial derived id. Resolve it here
+  # with the SAME shared resolver used by the global freeze and the splitter.
+  declarations <- declarations_sources_derivees()
+  for (id in intersect(names(lignage), names(declarations))) {
+    lignage[[id]] <- NULL
+    lignage <- c(lignage, resoudre_source_derivee(id, verrous = registre,
+      sortie = sortie, attestation = attestation))
+  }
   # Le noyau partagé porte TOUTES les raisons de gel, y compris
   # `empreinte_absente` pour les entrées explicites `absent = TRUE`, et le
   # garde d'empreintes vides. Aucune raison n'est réimplémentée ici.
@@ -450,7 +460,7 @@ assembler_plan_publication <- function(builds, artefacts, artefacts_live = list(
 # -- Entrée publique : magasin + listing injecté --------------------------------
 
 plan_publication <- function(root = NULL, builds = NULL, live = NULL, lock = NULL,
-                             registre = NULL, attributions = NULL) {
+                             registre = NULL, attributions = NULL, artefacts = NULL) {
   if (is.null(builds)) builds <- construites_depuis_magasin(root)
   if (is.character(live) && length(live) == 1L) live <- lire_listing_live_fichier(live)
   if (is.null(registre)) registre <- lire_lock(lock)
@@ -459,13 +469,16 @@ plan_publication <- function(root = NULL, builds = NULL, live = NULL, lock = NUL
   if (is.character(attributions) && length(attributions) == 1L)
     attributions <- lire_attributions(attributions)
 
+  artefacts_injectes <- artefacts
   artefacts <- list()
   artefacts_live <- list()
   for (i in seq_len(nrow(builds))) {
     id <- as.character(builds$ressource[[i]])
     version <- as.character(builds$version[[i]])
     forme <- if ("forme" %in% names(builds)) as.character(builds$forme[[i]]) else NULL
-    artefacts[[id]] <- lire_artefact_ressource(id, version, root = root, forme = forme)
+    artefacts[[id]] <- if (!is.null(artefacts_injectes))
+      artefacts_injectes[[id]] else lire_artefact_ressource(id, version, root = root,
+        forme = forme)
     version_live <- version_live_ressource(id, live)
     if (!is.na(version_live)) {
       artefacts_live[[id]] <- if (identical(version_live, version)) artefacts[[id]] else

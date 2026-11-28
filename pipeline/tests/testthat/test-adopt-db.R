@@ -125,7 +125,7 @@ test_that("guarded: real full-path publication adopts every shape with unchanged
   resultat <- reel$resultat
   expect_true(any(grepl("^adoption=match adopted=", reel$sortie)))
   attendus <- c("densite", "part_passoires", "structure_age", "distribution_dpe",
-    "artif_par_habitant", "acv", "membres", "aedar")
+    "artif_par_habitant", "subventions_par_domaine", "couverture_programmes", "aedar")
   expect_setequal(resultat$adopted, attendus)
   expect_identical(.adopt_db_digest(con), avant)
   pub <- DBI::dbGetQuery(con, paste0(
@@ -269,8 +269,8 @@ test_that("guarded: one altered live row in each shape refuses with zero writes"
       where = "indicator_id='structure_age'", num = TRUE),
     list(ressource = "artif_par_habitant", table = "series_dataset_observation",
       colonne = "value", where = "dataset_id='artif_par_habitant'", num = TRUE),
-    list(ressource = "acv", table = "period_detail_observation", colonne = "value",
-      where = "indicator_id='acv'", num = TRUE),
+    list(ressource = "subventions_par_domaine", table = "period_detail_observation",
+      colonne = "value", where = "indicator_id='subventions_par_domaine'", num = TRUE),
     list(ressource = "aedar", table = "aedar_territorial_aggregate", colonne = "n_observed",
       where = "territory_type='commune'", num = TRUE))
   for (x in cas) {

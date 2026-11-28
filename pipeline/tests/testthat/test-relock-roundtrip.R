@@ -47,10 +47,11 @@ test_that("chaque id que digests_run d'un run complet publie résout vers une ba
   expect_setequal(
     ids,
     unique(c(unlist(lapply(manifestes, function(m) as.character(m$id))),
-             names(LECTURES_RESEAU)))
+             names(LECTURES_RESEAU), names(lectures_raccordement())))
   )
   expect_true(all(paste0("geometrie_", names(NIVEAUX_GEOMETRIE)) %in% ids))
-  for (id in ids) expect_true(nzchar(base_vintage(id)), info = id)
+  ids_relock <- setdiff(ids, names(lectures_raccordement()))
+  for (id in ids_relock) expect_true(nzchar(base_vintage(id)), info = id)
 })
 
 test_that("relock puis garde sur le MÊME run complet passent ; une dérive est refusée (#1122)", {
@@ -85,9 +86,10 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
   expect_setequal(names(publies), ids_digests_publication(manifestes = manifestes))
   expect_true(all(paste0("geometrie_", names(NIVEAUX_GEOMETRIE)) %in% names(publies)))
 
-  # Le relock accepte TOUS les ids du run, y compris geometrie_*, puis le garde
-  # accepte ce MÊME répertoire.
+  # Le relock accepte les ids central-lock, y compris geometrie_*, mais exclut
+  # les pins package raccordement ; le garde résout ensuite ces pins séparément.
   relock_sources(run_dir, lock = lock)
+  expect_false(any(names(lectures_raccordement()) %in% names(lire_lock(lock))))
   expect_true(verifier_gel_release(run_dir, lock = lock))
 
   # Une seule empreinte mutée — précisément une couche WFS non-manifeste — est

@@ -4,6 +4,29 @@ AEDAR_AGGREGATE_LEVELS <- c("commune", "epci", "departement", "region")
 AEDAR_RESOURCE_ID <- "aedar"
 AEDAR_AGGREGATE_SOURCE_ID <- "aedar_bretagne"
 AEDAR_AGGREGATE_VINTAGE <- "2026-v1"
+
+# Producer-owned derived-source declaration (#1189). AEDAR's fingerprints stay
+# in this producer (ADR-0048 decision 3); the canonical comparison manifest binds
+# the address/pooled inputs through its input_content_version.
+declaration_source_derivee_aedar <- function() {
+  resources <- AEDAR_SOURCE_RESOURCES
+  ids <- ifelse(resources$kind == "address",
+    paste0("aedar_address_", resources$mode),
+    ifelse(resources$kind == "aggregate",
+      paste0("aedar_aggregate_", resources$level), "aedar_documentation"))
+  expected <- stats::setNames(lapply(seq_len(nrow(resources)), function(i)
+    list(algorithm = "sha1", digest = resources$sha1[[i]])), ids)
+  metadata_ids <- c("aedar_typequ_hierarchy", "aedar_typequ_gamme")
+  expected[metadata_ids] <- lapply(seq_len(nrow(AEDAR_TYPEQU_METADATA_RESOURCES)),
+    function(i) list(algorithm = "sha256",
+      digest = AEDAR_TYPEQU_METADATA_RESOURCES$sha256[[i]]))
+  expected[["aedar_typequ_registry"]] <- list(algorithm = "sha256",
+    digest = AEDAR_TYPEQU_REGISTRY_SHA256)
+  list(source_id = AEDAR_AGGREGATE_SOURCE_ID, kind = "aedar",
+    inputs = c(ids, metadata_ids, "aedar_typequ_registry",
+      "aedar_comparison_input_content_version"), expected = expected)
+}
+
 # Les trois fichiers du répertoire canonique AEDAR : contrat unique du
 # PRODUCTEUR, partagé avec le splitter par thème (ADR-0049, #1135). Écriture,
 # lecture et détection de répertoire lisent TOUTES cette même constante.

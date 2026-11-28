@@ -1,3 +1,31 @@
+# Observed collections persist source_id/vintage_id on every fact. The Artefact
+# de ressource carries the same provenance grain as the other shapes: one unique
+# indicator × source × vintage association, derived here by the real collection
+# projectors so the splitter can attest lineage without a fixture-only patch.
+provenance_observed_collection <- function(facts) {
+  champs <- c("indicator_id", "source_id", "vintage_id")
+  if (!is.data.frame(facts) || !all(champs %in% names(facts)))
+    stop("Observed collection provenance requires indicator/source/vintage facts", call. = FALSE)
+  if (anyNA(facts[champs]) || any(!nzchar(as.character(facts$source_id))) ||
+      any(!nzchar(as.character(facts$vintage_id))))
+    stop("Observed collection provenance has a missing source or vintage", call. = FALSE)
+  provenance <- unique(facts[champs])
+  provenance <- provenance[order(provenance$indicator_id, provenance$source_id,
+    provenance$vintage_id), , drop = FALSE]
+  rownames(provenance) <- NULL
+  provenance
+}
+
+# The persisted collection token predates the Artefact de ressource provenance
+# grain. Every fact already carries source_id/vintage_id, so the derived
+# provenance table adds no information to this token. Exclude it here, ONCE,
+# and keep the publisher, adapter and splitter on the historical content identity.
+version_contenu_collection <- function(projection) {
+  if (!is.list(projection)) stop("Collection content version requires a projection",
+    call. = FALSE)
+  scalar_content_version(projection[setdiff(names(projection), "provenance")])
+}
+
 # A sparse year/detail grain is not a dense profile and never fills absent cells.
 project_programme_period_details <- function(canonical,metadata,indicator) {
   page <- metadata$indicator_pages[[indicator]]
@@ -40,7 +68,10 @@ project_programme_period_details <- function(canonical,metadata,indicator) {
       source_id=rep(source,nrow(raw)),vintage_id=rep(vintage_id,nrow(raw))),
     datasets=data.frame(source_id=source,name=p$source_name),
     vintages=data.frame(source_id=source,vintage_id=vintage_id,version=p$source_version,
-      reference_date=p$reference_date,publication_date=p$publication_date))
+      reference_date=p$reference_date,publication_date=p$publication_date),
+    provenance=provenance_observed_collection(data.frame(
+      indicator_id=rep(indicator,nrow(raw)),source_id=rep(source,nrow(raw)),
+      vintage_id=rep(vintage_id,nrow(raw)),stringsAsFactors=FALSE)))
 }
 
 project_programme_memberships <- function(canonical,metadata,indicator) {
@@ -94,7 +125,10 @@ project_programme_memberships <- function(canonical,metadata,indicator) {
     datasets=data.frame(source_id=vapply(policy$categories,function(contract) contract$source,character(1)),
       name=vapply(policy$categories,function(contract) as.character(canonical$vintages$source[canonical$vintages$id==contract$source]),character(1))),
     vintages=unique(data.frame(source_id=sources,vintage_id=vintage_ids,version=as.character(raw$vintage_version),
-      reference_date=as.Date(raw$vintage_date_reference),publication_date=as.Date(raw$vintage_date_publication))))
+      reference_date=as.Date(raw$vintage_date_reference),publication_date=as.Date(raw$vintage_date_publication))),
+    provenance=provenance_observed_collection(data.frame(
+      indicator_id=rep(indicator,nrow(raw)),source_id=sources,vintage_id=vintage_ids,
+      stringsAsFactors=FALSE)))
 }
 
 register_programme_observed_collections <- function(metadata) {
@@ -374,7 +408,7 @@ lignes_collection_persistees <- function(artefact) {
 
 publish_observed_collection <- function(projection,con,artifact_directory=NULL) {
   d <- projection$descriptor; indicator <- d$indicator_id
-  version <- scalar_content_version(projection)
+  version <- version_contenu_collection(projection)
   DBI::dbWithTransaction(con,{
     reference <- comparisons <- comparison_version <- NULL
     comparison_stale <- FALSE
@@ -482,7 +516,7 @@ publish_observed_collection <- function(projection,con,artifact_directory=NULL) 
 # replace_comparisons(); the production path above performs the same operations
 # directly through DBI inside dbWithTransaction().
 publish_observed_collection_with_adapter <- function(projection, adapter) {
-  d <- projection$descriptor; version <- scalar_content_version(projection)
+  d <- projection$descriptor; version <- version_contenu_collection(projection)
   protocol_db <- list(
     transaction = function(expr) adapter$transaction(function() force(expr)),
     lock = if (is.function(adapter$lock)) function(owner) adapter$lock(owner) else NULL,

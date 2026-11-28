@@ -78,14 +78,31 @@ contenu_artefact <- function(faits, descripteur, provenance, comparaison = NULL)
 # (sha256 = NA, absent = TRUE) — jamais tu, jamais remplacé par une autre source.
 # Le Plan de publication (#1136) s'appuie sur ces entrées explicites pour refuser
 # une ressource dont le lignage ne peut être vérifié.
-digests_lignage_ressource <- function(source_ids, digests = list()) {
+digests_lignage_ressource <- function(source_ids, digests = list(), verrous = list(),
+                                      sortie = NULL, attestation = NULL,
+                                      evidence = list()) {
   ids <- sort(unique(as.character(source_ids[!is.na(source_ids)])))
   if (!length(ids)) return(list())
-  presents <- if (is.list(digests) && length(digests)) digests[names(digests) %in% ids] else list()
-  manquants <- setdiff(ids, names(presents))
-  for (id in manquants)
-    presents[[id]] <- list(source_id = id, sha256 = NA_character_, absent = TRUE)
-  presents[sort(names(presents))]
+  declarations <- declarations_sources_derivees()
+  resultat <- list()
+  for (id in ids) {
+    if (id %in% names(declarations)) {
+      resultat <- c(resultat, resoudre_source_derivee(id, digests = digests,
+        verrous = verrous, sortie = sortie, attestation = attestation,
+        evidence = evidence))
+    } else {
+      digest <- if (is.list(digests) && id %in% names(digests)) digests[[id]] else
+        list(source_id = id, sha256 = NA_character_, absent = TRUE)
+      digest$source_id <- id
+      digest$kind <- "observed_read"
+      digest$algorithm <- "sha256"
+      digest$digest <- champ_caractere(digest$sha256)
+      digest$expected <- champ_caractere(verrous[[id]]$sha256)
+      digest$observed <- champ_caractere(digest$sha256)
+      resultat[[id]] <- digest
+    }
+  }
+  resultat[sort(names(resultat))]
 }
 
 verifier_dossier_artefact <- function(dossier, ressource, forme, version) {

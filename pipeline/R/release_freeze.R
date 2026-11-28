@@ -46,6 +46,13 @@ evaluer_gel_empreintes <- function(digests, registre, ids = NULL,
     # empreinte dans source-digests.json) n'est pas une attestation. Même
     # raison, même message que le garde global : une seule implementation.
     digest <- digests[[i]]
+    if (!is.null(digest$derived_id)) {
+      verifier_empreintes_derivees(list(digest), verrous = registre)
+      next
+    }
+    # Package-pin records are attested by the derived-source resolver against
+    # producer constants, not by sources.lock.json.
+    if (identical(digest$kind, "package_pin")) next
     if (isTRUE(digest$absent) || is.na(champ_caractere(digest$sha256))) {
       stop(erreur_gel_release(
         "empreinte_absente",
@@ -88,7 +95,8 @@ evaluer_gel_empreintes <- function(digests, registre, ids = NULL,
   invisible(TRUE)
 }
 
-verifier_gel_release <- function(sortie, lock = NULL, digests = NULL) {
+verifier_gel_release <- function(sortie, lock = NULL, digests = NULL,
+                                 attestation = NULL) {
   chemin_digests <- file.path(sortie, NOM_DIGESTS)
   if (is.null(digests)) {
     if (!file.exists(chemin_digests)) {
@@ -112,7 +120,11 @@ verifier_gel_release <- function(sortie, lock = NULL, digests = NULL) {
   # normalement PLUS RÉCENT que les empreintes, et un checkout/merge peut en
   # réinitialiser le mtime. La fraîcheur est garantie par l'égalité de contenu
   # et par la dépendance des targets de publication à `digests_run`.
-  evaluer_gel_empreintes(digests, lire_lock(lock), chemin = chemin_digests)
+  verrous <- lire_lock(lock)
+  attestation <- normaliser_attestation_raccordement(attestation)
+  digests <- digests_avec_sources_derivees(digests, sortie, verrous = verrous,
+    attestation = attestation)
+  evaluer_gel_empreintes(digests, verrous, chemin = chemin_digests)
 }
 
 # La couverture des points d'entree n'est PLUS une liste statique : le test structurel (helper-provenance-audit.R) parcourt tous les appels a dbConnect / configuration_service_postgres dans R/ et scripts/ et exige un garde ou une exception documentee. Une nouvelle voie non gardee fait donc echouer la suite.
