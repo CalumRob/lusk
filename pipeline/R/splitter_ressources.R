@@ -486,7 +486,8 @@ sources_provenance_ressource <- function(provenance) {
 }
 
 splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference = NULL,
-                            digests = NULL, metadata_directory = NULL) {
+                            digests = NULL, metadata_directory = NULL,
+                            verrous = list(), attestation = NULL) {
   if (is.null(reference)) reference <- lire_reference_sortie(sortie)
   if (!is.list(reference) || !is.data.frame(reference$rows) ||
       !is.character(reference$content_version) || length(reference$content_version) != 1L ||
@@ -521,7 +522,9 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
       comparaison <- handler$comparaison(projection, id, reference)
       verifier_jetons_comparaison(handler, projection, id, reference, comparaison)
       contenu <- contenu_artefact(faits, descripteur, provenance, comparaison)
-      digests_lignage <- digests_lignage_ressource(sources_provenance_ressource(provenance), digests)
+      digests_lignage <- digests_lignage_ressource(
+        sources_provenance_ressource(provenance), digests, verrous = verrous,
+        sortie = sortie, attestation = attestation)
       ecrit <- ecrire_artefact_ressource(id, forme, contenu,
         digests_lignage = digests_lignage, root = root)
       lignes[[length(lignes) + 1L]] <- data.frame(ressource = id, forme = forme,

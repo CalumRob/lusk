@@ -65,6 +65,14 @@ chemin_matrice_raccordement_national <- function() {
   path
 }
 
+chemin_population_raccordement <- function() {
+  path <- system.file("extdata", POPULATION_RACCORDEMENT_FICHIER, package = "lusk")
+  if (!nzchar(path) || !file.exists(path))
+    path <- file.path("inst", "extdata", POPULATION_RACCORDEMENT_FICHIER)
+  if (!file.exists(path)) stop("Raccordement population pin is missing", call. = FALSE)
+  path
+}
+
 verifier_contrat_artefact_raccordement_national <- function(
     artefact, chemin_enveloppe = NULL, chemin_matrice = NULL,
     verifier_octets = TRUE) {

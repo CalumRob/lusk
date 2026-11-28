@@ -1044,14 +1044,19 @@ fresh `pg_dump` (restore-tested) -> 046 -> 047 -> 048 -> **offline sortie prefli
 `adopt --dry-run` -> `adopt` -> verify -> deploy the new API -> HTTP sweep ->
 contract migration (#1141) -> **sweep again**.
 
-0. `Rscript scripts/verifier-sortie-adoptable.R <sortie>` -- offline step 0. It
-   splits the sortie into a temporary Artefact de ressource store and runs the
-   same per-resource lineage freeze as `adopt`/`apply`, printing one OK/REFUSED
-   line per resource and per-shape counts. It opens no database and writes
-   nothing to the kept sortie. Exit 0 requires every resource to pass; any
-   refusal exits non-zero. Run it on the rehearsal and again on the exact live
-   sortie/lock pair before `adopt --dry-run` (for the kept #1143 sortie: 35/35).
-1. `Rscript scripts/publication.R adopt <sortie> --dry-run` -- opens the same
+0. `Rscript scripts/verifier-sortie-adoptable.R <sortie> [--attestation <file>]`
+   -- offline step 0. It splits the sortie into a temporary Artefact de ressource
+   store and runs the same per-resource lineage freeze as `adopt`/`apply`,
+   printing one OK/REFUSED line per resource and per-shape counts. It opens no
+   database and writes nothing to the kept sortie. Exit 0 requires every resource
+   to pass; any refusal exits non-zero. Run it on the rehearsal and again on the
+   exact live sortie/lock pair before `adopt --dry-run` (for the kept #1143 sortie:
+   35/35). A pre-evidence raccordement sortie must pass the explicit operator file
+   from `pipeline/inst/extdata/attestations/raccordement-kept-sortie.example.json`;
+   without `--attestation` the refusal stands. The same explicit option is
+   accepted by `adopt` and `apply`; the attestation content and file digest are
+   recorded in lineage as `kind=attestation`, distinct from observed reads.
+1. `Rscript scripts/publication.R adopt <sortie> [--attestation <file>] --dry-run` -- opens the same
    session as `apply` (snapshot + reference lock), proves every resource's live rows
    equal its artefact (every persisted column, every row of the resource, vintage
    clocks and comparison tokens) and writes **nothing**. A refusal names each
@@ -1060,7 +1065,7 @@ contract migration (#1141) -> **sweep again**.
    `aedar_comparison_manifest.json`), `dependance_divergente`,
    `jeton_comparaison_non_atteste`, `jeton_comparaison_absent`,
    `jeton_comparaison_multiple`, `marqueur_existant_divergent`.
-2. `Rscript scripts/publication.R adopt <sortie>` -- same proof, then ONE transaction
+2. `Rscript scripts/publication.R adopt <sortie> [--attestation <file>]` -- same proof, then ONE transaction
    writes only: the registry rows, the version-bound descriptors (048), the
    per-resource comparison markers (046/047) and the `adopt` receipts. **No existing
    serving or comparison row is updated or deleted.** A per-resource marker is written
@@ -1200,7 +1205,8 @@ Select-String -Path api/scripts/http_sweep.py -Pattern 'psycopg|DATABASE_URL|PGP
 Select-String -Path api/scripts/http_sweep.py -Pattern 'resource_id\s*=\s*"[^"]+"|target_ids\s*=\s*\[[^\]]*"|"id"\s*:\s*"[0-9]'
 ```
 
-`apply` takes the same `lock` / `registre` / connection options as `adopt`; a later
+`apply` takes the same `lock` / `registre` / connection options and explicit
+`--attestation <file>` option as `adopt`; a later
 `apply` of an adopted resource replaces its comparison marker normally, and an `apply`
 of a scalar cascades to its dependent profile so the scalar marker and the profile
 binding move together.

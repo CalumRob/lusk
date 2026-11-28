@@ -279,6 +279,22 @@ adaptateur_aedar_comparaison <- function(projection, with_littoral = FALSE,
   x
 }
 
+adaptateur_aedar_manifest_evidence <- function(reference_version = "reference-v1") {
+  noms <- c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins",
+    "density_reference", "density_artifact", "density_aggregate_content_version",
+    "density_reference_identity", "density_reference_sha256",
+    "density_reference_vintage")
+  hashes <- stats::setNames(rep(paste(rep("a", 64), collapse = ""), length(noms)), noms)
+  hashes[["density_reference_identity"]] <- MANIFEST_CLASSES_DENSITE$id[[1L]]
+  hashes[["density_reference_sha256"]] <- MANIFEST_CLASSES_DENSITE$sha256[[1L]]
+  hashes[["density_reference_vintage"]] <- MANIFEST_CLASSES_DENSITE$vintage[[1L]]
+  identity <- as.character(jsonlite::toJSON(as.list(hashes), auto_unbox = TRUE))
+  list(input_identity = identity,
+    input_content_version = paste(as.character(openssl::sha256(charToRaw(identity))),
+      collapse = ""), reference_content_version = reference_version,
+    littoral_summaries = list(row_count = 0L))
+}
+
 adaptateur_aedar_artefact <- function(root, with_littoral = FALSE) {
   projection <- adaptateur_aedar_projection()
   comparaison <- adaptateur_aedar_comparaison(projection, with_littoral)
@@ -287,7 +303,8 @@ adaptateur_aedar_artefact <- function(root, with_littoral = FALSE) {
     projection$source, comparaison)
   ecrit <- ecrire_artefact_ressource("aedar", "aedar", contenu,
     digests_lignage = digests_lignage_ressource("aedar_bretagne",
-      artefacts_fixture_digests("aedar_bretagne")), root = root)
+      evidence = list(aedar_manifest = adaptateur_aedar_manifest_evidence(
+        comparaison$reference_content_version))), root = root)
   lire_artefact_ressource("aedar", ecrit$version, root = root)
 }
 

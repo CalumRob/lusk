@@ -1,9 +1,12 @@
 # Offline adoption preflight (#1189) -------------------------------------------
 executer_preflight_sortie <- function(args, ...) {
-  if (!is.character(args) || length(args) != 1L || is.na(args) || !nzchar(args))
-    stop("Usage: Rscript scripts/verifier-sortie-adoptable.R <sortie> (from pipeline/)",
-         call. = FALSE)
-  resultat <- verifier_sortie_adoptable(args[[1L]], ...)
+  usage <- paste0("Usage: Rscript scripts/verifier-sortie-adoptable.R <sortie> ",
+    "[--attestation <file>] (from pipeline/)")
+  if (!is.character(args) || !length(args) %in% c(1L, 3L) ||
+      (length(args) == 3L && !identical(args[[2L]], "--attestation")))
+    stop(usage, call. = FALSE)
+  attestation <- if (length(args) == 3L) args[[3L]] else NULL
+  resultat <- verifier_sortie_adoptable(args[[1L]], attestation = attestation, ...)
   if (resultat$ok) 0L else 1L
 }
 
@@ -13,7 +16,8 @@ executer_preflight_sortie <- function(args, ...) {
 verifier_sortie_adoptable <- function(sortie, root = NULL, lock = NULL,
                                       registre = NULL, projections = NULL,
                                       reference = NULL, digests = NULL,
-                                      metadata_directory = NULL, out = stdout()) {
+                                      metadata_directory = NULL, attestation = NULL,
+                                      out = stdout()) {
   if (!is.character(sortie) || length(sortie) != 1L || is.na(sortie) ||
       !nzchar(sortie) || !dir.exists(sortie))
     stop("Preflight requires one existing sortie directory", call. = FALSE)
@@ -22,9 +26,11 @@ verifier_sortie_adoptable <- function(sortie, root = NULL, lock = NULL,
   on.exit(if (racine_temporaire && dir.exists(root)) unlink(root, recursive = TRUE),
           add = TRUE)
 
-  builds <- splitter_sortie(sortie, root = root, projections = projections,
-    reference = reference, digests = digests, metadata_directory = metadata_directory)
   if (is.null(registre)) registre <- lire_lock(lock)
+  attestation <- normaliser_attestation_raccordement(attestation)
+  builds <- splitter_sortie(sortie, root = root, projections = projections,
+    reference = reference, digests = digests, metadata_directory = metadata_directory,
+    verrous = registre, attestation = attestation)
 
   if (!nrow(builds)) {
     resultat <- data.frame(ressource = "<sortie>", forme = "<split>",
@@ -36,7 +42,8 @@ verifier_sortie_adoptable <- function(sortie, root = NULL, lock = NULL,
       id <- as.character(builds$ressource[[i]])
       artefact <- artefacts[[id]]
       verdict <- tryCatch({
-        verifier_gel_lignage_ressource(artefact, registre = registre)
+        verifier_gel_lignage_ressource(artefact, registre = registre,
+          sortie = sortie, attestation = attestation)
         list(statut = "OK", raison = "", detail = "")
       }, error = function(e) list(statut = "REFUSED",
         raison = raison_erreur_gel(e), detail = conditionMessage(e)))

@@ -38,5 +38,9 @@ test_that("le splitter produit le descripteur AEDAR depuis le chemin canonique r
   persistees <- lignes_aedar_persistees(artefact)
   expect_identical(persistees$source_dataset$source_id, descriptor$source_id)
   expect_identical(persistees$source_vintage$vintage_id, descriptor$vintage)
-  expect_setequal(names(artefact$digests_lignage), AEDAR_AGGREGATE_SOURCE_ID)
+  expect_setequal(names(artefact$digests_lignage),
+    declaration_source_derivee_aedar()$inputs)
+  expect_false(AEDAR_AGGREGATE_SOURCE_ID %in% names(artefact$digests_lignage))
+  expect_silent(verifier_gel_lignage_ressource(artefact,
+    registre = digests, lock = tempfile("lock-aedar-vide-")))
 })

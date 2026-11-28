@@ -148,18 +148,9 @@
     reference_version = reference$content_version)
   comparison$membership <- aedar_comparison_membership_rows(
     adaptateur_aedar_reference_rows(FALSE))
-  hashes <- stats::setNames(rep(paste(rep("a", 64), collapse = ""),
-    length(c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins", "density_reference",
-      "density_artifact", "density_aggregate_content_version", "density_reference_identity",
-      "density_reference_sha256", "density_reference_vintage"))),
-    c(paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES), "address_origins", "density_reference",
-      "density_artifact", "density_aggregate_content_version", "density_reference_identity",
-      "density_reference_sha256", "density_reference_vintage"))
-  hashes[["density_reference_identity"]] <- MANIFEST_CLASSES_DENSITE$id[[1L]]
-  hashes[["density_reference_sha256"]] <- MANIFEST_CLASSES_DENSITE$sha256[[1L]]
-  hashes[["density_reference_vintage"]] <- MANIFEST_CLASSES_DENSITE$vintage[[1L]]
-  identity <- as.character(jsonlite::toJSON(as.list(hashes), auto_unbox = TRUE))
-  input_version <- paste(as.character(openssl::sha256(charToRaw(identity))), collapse = "")
+  evidence <- adaptateur_aedar_manifest_evidence(reference$content_version)
+  identity <- evidence$input_identity
+  input_version <- evidence$input_content_version
   write_aedar_canonical(projection, directory)
   metadata <- list(source_snapshot_id = comparison$source_snapshot_id,
     aedar_content_version = comparison$aedar_content_version,

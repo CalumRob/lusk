@@ -160,7 +160,9 @@ preparer_session_service_publication <- function(con, artefacts, cibles,
 # passent par cette fonction; aucun allowlist ne doit être ajouté pour adopt.
 # `con` injecté sert uniquement les tests et conserve le même préflight.
 avec_session_service_publication <- function(artefacts, cibles, lock = NULL,
-                                             registre = NULL, code, con = NULL) {
+                                             registre = NULL, code, con = NULL,
+                                              attestation = NULL) {
+  artefacts <- enrichir_lignage_attestation(artefacts, attestation)
   for (ressource in cibles)
     verifier_gel_lignage_ressource(artefacts[[ressource]], registre = registre, lock = lock)
   owns_con <- is.null(con)
@@ -188,8 +190,10 @@ lister_registre_publication <- function(lock = NULL, registre = NULL, con = NULL
 apply_publication <- function(ids, confirm_definition = character(), retire = FALSE,
                               root = NULL, lock = NULL, registre = NULL,
                               attributions = NULL, con = NULL,
-                              receipts_dir = NULL, commit_sha = NULL) {
+                              receipts_dir = NULL, commit_sha = NULL,
+                               attestation = NULL) {
   analysés <- analyser_ids_apply(ids)
+  attestation <- normaliser_attestation_raccordement(attestation)
 
   # --- PRÉFLIGHT 100% LOCAL : aucune connexion, aucune écriture -------------
   builds <- construites_depuis_magasin(root)
@@ -203,7 +207,8 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
       builds$version[[j]] <- analysés$version[[i]]
     }
   }
-  artefacts_pre <- charger_artefacts_construits(builds, root)
+  artefacts_pre <- enrichir_lignage_attestation(
+    charger_artefacts_construits(builds, root), attestation)
   cibles <- if (isTRUE(retire)) {
     analysés$ressource
   } else {
@@ -214,11 +219,12 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
   # Le seam partagé porte le gel AVANT la connexion, puis rend la session au
   # callback. apply et adopt ne peuvent pas dériver ce garde.
   avec_session_service_publication(artefacts_pre, cibles, lock = lock,
-    registre = registre, con = con, code = function(con) {
+    registre = registre, con = con, attestation = attestation, code = function(con) {
   # Le registre vivant est la source du plan (remplace LUSK_LIVE_LISTING).
   live <- lire_listing_live_registre(con)
   plan <- plan_publication(builds = builds, live = live, lock = lock,
-                           registre = registre, attributions = attributions, root = root)
+                           registre = registre, attributions = attributions, root = root,
+                            artefacts = artefacts_pre)
   verifier_refus_apply(plan, cibles, confirm_definition)
 
   recettes <- list()

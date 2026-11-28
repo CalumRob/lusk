@@ -77,7 +77,8 @@ comparer_adoption_artefacts <- function(artefacts, lectures, attestations = list
 
 adopter_artefacts <- function(builds, artefacts, dry_run = FALSE, lock = NULL,
                               registre = NULL, con = NULL, receipts_dir = NULL,
-                              commit_sha = NULL, attestations = list()) {
+                              commit_sha = NULL, attestations = list(),
+                               attestation = NULL) {
   if (!is.data.frame(builds) || !nrow(builds) ||
       !all(c("ressource", "forme", "version") %in% names(builds)))
     stop(erreur_adoption("artefact_absent",
@@ -86,7 +87,7 @@ adopter_artefacts <- function(builds, artefacts, dry_run = FALSE, lock = NULL,
   if (anyDuplicated(ids) || !setequal(ids, names(artefacts)))
     stop(erreur_adoption("artefact_absent",
       "adopt : les artefacts ne correspondent pas exactement à la sortie — zéro écriture."))
-  artefacts <- artefacts[ids]
+  artefacts <- enrichir_lignage_attestation(artefacts[ids], attestation)
   incoherents <- vapply(seq_along(ids), function(i) {
     artefact <- artefacts[[i]]
     !identical(as.character(artefact$forme), as.character(builds$forme[[i]])) ||
@@ -98,7 +99,7 @@ adopter_artefacts <- function(builds, artefacts, dry_run = FALSE, lock = NULL,
   verifier_lecteurs_adoption(artefacts)
 
   avec_session_service_publication(artefacts, ids, lock = lock, registre = registre,
-    con = con, code = function(con) {
+    con = con, attestation = attestation, code = function(con) {
     comparaisons <- list()
     with_publication_transaction(con, {
       verifier_schema_adoption_globale(con)
@@ -196,9 +197,13 @@ refus_aedar_adoption <- function(builds, artefacts) {
 adopter_ressources <- function(sortie, dry_run = FALSE, root = NULL, lock = NULL,
                                registre = NULL, con = NULL, receipts_dir = NULL,
                                commit_sha = NULL, projections = NULL, reference = NULL,
-                               digests = NULL, metadata_directory = NULL) {
+                               digests = NULL, metadata_directory = NULL,
+                                attestation = NULL) {
+  if (is.null(registre)) registre <- lire_lock(lock)
+  attestation <- normaliser_attestation_raccordement(attestation)
   builds <- splitter_sortie(sortie, root = root, projections = projections,
-    reference = reference, digests = digests, metadata_directory = metadata_directory)
+    reference = reference, digests = digests, metadata_directory = metadata_directory,
+    verrous = registre, attestation = attestation)
   artefacts <- charger_artefacts_construits(builds, root)
   absent <- refus_aedar_adoption(builds, artefacts)
   if (!is.null(absent))
@@ -206,7 +211,7 @@ adopter_ressources <- function(sortie, dry_run = FALSE, root = NULL, lock = NULL
       absent$parties, ") — zéro connexion, zéro écriture."), comparaisons = absent))
   adopter_artefacts(builds, artefacts, dry_run = dry_run, lock = lock,
     registre = registre, con = con, receipts_dir = receipts_dir, commit_sha = commit_sha,
-    attestations = attestations_sortie_adoption(sortie))
+    attestations = attestations_sortie_adoption(sortie), attestation = attestation)
 }
 
 # Jetons que la SORTIE a elle-même enregistrés, lus sans connexion : la liaison

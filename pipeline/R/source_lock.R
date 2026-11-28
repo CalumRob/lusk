@@ -466,7 +466,12 @@ relock_sources <- function(run_dir, ids = NULL, lock = NULL) {
     stop("Aucune empreinte dans ", file.path(run_dir, NOM_DIGESTS),
          " — relock impossible.", call. = FALSE)
   }
-  cibles <- if (is.null(ids)) names(digests) else as.character(ids)
+  pins_package <- names(digests)[vapply(digests, function(d)
+    identical(d$kind, "package_pin"), logical(1))]
+  if (!is.null(ids) && any(as.character(ids) %in% pins_package))
+    stop("Les pins package raccordement ne sont pas des sources relockables",
+         call. = FALSE)
+  cibles <- if (is.null(ids)) setdiff(names(digests), pins_package) else as.character(ids)
   manquants <- setdiff(cibles, names(digests))
   if (length(manquants)) {
     stop("Source absente des empreintes du run : ",

@@ -1,0 +1,10 @@
+{
+  "schema": "lusk-raccordement-sortie-attestation-v1",
+  "source_id": "raccordement_gtfs_national",
+  "pins": {
+    "raccordement_national_envelope": "260d7e096c5fcad534edc863fe7d3ec9cb6b2b51d868f4363aed1e98981079b6",
+    "raccordement_national_matrix": "ae3c7e37bc788010968855d949e875f45481c7e05f80a98718f980a8841a4df5",
+    "population_raccordement": "8262a61c02af9b7def1564e0eb8c85c2f631f616c6ecaefa4d6144d1fe6a7cea"
+  },
+  "justification": "pins unchanged in Git since 9996c3e2 (matrix, envelope, receipts) and ee137ed5 (population) before the sortie's build date"
+}

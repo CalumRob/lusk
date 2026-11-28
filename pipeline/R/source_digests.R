@@ -72,6 +72,30 @@ LECTURES_RESEAU <- stats::setNames(
   c("geometrie_communes", "geometrie_epcis", "geometrie_departements")
 )
 
+# Package pins read by the national raccordement producer. They use the same
+# run-digest writer as geometry reads; no second source-digests writer exists.
+lectures_raccordement <- function() stats::setNames(
+  lapply(RACCORDEMENT_NATIONAL_PIN_IDS, function(id)
+    list(source_id = id, vintage_basis = "declaree")), RACCORDEMENT_NATIONAL_PIN_IDS)
+
+digests_raccordement_lus <- function() {
+  paths <- c(raccordement_national_envelope = chemin_artefact_raccordement_national(),
+             raccordement_national_matrix = chemin_matrice_raccordement_national(),
+             population_raccordement = chemin_population_raccordement())
+  hashes <- vapply(paths, empreinte_fichier_raccordement, character(1))
+  vintage <- c(raccordement_national_envelope = RECETTE_RACCORDEMENT_NATIONAL$date_mesure,
+               raccordement_national_matrix = RECETTE_RACCORDEMENT_NATIONAL$date_mesure,
+               population_raccordement = "2023")
+  reference <- c(raccordement_national_envelope = "2026-10-10",
+                 raccordement_national_matrix = "2026-10-10",
+                 population_raccordement = "2023-01-01")
+  stats::setNames(lapply(names(paths), function(id) list(source_id = id,
+    kind = "package_pin", url = paste0("package:", basename(paths[[id]])), sha256 = hashes[[id]],
+    bytes = file.info(paths[[id]])$size, acquired_at = NA_character_,
+    vintage_basis = "declaree", vintage = vintage[[id]],
+    date_reference = reference[[id]])), names(paths))
+}
+
 verifier_digests_couvrent_lectures_reseau <- function(digests) {
   manquants <- setdiff(names(LECTURES_RESEAU), names(digests))
   if (length(manquants)) {
@@ -104,7 +128,7 @@ ids_digests_publication <- function(themes = NULL, manifestes = list()) {
   ids <- unlist(lapply(manifestes, function(m) {
     if (is.data.frame(m) && "id" %in% names(m)) as.character(m$id) else character(0)
   }), use.names = FALSE)
-  unique(c(ids, names(LECTURES_RESEAU)))
+  unique(c(ids, names(LECTURES_RESEAU), names(lectures_raccordement())))
 }
 
 filtrer_digests_ids <- function(digests, ids) {
@@ -154,12 +178,14 @@ verifier_digests_couvrent_ids <- function(ids, digests) {
 # source lue absente du fichier fait échouer `digests_run` (#1109).
 publier_digests_run <- function(statuts = list(), cache = "data/raw",
                                 sortie = "public/data") {
-  ids_attendus <- c(ids_sources_lues(statuts), names(LECTURES_RESEAU))
+  ids_attendus <- c(ids_sources_lues(statuts), names(LECTURES_RESEAU),
+                    names(lectures_raccordement()))
   digests <- filtrer_digests_ids(
     c(
       lire_digests_source(file.path(sortie, NOM_DIGESTS)),  # géométrie / lectures réseau
       lire_digests_source(chemin_digests_cache(cache)),     # manifestes du cache
-      digests_sources_lus(statuts)                          # téléchargements du run
+      digests_sources_lus(statuts),                         # téléchargements du run
+      digests_raccordement_lus()                            # pins package lus
     ),
     ids_attendus
   )

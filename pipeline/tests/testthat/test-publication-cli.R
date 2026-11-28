@@ -3,13 +3,15 @@
 test_that("adopt and apply take the same service options with the same defaults", {
   adopt <- formals(commande_publication_adopt)
   apply <- formals(commande_publication_apply)
-  communes <- c("root", "lock", "registre", "con", "receipts_dir", "commit_sha", "out")
+  communes <- c("root", "lock", "registre", "con", "receipts_dir", "commit_sha",
+    "attestation", "out")
   expect_true(all(communes %in% names(adopt)))
   expect_true(all(communes %in% names(apply)))
   for (nom in communes)
     expect_identical(deparse(adopt[[nom]]), deparse(apply[[nom]]), info = nom)
   # The lock/registre defaults are NULL: the shared lire_lock() / session seam decide.
   expect_null(adopt$lock); expect_null(adopt$registre); expect_null(adopt$con)
+  expect_null(adopt$attestation); expect_null(apply$attestation)
   # listing uses the same lock / registre / con options too.
   listing <- formals(commande_publication_listing)
   for (nom in c("lock", "registre", "con"))
@@ -27,17 +29,32 @@ test_that("the dispatcher routes arguments to the entry functions and refuses un
       stringsAsFactors = FALSE), receipts = list())
   })
   sortie <- capture.output(executer_commande_publication(
-    c("adopt", "/chemin/sortie", "--dry-run"), root = "/r", lock = "/l", registre = list(x = 1),
-    con = "con", commit_sha = "sha"))
+    c("adopt", "/chemin/sortie", "--dry-run", "--attestation", "/att.json"),
+    root = "/r", lock = "/l", registre = list(x = 1), con = "con", commit_sha = "sha"))
   expect_identical(vu$sortie, "/chemin/sortie")
   expect_true(vu$dry_run)
   expect_identical(vu$root, "/r"); expect_identical(vu$lock, "/l")
   expect_identical(vu$registre, list(x = 1)); expect_identical(vu$con, "con")
   expect_identical(vu$commit_sha, "sha")
+  expect_identical(vu$attestation, "/att.json")
   expect_true(any(grepl("adoption=match", sortie)))
   expect_error(executer_commande_publication(c("adopt")), "Usage")
   expect_error(executer_commande_publication(c("adopt", "s", "--oups")), "Usage")
   expect_error(executer_commande_publication(c("adopt", "s", "--dry-run", "x")), "Usage")
+})
+
+test_that("apply forwards only an explicit attestation argument", {
+  vu <- NULL
+  local_mocked_bindings(apply_publication = function(ids, ...) {
+    vu <<- list(ids = ids, ...)
+    list(receipts = list())
+  })
+  capture.output(commande_publication_apply(c("apply", "raccordement_tc",
+    "--attestation", "/att.json")))
+  expect_identical(vu$ids, "raccordement_tc")
+  expect_identical(vu$attestation, "/att.json")
+  expect_error(commande_publication_apply(c("apply", "raccordement_tc",
+    "--attestation")), "Missing file")
 })
 
 test_that("listing reads the registry read-only through the shared seam and plan can consume it", {

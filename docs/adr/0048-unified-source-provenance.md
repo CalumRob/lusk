@@ -4,6 +4,7 @@
 - **Related:** ADR-0001, ADR-0004, ADR-0047 (superseded); CONTEXT.md « Version de ressource publiée » (formerly « Version de table publiée »); issues #1105 (real-data relock), #1119 (stable WFS digests).
 - **Amended (pending) by ADR-0049 (2026-11-23):** once ADR-0049 migration step 2 lands, the release freeze (decision 5) checks only the lineage sources of the resources being published, and lock-failure attribution (decision 4) uses the declaring resource's lineage. The lockfile, digests and vintage bases are unchanged.
 - **Amended 2026-11-22 (#1119):** decision 3 below now specifies canonical WFS feature hashing; this is a correction to how digests are computed, not a change to the lockfile/freeze contract.
+- **Amended 2026-11-28 (#1189):** decision 5bis declares derived-source mappings, leaf fingerprints, raccordement pin evidence and the explicit kept-sortie attestation.
 
 ## Context
 
@@ -90,6 +91,39 @@ Because publication requires every digest to equal the lockfile, a regression ca
 ### 5. Release freeze
 
 ONE guard, `verifier_gel_release(sortie, ...)`, is placed **where a serving-DB connection is opened** — never inside an inner function that merely receives a `con`. `sortie` is REQUIRED with no implicit default: each caller names the exact directory its projection/artifacts are read from, and the structural audit rejects a no-argument guard call. Production never branches on whether it is under test. It guards the `LUSK_PUBLISH_DB` target, the `LUSK_SCALAR_SCOPE`/scoped path, all `publish-serving-tables.R` publishing modes, `publish-aedar-aggregates.R --publish`, declared profiles and the operator connection via `run_pipeline`. It refuses with zero writes when the run's digests differ from the lockfile, with a named reason (`digests_absents`, `sans_reference`, `derive`, `empreinte_absente`). There is deliberately **no mtime staleness rule**: the operator flow is build → `relock-sources.R <that run>` → commit the lockfile → publish that run, so the committed lockfile is necessarily newer than the run's digests, and a checkout/merge can reset its mtime. Freshness comes from content equality plus the publication targets' dependency on `digests_run`. Publication targets depend on `digests_run`, so the guard reads THIS run's `source-digests.json`. Cron and static builds never call it. Coverage is **structural**: a test scans every `dbConnect(`/`configuration_service_postgres(` call in `pipeline/R` and `pipeline/scripts`, requiring a `verifier_gel_release(` call in an enclosing branch or an explicit allowlist entry with a reason (`lusk_it_*` fixtures, read-only `--check`, the #1072 recovery bridge); a new unguarded path fails the suite. The `offre_tc` bridge (#1072) stays an out-of-scope recovery tool.
+
+### 5bis. Declared derived sources — amendment 2026-11-28 (#1189, owner option c)
+
+An editorial/derived `source_id` is not exempted from the freeze and is never
+silently replaced by a raw source id. Its producer declares, next to the code
+that assigns the id, an ordered list of actual inputs. One shared resolver used
+by the global and per-resource freezes expands the derived id and checks every
+leaf where its fingerprint already lives:
+
+- `ocsge_reseaux_routiers` → the four departmental OCS-GE ids, `communes_limites`
+  and `epci`, against `sources.lock.json` and the sortie's `source-digests.json`;
+- `raccordement_gtfs_national` → envelope, matrix and population package pins,
+  against producer constants and observed hashes in `source-digests.json`;
+- `aedar_bretagne` → the producer's ADR-0048 decision 3 pins and the canonical
+  comparison manifest's validated `input_content_version`.
+
+No derived record or composite digest is added to `sources.lock.json`. Missing
+declarations, missing leaves and changed fingerprints refuse with zero writes.
+`lineage-digests.json` and `adopt`/`apply` receipts record each leaf fingerprint,
+not a composite.
+
+Going forward, `publier_digests_run()` records the three raccordement package
+pins through the same writer used for geometry reads. A kept sortie that predates
+that evidence may use an explicit `--attestation <file>` argument to `adopt`,
+`apply` or the offline preflight. The file names the derived id, all three hashes
+(which must equal producer constants) and a justification; its content and file
+digest are recorded as `kind=attestation`, distinct from an observed read. There
+is no environment-variable or implicit fallback. For the 2026-11-23 kept sortie
+the owner accepts that Git-history evidence cannot exclude a local modification
+at build time; this limitation is specific to that sortie.
+
+The resolver changes lineage sidecars only. Artefact facts, descriptor,
+provenance, comparison and Version de ressource publiée remain byte-identical.
 
 ## Consequences
 

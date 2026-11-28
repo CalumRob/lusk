@@ -38,6 +38,23 @@ test_that("l'agrégat du cache garde une seule empreinte par source_id", {
   expect_identical(agg$b$sha256, "b1")
 })
 
+test_that("les trois pins raccordement lus sont publiés par le writer commun", {
+  attendus <- RACCORDEMENT_NATIONAL_PIN_SHA256
+  local_mocked_bindings(empreinte_fichier_raccordement = function(chemin) {
+    nom <- if (identical(basename(chemin), RACCORDEMENT_NATIONAL_ENVELOPPE_FICHIER))
+      "raccordement_national_envelope" else if
+      (identical(basename(chemin), RACCORDEMENT_NATIONAL_MATRICE_FICHIER))
+      "raccordement_national_matrix" else "population_raccordement"
+    attendus[[nom]]
+  })
+  records <- digests_raccordement_lus()
+  expect_named(records, RACCORDEMENT_NATIONAL_PIN_IDS)
+  expect_identical(unname(vapply(records, `[[`, character(1), "sha256")),
+    unname(attendus[RACCORDEMENT_NATIONAL_PIN_IDS]))
+  expect_true(all(vapply(records, function(x) identical(x$vintage_basis, "declaree"),
+    logical(1))))
+})
+
 test_that("une source retirée de tous les manifestes est filtrée du cache agrégé", {
   # Le cache <cache>/source-digests.json survit aux runs : une source retirée
   # ne doit pas rester dans source-digests.json (le garde la refuserait avec
@@ -192,10 +209,15 @@ test_that("le fichier publié couvre chaque source réellement lue du run (#1109
   ecrire_digests_cache_aggregate(list(source_retiree = enregistrement("source_retiree", "x")), cache)
 
   publies <- publier_digests_run(statuts, cache = cache, sortie = sortie)
-  expect_setequal(names(publies), c(ids, names(LECTURES_RESEAU)))
-  expect_true(all(vapply(publies, function(d) identical(d$vintage_basis, "telechargement"), logical(1))))
+  expect_setequal(names(publies), c(ids, names(LECTURES_RESEAU),
+    names(lectures_raccordement())))
+  expect_true(all(vapply(publies[names(LECTURES_RESEAU)], function(d)
+    identical(d$vintage_basis, "telechargement"), logical(1))))
+  expect_true(all(vapply(publies[names(lectures_raccordement())], function(d)
+    identical(d$vintage_basis, "declaree"), logical(1))))
   fichier <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
-  expect_setequal(names(fichier), c(ids, names(LECTURES_RESEAU)))
+  expect_setequal(names(fichier), c(ids, names(LECTURES_RESEAU),
+    names(lectures_raccordement())))
 })
 
 test_that("les classifications et Programmes sont hachés puis publiés (#1109)", {
@@ -225,7 +247,8 @@ test_that("les classifications et Programmes sont hachés puis publiés (#1109)"
     names(LECTURES_RESEAU)
   ), file.path(sortie, NOM_DIGESTS))
   publies <- publier_digests_run(list(statuts), cache = cache, sortie = sortie)
-  expect_setequal(names(publies), c(ids, names(LECTURES_RESEAU)))
+  expect_setequal(names(publies), c(ids, names(LECTURES_RESEAU),
+    names(lectures_raccordement())))
 })
 
 test_that("une source lue sans empreinte publiée fait échouer digests_run (#1109)", {

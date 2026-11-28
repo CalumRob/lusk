@@ -67,6 +67,48 @@ test_that("preflight reports one OK and one refusal for each lineage cause", {
   expect_match(capture$sortie, "preflight=REFUSED", fixed = TRUE)
 })
 
+test_that("preflight accepts an attestation only as an explicit argument", {
+  vu <- NULL
+  local_mocked_bindings(verifier_sortie_adoptable = function(sortie, attestation = NULL, ...) {
+    vu <<- list(sortie = sortie, attestation = attestation)
+    list(ok = TRUE)
+  })
+  expect_identical(executer_preflight_sortie(c("/sortie", "--attestation", "/att.json")), 0L)
+  expect_identical(vu$attestation, "/att.json")
+  expect_error(executer_preflight_sortie(c("/sortie", "--attestation")), "Usage")
+})
+
+test_that("kept raccordement sortie passes preflight only with explicit attestation", {
+  sortie <- tempfile("sortie-racc-preflight-"); dir.create(sortie)
+  attestation <- tempfile("attestation-preflight-", fileext = ".json")
+  on.exit(unlink(c(sortie, attestation), recursive = TRUE), add = TRUE)
+  declaration <- declaration_source_derivee_raccordement()
+  jsonlite::write_json(list(schema = "lusk-raccordement-sortie-attestation-v1",
+    source_id = declaration$source_id, pins = as.list(declaration$expected_sha256),
+    justification = "pins unchanged in Git before the sortie build date"),
+    attestation, auto_unbox = TRUE)
+  reference <- artefacts_fixture_reference()
+  projection <- artefacts_fixture_scalar_indicator("raccordement_tc",
+    "raccordement_gtfs_national", seq_len(nrow(reference$rows)))
+  projection$datasets <- data.frame(source_id = "raccordement_gtfs_national",
+    name = "GTFS national")
+  projection$vintages <- data.frame(source_id = "raccordement_gtfs_national",
+    vintage_id = "2026-10-21")
+  projections <- list(scalar = list(raccordement_tc = projection))
+
+  refuse <- capture_sortie_preflight(function(out)
+    verifier_sortie_adoptable(sortie, registre = list(), projections = projections,
+      reference = reference, digests = list(), out = out))
+  expect_false(refuse$resultat$ok)
+  expect_identical(refuse$resultat$ressources$raison, "empreinte_absente")
+
+  ok <- capture_sortie_preflight(function(out)
+    verifier_sortie_adoptable(sortie, registre = list(), projections = projections,
+      reference = reference, digests = list(), attestation = attestation, out = out))
+  expect_true(ok$resultat$ok)
+  expect_match(ok$sortie, "preflight=OK", fixed = TRUE)
+})
+
 test_that("operator command returns zero on OK and non-zero on refusal without a database", {
   sortie <- artefacts_fixture_sortie_scalaire()
   lock <- tempfile("preflight-lock-", fileext = ".json")
