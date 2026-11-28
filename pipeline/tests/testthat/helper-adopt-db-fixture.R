@@ -371,6 +371,9 @@
       stop("Unknown adopt fixture resource: ", paste(setdiff(ids, builds$ressource), collapse = ", "),
            call. = FALSE)
     builds <- builds[match(ids, as.character(builds$ressource)), , drop = FALSE]
+    # This test seam substitutes an already-built subset for the splitter; its
+    # expected inventory is exactly that subset, not the original full sortie.
+    attr(builds, "inventaire_attendu") <- builds[c("ressource", "forme")]
     artefacts <- artefacts[as.character(builds$ressource)]
   }
   envir <- parent.frame()
