@@ -50,7 +50,9 @@ if (args[[1L]] %in% c("--programme-check","--programme-publish")) {
   projections <- c(list(subventions_annuelles=annual),collections)
   for (name in names(projections)) {
     projection <- projections[[name]]
-    cat(name,nrow(projection$points %||% projection$facts),"canonical observations; version",scalar_content_version(projection),"\n")
+    version <- if (name %in% names(collections)) version_contenu_collection(projection) else
+      scalar_content_version(projection)
+    cat(name,nrow(projection$points %||% projection$facts),"canonical observations; version",version,"\n")
   }
   if (args[[1L]]=="--programme-publish") {
     if (!identical(Sys.getenv("LUSK_PUBLISH_PROGRAMMES"),"1") || identical(Sys.getenv("LUSK_MODE"),"cron"))

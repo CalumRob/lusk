@@ -67,6 +67,38 @@ test_that("real collection projectors carry the provenance used by resource line
   }
 })
 
+test_that("collection content and comparison tokens exclude derived provenance", {
+  fixture <- programme_collection_fixture()
+  registry <- register_programme_observed_collections(fixture$metadata)
+  period <- registry$subventions_par_domaine$project(fixture$canonical)
+  membres <- registry$couverture_programmes$project(fixture$canonical)
+  reference <- list(rows = data.frame(
+    territory_id = c("C_TEST", "C_ORT", "E_TEST", "D_TEST", "BZH"),
+    territory_type = c("commune", "commune", "epci", "departement", "region"),
+    epci_id = c("E_TEST", "E_TEST", NA, NA, NA),
+    density_class_code = c("d", "d", NA, NA, NA),
+    stringsAsFactors = FALSE), content_version = "collection-reference-v1")
+
+  for (projection in list(period, membres)) {
+    sans_provenance <- projection
+    sans_provenance$provenance <- NULL
+    attendu <- scalar_content_version(sans_provenance)
+    expect_identical(version_contenu_collection(projection), attendu)
+    expect_false(identical(version_contenu_collection(projection),
+      scalar_content_version(projection)))
+  }
+
+  sans_provenance <- period
+  sans_provenance$provenance <- NULL
+  attendu <- scalar_content_version(sans_provenance)
+  avec <- comparaison_collection_ressource(period, "subventions_par_domaine", reference)
+  sans <- comparaison_collection_ressource(sans_provenance,
+    "subventions_par_domaine", reference)
+  expect_identical(avec, sans)
+  expect_identical(avec$collection_content_version, attendu)
+  expect_identical(scalar_content_version(avec), scalar_content_version(sans))
+})
+
 test_that("adopt collection fixtures use the real projector and cannot mask missing provenance", {
   reference <- artefacts_fixture_reference()
   period <- .adopt_db_collection_projection(reference, "subventions_par_domaine")
@@ -232,6 +264,7 @@ test_that("observed collection publication repairs comparison state and rebuilds
   )
   first <- publish_observed_collection_with_adapter(p,adapter)
   expect_true(first$changed)
+  expect_identical(state$collection_version, version_contenu_collection(p))
   expect_equal(writes,2L)
   expect_false(publish_observed_collection_with_adapter(p,adapter)$changed)
   expect_equal(writes,2L)

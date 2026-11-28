@@ -229,10 +229,10 @@ comparaison_series_ressource <- function(projection, ressource, reference) {
 comparaison_collection_ressource <- function(projection, ressource, reference) {
   if (!is.null(projection$comparison)) return(projection$comparison)
   kind <- champ_descripteur(projection$descriptor, "kind")
-  # The normal collection publisher binds comparison rows to the projection's
-  # content version (descriptor + facts + provenance), not the whole artefact
-  # version that also contains this comparison.
-  version <- scalar_content_version(projection)
+  # The normal collection publisher binds comparison rows to the historical
+  # collection content token (descriptor + facts + datasets/vintages), not the
+  # whole artefact version. Derived provenance is excluded by the shared helper.
+  version <- version_contenu_collection(projection)
   if (identical(as.character(kind), "period_detail"))
     return(project_observed_collection_comparisons(projection, reference$rows,
       version, reference$content_version))

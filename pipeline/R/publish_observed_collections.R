@@ -16,6 +16,16 @@ provenance_observed_collection <- function(facts) {
   provenance
 }
 
+# The persisted collection token predates the Artefact de ressource provenance
+# grain. Every fact already carries source_id/vintage_id, so the derived
+# provenance table adds no information to this token. Exclude it here, ONCE,
+# and keep the publisher, adapter and splitter on the historical content identity.
+version_contenu_collection <- function(projection) {
+  if (!is.list(projection)) stop("Collection content version requires a projection",
+    call. = FALSE)
+  scalar_content_version(projection[setdiff(names(projection), "provenance")])
+}
+
 # A sparse year/detail grain is not a dense profile and never fills absent cells.
 project_programme_period_details <- function(canonical,metadata,indicator) {
   page <- metadata$indicator_pages[[indicator]]
@@ -398,7 +408,7 @@ lignes_collection_persistees <- function(artefact) {
 
 publish_observed_collection <- function(projection,con,artifact_directory=NULL) {
   d <- projection$descriptor; indicator <- d$indicator_id
-  version <- scalar_content_version(projection)
+  version <- version_contenu_collection(projection)
   DBI::dbWithTransaction(con,{
     reference <- comparisons <- comparison_version <- NULL
     comparison_stale <- FALSE
@@ -506,7 +516,7 @@ publish_observed_collection <- function(projection,con,artifact_directory=NULL) 
 # replace_comparisons(); the production path above performs the same operations
 # directly through DBI inside dbWithTransaction().
 publish_observed_collection_with_adapter <- function(projection, adapter) {
-  d <- projection$descriptor; version <- scalar_content_version(projection)
+  d <- projection$descriptor; version <- version_contenu_collection(projection)
   protocol_db <- list(
     transaction = function(expr) adapter$transaction(function() force(expr)),
     lock = if (is.function(adapter$lock)) function(owner) adapter$lock(owner) else NULL,

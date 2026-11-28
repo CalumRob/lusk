@@ -80,11 +80,11 @@ test_that("INTENTIONAL difference: collection comparison rows carry the artefact
   expect_identical(unique(as.character(
     actual$observed_collection_comparison_lineage$comparison_content_version)),
     scalar_content_version(comparison))
-  # What origin/main did instead, recorded in the golden literals: it bound the
-  # rows to the WHOLE artefact version (which also hashes the comparison itself).
-  groupe <- golden_lignes_main$observed_collection$observed_collection_comparison_group
-  expect_identical(unique(as.character(groupe$collection_content_version)),
-                   as.character(artefact$version))
+  # The collection token is the historical projection content identity, not the
+  # whole artefact version (which also hashes provenance and this comparison).
+  projection <- structure(c(list(descriptor = artefact$contenu$descriptor),
+    artefact$contenu$faits), class = "collection-projection")
+  expect_identical(jeton, version_contenu_collection(projection))
   expect_false(identical(jeton, as.character(artefact$version)))
 })
 
