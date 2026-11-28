@@ -257,7 +257,8 @@
     file.path(sortie, "series-serving", "artif_par_habitant"), "artif_par_habitant")
   period <- .adopt_db_collection_projection(reference, "subventions_par_domaine")
   membres <- .adopt_db_anchored_collection(reference)
-  aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference)
+  aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference,
+    directory = file.path(sortie, "aedar"))
   # Exercise the same canonical writer/reader boundary as a kept sortie. The
   # reader owns the descriptor and scalar source fields; no fixture supplies either.
   aedar <- read_aedar_canonical(aedar_manifest$directory,
