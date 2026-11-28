@@ -72,7 +72,7 @@ resoudre_source_derivee_raccordement <- function(declaration, digests,
   records <- lapply(declaration$inputs, function(input) {
     digest <- digests[[input]]
     observed <- digest$sha256
-    kind <- "observed"
+    kind <- "producer_pin"
     absent <- is.null(digest)
     if (absent && !is.null(attestation) &&
         identical(attestation$content$source_id, declaration$source_id)) {
@@ -82,7 +82,9 @@ resoudre_source_derivee_raccordement <- function(declaration, digests,
     }
     ligne_source_derivee(declaration$source_id, input, kind,
       expected = declaration$expected_sha256[[input]], observed = observed,
-      absent = absent, attestation_sha256 = attestation$sha256)
+      absent = absent, attestation_sha256 = attestation$sha256,
+      evidence_kind = if (identical(kind, "attested_pin")) "attestation" else
+        if (absent) "missing" else "observed_read")
   })
   records <- stats::setNames(records, declaration$inputs)
   if (!is.null(attestation) && any(vapply(records, function(x)
@@ -113,7 +115,7 @@ resoudre_source_derivee_aedar <- function(declaration, sortie = NULL,
     if (identical(input, "aedar_comparison_input_content_version")) return(NULL)
     ligne_source_derivee(declaration$source_id, input, "producer_pin",
       algorithm = expected$algorithm, expected = expected$digest,
-      observed = expected$digest)
+      observed = expected$digest, evidence_kind = "producer_constant")
   })
   records <- Filter(Negate(is.null), records)
   manifest <- manifeste_aedar_evidence(sortie, evidence)
@@ -241,7 +243,7 @@ enrichir_lignage_attestation <- function(artefacts, attestation = NULL) {
     lignage <- artefact$digests_lignage %||% list()
     inputs <- declaration_source_derivee_raccordement()$inputs
     observed <- any(vapply(lignage, function(x) is.list(x) &&
-      identical(x$kind, "observed") && x$source_id %in% inputs &&
+      identical(x$kind, "producer_pin") && x$source_id %in% inputs &&
       !isTRUE(x$absent), logical(1)))
     if (!observed) {
       lignage <- lignage[!vapply(lignage, function(x) is.list(x) &&
