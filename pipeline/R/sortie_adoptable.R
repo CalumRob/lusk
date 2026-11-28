@@ -1,4 +1,12 @@
 # Offline adoption preflight (#1189) -------------------------------------------
+executer_preflight_sortie <- function(args, ...) {
+  if (!is.character(args) || length(args) != 1L || is.na(args) || !nzchar(args))
+    stop("Usage: Rscript scripts/verifier-sortie-adoptable.R <sortie> (from pipeline/)",
+         call. = FALSE)
+  resultat <- verifier_sortie_adoptable(args[[1L]], ...)
+  if (resultat$ok) 0L else 1L
+}
+
 # Split a kept sortie into a temporary Artefact de ressource store, then run the
 # SAME per-resource lineage freeze used by plan/apply/adopt. No serving database
 # connection, no live listing and no write to the kept sortie.

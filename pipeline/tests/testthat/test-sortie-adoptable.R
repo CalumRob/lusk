@@ -67,33 +67,30 @@ test_that("preflight reports one OK and one refusal for each lineage cause", {
   expect_match(capture$sortie, "preflight=REFUSED", fixed = TRUE)
 })
 
-test_that("operator script exits zero on OK and non-zero on refusal without a database", {
+test_that("operator command returns zero on OK and non-zero on refusal without a database", {
   sortie <- artefacts_fixture_sortie_scalaire()
   lock <- tempfile("preflight-lock-", fileext = ".json")
   on.exit(unlink(c(sortie, lock), recursive = TRUE), add = TRUE)
   digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
   ecrire_lock(digests, lock)
-  script <- normalizePath(testthat::test_path("..", "..", "scripts",
-    "verifier-sortie-adoptable.R"), winslash = "/", mustWork = TRUE)
-  env <- c(LUSK_SOURCES_LOCK = normalizePath(lock, winslash = "/", mustWork = TRUE))
-  pipeline <- normalizePath(testthat::test_path("..", ".."), winslash = "/")
 
-  ok <- withr::with_dir(pipeline, withr::with_envvar(env,
-    suppressWarnings(system2("Rscript", c(shQuote(script), shQuote(sortie)),
-      stdout = TRUE, stderr = TRUE))))
-  expect_identical(attr(ok, "status") %||% 0L, 0L,
-    info = paste(ok, collapse = " | "))
-  expect_true(any(grepl("preflight=OK", ok, fixed = TRUE)))
+  ok <- capture_sortie_preflight(function(out)
+    executer_preflight_sortie(sortie, lock = lock, out = out))
+  expect_identical(ok$resultat, 0L)
+  expect_match(ok$sortie, "preflight=OK", fixed = TRUE)
 
   derive <- digests
   derive[[1L]]$sha256 <- paste(rep("f", 64), collapse = "")
   ecrire_lock(derive, lock)
-  refuse <- withr::with_dir(pipeline, withr::with_envvar(env,
-    suppressWarnings(system2("Rscript", c(shQuote(script), shQuote(sortie)),
-      stdout = TRUE, stderr = TRUE))))
-  expect_identical(attr(refuse, "status"), 1L)
-  expect_true(any(grepl("preflight=REFUSED", refuse, fixed = TRUE)))
+  refuse <- capture_sortie_preflight(function(out)
+    executer_preflight_sortie(sortie, lock = lock, out = out))
+  expect_identical(refuse$resultat, 1L)
+  expect_match(refuse$sortie, "preflight=REFUSED", fixed = TRUE)
 
+  script <- normalizePath(testthat::test_path("..", "..", "scripts",
+    "verifier-sortie-adoptable.R"), winslash = "/", mustWork = TRUE)
   code <- paste(readLines(script, warn = FALSE), collapse = "\n")
+  expect_true(grepl("executer_preflight_sortie(args)", code, fixed = TRUE))
+  expect_true(grepl("quit(save = \"no\", status = statut)", code, fixed = TRUE))
   expect_false(grepl("dbConnect|DBI::|RPostgres", code))
 })
