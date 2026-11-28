@@ -62,6 +62,7 @@ test_that("adopt refusal cases reuse only the affected immutable artefacts", {
     structure_age = list(version = "v2", forme = "profile"))
   .adopt_db_reuse_artefacts(list(builds = builds, artefacts = artefacts), ids = "densite")
   attendus <- builds[builds$ressource == "densite", , drop = FALSE]
+  attr(attendus, "inventaire_attendu") <- attendus[c("ressource", "forme")]
   expect_identical(getFromNamespace("splitter_sortie", "lusk")("unused"), attendus)
   expect_identical(getFromNamespace("charger_artefacts_construits", "lusk")("unused"),
                    artefacts["densite"])
