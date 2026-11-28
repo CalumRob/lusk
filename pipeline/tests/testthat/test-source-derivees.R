@@ -42,6 +42,12 @@ test_that("derived-source declarations are producer-owned and ordered", {
     declarations$aedar_bretagne$inputs))
 })
 
+test_that("an undeclared derived source id refuses without exemption", {
+  records <- resoudre_source_derivee("source_derivee_inconnue")
+  expect_identical(records[[1L]]$kind, "undeclared")
+  expect_error(verifier_empreintes_derivees(records), "source dérivée non déclarée")
+})
+
 test_that("the packaged raccordement attestation template matches producer pins", {
   chemin <- system.file("extdata", "attestations",
     "raccordement-kept-sortie.example.json", package = "lusk")

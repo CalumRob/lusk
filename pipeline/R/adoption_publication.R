@@ -194,6 +194,40 @@ refus_aedar_adoption <- function(builds, artefacts) {
   NULL
 }
 
+# Shared inventory refusal for adopt and the offline preflight. A resource the
+# producer/splitter expected must not disappear silently from the built rows.
+refus_inventaire_adoption <- function(builds, attendues) {
+  if (is.null(attendues) || !is.data.frame(attendues) || !nrow(attendues)) return(NULL)
+  if (!is.data.frame(builds) || !all(c("ressource", "forme") %in% names(builds)))
+    stop("Adoption inventory requires built resource rows", call. = FALSE)
+  ids <- as.character(builds$ressource)
+  attendus_ids <- as.character(attendues$ressource)
+  lignes <- list()
+  for (i in seq_len(nrow(attendues))) {
+    id <- attendus_ids[[i]]
+    if (id %in% ids) next
+    lignes[[length(lignes) + 1L]] <- data.frame(ressource = id,
+      forme = as.character(attendues$forme[[i]]), version = NA_character_,
+      identique = FALSE, motif = "ressource_attendue_absente",
+      parties = paste0("ressource_attendue_absente: ", id,
+        " était attendu par le splitter mais absent du build"),
+      stringsAsFactors = FALSE)
+  }
+  for (id in setdiff(ids, attendus_ids)) {
+    forme <- as.character(builds$forme[match(id, ids)])
+    lignes[[length(lignes) + 1L]] <- data.frame(ressource = id, forme = forme,
+      version = as.character(builds$version[match(id, ids)]), identique = FALSE,
+      motif = "ressource_inattendue",
+      parties = paste0("ressource_inattendue: ", id,
+        " est construit mais absent de l'inventaire producteur"),
+      stringsAsFactors = FALSE)
+  }
+  if (!length(lignes)) return(NULL)
+  resultat <- do.call(rbind, lignes)
+  rownames(resultat) <- NULL
+  resultat
+}
+
 adopter_ressources <- function(sortie, dry_run = FALSE, root = NULL, lock = NULL,
                                registre = NULL, con = NULL, receipts_dir = NULL,
                                commit_sha = NULL, projections = NULL, reference = NULL,
@@ -205,6 +239,14 @@ adopter_ressources <- function(sortie, dry_run = FALSE, root = NULL, lock = NULL
     reference = reference, digests = digests, metadata_directory = metadata_directory,
     verrous = registre, attestation = attestation)
   artefacts <- charger_artefacts_construits(builds, root)
+  attendues <- attr(builds, "inventaire_attendu")
+  if (is.null(attendues) && !is.null(projections))
+    attendues <- inventaire_ressources_projections(projections)
+  inventaire <- refus_inventaire_adoption(builds, attendues)
+  if (!is.null(inventaire))
+    stop(erreur_adoption(inventaire$motif[[1L]], paste0(
+      "adopt : ", inventaire$parties[[1L]], " — zéro connexion, zéro écriture.")),
+      comparaisons = inventaire)
   absent <- refus_aedar_adoption(builds, artefacts)
   if (!is.null(absent))
     stop(erreur_adoption(absent$motif, paste0("adopt : ressource aedar refusée (",

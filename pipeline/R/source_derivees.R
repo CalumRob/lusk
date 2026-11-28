@@ -96,18 +96,10 @@ resoudre_source_derivee_raccordement <- function(declaration, digests,
   records
 }
 
-localiser_aedar_sortie_gel <- function(sortie) {
-  for (candidat in c(file.path(sortie, "aedar"),
-                     file.path(sortie, "aedar", "canonical"),
-                     file.path(sortie, "data", "processed", "aedar")))
-    if (all(file.exists(file.path(candidat, AEDAR_CANONICAL_FILES)))) return(candidat)
-  NULL
-}
-
 manifeste_aedar_evidence <- function(sortie, evidence) {
   if (!is.null(evidence$aedar_manifest)) return(evidence$aedar_manifest)
   if (is.null(sortie)) return(NULL)
-  directory <- localiser_aedar_sortie_gel(sortie)
+  directory <- localiser_aedar_sortie(sortie)
   if (is.null(directory)) return(NULL)
   path <- file.path(directory, NOM_MANIFESTE_COMPARAISON_AEDAR)
   if (!file.exists(path)) return(NULL)
@@ -233,7 +225,7 @@ ids_sources_derivees_run <- function(sortie, digests) {
       locked = any(grepl("^ocsge_reseaux_[0-9]{2}_[0-9]{4}$", names(digests))),
       package = any(declaration$inputs %in% names(digests)) ||
         dir.exists(file.path(sortie, "series-serving", "raccordement_courbe")),
-      aedar = !is.null(localiser_aedar_sortie_gel(sortie)), FALSE)
+      aedar = !is.null(localiser_aedar_sortie(sortie)), FALSE)
     if (present) ids <- c(ids, id)
   }
   ids

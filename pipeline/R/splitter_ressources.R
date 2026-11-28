@@ -471,6 +471,24 @@ lire_projections_sortie <- function(sortie, metadata_directory = NULL, reference
     handler$lire(sortie, reference, metadata_directory))
 }
 
+# Closed inventory the splitter expects from the producer projections. The
+# result carries it as an attribute so adopt and the offline preflight can
+# detect a dropped resource without re-reading or re-implementing the inventory.
+inventaire_ressources_projections <- function(projections) {
+  lignes <- list()
+  for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
+    famille <- projections[[forme]]
+    if (is.null(famille)) next
+    for (id in names(famille)) lignes[[length(lignes) + 1L]] <-
+      data.frame(ressource = id, forme = forme, stringsAsFactors = FALSE)
+  }
+  if (!length(lignes)) return(data.frame(ressource = character(), forme = character(),
+    stringsAsFactors = FALSE))
+  resultat <- do.call(rbind, lignes)
+  rownames(resultat) <- NULL
+  resultat
+}
+
 sources_provenance_ressource <- function(provenance) {
   if (is.null(provenance)) return(character())
   if (is.data.frame(provenance)) {
@@ -496,6 +514,7 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
   if (is.null(projections)) projections <- lire_projections_sortie(sortie, metadata_directory, reference)
   if (is.null(digests)) digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
   if (!is.list(projections)) stop("Sortie projections must be a named list by shape", call. = FALSE)
+  attendues <- inventaire_ressources_projections(projections)
 
   lignes <- list()
   for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
@@ -531,9 +550,14 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
         version = ecrit$version, statut = ecrit$statut, stringsAsFactors = FALSE)
     }
   }
-  if (!length(lignes)) return(data.frame(ressource = character(), forme = character(),
-    version = character(), statut = character(), stringsAsFactors = FALSE))
+  if (!length(lignes)) {
+    resultat <- data.frame(ressource = character(), forme = character(),
+      version = character(), statut = character(), stringsAsFactors = FALSE)
+    attr(resultat, "inventaire_attendu") <- attendues
+    return(resultat)
+  }
   resultat <- do.call(rbind, lignes)
   rownames(resultat) <- NULL
+  attr(resultat, "inventaire_attendu") <- attendues
   resultat
 }

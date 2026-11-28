@@ -1,8 +1,10 @@
 test_that("le splitter produit le descripteur AEDAR depuis le chemin canonique réel", {
   sortie <- tempfile("sortie-aedar-canonique-")
   root <- artefacts_fixture_root()
+  aedar_dir <- tempfile("aedar-canonique-externe-")
   dir.create(sortie, recursive = TRUE)
-  on.exit(unlink(c(sortie, root), recursive = TRUE), add = TRUE)
+  on.exit(unlink(c(sortie, root, aedar_dir), recursive = TRUE), add = TRUE)
+  withr::local_envvar(LUSK_AEDAR_CANONICAL_DIR = aedar_dir)
   base <- artefacts_fixture_reference()$rows
   canonical <- data.frame(territoire = base$territory_id, type = base$territory_type,
     nom = base$territory_id, departement = rep(NA_character_, nrow(base)),
@@ -11,11 +13,15 @@ test_that("le splitter produit le descripteur AEDAR depuis le chemin canonique r
   nanoparquet::write_parquet(canonical, file.path(sortie, "territoires.parquet"))
   reference <- project_territory_reference(canonical)
   projection <- adaptateur_aedar_projection()
-  aedar_dir <- file.path(sortie, "aedar")
   .adopt_db_aedar_manifest(projection, reference, directory = aedar_dir)
   digests <- artefacts_fixture_digests(AEDAR_AGGREGATE_SOURCE_ID)
   jsonlite::write_json(unname(digests), file.path(sortie, "source-digests.json"),
     auto_unbox = TRUE)
+
+  # Production keeps the canonical AEDAR directory outside the sortie and
+  # selects it explicitly; projection and freeze evidence must use that same dir.
+  expect_true(verifier_sortie_adoptable(sortie, registre = digests,
+    out = nullfile())$ok)
 
   resultat <- splitter_sortie(sortie, root = root)
   expect_identical(resultat$ressource, "aedar")

@@ -62,17 +62,6 @@ commande_publication_listing <- function(args, lock = NULL, registre = NULL, con
   invisible(listing)
 }
 
-lire_option_attestation <- function(args, attestation = NULL) {
-  i <- 1L
-  while (i <= length(args)) {
-    if (!identical(args[[i]], "--attestation")) { i <- i + 1L; next }
-    if (i == length(args)) stop("Missing file after --attestation", call. = FALSE)
-    attestation <- args[[i + 1L]]
-    i <- i + 2L
-  }
-  attestation
-}
-
 commande_publication_adopt <- function(args, root = NULL, lock = NULL, registre = NULL,
                                        con = NULL, receipts_dir = NULL,
                                        commit_sha = Sys.getenv("GITHUB_SHA", unset = ""),

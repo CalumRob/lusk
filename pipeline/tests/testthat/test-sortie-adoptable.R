@@ -11,6 +11,7 @@ test_that("offline preflight splits a real fixture sortie and accepts its lineag
   sortie <- artefacts_fixture_sortie_scalaire()
   on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
   digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
+  local_mocked_bindings(refus_aedar_adoption = function(...) NULL)
   capture <- capture_sortie_preflight(function(out) verifier_sortie_adoptable(
     sortie, registre = digests, out = out))
 
@@ -46,6 +47,7 @@ test_that("preflight reports one OK and one refusal for each lineage cause", {
   sortie <- tempfile("sortie-preflight-")
   dir.create(sortie)
   on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  local_mocked_bindings(refus_aedar_adoption = function(...) NULL)
   capture <- capture_sortie_preflight(function(out) verifier_sortie_adoptable(
     sortie, registre = digests, out = out,
     projections = list(scalar = list(ressource_ok = ok,
@@ -95,6 +97,7 @@ test_that("kept raccordement sortie passes preflight only with explicit attestat
   projection$vintages <- data.frame(source_id = "raccordement_gtfs_national",
     vintage_id = "2026-10-21")
   projections <- list(scalar = list(raccordement_tc = projection))
+  local_mocked_bindings(refus_aedar_adoption = function(...) NULL)
 
   refuse <- capture_sortie_preflight(function(out)
     verifier_sortie_adoptable(sortie, registre = list(), projections = projections,
@@ -109,12 +112,51 @@ test_that("kept raccordement sortie passes preflight only with explicit attestat
   expect_match(ok$sortie, "preflight=OK", fixed = TRUE)
 })
 
+test_that("preflight refuses a sortie whose expected AEDAR resource is absent", {
+  sortie <- artefacts_fixture_sortie_scalaire()
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
+  capture <- capture_sortie_preflight(function(out)
+    verifier_sortie_adoptable(sortie, registre = digests, out = out))
+  expect_false(capture$resultat$ok)
+  aedar <- capture$resultat$ressources[capture$resultat$ressources$ressource == "aedar", ]
+  expect_identical(aedar$raison, "aedar_canonique_absent")
+  expect_match(capture$sortie, "preflight=REFUSED", fixed = TRUE)
+})
+
+test_that("preflight refuses when the split inventory loses an expected resource", {
+  sortie <- tempfile("sortie-inventaire-preflight-"); dir.create(sortie)
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  reference <- artefacts_fixture_reference()
+  projections <- list(scalar = list(
+    a = artefacts_fixture_scalar_indicator("a", "src_a", seq_len(nrow(reference$rows))),
+    b = artefacts_fixture_scalar_indicator("b", "src_b", seq_len(nrow(reference$rows)))))
+  builds <- data.frame(ressource = "a", forme = "scalar", version = "va",
+    stringsAsFactors = FALSE)
+  artefacts <- list(a = list(ressource = "a", forme = "scalar", version = "va",
+    digests_lignage = list(src_a = list(source_id = "src_a",
+      sha256 = "sha256-src_a", absent = FALSE))))
+  registre <- list(src_a = list(sha256 = "sha256-src_a"))
+  local_mocked_bindings(
+    lire_projections_sortie = function(...) projections,
+    splitter_sortie = function(...) builds,
+    charger_artefacts_construits = function(...) artefacts,
+    refus_aedar_adoption = function(...) NULL)
+  capture <- capture_sortie_preflight(function(out)
+    verifier_sortie_adoptable(sortie, registre = registre, projections = projections,
+      reference = reference, digests = list(), out = out))
+  expect_false(capture$resultat$ok)
+  expect_identical(capture$resultat$ressources$raison[capture$resultat$ressources$ressource == "b"],
+    "ressource_attendue_absente")
+})
+
 test_that("operator command returns zero on OK and non-zero on refusal without a database", {
   sortie <- artefacts_fixture_sortie_scalaire()
   lock <- tempfile("preflight-lock-", fileext = ".json")
   on.exit(unlink(c(sortie, lock), recursive = TRUE), add = TRUE)
   digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
   ecrire_lock(digests, lock)
+  local_mocked_bindings(refus_aedar_adoption = function(...) NULL)
 
   ok <- capture_sortie_preflight(function(out)
     executer_preflight_sortie(sortie, lock = lock, out = out))

@@ -32,12 +32,12 @@ verifier_sortie_adoptable <- function(sortie, root = NULL, lock = NULL,
     reference = reference, digests = digests, metadata_directory = metadata_directory,
     verrous = registre, attestation = attestation)
 
+  artefacts <- if (nrow(builds)) charger_artefacts_construits(builds, root) else list()
   if (!nrow(builds)) {
     resultat <- data.frame(ressource = "<sortie>", forme = "<split>",
       version = NA_character_, statut = "REFUSED", raison = "aucune_ressource",
       detail = "Aucune ressource produite par le splitter.", stringsAsFactors = FALSE)
   } else {
-    artefacts <- charger_artefacts_construits(builds, root)
     lignes <- lapply(seq_len(nrow(builds)), function(i) {
       id <- as.character(builds$ressource[[i]])
       artefact <- artefacts[[id]]
@@ -52,6 +52,22 @@ verifier_sortie_adoptable <- function(sortie, root = NULL, lock = NULL,
         raison = verdict$raison, detail = verdict$detail, stringsAsFactors = FALSE)
     })
     resultat <- do.call(rbind, lignes)
+    rownames(resultat) <- NULL
+  }
+
+  # Reuse adoption's typed AEDAR and closed-inventory refusals; never report a
+  # false green when an expected resource was omitted.
+  attendues <- attr(builds, "inventaire_attendu")
+  if (is.null(attendues) && !is.null(projections))
+    attendues <- inventaire_ressources_projections(projections)
+  refus <- Filter(Negate(is.null), list(
+    refus_inventaire_adoption(builds, attendues),
+    refus_aedar_adoption(builds, artefacts)))
+  if (length(refus)) {
+    refuse <- do.call(rbind, refus)
+    resultat <- rbind(resultat, data.frame(ressource = refuse$ressource,
+      forme = refuse$forme, version = refuse$version, statut = "REFUSED",
+      raison = refuse$motif, detail = refuse$parties, stringsAsFactors = FALSE))
     rownames(resultat) <- NULL
   }
 
