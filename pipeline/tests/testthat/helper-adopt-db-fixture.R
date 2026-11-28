@@ -101,44 +101,31 @@
     eligible_territories = eligible)
 }
 
-.adopt_db_anchored_collection <- function(reference) {
-  eligible <- reference$rows[reference$rows$territory_type == "commune",
-                            c("territory_id", "territory_type"), drop = FALSE]
-  indicator <- "membres"
-  descriptor <- list(indicator_id = indicator, theme_id = "programmes",
-    kind = "anchored_membership", label = "Membres", unit = "count",
-    allowed_levels = "commune", comparison_detail = NA_character_,
-    comparison_period = NA_character_, direction = "none", descriptor_version = "membres-v1")
-  categories <- data.frame(indicator_id = indicator, detail_key = "petite_ville",
-    label = "Petite ville", ordinal = 0L, source_id = "programme_source",
-    anchor_levels = "{commune}", rider_label = NA_character_, clock_policy = "dataset",
-    stringsAsFactors = FALSE)
-  facts <- data.frame(indicator_id = indicator, territory_id = eligible$territory_id,
-    territory_type = eligible$territory_type, detail_key = "petite_ville",
-    convention_valant_ort = FALSE, source_id = "programme_source", vintage_id = "v1",
-    stringsAsFactors = FALSE)
-  structure(list(descriptor = descriptor, categories = categories, facts = facts,
-    datasets = data.frame(source_id = "programme_source", name = "Programmes",
-      stringsAsFactors = FALSE),
-    vintages = data.frame(source_id = "programme_source", vintage_id = "v1", version = "v1",
-      reference_date = as.Date("2023-01-01"), publication_date = as.Date("2024-01-01"),
-      stringsAsFactors = FALSE), provenance = data.frame(source_id = character(),
-        vintage_id = character(), stringsAsFactors = FALSE)), class = "collection-projection")
+.adopt_db_collection_projection <- function(reference, indicator) {
+  communes <- reference$rows$territory_id[reference$rows$territory_type == "commune"]
+  fixture <- programme_collection_fixture(communes)
+  metadata <- fixture$metadata
+  source_indicator <- if (identical(indicator, "acv"))
+    "subventions_par_domaine" else "couverture_programmes"
+  metadata$observed_collection_contracts[[indicator]] <-
+    metadata$observed_collection_contracts[[source_indicator]]
+  metadata$observed_collection_contracts[[source_indicator]] <- NULL
+  metadata$detail_labels[[indicator]] <- metadata$detail_labels[[source_indicator]]
+  metadata$detail_labels[[source_indicator]] <- NULL
+  metadata$indicator_labels[[indicator]] <- metadata$indicator_labels[[source_indicator]]
+  metadata$indicator_labels[[source_indicator]] <- NULL
+  if (!is.null(metadata$indicator_pages[[source_indicator]])) {
+    metadata$indicator_pages[[indicator]] <- metadata$indicator_pages[[source_indicator]]
+    metadata$indicator_pages[[indicator]]$indicator <- indicator
+    metadata$indicator_pages[[source_indicator]] <- NULL
+  }
+  # The REAL registered projector owns descriptor, facts, datasets, vintages and
+  # provenance. The adopt fixture no longer patches lineage by hand.
+  register_programme_observed_collections(metadata)[[indicator]]$project(fixture$canonical)
 }
 
-# The splitter derives an artefact's `digests_lignage` from its provenance
-# source ids (splitter_ressources.R:461). Both collection helpers carry facts
-# with a source_id but an intentionally empty provenance (they are shared with
-# adapter-only tests), which would leave the adopt artefact with NO attested
-# lineage and make the shared freeze guard refuse the resource. Give every
-# collection fact its provenance row so the lineage digest resolves from the
-# sortie's source-digests.json and from `fixture$lock`, exactly as the real
-# publisher's projection does.
-.adopt_db_collection_lineage <- function(projection) {
-  data.frame(source_id = as.character(projection$facts$source_id),
-             vintage_id = as.character(projection$facts$vintage_id),
-             stringsAsFactors = FALSE)
-}
+.adopt_db_anchored_collection <- function(reference)
+  .adopt_db_collection_projection(reference, "membres")
 
 .adopt_db_series_projection <- function(metadata, reference) {
   payload <- compute_payload_test(communes_fixture_milieux_ocsge(), theme = theme_milieux())
@@ -285,10 +272,8 @@
     jsonlite::read_json(milieux_metadata_path, simplifyVector = FALSE), reference$rows)
   write_owned_series_artifact(serie,
     file.path(sortie, "series-serving", "artif_par_habitant"), "artif_par_habitant")
-  period <- adaptateur_collection_projection()
-  period$provenance <- .adopt_db_collection_lineage(period)
+  period <- .adopt_db_collection_projection(reference, "acv")
   membres <- .adopt_db_anchored_collection(reference)
-  membres$provenance <- .adopt_db_collection_lineage(membres)
   aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference)
   # Exercise the same canonical writer/reader boundary as a kept sortie. The
   # reader owns the descriptor and scalar source fields; no fixture supplies either.

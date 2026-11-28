@@ -1,30 +1,3 @@
-programme_collection_fixture <- function() {
-  metadata <- lire_theme_metadata("programmes")
-  vintages <- vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET)
-  stamp <- function(id) vintages[vintages$id==id,,drop=FALSE]
-  grant <- stamp("subventions_scdl")
-  labels <- unlist(metadata$indicator_pages$subventions_par_domaine$list$categories)[1:2]
-  grants <- data.frame(territoire="C_TEST",type="commune",
-    annee=as.integer(metadata$indicator_pages$subventions_annuelles$comparison$dimension),
-    programme_libl=labels,montant=c(100,200),vintage_source=grant$source,
-    vintage_version=grant$version,vintage_date_reference=grant$date_reference,
-    vintage_date_publication=grant$date_publication)
-  acv <- stamp("acv"); ort <- stamp("ort")
-  # #1113 : ORT ne déclare aucun vintage au manifeste (base `contenu_date`) —
-  # la fixture porte la version dérivée du mois de l'actualisation maximale
-  # de ses lignes (ici 2025-11-10 → 2025-11) sur le membre ET la table vintages.
-  ort$version <- format(as.Date("2025-11-10"), "%Y-%m")
-  vintages$version[vintages$id == "ort"] <- ort$version
-  members <- data.frame(territoire=c("C_TEST","C_ORT"),type="commune",sigle=c("ACV","ORT"),
-    convention_valant_ort=c(TRUE,FALSE),vintage_source=c(acv$source,ort$source),
-    vintage_version=c(acv$version,ort$version),
-    vintage_date_reference=c(as.character(acv$date_reference),"2025-11-10"),
-    vintage_date_publication=c(as.character(acv$date_publication),NA_character_))
-  canonical <- list(programmes=list(membres=members,subventions=grants),vintages=vintages,
-    territoires=data.frame(territoire=c("C_TEST","C_ORT"),type="commune",epci="E_TEST"))
-  list(metadata=metadata,canonical=canonical)
-}
-
 test_that("registered observed collections preserve worked grant coordinates and sparse absence", {
   fixture <- programme_collection_fixture()
   registry <- register_programme_observed_collections(fixture$metadata)
@@ -50,6 +23,61 @@ test_that("registered memberships retain anchor, rider and nullable row-referenc
   expect_true(is.na(ort$publication_date))
   expect_equal(projection$descriptor$direction,"none")
   expect_true(is.na(projection$descriptor$comparison_detail))
+})
+
+test_that("real collection projectors carry the provenance used by resource lineage", {
+  fixture <- programme_collection_fixture()
+  registry <- register_programme_observed_collections(fixture$metadata)
+  period <- registry$subventions_par_domaine$project(fixture$canonical)
+  membres <- registry$couverture_programmes$project(fixture$canonical)
+
+  expected_period <- unique(period$facts[c("indicator_id", "source_id", "vintage_id")])
+  expected_period <- expected_period[order(expected_period$source_id,
+    expected_period$vintage_id), , drop = FALSE]
+  rownames(expected_period) <- NULL
+  expect_identical(period$provenance, expected_period)
+
+  expected_membres <- unique(membres$facts[c("indicator_id", "source_id", "vintage_id")])
+  expected_membres <- expected_membres[order(expected_membres$source_id,
+    expected_membres$vintage_id), , drop = FALSE]
+  rownames(expected_membres) <- NULL
+  expect_identical(membres$provenance, expected_membres)
+
+  reference <- list(rows = data.frame(
+    territory_id = c("C_TEST", "C_ORT", "E_TEST", "D_TEST", "BZH"),
+    territory_type = c("commune", "commune", "epci", "departement", "region"),
+    epci_id = c("E_TEST", "E_TEST", NA, NA, NA),
+    density_class_code = c("d", "d", NA, NA, NA),
+    stringsAsFactors = FALSE), content_version = "collection-reference-v1")
+  source_ids <- sort(unique(c(period$provenance$source_id,
+    membres$provenance$source_id)))
+  digests <- artefacts_fixture_digests(source_ids)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  builds <- splitter_sortie(tempfile("sortie-collections-"), root = root,
+    projections = list(observed_collection = list(
+      subventions_par_domaine = period, couverture_programmes = membres)),
+    reference = reference, digests = digests)
+  expect_setequal(builds$ressource, c("subventions_par_domaine", "couverture_programmes"))
+  for (i in seq_len(nrow(builds))) {
+    artefact <- lire_artefact_ressource(builds$ressource[[i]], builds$version[[i]], root = root)
+    expect_setequal(names(artefact$digests_lignage),
+      unique(artefact$contenu$provenance$source_id))
+    expect_silent(verifier_gel_lignage_ressource(artefact, registre = digests))
+  }
+})
+
+test_that("adopt collection fixtures use the real projector and cannot mask missing provenance", {
+  reference <- artefacts_fixture_reference()
+  period <- .adopt_db_collection_projection(reference, "acv")
+  membres <- .adopt_db_collection_projection(reference, "membres")
+  for (projection in list(period, membres)) {
+    expected <- unique(projection$facts[c("indicator_id", "source_id", "vintage_id")])
+    expected <- expected[order(expected$source_id, expected$vintage_id), , drop = FALSE]
+    rownames(expected) <- NULL
+    expect_identical(projection$provenance, expected)
+    expect_true(all(nzchar(projection$provenance$source_id)))
+  }
 })
 
 test_that("registered collections reject vocabulary, source, anchor and clock drift", {
