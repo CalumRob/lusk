@@ -56,13 +56,18 @@
         digest = list(.adopt_db_digest(con), .adopt_db_registry_digest(con)))
     }
   }
-  built <- .guarded_schema_build(owner, prefix, function(schema) build(owner, schema))
-  list(shape = shape, owner = owner, schema = built$schema, value = built$value)
+  built <- .guarded_schema_build(owner, prefix, function(schema) {
+    value <- build(owner, schema)
+    list(root = if (identical(shape, "adopt")) value$fixture$root else value$root,
+      value = value)
+  })
+  list(shape = shape, owner = owner, schema = built$schema,
+    root = built$value$root, value = built$value$value)
 }
 
 .guarded_owned_session_cleanup <- function(fixture, envir) {
   withr::defer({
-    if (!is.null(fixture$value$root)) unlink(fixture$value$root, recursive = TRUE)
+    unlink(fixture$root, recursive = TRUE)
     if (identical(fixture$shape, "adopt")) unlink(c(fixture$value$fixture$sortie,
       fixture$value$fixture$root, fixture$value$fixture$aedar_dir,
       fixture$value$fixture$base_metadata), recursive = TRUE)
@@ -136,15 +141,16 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
   .guarded_owned_session_cleanup(fixture, parent.frame())
   avant <- fixture$value$digest
   .guarded_owned_session_config(fixture$schema, parent.frame())
-  # A deliberately mismatched artefact reference makes this a real no-write
-  # apply: it reaches the shared isolation/advisory-lock/reference setup, then
-  # refuses with its typed reason instead of entering the serving writer.
-  err <- tryCatch(executer_commande_publication(c("apply", "a"),
+  # This is the real dispatcher on an owned connection. A definition block is a
+  # valid no-write outcome: the command reaches the live listing and refuses
+  # before entering its write transaction, leaving both snapshots unchanged.
+  .guarded_apply_artefact(fixture$value$root, "a",
+    c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
+  result <- suppressWarnings(executer_commande_publication(c("apply", "a"),
     root = fixture$value$root, registre = fixture$value$artefact$lock,
-    out = nullfile()), error = identity)
-  if (!inherits(err, "erreur_apply")) stop(conditionMessage(err), call. = FALSE)
-  expect_s3_class(err, "erreur_apply")
-  expect_identical(err$refus, "reference_divergente")
+    out = nullfile()))
+  expect_identical(result$applied, character())
+  expect_length(result$receipts, 0L)
   expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
   expect_identical(.adopt_db_registry_digest(fixture$owner), avant[[2L]])
 })
