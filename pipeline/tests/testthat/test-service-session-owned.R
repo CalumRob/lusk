@@ -42,8 +42,9 @@
       root <- artefacts_fixture_root()
       values <- c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)
       scalar <- artefacts_fixture_scalar_indicator("a", "src_a", values)
-      comparison <- comparaison_scalaire_ressource(scalar, "a",
-        artefacts_fixture_reference())
+      mismatched_reference <- artefacts_fixture_reference()
+      mismatched_reference$content_version <- "reference-v1"
+      comparison <- comparaison_scalaire_ressource(scalar, "a", mismatched_reference)
       handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
       digests <- artefacts_fixture_digests("src_a")
       written <- ecrire_artefact_ressource("a", "scalar", contenu_artefact(
@@ -135,9 +136,9 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
   .guarded_owned_session_cleanup(fixture, parent.frame())
   .guarded_owned_session_config(fixture$schema, parent.frame())
   avant <- fixture$value$digest
-  # The fixture's artefact is bound to reference-v1 while the live reference is
-  # the fixture reference identity: a real no-write apply reaches the shared
-  # isolation/advisory-lock/reference setup, then refuses with its typed reason.
+  # A deliberately mismatched artefact reference makes this a real no-write
+  # apply: it reaches the shared isolation/advisory-lock/reference setup, then
+  # refuses with its typed reason instead of entering the serving writer.
   err <- tryCatch(executer_commande_publication(c("apply", "a"),
     root = fixture$value$root, registre = fixture$value$artefact$lock,
     out = nullfile()), error = identity)
