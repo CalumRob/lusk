@@ -17,9 +17,6 @@
   }, envir = envir)
   cfg
 }
-
-.service_session_config <- function() .service_session_config_at(parent.frame())
-
 # Bind a production-owned connection to an existing private fixture schema.
 # PGOPTIONS is scoped to the calling test with withr::defer, never persisted.
 .service_session_schema_at <- function(schema, envir) {
@@ -33,6 +30,3 @@
   }, envir = envir)
   invisible(schema)
 }
-
-.service_session_schema <- function(schema)
-  .service_session_schema_at(schema, parent.frame())

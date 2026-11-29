@@ -68,8 +68,8 @@
   withr::defer({
     unlink(fixture$root, recursive = TRUE)
     if (identical(fixture$shape, "adopt")) unlink(c(fixture$value$fixture$sortie,
-      fixture$value$fixture$root, fixture$value$fixture$aedar_dir,
-      fixture$value$fixture$base_metadata), recursive = TRUE)
+      fixture$value$fixture$aedar_dir, fixture$value$fixture$base_metadata),
+      recursive = TRUE)
     try(DBI::dbExecute(fixture$owner, paste0('DROP SCHEMA IF EXISTS "',
       fixture$schema, '" CASCADE')), silent = TRUE)
     try(DBI::dbDisconnect(fixture$owner), silent = TRUE)
