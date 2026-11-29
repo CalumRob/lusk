@@ -1,7 +1,7 @@
 # Give the production service-connection seam the guarded harness's test-only
 # DSNs. The runner clears LUSK_PUBLISH_*; tests restore them from the same
-# LUSK_SCALAR_TEST_* variables and private PGPASSFILE it supplied. No credential
-# is read or copied into the repository.
+# LUSK_SCALAR_TEST_* variables while retaining its private PGPASSFILE. No
+# credential is read or copied into the repository.
 .service_session_config_at <- function(envir) {
   cfg <- .adopt_db_config()
   vars <- c(LUSK_PUBLISH_HOST = cfg$host, LUSK_PUBLISH_PORT = as.character(cfg$port),
