@@ -142,7 +142,8 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
   err <- tryCatch(executer_commande_publication(c("apply", "a"),
     root = fixture$value$root, registre = fixture$value$artefact$lock,
     out = nullfile()), error = identity)
-  expect_s3_class(err, "erreur_apply", info = conditionMessage(err))
+  if (!inherits(err, "erreur_apply")) stop(conditionMessage(err), call. = FALSE)
+  expect_s3_class(err, "erreur_apply")
   expect_identical(err$refus, "reference_divergente")
   expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
   expect_identical(.adopt_db_registry_digest(fixture$owner), avant[[2L]])
