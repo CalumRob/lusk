@@ -18,7 +18,9 @@
       artefacts <- charger_artefacts_construits(builds, fixture$root)
       .adopt_db_publish_all(con, fixture)
       list(fixture = fixture, builds = builds, artefacts = artefacts,
-        digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con))
+        digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con),
+        statement_timeout = as.integer(DBI::dbGetQuery(con,
+          "SHOW statement_timeout")$statement_timeout[[1L]]))
     }
   } else {
     owner <- .adopt_db_connect()
@@ -99,6 +101,8 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
     artefacts = fixture$value$artefacts))
   avant <- list(fixture$value$digest, fixture$value$registry)
   .guarded_owned_session_config(fixture$schema, parent.frame())
+  expect_identical(Sys.getenv("PGOPTIONS"), paste0("-c search_path=\"",
+    fixture$schema, "\""))
   cli <- function(args) {
     output <- character()
     tc <- textConnection("output", "w", local = TRUE)
@@ -118,6 +122,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
 
   # Same production-owned connection path after the actual 049 migration: the
   # operation guard runs after session setup but before any dropped-marker read.
+  # The rollback harness's savepoint replacements must end with its owner call.
   .adopt_db_begin_rollback(fixture$owner)
   migration <- readLines(testthat::test_path("..", "..", "..", "api", "migrations",
     "049_retire_typed_readings.sql"), warn = FALSE)
@@ -127,7 +132,13 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   avant_post049 <- list(.adopt_db_digest(fixture$owner),
     .adopt_db_registry_digest(fixture$owner))
   for (args in list(character(), "--dry-run")) {
+    cat("OWNED POST-049 BEFORE ", paste(args, collapse = " "),
+      " timeout=", fixture$value$statement_timeout, " pgoptions=", Sys.getenv("PGOPTIONS"), "\n")
+    flush.console()
     err <- tryCatch(cli(c("adopt", sortie, args))$result, error = identity)
+    cat("OWNED POST-049 ERROR ", paste(class(err), collapse = " "), ":",
+      if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
+    flush.console()
     expect_s3_class(err, "erreur_adoption")
     expect_identical(err$refus, "adoption_globale_retiree", info = conditionMessage(err))
     expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
@@ -141,16 +152,16 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
   .guarded_owned_session_cleanup(fixture, parent.frame())
   avant <- fixture$value$digest
   .guarded_owned_session_config(fixture$schema, parent.frame())
-  # This is the real dispatcher on an owned connection. A definition block is a
-  # valid no-write outcome: the command reaches the live listing and refuses
-  # before entering its write transaction, leaving both snapshots unchanged.
-  .guarded_apply_artefact(fixture$value$root, "a",
-    c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
-  result <- suppressWarnings(executer_commande_publication(c("apply", "a"),
+  # The real dispatcher on an owned connection refuses the deliberately
+  # mismatched artefact reference before entering its write transaction.
+  err <- tryCatch(executer_commande_publication(c("apply", "a"),
     root = fixture$value$root, registre = fixture$value$artefact$lock,
-    out = nullfile()))
-  expect_identical(result$applied, character())
-  expect_length(result$receipts, 0L)
+    out = nullfile()), error = identity)
+  cat("OWNED APPLY ERROR ", paste(class(err), collapse = " "), ":",
+    if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
+  flush.console()
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "reference_divergente")
   expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
   expect_identical(.adopt_db_registry_digest(fixture$owner), avant[[2L]])
 })
