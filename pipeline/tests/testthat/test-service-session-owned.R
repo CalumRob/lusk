@@ -139,6 +139,8 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
     cat("OWNED POST-049 ERROR ", paste(class(err), collapse = " "), ":",
       if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
     flush.console()
+    cat("TRACE\n")
+    traceback()
     expect_s3_class(err, "erreur_adoption")
     expect_identical(err$refus, "adoption_globale_retiree", info = conditionMessage(err))
     expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
@@ -160,6 +162,9 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
   cat("OWNED APPLY ERROR ", paste(class(err), collapse = " "), ":",
     if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
   flush.console()
+  print(err)
+  cat("TRACE\n")
+  traceback()
   expect_s3_class(err, "erreur_apply")
   expect_identical(err$refus, "reference_divergente")
   expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
