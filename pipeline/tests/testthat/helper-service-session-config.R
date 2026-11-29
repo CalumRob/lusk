@@ -5,8 +5,7 @@
 .service_session_config_at <- function(envir) {
   cfg <- .adopt_db_config()
   vars <- c(LUSK_PUBLISH_HOST = cfg$host, LUSK_PUBLISH_PORT = as.character(cfg$port),
-    LUSK_PUBLISH_DATABASE = cfg$dbname, LUSK_PUBLISH_USER = cfg$user,
-    PGPASSFILE = cfg$passfile)
+    LUSK_PUBLISH_DATABASE = cfg$dbname, LUSK_PUBLISH_USER = cfg$user)
   old <- Sys.getenv(names(vars), unset = NA_character_)
   do.call(Sys.setenv, as.list(vars))
   withr::defer({
@@ -24,7 +23,8 @@
       !grepl("^it_[A-Za-z0-9_]+_[a-z0-9]{12}$", schema))
     stop("Service-session proof requires a guarded it_* schema", call. = FALSE)
   old <- Sys.getenv("PGOPTIONS", unset = NA_character_)
-  Sys.setenv(PGOPTIONS = paste0("-c search_path=\"", schema, "\""))
+  search_path <- paste0("-c search_path=\"", schema, "\"")
+  Sys.setenv(PGOPTIONS = if (is.na(old)) search_path else paste(old, search_path))
   withr::defer({
     if (is.na(old)) Sys.unsetenv("PGOPTIONS") else Sys.setenv(PGOPTIONS = old)
   }, envir = envir)
