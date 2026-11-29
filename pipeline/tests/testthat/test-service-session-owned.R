@@ -21,15 +21,38 @@
         digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con))
     }
   } else {
-    owner <- .guarded_apply_connect()
+    owner <- .adopt_db_connect()
     build <- function(con, schema) {
       sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
                              warn = FALSE), collapse = "\n")
       for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
-      .guarded_apply_publish_reference(con)
+      base <- artefacts_fixture_reference()$rows
+      rows <- data.frame(territory_id = base$territory_id,
+        territory_type = base$territory_type, name = base$territory_id,
+        department_id = rep(NA_character_, nrow(base)), epci_id = base$epci_id,
+        density_class_code = base$density_class_code,
+        density_class_label = base$density_class_code,
+        littoral_code = rep(NA_character_, nrow(base)),
+        littoral_classement_source = rep(NA_character_, nrow(base)),
+        stringsAsFactors = FALSE)
+      projection <- list(rows = rows,
+        content_version = artefacts_fixture_reference()$content_version)
+      publish_territory_reference_projection(projection,
+        territory_reference_postgres_adapter(con))
       root <- artefacts_fixture_root()
-      a <- .guarded_apply_artefact(root, "a", c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
-      list(root = root, artefact = a, digest = .guarded_apply_schema_digest(con))
+      values <- c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)
+      scalar <- artefacts_fixture_scalar_indicator("a", "src_a", values)
+      comparison <- comparaison_scalaire_ressource(scalar, "a",
+        artefacts_fixture_reference())
+      handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+      digests <- artefacts_fixture_digests("src_a")
+      written <- ecrire_artefact_ressource("a", "scalar", contenu_artefact(
+        faits_forme(handler, scalar), scalar$descriptors, scalar$provenance, comparison),
+        digests_lignage = digests_lignage_ressource("src_a", digests), root = root)
+      lock <- stats::setNames(list(list(sha256 = paste0("sha256-src_a"),
+        acquired_at = "2026-01-01")), "src_a")
+      list(root = root, artefact = list(version = written$version, lock = lock),
+        digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con))
     }
   }
   built <- .guarded_schema_build(owner, prefix, function(schema) build(owner, schema))
@@ -49,16 +72,18 @@
   invisible(fixture)
 }
 
-.guarded_owned_session_config <- function(schema) {
-  .service_session_config()
-  .service_session_schema(schema)
+.guarded_owned_session_config <- function(schema, envir) {
+  # Set the environment in the CALLING test, not this helper's transient frame:
+  # production functions run later in that test and must see the guarded DSNs.
+  .service_session_config_at(envir)
+  .service_session_schema_at(schema, envir)
   invisible(NULL)
 }
 
 test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothing", {
   fixture <- .guarded_owned_session_fixture("adopt")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  .guarded_owned_session_config(fixture$schema)
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   sortie <- fixture$value$fixture$sortie
   root <- fixture$value$fixture$root
   lock <- fixture$value$fixture$lock
@@ -108,7 +133,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
 test_that("guarded: real apply CLI owns a fresh session and refuses before writes", {
   fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  .guarded_owned_session_config(fixture$schema)
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   avant <- fixture$value$digest
   # The fixture's artefact is bound to reference-v1 while the live reference is
   # the fixture reference identity: a real no-write apply reaches the shared
@@ -118,18 +143,20 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
     out = nullfile()), error = identity)
   expect_s3_class(err, "erreur_apply")
   expect_identical(err$refus, "reference_divergente")
-  expect_identical(.guarded_apply_schema_digest(fixture$owner), avant)
+  expect_identical(list(.adopt_db_digest(fixture$owner),
+    .adopt_db_registry_digest(fixture$owner)), avant)
 })
 
 test_that("guarded: real listing CLI owns a read-only session", {
   fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  .guarded_owned_session_config(fixture$schema)
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   # Register one row on the owner connection, then have a DIFFERENT, owned
   # service session read it. No transaction or connection is injected.
   ecrire_registre_ressource(fixture$owner, "a", "scalar", "fixture-version",
     reference_content_version = artefacts_fixture_reference()$content_version)
-  avant <- .guarded_apply_schema_digest(fixture$owner)
+  avant <- list(.adopt_db_digest(fixture$owner),
+    .adopt_db_registry_digest(fixture$owner))
   output <- character()
   tc <- textConnection("output", "w", local = TRUE)
   on.exit(close(tc), add = TRUE)
@@ -139,5 +166,6 @@ test_that("guarded: real listing CLI owns a read-only session", {
   expect_identical(listing$version, "fixture-version")
   expect_length(output, 1L)
   expect_identical(jsonlite::fromJSON(output)$ressource, listing$ressource)
-  expect_identical(.guarded_apply_schema_digest(fixture$owner), avant)
+  expect_identical(list(.adopt_db_digest(fixture$owner),
+    .adopt_db_registry_digest(fixture$owner)), avant)
 })
