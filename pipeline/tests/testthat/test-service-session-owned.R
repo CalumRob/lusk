@@ -18,9 +18,7 @@
       artefacts <- charger_artefacts_construits(builds, fixture$root)
       .adopt_db_publish_all(con, fixture)
       list(fixture = fixture, builds = builds, artefacts = artefacts,
-        digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con),
-        statement_timeout = DBI::dbGetQuery(con,
-          "SHOW statement_timeout")$statement_timeout[[1L]])
+        digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con))
     }
   } else {
     owner <- .adopt_db_connect()
@@ -99,6 +97,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   .adopt_db_reuse_artefacts(list(builds = fixture$value$builds,
     artefacts = fixture$value$artefacts))
   avant <- list(fixture$value$digest, fixture$value$registry)
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   cli <- function(args) {
     output <- character()
     tc <- textConnection("output", "w", local = TRUE)
@@ -118,14 +117,16 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
 
   # Same production-owned connection path after the actual 049 migration: the
   # operation guard runs after session setup but before any dropped-marker read.
-  # The rollback harness's savepoint replacements must end with its owner call.
-  .adopt_db_begin_rollback(fixture$owner)
+  # Commit only the disposable schema migration so the separate owned session
+  # can see it; no adoption/serving write is part of this fixture transition.
   .guarded_owned_session_config(fixture$schema, parent.frame())
   migration <- readLines(testthat::test_path("..", "..", "..", "api", "migrations",
     "049_retire_typed_readings.sql"), warn = FALSE)
   migration <- migration[!trimws(migration) %in% c("BEGIN;", "COMMIT;")]
-  for (statement in split_postgres_sql(paste(migration, collapse = "\n")))
-    DBI::dbExecute(fixture$owner, statement)
+  DBI::dbWithTransaction(fixture$owner, {
+    for (statement in split_postgres_sql(paste(migration, collapse = "\n")))
+      DBI::dbExecute(fixture$owner, statement)
+  })
   avant_post049 <- list(.adopt_db_digest(fixture$owner),
     .adopt_db_registry_digest(fixture$owner))
   for (args in list(character(), "--dry-run")) {
