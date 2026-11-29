@@ -52,6 +52,56 @@ test_that("adopt uses the shared serving-session seam and writes no serving tabl
   expect_false(any(grepl("\\$remplacer\\s*\\(", adopt)))
 })
 
+test_that("shared service setup orders isolation, lock, reference and operation guard", {
+  appels <- character()
+  con <- structure(list(), class = "mock")
+  local_mocked_bindings(
+    dbExecute = function(con, statement, ...) {
+      appels <<- c(appels, statement)
+      0L
+    },
+    dbGetQuery = function(con, statement, ...) {
+      appels <<- c(appels, statement)
+      if (grepl("pg_advisory_xact_lock", statement, fixed = TRUE))
+        return(data.frame(pg_advisory_xact_lock = "593,1"))
+      if (grepl("FROM territory_reference", statement, fixed = TRUE))
+        return(data.frame(territory_id = "22001", territory_type = "commune",
+          epci_id = NA_character_, density_class_code = NA_character_,
+          littoral_code = NA_character_, littoral_classement_source = NA_character_))
+      if (grepl("FROM table_publication", statement, fixed = TRUE))
+        return(data.frame(content_version = NA_character_))
+      stop("Unexpected service-setup query: ", statement)
+    }, .package = "DBI")
+  local_mocked_bindings(
+    verifier_reference_live_apply = function(...) {
+      appels <<- c(appels, "reference_preflight")
+      invisible(TRUE)
+    })
+  garde <- function(con) {
+    expect_identical(con, mock_con)
+    appels <<- c(appels, "schema_guard")
+    invisible(TRUE)
+  }
+  mock_con <- con
+  reference <- preparer_session_service_publication(con, list(), character(),
+    operation = "adopt", garde_schema = garde)
+  expect_identical(reference$version, NA_character_)
+  expect_identical(appels, c("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+    "SELECT pg_advisory_xact_lock(593, 1)",
+    "SELECT content_version FROM table_publication WHERE table_name='territory_reference'",
+    "SELECT territory_id,territory_type,epci_id,density_class_code,littoral_code,littoral_classement_source FROM territory_reference",
+    "reference_preflight", "schema_guard"))
+
+  # The same order remains mandatory without an operation-specific guard.
+  appels <- character()
+  preparer_session_service_publication(con, list(), character())
+  expect_identical(appels, c("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+    "SELECT pg_advisory_xact_lock(593, 1)",
+    "SELECT content_version FROM table_publication WHERE table_name='territory_reference'",
+    "SELECT territory_id,territory_type,epci_id,density_class_code,littoral_code,littoral_classement_source FROM territory_reference",
+    "reference_preflight"))
+})
+
 test_that("publication errors leave transaction completion to the single DBI wrapper", {
   for (fichier in c("R/apply_publication.R", "R/adoption_publication.R")) {
     source <- paste(readLines(file.path(racine_pipeline(), fichier), warn = FALSE),
