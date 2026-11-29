@@ -61,6 +61,44 @@ local({
     if (!is.null(etat$con)) try(DBI::dbDisconnect(etat$con), silent = TRUE)
   }, add = TRUE)
 
+test_that("guarded: operator CLI adopts on a session-owned connection with an empty search path", {
+  partage <- fixture_partage()
+  fixture <- partage$fixture
+  .service_session_config()
+  # The fixture schema exists on the owner connection but is deliberately not
+  # in this fresh session's default search_path.
+  owned <- do.call(DBI::dbConnect,
+    c(list(drv = RPostgres::Postgres()), configuration_service_postgres()))
+  on.exit(DBI::dbDisconnect(owned), add = TRUE)
+  identite <- DBI::dbGetQuery(owned,
+    "SELECT current_database() AS db, current_user AS usr")
+  expect_identical(identite$db[[1L]], "lusk_it_contract")
+  expect_identical(identite$usr[[1L]], "lusk_it_contract_pub")
+  expect_false(DBI::dbGetQuery(owned,
+    "SELECT current_setting('search_path') = '\"$user\", public' AS defaut")$defaut[[1L]])
+  .service_session_schema(partage$schema)
+
+  # The exact dispatcher invoked by scripts/publication.R:29-33. `con` is
+  # omitted, so avec_session_service_publication() owns the fresh connection
+  # through configuration_service_postgres().
+  avant <- .adopt_db_digest(partage$con)
+  registre_avant <- .adopt_db_registry_digest(partage$con)
+  .adopt_db_reuse_artefacts(partage)
+  sortie <- character()
+  tc <- textConnection("sortie", "w", local = TRUE)
+  on.exit(close(tc), add = TRUE)
+  sec <- executer_commande_publication(c("adopt", fixture$sortie, "--dry-run"),
+    root = fixture$root, registre = fixture$lock, projections = fixture$projections,
+    reference = fixture$reference, metadata_directory = fixture$metadata_directory,
+    out = tc)
+  flush(tc)
+  expect_identical(sec$adopted, character())
+  expect_true(all(sec$comparaisons$identique))
+  expect_true("adoption=match adopted= zero_data_writes=true" %in% sortie)
+  expect_identical(.adopt_db_digest(partage$con), avant)
+  expect_identical(.adopt_db_registry_digest(partage$con), registre_avant)
+})
+
 test_that("DPE-like fixture derives its semantic contract from the scalar descriptor", {
   reference <- artefacts_fixture_reference()
   source <- list(descriptor = list(indicator_id = "distribution_dpe", unit = "wrong",
