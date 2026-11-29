@@ -19,7 +19,7 @@
 }
 
 # Bind a production-owned connection to an existing private fixture schema.
-# PGOPTIONS is process-scoped (withr::local_envvar), never a persistent variable.
+# PGOPTIONS is scoped to the calling test with withr::defer, never persisted.
 .service_session_schema <- function(schema) {
   if (!is.character(schema) || length(schema) != 1L ||
       !grepl("^it_[A-Za-z0-9_]+_[a-z0-9]{12}$", schema))
