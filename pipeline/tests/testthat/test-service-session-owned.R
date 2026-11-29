@@ -122,18 +122,23 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
 })
 
 test_that("guarded: real listing CLI owns a read-only session", {
-  fixture <- .guarded_owned_session_fixture("adopt")
+  fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
   .guarded_owned_session_config(fixture$schema)
-  avant <- fixture$value$registry
+  avant <- fixture$value$digest
+  # Register one row on the owner connection, then have a DIFFERENT, owned
+  # service session read it. No transaction or connection is injected.
+  ecrire_registre_ressource(fixture$owner, "a", "scalar", "fixture-version",
+    reference_content_version = artefacts_fixture_reference()$content_version)
+  avant <- .guarded_apply_schema_digest(fixture$owner)
   output <- character()
   tc <- textConnection("output", "w", local = TRUE)
   on.exit(close(tc), add = TRUE)
-  listing <- executer_commande_publication(c("listing"),
-    registre = fixture$value$fixture$lock, out = tc)
+  listing <- executer_commande_publication(c("listing"), out = tc)
   flush(tc)
-  expect_length(listing$ressource, 0L)
+  expect_identical(listing$ressource, "a")
+  expect_identical(listing$version, "fixture-version")
   expect_length(output, 1L)
   expect_identical(jsonlite::fromJSON(output)$ressource, listing$ressource)
-  expect_identical(.adopt_db_registry_digest(fixture$owner), avant)
+  expect_identical(.guarded_apply_schema_digest(fixture$owner), avant)
 })
