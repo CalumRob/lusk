@@ -119,7 +119,6 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   # operation guard runs after session setup but before any dropped-marker read.
   # Commit only the disposable schema migration so the separate owned session
   # can see it; no adoption/serving write is part of this fixture transition.
-  .guarded_owned_session_config(fixture$schema, parent.frame())
   migration <- readLines(testthat::test_path("..", "..", "..", "api", "migrations",
     "049_retire_typed_readings.sql"), warn = FALSE)
   migration <- migration[!trimws(migration) %in% c("BEGIN;", "COMMIT;")]
