@@ -146,12 +146,16 @@ verifier_reference_live_apply <- function(con, artefacts, cibles, reference = NU
 # Setup partagé de la session de service : une seule isolation, un seul verrou
 # de référence, une seule lecture et le même préflight pour apply et adopt.
 preparer_session_service_publication <- function(con, artefacts, cibles,
-                                                  operation = "apply") {
+                                                  operation = "apply",
+                                                  garde_schema = NULL) {
   DBI::dbExecute(con, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
   DBI::dbGetQuery(con, "SELECT pg_advisory_xact_lock(593, 1)")
   reference <- lire_reference_live_apply(con)
   verifier_reference_live_apply(con, artefacts, cibles, reference = reference,
                                 operation = operation)
+  # Operation-specific schema refusal belongs AFTER the shared isolation, lock
+  # and reference preflight. It remains in this transaction and before writes.
+  if (!is.null(garde_schema)) garde_schema(con)
   reference
 }
 

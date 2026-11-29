@@ -102,11 +102,10 @@ adopter_artefacts <- function(builds, artefacts, dry_run = FALSE, lock = NULL,
     con = con, attestation = attestation, code = function(con) {
     comparaisons <- list()
     with_publication_transaction(con, {
-      verifier_schema_adoption_globale(con)
-      # EXACTEMENT le même setup de session qu'apply : isolation, verrou et
-      # préflight de référence partagés, avant la première lecture live.
+      # EXACTEMENT le même setup de session qu'apply : isolation, verrou,
+      # préflight de référence puis garde 049, avant toute lecture ressource.
       reference <- preparer_session_service_publication(con, artefacts, ids,
-                                                         operation = "adopt")
+        operation = "adopt", garde_schema = verifier_schema_adoption_globale)
 
       lectures <- list()
       for (id in ids) {
