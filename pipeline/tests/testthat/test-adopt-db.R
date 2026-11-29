@@ -73,8 +73,8 @@ test_that("guarded: operator CLI adopts on a session-owned connection with an em
     "SELECT current_database() AS db, current_user AS usr")
   expect_identical(identite$db[[1L]], "lusk_it_contract")
   expect_identical(identite$usr[[1L]], "lusk_it_contract_pub")
-  expect_false(DBI::dbGetQuery(owned,
-    "SELECT current_setting('search_path') = '\"$user\", public' AS defaut")$defaut[[1L]])
+  expect_false(grepl(partage$schema, DBI::dbGetQuery(owned,
+    "SHOW search_path")$search_path[[1L]], fixed = TRUE))
   DBI::dbDisconnect(owned)
   .service_session_schema(partage$schema)
 

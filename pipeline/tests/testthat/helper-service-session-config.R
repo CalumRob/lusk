@@ -12,7 +12,7 @@
   do.call(Sys.setenv, as.list(vars))
   withr::defer({
     for (name in names(vars)) {
-      if (is.na(old[[name]])) Sys.unsetenv(name) else Sys.setenv(setNames(old[[name]], name))
+      if (is.na(old[[name]])) Sys.unsetenv(name) else do.call(Sys.setenv, setNames(list(old[[name]]), name))
     }
   }, envir = envir)
   cfg
