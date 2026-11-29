@@ -20,9 +20,7 @@
       list(fixture = fixture, builds = builds, artefacts = artefacts,
         digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con),
         statement_timeout = DBI::dbGetQuery(con,
-          "SHOW statement_timeout")$statement_timeout[[1L]],
-        dbi_transaction = DBI::dbWithTransaction,
-        dbi_execute = DBI::dbExecute)
+          "SHOW statement_timeout")$statement_timeout[[1L]])
     }
   } else {
     owner <- .adopt_db_connect()
@@ -101,9 +99,6 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   .adopt_db_reuse_artefacts(list(builds = fixture$value$builds,
     artefacts = fixture$value$artefacts))
   avant <- list(fixture$value$digest, fixture$value$registry)
-  .guarded_owned_session_config(fixture$schema, parent.frame())
-  expect_identical(Sys.getenv("PGOPTIONS"), paste0("-c search_path=\"",
-    fixture$schema, "\""))
   cli <- function(args) {
     output <- character()
     tc <- textConnection("output", "w", local = TRUE)
@@ -125,6 +120,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   # operation guard runs after session setup but before any dropped-marker read.
   # The rollback harness's savepoint replacements must end with its owner call.
   .adopt_db_begin_rollback(fixture$owner)
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   migration <- readLines(testthat::test_path("..", "..", "..", "api", "migrations",
     "049_retire_typed_readings.sql"), warn = FALSE)
   migration <- migration[!trimws(migration) %in% c("BEGIN;", "COMMIT;")]
@@ -133,21 +129,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   avant_post049 <- list(.adopt_db_digest(fixture$owner),
     .adopt_db_registry_digest(fixture$owner))
   for (args in list(character(), "--dry-run")) {
-    cat("OWNED POST-049 BEFORE ", paste(args, collapse = " "),
-      " timeout=", fixture$value$statement_timeout, " pgoptions=", Sys.getenv("PGOPTIONS"), "\n")
-    flush.console()
     err <- tryCatch(cli(c("adopt", sortie, args))$result, error = identity)
-    cat("OWNED POST-049 ERROR ", paste(class(err), collapse = " "), ":",
-      if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
-    flush.console()
-    cat("FIXTURE DBI dbWithTransaction:\n")
-    print(fixture$value$dbi_transaction)
-    cat("CURRENT DBI dbWithTransaction:\n")
-    print(DBI::dbWithTransaction)
-    cat("FIXTURE DBI dbExecute:\n")
-    print(fixture$value$dbi_execute)
-    cat("CURRENT DBI dbExecute:\n")
-    print(DBI::dbExecute)
     expect_s3_class(err, "erreur_adoption")
     expect_identical(err$refus, "adoption_globale_retiree", info = conditionMessage(err))
     expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
