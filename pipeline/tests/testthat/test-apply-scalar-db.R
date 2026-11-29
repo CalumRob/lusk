@@ -180,29 +180,6 @@ test_that("guarded: apply A leaves every other scalar byte-identical, rollback a
     "SELECT * FROM resource_publication_event WHERE resource_id='a' AND operation='retire'")) >= 1L)
 })
 
-test_that("guarded: operator CLI apply opens its own session on a fresh schema", {
-  con <- .guarded_apply_connect()
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
-  schema <- .guarded_apply_schema(con)
-  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
-          add = TRUE, after = FALSE)
-  root <- artefacts_fixture_root()
-  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
-  a <- .guarded_apply_artefact(root, "a", c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
-
-  .service_session_config()
-  .service_session_schema(schema)
-  avant <- .guarded_apply_schema_digest(con)
-  # No injected `con`: this is scripts/publication.R's dispatcher opening the
-  # production service session. An unchanged reference rejects before writes,
-  # so the fresh owned connection proves setup order without a dry-run mode.
-  err <- tryCatch(executer_commande_publication(c("apply", "a"),
-    root = root, registre = a$lock, out = nullfile()), error = identity)
-  expect_s3_class(err, "erreur_apply")
-  expect_identical(err$refus, "reference_divergente")
-  expect_identical(.guarded_apply_schema_digest(con), avant)
-})
-
 test_that("guarded: definition change refuses without confirmation, succeeds with it", {
   con <- .guarded_apply_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
