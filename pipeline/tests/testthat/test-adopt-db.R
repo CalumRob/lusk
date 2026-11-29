@@ -73,7 +73,7 @@ test_that("guarded: operator CLI adopts on a session-owned connection with an em
     "SELECT current_database() AS db, current_user AS usr")
   expect_identical(identite$db[[1L]], "lusk_it_contract")
   expect_identical(identite$usr[[1L]], "lusk_it_contract_pub")
-  expect_false(grepl(partage$schema, DBI::dbGetQuery(owned,
+  expect_false(grepl("it_adopt_", DBI::dbGetQuery(owned,
     "SHOW search_path")$search_path[[1L]], fixed = TRUE))
   DBI::dbDisconnect(owned)
   .service_session_schema(partage$schema)
@@ -97,6 +97,34 @@ test_that("guarded: operator CLI adopts on a session-owned connection with an em
   expect_true("adoption=match adopted= zero_data_writes=true" %in% sortie)
   expect_identical(.adopt_db_digest(partage$con), avant)
   expect_identical(.adopt_db_registry_digest(partage$con), registre_avant)
+
+  # After 049 the same operator path keeps the typed refusal and zero writes.
+  # The resources already exist from the pre-049 publisher; all migration and
+  # adoption changes roll back with the owner fixture.
+  .adopt_db_begin_rollback(partage$con)
+  .adopt_db_reuse_artefacts(partage)
+  invisible(executer_commande_publication(c("adopt", fixture$sortie),
+    root = fixture$root, registre = fixture$lock, projections = fixture$projections,
+    reference = fixture$reference, metadata_directory = fixture$metadata_directory,
+    con = partage$con, out = nullfile()))
+  migration <- readLines(testthat::test_path("..", "..", "..", "api", "migrations",
+    "049_retire_typed_readings.sql"), warn = FALSE)
+  migration <- migration[!trimws(migration) %in% c("BEGIN;", "COMMIT;")]
+  for (statement in split_postgres_sql(paste(migration, collapse = "\n")))
+    DBI::dbExecute(partage$con, statement)
+  avant_post049 <- list(.adopt_db_digest(partage$con),
+    .adopt_db_registry_digest(partage$con))
+  for (args in list(character(), "--dry-run")) {
+    err <- tryCatch(executer_commande_publication(c("adopt", fixture$sortie, args),
+      root = fixture$root, registre = fixture$lock, projections = fixture$projections,
+      reference = fixture$reference, metadata_directory = fixture$metadata_directory,
+      out = nullfile()), error = identity)
+    expect_s3_class(err, "erreur_adoption")
+    expect_identical(err$refus, "adoption_globale_retiree")
+    expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
+    expect_identical(list(.adopt_db_digest(partage$con),
+      .adopt_db_registry_digest(partage$con)), avant_post049)
+  }
 })
 
 test_that("DPE-like fixture derives its semantic contract from the scalar descriptor", {

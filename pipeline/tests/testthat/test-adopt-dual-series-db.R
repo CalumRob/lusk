@@ -15,7 +15,52 @@ local({
     if (!is.null(etat$con)) try(DBI::dbDisconnect(etat$con), silent = TRUE)
   }, add = TRUE)
 
-  test_that("guarded: dual prix_m2 adopts, lists, plans and applies its dataset identity", {
+  test_that("guarded: operator CLI listing reads the live registry on an owned session", {
+  etat$con <- .adopt_db_connect()
+  bati <- .guarded_schema_build(etat$con, "it_adopt_dual_", function(schema) {
+    fixture <- NULL
+    complete <- FALSE
+    on.exit(if (!complete && !is.null(fixture)) unlink(c(fixture$sortie,
+      fixture$root, fixture$aedar_dir, fixture$base_metadata), recursive = TRUE),
+      add = TRUE)
+    .adopt_db_initialize_schema(etat$con, schema)
+    fixture <- .adopt_db_fixture(dual_prix_m2 = TRUE)
+    builds <- splitter_sortie(fixture$sortie, root = fixture$root,
+      projections = fixture$projections, reference = fixture$reference,
+      metadata_directory = fixture$metadata_directory)
+    artefacts <- charger_artefacts_construits(builds, fixture$root)
+    .adopt_db_publish_all(etat$con, fixture)
+    complete <- TRUE
+    list(fixture = fixture, builds = builds, artefacts = artefacts)
+  })
+  etat$schema <- bati$schema
+  etat$fixture <- bati$value$fixture
+  etat$builds <- bati$value$builds
+  etat$artefacts <- bati$value$artefacts
+  etat$receipts <- tempfile("adopt-dual-receipts-")
+  etat$preflight_root <- tempfile("adopt-dual-preflight-")
+  con <- etat$con
+  fixture <- etat$fixture
+  avant <- .adopt_db_digest(con)
+  registre_avant <- .adopt_db_registry_digest(con)
+
+  # Same operator dispatcher, same production-owned connection seam; the
+  # registry fixture is selected only through process-scoped PGOPTIONS.
+  .service_session_config()
+  .service_session_schema(etat$schema)
+  sortie <- character()
+  tc <- textConnection("sortie", "w", local = TRUE)
+  on.exit(close(tc), add = TRUE)
+  listing <- executer_commande_publication(c("listing"), registre = fixture$lock, out = tc)
+  flush(tc)
+  expect_setequal(listing$ressource, unique(etat$builds$ressource))
+  expect_length(sortie, 1L)
+  expect_identical(jsonlite::fromJSON(sortie)$ressource, listing$ressource)
+  expect_identical(.adopt_db_digest(con), avant)
+  expect_identical(.adopt_db_registry_digest(con), registre_avant)
+})
+
+test_that("guarded: dual prix_m2 adopts, lists, plans and applies its dataset identity", {
     etat$con <- .adopt_db_connect()
     bati <- .guarded_schema_build(etat$con, "it_adopt_dual_", function(schema) {
       fixture <- NULL
