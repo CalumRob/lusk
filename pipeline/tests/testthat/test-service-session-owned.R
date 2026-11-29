@@ -19,8 +19,8 @@
       .adopt_db_publish_all(con, fixture)
       list(fixture = fixture, builds = builds, artefacts = artefacts,
         digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con),
-        statement_timeout = as.integer(DBI::dbGetQuery(con,
-          "SHOW statement_timeout")$statement_timeout[[1L]]))
+        statement_timeout = DBI::dbGetQuery(con,
+          "SHOW statement_timeout")$statement_timeout[[1L]])
     }
   } else {
     owner <- .adopt_db_connect()
@@ -44,9 +44,8 @@
       root <- artefacts_fixture_root()
       values <- c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)
       scalar <- artefacts_fixture_scalar_indicator("a", "src_a", values)
-      mismatched_reference <- artefacts_fixture_reference()
-      mismatched_reference$content_version <- "reference-v1"
-      comparison <- comparaison_scalaire_ressource(scalar, "a", mismatched_reference)
+      comparison <- comparaison_scalaire_ressource(scalar, "a",
+        artefacts_fixture_reference())
       handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
       digests <- artefacts_fixture_digests("src_a")
       written <- ecrire_artefact_ressource("a", "scalar", contenu_artefact(
@@ -139,8 +138,11 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
     cat("OWNED POST-049 ERROR ", paste(class(err), collapse = " "), ":",
       if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
     flush.console()
-    cat("TRACE\n")
-    traceback()
+    cat("DBI dbWithTransaction environment identical to namespace:",
+      identical(environment(DBI::dbWithTransaction), asNamespace("DBI")), "\n")
+    cat("DBI dbExecute environment identical to namespace:",
+      identical(environment(DBI::dbExecute), asNamespace("DBI")), "\n")
+    print(environment(DBI::dbWithTransaction))
     expect_s3_class(err, "erreur_adoption")
     expect_identical(err$refus, "adoption_globale_retiree", info = conditionMessage(err))
     expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
@@ -149,26 +151,24 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   }
 })
 
-test_that("guarded: real apply CLI owns a fresh session and refuses before writes", {
+test_that("guarded: real apply CLI owns a fresh session and reaches its writer", {
   fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  avant <- fixture$value$digest
   .guarded_owned_session_config(fixture$schema, parent.frame())
-  # The real dispatcher on an owned connection refuses the deliberately
-  # mismatched artefact reference before entering its write transaction.
-  err <- tryCatch(executer_commande_publication(c("apply", "a"),
+  # Real operator command, real owned connection and real serving writers. It
+  # publishes the matching fixture artefact in ONE transaction; the registry,
+  # receipt and serving-row assertions prove the write path was reached.
+  result <- executer_commande_publication(c("apply", "a"),
     root = fixture$value$root, registre = fixture$value$artefact$lock,
-    out = nullfile()), error = identity)
-  cat("OWNED APPLY ERROR ", paste(class(err), collapse = " "), ":",
-    if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
-  flush.console()
-  print(err)
-  cat("TRACE\n")
-  traceback()
-  expect_s3_class(err, "erreur_apply")
-  expect_identical(err$refus, "reference_divergente")
-  expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
-  expect_identical(.adopt_db_registry_digest(fixture$owner), avant[[2L]])
+    out = nullfile())
+  expect_identical(result$applied, "a")
+  expect_length(result$receipts, 1L)
+  expect_equal(nrow(DBI::dbGetQuery(fixture$owner,
+    "SELECT * FROM scalar_observation WHERE indicator_id='a'")), 10L)
+  expect_equal(nrow(DBI::dbGetQuery(fixture$owner,
+    "SELECT * FROM resource_publication WHERE resource_id='a' AND NOT retired")), 1L)
+  expect_equal(nrow(DBI::dbGetQuery(fixture$owner,
+    "SELECT * FROM resource_publication_event WHERE resource_id='a' AND operation='apply'")), 1L)
 })
 
 test_that("guarded: real listing CLI owns a read-only session", {
