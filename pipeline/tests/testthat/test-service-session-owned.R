@@ -20,7 +20,9 @@
       list(fixture = fixture, builds = builds, artefacts = artefacts,
         digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con),
         statement_timeout = DBI::dbGetQuery(con,
-          "SHOW statement_timeout")$statement_timeout[[1L]])
+          "SHOW statement_timeout")$statement_timeout[[1L]],
+        dbi_transaction = DBI::dbWithTransaction,
+        dbi_execute = DBI::dbExecute)
     }
   } else {
     owner <- .adopt_db_connect()
@@ -138,11 +140,14 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
     cat("OWNED POST-049 ERROR ", paste(class(err), collapse = " "), ":",
       if (inherits(err, "error")) conditionMessage(err) else "none", "\n")
     flush.console()
-    cat("DBI dbWithTransaction environment identical to namespace:",
-      identical(environment(DBI::dbWithTransaction), asNamespace("DBI")), "\n")
-    cat("DBI dbExecute environment identical to namespace:",
-      identical(environment(DBI::dbExecute), asNamespace("DBI")), "\n")
-    print(environment(DBI::dbWithTransaction))
+    cat("FIXTURE DBI dbWithTransaction:\n")
+    print(fixture$value$dbi_transaction)
+    cat("CURRENT DBI dbWithTransaction:\n")
+    print(DBI::dbWithTransaction)
+    cat("FIXTURE DBI dbExecute:\n")
+    print(fixture$value$dbi_execute)
+    cat("CURRENT DBI dbExecute:\n")
+    print(DBI::dbExecute)
     expect_s3_class(err, "erreur_adoption")
     expect_identical(err$refus, "adoption_globale_retiree", info = conditionMessage(err))
     expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
