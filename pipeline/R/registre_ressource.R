@@ -222,8 +222,25 @@ declarations_decouverte_ressource <- function(ressource, metadata_directory = NU
   declarations
 }
 
-attacher_declaration_ressource <- function(descripteur, ressource, metadata_directory = NULL) {
-  declarations <- declarations_decouverte_ressource(ressource, metadata_directory)
+# A dual scalar/owned-series indicator has ONE semantic discovery identity but
+# two registry rows. The API's guarded fixtures and catalogue bind that one
+# descriptor to the owned dataset (`publication_resource_id`); the scalar row is
+# an independent publication gate and must not insert a competing primary-key
+# row for the same semantic identity.
+declarations_decouverte_publication <- function(ressource, forme, metadata_directory = NULL) {
+  if (identical(as.character(forme), "scalar")) {
+    metadata <- declaration_ressource_metadata(ressource, metadata_directory)
+    route <- (metadata$owned_series_routes %||% list())[[ressource]]
+    if (is.list(route)) return(list())
+  }
+  declarations_decouverte_ressource(ressource, metadata_directory)
+}
+
+attacher_declaration_ressource <- function(descripteur, ressource, metadata_directory = NULL,
+                                           forme = NULL) {
+  declarations <- if (is.null(forme))
+    declarations_decouverte_ressource(ressource, metadata_directory) else
+    declarations_decouverte_publication(ressource, forme, metadata_directory)
   json <- jsonlite::toJSON(declarations, auto_unbox = TRUE, null = "null", digits = 17)
   if (is.data.frame(descripteur)) {
     if (!nrow(descripteur)) stop("Resource descriptor must carry at least one row", call. = FALSE)

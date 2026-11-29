@@ -413,6 +413,16 @@ REGISTRE_FORMES_RESSOURCE <- list(
     champ_provenance = "provenance",
     champ_comparaison = "comparison",
     comparaison = comparaison_series_ressource,
+    # The API discovers the semantic indicator through the owned dataset's
+    # registry row (`publication_resource_id`). Derive BOTH identities from the
+    # producer descriptor; never infer a storage prefix from the indicator id.
+    identites_publication = function(projection, ressource) {
+      publication <- champ_descripteur(projection$descriptor, "dataset_id")
+      decouverte <- champ_descripteur(projection$descriptor, "indicator_id")
+      valider_identite_ressource(publication)
+      valider_identite_ressource(decouverte)
+      list(publication = as.character(publication), decouverte = as.character(decouverte))
+    },
     comparer_definition = comparer_definition_canonique(),
     champ_faits_drift = NULL, lier_dependance = lier_dependance_aucune,
     # Shape adapter (ADR-0049 seam, #1139): one resource per dataset. The OCS-GE
@@ -471,6 +481,16 @@ lire_projections_sortie <- function(sortie, metadata_directory = NULL, reference
     handler$lire(sortie, reference, metadata_directory))
 }
 
+# ONE identity rule for the splitter, its expected inventory, artefact addresses,
+# registry/descriptors and every downstream plan/apply/listing/adopt reader. Most
+# shapes publish themselves; a shape with distinct storage and discovery
+# identities declares both here, from its producer descriptor.
+identites_publication_ressource <- function(handler, projection, ressource) {
+  if (is.function(handler$identites_publication))
+    handler$identites_publication(projection, ressource) else
+    list(publication = ressource, decouverte = ressource)
+}
+
 # Closed inventory the splitter expects from the producer projections. The
 # result carries it as an attribute so adopt and the offline preflight can
 # detect a dropped resource without re-reading or re-implementing the inventory.
@@ -479,8 +499,13 @@ inventaire_ressources_projections <- function(projections) {
   for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
     famille <- projections[[forme]]
     if (is.null(famille)) next
-    for (id in names(famille)) lignes[[length(lignes) + 1L]] <-
-      data.frame(ressource = id, forme = forme, stringsAsFactors = FALSE)
+    handler <- REGISTRE_FORMES_RESSOURCE[[forme]]
+    for (nom in names(famille)) {
+      identites <- identites_publication_ressource(handler, famille[[nom]], nom)
+      lignes[[length(lignes) + 1L]] <-
+        data.frame(ressource = identites$publication, forme = forme,
+          stringsAsFactors = FALSE)
+    }
   }
   if (!length(lignes)) return(data.frame(ressource = character(), forme = character(),
     stringsAsFactors = FALSE))
@@ -521,9 +546,11 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
     handler <- REGISTRE_FORMES_RESSOURCE[[forme]]
     famille <- projections[[forme]]
     if (is.null(famille)) next
-    for (id in names(famille)) {
+    for (nom in names(famille)) {
+      projection <- famille[[nom]]
+      identites <- identites_publication_ressource(handler, projection, nom)
+      id <- as.character(identites$publication)
       valider_identite_ressource(id)
-      projection <- famille[[id]]
       descripteur <- projection[[handler$champ_descripteur]]
       # Le handler de forme enregistre à la construction le jeton de dépendance
       # déclarée (profil déclaré) depuis LA MÊME sortie ; les autres formes sont
@@ -532,7 +559,8 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
       # La déclaration de découverte fait partie du descripteur de l'artefact :
       # elle est donc hachée avec cette Version de ressource publiée et publiée
       # par l'adaptateur dans la même transaction que le registre (#1140).
-      descripteur <- attacher_declaration_ressource(descripteur, id, metadata_directory)
+      descripteur <- attacher_declaration_ressource(descripteur,
+        as.character(identites$decouverte), metadata_directory, forme = forme)
       provenance <- projection[[handler$champ_provenance]]
       if (is.null(provenance))
         provenance <- data.frame(source_id = character(), vintage_id = character(),

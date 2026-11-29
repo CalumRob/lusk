@@ -72,6 +72,40 @@ adaptateur_series_con <- function(fn) {
   list(result = anomalie, executes = executes, writes = writes, params = params_vus)
 }
 
+test_that("projeter preserves the semantic indicator while the dataset owns publication", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  projection <- adaptateur_series_projection("transactions_median")
+  projection$descriptor$indicator_id <- "price_indicator"
+  projection$points$indicator_id <- "price_indicator"
+  projection$point_provenance$indicator_id <- "price_indicator"
+  projection$descriptor$direction <- "high"
+  projection$descriptor$comparison_point <- "M3"
+  projection$descriptor$comparison_levels <- "commune"
+  reference <- artefacts_fixture_reference()
+  contenu <- contenu_artefact(
+    faits_forme(REGISTRE_FORMES_RESSOURCE$owned_series, projection),
+    projection$descriptor, projection$provenance,
+    comparaison_series_ressource(projection, "transactions_median", reference))
+  ecrit <- ecrire_artefact_ressource("transactions_median", "owned_series", contenu,
+    digests_lignage = digests_lignage_ressource("ocsge", artefacts_fixture_digests("ocsge")),
+    root = root)
+  artefact <- lire_artefact_ressource("transactions_median", ecrit$version, root = root)
+  rows <- projeter_artefact_series(artefact)
+  expect_identical(rows$ressource, "transactions_median")
+  expect_identical(rows$dataset_id, "transactions_median")
+  expect_identical(rows$projection$descriptor$indicator_id, "price_indicator")
+  expect_true(all(rows$projection$points$indicator_id == "price_indicator"))
+
+  capture <- adaptateur_series_con(function(con)
+    remplacer_series(con, "transactions_median", rows, rows$version,
+      reference_content_version = rows$reference_content_version,
+      reference_rows = adaptateur_reference_rows()))
+  registre <- which(grepl("INSERT INTO resource_publication", capture$executes, fixed = TRUE))
+  expect_length(registre, 1L)
+  expect_identical(capture$params[[registre]][[1L]], "transactions_median")
+})
+
 test_that("remplacer writes only this dataset and the registry row", {
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE)

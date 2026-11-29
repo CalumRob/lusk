@@ -114,11 +114,10 @@
 .adopt_db_anchored_collection <- function(reference)
   .adopt_db_collection_projection(reference, "couverture_programmes")
 
-.adopt_db_series_projection <- function(metadata, reference) {
-  payload <- compute_payload_test(communes_fixture_milieux_ocsge(), theme = theme_milieux())
-  # The production OCS-GE fixture carries real commune codes while the shared
-  # adopt reference is deliberately tiny/synthetic. Keep the same projector and
-  # canonical source rows, but bind the bounded subset to that reference by level.
+.adopt_db_remap_payload <- function(payload, reference) {
+  # Production fixtures carry real commune codes while the guarded adopt
+  # reference is deliberately tiny/synthetic. Keep the producer's canonical
+  # rows and projector, but bind a bounded subset to that reference by level.
   for (territory_type in unique(reference$territory_type)) {
     target <- reference$territory_id[reference$territory_type == territory_type]
     source <- unique(payload$indicateurs$territoire[
@@ -131,15 +130,48 @@
     indicator_rows <- payload$indicateurs$type == territory_type
     payload$indicateurs$territoire[indicator_rows] <-
       unname(mapping[payload$indicateurs$territoire[indicator_rows]])
-    payload$histoires <- payload$histoires[
-      payload$histoires$type != territory_type |
-      payload$histoires$territoire %in% keep, , drop = FALSE]
-    history_rows <- payload$histoires$type == territory_type
-    payload$histoires$territoire[history_rows] <-
-      unname(mapping[payload$histoires$territoire[history_rows]])
+    if (!is.null(payload$histoires)) {
+      payload$histoires <- payload$histoires[
+        payload$histoires$type != territory_type |
+        payload$histoires$territoire %in% keep, , drop = FALSE]
+      history_rows <- payload$histoires$type == territory_type
+      payload$histoires$territoire[history_rows] <-
+        unname(mapping[payload$histoires$territoire[history_rows]])
+    }
   }
+  payload
+}
+
+.adopt_db_series_projection <- function(metadata, reference) {
+  payload <- .adopt_db_remap_payload(
+    compute_payload_test(communes_fixture_milieux_ocsge(), theme = theme_milieux()),
+    reference)
   project_artif_m2m3_projection(payload$indicateurs, payload$histoires,
     vintages_milieux(), metadata)
+}
+
+.adopt_db_prix_m2_projections <- function(reference, metadata_directory) {
+  reference <- reference$rows
+  metadata <- jsonlite::read_json(file.path(metadata_directory, "theme_habitat.json"),
+    simplifyVector = FALSE)
+  payload <- .adopt_db_remap_payload(payload_habitat(), reference)
+  payload$territoires <- data.frame(
+    territoire = reference$territory_id, type = reference$territory_type,
+    stringsAsFactors = FALSE)
+  directory <- tempfile("adopt-prix-scalar-")
+  on.exit(unlink(directory, recursive = TRUE), add = TRUE)
+  materialize_theme_scalar_artifact(payload, metadata, vintages_habitat(), "habitat",
+    directory)
+  scalar <- read_scalar_serving_artifact(file.path(directory, "scalar-serving", "habitat"))
+  for (champ in c("facts", "descriptors", "provenance"))
+    scalar[[champ]] <- scalar[[champ]][scalar[[champ]]$indicator_id == "prix_m2", , drop = FALSE]
+  paires <- unique(scalar$provenance[c("source_id", "vintage_id")])
+  scalar$datasets <- scalar$datasets[scalar$datasets$source_id %in% paires$source_id, ,
+    drop = FALSE]
+  scalar$vintages <- scalar$vintages[paste(scalar$vintages$source_id,
+    scalar$vintages$vintage_id) %in% paste(paires$source_id, paires$vintage_id), , drop = FALSE]
+  series <- project_prix_m2_owned_series(payload$indicateurs, vintages_habitat(), metadata)
+  list(scalar = scalar, series = series)
 }
 
 .adopt_db_aedar_manifest <- function(projection, reference,
@@ -170,7 +202,7 @@
     comparison = comparaison_aedar_pour_artefact(directory, reference))
 }
 
-.adopt_db_fixture <- function() {
+.adopt_db_fixture <- function(dual_prix_m2 = FALSE) {
   sortie <- tempfile("adopt-sortie-")
   root <- artefacts_fixture_root()
   # The semantic grammar (producer-semantic-resources-v1) lives BESIDE the theme-metadata
@@ -228,6 +260,12 @@
     datasets = rbind(densite$datasets, passoires$datasets),
     vintages = rbind(densite$vintages, passoires$vintages),
     eligible_territories = densite$eligible_territories)
+  prix <- if (isTRUE(dual_prix_m2))
+    .adopt_db_prix_m2_projections(reference, metadata_directory) else NULL
+  if (!is.null(prix)) {
+    for (champ in c("facts", "descriptors", "provenance", "datasets", "vintages"))
+      scalar[[champ]] <- unique(rbind(scalar[[champ]], prix$scalar[[champ]]))
+  }
   scalar_version <- scalar_content_version(scalar)
   write_scalar_serving_artifact(scalar, file.path(sortie, "scalar-serving", "demographie"))
   # A real kept sortie records the global scalar token the profiles were bound to
@@ -255,6 +293,9 @@
     jsonlite::read_json(milieux_metadata_path, simplifyVector = FALSE), reference$rows)
   write_owned_series_artifact(serie,
     file.path(sortie, "series-serving", "artif_par_habitant"), "artif_par_habitant")
+  if (!is.null(prix))
+    write_owned_series_artifact(prix$series,
+      file.path(sortie, "series-serving", "prix_m2"), "prix_m2")
   period <- .adopt_db_collection_projection(reference, "subventions_par_domaine")
   membres <- .adopt_db_anchored_collection(reference)
   aedar_manifest <- .adopt_db_aedar_manifest(adaptateur_aedar_projection(), reference,
@@ -267,16 +308,23 @@
   # the AEDAR artefact has none and projeter_artefact_aedar() refuses it.
   aedar$comparison <- aedar_manifest$comparison
   aedar_dir <- aedar_manifest$directory
+  scalar_projections <- list(densite = densite, part_passoires = passoires)
+  series_projections <- list(artif_par_habitant = serie)
+  if (!is.null(prix)) {
+    scalar_projections$prix_m2 <- prix$scalar
+    series_projections$prix_m2 <- prix$series
+  }
   projections <- list(
-    scalar = list(densite = densite, part_passoires = passoires),
+    scalar = scalar_projections,
     declared_profile = list(structure_age = structure_age, distribution_dpe = dpe),
-    owned_series = list(artif_par_habitant = serie),
+    owned_series = series_projections,
     observed_collection = list(subventions_par_domaine = period,
       couverture_programmes = membres),
     aedar = list(aedar = aedar))
   sources <- sort(unique(c(scalar$provenance$source_id, structure_age$provenance$source_id,
-    dpe$provenance$source_id, serie$provenance$source_id, period$facts$source_id,
-    membres$facts$source_id, aedar$source$source_id)))
+    dpe$provenance$source_id, serie$provenance$source_id,
+    if (!is.null(prix)) prix$series$provenance$source_id else character(),
+    period$facts$source_id, membres$facts$source_id, aedar$source$source_id)))
   digests <- artefacts_fixture_digests(sources)
   jsonlite::write_json(unname(digests), file.path(sortie, "source-digests.json"),
     auto_unbox = TRUE)
@@ -294,6 +342,11 @@
     .package = "lusk")
   publish_retained_backend_snapshot(con, sortie = fixture$sortie, atomic = TRUE,
     companion_profiles = TRUE)
+  # The retained backend publishes the OCS-GE state series itself. Any additional
+  # owned dataset (notably the dual prix_m2 fixture) uses the same real publisher.
+  for (id in setdiff(names(fixture$projections$owned_series), "artif_par_habitant"))
+    publish_owned_series_projection(fixture$projections$owned_series[[id]],
+      owned_series_postgres_adapter(con))
   for (projection in fixture$projections$observed_collection)
     publish_observed_collection(projection, con)
   aedar <- fixture$projections$aedar$aedar
