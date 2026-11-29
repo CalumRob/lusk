@@ -53,7 +53,7 @@
       lock <- stats::setNames(list(list(sha256 = paste0("sha256-src_a"),
         acquired_at = "2026-01-01")), "src_a")
       list(root = root, artefact = list(version = written$version, lock = lock),
-        digest = .adopt_db_digest(con), registry = .adopt_db_registry_digest(con))
+        digest = list(.adopt_db_digest(con), .adopt_db_registry_digest(con)))
     }
   }
   built <- .guarded_schema_build(owner, prefix, function(schema) build(owner, schema))
@@ -124,7 +124,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   for (args in list(character(), "--dry-run")) {
     err <- tryCatch(cli(c("adopt", sortie, args))$result, error = identity)
     expect_s3_class(err, "erreur_adoption")
-    expect_identical(err$refus, "adoption_globale_retiree")
+    expect_identical(err$refus, "adoption_globale_retiree", info = conditionMessage(err))
     expect_match(conditionMessage(err), "migration 049", fixed = TRUE)
     expect_identical(list(.adopt_db_digest(fixture$owner),
       .adopt_db_registry_digest(fixture$owner)), avant_post049)
@@ -144,8 +144,8 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
     out = nullfile()), error = identity)
   expect_s3_class(err, "erreur_apply")
   expect_identical(err$refus, "reference_divergente")
-  expect_identical(list(.adopt_db_digest(fixture$owner),
-    .adopt_db_registry_digest(fixture$owner)), avant)
+  expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
+  expect_identical(.adopt_db_registry_digest(fixture$owner), avant[[2L]])
 })
 
 test_that("guarded: real listing CLI owns a read-only session", {
