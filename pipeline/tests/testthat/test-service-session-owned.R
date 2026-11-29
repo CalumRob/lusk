@@ -84,7 +84,6 @@
 test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothing", {
   fixture <- .guarded_owned_session_fixture("adopt")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  .guarded_owned_session_config(fixture$schema, parent.frame())
   sortie <- fixture$value$fixture$sortie
   root <- fixture$value$fixture$root
   lock <- fixture$value$fixture$lock
@@ -94,6 +93,7 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
   .adopt_db_reuse_artefacts(list(builds = fixture$value$builds,
     artefacts = fixture$value$artefacts))
   avant <- list(fixture$value$digest, fixture$value$registry)
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   cli <- function(args) {
     output <- character()
     tc <- textConnection("output", "w", local = TRUE)
@@ -134,15 +134,15 @@ test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothi
 test_that("guarded: real apply CLI owns a fresh session and refuses before writes", {
   fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  .guarded_owned_session_config(fixture$schema, parent.frame())
   avant <- fixture$value$digest
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   # A deliberately mismatched artefact reference makes this a real no-write
   # apply: it reaches the shared isolation/advisory-lock/reference setup, then
   # refuses with its typed reason instead of entering the serving writer.
   err <- tryCatch(executer_commande_publication(c("apply", "a"),
     root = fixture$value$root, registre = fixture$value$artefact$lock,
     out = nullfile()), error = identity)
-  expect_s3_class(err, "erreur_apply")
+  expect_s3_class(err, "erreur_apply", info = conditionMessage(err))
   expect_identical(err$refus, "reference_divergente")
   expect_identical(.adopt_db_digest(fixture$owner), avant[[1L]])
   expect_identical(.adopt_db_registry_digest(fixture$owner), avant[[2L]])
@@ -151,13 +151,13 @@ test_that("guarded: real apply CLI owns a fresh session and refuses before write
 test_that("guarded: real listing CLI owns a read-only session", {
   fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
-  .guarded_owned_session_config(fixture$schema, parent.frame())
   # Register one row on the owner connection, then have a DIFFERENT, owned
   # service session read it. No transaction or connection is injected.
   ecrire_registre_ressource(fixture$owner, "a", "scalar", "fixture-version",
     reference_content_version = artefacts_fixture_reference()$content_version)
   avant <- list(.adopt_db_digest(fixture$owner),
     .adopt_db_registry_digest(fixture$owner))
+  .guarded_owned_session_config(fixture$schema, parent.frame())
   output <- character()
   tc <- textConnection("output", "w", local = TRUE)
   on.exit(close(tc), add = TRUE)
