@@ -125,7 +125,6 @@ test_that("guarded: real listing CLI owns a read-only session", {
   fixture <- .guarded_owned_session_fixture("apply")
   .guarded_owned_session_cleanup(fixture, parent.frame())
   .guarded_owned_session_config(fixture$schema)
-  avant <- fixture$value$digest
   # Register one row on the owner connection, then have a DIFFERENT, owned
   # service session read it. No transaction or connection is injected.
   ecrire_registre_ressource(fixture$owner, "a", "scalar", "fixture-version",
