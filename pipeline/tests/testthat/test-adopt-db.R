@@ -69,13 +69,13 @@ test_that("guarded: operator CLI adopts on a session-owned connection with an em
   # in this fresh session's default search_path.
   owned <- do.call(DBI::dbConnect,
     c(list(drv = RPostgres::Postgres()), configuration_service_postgres()))
-  on.exit(DBI::dbDisconnect(owned), add = TRUE)
   identite <- DBI::dbGetQuery(owned,
     "SELECT current_database() AS db, current_user AS usr")
   expect_identical(identite$db[[1L]], "lusk_it_contract")
   expect_identical(identite$usr[[1L]], "lusk_it_contract_pub")
   expect_false(DBI::dbGetQuery(owned,
     "SELECT current_setting('search_path') = '\"$user\", public' AS defaut")$defaut[[1L]])
+  DBI::dbDisconnect(owned)
   .service_session_schema(partage$schema)
 
   # The exact dispatcher invoked by scripts/publication.R:29-33. `con` is

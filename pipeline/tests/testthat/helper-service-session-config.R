@@ -4,9 +4,17 @@
 # is read or copied into the repository.
 .service_session_config <- function() {
   cfg <- .adopt_db_config()
-  withr::local_envvar(c(LUSK_PUBLISH_HOST = cfg$host,
-    LUSK_PUBLISH_PORT = as.character(cfg$port), LUSK_PUBLISH_DATABASE = cfg$dbname,
-    LUSK_PUBLISH_USER = cfg$user, PGPASSFILE = cfg$passfile))
+  envir <- parent.frame()
+  vars <- c(LUSK_PUBLISH_HOST = cfg$host, LUSK_PUBLISH_PORT = as.character(cfg$port),
+    LUSK_PUBLISH_DATABASE = cfg$dbname, LUSK_PUBLISH_USER = cfg$user,
+    PGPASSFILE = cfg$passfile)
+  old <- Sys.getenv(names(vars), unset = NA_character_)
+  do.call(Sys.setenv, as.list(vars))
+  withr::defer({
+    for (name in names(vars)) {
+      if (is.na(old[[name]])) Sys.unsetenv(name) else Sys.setenv(setNames(old[[name]], name))
+    }
+  }, envir = envir)
   cfg
 }
 
@@ -16,6 +24,11 @@
   if (!is.character(schema) || length(schema) != 1L ||
       !grepl("^it_[A-Za-z0-9_]+_[a-z0-9]{12}$", schema))
     stop("Service-session proof requires a guarded it_* schema", call. = FALSE)
-  withr::local_envvar(PGOPTIONS = paste0("-c search_path=\"", schema, "\""))
+  envir <- parent.frame()
+  old <- Sys.getenv("PGOPTIONS", unset = NA_character_)
+  Sys.setenv(PGOPTIONS = paste0("-c search_path=\"", schema, "\""))
+  withr::defer({
+    if (is.na(old)) Sys.unsetenv("PGOPTIONS") else Sys.setenv(PGOPTIONS = old)
+  }, envir = envir)
   invisible(schema)
 }
