@@ -77,7 +77,8 @@ test_that("AEDAR aggregate upsert COPYs staged rows instead of binding JSON batc
       if (grepl("^DELETE", sql)) 0L else 1L
     },
     dbWriteTable = function(con, name, value, ...) {
-      writes[[name]] <<- value
+      writes[[name]] <<- if (is.null(writes[[name]])) value else
+        rbind(writes[[name]], value)
       nrow(value)
     },
     dbGetQuery = function(con, sql, params = NULL, ...) {
