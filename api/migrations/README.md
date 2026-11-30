@@ -1051,7 +1051,8 @@ contract migration (#1141) -> **sweep again**.
    database and writes nothing to the kept sortie. Exit 0 requires every resource
    to pass; any refusal exits non-zero. Run it on the rehearsal and again on the
    exact live sortie/lock pair before `adopt --dry-run` (for the kept #1143 sortie:
-   35/35). A pre-evidence raccordement sortie must pass the explicit operator file
+   36/36 since #1207 added the `subventions_annuelles` owned series). A
+   pre-evidence raccordement sortie must pass the explicit operator file
    from `pipeline/inst/extdata/attestations/raccordement-kept-sortie.example.json`;
    without `--attestation` the refusal stands. The same explicit option is
    accepted by `adopt` and `apply`; the attestation content and file digest are
