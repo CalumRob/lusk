@@ -122,11 +122,13 @@ absence_comparaison <- function(x) {
   all(vapply(x, absence_comparaison, logical(1)))
 }
 
-# Decode a whole jsonb column in ONE parser call. PostgreSQL object key order is
-# not data; the historical top-level key canonicalisation is retained, while
+# Decode a jsonb column in byte-bounded parser calls. PostgreSQL object key order
+# is not data; the historical top-level key canonicalisation is retained, while
 # unnamed arrays keep their order instead of collapsing to an empty list.
-.decoder_json_adoption <- function(x) {
+.decoder_json_adoption <- function(x, limite_octets = 64 * 1024^2) {
   if (!length(x)) return(I(list()))
+  if (length(limite_octets) != 1L || !is.finite(limite_octets) || limite_octets <= 0)
+    stop("Adoption JSON chunk limit must be one positive finite byte count", call. = FALSE)
   x <- as.character(x)
   # The former per-cell jsonlite decoder refused SQL NULL and empty/whitespace
   # cells. Preserve that typed refusal instead of letting the batch turn NA into
@@ -137,34 +139,49 @@ absence_comparaison <- function(x) {
     stop(if (is.na(x[[premier]])) "missing value where TRUE/FALSE needed" else
            "parse error: premature EOF", call. = FALSE)
   }
-  valeurs <- jsonlite::fromJSON(paste0("[", paste(x, collapse = ","), "]"),
-                                simplifyVector = FALSE)
-  if (!is.list(valeurs) || length(valeurs) != length(x))
-    stop("Adoption JSON column did not decode one value per persisted row", call. = FALSE)
-  noms <- lapply(valeurs, names)
-  if (length(noms) && !all(vapply(noms, is.null, logical(1)))) {
-    cles <- sort(unique(unlist(noms, use.names = FALSE)), method = "radix")
-    if (length(cles)) {
-      if (identical(noms, rep(list(noms[[1L]]), length(noms)))) {
-        # The common case (including jsonb's own stable key order): no per-row
-        # sort is needed when the first row already carries sorted keys.
-        if (!identical(noms[[1L]], cles))
+  # cumsum() must be numeric: real AEDAR jsonb columns exceed R's integer range.
+  tailles <- cumsum(as.numeric(nchar(x, type = "bytes")))
+  resultats <- vector("list", length(x))
+  debut <- 1L
+  base <- 0
+  while (debut <= length(x)) {
+    # Greedy whole-cell chunks. A cell larger than the cap has no earlier boundary
+    # and is decoded alone, so progress is always guaranteed.
+    fin <- findInterval(base + limite_octets, tailles)
+    if (fin < debut) fin <- debut
+    lot <- x[debut:fin]
+    valeurs <- jsonlite::fromJSON(paste0("[", paste(lot, collapse = ","), "]"),
+                                  simplifyVector = FALSE)
+    if (!is.list(valeurs) || length(valeurs) != length(lot))
+      stop("Adoption JSON column did not decode one value per persisted row", call. = FALSE)
+    noms <- lapply(valeurs, names)
+    if (length(noms) && !all(vapply(noms, is.null, logical(1)))) {
+      cles <- sort(unique(unlist(noms, use.names = FALSE)), method = "radix")
+      if (length(cles)) {
+        if (identical(noms, rep(list(noms[[1L]]), length(noms)))) {
+          # The common case (including jsonb's own stable key order): no per-row
+          # sort is needed when the first row already carries sorted keys.
+          if (!identical(noms[[1L]], cles))
+            valeurs <- lapply(valeurs, function(value) value[cles])
+        } else if (all(vapply(seq_along(valeurs), function(i)
+          is.list(valeurs[[i]]) && length(valeurs[[i]]) == length(cles) &&
+            setequal(noms[[i]], cles), logical(1)))) {
           valeurs <- lapply(valeurs, function(value) value[cles])
-      } else if (all(vapply(seq_along(valeurs), function(i)
-        is.list(valeurs[[i]]) && length(valeurs[[i]]) == length(cles) &&
-          setequal(noms[[i]], cles), logical(1)))) {
-        valeurs <- lapply(valeurs, function(value) value[cles])
-      } else {
-        # Heterogeneous JSON stays exact. Sort only named objects; x[NULL] would
-        # incorrectly empty every unnamed JSON array.
-        valeurs <- lapply(valeurs, function(value) {
-          if (is.list(value) && !is.null(names(value)))
-            value[sort(names(value), method = "radix")] else value
-        })
+        } else {
+          # Heterogeneous JSON stays exact. Sort only named objects; x[NULL] would
+          # incorrectly empty every unnamed JSON array.
+          valeurs <- lapply(valeurs, function(value) {
+            if (is.list(value) && !is.null(names(value)))
+              value[sort(names(value), method = "radix")] else value
+          })
+        }
       }
     }
+    resultats[debut:fin] <- valeurs
+    base <- tailles[[fin]]
+    debut <- fin + 1L
   }
-  I(valeurs)
+  I(resultats)
 }
 
 # Comparable form = named persisted tables. A missing/extra table is a

@@ -148,4 +148,11 @@ test_that("972 generated persisted-row cases retain their pinned outcomes", {
   resultats <- vapply(cas, function(cas)
     comparer_valeur_adoption(cas$a, cas$b, cas$ignore), logical(1))
   expect_identical(resultats, expected)
+
+  # The same generated corpus as jsonb text must decode identically with forced
+  # tiny chunks and with one chunk. This also exercises cells larger than the cap.
+  json <- vapply(cas, function(cas) as.character(jsonlite::toJSON(cas$a,
+    auto_unbox = TRUE, digits = 17, na = "null")), character(1))
+  expect_identical(.decoder_json_adoption(json, limite_octets = 512),
+                   .decoder_json_adoption(json))
 })

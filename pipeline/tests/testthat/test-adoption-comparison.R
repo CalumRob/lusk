@@ -105,6 +105,36 @@ test_that("jsonb SQL NULL and empty cells retain origin/main's typed decode refu
                "missing value where TRUE/FALSE needed", fixed = TRUE)
 })
 
+test_that("bounded jsonb chunks use bytes, preserve order and isolate oversized cells", {
+  petite <- '{"id":1,"text":"abcdefghij"}'
+  multioctet <- '{"id":2,"text":"éééééééééééé"}'
+  grande <- paste0('{"id":3,"text":"', strrep("x", 2048L), '"}')
+  x <- c(petite, multioctet, grande, '{"id":4,"text":[1,2]}')
+  limite <- 60L
+  tailles <- numeric()
+  decoder <- jsonlite::fromJSON
+  local_mocked_bindings(fromJSON = function(txt, ...) {
+    tailles <<- c(tailles, nchar(txt, type = "bytes"))
+    decoder(txt, ...)
+  }, .package = "jsonlite")
+
+  reference <- .decoder_json_adoption(x)
+  tailles <- numeric()
+  expect_identical(.decoder_json_adoption(x, limite_octets = limite), reference)
+  expect_identical(vapply(reference, `[[`, integer(1), "id"), seq_along(x))
+  # Parser inputs are capped by BYTE size (plus the two array brackets). The one
+  # cell larger than the cap is decoded alone; the multibyte cell cannot share a
+  # chunk that a character-count implementation would incorrectly admit.
+  expect_true(length(tailles) > 1L)
+  expect_true(all(tailles <= limite + 2L |
+                    tailles == nchar(grande, type = "bytes") + 2L))
+
+  expect_error(.decoder_json_adoption(c("null", NA_character_), limite_octets = 1L),
+               "missing value where TRUE/FALSE needed", fixed = TRUE)
+  expect_error(.decoder_json_adoption(c("null", ""), limite_octets = 1L),
+               "parse error: premature EOF", fixed = TRUE)
+})
+
 test_that("jsonb tie-breakers preserve exact decoded types and explicit nulls", {
   handler <- list(colonnes_json = list(facts = "payload"))
   attendu <- list(facts = data.frame(id = c(1L, 1L),
