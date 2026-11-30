@@ -2,7 +2,7 @@
 # dry-run time. This synthetic persisted table has 500,000 rows and a jsonb column;
 # fixture construction is outside the measured comparison. Both sides carry the
 # same rows in different row/column orders and different jsonb object key orders.
-# Subject files: pipeline/R/adoption_ressource.R, pipeline/slow-tests/test-adoption-comparison-volume.R
+# Subject files: pipeline/R/adoption_ressource.R, pipeline/R/adoption_publication.R
 # Run explicitly with testthat::test_file(..., package="lusk") from pipeline/.
 
 local({
