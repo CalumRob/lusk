@@ -28,6 +28,7 @@ TERRITORIES = (
     ("35002", "commune", "35", "243500139", "D1"),
     ("22001", "commune", "22", "243500140", "D2"),
     ("243500139", "epci", "35", None, None),
+    ("35", "departement", None, None, None),
     ("53", "region", None, None, None),
 )
 
@@ -160,6 +161,17 @@ def test_published_duration_series_accepts_the_public_minute(canonical_db_env):
                 "intent": {"kind": "facts"}})
             assert reference.status_code == 200, reference.text
             assert [point["axis"] for point in reference.json()["points"]] == ["t0000"]
+
+            cohort = client.post("/api/resources/read", json={
+                "resource": DATASET,
+                "target": {"kind": "territory_cohort", "type": "commune",
+                           "department_id": "35"},
+                "coordinates": {"duration_minute": ["15"]},
+                "intent": {"kind": "facts"}})
+            assert cohort.status_code == 200, cohort.text
+            assert cohort.json()["series"]
+            assert all([point["axis"] for point in member["points"]] == ["t0015"]
+                       for member in cohort.json()["series"])
 
             stored_key = client.post("/api/resources/read", json={
                 "resource": DATASET, "target": focal,
