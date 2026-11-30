@@ -57,7 +57,7 @@ test_that("AEDAR territory summary handles 297980 facts without rescanning per t
   expect_lt(elapsed, 15)
 })
 
-test_that("AEDAR aggregate writer stages 297980 rows and performs one parameter-free upsert", {
+test_that("AEDAR aggregate writer stages 297980 rows and performs bounded parameter-free upserts", {
   rows <- 297980L
   territories <- 1268L
   axis <- read_aedar_typequ_registry()
@@ -118,9 +118,12 @@ test_that("AEDAR aggregate writer stages 297980 rows and performs one parameter-
     call$sql, fixed = TRUE), executes)
   expect_equal(staged_rows, rows)
   expect_equal(summary_rows, 50720L)
-  expect_length(upserts, 1L)
-  expect_match(upserts[[1L]]$sql, "FROM aedar_territorial_aggregate_stage", fixed = TRUE)
-  expect_length(upserts[[1L]]$params, 0L)
+  expect_equal(length(upserts), ceiling(rows / 2000L))
+  expect_true(all(vapply(upserts, function(call)
+    grepl("FROM aedar_territorial_aggregate_stage", call$sql, fixed = TRUE), logical(1))))
+  expect_true(all(vapply(upserts, function(call)
+    length(call$params) == 1L && is.numeric(call$params[[1L]]) &&
+      length(call$params[[1L]]) == 1L, logical(1))))
   expect_false(any(vapply(executes, function(call)
     grepl("jsonb_to_recordset", call$sql, fixed = TRUE), logical(1))))
   expect_lt(elapsed, 60)

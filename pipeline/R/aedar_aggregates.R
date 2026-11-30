@@ -2498,13 +2498,15 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
   stored_row <- paste(paste0("stored.",payload_columns),collapse=",")
   incoming_row <- paste(paste0("EXCLUDED.",payload_columns),collapse=",")
   # The staging table has the target's column types but none of its indexes or
-  # CHECK constraints. RPostgres COPY binds the typed rows directly; one
-  # set-based statement then performs the same conflict/update/delete contract.
+  # CHECK constraints. RPostgres COPY binds the typed rows directly; bounded
+  # set-based statements then perform the same conflict/update/delete contract.
   # Binding each large JSON batch through RPostgres::dbBind measured ~294 s on
   # 298k rows (#1197), whereas the comparison writer's native COPY is ~34 s.
+  chunk_size <- 2000L
   stage_table <- "aedar_territorial_aggregate_stage"
   upsert_sql <- paste0("INSERT INTO aedar_territorial_aggregate AS stored(",
     source_columns,") SELECT ",source_columns," FROM ",stage_table,
+    " WHERE staging_row > $1 ORDER BY staging_row LIMIT ",chunk_size,
     " ON CONFLICT(territory_type,territory_id,typequ) DO UPDATE SET ",update_columns,
     " WHERE ROW(",stored_row,") IS DISTINCT FROM ROW(",incoming_row,")")
   delete_sql <- paste0("DELETE FROM aedar_territorial_aggregate AS stored WHERE NOT EXISTS (",
@@ -2527,12 +2529,11 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
     existing <- DBI::dbGetQuery(db,"SELECT content_version,reference_content_version FROM table_publication WHERE table_name='aedar_territorial_aggregate'")
     unchanged <- nrow(existing) && identical(existing$content_version[[1L]],version) && identical(existing$reference_content_version[[1L]],ref_version)
     if (!unchanged) {
-      chunk_size <- 2000L
       attempted_rows <- 0L
       affected_rows <- 0L
       batch_number <- 0L
       DBI::dbExecute(db,paste0("CREATE TEMP TABLE ",stage_table,
-        " (LIKE aedar_territorial_aggregate INCLUDING DEFAULTS) ON COMMIT DROP"))
+        " (staging_row bigint GENERATED ALWAYS AS IDENTITY, LIKE aedar_territorial_aggregate INCLUDING DEFAULTS) ON COMMIT DROP"))
       progress("begin-fact-upsert",rows=nrow(facts),chunk_size=chunk_size)
       for (level in AEDAR_AGGREGATE_LEVELS) {
         level_indices <- which(facts$territory_type==level)
@@ -2552,7 +2553,14 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
             affected=NA_integer_,attempted_total=attempted_rows,affected_total=affected_rows)
         }
       }
-      affected_rows <- as.integer(DBI::dbExecute(db,upsert_sql))
+      for (start in seq.int(1L,nrow(facts),by=chunk_size)) {
+        affected <- DBI::dbExecute(db,upsert_sql,params=list(start-1L))
+        affected_rows <- affected_rows+as.integer(affected)
+        batch_number <- batch_number+1L
+        progress("fact-upsert-batch",batch=batch_number,attempted=min(chunk_size,nrow(facts)-start+1L),
+          affected=affected,attempted_total=min(start+chunk_size-1L,nrow(facts)),
+          affected_total=affected_rows)
+      }
       delete_started <- proc.time()[[3L]]
       progress("obsolete-key-delete-start",expected_keys=nrow(facts))
       deleted_rows <- DBI::dbExecute(db,delete_sql)
