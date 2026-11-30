@@ -53,13 +53,13 @@ class Connection:
             return Cursor(self.rows)
         metadata = self.rows[0][3].get("metadata", {}) if self.rows else {}
         routes = metadata.get("owned_series_routes") or {}
-        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in sql:
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,axis_numeric_values,active_read_route FROM series_dataset_descriptor" in sql:
             rows = []
             for _publication_id, _version, _resource_id, descriptor, _live in self.rows:
                 item_metadata = descriptor.get("metadata", {})
                 for owner, route in (item_metadata.get("owned_series_routes") or {}).items():
                     rows.append((route.get("dataset_id", owner), item_metadata.get("theme"),
-                                 owner, route.get("axis_values", []), True))
+                                 owner, route.get("axis_values", []), None, True))
             return Cursor(rows)
         if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in sql:
             rows = []

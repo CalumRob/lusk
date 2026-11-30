@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from api.publication_outcomes import family_for_resource, publication_unavailable
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
+from api.series_axis import PublishedSeriesAxis
 
 
 @dataclass(frozen=True)
@@ -366,9 +367,13 @@ def _indicator_shape(conn, item, resource):
     return shape, None
 
 
-def _selected_axis_values(item, axis, declared):
+def _selected_axis_values(item, axis, declared, axis_numeric_values=None):
     coordinates = item.coordinates or {}
     selected = coordinates.get(axis)
+    if selected is not None:
+        # The request names the public value; the rows are keyed by the
+        # descriptor's stored key.
+        selected = PublishedSeriesAxis(declared, axis_numeric_values).storage_keys(selected)
     values = [str(value) for value in declared]
     return [value for value in values if selected is None or value in set(selected)]
 
@@ -402,7 +407,7 @@ def _owned_series_context(conn, item, resource, cohort):
         raise HTTPException(503, "Owned-series active publication route is unavailable")
     if item.target.type not in descriptor[8]:
         raise HTTPException(422, "Owned series is not declared for this cohort level")
-    axes = _selected_axis_values(item, descriptor[0], descriptor[1])
+    axes = _selected_axis_values(item, descriptor[0], descriptor[1], descriptor[2])
     if not axes:
         raise HTTPException(422, "Series coordinate selection is empty")
     return route, marker, descriptor, axes

@@ -80,8 +80,10 @@ default:
   the `comparison.unit`/scalar fallback. Where the producer declares no wording,
   the value's own key is a valid label — a year, a DPE class or the F/M keys are
   not reformulated at runtime. A series coordinate universe is the published
-  descriptor's `axis_values`; the separate `trajectory.endpoints` comparison
-  facet is not a coordinate axis.
+  descriptor's **public** axis: its `axis_values` keys, translated through
+  `axis_numeric_values` where the two differ (a duration axis stores `tNNNN` and
+  publishes the minutes) so the advertised value is the one a request names. The
+  separate `trajectory.endpoints` comparison facet is not a coordinate axis.
 - `valid_combinations` lists the addressable coordinate combinations. It is the
   full cross product where every combination exists, or the producer's explicit
   narrower set where it does not. A read naming a combination outside that set

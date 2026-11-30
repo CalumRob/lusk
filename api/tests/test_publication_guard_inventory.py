@@ -23,6 +23,7 @@ DYNAMIC_FAMILY_GUARDS = {
     ("snapshot_reads.py", "_profile_comparison_publication_marker"),
     ("snapshot_reads.py", "_scalar_comparison_publication_marker"),
     ("semantic_resource_reader.py", "_coordinate_values"),
+    ("semantic_resource_reader.py", "_published_series_axis"),
     ("resource_publication.py", "live_resource_publications"),
 }
 

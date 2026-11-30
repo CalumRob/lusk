@@ -18,6 +18,7 @@ from api.resource_catalogue import (ResourceCatalogue, database_resource_catalog
 from api.resource_publication import (live_resource_publication,
                                       live_territory_reference_version,
                                       publication_resource_id)
+from api.series_axis import PublishedSeriesAxis
 
 
 def profile_comparison_default(conn, resource_id):
@@ -373,6 +374,25 @@ class SemanticResourceReader:
                     default_cache[item.resource] = default
         return profile_comparison_coordinates(item, resource, default)
 
+    def _published_series_axis(self, conn, indicator, resource):
+        """The published axis of a live owned-series or named-reference route."""
+        family = self._publication_family(resource)
+        route = self._owned_series_route(conn, indicator, family=family)
+        if route:
+            row = conn.execute(
+                "SELECT axis_values,axis_numeric_values FROM series_dataset_descriptor "
+                "WHERE dataset_id=%s AND indicator_id=%s AND active_read_route",
+                (route[0], route[3])).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT axis_values FROM series_descriptor WHERE indicator_id=%s",
+                (indicator,)).fetchone()
+        if not row:
+            publication_unavailable(family, "Series coordinate descriptor is unavailable")
+        if not row[0]:
+            raise HTTPException(503, "Series coordinate descriptor is unavailable")
+        return PublishedSeriesAxis(row[0], row[1] if len(row) > 1 else None)
+
     def _coordinate_values(self, conn, item, resource, *, ordered=False):
         coordinates = item.coordinates or {}
         domains = {axis: tuple(str(value) for value in values)
@@ -388,23 +408,10 @@ class SemanticResourceReader:
                     publication_unavailable("profile", "Profile coordinate descriptor is unavailable")
                 domains[axis] = tuple(str(row[0]) for row in rows)
         if "ordered_series" in resource.shapes or "named_reference" in resource.shapes:
-            family = self._publication_family(resource)
-            route = self._owned_series_route(conn, indicator, family=family)
-            if route:
-                row = conn.execute(
-                    "SELECT axis_values FROM series_dataset_descriptor "
-                    "WHERE dataset_id=%s AND indicator_id=%s AND active_read_route",
-                    (route[0], route[3])).fetchone()
-            else:
-                row = conn.execute(
-                    "SELECT axis_values FROM series_descriptor WHERE indicator_id=%s",
-                    (indicator,)).fetchone()
-            if not row:
-                publication_unavailable(family, "Series coordinate descriptor is unavailable")
-            if not row[0]:
-                raise HTTPException(503, "Series coordinate descriptor is unavailable")
+            # A stored duration key addresses a public minute; the request
+            # grammar, this domain and discovery all speak the public value.
             axis = resource.axes[0] if resource.axes else "axis"
-            domains[axis] = tuple(str(value) for value in row[0])
+            domains[axis] = self._published_series_axis(conn, indicator, resource).public
         if "period_detail" in resource.shapes:
             if "detail" in requested or "period" in requested:
                 categories = conn.execute(
@@ -694,6 +701,14 @@ class SemanticResourceReader:
             data["result"]["axis_comparisons"] = read_axis_comparisons(
                 conn, item, family=self._publication_family(resource))
             return data
+        # A coordinate names a public value; published rows are keyed by the
+        # descriptor's stored key. One translation, resolved only when the
+        # request actually addresses the series axis.
+        series_axis = (self._published_series_axis(conn, item.resource, resource)
+                       if (item.coordinates and resource.axes
+                           and resource.axes[0] in item.coordinates
+                           and {"ordered_series", "named_reference"} & set(resource.shapes))
+                       else None)
         if item.target.kind == "territory_cohort":
             cohort = self._cohort_scopes.pop(id(item), None)
             if cohort is None:
@@ -746,7 +761,8 @@ class SemanticResourceReader:
                 require_declared_resource=True,
                 publication_family=self._publication_family(resource))
             if item.coordinates:
-                data = self._filter_coordinates(data, item.coordinates, resource)
+                data = self._filter_coordinates(data, item.coordinates, resource,
+                                                series_axis=series_axis)
             return {"resource": item.resource, "target": item.target.model_dump(), **data}
 
         requested_fields = self._legacy_fields(item, catalogue)
@@ -759,7 +775,8 @@ class SemanticResourceReader:
             data = self._owned_named_reference_snapshot(conn, route, None, None, item.resource,
                 fields=requested_fields, reference_target_id=item.target.id)
             if item.coordinates:
-                data = self._filter_coordinates(data, item.coordinates, resource)
+                data = self._filter_coordinates(data, item.coordinates, resource,
+                                                series_axis=series_axis)
             return {"resource": item.resource, "target": item.target.model_dump(), **data}
 
         resource = catalogue.resources_by_id[item.resource]
@@ -794,7 +811,8 @@ class SemanticResourceReader:
             require_declared_resource=True,
             publication_family=self._publication_family(resource))
         if item.coordinates:
-            data = self._filter_coordinates(data, item.coordinates, resource)
+            data = self._filter_coordinates(data, item.coordinates, resource,
+                                            series_axis=series_axis)
         if (self._has_dual_scalar_series(resource) and item.target.kind == "territory"):
             self._require_dual_series_route(conn, resource)
             data["scalar_facet"] = self._indicator_facts_snapshot(conn, item.target.type,
@@ -804,7 +822,11 @@ class SemanticResourceReader:
                 **(data if isinstance(data, dict) else {"result": data})}
 
     @staticmethod
-    def _filter_coordinates(data, coordinates, resource):
+    def _filter_coordinates(data, coordinates, resource, series_axis=None):
+        if series_axis is not None and resource.axes:
+            coordinates = {axis: (series_axis.storage_keys(values)
+                                  if axis == resource.axes[0] else values)
+                           for axis, values in coordinates.items()}
         dimensions = {"detail": "detail", "membership": "detail", "sex": "sex",
                       "year": "axis", "duration_minute": "axis", "declared_detail": "axis",
                       "axis": "axis", "period": "observation_period", "state_role": "state_role",
@@ -908,7 +930,7 @@ class _BatchedDescriptorConnection:
             return _DescriptorCursor(row=(True,))
         if "SELECT dataset_id,theme_id,indicator_id FROM series_dataset_descriptor" in normalized:
             return _DescriptorCursor(rows=[row[:3] for row in self._series_rows
-                                           if row[2] == params[0] and row[4]])
+                                           if row[2] == params[0] and row[5]])
         if normalized.startswith("SELECT to_regclass('series_named_reference_descriptor')"):
             return _DescriptorCursor(row=("series_named_reference_descriptor",))
         if "FROM series_named_reference_descriptor d JOIN series_dataset_descriptor s" in normalized:
@@ -917,10 +939,10 @@ class _BatchedDescriptorConnection:
         if "SELECT 1 FROM series_named_reference_descriptor" in normalized:
             return _DescriptorCursor(rows=[(1,)] if any(
                 row[4] == params[0] for row in self._alias_rows) else [])
-        if "SELECT axis_values FROM series_dataset_descriptor" in normalized:
-            rows = [row[3] for row in self._series_rows
-                    if row[0] == params[0] and row[2] == params[1] and row[4]]
-            return _DescriptorCursor(rows=[(values,) for values in rows])
+        if "SELECT axis_values,axis_numeric_values FROM series_dataset_descriptor" in normalized:
+            rows = [(row[3], row[4]) for row in self._series_rows
+                    if row[0] == params[0] and row[2] == params[1] and row[5]]
+            return _DescriptorCursor(rows=rows)
         if "SELECT axis_values FROM series_descriptor" in normalized:
             values = self._legacy_series.get(params[0])
             return _DescriptorCursor(rows=[] if values is None else [(values,)])
@@ -974,8 +996,8 @@ class ReaderPublishedAcceptance:
         category_rows = period_rows = ()
         if shapes & {"ordered_series", "named_reference"}:
             series_rows = self._conn.execute(
-                "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route "
-                "FROM series_dataset_descriptor").fetchall()
+                "SELECT dataset_id,theme_id,indicator_id,axis_values,axis_numeric_values,"
+                "active_read_route FROM series_dataset_descriptor").fetchall()
             legacy_series_rows = self._conn.execute(
                 "SELECT indicator_id,axis_values FROM series_descriptor").fetchall()
         if "named_reference" in shapes:

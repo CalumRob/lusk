@@ -41,7 +41,9 @@ class ProjectionConnection:
     """Scripted read-only connection at the published comparison grain."""
 
     def __init__(self, *, stale=None, missing_group=False, missing_publication=False,
-                 eligible=3, bad_rank=False, foreign_member=False, budget_override=None):
+                 eligible=3, bad_rank=False, foreign_member=False, budget_override=None,
+                 axes=None, axis_numeric_values=None, published_values=None,
+                 published_groups=None):
         self.stale = stale
         self.missing_group = missing_group
         self.missing_publication = missing_publication
@@ -49,16 +51,21 @@ class ProjectionConnection:
         self.bad_rank = bad_rank
         self.foreign_member = foreign_member
         self.budget_override = budget_override
+        self.axes = list(axes or AXES)
+        self.axis_numeric_values = axis_numeric_values
+        self.published_values = PUBLISHED_VALUES if published_values is None else published_values
+        self.published_groups = PUBLISHED_GROUPS if published_groups is None else published_groups
         self.statements = []
 
     def execute(self, sql, params=None):
         self.statements.append(" ".join(sql.split()))
+        axes = self.axes
         if sql.startswith("SELECT count(*) FROM"):
             inner = " ".join(sql.split())
             if "ordered_series_comparison_lineage" in inner:
-                return Cursor(row=(len(MEMBERS) * len(AXES),))
+                return Cursor(row=(len(MEMBERS) * len(axes),))
             if "series_observation_provenance" in inner:
-                return Cursor(row=(len(MEMBERS) * len(AXES),))
+                return Cursor(row=(len(MEMBERS) * len(axes),))
             raise AssertionError(f"Unexpected bounded count: {sql}")
         if "FROM resource_publication" in sql:
             return Cursor(rows=[("owned-v1", "owned_series", "series-v1", "ref-v1")])
@@ -67,14 +74,15 @@ class ProjectionConnection:
         if "SELECT d.dataset_id,d.axis_kind,d.axis_values" in sql:
             if self.stale == "descriptor_missing":
                 return Cursor()
-            return Cursor(row=("owned-v1", "declared_detail", AXES, "low", "median",
-                "default_group", "desc-v1", "series-v1", "ref-v1", "ref-v1"))
+            return Cursor(row=("owned-v1", "declared_detail", axes, "low", "median",
+                "default_group", "desc-v1", "series-v1", "ref-v1",
+                self.axis_numeric_values))
         if "FROM ordered_series_comparison_publication" in sql:
             if self.missing_publication or self.stale == "missing":
                 return Cursor()
             source = "old-series" if self.stale == "series" else "series-v1"
             reference = "old-ref" if self.stale == "reference" else "ref-v1"
-            return Cursor(row=(AXES, source, reference))
+            return Cursor(row=(axes, source, reference))
         if "SELECT territory_id,territory_type,density_class_code,littoral_code FROM territory_reference WHERE territory_id=%s" in sql:
             return Cursor(row=("e1", "epci", "d1"))
         if "SELECT territory_id,territory_type,department_id,epci_id,density_class_code,littoral_code FROM territory_reference" in sql:
@@ -87,22 +95,22 @@ class ProjectionConnection:
             if self.missing_group:
                 return Cursor(rows=[])
             count = len(MEMBERS) + (1 if self.foreign_member else 0)
-            return Cursor(rows=[(axis, "median", PUBLISHED_GROUPS[axis], count,
-                self.eligible, count - self.eligible, len(MEMBERS)) for axis in AXES])
+            return Cursor(rows=[(axis, "median", self.published_groups[axis], count,
+                self.eligible, count - self.eligible, len(MEMBERS)) for axis in axes])
         if "FROM ordered_series_comparison_territory" in sql:
             members = ["e4"] if self.foreign_member else MEMBERS
             rows = []
-            for axis in AXES:
+            for axis in axes:
                 for tid in members:
-                    measured = tid in PUBLISHED_VALUES.get(axis, {}) and (
+                    measured = tid in self.published_values.get(axis, {}) and (
                         self.eligible >= 2 or tid == "e1")
-                    value = PUBLISHED_VALUES[axis].get(tid) if measured else None
+                    value = self.published_values[axis].get(tid) if measured else None
                     rank = None
                     rank_size = None
                     ties = None
                     if measured and self.eligible >= 2:
                         rank = 99 if self.bad_rank else 1 + sum(
-                            other < value for other in PUBLISHED_VALUES[axis].values())
+                            other < value for other in self.published_values[axis].values())
                         rank_size = self.eligible + (2 if self.bad_rank else 0)
                         ties = 1
                     elif measured and self.eligible == 1:
@@ -113,12 +121,12 @@ class ProjectionConnection:
         if "FROM ordered_series_comparison_lineage" in sql:
             return Cursor(rows=[(axis, f"rev-{axis}-{tid}", "src", "vintage", "Fixture source",
                 "Fixture dataset", "src-version", "2026-01-02", "2026-07-03", f"hash-{axis}")
-                for axis in AXES for tid in MEMBERS])
+                for axis in axes for tid in MEMBERS])
         if "FROM series_dataset_observation o LEFT JOIN series_observation_provenance" in sql:
             rows = []
             for tid in params[3]:
                 for axis in params[4]:
-                    value = RAW_VALUES[axis].get(tid)
+                    value = RAW_VALUES.get(axis, {}).get(tid)
                     rows.append((axis, tid, value, "measured" if value is not None else "missing",
                         None, f"rev-{tid}-{axis}", "src", "vintage", "Fixture source",
                         "Fixture dataset", "src-version", "2026-01-02", "2026-07-03", f"hash-{axis}"))
@@ -153,6 +161,18 @@ def test_foreign_coordinate_axis_is_refused():
         projection.read_axis_comparisons(conn, read_item(coordinates={"declared_year": ["M3"]}))
     assert excinfo.value.status_code == 422
     assert "native descriptor" in excinfo.value.detail
+
+
+def test_public_duration_coordinate_selects_the_stored_comparison_axis():
+    """A published `tNNNN` key is addressed by its public minute (#1204)."""
+    conn = ProjectionConnection(
+        axes=["t0000", "t0100"], axis_numeric_values=[0, 100],
+        published_values={"t0000": {"e1": 10.0, "e2": 30.0, "e3": 20.0},
+                          "t0100": {"e1": 360.0, "e2": 120.0, "e3": 180.0}},
+        published_groups={"t0000": 20.0, "t0100": 180.0})
+    _descriptor, _level, _members, _fixed, axes = projection._context(
+        conn, read_item(coordinates={"declared_detail": ["100"]}))
+    assert axes == ["t0100"]
 
 
 def test_fixed_group_reads_published_median_never_reconstructs_from_raw_facts():
