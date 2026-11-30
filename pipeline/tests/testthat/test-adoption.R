@@ -46,8 +46,12 @@ fixture_adoption_run <- function(values_a = 1, values_b = 2, live_a = values_a,
              rows = list(facts = data.frame(territory_id = "c1", value = values_b))))
   builds <- data.frame(ressource = c("a", "b"), forme = "scalar",
                        version = c("va", "vb"), stringsAsFactors = FALSE)
+  constructions <- 0L
   handler <- list(projeter = function(a) a$rows,
-    lignes_persistees = function(a) a$rows,
+    lignes_persistees = function(a) {
+      constructions <<- constructions + 1L
+      a$rows
+    },
     lire_live = function(con, ressource, reference, attendu, ...)
       list(facts = data.frame(territory_id = "c1",
                               value = if (ressource == "a") live_a else live_b)),
@@ -75,7 +79,7 @@ fixture_adoption_run <- function(values_a = 1, values_b = 2, live_a = values_a,
   resultat <- tryCatch(adopter_artefacts(builds, artefacts, dry_run = dry_run,
     con = structure(list(), class = "mock")), error = identity)
   list(resultat = resultat, ecritures = ecritures, descripteurs = descripteurs,
-       recettes = recettes, locales = locales)
+       recettes = recettes, locales = locales, constructions = constructions)
 }
 
 test_that("adoption refuses every mismatching resource before any registry or receipt write", {
@@ -109,6 +113,13 @@ test_that("adoption writes only registry rows and adopted receipts, and dry-run 
   expect_identical(sec$descripteurs, 0L)
   expect_identical(sec$recettes, 0L)
   expect_identical(sec$locales, 0L)
+})
+
+test_that("adoption computes persisted rows once per resource for reading and comparison", {
+  for (sec in c(FALSE, TRUE)) {
+    run <- fixture_adoption_run(dry_run = sec)
+    expect_identical(run$constructions, 2L, info = paste("dry_run", sec))
+  }
 })
 
 test_that("AEDAR adoption reads only persisted tables and never invents a theme identity", {
