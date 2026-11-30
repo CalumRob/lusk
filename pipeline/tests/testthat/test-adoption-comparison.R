@@ -83,6 +83,24 @@ test_that("adoption decodes jsonb by value independently of object key order", {
   }
 })
 
+test_that("jsonb tie-breakers preserve exact decoded types and explicit nulls", {
+  handler <- list(colonnes_json = list(facts = "payload"))
+  attendu <- list(facts = data.frame(id = c(1L, 1L),
+    payload = c('{"a":1}', '{"a":1.0}'), stringsAsFactors = FALSE))
+  live <- attendu
+  live$facts <- live$facts[2:1, , drop = FALSE]
+  # Duplicate ordinary keys force jsonb tie-breaking. JSON integer/double storage
+  # is distinct under the existing decoded-value contract.
+  expect_true(comparer_lignes_persistees(attendu, live, handler)$identique)
+  live$facts$payload[[1L]] <- '{"a":2}'
+  expect_false(comparer_lignes_persistees(attendu, live, handler)$identique)
+
+  attendu$facts$payload <- c('{"nested":{"x":null}}', '{"nested":{"x":{}}}')
+  live <- attendu
+  live$facts <- live$facts[2:1, , drop = FALSE]
+  expect_true(comparer_lignes_persistees(attendu, live, handler)$identique)
+})
+
 test_that("adoption ignores column order but refuses missing and extra persisted columns", {
   attendu <- data.frame(id = 1:3, value = c(1, 2, 3), stringsAsFactors = FALSE)
   live <- attendu[c(3L, 1L, 2L), c("value", "id"), drop = FALSE]
