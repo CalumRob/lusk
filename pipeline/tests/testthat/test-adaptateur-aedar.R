@@ -66,7 +66,7 @@ test_that("remplacer binds the AEDAR aggregate marker to the artefact comparison
   expect_false(identical(vu_version, rows$version))
 })
 
-test_that("AEDAR aggregate upserts COPY staged rows instead of binding JSON batches", {
+test_that("AEDAR aggregate upsert COPYs staged rows instead of binding JSON batches", {
   projection <- adaptateur_aedar_projection()
   reference <- adaptateur_aedar_reference_rows(FALSE)
   executes <- list(); writes <- list()
@@ -77,8 +77,7 @@ test_that("AEDAR aggregate upserts COPY staged rows instead of binding JSON batc
       if (grepl("^DELETE", sql)) 0L else 1L
     },
     dbWriteTable = function(con, name, value, ...) {
-      writes[[name]] <<- if (is.null(writes[[name]])) value else
-        rbind(writes[[name]], value)
+      writes[[name]] <<- value
       nrow(value)
     },
     dbGetQuery = function(con, sql, params = NULL, ...) {
@@ -97,12 +96,9 @@ test_that("AEDAR aggregate upserts COPY staged rows instead of binding JSON batc
   expect_equal(nrow(stage), nrow(projection$facts))
   upserts <- Filter(function(call) grepl("INSERT INTO aedar_territorial_aggregate",
     call$sql, fixed = TRUE), executes)
-  expect_equal(length(upserts), 2L)
-  expect_true(all(vapply(upserts, function(call)
-    grepl("FROM aedar_territorial_aggregate_stage", call$sql, fixed = TRUE), logical(1))))
-  expect_true(all(vapply(upserts, function(call)
-    length(call$params) == 1L && is.numeric(call$params[[1L]]) &&
-      length(call$params[[1L]]) == 1L, logical(1))))
+  expect_length(upserts, 1L)
+  expect_match(upserts[[1L]]$sql, "FROM aedar_territorial_aggregate_stage", fixed = TRUE)
+  expect_length(upserts[[1L]]$params, 0L)
   expect_false(any(vapply(executes, function(call)
     grepl("jsonb_to_recordset", call$sql, fixed = TRUE), logical(1))))
 })

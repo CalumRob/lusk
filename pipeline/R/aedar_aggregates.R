@@ -2486,6 +2486,12 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
     "coverage_status","measures","source_id","vintage_id","source_url","licence","attribution",
     "reference_date","publication_date")
   payload_columns <- setdiff(published_columns,c("territory_type","territory_id","typequ"))
+  record_fields <- paste(c("territory_type text","territory_id text","typequ text","typequ_label text",
+    "typequ_hierarchy_label text","typequ_description text","typequ_domain_code text","typequ_domain_label text",
+    "typequ_subdomain_code text","typequ_subdomain_label text","typequ_gamme text","typequ_gamme_status text",
+    "typequ_source_order integer","identity text","n_addresses bigint","n_observed bigint","coverage_status text",
+    "measures text","source_id text","vintage_id text","source_url text","licence text","attribution text",
+    "reference_date date","publication_date date"),collapse=",")
   source_columns <- paste(published_columns,collapse=",")
   update_assignments <- paste0(payload_columns,"=EXCLUDED.",payload_columns)
   # Preserve unchanged JSONB datums during metadata-only reconciliation to avoid rewriting TOAST values.
@@ -2497,21 +2503,20 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
   update_columns <- paste(update_assignments,collapse=",")
   stored_row <- paste(paste0("stored.",payload_columns),collapse=",")
   incoming_row <- paste(paste0("EXCLUDED.",payload_columns),collapse=",")
-  # The staging table has the target's column types but none of its indexes or
-  # CHECK constraints. RPostgres COPY binds the typed rows directly; bounded
-  # set-based statements then perform the same conflict/update/delete contract.
-  # Binding each large JSON batch through RPostgres::dbBind measured ~294 s on
-  # 298k rows (#1197), whereas the comparison writer's native COPY is ~34 s.
-  chunk_size <- 2000L
-  stage_table <- "aedar_territorial_aggregate_stage"
-  upsert_sql <- paste0("INSERT INTO aedar_territorial_aggregate AS stored(",
-    source_columns,") SELECT ",source_columns," FROM ",stage_table,
-    " WHERE staging_row > $1 ORDER BY staging_row LIMIT ",chunk_size,
-    " ON CONFLICT(territory_type,territory_id,typequ) DO UPDATE SET ",update_columns,
+  incoming_columns <- published_columns
+  incoming_columns[match(c("identity","measures"),incoming_columns)] <- c("identity::jsonb AS identity","measures::jsonb AS measures")
+  incoming_select <- paste(incoming_columns,collapse=",")
+  upsert_sql <- paste0("WITH incoming AS MATERIALIZED (SELECT ",incoming_select,
+    " FROM jsonb_to_recordset($1::jsonb) AS batch(",record_fields,")) ",
+    "INSERT INTO aedar_territorial_aggregate AS stored(",source_columns,") ",
+    "SELECT ",source_columns," FROM incoming ",
+    "ON CONFLICT(territory_type,territory_id,typequ) DO UPDATE SET ",update_columns,
     " WHERE ROW(",stored_row,") IS DISTINCT FROM ROW(",incoming_row,")")
-  delete_sql <- paste0("DELETE FROM aedar_territorial_aggregate AS stored WHERE NOT EXISTS (",
-    "SELECT 1 FROM ",stage_table," expected WHERE expected.territory_type=stored.territory_type ",
-    "AND expected.territory_id=stored.territory_id AND expected.typequ=stored.typequ)")
+  delete_sql <- paste0("WITH expected AS MATERIALIZED (SELECT territory_type,territory_id,typequ ",
+    "FROM jsonb_to_recordset($1::jsonb) AS expected_keys(territory_type text,territory_id text,typequ text)) ",
+    "DELETE FROM aedar_territorial_aggregate AS stored WHERE NOT EXISTS (SELECT 1 FROM expected ",
+    "WHERE expected.territory_type=stored.territory_type AND expected.territory_id=stored.territory_id ",
+    "AND expected.typequ=stored.typequ)")
   result <- publication_transaction(db, {
     progress("begin-transaction")
     injecte <- !is.null(reference_version)
@@ -2529,11 +2534,10 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
     existing <- DBI::dbGetQuery(db,"SELECT content_version,reference_content_version FROM table_publication WHERE table_name='aedar_territorial_aggregate'")
     unchanged <- nrow(existing) && identical(existing$content_version[[1L]],version) && identical(existing$reference_content_version[[1L]],ref_version)
     if (!unchanged) {
+      chunk_size <- 2000L
       attempted_rows <- 0L
       affected_rows <- 0L
       batch_number <- 0L
-      DBI::dbExecute(db,paste0("CREATE TEMP TABLE ",stage_table,
-        " (staging_row bigint GENERATED ALWAYS AS IDENTITY, LIKE aedar_territorial_aggregate INCLUDING DEFAULTS) ON COMMIT DROP"))
       progress("begin-fact-upsert",rows=nrow(facts),chunk_size=chunk_size)
       for (level in AEDAR_AGGREGATE_LEVELS) {
         level_indices <- which(facts$territory_type==level)
@@ -2546,24 +2550,21 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
           rows <- .lignes_aedar_agregat(list(facts=x,
             typequ_metadata=projection$typequ_metadata,source=projection$source),
             summary=FALSE)$aedar_territorial_aggregate
-          DBI::dbWriteTable(db,stage_table,rows,append=TRUE,row.names=FALSE)
+          batch_json <- as.character(jsonlite::toJSON(rows,dataframe="rows",auto_unbox=TRUE,na="null",digits=17))
+          affected <- DBI::dbExecute(db,upsert_sql,params=list(batch_json))
           attempted_rows <- attempted_rows+nrow(rows)
+          affected_rows <- affected_rows+as.integer(affected)
           batch_number <- batch_number+1L
-          progress("fact-upsert-batch",level=level,batch=batch_number,attempted=nrow(rows),
-            affected=NA_integer_,attempted_total=attempted_rows,affected_total=affected_rows)
+          progress("fact-upsert-batch",level=level,batch=batch_number,attempted=nrow(rows),affected=affected,
+            attempted_total=attempted_rows,affected_total=affected_rows)
         }
       }
-      for (start in seq.int(1L,nrow(facts),by=chunk_size)) {
-        affected <- DBI::dbExecute(db,upsert_sql,params=list(start-1L))
-        affected_rows <- affected_rows+as.integer(affected)
-        batch_number <- batch_number+1L
-        progress("fact-upsert-batch",batch=batch_number,attempted=min(chunk_size,nrow(facts)-start+1L),
-          affected=affected,attempted_total=min(start+chunk_size-1L,nrow(facts)),
-          affected_total=affected_rows)
-      }
+      expected_keys <- facts[c("territory_type","territory_id","TYPEQU")]
+      names(expected_keys)[[3L]] <- "typequ"
+      expected_json <- as.character(jsonlite::toJSON(expected_keys,dataframe="rows",auto_unbox=TRUE,na="null"))
       delete_started <- proc.time()[[3L]]
-      progress("obsolete-key-delete-start",expected_keys=nrow(facts))
-      deleted_rows <- DBI::dbExecute(db,delete_sql)
+      progress("obsolete-key-delete-start",expected_keys=nrow(expected_keys))
+      deleted_rows <- DBI::dbExecute(db,delete_sql,params=list(expected_json))
       progress("obsolete-key-delete-complete",deleted=deleted_rows,elapsed=sprintf("%.3fs",proc.time()[[3L]]-delete_started))
       progress("fact-reconciliation-complete",attempted=attempted_rows,affected=affected_rows,deleted=deleted_rows)
       .ecrire_sources_serveur(db,
@@ -2592,10 +2593,10 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
       identical(summary_existing$aedar_source_content_version[[1L]],version) &&
       identical(existing$content_version[[1L]],version)
     if (!summary_unchanged) {
-      payload <- summary_facts
-      names(payload)[names(payload)=="vintage"] <- "vintage_id"
+      payload <- .lignes_aedar_agregat(projection)$aedar_territory_summary
+      json <- as.character(jsonlite::toJSON(payload,dataframe="rows",auto_unbox=TRUE,na="null",digits=17))
       DBI::dbExecute(db,"DELETE FROM aedar_territory_summary")
-      DBI::dbWriteTable(db,"aedar_territory_summary",payload,append=TRUE,row.names=FALSE)
+      DBI::dbExecute(db,"INSERT INTO aedar_territory_summary(territory_type,territory_id,measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date) SELECT territory_type,territory_id,measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date FROM jsonb_to_recordset($1::jsonb) AS x(territory_type text,territory_id text,measure text,value double precision,status text,n_typequ integer,n_addresses bigint,n_observed bigint,coverage_status text,source_id text,vintage_id text,source_url text,licence text,attribution text,reference_date date,publication_date date)",params=list(json))
       DBI::dbExecute(db,"INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version,aedar_source_content_version,published_at) VALUES('aedar_territory_summary',$1,$2,$3,$4,now()) ON CONFLICT(table_name) DO UPDATE SET content_version=EXCLUDED.content_version,row_count=EXCLUDED.row_count,reference_content_version=EXCLUDED.reference_content_version,aedar_source_content_version=EXCLUDED.aedar_source_content_version,published_at=EXCLUDED.published_at",params=list(summary_version,nrow(summary_facts),ref_version,version))
     }
     timing$commit_started <- proc.time()[[3L]]
