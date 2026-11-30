@@ -465,6 +465,61 @@ test_that("apply of a NEW scalar emits the full insert set; existing is scoped",
     any(grepl("offre_tc", as.character(a$params), fixed = TRUE)), logical(1))))
 })
 
+fixture_apply_magasin_36 <- function(root) {
+  reference <- artefacts_fixture_reference()
+  handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+  ids <- sprintf("scalar_%02d", 1:36)
+  digests <- artefacts_fixture_digests(paste0("source_", ids))
+  for (id in ids) {
+    p <- artefacts_fixture_scalar_indicator(id, paste0("source_", id),
+      c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
+    cmp <- comparaison_scalaire_ressource(p, id, reference)
+    if (identical(id, "scalar_02")) p$descriptors$comparison_scalar <- "scalar_01"
+    contenu <- contenu_artefact(faits_forme(handler, p), p$descriptors,
+      p$provenance, cmp)
+    ecrire_artefact_ressource(id, "scalar", contenu,
+      digests_lignage = digests_lignage_ressource(paste0("source_", id), digests),
+      root = root)
+  }
+  stats::setNames(lapply(digests, function(x)
+    list(sha256 = x$sha256, acquired_at = "2026-01-01")), names(digests))
+}
+
+test_that("apply loads only its declared closure while plan keeps the full view", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  lock <- fixture_apply_magasin_36(root)
+  charges <- character()
+  original_read <- lire_artefact_ressource
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  local_mocked_bindings(
+    lire_artefact_ressource = function(...) {
+      charges <<- c(charges, ..1)
+      original_read(...)
+    },
+    lire_listing_live_registre = function(con) data.frame(
+      ressource = character(), version = character()),
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  resultat <- apply_publication("scalar_01", root = root, registre = lock,
+    con = structure(list(), class = "mock"))
+  expect_identical(resultat$cascade, c("scalar_01", "scalar_02"))
+  expect_identical(charges, c("scalar_01", "scalar_02"))
+
+  charges <<- character()
+  plan <- plan_publication(root = root, live = data.frame(
+    ressource = character(), version = character()), registre = lock)
+  expect_equal(nrow(plan$ressources), 36L)
+  expect_setequal(charges, sprintf("scalar_%02d", 1:36))
+})
+
 test_that("apply @version selects that artefact for rollback", {
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE)

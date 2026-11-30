@@ -447,6 +447,24 @@ test_that("AEDAR operator uses canonical aggregate and bounded comparison manife
   expect_match(script,"disabled for cron")
 })
 
+test_that("AEDAR JSON rows preserve the legacy stream_out bytes", {
+  x <- data.frame(
+    text = c("simple", "quote\"", "line\nbreak", "slash/", "é"),
+    whole = c(1L, NA_integer_, -2L, 3L, 4L),
+    real = c(0.1, NA_real_, pi, 1e-12, 1e20),
+    flag = c(TRUE, FALSE, NA, TRUE, FALSE),
+    date = as.Date(c("2026-01-01", NA, "2026-02-03", "2026-04-05", "2026-06-07")),
+    stringsAsFactors = FALSE)
+  expected <- c(
+    "{\"text\":\"simple\",\"whole\":1,\"real\":0.10000000000000001,\"flag\":true,\"date\":\"2026-01-01\"}",
+    "{\"text\":\"quote\\\"\",\"whole\":null,\"real\":null,\"flag\":false,\"date\":null}",
+    "{\"text\":\"line\\nbreak\",\"whole\":-2,\"real\":3.1415926535897931,\"flag\":null,\"date\":\"2026-02-03\"}",
+    "{\"text\":\"slash/\",\"whole\":3,\"real\":9.9999999999999998e-13,\"flag\":true,\"date\":\"2026-04-05\"}",
+    "{\"text\":\"é\",\"whole\":4,\"real\":1e+20,\"flag\":false,\"date\":\"2026-06-07\"}")
+  expect_identical(serialize_aedar_json_rows(x), expected)
+  expect_identical(serialize_aedar_json_rows(x[0, , drop = FALSE]), character())
+})
+
 test_that("AEDAR production comparison publication is partition-bounded without legacy fallback", {
   source <- paste(readLines(testthat::test_path("..","..","R","aedar_aggregates.R"),warn=FALSE),collapse="\n")
   publisher <- substring(source,regexpr("publish_aedar_comparisons <- function",source),
