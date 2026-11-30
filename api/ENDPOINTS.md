@@ -39,7 +39,14 @@ read returns the classified `503` above. Each resource's `sources` contains its
 declared native source identities, including producer-declared vintage IDs when
 one editorial source record covers multiple territorial source snapshots;
 callers bind response provenance to these identities, not to a page's editorial
-source list.
+source list. `intents_with_coordinates` names the intents that accept the
+resource's advertised coordinate point. An intent omitted from that list must
+be requested without `coordinates`; for example, a scalar-backed profile's
+`fixed_comparison` is coordinate-less even though its facts and selected
+comparison accept profile-bin coordinates. The acceptance projection fetches
+its descriptor inputs with one set-based query per live descriptor family (at
+most seven), so a catalogue request uses at most eight data queries regardless
+of the number of live resources.
 
 Each indicator resource also returns two additive producer capabilities:
 
@@ -72,10 +79,9 @@ default:
   categories never inherit the indicator's scalar unit. Non-detail axes keep
   the `comparison.unit`/scalar fallback. Where the producer declares no wording,
   the value's own key is a valid label — a year, a DPE class or the F/M keys are
-  not reformulated at runtime. A series coordinate universe is the producer's
-  `comparison.details`, which the publisher writes as the descriptor's
-  `axis_values`; the separate `trajectory.endpoints` comparison facet is not a
-  coordinate axis.
+  not reformulated at runtime. A series coordinate universe is the published
+  descriptor's `axis_values`; the separate `trajectory.endpoints` comparison
+  facet is not a coordinate axis.
 - `valid_combinations` lists the addressable coordinate combinations. It is the
   full cross product where every combination exists, or the producer's explicit
   narrower set where it does not. A read naming a combination outside that set
@@ -88,9 +94,9 @@ default:
 
 The declaration is derived from the same producer metadata the publisher
 validates the descriptor against. The published descriptor remains the factual
-source for label, unit and ordinal; this is a declaration, not a second source
-of truth. Observed collections are declared by their own producer contracts,
-not here.
+source for label, unit, ordinal and coordinate domain; discovery projects those
+accepted domains instead of maintaining a second value list. Observed
+collections are declared by their own producer contracts, not here.
 
 ### AEDAR Cellules (#1076)
 
@@ -119,6 +125,14 @@ semantic-resource contract rather than a theme page. Their axes differ:
   refused by name. The legacy, measure-free `{typequ}` facts read still returns
   every published measure of that equipment type; it never names a measure.
 
+`context_values` is the union of declared fixed-comparison contexts.
+`context_values_by_level` is the authoritative level-native projection used by
+discovery clients and request admission: commune scopes declare
+`density_class`/`littoral`/`epci`/`bretagne`, EPCI and département scopes declare
+`same_level`, and region declares no fixed-comparison context. Ordinary
+indicator resources leave the mapping empty and use the implicit `default`
+context.
+
 **Deprecated `measure` alias.** Until #1098 migrates the fiche, `measure` is
 still accepted as a deprecated address alias on both resources, with its
 **pre-#1076 semantics** frozen: `{typequ, measure: [per-cell key]}` and
@@ -143,9 +157,9 @@ Where a producer page sets `cellule.declare: false`, discovery emits no
 `cellule` and the published descriptor owns the coordinate space. The complete
 deferred set among Cellule-eligible resources is:
 
-- `raccordement_courbe` — its published axis keys are t-codes (`t0090`) while
-  discovery carries the minute input grid (`90`); #1096 owns that decision and
-  no source is silently reconciled here.
+- `raccordement_courbe` — it has no Cellule declaration; its published series
+  descriptor owns the coordinate domain, and discovery advertises that domain
+  rather than the producer's minute input grid.
 - `subventions_annuelles` — its annual axis is data-driven, so the producer
   declares no static value list and the descriptor owns it.
 

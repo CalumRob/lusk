@@ -71,6 +71,31 @@ AEDAR_CELLULE_AXES = {
     "aedar_territory_summary": ("horizon", "mode", "kind"),
 }
 
+# Fixed-comparison contexts are level-native. Discovery and every acceptance
+# path use this one declaration; a flat context list cannot authorize a scope
+# the published reader refuses.
+AEDAR_FIXED_CONTEXT_LEVELS = {
+    "density_class": ("commune",),
+    "littoral": ("commune",),
+    "epci": ("commune",),
+    "bretagne": ("commune",),
+    "same_level": ("epci", "departement"),
+}
+
+
+def aedar_fixed_context_level_error(context, territory_type):
+    """Return the reader's established 422 for an invalid context/level pair."""
+    if territory_type in AEDAR_FIXED_CONTEXT_LEVELS.get(context, ()):
+        return None
+    return {
+        "density_class": "Density reference is available for commune scopes only",
+        "littoral": "Littoral reference is available for commune scopes only",
+        "same_level": "Same-level reference is unavailable for this territory scope",
+        "epci": "Commune reference is unavailable for this territory scope",
+        "bretagne": "Commune reference is unavailable for this territory scope",
+    }.get(context, "AEDAR comparison context is not declared")
+
+
 class AEDARAddressError(ValueError):
     """A declared AEDAR address is not well formed or crosses family lines."""
 

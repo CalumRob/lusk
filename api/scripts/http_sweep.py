@@ -472,18 +472,33 @@ def _coordinates(resource):
     return {axis: [str(value)] for axis, value in point.items()}
 
 
+def _coordinates_for_intent(resource, intent_kind):
+    coordinate_intents = resource.get("intents_with_coordinates")
+    if coordinate_intents is None:
+        coordinate_intents = resource.get("intents", ())
+    return _coordinates(resource) if intent_kind in coordinate_intents else None
+
+
+def _contexts_for_level(resource, level):
+    by_level = resource.get("context_values_by_level")
+    if isinstance(by_level, dict) and by_level:
+        return list(by_level.get(level) or [])
+    return list(resource.get("context_values") or [])
+
+
 def _fixed_context(resource, target):
-    contexts = list(resource.get("context_values") or [])
-    if not contexts:
+    by_level = resource.get("context_values_by_level")
+    if not (isinstance(by_level, dict) and by_level) and not resource.get("context_values"):
         return "default"
+    contexts = _contexts_for_level(resource, target["type"])
+    if not contexts:
+        return None
     level = target["type"]
     if level == "commune" and target.get("selection") in {"littoral:C", "littoral:NC"}:
         if "littoral" in contexts:
             return "littoral"
     if level in {"epci", "departement"} and "same_level" in contexts:
         return "same_level"
-    if level == "region" and "bretagne" in contexts:
-        return "bretagne"
     return contexts[0]
 
 
@@ -492,7 +507,7 @@ def _item(resource, target, intent, request_id, *, level=None, members=()):
         "id": request_id,
         "resource": resource["resource_id"],
         "target": {"kind": "territory", "type": target["type"], "id": target["id"]},
-        "coordinates": _coordinates(resource),
+        "coordinates": _coordinates_for_intent(resource, intent["kind"]),
         "intent": intent,
     }
     if level is not None:
@@ -525,7 +540,7 @@ def _select_littoral_targets(resources, candidates, transport, timeout, probe_li
                    if "territory" in resource["target_kinds"]
                    and "commune" in resource["allowed_levels"]
                    and "fixed_comparison" in resource["intents"]
-                   and "littoral" in (resource.get("context_values") or [])]
+                   and "littoral" in _contexts_for_level(resource, "commune")]
     selected = {}
     probes = 0
     for resource in classifiers:
@@ -601,7 +616,7 @@ def _plan_reads(resources, candidates, targets):
                 "resource": resource_id,
                 "level": "named_reference",
                 "target": {"kind": "named_reference", "id": resource["target_ids"][0]},
-                "coordinates": _coordinates(resource),
+                "coordinates": _coordinates_for_intent(resource, "facts"),
                 "intent": {"kind": "facts"},
             }
             plan.append(spec)
@@ -617,7 +632,10 @@ def _plan_reads(resources, candidates, targets):
                     if intent_kind == "facts":
                         intent = {"kind": "facts"}
                     elif intent_kind == "fixed_comparison":
-                        intent = {"kind": "fixed_comparison", "context": _fixed_context(resource, target)}
+                        context = _fixed_context(resource, target)
+                        if context is None:
+                            continue
+                        intent = {"kind": "fixed_comparison", "context": context}
                     elif intent_kind == "selected_comparison":
                         intent = {"kind": "selected_comparison"}
                     else:
@@ -717,7 +735,7 @@ def run_sweep(transport, *, base_url="http://testserver", concurrency=DEFAULT_CO
             report["discovered_resources"] = [
                 {key: resource.get(key) for key in (
                     "resource_id", "allowed_levels", "target_kinds", "target_ids", "intents",
-                    "context_values", "axes")}
+                    "intents_with_coordinates", "context_values", "context_values_by_level", "axes")}
                 for resource in resources
             ]
             candidates = _discover_candidates(

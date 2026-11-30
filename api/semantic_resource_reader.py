@@ -5,6 +5,8 @@ readers are explicit constructor dependencies so this layer never imports the
 FastAPI composition root.
 """
 
+from types import SimpleNamespace
+
 from fastapi import HTTPException
 
 from api.cohort_reads import preflight_cohort, read_cohort, resolve_territory_cohort
@@ -16,6 +18,47 @@ from api.resource_catalogue import (ResourceCatalogue, database_resource_catalog
 from api.resource_publication import (live_resource_publication,
                                       live_territory_reference_version,
                                       publication_resource_id)
+
+
+def profile_comparison_default(conn, resource_id):
+    row = conn.execute(
+        "SELECT comparison_detail,comparison_sex,comparison_scalar "
+        "FROM profile_descriptor WHERE indicator_id=%s", (resource_id,)).fetchone()
+    return row or (None, None, None)
+
+
+def fixed_profile_comparison_supported(default_detail, comparison_scalar):
+    """Whether a fixed profile comparison accepts an explicit profile point.
+
+    Scalar-backed profiles keep their linked scalar facet and reject profile
+    coordinates under the fixed intent (#960); selected comparisons retain
+    their existing coordinate semantics.
+    """
+    return comparison_scalar is None and bool(default_detail)
+
+
+def profile_comparison_coordinates(item, resource, default):
+    """Resolve a declared profile comparison point against its fixed cohort."""
+    if ("declared_profile" not in resource.shapes or not item.coordinates
+            or item.intent.kind not in {"fixed_comparison", "selected_comparison"}):
+        return None
+    axes = {axis for axis, _values in resource.axis_values}
+    if not axes:
+        axes = set(resource.axes)
+    if set(item.coordinates) != axes or any(len(values) != 1
+                                            for values in item.coordinates.values()):
+        raise HTTPException(
+            422, "Profile comparison requires one value for every declared coordinate axis")
+    coordinates = {axis: values[0] for axis, values in item.coordinates.items()}
+    if item.intent.kind == "fixed_comparison":
+        default_detail, default_sex, comparison_scalar = default
+        if not fixed_profile_comparison_supported(default_detail, comparison_scalar):
+            raise HTTPException(
+                422, "Fixed profile comparisons require a declared detail facet")
+        if (coordinates.get("detail") == default_detail
+                and coordinates.get("sex") == default_sex):
+            return None
+    return coordinates
 
 
 class SemanticResourceReader:
@@ -309,7 +352,7 @@ class SemanticResourceReader:
                 if field in {"value", "support_count", "denominator_count"}]
 
     @staticmethod
-    def _profile_comparison_coordinates(conn, item, resource):
+    def _profile_comparison_coordinates(conn, item, resource, *, default_cache=None):
         """Resolve a declared profile comparison point against its fixed cohort.
 
         The published default point keeps the published fast path. Any other
@@ -320,75 +363,74 @@ class SemanticResourceReader:
         if ("declared_profile" not in resource.shapes or not item.coordinates
                 or item.intent.kind not in {"fixed_comparison", "selected_comparison"}):
             return None
-        axes = {axis for axis, _values in resource.axis_values}
-        if not axes:
-            axes = set(resource.axes)
-        if set(item.coordinates) != axes or any(len(values) != 1
-                                                for values in item.coordinates.values()):
-            raise HTTPException(422, "Profile comparison requires one value for every declared coordinate axis")
-        coordinates = {axis: values[0] for axis, values in item.coordinates.items()}
+        default = None
         if item.intent.kind == "fixed_comparison":
-            default = conn.execute("""SELECT comparison_detail,comparison_sex,comparison_scalar
-                FROM profile_descriptor WHERE indicator_id=%s""", (item.resource,)).fetchone()
-            default_detail, default_sex, comparison_scalar = default or (None, None, None)
-            if comparison_scalar is not None or not default_detail:
-                # A scalar-backed profile compares through its linked scalar
-                # facet; its declared bins remain profile facts.
-                raise HTTPException(422, "Fixed profile comparisons require a declared detail facet")
-            if (coordinates.get("detail") == default_detail
-                    and coordinates.get("sex") == default_sex):
-                # Matching explicit coordinates are harmless filters, not a
-                # request to reinterpret the fixed publication as a selection.
-                return None
-            return coordinates
-        return coordinates
+            if default_cache is not None and item.resource in default_cache:
+                default = default_cache[item.resource]
+            else:
+                default = profile_comparison_default(conn, item.resource)
+                if default_cache is not None:
+                    default_cache[item.resource] = default
+        return profile_comparison_coordinates(item, resource, default)
 
-    def _coordinate_values(self, conn, item, resource):
+    def _coordinate_values(self, conn, item, resource, *, ordered=False):
         coordinates = item.coordinates or {}
-        domains = {axis: set(values) for axis, values in resource.axis_values}
+        domains = {axis: tuple(str(value) for value in values)
+                   for axis, values in resource.axis_values}
         requested = set(coordinates)
         indicator = item.resource
         if "declared_profile" in resource.shapes:
             for axis in set(resource.axes) & {"detail", "sex"}:
-                rows = conn.execute("SELECT axis_key FROM profile_axis WHERE indicator_id=%s AND axis_name=%s",
-                                    (indicator, axis)).fetchall()
+                rows = conn.execute(
+                    "SELECT axis_key FROM profile_axis WHERE indicator_id=%s AND axis_name=%s",
+                    (indicator, axis)).fetchall()
                 if not rows:
                     publication_unavailable("profile", "Profile coordinate descriptor is unavailable")
-                domains[axis] = {str(row[0]) for row in rows}
+                domains[axis] = tuple(str(row[0]) for row in rows)
         if "ordered_series" in resource.shapes or "named_reference" in resource.shapes:
             family = self._publication_family(resource)
             route = self._owned_series_route(conn, indicator, family=family)
             if route:
-                row = conn.execute("SELECT axis_values FROM series_dataset_descriptor WHERE dataset_id=%s AND indicator_id=%s AND active_read_route",
-                                   (route[0], route[3])).fetchone()
+                row = conn.execute(
+                    "SELECT axis_values FROM series_dataset_descriptor "
+                    "WHERE dataset_id=%s AND indicator_id=%s AND active_read_route",
+                    (route[0], route[3])).fetchone()
             else:
-                row = conn.execute("SELECT axis_values FROM series_descriptor WHERE indicator_id=%s",
-                                   (indicator,)).fetchone()
+                row = conn.execute(
+                    "SELECT axis_values FROM series_descriptor WHERE indicator_id=%s",
+                    (indicator,)).fetchone()
             if not row:
                 publication_unavailable(family, "Series coordinate descriptor is unavailable")
             if not row[0]:
                 raise HTTPException(503, "Series coordinate descriptor is unavailable")
             axis = resource.axes[0] if resource.axes else "axis"
-            domains[axis] = {str(value) for value in row[0]}
+            domains[axis] = tuple(str(value) for value in row[0])
         if "period_detail" in resource.shapes:
             if "detail" in requested or "period" in requested:
-                categories = conn.execute("SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
-                                          (indicator,)).fetchall()
-                periods = conn.execute("SELECT DISTINCT observation_period FROM period_detail_observation WHERE indicator_id=%s",
-                                       (indicator,)).fetchall()
-                domains["detail"] = {str(row[0]) for row in categories}
-                domains["period"] = {str(row[0]) for row in periods}
+                categories = conn.execute(
+                    "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
+                    (indicator,)).fetchall()
+                periods = conn.execute(
+                    "SELECT DISTINCT observation_period FROM period_detail_observation WHERE indicator_id=%s",
+                    (indicator,)).fetchall()
+                domains["detail"] = tuple(str(row[0]) for row in categories)
+                domains["period"] = tuple(str(row[0]) for row in periods)
         if "anchored_membership" in resource.shapes and "membership" in requested:
-            categories = conn.execute("SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
-                                      (indicator,)).fetchall()
-            domains["membership"] = {str(row[0]) for row in categories}
+            categories = conn.execute(
+                "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
+                (indicator,)).fetchall()
+            domains["membership"] = tuple(str(row[0]) for row in categories)
         for axis, values in coordinates.items():
+            # Discovery asks for all declared axes with empty selections so the
+            # existing reader lookups run without proposing a coordinate value.
+            if not values:
+                continue
             domain = domains.get(axis)
             if domain is None:
                 raise HTTPException(422, "Coordinate axis has no published descriptor")
-            if not set(values) <= domain:
+            if not set(values) <= set(domain):
                 raise HTTPException(422, "Coordinate value is not declared by the published descriptor")
-        return domains
+        return domains if ordered else {axis: set(values) for axis, values in domains.items()}
 
     def preflight(self, conn, item, catalogue: ResourceCatalogue | None = None,
                    *, work_budget: int = 200_000, snapshot_state=None) -> int:
@@ -822,3 +864,168 @@ class SemanticResourceReader:
         if not rows_found:
             raise HTTPException(503, "Published resource does not expose its declared coordinate rows")
         return data
+
+
+class _DescriptorCursor:
+    def __init__(self, rows=(), row=None):
+        self.rows = list(rows)
+        self.row = row
+
+    def fetchone(self):
+        return self.row if self.row is not None else (self.rows[0] if self.rows else None)
+
+    def fetchall(self):
+        return self.rows
+
+
+class _BatchedDescriptorConnection:
+    """Serve the reader's existing descriptor SQL from one set-based prefetch."""
+
+    def __init__(self, *, series_rows, alias_rows, legacy_series_rows, profile_axis_rows,
+                 profile_default_rows, category_rows, period_rows):
+        self._series_rows = list(series_rows)
+        self._alias_rows = list(alias_rows)
+        self._legacy_series = {row[0]: row[1] for row in legacy_series_rows}
+        self._profile_axes = {}
+        for indicator_id, axis_name, axis_key in profile_axis_rows:
+            self._profile_axes.setdefault((indicator_id, axis_name), []).append(axis_key)
+        self._profile_defaults = {row[0]: row[1:] for row in profile_default_rows}
+        self._categories = {}
+        for indicator_id, detail_key in category_rows:
+            self._categories.setdefault(indicator_id, []).append(detail_key)
+        self._periods = {}
+        for indicator_id, period in period_rows:
+            self._periods.setdefault(indicator_id, []).append(period)
+
+    def execute(self, sql, params=None):
+        normalized = " ".join(sql.split())
+        if normalized.startswith("SELECT to_regclass('series_dataset_descriptor')"):
+            return _DescriptorCursor(row=("series_dataset_descriptor",))
+        if "SELECT 1 FROM series_dataset_descriptor WHERE indicator_id=%s LIMIT 1" in normalized:
+            return _DescriptorCursor(rows=[(1,)] if any(
+                row[2] == params[0] for row in self._series_rows) else [])
+        if "information_schema.columns" in normalized and "active_read_route" in normalized:
+            return _DescriptorCursor(row=(True,))
+        if "SELECT dataset_id,theme_id,indicator_id FROM series_dataset_descriptor" in normalized:
+            return _DescriptorCursor(rows=[row[:3] for row in self._series_rows
+                                           if row[2] == params[0] and row[4]])
+        if normalized.startswith("SELECT to_regclass('series_named_reference_descriptor')"):
+            return _DescriptorCursor(row=("series_named_reference_descriptor",))
+        if "FROM series_named_reference_descriptor d JOIN series_dataset_descriptor s" in normalized:
+            return _DescriptorCursor(rows=[row[:4] for row in self._alias_rows
+                                           if row[4] == params[0] and row[5]])
+        if "SELECT 1 FROM series_named_reference_descriptor" in normalized:
+            return _DescriptorCursor(rows=[(1,)] if any(
+                row[4] == params[0] for row in self._alias_rows) else [])
+        if "SELECT axis_values FROM series_dataset_descriptor" in normalized:
+            rows = [row[3] for row in self._series_rows
+                    if row[0] == params[0] and row[2] == params[1] and row[4]]
+            return _DescriptorCursor(rows=[(values,) for values in rows])
+        if "SELECT axis_values FROM series_descriptor" in normalized:
+            values = self._legacy_series.get(params[0])
+            return _DescriptorCursor(rows=[] if values is None else [(values,)])
+        if "SELECT axis_key FROM profile_axis" in normalized:
+            return _DescriptorCursor(rows=[(value,) for value in
+                                           self._profile_axes.get((params[0], params[1]), ())])
+        if "SELECT detail_key FROM observed_collection_category" in normalized:
+            return _DescriptorCursor(rows=[(value,) for value in
+                                           self._categories.get(params[0], ())])
+        if "SELECT DISTINCT observation_period FROM period_detail_observation" in normalized:
+            return _DescriptorCursor(rows=[(value,) for value in
+                                           self._periods.get(params[0], ())])
+        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+            default = self._profile_defaults.get(params[0])
+            return _DescriptorCursor(rows=[] if default is None else [default])
+        raise AssertionError(f"Unexpected batched descriptor SQL: {normalized}")
+
+
+class ReaderPublishedAcceptance:
+    """Expose the reader's existing published predicates to discovery."""
+
+    def __init__(self, conn, owned_series_route):
+        self._conn = conn
+        self._descriptor_conn = None
+        self._prefetched = False
+        self._reader = SemanticResourceReader(
+            indicator_facts_snapshot=lambda *args, **kwargs: {"work_units": 1},
+            indicator_comparison_preflight=lambda *args, **kwargs: {},
+            indicator_comparison_snapshot=lambda *args, **kwargs: {},
+            owned_series_route=owned_series_route,
+            owned_named_reference_snapshot=lambda *args, **kwargs: {},
+            comparison_field_selection=lambda fields: fields,
+            max_owned_series_provenance_per_point=1,
+        )
+        self._domains = {}
+        self._profile_defaults = {}
+
+    def prefetch(self, resources):
+        """Load the descriptor families the live shapes need, set-based.
+
+        One query per family (at most seven), never one per resource, so the
+        catalogue cost does not grow with the number of resources. A family
+        absent from the live catalogue is not queried, which also keeps an
+        upgrade schema without that family's tables readable.
+        """
+        if self._prefetched or not resources:
+            return
+        shapes = set().union(*(resource.shapes for resource in resources))
+        series_rows = alias_rows = legacy_series_rows = ()
+        profile_axis_rows = profile_default_rows = ()
+        category_rows = period_rows = ()
+        if shapes & {"ordered_series", "named_reference"}:
+            series_rows = self._conn.execute(
+                "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route "
+                "FROM series_dataset_descriptor").fetchall()
+            legacy_series_rows = self._conn.execute(
+                "SELECT indicator_id,axis_values FROM series_descriptor").fetchall()
+        if "named_reference" in shapes:
+            alias_rows = self._conn.execute(
+                "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,"
+                "d.reference_indicator_id,d.active_read_route,s.axis_values "
+                "FROM series_named_reference_descriptor d "
+                "JOIN series_dataset_descriptor s USING(dataset_id,indicator_id)").fetchall()
+        if "declared_profile" in shapes:
+            profile_axis_rows = self._conn.execute(
+                "SELECT indicator_id,axis_name,axis_key FROM profile_axis").fetchall()
+            profile_default_rows = self._conn.execute(
+                "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
+                "FROM profile_descriptor").fetchall()
+        if shapes & {"period_detail", "anchored_membership"}:
+            category_rows = self._conn.execute(
+                "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall()
+        if "period_detail" in shapes:
+            period_rows = self._conn.execute(
+                "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
+            ).fetchall()
+        self._descriptor_conn = _BatchedDescriptorConnection(
+            series_rows=series_rows,
+            alias_rows=alias_rows,
+            legacy_series_rows=legacy_series_rows,
+            profile_axis_rows=profile_axis_rows,
+            profile_default_rows=profile_default_rows,
+            category_rows=category_rows,
+            period_rows=period_rows,
+        )
+        self._prefetched = True
+
+    def coordinate_domains(self, resource):
+        if resource.resource_id not in self._domains:
+            axes = tuple(dict.fromkeys((
+                *resource.axes, *(axis for axis, _values in resource.axis_values))))
+            probe = SimpleNamespace(
+                resource=resource.resource_id,
+                coordinates={axis: [] for axis in axes} or None)
+            try:
+                self._domains[resource.resource_id] = self._reader._coordinate_values(
+                    self._descriptor_conn or self._conn, probe, resource, ordered=True)
+            except PublicationUnavailable:
+                # Discovery must remain usable when one resource's typed
+                # descriptor is legitimately absent. Advertise no coordinate
+                # point for it; its own read keeps the classified 503.
+                self._domains[resource.resource_id] = None
+        return self._domains[resource.resource_id]
+
+    def profile_coordinates(self, item, resource):
+        return self._reader._profile_comparison_coordinates(
+            self._descriptor_conn or self._conn, item, resource,
+            default_cache=self._profile_defaults)

@@ -6,7 +6,7 @@ from typing import NamedTuple
 from fastapi import HTTPException
 
 from api.aedar_models import (AEDAR_AGGREGATE_READINGS, AEDAR_CELLULE_AXES, AEDAR_MEASURE_KEYS,
-                              aedar_typequ_registry_size)
+                              aedar_fixed_context_level_error, aedar_typequ_registry_size)
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
 from api.resource_publication import (live_resource_publication,
@@ -652,8 +652,9 @@ def _aedar_littoral_summary_records(conn, group_id, measures, marker):
 
 def _aedar_fixed_littoral_code(conn, territory_type, territory_id):
     """The published same-status classification of a commune, fail-closed."""
-    if territory_type != "commune":
-        raise HTTPException(422, "Littoral reference is available for commune scopes only")
+    level_error = aedar_fixed_context_level_error("littoral", territory_type)
+    if level_error:
+        raise HTTPException(422, level_error)
     row = conn.execute(
         "SELECT littoral_code FROM territory_reference WHERE territory_type=%s AND territory_id=%s",
         (territory_type, territory_id)).fetchone()
@@ -675,6 +676,9 @@ def _aedar_fixed_peer_ids(conn, territory_type, territory_id, context):
         (territory_type, territory_id)).fetchone()
     if not focal:
         raise HTTPException(404, "Unknown territory type/id")
+    level_error = aedar_fixed_context_level_error(context, territory_type)
+    if level_error:
+        raise HTTPException(422, level_error)
     if context == "density_class":
         rows = conn.execute(
             "SELECT territory_id FROM territory_reference WHERE territory_type='commune' AND density_class_code=%s",
@@ -685,25 +689,17 @@ def _aedar_fixed_peer_ids(conn, territory_type, territory_id, context):
             "SELECT territory_id FROM territory_reference WHERE territory_type='commune' AND littoral_code=%s",
             (code,)).fetchall()
     elif context == "same_level":
-        if territory_type not in ("epci", "departement"):
-            raise HTTPException(422, "Same-level reference is unavailable for this territory scope")
         rows = conn.execute("SELECT territory_id FROM territory_reference WHERE territory_type=%s",
                             (territory_type,)).fetchall()
     elif context == "epci":
-        if territory_type != "commune":
-            raise HTTPException(422, "Commune reference is unavailable for this territory scope")
         if not focal[0]:
             raise HTTPException(503, "Published AEDAR reference identity is unavailable")
         rows = conn.execute(
             "SELECT territory_id FROM territory_reference WHERE territory_type='commune' AND epci_id=%s",
             (focal[0],)).fetchall()
     elif context == "bretagne":
-        if territory_type != "commune":
-            raise HTTPException(422, "Commune reference is unavailable for this territory scope")
         rows = conn.execute(
             "SELECT territory_id FROM territory_reference WHERE territory_type='commune'").fetchall()
-    else:
-        raise HTTPException(422, "AEDAR comparison context is not declared")
     ids = sorted({row[0] for row in rows})
     if territory_id not in ids:
         ids = sorted([*ids, territory_id])
@@ -721,10 +717,13 @@ def _aedar_prepare_fixed_aggregate_batch(conn, territory_type, territory_id, con
         (territory_type,territory_id)).fetchone()
     if not focal:
         raise HTTPException(404, "Unknown territory type/id")
+    level_error = aedar_fixed_context_level_error(context, territory_type)
+    if level_error:
+        raise HTTPException(422, level_error)
     if context == "density_class":
         from api.snapshot_reads import _comparison_cohort
         _, _, scope = _comparison_cohort(conn, territory_type, territory_id, None)
-        if territory_type != "commune" or not scope or scope.get("kind") != "density_class":
+        if not scope or scope.get("kind") != "density_class":
             raise HTTPException(422, "Density reference is available for commune scopes only")
         group_type, group_id = "commune", scope["density_class_code"]
         groups = _aedar_density_class_summary_records(conn, group_id, measures, marker)
@@ -732,18 +731,12 @@ def _aedar_prepare_fixed_aggregate_batch(conn, territory_type, territory_id, con
         group_type, group_id = "commune", _aedar_fixed_littoral_code(conn, territory_type, territory_id)
         groups = _aedar_littoral_summary_records(conn, group_id, measures, marker)
     elif context == "same_level":
-        if territory_type not in ("epci", "departement"):
-            raise HTTPException(422, "Same-level reference is unavailable for this territory scope")
         group_type, group_id = "region", focal[1]
     elif context in ("epci", "bretagne"):
-        if territory_type != "commune":
-            raise HTTPException(422, "Commune reference is unavailable for this territory scope")
         group_type = "epci" if context == "epci" else "region"
         group_id = focal[0] if context == "epci" else focal[1]
         if not group_id:
             raise HTTPException(503, "Published AEDAR reference identity is unavailable")
-    else:
-        raise HTTPException(422, "AEDAR comparison context is not declared")
 
     rank_measures = set(batch.get("rank_measures", ()))
     peer_ids = (batch.get("peer_ids") or [territory_id]) if rank_measures else [territory_id]
@@ -793,6 +786,9 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
                              (territory_type, territory_id)).fetchone()
     if not territory:
         raise HTTPException(404, "Unknown territory type/id")
+    level_error = aedar_fixed_context_level_error(context, territory_type)
+    if level_error:
+        raise HTTPException(422, level_error)
     if preflight_only:
         return {"content_version": marker[0], "reference_content_version": marker[3]}
     if aggregate:
@@ -807,7 +803,7 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
     if context == "density_class":
         from api.snapshot_reads import _comparison_cohort
         _, _, scope = _comparison_cohort(conn, territory_type, territory_id, None)
-        if territory_type != "commune" or not scope or scope.get("kind") != "density_class":
+        if not scope or scope.get("kind") != "density_class":
             raise HTTPException(422, "Density reference is available for commune scopes only")
         group_id, reference_type = scope["density_class_code"], "commune"
         group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
@@ -825,13 +821,9 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
         # The published EPCI/departement same-level median summaries are retired
         # (#768/#859): the reference is the Region's own direct published AEDAR
         # aggregate ("Moyenne de Bretagne"), as commune Bretagne references already do.
-        if territory_type not in ("epci","departement"):
-            raise HTTPException(422, "Same-level reference is unavailable for this territory scope")
         reference_type, group_id = "region", focal[1]
         group_row = _aedar_direct_reference(conn, measure, reference_type, group_id, typequ)
     elif context in ("epci", "bretagne"):
-        if territory_type != "commune":
-            raise HTTPException(422, "Commune reference is unavailable for this territory scope")
         reference_type = "epci" if context == "epci" else "region"
         group_id = focal[0] if context == "epci" else focal[1]
         if not group_id:
@@ -930,10 +922,13 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
             (territory_type,territory_id)).fetchone()
         if not focal:
             raise HTTPException(404, "Unknown territory type/id")
+        level_error = aedar_fixed_context_level_error(context, territory_type)
+        if level_error:
+            raise HTTPException(422, level_error)
         if context == "density_class":
             from api.snapshot_reads import _comparison_cohort
             _, _, scope = _comparison_cohort(conn, territory_type, territory_id, None)
-            if territory_type != "commune" or not scope or scope.get("kind") != "density_class":
+            if not scope or scope.get("kind") != "density_class":
                 raise HTTPException(422, "Density reference is available for commune scopes only")
             group_id, reference_type = scope["density_class_code"], "commune"
             group = _aedar_density_class_summary_records(conn, group_id, [measure], marker).get(measure)
@@ -941,15 +936,11 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
             group_id, reference_type = _aedar_fixed_littoral_code(conn, territory_type, territory_id), "commune"
             group = _aedar_littoral_summary_records(conn, group_id, [measure], marker).get(measure)
         elif context == "same_level":
-            if territory_type not in ("epci","departement"):
-                raise HTTPException(422, "Same-level reference is unavailable for this territory scope")
             reference_type, group_id = "region", focal[1]
             group_snapshot = _aedar_territory_summary_snapshot(conn, reference_type, [group_id], [measure])
             summary_content_version = group_snapshot["content_version"]
             group = group_snapshot["readings"][(group_id, measure)]
         elif context in ("epci", "bretagne"):
-            if territory_type != "commune":
-                raise HTTPException(422, "Commune reference is unavailable for this territory scope")
             reference_type = "epci" if context == "epci" else "region"
             group_id = focal[0] if context == "epci" else focal[1]
             if not group_id:

@@ -32,6 +32,9 @@ class Cursor:
     def __init__(self, rows=()):
         self.rows = list(rows)
 
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
     def fetchall(self):
         return self.rows
 
@@ -43,11 +46,67 @@ class Connection:
 
     def execute(self, sql, params=None):
         self.statements.append((sql, params))
-        assert "FROM resource_publication_descriptor d" in sql
-        assert "LEFT JOIN resource_publication p" in sql
-        assert "NOT p.retired" in sql
-        assert "d.content_version=p.content_version" in sql
-        return Cursor(self.rows)
+        if "FROM resource_publication_descriptor d" in sql:
+            assert "LEFT JOIN resource_publication p" in sql
+            assert "NOT p.retired" in sql
+            assert "d.content_version=p.content_version" in sql
+            return Cursor(self.rows)
+        metadata = self.rows[0][3].get("metadata", {}) if self.rows else {}
+        routes = metadata.get("owned_series_routes") or {}
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in sql:
+            rows = []
+            for _publication_id, _version, _resource_id, descriptor, _live in self.rows:
+                item_metadata = descriptor.get("metadata", {})
+                for owner, route in (item_metadata.get("owned_series_routes") or {}).items():
+                    rows.append((route.get("dataset_id", owner), item_metadata.get("theme"),
+                                 owner, route.get("axis_values", []), True))
+            return Cursor(rows)
+        if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in sql:
+            rows = []
+            for _publication_id, _version, resource_id, descriptor, _live in self.rows:
+                item_metadata = descriptor.get("metadata", {})
+                for owner, route in (item_metadata.get("owned_series_routes") or {}).items():
+                    if resource_id == route.get("reference_indicator"):
+                        rows.append((route.get("dataset_id", owner), item_metadata.get("theme"),
+                                     owner, route.get("reference_id"), resource_id, True,
+                                     route.get("axis_values", [])))
+            return Cursor(rows)
+        if "SELECT indicator_id,axis_values FROM series_descriptor" in sql:
+            return Cursor()
+        if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in sql:
+            return Cursor()
+        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in sql:
+            return Cursor()
+        if "SELECT indicator_id,detail_key FROM observed_collection_category" in sql:
+            return Cursor()
+        if "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation" in sql:
+            return Cursor()
+        if sql.startswith("SELECT to_regclass('series_dataset_descriptor')"):
+            return Cursor([("series_dataset_descriptor",)])
+        if sql.startswith("SELECT to_regclass('series_named_reference_descriptor')"):
+            return Cursor([("series_named_reference_descriptor",)])
+        indicator = params[0] if params else None
+        if "SELECT axis_values FROM series_dataset_descriptor" in sql and params and len(params) > 1:
+            indicator = params[1]
+        owner, route = next(((owner, route) for owner, route in routes.items()
+                             if indicator in {owner, route.get("reference_indicator")}),
+                            (None, {}))
+        if "SELECT 1 FROM series_dataset_descriptor WHERE indicator_id=%s LIMIT 1" in sql:
+            return Cursor([(1,)] if indicator == owner else [])
+        if "information_schema.columns" in sql and "active_read_route" in sql:
+            return Cursor([(True,)])
+        if "SELECT dataset_id,theme_id,indicator_id FROM series_dataset_descriptor" in sql:
+            return Cursor([(route.get("dataset_id", owner), metadata.get("theme"), owner)]
+                          if indicator == owner else [])
+        if "FROM series_named_reference_descriptor d JOIN series_dataset_descriptor s" in sql:
+            return Cursor([(route.get("dataset_id", owner), metadata.get("theme"), owner,
+                            route.get("reference_id"))]
+                          if indicator == route.get("reference_indicator") else [])
+        if "SELECT 1 FROM series_named_reference_descriptor" in sql:
+            return Cursor([(1,)] if indicator == route.get("reference_indicator") else [])
+        if "SELECT axis_values FROM series_dataset_descriptor" in sql:
+            return Cursor([(route.get("axis_values", []),)])
+        raise AssertionError(sql)
 
 
 def test_catalogue_lists_only_live_version_bound_descriptors(monkeypatch, tmp_path):
@@ -70,6 +129,8 @@ def test_catalogue_lists_only_live_version_bound_descriptors(monkeypatch, tmp_pa
     assert catalogue.resources_by_id["resource_a"].label == "A"
     assert catalogue.resources_by_id["resource_a"].counts_available is True
     assert catalogue.resources_by_id["resource_a"].sources == ("source_a", "source_a_2026")
+    # Scalar-only catalogue: the one registry query and no descriptor family
+    # prefetch (see test_discovery_acceptance_contract for the mixed bound).
     assert len(conn.statements) == 1
 
 

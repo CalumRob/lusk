@@ -48,12 +48,18 @@ class IndicatorResource:
     dynamic_axes: tuple[str, ...]
     fields: tuple[str, ...]
     intents: tuple[str, ...]
+    # Intents that accept the resource's advertised coordinate point. `None`
+    # preserves the legacy all-intents default for hand-built catalogues.
+    intents_with_coordinates: tuple[str, ...] | None = None
     # Indicator-only discovery capabilities. `None` means a non-indicator
     # semantic resource has no declared map-layer eligibility.
     map_eligible: bool | None = None
     counts_available: bool = False
     resource_kind: str = "indicator"
     context_values: tuple[str, ...] = ()
+    # Explicit fixed-comparison contexts by territory level. Empty means the
+    # resource uses the ordinary implicit `default` context.
+    context_values_by_level: dict[str, tuple[str, ...]] = field(default_factory=dict)
     storage_relation: str | None = None
     publication_table: str | None = None
     side_relations: tuple[dict, ...] = ()
@@ -729,9 +735,11 @@ def validate_resource_item(item, catalogue: ResourceCatalogue) -> IndicatorResou
             raise ValueError("coordinate value is not declared for this resource")
         _validate_cellule_combination(resource, item.coordinates)
     if (resource.resource_kind in AEDAR_CELLULE_AXES and
-            item.intent.kind == "fixed_comparison" and
-            item.intent.context not in resource.context_values):
-        raise ValueError("comparison context is not declared for this resource")
+            item.intent.kind == "fixed_comparison"):
+        contexts = resource.context_values_by_level.get(
+            item.target.type, resource.context_values)
+        if item.intent.context not in contexts:
+            raise ValueError("comparison context is not declared for this resource")
     if (resource.resource_kind == "indicator" and item.intent.kind == "fixed_comparison"
             and item.intent.context != "default"):
         raise ValueError("comparison context is not declared for this resource")
@@ -1040,12 +1048,17 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
     seen_admission = set()
     semantic_projection = None
     try:
+        from api.published_resource_acceptance import PublishedResourceAcceptance
+        from api.semantic_resource_reader import ReaderPublishedAcceptance
+        from api.snapshot_reads import _owned_series_route
+
         # Grammar identities remain admissible even when their registry row is
         # absent, so a named read reaches the typed registry 503. They are not
         # discovered until a live version-bound descriptor exists.
         semantic_projection = project_resource_catalogue({}, grammar.contract_path)
         admission.extend(semantic_projection.resources)
         seen_admission.update(resource.resource_id for resource in admission)
+        parsed = []
         for publication_id, content_version, resource_id, raw_descriptor, live in rows:
             descriptor = (json.loads(raw_descriptor)
                           if isinstance(raw_descriptor, str) else raw_descriptor)
@@ -1093,11 +1106,22 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
                 raise ValueError(f"published resource shape is not registered: {resource_id}")
             if not content_version:
                 raise ValueError("published resource descriptor has no content version")
+            parsed.append((resource_id, resource, live))
+
+        # One acceptance projection is evaluated for every live resource. Its
+        # descriptor inputs are fetched in a constant number of set-based
+        # queries, then the unchanged reader predicates run over that batch.
+        reader_acceptance = ReaderPublishedAcceptance(conn, _owned_series_route)
+        reader_acceptance.prefetch([resource for _resource_id, resource, live in parsed if live])
+        acceptance = PublishedResourceAcceptance(reader_acceptance)
+        for resource_id, resource, live in parsed:
+            # Reads keep the producer-declared grammar and its work accounting;
+            # only the public discovery projection is narrowed by acceptance.
             if resource_id not in seen_admission:
                 admission.append(resource)
                 seen_admission.add(resource_id)
             if live and resource_id not in seen_live:
-                resources.append(resource)
+                resources.append(acceptance.project(resource))
                 seen_live.add(resource_id)
     except (KeyError, TypeError, ValueError) as error:
         raise HTTPException(503, "Published resource descriptor is invalid") from error

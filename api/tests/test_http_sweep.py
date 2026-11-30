@@ -480,3 +480,56 @@ def test_url_credentials_are_rejected_and_proxy_credentials_are_disabled():
     client = http_sweep.UrllibClient("https://example.test")
     assert not any(isinstance(handler, http_sweep.urllib.request.ProxyHandler)
                    for handler in client._opener.handlers)
+
+
+def test_plan_skips_fixed_comparison_when_the_level_has_no_declared_context():
+    resource = {
+        "resource_id": "fixture_aedar",
+        "allowed_levels": ["commune", "region"],
+        "target_kinds": ["territory"],
+        "intents": ["facts", "fixed_comparison"],
+        "context_values": ["bretagne"],
+        "context_values_by_level": {"commune": ["bretagne"], "region": []},
+        "axes": [],
+        "axis_values": [],
+    }
+    candidates = [
+        {"type": level, "id": f"{level}-{index}", "name": level}
+        for level in ("commune", "epci", "departement", "region")
+        for index in range(2)
+    ]
+    targets = {
+        "commune:C": {"type": "commune", "id": "commune-0", "selection": "littoral:C"},
+        "commune:NC": {"type": "commune", "id": "commune-1", "selection": "littoral:NC"},
+        "epci": {"type": "epci", "id": "epci-0"},
+        "departement": {"type": "departement", "id": "departement-0"},
+        "region": {"type": "region", "id": "region-0"},
+    }
+    plan = http_sweep._plan_reads([resource], candidates, targets)
+    assert not any(spec["level"] == "region" and spec["intent"]["kind"] == "fixed_comparison"
+                   for spec in plan)
+    assert any(spec["level"] == "commune" and spec["intent"].get("context") == "bretagne"
+               for spec in plan)
+
+
+def test_plan_omits_coordinates_for_intents_that_do_not_advertise_them():
+    resource = {
+        "resource_id": "fixture_profile",
+        "allowed_levels": ["commune"],
+        "target_kinds": ["territory"],
+        "intents": ["facts", "fixed_comparison", "selected_comparison"],
+        "intents_with_coordinates": ["facts", "selected_comparison"],
+        "axes": ["detail"],
+        "axis_values": [["detail", ["A"]]],
+        "context_values": [],
+    }
+    candidates = [{"type": "commune", "id": "c-one", "name": "Commune"}]
+    targets = {
+        "commune:C": {"type": "commune", "id": "c-one", "selection": "littoral:C"},
+        "commune:NC": {"type": "commune", "id": "c-one", "selection": "littoral:NC"},
+    }
+    plan = http_sweep._plan_reads([resource], candidates, targets)
+    fixed = [spec for spec in plan if spec["intent"]["kind"] == "fixed_comparison"]
+    facts = [spec for spec in plan if spec["intent"]["kind"] == "facts"]
+    assert fixed and all(spec["coordinates"] is None for spec in fixed)
+    assert facts and all(spec["coordinates"] == {"detail": ["A"]} for spec in facts)
