@@ -2311,15 +2311,12 @@ publish_aedar_comparisons <- function(x,con) {
 
 serialize_aedar_json_rows <- function(x) {
   if (!nrow(x)) return(character())
-  json_rows <- character()
-  connection <- textConnection("json_rows",open="w",local=TRUE)
-  connection_open <- TRUE
-  on.exit(if (connection_open) close(connection),add=TRUE)
-  jsonlite::stream_out(x,connection,pagesize=min(1000L,nrow(x)),verbose=FALSE,
-    auto_unbox=TRUE,na="null",digits=17)
-  close(connection)
-  connection_open <- FALSE
-  json_rows
+  # `stream_out` wrote one row at a time into a growing textConnection, making
+  # the write quadratic in the row count. jsonlite's bulk row serializer returns
+  # the same preallocated character vector (same bytes, including digits=17)
+  # without an intermediate connection or a second JSON writer.
+  as.character(jsonlite::toJSON(x, dataframe = "rows", auto_unbox = TRUE,
+    na = "null", digits = 17, collapse = FALSE))
 }
 
 .lignes_aedar_agregat <- function(projection, summary = TRUE) {

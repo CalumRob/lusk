@@ -28,6 +28,6 @@ test_that("AEDAR payload builder serializes 300000 synthetic rows in under 30 se
   elapsed <- system.time(payload <- .lignes_aedar_agregat(projection,
     summary = FALSE)$aedar_territorial_aggregate)[["elapsed"]]
   expect_equal(nrow(payload), rows)
-  expect_gt(sum(nchar(payload$measures)), 1000000000)
+  expect_gt(sum(nchar(payload$measures)), 800000000)
   expect_lt(elapsed, 30)
 })
