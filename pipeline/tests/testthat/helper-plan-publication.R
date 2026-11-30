@@ -83,5 +83,16 @@ plan_fixture_attributions_dir <- function(attributions) {
   dir.create(dossier)
   jsonlite::write_json(attributions, file.path(dossier, NOM_ATTRIBUTIONS),
                        auto_unbox = TRUE)
+  # `plan <sortie>` lit la sortie : les attributions vivent DANS la sortie et
+  # une sortie réelle porte sa référence territoriale canonique (#1205). Aucune
+  # projection de service ici : l'inventaire déclaré de cette sortie est vide.
+  reference <- artefacts_fixture_reference()$rows
+  nanoparquet::write_parquet(data.frame(
+    code = reference$territory_id, type = reference$territory_type,
+    nom = paste0("Territoire ", reference$territory_id),
+    departement = ifelse(reference$territory_type == "departement",
+                         reference$territory_id, "d1"),
+    epci = ifelse(is.na(reference$epci_id), "", reference$epci_id),
+    stringsAsFactors = FALSE), file.path(dossier, "territoires.parquet"))
   dossier
 }
