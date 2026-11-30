@@ -931,9 +931,8 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             assert "member_ranks" not in projected.json()["result"]
 
             # A scalar-backed profile retains its existing coordinate semantics
-            # under selected comparisons: the linked scalar facet is never
-            # reinterpreted as a DPE bin. The fixed intent rejects the same
-            # coordinate because its facet is that linked scalar.
+            # under both comparison intents: the linked scalar facet is never
+            # reinterpreted as a DPE bin.
             scalar_coordinate = client.post('/api/resources/read', json={
                 **selected, "coordinates": {"detail": ["A"]}})
             assert scalar_coordinate.status_code == 200, scalar_coordinate.text
@@ -945,7 +944,9 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
                 "coordinates": {"detail": ["A"]},
                 "intent": {"kind": "fixed_comparison", "context": "default"},
             })
-            assert fixed_coordinate.status_code == 422, fixed_coordinate.text
+            assert fixed_coordinate.status_code == 200, fixed_coordinate.text
+            assert fixed_coordinate.json()["result"]["source_facet"] == "part_passoires"
+            assert fixed_coordinate.json()["result"]["median"] == pytest.approx(.2)
 
             custom = client.post('/api/resources/read', json={**selected, "intent": {
                 "kind": "selected_comparison", "members": [

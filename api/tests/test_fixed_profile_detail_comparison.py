@@ -135,13 +135,11 @@ def test_fixed_profile_coordinate_rejects_a_partial_two_axis_point():
     assert error.value.status_code == 422
 
 
-def test_fixed_scalar_backed_profile_never_reinterprets_a_bin_as_its_scalar():
+def test_fixed_scalar_backed_profile_keeps_its_scalar_facet_when_a_bin_is_filtered():
     resource = catalogue().resources_by_id["distribution_dpe"]
     request = fixed_item({"detail": ["A"]}, resource="distribution_dpe")
-    with pytest.raises(HTTPException) as error:
-        reader()._profile_comparison_coordinates(
-            Connection(default=("A", None, "part_passoires")), request, resource)
-    assert error.value.status_code == 422
+    assert reader()._profile_comparison_coordinates(
+        Connection(default=("A", None, "part_passoires")), request, resource) is None
 
 
 def test_fixed_profile_preflight_charges_the_resolved_peer_cell_read():

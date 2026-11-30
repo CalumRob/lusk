@@ -54,6 +54,9 @@ class IndicatorResource:
     counts_available: bool = False
     resource_kind: str = "indicator"
     context_values: tuple[str, ...] = ()
+    # Explicit fixed-comparison contexts by territory level. Empty means the
+    # resource uses the ordinary implicit `default` context.
+    context_values_by_level: dict[str, tuple[str, ...]] = field(default_factory=dict)
     storage_relation: str | None = None
     publication_table: str | None = None
     side_relations: tuple[dict, ...] = ()
@@ -729,9 +732,11 @@ def validate_resource_item(item, catalogue: ResourceCatalogue) -> IndicatorResou
             raise ValueError("coordinate value is not declared for this resource")
         _validate_cellule_combination(resource, item.coordinates)
     if (resource.resource_kind in AEDAR_CELLULE_AXES and
-            item.intent.kind == "fixed_comparison" and
-            item.intent.context not in resource.context_values):
-        raise ValueError("comparison context is not declared for this resource")
+            item.intent.kind == "fixed_comparison"):
+        contexts = resource.context_values_by_level.get(
+            item.target.type, resource.context_values)
+        if item.intent.context not in contexts:
+            raise ValueError("comparison context is not declared for this resource")
     if (resource.resource_kind == "indicator" and item.intent.kind == "fixed_comparison"
             and item.intent.context != "default"):
         raise ValueError("comparison context is not declared for this resource")
@@ -1040,6 +1045,15 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
     seen_admission = set()
     semantic_projection = None
     try:
+        from api.published_resource_acceptance import PublishedResourceAcceptance
+        from api.semantic_resource_reader import ReaderPublishedAcceptance
+        from api.snapshot_reads import _owned_series_route
+
+        # One acceptance projection is evaluated for every live resource. The
+        # shape readers still own their lookups; discovery keeps no parallel
+        # per-shape derivation of what the read routes accept.
+        acceptance = PublishedResourceAcceptance(
+            ReaderPublishedAcceptance(conn, _owned_series_route))
         # Grammar identities remain admissible even when their registry row is
         # absent, so a named read reaches the typed registry 503. They are not
         # discovered until a live version-bound descriptor exists.
@@ -1093,7 +1107,14 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
                 raise ValueError(f"published resource shape is not registered: {resource_id}")
             if not content_version:
                 raise ValueError("published resource descriptor has no content version")
-            if resource_id not in seen_admission:
+            if live:
+                resource = acceptance.project(resource)
+            if resource_id in seen_admission:
+                if live:
+                    admission = [
+                        resource if admitted.resource_id == resource_id else admitted
+                        for admitted in admission]
+            else:
                 admission.append(resource)
                 seen_admission.add(resource_id)
             if live and resource_id not in seen_live:
