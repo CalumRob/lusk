@@ -157,9 +157,10 @@ test_that("AEDAR real-volume write profile separates R building, statements and 
       stringsAsFactors = FALSE)
   }
   local_mocked_bindings(
-    dbExecute = function(con, sql, params = list(), ...) {
+    dbExecute = function(con, sql, params = NULL, ...) {
       started <- proc.time()[[3L]]
-      value <- original_execute(con, sql, params = params, ...)
+      value <- if (is.null(params)) original_execute(con, sql, ...) else
+        original_execute(con, sql, params = params, ...)
       record("execute", substr(gsub("\\s+", " ", trimws(sql)), 1L, 160L), NA_integer_,
         proc.time()[[3L]] - started)
       value
@@ -170,9 +171,10 @@ test_that("AEDAR real-volume write profile separates R building, statements and 
       record("write", name, nrow(value), proc.time()[[3L]] - started)
       result
     },
-    dbGetQuery = function(con, sql, params = list(), ...) {
+    dbGetQuery = function(con, sql, params = NULL, ...) {
       started <- proc.time()[[3L]]
-      value <- original_query(con, sql, params = params, ...)
+      value <- if (is.null(params)) original_query(con, sql, ...) else
+        original_query(con, sql, params = params, ...)
       record("query", substr(gsub("\\s+", " ", trimws(sql)), 1L, 160L), NA_integer_,
         proc.time()[[3L]] - started)
       value
