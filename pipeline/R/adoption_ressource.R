@@ -17,19 +17,64 @@ normaliser_valeur_adoption <- function(x) {
   x
 }
 
+.normaliser_colonnes_adoption <- function(x) {
+  x <- as.data.frame(lapply(x, normaliser_valeur_adoption), stringsAsFactors = FALSE,
+                     optional = TRUE)
+  rownames(x) <- NULL
+  x
+}
+
+# Whole-column ordering replaces the former per-row paste(serialize(row)). List
+# columns (decoded jsonb) cannot be ordered directly. When the ordinary columns
+# already identify every row they need no tie-breaker. Otherwise each tied JSON
+# cell is encoded once to raw and match() assigns ONE shared, type-exact value code
+# across both tables. This is never a whole persisted row and never a pasted key;
+# exact identical() below remains the final authority.
+.cles_adoption <- function(attendu, live) {
+  listes <- names(attendu)[vapply(attendu, is.list, logical(1))]
+  atomiques <- setdiff(names(attendu), listes)
+  a <- attendu[, atomiques, drop = FALSE]
+  b <- live[, atomiques, drop = FALSE]
+  if (nrow(attendu) > 1L &&
+      (!length(atomiques) || anyDuplicated(a) || anyDuplicated(b))) {
+    for (colonne in listes) {
+      valeurs <- lapply(c(attendu[[colonne]], live[[colonne]]),
+                        function(value) serialize(value, NULL))
+      codes <- match(valeurs, valeurs)
+      a[[colonne]] <- codes[seq_len(nrow(attendu))]
+      b[[colonne]] <- codes[nrow(attendu) + seq_len(nrow(live))]
+    }
+  }
+  list(a = .cle_manquant_adoption(a), b = .cle_manquant_adoption(b))
+}
+
+# order() treats NA and NaN as tied missing values while identical() does not.
+# Add a vectorised missing-kind key only for a column that contains both.
+.cle_manquant_adoption <- function(x) {
+  for (colonne in names(x)[vapply(x, is.numeric, logical(1))]) {
+    valeurs <- x[[colonne]]
+    if (any(is.na(valeurs)) && any(is.nan(valeurs))) {
+      nom <- paste0(".adoption_missing_", colonne)
+      while (nom %in% names(x)) nom <- paste0(nom, "_")
+      x[[nom]] <- ifelse(is.na(valeurs), ifelse(is.nan(valeurs), 2L, 1L), 0L)
+    }
+  }
+  x
+}
+
+.ordonner_adoption <- function(x, cles = x) {
+  if (nrow(x) > 1L && ncol(cles) > 0L) {
+    ordre <- do.call(order, c(unname(cles), list(method = "radix")))
+    x <- x[ordre, , drop = FALSE]
+  }
+  rownames(x) <- NULL
+  x
+}
+
 normaliser_adoption <- function(x) {
   if (is.data.frame(x)) {
-    x <- as.data.frame(lapply(x, normaliser_valeur_adoption), stringsAsFactors = FALSE,
-                       optional = TRUE)
-    rownames(x) <- NULL
-    if (nrow(x) > 1L) {
-      keys <- vapply(seq_len(nrow(x)), function(i)
-        paste(as.integer(serialize(x[i, , drop = FALSE], NULL)), collapse = ","),
-        character(1))
-      x <- x[order(keys), , drop = FALSE]
-    }
-    rownames(x) <- NULL
-    return(x)
+    x <- .normaliser_colonnes_adoption(x)
+    return(.ordonner_adoption(x, .cles_adoption(x, x)$a))
   }
   if (is.list(x)) {
     # Never drop a NULL / single-NA entry: an explicit absence is data, and
@@ -53,7 +98,14 @@ comparer_valeur_adoption <- function(attendu, live, ignore = character()) {
     colonnes <- setdiff(colonnes, ignore)
     attendu <- attendu[, colonnes, drop = FALSE]
     live <- live[, colonnes, drop = FALSE]
-    return(identical(normaliser_adoption(attendu), normaliser_adoption(live)))
+    if (nrow(attendu) != nrow(live)) return(FALSE)
+    attendu <- .normaliser_colonnes_adoption(attendu)
+    live <- .normaliser_colonnes_adoption(live)
+    if (!identical(vapply(attendu, is.list, logical(1)),
+                   vapply(live, is.list, logical(1)))) return(FALSE)
+    cles <- .cles_adoption(attendu, live)
+    return(identical(.ordonner_adoption(attendu, cles$a),
+                     .ordonner_adoption(live, cles$b)))
   }
   if (absence_comparaison(attendu) && absence_comparaison(live)) return(TRUE)
   identical(normaliser_adoption(attendu), normaliser_adoption(live))
@@ -68,6 +120,41 @@ absence_comparaison <- function(x) {
   if (is.data.frame(x)) return(nrow(x) == 0L)
   if (!is.list(x)) return(length(x) == 0L)
   all(vapply(x, absence_comparaison, logical(1)))
+}
+
+# Decode a whole jsonb column in ONE parser call. PostgreSQL object key order is
+# not data; the historical top-level key canonicalisation is retained, while
+# unnamed arrays keep their order instead of collapsing to an empty list.
+.decoder_json_adoption <- function(x) {
+  if (!length(x)) return(I(list()))
+  valeurs <- jsonlite::fromJSON(paste0("[", paste(as.character(x), collapse = ","), "]"),
+                                simplifyVector = FALSE)
+  if (!is.list(valeurs) || length(valeurs) != length(x))
+    stop("Adoption JSON column did not decode one value per persisted row", call. = FALSE)
+  noms <- lapply(valeurs, names)
+  if (length(noms) && !all(vapply(noms, is.null, logical(1)))) {
+    cles <- sort(unique(unlist(noms, use.names = FALSE)), method = "radix")
+    if (length(cles)) {
+      if (identical(noms, rep(list(noms[[1L]]), length(noms)))) {
+        # The common case (including jsonb's own stable key order): no per-row
+        # sort is needed when the first row already carries sorted keys.
+        if (!identical(noms[[1L]], cles))
+          valeurs <- lapply(valeurs, function(value) value[cles])
+      } else if (all(vapply(seq_along(valeurs), function(i)
+        is.list(valeurs[[i]]) && length(valeurs[[i]]) == length(cles) &&
+          setequal(noms[[i]], cles), logical(1)))) {
+        valeurs <- lapply(valeurs, function(value) value[cles])
+      } else {
+        # Heterogeneous JSON stays exact. Sort only named objects; x[NULL] would
+        # incorrectly empty every unnamed JSON array.
+        valeurs <- lapply(valeurs, function(value) {
+          if (is.list(value) && !is.null(names(value)))
+            value[sort(names(value), method = "radix")] else value
+        })
+      }
+    }
+  }
+  I(valeurs)
 }
 
 # Comparable form = named persisted tables. A missing/extra table is a
@@ -86,13 +173,8 @@ comparer_lignes_persistees <- function(attendu, live, handler, ignorer_liaisons 
                        as.character(ignorer_liaisons[[table]] %||% character())))
     a <- attendu[[table]]; b <- live[[table]]
     for (colonne in as.character(handler$colonnes_json[[table]] %||% character())) {
-      # PostgreSQL jsonb does not preserve object key order; compare decoded
-      # JSON by key, not by the writer's serialization order.
-      decoder <- function(x) I(lapply(x, function(value) {
-        obj <- jsonlite::fromJSON(as.character(value), simplifyVector = FALSE)
-        if (is.list(obj)) obj[sort(names(obj))] else obj
-      }))
-      a[[colonne]] <- decoder(a[[colonne]]); b[[colonne]] <- decoder(b[[colonne]])
+      a[[colonne]] <- .decoder_json_adoption(a[[colonne]])
+      b[[colonne]] <- .decoder_json_adoption(b[[colonne]])
     }
     comparer_valeur_adoption(a, b, ignore)
   }, logical(1))]
