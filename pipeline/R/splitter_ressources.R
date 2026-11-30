@@ -514,6 +514,16 @@ inventaire_ressources_projections <- function(projections) {
   resultat
 }
 
+# Inventaire fermé qu'une SORTIE déclare, SANS la découper (#1205) : `plan`
+# vérifie que le magasin construit par `split`/`adopt` en porte au moins les
+# Ressources. MÊMES projections et MÊME inventaire que splitter_sortie() — une
+# seule implémentation, aucun artefact écrit, aucune ressource planifiée en double.
+inventaire_attendu_sortie <- function(sortie, metadata_directory = NULL, reference = NULL) {
+  if (is.null(reference)) reference <- lire_reference_sortie(sortie)
+  inventaire_ressources_projections(
+    lire_projections_sortie(sortie, metadata_directory, reference))
+}
+
 sources_provenance_ressource <- function(provenance) {
   if (is.null(provenance)) return(character())
   if (is.data.frame(provenance)) {
