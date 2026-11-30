@@ -129,6 +129,24 @@ class FixtureConnection:
             return Cursor()
         if "FROM resource_publication_descriptor d" in normalized:
             return Cursor(self.registry_rows)
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in normalized:
+            return Cursor(rows=[("raccordement_courbe", "mobilite", "raccordement_courbe",
+                                 ["5", "15", "360"], True)])
+        if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in normalized:
+            return Cursor(rows=[("raccordement_courbe", "mobilite", "raccordement_courbe",
+                                 "bretagne_all_assessed_communes_mean", "raccordement_reference",
+                                 True, ["5", "15", "360"])])
+        if "SELECT indicator_id,axis_values FROM series_descriptor" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in normalized:
+            return Cursor(rows=[("distribution_dpe", "detail", "A"),
+                                ("distribution_dpe", "detail", "B")])
+        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+            return Cursor(rows=[("distribution_dpe", "A", None, "part_passoires")])
+        if "SELECT indicator_id,detail_key FROM observed_collection_category" in normalized:
+            return Cursor()
+        if "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation" in normalized:
+            return Cursor()
         if normalized.startswith("SELECT to_regclass('series_dataset_descriptor')"):
             return Cursor(row=("series_dataset_descriptor",))
         if "SELECT 1 FROM series_dataset_descriptor WHERE indicator_id=%s LIMIT 1" in normalized:
@@ -211,6 +229,106 @@ class FixtureConnection:
         raise AssertionError(f"Unexpected SQL: {normalized}")
 
 
+class BatchCountingConnection:
+    """Registry plus batched and legacy descriptor lookups for query-count proofs."""
+
+    def __init__(self, resource_count):
+        self.statements = []
+        self.registry_rows = []
+        self.series_rows = []
+        self.profile_axes = []
+        self.profile_defaults = []
+        for index in range(resource_count):
+            series_id = f"series_{index:03d}"
+            profile_id = f"profile_{index:03d}"
+            series_metadata = {
+                "theme": "fixture",
+                "indicator_keys": [series_id],
+                "sources": {series_id: "source_a"},
+                "source_records": {"source_a": {"name": "Source A"}},
+                "indicator_pages": {series_id: {
+                    "indicator": series_id, "label": series_id, "unit": "count",
+                    "direction": "high", "levels": ["commune"],
+                    "axis_kind": "year", "axis_values": ["2026"],
+                }},
+                "owned_series_routes": {series_id: {
+                    "dataset_id": series_id, "axis_kind": "year", "axis_values": ["2026"],
+                }},
+            }
+            profile_metadata = {
+                "theme": "fixture",
+                "indicator_keys": [profile_id],
+                "sources": {profile_id: "source_a"},
+                "source_records": {"source_a": {"name": "Source A"}},
+                "indicator_pages": {profile_id: {
+                    "indicator": profile_id, "label": profile_id, "unit": "%",
+                    "direction": "high", "levels": ["commune"],
+                    "comparison": {"unit": "%", "details": ["A"]},
+                }},
+                "profile_contracts": {profile_id: {"completeness": "dense_complete"}},
+            }
+            self.registry_rows.extend([
+                (series_id, "series-v1", series_id,
+                 {"kind": "indicator", "metadata": series_metadata}, True),
+                (profile_id, "profile-v1", profile_id,
+                 {"kind": "indicator", "metadata": profile_metadata}, True),
+            ])
+            self.series_rows.append((series_id, "fixture", series_id, ["2026"], True))
+            self.profile_axes.append((profile_id, "detail", "A"))
+            self.profile_defaults.append((profile_id, "A", None, None))
+
+    @contextmanager
+    def transaction(self):
+        yield
+
+    def execute(self, sql, params=None):
+        normalized = " ".join(sql.split())
+        self.statements.append(normalized)
+        if normalized.startswith("SET TRANSACTION"):
+            return Cursor()
+        if "FROM resource_publication_descriptor d" in normalized:
+            return Cursor(self.registry_rows)
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in normalized:
+            return Cursor(self.series_rows)
+        if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,axis_values FROM series_descriptor" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in normalized:
+            return Cursor(self.profile_axes)
+        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+            return Cursor(self.profile_defaults)
+        if "FROM observed_collection_category" in normalized:
+            return Cursor()
+        if "FROM period_detail_observation" in normalized:
+            return Cursor()
+        # Legacy per-resource reader lookups, so the RED proof fails on count
+        # growth rather than on an unsupported fake query.
+        if normalized.startswith("SELECT to_regclass('series_dataset_descriptor')"):
+            return Cursor(row=("series_dataset_descriptor",))
+        if normalized.startswith("SELECT to_regclass('series_named_reference_descriptor')"):
+            return Cursor(row=("series_named_reference_descriptor",))
+        if "SELECT 1 FROM series_dataset_descriptor WHERE indicator_id=%s LIMIT 1" in normalized:
+            return Cursor(row=(1,))
+        if "information_schema.columns" in normalized and "active_read_route" in normalized:
+            return Cursor(row=(True,))
+        if "SELECT dataset_id,theme_id,indicator_id FROM series_dataset_descriptor" in normalized:
+            return Cursor(rows=[row[:3] for row in self.series_rows if row[2] == params[0]])
+        if "FROM series_named_reference_descriptor d JOIN series_dataset_descriptor s" in normalized:
+            return Cursor()
+        if "SELECT 1 FROM series_named_reference_descriptor" in normalized:
+            return Cursor()
+        if "SELECT axis_values FROM series_dataset_descriptor" in normalized:
+            return Cursor(row=(next(row[3] for row in self.series_rows
+                                    if row[0] == params[0] and row[2] == params[1]),))
+        if "SELECT axis_key FROM profile_axis" in normalized:
+            return Cursor(rows=[(row[2],) for row in self.profile_axes
+                                if row[0] == params[0] and row[1] == params[1]])
+        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+            return Cursor(row=next(row for row in self.profile_defaults if row[0] == params[0]))
+        raise AssertionError(f"Unexpected SQL: {normalized}")
+
+
 class Connections:
     def __init__(self, connection):
         self.current = connection
@@ -234,8 +352,8 @@ def validation_reader():
 
 
 @contextmanager
-def client_env():
-    connection = FixtureConnection()
+def client_env(connection=None):
+    connection = connection or FixtureConnection()
     repository = main.ReadRepository(Connections(connection))
     reader = validation_reader()
     overrides = {
@@ -383,3 +501,16 @@ def test_every_advertised_fixture_combination_passes_reader_preflight():
         for item in items:
             estimate = reader.preflight(connection, item, catalogue, snapshot_state={})
             assert isinstance(estimate, int) and estimate >= 0, item
+
+
+def test_discovery_descriptor_query_count_is_constant_as_resource_count_grows():
+    counts = []
+    for resource_count in (1, 30):
+        connection = BatchCountingConnection(resource_count)
+        with client_env(connection) as (client, _connection, _reader):
+            response = client.get("/api/resources")
+            assert response.status_code == 200, response.text
+            assert len(response.json()["resources"]) == resource_count * 2
+        selects = sum(sql.startswith("SELECT") for sql in connection.statements)
+        counts.append(selects)
+    assert counts == [8, 8]

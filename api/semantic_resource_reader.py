@@ -866,11 +866,86 @@ class SemanticResourceReader:
         return data
 
 
+class _DescriptorCursor:
+    def __init__(self, rows=(), row=None):
+        self.rows = list(rows)
+        self.row = row
+
+    def fetchone(self):
+        return self.row if self.row is not None else (self.rows[0] if self.rows else None)
+
+    def fetchall(self):
+        return self.rows
+
+
+class _BatchedDescriptorConnection:
+    """Serve the reader's existing descriptor SQL from one set-based prefetch."""
+
+    def __init__(self, *, series_rows, alias_rows, legacy_series_rows, profile_axis_rows,
+                 profile_default_rows, category_rows, period_rows):
+        self._series_rows = list(series_rows)
+        self._alias_rows = list(alias_rows)
+        self._legacy_series = {row[0]: row[1] for row in legacy_series_rows}
+        self._profile_axes = {}
+        for indicator_id, axis_name, axis_key in profile_axis_rows:
+            self._profile_axes.setdefault((indicator_id, axis_name), []).append(axis_key)
+        self._profile_defaults = {row[0]: row[1:] for row in profile_default_rows}
+        self._categories = {}
+        for indicator_id, detail_key in category_rows:
+            self._categories.setdefault(indicator_id, []).append(detail_key)
+        self._periods = {}
+        for indicator_id, period in period_rows:
+            self._periods.setdefault(indicator_id, []).append(period)
+
+    def execute(self, sql, params=None):
+        normalized = " ".join(sql.split())
+        if normalized.startswith("SELECT to_regclass('series_dataset_descriptor')"):
+            return _DescriptorCursor(row=("series_dataset_descriptor",))
+        if "SELECT 1 FROM series_dataset_descriptor WHERE indicator_id=%s LIMIT 1" in normalized:
+            return _DescriptorCursor(rows=[(1,)] if any(
+                row[2] == params[0] for row in self._series_rows) else [])
+        if "information_schema.columns" in normalized and "active_read_route" in normalized:
+            return _DescriptorCursor(row=(True,))
+        if "SELECT dataset_id,theme_id,indicator_id FROM series_dataset_descriptor" in normalized:
+            return _DescriptorCursor(rows=[row[:3] for row in self._series_rows
+                                           if row[2] == params[0] and row[4]])
+        if normalized.startswith("SELECT to_regclass('series_named_reference_descriptor')"):
+            return _DescriptorCursor(row=("series_named_reference_descriptor",))
+        if "FROM series_named_reference_descriptor d JOIN series_dataset_descriptor s" in normalized:
+            return _DescriptorCursor(rows=[row[:4] for row in self._alias_rows
+                                           if row[4] == params[0] and row[5]])
+        if "SELECT 1 FROM series_named_reference_descriptor" in normalized:
+            return _DescriptorCursor(rows=[(1,)] if any(
+                row[4] == params[0] for row in self._alias_rows) else [])
+        if "SELECT axis_values FROM series_dataset_descriptor" in normalized:
+            rows = [row[3] for row in self._series_rows
+                    if row[0] == params[0] and row[2] == params[1] and row[4]]
+            return _DescriptorCursor(rows=[(values,) for values in rows])
+        if "SELECT axis_values FROM series_descriptor" in normalized:
+            values = self._legacy_series.get(params[0])
+            return _DescriptorCursor(rows=[] if values is None else [(values,)])
+        if "SELECT axis_key FROM profile_axis" in normalized:
+            return _DescriptorCursor(rows=[(value,) for value in
+                                           self._profile_axes.get((params[0], params[1]), ())])
+        if "SELECT detail_key FROM observed_collection_category" in normalized:
+            return _DescriptorCursor(rows=[(value,) for value in
+                                           self._categories.get(params[0], ())])
+        if "SELECT DISTINCT observation_period FROM period_detail_observation" in normalized:
+            return _DescriptorCursor(rows=[(value,) for value in
+                                           self._periods.get(params[0], ())])
+        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+            default = self._profile_defaults.get(params[0])
+            return _DescriptorCursor(rows=[] if default is None else [default])
+        raise AssertionError(f"Unexpected batched descriptor SQL: {normalized}")
+
+
 class ReaderPublishedAcceptance:
     """Expose the reader's existing published predicates to discovery."""
 
     def __init__(self, conn, owned_series_route):
         self._conn = conn
+        self._descriptor_conn = None
+        self._prefetched = False
         self._reader = SemanticResourceReader(
             indicator_facts_snapshot=lambda *args, **kwargs: {"work_units": 1},
             indicator_comparison_preflight=lambda *args, **kwargs: {},
@@ -883,6 +958,41 @@ class ReaderPublishedAcceptance:
         self._domains = {}
         self._profile_defaults = {}
 
+    def prefetch(self, resources):
+        """Load every descriptor domain in seven set-based queries."""
+        if self._prefetched or not resources:
+            return
+        series_rows = self._conn.execute(
+            "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route "
+            "FROM series_dataset_descriptor").fetchall()
+        alias_rows = self._conn.execute(
+            "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,"
+            "d.reference_indicator_id,d.active_read_route,s.axis_values "
+            "FROM series_named_reference_descriptor d "
+            "JOIN series_dataset_descriptor s USING(dataset_id,indicator_id)").fetchall()
+        legacy_series_rows = self._conn.execute(
+            "SELECT indicator_id,axis_values FROM series_descriptor").fetchall()
+        profile_axis_rows = self._conn.execute(
+            "SELECT indicator_id,axis_name,axis_key FROM profile_axis").fetchall()
+        profile_default_rows = self._conn.execute(
+            "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
+            "FROM profile_descriptor").fetchall()
+        category_rows = self._conn.execute(
+            "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall()
+        period_rows = self._conn.execute(
+            "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
+        ).fetchall()
+        self._descriptor_conn = _BatchedDescriptorConnection(
+            series_rows=series_rows,
+            alias_rows=alias_rows,
+            legacy_series_rows=legacy_series_rows,
+            profile_axis_rows=profile_axis_rows,
+            profile_default_rows=profile_default_rows,
+            category_rows=category_rows,
+            period_rows=period_rows,
+        )
+        self._prefetched = True
+
     def coordinate_domains(self, resource):
         if resource.resource_id not in self._domains:
             axes = tuple(dict.fromkeys((
@@ -891,9 +1001,10 @@ class ReaderPublishedAcceptance:
                 resource=resource.resource_id,
                 coordinates={axis: [] for axis in axes} or None)
             self._domains[resource.resource_id] = self._reader._coordinate_values(
-                self._conn, probe, resource, ordered=True)
+                self._descriptor_conn or self._conn, probe, resource, ordered=True)
         return self._domains[resource.resource_id]
 
     def profile_coordinates(self, item, resource):
         return self._reader._profile_comparison_coordinates(
-            self._conn, item, resource, default_cache=self._profile_defaults)
+            self._descriptor_conn or self._conn, item, resource,
+            default_cache=self._profile_defaults)

@@ -51,12 +51,40 @@ class Connection:
             assert "NOT p.retired" in sql
             assert "d.content_version=p.content_version" in sql
             return Cursor(self.rows)
+        metadata = self.rows[0][3].get("metadata", {}) if self.rows else {}
+        routes = metadata.get("owned_series_routes") or {}
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in sql:
+            rows = []
+            for _publication_id, _version, _resource_id, descriptor, _live in self.rows:
+                item_metadata = descriptor.get("metadata", {})
+                for owner, route in (item_metadata.get("owned_series_routes") or {}).items():
+                    rows.append((route.get("dataset_id", owner), item_metadata.get("theme"),
+                                 owner, route.get("axis_values", []), True))
+            return Cursor(rows)
+        if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in sql:
+            rows = []
+            for _publication_id, _version, resource_id, descriptor, _live in self.rows:
+                item_metadata = descriptor.get("metadata", {})
+                for owner, route in (item_metadata.get("owned_series_routes") or {}).items():
+                    if resource_id == route.get("reference_indicator"):
+                        rows.append((route.get("dataset_id", owner), item_metadata.get("theme"),
+                                     owner, route.get("reference_id"), resource_id, True,
+                                     route.get("axis_values", [])))
+            return Cursor(rows)
+        if "SELECT indicator_id,axis_values FROM series_descriptor" in sql:
+            return Cursor()
+        if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in sql:
+            return Cursor()
+        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in sql:
+            return Cursor()
+        if "SELECT indicator_id,detail_key FROM observed_collection_category" in sql:
+            return Cursor()
+        if "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation" in sql:
+            return Cursor()
         if sql.startswith("SELECT to_regclass('series_dataset_descriptor')"):
             return Cursor([("series_dataset_descriptor",)])
         if sql.startswith("SELECT to_regclass('series_named_reference_descriptor')"):
             return Cursor([("series_named_reference_descriptor",)])
-        metadata = self.rows[0][3].get("metadata", {}) if self.rows else {}
-        routes = metadata.get("owned_series_routes") or {}
         indicator = params[0] if params else None
         if "SELECT axis_values FROM series_dataset_descriptor" in sql and params and len(params) > 1:
             indicator = params[1]
@@ -101,7 +129,7 @@ def test_catalogue_lists_only_live_version_bound_descriptors(monkeypatch, tmp_pa
     assert catalogue.resources_by_id["resource_a"].label == "A"
     assert catalogue.resources_by_id["resource_a"].counts_available is True
     assert catalogue.resources_by_id["resource_a"].sources == ("source_a", "source_a_2026")
-    assert len(conn.statements) == 1
+    assert len(conn.statements) == 8
 
 
 def test_adding_a_registry_descriptor_needs_no_image_or_grammar_change():

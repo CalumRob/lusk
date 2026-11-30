@@ -1052,17 +1052,13 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
         from api.semantic_resource_reader import ReaderPublishedAcceptance
         from api.snapshot_reads import _owned_series_route
 
-        # One acceptance projection is evaluated for every live resource. The
-        # shape readers still own their lookups; discovery keeps no parallel
-        # per-shape derivation of what the read routes accept.
-        acceptance = PublishedResourceAcceptance(
-            ReaderPublishedAcceptance(conn, _owned_series_route))
         # Grammar identities remain admissible even when their registry row is
         # absent, so a named read reaches the typed registry 503. They are not
         # discovered until a live version-bound descriptor exists.
         semantic_projection = project_resource_catalogue({}, grammar.contract_path)
         admission.extend(semantic_projection.resources)
         seen_admission.update(resource.resource_id for resource in admission)
+        parsed = []
         for publication_id, content_version, resource_id, raw_descriptor, live in rows:
             descriptor = (json.loads(raw_descriptor)
                           if isinstance(raw_descriptor, str) else raw_descriptor)
@@ -1110,6 +1106,15 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
                 raise ValueError(f"published resource shape is not registered: {resource_id}")
             if not content_version:
                 raise ValueError("published resource descriptor has no content version")
+            parsed.append((resource_id, resource, live))
+
+        # One acceptance projection is evaluated for every live resource. Its
+        # descriptor inputs are fetched in a constant number of set-based
+        # queries, then the unchanged reader predicates run over that batch.
+        reader_acceptance = ReaderPublishedAcceptance(conn, _owned_series_route)
+        reader_acceptance.prefetch([resource for _resource_id, resource, live in parsed if live])
+        acceptance = PublishedResourceAcceptance(reader_acceptance)
+        for resource_id, resource, live in parsed:
             if live:
                 resource = acceptance.project(resource)
             if resource_id in seen_admission:

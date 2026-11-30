@@ -43,7 +43,9 @@ source list. `intents_with_coordinates` names the intents that accept the
 resource's advertised coordinate point. An intent omitted from that list must
 be requested without `coordinates`; for example, a scalar-backed profile's
 `fixed_comparison` is coordinate-less even though its facts and selected
-comparison accept profile-bin coordinates.
+comparison accept profile-bin coordinates. The acceptance projection fetches
+its descriptor inputs with seven set-based queries, so one catalogue request
+uses eight data queries regardless of the number of live resources.
 
 Each indicator resource also returns two additive producer capabilities:
 
