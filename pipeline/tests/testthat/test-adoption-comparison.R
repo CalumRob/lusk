@@ -1,0 +1,95 @@
+# Exact persisted-row comparison semantics (#1196). These tests pin the CURRENT
+# contract before its per-row serialization is replaced by column-wise ordering.
+
+test_that("adoption compares rows as a multiset, including duplicate multiplicity", {
+  attendu <- data.frame(key = c("a", "a", "b"), value = c(1, 1, 2),
+    stringsAsFactors = FALSE)
+  permute <- attendu[c(3L, 1L, 2L), , drop = FALSE]
+  rownames(permute) <- c("live-3", "live-1", "live-2")
+  expect_true(comparer_valeur_adoption(attendu, permute))
+
+  # One extra duplicate is one extra persisted row, not set equality.
+  attendu$value[2L] <- 3
+  expect_false(comparer_valeur_adoption(attendu, permute))
+  # One missing duplicate is also drift.
+  expect_false(comparer_valeur_adoption(permute, attendu[1L, , drop = FALSE]))
+
+  # Independent per-column multisets are insufficient: values stay paired with
+  # their keys in the same row.
+  a <- data.frame(key = c("a", "b"), value = c(1, 2), stringsAsFactors = FALSE)
+  b <- data.frame(key = c("a", "b"), value = c(2, 1), stringsAsFactors = FALSE)
+  expect_false(comparer_valeur_adoption(a, b))
+})
+
+test_that("adoption keeps SQL NULL distinct from an empty string", {
+  attendu <- data.frame(id = 1:2, value = c(NA_character_, ""),
+    stringsAsFactors = FALSE)
+  expect_false(comparer_valeur_adoption(attendu,
+    data.frame(id = 1:2, value = c("", ""), stringsAsFactors = FALSE)))
+  expect_false(comparer_valeur_adoption(attendu,
+    data.frame(id = 1:2, value = c("", NA_character_), stringsAsFactors = FALSE)))
+
+  # The existing type bridge remains: an all-NA numeric column and an all-NA
+  # character column both represent SQL NULL, not different persisted data.
+  expect_true(comparer_valeur_adoption(
+    data.frame(id = 1:2, value = c(NA_real_, NA_real_)),
+    data.frame(id = 1:2, value = c(NA_character_, NA_character_))))
+})
+
+test_that("adoption preserves persisted numeric precision and existing type bridges", {
+  attendu <- data.frame(id = 1:3,
+    value = c(0.1234567890123456, 1, NA_real_), stringsAsFactors = FALSE)
+  live <- attendu
+  live$value[[1L]] <- live$value[[1L]] + .Machine$double.eps
+  expect_false(comparer_valeur_adoption(attendu, live))
+
+  # PostgreSQL double precision and an artefact's integer-valued R column compare
+  # by persisted value; dates compare by their persisted ISO value.
+  expect_true(comparer_valeur_adoption(
+    data.frame(id = 1:2, value = c(1L, NA_integer_)),
+    data.frame(id = 1:2, value = c(1, NA_real_))))
+  expect_true(comparer_valeur_adoption(
+    data.frame(id = 1L, day = as.Date("2026-11-30")),
+    data.frame(id = 1L, day = "2026-11-30", stringsAsFactors = FALSE)))
+})
+
+test_that("adoption decodes jsonb by value independently of object key order", {
+  handler <- list(colonnes_json = list(facts = "payload"))
+  attendu <- list(facts = data.frame(id = 1:3, payload = c(
+    '{"alpha":1,"beta":[2,3]}', '{"left":"a","right":{"x":1}}', '{"gamma":3}'),
+    stringsAsFactors = FALSE))
+  live <- attendu
+  live$facts$payload <- c('{ "beta" : [2,3], "alpha" : 1 }',
+    '{"right":{"x":1},"left":"a"}', '{"gamma":3}')
+  expect_true(comparer_lignes_persistees(attendu, live, handler)$identique)
+
+  # A changed scalar value remains drift and names the differing persisted table.
+  live$facts$payload[[1L]] <- '{"alpha":2,"beta":[2,3]}'
+  resultat <- comparer_lignes_persistees(attendu, live, handler)
+  expect_false(resultat$identique)
+  expect_identical(resultat$parties, "facts")
+})
+
+test_that("adoption ignores column order but refuses missing and extra persisted columns", {
+  attendu <- data.frame(id = 1:3, value = c(1, 2, 3), stringsAsFactors = FALSE)
+  live <- attendu[c(3L, 1L, 2L), c("value", "id"), drop = FALSE]
+  expect_true(comparer_valeur_adoption(attendu, live))
+
+  live$extra <- "live-only"
+  expect_false(comparer_valeur_adoption(attendu, live))
+  expect_false(comparer_valeur_adoption(attendu, attendu[c("id")]))
+  # Only explicitly declared storage-only columns may be absent or different.
+  expect_true(comparer_valeur_adoption(attendu, live, ignore = "extra"))
+})
+
+test_that("one differing cell in a large persisted table is detected and its table named", {
+  attendu <- data.frame(id = seq_len(4000L),
+    value = as.numeric(seq_len(4000L)) / 7,
+    label = paste0("territoire-", seq_len(4000L)), stringsAsFactors = FALSE)
+  live <- attendu[rev(seq_len(nrow(attendu))), , drop = FALSE]
+  live$value[[2345L]] <- live$value[[2345L]] + 1e-10
+  resultat <- comparer_lignes_persistees(list(facts = attendu), list(facts = live),
+    list(colonnes_stockage = list()))
+  expect_false(resultat$identique)
+  expect_identical(resultat$parties, "facts")
+})
