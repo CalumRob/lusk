@@ -86,9 +86,15 @@ register_programme_series_publishers <- function(registry, metadata) {
   registry
 }
 
+# La projection des séries Programmes depuis les entrées canoniques est UNE
+# fonction : l'ancien point d'entrée de publication et le splitter composent le
+# MÊME registre producteur (#1207).
+projeter_series_programmes <- function(inputs) {
+  registry <- register_programme_series_publishers(list(), inputs$metadata)
+  lapply(registry, function(publisher) publisher$project(inputs$canonical))
+}
+
 read_programme_series_projections <- function(sortie="../public/data",
     metadata_path="inst/extdata/theme-metadata/theme_programmes.json") {
-  inputs <- read_programme_serving_inputs(sortie,metadata_path)
-  registry <- register_programme_series_publishers(list(),inputs$metadata)
-  lapply(registry,function(publisher) publisher$project(inputs$canonical))
+  projeter_series_programmes(read_programme_serving_inputs(sortie, metadata_path))
 }

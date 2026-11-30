@@ -1,10 +1,11 @@
 # Splitter par thème (ADR-0049 step 2, #1135) -------------------------------
 # Temporaire jusqu'à l'étape 3 (build par ressource) : il transforme les sorties
 # du producteur (scalar-serving/<theme>/, profile-serving/, series-serving/,
-# collections de programmes, répertoire canonique AEDAR) en Artefacts de
-# ressource. Il réutilise LE CODE DES PRODUCTEURS — project_theme_scalar_cohort,
-# project_scalar_comparisons, read_profile_serving_artifact,
-# read_owned_series_artifact, register_programme_observed_collections,
+# subventions annuelles et collections de programmes, répertoire canonique
+# AEDAR) en Artefacts de ressource. Il réutilise LE CODE DES PRODUCTEURS —
+# project_theme_scalar_cohort, project_scalar_comparisons,
+# read_profile_serving_artifact, read_owned_series_artifact,
+# projeter_series_programmes, register_programme_observed_collections,
 # read_aedar_canonical — jamais un fork de projection. Les lectures typées ne
 # sont PAS divisées (retirement ultérieur). Aucune connexion à la base de service.
 
@@ -83,27 +84,44 @@ lire_projections_profils_sortie <- function(sortie, metadata_directory = NULL) {
   projections
 }
 
+# Les entrées canoniques Programmes (membres, subventions, vintages et référence
+# territoriale) sont lues UNE fois par cette couture. Un sous-ensemble absent
+# n'est pas une erreur : les ressources Programmes sont simplement omises.
+lire_entrees_programmes_sortie <- function(sortie) {
+  requis <- file.path(sortie,
+    c("programmes_membres.parquet", "programmes_subventions.parquet"))
+  if (!all(file.exists(requis))) return(NULL)
+  read_programme_serving_inputs(sortie)
+}
+
 lire_projections_series_sortie <- function(sortie) {
   dossier <- file.path(sortie, "series-serving")
-  if (!dir.exists(dossier)) return(list())
   projections <- list()
-  for (owner in sort(list.files(dossier, full.names = FALSE))) {
-    chemin <- file.path(dossier, owner)
-    if (!dir.exists(chemin)) next
-    # Le contrat d'artefact owned-series est la liste fermée des datasets : un
-    # répertoire inconnu (lecture typée, par exemple) n'est PAS une ressource.
-    connu <- tryCatch({ owned_series_artifact_fields(owner); TRUE },
-                      error = function(e) FALSE)
-    if (!connu) next
-    projections[[owner]] <- read_owned_series_artifact(chemin, owner)
+  if (dir.exists(dossier)) {
+    for (owner in sort(list.files(dossier, full.names = FALSE))) {
+      chemin <- file.path(dossier, owner)
+      if (!dir.exists(chemin)) next
+      # Le contrat d'artefact owned-series est la liste fermée des datasets : un
+      # répertoire inconnu (lecture typée, par exemple) n'est PAS une ressource.
+      connu <- tryCatch({ owned_series_artifact_fields(owner); TRUE },
+                        error = function(e) FALSE)
+      if (!connu) next
+      projections[[owner]] <- read_owned_series_artifact(chemin, owner)
+    }
   }
+  # Les subventions annuelles du thème Programmes n'ont PAS d'artefact
+  # series-serving : le producteur les projette depuis ses tables canoniques
+  # (comme l'ancienne publication `--programme-publish`). On réutilise SA
+  # projection — jamais un second calcul (#1207).
+  entrees <- lire_entrees_programmes_sortie(sortie)
+  if (!is.null(entrees))
+    projections <- c(projections, projeter_series_programmes(entrees))
   projections
 }
 
 lire_projections_collections_sortie <- function(sortie) {
-  requis <- file.path(sortie, c("programmes_membres.parquet", "programmes_subventions.parquet"))
-  if (!all(file.exists(requis))) return(list())
-  entrees <- read_programme_serving_inputs(sortie)
+  entrees <- lire_entrees_programmes_sortie(sortie)
+  if (is.null(entrees)) return(list())
   registre <- register_programme_observed_collections(entrees$metadata)
   lapply(registre, function(producteur) producteur$project(entrees$canonical))
 }
