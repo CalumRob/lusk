@@ -448,21 +448,49 @@ test_that("AEDAR operator uses canonical aggregate and bounded comparison manife
 })
 
 test_that("AEDAR JSON rows preserve the legacy stream_out bytes", {
+  # Generated 2026-11-30 from origin/main
+  # df58c55aafb514f9994facdb5b834ccbb863f5f8 with:
+  # Rscript E:/Temp/opencode/measure-1197/capture-aedar-legacy-bytes.R
+  # The capture script evaluates that commit's serialize_aedar_json_rows()
+  # (jsonlite::stream_out into textConnection) on this fixture and dput()s the
+  # returned vector. SHA-256 of the newline-joined rows:
+  # 231cae51d607e14473f5a11df478f75bb62c0947a12b7e4905d8491f3db0db1f
   x <- data.frame(
-    text = c("simple", "quote\"", "line\nbreak", "slash/", "é"),
-    whole = c(1L, NA_integer_, -2L, 3L, 4L),
-    real = c(0.1, NA_real_, pi, 1e-12, 1e20),
-    flag = c(TRUE, FALSE, NA, TRUE, FALSE),
-    date = as.Date(c("2026-01-01", NA, "2026-02-03", "2026-04-05", "2026-06-07")),
+    text = c("simple", "quote\"", "line\nbreak", "slash/", "é", "", NA_character_, "中文", "tab\tend"),
+    whole = c(1L, NA_integer_, -2L, 3L, 4L, 0L, NA_integer_, 2147483647L, -2147483647L),
+    real = c(0.1, NA_real_, pi, 1e-12, 1e20, 0, NA_real_, 1.2345678901234567, 2.2250738585072014e-308),
+    flag = c(TRUE, FALSE, NA, TRUE, FALSE, FALSE, NA, TRUE, FALSE),
+    date = as.Date(c("2026-01-01", NA, "2026-02-03", "2026-04-05", "2026-06-07", "2026-07-08", NA, "2026-09-10", "2026-11-12")),
     stringsAsFactors = FALSE)
   expected <- c(
     "{\"text\":\"simple\",\"whole\":1,\"real\":0.10000000000000001,\"flag\":true,\"date\":\"2026-01-01\"}",
     "{\"text\":\"quote\\\"\",\"whole\":null,\"real\":null,\"flag\":false,\"date\":null}",
     "{\"text\":\"line\\nbreak\",\"whole\":-2,\"real\":3.1415926535897931,\"flag\":null,\"date\":\"2026-02-03\"}",
     "{\"text\":\"slash/\",\"whole\":3,\"real\":9.9999999999999998e-13,\"flag\":true,\"date\":\"2026-04-05\"}",
-    "{\"text\":\"é\",\"whole\":4,\"real\":1e+20,\"flag\":false,\"date\":\"2026-06-07\"}")
-  expect_identical(serialize_aedar_json_rows(x), expected)
+    "{\"text\":\"é\",\"whole\":4,\"real\":1e+20,\"flag\":false,\"date\":\"2026-06-07\"}",
+    "{\"text\":\"\",\"whole\":0,\"real\":0,\"flag\":false,\"date\":\"2026-07-08\"}",
+    "{\"text\":null,\"whole\":null,\"real\":null,\"flag\":null,\"date\":null}",
+    "{\"text\":\"中文\",\"whole\":2147483647,\"real\":1.2345678901234567,\"flag\":true,\"date\":\"2026-09-10\"}",
+    "{\"text\":\"tab\\tend\",\"whole\":-2147483647,\"real\":2.2250738585072014e-308,\"flag\":false,\"date\":\"2026-11-12\"}")
+  actual <- serialize_aedar_json_rows(x)
+  expect_identical(actual, expected)
+  expect_identical(paste(as.character(openssl::sha256(charToRaw(paste(actual, collapse = "\n")))),
+    collapse = ""), "231cae51d607e14473f5a11df478f75bb62c0947a12b7e4905d8491f3db0db1f")
   expect_identical(serialize_aedar_json_rows(x[0, , drop = FALSE]), character())
+})
+
+test_that("AEDAR aggregate validators refuse non-finite covered measures", {
+  for (value in list(Inf, -Inf, NaN)) {
+    density <- adaptateur_aedar_density_source()
+    density$facts$count_5_walk_mean[[1L]] <- value
+    expect_error(validate_aedar_density_aggregate(density$facts,
+      density$density_reference), "covered/uncovered measure states are invalid")
+
+    littoral <- aedar_littoral_test_source_artifact()
+    littoral$facts$count_5_walk_mean[[1L]] <- value
+    expect_error(validate_aedar_littoral_aggregate(littoral$facts,
+      littoral$littoral_reference), "covered/uncovered measure states are invalid")
+  }
 })
 
 test_that("AEDAR production comparison publication is partition-bounded without legacy fallback", {
