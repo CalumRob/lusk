@@ -23,6 +23,38 @@ construites_depuis_magasin <- function(root = NULL) {
   courantes
 }
 
+# Refus TYPÉ d'un magasin non planifiable (#1205). `plan` lit les builds du
+# magasin construit par `split`/`adopt` ; sur un magasin vide — ou plus petit que
+# l'inventaire fermé que la sortie déclare (#1189) — il annonçait
+# `changed=` / `freeze=ok` / `blocked=no` sur zéro ressource : un faux vert.
+# Le diff d'inventaire réutilise refus_inventaire_adoption() : jamais une seconde
+# comparaison d'inventaire.
+erreur_plan_publication <- function(refus, message, inventaire = NULL) {
+  structure(list(message = message, call = NULL, refus = refus,
+                 inventaire = inventaire),
+            class = c("erreur_plan_publication", "error", "condition"))
+}
+
+refus_magasin_plan <- function(builds, attendues = NULL) {
+  if (!is.data.frame(builds) || !nrow(builds))
+    return(erreur_plan_publication("magasin_vide", paste0(
+      "plan : magasin_vide: aucun Artefact de ressource dans le magasin ",
+      "(LUSK_ARTEFACTS) — construire le magasin par `split`/`adopt` avant de ",
+      "planifier ; zéro ressource planifiée.")))
+  if (is.null(attendues) || !is.data.frame(attendues) || !nrow(attendues)) return(NULL)
+  inventaire <- refus_inventaire_adoption(builds, attendues)
+  if (is.null(inventaire)) return(NULL)
+  # Un magasin peut porter PLUS que la sortie (rétention, autres sorties) : seule
+  # une ressource ATTENDUE et absente fait d'un plan un faux vert.
+  manquants <- inventaire[inventaire$motif == "ressource_attendue_absente", , drop = FALSE]
+  if (!nrow(manquants)) return(NULL)
+  erreur_plan_publication("magasin_incomplet", paste0(
+    "plan : magasin_incomplet: ", paste(manquants$ressource, collapse = ", "),
+    " attendu(s) par la sortie mais absent(s) du magasin (LUSK_ARTEFACTS) — ",
+    "construire le magasin par `split`/`adopt` avant de planifier ; ",
+    "zéro ressource planifiée."), inventaire = manquants)
+}
+
 version_live_ressource <- function(ressource, live = NULL) {
   if (is.null(live) || !is.data.frame(live) || !nrow(live) ||
       !all(c("ressource", "version") %in% names(live)))

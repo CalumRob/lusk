@@ -1111,11 +1111,21 @@ contract migration (#1141) -> **sweep again**.
 5. Apply the contract migration (#1141) using the pre-checks, guarded rehearsal,
    backup and verification queries above, then **sweep again**. Adoption after
    049 is refused (`adoption_globale_retiree`); never reorder 049 before `adopt`.
-6. `Rscript scripts/publication.R listing > live.json` -- prints the live registry as
-   JSON, read-only, through the shared serving-session seam.
+6. `Rscript scripts/publication.R listing --output live.json` -- reads the live
+   registry read-only, through the shared serving-session seam, and writes it to
+   `live.json` **itself**: UTF-8 without BOM, atomically (a temporary file in the
+   same directory, then a rename). The file is exactly the JSON `plan` reads. Do
+   not redirect stdout (`listing > live.json`): renv prints its startup notice on
+   stdout before the command runs, which corrupted the file in the #1143 rehearsal
+   (#1205), so `listing` refuses without `--output`.
 7. `$env:LUSK_LIVE_LISTING = "live.json"; Rscript scripts/publication.R plan <sortie>`
-   -- `plan` never connects to a database (#1136); it reads that listing file and must
-   report every resource `status=unchanged`.
+   -- `plan` never connects to a database (#1136). It reads the **Artefact de
+   ressource store built by `split`/`adopt`** (`LUSK_ARTEFACTS`, `data/artefacts`
+   by default) and that listing file; `<sortie>` supplies the attributions and the
+   closed inventory of resources the producer expects. It refuses with a typed
+   reason (`magasin_vide`, or `magasin_incomplet` naming each expected resource
+   absent from the store) and a non-zero exit instead of reporting a false green
+   over zero resources (#1205), and must report every resource `status=unchanged`.
 
 ### HTTP sweep commands (#1186)
 

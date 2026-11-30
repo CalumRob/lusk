@@ -10,18 +10,25 @@
 #
 #   split <sortie>                     artefacts de ressource immuables
 #   plan [sortie]                      plan en LECTURE SEULE ; ne se connecte JAMAIS
-#                                      (contrat #1136) ; source vive = fichier
-#                                      LUSK_LIVE_LISTING
-#   listing                            liste (ressource, version) du REGISTRE vivant
-#                                      sur stdout, en lecture seule, via le seam de
-#                                      session partagé ; sa sortie EST le fichier
-#                                      LUSK_LIVE_LISTING de `plan`
+#                                      (contrat #1136). Lit le MAGASIN construit par
+#                                      `split`/`adopt` (LUSK_ARTEFACTS) ; la sortie
+#                                      fournit les attributions et son inventaire
+#                                      fermé. Source vive = fichier LUSK_LIVE_LISTING.
+#                                      Refuse (magasin_vide / magasin_incomplet) un
+#                                      magasin vide ou plus petit que cet inventaire.
+#   listing --output <fichier>         écrit (ressource, version) du REGISTRE vivant
+#                                      dans <fichier> : UTF-8 sans BOM, atomique, en
+#                                      lecture seule, via le seam de session partagé.
+#                                      CE fichier est le LUSK_LIVE_LISTING de `plan`.
+#                                      Aucune forme stdout : renv imprime son avis de
+#                                      démarrage avant notre code (#1205).
 #   adopt <sortie> [--dry-run]         prouve puis enregistre (registre + descripteurs
 #                                      + reçus, une transaction)
 #   apply <ids...> [--confirm-definition <id>] [--retire <id>]
 
 usage_publication <- paste0("Usage: Rscript scripts/publication.R split <sortie> | ",
-  "plan [sortie] | listing | adopt <sortie> [--dry-run] [--attestation <file>] | ",
+  "plan [sortie] | listing --output <fichier> | ",
+  "adopt <sortie> [--dry-run] [--attestation <file>] | ",
   "apply <ids...> [--confirm-definition <id>] [--retire <id>] ",
   "[--attestation <file>] (from pipeline/)")
 
@@ -35,30 +42,61 @@ commande_publication_split <- function(args, root = NULL, out = stdout()) {
   invisible(resultat)
 }
 
-# `plan` ne se connecte jamais : le listing vif est un fichier explicite.
+# `plan` ne se connecte jamais : le listing vif est un fichier explicite. Il lit
+# le MAGASIN construit par `split`/`adopt` ; la sortie ne sert qu'aux attributions
+# et à son inventaire fermé. Un magasin vide ou incomplet refusait de se voir :
+# `plan` annonçait `changed=`/`blocked=no` sur zéro ressource (#1205).
 commande_publication_plan <- function(args, root = NULL, lock = NULL, registre = NULL,
                                       live = Sys.getenv("LUSK_LIVE_LISTING", unset = ""),
                                       out = stdout()) {
   if (length(args) > 2L)
     stop("Usage: Rscript scripts/publication.R plan [sortie] (from pipeline/)", call. = FALSE)
   sortie <- if (length(args) == 2L) args[[2L]] else ""
-  plan <- plan_publication(root = root, live = live, lock = lock, registre = registre,
-    attributions = if (nzchar(sortie)) sortie else NULL)
+  builds <- construites_depuis_magasin(root)
+  attendues <- if (nzchar(sortie)) inventaire_attendu_sortie(sortie) else NULL
+  refus <- refus_magasin_plan(builds, attendues)
+  if (!is.null(refus)) stop(refus)
+  plan <- plan_publication(root = root, builds = builds, live = live, lock = lock,
+    registre = registre, attributions = if (nzchar(sortie)) sortie else NULL)
   imprimer_plan_publication(plan, con = out)
   invisible(plan)
 }
 
-# Listing vivant du registre (lister_registre_publication, apply_publication.R),
-# imprimé en JSON : le format que lit lire_listing_live_fichier().
-commande_publication_listing <- function(args, lock = NULL, registre = NULL, con = NULL,
-                                         out = stdout()) {
-  if (length(args) != 1L)
-    stop("Usage: Rscript scripts/publication.R listing (from pipeline/)", call. = FALSE)
-  listing <- lister_registre_publication(lock = lock, registre = registre, con = con)
-  cat(as.character(jsonlite::toJSON(
+# Le JSON du listing, exactement le format que relit lire_listing_live_fichier().
+texte_listing_publication <- function(listing) {
+  as.character(jsonlite::toJSON(
     data.frame(ressource = as.character(listing$ressource),
                version = as.character(listing$version), stringsAsFactors = FALSE),
-    dataframe = "rows", auto_unbox = TRUE)), "\n", sep = "", file = out)
+    dataframe = "rows", auto_unbox = TRUE))
+}
+
+# Écriture ATOMIQUE du listing (#1205) : le JSON complet part dans un temporaire
+# du MÊME dossier puis est renommé (ecrire_atomique, #1103), en UTF-8 SANS BOM.
+# Aucun flux stdout n'intervient : un avis de démarrage (renv) ne peut plus
+# corrompre le fichier que `plan` lit.
+ecrire_listing_live <- function(listing, chemin) {
+  texte <- enc2utf8(paste0(texte_listing_publication(listing), "\n"))
+  ecrire_atomique(function(temporaire) {
+    con <- file(temporaire, open = "wb")
+    on.exit(close(con), add = TRUE)
+    writeBin(charToRaw(texte), con)
+  }, chemin)
+  invisible(chemin)
+}
+
+# Listing vivant du registre (lister_registre_publication, apply_publication.R),
+# écrit en JSON dans un FICHIER que `plan` relit. La forme stdout est RETIRÉE
+# (#1205) : renv imprime son avis de démarrage sur stdout AVANT notre code, donc
+# `listing > live.json` produisait un fichier illisible. Refuser est plus sûr
+# qu'un flux qu'on ne peut pas garantir propre.
+commande_publication_listing <- function(args, lock = NULL, registre = NULL, con = NULL,
+                                         out = stdout()) {
+  if (length(args) != 3L || !identical(args[[2L]], "--output") || !nzchar(args[[3L]]))
+    stop("Usage: Rscript scripts/publication.R listing --output <fichier> (from pipeline/)",
+         call. = FALSE)
+  listing <- lister_registre_publication(lock = lock, registre = registre, con = con)
+  ecrire_listing_live(listing, args[[3L]])
+  cat(sprintf("listing=%s resources=%d\n", args[[3L]], nrow(listing)), file = out)
   invisible(listing)
 }
 

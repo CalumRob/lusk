@@ -168,15 +168,21 @@ test_that("guarded: real listing CLI owns a read-only session", {
   avant <- list(.adopt_db_digest(fixture$owner),
     .adopt_db_registry_digest(fixture$owner))
   .guarded_owned_session_config(fixture$schema, parent.frame())
+  fichier <- tempfile(fileext = ".json")
+  on.exit(unlink(fichier), add = TRUE)
   output <- character()
   tc <- textConnection("output", "w", local = TRUE)
   on.exit(close(tc), add = TRUE)
-  listing <- executer_commande_publication(c("listing"), out = tc)
+  listing <- executer_commande_publication(c("listing", "--output", fichier), out = tc)
   flush(tc)
   expect_identical(listing$ressource, "a")
   expect_identical(listing$version, "fixture-version")
+  # stdout carries only the one-line confirmation; the FILE is exactly the JSON
+  # `plan` reads (#1205).
   expect_length(output, 1L)
-  expect_identical(jsonlite::fromJSON(output)$ressource, listing$ressource)
+  expect_match(output, "^listing=.* resources=1$")
+  expect_identical(jsonlite::fromJSON(fichier)$ressource, listing$ressource)
+  expect_identical(lire_listing_live_fichier(fichier)$version, "fixture-version")
   expect_identical(list(.adopt_db_digest(fixture$owner),
     .adopt_db_registry_digest(fixture$owner)), avant)
 })

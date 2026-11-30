@@ -151,16 +151,16 @@ test_that("guarded: real full-path publication adopts every shape with unchanged
   expect_equal(nrow(DBI::dbGetQuery(con, paste0(
     "SELECT * FROM resource_publication_event WHERE operation='adopt'"))), length(attendus))
 
-  # The operator path to "plan shows every resource unchanged": `listing` reads the
-  # live registry read-only through the shared seam and prints the file `plan`
-  # (which never connects, #1136) consumes via LUSK_LIVE_LISTING. Both are the CLI
-  # entry functions, run on the registry the CLI adopt just wrote.
+  # The operator path to "plan shows every resource unchanged": `listing --output`
+  # reads the live registry read-only through the shared seam and writes the file
+  # `plan` (which never connects, #1136) consumes via LUSK_LIVE_LISTING. Both are
+  # the CLI entry functions, run on the registry the CLI adopt just wrote.
   registre_avant <- .adopt_db_registry_digest(con)
-  listing <- cli(c("listing"), registre = fixture$lock, con = con)
-  expect_identical(.adopt_db_registry_digest(con), registre_avant)
   fichier <- tempfile(fileext = ".json")
   on.exit(unlink(fichier), add = TRUE, after = FALSE)
-  writeLines(listing$sortie, fichier)
+  listing <- cli(c("listing", "--output", fichier), registre = fixture$lock, con = con)
+  expect_identical(.adopt_db_registry_digest(con), registre_avant)
+  expect_match(paste(listing$sortie, collapse = "\n"), "resources=")
   plan <- cli(c("plan"), root = fixture$root, registre = fixture$lock, live = fichier)
   lignes <- plan$sortie[grepl("^ressource=", plan$sortie)]
   expect_length(lignes, length(attendus))

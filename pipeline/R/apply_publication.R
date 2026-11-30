@@ -211,7 +211,8 @@ avec_session_service_publication <- function(artefacts, cibles, lock = NULL,
 
 # Listing vivant du registre en LECTURE SEULE, par le même seam de session que
 # apply/adopt (aucune ressource à geler : cibles vides). `plan` ne se connecte
-# jamais (#1136) : l'opérateur obtient son listing vif ici (`publication.R listing`)
+# jamais (#1136) : l'opérateur obtient son listing vif ici (`publication.R listing
+# --output <fichier>`, #1205)
 # et le fournit à `plan` par LUSK_LIVE_LISTING.
 lister_registre_publication <- function(lock = NULL, registre = NULL, con = NULL) {
   avec_session_service_publication(list(), character(), lock = lock, registre = registre,

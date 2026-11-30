@@ -68,11 +68,14 @@ test_that("listing reads the registry read-only through the shared seam and plan
                  version = c("va", "vb"), retired = c(FALSE, TRUE), stringsAsFactors = FALSE)
     }, .package = "DBI")
   con <- structure(list(), class = "mock")
-  json <- capture.output(commande_publication_listing("listing", con = con))
+  dossier <- tempfile("listing-cli-"); dir.create(dossier)
+  on.exit(unlink(dossier, recursive = TRUE), add = TRUE)
+  fichier <- file.path(dossier, "live.json")
+  sortie <- capture.output(
+    commande_publication_listing(c("listing", "--output", fichier), con = con))
   expect_match(statements[[1L]], "SET TRANSACTION READ ONLY", fixed = TRUE)
   expect_false(any(grepl("^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE)", statements)))
-  fichier <- tempfile(fileext = ".json"); on.exit(unlink(fichier), add = TRUE)
-  writeLines(json, fichier)
+  expect_match(sortie[[1L]], "^listing=.* resources=2$")
   listing <- lire_listing_live_fichier(fichier)
   expect_identical(listing$ressource, c("a", "b"))
   expect_identical(listing$version, c("va", "vb"))
@@ -99,8 +102,8 @@ test_that("listing reads the registry read-only through the shared seam and plan
   local_mocked_bindings(dbGetQuery = function(conn, statement, params = NULL, ...)
     data.frame(ressource = character(), forme = character(), version = character(),
                retired = logical()), .package = "DBI")
-  vide <- capture.output(commande_publication_listing("listing", con = con))
-  writeLines(vide, fichier)
+  vide <- capture.output(
+    commande_publication_listing(c("listing", "--output", fichier), con = con))
   expect_null(lire_listing_live_fichier(fichier))
 })
 
@@ -159,4 +162,163 @@ test_that("a real sortie directory without AEDAR canonical files locates nothing
   withr::local_envvar(LUSK_AEDAR_CANONICAL_DIR = file.path(sortie, "nulle-part"))
   expect_null(localiser_aedar_sortie(sortie))
   expect_null(lire_projection_aedar_sortie(sortie))
+})
+
+# -- Operator flow: a clean listing FILE, and a plan that cannot be a false green
+# -- on an empty or incomplete artefact store (#1205). ------------------------
+
+test_that("listing --output writes exactly the JSON, whatever printed on stdout", {
+  # renv prints its startup notice ("- The project is out-of-sync ...") on stdout
+  # BEFORE any of our code runs, so every byte we write there is untrustworthy.
+  # Reproduce the pollution while the registry is read and prove the file is clean.
+  local_mocked_bindings(
+    dbWithTransaction = function(conn, code, ...) force(code),
+    dbExecute = function(conn, statement, ...) 0L,
+    dbGetQuery = function(conn, statement, params = NULL, ...) {
+      cat("- The project is out-of-sync -- use renv::status() for details.\n")
+      data.frame(ressource = c("a", "b"), forme = "scalar",
+                 version = c("va", "vb"), retired = c(FALSE, TRUE),
+                 stringsAsFactors = FALSE)
+    }, .package = "DBI")
+  con <- structure(list(), class = "mock")
+  dossier <- tempfile("listing-"); dir.create(dossier)
+  on.exit(unlink(dossier, recursive = TRUE), add = TRUE)
+  fichier <- file.path(dossier, "live.json")
+
+  sortie <- capture.output(
+    commande_publication_listing(c("listing", "--output", fichier), con = con))
+
+  # The notice WAS printed on stdout while the command ran...
+  expect_true(any(grepl("^- The project is out-of-sync", sortie)))
+  # ...yet no listing byte went there: the file is the only output of the JSON.
+  expect_false(any(grepl("[", sortie, fixed = TRUE)))
+  expect_match(sortie[[length(sortie)]], "^listing=.* resources=2$")
+  octets <- readBin(fichier, "raw", n = file.size(fichier))
+  expect_gt(length(octets), 0L)
+  expect_false(identical(octets[seq_len(3L)], as.raw(c(0xef, 0xbb, 0xbf))))
+  expect_identical(rawToChar(octets[1L]), "[")
+  attendu <- paste0(texte_listing_publication(data.frame(
+    ressource = c("a", "b"), version = c("va", "vb"), stringsAsFactors = FALSE)), "\n")
+  expect_identical(rawToChar(octets), attendu)
+  listing <- lire_listing_live_fichier(fichier)
+  expect_identical(listing$ressource, c("a", "b"))
+  expect_identical(listing$version, c("va", "vb"))
+})
+
+test_that("listing without --output refuses instead of writing an unclean stdout stream", {
+  expect_error(commande_publication_listing("listing"), "--output")
+  expect_error(executer_commande_publication("listing"), "--output")
+})
+
+test_that("the listing file is written atomically inside its own directory", {
+  dossier <- tempfile("listing-atomique-"); dir.create(dossier)
+  on.exit(unlink(dossier, recursive = TRUE), add = TRUE)
+  cible <- file.path(dossier, "live.json")
+  writeLines("stale", cible)
+
+  ecrire_listing_live(data.frame(ressource = "a", version = "va",
+                                 stringsAsFactors = FALSE), cible)
+
+  expect_identical(lire_listing_live_fichier(cible)$version, "va")
+  expect_setequal(setdiff(list.files(dossier, all.files = TRUE), c(".", "..")),
+                  "live.json")
+  # ONE atomic-write implementation (#1103): the temporary file is created in the
+  # target's directory and renamed, never written in place.
+  code <- paste(readLines(testthat::test_path("..", "..", "R", "publication_cli.R"),
+                          warn = FALSE), collapse = "\n")
+  expect_true(grepl("ecrire_atomique\\(", code))
+})
+
+test_that("plan refuses an empty artefact store instead of a false green", {
+  root <- tempfile("plan-magasin-vide-"); dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  expect_length(construites_depuis_magasin(root)$ressource, 0L)
+
+  err <- tryCatch(refus_magasin_plan(construites_depuis_magasin(root)),
+                  error = identity)
+  expect_s3_class(err, "erreur_plan_publication")
+  expect_identical(err$refus, "magasin_vide")
+
+  # Operator path: the CLI refuses before reading any listing or registry.
+  err <- tryCatch(commande_publication_plan(c("plan"), root = root, live = "",
+    registre = list()), error = identity)
+  expect_s3_class(err, "erreur_plan_publication")
+  expect_identical(err$refus, "magasin_vide")
+})
+
+test_that("plan refuses a store missing a resource the sortie expects", {
+  builds <- data.frame(ressource = "densite", forme = "scalar", version = "v1",
+                       stringsAsFactors = FALSE)
+  attendues <- data.frame(ressource = c("densite", "offre_tc"), forme = "scalar",
+                          stringsAsFactors = FALSE)
+
+  err <- tryCatch(refus_magasin_plan(builds, attendues), error = identity)
+  expect_s3_class(err, "erreur_plan_publication")
+  expect_identical(err$refus, "magasin_incomplet")
+  expect_identical(err$inventaire$ressource, "offre_tc")
+  expect_match(conditionMessage(err), "offre_tc", fixed = TRUE)
+
+  # A store holding MORE than the sortie declares is not a false green: only a
+  # MISSING expected resource refuses.
+  expect_null(refus_magasin_plan(builds, attendues[1L, , drop = FALSE]))
+})
+
+test_that("the operator command exits non-zero on an empty artefact store", {
+  root <- tempfile("plan-magasin-vide-"); dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  withr::local_envvar(LUSK_ARTEFACTS = root, LUSK_SOURCES_LOCK = NA,
+                      LUSK_LIVE_LISTING = NA)
+  script <- testthat::test_path("..", "..", "scripts", "publication.R")
+
+  sortie <- suppressWarnings(system2("Rscript", c(shQuote(script), "plan"),
+                                     stdout = TRUE, stderr = TRUE))
+
+  # The #1205 false green: this printed `changed=` / `blocked=no` and exited 0,
+  # having planned zero resources. It now refuses, typed, before any lock read.
+  expect_identical(attr(sortie, "status"), 1L)
+  expect_true(any(grepl("magasin_vide", sortie, fixed = TRUE)))
+  expect_false(any(grepl("^changed=", sortie)))
+})
+
+test_that("plan's expected inventory is the splitter's closed inventory", {
+  sortie <- artefacts_fixture_sortie_scalaire()
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
+  root <- tempfile("plan-sortie-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  builds <- splitter_sortie(sortie, root = root, digests = digests)
+
+  attendues <- inventaire_attendu_sortie(sortie)
+
+  expect_identical(attendues, attr(builds, "inventaire_attendu"))
+  expect_identical(attendues$ressource, "densite")
+})
+
+test_that("the plan command compares the store against the sortie's inventory", {
+  sortie <- artefacts_fixture_sortie_scalaire()
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
+  root <- tempfile("plan-magasin-partiel-")
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  splitter_sortie(tempfile("sortie-"), root = root,
+    projections = list(scalar = list(offre_tc =
+      artefacts_fixture_scalar_projections()$offre_tc)),
+    reference = artefacts_fixture_reference(), digests = artefacts_fixture_digests("bpe_offer"))
+
+  # The store covers offre_tc but the sortie declares densite: fewer than the
+  # sortie's expected inventory, so plan cannot plan every resource.
+  err <- tryCatch(commande_publication_plan(c("plan", sortie), root = root, live = "",
+    registre = digests), error = identity)
+  expect_s3_class(err, "erreur_plan_publication")
+  expect_identical(err$refus, "magasin_incomplet")
+  expect_identical(err$inventaire$ressource, "densite")
+
+  # The same sortie split into the store plans every resource: no over-refusal.
+  complet <- tempfile("plan-magasin-complet-")
+  on.exit(unlink(complet, recursive = TRUE), add = TRUE)
+  splitter_sortie(sortie, root = complet, digests = digests)
+  plan <- NULL
+  capture.output(plan <- commande_publication_plan(c("plan", sortie), root = complet,
+    live = "", registre = digests))
+  expect_identical(as.character(plan$ressources$ressource), "densite")
 })
