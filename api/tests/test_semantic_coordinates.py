@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from api.series_axis import PublishedSeriesAxis
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue
 from api.resource_requests import ResourceReadItem
 from api.semantic_resource_reader import SemanticResourceReader
@@ -87,7 +88,6 @@ def test_dynamic_axis_domain_comes_from_published_descriptor_not_facts():
 @pytest.mark.parametrize("coordinate,rows,expected", [
     ({"membership": ["ACV"]}, [{"detail": "ACV"}, {"detail": "PVD"}], ["ACV"]),
     ({"year": ["2021"]}, [{"axis": "2020"}, {"axis": "2021"}], ["2021"]),
-    ({"duration_minute": ["15"]}, [{"axis": "0"}, {"axis": "15"}], ["15"]),
     ({"declared_detail": ["A"]}, [{"axis": "A"}, {"axis": "B"}], ["A"]),
     ({"sex": ["F"]}, [{"sex": "F"}, {"sex": "M"}], ["F"]),
     ({"typequ": ["B316"]}, [{"typequ": "B316"}, {"typequ": "A104"}], ["B316"]),
@@ -107,6 +107,58 @@ def test_comparison_coordinate_grammar_is_supported_but_not_ignored():
         {"axis": "2020", "value": 1}, {"axis": "2021", "value": 2}]}},
         parsed.coordinates, SimpleNamespace())
     assert result["result"]["points"] == [{"axis": "2021", "value": 2}]
+
+
+class DurationConnection:
+    """The published duration descriptor: stored keys plus their public minutes."""
+
+    def __init__(self):
+        self.statements = []
+
+    def execute(self, sql, params=None):
+        self.statements.append(sql)
+        if "SELECT axis_values,axis_numeric_values FROM series_dataset_descriptor" in sql:
+            return Cursor([(["t0000", "t0015", "t0360"], [0, 15, 360])])
+        raise AssertionError(sql)
+
+
+def duration_reader():
+    return SemanticResourceReader(
+        indicator_facts_snapshot=lambda *args, **kwargs: {"work_units": 3},
+        indicator_comparison_preflight=lambda *args, **kwargs: None,
+        indicator_comparison_snapshot=lambda *args, **kwargs: {},
+        owned_series_route=lambda *args, **kwargs: (
+            "raccordement_courbe", "mobilite", False, "raccordement_courbe", None),
+        owned_named_reference_snapshot=lambda *args, **kwargs: {},
+        comparison_field_selection=lambda fields: fields,
+        max_owned_series_provenance_per_point=8,
+    )
+
+
+def test_published_duration_domain_is_the_public_minute_value():
+    catalogue = default_resource_catalogue.__wrapped__()
+    resource = catalogue.resources_by_id["raccordement_courbe"]
+    conn = DurationConnection()
+    domains = duration_reader()._coordinate_values(
+        conn, item("raccordement_courbe", "duration_minute", "0"), resource)
+    assert domains["duration_minute"] == {"0", "15", "360"}
+    with pytest.raises(HTTPException) as error:
+        duration_reader()._coordinate_values(
+            conn, item("raccordement_courbe", "duration_minute", "t0000"), resource)
+    assert error.value.status_code == 422
+
+
+def test_public_duration_coordinate_addresses_stored_row_keys():
+    resource = SimpleNamespace(axes=("duration_minute",))
+    axis = PublishedSeriesAxis(["t0000", "t0015", "t0360"], [0, 15, 360])
+    points = [{"axis": "t0000", "value": 1}, {"axis": "t0015", "value": 2}]
+    translated = reader()._filter_coordinates(
+        {"points": points}, {"duration_minute": ["15"]}, resource, series_axis=axis)
+    assert translated["points"] == [{"axis": "t0015", "value": 2}]
+    # Without the published translation a public value addresses no stored row.
+    untranslated = reader()._filter_coordinates(
+        {"points": points}, {"duration_minute": ["0"]}, resource)
+    assert untranslated["points"] == []
 
 
 def test_scalar_comparison_facet_coordinate_is_applied():

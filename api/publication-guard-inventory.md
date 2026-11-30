@@ -77,7 +77,7 @@ Boundary notes for reviewers:
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `profile` | Profile coordinate descriptor is unavailable |
-| `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `?` | Series coordinate descriptor is unavailable |
+| `unavailable` | `semantic_resource_reader.py` | `_published_series_axis` | `?` | Series coordinate descriptor is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_require_dual_series_route` | `ordered_series` | Declared ordered-series facet publication is unavailable or incompatible |
 | `unavailable` | `semantic_resource_reader.py` | `preflight` | `profile` | Declared profile publication is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `preflight` | `named_reference` | Named reference publication is unavailable |
@@ -206,8 +206,8 @@ Boundary notes for reviewers:
 | `fatal` | `resource_publication.py` | `live_resource_publications` | `—` | Resource publication is stale or incompatible |
 | `fatal` | `resource_publication.py` | `live_territory_reference_version` | `—` | Territory reference publication is stale or incompatible |
 | `fatal` | `resource_publication.py` | `live_territory_reference_version` | `—` | Territory reference publication is unavailable |
-| `fatal` | `semantic_resource_reader.py` | `_coordinate_values` | `—` | Series coordinate descriptor is unavailable |
 | `fatal` | `semantic_resource_reader.py` | `_filter_coordinates` | `—` | Published resource does not expose its declared coordinate rows |
+| `fatal` | `semantic_resource_reader.py` | `_published_series_axis` | `—` | Series coordinate descriptor is unavailable |
 | `fatal` | `semantic_resource_reader.py` | `_require_dual_series_route` | `—` | Declared ordered-series facet publication is unavailable or incompatible |
 | `fatal` | `semantic_resource_reader.py` | `admit` | `—` | Required publication storage relation is unavailable |
 | `fatal` | `semantic_resource_reader.py` | `preflight` | `—` | Named reference publication is unavailable |

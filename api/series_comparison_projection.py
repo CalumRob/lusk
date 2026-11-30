@@ -10,6 +10,7 @@ from statistics import median
 
 from api.cohort_reads import _bounded_count
 from api.publication_outcomes import publication_unavailable
+from api.series_axis import PublishedSeriesAxis
 from api.snapshot_reads import _comparison_cohort, _fixed_scalar_comparison_context
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
@@ -18,7 +19,7 @@ from api.resource_publication import (live_resource_publication,
 def _context(conn, item, family="ordered_series"):
     descriptor = conn.execute("""SELECT d.dataset_id,d.axis_kind,d.axis_values,d.direction,
         d.comparison_statistic,d.comparison_scope,d.descriptor_version,
-        p.content_version,p.reference_content_version
+        p.content_version,p.reference_content_version,d.axis_numeric_values
         FROM series_dataset_descriptor d LEFT JOIN series_dataset_publication p USING(dataset_id)
         WHERE d.indicator_id=%s AND d.active_read_route""", (item.resource,)).fetchone()
     if not descriptor:
@@ -60,6 +61,10 @@ def _context(conn, item, family="ordered_series"):
     if requested and (len(requested) != 1 or next(iter(requested)) != descriptor[1]):
         raise HTTPException(422, "Series comparison coordinate axis differs from its native descriptor")
     axes = next(iter(requested.values())) if requested else declared
+    if requested:
+        # A coordinate names the public value; the publication is keyed by the
+        # descriptor's stored axis key.
+        axes = PublishedSeriesAxis(descriptor[2], descriptor[9]).storage_keys(axes)
     if not set(axes) <= set(declared):
         raise HTTPException(422, "Series comparison coordinate is not a published comparison axis")
     axes = [axis for axis in declared if axis in axes]

@@ -46,7 +46,9 @@ def _series_metadata():
                 "dataset_id": "raccordement_courbe",
                 "indicator_id": owner,
                 "axis_kind": "duration_minute",
-                "axis_values": ["0", "5", "360"],
+                # The producer declares the public minutes; the published
+                # descriptor stores the same points as `tNNNN` keys.
+                "axis_values": ["0", "15", "360"],
                 "reference_read_route": True,
                 "reference_indicator": alias,
                 "reference_id": "bretagne_all_assessed_communes_mean",
@@ -113,6 +115,9 @@ class FixtureConnection:
             ("aedar", "aedar-v1", "aedar_territory_summary",
              {"kind": "aedar_territory_summary"}, True),
         ]
+        # The stored keys differ from the public minutes on purpose: that is
+        # the drift #1204 records, and it must be translated, never advertised.
+        self.series_axis = (["t0000", "t0015", "t0360"], [0, 15, 360])
 
     @contextmanager
     def transaction(self):
@@ -129,9 +134,9 @@ class FixtureConnection:
             return Cursor()
         if "FROM resource_publication_descriptor d" in normalized:
             return Cursor(self.registry_rows)
-        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in normalized:
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,axis_numeric_values,active_read_route FROM series_dataset_descriptor" in normalized:
             return Cursor(rows=[("raccordement_courbe", "mobilite", "raccordement_courbe",
-                                 ["5", "15", "360"], True)])
+                                 *self.series_axis, True)])
         if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in normalized:
             return Cursor(rows=[("raccordement_courbe", "mobilite", "raccordement_courbe",
                                  "bretagne_all_assessed_communes_mean", "raccordement_reference",
@@ -164,10 +169,12 @@ class FixtureConnection:
                           if params[0] == "raccordement_reference" else [])
         if "SELECT 1 FROM series_named_reference_descriptor" in normalized:
             return Cursor(row=(1,) if params[0] == "raccordement_reference" else None)
+        if "SELECT axis_values,axis_numeric_values FROM series_dataset_descriptor" in normalized:
+            return Cursor(row=self.series_axis)
         if "SELECT axis_values FROM series_dataset_descriptor" in normalized:
-            return Cursor(row=(["5", "15", "360"],))
+            return Cursor(row=(self.series_axis[0],))
         if "SELECT axis_values FROM series_descriptor" in normalized:
-            return Cursor(row=(["5", "15", "360"],))
+            return Cursor(row=(self.series_axis[0],))
         if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
             return Cursor(row=("A", None, "part_passoires"))
         if "SELECT allowed_levels FROM profile_descriptor" in normalized:
@@ -273,7 +280,7 @@ class BatchCountingConnection:
                 (profile_id, "profile-v1", profile_id,
                  {"kind": "indicator", "metadata": profile_metadata}, True),
             ])
-            self.series_rows.append((series_id, "fixture", series_id, ["2026"], True))
+            self.series_rows.append((series_id, "fixture", series_id, ["2026"], None, True))
             self.profile_axes.append((profile_id, "detail", "A"))
             self.profile_defaults.append((profile_id, "A", None, None))
 
@@ -288,7 +295,7 @@ class BatchCountingConnection:
             return Cursor()
         if "FROM resource_publication_descriptor d" in normalized:
             return Cursor(self.registry_rows)
-        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in normalized:
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,axis_numeric_values,active_read_route FROM series_dataset_descriptor" in normalized:
             return Cursor(self.series_rows)
         if "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,d.reference_indicator_id,d.active_read_route,s.axis_values FROM series_named_reference_descriptor" in normalized:
             return Cursor()
@@ -318,9 +325,9 @@ class BatchCountingConnection:
             return Cursor()
         if "SELECT 1 FROM series_named_reference_descriptor" in normalized:
             return Cursor()
-        if "SELECT axis_values FROM series_dataset_descriptor" in normalized:
-            return Cursor(row=(next(row[3] for row in self.series_rows
-                                    if row[0] == params[0] and row[2] == params[1]),))
+        if "SELECT axis_values,axis_numeric_values FROM series_dataset_descriptor" in normalized:
+            return Cursor(row=next((row[3], row[4]) for row in self.series_rows
+                                   if row[0] == params[0] and row[2] == params[1]))
         if "SELECT axis_key FROM profile_axis" in normalized:
             return Cursor(rows=[(row[2],) for row in self.profile_axes
                                 if row[0] == params[0] and row[1] == params[1]])
@@ -339,11 +346,16 @@ class Connections:
 
 
 def validation_reader():
+    def comparison_snapshot(*args, **kwargs):
+        if kwargs.get("publication_family") == "ordered_series":
+            return {"result": {"points": [{"axis": "t0000", "value": 1.0},
+                                          {"axis": "t0015", "value": 2.0}]}}
+        return {"result": {"cells": [{"detail": "A", "axis": "5"}]}}
+
     return SemanticResourceReader(
         indicator_facts_snapshot=lambda *args, **kwargs: {"work_units": 1},
         indicator_comparison_preflight=lambda *args, **kwargs: {"members": [], "fixed_context": None},
-        indicator_comparison_snapshot=lambda *args, **kwargs: {
-            "result": {"cells": [{"detail": "A", "axis": "5"}]}},
+        indicator_comparison_snapshot=comparison_snapshot,
         owned_series_route=_owned_series_route,
         owned_named_reference_snapshot=lambda *args, **kwargs: {},
         comparison_field_selection=lambda fields: fields,
@@ -399,18 +411,33 @@ def _item(resource, level, intent_kind, *, context=None, coordinates=None):
     })
 
 
-def test_owned_series_discovery_uses_the_published_descriptor_domain():
+def test_owned_series_discovery_advertises_the_published_public_values():
     with client_env() as (client, connection, _reader):
         resources = _resources(client)
         for resource_id in ("raccordement_courbe", "raccordement_reference"):
             axis_values = dict(resources[resource_id]["axis_values"])
-            assert axis_values["duration_minute"] == ["5", "15", "360"]
-            assert "0" not in axis_values["duration_minute"]
+            # The descriptor stores `t0000`/`t0015`/`t0360`; discovery and the
+            # request grammar speak the public minutes those keys address.
+            assert axis_values["duration_minute"] == ["0", "15", "360"]
+        # The sweep derives its coordinate from the same advertisement.
+        assert http_sweep._coordinates(resources["raccordement_courbe"]) == {
+            "duration_minute": ["0"]}
+
+        accepted = client.post("/api/resources/read", json={
+            "resource": "raccordement_courbe",
+            "target": {"kind": "territory", "type": "commune", "id": "c1"},
+            "coordinates": {"duration_minute": ["15"]},
+            "intent": {"kind": "selected_comparison",
+                       "members": [{"type": "commune", "id": "c2"}]},
+        })
+        assert accepted.status_code == 200, accepted.text
+        # The public minute addressed the stored point, so one row survives.
+        assert accepted.json()["result"]["points"] == [{"axis": "t0015", "value": 2.0}]
 
         refused = client.post("/api/resources/read", json={
             "resource": "raccordement_courbe",
             "target": {"kind": "territory", "type": "commune", "id": "c1"},
-            "coordinates": {"duration_minute": ["0"]},
+            "coordinates": {"duration_minute": ["t0015"]},
             "intent": {"kind": "facts"},
         })
         assert refused.status_code == 422
