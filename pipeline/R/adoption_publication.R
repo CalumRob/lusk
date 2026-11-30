@@ -41,7 +41,7 @@ verifier_lecteurs_adoption <- function(artefacts) {
 # est séparée de l'orchestration pour que tous les refus soient cumulés avant
 # tout write, au lieu de s'arrêter au premier indicateur fautif.
 comparer_adoption_artefacts <- function(artefacts, lectures, attestations = list(),
-                                        reference = NULL) {
+                                        reference = NULL, lignes_attendues = NULL) {
   resultats <- lapply(names(artefacts), function(id) {
     artefact <- artefacts[[id]]
     handler <- REGISTRE_FORMES_RESSOURCE[[artefact$forme]]
@@ -53,7 +53,9 @@ comparer_adoption_artefacts <- function(artefacts, lectures, attestations = list
       # live rows themselves are never rewritten.
       ignorer <- if (is.function(handler$liaisons_globales))
         handler$liaisons_globales(live, artefacts, attestations) else list()
-      comparaison <- comparer_lignes_persistees(handler$lignes_persistees(artefact), live,
+      attendu <- if (is.null(lignes_attendues))
+        handler$lignes_persistees(artefact) else lignes_attendues[[id]]
+      comparaison <- comparer_lignes_persistees(attendu, live,
                                                 handler, ignorer)
       comparaison$motif <- if (comparaison$identique) NA_character_ else "divergence"
       # Rows equal: the per-resource marker the adoption would write must be derivable
@@ -108,17 +110,19 @@ adopter_artefacts <- function(builds, artefacts, dry_run = FALSE, lock = NULL,
         operation = "adopt", garde_schema = verifier_schema_adoption_globale)
 
       lectures <- list()
+      lignes_attendues <- list()
       for (id in ids) {
         artefact <- artefacts[[id]]
         handler <- REGISTRE_FORMES_RESSOURCE[[artefact$forme]]
         lectures[[id]] <- tryCatch({
-          lignes_attendues <- handler$lignes_persistees(artefact)
-          handler$lire_live(con, id, reference, lignes_attendues,
+          lignes_attendues[[id]] <- handler$lignes_persistees(artefact)
+          handler$lire_live(con, id, reference, lignes_attendues[[id]],
                             handler$colonnes_tableau %||% list(),
                             handler$colonnes_stockage %||% list())
         }, error = function(e) e)
       }
-      comparaisons <- comparer_adoption_artefacts(artefacts, lectures, attestations, reference)
+      comparaisons <- comparer_adoption_artefacts(artefacts, lectures, attestations, reference,
+                                                   lignes_attendues)
       if (!dry_run && any(!comparaisons$identique)) {
         details <- paste0(comparaisons$ressource[!comparaisons$identique],
                           " (", comparaisons$parties[!comparaisons$identique], ")")
