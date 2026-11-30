@@ -68,6 +68,19 @@ test_that("adoption decodes jsonb by value independently of object key order", {
   resultat <- comparer_lignes_persistees(attendu, live, handler)
   expect_false(resultat$identique)
   expect_identical(resultat$parties, "facts")
+
+  # JSON arrays are ordered values. The old decoder accidentally collapsed every
+  # unnamed array to list(), so this is a RED regression for the rewrite (#1196).
+  attendu$facts$payload[[1L]] <- "[1,2]"
+  live <- attendu
+  live$facts$payload[[1L]] <- "[2,1]"
+  expect_false(comparer_lignes_persistees(attendu, live, handler)$identique)
+  attendu$facts$payload[[1L]] <- "null"
+  for (autre in c("{}", "[]")) {
+    live <- attendu
+    live$facts$payload[[1L]] <- autre
+    expect_false(comparer_lignes_persistees(attendu, live, handler)$identique)
+  }
 })
 
 test_that("adoption ignores column order but refuses missing and extra persisted columns", {
