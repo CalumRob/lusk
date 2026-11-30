@@ -5,7 +5,7 @@
 # AEDAR) en Artefacts de ressource. Il réutilise LE CODE DES PRODUCTEURS —
 # project_theme_scalar_cohort, project_scalar_comparisons,
 # read_profile_serving_artifact, read_owned_series_artifact,
-# read_programme_series_projections, register_programme_observed_collections,
+# projeter_series_programmes, register_programme_observed_collections,
 # read_aedar_canonical — jamais un fork de projection. Les lectures typées ne
 # sont PAS divisées (retirement ultérieur). Aucune connexion à la base de service.
 
@@ -84,6 +84,16 @@ lire_projections_profils_sortie <- function(sortie, metadata_directory = NULL) {
   projections
 }
 
+# Les entrées canoniques Programmes (membres, subventions, vintages et référence
+# territoriale) sont lues UNE fois par cette couture. Un sous-ensemble absent
+# n'est pas une erreur : les ressources Programmes sont simplement omises.
+lire_entrees_programmes_sortie <- function(sortie) {
+  requis <- file.path(sortie,
+    c("programmes_membres.parquet", "programmes_subventions.parquet"))
+  if (!all(file.exists(requis))) return(NULL)
+  read_programme_serving_inputs(sortie)
+}
+
 lire_projections_series_sortie <- function(sortie) {
   dossier <- file.path(sortie, "series-serving")
   projections <- list()
@@ -103,17 +113,15 @@ lire_projections_series_sortie <- function(sortie) {
   # series-serving : le producteur les projette depuis ses tables canoniques
   # (comme l'ancienne publication `--programme-publish`). On réutilise SA
   # projection — jamais un second calcul (#1207).
-  requis <- file.path(sortie,
-    c("programmes_membres.parquet", "programmes_subventions.parquet"))
-  if (all(file.exists(requis)))
-    projections <- c(projections, read_programme_series_projections(sortie))
+  entrees <- lire_entrees_programmes_sortie(sortie)
+  if (!is.null(entrees))
+    projections <- c(projections, projeter_series_programmes(entrees))
   projections
 }
 
 lire_projections_collections_sortie <- function(sortie) {
-  requis <- file.path(sortie, c("programmes_membres.parquet", "programmes_subventions.parquet"))
-  if (!all(file.exists(requis))) return(list())
-  entrees <- read_programme_serving_inputs(sortie)
+  entrees <- lire_entrees_programmes_sortie(sortie)
+  if (is.null(entrees)) return(list())
   registre <- register_programme_observed_collections(entrees$metadata)
   lapply(registre, function(producteur) producteur$project(entrees$canonical))
 }

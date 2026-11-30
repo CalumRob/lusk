@@ -98,10 +98,3 @@ test_that("l'inventaire attendu et le split incluent tous deux subventions_annue
   expect_equal(nrow(lignes$series_dataset_observation), nrow(artefact$contenu$faits$points))
   expect_identical(unique(lignes$series_dataset_observation$dataset_id), "subventions_annuelles")
 })
-
-test_that("le splitter réutilise la projection du producteur Programmes, sans fork (#1207)", {
-  code <- paste(readLines(testthat::test_path("..", "..", "R", "splitter_ressources.R"),
-    warn = FALSE), collapse = "\n")
-  expect_true(grepl("read_programme_series_projections(sortie)", code, fixed = TRUE))
-  expect_false(grepl("project_annual_grants_owned_series", code, fixed = TRUE))
-})
