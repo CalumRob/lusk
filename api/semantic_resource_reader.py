@@ -1000,8 +1000,14 @@ class ReaderPublishedAcceptance:
             probe = SimpleNamespace(
                 resource=resource.resource_id,
                 coordinates={axis: [] for axis in axes} or None)
-            self._domains[resource.resource_id] = self._reader._coordinate_values(
-                self._descriptor_conn or self._conn, probe, resource, ordered=True)
+            try:
+                self._domains[resource.resource_id] = self._reader._coordinate_values(
+                    self._descriptor_conn or self._conn, probe, resource, ordered=True)
+            except PublicationUnavailable:
+                # Discovery must remain usable when one resource's typed
+                # descriptor is legitimately absent. Advertise no coordinate
+                # point for it; its own read keeps the classified 503.
+                self._domains[resource.resource_id] = None
         return self._domains[resource.resource_id]
 
     def profile_coordinates(self, item, resource):

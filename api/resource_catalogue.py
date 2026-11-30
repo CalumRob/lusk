@@ -1115,18 +1115,13 @@ def database_resource_catalogue(conn, grammar: ResourceGrammar) -> ResourceCatal
         reader_acceptance.prefetch([resource for _resource_id, resource, live in parsed if live])
         acceptance = PublishedResourceAcceptance(reader_acceptance)
         for resource_id, resource, live in parsed:
-            if live:
-                resource = acceptance.project(resource)
-            if resource_id in seen_admission:
-                if live:
-                    admission = [
-                        resource if admitted.resource_id == resource_id else admitted
-                        for admitted in admission]
-            else:
+            # Reads keep the producer-declared grammar and its work accounting;
+            # only the public discovery projection is narrowed by acceptance.
+            if resource_id not in seen_admission:
                 admission.append(resource)
                 seen_admission.add(resource_id)
             if live and resource_id not in seen_live:
-                resources.append(resource)
+                resources.append(acceptance.project(resource))
                 seen_live.add(resource_id)
     except (KeyError, TypeError, ValueError) as error:
         raise HTTPException(503, "Published resource descriptor is invalid") from error

@@ -460,7 +460,7 @@ def test_aedar_fixed_comparison_contexts_are_discovered_per_level():
             "intent": {"kind": "fixed_comparison", "context": "bretagne"},
         })
         assert refused.status_code == 422
-        assert "comparison context is not declared" in refused.json()["detail"].lower()
+        assert refused.json()["detail"] == "Commune reference is unavailable for this territory scope"
 
 
 def _advertised_items(resources):
@@ -514,3 +514,18 @@ def test_discovery_descriptor_query_count_is_constant_as_resource_count_grows():
         selects = sum(sql.startswith("SELECT") for sql in connection.statements)
         counts.append(selects)
     assert counts == [8, 8]
+
+
+def test_discovery_survives_resources_with_unavailable_typed_descriptors():
+    connection = BatchCountingConnection(1)
+    connection.series_rows = []
+    connection.profile_axes = []
+    with client_env(connection) as (client, _connection, _reader):
+        response = client.get("/api/resources")
+        assert response.status_code == 200, response.text
+        resources = {resource["resource_id"]: resource
+                     for resource in response.json()["resources"]}
+        assert dict(resources["series_000"]["axis_values"])["year"] == []
+        assert dict(resources["profile_000"]["axis_values"])["detail"] == []
+        assert resources["series_000"]["cellule"] is None
+        assert resources["profile_000"]["cellule"] is None

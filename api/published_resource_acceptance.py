@@ -22,7 +22,7 @@ class PublishedResourceAcceptance:
         """Apply the same grammar and published predicates used by read preflight."""
         try:
             validate_resource_item(item, ResourceCatalogue((), (resource,), ()))
-            domains = self.coordinate_domains(resource)
+            domains = self.coordinate_domains(resource) or {}
             for axis, values in (item.coordinates or {}).items():
                 if axis in domains and not set(values) <= set(domains[axis]):
                     return False
@@ -104,12 +104,13 @@ class PublishedResourceAcceptance:
     def project(self, resource):
         """Keep only advertised values accepted by the reader's own predicates."""
         domains = self.coordinate_domains(resource)
-        axis_values = tuple((axis, domains.get(axis, ()))
+        axis_values = tuple((axis, (domains or {}).get(axis, ()))
                             for axis, _values in resource.axis_values)
         candidate = replace(
             resource,
             axis_values=axis_values,
-            cellule=self._filtered_cellule(resource, domains),
+            cellule=(self._filtered_cellule(resource, domains)
+                     if domains is not None else None),
         )
         point = self._representative_point(candidate)
         territory_levels = tuple(level for level in resource.allowed_levels
