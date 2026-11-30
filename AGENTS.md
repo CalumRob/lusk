@@ -117,6 +117,21 @@ exactly these 11 (no new file/rule/line), and the debt remains open for the #511
 owner actually resolves it. The default engine pass scans `.css`/`.mjs`/`.ts`/`.vue` with regex rules
 only (rendered/element rules are not exercised by that pass).
 
+### Resource-shape freeze (owner decision 2026-11-30)
+
+The five publication shapes (`scalar`, `declared_profile`, `owned_series`,
+`observed_collection`, `aedar`) and their per-shape adapters are **frozen** until the
+storage unification (#1202) replaces them with one way to store and publish every
+resource. Until then:
+
+- No new shape, no new shape adapter, no new per-shape branch in publication, adoption,
+  plan, apply, listing, discovery or readers. New indicators and themes go into an
+  existing shape unchanged.
+- Fixes to existing adapters are allowed (bugs, performance, contract mismatches); they
+  must not add shape-specific concepts. If a fix seems to need one, stop and ask the owner.
+- Work on the unification itself follows #1202 (design first, then migration one
+  resource at a time through the per-resource registry).
+
 ### General implementation rule — derive facts from contracts; own presentation in the app
 
 - Stable presentation/editorial choices belong in the appropriate shared app content/config layer:
