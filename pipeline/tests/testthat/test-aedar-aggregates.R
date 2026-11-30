@@ -60,6 +60,75 @@ test_that("density-class summary projection preserves the complete pooled readin
   expect_true(all(is.na(invalid_projection$value[invalid_projection$measure==invalid_measure])))
 })
 
+test_that("AEDAR territory summary is identical to the legacy per-territory projector", {
+  legacy_summary <- function(facts, source, bindings = aedar_aggregate_reading_bindings(),
+                             registry_size = AEDAR_TYPEQU_REGISTRY_COUNT) {
+    out <- list(); n <- 0L
+    keys <- unique(facts[c("territory_type", "territory_id")])
+    for (k in seq_len(nrow(keys))) {
+      key <- keys[k, , drop = FALSE]
+      rows <- facts[facts$territory_type == key$territory_type[[1L]] &
+        facts$territory_id == key$territory_id[[1L]], , drop = FALSE]
+      complete <- nrow(rows) == registry_size && !anyDuplicated(rows$TYPEQU)
+      for (i in seq_len(nrow(bindings))) {
+        underlying <- bindings$underlying[[i]]
+        values <- as.numeric(rows[[underlying]])
+        address_support <- if (nrow(rows) && !anyNA(rows$n_addresses) &&
+          length(unique(rows$n_addresses)) == 1L) rows$n_addresses[[1L]] else NA_real_
+        observed_support <- if (any(!is.na(rows$n_observed)))
+          sum(rows$n_observed, na.rm = TRUE) else NA_real_
+        coverage_support <- if (nrow(rows) && !anyNA(rows$coverage_status) &&
+          length(unique(rows$coverage_status)) == 1L)
+          rows$coverage_status[[1L]] else NA_character_
+        supported <- complete && all(rows$coverage_status == "covered") &&
+          length(unique(rows$n_addresses)) == 1L && rows$n_addresses[[1L]] > 0 &&
+          all(is.finite(rows$n_observed)) &&
+          all(rows$n_observed >= 0 & rows$n_observed <= rows$n_addresses) &&
+          all(is.finite(values)) && all(values >= 0) &&
+          (!endsWith(underlying, "_share") || all(values <= 1))
+        n <- n + 1L
+        out[[n]] <- data.frame(territory_type = key$territory_type[[1L]],
+          territory_id = key$territory_id[[1L]], measure = bindings$measure[[i]],
+          value = if (supported) sum(values) else NA_real_,
+          status = if (supported) "available" else "unavailable",
+          n_typequ = if (supported) nrow(rows) else NA_integer_,
+          n_addresses = address_support, n_observed = observed_support,
+          coverage_status = coverage_support, source_id = source$source_id,
+          vintage = source$vintage, source_url = source$url, licence = source$licence,
+          attribution = source$attribution, reference_date = source$reference_date,
+          publication_date = source$publication_date, stringsAsFactors = FALSE)
+      }
+    }
+    if (!length(out)) return(data.frame())
+    do.call(rbind, out)
+  }
+
+  bindings <- aedar_aggregate_reading_bindings()
+  facts <- expand.grid(territory_id = c("1", "2", "3", "4"),
+    TYPEQU = c("A", "B", "C"), stringsAsFactors = FALSE)
+  facts <- facts[order(facts$TYPEQU, facts$territory_id), , drop = FALSE]
+  facts$territory_type <- "commune"
+  facts$n_addresses <- ifelse(facts$territory_id == "2", 0L, 2L)
+  facts$n_observed <- ifelse(facts$territory_id == "2", 0L, 1L)
+  facts$coverage_status <- ifelse(facts$territory_id == "2",
+    "uncovered_no_address_origins", "covered")
+  for (i in seq_len(nrow(bindings))) {
+    base <- if (endsWith(bindings$underlying[[i]], "_share")) 0.25 else i / 10
+    facts[[bindings$underlying[[i]]]] <- ifelse(facts$territory_id == "2", NA_real_, base)
+  }
+  facts$n_observed[facts$territory_id == "3" & facts$TYPEQU == "B"] <- NA_integer_
+  share <- bindings$underlying[endsWith(bindings$underlying, "_share")][[1L]]
+  facts[[share]][facts$territory_id == "3" & facts$TYPEQU == "C"] <- 1.5
+  facts$TYPEQU[facts$territory_id == "4" & facts$TYPEQU == "C"] <- "B"
+  source <- list(source_id = "aedar_bretagne", vintage = "2026-v1",
+    url = "https://example.test/aedar", licence = "ODbL",
+    attribution = "AEDAR fixture", reference_date = as.Date("2026-01-01"),
+    publication_date = "2026-09-30")
+
+  expect_identical(project_aedar_territory_summary(facts, source, registry_size = 3L),
+    legacy_summary(facts, source, registry_size = 3L))
+})
+
 test_that("AEDAR projection preserves the complete 2025 TYPEQU registry at all four levels", {
   levels <- AEDAR_AGGREGATE_LEVELS
   axis <- read_aedar_region_typequ_fixture()

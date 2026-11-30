@@ -66,6 +66,43 @@ test_that("remplacer binds the AEDAR aggregate marker to the artefact comparison
   expect_false(identical(vu_version, rows$version))
 })
 
+test_that("AEDAR aggregate upsert COPYs staged rows instead of binding JSON batches", {
+  projection <- adaptateur_aedar_projection()
+  reference <- adaptateur_aedar_reference_rows(FALSE)
+  executes <- list(); writes <- list()
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list(), ...) {
+      executes[[length(executes) + 1L]] <<- list(sql = sql, params = params)
+      if (grepl("^DELETE", sql)) 0L else 1L
+    },
+    dbWriteTable = function(con, name, value, ...) {
+      writes[[name]] <<- value
+      nrow(value)
+    },
+    dbGetQuery = function(con, sql, params = NULL, ...) {
+      if (grepl("FROM source_vintage WHERE", sql, fixed = TRUE))
+        return(data.frame(version = "2026-v1", reference_date = as.Date(NA),
+                          publication_date = as.Date("2026-09-30")))
+      data.frame()
+    }, .package = "DBI")
+
+  publish_aedar_aggregates(projection, structure(list(), class = "mock"),
+    reference_version = "reference-v1", reference_pairs = reference,
+    version = "facts-v1")
+
+  stage <- writes[["aedar_territorial_aggregate_stage"]]
+  expect_false(is.null(stage))
+  expect_equal(nrow(stage), nrow(projection$facts))
+  upserts <- Filter(function(call) grepl("INSERT INTO aedar_territorial_aggregate",
+    call$sql, fixed = TRUE), executes)
+  expect_length(upserts, 1L)
+  expect_match(upserts[[1L]]$sql, "FROM aedar_territorial_aggregate_stage", fixed = TRUE)
+  expect_length(upserts[[1L]]$params, 0L)
+  expect_false(any(vapply(executes, function(call)
+    grepl("jsonb_to_recordset", call$sql, fixed = TRUE), logical(1))))
+})
+
 test_that("remplacer --retire removes AEDAR rows and marks the registry retired", {
   capture <- adaptateur_aedar_con(function(con)
     remplacer_aedar(con, "aedar", retire = TRUE, version = "v1"))

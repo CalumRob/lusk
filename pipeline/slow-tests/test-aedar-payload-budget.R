@@ -31,3 +31,28 @@ test_that("AEDAR payload builder serializes 300000 synthetic rows in under 30 se
   expect_gt(sum(nchar(payload$measures)), 800000000)
   expect_lt(elapsed, 30)
 })
+
+test_that("AEDAR territory summary handles 297980 facts without rescanning per territory", {
+  rows <- 297980L
+  territories <- 1268L
+  axis <- read_aedar_typequ_registry()
+  stopifnot(rows == territories * nrow(axis))
+  measures <- as.data.frame(matrix(rep(c(0, NA_real_, 1, 2),
+    length.out = rows * length(AEDAR_AGGREGATE_MEASURES)), nrow = rows,
+    dimnames = list(NULL, AEDAR_AGGREGATE_MEASURES)))
+  facts <- data.frame(territory_type = "commune",
+    territory_id = sprintf("%06d", rep(seq_len(territories), each = nrow(axis))),
+    TYPEQU = rep(axis$TYPEQU, times = territories),
+    n_addresses = 2L, n_observed = 1L, coverage_status = "covered",
+    stringsAsFactors = FALSE)
+  facts <- cbind(facts, measures)
+  source <- list(source_id = "aedar_bretagne", vintage = "2026-v1",
+    url = "https://example.test/aedar", licence = "ODbL",
+    attribution = "AEDAR fixture", reference_date = NA_character_,
+    publication_date = "2026-09-30")
+
+  elapsed <- system.time(summary <- project_aedar_territory_summary(facts,
+    source))[["elapsed"]]
+  expect_equal(nrow(summary), 50720L)
+  expect_lt(elapsed, 15)
+})
