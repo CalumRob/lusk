@@ -305,44 +305,70 @@ project_aedar_territory_summary <- function(facts,source,
      !is.list(source)||!all(c("source_id","vintage","url","licence","attribution",
        "reference_date","publication_date")%in%names(source)))
     stop("AEDAR territory summary requires validated facts and the complete 40-reading binding",call.=FALSE)
-  out <- list(); n <- 0L
   keys <- unique(facts[c("territory_type","territory_id")])
+  if(!nrow(keys)) return(data.frame())
+  # Index the fact rows once. The legacy projector filtered the complete fact
+  # table once per territory (298k × 1268 scans); direct row indices keep the
+  # same first-seen territory order without materializing a territory data.frame.
+  row_key <- paste(facts$territory_type,facts$territory_id,sep="\r")
+  key_order <- paste(keys$territory_type,keys$territory_id,sep="\r")
+  groupes <- split(seq_len(nrow(facts)),match(row_key,key_order))
+  underlying_columns <- unique(bindings$underlying)
+  n_bindings <- nrow(bindings)
+  n_out <- nrow(keys)*n_bindings
+  values_out <- rep(NA_real_,n_out)
+  status_out <- rep("unavailable",n_out)
+  typequ_out <- rep(NA_integer_,n_out)
+  address_support <- vector("list",nrow(keys))
+  observed_support <- vector("list",nrow(keys))
+  coverage_support <- vector("list",nrow(keys))
   for(k in seq_len(nrow(keys))) {
-    key <- keys[k,,drop=FALSE]
-    rows <- facts[facts$territory_type==key$territory_type[[1L]] & facts$territory_id==key$territory_id[[1L]],,drop=FALSE]
-    complete <- nrow(rows)==registry_size && !anyDuplicated(rows$TYPEQU)
-    for(i in seq_len(nrow(bindings))) {
-      underlying <- bindings$underlying[[i]]; values <- as.numeric(rows[[underlying]])
-      # Match the retained API record shape even when the reading is
-      # unavailable: preserve support that remains derivable without guessing
-      # across disagreeing denominators, observed counts, or coverage labels.
-      address_support <- if(nrow(rows) && !anyNA(rows$n_addresses) &&
-          length(unique(rows$n_addresses))==1L) rows$n_addresses[[1L]] else NA_real_
-      observed_support <- if(any(!is.na(rows$n_observed))) sum(rows$n_observed,na.rm=TRUE) else NA_real_
-      coverage_support <- if(nrow(rows) && !anyNA(rows$coverage_status) &&
-          length(unique(rows$coverage_status))==1L) rows$coverage_status[[1L]] else NA_character_
-      supported <- complete && all(rows$coverage_status=="covered") &&
-        length(unique(rows$n_addresses))==1L && rows$n_addresses[[1L]]>0 &&
-        all(is.finite(rows$n_observed)) && all(rows$n_observed>=0 & rows$n_observed<=rows$n_addresses) &&
-        all(is.finite(values)) && all(values>=0) &&
-        (!endsWith(underlying,"_share") || all(values<=1))
-      n <- n+1L
-      out[[n]] <- data.frame(territory_type=key$territory_type[[1L]],territory_id=key$territory_id[[1L]],
-        measure=bindings$measure[[i]],value=if(supported) sum(values) else NA_real_,
-        status=if(supported) "available" else "unavailable",n_typequ=if(supported) nrow(rows) else NA_integer_,
-        n_addresses=address_support,
-        # Preserve the established API support law: n_observed sums observed
-        # territory × TYPEQU coordinates and can exceed the address denominator.
-        n_observed=observed_support,
-        coverage_status=coverage_support,
-        source_id=source$source_id,vintage=source$vintage,source_url=source$url,
-        licence=source$licence,attribution=source$attribution,
-        reference_date=source$reference_date,publication_date=source$publication_date,
-        stringsAsFactors=FALSE)
+    indices <- groupes[[as.character(k)]]
+    n_rows <- length(indices)
+    addresses <- facts$n_addresses[indices]
+    observed <- facts$n_observed[indices]
+    coverage <- facts$coverage_status[indices]
+    complete <- n_rows==registry_size && !anyDuplicated(facts$TYPEQU[indices])
+    address_support[[k]] <- if(n_rows && !anyNA(addresses) &&
+        length(unique(addresses))==1L) addresses[[1L]] else NA_real_
+    observed_support[[k]] <- if(any(!is.na(observed))) sum(observed,na.rm=TRUE) else NA_real_
+    coverage_support[[k]] <- if(n_rows && !anyNA(coverage) &&
+        length(unique(coverage))==1L) coverage[[1L]] else NA_character_
+    common_supported <- complete && all(coverage=="covered") &&
+      length(unique(addresses))==1L && addresses[[1L]]>0 &&
+      all(is.finite(observed)) && all(observed>=0 & observed<=addresses)
+    values <- vapply(underlying_columns,function(column)
+      as.numeric(facts[[column]][indices]),numeric(n_rows))
+    if(n_rows==1L) values <- matrix(values,nrow=1L,
+      dimnames=list(NULL,underlying_columns))
+    for(i in seq_len(n_bindings)) {
+      underlying <- bindings$underlying[[i]]
+      reading <- values[,match(underlying,underlying_columns)]
+      supported <- common_supported && all(is.finite(reading)) &&
+        all(reading>=0) && (!endsWith(underlying,"_share") || all(reading<=1))
+      position <- (k-1L)*n_bindings+i
+      if(supported) {
+        values_out[[position]] <- sum(reading)
+        status_out[[position]] <- "available"
+        typequ_out[[position]] <- n_rows
+      }
     }
   }
-  if(!length(out)) return(data.frame())
-  do.call(rbind,out)
+  data.frame(territory_type=rep(keys$territory_type,each=n_bindings),
+    territory_id=rep(keys$territory_id,each=n_bindings),
+    measure=rep(bindings$measure,times=nrow(keys)),value=values_out,status=status_out,
+    n_typequ=typequ_out,
+    # unlist preserves the legacy rbind coercion (integer support stays integer;
+    # an NA_real_ support value coerces the complete column to numeric).
+    n_addresses=unlist(lapply(address_support,function(x) rep(x,n_bindings)),use.names=FALSE),
+    # Preserve the established API support law: n_observed sums observed
+    # territory × TYPEQU coordinates and can exceed the address denominator.
+    n_observed=unlist(lapply(observed_support,function(x) rep(x,n_bindings)),use.names=FALSE),
+    coverage_status=unlist(lapply(coverage_support,function(x) rep(x,n_bindings)),use.names=FALSE),
+    source_id=source$source_id,vintage=source$vintage,source_url=source$url,
+    licence=source$licence,attribution=source$attribution,
+    reference_date=source$reference_date,publication_date=source$publication_date,
+    stringsAsFactors=FALSE)
 }
 
 AEDAR_DENSITY_CLASS_SUMMARY_COLUMNS <- c("group_id","measure","value","status","n_typequ",
@@ -2311,15 +2337,12 @@ publish_aedar_comparisons <- function(x,con) {
 
 serialize_aedar_json_rows <- function(x) {
   if (!nrow(x)) return(character())
-  json_rows <- character()
-  connection <- textConnection("json_rows",open="w",local=TRUE)
-  connection_open <- TRUE
-  on.exit(if (connection_open) close(connection),add=TRUE)
-  jsonlite::stream_out(x,connection,pagesize=min(1000L,nrow(x)),verbose=FALSE,
-    auto_unbox=TRUE,na="null",digits=17)
-  close(connection)
-  connection_open <- FALSE
-  json_rows
+  # `stream_out` wrote one row at a time into a growing textConnection, making
+  # the write quadratic in the row count. jsonlite's bulk row serializer returns
+  # the same preallocated character vector (same bytes, including digits=17)
+  # without an intermediate connection or a second JSON writer.
+  as.character(jsonlite::toJSON(x, dataframe = "rows", auto_unbox = TRUE,
+    na = "null", digits = 17, collapse = FALSE))
 }
 
 .lignes_aedar_agregat <- function(projection, summary = TRUE) {

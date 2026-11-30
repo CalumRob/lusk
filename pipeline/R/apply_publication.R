@@ -73,6 +73,37 @@ charger_artefacts_construits <- function(builds, root = NULL) {
   artefacts
 }
 
+# Index de dépendances SANS charger les faits, comparaisons ou lignages. La
+# cascade déclarée est inverse : publier une scalaire entraîne les profils qui
+# déclarent dépendre d'elle. Il faut donc examiner le descripteur de chaque
+# build courant, mais seul ce grain est lu et vérifié. Les artefacts complets
+# (et tous leurs contrôles) restent réservés à la fermeture réellement appliquée
+# et à ses dépendances directes/transitives.
+charger_dependances_artefacts_construits <- function(builds, root = NULL) {
+  artefacts <- list()
+  for (i in seq_len(nrow(builds))) {
+    id <- as.character(builds$ressource[[i]])
+    version <- as.character(builds$version[[i]])
+    forme <- if ("forme" %in% names(builds)) as.character(builds$forme[[i]]) else NULL
+    dossier <- file.path(racine_artefacts(root), id, version)
+    manifest <- jsonlite::fromJSON(file.path(dossier, "manifest.json"),
+                                   simplifyVector = FALSE)
+    if (!identical(manifest$ressource, id) || !identical(manifest$version, version) ||
+        (!is.null(forme) && !identical(manifest$forme, forme)))
+      stop("Artefact de ressource manifest disagrees with its address", call. = FALSE)
+    chemin <- file.path(dossier, ARTEFACTES_FICHIERS[["descripteur"]])
+    if (!file.exists(chemin))
+      stop("Artefact de ressource is incomplete at ", dossier, call. = FALSE)
+    attendu <- manifest$hashes[["descripteur"]]
+    if (is.null(attendu) || !identical(as.character(tools::md5sum(chemin)),
+                                      as.character(attendu)))
+      stop("Artefact de ressource checksum mismatch at ", dossier, call. = FALSE)
+    artefacts[[id]] <- list(ressource = id, version = version, forme = manifest$forme,
+      contenu = list(descriptor = readRDS(chemin)))
+  }
+  artefacts
+}
+
 # Refus PRÉFLIGHT : chaque membre de la fermeture doit avoir un adaptateur de
 # sa forme. Aucune connexion, aucune écriture — y compris `projeter` pour un
 # `apply` normal (la retirement n'a besoin que de `remplacer`).
@@ -211,25 +242,37 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
       builds$version[[j]] <- analysés$version[[i]]
     }
   }
-  artefacts_pre <- enrichir_lignage_attestation(
-    charger_artefacts_construits(builds, root), attestation)
+  artefacts_dependances <- if (isTRUE(retire)) list() else
+    charger_dependances_artefacts_construits(builds, root)
   cibles <- if (isTRUE(retire)) {
     analysés$ressource
   } else {
-    fermeture_cascade_publication(analysés$ressource, artefacts_pre)
+    fermeture_cascade_publication(analysés$ressource, artefacts_dependances)
   }
-  verifier_adaptateurs_apply(cibles, artefacts_pre, retire = retire)
+  # Le préflight couvre la COMPOSANTE CONNEXE complète, pas seulement les
+  # dépendances forward des cibles. `composantes_cascade` est la seule traversée
+  # du graphe : les profils frères qui déclarent la même scalaire partagent le
+  # même verdict de refus. La publication, elle, reste limitée à `cibles`.
+  composantes <- if (isTRUE(retire)) list(cibles) else
+    composantes_cascade(names(artefacts_dependances), artefacts_dependances)
+  requis <- unique(c(cibles, unlist(lapply(composantes, function(composante)
+    if (any(cibles %in% composante)) composante else character()), use.names = FALSE)))
+  indices_requis <- match(requis, as.character(builds$ressource))
+  builds_requis <- builds[indices_requis[!is.na(indices_requis)], , drop = FALSE]
+  artefacts_pre <- enrichir_lignage_attestation(
+    charger_artefacts_construits(builds_requis, root), attestation)
+  verifier_adaptateurs_apply(requis, artefacts_pre, retire = retire)
 
   # Le seam partagé porte le gel AVANT la connexion, puis rend la session au
   # callback. apply et adopt ne peuvent pas dériver ce garde.
-  avec_session_service_publication(artefacts_pre, cibles, lock = lock,
+  avec_session_service_publication(artefacts_pre, requis, lock = lock,
     registre = registre, con = con, attestation = attestation, code = function(con) {
   # Le registre vivant est la source du plan (remplace LUSK_LIVE_LISTING).
   live <- lire_listing_live_registre(con)
-  plan <- plan_publication(builds = builds, live = live, lock = lock,
+  plan <- plan_publication(builds = builds_requis, live = live, lock = lock,
                            registre = registre, attributions = attributions, root = root,
                             artefacts = artefacts_pre)
-  verifier_refus_apply(plan, cibles, confirm_definition)
+  verifier_refus_apply(plan, requis, confirm_definition)
 
   recettes <- list()
   with_publication_transaction(con, {

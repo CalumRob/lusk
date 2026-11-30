@@ -60,6 +60,75 @@ test_that("density-class summary projection preserves the complete pooled readin
   expect_true(all(is.na(invalid_projection$value[invalid_projection$measure==invalid_measure])))
 })
 
+test_that("AEDAR territory summary is identical to the legacy per-territory projector", {
+  legacy_summary <- function(facts, source, bindings = aedar_aggregate_reading_bindings(),
+                             registry_size = AEDAR_TYPEQU_REGISTRY_COUNT) {
+    out <- list(); n <- 0L
+    keys <- unique(facts[c("territory_type", "territory_id")])
+    for (k in seq_len(nrow(keys))) {
+      key <- keys[k, , drop = FALSE]
+      rows <- facts[facts$territory_type == key$territory_type[[1L]] &
+        facts$territory_id == key$territory_id[[1L]], , drop = FALSE]
+      complete <- nrow(rows) == registry_size && !anyDuplicated(rows$TYPEQU)
+      for (i in seq_len(nrow(bindings))) {
+        underlying <- bindings$underlying[[i]]
+        values <- as.numeric(rows[[underlying]])
+        address_support <- if (nrow(rows) && !anyNA(rows$n_addresses) &&
+          length(unique(rows$n_addresses)) == 1L) rows$n_addresses[[1L]] else NA_real_
+        observed_support <- if (any(!is.na(rows$n_observed)))
+          sum(rows$n_observed, na.rm = TRUE) else NA_real_
+        coverage_support <- if (nrow(rows) && !anyNA(rows$coverage_status) &&
+          length(unique(rows$coverage_status)) == 1L)
+          rows$coverage_status[[1L]] else NA_character_
+        supported <- complete && all(rows$coverage_status == "covered") &&
+          length(unique(rows$n_addresses)) == 1L && rows$n_addresses[[1L]] > 0 &&
+          all(is.finite(rows$n_observed)) &&
+          all(rows$n_observed >= 0 & rows$n_observed <= rows$n_addresses) &&
+          all(is.finite(values)) && all(values >= 0) &&
+          (!endsWith(underlying, "_share") || all(values <= 1))
+        n <- n + 1L
+        out[[n]] <- data.frame(territory_type = key$territory_type[[1L]],
+          territory_id = key$territory_id[[1L]], measure = bindings$measure[[i]],
+          value = if (supported) sum(values) else NA_real_,
+          status = if (supported) "available" else "unavailable",
+          n_typequ = if (supported) nrow(rows) else NA_integer_,
+          n_addresses = address_support, n_observed = observed_support,
+          coverage_status = coverage_support, source_id = source$source_id,
+          vintage = source$vintage, source_url = source$url, licence = source$licence,
+          attribution = source$attribution, reference_date = source$reference_date,
+          publication_date = source$publication_date, stringsAsFactors = FALSE)
+      }
+    }
+    if (!length(out)) return(data.frame())
+    do.call(rbind, out)
+  }
+
+  bindings <- aedar_aggregate_reading_bindings()
+  facts <- expand.grid(territory_id = c("1", "2", "3", "4"),
+    TYPEQU = c("A", "B", "C"), stringsAsFactors = FALSE)
+  facts <- facts[order(facts$TYPEQU, facts$territory_id), , drop = FALSE]
+  facts$territory_type <- "commune"
+  facts$n_addresses <- ifelse(facts$territory_id == "2", 0L, 2L)
+  facts$n_observed <- ifelse(facts$territory_id == "2", 0L, 1L)
+  facts$coverage_status <- ifelse(facts$territory_id == "2",
+    "uncovered_no_address_origins", "covered")
+  for (i in seq_len(nrow(bindings))) {
+    base <- if (endsWith(bindings$underlying[[i]], "_share")) 0.25 else i / 10
+    facts[[bindings$underlying[[i]]]] <- ifelse(facts$territory_id == "2", NA_real_, base)
+  }
+  facts$n_observed[facts$territory_id == "3" & facts$TYPEQU == "B"] <- NA_integer_
+  share <- bindings$underlying[endsWith(bindings$underlying, "_share")][[1L]]
+  facts[[share]][facts$territory_id == "3" & facts$TYPEQU == "C"] <- 1.5
+  facts$TYPEQU[facts$territory_id == "4" & facts$TYPEQU == "C"] <- "B"
+  source <- list(source_id = "aedar_bretagne", vintage = "2026-v1",
+    url = "https://example.test/aedar", licence = "ODbL",
+    attribution = "AEDAR fixture", reference_date = as.Date("2026-01-01"),
+    publication_date = "2026-09-30")
+
+  expect_identical(project_aedar_territory_summary(facts, source, registry_size = 3L),
+    legacy_summary(facts, source, registry_size = 3L))
+})
+
 test_that("AEDAR projection preserves the complete 2025 TYPEQU registry at all four levels", {
   levels <- AEDAR_AGGREGATE_LEVELS
   axis <- read_aedar_region_typequ_fixture()
@@ -445,6 +514,52 @@ test_that("AEDAR operator uses canonical aggregate and bounded comparison manife
   expect_match(script,"Canonical AEDAR Parquets are missing; run --check first")
   expect_match(script,"LUSK_PUBLISH_AEDAR")
   expect_match(script,"disabled for cron")
+})
+
+test_that("AEDAR JSON rows preserve the legacy stream_out bytes", {
+  # Generated 2026-11-30 from origin/main
+  # df58c55aafb514f9994facdb5b834ccbb863f5f8 with:
+  # Rscript E:/Temp/opencode/measure-1197/capture-aedar-legacy-bytes.R
+  # The capture script evaluates that commit's serialize_aedar_json_rows()
+  # (jsonlite::stream_out into textConnection) on this fixture and dput()s the
+  # returned vector. SHA-256 of the newline-joined rows:
+  # 231cae51d607e14473f5a11df478f75bb62c0947a12b7e4905d8491f3db0db1f
+  x <- data.frame(
+    text = c("simple", "quote\"", "line\nbreak", "slash/", "é", "", NA_character_, "中文", "tab\tend"),
+    whole = c(1L, NA_integer_, -2L, 3L, 4L, 0L, NA_integer_, 2147483647L, -2147483647L),
+    real = c(0.1, NA_real_, pi, 1e-12, 1e20, 0, NA_real_, 1.2345678901234567, 2.2250738585072014e-308),
+    flag = c(TRUE, FALSE, NA, TRUE, FALSE, FALSE, NA, TRUE, FALSE),
+    date = as.Date(c("2026-01-01", NA, "2026-02-03", "2026-04-05", "2026-06-07", "2026-07-08", NA, "2026-09-10", "2026-11-12")),
+    stringsAsFactors = FALSE)
+  expected <- c(
+    "{\"text\":\"simple\",\"whole\":1,\"real\":0.10000000000000001,\"flag\":true,\"date\":\"2026-01-01\"}",
+    "{\"text\":\"quote\\\"\",\"whole\":null,\"real\":null,\"flag\":false,\"date\":null}",
+    "{\"text\":\"line\\nbreak\",\"whole\":-2,\"real\":3.1415926535897931,\"flag\":null,\"date\":\"2026-02-03\"}",
+    "{\"text\":\"slash/\",\"whole\":3,\"real\":9.9999999999999998e-13,\"flag\":true,\"date\":\"2026-04-05\"}",
+    "{\"text\":\"é\",\"whole\":4,\"real\":1e+20,\"flag\":false,\"date\":\"2026-06-07\"}",
+    "{\"text\":\"\",\"whole\":0,\"real\":0,\"flag\":false,\"date\":\"2026-07-08\"}",
+    "{\"text\":null,\"whole\":null,\"real\":null,\"flag\":null,\"date\":null}",
+    "{\"text\":\"中文\",\"whole\":2147483647,\"real\":1.2345678901234567,\"flag\":true,\"date\":\"2026-09-10\"}",
+    "{\"text\":\"tab\\tend\",\"whole\":-2147483647,\"real\":2.2250738585072014e-308,\"flag\":false,\"date\":\"2026-11-12\"}")
+  actual <- serialize_aedar_json_rows(x)
+  expect_identical(actual, expected)
+  expect_identical(paste(as.character(openssl::sha256(charToRaw(paste(actual, collapse = "\n")))),
+    collapse = ""), "231cae51d607e14473f5a11df478f75bb62c0947a12b7e4905d8491f3db0db1f")
+  expect_identical(serialize_aedar_json_rows(x[0, , drop = FALSE]), character())
+})
+
+test_that("AEDAR aggregate validators refuse non-finite covered measures", {
+  for (value in list(Inf, -Inf, NaN)) {
+    density <- adaptateur_aedar_density_source()
+    density$facts$count_5_walk_mean[[1L]] <- value
+    expect_error(validate_aedar_density_aggregate(density$facts,
+      density$density_reference), "covered/uncovered measure states are invalid")
+
+    littoral <- aedar_littoral_test_source_artifact()
+    littoral$facts$count_5_walk_mean[[1L]] <- value
+    expect_error(validate_aedar_littoral_aggregate(littoral$facts,
+      littoral$littoral_reference), "covered/uncovered measure states are invalid")
+  }
 })
 
 test_that("AEDAR production comparison publication is partition-bounded without legacy fallback", {

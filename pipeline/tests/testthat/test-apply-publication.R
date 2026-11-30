@@ -465,6 +465,247 @@ test_that("apply of a NEW scalar emits the full insert set; existing is scoped",
     any(grepl("offre_tc", as.character(a$params), fixed = TRUE)), logical(1))))
 })
 
+fixture_apply_magasin_36 <- function(root) {
+  reference <- artefacts_fixture_reference()
+  handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+  ids <- sprintf("scalar_%02d", 1:36)
+  digests <- artefacts_fixture_digests(paste0("source_", ids))
+  for (id in ids) {
+    p <- artefacts_fixture_scalar_indicator(id, paste0("source_", id),
+      c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
+    cmp <- comparaison_scalaire_ressource(p, id, reference)
+    if (identical(id, "scalar_02")) p$descriptors$comparison_scalar <- "scalar_01"
+    contenu <- contenu_artefact(faits_forme(handler, p), p$descriptors,
+      p$provenance, cmp)
+    ecrire_artefact_ressource(id, "scalar", contenu,
+      digests_lignage = digests_lignage_ressource(paste0("source_", id), digests),
+      root = root)
+  }
+  stats::setNames(lapply(digests, function(x)
+    list(sha256 = x$sha256, acquired_at = "2026-01-01")), names(digests))
+}
+
+test_that("apply loads only its declared closure while plan keeps the full view", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  lock <- fixture_apply_magasin_36(root)
+  charges <- character()
+  original_read <- lire_artefact_ressource
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  local_mocked_bindings(
+    lire_artefact_ressource = function(...) {
+      charges <<- c(charges, ..1)
+      original_read(...)
+    },
+    lire_listing_live_registre = function(con) data.frame(
+      ressource = character(), version = character()),
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  resultat <- apply_publication("scalar_01", root = root, registre = lock,
+    con = structure(list(), class = "mock"))
+  expect_identical(resultat$cascade, c("scalar_01", "scalar_02"))
+  expect_identical(charges, c("scalar_01", "scalar_02"))
+
+  charges <<- character()
+  plan <- plan_publication(root = root, live = data.frame(
+    ressource = character(), version = character()), registre = lock)
+  expect_equal(nrow(plan$ressources), 36L)
+  expect_setequal(charges, sprintf("scalar_%02d", 1:36))
+})
+
+test_that("apply loads a profile's declared dependency without publishing it", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  reference <- artefacts_fixture_reference()
+  handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+  part <- artefacts_fixture_scalar_indicator("part_passoires", "dpe_22",
+    c(20, 30, 40, 50, 60, 70, 80, 90, 100, 110))
+  comparaison <- comparaison_scalaire_ressource(part, "part_passoires", reference)
+  ecrit <- ecrire_artefact_ressource("part_passoires", "scalar",
+    contenu_artefact(faits_forme(handler, part), part$descriptors,
+      part$provenance, comparaison),
+    digests_lignage = digests_lignage_ressource("dpe_22",
+      artefacts_fixture_digests("dpe_22")), root = root)
+  artefact_part <- lire_artefact_ressource("part_passoires", ecrit$version, root = root)
+  profil <- artefacts_fixture_profile_artefact(root = root,
+    comparison_scalar = "part_passoires",
+    required_scalar_version = version_faits_artefact(artefact_part))
+  unrelated <- artefacts_fixture_scalar_indicator("unrelated", "unrelated_source",
+    rep(1, nrow(reference$rows)))
+  ecrire_artefact_ressource("unrelated", "scalar",
+    contenu_artefact(faits_forme(handler, unrelated), unrelated$descriptors,
+      unrelated$provenance, comparaison_scalaire_ressource(unrelated, "unrelated", reference)),
+    digests_lignage = digests_lignage_ressource("unrelated_source",
+      artefacts_fixture_digests("unrelated_source")), root = root)
+  lock <- c(profil$lock, stats::setNames(list(
+    list(sha256 = "sha256-dpe_22", acquired_at = "2026-01-01"),
+    list(sha256 = "sha256-unrelated_source", acquired_at = "2026-01-01")),
+    c("dpe_22", "unrelated_source")))
+
+  charges <- character(); vus <- list(); appliques <- character()
+  original_read <- lire_artefact_ressource
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$declared_profile$remplacer <- function(con, ressource, rows, version, ...) {
+    appliques <<- c(appliques, ressource)
+    vus <<- list(...)
+    invisible(NULL)
+  }
+  local_mocked_bindings(
+    lire_artefact_ressource = function(...) {
+      charges <<- c(charges, ..1)
+      original_read(...)
+    },
+    lire_listing_live_registre = function(con) data.frame(
+      ressource = character(), version = character()),
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  resultat <- apply_publication("distribution_dpe", root = root, registre = lock,
+    con = structure(list(), class = "mock"))
+  expect_identical(resultat$applied, "distribution_dpe")
+  expect_identical(charges, c("distribution_dpe", "part_passoires"))
+  expect_setequal(names(vus$artefacts), c("distribution_dpe", "part_passoires"))
+})
+
+fixture_apply_shared_dependency <- function(root) {
+  reference <- artefacts_fixture_reference()
+  handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+  part <- artefacts_fixture_scalar_indicator("part_passoires", "dpe_22",
+    c(20, 30, 40, 50, 60, 70, 80, 90, 100, 110))
+  comparaison <- comparaison_scalaire_ressource(part, "part_passoires", reference)
+  digests <- artefacts_fixture_digests(c("dpe_22", "profile_source_b",
+    "profile_source_c", "unrelated_source"))
+  ecrit <- ecrire_artefact_ressource("part_passoires", "scalar",
+    contenu_artefact(faits_forme(handler, part), part$descriptors,
+      part$provenance, comparaison),
+    digests_lignage = digests_lignage_ressource("dpe_22", digests), root = root)
+  artefact_part <- lire_artefact_ressource("part_passoires", ecrit$version, root = root)
+  faits_part <- version_faits_artefact(artefact_part)
+  b <- artefacts_fixture_profile_artefact(root = root, owner = "profile_b",
+    comparison_scalar = "part_passoires", required_scalar_version = faits_part,
+    source_id = "profile_source_b")
+  c_old <- artefacts_fixture_profile_artefact(root = root, owner = "profile_c",
+    comparison_scalar = "part_passoires", required_scalar_version = faits_part,
+    label = "Profile C old", source_id = "profile_source_c")
+  c_new <- artefacts_fixture_profile_artefact(root = root, owner = "profile_c",
+    comparison_scalar = "part_passoires", required_scalar_version = faits_part,
+    label = "Profile C new", source_id = "profile_source_c")
+  lock <- stats::setNames(lapply(digests, function(x)
+    list(sha256 = x$sha256, acquired_at = "2026-01-01")), names(digests))
+  list(b = b, c_old = c_old, c_new = c_new, lock = lock)
+}
+
+test_that("apply refuses a sibling profile's lineage-freeze cause in the shared component", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  fx <- fixture_apply_shared_dependency(root)
+  lock <- fx$lock
+  lock$profile_source_c$sha256 <- "sha256-derive-sibling"
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  registry$declared_profile$remplacer <- function(...) invisible(NULL)
+  lectures <- 0L
+  local_mocked_bindings(
+    lire_listing_live_registre = function(con) {
+      lectures <<- lectures + 1L
+      data.frame(ressource = character(), version = character())
+    },
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  err <- tryCatch(apply_publication("profile_b", root = root, registre = lock,
+    con = structure(list(), class = "mock")), error = identity)
+  expect_s3_class(err, "erreur_gel_release")
+  expect_match(conditionMessage(err), "profile_source_c", fixed = TRUE)
+  expect_identical(lectures, 0L)
+})
+
+test_that("apply refuses a sibling profile's definition cause in the shared component", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  fx <- fixture_apply_shared_dependency(root)
+  registry <- REGISTRE_FORMES_RESSOURCE
+  ecritures <- 0L
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  registry$declared_profile$remplacer <- function(...) {
+    ecritures <<- ecritures + 1L
+    invisible(NULL)
+  }
+  local_mocked_bindings(
+    lire_listing_live_registre = function(con) data.frame(
+      ressource = "profile_c", version = fx$c_old$version),
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  err <- tryCatch(apply_publication("profile_b", root = root, registre = fx$lock,
+    con = structure(list(), class = "mock")), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "definition")
+  expect_match(conditionMessage(err), "profile_c", fixed = TRUE)
+  expect_identical(ecritures, 0L)
+})
+
+test_that("apply keeps raccordement attestation mandatory for the targeted resource", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  reference <- artefacts_fixture_reference()
+  handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+  p <- artefacts_fixture_scalar_indicator("raccordement_tc",
+    "raccordement_gtfs_national", seq_len(nrow(reference$rows)))
+  ecrire_artefact_ressource("raccordement_tc", "scalar",
+    contenu_artefact(faits_forme(handler, p), p$descriptors, p$provenance,
+      comparaison_scalaire_ressource(p, "raccordement_tc", reference)),
+    digests_lignage = digests_lignage_ressource("raccordement_gtfs_national"),
+    root = root)
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  local_mocked_bindings(
+    lire_listing_live_registre = function(con) data.frame(
+      ressource = character(), version = character()),
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+  con <- structure(list(), class = "mock")
+
+  err <- tryCatch(apply_publication("raccordement_tc", root = root,
+    registre = list(), con = con), error = identity)
+  expect_s3_class(err, "erreur_gel_release")
+  expect_match(conditionMessage(err), "empreinte absente", fixed = TRUE)
+
+  attestation <- system.file("extdata", "attestations",
+    "raccordement-kept-sortie.example.json", package = "lusk")
+  expect_true(nzchar(attestation))
+  resultat <- apply_publication("raccordement_tc", root = root,
+    registre = list(), con = con, attestation = attestation)
+  expect_identical(resultat$applied, "raccordement_tc")
+})
+
 test_that("apply @version selects that artefact for rollback", {
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
