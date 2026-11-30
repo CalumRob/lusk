@@ -579,6 +579,94 @@ test_that("apply loads a profile's declared dependency without publishing it", {
   expect_setequal(names(vus$artefacts), c("distribution_dpe", "part_passoires"))
 })
 
+fixture_apply_shared_dependency <- function(root) {
+  reference <- artefacts_fixture_reference()
+  handler <- REGISTRE_FORMES_RESSOURCE[["scalar"]]
+  part <- artefacts_fixture_scalar_indicator("part_passoires", "dpe_22",
+    c(20, 30, 40, 50, 60, 70, 80, 90, 100, 110))
+  comparaison <- comparaison_scalaire_ressource(part, "part_passoires", reference)
+  digests <- artefacts_fixture_digests(c("dpe_22", "profile_source_b",
+    "profile_source_c", "unrelated_source"))
+  ecrit <- ecrire_artefact_ressource("part_passoires", "scalar",
+    contenu_artefact(faits_forme(handler, part), part$descriptors,
+      part$provenance, comparaison),
+    digests_lignage = digests_lignage_ressource("dpe_22", digests), root = root)
+  artefact_part <- lire_artefact_ressource("part_passoires", ecrit$version, root = root)
+  faits_part <- version_faits_artefact(artefact_part)
+  b <- artefacts_fixture_profile_artefact(root = root, owner = "profile_b",
+    comparison_scalar = "part_passoires", required_scalar_version = faits_part,
+    source_id = "profile_source_b")
+  c_old <- artefacts_fixture_profile_artefact(root = root, owner = "profile_c",
+    comparison_scalar = "part_passoires", required_scalar_version = faits_part,
+    label = "Profile C old", source_id = "profile_source_c")
+  c_new <- artefacts_fixture_profile_artefact(root = root, owner = "profile_c",
+    comparison_scalar = "part_passoires", required_scalar_version = faits_part,
+    label = "Profile C new", source_id = "profile_source_c")
+  lock <- stats::setNames(lapply(digests, function(x)
+    list(sha256 = x$sha256, acquired_at = "2026-01-01")), names(digests))
+  list(b = b, c_old = c_old, c_new = c_new, lock = lock)
+}
+
+test_that("apply refuses a sibling profile's lineage-freeze cause in the shared component", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  fx <- fixture_apply_shared_dependency(root)
+  lock <- fx$lock
+  lock$profile_source_c$sha256 <- "sha256-derive-sibling"
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  registry$declared_profile$remplacer <- function(...) invisible(NULL)
+  lectures <- 0L
+  local_mocked_bindings(
+    lire_listing_live_registre = function(con) {
+      lectures <<- lectures + 1L
+      data.frame(ressource = character(), version = character())
+    },
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  err <- tryCatch(apply_publication("profile_b", root = root, registre = lock,
+    con = structure(list(), class = "mock")), error = identity)
+  expect_s3_class(err, "erreur_gel_release")
+  expect_match(conditionMessage(err), "profile_source_c", fixed = TRUE)
+  expect_identical(lectures, 0L)
+})
+
+test_that("apply refuses a sibling profile's definition cause in the shared component", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  fx <- fixture_apply_shared_dependency(root)
+  registry <- REGISTRE_FORMES_RESSOURCE
+  ecritures <- 0L
+  registry$scalar$remplacer <- function(...) invisible(NULL)
+  registry$declared_profile$remplacer <- function(...) {
+    ecritures <<- ecritures + 1L
+    invisible(NULL)
+  }
+  local_mocked_bindings(
+    lire_listing_live_registre = function(con) data.frame(
+      ressource = "profile_c", version = fx$c_old$version),
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+
+  err <- tryCatch(apply_publication("profile_b", root = root, registre = fx$lock,
+    con = structure(list(), class = "mock")), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "definition")
+  expect_match(conditionMessage(err), "profile_c", fixed = TRUE)
+  expect_identical(ecritures, 0L)
+})
+
 test_that("apply keeps raccordement attestation mandatory for the targeted resource", {
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE)

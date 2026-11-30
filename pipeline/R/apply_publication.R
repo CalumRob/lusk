@@ -104,23 +104,6 @@ charger_dependances_artefacts_construits <- function(builds, root = NULL) {
   artefacts
 }
 
-# Les dépendances déclarées ne font pas partie de la cascade de publication
-# lorsqu'on applique le profil seul : elles ne sont pas réécrites. Elles restent
-# néanmoins nécessaires à l'adaptateur pour comparer sa version de faits
-# enregistrée à l'artefact construit, comme avant le chargement scoped.
-dependances_apply <- function(cibles, artefacts) {
-  retenus <- unique(as.character(cibles))
-  repeat {
-    deps <- vapply(retenus, function(id)
-      dependance_scalaire_ressource(artefacts[[id]]), character(1))
-    deps <- deps[!is.na(deps) & deps %in% names(artefacts)]
-    ajoutes <- setdiff(deps, retenus)
-    if (!length(ajoutes)) break
-    retenus <- c(retenus, ajoutes)
-  }
-  retenus
-}
-
 # Refus PRÉFLIGHT : chaque membre de la fermeture doit avoir un adaptateur de
 # sa forme. Aucune connexion, aucune écriture — y compris `projeter` pour un
 # `apply` normal (la retirement n'a besoin que de `remplacer`).
@@ -266,24 +249,30 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
   } else {
     fermeture_cascade_publication(analysés$ressource, artefacts_dependances)
   }
-  requis <- if (isTRUE(retire)) cibles else
-    dependances_apply(cibles, artefacts_dependances)
+  # Le préflight couvre la COMPOSANTE CONNEXE complète, pas seulement les
+  # dépendances forward des cibles. `composantes_cascade` est la seule traversée
+  # du graphe : les profils frères qui déclarent la même scalaire partagent le
+  # même verdict de refus. La publication, elle, reste limitée à `cibles`.
+  composantes <- if (isTRUE(retire)) list(cibles) else
+    composantes_cascade(names(artefacts_dependances), artefacts_dependances)
+  requis <- unique(c(cibles, unlist(lapply(composantes, function(composante)
+    if (any(cibles %in% composante)) composante else character()), use.names = FALSE)))
   indices_requis <- match(requis, as.character(builds$ressource))
   builds_requis <- builds[indices_requis[!is.na(indices_requis)], , drop = FALSE]
   artefacts_pre <- enrichir_lignage_attestation(
     charger_artefacts_construits(builds_requis, root), attestation)
-  verifier_adaptateurs_apply(cibles, artefacts_pre, retire = retire)
+  verifier_adaptateurs_apply(requis, artefacts_pre, retire = retire)
 
   # Le seam partagé porte le gel AVANT la connexion, puis rend la session au
   # callback. apply et adopt ne peuvent pas dériver ce garde.
-  avec_session_service_publication(artefacts_pre, cibles, lock = lock,
+  avec_session_service_publication(artefacts_pre, requis, lock = lock,
     registre = registre, con = con, attestation = attestation, code = function(con) {
   # Le registre vivant est la source du plan (remplace LUSK_LIVE_LISTING).
   live <- lire_listing_live_registre(con)
   plan <- plan_publication(builds = builds_requis, live = live, lock = lock,
                            registre = registre, attributions = attributions, root = root,
                             artefacts = artefacts_pre)
-  verifier_refus_apply(plan, cibles, confirm_definition)
+  verifier_refus_apply(plan, requis, confirm_definition)
 
   recettes <- list()
   with_publication_transaction(con, {
