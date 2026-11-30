@@ -127,7 +127,17 @@ absence_comparaison <- function(x) {
 # unnamed arrays keep their order instead of collapsing to an empty list.
 .decoder_json_adoption <- function(x) {
   if (!length(x)) return(I(list()))
-  valeurs <- jsonlite::fromJSON(paste0("[", paste(as.character(x), collapse = ","), "]"),
+  x <- as.character(x)
+  # The former per-cell jsonlite decoder refused SQL NULL and empty/whitespace
+  # cells. Preserve that typed refusal instead of letting the batch turn NA into
+  # invalid JSON text or an empty cell into a valid JSON empty string.
+  invalides <- is.na(x) | !nzchar(trimws(x))
+  if (any(invalides)) {
+    premier <- which(invalides)[[1L]]
+    stop(if (is.na(x[[premier]])) "missing value where TRUE/FALSE needed" else
+           "parse error: premature EOF", call. = FALSE)
+  }
+  valeurs <- jsonlite::fromJSON(paste0("[", paste(x, collapse = ","), "]"),
                                 simplifyVector = FALSE)
   if (!is.list(valeurs) || length(valeurs) != length(x))
     stop("Adoption JSON column did not decode one value per persisted row", call. = FALSE)

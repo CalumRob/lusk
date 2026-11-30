@@ -83,6 +83,28 @@ test_that("adoption decodes jsonb by value independently of object key order", {
   }
 })
 
+test_that("jsonb SQL NULL and empty cells retain origin/main's typed decode refusal", {
+  handler <- list(colonnes_json = list(facts = "payload"))
+  comparer <- function(attendu, live) comparer_lignes_persistees(
+    list(facts = data.frame(id = seq_along(attendu), payload = attendu,
+                            stringsAsFactors = FALSE)),
+    list(facts = data.frame(id = seq_along(live), payload = live,
+                            stringsAsFactors = FALSE)), handler)
+  # Established by running these cases against origin/main's per-cell decoder:
+  # it refuses SQL NULL before comparison, including NULL on both sides, and
+  # refuses an empty cell as premature EOF. JSON null ("null") is not SQL NULL.
+  expect_error(comparer(c(NA_character_), c(NA_character_)),
+               "missing value where TRUE/FALSE needed", fixed = TRUE)
+  expect_error(comparer(c(NA_character_), '{"a":1}'),
+               "missing value where TRUE/FALSE needed", fixed = TRUE)
+  expect_error(comparer(c(NA_character_), "null"),
+               "missing value where TRUE/FALSE needed", fixed = TRUE)
+  expect_error(comparer("", ""), "parse error: premature EOF", fixed = TRUE)
+  expect_error(comparer(c(NA_character_, NA_character_, NA_character_),
+                       c(NA_character_, NA_character_, NA_character_)),
+               "missing value where TRUE/FALSE needed", fixed = TRUE)
+})
+
 test_that("jsonb tie-breakers preserve exact decoded types and explicit nulls", {
   handler <- list(colonnes_json = list(facts = "payload"))
   attendu <- list(facts = data.frame(id = c(1L, 1L),
