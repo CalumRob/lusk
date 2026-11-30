@@ -3,13 +3,21 @@
 # Thin dispatcher: every command lives in pipeline/R/publication_cli.R as an entry
 # function that tests call exactly as the operator does.
 #   split <sortie>            -> immutable per-resource artefacts (LUSK_ARTEFACTS)
-#   plan [sortie]             -> READ-ONLY plan. Never opens a serving connection
-#                                (#1136). Live source = explicit offline listing file
-#                                LUSK_LIVE_LISTING.
-#   listing                   -> prints the LIVE registry as the JSON listing `plan`
-#                                reads, read-only, through the shared serving-session
-#                                seam: `listing > live.json` then
-#                                `LUSK_LIVE_LISTING=live.json plan <sortie>`.
+#   plan [sortie]             -> READ-ONLY plan over the artefact store built by
+#                                `split`/`adopt` (LUSK_ARTEFACTS). Never opens a
+#                                serving connection (#1136). The sortie supplies the
+#                                attributions and its closed resource inventory; the
+#                                live source is the explicit offline listing file
+#                                LUSK_LIVE_LISTING. Refuses (magasin_vide /
+#                                magasin_incomplet) an empty or incomplete store
+#                                instead of reporting a false green (#1205).
+#   listing --output <file>   -> writes the LIVE registry as the JSON listing `plan`
+#                                reads: read-only, through the shared serving-session
+#                                seam, UTF-8 without BOM, atomically (temporary file in
+#                                the same directory, then rename). Then
+#                                `LUSK_LIVE_LISTING=<file> plan <sortie>`. The listing
+#                                never goes to stdout: renv prints its startup notice
+#                                there before our code runs (#1205).
 #   adopt <sortie> [--dry-run] [--attestation <file>]
 #                             -> split the kept sortie, prove EVERY resource's
 #                                live rows equal its artefact, then write only
