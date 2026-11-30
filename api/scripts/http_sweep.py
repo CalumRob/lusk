@@ -472,6 +472,13 @@ def _coordinates(resource):
     return {axis: [str(value)] for axis, value in point.items()}
 
 
+def _coordinates_for_intent(resource, intent_kind):
+    coordinate_intents = resource.get("intents_with_coordinates")
+    if coordinate_intents is None:
+        coordinate_intents = resource.get("intents", ())
+    return _coordinates(resource) if intent_kind in coordinate_intents else None
+
+
 def _contexts_for_level(resource, level):
     by_level = resource.get("context_values_by_level")
     if isinstance(by_level, dict) and by_level:
@@ -500,7 +507,7 @@ def _item(resource, target, intent, request_id, *, level=None, members=()):
         "id": request_id,
         "resource": resource["resource_id"],
         "target": {"kind": "territory", "type": target["type"], "id": target["id"]},
-        "coordinates": _coordinates(resource),
+        "coordinates": _coordinates_for_intent(resource, intent["kind"]),
         "intent": intent,
     }
     if level is not None:
@@ -609,7 +616,7 @@ def _plan_reads(resources, candidates, targets):
                 "resource": resource_id,
                 "level": "named_reference",
                 "target": {"kind": "named_reference", "id": resource["target_ids"][0]},
-                "coordinates": _coordinates(resource),
+                "coordinates": _coordinates_for_intent(resource, "facts"),
                 "intent": {"kind": "facts"},
             }
             plan.append(spec)
@@ -728,7 +735,7 @@ def run_sweep(transport, *, base_url="http://testserver", concurrency=DEFAULT_CO
             report["discovered_resources"] = [
                 {key: resource.get(key) for key in (
                     "resource_id", "allowed_levels", "target_kinds", "target_ids", "intents",
-                    "context_values", "context_values_by_level", "axes")}
+                    "intents_with_coordinates", "context_values", "context_values_by_level", "axes")}
                 for resource in resources
             ]
             candidates = _discover_candidates(

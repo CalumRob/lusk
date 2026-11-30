@@ -48,6 +48,9 @@ class IndicatorResource:
     dynamic_axes: tuple[str, ...]
     fields: tuple[str, ...]
     intents: tuple[str, ...]
+    # Intents that accept the resource's advertised coordinate point. `None`
+    # preserves the legacy all-intents default for hand-built catalogues.
+    intents_with_coordinates: tuple[str, ...] | None = None
     # Indicator-only discovery capabilities. `None` means a non-indicator
     # semantic resource has no declared map-layer eligibility.
     map_eligible: bool | None = None

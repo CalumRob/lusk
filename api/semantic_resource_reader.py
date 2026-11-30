@@ -28,12 +28,13 @@ def profile_comparison_default(conn, resource_id):
 
 
 def fixed_profile_comparison_supported(default_detail, comparison_scalar):
-    """Whether the published profile has a fixed comparison facet.
+    """Whether a fixed profile comparison accepts an explicit profile point.
 
-    A scalar-backed profile compares through its declared linked scalar facet;
-    its bins remain profile facts and are never reinterpreted as that scalar.
+    Scalar-backed profiles keep their linked scalar facet and reject profile
+    coordinates under the fixed intent (#960); selected comparisons retain
+    their existing coordinate semantics.
     """
-    return comparison_scalar is not None or bool(default_detail)
+    return comparison_scalar is None and bool(default_detail)
 
 
 def profile_comparison_coordinates(item, resource, default):
@@ -54,11 +55,6 @@ def profile_comparison_coordinates(item, resource, default):
         if not fixed_profile_comparison_supported(default_detail, comparison_scalar):
             raise HTTPException(
                 422, "Fixed profile comparisons require a declared detail facet")
-        if comparison_scalar is not None:
-            # The coordinate filters profile facts only. The fixed comparison
-            # remains the published linked scalar, exactly as in the selected
-            # comparison path; a DPE bin never becomes the scalar facet.
-            return None
         if (coordinates.get("detail") == default_detail
                 and coordinates.get("sex") == default_sex):
             return None

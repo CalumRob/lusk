@@ -39,7 +39,11 @@ read returns the classified `503` above. Each resource's `sources` contains its
 declared native source identities, including producer-declared vintage IDs when
 one editorial source record covers multiple territorial source snapshots;
 callers bind response provenance to these identities, not to a page's editorial
-source list.
+source list. `intents_with_coordinates` names the intents that accept the
+resource's advertised coordinate point. An intent omitted from that list must
+be requested without `coordinates`; for example, a scalar-backed profile's
+`fixed_comparison` is coordinate-less even though its facts and selected
+comparison accept profile-bin coordinates.
 
 Each indicator resource also returns two additive producer capabilities:
 
@@ -199,8 +203,8 @@ generation and the cohort's per-cell provenance — not the default comparison
 publication generation: a missing/stale `profile_resource_comparison_publication`
 fails the published default read closed while the alternate point still serves
 from the same committed cells, which is intentional. A scalar-backed profile keeps its
-linked scalar facet under both comparison intents: profile coordinates filter
-profile facts only and never reinterpret a bin as that scalar.
+linked scalar facet: `fixed_comparison` rejects its profile coordinates with
+`422`, while `selected_comparison` keeps its existing coordinate semantics.
 Fixed profile comparisons (published default or alternate declared point) also
 reject `member_ranks` with `422`; that cohort-sized projection stays a
 selected-comparison field.

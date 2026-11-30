@@ -510,3 +510,26 @@ def test_plan_skips_fixed_comparison_when_the_level_has_no_declared_context():
                    for spec in plan)
     assert any(spec["level"] == "commune" and spec["intent"].get("context") == "bretagne"
                for spec in plan)
+
+
+def test_plan_omits_coordinates_for_intents_that_do_not_advertise_them():
+    resource = {
+        "resource_id": "fixture_profile",
+        "allowed_levels": ["commune"],
+        "target_kinds": ["territory"],
+        "intents": ["facts", "fixed_comparison", "selected_comparison"],
+        "intents_with_coordinates": ["facts", "selected_comparison"],
+        "axes": ["detail"],
+        "axis_values": [["detail", ["A"]]],
+        "context_values": [],
+    }
+    candidates = [{"type": "commune", "id": "c-one", "name": "Commune"}]
+    targets = {
+        "commune:C": {"type": "commune", "id": "c-one", "selection": "littoral:C"},
+        "commune:NC": {"type": "commune", "id": "c-one", "selection": "littoral:NC"},
+    }
+    plan = http_sweep._plan_reads([resource], candidates, targets)
+    fixed = [spec for spec in plan if spec["intent"]["kind"] == "fixed_comparison"]
+    facts = [spec for spec in plan if spec["intent"]["kind"] == "facts"]
+    assert fixed and all(spec["coordinates"] is None for spec in fixed)
+    assert facts and all(spec["coordinates"] == {"detail": ["A"]} for spec in facts)

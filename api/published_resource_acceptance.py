@@ -116,30 +116,41 @@ class PublishedResourceAcceptance:
                                  if "territory" in resource.target_kinds)
         has_named_reference = "named_reference" in resource.target_kinds
 
-        facts_accepted = True
-        if territory_levels:
-            facts_accepted = all(self.accepts(candidate, self._item(
-                candidate, target_kind="territory", level=level, intent_kind="facts",
-                context=None, coordinates=point)) for level in territory_levels)
-        if has_named_reference:
-            facts_accepted = facts_accepted and self.accepts(candidate, self._item(
-                candidate, target_kind="named_reference", level=resource.allowed_levels[0],
-                intent_kind="facts", context=None, coordinates=point))
+        def accepts_facts(coordinates):
+            accepted = True
+            if territory_levels:
+                accepted = all(self.accepts(candidate, self._item(
+                    candidate, target_kind="territory", level=level, intent_kind="facts",
+                    context=None, coordinates=coordinates)) for level in territory_levels)
+            if has_named_reference:
+                accepted = accepted and self.accepts(candidate, self._item(
+                    candidate, target_kind="named_reference", level=resource.allowed_levels[0],
+                    intent_kind="facts", context=None, coordinates=coordinates))
+            return accepted
 
-        selected_accepted = bool(territory_levels) and all(self.accepts(
-            candidate, self._item(candidate, target_kind="territory", level=level,
-                                  intent_kind="selected_comparison", context=None,
-                                  coordinates=point)) for level in territory_levels)
+        def accepts_selected(coordinates):
+            return bool(territory_levels) and all(self.accepts(
+                candidate, self._item(candidate, target_kind="territory", level=level,
+                                      intent_kind="selected_comparison", context=None,
+                                      coordinates=coordinates)) for level in territory_levels)
+
+        facts_accepted = accepts_facts(None)
+        selected_accepted = accepts_selected(None)
 
         contexts_by_level = {}
         fixed_accepted = False
         if territory_levels:
             for level in territory_levels:
                 contexts = tuple(resource.context_values or ("default",))
-                accepted = tuple(context for context in contexts if self.accepts(
-                    candidate, self._item(candidate, target_kind="territory", level=level,
-                                          intent_kind="fixed_comparison", context=context,
-                                          coordinates=point)))
+                accepted = tuple(context for context in contexts if (
+                    self.accepts(candidate, self._item(
+                        candidate, target_kind="territory", level=level,
+                        intent_kind="fixed_comparison", context=context,
+                        coordinates=None))
+                    or self.accepts(candidate, self._item(
+                        candidate, target_kind="territory", level=level,
+                        intent_kind="fixed_comparison", context=context,
+                        coordinates=point))))
                 contexts_by_level[level] = accepted
                 fixed_accepted = fixed_accepted or bool(accepted)
 
@@ -149,6 +160,22 @@ class PublishedResourceAcceptance:
             or (intent == "selected_comparison" and selected_accepted)
             or (intent == "fixed_comparison" and fixed_accepted)
         )
+        if point is None:
+            intents_with_coordinates = intents
+        else:
+            coordinate_intents = []
+            if "facts" in intents and accepts_facts(point):
+                coordinate_intents.append("facts")
+            if "selected_comparison" in intents and accepts_selected(point):
+                coordinate_intents.append("selected_comparison")
+            if "fixed_comparison" in intents and all(
+                    self.accepts(candidate, self._item(
+                        candidate, target_kind="territory", level=level,
+                        intent_kind="fixed_comparison", context=context,
+                        coordinates=point))
+                    for level, contexts in contexts_by_level.items() for context in contexts):
+                coordinate_intents.append("fixed_comparison")
+            intents_with_coordinates = tuple(coordinate_intents)
         context_values = resource.context_values
         level_contexts = {}
         if context_values and "fixed_comparison" in intents:
@@ -159,6 +186,7 @@ class PublishedResourceAcceptance:
         return replace(
             candidate,
             intents=intents,
+            intents_with_coordinates=intents_with_coordinates,
             context_values=context_values,
             context_values_by_level=level_contexts,
         )

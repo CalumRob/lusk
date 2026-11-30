@@ -299,18 +299,28 @@ def test_owned_series_discovery_uses_the_published_descriptor_domain():
         assert "coordinate value is not declared" in refused.json()["detail"].lower()
 
 
-def test_scalar_backed_profile_fixed_comparison_uses_its_published_scalar_facet():
+def test_scalar_backed_profile_fixed_comparison_stays_coordinate_less():
     with client_env() as (client, _connection, _reader):
         resources = _resources(client)
-        assert "fixed_comparison" in resources["distribution_dpe"]["intents"]
+        profile = resources["distribution_dpe"]
+        assert "fixed_comparison" in profile["intents"]
+        assert "fixed_comparison" not in profile["intents_with_coordinates"]
 
         accepted = client.post("/api/resources/read", json={
+            "resource": "distribution_dpe",
+            "target": {"kind": "territory", "type": "commune", "id": "c1"},
+            "intent": {"kind": "fixed_comparison", "context": "default"},
+        })
+        assert accepted.status_code == 200, accepted.text
+
+        refused = client.post("/api/resources/read", json={
             "resource": "distribution_dpe",
             "target": {"kind": "territory", "type": "commune", "id": "c1"},
             "coordinates": {"detail": ["A"]},
             "intent": {"kind": "fixed_comparison", "context": "default"},
         })
-        assert accepted.status_code == 200, accepted.text
+        assert refused.status_code == 422
+        assert refused.json()["detail"] == "Fixed profile comparisons require a declared detail facet"
 
 
 def test_aedar_fixed_comparison_contexts_are_discovered_per_level():
@@ -347,19 +357,21 @@ def _advertised_items(resources):
             })
         if "territory" not in resource["target_kinds"]:
             continue
+        coordinate_intents = resource.get("intents_with_coordinates", resource["intents"])
         for level in resource["allowed_levels"]:
             for intent_kind in resource["intents"]:
+                intent_coordinates = coordinates if intent_kind in coordinate_intents else None
                 if intent_kind == "facts":
-                    yield _item(resource, level, intent_kind, coordinates=coordinates)
+                    yield _item(resource, level, intent_kind, coordinates=intent_coordinates)
                 elif intent_kind == "selected_comparison":
-                    yield _item(resource, level, intent_kind, coordinates=coordinates)
+                    yield _item(resource, level, intent_kind, coordinates=intent_coordinates)
                 elif intent_kind == "fixed_comparison":
                     by_level = resource.get("context_values_by_level")
                     contexts = (by_level.get(level, []) if isinstance(by_level, dict)
                                 else resource.get("context_values") or ["default"])
                     for context in contexts:
                         yield _item(resource, level, intent_kind, context=context,
-                                    coordinates=coordinates)
+                                    coordinates=intent_coordinates)
 
 
 def test_every_advertised_fixture_combination_passes_reader_preflight():
