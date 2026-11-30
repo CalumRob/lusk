@@ -52,6 +52,22 @@ class Connection:
             requested = set(params[0])
             rows = [(PUBLISHED, "scalar", "published-v1", "ref-v1")] if PUBLISHED in requested else []
             return Cursor(rows)
+        # Discovery's seven set-based descriptor prefetches; a scalar resource
+        # has no typed descriptor rows.
+        if "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route FROM series_dataset_descriptor" in normalized:
+            return Cursor()
+        if "FROM series_named_reference_descriptor d JOIN series_dataset_descriptor s" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,axis_values FROM series_descriptor" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+            return Cursor()
+        if "SELECT indicator_id,detail_key FROM observed_collection_category" in normalized:
+            return Cursor()
+        if "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation" in normalized:
+            return Cursor()
         if "to_regclass" in normalized:
             return Cursor([(params[0],)])
         if "table_name='territory_reference'" in normalized:

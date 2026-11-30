@@ -959,29 +959,44 @@ class ReaderPublishedAcceptance:
         self._profile_defaults = {}
 
     def prefetch(self, resources):
-        """Load every descriptor domain in seven set-based queries."""
+        """Load the descriptor families the live shapes need, set-based.
+
+        One query per family (at most seven), never one per resource, so the
+        catalogue cost does not grow with the number of resources. A family
+        absent from the live catalogue is not queried, which also keeps an
+        upgrade schema without that family's tables readable.
+        """
         if self._prefetched or not resources:
             return
-        series_rows = self._conn.execute(
-            "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route "
-            "FROM series_dataset_descriptor").fetchall()
-        alias_rows = self._conn.execute(
-            "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,"
-            "d.reference_indicator_id,d.active_read_route,s.axis_values "
-            "FROM series_named_reference_descriptor d "
-            "JOIN series_dataset_descriptor s USING(dataset_id,indicator_id)").fetchall()
-        legacy_series_rows = self._conn.execute(
-            "SELECT indicator_id,axis_values FROM series_descriptor").fetchall()
-        profile_axis_rows = self._conn.execute(
-            "SELECT indicator_id,axis_name,axis_key FROM profile_axis").fetchall()
-        profile_default_rows = self._conn.execute(
-            "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
-            "FROM profile_descriptor").fetchall()
-        category_rows = self._conn.execute(
-            "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall()
-        period_rows = self._conn.execute(
-            "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
-        ).fetchall()
+        shapes = set().union(*(resource.shapes for resource in resources))
+        series_rows = alias_rows = legacy_series_rows = ()
+        profile_axis_rows = profile_default_rows = ()
+        category_rows = period_rows = ()
+        if shapes & {"ordered_series", "named_reference"}:
+            series_rows = self._conn.execute(
+                "SELECT dataset_id,theme_id,indicator_id,axis_values,active_read_route "
+                "FROM series_dataset_descriptor").fetchall()
+            legacy_series_rows = self._conn.execute(
+                "SELECT indicator_id,axis_values FROM series_descriptor").fetchall()
+        if "named_reference" in shapes:
+            alias_rows = self._conn.execute(
+                "SELECT d.dataset_id,s.theme_id,d.indicator_id,d.reference_id,"
+                "d.reference_indicator_id,d.active_read_route,s.axis_values "
+                "FROM series_named_reference_descriptor d "
+                "JOIN series_dataset_descriptor s USING(dataset_id,indicator_id)").fetchall()
+        if "declared_profile" in shapes:
+            profile_axis_rows = self._conn.execute(
+                "SELECT indicator_id,axis_name,axis_key FROM profile_axis").fetchall()
+            profile_default_rows = self._conn.execute(
+                "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
+                "FROM profile_descriptor").fetchall()
+        if shapes & {"period_detail", "anchored_membership"}:
+            category_rows = self._conn.execute(
+                "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall()
+        if "period_detail" in shapes:
+            period_rows = self._conn.execute(
+                "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
+            ).fetchall()
         self._descriptor_conn = _BatchedDescriptorConnection(
             series_rows=series_rows,
             alias_rows=alias_rows,

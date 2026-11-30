@@ -129,7 +129,9 @@ def test_catalogue_lists_only_live_version_bound_descriptors(monkeypatch, tmp_pa
     assert catalogue.resources_by_id["resource_a"].label == "A"
     assert catalogue.resources_by_id["resource_a"].counts_available is True
     assert catalogue.resources_by_id["resource_a"].sources == ("source_a", "source_a_2026")
-    assert len(conn.statements) == 8
+    # Scalar-only catalogue: the one registry query and no descriptor family
+    # prefetch (see test_discovery_acceptance_contract for the mixed bound).
+    assert len(conn.statements) == 1
 
 
 def test_adding_a_registry_descriptor_needs_no_image_or_grammar_change():

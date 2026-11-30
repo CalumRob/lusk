@@ -503,9 +503,19 @@ def test_every_advertised_fixture_combination_passes_reader_preflight():
             assert isinstance(estimate, int) and estimate >= 0, item
 
 
+# One catalogue query plus one set-based prefetch per live descriptor family.
+# This series + declared-profile fixture uses four families (owned series,
+# legacy series, profile axis, profile default) and never one query per
+# resource, so the count does not grow with the catalogue: 5 queries for 38
+# live resources, versus 191 before the batch. A catalogue with every family
+# live tops out at 8 (1 + 7).
+DISCOVERY_SELECT_QUERIES = 5
+
+
 def test_discovery_descriptor_query_count_is_constant_as_resource_count_grows():
     counts = []
-    for resource_count in (1, 30):
+    # 19 pairs = 38 advertised resources, the order of the live catalogue.
+    for resource_count in (1, 19):
         connection = BatchCountingConnection(resource_count)
         with client_env(connection) as (client, _connection, _reader):
             response = client.get("/api/resources")
@@ -513,7 +523,7 @@ def test_discovery_descriptor_query_count_is_constant_as_resource_count_grows():
             assert len(response.json()["resources"]) == resource_count * 2
         selects = sum(sql.startswith("SELECT") for sql in connection.statements)
         counts.append(selects)
-    assert counts == [8, 8]
+    assert counts == [DISCOVERY_SELECT_QUERIES, DISCOVERY_SELECT_QUERIES]
 
 
 def test_discovery_survives_resources_with_unavailable_typed_descriptors():
