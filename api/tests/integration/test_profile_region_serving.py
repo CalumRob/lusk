@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.schema_template import clone_schema
 
 pytestmark = pytest.mark.integration
@@ -40,7 +41,8 @@ def test_profile_schema_publishes_and_serves_region_facts():
                 conn.execute("INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,ordinal) VALUES('age_du_bati','detail','lt1919','Before 1919',0)")
                 conn.execute("INSERT INTO profile_observation(indicator_id,territory_id,territory_type,detail_key,sex_key,sex_axis_name,value,status) VALUES('age_du_bati','22001','commune','lt1919','',NULL,0.25,'measured')")
                 conn.execute("INSERT INTO profile_observation_source VALUES('age_du_bati','22001','lt1919','','fixture','fixture-v1')")
-                conn.execute("INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version) VALUES('declared_profile','profile-v1',1,'ref-v1')")
+                publish_resource(conn, 'age_du_bati', 'declared_profile', 'profile-v1',
+                                 reference_content_version='ref-v1')
             old=conn.execute('SELECT * FROM profile_observation').fetchall()
             with conn.transaction():
                 # A declared region level is current profile behaviour: the fact
@@ -48,7 +50,8 @@ def test_profile_schema_publishes_and_serves_region_facts():
                 # stays byte-identical.
                 conn.execute("INSERT INTO profile_observation(indicator_id,territory_id,territory_type,detail_key,sex_key,sex_axis_name,value,status) VALUES('age_du_bati','53','region','lt1919','',NULL,0.09,'measured')")
                 conn.execute("INSERT INTO profile_observation_source VALUES('age_du_bati','53','lt1919','','fixture','fixture-v1')")
-                conn.execute("UPDATE table_publication SET row_count=2 WHERE table_name='declared_profile'")
+                publish_resource(conn, 'age_du_bati', 'declared_profile', 'profile-v2',
+                                 reference_content_version='ref-v1')
             assert conn.execute("SELECT * FROM profile_observation WHERE territory_id='22001'").fetchall()==old
             reader_role=urlsplit(os.environ['LUSK_TEST_READ_DSN']).username
             if not reader_role or not __import__('re').fullmatch(r'[A-Za-z0-9_$-]+',reader_role):

@@ -44,7 +44,9 @@ BEGIN
     WHERE n.nspname = src AND c.contype IN ('c', 'p', 'u', 'x')
     ORDER BY c.contype DESC, c.conname
   LOOP
-    EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s', dst, r.relname, r.conname, r.def);
+    EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s', dst, r.relname, r.conname,
+                   replace(replace(r.def, format('"%I".', src), format('%I.', dst)),
+                           format('%I.', src), format('%I.', dst)));
   END LOOP;
 
   -- Indexes that do not back a constraint, with their reviewed names.
@@ -70,7 +72,9 @@ BEGIN
     WHERE n.nspname = src AND c.contype = 'f'
     ORDER BY c.conname
   LOOP
-    EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s', dst, r.relname, r.conname, r.def);
+    EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s', dst, r.relname, r.conname,
+                   replace(replace(r.def, format('"%I".', src), format('%I.', dst)),
+                           format('%I.', src), format('%I.', dst)));
   END LOOP;
 
   -- Functions before triggers; the body is unqualified and resolves through

@@ -3,8 +3,8 @@
 
 .guarded_template_contract <- function(con, schema) {
   normalize <- function(text) {
-    text <- gsub(paste0('"', schema, '"\\\\.'), "", text)
-    gsub(paste0("\\\\b", schema, "\\\\."), "", text)
+    text <- gsub(paste0('"', schema, '"\\.'), "", text)
+    gsub(paste0("\\b", schema, "\\."), "", text)
   }
   tables <- DBI::dbGetQuery(con, paste(
     "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace",
@@ -53,7 +53,6 @@
 
 test_that("guarded: the run template clones the fresh schema.sql contract", {
   con <- .guarded_template_connect()
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
   fresh <- paste0("it_tpl_fresh_",
     paste(sample(c(letters, 0:9), 12, TRUE), collapse = ""))
   cloned <- paste0("it_tpl_clone_",
@@ -61,6 +60,7 @@ test_that("guarded: the run template clones the fresh schema.sql contract", {
   on.exit({
     for (schema in c(fresh, cloned))
       DBI::dbExecute(con, sprintf('DROP SCHEMA IF EXISTS "%s" CASCADE', schema))
+    DBI::dbDisconnect(con)
   }, add = TRUE)
   DBI::dbExecute(con, sprintf('CREATE SCHEMA "%s"', fresh))
   DBI::dbExecute(con, sprintf('SET search_path TO "%s"', fresh))
@@ -78,6 +78,6 @@ test_that("guarded: the run template clones the fresh schema.sql contract", {
   for (table in expected$tables) {
     count <- DBI::dbGetQuery(con, sprintf('SELECT count(*) AS n FROM "%s"."%s"',
                                           cloned, table))$n[[1L]]
-    expect_identical(count, 0L, info = table)
+    expect_equal(as.numeric(count), 0, info = table)
   }
 })
