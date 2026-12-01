@@ -21,6 +21,14 @@ test-only database, dedicated roles, and private passfile setup. The persistent 
 `lusk_it_contract`; per-run random schemas are disposable. Never point tests at the serving
 database `lusk` or copy credentials into the repository.
 
+**No volume runs on the Pi's PostgreSQL (owner, 2026-12-01).** `lusk_it_contract`, `lusk_rehearsal`
+and the serving `lusk` live in ONE PostgreSQL server: a crash in any database restarts all of them,
+production included (a 1.47 M-row single-transaction test did exactly that on 2026-12-01). Guarded
+tests stay on small fixtures; agents never load a full real artefact, run a volume or performance
+experiment, or open a bulk transaction there. Volume measurements run on a PostgreSQL off the Pi
+(e.g. a local one on the owner's PC), with the owner's go. Production-sized `apply` rehearsals on
+`lusk_rehearsal` stay owner-run, in a window.
+
 **Two passfiles on the owner's PC (since 2026-11-25).** The libpq default
 `%APPDATA%\PostgreSQL\pgpass.conf` holds **only** the two `lusk_it_contract` test roles, so a
 connection that forgets to set `PGPASSFILE`, or names the wrong database, can never authenticate to
