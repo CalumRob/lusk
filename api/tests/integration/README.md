@@ -618,7 +618,7 @@ Two guarded proofs, both non-retained and disposable:
   and that the schema refuses an undeclared Cellule, a value without « mesurée »,
   a status outside the closed set and a Cellule without a source vintage.
 - `api/tests/integration/test_cellule_store_http.py` creates one guarded schema,
-  has `pipeline/scripts/smoke-cellule-store-postgres.R` publish the SAME artefact
+  has `pipeline/scripts/cellule-store-guarded-postgres.R` publish the SAME artefact
   through the scalar adapter (legacy tables) and through the generic Cellule
   writer, then flips `resource_publication.storage` and requires byte-identical
   API answers for every intent and level the read-only sweep uses (facts at four

@@ -1,5 +1,6 @@
 #!/usr/bin/env Rscript
 # Guarded publication of ONE scalar Artefact de ressource into BOTH stores (#1216).
+# Not a legacy smoke script: it is a test-only fixture of the guarded proof below.
 #
 # Used by api/tests/integration/test_cellule_store_http.py: the Python guarded
 # proof must compare the API answers of the two stores for the SAME artefact, so
