@@ -31,6 +31,9 @@ lire_registre_ressource <- function(con, ressource = NULL) {
   lignes$ressource <- as.character(lignes$ressource)
   lignes$forme <- as.character(lignes$forme)
   lignes$version <- as.character(lignes$version)
+  # A listing injected without the store column (older shape, test seam) is the
+  # legacy store: the column never decides anything on its own.
+  if (!"storage" %in% names(lignes)) lignes$storage <- rep("legacy", nrow(lignes))
   lignes$storage <- as.character(lignes$storage)
   lignes$retired <- as.logical(lignes$retired)
   rownames(lignes) <- NULL

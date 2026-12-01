@@ -7,7 +7,7 @@ intent and level the read-only sweep uses must answer byte-identically from both
 That is the switch-over statement set of #1217, minus the rehearsal database.
 
 The publication is done by the pipeline's own code, never by SQL written here:
-``pipeline/scripts/smoke-cellule-store-postgres.R`` builds the artefact, applies
+``pipeline/scripts/cellule-store-guarded-postgres.R`` builds the artefact, applies
 the scalar adapter and calls the generic Cellule writer.
 """
 
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_SQL = ROOT / "api" / "schema.sql"
-FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "smoke-cellule-store-postgres.R"
+FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "cellule-store-guarded-postgres.R"
 REFERENCE_VERSION = "reference-v1"
 # The bounded reference the pipeline fixture computes the artefact's comparison
 # on (pipeline/tests/testthat/helper-artefacts-ressource.R:
