@@ -616,14 +616,15 @@ describe('TerritoireView — modèle atomique par territoire', () => {
               descriptor_version: 'legacy-series-descriptor-v1', comparison_point: null,
               points: [
                 { axis: '2024', status: 'measured', observation_period: '2024', value: 230,
-                  source_id: sourceId, vintage_id: 'api-vintage-2027', source_version: 'api-v7-updated',
-                  source_reference_date: null, source_publication_date: '2027-09-01' },
+                  sources: { source_id: sourceId, vintage_id: 'api-vintage-2027',
+                    version: 'api-v7-updated', reference_date: null, publication_date: '2027-09-01' } },
                 { axis: '2025', status: 'missing', observation_period: null, value: null,
-                  source_id: sourceId, vintage_id: descriptorVintageId, source_version: null,
-                  source_reference_date: null, source_publication_date: null },
+                  sources: { source_id: sourceId, vintage_id: descriptorVintageId,
+                    version: null, reference_date: null, publication_date: null } },
               ], availability: 'incomplete' }
             focalReads.push(data)
-            return { id: item.id, resource: item.resource, status: 'available', data }
+            return { id: item.id, resource: item.resource, status: 'available',
+              data: asReadEnvelope(data, item.target) }
           }
           if (item.intent.kind === 'fixed_comparison') {
             // The paired publication is absent: an explicit item outcome in the
@@ -641,7 +642,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           const selection = members?.map((member) => ({ territory_type: member.type, territory_id: member.id })) ?? null
           const data = { resource: legacy.resource_id, target: item.target,
             contract: 'indicator-comparison-v1', complete_theme: false,
-            indicator_id: legacy.indicator_id, shape: 'series', content_version: 'legacy-series-v1',
+            indicator_id: legacy.indicator_id, content_version: 'legacy-series-v1',
             reference_content_version: 'legacy-reference-v1', selection,
             scope: selection
               ? { kind: 'explicit_selection', territory_type: 'commune', member_count: 2 }
@@ -757,7 +758,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
         candidate.type === 'commune' && candidate.classe_densite_code === cible.classe_densite_code).length
       const data = { resource: legacy.resource_id, target: item.target,
         contract: 'indicator-comparison-v1', complete_theme: false,
-        indicator_id: legacy.indicator_id, shape: 'series', content_version: publicationVersion,
+        indicator_id: legacy.indicator_id, content_version: publicationVersion,
         reference_content_version: 'programmes-reference-v1', selection,
         scope: isSelected ? { kind: 'explicit_selection', member_count: memberCount }
           : { kind: 'density_class', territory_type: 'commune',
@@ -787,8 +788,8 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           label: legacy.label, unit: legacy.unit, direction: legacy.direction,
           descriptor_version: descriptorVersion, comparison_point: '2024',
           points: [{ axis: '2024', status: 'measured', observation_period: '2024', value: factValue,
-            source_id: sourceId, vintage_id: vintageId, source_version: 'api-facts-clock-v1',
-            source_reference_date: null, source_publication_date: '2026-08-05' }],
+            sources: { source_id: sourceId, vintage_id: vintageId, version: 'api-facts-clock-v1',
+              reference_date: null, publication_date: '2026-08-05' } }],
           availability: 'observed' }
       })
     })
@@ -2499,7 +2500,7 @@ describe('TerritoireView — #860 (ruling 2026-11-03) : le bouton « Comparaison
             : { median: null, rank: null, rank_size: null }
       return { resource: legacy.resource_id, target: item.target,
         contract: 'indicator-comparison-v1', complete_theme: false,
-        indicator_id: legacy.indicator_id, shape: 'series', content_version: publicationVersion,
+        indicator_id: legacy.indicator_id, content_version: publicationVersion,
         reference_content_version: 'programmes-reference-v1', selection,
         scope: { kind: 'explicit_selection', member_count: selection.length },
         result: { indicator_id: legacy.indicator_id, source_facet: '2024', unit: legacy.unit,
@@ -2530,8 +2531,8 @@ describe('TerritoireView — #860 (ruling 2026-11-03) : le bouton « Comparaison
           label: legacy.label, unit: legacy.unit, direction: legacy.direction,
           descriptor_version: descriptorVersion, comparison_point: '2024',
           points: [{ axis: '2024', status: 'measured', observation_period: '2024', value: 987,
-            source_id: sourceId, vintage_id: vintageId, source_version: 'api-facts-clock-v1',
-            source_reference_date: null, source_publication_date: '2026-08-05' }],
+            sources: { source_id: sourceId, vintage_id: vintageId, version: 'api-facts-clock-v1',
+              reference_date: null, publication_date: '2026-08-05' } }],
           availability: 'observed' }
       })
     })

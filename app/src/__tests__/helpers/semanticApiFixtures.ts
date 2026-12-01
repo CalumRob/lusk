@@ -1080,7 +1080,11 @@ function nativeReadFixturePayload(item: Record<string, any>, resource: Resource,
       descriptor: scalarFacetDescriptor(resource, scalarVersions.descriptor_version),
       selection: scalarComparison.selection, scope: scalarComparison.scope,
       result: scalarComparison.result } : undefined
-    return { ...shared, contract: 'indicator-comparison-v1', indicator_id: resource.indicator_id, shape,
+    // The producer always stamps a comparison body with `complete_theme: false`
+    // and its theme (`api/snapshot_reads.py` owned-series comparison); a double
+    // that omitted them would refuse where the API answers.
+    return { ...shared, contract: 'indicator-comparison-v1', complete_theme: false,
+      indicator_id: resource.indicator_id, theme_id: resource.theme_id, shape,
       content_version: version, reference_content_version: referenceVersion, selection: selected,
       scope: selected ? { kind: 'explicit_selection', member_count: selected.length }
         : { kind: target.type === 'commune' ? 'density_class' : 'same_level',
