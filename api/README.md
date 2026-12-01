@@ -95,3 +95,16 @@ does not imply that a route is unsupported or that its data is empty. The API
 does not promise a single global release version or production performance
 characteristics. Examples in the endpoint reference use illustrative IDs only;
 they do not define producer-domain policy.
+
+### Where a resource's rows come from
+
+`resource_publication.storage` names the store that serves a resource
+(ADR-0050). `'legacy'` (every resource today) reads the tables of the resource's
+shape; `'cellule'` reads the Cellule store through `api/cellule_store.py`. The
+selection is the registry column and nothing else — never a shape, never which
+tables happen to have rows. The store column is read through `to_jsonb`, so a
+serving schema older than migration 050 answers the legacy store instead of
+failing, and a read that touches only legacy resources never names a Cellule
+relation. The Cellule rows are presented in the response layout the shape's
+reader already consumes; simplifying that layout is its own ticket (#1218), not
+part of a storage change.

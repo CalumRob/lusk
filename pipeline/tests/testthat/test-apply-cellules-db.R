@@ -274,35 +274,38 @@ test_that("guarded: the store refuses an undeclared Cellule, a value without mes
   fixture <- .guarded_cellules_artefact(root)
   apply_publication("densite", root = root, registre = fixture$lock, con = con)
   version <- fixture$version
+  # RPostgres warns when a statement after a failed one opens a new result set;
+  # the refusal itself is what this test asserts.
+  refus <- function(sql) suppressWarnings(DBI::dbExecute(con, sql, params = list(version)))
 
   # A fact can only reference a declared Cellule.
-  expect_error(DBI::dbExecute(con, paste0(
+  expect_error(refus(paste0(
     "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'inconnue','c1','commune',1,'measured')"),
-    params = list(version)), "violates foreign key constraint")
+    "target_type,value,status) VALUES('densite',$1,'inconnue','c1','commune',1,'measured')")),
+    "violates foreign key constraint")
 
   # A value exists if and only if the Cellule is measured.
-  expect_error(DBI::dbExecute(con, paste0(
+  expect_error(refus(paste0(
     "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'measured')"),
-    params = list(version)), "violates check constraint")
-  expect_error(DBI::dbExecute(con, paste0(
+    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'measured')")),
+    "violates check constraint")
+  expect_error(refus(paste0(
     "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',12,'not_available')"),
-    params = list(version)), "violates check constraint")
+    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',12,'not_available')")),
+    "violates check constraint")
 
   # The Statut de Cellule is one closed set.
-  expect_error(DBI::dbExecute(con, paste0(
+  expect_error(refus(paste0(
     "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'inconnu')"),
-    params = list(version)), "violates check constraint")
+    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'inconnu')")),
+    "violates check constraint")
 
   # A Cellule that exists carries at least one source vintage: the constraint
   # trigger is deferred, so it fires when the writing transaction commits.
-  expect_error(DBI::dbWithTransaction(con, DBI::dbExecute(con, paste0(
+  expect_error(suppressWarnings(DBI::dbWithTransaction(con, DBI::dbExecute(con, paste0(
     "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
     "target_type,value,status) VALUES('densite',$1,'0','c9','commune',12,'measured')"),
-    params = list(version))), "source-vintage")
+    params = list(version)))), "source-vintage")
 
   # An explicit status may carry a reason, and an absent value stays absent.
   DBI::dbWithTransaction(con, {
@@ -315,9 +318,9 @@ test_that("guarded: the store refuses an undeclared Cellule, a value without mes
       "source_id,vintage_id) VALUES('densite',$1,'c9','0','src_densite','2020')"),
       params = list(version))
   })
-  motif <- DBI::dbGetQuery(con, paste0(
+  motif <- suppressWarnings(DBI::dbGetQuery(con, paste0(
     "SELECT status,reason,value FROM cellule_fact WHERE resource_id='densite' ",
-    "AND target_id='c9'"))
+    "AND target_id='c9'")))
   expect_identical(motif$status[[1L]], "suppressed")
   expect_identical(motif$reason[[1L]], "secret statistique")
   expect_true(is.na(motif$value[[1L]]))
