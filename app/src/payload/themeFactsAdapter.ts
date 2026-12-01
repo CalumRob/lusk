@@ -676,16 +676,12 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       for (const reference of rows(data.named_references ?? [], 'series.named_references')) {
         namedReferences.push({ ...reference, indicator_id: resource,
           points: rows(reference.points, 'series.reference.points').map((point) => ({ ...point,
-            provenance: normalizeNativeSources(point.provenance).map((source) => ({ ...source, source_name: source.name })) })) })
+            provenance: normalizeNativeSources(point.sources).map((source) => ({ ...source, source_name: source.name })) })) })
       }
       if (isRecord(data.context)) indicatorMetadata.push({ indicator_id: resource, unit: data.unit, context: data.context })
       // Some producers declare both a pooled scalar headline and a separate
-      // ordered series (notably DVF). Keep the scalar distinct from points;
-      // never coerce the trajectory into the headline or infer a latest year.
-      if ('value' in data || 'status' in data) {
-        indicators.push({ indicator_id: resource, unit: data.unit, value: data.value,
-          status: data.status, dimensions: {}, sources: normalizeNativeSources(data.sources) })
-      }
+      // ordered series (notably DVF). The headline travels in the declared
+      // `scalar_facet`, never as a second top-level fact of the series body.
       if (shapes.includes('scalar') && shapes.includes('ordered_series')) {
         const observation = dualShapeScalarObservation(data, resource, target)
         if (observation && (observation.status !== 'measured' || finite(observation.value))) {
@@ -694,9 +690,12 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       }
       continue
     }
-    if ('value' in data || 'status' in data) {
-      indicators.push({ indicator_id: resource, unit: data.unit, value: data.value, status: data.status,
-        dimensions: {}, sources: normalizeNativeSources(data.sources) })
+    // A focal scalar answers its descriptor and one Cellule row, not a shape body.
+    if (shapes.includes('scalar') && Array.isArray(data.result)) {
+      const [row] = rows(data.result, 'scalar.result')
+      indicators.push({ indicator_id: resource, unit: row!.unit ?? descriptor?.unit,
+        value: row!.value, status: row!.status, dimensions: {},
+        sources: normalizeNativeSources(row!.sources) })
     }
   }
 
@@ -983,15 +982,15 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
       for (const point of context.points) {
         if (!isRecord(point) || !text(point.axis) || point.observation_period !== point.axis ||
             point.status !== 'measured' || !finite(point.value) || !focalYears.has(point.axis) ||
-            !Array.isArray(point.provenance)) continue
-        const provenance = point.provenance.map((source) => {
-          if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(source.source_name) ||
+            !Array.isArray(point.sources)) continue
+        const provenance = point.sources.map((source) => {
+          if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(sourceName(source)) ||
               !texteNonVide(source.version) || !(source.reference_date === null || text(source.reference_date)) ||
               !(source.publication_date === null || text(source.publication_date))) return null
-          return { sourceId: source.source_id, source: source.source_name, version: source.version,
+          return { sourceId: source.source_id, source: sourceName(source) as string, version: source.version,
             referenceDate: source.reference_date, publicationDate: source.publication_date, lineage: { ...source } }
         }).filter((source): source is NonNullable<typeof source> => source !== null)
-        if (!provenance.length || provenance.length !== point.provenance.length) continue
+        if (!provenance.length || provenance.length !== point.sources.length) continue
         result.push({ territoire: parentId, type: parentType as TerritoireType, theme: 'programmes', key: 'subventions_annuelles',
           detail: null, dimension: point.axis, value: point.value as number, unit: metadata[0]!.unit as string,
           rider: null, vintage_source: provenance[0]!.source, vintage_version: provenance[0]!.version,

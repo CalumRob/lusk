@@ -219,10 +219,10 @@ async function readAedarTerritorySummary(
         !isText(data.summary_content_version) || !data.summary_content_version.trim() ||
         !isText(data.aedar_content_version) || !data.aedar_content_version.trim() ||
         !isText(data.reference_content_version) || !data.reference_content_version.trim() ||
-        !Array.isArray(data.readings) || data.readings.length !== measures.length) {
+        !Array.isArray(data.result) || data.result.length !== measures.length) {
       return invalidSummary('Synthèse AEDAR incomplète ou liée à un autre territoire')
     }
-    const readings = data.readings
+    const readings = data.result
     const returned = new Map<string, AedarTerritorySummaryReading>()
     for (const reading of readings) {
       if (!validSummaryReading(reading) || !measureSet.has(reading.measure) || returned.has(reading.measure)) {
@@ -273,16 +273,16 @@ function invalid(): never { throw new Error('Réponse AEDAR invalide') }
 
 /** Validate one page against the requested territory and the complete published measure schema. */
 export function validateAedarResponse(response: unknown, expectedTerritory: AedarTerritoryIdentity, selectedMeasures?: readonly string[]): AedarApiResponse {
-  if (!isRecord(response) || !isRecord(response.territory) || !Array.isArray(response.facts) ||
+  if (!isRecord(response) || !isRecord(response.territory) || !Array.isArray(response.result) ||
       !isText(response.content_version) || !response.content_version.trim() ||
       !isText(response.reference_content_version) || !response.reference_content_version.trim() ||
       response.territory.territory_type !== expectedTerritory.territory_type ||
       response.territory.territory_id !== expectedTerritory.territory_id ||
       !Number.isInteger(response.limit) || (response.limit as number) < 1 || (response.limit as number) > 100 ||
       !Number.isInteger(response.offset) || (response.offset as number) < 0 || (response.offset as number) > 10000 ||
-      response.facts.length > (response.limit as number)) invalid()
+      response.result.length > (response.limit as number)) invalid()
 
-  for (const value of response.facts) {
+  for (const value of response.result) {
     if (!isRecord(value) || value.territory_id !== expectedTerritory.territory_id ||
         value.territory_type !== expectedTerritory.territory_type || !isText(value.typequ) || !value.typequ ||
         !isText(value.typequ_label) || !isRecord(value.identity) ||

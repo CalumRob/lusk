@@ -1,6 +1,7 @@
 import type { Indicateur, Territoire } from './types'
 import type { ThemeResponse, ThemeSelectionMember } from './themeAcquisition'
 import { semanticPublicationsCompatible } from './themeAcquisition'
+import { rowCoordinate, rowSources } from './semanticRows'
 import { themeFactsRowsFromSemantic, validerReponseComparaisonTheme } from './themeFactsAdapter'
 
 type Row = Record<string, any>
@@ -60,12 +61,12 @@ function readFor(response: ThemeResponse, resourceId: string, kind: 'resource_re
 }
 
 function sameLineage(actual: Row, expected: Row): boolean {
-  return ['source_id', 'vintage_id', 'source_name', 'version', 'reference_date', 'publication_date', 'revision_hash']
+  return ['source_id', 'vintage_id', 'name', 'version', 'reference_date', 'publication_date', 'revision_hash']
     .every((key) => actual[key] === expected[key])
 }
 
 function validLineage(value: Row): boolean {
-  return text(value.source_id) && text(value.vintage_id) && text(value.source_name) &&
+  return text(value.source_id) && text(value.vintage_id) && text(value.name) &&
     text(value.version) && text(value.revision_hash) &&
     (value.reference_date === null || text(value.reference_date)) &&
     (value.publication_date === null || text(value.publication_date))
@@ -77,53 +78,55 @@ function stableValue(value: unknown): unknown {
   return value
 }
 
-function assertFocalSeries(data: Row, target: Territoire): asserts data is Row & RaccordementSemanticRead {
+function assertFocalSeries(data: Row, target: Territoire): void {
   const axes = data.axis_values
   const numeric = data.axis_numeric_values
-  const points = data.points
+  const rows = data.result
   if (data.indicator_id !== 'raccordement_courbe' || !text(data.dataset_id) || !text(data.publication_id) ||
       !text(data.reference_content_version) || !isRecord(data.territory) ||
       data.territory.id !== target.territoire || data.territory.type !== target.type ||
       (data.content_version !== undefined && !text(data.content_version)) || !text(data.descriptor_version) ||
       data.axis_kind !== 'duration_minute' || !Array.isArray(axes) || !Array.isArray(numeric) ||
-      axes.length < 2 || numeric.length !== axes.length || !Array.isArray(points) || points.length !== axes.length ||
+      axes.length < 2 || numeric.length !== axes.length || !Array.isArray(rows) || rows.length !== axes.length ||
       !text(data.label) || !text(data.unit) || (data.direction !== 'high' && data.direction !== 'low') || !text(data.comparison_point) ||
       !isRecord(data.comparison_contract) || data.comparison_contract.statistic !== 'mean' ||
       data.comparison_contract.scope !== 'selected_group' || !axes.includes(data.comparison_point)) {
     throw new Error('Lecture native de la courbe raccordement invalide')
   }
   for (let index = 0; index < axes.length; index++) {
-    const point = points[index]
+    const row = rows[index]
+    const sources = isRecord(row) ? rowSources(row) : []
     if (!text(axes[index]) || !finite(numeric[index]) || (index > 0 && numeric[index] <= numeric[index - 1]!) ||
-        !isRecord(point) || point.axis !== axes[index] || point.status !== 'measured' || !finite(point.value) ||
-        !text(point.observation_period) || !Array.isArray(point.provenance) || point.provenance.length === 0 ||
-        !(point.provenance as Row[]).every(validLineage)) {
+        !isRecord(row) || rowCoordinate(row, 'axis') !== axes[index] || row.status !== 'measured' ||
+        !finite(row.value) || !text(row.observation_period) || sources.length === 0 ||
+        !sources.every(validLineage)) {
       throw new Error('Grille ou provenance native de la courbe raccordement invalide')
     }
   }
-  const sourceLineage = (points[0]!.provenance as Row[])[0]!
-  if (points.some((point) => !(point.provenance as Row[]).every((source) => sameLineage(source, sourceLineage)))) {
+  const sourceLineage = rowSources(rows[0] as Row)[0]!
+  if ((rows as Row[]).some((row) => !rowSources(row).every((source) => sameLineage(source, sourceLineage)))) {
     throw new Error('La courbe raccordement mélange ses provenances')
   }
 }
 
-function assertReference(data: Row, series: RaccordementSemanticRead): asserts data is Row {
-  const expected = series.named_references[0]
+function assertReference(data: Row, series: Row): void {
+  const expected = (series.named_references as Row[] | undefined)?.[0]
   const reference = data.reference
-  const points = data.points
-  if (!expected || !isRecord(reference) || reference.id !== data.target?.id || reference.id !== expected.id ||
-      reference.role !== expected.role || reference.label !== expected.label ||
+  const rows = data.result
+  const axes = series.axis_values as unknown[]
+  const focalLineage = rowSources((series.result as Row[])[0]!)[0]!
+  if (!expected || !isRecord(reference) || reference.id !== (isRecord(data.target) ? data.target.id : undefined) ||
+      reference.id !== expected.id || reference.role !== expected.role || reference.label !== expected.label ||
       reference.statistic !== expected.statistic || reference.required !== true ||
       !isRecord(data.target) || data.target.kind !== 'named_reference' ||
       data.dataset_id !== series.dataset_id || data.publication_id !== series.publication_id ||
       data.reference_content_version !== series.reference_content_version || data.indicator_id !== 'raccordement_reference' ||
       data.axis_kind !== series.axis_kind || data.unit !== series.unit ||
-      !Array.isArray(points) || points.length !== series.axis_values.length ||
-      points.some((point, index) => !isRecord(point) || point.axis !== series.axis_values[index] ||
+      !Array.isArray(rows) || rows.length !== axes.length ||
+      rows.some((point, index) => !isRecord(point) || rowCoordinate(point, 'axis') !== axes[index] ||
         point.status !== 'measured' || !finite(point.value) || !text(point.observation_period) ||
-        !Array.isArray(point.provenance) || point.provenance.length === 0 ||
-        !(point.provenance as Row[]).every((source) => sameLineage(source,
-          ((series.points[0] as Row).provenance as Row[])[0]!)))) {
+        rowSources(point).length === 0 ||
+        !rowSources(point).every((source) => sameLineage(source, focalLineage)))) {
     throw new Error('Référence nommée native du raccordement incompatible avec sa publication propriétaire')
   }
 }
@@ -191,12 +194,20 @@ function validatedFocalReads(focal: ThemeResponse, target: Territoire) {
   return { seriesRead, seriesData, referenceData: referenceRead.data }
 }
 
+/** A read row as this projection's point: one axis Cellule and its provenance. */
+function seriesPoint(row: Row): Row {
+  return { axis: rowCoordinate(row, 'axis'), observation_period: row.observation_period,
+    value: row.value, status: row.status, missing_reason: row.missing_reason ?? null,
+    provenance: rowSources(row) }
+}
+
 /** Validate and publish only the focal series plus its declared named reference. */
 export function projectRaccordementSemanticFocal(
   focal: ThemeResponse,
   target: Territoire,
 ): RaccordementSemanticFocalProjection {
   const { seriesData, referenceData } = validatedFocalReads(focal, target)
+  const rows = seriesData.result as Row[]
   const curveOnlyFocal: ThemeResponse = { ...focal,
     resource_reads: (focal.resource_reads ?? []).filter((read) => read.resource === 'raccordement_courbe'),
     named_reference_reads: (focal.named_reference_reads ?? []).filter((read) => read.resource === 'raccordement_reference'),
@@ -207,14 +218,17 @@ export function projectRaccordementSemanticFocal(
   const facts = adapted.indicateurs.filter((fact) => fact.key === 'raccordement_courbe')
   if (facts.length !== seriesData.axis_values.length || facts.some((fact, index) =>
     fact.detail !== seriesData.axis_values[index] || fact.observation_status !== 'measured' ||
-    fact.value !== seriesData.points[index]!.value)) {
+    fact.value !== rows[index]!.value)) {
     throw new Error('Les faits projetés de la courbe raccordement ont perdu leurs axes ou leurs valeurs')
   }
-  const referenceFacts = (referenceData.points as Row[]).map((point) => ({
-    detail: point.axis as string,
+  const referenceFacts = (referenceData.result as Row[]).map((point) => ({
+    detail: rowCoordinate(point, 'axis') as string,
     value: point.status === 'measured' ? point.value as number : null,
   }))
-  return { metadata: seriesData as unknown as RaccordementSemanticRead, facts, referenceFacts }
+  // The public projection keeps its own point list: the wire rows are the
+  // contract, this shape is the app's consumer view of them.
+  const metadata = { ...(seriesData as unknown as RaccordementSemanticRead), points: rows.map(seriesPoint) }
+  return { metadata, facts, referenceFacts }
 }
 
 /** Validate one scoped comparison independently of the already publishable focal facts. */
@@ -253,7 +267,7 @@ export function projectRaccordementSemanticComparison(
     throw new Error('Réponse de comparaison native de la courbe raccordement invalide')
   }
   validateScope(comparisonData, result, target, selection, result.selected_member_count as number)
-  const focalLineage = (seriesData.points[0]!.provenance as Row[])[0]!
+  const focalLineage = rowSources((seriesData.result as Row[])[0]!)[0]!
   const comparisonSources = result.comparison_sources as Row[]
   if (comparisonSources.some((source) => !isRecord(source) || !validLineage(source)) ||
       comparisonSources.some((source) => !sameLineage(source, focalLineage))) {

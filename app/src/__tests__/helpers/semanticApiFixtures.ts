@@ -1377,7 +1377,11 @@ export function nativeBatchResponse<T extends Record<string, any>>(
         JSON.stringify(data.target) !== JSON.stringify(item.target)) {
       throw new Error(`Native read fixture did not echo resource/target identity: ${item.resource}`)
     }
-    return { id: item.id, resource: item.resource, status: 'available', data }
+    // A spec may hand-build its body in the retired per-shape containers: the
+    // batch boundary presents it in the API's one envelope, exactly as
+    // `nativeReadFixture` does for a single read (never two layouts in a spec).
+    return { id: item.id, resource: item.resource, status: 'available',
+      data: 'result' in data ? data : readEnvelope(data, item.target) }
   })
     return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results,
       synthetic_fixture: NATIVE_API_FIXTURE_NOTICE }), { status: 200 })

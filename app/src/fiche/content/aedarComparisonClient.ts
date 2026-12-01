@@ -216,7 +216,7 @@ async function readAedarComparison(fetcher: typeof fetch, type: AedarTerritoryTy
         comparisonVersion = data.content_version
         if (members && (!record(data.scope) || data.scope.kind !== 'explicit_selection' || data.scope.member_count !== members.length
           || JSON.stringify(data.selection) !== JSON.stringify(members))) invalid()
-        const rows = selected ? data.comparisons : [data.comparison]
+        const rows = selected ? data.result : [data.result]
           const expectedRows = (item.coordinates?.typequ?.length ?? 1) * (item.coordinates?.measure.length ?? 0)
           if (!Array.isArray(rows) || rows.length !== expectedRows) invalid()
         const returned = new Set<string>()
