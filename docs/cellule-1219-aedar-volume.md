@@ -71,7 +71,7 @@ overhead leaves a two-order-of-magnitude miss. The deferred
 `cellule_fact_source_required` trigger alone is 19–24 s per 73,320 facts
 (≈ 7.5–8.5 h at full volume): it runs two `EXISTS` probes per Cellule at commit.
 
-## 3. Read latency — 40× the legacy read, on one intent
+## 3. Read latency — ≈ 41× the legacy read, on one intent
 
 Legacy read of one territory (`aedar_territorial_aggregate`, the reader's own
 projection): **median 6.3 ms** for 50 rows, **23.0 ms** for all 235.
@@ -87,6 +87,11 @@ A Cellule read cannot be made much cheaper by SQL: the cost is fetching and
 aggregating 73,320 narrow rows to rebuild 235 wide ones. The `cellule_key`
 suffix (`.t:<typequ>`) means a typequ-scoped read cannot be served from the
 PK without scanning the territory's whole range, so the projection does not help.
+
+This is a lower bound on the reader's cost, not the sweep's p95: it performs no
+TYPEQU metadata join, no provenance join and no validation, and it measures one
+intent on one territory. The sweep would add those per response; the measured
+ratio is therefore a floor, not an estimate.
 
 ## 4. Storage — ≈ 66 GB for one resource
 
