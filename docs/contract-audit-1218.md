@@ -23,7 +23,7 @@
 | `.shapes` reads in `api/*.py` | 28 | §1 |
 | `REGISTRE_FORMES_RESSOURCE` references in `pipeline/R` | 26 | `pipeline/R/splitter_ressources.R:369-495` |
 | Tables declared in `api/schema.sql` | 55, of which **47 belong to a shape layout** (scalar 7, profile 8, series 16, collection 9, AEDAR 7) | `api/schema.sql` (`CREATE TABLE` ×55) |
-| Distinct status `CHECK` sets in the schema | **6** | §4.1 |
+| Distinct status vocabularies in `api/schema.sql` | **8** — 6 fact-status, 1 comparison-result (`available`/`unavailable`), 1 AEDAR coordinate classification (`classified`/`hors_gamme`/`absent`) — written across 9 literals | §4.1 |
 | Guarded API tests / app spec files | 458 unit + 139 integration functions; 238 spec files | `api/tests/`, `app/src/__tests__/` |
 
 ## 1. Response fields that name a shape or family
@@ -75,7 +75,7 @@ publishes additional discovery identities per stored resource. Measured against 
 
 | # | Discovery (read) identity | Stored resource / registry row | Evidence | ADR-0050 conflict | Proposed target |
 |---|---|---|---|---|---|
-| I1 | `raccordement_reference` | `raccordement_courbe` (owned series dataset) | `pipeline/R/registre_ressource.R:204-221` (a series route publishes a *second* semantic identity for its reference curve); `pipeline/R/publish_series.R:1149` (`aliases <- c(raccordement_reference="raccordement_courbe")`); metadata `theme_mobilite.json` route `reference_indicator: raccordement_reference`, `reference_read_route: true`; app special-case `app/src/payload/raccordementSemanticProjection.ts:9,119,186,202` | An alias over another resource's facts | The reference curve is a **reference target** of `raccordement_courbe` (decision 6: « a target is a territory or a reference declared by the descriptor »). Drop the second read identity; the target becomes `{kind: named_reference, id: bretagne_all_assessed_communes_mean}` on the one resource |
+| I1 | `raccordement_reference` | `raccordement_courbe` (owned series dataset) | `pipeline/R/registre_ressource.R:204-221` (a series route publishes a *second* semantic identity for its reference curve); `pipeline/R/publish_series.R:1149` (`aliases <- c(raccordement_reference="raccordement_courbe")`); metadata `theme_mobilite.json` route `reference_indicator: raccordement_reference`, `reference_read_route: true`; app special-case `app/src/payload/raccordementSemanticProjection.ts:9,119,186,202` | An alias over another resource's facts | The reference curve is a **reference target** of `raccordement_courbe`: `{kind: reference, id: bretagne_all_assessed_communes_mean}`, read through `target.kind == "reference"` on the one resource. ADR-0050 decision 6 admits exactly two target kinds, a territory or a reference declared by the descriptor; the `named_reference` shape and pseudo-territories are retired, so the alias resource and its `named_reference` target kind both go. The stored identity (`raccordement_courbe`) already carries the curve; only its second read identity disappears |
 | I2 | `aedar_territorial_aggregate` **and** `aedar_territory_summary` | one row: `aedar` | `pipeline/inst/extdata/semantic-resource-contracts.json:5-6` and `:371-372` (`publication_resource_id: "aedar"` for both); `pipeline/R/registre_ressource.R:179-196` (`declarations_semantiques_publication` matches on `publication_resource_id`); `api/resource_catalogue.py:74-77`; `api/resource_publication.py:22-28` | Two read identities over one stored resource | One identity `aedar` whose declared Cellule dimension is the union of the axes (`typequ`,`horizon`,`mode`,`statistic`,`kind`) with `valid_combinations` authoritative (decision 8). The per-cell/summary split then belongs to the combination set, not to a resource identity — and the `family` axis of the address (§1 S6, `api/aedar_models.py:64-72`) disappears |
 | I3 | `prix_m2` | **two** rows: `prix_m2` (shape `scalar`) and `dvf_prix_m2` (shape `owned_series`) | `pipeline/inst/extdata/theme-metadata/theme_habitat.json`: `scalar_contracts` contains `prix_m2` **and** `indicator_pages.prix_m2.series_dataset_id = dvf_prix_m2`; `pipeline/R/registre_ressource.R:225-237` (`declarations_decouverte_publication` suppresses the scalar row's discovery declaration precisely because « A dual scalar/owned-series indicator has ONE semantic discovery identity but two registry rows »); API `api/semantic_resource_reader.py:183-185,469-472,750-754,816-820` (`_has_dual_scalar_series`, `scalar_facet`); admission `api/resource_catalogue.py:689-702` | One identity over two stored resources | Publish the latest-year value as its **own** resource (decision 9: « overlapping data … is computed by the producer and published as its own resource »), e.g. `prix_m2_derniere_annee` + `dvf_prix_m2`, and delete the `scalar_facet` envelope. One identity, one row |
 | I4 | `artif_par_habitant` | `ocsge_artif_etats` (owned series dataset) | `pipeline/inst/extdata/theme-metadata/theme_milieux.json:90` (`"series_dataset_id": "ocsge_artif_etats"`); `pipeline/R/splitter_ressources.R:437-443`; app fixtures must translate it (`app/src/__tests__/helpers/semanticApiFixtures.ts:186-194,170`) | Identity ≠ stored resource | Rename the stored resource to the semantic identity (`artif_par_habitant`) at the next switch-over, or declare the pair in discovery until #1224. Preferred: the identity **is** the resource id, so discovery becomes the registry one-to-one |
@@ -129,22 +129,51 @@ baseline shape of the problem.
 
 ## 4. Statuses outside the closed Statut de Cellule set, and implicit absence rules
 
-### 4.1 Six status `CHECK` sets in one schema
+### 4.1 Eight status vocabularies in one schema (nine literals)
 
 `CONTEXT.md:241` fixes one closed set: mesurée, suppressed, non disponible (`not_available`),
-non prise en charge (`unsupported`), non publiée (`not_published`). The serving schema declares six:
+non prise en charge (`unsupported`), non publiée (`not_published`). The serving schema declares
+**eight distinct vocabularies across nine `IN (…)` literals**: seven fact-status literals collapsing
+to six memberships (rows 1 and 2 differ only in enumeration order), one comparison-result vocabulary
+(row 8) and one coordinate classification (last row).
 
-| `CHECK` set | Tables | Line |
-|---|---|---|
-| `measured, not_available, suppressed, unsupported` | `profile_observation`, `scalar_observation` | `api/schema.sql:48,167` |
-| `measured, suppressed, unsupported, not_available, not_published` | `scalar_comparison_territory`, `profile_comparison_territory` | `:269,331` |
-| `measured, missing` | `ordered_series`, `series_dataset_observation`, `series_named_reference` | `:364,492,518` |
-| `measured, missing, not_published` | `ordered_series_comparison_territory` | `:411` |
-| `measured, not_published` | `observed_collection_comparison_territory` | `:836` |
-| `measured, not_available` | `aedar_comparison_territory` | `:1134` |
+| # | `IN (…)` set | Column, table | Line | What it actually is |
+|---|---|---|---|---|
+| 1 | `measured, not_available, suppressed, unsupported` | `status`, `profile_observation` | `api/schema.sql:48` | fact status — four of the five |
+| 2 | `measured, suppressed, unsupported, not_available` | `status`, `scalar_observation` | `:167` | same membership as #1, other order (a ninth literal) |
+| 3 | `measured, suppressed, unsupported, not_available, not_published` | `status`, `scalar_comparison_territory`, `profile_comparison_territory` | `:269,331` | fact status, closed set |
+| 4 | `measured, missing` | `status`, `ordered_series`, `series_dataset_observation`, `series_named_reference` | `:364,492,518` | fact status + a storage-only `missing` |
+| 5 | `measured, missing, not_published` | `status`, `ordered_series_comparison_territory` | `:411` | fact status + `missing` |
+| 6 | `measured, not_published` | `status`, `observed_collection_comparison_territory` | `:836` | fact status, two values |
+| 7 | `measured, not_available` | `status`, `aedar_comparison_territory` | `:1134` | fact status, two values |
+| 8 | `available, unavailable` | `status`, `aedar_territory_summary`, `aedar_density_class_summary`, `aedar_littoral_summary` | `:1041,1103,1121` | **a comparison result**, not a Cellule status |
+| — | `classified, hors_gamme, absent` | `typequ_gamme_status`, `aedar_territorial_aggregate` | `:1011` | **a classification of the `typequ` coordinate**, not a status |
 
-`missing` is a sixth value with no Cellule meaning; `not_published`, `not_available` and
+`missing` is a sixth fact value with no Cellule meaning; `not_published`, `not_available` and
 `unsupported` are each legal in some tables and rejected in others.
+
+**How the two non-fact vocabularies are treated under ADR-0050** (decision 7 defines a status as
+what a published Cellule says about its *value*, so neither of these is one):
+
+- **`typequ_gamme_status` (`:1011`)** is a property of the `typequ` coordinate, i.e. a declared
+  coordinate attribute (decision 8), not the Cellule's status. It stays AEDAR domain data — typed at
+  `api/aedar_models.py:286`, read at `api/aedar_reads.py:313,329` — and it moves into the declared
+  coordinate-value envelope that already carries `value`/`label`/`unit`
+  (`api/resource_catalogue.py:254-258`) when the AEDAR dimension is declared. **Owned by T6**; T2
+  explicitly excludes it. Note it has **no app consumer** today (no `gamme` reference in `app/src`
+  reaches this field), so the move is API-only.
+- **`available`/`unavailable` (`:1041,1103,1121`)** is a comparison *outcome* over a group, not a
+  Cellule status. It is emitted from one shared shape and consumed in the browser as an outcome:
+
+| Direction | Evidence |
+|---|---|
+| Emitted | `api/snapshot_reads.py:559,729,791,1021,1237,1683,1925,1983,2402` (`"status": "available" if … else "unavailable"`), `:2360`, `api/observed_collections.py:132` (the companion closed reason set) |
+| Consumed | `app/src/payload/themeFactsAdapter.ts:151`; `profileAcquisition.ts:539,603`; `scalarCohort.ts:281`; `seriesSemanticAcquisition.ts:410,464`; `orderedSeriesAdapter.ts:58,145`; `IndicateurPage.vue:1687,1707,1730,1746` |
+
+  **Owned by T2b**, a separate small ticket: it keeps a two-word comparison outcome but in a
+  vocabulary disjoint from the five Cellule statuses, and its three per-table copies move into the
+  single comparison store of decision 3. T2 does not touch it, because a comparison outcome belongs
+  to the comparison grain and would otherwise leak back into the fact-status migration.
 
 ### 4.2 Status vocabularies in the read paths
 
@@ -153,8 +182,8 @@ non prise en charge (`unsupported`), non publiée (`not_published`). The serving
 | Five-value Cellule status | `api/snapshot_reads.py:545,572,968,982,1043`; `app/src/payload/scalarCohort.ts:551,779`; `app/src/payload/themeFactsAdapter.ts:341,537-539` | — (the reference list) |
 | Storage `missing` | `api/snapshot_reads.py:1920`; `api/schema.sql:364,411,492,518` | `missing` |
 | Two-value AEDAR | `api/aedar_reads.py:863,996,1188,1293` (`"measured"` / `"not_available"` only) | collapses three of five |
-| `availability` instead of status | `api/cohort_reads.py:710-711,793-794` (`observed` / `no_record`); `app/src/atelier/types.ts:54-57` | `available`, `no_record` |
-| Comparison-result status | `api/snapshot_reads.py:1925,2360` (`available` / `unavailable`); `api/observed_collections.py:132` (`reason`: `fewer_than_two_comparable_values`, `unsupported_comparison_contract`) | a second status axis |
+| `availability` instead of status | `api/cohort_reads.py:710-711,793-794` (`observed` / `no_record`); `app/src/atelier/types.ts:54-57` | `observed`, `no_record` (+ the app wrapper's `available`) |
+| Comparison-result status — **T2b**, not a Cellule status | `api/snapshot_reads.py:559,729,791,1021,1237,1683,1925,1983,2360,2402` (`available` / `unavailable`); `api/schema.sql:1041,1103,1121`; `api/observed_collections.py:132` (`reason`: `fewer_than_two_comparable_values`, `unsupported_comparison_contract`) | a second status axis |
 | Read-outcome status | `app/src/payload/semanticResourceClient.ts:132-135` (`available` / `publication_unavailable`); `api/publication_outcomes.py:61,85` | a third |
 | App union with a sixth value | `app/src/payload/types.ts:150` (the five words plus `'unavailable'`); `app/src/payload/orderedSeriesAdapter.ts:126`; `app/src/payload/seriesSemanticAcquisition.ts:790` | `unavailable` |
 | App sets that disagree with each other | `app/src/payload/profileAcquisition.ts:16` (four values, no `not_published`) vs `:749` (five); `scalarCohort.ts:14-22` (four cases, `measured` falls through to `null`) | — |
@@ -179,10 +208,11 @@ Ordered by how much it simplifies the storage migration — not by effort.
 | # | Ticket | Simplifies the migration by | Depends on |
 |---|---|---|---|
 | T1 | **Read contract: one identity, one envelope, no `shape`** | Deleting `_indicator_shape`'s table probe (`api/cohort_reads.py:332-367`), the row-key sniffing (`app/src/atelier/acquisition.ts:141-167`), `_FIELDS_BY_SHAPE` (`api/resource_catalogue.py:498-508`), `_legacy_fields` (`api/semantic_resource_reader.py:671-686`) and the three vocabularies of §1.2. The generic Cellule reader needs a single row contract to exist at all | — |
-| T2 | **One status set on every read; declared Règle d'absence** | Collapsing six `CHECK` sets to one (`api/schema.sql:48,167,269,331,364,411,492,518,836,1134`), deleting `missing`/`unavailable`/`no_record`, and giving the Cellule converter one status column instead of five layouts' worth of rules | T1 (envelope known) |
+| T2 | **One status set on every fact read; declared Règle d'absence** | Collapsing the seven fact-status literals (`api/schema.sql:48,167,269,331,364,411,492,518,836,1134`) to the five-value set, deleting `missing` and `no_record`, and giving the Cellule converter one status column instead of five layouts' worth of rules. Excludes the two non-fact vocabularies: the comparison outcome is T2b, and `typequ_gamme_status` is a coordinate attribute owned by T6 | T1 (envelope known) |
+| T2b | **A comparison outcome is not a Cellule status** | Replacing the `available`/`unavailable` status columns (`api/schema.sql:1041,1103,1121`) and their twelve emitters (`api/snapshot_reads.py:559,729,791,1021,1237,1683,1925,1983,2360,2402`) with one named comparison outcome on the single comparison store (decision 3), in a vocabulary disjoint from the five Cellule statuses — today `available` reads like a status word in both the app and the API | T2 |
 | T3 | **One version token per resource** | Replacing `profile_content_version`, `publication_id`, `collection_content_version`, `aedar_content_version` and the per-shape `descriptor_version` with the resource version + reference version; deletes `datasetGeneration`'s five branches (`app/src/payload/themeAcquisition.ts:128-179`) | T2 |
 | T4 | **`prix_m2`: one identity = one stored resource** | Removing the dual `_has_dual_scalar_series` path (`api/semantic_resource_reader.py:183-185,469-472,750-754,816-820`), the `scalar_facet` envelope, and the special registry rule `pipeline/R/registre_ressource.R:225-237`. Without it, generic `apply` needs an exception for exactly one resource (#1216/#1222) | T1 |
-| T5 | **Named reference is a target, not an identity** | Removing the alias publication in `pipeline/R/registre_ressource.R:204-221`, `publish_series.R:1149`, and the hardcoded reader `app/src/payload/raccordementSemanticProjection.ts:9` + page exception `IndicateurPage.vue:1014-1016` | T4 (identity rule settled) |
+| T5 | **A reference is a Cellule target, not a read identity** | Removing the alias publication in `pipeline/R/registre_ressource.R:204-221`, `publish_series.R:1149`, the `named_reference` target kind itself (replaced by `reference`, decision 6), and the hardcoded reader `app/src/payload/raccordementSemanticProjection.ts:9` + page exception `IndicateurPage.vue:1014-1016` | T4 (identity rule settled) |
 | T6 | **AEDAR: one read identity over the Cellule dimension** | Removing `family` from the AEDAR address and the two-registrations-one-row shape (`semantic-resource-contracts.json:5-6,371-372`); prerequisite for #1219 rather than for #1217 | T1, T3 |
 | T7 | **Drop the storage vocabulary from discovery** | Deleting `evidence`, `storage_relation`, `publication_table`, `side_relations` (`api/resource_catalogue.py:63-65,99-105,950-961,1004-1010`) and `counts_available` (`:57`), so discovery is the registry one-to-one (decision 9). `evidence` is currently dead in production (§1 S10) | T1, T4, T5, T6 |
 | T8 | **App selects reader and layout from a declared presentation, not `shapes`** | Removing 47 `shapes` reads, including `pagePresentation.ts:84-93` and `IndicateurPage.vue:141-313`; the page no longer knows the storage layout | T1, T7 |
@@ -203,14 +233,15 @@ Every ticket below is verified by:
    (dual + series), `habitat/distribution_dpe` + `habitat/mix_logements` (profile, comparison
    dependency), `habitat/part_passoires` (scalar + comparison), `demographie/densite` (the #1216
    tracer), `milieux/artif_par_habitant` (owned series, identity ≠ dataset), `mobilite/raccordement_courbe`
-   + its named reference, `programmes/subventions_par_domaine` (period_detail),
+   plus its reference target, `programmes/subventions_par_domaine` (period_detail),
    `programmes/couverture_programmes` (anchored_membership), and the two AEDAR pages.
 3. **App suite** — `npm --prefix app test`; API unit tests in the touched module.
 
 | Ticket | API scope | App scope | Extra evidence to record in the PR |
 |---|---|---|---|
 | T1 | `api/cohort_reads.py`, `api/snapshot_reads.py`, `api/semantic_resource_reader.py`, `api/resource_catalogue.py` (`_FIELDS_BY_SHAPE`, `_legacy_fields`), `api/observed_collections.py`, `api/profile_reads.py`, `api/aedar_reads.py`: one `result` row array, `shape` removed | `atelier/acquisition.ts`, `themeFactsAdapter.ts`, `sparseCollectionPage.ts`, `seriesSemanticAcquisition.ts`, `profileAcquisition.ts`, `scalarCohort.ts`, `mapSemanticAcquisition.ts` | Before/after sweep JSON; the walk receipts; a diff of the single row schema per intent |
-| T2 | `api/schema.sql` (one `CHECK`), `api/snapshot_reads.py:545,572,968,982,1043,1920`, `api/aedar_reads.py:863,996,1188,1293`, `api/observed_collections.py:204`, `api/cohort_reads.py:700`, plus a declared `absence_rule` per resource in the descriptor | `types.ts:150`, `scalarCohort.ts:14-22`, `profileAcquisition.ts:16`, `orderedSeriesAdapter.ts:126`, `themeFactsAdapter.ts:341`, `atelier/types.ts:44-57` (carry the status into `CohortValue`) | A table mapping every current value to the five, plus the declared rule per resource; the Atelier must show the same reason copy as the fiche |
+| T2 | `api/schema.sql` (one fact-status `CHECK`; `:1011` and `:1041,1103,1121` untouched — see T2b/T6), `api/snapshot_reads.py:545,572,968,982,1043,1920`, `api/aedar_reads.py:863,996,1188,1293`, `api/observed_collections.py:204`, `api/cohort_reads.py:700`, plus a declared `absence_rule` per resource in the descriptor | `types.ts:150`, `scalarCohort.ts:14-22`, `profileAcquisition.ts:16`, `orderedSeriesAdapter.ts:126`, `themeFactsAdapter.ts:341`, `atelier/types.ts:44-57` (carry the status into `CohortValue`) | A table mapping every current value to the five, plus the declared rule per resource; the Atelier must show the same reason copy as the fiche |
+| T2b | `api/schema.sql:1041,1103,1121`; `api/snapshot_reads.py:559,729,791,1021,1237,1683,1925,1983,2360,2402`; `api/observed_collections.py:132` (reason set) | `themeFactsAdapter.ts:151`; `profileAcquisition.ts:539,603`; `scalarCohort.ts:281`; `seriesSemanticAcquisition.ts:410,464`; `orderedSeriesAdapter.ts:58,145`; `types.ts:167,171`; `IndicateurPage.vue:1687,1707,1730,1746` | one outcome word per comparison (not two) plus a closed reason set; the sweep diff must show identical `eligible_count`/`missing_count`/rank fields for every compared resource |
 | T3 | every reader that emits a second version token; `api/profile_reads.py:13`, `api/observed_collections.py:156,191,203`, `api/aedar_reads.py:113-117`, `api/snapshot_reads.py:1563,1649,2840` | `themeAcquisition.ts:128-179` becomes one branch | token inventory before/after; sweep equality on `content_version` |
 | T4 | `api/semantic_resource_reader.py:183-185,469-472,750-754,816-820`; `api/resource_catalogue.py:689-702`; the `scalar_facet` envelope in `api/snapshot_reads.py`; `pipeline/R/registre_ressource.R:225-237`; publisher split of `prix_m2` | `themeFactsAdapter.ts:256,529,766-773`; `themeAcquisition.ts:1269-1271`; `scalarCohort.ts` pooled facet path; fixtures `semanticApiFixtures.ts:196-212,893` | both identities appear in discovery with their own registry row; no `scalar_facet` key in any response |
 | T5 | `pipeline/R/registre_ressource.R:204-221`; `publish_series.R:1149`; discovery `target_ids` for `raccordement_courbe` | `raccordementSemanticProjection.ts` (delete the hardcoded reader or make it read a target), `IndicateurPage.vue:1014-1016`, `fiche/content/ficheGrammar.ts:149` | sweep shows one fewer resource and the same reference values through the target |
@@ -239,7 +270,10 @@ Every ticket below is verified by:
 
 1. Re-count, from the repo root:
    `Get-ChildItem app\src -Recurse -Include *.ts,*.vue | Where-Object { $_.FullName -notlike '*__tests__*' } | Select-String -Pattern '\.shapes'`
-   (47 today); the `CHECK (status IN …)` sets in `api/schema.sql` (6 today); and the shape words
+   (47 today); the distinct `status IN (…)` vocabularies in `api/schema.sql` — grep
+   `Select-String api\schema.sql -Pattern 'status IN \('` and group by value list (**8 today**: six
+   fact-status, `available/unavailable` on the three AEDAR summary tables, and
+   `classified/hors_gamme/absent` on `typequ_gamme_status`, across 9 literals); and the shape words
    emitted by `api/cohort_reads.py` + `api/snapshot_reads.py` (11 today). The three numbers are the
    audit's falsifiable claims.
 2. Re-run the sweep diff after any contract ticket; a response-field rename does not show in the
@@ -259,6 +293,9 @@ Every ticket below is verified by:
 - `api/resource_catalogue.py:99-103` exports `evidence` (storage table names) in every discovery
   payload, but no producer declares `side_relations` and no app code reads it: dead publication
   surface that should not survive T7.
+- `typequ_gamme_status` (`api/schema.sql:1011`, typed at `api/aedar_models.py:286`, read at
+  `api/aedar_reads.py:313,329`) has **no app consumer**: an AEDAR coordinate attribute published to
+  nobody, and a good reminder that the third `IN (…)` set in §4.1 is a classification, not a status.
 - The app test fixtures emit shape words the API never emits (`declared_profile` / `ordered_series` in
   `semanticApiFixtures.ts:927,1008` vs `profile` / `series` in `api/snapshot_reads.py:2615`). Any
   future test that asserts on `data.shape` will pass against a fixture and fail in production or the

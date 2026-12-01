@@ -75,11 +75,11 @@
 # Le prototype #499 (jetable) : son dossier de revue — README + captures —
 # est l'artefact de décision versionné, comme les rapports d'audit des
 # PRs #451/#452/#455/#491.
+# Prototypes are local exploration artifacts, not repository documentation.
+/docs/prototypes/
 # Contract audit of the per-shape model (#1218), the input of the ADR-0050
 # contract tickets: versioned like the ADRs it feeds.
 !/docs/contract-audit-1218.md
-# Prototypes are local exploration artifacts, not repository documentation.
-/docs/prototypes/
 # Local PDF review receipts: generated PNGs/PDFs and harness logs, never versioned.
 /evidence-1034-*/
 /tmp-*.log
