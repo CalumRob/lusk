@@ -218,9 +218,35 @@ Rscript scripts/publication.R apply <ids...> --to-cellules <id> [--to-cellules <
   today); otherwise `apply` refuses with `cellules_absentes`, zero writes.
 - `--to-cellules` cannot be combined with `--retire` in one command.
 
+**Returning a resource to its shape's tables is the exact mirror, and equally
+explicit** (`apply --to-legacy`, #1241):
+
+```powershell
+Rscript scripts/publication.R apply <ids...> --to-legacy <id> [--to-legacy <id>]...
+```
+
+- The resource is written back from the **same Artefact de ressource, at the same
+  version** — a return is not a republication — into its shape's tables by that
+  shape's own adapter, its Cellule rows are deleted and its registry `storage` is
+  pointed back at `legacy`, in one transaction. Nothing is implicit: without the
+  flag `apply` never leaves the store a resource's registry row names.
+- It refuses, before any write (zero writes), with a typed reason:
+  `deja_legacy` when the resource is already served by its shape's tables (a
+  no-op, not a silence), `drapeaux_incompatibles` when it is combined with
+  `--to-cellules` or `--retire` for the same resource, and `adaptateur_absent`
+  when the shape no longer has an adapter.
+- **When it disappears:** `--to-legacy` is available exactly while the resource's
+  shape adapter still exists. Once the last resource of a shape has moved, that
+  adapter is deleted (#1222–#1226) and the return is no longer offered — the
+  shape's tables are then unreachable, which is why the flag is a rollback for a
+  switch-over in progress, not a permanent two-way switch.
+- A return does **not** delete the shape's rows left behind by an earlier
+  `--to-cellules`; they are rewritten in place by the adapter. Removing them at
+  switch-over time needs a per-shape delete seam, which the resource-shape freeze
+  does not allow here (follow-up on the switch-over ticket).
+
 This migration publishes nothing and switches nothing. There is no down
-migration; the tables are additive, and reverting a resource to its shape's
-tables is not provided yet.
+migration; the tables are additive.
 
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
