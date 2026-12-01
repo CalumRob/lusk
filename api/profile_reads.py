@@ -1,5 +1,6 @@
 """Focal-only declared profiles inside the caller's read-only DB snapshot."""
 from fastapi import HTTPException
+from api import cellule_store
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
 from api.resource_publication import (live_resource_publications,
@@ -43,8 +44,22 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
             if getattr(error, "sqlstate", None) in ("42P01", "42703"):
                 raise HTTPException(503, 'Profile scalar dependency is stale or incompatible') from error
             raise
-        scalar_descriptors = {r[0]: r[1:] for r in conn.execute("""SELECT indicator_id,unit,direction,
-            allowed_levels,comparison_facet FROM scalar_descriptor WHERE indicator_id=ANY(%s)""", (dependencies,)).fetchall()}
+        # The binding TOKEN (`required_scalar_version`) above is the legacy global
+        # scalar publication token, and only this per-resource marker carries it;
+        # the Cellule store records no such token. It is therefore read as is, and
+        # the one-token-per-resource contract that retires it is T3 (#1232).
+        # The dependency's declared facet comes from the store the registry names:
+        # a scalar switched over to the Cellule store is never checked against the
+        # descriptor row its switch-over left behind.
+        storages = cellule_store.resource_storages(conn, dependencies)
+        moved = [resource_id for resource_id in dependencies
+                 if storages.get(resource_id) == "cellule"]
+        retained = [resource_id for resource_id in dependencies
+                    if resource_id not in moved]
+        scalar_descriptors = {row[0]: row[1:] for row in conn.execute("""SELECT indicator_id,unit,direction,
+            allowed_levels,comparison_facet FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
+            (retained,)).fetchall()} if retained else {}
+        scalar_descriptors.update(cellule_store.scalar_descriptor_facets(conn, moved))
         for d in descriptors:
             if d[8] is None:
                 continue

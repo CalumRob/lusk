@@ -131,6 +131,17 @@ def scalar_descriptor_rows(conn, resource_ids, theme_id=None, indicator_id=None)
     return [tuple(row) for row in rows]
 
 
+def scalar_descriptor_facets(conn, resource_ids):
+    """``{resource_id: (unit,direction,allowed_levels,comparison_facet)}``.
+
+    The projection a declared profile requires of the scalar it compares through
+    (``profile_descriptor.comparison_scalar``), so the dependency is checked
+    against the store the registry names rather than a shape table it left.
+    """
+    return {row[0]: (row[2], row[3], row[5], row[4])
+            for row in scalar_descriptor_rows(conn, resource_ids)}
+
+
 def merge_scalar_descriptors(conn, rows, theme_id, indicator_id=None):
     """Legacy scalar descriptor rows plus the Cellule-stored ones, by identity.
 
@@ -235,6 +246,45 @@ def scalar_observation_sources(conn, resource_ids, cohort_type, members):
              AND t.territory_type=%s
            ORDER BY fs.resource_id,fs.source_id,fs.vintage_id""",
         (ids, list(members), cohort_type)).fetchall()
+
+
+def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
+    """A declared profile's scalar dependency, in the dynamic comparison's rows.
+
+    ``dependencies`` maps each profile to the scalar it declares as
+    ``comparison_scalar``. The columns are the ones
+    ``profile_descriptor JOIN scalar_descriptor LEFT JOIN scalar_observation``
+    returns, attributed to the profile, so the caller's result builder reads both
+    stores through one projection. A dependency with no fact in this cohort keeps
+    its descriptor row, exactly as the left join does.
+    """
+    ids = sorted({str(scalar) for scalar in dependencies.values()})
+    if not ids:
+        return []
+    descriptors = {row[0]: row for row in scalar_descriptor_rows(conn, ids)}
+    targets = sorted({str(territory) for territory in territory_ids})
+    facts = {}
+    if targets:
+        for row in conn.execute(
+                """SELECT f.resource_id,f.target_id,f.value,f.status
+                   FROM cellule_fact f
+                   JOIN resource_publication p ON p.resource_id=f.resource_id
+                     AND p.content_version=f.content_version AND NOT p.retired
+                   WHERE f.resource_id=ANY(%s) AND f.target_type=%s
+                     AND f.target_id=ANY(%s)""", (ids, cohort_type, targets)).fetchall():
+            facts.setdefault(row[0], []).append(row)
+    rows = []
+    for profile_id, scalar_id in sorted(dependencies.items()):
+        descriptor = descriptors.get(str(scalar_id))
+        if descriptor is None:
+            continue
+        selected = sorted(facts.get(str(scalar_id), ()), key=lambda row: row[1])
+        if not selected:
+            rows.append((profile_id, *descriptor[1:], None, None, None))
+            continue
+        for fact in selected:
+            rows.append((profile_id, *descriptor[1:], fact[1], fact[2], fact[3]))
+    return rows
 
 
 def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
@@ -377,6 +427,52 @@ def cohort_counts(conn, resource_id, content_version, territory_type, territory_
              AND content_version=%s AND target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     return int(facts), int(provenance)
+
+
+def comparison_input_counts(conn, resource_id, content_version, territory_ids):
+    """``(facts, provenance_rows)`` a dynamic comparison of the resource reads.
+
+    The Cellule counterpart of the selected-comparison work estimate: the facts
+    and provenance rows the request will touch, at whatever level the members
+    belong to.
+    """
+    ids = list(territory_ids)
+    facts = conn.execute(
+        """SELECT count(*) FROM cellule_fact WHERE resource_id=%s
+             AND content_version=%s AND target_id=ANY(%s::text[])""",
+        (resource_id, content_version, ids)).fetchone()[0]
+    provenance = conn.execute(
+        """SELECT count(*) FROM cellule_fact_source WHERE resource_id=%s
+             AND content_version=%s AND target_id=ANY(%s::text[])""",
+        (resource_id, content_version, ids)).fetchone()[0]
+    return int(facts), int(provenance)
+
+
+def facet_comparison_counts(conn, resource_id, content_version, cohort_type, members,
+                            territory_id, territory_type):
+    """``(facts, distinct source/vintages)`` the scalar facet's dynamic budget reads.
+
+    The cohort filter is the facet comparison's own: the selected members at the
+    cohort level, or the focal territory at its own level. Provenance is counted
+    as distinct source/vintages over the cohort, as the published lineage is.
+    """
+    ids = list(members)
+    facts = conn.execute(
+        """SELECT count(*) FROM cellule_fact f WHERE f.resource_id=%s
+             AND f.content_version=%s
+             AND ((f.target_type=%s AND f.target_id=ANY(%s::text[]))
+               OR (f.target_id=%s AND f.target_type=%s))""",
+        (resource_id, content_version, cohort_type, ids, territory_id,
+         territory_type)).fetchone()[0]
+    lineage = conn.execute(
+        """SELECT count(*) FROM (
+             SELECT DISTINCT fs.source_id,fs.vintage_id FROM cellule_fact_source fs
+             JOIN territory_reference t ON t.territory_id=fs.target_id
+             WHERE fs.resource_id=%s AND fs.content_version=%s
+               AND fs.target_id=ANY(%s::text[]) AND t.territory_type=%s
+           ) source_vintages""",
+        (resource_id, content_version, ids, cohort_type)).fetchone()[0] if ids else 0
+    return int(facts), int(lineage)
 
 
 def comparison_marker(conn, resource_ids):
