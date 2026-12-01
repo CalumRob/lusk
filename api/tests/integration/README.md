@@ -475,17 +475,30 @@ that `inet_server_addr()` is loopback on the expected port. It scrubs
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File pipeline/scripts/run-volume.ps1 -SelfCheck
-powershell -NoProfile -ExecutionPolicy Bypass -File pipeline/scripts/run-volume.ps1 -Command 'python pipeline/scripts/your_experiment.py'
+powershell -NoProfile -ExecutionPolicy Bypass -File pipeline/scripts/run-volume.ps1 -Script E:\Temp\opencode\volume-probe\probe.py
+powershell -NoProfile -ExecutionPolicy Bypass -File pipeline/scripts/run-volume.ps1 -Script pipeline/scripts/your_experiment.R -ScriptArgs 1000000,town
 ```
+
+An experiment is a **file, never a command string**: `-Script` must name an
+existing `.R` or `.py` file resolved to a full path, living under the repo's
+`pipeline/`, the repo's `api/`, or `E:\Temp\opencode\volume-probe\`; any other
+extension or location, a missing file, or a reparse point anywhere in the path
+is refused before connecting. The runner executes it with the call operator
+only (`& Rscript $script @ScriptArgs`, or `& python $script @ScriptArgs`) — it
+never builds or evaluates a command string. `-ScriptArgs` is an argument array
+(on a `powershell -File` command line pass it comma-separated, as in the example;
+from PowerShell pass an array). An `.R` script runs from
+`pipeline/` with `RENV_PATHS_LIBRARY` pointing at the main checkout's library,
+per `AGENTS.md`; a `.py` script runs from the repository root with
+`LUSK_VOLUME_DSN` and `LUSK_VOLUME_SCHEMA` set.
 
 Each run holds `Local\LuskIntegrationContractDb` (timings never overlap another
 heavy run), sweeps every leftover `vol_*` schema in `lusk_it_volume` (the lock
 guarantees no concurrent run owns one), and builds one fresh `vol_<epoch>_<hex>`
 schema from `api/schema.sql` through the guarded install path
 (`api/tests/integration/schema_template.py::install_schema`, the same code the
-guarded template uses — not a second implementation). The command runs from the
-repository root with `LUSK_VOLUME_DSN` and `LUSK_VOLUME_SCHEMA` set, and the schema
-is dropped in a `finally`: there is no `-Keep` and no volume data survives the run.
+guarded template uses — not a second implementation). The schema is dropped in
+a `finally`: there is no `-Keep` and no volume data survives the run.
 
 The schema is the only store: experiments read artefacts read-only in place and keep
 intermediates in their schema. The script deletes no file or folder; its only writes
@@ -493,12 +506,13 @@ are one small receipt per run under `E:\Temp\opencode\volume-receipts` (kept). I
 refuses to start with less than 20 GB free on E:, records
 `pg_database_size('lusk_it_volume')` and E: free space at start and end, exits
 non-zero (and still drops the schema) if the database exceeds 5 GB after the build or
-after the command, and warns if it is more than 200 MB above its start size after
+after the script, and warns if it is more than 200 MB above its start size after
 cleanup.
 
-Receipts record the git HEAD, the command, start/end, the schema, whether it was
-dropped, the PostgreSQL version, database sizes and E: free space. Timings on the PC
-are relative — same-machine comparisons, bytes and row counts — not Pi latencies.
+Receipts record the git HEAD, the script path and its SHA-256, the arguments,
+start/end, the schema, whether it was dropped, the PostgreSQL version, database
+sizes and E: free space. Timings on the PC are relative — same-machine comparisons,
+bytes and row counts — not Pi latencies.
 
 ### Retired migration rehearsals and the run template (#1240)
 

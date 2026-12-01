@@ -6,10 +6,15 @@
 # no -Keep). The schema is the only store: the script NEVER deletes a file or
 # folder, and its only writes are small receipts under
 # E:\Temp\opencode\volume-receipts (existing receipts are never deleted).
+# The experiment is a FILE, never a command string: -Script must be an existing
+# .R or .py under pipeline/, api/ or E:\Temp\opencode\volume-probe\, and it runs
+# through the call operator with -ScriptArgs and nothing else.
 #   powershell -NoProfile -File pipeline/scripts/run-volume.ps1 -SelfCheck
-#   powershell -NoProfile -File pipeline/scripts/run-volume.ps1 -Command '<Rscript or python invocation>'
+#   powershell -NoProfile -File pipeline/scripts/run-volume.ps1 -Script e:\Temp\opencode\volume-probe\probe.py -ScriptArgs a,b
+[CmdletBinding()]
 param(
-  [string]$Command = '',
+  [string]$Script = '',
+  [string[]]$ScriptArgs = @(),
   [switch]$SelfCheck
 )
 $ErrorActionPreference = 'Stop'
@@ -76,6 +81,42 @@ function Set-VolumePassfile {
   $env:PGPASSFILE = $pass
 }
 
+function Assert-VolumeScript {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  try { $full = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).Path }
+  catch { throw "Refusing: volume script not found: $Path." }
+  if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+    throw "Refusing: volume script is not a file: $full."
+  }
+  $extension = [IO.Path]::GetExtension($full).ToLowerInvariant()
+  if ($extension -notin @('.r', '.py')) {
+    throw "Refusing: volume script must be a .R or .py file (got '$extension'): $full."
+  }
+  $component = $full
+  while ($true) {
+    $item = Get-Item -LiteralPath $component -Force -ErrorAction SilentlyContinue
+    if ($item -and (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)) {
+      throw "Refusing: volume script path contains a reparse point at $component."
+    }
+    $parent = Split-Path -Parent $component
+    if (-not $parent -or $parent -eq $component) { break }
+    $component = $parent
+  }
+  $allowed = $false
+  foreach ($root in $scriptRoots) {
+    $trimmed = $root.TrimEnd('\')
+    if ($full.Equals($trimmed, [StringComparison]::OrdinalIgnoreCase) -or
+        $full.StartsWith($trimmed + '\', [StringComparison]::OrdinalIgnoreCase)) {
+      $allowed = $true
+      break
+    }
+  }
+  if (-not $allowed) {
+    throw "Refusing: volume script must live under pipeline/, api/ or E:\Temp\opencode\volume-probe\ (got $full)."
+  }
+  $full
+}
+
 $python = (Get-Command python -CommandType Application -ErrorAction SilentlyContinue |
   Select-Object -First 1)
 $schemaHelper = Join-Path $PSScriptRoot 'volume-schema.py'
@@ -95,8 +136,18 @@ function Invoke-VolumeSchema {
   catch { throw "volume schema helper returned no JSON: $text" }
 }
 
-if ([bool]$SelfCheck -eq [bool]($Command -ne '')) {
-  throw 'Refusing: pass exactly one of -SelfCheck or -Command.'
+# `powershell -File` delivers `-ScriptArgs a,b` as one token; split it so the
+# documented form behaves like the array an in-process caller passes.
+if ($ScriptArgs.Count -eq 1 -and $ScriptArgs[0].Contains(',')) {
+  $ScriptArgs = @($ScriptArgs[0] -split ',')
+}
+
+if ($SelfCheck) {
+  if ($Script -or $ScriptArgs.Count -gt 0) {
+    throw 'Refusing: -SelfCheck takes no -Script or -ScriptArgs.'
+  }
+} elseif (-not $Script) {
+  throw 'Refusing: pass -SelfCheck or -Script <existing .R or .py file> [-ScriptArgs ...].'
 }
 Assert-VolumeTarget
 Clear-VolumeEnvironment
@@ -113,6 +164,11 @@ if ($freeStart -lt $minFreeBytes) {
 }
 
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$scriptRoots = @(
+  (Join-Path $repo 'pipeline'),
+  (Join-Path $repo 'api'),
+  'E:\Temp\opencode\volume-probe'
+)
 $head = 'unknown'
 $dirty = $null
 try {
@@ -120,11 +176,27 @@ try {
   $dirty = (@(& git -C $repo status --porcelain 2>$null).Count -gt 0)
 } catch { }
 
+$volumeScript = ''
+$scriptHash = ''
+$runtime = ''
+if (-not $SelfCheck) {
+  $volumeScript = Assert-VolumeScript -Path $Script
+  $scriptHash = (Get-FileHash -LiteralPath $volumeScript -Algorithm SHA256).Hash
+  $runtime = if ([IO.Path]::GetExtension($volumeScript).ToLowerInvariant() -eq '.r') {
+    'Rscript'
+  } else {
+    'python'
+  }
+  if ($runtime -eq 'Rscript' -and
+      -not (Get-Command Rscript -CommandType Application -ErrorAction SilentlyContinue)) {
+    throw 'Refusing: Rscript is not on PATH.'
+  }
+}
+
 $epoch = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $token = [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $runId = '{0}-{1}' -f $epoch, $token
 $schema = 'vol_{0}_{1}' -f $epoch, $token
-$commandText = if ($SelfCheck) { '(self-check)' } else { $Command }
 if (-not (Test-Path -LiteralPath $receiptDir)) {
   New-Item -ItemType Directory -Path $receiptDir -Force | Out-Null
 }
@@ -145,7 +217,7 @@ $dbSizeAfterBuild = $null
 $dbSizeDuring = $null
 $dbSizeEnd = $null
 $freeEnd = $null
-$commandCode = 0
+$scriptExitCode = 0
 $sizeGuardBreached = $false
 $runError = ''
 $exitCode = 1
@@ -186,19 +258,34 @@ try {
   Write-VolumeSizeGuard -Bytes $dbSizeAfterBuild -CheckPoint 'after build'
 
   if (-not $SelfCheck) {
-    Write-Output "Running: $Command"
-    Push-Location $repo
-    try {
+    Write-Output ('Running: {0} {1} {2}' -f $runtime, $volumeScript, ($ScriptArgs -join ' ')).TrimEnd()
+    if ($runtime -eq 'Rscript') {
+      # R runs from pipeline/ so the project .Rprofile activates renv; the
+      # library resolves to the main checkout's per AGENTS.md.
+      $env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+      Push-Location (Join-Path $repo 'pipeline')
       try {
-        $global:LASTEXITCODE = 0
-        $ErrorActionPreference = 'Continue'
-        Invoke-Expression $Command
-        $commandCode = if ($null -eq $LASTEXITCODE) { 0 } else { [int]$LASTEXITCODE }
-      } finally {
-        $ErrorActionPreference = 'Stop'
-      }
-    } finally { Pop-Location }
-    if ($commandCode -ne 0) { $runError = "Command exited with code $commandCode." }
+        try {
+          $ErrorActionPreference = 'Continue'
+          & Rscript $volumeScript @ScriptArgs
+          $scriptExitCode = if ($null -eq $LASTEXITCODE) { 1 } else { [int]$LASTEXITCODE }
+        } finally {
+          $ErrorActionPreference = 'Stop'
+        }
+      } finally { Pop-Location }
+    } else {
+      Push-Location $repo
+      try {
+        try {
+          $ErrorActionPreference = 'Continue'
+          & $python.Source $volumeScript @ScriptArgs
+          $scriptExitCode = if ($null -eq $LASTEXITCODE) { 1 } else { [int]$LASTEXITCODE }
+        } finally {
+          $ErrorActionPreference = 'Stop'
+        }
+      } finally { Pop-Location }
+    }
+    if ($scriptExitCode -ne 0) { $runError = "Script exited with code $scriptExitCode." }
   }
 } catch {
   $runError = $_.Exception.Message
@@ -248,9 +335,9 @@ try {
 
   $succeeded = ($runError -eq '' -and -not $sizeGuardBreached -and
     $dropWarning -eq '' -and $dropped)
-  $exitCode = if ($runError -and $commandCode -ne 0) { $commandCode }
+  $exitCode = if ($runError -and $scriptExitCode -ne 0) { $scriptExitCode }
     elseif ($runError -or -not $succeeded) { 1 }
-    elseif ($commandCode -ne 0) { $commandCode }
+    elseif ($scriptExitCode -ne 0) { $scriptExitCode }
     else { 0 }
   $endedAt = (Get-Date).ToUniversalTime().ToString('o')
 
@@ -260,7 +347,10 @@ try {
     self_check             = [bool]$SelfCheck
     head                   = [string]$head
     dirty                  = $dirty
-    command                = $commandText
+    script                 = $volumeScript
+    script_sha256          = $scriptHash
+    script_args            = @($ScriptArgs)
+    runtime                = $runtime
     started_at_utc         = $startedAt
     ended_at_utc           = $endedAt
     schema                 = $schema
