@@ -286,7 +286,7 @@ def test_mobility_profile_publisher_output_is_served_over_http():
             assert named_detail.status_code == 200, named_detail.text
             detail_result = named_detail.json()["result"]
             assert named_detail.json()["indicator_id"] == "offre_cyclable"
-            assert named_detail.json()["shape"] == "profile"
+            assert "shape" not in named_detail.json()
             assert detail_result["source_facet"] == {"detail": "total_longueur", "sex": None}
             assert detail_result["unit"] == "km"
             assert detail_result["denominator_semantics"] == profiles["offre_cyclable"]["denominator_semantics"]

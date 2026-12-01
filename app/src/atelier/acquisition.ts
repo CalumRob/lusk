@@ -90,24 +90,17 @@ function normaliseSource(raw: unknown): CohortSource | null {
   if (!isRecord(raw) || typeof raw.source_id !== 'string' || !raw.source_id) return null
   return {
     sourceId: raw.source_id,
-    name: typeof raw.name === 'string' ? raw.name
-      : typeof raw.source_name === 'string' ? raw.source_name : raw.source_id,
+    name: typeof raw.name === 'string' ? raw.name : raw.source_id,
     ...(typeof raw.vintage_id === 'string' ? { vintageId: raw.vintage_id } : {}),
-    ...(typeof raw.version === 'string' ? { version: raw.version }
-      : typeof raw.source_version === 'string' ? { version: raw.source_version } : {}),
+    ...(typeof raw.version === 'string' ? { version: raw.version } : {}),
     ...(typeof raw.reference_date === 'string' ? { referenceDate: raw.reference_date } : {}),
     ...(typeof raw.publication_date === 'string' ? { publicationDate: raw.publication_date } : {}),
   }
 }
 
 function sourcesOf(entry: Raw): CohortSource[] {
-  const nested = entry.sources ?? entry.provenance
-  if (Array.isArray(nested)) {
-    return nested.map(normaliseSource).filter((source): source is CohortSource => source !== null)
-  }
-  // AEDAR observations carry flat provenance on the observation itself.
-  const flat = normaliseSource(entry)
-  return flat ? [flat] : []
+  if (!Array.isArray(entry.sources)) return []
+  return entry.sources.map(normaliseSource).filter((source): source is CohortSource => source !== null)
 }
 
 function territoryOf(entry: Raw): { id: string; type: string; nom: string } | null {
@@ -137,33 +130,16 @@ function normaliseEntry(entry: unknown): CohortValue | null {
   }
 }
 
-/** Normalise the native cohort families into one per-territory shape; no shape is invented. */
-function normaliseValues(data: Raw): { values: CohortValue[]; shape: string } | null {
-  if (Array.isArray(data.observations)) {
-    return { shape: 'scalar', values: data.observations.map(normaliseEntry).filter((v): v is CohortValue => v !== null) }
+/** One row per territory from the single read row schema; the first row wins. */
+function normaliseValues(data: Raw): { values: CohortValue[] } | null {
+  if (!Array.isArray(data.result)) return null
+  const byTerritory = new Map<string, CohortValue>()
+  for (const row of data.result) {
+    const entry = normaliseEntry(row)
+    if (!entry || byTerritory.has(entry.territory)) continue
+    byTerritory.set(entry.territory, entry)
   }
-  if (Array.isArray(data.values)) {
-    return { shape: 'aedar', values: data.values.map(normaliseEntry).filter((v): v is CohortValue => v !== null) }
-  }
-  if (Array.isArray(data.profiles)) {
-    const values: CohortValue[] = []
-    for (const member of data.profiles) {
-      if (!isRecord(member) || !Array.isArray(member.cells) || !isRecord(member.cells[0])) continue
-      const entry = normaliseEntry({ ...member, ...member.cells[0], territory: member.territory })
-      if (entry) values.push(entry)
-    }
-    return { shape: 'declared_profile', values }
-  }
-  if (Array.isArray(data.series)) {
-    const values: CohortValue[] = []
-    for (const member of data.series) {
-      if (!isRecord(member) || !Array.isArray(member.points) || !isRecord(member.points[0])) continue
-      const entry = normaliseEntry({ ...member, ...member.points[0], territory: member.territory })
-      if (entry) values.push(entry)
-    }
-    return { shape: 'ordered_series', values }
-  }
-  return null
+  return { values: [...byTerritory.values()] }
 }
 
 function toCohort(demand: CelluleDemand, outcome: SemanticReadOutcome): AdmittedCohort {
@@ -173,7 +149,7 @@ function toCohort(demand: CelluleDemand, outcome: SemanticReadOutcome): Admitted
   }
   const normalised = normaliseValues(outcome.data)
   if (!normalised) {
-    return { ...base, availability: { status: 'unsupported_shape', shape: String(outcome.data.shape ?? 'inconnu') } }
+    return { ...base, availability: { status: 'unsupported_shape', shape: 'result_absent' } }
   }
   return { ...base, availability: { status: 'available' }, values: normalised.values }
 }

@@ -220,21 +220,21 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                 value_series = client.get("/api/territories/commune/35238/indicators/subventions_annuelles?fields=value")
             assert response.status_code == 200, response.text
             assert status_only_series.status_code == 200, status_only_series.text
-            assert all("value" not in point and point["status"] for point in status_only_series.json()["points"])
+            assert all(row["value"] is None and row["status"] for row in status_only_series.json()["result"])
             assert all("value" not in point for point in status_only_series.json()["context"]["points"])
             assert value_series.status_code == 200, value_series.text
-            assert [point["value"] for point in value_series.json()["points"]] == [
-                point["value"] for point in response.json()["points"]]
-            assert all("status" in point for point in value_series.json()["points"])
+            assert [row["value"] for row in value_series.json()["result"]] == [
+                row["value"] for row in response.json()["result"]]
+            assert all(row["status"] for row in value_series.json()["result"])
             body = response.json()
             assert body["indicator_id"] == "subventions_annuelles"
             assert body["theme_id"] == "programmes"
             assert body["unit"] == annual_page["unit"]
-            point = next(point for point in body["points"] if point["axis"] == expected["axis_value"])
+            point = next(row for row in body["result"] if row["cellule"]["axis"] == expected["axis_value"])
             assert point["value"] == pytest.approx(expected["value"], rel=0, abs=1e-6)
             assert point["observation_period"] == expected["observation_period"]
             assert point["status"] == "measured"
-            source = point["provenance"][0]
+            source = point["sources"][0]
             producer_source = annual_lineage[(expected["territory_id"], expected["territory_type"],
                                               expected["axis_value"])][0]
             assert source["source_id"] == producer_source["source_id"]
@@ -255,14 +255,14 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                 domain_status_only = client.get("/api/territories/commune/35238/indicators/subventions_par_domaine?fields=status")
             assert domain_response.status_code == 200, domain_response.text
             assert domain_status_only.status_code == 200, domain_status_only.text
-            assert all("value" not in entry and entry["status"] == "measured"
-                       for entry in domain_status_only.json()["entries"])
-            assert [entry["sources"] for entry in domain_status_only.json()["entries"]] == [
-                entry["sources"] for entry in domain_response.json()["entries"]]
-            entries = domain_response.json()["entries"]
+            assert all(row["value"] is None and row["status"] == "measured"
+                       for row in domain_status_only.json()["result"])
+            assert [row["sources"] for row in domain_status_only.json()["result"]] == [
+                row["sources"] for row in domain_response.json()["result"]]
+            entries = domain_response.json()["result"]
             assert len(entries) == len(domains)
             for domain in domains:
-                entry = next(entry for entry in entries if entry["detail"] == domain["detail_key"]
+                entry = next(entry for entry in entries if entry["cellule"]["detail"] == domain["detail_key"]
                              and entry["observation_period"] == domain["observation_period"])
                 assert entry["value"] == pytest.approx(domain["value"], rel=0, abs=1e-6)
                 assert entry["sources"][0]["version"] == domain["vintage_version"]
@@ -372,10 +372,10 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                 membership_response = client.get("/api/territories/commune/35238/indicators/couverture_programmes")
             assert membership_response.status_code == 200, membership_response.text
             assert membership_response.json()["unit"] == metadata["observed_collection_contracts"]["couverture_programmes"]["unit"]
-            assert len(membership_response.json()["entries"]) == len(membership_for_focal)
+            assert len(membership_response.json()["result"]) == len(membership_for_focal)
             for membership in membership_for_focal:
-                entry = next(entry for entry in membership_response.json()["entries"]
-                             if entry["detail"] == membership["detail_key"])
+                entry = next(entry for entry in membership_response.json()["result"]
+                             if entry["cellule"]["detail"] == membership["detail_key"])
                 assert entry["rider"] == membership["rider"]
                 assert entry["sources"][0]["name"] == membership["vintage_source"]
                 assert entry["sources"][0]["reference_date"] == membership["vintage_date_reference"]
@@ -385,7 +385,7 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                 for membership in (row for row in memberships if row["detail_key"] == "ORT"):
                     ort = client.get(f'/api/territories/{membership["territory_type"]}/{membership["territory_id"]}/indicators/couverture_programmes')
                     assert ort.status_code == 200, ort.text
-                    entry = next(entry for entry in ort.json()["entries"] if entry["detail"] == membership["detail_key"])
+                    entry = next(entry for entry in ort.json()["result"] if entry["cellule"]["detail"] == membership["detail_key"])
                     assert entry["sources"][0]["reference_date"] == membership["vintage_date_reference"]
                     assert entry["sources"][0]["publication_date"] is None
                 region_id = next(row["territory_id"] for row in annual_expected
@@ -404,10 +404,12 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                     expected_anchors = {(row["detail_key"],row["territory_id"])
                                         for row in memberships if row["territory_id"] in relevant}
                     body_related = related.json()
-                    actual_anchors = {(entry["detail"],code) for entry in body_related["entries"]} | {
-                        (relation["detail"],relation["anchor"]["id"]) for relation in body_related["relationships"]}
+                    actual_anchors = {(row["cellule"]["detail"],
+                                       code if row["anchor"] is None else row["anchor"]["id"])
+                                      for row in body_related["result"]}
                     assert actual_anchors == expected_anchors
-                    assert {(summary["detail"],summary["anchor_count"]) for summary in body_related["summaries"]} == {
+                    assert {(row["cellule"]["detail"], row["anchor_count"])
+                            for row in body_related["result"]} == {
                         (detail,len({anchor for key,anchor in expected_anchors if key==detail}))
                         for detail in {key for key,_ in expected_anchors}}
                 noncomparable = client.post("/api/territories/commune/35238/indicators/couverture_programmes/comparison",json={"selection":[]})
@@ -422,7 +424,7 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                     focal = next(row for row in annual if row["territory_type"] == level)
                     read = client.get(f'/api/territories/{level}/{focal["territory_id"]}/indicators/subventions_annuelles')
                     assert read.status_code == 200, read.text
-                    focal_point = next(point for point in read.json()["points"] if point["axis"] == focal["axis_value"])
+                    focal_point = next(row for row in read.json()["result"] if row["cellule"]["axis"] == focal["axis_value"])
                     assert focal_point["value"] == pytest.approx(focal["value"], rel=0, abs=1e-6)
                     if level == "region":
                         assert read.json()["context"] is None
@@ -460,10 +462,10 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                 absent = client.get(f"/api/territories/commune/{absent_id}/indicators/subventions_annuelles")
                 assert absent.status_code == 200, absent.text
                 assert absent.json()["availability"] == "no_record"
-                assert absent.json()["points"] == []
+                assert absent.json()["result"] == []
                 absent_domain = client.get(f"/api/territories/commune/{absent_id}/indicators/subventions_par_domaine")
                 assert absent_domain.status_code == 200, absent_domain.text
-                assert absent_domain.json()["entries"] == []
+                assert absent_domain.json()["result"] == []
                 assert absent_domain.json()["availability"] == "no_record"
                 theme = client.get("/api/territories/commune/35238/themes/programmes/facts")
                 assert theme.status_code == 200, theme.text
@@ -530,9 +532,9 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
                 after_upgrade = client.get("/api/territories/commune/35238/indicators/subventions_par_domaine")
                 annual_after_upgrade = client.get("/api/territories/commune/35238/indicators/subventions_annuelles")
             assert after_upgrade.status_code == 200, after_upgrade.text
-            assert len(after_upgrade.json()["entries"]) == len(domains)
+            assert len(after_upgrade.json()["result"]) == len(domains)
             assert annual_after_upgrade.status_code == 200, annual_after_upgrade.text
-            assert annual_after_upgrade.json()["points"][0]["value"] == pytest.approx(expected["value"],rel=0,abs=1e-6)
+            assert annual_after_upgrade.json()["result"][0]["value"] == pytest.approx(expected["value"],rel=0,abs=1e-6)
         finally:
             app.dependency_overrides.clear()
             pool.cache_clear()

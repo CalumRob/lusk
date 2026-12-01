@@ -88,16 +88,16 @@ def test_canonical_owned_series_have_independent_fiche_routes():
                     focal = [row for row in annuals if row["territory_id"]==focal_id]
                     response = client.get(f"/api/territories/{level}/{focal_id}/indicators/prix_m2")
                     assert response.status_code == 200, response.text
-                    assert {point["axis"] for point in response.json()["points"]} == {row["axis_value"] for row in focal}
+                    assert {row["cellule"]["axis"] for row in response.json()["result"]} == {row["axis_value"] for row in focal}
                     for row in focal:
-                        point = next(point for point in response.json()["points"] if point["axis"] == row["axis_value"])
+                        point = next(row_ for row_ in response.json()["result"] if row_["cellule"]["axis"] == row["axis_value"])
                         if row["value"] is None:
                             assert point["value"] is None
                         else:
                             assert point["value"] == pytest.approx(row["value"],rel=0,abs=1e-6)
                         lineage = habitat_lineage[("prix_m2", row["territory_id"], row["axis_value"])]
                         assert len(lineage) == 1
-                        assert point["provenance"][0]["version"] == lineage[0]["source_version"]
+                        assert point["sources"][0]["version"] == lineage[0]["source_version"]
                     if level=="region":
                         comparison = client.post(f"/api/territories/{level}/{focal_id}/indicators/prix_m2/comparison",json={"selection":[]})
                         assert comparison.status_code == 200, comparison.text
@@ -144,16 +144,16 @@ def test_canonical_owned_series_have_independent_fiche_routes():
                         response = client.get(f"/api/territories/{level}/{focal_id}/indicators/{indicator}")
                         assert response.status_code == 200, response.text
                         assert response.json()["theme_id"] == "milieux"
-                        actual = [point for point in response.json()["points"] if point["status"]=="measured"]
+                        actual = [point for point in response.json()["result"] if point["status"]=="measured"]
                         expected_values = sorted(row["value"] for row in focal if row["value"] is not None)
                         assert sorted(point["value"] for point in actual) == pytest.approx(expected_values,rel=0,abs=1e-6)
                         if indicator=="artif_par_habitant":
                             for row in focal:
-                                point = next(point for point in response.json()["points"] if point["axis"]==row["axis_value"])
+                                point = next(row_ for row_ in response.json()["result"] if row_["cellule"]["axis"]==row["axis_value"])
                                 assert point["state_role"] == row["state_role"]
                                 assert point["observation_period"] == row["observation_period"]
                                 lineage = milieux_lineage[indicator][(indicator, row["territory_id"], row["axis_value"])]
-                                assert {source["source_id"] for source in point["provenance"]} == {
+                                assert {source["source_id"] for source in point["sources"]} == {
                                     source["source_id"] for source in lineage}
                         dataset_id = projection["dataset_id"]
                     sql_rows = pub.execute("""SELECT o.territory_id,o.territory_type,o.axis_value,o.state_role,

@@ -21,7 +21,7 @@ const fact = (typequ: string) => ({
 })
 const response = (facts: unknown[], overrides: Record<string, unknown> = {}) => ({
   territory: { territory_type: 'commune', territory_id: '22001' }, content_version: 'v1',
-  reference_content_version: 'v1', limit: 2, offset: 0, facts, ...overrides,
+  reference_content_version: 'v1', limit: 2, offset: 0, result: facts, ...overrides,
 })
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -45,7 +45,7 @@ describe('AEDAR API client', () => {
         resource: item.resource, target: item.target,
         territory: { territory_type: 'commune', territory_id: '22001' },
         summary_content_version: 'summary-v1', aedar_content_version: 'aedar-v1',
-        reference_content_version: 'reference-v1', readings,
+        reference_content_version: 'reference-v1', result: readings,
       } }] })
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -77,7 +77,7 @@ describe('AEDAR API client', () => {
           resource: item.resource, target: item.target,
           territory: { territory_type: 'commune', territory_id: 'clock-boundary' },
           ...versions,
-          readings: measures.map((measure) => ({ measure, value: versions[clock] === `${clock}-v2` ? 2 : 1,
+          result: measures.map((measure) => ({ measure, value: versions[clock] === `${clock}-v2` ? 2 : 1,
             status: 'available', n_typequ: 235, n_addresses: 10, n_observed: 900, coverage_status: 'covered',
             statistic: 'direct', source_id: 'aedar_bretagne', vintage_id: '2026-v1',
             source_url: 'https://example.test/aedar', licence: 'ODbL', attribution: 'AEDAR',
@@ -112,7 +112,7 @@ describe('AEDAR API client', () => {
         resource: item.resource, target: item.target,
         territory: { territory_type: 'commune', territory_id: 'late-write' },
         summary_content_version: version, aedar_content_version: version, reference_content_version: version,
-        readings: measures.map((measure) => ({ measure, value, status: 'available', n_typequ: 235,
+        result: measures.map((measure) => ({ measure, value, status: 'available', n_typequ: 235,
           n_addresses: 10, n_observed: 900, coverage_status: 'covered', statistic: 'direct',
           source_id: 'aedar_bretagne', vintage_id: version, source_url: 'https://example.test/aedar',
           licence: 'ODbL', attribution: 'AEDAR', reference_date: null, publication_date: '2026-09-30' })),
@@ -161,7 +161,7 @@ describe('AEDAR API client', () => {
         resource: items[0].resource, target: items[0].target,
         territory: { territory_type: 'commune', territory_id: '22001' },
         summary_content_version: 'summary-v1', aedar_content_version: scenario === 'missing-source-clock' ? '' : 'aedar-v1',
-        reference_content_version: 'reference-v1', readings,
+        reference_content_version: 'reference-v1', result: readings,
       } }] })
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -193,7 +193,7 @@ describe('AEDAR API client', () => {
       return jsonResponse({ contract: 'semantic-read-batch-v2', results: [{ id: items[0].id, resource: items[0].resource, status: 'available', data: {
         resource: items[0].resource, target: items[0].target,
         territory: { territory_type: 'commune', territory_id: '22001' }, summary_content_version: 'summary-v1',
-        aedar_content_version: 'aedar-v1', reference_content_version: 'reference-v1', readings,
+        aedar_content_version: 'aedar-v1', reference_content_version: 'reference-v1', result: readings,
       } }] })
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -221,7 +221,7 @@ describe('AEDAR API client', () => {
         resource: items[0].resource, target: items[0].target,
         territory: { territory_type: 'commune', territory_id: '22001' },
         summary_content_version: 'summary-v1', aedar_content_version: 'aedar-v1',
-        reference_content_version: 'reference-v1', readings,
+        reference_content_version: 'reference-v1', result: readings,
       } }] })
     })
     vi.stubGlobal('fetch', fetchMock)

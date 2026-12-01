@@ -8,6 +8,7 @@ import { orderedSeriesAdapterFor, orderedSeriesFacts } from './orderedSeriesAdap
 import { chargerCatalogueRessources, invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
 import { PayloadError } from './validate'
+import { groupRowsByTerritory, readRows, readingAvailability, rowCoordinate, rowSources } from './semanticRows'
 
 type Row = Record<string, unknown>
 const isRecord = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -47,6 +48,14 @@ function sourceEvidence(value: unknown, declaration: SemanticResourceDeclaration
   })
 }
 
+/** One territory's rows as ordered-series points (axis Cellule + provenance). */
+function seriesPoints(group: { rows: Row[] }): Array<Record<string, unknown>> {
+  return group.rows.map((row) => ({ axis: rowCoordinate(row, 'axis'), value: row.value,
+    status: row.status, observation_period: row.observation_period,
+    missing_reason: row.missing_reason, state_role: row.state_role,
+    provenance: rowSources(row) }))
+}
+
 /** Validate a bounded native cohort and adapt its producer-declared shape without synthesizing values. */
 export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDeclaration, raw: unknown,
   territories: readonly Territoire[], pages?: Partial<Record<string, IndicatorPageMetadata>>): MapSemanticFacts {
@@ -75,7 +84,9 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
   if (members.size !== references.size || [...references.keys()].some((id) => !members.has(id))) {
     throw new Error('Population native de carte incomplète')
   }
-  const shape = declaration.shapes.find((candidate) => candidate === data.shape)
+  // The declaration names the reader; a response never carries a shape word.
+  const shape = declaration.shapes.includes('ordered_series') ? 'ordered_series'
+    : declaration.shapes.find((candidate) => ['scalar', 'declared_profile', 'period_detail', 'anchored_membership'].includes(candidate))
   if (!shape) throw new Error('Forme native de carte non déclarée')
   if (shape === 'scalar') {
     const page = pages?.[declaration.indicator_id]
@@ -116,20 +127,16 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
   if (shape === 'ordered_series') {
     const adapter = orderedSeriesAdapterFor(declaration.theme_id, declaration.indicator_id, declaration)
     if (!adapter) throw new Error('Adaptateur de série déclarée absent')
-    if (!Array.isArray(data.series)) throw new Error('Série de carte absente')
-    const wireSeries = requireRecord(data.series[0], 'series')
-    if (!isRecord(wireSeries.territory) || !Array.isArray(wireSeries.points)) throw new Error('Série native vide/invalide')
+    const groups = groupRowsByTerritory(readRows(data, 'map.series'), cohort.members)
+    const wireSeries = groups[0]
+    if (!wireSeries || !isRecord(wireSeries.territory)) throw new Error('Série native vide/invalide')
     const rawDescriptor = requireRecord(data.descriptor, 'series descriptor')
     const facts = orderedSeriesFacts({ indicator_id: declaration.indicator_id,
       axis_kind: rawDescriptor.axis_kind as 'year' | 'state_role' | 'declared_detail', unit: String(rawDescriptor.unit),
       territory: wireSeries.territory as Parameters<typeof orderedSeriesFacts>[0]['territory'],
-      points: wireSeries.points as Parameters<typeof orderedSeriesFacts>[0]['points'],
-      scope_series: data.series.map((candidate: unknown) => {
-        const row = requireRecord(candidate, 'series member')
-        if (!isRecord(row.territory) || !Array.isArray(row.points)) throw new Error('Series member malformed')
-        return { territory: row.territory as unknown as { id: string; type: TerritoireType; name: string },
-          points: row.points as unknown as Parameters<typeof orderedSeriesFacts>[0]['points'] }
-      }),
+      points: seriesPoints(wireSeries) as unknown as Parameters<typeof orderedSeriesFacts>[0]['points'],
+      scope_series: groups.map((group) => ({ territory: group.territory as unknown as { id: string; type: TerritoireType; name: string },
+        points: seriesPoints(group) as unknown as Parameters<typeof orderedSeriesFacts>[0]['points'] })),
       native_descriptor: { label: declaration.label, unit: declaration.unit,
         direction: declaration.direction as 'high' | 'low' | 'none', axis_kind: String(rawDescriptor.axis_kind),
         axis_values: rawDescriptor.axis_values as string[], comparison_point: text(rawDescriptor.comparison_point) ? rawDescriptor.comparison_point : null },
@@ -156,48 +163,48 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
   const memberships: MapSemanticFacts['memberships'] = []
   const grants: Indicateur[] = []
   if (shape === 'anchored_membership') {
-    if (!Array.isArray(data.territories)) throw new Error('Territoires natifs de collection absents')
-    for (const candidate of data.territories) {
-      const territory = requireRecord(candidate, 'collection territory')
-      if (!Array.isArray(territory.entries)) throw new Error('Entrées natives de collection absentes')
-      if (shape === 'anchored_membership') {
-        if (territory.availability !== 'observed' && territory.availability !== 'no_record') {
-          throw new Error('Disponibilité native d’adhésion invalide')
-        }
-        if (!isRecord(territory.territory) || !members.has(String(territory.territory.id))) {
-          throw new Error('Territoire d’adhésion hors population')
-        }
-        const entries = territory.entries.map((value) => requireRecord(value, 'membership entry'))
-        if (!Array.isArray(territory.relationships)) throw new Error('Relations d’ancrage absentes')
-        const relationships = territory.relationships.map((value) => requireRecord(value, 'membership relationship'))
-        if (!Array.isArray(territory.summaries)) throw new Error('Synthèses d’ancrage absentes')
-        const summaries = Array.isArray(territory.summaries)
-          ? territory.summaries.map((value) => requireRecord(value, 'membership summary')) : []
-        for (const entry of entries) sourceEvidence(entry.sources, declaration)
-        for (const relationship of relationships) {
-          sourceEvidence(relationship.sources, declaration)
-          const anchor = requireRecord(relationship.anchor, 'membership anchor')
-          if (!text(anchor.id) || !text(anchor.type) || !text(anchor.name) ||
-              !territories.some((reference) => reference.territoire === anchor.id && reference.type === anchor.type && reference.nom === anchor.name)) {
-            throw new Error('Territoire ancre hors référentiel natif')
-          }
-        }
-        for (const summary of summaries) {
-          if (!text(summary.detail) || !Number.isSafeInteger(summary.anchor_count) || Number(summary.anchor_count) < 0) {
-            throw new Error('Synthèse d’ancrage invalide')
-          }
-        }
-        for (const sigle of SIGLES_PROGRAMMES) {
-          const entry = entries.find((value) => value.detail === sigle)
-          const matchedRelationships = relationships.filter((value) => value.detail === sigle)
-          memberships.push({ territoire: String(territory.territory.id),
-            type: territory.territory.type as 'commune' | 'epci', sigle,
-            availability: territory.availability, member: territory.availability === 'no_record' || !entry ? null : true,
-            rider: typeof entry?.rider === 'string' ? entry.rider : null,
-            relationships: matchedRelationships, summaries: summaries.filter((value) => value.detail === sigle) })
+    const groups = groupRowsByTerritory(readRows(data, 'map.membership'), cohort.members)
+    for (const group of groups) {
+      const territory = group.territory
+      if (!isRecord(territory) || !members.has(String(territory.id))) {
+        throw new Error('Territoire d’adhésion hors population')
+      }
+      const availability = readingAvailability(group, 'membership')
+      if (availability !== 'observed' && availability !== 'no_record') {
+        throw new Error('Disponibilité native d’adhésion invalide')
+      }
+      const entries = group.rows.filter((row) => row.anchor === null || row.anchor === undefined)
+      const relationships = group.rows.filter((row) => row.anchor !== null && row.anchor !== undefined)
+      for (const entry of entries) sourceEvidence(entry.sources, declaration)
+      for (const relationship of relationships) {
+        sourceEvidence(relationship.sources, declaration)
+        const anchor = requireRecord(relationship.anchor, 'membership anchor')
+        if (!text(anchor.id) || !text(anchor.type) || !text(anchor.name) ||
+            !territories.some((reference) => reference.territoire === anchor.id && reference.type === anchor.type && reference.nom === anchor.name)) {
+          throw new Error('Territoire ancre hors référentiel natif')
         }
       }
-      for (const entryValue of territory.entries) requireRecord(entryValue, 'collection entry')
+      const summaries = new Map<string, { detail: string; label: string; anchor_count: number }>()
+      for (const row of group.rows) {
+        const detail = isRecord(row.cellule) ? row.cellule.detail : undefined
+        if (!text(detail) || !Number.isSafeInteger(row.anchor_count) || Number(row.anchor_count) < 0 ||
+            !text(row.label)) {
+          throw new Error('Synthèse d’ancrage invalide')
+        }
+        summaries.set(String(detail), { detail: String(detail), label: String(row.label),
+          anchor_count: Number(row.anchor_count) })
+      }
+      for (const sigle of SIGLES_PROGRAMMES) {
+        const entry = entries.find((value) => isRecord(value.cellule) && value.cellule.detail === sigle)
+        const matchedRelationships = relationships.filter((value) =>
+          isRecord(value.cellule) && value.cellule.detail === sigle)
+        memberships.push({ territoire: String(territory.id),
+          type: territory.type as 'commune' | 'epci', sigle,
+          availability, member: availability === 'no_record' || !entry ? null : true,
+          rider: typeof entry?.rider === 'string' ? entry.rider : null,
+          relationships: matchedRelationships,
+          summaries: [...summaries.get(sigle) ? [summaries.get(sigle)!] : []] })
+      }
     }
   } else {
     throw new Error(`La forme ${shape} nécessite son adaptateur sémantique dédié`)

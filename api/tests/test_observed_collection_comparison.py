@@ -260,15 +260,15 @@ def test_period_detail_field_selection_projects_value_and_keeps_sparse_provenanc
 
     conn = SnapshotConnection()
     projected = collection_snapshot(conn, DESCRIPTOR, "commune", "c1", fields=["status"])
-    entry = projected["entries"][0]
-    assert "value" not in entry and entry["status"] == "measured"
-    assert entry["detail"] == "housing" and entry["observation_period"] == "2024"
+    entry = projected["result"][0]
+    assert entry["value"] is None and entry["status"] == "measured"
+    assert entry["cellule"] == {"detail": "housing"} and entry["observation_period"] == "2024"
     assert entry["sources"][0]["vintage_id"] == "v1"
     select_sql, params = next((sql, params) for sql, params in conn.calls if "FROM period_detail_observation o" in sql)
     assert "CASE WHEN %s THEN o.value" in select_sql and params[0] is False
 
     full = collection_snapshot(SnapshotConnection(), DESCRIPTOR, "commune", "c1")
-    assert full["entries"][0]["value"] is None
+    assert full["result"][0]["value"] is None
 
 
 def test_period_detail_preflight_counts_actual_focal_rows():

@@ -210,7 +210,7 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
             assert wrote_concurrently
             assert body['content_version'] == 'profiles-v1'
             assert body['descriptor']['required_scalar_version'] == 'scalar-v1'
-            assert body['observations'][0]['value'] == 0.1
+            assert body['result'][0]['value'] == 0.1
             assert '29002' not in response.text
             with psycopg.connect(canonical_db_env['publish_dsn'], autocommit=True) as writer:
                 with writer.transaction():
@@ -224,9 +224,9 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
             assert response.status_code == 200, response.text
             body = response.json()
             assert body['content_version'] == 'profiles-v1'
-            profile = body['observations']
+            profile = body['result']
             profile_metadata = body['descriptor']
-            assert [(row['detail'], row.get('sex')) for row in profile] == [(detail, None) for detail in 'ABCDEFG']
+            assert [(row['cellule']['detail'], row['cellule']['sex']) for row in profile] == [(detail, None) for detail in 'ABCDEFG']
             assert profile[6]['value'] == 0.4
             assert profile[0]['sources'][0]['version'] == '2024'
             assert [(axis['name'], axis['key'], axis['order']) for axis in profile_metadata['axes']] == [
@@ -488,9 +488,9 @@ def test_declared_profile_postgres_api_contract():
             assert semantic_data == semantic_single.json()
             assert semantic_data["resource"] == "structure_age"
             assert semantic_data["target"] == semantic_item["target"]
-            assert len(semantic_data["observations"]) == 4
+            assert len(semantic_data["result"]) == 4
             assert all("value" in observation and "status" in observation
-                       for observation in semantic_data["observations"])
+                       for observation in semantic_data["result"])
             changed_during_preflight = False
 
             def concurrent_reader_provider():
@@ -536,8 +536,8 @@ def test_declared_profile_postgres_api_contract():
             assert snapshot_batch.status_code == 200, snapshot_batch.text
             snapshot_values = [observation["value"]
                 for result in snapshot_batch.json()["results"]
-                for observation in result["data"]["observations"]]
-            initial_profile_values = [observation["value"] for observation in semantic_data["observations"]]
+                for observation in result["data"]["result"]]
+            initial_profile_values = [observation["value"] for observation in semantic_data["result"]]
             assert snapshot_values == initial_profile_values * 2
             semantic_comparison_item = {
                 "resource": "structure_age",

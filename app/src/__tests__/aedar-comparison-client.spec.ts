@@ -26,7 +26,7 @@ const cell = { ...source, comparison_context: 'selected_comparison', group_id: n
 const envelope = { resource: 'aedar_territorial_aggregate', target: { kind: 'territory', type: 'commune', id: 'sel-c1' },
   territory: { territory_type: 'commune', territory_id: 'sel-c1' }, content_version: 'comparison-v1',
   summary_content_version: 'summary-v1', aedar_content_version: 'facts-v1', reference_content_version: 'reference-v1', source_snapshot_id: '2026-v1',
-  selection: members, scope: { kind: 'explicit_selection', member_count: 3, territory_type: 'commune' }, comparisons: [cell] }
+  selection: members, scope: { kind: 'explicit_selection', member_count: 3, territory_type: 'commune' }, result: [cell] }
 
 function mockResponse(data: unknown) {
   const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -46,7 +46,7 @@ const fixedCellRow = (overrides: Record<string, unknown> = {}) => ({ ...cell,
   comparison_context: 'density_class', ...overrides })
 const fixedCellResponse = (comparison: Record<string, unknown>) => ({ ...envelope,
   target: { kind: 'territory', type: 'commune', id: '22001' },
-  selection: undefined, scope: undefined, comparisons: undefined, comparison })
+  selection: undefined, scope: undefined, result: comparison })
 const fixedCellRequest = { ...options, intent: { kind: 'fixed_comparison' as const, context: 'density_class' as const },
   label: 'Classe de densité' }
 afterEach(() => vi.unstubAllGlobals())
@@ -86,7 +86,7 @@ describe('lecture AEDAR de la Sélection', () => {
         const index = measures.indexOf(measure)
         return { id: item.id, resource: item.resource, status: 'available', data: { resource: item.resource, target: item.target,
           content_version: 'comparison-v1', summary_content_version: 'summary-v1', aedar_content_version: 'facts-v1', reference_content_version: 'reference-v1',
-          comparison: { ...cell, typequ: null, measure, comparison_context: 'density_class',
+          result: { ...cell, typequ: null, measure, comparison_context: 'density_class',
             group_value: index + 0.25, group_n_addresses: 40, group_n_observed: 67,
             rank: 2, rank_size: 3, rank_ties: 1, direction: undefined } } }
       }) }) } as Response
@@ -121,7 +121,7 @@ describe('lecture AEDAR de la Sélection', () => {
         const index = aggregateMeasures.indexOf(measure)
         return { id: item.id, resource: item.resource, status: 'available', data: { resource: item.resource, target: item.target,
           content_version: 'comparison-v1', summary_content_version: 'summary-v1', aedar_content_version: 'facts-v1', reference_content_version: 'reference-v1',
-          comparison: { ...cell, typequ: null, measure, comparison_context: 'density_class',
+          result: { ...cell, typequ: null, measure, comparison_context: 'density_class',
             group_value: index + 0.25, group_n_addresses: 40, group_n_observed: 67,
             rank: 2, rank_size: 3, rank_ties: 1, direction: undefined } } }
       }) }) } as Response
@@ -159,7 +159,7 @@ describe('lecture AEDAR de la Sélection', () => {
       return { ok: true, json: async () => ({ contract: 'semantic-read-batch-v2', results: [{ id: item.id, resource: item.resource, status: 'available', data: {
         resource: item.resource, target: item.target, content_version: 'comparison-v1', summary_content_version: 'summary-v1', aedar_content_version: 'facts-v1',
         reference_content_version: 'reference-v1', selection: members,
-        scope: { kind: 'explicit_selection', member_count: members.length }, comparisons,
+        scope: { kind: 'explicit_selection', member_count: members.length }, result: comparisons,
       } }] }) } as Response
     })
     vi.stubGlobal('fetch', fetcher)
@@ -203,7 +203,7 @@ describe('lecture AEDAR de la Sélection', () => {
         id: item.id, resource: item.resource, status: 'available', data: { resource: item.resource, target: item.target, content_version: 'comparison-v1',
           summary_content_version: 'summary-v1', aedar_content_version: 'facts-v1', reference_content_version: 'reference-v1', selection: members,
           scope: { kind: 'explicit_selection', member_count: members.length },
-          comparisons: item.coordinates.measure.map((measure: string) => ({ ...cell, typequ: null, measure,
+          result: item.coordinates.measure.map((measure: string) => ({ ...cell, typequ: null, measure,
             group_value: measures.indexOf(measure) + 1, group_n_addresses: 50, group_n_observed: 42,
             direction: 'high', rank: 3, rank_size: 3, rank_ties: 1 })) },
       })) }) } as Response
@@ -225,8 +225,8 @@ describe('lecture AEDAR de la Sélection', () => {
     }
   })
   it('accepte un agrégat fixe indisponible aux adresses incompatibles mais refuse le dépassement per-TYPEQU', async () => {
-    const fixedData = { ...envelope, selection: undefined, scope: undefined, comparisons: undefined,
-      comparison: { ...cell, typequ: null, measure: 'meanDiversity', comparison_context: 'density_class',
+    const fixedData = { ...envelope, selection: undefined, scope: undefined,
+      result: { ...cell, typequ: null, measure: 'meanDiversity', comparison_context: 'density_class',
         group_value: null, group_n_addresses: null, group_n_observed: null, group_coverage_status: null,
         rank: null, rank_size: null, rank_ties: null, direction: undefined } }
     mockResponse(fixedData)
@@ -234,7 +234,7 @@ describe('lecture AEDAR de la Sélection', () => {
       intent: { kind: 'fixed_comparison', context: 'density_class' }, typequ: [], measures: ['meanDiversity'] }))
       .toMatchObject({ status: 'ready', evidence: { cells: [expect.objectContaining({ group_value: null, group_n_addresses: null, group_n_observed: null })] } })
 
-    mockResponse({ ...envelope, comparisons: [{ ...cell, group_n_observed: 51 }] })
+    mockResponse({ ...envelope, result: [{ ...cell, group_n_observed: 51 }] })
     expect(await fetchAedarComparison('commune', 'sel-c1', options)).toMatchObject({ status: 'error' })
   })
   it('admet la réponse capturée du lecteur API #904, scalaire et courbe sur le même instantané', async () => {
@@ -269,12 +269,12 @@ describe('lecture AEDAR de la Sélection', () => {
     expect(item.fields).toEqual(['group_value', 'rank', 'rank_size', 'rank_ties'])
   })
   it('accepte les rangs agrégés avec direction sélectionnée et sans direction fixe', async () => {
-    const selected = { ...envelope, comparisons: [{ ...cell, typequ: null, measure: 'meanDiversity' }] }
+    const selected = { ...envelope, result: [{ ...cell, typequ: null, measure: 'meanDiversity' }] }
     mockResponse(selected)
     expect(await fetchAedarComparison('commune', 'sel-c1', { ...options, typequ: [], measures: ['meanDiversity'] }))
       .toMatchObject({ status: 'ready', evidence: { cells: [expect.objectContaining({ rank: 3, rank_size: 3, rank_ties: 1, direction: 'high' })] } })
-    const fixed = { ...envelope, selection: undefined, scope: undefined, comparisons: undefined,
-      comparison: { ...cell, typequ: null, measure: 'meanDiversity', comparison_context: 'density_class', direction: undefined } }
+    const fixed = { ...envelope, selection: undefined, scope: undefined,
+      result: { ...cell, typequ: null, measure: 'meanDiversity', comparison_context: 'density_class', direction: undefined } }
     mockResponse(fixed)
     expect(await fetchAedarComparison('commune', 'sel-c1', { ...options, intent: { kind: 'fixed_comparison', context: 'density_class' }, typequ: [], measures: ['meanDiversity'] }))
       .toMatchObject({ status: 'ready', evidence: { cells: [expect.objectContaining({ rank: 3, rank_size: 3, rank_ties: 1 })] } })
@@ -283,16 +283,16 @@ describe('lecture AEDAR de la Sélection', () => {
     { ...envelope, aedar_content_version: 'stale' },
     { ...envelope, reference_content_version: 'stale' },
     { ...envelope, selection: members.slice(1) },
-    { ...envelope, comparisons: [] },
-    { ...envelope, comparisons: [{ ...cell, typequ: 'B207' }] },
-    { ...envelope, comparisons: [{ ...cell, rank: 4 }] },
+    { ...envelope, result: [] },
+    { ...envelope, result: [{ ...cell, typequ: 'B207' }] },
+    { ...envelope, result: [{ ...cell, rank: 4 }] },
   ])('échoue fermé devant une preuve incompatible ($aedar_content_version)', async (body) => {
     mockResponse(body)
     expect(await fetchAedarComparison('commune', 'sel-c1', options)).toMatchObject({ status: 'error' })
   })
   it('échoue fermé devant une comparaison agrégée liée à une autre horloge de synthèse', async () => {
     mockResponse({ ...envelope, summary_content_version: 'stale-summary',
-      comparisons: [{ ...cell, typequ: null, measure: 'meanDiversity' }] })
+      result: [{ ...cell, typequ: null, measure: 'meanDiversity' }] })
     expect(await fetchAedarComparison('commune', 'sel-c1', { ...options, typequ: [], measures: ['meanDiversity'] }))
       .toMatchObject({ status: 'error' })
   })
@@ -304,7 +304,7 @@ describe('lecture AEDAR de la Sélection', () => {
   })
   it('lit le preset same_level comme agrégat direct de la Région en demandant ses rangs fixes', async () => {
     const fetcher = mockResponse({ ...envelope, target: { kind: 'territory', type: 'epci', id: 'sel-e1' },
-      comparisons: undefined, selection: undefined, comparison: { ...cell, comparison_context: 'same_level',
+      result: { ...cell, comparison_context: 'same_level',
         territory_type: 'region', group_id: '53', statistic: 'direct', group_value: 13 } })
     const result = await fetchAedarComparison('epci', 'sel-e1', { ...options,
       intent: { kind: 'fixed_comparison', context: 'same_level' }, label: 'Moyenne de Bretagne' })
@@ -364,7 +364,7 @@ describe('lecture AEDAR de la Sélection', () => {
   it('conserve l’acceptation d’une population singleton sur une lecture selected', async () => {
     // Même loi partagée : un seul membre éligible sert 1/1 sans invalider la
     // lecture (régression du seuil d’affichage appliqué à la validation).
-    mockResponse({ ...envelope, comparisons: [{ ...cell, rank: 1, rank_size: 1, rank_ties: 1 }] })
+    mockResponse({ ...envelope, result: [{ ...cell, rank: 1, rank_size: 1, rank_ties: 1 }] })
     const result = await fetchAedarComparison('commune', 'sel-c1', options)
     expect(result.status).toBe('ready')
     if (result.status !== 'ready') throw new Error('Expected a singleton-population selected response')
@@ -440,7 +440,7 @@ describe('identité sémantique et coalescence (#1002)', () => {
           resource: item.resource, target: item.target, content_version: 'comparison-v1',
           summary_content_version: served.summary, aedar_content_version: served.aedar,
           reference_content_version: served.reference,
-          comparison: { ...cell, typequ: null, measure: item.coordinates.measure[0],
+          result: { ...cell, typequ: null, measure: item.coordinates.measure[0],
             comparison_context: item.intent.context, direction: 'high', group_value: 12 },
         } })) }) } as Response
     })
@@ -591,7 +591,7 @@ describe('contexte fixe littoral (#1044)', () => {
       return { ok: true, json: async () => ({ contract: 'semantic-read-batch-v2',
         results: items.map((item: { id: string; resource: string }) => ({ id: item.id, resource: item.resource,
           status: 'available', data: { ...fixedCellResponse(littoralRow({ typequ: null, group_value: 11.5 })),
-            comparison: littoralRow({ typequ: null, measure: 'meanVolume', group_value: 11.5,
+            result: littoralRow({ typequ: null, measure: 'meanVolume', group_value: 11.5,
               rank: 7, rank_size: 263, rank_ties: 2 }) } })) }) } as Response
     })
     vi.stubGlobal('fetch', fetcher)

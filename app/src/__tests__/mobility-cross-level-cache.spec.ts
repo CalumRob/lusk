@@ -1,12 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { acquireThemeFacts, ThemeAcquisitionCache } from '@/payload/themeAcquisition'
-import capture from './fixtures/mobility-cross-level-served.json'
-import { nativeCatalogueResponse } from './helpers/semanticApiFixtures'
+import captureRaw from './fixtures/mobility-cross-level-served.json'
+import { nativeCatalogueResponse, replayCapture } from './helpers/semanticApiFixtures'
 
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([['epci', '243500725'], ['departement', '35']])(
   'retains native %s default comparisons when a later chapter extends the facts cache', async (type, id) => {
+    // The capture predates the one source vocabulary (#1228); convert at replay.
+    const capture = replayCapture(captureRaw)
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       if (String(url) === '/api/resources') return nativeCatalogueResponse()
       const { items } = JSON.parse(String(init.body))

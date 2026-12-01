@@ -55,7 +55,7 @@ function summaryFixture(item: Record<string, any>) {
     summary_content_version: 'aedar-summary-fixture-v1',
     aedar_content_version: 'aedar_territorial_aggregate-fixture-publication-v1',
     reference_content_version: 'semantic-reference-fixture-v1',
-    readings: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
+    result: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
       measure, value: 3.5, status: 'available', n_typequ: AEDAR_TYPEQU_REGISTRY.length,
       n_addresses: 100, n_observed: 90, coverage_status: 'covered', statistic: 'direct',
       source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test/aedar',
@@ -1074,7 +1074,7 @@ function aedarSummaryEnvelope(item: Record<string, any>) {
     summary_content_version: AEDAR_CLOCKS.summary,
     aedar_content_version: AEDAR_CLOCKS.aedar,
     reference_content_version: AEDAR_CLOCKS.reference,
-    readings: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
+    result: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
       measure, value: 3.5, status: 'available', n_typequ: AEDAR_TYPEQU_REGISTRY.length,
       n_addresses: 100, n_observed: 90, coverage_status: 'covered', statistic: 'direct', ...AEDAR_SOURCE,
     })),
@@ -1095,7 +1095,7 @@ function aedarComparisonEnvelope(item: Record<string, any>) {
     summary_content_version: AEDAR_CLOCKS.summary,
     aedar_content_version: AEDAR_CLOCKS.aedar,
     reference_content_version: AEDAR_CLOCKS.reference,
-    comparison: rows[0],
+    result: rows[0],
   }
 }
 

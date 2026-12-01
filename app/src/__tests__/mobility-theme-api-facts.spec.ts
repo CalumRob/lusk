@@ -7,7 +7,7 @@ import type { Payload } from '@/payload/types'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import CahierMobiliteRaccordementCurve from '@/fiche/prototype/CahierMobiliteRaccordementCurve.vue'
 import { mount } from '@vue/test-utils'
-import { nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
 import { projectRaccordementSemanticComparison } from '../payload/raccordementSemanticProjection'
 
 // Wire fields are producer-owned indicator observations, not storage-family rows.
@@ -57,7 +57,7 @@ function semanticResponse(envelope: any, territoryId: string, payloadModel = pay
         state_role: fact.dimensions.state_role ?? null, provenance: fact.sources }))
       const axis_values = descriptor.axis_values ?? points.map((point) => point.axis)
       return { resource, shapes: ['ordered_series'], declaration: { axes: [descriptor.axis_kind].filter(Boolean),
-        comparison_contract: descriptor.comparison_contract }, data: { resource, target: targetRef,
+        comparison_contract: descriptor.comparison_contract }, data: asReadEnvelope({ resource, target: targetRef,
         dataset_id: resource, publication_id: descriptor.content_version ?? `${resource}-v1`,
         reference_content_version: envelope.reference_content_version ?? 'territories-v1',
         indicator_id: resource, unit: facts[0]?.unit ?? descriptor.unit ?? '', direction: descriptor.direction ?? 'none',
@@ -65,45 +65,49 @@ function semanticResponse(envelope: any, territoryId: string, payloadModel = pay
         axis_numeric_values: descriptor.axis_numeric_values ?? axis_values.map((axis: unknown) => Number(axis)),
         completeness: descriptor.completeness ?? 'dense_complete', descriptor_version: descriptor.descriptor_version ?? `${resource}-descriptor-v1`,
         comparison_point: descriptor.comparison_point ?? null, comparison_contract: descriptor.comparison_contract,
-        points } }
+        points }, targetRef) }
     }
     if (Array.isArray(descriptor.axes)) {
-      return { resource, shapes: ['declared_profile'], declaration: {}, data: { resource, target: targetRef,
+      return { resource, shapes: ['declared_profile'], declaration: {}, data: asReadEnvelope({ resource, target: targetRef,
         indicator_id: resource, content_version: descriptor.content_version ?? `${resource}-v1`,
         reference_content_version: envelope.reference_content_version ?? 'territories-v1',
         descriptor: { ...descriptor, axes: descriptor.axes, unit: descriptor.unit ?? facts[0]?.unit ?? '',
           label: descriptor.label ?? resource },
         observations: facts.map((fact) => ({ detail: fact.dimensions?.detail, sex: fact.dimensions?.sex ?? null,
-          value: fact.value, status: fact.status, unit: fact.unit, sources: fact.sources })) } }
+          value: fact.value, status: fact.status, unit: fact.unit, sources: fact.sources })) }, targetRef) }
     }
     const fact = facts[0]!
-    return { resource, shapes: ['scalar'], declaration: {}, data: { resource, target: targetRef,
-      indicator_id: resource, unit: fact.unit, value: fact.value, status: fact.status, sources: fact.sources } }
+    return { resource, shapes: ['scalar'], declaration: {}, data: asReadEnvelope({ resource, target: targetRef,
+      indicator_id: resource, unit: fact.unit, value: fact.value, status: fact.status, sources: fact.sources }, targetRef) }
   })
   let owner: any = resource_reads.find((read: any) => read.resource === 'raccordement_courbe')
   if (!owner && (envelope.named_reference_evidence ?? []).length) {
     const reference = envelope.named_reference_evidence[0]
+    const ownerTarget = { kind: 'territory', type: target.type, id: target.territoire }
     owner = { resource: 'raccordement_courbe', shapes: ['ordered_series'], declaration: { axes: ['duration_minute'] },
-      data: { resource: 'raccordement_courbe', target: { kind: 'territory', type: target.type, id: target.territoire },
+      data: asReadEnvelope({ resource: 'raccordement_courbe', target: ownerTarget,
         dataset_id: 'raccordement_courbe', publication_id: 'raccordement_courbe-v1',
         reference_content_version: 'territories-v1', indicator_id: 'raccordement_courbe', unit: reference.unit,
         axis_kind: 'duration_minute', axis_values: [reference.points[0]?.axis],
-        axis_numeric_values: [0], completeness: 'sparse_declared', points: [] } }
+        axis_numeric_values: [0], completeness: 'sparse_declared', points: [] }, ownerTarget) }
     resource_reads.push(owner)
   }
-  const named_reference_reads = (envelope.named_reference_evidence ?? []).map((reference: any) => ({
-    resource: 'raccordement_reference', shapes: ['named_reference'], declaration: { target_ids: [reference.id] },
-    data: { resource: 'raccordement_reference', target: { kind: 'named_reference', id: reference.id },
-      dataset_id: owner?.data.dataset_id ?? 'raccordement_courbe',
-      publication_id: owner?.data.publication_id ?? 'raccordement_courbe-v1',
-      reference_content_version: owner?.data.reference_content_version ?? 'territories-v1',
-      indicator_id: 'raccordement_reference', unit: reference.unit,
-      reference: { id: reference.id, label: reference.label, role: reference.role,
-        statistic: reference.statistic, required: true },
-      points: reference.points.map((point: any) => ({ ...point,
-        provenance: (point.provenance ?? []).map((source: any) => ({ ...source,
-          source_id: source.source_id, source_name: source.source_name ?? source.name })) })) },
-  }))
+  const named_reference_reads = (envelope.named_reference_evidence ?? []).map((reference: any) => {
+    const target = { kind: 'named_reference', id: reference.id }
+    return {
+      resource: 'raccordement_reference', shapes: ['named_reference'], declaration: { target_ids: [reference.id] },
+      data: asReadEnvelope({ resource: 'raccordement_reference', target,
+        dataset_id: owner?.data.dataset_id ?? 'raccordement_courbe',
+        publication_id: owner?.data.publication_id ?? 'raccordement_courbe-v1',
+        reference_content_version: owner?.data.reference_content_version ?? 'territories-v1',
+        indicator_id: 'raccordement_reference', unit: reference.unit,
+        reference: { id: reference.id, label: reference.label, role: reference.role,
+          statistic: reference.statistic, required: true },
+        points: reference.points.map((point: any) => ({ ...point,
+          provenance: (point.provenance ?? []).map((source: any) => ({ ...source,
+            source_id: source.source_id, name: source.name ?? source.source_name })) })) }, target),
+    }
+  })
   return { theme_id: 'mobilite', resource_reads, named_reference_reads }
 }
 
@@ -142,9 +146,10 @@ function nativeRaccordementReads(territoryId = '22001', territoryType = 'commune
 describe('SQL Mobilité response to Variant E facts', () => {
   it('adapts a native semantic scalar resource without a theme-facts envelope', () => {
     const native = { theme_id: 'mobilite', resource_reads: [{ resource: 'places_stationnement_voiture_1000',
-      shapes: ['scalar'], data: { resource: 'places_stationnement_voiture_1000',
+      shapes: ['scalar'], data: asReadEnvelope({ resource: 'places_stationnement_voiture_1000',
         target: { kind: 'territory', type: 'commune', id: '22001' }, indicator_id: 'places_stationnement_voiture_1000',
-        unit: 'places / 1 000 habitants', value: 321, status: 'measured', sources } }] }
+        unit: 'places / 1 000 habitants', value: 321, status: 'measured', sources },
+        { kind: 'territory', type: 'commune', id: '22001' }) }] }
     const facts = mobilityFactsFromThemeApi(payload, '22001', native)
     expect(facts.mobility.indicators.find((fact) => fact.key === 'places_stationnement_voiture_1000'))
       .toMatchObject({ value: 321, unit: 'places / 1 000 habitants',
@@ -262,8 +267,9 @@ describe('SQL Mobilité response to Variant E facts', () => {
     const composition = facts.mobility.indicators.filter((fact)=>fact.key==='voitures_menage')
     const curve = facts.mobility.indicators.filter((fact)=>fact.key==='raccordement_courbe')
     const axes = synthetic.factsData.axis_values as string[]
-    const values = (synthetic.factsData.points as Array<{ value: number }>).map((point) => point.value)
-    const reference = synthetic.referenceData.points as Array<{ axis: string; value: number }>
+    const values = (synthetic.factsData.result as Array<{ value: number }>).map((row) => row.value)
+    const reference = (synthetic.referenceData.result as Array<{ cellule: { axis: string }; value: number }>)
+      .map((row) => ({ axis: row.cellule.axis, value: row.value }))
     expect(composition.map((fact)=>fact.detail)).toEqual(['sans_voiture','une_voiture','deux_plus'])
     expect(composition.map((fact)=>fact.value)).toEqual(parts)
     expect(curve).toHaveLength(axes.length)
@@ -598,7 +604,7 @@ describe('SQL Mobilité response to Variant E facts', () => {
     data.named_reference_evidence = [{ indicator_id: 'raccordement_courbe', id: 'median',
       label: 'Median', role: 'analytical_reference', statistic: 'median_routed_communes', unit: '%',
       points: [{ axis: 't0000', observation_period: 'synthetic-test-period', value: null,
-        status: 'unexpected_status', provenance: [{ source_id: 'sql_mobility', source_name: 'SQL mobility',
+        status: 'unexpected_status', provenance: [{ source_id: 'sql_mobility', name: 'SQL mobility',
           version: 'sql-v1', reference_date: null, publication_date: null }] }] }]
     expect(() => mobilityFacts(data, '22001')).toThrow(/Point de référence nommée Mobilité/)
   })
@@ -617,16 +623,16 @@ describe('SQL Mobilité response to Variant E facts', () => {
     expect('losses' in facts.mobility).toBe(false)
     expect(mobilityFactsFromThemeApi(payload, '22001', null).mobility.indicators).toHaveLength(0)
   })
-  it('accepts immutable owned-series lineage using source_name rather than scalar name', () => {
+  it('accepts immutable owned-series lineage in the one source vocabulary', () => {
     const lineage = { revision_id: 'rev-1', source_id: 'sql_mobility', vintage_id: 'v1',
-      source_name: 'SQL mobility', dataset_name: 'Raccordement', version: 'sql-v1',
+      name: 'SQL mobility', dataset_name: 'Raccordement', version: 'sql-v1',
       reference_date: null, publication_date: null, revision_hash: 'hash-1' }
     const data = { ...response(), indicator_metadata: [{ indicator_id: 'raccordement_courbe',
       axis_kind: 'duration_minute', axis_values: ['20'], axis_numeric_values: [20],
       completeness: 'dense_complete', direction: 'low', descriptor_version: 'series-v1',
       comparison_point: '20', observation_period_kind: 'source_snapshot' }],
       indicators: [...response().indicators, { indicator_id: 'raccordement_courbe', unit: '%', value: 0.6,
-        status: 'measured', sources: [{ ...lineage, name: lineage.source_name }],
+        status: 'measured', sources: [lineage],
         dimensions: { axis: '20', numeric_axis_value: 20, observation_period: 'synthetic-test-period' } }] }
     expect(mobilityFacts(data, '22001').mobility.indicators
       .find((fact) => fact.key === 'raccordement_courbe')?.provenance?.lineage?.revision_hash).toBe('hash-1')

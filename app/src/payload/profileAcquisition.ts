@@ -4,6 +4,7 @@ import { THEMES_CANONIQUES } from './types'
 import type { SemanticResourceDeclaration } from './semanticResourceClient'
 import { invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem } from './semanticResourceClient'
+import { readRows, rowCoordinate, rowSources } from './semanticRows'
 import { PayloadError } from './validate'
 
 type Row = Record<string, unknown>
@@ -278,12 +279,12 @@ export function adapterProfilDeclare(input: {
   })
   const expectedFilters = expectedTarget(target)
   const raw = input.cohort
-  if (!isRecord(raw) || raw.resource !== declaration.resource_id || raw.shape !== 'declared_profile' ||
+  if (!isRecord(raw) || raw.resource !== declaration.resource_id ||
       !isRecord(raw.target) || raw.target.kind !== 'territory_cohort' || raw.target.type !== expectedFilters.type ||
       !sameNullable(raw.target.department_id, expectedFilters.department) ||
       !sameNullable(raw.target.epci_id, expectedFilters.epci) ||
       !isNonEmptyText(raw.content_version) || !isNonEmptyText(raw.reference_content_version) ||
-      !isRecord(raw.cohort) || !Array.isArray(raw.profiles)) {
+      !isRecord(raw.cohort) || !Array.isArray(raw.result)) {
     return fail('L’enveloppe du cohort de profils ne correspond pas à la cible demandée.')
   }
   const cohort = raw.cohort
@@ -320,8 +321,22 @@ export function adapterProfilDeclare(input: {
     return fail('Les membres du cohort de profils ne correspondent pas exactement au référentiel et aux filtres.')
   }
 
-  const profileRows = rows(raw.profiles)
-  if (profileRows.length !== members.size) return fail('Le cohort de profils ne contient pas un profil par membre.')
+  const cellsByTerritory = new Map<string, Row[]>()
+  for (const row of readRows(raw, 'profile.result')) {
+    if (!isRecord(row.territory) || !isNonEmptyText(row.territory.id) ||
+        row.territory.type !== target.type || !isText(row.territory.name)) {
+      return fail('Une cellule du cohort de profils est mal formée.')
+    }
+    const territoryId = row.territory.id
+    const territory = members.get(territoryId)
+    if (!territory || territory.nom !== row.territory.name) {
+      return fail('Une cellule de profil est hors cohort ou d’un autre référentiel territorial.')
+    }
+    const cells = cellsByTerritory.get(territoryId) ?? []
+    cells.push(row)
+    cellsByTerritory.set(territoryId, cells)
+  }
+  if (cellsByTerritory.size !== members.size) return fail('Le cohort de profils ne contient pas un profil par membre.')
   const axisDetails = descriptor.axes.filter((axis) => axis.name === 'detail')
   const axisSexes = descriptor.axes.filter((axis) => axis.name === 'sex')
   const sexKeys = axisSexes.length ? axisSexes.map((axis) => axis.key) : [null]
@@ -333,28 +348,15 @@ export function adapterProfilDeclare(input: {
   }
   const nativeContract = nativeFactContract(descriptor, identity)
   const facts: Indicateur[] = []
-  const seenMembers = new Set<string>()
-  for (const profile of profileRows) {
-    if (!isRecord(profile.territory) || !isNonEmptyText(profile.territory.id) ||
-        profile.territory.type !== target.type || !isText(profile.territory.name) ||
-        !Array.isArray(profile.cells)) {
-      return fail('Un profil territorial du cohort est mal formé.')
-    }
-    const territoryId = profile.territory.id
-    const territory = members.get(territoryId)
-    if (!territory || territory.nom !== profile.territory.name || seenMembers.has(territoryId)) {
-      return fail('Un profil territorial est dupliqué ou absent du cohort demandé.')
-    }
-    seenMembers.add(territoryId)
-    const cells = rows(profile.cells)
+  for (const [territoryId, cells] of cellsByTerritory) {
     const seenCells = new Set<string>()
     for (const cell of cells) {
-      const detail = cell.detail
-      const sex = cell.sex === undefined ? null : cell.sex
+      const detail = rowCoordinate(cell, 'detail')
+      const sex = rowCoordinate(cell, 'sex') === undefined ? null : rowCoordinate(cell, 'sex')
       if (!isNonEmptyText(detail) || !(sex === null || isNonEmptyText(sex)) ||
           !isNonEmptyText(cell.unit) || cell.unit !== axisDetails.find((axis) => axis.key === detail)?.unit ||
           cell.denominator_semantics !== descriptor.denominator_semantics ||
-          !PROFILE_STATUSES.includes(cell.status as ProfileStatus) || !('value' in cell)) {
+          !PROFILE_STATUSES.includes(cell.status as ProfileStatus)) {
         return fail('Une cellule du profil ne correspond pas aux axes, unités ou statut déclarés.')
       }
       if ((axisSexes.length === 0 && sex !== null) || (axisSexes.length > 0 && !sexKeys.some((key) => key === sex))) {
@@ -367,7 +369,7 @@ export function adapterProfilDeclare(input: {
         return fail('Une cellule de profil est dupliquée, inconnue ou incompatible avec son statut.')
       }
       seenCells.add(cellKey)
-      const provenance = sourcesForCell(cell.sources, declaration)
+      const provenance = sourcesForCell(rowSources(cell), declaration)
       const primary = provenance[0]!
       facts.push({
         territoire: territoryId,
@@ -398,7 +400,7 @@ export function adapterProfilDeclare(input: {
       return fail('Le profil dense est incomplet : une cellule native manque.')
     }
   }
-  if (seenMembers.size !== members.size) return fail('Le cohort de profils omet un membre déclaré.')
+  if (cellsByTerritory.size !== members.size) return fail('Le cohort de profils omet un membre déclaré.')
   if (descriptor.completeness !== 'sparse' && descriptor.completeness !== 'dense_complete') {
     return fail('La complétude du profil déclaré est inconnue.')
   }
@@ -429,7 +431,7 @@ export function adapterProfilFocalDeclare(input: {
       !isRecord(raw) || raw.resource !== declaration.resource_id || !isRecord(raw.target) ||
       raw.target.kind !== 'territory' || raw.target.type !== focal.type || raw.target.id !== focal.id ||
       raw.content_version !== identity.contentVersion || raw.reference_content_version !== identity.referenceContentVersion ||
-      !isRecord(raw.descriptor) || !Array.isArray(raw.observations)) {
+      !isRecord(raw.descriptor) || !Array.isArray(raw.result)) {
     return fail('La lecture focale du profil ne correspond pas au territoire ou à la publication du cohort.')
   }
   const focalDescriptor = parseDescriptor({ ...raw.descriptor, completeness: descriptor.completeness },
@@ -440,14 +442,13 @@ export function adapterProfilFocalDeclare(input: {
   const member = { id: focal.id, type: focal.type, name: territory.nom }
   const cohort = {
     resource: declaration.resource_id,
-    shape: 'declared_profile',
     target: { kind: 'territory_cohort', type: focal.type, department_id: null, epci_id: null },
     content_version: identity.contentVersion,
     reference_content_version: identity.referenceContentVersion,
     descriptor: { ...raw.descriptor, completeness: descriptor.completeness },
     cohort: { territory_type: focal.type, department_id: null, epci_id: null,
       member_count: 1, members: [member], reference_content_version: identity.referenceContentVersion },
-    profiles: [{ territory: { id: focal.id, type: focal.type, name: territory.nom }, cells: raw.observations }],
+    result: rows(raw.result).map((row) => ({ ...row, territory: member })),
   }
   return adapterProfilDeclare({ declaration, target: { type: focal.type, department_id: null, epci_id: null },
     territories: [territory], cohort }).facts
@@ -521,7 +522,7 @@ export function adapterProfilComparaison(input: {
   const raw = input.comparison
   if (!isRecord(raw) || raw.resource !== declaration.resource_id ||
       raw.contract !== 'indicator-comparison-v1' || raw.indicator_id !== declaration.indicator_id ||
-      raw.shape !== 'profile' || !(raw.content_version === null || isNonEmptyText(raw.content_version)) ||
+       !(raw.content_version === null || isNonEmptyText(raw.content_version)) ||
       raw.profile_content_version !== identity.contentVersion ||
       raw.reference_content_version !== identity.referenceContentVersion ||
       !isRecord(raw.target) || raw.target.kind !== 'territory' || raw.target.type !== focal.type ||
@@ -705,7 +706,7 @@ export async function chargerCohorteScalaireLiee(input: {
     fields: ['value', 'support_count', 'denominator_count'], intent: { kind: 'facts' },
   }])
   const raw = data!
-  if (raw.resource !== resource.resource_id || raw.shape !== 'scalar' || !isRecord(raw.target) ||
+  if (raw.resource !== resource.resource_id ||  !isRecord(raw.target) ||
       raw.target.kind !== 'territory_cohort' || raw.target.type !== target.type ||
       !sameNullable(raw.target.department_id, filters.department) || !sameNullable(raw.target.epci_id, filters.epci) ||
       !isRecord(raw.cohort) || raw.cohort.territory_type !== target.type ||
@@ -721,7 +722,7 @@ export async function chargerCohorteScalaireLiee(input: {
       raw.descriptor.unit !== resource.unit || raw.descriptor.direction !== resource.direction ||
       raw.descriptor.comparison_facet !== resource.indicator_id || !Array.isArray(raw.descriptor.allowed_levels) ||
       !raw.descriptor.allowed_levels.includes(target.type) || !['sparse', 'dense_complete'].includes(String(raw.descriptor.completeness)) ||
-      !isNonEmptyText(raw.descriptor.denominator_semantics) || !Array.isArray(raw.observations)) {
+      !isNonEmptyText(raw.descriptor.denominator_semantics) || !Array.isArray(raw.result)) {
     return fail('La publication ou le cohort de la ressource scalaire liée est incompatible avec le profil.')
   }
   const scalarDescriptor = raw.descriptor as Row
@@ -747,13 +748,13 @@ export async function chargerCohorteScalaireLiee(input: {
   const seen = new Set<string>()
   const allowedSources = new Set(resource.sources)
   const statusValues = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
-  const facts = rows(raw.observations).map((observation): Indicateur => {
+  const facts = readRows(raw, 'scalar.result').map((observation): Indicateur => {
     if (!isRecord(observation) || !isRecord(observation.territory) ||
         !isNonEmptyText(observation.territory.id) || observation.territory.type !== target.type ||
         !isText(observation.territory.name) || !memberIds.has(observation.territory.id) ||
         references.get(observation.territory.id)?.nom !== observation.territory.name ||
         seen.has(observation.territory.id) || !statusValues.includes(String(observation.status)) ||
-        !('value' in observation) || (observation.status === 'measured'
+        (observation.status === 'measured'
           ? !isFinite(observation.value) : observation.value !== null) ||
         !(observation.support_count === null || (Number.isSafeInteger(observation.support_count) &&
           (observation.support_count as number) >= 0)) ||
@@ -761,7 +762,7 @@ export async function chargerCohorteScalaireLiee(input: {
           (observation.denominator_count as number) >= 0))) {
       return fail('Une observation de la ressource scalaire liée est incohérente.')
     }
-    const provenance = sourcesForCell(observation.sources, resource)
+    const provenance = sourcesForCell(rowSources(observation), resource)
     seen.add(observation.territory.id)
     const primary = provenance[0]!
     return {

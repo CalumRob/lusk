@@ -135,8 +135,8 @@ describe('Page d’indicateur subventions_annuelles — lecture native complète
               rangApi = { rang: membre.rank, taille: membre.rank_size ?? null }
             }
           }
-          if (resultat?.data?.shape === 'ordered_series' && Array.isArray(resultat.data.series) &&
-              resultat.data.cohort?.territory_type === 'commune') capture.serieCohorte = resultat.data
+          if (Array.isArray(resultat?.data?.result) && resultat.data.cohort?.territory_type === 'commune' &&
+              resultat.data.cohort?.members?.length) capture.serieCohorte = resultat.data
         }
       }
       return reponse
@@ -149,9 +149,10 @@ describe('Page d’indicateur subventions_annuelles — lecture native complète
     const serieCohorte = capture.serieCohorte
     expect(serieCohorte?.synthetic_fixture).toMatchObject({ kind: 'synthetic_test_fixture', publication_parity: false })
     if (!serieCohorte) throw new Error('Synthetic API cohort series was not captured')
-    const points = serieCohorte.series.flatMap((member: any) => member.points
-      .filter((point: any) => point.axis === '2025' && point.status === 'measured')
-      .map((point: any) => ({ ...point, territory: member.territory })))
+    const points: Array<Record<string, any>> = (serieCohorte.result as Array<Record<string, any>>)
+      .filter((row) => row.cellule?.axis === '2025' && row.status === 'measured')
+      .map((row) => ({ ...row, axis: row.cellule.axis, observation_period: row.observation_period,
+        territory: row.territory }))
     const orderedValues = points.map((point: any) => point.value as number).sort((left: number, right: number) => left - right)
     const middle = Math.floor(orderedValues.length / 2)
     const medianeApi = orderedValues.length % 2

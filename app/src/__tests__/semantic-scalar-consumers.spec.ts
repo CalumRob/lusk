@@ -15,7 +15,7 @@ import IndicateurView from '../views/IndicateurView.vue'
 import CarteView from '../views/CarteView.vue'
 import type { ChargerFichier } from '../payload/usePayload'
 import type { Payload } from '../payload/types'
-import { nativeBatchResponse, nativeCatalogueResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeBatchResponse, nativeCatalogueResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
 
 const metadata = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8'))
 const producerMetadata = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline',
@@ -71,8 +71,7 @@ function cohortResult(theme: string, indicator: string, target: Record<string, u
   const declaration = resource(theme, indicator)
   const producer = producerMetadata(theme)
   const contract = producer.scalar_contracts?.[indicator] ?? {}
-  return { resource: indicator, target,
-    shape: 'scalar',
+  const body = { resource: indicator, target,
     cohort: { territory_type: target.type, department_id: target.department_id ?? null,
       epci_id: target.epci_id ?? null, member_count: memberIds.length,
       members: memberIds.map((id) => {
@@ -86,16 +85,15 @@ function cohortResult(theme: string, indicator: string, target: Record<string, u
       allowed_levels: declaration.allowed_levels, denominator_semantics: 'producer-declared denominator',
       completeness: contract.completeness ?? 'dense_complete', descriptor_version: 'scalar-descriptor-v3' },
     observations }
+  // The producer answers a cohort in rows (#1228); the double owns that layout.
+  return asReadEnvelope(body, target)
 }
 
-function projectCohortFields(data: ReturnType<typeof cohortResult>, fields: string[] | undefined) {
+function projectCohortFields(data: Record<string, any>, fields: string[] | undefined) {
   if (fields?.includes('support_count')) return data
-  return { ...data, observations: data.observations.map((item) => {
-    const candidate = { ...(item as Record<string, unknown>) }
-    delete candidate.support_count
-    delete candidate.denominator_count
-    return candidate
-  }) }
+  return { ...data, result: (data.result as Array<Record<string, unknown>>).map((row) => ({
+    ...row, support_count: null, denominator_count: null,
+  })) }
 }
 
 function scalarComparison(theme: string, item: { target: { type: string; id?: string }; intent: any }, indicator: string,
@@ -128,7 +126,7 @@ function scalarComparison(theme: string, item: { target: { type: string; id?: st
   const focalRank = focalInSelection ? rankFor(focalId) : null
   const data = {
     resource: indicator, target: item.target, contract: 'indicator-comparison-v1', indicator_id: indicator,
-    shape: 'scalar', content_version: 'scalar-publication-v4', reference_content_version: 'reference-v7',
+    content_version: 'scalar-publication-v4', reference_content_version: 'reference-v7',
      selection: fixed ? null : members.map((member) => ({ territory_type: member.type, territory_id: member.id })),
      scope: fixed ? { kind: 'same_level', territory_type: item.target.type, member_count: members.length }
        : { kind: 'explicit_selection', member_count: members.length },
@@ -262,8 +260,8 @@ describe('ordinary scalar consumers on semantic resources', () => {
           ? ['value', 'support_count', 'denominator_count'] : ['value'])
         expect(factRead!.data.descriptor.denominator_semantics)
           .toBe(producer.indicator_pages[current.indicator].calculation)
-        expect(factRead!.data.observations.some((observation: Record<string, any>) =>
-          observation.territory.id === '22001')).toBe(true)
+        expect(factRead!.data.result.some((row: Record<string, any>) =>
+          row.territory.id === '22001')).toBe(true)
         expect(wrapper.get('h1').text()).toBe(
           LIBELLES_INDICATEURS_APP[current.theme as keyof typeof LIBELLES_INDICATEURS_APP][current.indicator] ??
             factRead!.data.descriptor.label)
@@ -298,8 +296,8 @@ describe('ordinary scalar consumers on semantic resources', () => {
           expect(row!.findAll('td')[2]!.text()).toBe(formaterRang(peer.rank, peer.rank_size))
         }
 
-        const focal = factRead!.data.observations.find((observation: Record<string, any>) =>
-          observation.territory.id === '22001')
+        const focal = factRead!.data.result.find((row: Record<string, any>) =>
+          row.territory.id === '22001')
         await wrapper.findAll('.vues button').find((button) => button.text() === 'Carte')!.trigger('click')
         await flushPromises()
         const mapPayload = wrapper.findComponent({ name: 'MapExplorer' }).props('payload') as Payload
@@ -779,7 +777,7 @@ describe('ordinary scalar consumers on semantic resources', () => {
         const item = request.items[0]
         if (item.intent.kind === 'facts') return new Response(JSON.stringify(batch({ id: item.id,
           resource: 'effectifs_salaries', data: projectCohortFields(body, item.fields) })))
-        const values = new Map((body.observations as Array<Record<string, any>>).map((row) =>
+        const values = new Map((body.result as Array<Record<string, any>>).map((row) =>
           [row.territory.id, { status: row.status, value: row.value }]))
         return new Response(JSON.stringify(batch({ id: item.id, resource: 'effectifs_salaries',
           data: scalarComparison('economie', item, 'effectifs_salaries', values) })))
@@ -845,10 +843,10 @@ describe('ordinary scalar consumers on semantic resources', () => {
           return observation('demographie', 'densite', territory.territoire,
             missing ? 'not_available' : 'measured', value)
         })
-        currentValues = new Map((observations as Array<Record<string, any>>).map((row) =>
-          [row.territory.id, { status: row.status, value: row.value }]))
         const data = projectCohortFields(cohortResult('demographie', 'densite', item.target,
           refs.map((territory) => territory.territoire), observations), item.fields)
+        currentValues = new Map((data.result as Array<Record<string, any>>).map((row) =>
+          [row.territory.id, { status: row.status, value: row.value }]))
         const response = new Response(JSON.stringify(batch({ id: item.id, resource: 'densite', status: 'available', data })))
         if (targets.length === 2) return new Promise<Response>((resolve) => { resolveStaleScope = () => resolve(response) })
         return response
@@ -958,7 +956,7 @@ describe('ordinary scalar consumers on semantic resources', () => {
         const item = JSON.parse(init?.body as string).items[0]
         if (item.intent.kind === 'selected_comparison') return new Response(JSON.stringify(batch({
           id: item.id, resource: 'densite', status: 'available', data: {
-            resource: 'densite', target: item.target, contract: 'indicator-comparison-v1', indicator_id: 'densite', shape: 'scalar',
+            resource: 'densite', target: item.target, contract: 'indicator-comparison-v1', indicator_id: 'densite',
             content_version: 'scalar-publication-v4', reference_content_version: 'reference-v7',
             selection: item.intent.members.map((member: { type: string; id: string }) => ({ territory_type: member.type, territory_id: member.id })),
             scope: { kind: 'explicit_selection', member_count: 2 }, result: { indicator_id: 'densite', status: 'available',
@@ -1036,7 +1034,7 @@ describe('ordinary scalar consumers on semantic resources', () => {
           }))
           return new Response(JSON.stringify(batch({ id: item.id, resource: 'densite', status: 'available', data: {
             resource: 'densite', target: item.target, contract: 'indicator-comparison-v1', indicator_id: 'densite',
-            shape: 'scalar', content_version: 'scalar-publication-v4',
+            content_version: 'scalar-publication-v4',
             reference_content_version: 'reference-v7', selection: members,
             scope: { kind: 'explicit_selection', member_count: members.length },
             result: { indicator_id: 'densite', status: 'available',
@@ -1104,7 +1102,7 @@ describe('ordinary scalar consumers on semantic resources', () => {
           }))
           const response = new Response(JSON.stringify(batch({ id: rankItem.id, resource: 'densite', data: {
             resource: 'densite', target: rankItem.target, contract: 'indicator-comparison-v1', indicator_id: 'densite',
-            shape: 'scalar', content_version: 'scalar-publication-v4',
+            content_version: 'scalar-publication-v4',
             reference_content_version: 'reference-v7', selection: members,
             scope: { kind: 'explicit_selection', member_count: members.length },
             result: { indicator_id: 'densite', status: 'available',
@@ -1191,7 +1189,7 @@ describe('ordinary scalar consumers on semantic resources', () => {
           // native descriptor (validated before the unavailable return).
           return new Response(JSON.stringify(batch({ id: item.id, resource: 'densite', status: 'available', data: {
             resource: 'densite', target: item.target, contract: 'indicator-comparison-v1', indicator_id: 'densite',
-            shape: 'scalar', content_version: 'scalar-publication-v4',
+            content_version: 'scalar-publication-v4',
             reference_content_version: 'reference-v7', selection: members,
             scope: { kind: 'explicit_selection', member_count: members.length },
             result: { indicator_id: 'densite', status: 'unavailable',

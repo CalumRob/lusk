@@ -3,6 +3,8 @@ import { acquireMapThemeFacts, factsCarteDepuisLectureCohorte } from '../payload
 import type { SemanticResourceDeclaration } from '../payload/semanticResourceClient'
 import type { IndicatorPageMetadata, Territoire } from '../payload/types'
 
+import { asReadEnvelope } from './helpers/semanticApiFixtures'
+
 const declaration = (shape: string): SemanticResourceDeclaration => ({
   resource_id: 'densite', indicator_id: 'densite', theme_id: 'demographie', label: 'Densité', unit: 'hab/km²',
   direction: 'high', allowed_levels: ['commune'], target_kinds: ['territory_cohort'], intents: ['facts'],
@@ -22,6 +24,20 @@ function cohort(declaration: SemanticResourceDeclaration, observations: Record<s
       reference_content_version: 'ref-v1', members: [
         { id: '22001', type: 'commune', name: 'A' }, { id: '22002', type: 'commune', name: 'B' },
       ] }, observations }
+}
+
+/** A hand-built map read body, presented in the API's one read envelope (#1228). */
+function mapRead(data: Record<string, any>): Record<string, any> {
+  return 'result' in data ? data : asReadEnvelope(data, data.target)
+}
+
+/** One member's collection entries as read rows, in the one read envelope. */
+function collectionRows(body: Record<string, any>): Record<string, any>[] {
+  return (body.territories ?? []).flatMap((member: Record<string, any>) => {
+    const rows = asReadEnvelope({ unit: body.descriptor?.unit, completeness: member.completeness,
+      availability: member.availability, entries: member.entries }, member.territory)
+    return (rows.result ?? []) as Record<string, any>[]
+  })
 }
 
 describe('map cohort adapter', () => {
@@ -82,10 +98,10 @@ describe('map cohort adapter', () => {
       sent.push(...request.items)
       return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results: request.items.map((item) => {
         const resource = declarations.find((candidate) => candidate.resource_id === item.resource)!
-        const data = { ...cohort(resource, []), observations: [], descriptor: { indicator_id: resource.indicator_id,
+        const data = mapRead({ ...cohort(resource, []), observations: [], descriptor: { indicator_id: resource.indicator_id,
           theme_id: 'demographie', label: resource.label, unit: resource.unit, direction: 'high',
           comparison_facet: resource.indicator_id, allowed_levels: ['commune'], completeness: 'sparse',
-          denominator_semantics: 'population', descriptor_version: 'descriptor-v1' } }
+          denominator_semantics: 'population', descriptor_version: 'descriptor-v1' } })
         return { id: item.id, resource: item.resource, status: 'available', data }
       }) }))
     })
@@ -101,12 +117,12 @@ describe('map cohort adapter', () => {
 
   it('adapts API scalar evidence without a page catalogue, including zero, status and source clocks', () => {
     const resource = declaration('scalar')
-    const data = { ...cohort(resource, [{ territory: { id: '22001', type: 'commune', name: 'A' },
+    const data = mapRead({ ...cohort(resource, [{ territory: { id: '22001', type: 'commune', name: 'A' },
       status: 'measured', value: 0, sources: [{ source_id: 'source-a', name: 'Source', vintage_id: 'v1',
         version: '2025', reference_date: '2025-01-01', publication_date: '2025-02-01' }] }]),
       descriptor: { indicator_id: 'densite', theme_id: 'demographie', label: 'Densité', unit: 'hab/km²',
         direction: 'high', comparison_facet: 'densite', allowed_levels: ['commune'], completeness: 'sparse',
-        descriptor_version: 'descriptor-v1' } }
+        descriptor_version: 'descriptor-v1' } })
     const result = factsCarteDepuisLectureCohorte(resource, data, territories)
     expect(result.facts).toHaveLength(1)
     expect(result.facts[0]).toMatchObject({ territoire: '22001', value: 0, unit: 'hab/km²',
@@ -121,7 +137,7 @@ describe('map cohort adapter', () => {
       member_count: 2, members: [{ id: '22001', type: 'commune', name: 'A' }, { id: '22001', type: 'commune', name: 'A' }] } })],
   ])('rejects %s before map admission', (_name, response) => {
     const resource = declaration('scalar')
-    const data = response(resource)
+    const data = mapRead(response(resource))
     expect(() => factsCarteDepuisLectureCohorte(resource, data, territories)).toThrow()
   })
 
@@ -139,10 +155,11 @@ describe('map cohort adapter', () => {
       ]
       return reverse ? rows.reverse() : rows
     }
-    const makeData = (series: ReturnType<typeof points>) => ({ ...cohort(resource, []), shape: 'ordered_series',
-      descriptor: { axis_kind: 'year', axis_values: ['2023', '2025'], comparison_point: '2023', unit: '€' },
-      series: [{ territory: { id: '22001', type: 'commune', name: 'A' }, points: series },
-        { territory: { id: '22002', type: 'commune', name: 'B' }, points: series }] })
+    const makeData = (series: ReturnType<typeof points>) => mapRead({ ...cohort(resource, []),
+      descriptor: { axis_kind: 'year', axis_values: ['2023', '2025'], comparison_point: '2023', unit: '€',
+        completeness: 'sparse' },
+      series: [{ territory: { id: '22001', type: 'commune', name: 'A' }, availability: 'complete', points: series },
+        { territory: { id: '22002', type: 'commune', name: 'B' }, availability: 'complete', points: series }] })
     const first = factsCarteDepuisLectureCohorte(resource, makeData(points()), territories)
     const reordered = factsCarteDepuisLectureCohorte(resource, makeData(points(true)), territories)
     expect(first.grants.map((fact) => [fact.territoire, fact.detail, fact.value]))
@@ -177,10 +194,43 @@ describe('map cohort adapter', () => {
     const resource = { ...declaration(shape), ...(shape === 'declared_profile'
       ? { axes: ['detail', 'sex'], axis_values: [['detail', ['age-1']], ['sex', ['F']]] as Array<[string, string[]]> }
       : {}) }
-    const raw = { ...cohort(resource, []), shape, ...payload }
+    const base = { ...cohort(resource, []), ...payload }
+    const raw = shape === 'period_detail'
+      ? { ...base, result: collectionRows(base) }
+      : mapRead(base)
     const result = factsCarteDepuisLectureCohorte(resource, raw, territories)
     expect(result.facts[0]).toMatchObject({ value: 0, unit: shape === 'declared_profile' ? '%' : 'hab/km²',
       ...(shape === 'declared_profile' ? { fact_status: 'measured' } : {}) })
     expect(result.facts[0]?.dimension).toBe(shape === 'period_detail' ? '2025' : undefined)
+  })
+
+  it('reads a dual scalar/series resource as the series its cohort answers', () => {
+    const dual = { ...declaration('ordered_series'), resource_id: 'prix_m2', indicator_id: 'prix_m2',
+      theme_id: 'habitat', label: 'Prix', unit: '€/m²', direction: 'low',
+      shapes: ['scalar', 'ordered_series'], sources: ['dvf'], fields: ['value'] }
+    const member = (id: string, name: string) => ({ id, type: 'commune', name })
+    const source = { source_id: 'dvf', name: 'DVF', vintage_id: '2025', version: '2025',
+      reference_date: '2025-01-01', publication_date: '2026-01-01' }
+    const raw = mapRead({ resource: 'prix_m2', target: { kind: 'territory_cohort', type: 'commune' },
+      content_version: 'v1', reference_content_version: 'ref-v1',
+      descriptor: { axis_kind: 'year', axis_values: ['2024', '2025'], axis_numeric_values: [2024, 2025],
+        unit: '€/m²', completeness: 'may_be_missing', comparison_point: '2025' },
+      cohort: { territory_type: 'commune', department_id: null, epci_id: null, member_count: 2,
+        reference_content_version: 'ref-v1', members: [member('22001', 'A'), member('22002', 'B')] },
+      series: [
+        { territory: member('22001', 'A'), availability: 'complete', points: [
+          { axis: '2024', observation_period: '2024', status: 'measured', value: 1, provenance: [source] },
+          { axis: '2025', observation_period: '2025', status: 'measured', value: 2, provenance: [source] }] },
+        { territory: member('22002', 'B'), availability: 'complete', points: [
+          { axis: '2024', observation_period: '2024', status: 'measured', value: 3, provenance: [source] },
+          { axis: '2025', observation_period: '2025', status: 'measured', value: 4, provenance: [source] }] },
+      ] })
+    const facts = factsCarteDepuisLectureCohorte(dual, raw, territories).facts
+    // The API's own cohort dispatch answers the series facet for a dual
+    // resource (as the pre-T1 body's `shape` did): one fact per vintage, never
+    // one pooled `detail: null` scalar.
+    expect(facts.map((fact) => [fact.territoire, fact.detail, fact.value])).toEqual([
+      ['22001', '2024', 1], ['22001', '2025', 2], ['22002', '2024', 3], ['22002', '2025', 4]])
+    expect(facts.some((fact) => fact.detail === null)).toBe(false)
   })
 })

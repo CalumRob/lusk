@@ -38,7 +38,7 @@ SUMMARY_PROVENANCE = ("aedar_bretagne", "2026-v1", "https://example.test",
                       "ODbL", "AEDAR", None, "2026-09-30")
 PERCELL_COLUMNS = ("territory_id", "value", "n_addresses", "n_observed", "coverage_status",
                    "source_id", "vintage_id", "source_url", "licence", "attribution",
-                   "reference_date", "publication_date")
+                   "reference_date", "publication_date", "source_name", "source_version")
 
 
 def catalogue():
@@ -131,7 +131,7 @@ class _Conn:
             else:
                 count = 0
             return _Rows([], [(min(count, limit) if limit is not None else count,)])
-        if "FROM aedar_territory_summary WHERE" in s:
+        if "FROM aedar_territory_summary" in s:
             self.called.append(("summary", tuple(params)))
             return _Rows([], list(self.summary_rows))
         if "FROM aedar_territorial_aggregate" in s and "measures->>" in s:
@@ -146,11 +146,12 @@ class _Conn:
 
 def _summary_row(territory_id, value=0.42, status="available"):
     return (territory_id, SUMMARY_MEASURE, value, status, 235, 1200, 235, "covered",
-            *SUMMARY_PROVENANCE)
+            *SUMMARY_PROVENANCE, "AEDAR source", "2026-v1")
 
 
 def _percell_row(territory_id, value=0.31):
-    return (territory_id, value, 1200, 235, "covered", *SUMMARY_PROVENANCE)
+    return (territory_id, value, 1200, 235, "covered", *SUMMARY_PROVENANCE,
+            "AEDAR source", "2026-v1")
 
 
 def _preflight(conn, request_item, *, work_budget=200_000, snapshot_state=None):
@@ -246,21 +247,21 @@ def test_region_cohort_resolves_to_its_single_member():
                             target={"kind": "territory_cohort", "type": "region"}))
     assert data["cohort"]["territory_type"] == "region"
     assert data["cohort"]["member_count"] == 1
-    assert data["values"][0]["territory"] == {
+    assert data["result"][0]["territory"] == {
         "id": "53-BRE", "type": "region", "name": "Bretagne"}
-    assert data["values"][0]["value"] == 0.5
+    assert data["result"][0]["value"] == 0.5
 
 
 def test_summary_cohort_reads_each_territory_and_absent_is_not_zero():
     conn = _Conn(summary_rows=[_summary_row("22001", 0.42), _summary_row("22002", 0.75)])
     data = _read(conn, item(SUMMARY, SUMMARY_COORDS))
-    assert data["shape"] == "aedar_summary_cohort"
+    assert data["cellule"]["measure"] == SUMMARY_MEASURE
     assert data["family"] == AEDAR_SUMMARY_FAMILY
     assert data["cohort"]["member_count"] == 3
-    values = {entry["territory"]["id"]: entry["value"] for entry in data["values"]}
+    values = {entry["territory"]["id"]: entry["value"] for entry in data["result"]}
     assert values == {"22001": 0.42, "22002": 0.75}
     assert "22003" not in values  # missing territory is absent, never 0
-    assert all(entry["value"] > 0 for entry in data["values"])
+    assert all(entry["value"] > 0 for entry in data["result"])
 
 
 def test_per_cell_null_measure_rows_are_charged_and_absent():
@@ -270,7 +271,7 @@ def test_per_cell_null_measure_rows_are_charged_and_absent():
     work = _preflight(conn, item(AGGREGATE, PER_CELL_COORDS))
     assert work == len(MEMBERS) + len(rows) + 1
     data = _read(conn, item(AGGREGATE, PER_CELL_COORDS))
-    values = {entry["territory"]["id"]: entry["value"] for entry in data["values"]}
+    values = {entry["territory"]["id"]: entry["value"] for entry in data["result"]}
     assert values == {"22001": 0.11, "22003": 0.29}  # null measure: absent, never zero
     bounded = [query for query in conn.queries
                if "bounded_rows" in query and "aedar_territorial_aggregate" in query]
@@ -280,11 +281,24 @@ def test_per_cell_null_measure_rows_are_charged_and_absent():
 def test_per_cell_cohort_reads_each_territory():
     conn = _Conn(percell_rows=[_percell_row("22001", 0.11), _percell_row("22003", 0.29)])
     data = _read(conn, item(AGGREGATE, PER_CELL_COORDS))
-    assert data["shape"] == "aedar_per_cell_cohort"
+    assert data["cellule"] == {"measure": PER_CELL_MEASURE, "typequ": ["A104"]}
     assert data["family"] == AEDAR_PER_CELL_FAMILY
-    values = {entry["territory"]["id"]: entry["value"] for entry in data["values"]}
+    values = {entry["territory"]["id"]: entry["value"] for entry in data["result"]}
     assert values == {"22001": 0.11, "22003": 0.29}
     assert "22002" not in values
+    # T1: an AEDAR cohort row is a Cellule row, so its provenance is `sources`.
+    from api.read_rows import FACT_ROW_KEYS
+    entry = data["result"][0]
+    assert tuple(FACT_ROW_KEYS) == tuple(entry)[:len(FACT_ROW_KEYS)]
+    assert entry["sources"] == [{
+        "source_id": "aedar_bretagne", "name": "AEDAR source",
+        "vintage_id": "2026-v1", "version": "2026-v1",
+        "reference_date": None, "publication_date": "2026-09-30",
+        "source_url": "https://example.test", "licence": "ODbL",
+        "attribution": "AEDAR",
+    }]
+    # The Cellule's typequ coordinate is its declared value list, not one text.
+    assert any("a.typequ=ANY(%s::text[])" in query for query in conn.queries)
 
 
 def test_summary_reads_all_members_in_one_set_wise_read_never_one_point():
@@ -381,9 +395,9 @@ def test_both_families_share_one_batch_without_a_false_pin_conflict(monkeypatch)
     assert response.status_code == 200, response.text
     results = {entry["id"]: entry for entry in response.json()["results"]}
     assert results["summary"]["status"] == "available"
-    assert results["summary"]["data"]["shape"] == "aedar_summary_cohort"
+    assert results["summary"]["data"]["cellule"]["measure"] == SUMMARY_MEASURE
     assert results["percell"]["status"] == "available"
-    assert results["percell"]["data"]["shape"] == "aedar_per_cell_cohort"
+    assert results["percell"]["data"]["family"] == AEDAR_PER_CELL_FAMILY
 
 
 def test_suppressed_summary_reading_is_absent_not_zero():
@@ -391,7 +405,7 @@ def test_suppressed_summary_reading_is_absent_not_zero():
                   "covered", *SUMMARY_PROVENANCE)
     conn = _Conn(summary_rows=[suppressed, _summary_row("22002", 0.75)])
     data = _read(conn, item(SUMMARY, SUMMARY_COORDS))
-    values = {entry["territory"]["id"]: entry["value"] for entry in data["values"]}
+    values = {entry["territory"]["id"]: entry["value"] for entry in data["result"]}
     assert values == {"22002": 0.75}
 
 
@@ -430,8 +444,8 @@ def test_v2_batch_returns_the_cohort_payload(monkeypatch):
     assert response.status_code == 200, response.text
     result = response.json()["results"][0]
     assert result["status"] == "available"
-    assert result["data"]["shape"] == "aedar_summary_cohort"
-    assert len(result["data"]["values"]) == 3
+    assert len(result["data"]["result"]) == 3 and result["data"]["family"] == AEDAR_SUMMARY_FAMILY
+    assert len(result["data"]["result"]) == 3
 
 
 def test_cohort_response_byte_ceiling_fails_whole(monkeypatch):

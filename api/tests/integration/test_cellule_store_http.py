@@ -282,7 +282,7 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         status, body = answers["cellule"]["facts-commune"]
         assert status == 200, body
         assert body["content_version"] == fixture.version
-        assert body["value"] == 10
+        assert body["result"][0]["value"] == 10
         status, body = answers["cellule"]["fixed-commune"]
         assert status == 200, body
         assert body["result"]["status"] == "available"
@@ -291,21 +291,21 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         # The explicit absence travels as a status, never as a zero.
         status, body = answers["cellule"]["facts-not-available"]
         assert status == 200, body
-        assert body["status"] == "not_available"
-        assert body["value"] is None
+        assert body["result"][0]["status"] == "not_available"
+        assert body["result"][0]["value"] is None
         # A territory-cohort read is served from the Cellule store too, and its
         # bounded filters still narrow the members.
         status, body = answers["cellule"]["cohort-commune"]
         assert status == 200, body
         assert body["content_version"] == fixture.version
         assert body["cohort"]["member_count"] == 5
-        assert len(body["observations"]) == 5
+        assert len(body["result"]) == 5
         status, body = answers["cellule"]["cohort-commune-epci"]
         assert status == 200, body
-        assert [row["territory"]["id"] for row in body["observations"]] == ["c1", "c2"]
+        assert [row["territory"]["id"] for row in body["result"]] == ["c1", "c2"]
         status, body = answers["cellule"]["cohort-departement"]
         assert status == 200, body
-        assert len(body["observations"]) == 2
+        assert len(body["result"]) == 2
         # Every read went through the schema-scoped read pool.
         assert fixture.checked["connections"]
 
@@ -331,7 +331,7 @@ def test_the_round_trip_to_legacy_answers_byte_identically():
         avant = _read_answers(fixture.client)
         status, body = avant["facts-commune"]
         assert status == 200, body
-        assert body["value"] == 10
+        assert body["result"][0]["value"] == 10
         assert body["content_version"] == fixture.version
 
         # 2. The explicit switch-over.

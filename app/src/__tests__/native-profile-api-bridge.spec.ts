@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { adapterProfilComparaison, adapterProfilDeclare, type ProfileTarget } from '@/payload/profileAcquisition'
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
-import { nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
 
 const wire = JSON.parse(readFileSync(join(process.cwd(), 'src', '__tests__', 'fixtures',
   'native-dpe-profile-responses.json'), 'utf8'))
@@ -23,19 +23,23 @@ describe('native DPE API → app adapter bridge', () => {
       territoire: member.id, type: member.type, nom: member.name,
     }))
     const target = { type: 'commune' as const, department_id: null, epci_id: null }
-    const acquired = adapterProfilDeclare({ declaration, cohort: wire.facts, territories, target })
+    // The captured bodies predate the one read envelope (#1228): present them in
+    // the row layout the API serves, keeping every captured fact and clock.
+    const capturedCohort = asReadEnvelope(wire.facts, wire.facts.target)
+    const capturedComparison = asReadEnvelope(wire.comparison, wire.comparison.target)
+    const acquired = adapterProfilDeclare({ declaration, cohort: capturedCohort, territories, target })
 
     expect(acquired.facts).toHaveLength(28)
     expect(acquired.identity).toEqual({ contentVersion: 'profiles-v1', referenceContentVersion: 'ref-v1' })
-    expect(wire.comparison.content_version).toBeNull()
-    expect(wire.comparison.scope).toEqual({ kind: 'explicit_selection', member_count: 2 })
-    expect(wire.comparison).not.toHaveProperty('scope.territory_type')
+    expect(capturedComparison.content_version).toBeNull()
+    expect(capturedComparison.scope).toEqual({ kind: 'explicit_selection', member_count: 2 })
+    expect(capturedComparison).not.toHaveProperty('scope.territory_type')
 
     const comparison = adapterProfilComparaison({
       declaration,
       descriptor: acquired.descriptor,
       identity: acquired.identity,
-      comparison: wire.comparison,
+      comparison: capturedComparison,
       focal: { type: 'commune', id: '29001' },
       memberIds: ['29001', '29002'],
       coordinate: null,

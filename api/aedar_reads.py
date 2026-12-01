@@ -111,7 +111,7 @@ def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measu
     ids = tuple(sorted(set(territory_ids)))
     if not ids:
         return {"content_version": None, "aedar_content_version": None,
-                "reference_content_version": None, "readings": {}}
+                "reference_content_version": None, "records": {}}
     marker = _aedar_summary_publication_marker(conn)
     if preflight_only:
         return {"content_version": marker[0], "aedar_content_version": marker[3],
@@ -143,7 +143,7 @@ def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measu
     if len(provenance) != 1:
         raise HTTPException(503, "AEDAR territory summary provenance is inconsistent")
     return {"content_version": marker[0], "aedar_content_version": marker[3],
-            "reference_content_version": marker[2], "readings": readings}
+            "reference_content_version": marker[2], "records": readings}
 
 
 def _aedar_territory_summary_resource_snapshot(conn, territory_type, territory_id,
@@ -166,7 +166,7 @@ def _aedar_territory_summary_resource_snapshot(conn, territory_type, territory_i
     projected = set(summary_fields) if selected_fields is None else set(selected_fields)
     readings = []
     for measure in requested:
-        record = snapshot["readings"][(territory_id, measure)]
+        record = snapshot["records"][(territory_id, measure)]
         values = {**record, "status": "available" if record["available"] else "unavailable",
                   "statistic": "direct"}
         readings.append({"measure": measure,
@@ -175,18 +175,18 @@ def _aedar_territory_summary_resource_snapshot(conn, territory_type, territory_i
             "summary_content_version": snapshot["content_version"],
             "aedar_content_version": snapshot["aedar_content_version"],
             "reference_content_version": snapshot["reference_content_version"],
-            "readings": readings}
+            "result": readings}
 
 
 def _aedar_summary_records(snapshot, measures, territory_ids):
     """Adapt validated summary readings to the fixed-comparison record shape."""
-    return {measure: {territory_id: snapshot["readings"][(territory_id, measure)]
+    return {measure: {territory_id: snapshot["records"][(territory_id, measure)]
                       for territory_id in territory_ids}
             for measure in measures}
 
 
 def _aedar_summary_provenance(snapshot):
-    reading = next(iter(snapshot["readings"].values()))
+    reading = next(iter(snapshot["records"].values()))
     return tuple(reading[key] for key in ("source_id", "vintage_id", "source_url", "licence",
                                            "attribution", "reference_date", "publication_date"))
 
@@ -331,7 +331,7 @@ def _aedar_territorial_aggregate_snapshot(conn, territory_type, territory_id,
         raise HTTPException(503,"AEDAR TYPEQU metadata publication is incomplete")
     return {"territory":{"territory_type":territory_type,"territory_id":territory_id},
       "content_version":marker[0],"reference_content_version":marker[2],"limit":limit,"offset":offset,
-      "facts":rows}
+      "result":rows}
 
 
 def _aedar_comparison_marker(conn):
@@ -877,7 +877,7 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
     return {"territory":{"territory_type":territory_type,"territory_id":territory_id},
       "content_version":marker[0],"source_snapshot_id":marker[1],
       "aedar_content_version":marker[2],"reference_content_version":marker[3],
-      "input_content_version":marker[4],"input_identity":marker[5],"comparison":result}
+      "input_content_version":marker[4],"input_identity":marker[5],"result":result}
 
 
 def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
@@ -939,7 +939,7 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
             reference_type, group_id = "region", focal[1]
             group_snapshot = _aedar_territory_summary_snapshot(conn, reference_type, [group_id], [measure])
             summary_content_version = group_snapshot["content_version"]
-            group = group_snapshot["readings"][(group_id, measure)]
+            group = group_snapshot["records"][(group_id, measure)]
         elif context in ("epci", "bretagne"):
             reference_type = "epci" if context == "epci" else "region"
             group_id = focal[0] if context == "epci" else focal[1]
@@ -947,7 +947,7 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
                 raise HTTPException(503, "Published AEDAR reference identity is unavailable")
             group_snapshot = _aedar_territory_summary_snapshot(conn, reference_type, [group_id], [measure])
             summary_content_version = group_snapshot["content_version"]
-            group = group_snapshot["readings"][(group_id, measure)]
+            group = group_snapshot["records"][(group_id, measure)]
         else:
             raise HTTPException(422, "AEDAR comparison context is not declared")
         peer_ids = (_aedar_fixed_peer_ids(conn, territory_type, territory_id, context)
@@ -956,7 +956,7 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
         if summary_content_version is not None and summary_content_version != summary["content_version"]:
             raise HTTPException(503, "AEDAR territory summary publication changed within the read snapshot")
         summary_content_version = summary["content_version"]
-        peer_records = {territory_id: summary["readings"][(territory_id, measure)]
+        peer_records = {territory_id: summary["records"][(territory_id, measure)]
                         for territory_id in peer_ids}
         focal_record = peer_records.get(territory_id)
         provenance = _aedar_summary_provenance(summary)
@@ -1007,7 +1007,7 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
       "content_version":marker[0],"source_snapshot_id":marker[1],
       "aedar_content_version":marker[2],"reference_content_version":marker[3],
       "input_content_version":marker[4],"input_identity":marker[5],
-      "summary_content_version":summary_content_version,"comparison":result}
+      "summary_content_version":summary_content_version,"result":result}
 
 
 _AEDAR_SELECTED_OPTIONAL_FIELDS = {"group_value", "value", "rank", "rank_size", "rank_ties"}
@@ -1202,7 +1202,7 @@ def _aedar_selected_comparison_snapshot(conn, territory_type, territory_id, memb
       "input_content_version":marker[4],"input_identity":marker[5],
       "selection":[{"territory_type":level,"territory_id":code} for level, code in resolved],
       "scope":{"kind":"explicit_selection","member_count":len(resolved),"territory_type":territory_type},
-      "comparisons":entries}
+      "result":entries}
 
 
 def _aedar_selected_aggregate_snapshot(conn, territory_type, territory_id, resolved,
@@ -1308,5 +1308,5 @@ def _aedar_selected_aggregate_snapshot(conn, territory_type, territory_id, resol
       "summary_content_version":summary["content_version"],
       "selection":[{"territory_type":level,"territory_id":code} for level, code in resolved],
       "scope":{"kind":"explicit_selection","member_count":len(resolved),"territory_type":territory_type},
-      "comparisons":entries}
+      "result":entries}
 

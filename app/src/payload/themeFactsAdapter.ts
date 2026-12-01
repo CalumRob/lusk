@@ -1,5 +1,6 @@
 import type { Histoire, Indicateur, NativeThemeFactContract, NativeThemeFactAxis, TerritoireType, ThemeMetadata } from './types'
 import type { SemanticThemeRead, ThemeKey, ThemeResponse, ThemeSelectionMember } from './themeAcquisition'
+import { rowCoordinate, rowSources } from './semanticRows'
 import { DESCRIPTIONS_SOURCES } from '@/methodes/sources'
 
 /**
@@ -44,18 +45,18 @@ const sameSemanticJson = (left: unknown, right: unknown): boolean => {
 }
 
 function validerPorteeComparaison(scope: unknown, selection: unknown, target: unknown,
-  result: Row, shape: unknown, data: Row): void {
+  result: Row, seriesShape: boolean, data: Row): void {
   if (!isRecord(target) || !texteNonVide(target.id) ||
       !['commune', 'epci', 'departement', 'region'].includes(String(target.type))) {
     throw new Error('Cible de comparaison sémantique invalide')
   }
   if (scope === null || scope === undefined) {
-    if (target.type === 'region' && selection == null && shape === 'series' &&
+    if (target.type === 'region' && selection == null && seriesShape &&
         result.status === 'unavailable' && result.reason === 'unsupported_comparison_contract' &&
         (!texteNonVide(data.content_version) || result.owned_content_version !== data.content_version)) {
       throw new Error('Version propriétaire de la série comparée incohérente avec sa publication')
     }
-    const unsupportedRegion = target.type === 'region' && selection == null && shape === 'series' &&
+    const unsupportedRegion = target.type === 'region' && selection == null && seriesShape &&
       result.status === 'unavailable' && result.reason === 'unsupported_comparison_contract' &&
       texteNonVide(data.content_version) && result.owned_content_version === data.content_version &&
       result.selected_member_count === 0 && result.eligible_count === 0 && result.missing_count === 0 &&
@@ -147,7 +148,12 @@ function validerResultatMoyenneProfile(result: Row): void {
   }
 }
 
-function validerResultatComparaison(result: Row, data: Row, declaration?: Row): void {
+function validerResultatComparaison(result: Row, data: Row, declaration?: Row, shapes: readonly string[] = []): void {
+  const profileShape = shapes.includes('declared_profile')
+  // A dual scalar/ordered-series resource compares as its series: its scalar
+  // headline travels in `scalar_facet`, never as the series result's facet.
+  const scalarShape = shapes.includes('scalar') && !shapes.includes('ordered_series')
+  const seriesShape = shapes.includes('ordered_series')
   if (result.status !== 'available' && result.status !== 'unavailable') {
     throw new Error('Statut de comparaison sémantique invalide')
   }
@@ -165,16 +171,16 @@ function validerResultatComparaison(result: Row, data: Row, declaration?: Row): 
   if (result.status === 'available' && direction !== 'high' && direction !== 'low') {
     throw new Error('Direction de comparaison absente pour un résultat disponible')
   }
-  const profilePointFacet = data.shape === 'profile' && isRecord(result.source_facet) &&
+  const profilePointFacet = profileShape && isRecord(result.source_facet) &&
     texteNonVide(result.source_facet.detail) &&
     (result.source_facet.sex === null || texteNonVide(result.source_facet.sex))
   if (result.source_facet !== undefined && result.source_facet !== null &&
       !texteNonVide(result.source_facet) && !profilePointFacet) {
     throw new Error('Facette de comparaison sémantique invalide')
   }
-  if (result.status === 'available' && data.shape === 'scalar' &&
+  if (result.status === 'available' && scalarShape &&
       result.source_facet !== data.indicator_id) throw new Error('Facette de comparaison scalaire incohérente')
-  if (result.status === 'available' && data.shape === 'series' && !texteNonVide(result.source_facet)) {
+  if (result.status === 'available' && seriesShape && !texteNonVide(result.source_facet)) {
     throw new Error('Facette de série de comparaison absente')
   }
 
@@ -193,7 +199,7 @@ function validerResultatComparaison(result: Row, data: Row, declaration?: Row): 
         rankSize !== null && rankSize !== undefined))) {
     throw new Error('Rang de comparaison incompatible avec son statut')
   }
-  if (data.shape === 'profile') validerResultatMoyenneProfile(result)
+  if (profileShape) validerResultatMoyenneProfile(result)
 }
 
 function validerLectureComparaison(read: Row, focalReads?: unknown, requireFocalSeries = false,
@@ -223,7 +229,9 @@ function validerLectureComparaison(read: Row, focalReads?: unknown, requireFocal
   if (declaration && declaration.resource_id !== read.resource) {
     throw new Error('Identité de ressource de comparaison sémantique incohérente avec sa déclaration')
   }
-  if (Array.isArray(focalReads) && data.shape === 'series' && data.target.type === 'region' &&
+  const shapes = Array.isArray(read.shapes) ? read.shapes : []
+  const seriesShape = shapes.includes('ordered_series')
+  if (Array.isArray(focalReads) && seriesShape && data.target.type === 'region' &&
       data.scope == null && result.status === 'unavailable' &&
       result.reason === 'unsupported_comparison_contract') {
     const ownerContentVersion = focalData?.content_version
@@ -232,12 +240,12 @@ function validerLectureComparaison(read: Row, focalReads?: unknown, requireFocal
       throw new Error('Version propriétaire de la série comparée incohérente avec les faits focaux')
     }
   }
-  validerPorteeComparaison(data.scope, data.selection, data.target, result, data.shape, data)
-  validerResultatComparaison(result, data, declaration)
-  if (data.shape === 'series' && result.status === 'available' && requireFocalSeries && !Array.isArray(focalReads)) {
+  validerPorteeComparaison(data.scope, data.selection, data.target, result, seriesShape, data)
+  validerResultatComparaison(result, data, declaration, shapes)
+  if (seriesShape && result.status === 'available' && requireFocalSeries && !Array.isArray(focalReads)) {
     throw new Error('Faits focaux absents pour valider la facette de série comparée')
   }
-  if (data.shape === 'series' && (result.status === 'available' ||
+  if (seriesShape && (result.status === 'available' ||
       (result.source_facet !== null && result.source_facet !== undefined)) && Array.isArray(focalReads)) {
     const comparisonPoint = focalData?.comparison_point
     if (!focalData || !texteNonVide(comparisonPoint) || result.source_facet !== comparisonPoint ||
@@ -253,7 +261,8 @@ function validerLectureComparaison(read: Row, focalReads?: unknown, requireFocal
           !sameSemanticJson(scalar.selection ?? null, data.selection ?? null)) {
         throw new Error('Portée de facette scalaire différente de la comparaison')
       }
-      validerResultatComparaison(scalar.result, { ...data, shape: 'scalar', indicator_id: read.resource }, scalarDeclaration)
+      validerResultatComparaison(scalar.result, { ...data, indicator_id: read.resource },
+        scalarDeclaration, ['scalar'])
     }
   }
 }
@@ -270,18 +279,16 @@ interface ProvenanceSource {
 function apiSources(value: unknown, contexte: string): ProvenanceSource[] {
   if (!Array.isArray(value) || !value.length) throw new Error(`Provenance SQL du thème invalide : ${contexte}`)
   return value.map((source) => {
-    // The public fact contract's ordinary observations and collections expose
-    // `name`; owned-series provenance exposes the same source label as
-    // `source_name`. Normalize both at this boundary, retaining the original
-    // fields in lineage.
-    const sourceName = isRecord(source) ? source.name ?? source.source_name : undefined
-    if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(sourceName) ||
+    // The public fact contract carries one source label key, `name`. A captured
+    // legacy body is converted at the replay boundary, never here.
+    const sourceLabel = isRecord(source) ? source.name : undefined
+    if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(sourceLabel) ||
         !texteNonVide(source.version) ||
         !(source.reference_date === null || text(source.reference_date)) ||
         !(source.publication_date === null || text(source.publication_date))) {
       throw new Error(`Provenance SQL du thème invalide : ${contexte}`)
     }
-    return { sourceId: source.source_id, source: sourceName, version: source.version,
+    return { sourceId: source.source_id, source: sourceLabel, version: source.version,
       referenceDate: source.reference_date, publicationDate: source.publication_date,
       lineage: { ...source } }
   })
@@ -392,7 +399,7 @@ export function nativeFactContractFromEnvelope(value: unknown): NativeThemeFactC
   return Object.keys(contract).length ? contract : undefined
 }
 
-function sourceName(source: Row): unknown { return source.name ?? source.source_name }
+function sourceName(source: Row): unknown { return source.name }
 
 function normalizeNativeSources(value: unknown): Row[] {
   if (!Array.isArray(value)) return []
@@ -404,9 +411,7 @@ export type ThemeSourceMetadata = Pick<ThemeMetadata, 'sources' | 'source_record
 const OWNED_SERIES_FACT_MARKERS = ['dataset_id', 'theme_id', 'axis_values', 'axis_numeric_values',
   'content_version', 'reference_content_version', 'published_at', 'observation_period_kind',
   'comparison_contract', 'scope_series', 'named_references', 'context'] as const
-const LEGACY_SERIES_POINT_FIELDS = ['source_id', 'vintage_id', 'source_version',
-  'source_reference_date', 'source_publication_date'] as const
-const LEGACY_NO_RECORD_SOURCE_NAME = Symbol('legacy-no-record-source-name')
+const LEGACY_NO_RECORD_LABEL = Symbol('legacy-no-record-label')
 
 function hasOwn(value: Row, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key)
@@ -414,6 +419,28 @@ function hasOwn(value: Row, key: string): boolean {
 
 function hasOwnAny(value: Row, keys: readonly string[]): boolean {
   return keys.some((key) => hasOwn(value, key))
+}
+
+/** A read row as this adapter's point: one axis Cellule and its provenance. */
+function rowPoint(row: Row): Row {
+  const sources = rowSources(row)
+  const source = sources[0]
+  return { axis: rowCoordinate(row, 'axis'), value: row.value, status: row.status,
+    observation_period: row.observation_period ?? null,
+    missing_reason: row.missing_reason ?? null, state_role: row.state_role ?? null,
+    provenance: sources,
+    ...(source ? { source_id: source.source_id, vintage_id: source.vintage_id,
+      source_version: source.version ?? null,
+      source_reference_date: source.reference_date ?? null,
+      source_publication_date: source.publication_date ?? null } : {}) }
+}
+
+/** A read row as this adapter's profile cell: one declared coordinate point. */
+function rowCell(row: Row, fallbackUnit: unknown): Row {
+  const cellule = isRecord(row.cellule) ? row.cellule : {}
+  return { detail: cellule.detail, sex: cellule.sex ?? null, unit: row.unit ?? fallbackUnit,
+    denominator_semantics: row.denominator_semantics, status: row.status, value: row.value,
+    sources: rowSources(row) }
 }
 
 /** Identify the legacy focal envelope by its contract markers, not by resource ID. */
@@ -424,9 +451,8 @@ function isLegacyOrderedSeriesRead(shapes: unknown, data: Row): boolean {
       !texteNonVide(data.completeness) || !texteNonVide(data.label) || !texteNonVide(data.unit) ||
       !texteNonVide(data.direction) || !texteNonVide(data.descriptor_version) ||
       !hasOwn(data, 'comparison_point') || !texteNonVide(data.availability) ||
-      !Array.isArray(data.points) || data.points.length === 0) return false
-  return data.points.every((point) => isRecord(point) &&
-    LEGACY_SERIES_POINT_FIELDS.every((field) => hasOwn(point, field)))
+      !Array.isArray(data.result) || data.result.length === 0) return false
+  return data.result.every((row) => isRecord(row) && isRecord(row.cellule) && Array.isArray(row.sources))
 }
 
 function boundLegacySourceLabel(read: SemanticThemeRead, themeMetadata: ThemeSourceMetadata | undefined,
@@ -450,74 +476,56 @@ function boundLegacySourceLabel(read: SemanticThemeRead, themeMetadata: ThemeSou
 /** Convert only the legacy point envelope; values and all clocks remain API-owned. */
 interface LegacySeriesPointSources {
   sources: Row[]
-  noRecordSourceName?: string
+  noRecordLabel?: string
 }
 
 function legacySeriesPointSources(point: Row, read: SemanticThemeRead,
   themeMetadata: ThemeSourceMetadata | undefined): LegacySeriesPointSources {
-  if (!LEGACY_SERIES_POINT_FIELDS.every((field) => hasOwn(point, field)) ||
-      !texteNonVide(point.source_id) || !texteNonVide(point.vintage_id) ||
-      !(point.source_version === null || texteNonVide(point.source_version)) ||
-      !(point.source_reference_date === null || text(point.source_reference_date)) ||
-      !(point.source_publication_date === null || text(point.source_publication_date))) {
-    throw new Error(`Provenance de série legacy invalide : ${String(point.axis)}`)
-  }
-
-  // source_vintage.version is NOT NULL. In the legacy focal API projection a
-  // null version and null dates therefore identify its descriptor-only point
-  // (row=None), not an observed point with relaxed provenance.
-  const noRecordPoint = point.status === 'missing' && point.value === null &&
-    point.observation_period === null && point.source_version === null &&
-    point.source_reference_date === null && point.source_publication_date === null
-  if (noRecordPoint) {
+  const declared = rows(point.provenance, 'legacy_series.provenance')
+  // The legacy focal projection publishes its descriptor's source/vintage on a
+  // point that has no observed row: one source with no version, no dates and
+  // no label. An observed point carries exactly one bound source.
+  const descriptorOnly = point.status === 'missing' && point.value === null &&
+    point.observation_period === null && declared.length === 1 &&
+    !texteNonVide(declared[0]!.version) && !texteNonVide(declared[0]!.name) &&
+    declared[0]!.reference_date === null && declared[0]!.publication_date === null
+  if (descriptorOnly) {
     const data = read.data
+    const sourceId = declared[0]!.source_id
+    if (!texteNonVide(sourceId)) throw new Error(`Absence de série legacy non déclarée : ${String(point.axis)}`)
     const declaration = isRecord(read.declaration) ? read.declaration : null
-    const indicatorId = data.indicator_id
-    if (!texteNonVide(indicatorId) || declaration?.indicator_id !== indicatorId ||
+    if (!texteNonVide(data.indicator_id) || declaration?.indicator_id !== data.indicator_id ||
         data.completeness !== 'may_be_missing' || data.availability !== 'incomplete') {
       throw new Error(`Absence de série legacy non déclarée : ${String(point.axis)}`)
     }
-    if (hasOwn(point, 'provenance') && rows(point.provenance, 'legacy_series.provenance').length !== 0) {
-      throw new Error(`Provenance observée sur un axe sans ligne : ${String(point.axis)}`)
-    }
-    const sourceId = point.source_id
     const label = boundLegacySourceLabel(read, themeMetadata, sourceId)
-    return { sources: [], noRecordSourceName: label }
+    return { sources: [], noRecordLabel: label }
   }
 
-  if (!texteNonVide(point.source_version)) {
-    throw new Error(`Provenance de série legacy invalide : ${String(point.axis)}`)
-  }
-
-  const existing = hasOwn(point, 'provenance')
-    ? rows(point.provenance, 'legacy_series.provenance') : null
-  if (existing && existing.length !== 1) {
+  if (declared.length !== 1) {
     throw new Error(`Provenance de série legacy ambiguë : ${String(point.axis)}`)
   }
-  const source = existing?.[0]
-  if (source && (source.source_id !== point.source_id || source.vintage_id !== point.vintage_id ||
-      (hasOwn(source, 'version') ? source.version : source.source_version) !== point.source_version ||
-      (hasOwn(source, 'reference_date') ? source.reference_date : source.source_reference_date) !== point.source_reference_date ||
-      (hasOwn(source, 'publication_date') ? source.publication_date : source.source_publication_date) !== point.source_publication_date)) {
-    throw new Error(`Provenance liée à une autre observation : ${String(point.axis)}`)
+  const source = declared[0]!
+  if (!texteNonVide(source.source_id) || !texteNonVide(source.vintage_id) ||
+      !texteNonVide(source.version) ||
+      !(source.reference_date === null || text(source.reference_date)) ||
+      !(source.publication_date === null || text(source.publication_date))) {
+    throw new Error(`Provenance de série legacy invalide : ${String(point.axis)}`)
   }
-
-  const sourceId = point.source_id
+  const sourceId = source.source_id
   const declaration = isRecord(read.declaration) ? read.declaration : null
   if (!Array.isArray(declaration?.sources) || !declaration.sources.includes(sourceId)) {
     throw new Error(`Source de série non déclarée pour la ressource ${read.resource} : ${sourceId}`)
   }
-  const hasApiLabel = source !== undefined && (hasOwn(source, 'name') || hasOwn(source, 'source_name'))
-  const apiLabel = source ? sourceName(source) : undefined
+  const hasApiLabel = hasOwn(source, 'name')
+  const apiLabel = sourceName(source)
   if (hasApiLabel && !texteNonVide(apiLabel)) {
     throw new Error(`Libellé API de provenance invalide : ${String(point.axis)}`)
   }
   const label = hasApiLabel ? apiLabel as string : boundLegacySourceLabel(read, themeMetadata, sourceId)
-  const normalizedSource = { ...(source ?? {}), source_id: sourceId, vintage_id: point.vintage_id,
-    source_name: label, name: label, version: point.source_version,
-    reference_date: point.source_reference_date, publication_date: point.source_publication_date,
-    source_version: point.source_version, source_reference_date: point.source_reference_date,
-    source_publication_date: point.source_publication_date }
+  const normalizedSource = { ...source, source_id: sourceId, vintage_id: source.vintage_id,
+    name: label, version: source.version,
+    reference_date: source.reference_date, publication_date: source.publication_date }
   return { sources: [normalizedSource] }
 }
 
@@ -526,7 +534,7 @@ function dualShapeScalarObservation(data: Row, resource: string,
   const facet = data.scalar_facet
   if (facet === undefined) return null
   const invalid = () => { throw new Error(`Facette scalaire sémantique invalide : ${resource}`) }
-  if (!isRecord(facet) || facet.shape !== 'scalar' || facet.source_facet !== resource ||
+  if (!isRecord(facet) || facet.source_facet !== resource ||
       !texteNonVide(facet.content_version) || !texteNonVide(facet.reference_content_version) ||
       !texteNonVide(facet.descriptor_version) || !isRecord(facet.descriptor) ||
       facet.descriptor.indicator_id !== resource || facet.descriptor.descriptor_version !== facet.descriptor_version ||
@@ -617,19 +625,23 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       continue
     }
     if (shapes.includes('declared_profile')) {
-      if (!isRecord(data.descriptor) || !Array.isArray(data.observations)) throw new Error(`Profil sémantique invalide : ${resource}`)
+      if (!isRecord(data.descriptor) || !Array.isArray(data.result)) throw new Error(`Profil sémantique invalide : ${resource}`)
       const descriptor = data.descriptor
       indicatorMetadata.push({ indicator_id: resource, axes: descriptor.axes,
         unit: descriptor.unit, label: descriptor.label, comparison_point: descriptor.comparison_point })
-      for (const cell of rows(data.observations, 'profile.observations')) {
+      for (const row of rows(data.result, 'profile.result')) {
+        const cell = rowCell(row, descriptor.unit)
         indicators.push({ indicator_id: resource, unit: cell.unit ?? descriptor.unit, status: cell.status,
           value: cell.value, dimensions: { detail: cell.detail, sex: cell.sex ?? null },
           sources: normalizeNativeSources(cell.sources) })
       }
       continue
     }
-    if (Array.isArray(data.points)) {
-      const points = rows(data.points, 'ordered_series.points')
+    if (shapes.includes('ordered_series')) {
+      if (!Array.isArray(data.result)) {
+        throw new Error(`Enveloppe de série sémantique absente ou étrangère : ${resource}`)
+      }
+      const points = rows(data.result, 'ordered_series.result').map(rowPoint)
       const legacySeries = isLegacyOrderedSeriesRead(shapes, data)
       const declaration: Row = isRecord(read.declaration) ? read.declaration : {}
       const declaredAxes = Array.isArray(declaration.axes) ? declaration.axes : []
@@ -643,8 +655,8 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
           if (!legacySeries) return { ...point, provenance: normalizeNativeSources(point.provenance) }
           const normalized = legacySeriesPointSources(point, read, themeMetadata)
           return { ...point, provenance: normalized.sources,
-            ...(normalized.noRecordSourceName
-              ? { [LEGACY_NO_RECORD_SOURCE_NAME]: normalized.noRecordSourceName } : {}) }
+            ...(normalized.noRecordLabel
+              ? { [LEGACY_NO_RECORD_LABEL]: normalized.noRecordLabel } : {}) }
         }) }
       if (resource === 'subventions_annuelles' || resource === 'prix_m2') ownedSeries.push(series)
       else {
@@ -668,16 +680,12 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       for (const reference of rows(data.named_references ?? [], 'series.named_references')) {
         namedReferences.push({ ...reference, indicator_id: resource,
           points: rows(reference.points, 'series.reference.points').map((point) => ({ ...point,
-            provenance: normalizeNativeSources(point.provenance).map((source) => ({ ...source, source_name: source.name })) })) })
+            provenance: normalizeNativeSources(point.sources) })) })
       }
       if (isRecord(data.context)) indicatorMetadata.push({ indicator_id: resource, unit: data.unit, context: data.context })
       // Some producers declare both a pooled scalar headline and a separate
-      // ordered series (notably DVF). Keep the scalar distinct from points;
-      // never coerce the trajectory into the headline or infer a latest year.
-      if ('value' in data || 'status' in data) {
-        indicators.push({ indicator_id: resource, unit: data.unit, value: data.value,
-          status: data.status, dimensions: {}, sources: normalizeNativeSources(data.sources) })
-      }
+      // ordered series (notably DVF). The headline travels in the declared
+      // `scalar_facet`, never as a second top-level fact of the series body.
       if (shapes.includes('scalar') && shapes.includes('ordered_series')) {
         const observation = dualShapeScalarObservation(data, resource, target)
         if (observation && (observation.status !== 'measured' || finite(observation.value))) {
@@ -686,9 +694,16 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       }
       continue
     }
-    if ('value' in data || 'status' in data) {
-      indicators.push({ indicator_id: resource, unit: data.unit, value: data.value, status: data.status,
-        dimensions: {}, sources: normalizeNativeSources(data.sources) })
+    // A focal scalar answers its descriptor and one Cellule row, not a shape body.
+    if (shapes.includes('scalar')) {
+      if (!Array.isArray(data.result)) {
+        throw new Error(`Enveloppe scalaire sémantique absente ou étrangère : ${resource}`)
+      }
+      const [row] = rows(data.result, 'scalar.result')
+      const unit = isRecord(data.descriptor) ? data.descriptor.unit : undefined
+      indicators.push({ indicator_id: resource, unit: row!.unit ?? unit,
+        value: row!.value, status: row!.status, dimensions: {},
+        sources: normalizeNativeSources(row!.sources) })
     }
   }
 
@@ -697,7 +712,7 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
         read.data.resource !== read.resource || !isRecord(read.data.target) ||
         read.data.target.kind !== 'named_reference' || !texteNonVide(read.data.target.id) ||
         !isRecord(read.data.reference) || read.data.reference.id !== read.data.target.id ||
-        !texteNonVide(read.data.indicator_id) || !Array.isArray(read.data.points)) {
+        !texteNonVide(read.data.indicator_id) || !Array.isArray(read.data.result)) {
       throw new Error('Identité de lecture nommée sémantique invalide')
     }
     const owner = reads.find((candidate) => candidate.data.dataset_id === read.data.dataset_id)
@@ -723,9 +738,10 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       }
     }
     namedReferences.push({ indicator_id: owner?.resource ?? read.data.indicator_id, ...read.data.reference,
-      unit: read.data.unit, points: rows(read.data.points, 'named_reference.points').map((point) => ({
-        ...point, provenance: normalizeNativeSources(point.provenance)
-          .map((source) => ({ ...source, source_name: source.name })),
+      unit: read.data.unit, points: rows(read.data.result, 'named_reference.result').map((point) => ({
+        axis: rowCoordinate(point, 'axis'), value: point.value, status: point.status,
+        observation_period: point.observation_period, missing_reason: point.missing_reason,
+        provenance: normalizeNativeSources(rowSources(point)),
       })) })
   }
 
@@ -763,14 +779,13 @@ export function semanticComparisonForTheme(response: unknown, _reference?: unkno
     }
     validerLectureComparaison(item, focalReads, focalReads !== undefined, comparisonTarget)
     const result = item.data.result
-    const shape = item.data.shape
     scopes.push(item.data.scope ?? null)
     selections.push(item.data.selection ?? null)
     if ('scalar_facet' in item.data) {
       const scalarFacet = item.data.scalar_facet
       const scalarResult = isRecord(scalarFacet) ? scalarFacet.result : undefined
       const descriptor = isRecord(scalarFacet) ? scalarFacet.descriptor : undefined
-      if (!isRecord(scalarFacet) || scalarFacet.shape !== 'scalar' || scalarFacet.source_facet !== item.resource ||
+      if (!isRecord(scalarFacet) || scalarFacet.source_facet !== item.resource ||
           !texteNonVide(scalarFacet.content_version) || !texteNonVide(scalarFacet.reference_content_version) ||
           !texteNonVide(scalarFacet.descriptor_version) || !isRecord(descriptor) ||
           descriptor.indicator_id !== item.resource || descriptor.descriptor_version !== scalarFacet.descriptor_version ||
@@ -786,7 +801,7 @@ export function semanticComparisonForTheme(response: unknown, _reference?: unkno
       results.push({ ...scalarResult, indicator_id: item.data.indicator_id ?? item.resource,
         source_facet: scalarResult.source_facet })
     }
-    if (shape === 'declared_profile' || (Array.isArray(item.shapes) && item.shapes.includes('declared_profile'))) {
+    if (Array.isArray(item.shapes) && item.shapes.includes('declared_profile')) {
       profiles.push({ ...result, indicator: item.data.indicator_id ?? item.resource,
         facet: result.source_facet ?? result.facet })
     } else results.push({ ...result, indicator_id: item.data.indicator_id ?? item.resource,
@@ -840,7 +855,7 @@ export function lignesAvecComparaisonApi(lignes: Indicateur[], comparison: unkno
       return (facet.detail ?? null) === (row.detail ?? null) && (facet.sex ?? null) === (row.sex ?? null)
     })
     if (!match) return row
-    validerResultatComparaison(match, profiles.includes(match) ? { shape: 'profile' } : {})
+    validerResultatComparaison(match, {}, undefined, profiles.includes(match) ? ['declared_profile'] : [])
     if (match.status !== 'available') return row
     const reference = finite(match.mean) ? { kind: 'mean' as const, value: match.mean,
       ...(Array.isArray(match.eligible_members) ? { eligibleMembers: match.eligible_members as string[] } : {}) }
@@ -868,10 +883,12 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
   const result: Indicateur[] = []
   for (const collection of rows(response.collections, 'collections')) {
     if (!texteNonVide(collection.indicator_id) || !texteNonVide(collection.kind) ||
-        !Array.isArray(collection.entries) ||
-        (collection.kind === 'anchored_membership' && !Array.isArray(collection.relationships))) {
+        !Array.isArray(collection.result)) {
       throw new Error('Collection Programmes invalide')
     }
+    const collectionRows = rows(collection.result, 'collection.result')
+    const entries = collectionRows.filter((row) => row.anchor === null || row.anchor === undefined)
+    const relationships = collectionRows.filter((row) => row.anchor !== null && row.anchor !== undefined)
     if (collection.kind === 'anchored_membership') {
       const unit = collection.unit
       if (!texteNonVide(unit) || !unit.trim()) {
@@ -879,18 +896,19 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
       }
       if (collection.availability === 'no_record') continue
       const add = (territory: { id: unknown; type: unknown }, entry: Row) => {
+        const detail = isRecord(entry.cellule) ? entry.cellule.detail : undefined
         if (!texteNonVide(territory.id) || !['commune', 'epci', 'departement', 'region'].includes(String(territory.type)) ||
-            !texteNonVide(entry.detail) || !(entry.rider === null || text(entry.rider))) throw new Error('Adhésion Programmes invalide')
+            !texteNonVide(detail) || !(entry.rider === null || text(entry.rider))) throw new Error('Adhésion Programmes invalide')
         // Le rider est le libellé producteur, déjà conditionné par le fait
         // convention_valant_ort dans la collection native. Le conserver tel
         // quel évite de transformer un autre libellé déclaré en affirmation ORT.
         result.push({ territoire: territory.id, type: territory.type as TerritoireType, theme: 'programmes',
-          key: 'couverture_programmes', detail: entry.detail, value: null, unit,
-          rider: entry.rider, ...vintageSql(entry.sources, entry.detail),
+          key: 'couverture_programmes', detail, value: null, unit,
+          rider: entry.rider, ...vintageSql(entry.sources, detail as string),
           rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null })
       }
-      for (const entry of rows(collection.entries, 'collection.entries')) add({ id: target.territoire, type: target.type }, entry)
-      for (const relationship of rows(collection.relationships, 'collection.relationships')) {
+      for (const entry of entries) add({ id: target.territoire, type: target.type }, entry)
+      for (const relationship of relationships) {
         if (!isRecord(relationship.anchor)) throw new Error('Ancrage Programmes invalide')
         add(relationship.anchor as { id: unknown; type: unknown }, relationship)
       }
@@ -901,11 +919,12 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
       // L'unité vient du descripteur publié — jamais de « € » implicite : une
       // collection sans unité est une publication incomplète, pas un défaut.
       if (!texteNonVide(collection.unit)) throw new Error('Unité de collection Programmes absente')
-      for (const entry of rows(collection.entries, 'collection.entries')) {
-        if (!texteNonVide(entry.observation_period) || !texteNonVide(entry.label) || !finite(entry.value)) throw new Error('Subvention Programmes invalide')
+      for (const entry of entries) {
+        const label = entry.label
+        if (!texteNonVide(entry.observation_period) || !texteNonVide(label) || !finite(entry.value)) throw new Error('Subvention Programmes invalide')
         result.push({ territoire: target.territoire, type: target.type, theme: 'programmes', key: 'subventions_par_domaine',
-          detail: entry.label, dimension: entry.observation_period, value: entry.value, unit: collection.unit,
-          rider: null, ...vintageSql(entry.sources, entry.label), rang_epci: null, rang_epci_n: null,
+          detail: label as string, dimension: entry.observation_period, value: entry.value, unit: collection.unit,
+          rider: null, ...vintageSql(entry.sources, label as string), rang_epci: null, rang_epci_n: null,
           rang_dep: null, rang_dep_n: null, rang_reg: null, rang_reg_n: null })
       }
     } else throw new Error(`Collection Programmes non prise en charge : ${collection.kind}`)
@@ -919,9 +938,9 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
           !(point.status === 'measured' ? finite(point.value) : point.value === null)) {
         throw new Error('Point annuel Programmes invalide')
       }
-      const noRecordSourceName = (point as Row & { [LEGACY_NO_RECORD_SOURCE_NAME]?: string })[
-        LEGACY_NO_RECORD_SOURCE_NAME]
-      const noRecord = texteNonVide(noRecordSourceName)
+      const noRecordLabel = (point as Row & { [LEGACY_NO_RECORD_LABEL]?: string })[
+        LEGACY_NO_RECORD_LABEL]
+      const noRecord = texteNonVide(noRecordLabel)
       if (noRecord && (point.status !== 'missing' || point.value !== null ||
           point.source_version !== null || point.source_reference_date !== null ||
           point.source_publication_date !== null || !texteNonVide(point.source_id) ||
@@ -933,7 +952,7 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
         throw new Error(`Provenance observée sur un axe Programmes sans ligne : ${point.axis}`)
       }
       const vintage = noRecord
-        ? { vintage_source: noRecordSourceName as string, vintage_version: null,
+        ? { vintage_source: noRecordLabel as string, vintage_version: null,
           vintage_date_reference: point.source_reference_date as null,
           vintage_date_publication: point.source_publication_date as null }
         : vintageSql(pointSources, point.axis)
@@ -970,15 +989,15 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
       for (const point of context.points) {
         if (!isRecord(point) || !text(point.axis) || point.observation_period !== point.axis ||
             point.status !== 'measured' || !finite(point.value) || !focalYears.has(point.axis) ||
-            !Array.isArray(point.provenance)) continue
-        const provenance = point.provenance.map((source) => {
-          if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(source.source_name) ||
+            !Array.isArray(point.sources)) continue
+        const provenance = point.sources.map((source) => {
+          if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(sourceName(source)) ||
               !texteNonVide(source.version) || !(source.reference_date === null || text(source.reference_date)) ||
               !(source.publication_date === null || text(source.publication_date))) return null
-          return { sourceId: source.source_id, source: source.source_name, version: source.version,
+          return { sourceId: source.source_id, source: sourceName(source) as string, version: source.version,
             referenceDate: source.reference_date, publicationDate: source.publication_date, lineage: { ...source } }
         }).filter((source): source is NonNullable<typeof source> => source !== null)
-        if (!provenance.length || provenance.length !== point.provenance.length) continue
+        if (!provenance.length || provenance.length !== point.sources.length) continue
         result.push({ territoire: parentId, type: parentType as TerritoireType, theme: 'programmes', key: 'subventions_annuelles',
           detail: null, dimension: point.axis, value: point.value as number, unit: metadata[0]!.unit as string,
           rider: null, vintage_source: provenance[0]!.source, vintage_version: provenance[0]!.version,
@@ -1025,9 +1044,7 @@ export function themeFactsRowsFromApi(
           throw new Error('Point annuel Habitat invalide')
         }
         const provenance = rows(point.provenance, 'series provenance')
-        const converted = apiSources(provenance.map((source) => ({ source_id: source.source_id,
-          name: source.source_name, version: source.version, reference_date: source.reference_date,
-          publication_date: source.publication_date })), 'prix_m2')
+        const converted = apiSources(provenance, 'prix_m2')
         const axisIndex = axisValues.indexOf(point.axis)
         indicateurs.push({ territoire: target.territoire, type: target.type, theme, key: series.indicator_id,
           detail: point.axis, sex: null, dimension: null, value: point.status === 'measured' ? point.value as number : null,

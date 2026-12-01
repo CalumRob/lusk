@@ -12,8 +12,9 @@ export interface OrderedSeriesPoint {
   source_version?: string | null
   source_reference_date?: string | null
   source_publication_date?: string | null
-  provenance?: Array<{ revision_id: string; source_id: string; vintage_id: string; source_name: string;
-    dataset_name: string; version: string; reference_date: string; publication_date: string; revision_hash: string }>
+  provenance?: Array<{ revision_id: string; source_id: string; vintage_id: string; name?: string;
+    dataset_name: string; version: string; reference_date: string;
+    publication_date: string; revision_hash: string }>
   comparison_rank?: number | null
   comparison_ties?: number | null
   comparison_count?: number | null
@@ -66,6 +67,9 @@ export interface OrderedSeriesAdapter {
   theme: Theme
   indicator: string
 }
+
+/** One source label, in the one vocabulary the API publishes (`name`). */
+const lineageName = (lineage: { name?: string }): string => lineage.name ?? ''
 
 /** Derive eligibility from the producer catalogue; there is no parallel page allowlist. */
 export function orderedSeriesAdapterFor(theme: string, indicator: string,
@@ -125,7 +129,7 @@ export function orderedSeriesFacts(
         rider: point?.status === 'measured' ? null : point?.missing_reason ?? null,
         ...(point?.status !== 'measured' && ['suppressed', 'unsupported', 'not_available', 'not_published', 'unavailable']
           .includes(point?.missing_reason ?? '') ? { fact_status: point.missing_reason as Indicateur['fact_status'] } : {}),
-        vintage_source: point?.provenance?.map((lineage) => lineage.source_name).join(' · ') ?? point?.source_id ?? '',
+        vintage_source: point?.provenance?.map((lineage) => lineageName(lineage)).join(' · ') ?? point?.source_id ?? '',
         vintage_version: point?.provenance?.map((lineage) => lineage.version).join(' · ') ?? point?.source_version ?? point?.vintage_id ?? '',
         vintage_date_reference: point?.provenance?.map((lineage) => lineage.reference_date).join(' · ') ?? point?.source_reference_date ?? null,
         vintage_date_publication: point?.provenance?.map((lineage) => lineage.publication_date).join(' · ') ?? point?.source_publication_date ?? null,
@@ -154,7 +158,7 @@ export function orderedSeriesFacts(
         vintage_id: point?.vintage_id ?? point?.provenance?.map((lineage) => lineage.vintage_id).join(' · ') ?? null,
         provenance_revisions: point?.provenance ?? [],
         fact_sources: (point?.provenance ?? []).map((lineage) => ({ sourceId: lineage.source_id,
-          source: lineage.source_name, version: lineage.version, vintageId: lineage.vintage_id,
+          source: lineageName(lineage), version: lineage.version, vintageId: lineage.vintage_id,
           referenceDate: lineage.reference_date, publicationDate: lineage.publication_date,
           lineage: { revisionId: lineage.revision_id, dataset: lineage.dataset_name, hash: lineage.revision_hash } })),
         ...(comparisonByAxis.has(point.axis) ? { native_series_comparison: {

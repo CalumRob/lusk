@@ -21,6 +21,7 @@ import {
 } from '../payload/fixtures'
 import type { Payload } from '../payload/types'
 import { chargerCohorteScalaire } from '../payload/scalarCohort'
+import { asReadEnvelope } from './helpers/semanticApiFixtures'
 import { routes } from '../router'
 import { maplibreMock } from './setup'
 import type { Masques } from '../geo/types'
@@ -242,7 +243,7 @@ describe('MapExplorer — the active layer choropleth (ADR-0019)', () => {
       const item = JSON.parse(init?.body as string).items[0]
       const members = territoiresFixture.filter((territory) => territory.type === 'commune')
       const focal = territoiresFixture.find((territory) => territory.territoire === '22001')!
-      const data = { resource: 'densite', target: item.target, shape: 'scalar',
+      const data = asReadEnvelope({ resource: 'densite', target: item.target,
         cohort: { territory_type: 'commune', department_id: null, epci_id: null, member_count: members.length,
           members: members.map((territory) => ({ id: territory.territoire, type: territory.type, name: territory.nom })),
           reference_content_version: 'ref-v1' }, content_version: 'scalar-v1', reference_content_version: 'ref-v1',
@@ -251,7 +252,8 @@ describe('MapExplorer — the active layer choropleth (ADR-0019)', () => {
           completeness: 'sparse', descriptor_version: 'scalar-v1' },
         observations: [{ territory: { id: focal.territoire, type: focal.type, name: focal.nom }, status: 'measured', value: 9876,
           support_count: 41, denominator_count: 100,
-          sources: [{ source_id: 'src', name: 'Source API', vintage_id: 'v1', version: '2026', reference_date: null, publication_date: null }] }] }
+          sources: [{ source_id: 'src', name: 'Source API', vintage_id: 'v1', version: '2026', reference_date: null, publication_date: null }] }] },
+      item.target)
       return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2',
         results: [{ id: item.id, resource: 'densite', status: 'available', data }] }))
     }))

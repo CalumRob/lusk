@@ -32,8 +32,8 @@ describe('dual ordered-series pooled-facet admission', () => {
     const acquired = await session.acquire(input)
     const revisited = await session.acquire(input)
 
-    expect(cohortResponse?.scalar_facet.observations.some((observation: Record<string, any>) =>
-      observation.status === 'suppressed' && observation.value === null)).toBe(true)
+    expect(cohortResponse?.scalar_facet.result.some((row: Record<string, any>) =>
+      row.status === 'suppressed' && row.value === null)).toBe(true)
     expect(acquired.scalar_facet?.comparison?.result.status).toBe('available')
     expect(revisited.scalar_facet?.comparison).toEqual(acquired.scalar_facet?.comparison)
     expect(fetcher).toHaveBeenCalledTimes(1)

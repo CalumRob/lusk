@@ -552,15 +552,15 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                     replacement = reconciliation_read("commune","22003",coordinates={"typequ":["A135"]},
                         fields=["measures.count_5_walk_max"],intent={"kind":"facts"})
                     assert changed.status_code==200,changed.text
-                    assert changed.json()["facts"][0]["measures"]["count_5_walk_max"]==pytest.approx(0.9876543210987654,rel=1e-15)
+                    assert changed.json()["result"][0]["measures"]["count_5_walk_max"]==pytest.approx(0.9876543210987654,rel=1e-15)
                     assert changed.json()["reference_content_version"]=="fixture-ref-v2"
                     assert replacement.status_code==200,replacement.text
-                    assert replacement.json()["facts"][0]["measures"]["count_5_walk_max"]==pytest.approx(0.12345678901234566,rel=1e-15)
+                    assert replacement.json()["result"][0]["measures"]["count_5_walk_max"]==pytest.approx(0.12345678901234566,rel=1e-15)
                     stale = reconciliation_read("commune","22001",
                         coordinates={"typequ":["A135"],"measure":["count_5_walk_mean"]},
                         intent={"kind":"fixed_comparison","context":"density_class"})
                     assert stale.status_code==503,stale.text
-                    assert "comparison" not in stale.json()
+                    assert "result" not in stale.json()
                     print("AEDAR_STAGE reconciliation-http-read facts=200 stale-comparison=503",flush=True)
             finally:
                 pool.cache_clear()
@@ -594,7 +594,7 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                     resp = semantic_read(level, territory_id,
                         coordinates={"typequ": ["A135"]}, intent={"kind": "facts"})
                     assert resp.status_code == 200, resp.text
-                    fact = resp.json()["facts"][0]
+                    fact = resp.json()["result"][0]
                     expected_max = 0.9876543210987654 if level == "commune" else 0.12345678901234566
                     assert resp.json()["territory"] == {"territory_type": level, "territory_id": territory_id}
                     assert fact["typequ_hierarchy_label"] == "COUR D’ASSISES"
@@ -607,9 +607,9 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                         coordinates={"typequ": ["A135"]},
                         fields=["measures.count_5_walk_max"], intent={"kind": "facts"})
                     assert projected.status_code == 200, projected.text
-                    assert projected.json()["facts"][0]["measures"] == {"count_5_walk_max": pytest.approx(expected_max, rel=1e-15)}
-                    assert projected.json()["facts"][0]["source_id"] == "aedar_bretagne"
-                    assert projected.json()["facts"][0]["typequ"] == "A135"
+                    assert projected.json()["result"][0]["measures"] == {"count_5_walk_max": pytest.approx(expected_max, rel=1e-15)}
+                    assert projected.json()["result"][0]["source_id"] == "aedar_bretagne"
+                    assert projected.json()["result"][0]["typequ"] == "A135"
                     assert fact["licence"] == "ODbL" and fact["publication_date"] == "2026-09-30"
                     assert fact["attribution"] == "© OpenStreetMap contributors; données AEDAR — licence ODbL"
                     assert resp.json()["content_version"]
@@ -636,12 +636,12 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 })
                 print(f"AEDAR_STAGE first-semantic-http-read end elapsed={time.monotonic()-http_started:.3f}s status={semantic_facts.status_code}",flush=True)
                 assert semantic_facts.status_code == 200, semantic_facts.text
-                assert semantic_facts.json()["facts"][0]["measures"] == {
+                assert semantic_facts.json()["result"][0]["measures"] == {
                     "count_5_walk_max": pytest.approx(0.9876543210987654, rel=1e-15)}
                 replacement_fact = semantic_read("commune", "22003", coordinates={"typequ": ["A135"]},
                     fields=["measures.count_5_walk_max"], intent={"kind": "facts"})
                 assert replacement_fact.status_code == 200, replacement_fact.text
-                assert replacement_fact.json()["facts"][0]["measures"]["count_5_walk_max"] == pytest.approx(0.12345678901234566, rel=1e-15)
+                assert replacement_fact.json()["result"][0]["measures"]["count_5_walk_max"] == pytest.approx(0.12345678901234566, rel=1e-15)
                 semantic_comparison = client.post("/api/resources/read", json={
                     "resource": "aedar_territorial_aggregate",
                     "target": {"kind": "territory", "type": "commune", "id": "22001"},
@@ -650,7 +650,7 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                     "intent": {"kind": "fixed_comparison", "context": "density_class"},
                 })
                 assert semantic_comparison.status_code == 200, semantic_comparison.text
-                assert semantic_comparison.json()["comparison"]["group_value"] == pytest.approx(expected_comparison["group"]["value"])
+                assert semantic_comparison.json()["result"]["group_value"] == pytest.approx(expected_comparison["group"]["value"])
                 semantic_batch = client.post("/api/resources/read-batch", json={"items": [
                     {"id": "aggregate", "resource": "aedar_territorial_aggregate",
                      "target": {"kind": "territory", "type": "commune", "id": "22001"},
@@ -664,7 +664,7 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 ]})
                 assert semantic_batch.status_code == 200, semantic_batch.text
                 assert [row["id"] for row in semantic_batch.json()["results"]] == ["aggregate", "comparison"]
-                assert semantic_batch.json()["results"][1]["data"]["comparison"]["group_value"] == pytest.approx(expected_comparison["group"]["value"])
+                assert semantic_batch.json()["results"][1]["data"]["result"]["group_value"] == pytest.approx(expected_comparison["group"]["value"])
 
                 from api.aedar_models import AEDAR_AGGREGATE_READINGS
                 def fixed_density_item(item_id, measure):
@@ -677,7 +677,7 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 direct_density = client.post("/api/resources/read",json={key:value for key,value in
                     fixed_density_item("density-single","walk5Volume").items() if key!="id"})
                 assert direct_density.status_code==200,direct_density.text
-                direct_comparison=direct_density.json()["comparison"]
+                direct_comparison=direct_density.json()["result"]
                 assert direct_comparison["group_value"]==pytest.approx(235.0)
                 assert direct_comparison["group_n_addresses"]==2
                 assert direct_comparison["group_n_observed"]==235
@@ -689,13 +689,13 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                     fixed_density_item("density-volume","meanVolume")]})
                 assert density_two_rank.status_code==200,density_two_rank.text
                 assert len(density_two_rank.json()["results"])==2
-                assert all((row["data"]["comparison"]["rank"],row["data"]["comparison"]["rank_size"])==(1,1)
+                assert all((row["data"]["result"]["rank"],row["data"]["result"]["rank_size"])==(1,1)
                     for row in density_two_rank.json()["results"])
                 density_all_rank=client.post("/api/resources/read-batch",json={"items":[
                     fixed_density_item(f"density-{index}",measure)
                     for index,measure in enumerate(AEDAR_AGGREGATE_READINGS)]})
                 assert density_all_rank.status_code==200,density_all_rank.text
-                density_all={row["data"]["comparison"]["measure"]:row["data"]["comparison"]
+                density_all={row["data"]["result"]["measure"]:row["data"]["result"]
                     for row in density_all_rank.json()["results"]}
                 assert len(density_all)==len(AEDAR_AGGREGATE_READINGS)==40
                 expected_density_values={measure:0.0 for measure in AEDAR_AGGREGATE_READINGS}
@@ -747,8 +747,8 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 assert fixed_response.status_code == 200, fixed_response.text
                 fixed_body = fixed_response.json()
                 assert len(fixed_body["results"]) == len(AEDAR_AGGREGATE_READINGS)
-                mean_volume = next(row["data"]["comparison"] for row in fixed_body["results"]
-                    if row["data"]["comparison"]["measure"] == "meanVolume")
+                mean_volume = next(row["data"]["result"] for row in fixed_body["results"]
+                    if row["data"]["result"]["measure"] == "meanVolume")
                 assert mean_volume["group_value"] == pytest.approx(2.5)
                 assert (mean_volume["rank"], mean_volume["rank_size"], mean_volume["rank_ties"]) == (1, 2, 1)
 
@@ -758,7 +758,7 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                     "intent": {"kind": "facts"}}
                 typed_response = client.post("/api/resources/read-batch", json={"items": [typed_item]})
                 assert typed_response.status_code == 200, typed_response.text
-                typed_fact = typed_response.json()["results"][0]["data"]["facts"][0]
+                typed_fact = typed_response.json()["results"][0]["data"]["result"][0]
                 assert typed_fact["typequ"] == "A135"
                 assert typed_fact["measures"] == {"count_15_car_mean": pytest.approx(1.25)}
 
@@ -813,12 +813,12 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 assert compared["input_content_version"]==expected_comparison["input_content_version"]
                 assert compared["input_identity"]==expected_comparison["input_identity"]
                 group=expected_comparison["group"]
-                assert compared["comparison"]["comparison_context"]==group["comparison_context"]
-                assert compared["comparison"]["statistic"]==group["statistic"]
-                assert compared["comparison"]["group_value"]==pytest.approx(group["value"])
-                assert compared["comparison"]["group_value"]==pytest.approx(group["value"])
-                assert compared["comparison"]["n_addresses"]==2
-                assert not {"rank","rank_size","member_count","eligible_count","missing_count"} & set(compared["comparison"])
+                assert compared["result"]["comparison_context"]==group["comparison_context"]
+                assert compared["result"]["statistic"]==group["statistic"]
+                assert compared["result"]["group_value"]==pytest.approx(group["value"])
+                assert compared["result"]["group_value"]==pytest.approx(group["value"])
+                assert compared["result"]["n_addresses"]==2
+                assert not {"rank","rank_size","member_count","eligible_count","missing_count"} & set(compared["result"])
                 pub.execute("UPDATE table_publication SET content_version='fixture-ref-stale' WHERE table_name='territory_reference'")
                 stale=semantic_read("commune", "22001",
                     coordinates={"typequ": ["A104"], "measure": ["count_5_walk_mean"]},
@@ -863,7 +863,7 @@ stopifnot(result$changed,identical(result$content_version,aedar_aggregate_conten
                 # published-descriptor domain check, so this is the exact 503 the
                 # retired legacy route returned, not a 422.
                 assert stale_after_source_refresh.status_code == 503
-                assert "comparison" not in stale_after_source_refresh.json()
+                assert "result" not in stale_after_source_refresh.json()
                 if phase == "full-audit":
                     stale_script = r'''pkgload::load_all('.',quiet=TRUE)
 schema <- Sys.getenv('AEDAR_IT_SCHEMA')

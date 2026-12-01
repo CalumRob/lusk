@@ -211,7 +211,7 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
             comparison_sources: selectedMembers.length >= 2 ? [{ source_id: sourceId, name: resource.label,
               vintage_id: 'map-fixture-v1', version: 'map-fixture-v1', reference_date: null, publication_date: null }] : [] }
           results.push({ id: item.id, resource: item.resource, status: 'available', data: { resource: item.resource, target: item.target,
-            contract: 'indicator-comparison-v1', indicator_id: item.resource, shape: 'scalar',
+            contract: 'indicator-comparison-v1', indicator_id: item.resource,
             content_version: `map-${item.resource}-v1`, reference_content_version: 'map-ref-v1',
             selection: selected ? selectedMembers.map((member: any) => ({ territory_type: member.type, territory_id: member.id })) : null,
             scope: { kind: selected ? 'explicit_selection' : type === 'commune' ? 'density_class' : 'same_level',
@@ -224,11 +224,12 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
         const cohort = { territory_type: type, department_id: null, epci_id: null,
           member_count: members.length, members: members.map((territory) =>
             ({ id: territory.territoire, type: territory.type, name: territory.nom })), reference_content_version: 'map-ref-v1' }
-        const identity = { resource: item.resource, target: item.target, shape: resource.shapes[0], cohort,
+        const identity = { resource: item.resource, target: item.target, cohort,
           content_version: `map-${item.resource}-v1`, reference_content_version: 'map-ref-v1' }
         const source = (row: any) => ({ source_id: resource.sources[0], name: row?.vintage_source ?? resource.label,
           vintage_id: row?.vintage_id ?? 'map-fixture-v1', version: row?.vintage_version ?? 'map-fixture-v1',
           reference_date: row?.vintage_date_reference ?? null, publication_date: row?.vintage_date_publication ?? null })
+        const territoryOf = (territory: any) => ({ id: territory.territoire, type, name: territory.nom })
         let data: Record<string, any>
         if (resource.shapes[0] === 'scalar') {
           const page = metadata.indicator_pages[item.resource]
@@ -238,10 +239,10 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
             unit: page.unit, direction: resource.direction,
             comparison_facet: item.resource, allowed_levels: contract.allowed_levels,
             completeness: contract.completeness, descriptor_version: 'map-fixture-v1' },
-            observations: members.map((territory) => { const row = rows.find((r) => r.territoire === territory.territoire)
-              return { territory: { id: territory.territoire, type, name: territory.nom },
+            result: members.map((territory) => { const row = rows.find((r) => r.territoire === territory.territoire)
+              return { territory: territoryOf(territory),
                 status: row?.fact_status ?? (row ? 'measured' : 'not_available'), value: row?.value ?? null,
-                sources: [source(row)] } }) }
+                support_count: null, denominator_count: null, sources: [source(row)] } }) }
         } else if (resource.shapes[0] === 'declared_profile') {
           const rows = p.indicateurs.filter((row) => row.key === item.resource && row.type === type)
           const axisValues = (name: string): string[] => {
@@ -259,24 +260,30 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
             comparison_scalar: null, required_scalar_version: null, denominator_semantics: 'fixture',
             comparison_point: { detail: details[0], sex: sexes[0] ?? null, direction: resource.direction,
               unit: resource.unit }, axes },
-            profiles: members.map((territory) => ({ territory: { id: territory.territoire, type, name: territory.nom },
-              cells: rows.filter((row) => row.territoire === territory.territoire).map((row) => ({ detail: row.detail,
-                sex: row.sex ?? null, unit: row.unit, denominator_semantics: 'fixture', status: row.fact_status ?? 'measured',
-                value: row.value, sources: [source(row)] })) })) }
+            result: members.flatMap((territory): Array<Record<string, any>> => {
+              const cells = rows.filter((row) => row.territoire === territory.territoire).map((row) => ({
+                territory: territoryOf(territory), cellule: { detail: row.detail, sex: row.sex ?? null },
+                unit: row.unit, denominator_semantics: 'fixture', status: row.fact_status ?? 'measured',
+                value: row.value, sources: [source(row)] }))
+              // A sparse member with no observation is a row, not an absent group.
+              return cells.length || !details.length ? cells : [{ territory: territoryOf(territory),
+                cellule: { detail: details[0], sex: sexes[0] ?? null }, unit: resource.unit,
+                denominator_semantics: 'fixture', status: 'not_available', value: null, sources: [source(undefined)] }]
+            }) }
         } else if (resource.shapes[0] === 'anchored_membership') {
           // #893 — les adhésions servies par l'API sont les lignes
           // couverture_programmes du thème (plus aucun programmes.json)
           const rows = p.indicateurs.filter((row) => row.theme === 'programmes' &&
             row.key === 'couverture_programmes' && row.type === type)
-          data = { ...identity, descriptor: { kind: 'anchored_membership', unit: 'adhésion' }, territories: members.map((territory) => {
+          data = { ...identity, descriptor: { kind: 'anchored_membership', unit: 'adhésion' }, result: members.flatMap((territory) => {
             const entries = rows.filter((row) => row.territoire === territory.territoire)
               .map((row) => ({ detail: row.detail, label: row.detail, rider: row.rider ?? null,
                 sources: [source(row)] }))
-            const summaries = [...new Set(entries.map((entry) => entry.detail))].map((detail) =>
-              ({ detail, anchor_count: entries.filter((entry) => entry.detail === detail).length }))
-            return { territory: { id: territory.territoire, type, name: territory.nom }, completeness: 'observed_sparse',
-              availability: entries.length ? 'observed' : 'no_record', entries, relationships: [], summaries }
-          }) }
+            return entries.map((entry) => ({ territory: territoryOf(territory), cellule: { detail: entry.detail },
+              label: entry.label, unit: 'adhésion', rider: entry.rider, anchor: null, relation: null,
+              anchor_count: entries.filter((candidate) => candidate.detail === entry.detail).length,
+              availability: 'observed', completeness: 'observed_sparse', sources: entry.sources }))
+          }).concat([]) }
         } else if (resource.shapes[0] === 'ordered_series') {
           const comparisonPoint = metadata.indicator_pages[item.resource]?.comparison?.dimension
           // #893 — les subventions servies par l'API sont les lignes
@@ -290,24 +297,29 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
           }
           data = { ...identity, descriptor: { axis_kind: 'year', axis_values: axisValues,
             comparison_point: String(comparisonPoint), unit: resource.unit, completeness: 'sparse' },
-            series: members.map((territory) => ({ territory: { id: territory.territoire, type, name: territory.nom },
-              availability: valuesByTerritoryAndYear.has(`${territory.territoire}:${comparisonPoint}`) ? 'complete' : 'no_record',
-              points: axisValues.filter((axis) => valuesByTerritoryAndYear.has(`${territory.territoire}:${axis}`)).map((axis) => ({ axis,
-                observation_period: axis, status: 'measured', value: valuesByTerritoryAndYear.get(`${territory.territoire}:${axis}`),
-                provenance: [{ source_id: resource.sources[0], source_name: resource.label, vintage_id: 'scdl-v1',
-                  version: '2025', reference_date: null, publication_date: null }] })) })) }
+            result: members.flatMap((territory) => {
+              const availability = valuesByTerritoryAndYear.has(`${territory.territoire}:${comparisonPoint}`) ? 'complete' : 'no_record'
+              return axisValues.filter((axis) => valuesByTerritoryAndYear.has(`${territory.territoire}:${axis}`)).map((axis) => ({
+                territory: territoryOf(territory), cellule: { axis },
+                observation_period: axis, status: 'measured', availability,
+                value: valuesByTerritoryAndYear.get(`${territory.territoire}:${axis}`),
+                sources: [{ source_id: resource.sources[0], name: resource.label, vintage_id: 'scdl-v1',
+                  version: '2025', reference_date: null, publication_date: null }] })) }) }
         } else {
           // #893 — la ventilation par domaine servie par l'API : les lignes
           // subventions_par_domaine du thème
           const grants = p.indicateurs.filter((row) => row.theme === 'programmes' &&
             row.key === 'subventions_par_domaine' && row.type === type)
-          data = { ...identity, descriptor: { kind: 'period_detail', unit: '€' }, territories: members.map((territory) => {
-            const entries = grants.filter((row) => row.territoire === territory.territoire && row.detail)
-              .map((row) => ({ detail: row.detail, label: row.detail, observation_period: String(row.dimension),
-                status: 'measured', value: row.value, sources: [source(row)] }))
-            return { territory: { id: territory.territoire, type, name: territory.nom }, completeness: 'observed_sparse',
-              availability: entries.length ? 'observed' : 'no_record', entries }
-          }) }
+          data = { ...identity, descriptor: { kind: 'period_detail', unit: '€' },
+            availability: grants.length ? 'observed' : 'no_record', completeness: 'observed_sparse',
+            result: members.flatMap((territory) => {
+              const entries = grants.filter((row) => row.territoire === territory.territoire && row.detail)
+                .map((row) => ({ territory: territoryOf(territory), cellule: { detail: row.detail },
+                  label: row.detail, observation_period: String(row.dimension),
+                  status: 'measured', value: row.value, availability: 'observed',
+                  completeness: 'observed_sparse', sources: [source(row)] }))
+              return entries
+            }) }
         }
         data.synthetic_fixture = NATIVE_API_FIXTURE_NOTICE
         results.push({ id: item.id, resource: item.resource, status: 'available', data })
@@ -556,7 +568,7 @@ describe('CarteView — la carte avec fond publié', () => {
         const item = JSON.parse(init?.body as string).items[0]
         const members = territoiresFixture.filter((territory) => territory.type === 'commune')
         const fact = territoiresFixture.find((territory) => territory.territoire === '22001')!
-        const data = { resource: 'densite', target: item.target, shape: 'scalar',
+        const data = { resource: 'densite', target: item.target,
           cohort: { territory_type: 'commune', department_id: null, epci_id: null, member_count: members.length,
             members: members.map((territory) => ({ id: territory.territoire, type: territory.type, name: territory.nom })),
             reference_content_version: 'reference-v1' },
@@ -565,7 +577,7 @@ describe('CarteView — la carte avec fond publié', () => {
             direction: resource.direction, comparison_facet: scalar.comparison_facet,
             allowed_levels: resource.allowed_levels, denominator_semantics: scalar.denominator_semantics,
             completeness: scalar.completeness, descriptor_version: 'scalar-v1' },
-          observations: [{ territory: { id: fact.territoire, type: fact.type, name: fact.nom }, status: 'measured', value: 9876,
+          result: [{ territory: { id: fact.territoire, type: fact.type, name: fact.nom }, status: 'measured', value: 9876,
             support_count: 41, denominator_count: 100,
             sources: [{ source_id: resource.sources[0], name: 'Source', vintage_id: 'v1', version: '2026',
               reference_date: null, publication_date: null }] }] }

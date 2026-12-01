@@ -7,6 +7,7 @@
 import type { Territoire } from '@/payload/types'
 import type { AtelierLevel, CellRef } from '@/atelier/state'
 import type { DiscoveryResource } from '@/atelier/types'
+import { asReadEnvelope, readFactRow } from './semanticApiFixtures'
 
 export const atelierReferenceFixture: Territoire[] = [
   { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001', classe_densite_code: 'D1', littoral_code: 'C' },
@@ -72,31 +73,45 @@ const member = (id: string, type: AtelierLevel | 'region') => {
 
 /** A scalar cohort `data` payload, as returned by the shared client's available outcome. */
 export function observationCohort(resource: string, level: AtelierLevel, rows: Array<[string, number | null]>) {
-  return {
+  // The producer answers the cohort in rows (#1228); the double owns that layout.
+  return asReadEnvelope({
     resource,
     target: { kind: 'territory_cohort', type: level, department_id: null, epci_id: null },
-    shape: 'scalar',
     cohort: { territory_type: level, members: rows.map(([id]) => member(id, level)), member_count: rows.length },
     observations: rows.map(([id, value]) => ({
       territory: member(id, level), status: value === null ? 'suppressed' : 'measured',
       ...(value === null ? {} : { value }), sources: [sourceFixture],
     })),
-  }
+  }, { kind: 'territory_cohort', type: level })
 }
 
-/** An AEDAR cohort `data` payload, with flat provenance on each observation. */
+/**
+ * An AEDAR cohort `data` payload, in the API's one row schema.
+ *
+ * The row builder (`readFactRow`) fills every key `api/read_rows.py` emits, and
+ * the source record is the producer's own AEDAR source (`aedar_bretagne`,
+ * `pipeline/R/aedar_aggregates.R`). Only the reading attributes the AEDAR
+ * family adds (`n_addresses`, …) sit beside the schema (T6).
+ */
 export function aedarCohort(resource: string, level: AtelierLevel, rows: Array<[string, number | null]>) {
-  return {
+  return asReadEnvelope({
     resource,
     target: { kind: 'territory_cohort', type: level, department_id: null, epci_id: null },
-    shape: 'aedar_per_cell_cohort',
     cohort: { territory_type: level, members: rows.map(([id]) => member(id, level)), member_count: rows.length },
-    values: rows.map(([id, value]) => ({
+    result: rows.map(([id, value]) => readFactRow({
       territory: member(id, level),
-      ...(value === null ? {} : { value }),
-      ...sourceFixture, source_url: 'https://exemple.fr/source', licence: 'ouvert', attribution: 'INSEE',
-    })),
-  }
+      value,
+      status: 'available',
+      sources: [{
+        source_id: 'aedar_bretagne',
+        name: 'Accès aux équipements depuis les adresses résidentielles — Bretagne',
+        vintage_id: '2026-v1', version: '2026-v1',
+        reference_date: null, publication_date: '2026-09-30',
+        source_url: 'https://example.fr/source', licence: 'ODbL', attribution: 'INSEE',
+      }],
+    }, { n_typequ: 235, n_addresses: 10, n_observed: 18,
+      coverage_status: 'covered', statistic: 'direct' })),
+  }, { kind: 'territory_cohort', type: level })
 }
 
 export const densiteCell: CellRef = { resource: 'densite', coordinates: { annee: '2022' } }

@@ -168,9 +168,8 @@ describe('Pages d’indicateur — contextualisation des compositions (#472)', (
     const profile = profileReads.find((read) => read.synthetic_fixture?.kind === 'synthetic_test_fixture')
     expect(profile?.synthetic_fixture).toMatchObject(NATIVE_API_FIXTURE_NOTICE)
     const medians = ['principales', 'secondaires', 'vacants'].map((detail) => {
-      const values = profile!.profiles.flatMap((territory: any) => territory.cells
-        .filter((cell: any) => cell.detail === detail && cell.status === 'measured')
-        .map((cell: any) => cell.value as number)).sort((left: number, right: number) => left - right)
+      const values = profile!.result.flatMap((row: any) => row.cellule?.detail === detail && row.status === 'measured'
+        ? [row.value as number] : []).sort((left: number, right: number) => left - right)
       const middle = Math.floor(values.length / 2)
       return values.length % 2 ? values[middle]! : (values[middle - 1]! + values[middle]!) / 2
     })

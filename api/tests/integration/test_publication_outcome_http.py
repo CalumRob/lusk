@@ -262,18 +262,18 @@ def test_v2_mixed_batch_across_all_publication_families(outcome_db, monkeypatch)
     results = _by_id(payload)
     assert results["scalar"]["status"] == "available"
     scalar = results["scalar"]["data"]
-    assert scalar["value"] == 12.5
-    assert scalar["status"] == "measured"
-    assert scalar["unit"] == "hab./km²"
-    assert scalar["descriptor_version"] == "oc-descriptor-v1"
+    assert scalar["result"][0]["value"] == 12.5
+    assert scalar["result"][0]["status"] == "measured"
+    assert scalar["result"][0]["unit"] == "hab./km²"
+    assert scalar["descriptor"]["descriptor_version"] == "oc-descriptor-v1"
     assert scalar["content_version"] == "oc-scalar-v1"
     assert scalar["reference_content_version"] == "oc-ref-v1"
-    assert scalar["sources"] == [{
+    assert scalar["result"][0]["sources"] == [{
         "source_id": "oc-source", "name": "Outcome source", "vintage_id": "oc-v1",
-        "version": "2026", "reference_date": scalar["sources"][0]["reference_date"],
-        "publication_date": scalar["sources"][0]["publication_date"]}]
-    assert str(scalar["sources"][0]["reference_date"]).startswith("2026-01-01")
-    assert str(scalar["sources"][0]["publication_date"]).startswith("2026-01-02")
+        "version": "2026", "reference_date": scalar["result"][0]["sources"][0]["reference_date"],
+        "publication_date": scalar["result"][0]["sources"][0]["publication_date"]}]
+    assert str(scalar["result"][0]["sources"][0]["reference_date"]).startswith("2026-01-01")
+    assert str(scalar["result"][0]["sources"][0]["publication_date"]).startswith("2026-01-02")
 
     comparison = results["comparison"]["data"]["result"]
     assert comparison["median"] == 16.25
@@ -281,10 +281,10 @@ def test_v2_mixed_batch_across_all_publication_families(outcome_db, monkeypatch)
     assert comparison["unit"] == "hab./km²"
 
     cohort = results["cohort"]["data"]
-    assert cohort["shape"] == "scalar"
+    assert "shape" not in cohort
     assert cohort["cohort"]["member_count"] == 3
     assert {member["id"] for member in cohort["cohort"]["members"]} == {"oc-c1", "oc-c2", "oc-c3"}
-    assert {row["territory"]["id"] for row in cohort["observations"]} == {"oc-c1", "oc-c2"}
+    assert {row["territory"]["id"] for row in cohort["result"]} == {"oc-c1", "oc-c2"}
     assert results["cohort"]["status"] == "available"
 
     expected = {"profile": "profile", "series": "ordered_series",
@@ -427,10 +427,10 @@ def test_publication_change_between_items_keeps_one_repeatable_read_snapshot(out
                 WHERE indicator_id='densite' AND territory_id='oc-c1'""")
     assert response.status_code == 200, response.text
     results = _by_id(response.json())
-    assert results["first"]["data"]["value"] == 12.5
-    assert results["second"]["data"]["value"] == 12.5
+    assert results["first"]["data"]["result"][0]["value"] == 12.5
+    assert results["second"]["data"]["result"][0]["value"] == 12.5
     assert fresh.status_code == 200
-    assert fresh.json()["value"] == 99.0
+    assert fresh.json()["result"][0]["value"] == 99.0
 
 
 def test_database_fault_is_never_softened_into_a_publication_outcome(outcome_db, monkeypatch):

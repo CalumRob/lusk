@@ -2,6 +2,7 @@ import type { Indicateur, NativeThemeFactContract, Territoire, TerritoireType, T
 import { PayloadError } from './validate'
 import { chargerCatalogueRessources, invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
+import { readRows, rowSources } from './semanticRows'
 
 type Row = Record<string, unknown>
 
@@ -279,7 +280,7 @@ function adapterComparaisonScalaire(data: Row, indicator: string, page: Indicato
     ? rankSize === null
     : Number.isSafeInteger(rank) && Number.isSafeInteger(rankSize) && (rank as number) >= 1 &&
        (rank as number) <= (rankSize as number) && (rankSize as number) >= 1 && rankSize === eligible && result?.status === 'available'
-  if (data.contract !== 'indicator-comparison-v1' || data.indicator_id !== indicator || data.shape !== 'scalar' ||
+  if (data.contract !== 'indicator-comparison-v1' || data.indicator_id !== indicator ||
       !isNonEmptyText(data.content_version) || !isNonEmptyText(data.reference_content_version) ||
       (identity?.contentVersion !== undefined && data.content_version !== identity.contentVersion) ||
       (identity?.referenceContentVersion !== undefined && data.reference_content_version !== identity.referenceContentVersion) ||
@@ -474,7 +475,7 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
   const target = data.target
   const cohort = data.cohort
   const descriptor = data.descriptor
-  if (data.resource !== indicator || data.shape !== 'scalar' || !isRecord(target) || target.kind !== 'territory_cohort' ||
+  if (data.resource !== indicator || !isRecord(target) || target.kind !== 'territory_cohort' ||
       target.type !== level || !sameFilters(target.department_id, department) || !sameFilters(target.epci_id, epci) ||
       !isRecord(cohort) || cohort.territory_type !== level || !sameFilters(cohort.department_id, department) ||
       !sameFilters(cohort.epci_id, epci) || !Number.isInteger(cohort.member_count) || !Array.isArray(cohort.members) ||
@@ -490,7 +491,7 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
        !['sparse', 'dense_complete'].includes(String(descriptor.completeness)) ||
        (!nativePageDescriptor && !isNonEmptyText(descriptor.denominator_semantics)) ||
        !isNonEmptyText(descriptor.descriptor_version) ||
-       !Array.isArray(data.observations)) {
+       !Array.isArray(data.result)) {
     throw new PayloadError('validation', path, 'Le descripteur ou l’enveloppe du cohort scalaire est incompatible.')
   }
   const nativeContract: NativeThemeFactContract | undefined = nativePageDescriptor ? {
@@ -533,12 +534,12 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
   }
 
   const seen = new Set<string>()
-  const facts = data.observations.map((candidate): Indicateur => {
-    if (!isRecord(candidate) || !isRecord(candidate.territory) || !isNonEmptyText(candidate.territory.id) ||
-        candidate.territory.type !== level || !isText(candidate.territory.name) || !isNonEmptyText(candidate.status) ||
-        !Array.isArray(candidate.sources)) {
+  const facts = readRows(data, 'scalar.result').map((candidate): Indicateur => {
+    if (!isRecord(candidate.territory) || !isNonEmptyText(candidate.territory.id) ||
+        candidate.territory.type !== level || !isText(candidate.territory.name) || !isNonEmptyText(candidate.status)) {
       throw new PayloadError('validation', path, 'Observation native du cohort scalaire mal formée.')
     }
+    const candidateSources = rowSources(candidate)
     const territoryId = candidate.territory.id
     const reference = refs.get(territoryId)
     if (!reference || !memberIds.has(territoryId) || reference.nom !== candidate.territory.name || seen.has(territoryId)) {
@@ -550,15 +551,14 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
     const denominator = candidate.denominator_count
     const statuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
     const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
-    const countsValid = countsAvailable
-      ? 'support_count' in candidate && 'denominator_count' in candidate && validCount(support) && validCount(denominator)
-      : (!('support_count' in candidate) && !('denominator_count' in candidate)) ||
-        (validCount(support) && validCount(denominator))
+    // Every row carries the whole schema (#1228 T1): an unrequested count is
+    // null, never an absent key.
+    const countsValid = validCount(support) && validCount(denominator)
     if (!statuses.includes(status) || (status === 'measured' ? !isFiniteNumber(value) : value !== null) ||
-        !countsValid || candidate.sources.length === 0) {
+        !countsValid || candidateSources.length === 0) {
       throw new PayloadError('validation', path, 'Valeur, statut ou support de l’observation scalaire invalide.')
     }
-    const sources = candidate.sources.map((source) => {
+    const sources = candidateSources.map((source) => {
       if (!isRecord(source) || !isNonEmptyText(source.source_id) || !allowedSources.has(source.source_id) ||
           !isNonEmptyText(source.name) || !isNonEmptyText(source.vintage_id) || !isNonEmptyText(source.version) ||
           !isNullableDate(source.reference_date) || !isNullableDate(source.publication_date)) {
@@ -774,30 +774,33 @@ export async function chargerFaitFocalPageScalaire(
     if (cause instanceof PayloadError && cause.status === 404) return null
     throw cause
   }
-  const status = data.status
-  const value = data.value
+  // A focal scalar answers its descriptor and one Cellule row (#1228 T1).
+  const descriptor = isRecord(data.descriptor) ? data.descriptor : null
+  const row = Array.isArray(data.result) && isRecord(data.result[0]) ? data.result[0] : null
+  const rowSourceList = row ? rowSources(row) : []
+  const status = row?.status
+  const value = row?.value
   const validStatuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
   const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
-  const support = data.support_count
-  const denominator = data.denominator_count
-  const countsValid = countsAvailable
-    ? 'support_count' in data && 'denominator_count' in data && validCount(support) && validCount(denominator)
-    : !('support_count' in data) && !('denominator_count' in data)
-  if (data.indicator_id !== indicator || data.territory_id !== focal.territoire || data.territory_type !== focal.type ||
-      data.label !== contract.label || data.unit !== contract.unit || data.direction !== contract.direction ||
-      data.descriptor_version !== contract.descriptorVersion || data.comparison_facet !== contract.comparisonFacet ||
+  const support = row?.support_count
+  const denominator = row?.denominator_count
+  const countsValid = validCount(support) && validCount(denominator)
+  if (!descriptor || !row || !isRecord(row.territory) ||
+      data.resource !== indicator || row.territory.id !== focal.territoire || row.territory.type !== focal.type ||
+      descriptor.label !== contract.label || descriptor.unit !== contract.unit || descriptor.direction !== contract.direction ||
+      descriptor.descriptor_version !== contract.descriptorVersion || descriptor.comparison_facet !== contract.comparisonFacet ||
       data.content_version !== identity.contentVersion ||
       data.content_version !== contract.contentVersion ||
       data.reference_content_version !== identity.referenceContentVersion ||
-      data.reference_content_version !== contract.referenceContentVersion || !isNonEmptyText(data.label) ||
-      !isNonEmptyText(data.unit) || !['high', 'low'].includes(String(data.direction)) ||
-      !isNonEmptyText(data.descriptor_version) || !validStatuses.includes(String(status)) ||
+      data.reference_content_version !== contract.referenceContentVersion || !isNonEmptyText(descriptor.label) ||
+      !isNonEmptyText(descriptor.unit) || !['high', 'low'].includes(String(descriptor.direction)) ||
+      !isNonEmptyText(descriptor.descriptor_version) || !validStatuses.includes(String(status)) ||
       (status === 'measured' ? !isFiniteNumber(value) : value !== null) || !countsValid ||
-      !Array.isArray(data.sources) || data.sources.length === 0) {
+      rowSourceList.length === 0) {
     throw new PayloadError('validation', path, 'Les faits natifs du territoire focal ne correspondent pas à la publication scalaire.')
   }
   const allowedSources = new Set(declaration.sources)
-  const sources = data.sources.map((source) => {
+  const sources = rowSourceList.map((source) => {
     if (!isRecord(source) || !isNonEmptyText(source.source_id) || !allowedSources.has(source.source_id) ||
         !isNonEmptyText(source.name) || !isNonEmptyText(source.vintage_id) || !isNonEmptyText(source.version) ||
         !isNullableDate(source.reference_date) || !isNullableDate(source.publication_date)) {

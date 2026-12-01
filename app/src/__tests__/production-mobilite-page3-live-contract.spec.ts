@@ -18,7 +18,22 @@ import {
 } from '@/payload/fixtures'
 import type { Payload } from '@/payload/types'
 import { routes } from '@/router'
-import liveEnvelope from './fixtures/raccordement-live-envelope.json'
+import liveCaptureRaw from './fixtures/raccordement-live-envelope.json'
+import { asReadEnvelope, replayCapture } from './helpers/semanticApiFixtures'
+
+// The capture predates the one read envelope and the one source vocabulary
+// (#1228): the replay boundary converts both, product code reads `name` only.
+const liveCapture = replayCapture(liveCaptureRaw)
+const presentCapture = (reads: Array<Record<string, any>> | undefined) => (reads ?? []).map((read) => ({
+  ...read,
+  data: 'result' in (read.data as Record<string, any>)
+    ? read.data : asReadEnvelope(read.data as Record<string, any>, (read.data as Record<string, any>).target),
+}))
+const liveEnvelope = {
+  ...liveCapture,
+  resource_reads: presentCapture((liveCapture as Record<string, any>).resource_reads),
+  named_reference_reads: presentCapture((liveCapture as Record<string, any>).named_reference_reads),
+}
 
 const publicMetadata = JSON.parse(readFileSync(
   join(process.cwd(), '..', 'public', 'data', 'theme_mobilite.json'), 'utf8',

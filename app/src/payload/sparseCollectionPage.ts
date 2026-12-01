@@ -1,6 +1,7 @@
 import type { Indicateur, Territoire, TerritoireType } from './types'
 import { lireRessource } from './semanticResourceClient'
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
+import { groupRowsByTerritory, readRows, readingAvailability, rowCoordinate, rowSources } from './semanticRows'
 
 export interface SparseCollectionPageRead {
   facts: Indicateur[]
@@ -21,72 +22,74 @@ function requireText(value: unknown, field: string): string {
 }
 
 export function periodDetailCohortFacts(data: unknown, resource: SemanticResourceDeclaration): Indicateur[] {
-  if (!isRecord(data) || data.resource !== resource.resource_id || data.shape !== 'period_detail' ||
-      !Array.isArray(data.territories) || !isRecord(data.descriptor) ||
+  if (!isRecord(data) || data.resource !== resource.resource_id ||
+      !Array.isArray(data.result) || !isRecord(data.descriptor) ||
       data.descriptor.kind !== 'period_detail') {
     throw new Error('Lecture native de collection clairsemée invalide')
   }
   const unit = requireText(data.descriptor.unit, 'unit')
   const facts: Indicateur[] = []
-  for (const candidate of data.territories) {
-    if (!isRecord(candidate) || !isRecord(candidate.territory) || !Array.isArray(candidate.entries)) {
-      throw new Error('Territoire de collection invalide')
+  for (const raw of readRows(data, 'period_detail.result')) {
+    if (raw.status !== 'measured' || typeof raw.value !== 'number' || !Number.isFinite(raw.value)) {
+      throw new Error('Observation de collection mesurée invalide')
     }
-    if (candidate.completeness !== 'observed_sparse') throw new Error('Complétude de collection invalide')
-    const territoryId = requireText(candidate.territory.id, 'territory.id')
-    const type = requireText(candidate.territory.type, 'territory.type') as TerritoireType
+    if (raw.availability !== 'observed' || raw.completeness !== 'observed_sparse') {
+      throw new Error('Disponibilité de collection invalide')
+    }
+    const territory = raw.territory
+    if (!isRecord(territory)) throw new Error('Territoire de collection invalide')
+    const territoryId = requireText(territory.id, 'territory.id')
+    const type = requireText(territory.type, 'territory.type') as TerritoireType
     if (!['commune', 'epci', 'departement', 'region'].includes(type)) throw new Error('Type de territoire invalide')
-    if (candidate.availability === 'no_record') {
-      if (candidate.entries.length) throw new Error('Une absence observée ne peut contenir de lignes')
-      continue
-    }
-    if (candidate.availability !== 'observed') throw new Error('Disponibilité de collection invalide')
-    for (const raw of candidate.entries) {
-      if (!isRecord(raw) || raw.status !== 'measured' || typeof raw.value !== 'number' || !Number.isFinite(raw.value)) {
-        throw new Error('Observation de collection mesurée invalide')
-      }
-      const detail = requireText(raw.detail, 'entry.detail')
-      const dimension = requireText(raw.observation_period, 'entry.observation_period')
-      if (!Array.isArray(raw.sources) || raw.sources.length === 0) throw new Error('Provenance native absente')
-      const sources = raw.sources.flatMap((source) => {
-        if (!isRecord(source) || typeof source.source_id !== 'string' || typeof source.name !== 'string' ||
-            typeof source.vintage_id !== 'string' || typeof source.version !== 'string') return []
-        return [{ sourceId: source.source_id, source: source.name, version: source.version,
-          vintageId: source.vintage_id, referenceDate: typeof source.reference_date === 'string' ? source.reference_date : null,
-          publicationDate: typeof source.publication_date === 'string' ? source.publication_date : null }]
-      })
-      if (sources.length !== raw.sources.length) throw new Error('Provenance native invalide')
-      const first = raw.sources[0] as Record<string, unknown>
-      facts.push({ territoire: territoryId, type, theme: 'programmes', key: resource.indicator_id,
-        detail, dimension, value: raw.value, unit, rider: null,
-        vintage_source: requireText(first.name, 'source.name'),
-        vintage_version: requireText(first.version, 'source.version'),
-        vintage_date_reference: typeof first.reference_date === 'string' ? first.reference_date : null,
-        vintage_date_publication: typeof first.publication_date === 'string' ? first.publication_date : null,
-        fact_sources: sources, rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null,
-        rang_reg: null, rang_reg_n: null })
-    }
+    const detail = requireText(rowCoordinate(raw, 'detail'), 'entry.detail')
+    const dimension = requireText(raw.observation_period, 'entry.observation_period')
+    const rowsSources = rowSources(raw)
+    if (rowsSources.length === 0) throw new Error('Provenance native absente')
+    const sources = rowsSources.flatMap((source) => {
+      if (!isRecord(source) || typeof source.source_id !== 'string' || typeof source.name !== 'string' ||
+          typeof source.vintage_id !== 'string' || typeof source.version !== 'string') return []
+      return [{ sourceId: source.source_id, source: source.name, version: source.version,
+        vintageId: source.vintage_id, referenceDate: typeof source.reference_date === 'string' ? source.reference_date : null,
+        publicationDate: typeof source.publication_date === 'string' ? source.publication_date : null }]
+    })
+    if (sources.length !== rowsSources.length) throw new Error('Provenance native invalide')
+    const first = rowsSources[0]!
+    facts.push({ territoire: territoryId, type, theme: 'programmes', key: resource.indicator_id,
+      detail, dimension, value: raw.value, unit, rider: null,
+      vintage_source: requireText(first.name, 'source.name'),
+      vintage_version: requireText(first.version, 'source.version'),
+      vintage_date_reference: typeof first.reference_date === 'string' ? first.reference_date : null,
+      vintage_date_publication: typeof first.publication_date === 'string' ? first.publication_date : null,
+      fact_sources: sources, rang_epci: null, rang_epci_n: null, rang_dep: null, rang_dep_n: null,
+      rang_reg: null, rang_reg_n: null })
   }
   return facts
 }
 
 export function periodDetailCohortAvailability(data: unknown,
   resource: SemanticResourceDeclaration): Record<string, 'observed' | 'no_record'> {
-  if (!isRecord(data) || data.resource !== resource.resource_id || data.shape !== 'period_detail' ||
-      !Array.isArray(data.territories)) throw new Error('Disponibilité native de collection invalide')
+  if (!isRecord(data) || data.resource !== resource.resource_id ||
+      !isRecord(data.cohort) || !Array.isArray(data.cohort.members)) {
+    throw new Error('Disponibilité native de collection invalide')
+  }
+  const memberIds = new Set<string>()
+  for (const member of data.cohort.members) {
+    if (!isRecord(member)) throw new Error('Territoire de collection invalide')
+    const territoryId = requireText(member.id, 'territory.id')
+    if (memberIds.has(territoryId)) throw new Error('Disponibilité territoriale native invalide')
+    memberIds.add(territoryId)
+  }
   const availability: Record<string, 'observed' | 'no_record'> = {}
-  for (const candidate of data.territories) {
-    if (!isRecord(candidate) || !isRecord(candidate.territory) || !Array.isArray(candidate.entries) ||
-        candidate.completeness !== 'observed_sparse') throw new Error('Territoire de collection invalide')
-    const territoryId = requireText(candidate.territory.id, 'territory.id')
-    if (Object.hasOwn(availability, territoryId) ||
-        (candidate.availability !== 'observed' && candidate.availability !== 'no_record')) {
+  for (const group of groupRowsByTerritory(readRows(data, 'period_detail.result'), data.cohort.members)) {
+    const territoryId = requireText(group.territory.id, 'territory.id')
+    if (!memberIds.has(territoryId)) throw new Error('Territoire de collection hors cohort')
+    // A row keeps its own declared availability; only a member with no row is
+    // `no_record` (absence is a reading, never a silent default).
+    const declared = readingAvailability(group, 'period_detail')
+    if (declared !== 'observed' && declared !== 'no_record') {
       throw new Error('Disponibilité territoriale native invalide')
     }
-    if (candidate.availability === 'no_record' && candidate.entries.length !== 0) {
-      throw new Error('Une absence observée ne peut contenir de lignes')
-    }
-    availability[territoryId] = candidate.availability
+    availability[territoryId] = declared
   }
   return availability
 }
@@ -114,20 +117,15 @@ function identity(data: Record<string, unknown>, resource: SemanticResourceDecla
 }
 
 function labelsByDetail(data: unknown, resource: SemanticResourceDeclaration): Record<string, string> {
-  if (!isRecord(data) || data.resource !== resource.resource_id || data.shape !== 'period_detail' ||
-      !Array.isArray(data.territories)) throw new Error('Libellés natifs de collection invalides')
+  if (!isRecord(data) || data.resource !== resource.resource_id) throw new Error('Libellés natifs de collection invalides')
   const labels: Record<string, string> = {}
-  for (const territory of data.territories) {
-    if (!isRecord(territory) || !Array.isArray(territory.entries)) throw new Error('Territoire de collection invalide')
-    for (const entry of territory.entries) {
-      if (!isRecord(entry)) throw new Error('Entrée de collection invalide')
-      const detail = requireText(entry.detail, 'entry.detail')
-      const label = requireText(entry.label, 'entry.label')
-      if (Object.hasOwn(labels, detail) && labels[detail] !== label) {
-        throw new Error('Libellé natif incohérent pour une catégorie de collection')
-      }
-      labels[detail] = label
+  for (const entry of readRows(data, 'period_detail.result')) {
+    const detail = requireText(rowCoordinate(entry, 'detail'), 'entry.detail')
+    const label = requireText(entry.label, 'entry.label')
+    if (Object.hasOwn(labels, detail) && labels[detail] !== label) {
+      throw new Error('Libellé natif incohérent pour une catégorie de collection')
     }
+    labels[detail] = label
   }
   return labels
 }

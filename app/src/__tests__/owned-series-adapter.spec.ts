@@ -37,7 +37,7 @@ describe('owned M2/M3 series adapter', () => {
       dataset_id: 'dvf_prix_m2', indicator_id: 'prix_m2', axis_kind: 'year', unit: '€/m²',
       territory: { id: '22001', type: 'commune', name: 'Commune A1' },
       points: [{ axis: '2024', observation_period: '2024', value: null, status: 'missing', provenance: [
-        { revision_id: 'dvf-2025', source_id: 'dvf_2025_dep22', vintage_id: '2025', source_name: 'Etalab',
+        { revision_id: 'dvf-2025', source_id: 'dvf_2025_dep22', vintage_id: '2025', name: 'Etalab',
           dataset_name: 'DVF', version: '2025', reference_date: '2025-12-31', publication_date: '2026-05-18', revision_hash: 'hash' },
       ] }], comparison: { point: '2025' },
     }, 'habitat', territoiresFixture)
@@ -58,14 +58,14 @@ describe('owned M2/M3 series adapter', () => {
       unit: 'm²/hab', territory: { id: '22001', type: 'commune' as const, name: 'Commune A1' },
       points: [{ axis: 'M2', observation_period: '2021-2025', value: 0, status: 'measured' as const,
         provenance: [{ revision_id: 'rev-22-2021', source_id: 'ocsge_artificialisation_22_2021',
-          vintage_id: '2021', source_name: 'IGN OCS-GE 22', dataset_name: 'OCS-GE', version: '2021',
+          vintage_id: '2021', name: 'IGN OCS-GE 22', dataset_name: 'OCS-GE', version: '2021',
           reference_date: '2021-01-01', publication_date: '2025-09-12', revision_hash: 'immutable-hash' }] },
       { axis: 'M3', observation_period: '2021-2025', value: null, status: 'missing' as const, provenance: [] }],
       scope_series: [
         { territory: { id: '22001', type: 'commune' as const, name: 'Commune A1' }, points: [
           { axis: 'M2', observation_period: '2021-2025', value: 0, status: 'measured' as const,
             provenance: [{ revision_id: 'rev-22-2021', source_id: 'ocsge_artificialisation_22_2021',
-              vintage_id: '2021', source_name: 'IGN OCS-GE 22', dataset_name: 'OCS-GE', version: '2021',
+              vintage_id: '2021', name: 'IGN OCS-GE 22', dataset_name: 'OCS-GE', version: '2021',
               reference_date: '2021-01-01', publication_date: '2025-09-12', revision_hash: 'immutable-hash' }] },
           { axis: 'M3', observation_period: '2021-2025', value: null, status: 'missing' as const },
           { axis: '2025', observation_period: '2021-2025', value: 0, status: 'measured' as const, comparison_rank: 1, comparison_count: 2 },

@@ -242,12 +242,12 @@ export function mobilityFactsFromThemeApi(
         throw new Error('Point de référence nommée Mobilité invalide')
       }
       const provenance = apiSources(rows(point.provenance, 'named_reference_evidence.provenance').map((source) => {
-        if (!text(source.source_id) || !text(source.source_name) || !text(source.version) ||
+        if (!text(source.source_id) || !text(source.name) || !text(source.version) ||
             !(source.reference_date === null || text(source.reference_date)) ||
             !(source.publication_date === null || text(source.publication_date))) {
           throw new Error('Provenance de référence nommée Mobilité invalide')
         }
-        return { source_id: source.source_id, name: source.source_name, version: source.version,
+        return { source_id: source.source_id, name: source.name, version: source.version,
           reference_date: source.reference_date, publication_date: source.publication_date }
       }))
       const source = provenance[0] ?? null
@@ -354,7 +354,7 @@ function selectedTrajectoryComparison(
     throw new Error('Motifs de zéros du modèle Mobilité invalides')
   }
   const lineage = apiSources(rows(result.comparison_sources, 'comparison_sources').map((source) => ({
-    source_id: source.source_id, name: source.source_name, version: source.version,
+    source_id: source.source_id, name: source.name, version: source.version,
     reference_date: source.reference_date, publication_date: source.publication_date,
   })))
   return { statistic: 'mean', scope: expectedSelection !== undefined

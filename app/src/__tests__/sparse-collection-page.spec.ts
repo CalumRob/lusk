@@ -3,18 +3,30 @@ import { acquireSparseCollectionFacts, periodDetailCohortAvailability, periodDet
 import type { SemanticResourceDeclaration } from '../payload/semanticResourceClient'
 import type { Territoire } from '../payload/types'
 
+import { asReadEnvelope } from './helpers/semanticApiFixtures'
+
 const resource = { resource_id: 'subventions_par_domaine', indicator_id: 'subventions_par_domaine',
   theme_id: 'programmes', shapes: ['period_detail'], allowed_levels: ['commune'],
   target_kinds: ['territory', 'territory_cohort'], intents: ['facts', 'selected_comparison'] } as SemanticResourceDeclaration
 const source = { source_id: 'subventions_scdl', name: 'Région Bretagne', vintage_id: 'v1', version: '2025',
   reference_date: '2025-01-01', publication_date: '2025-02-01' }
-const cohort = { resource: resource.resource_id, shape: 'period_detail', content_version: 'cv1',
+// The producer answers a collection in rows (#1228); the double owns that layout.
+const cohortData = {
+  resource: resource.resource_id, content_version: 'cv1',
   reference_content_version: 'rv1', descriptor: { indicator_id: resource.resource_id, kind: 'period_detail',
-    unit: '€', descriptor_version: 'dv1' }, territories: [
+    unit: '€', descriptor_version: 'dv1' },
+  cohort: { territory_type: 'commune', department_id: null, epci_id: null, member_count: 2,
+    members: [{ id: 'c1', type: 'commune', name: 'Commune 1' }, { id: 'c2', type: 'commune', name: 'Commune 2' }],
+    reference_content_version: 'rv1' },
+  territories: [
     { territory: { id: 'c1', type: 'commune' }, completeness: 'observed_sparse', availability: 'observed',
       entries: [{ detail: 'mobility', label: 'Mobilité', observation_period: '2025', value: 0, status: 'measured', sources: [source] }] },
     { territory: { id: 'c2', type: 'commune' }, completeness: 'observed_sparse', availability: 'no_record', entries: [] },
   ] }
+const cohort = { ...cohortData, result: [
+  ...cohortData.territories.flatMap((member) => asReadEnvelope({ unit: '€', completeness: 'observed_sparse',
+    availability: member.availability, entries: member.entries }, member.territory).result ?? []),
+] }
 
 function comparisonEnvelope(options: { resourceId?: string; targetId?: string; selectionIds?: string[];
   contentVersion?: string; detail?: string; period?: string } = {}) {
@@ -40,6 +52,14 @@ describe('sparse collection indicator-page adapter', () => {
       vintage_source: 'Région Bretagne', vintage_version: '2025' })
     expect(facts[0]?.fact_sources?.[0]).toMatchObject({ sourceId: 'subventions_scdl', vintageId: 'v1' })
     expect(periodDetailCohortAvailability(cohort, resource)).toEqual({ c1: 'observed', c2: 'no_record' })
+  })
+
+  it('keeps a row\'s own no_record availability instead of coercing it to observed', () => {
+    const noRecordRow = { ...(cohort.result[0] as Record<string, unknown>),
+      territory: { id: 'c2', type: 'commune', name: 'Commune 2' },
+      availability: 'no_record', value: null }
+    const body = { ...cohort, result: [...cohort.result, noRecordRow] }
+    expect(periodDetailCohortAvailability(body, resource)).toEqual({ c1: 'observed', c2: 'no_record' })
   })
 
   it('acquires one scoped native cohort read, not per-territory reads', async () => {

@@ -257,7 +257,7 @@ def test_batch_items_share_the_declared_address_resolution(monkeypatch):
     def snapshot(name):
         def stub(*args, **kwargs):
             captured.append((name, args, kwargs))
-            return {"facts": [], "readings": []}
+            return {"facts": [], "result": []}
         return stub
 
     monkeypatch.setattr("api.aedar_reads._aedar_territorial_aggregate_snapshot",

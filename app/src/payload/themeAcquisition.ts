@@ -8,6 +8,9 @@ import { chargerCatalogueRessources, invalidateSemanticItems, invalidateSemantic
 import type { SemanticPublicationFamily, SemanticPublicationReason, SemanticReadItem,
   SemanticReadOutcome, SemanticResourceDeclaration, SemanticTerritoryTarget } from './semanticResourceClient'
 import { PayloadError } from './validate'
+
+/** One semantic response body, read structurally at this seam. */
+type Row = Record<string, unknown>
 /** Every canonical theme is acquired (active priority, then background warm-up) unless an owner-owned flow handles it. */
 export const THEMES_ACQUISITION_API: readonly Theme[] = ['programmes', 'demographie', 'habitat', 'economie', 'milieux', 'mobilite']
 export type ThemeSelectionMember = { territory_type: 'commune' | 'epci' | 'departement' | 'region'; territory_id: string }
@@ -244,12 +247,21 @@ function acquisitionCoherence(response: ThemeResponse): string | undefined {
   }
 }
 
+/** A focal read's descriptor version: the focal descriptor owns it; a series keeps it flat. */
+export function focalDescriptorVersion(data: Row): unknown {
+  return isRecordValue(data.descriptor) ? data.descriptor.descriptor_version : data.descriptor_version
+}
+
+function isRecordValue(value: unknown): value is Row {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function normalizePublicationTokens(response: ThemeResponse): Record<string, unknown> {
   if (Array.isArray(response.resource_reads)) {
     return Object.fromEntries(response.resource_reads.map(({ resource, data }) => [resource, {
       content_version: data.content_version ?? data.publication_id,
       reference_content_version: data.reference_content_version,
-      descriptor_version: data.descriptor_version,
+      descriptor_version: focalDescriptorVersion(data),
       profile_content_version: data.profile_content_version,
       scalar_content_version: data.scalar_content_version,
       collection_content_version: data.collection_content_version,
@@ -318,7 +330,7 @@ function isNativeLegacySeriesFocal(read: SemanticThemeRead): boolean {
     typeof data.direction === 'string' && Boolean(data.direction) &&
     typeof data.descriptor_version === 'string' && Boolean(data.descriptor_version) &&
     Object.prototype.hasOwnProperty.call(data, 'comparison_point') &&
-    typeof data.availability === 'string' && Boolean(data.availability) && Array.isArray(data.points)
+    typeof data.availability === 'string' && Boolean(data.availability) && Array.isArray(data.result)
 }
 
 function legacySeriesReferenceVersions(facts: ThemeResponse, comparison: ThemeResponse): Map<string, string> {
@@ -326,7 +338,7 @@ function legacySeriesReferenceVersions(facts: ThemeResponse, comparison: ThemeRe
   const references = new Map<string, string>()
   for (const read of comparison.comparison_reads ?? []) {
     const focal = focalByResource.get(read.resource)
-    if (!focal || !isNativeLegacySeriesFocal(focal) || read.data.shape !== 'series') continue
+    if (!focal || !isNativeLegacySeriesFocal(focal) || !(read.shapes ?? []).includes('ordered_series')) continue
     const result = read.data.result
     const ownedEvidence = hasOwnAny(read.data, OWNED_SERIES_COMPARISON_MARKERS) ||
       (typeof result === 'object' && result !== null && !Array.isArray(result) &&
@@ -630,7 +642,7 @@ export class ThemeAcquisitionCache<T extends ThemeResponse = ThemeResponse> {
       this.assertCurrentFocal(cacheKey, focalGeneration, focal)
       const legacySeriesResponse = (focal.focal.resource_reads ?? []).some((read) =>
         isNativeLegacySeriesFocal(read) && comparison.comparison_reads?.some((candidate) =>
-          candidate.resource === read.resource && candidate.data.shape === 'series'))
+          candidate.resource === read.resource && (candidate.shapes ?? []).includes('ordered_series')))
       const hasNativeProfileFocal = (focal.focal.resource_reads ?? []).some((read) =>
         read.shapes?.includes('declared_profile') === true)
       const nativeComparisonShape = Array.isArray(comparison.comparison_reads) &&
@@ -1138,8 +1150,8 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
         !isRecord(scalarScope) || !isRecord(comparedScope) ||
         !(scalarSelection === null || Array.isArray(scalarSelection)) ||
         !(comparedSelection === null || Array.isArray(comparedSelection)) ||
-        scalar.shape !== 'scalar' || scalar.source_facet !== resource ||
-        scalarComparison.shape !== 'scalar' || scalarComparison.source_facet !== resource ||
+        scalar.source_facet !== resource ||
+        scalarComparison.source_facet !== resource ||
         focalDescriptor.indicator_id !== resource || comparedDescriptor.indicator_id !== resource ||
         ![scalar.content_version, scalar.reference_content_version, scalar.descriptor_version,
           scalarComparison.content_version, scalarComparison.reference_content_version,
@@ -1181,7 +1193,7 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
     if ((data.indicator_id !== undefined && data.indicator_id !== resource) ||
         (isRecord(comparisonResult) && comparisonResult.indicator_id !== undefined &&
          comparisonResult.indicator_id !== resource)) return false
-    const nativeSeriesComparison = data.shape === 'series'
+    const nativeSeriesComparison = shapes.includes('ordered_series')
     const hasOwnedFocalEvidence = hasOwnAny(focal, OWNED_SERIES_FACT_MARKERS)
     const hasOwnedComparisonEvidence = hasOwnAny(data, OWNED_SERIES_COMPARISON_MARKERS) ||
       (isRecord(comparisonResult) && Object.prototype.hasOwnProperty.call(comparisonResult, 'owned_content_version'))
@@ -1217,7 +1229,7 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
           typeof focal.completeness !== 'string' || !focal.completeness ||
           typeof focal.label !== 'string' || !focal.label || typeof focal.unit !== 'string' ||
           typeof focal.direction !== 'string' || !focal.direction ||
-          typeof focal.availability !== 'string' || !focal.availability || !Array.isArray(focal.points) ||
+          typeof focal.availability !== 'string' || !focal.availability || !Array.isArray(focal.result) ||
           Object.prototype.hasOwnProperty.call(comparisonResult, 'owned_content_version')) return false
     }
     const profile = shapes.includes('declared_profile')
@@ -1269,9 +1281,10 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
     const dualScalarSeries = shapes.includes('scalar') && shapes.includes('ordered_series')
     if (dualScalarSeries && !validDualScalarFacet(focal, data, resource)) return false
     if (shapes.includes('scalar') || shapes.includes('ordered_series') || shapes.includes('period_detail')) {
-      if (typeof focal.descriptor_version !== 'string' || !focal.descriptor_version ||
+      const descriptorVersion = focalDescriptorVersion(focal)
+      if (typeof descriptorVersion !== 'string' || !descriptorVersion ||
           typeof comparisonResult !== 'object' || comparisonResult === null ||
-          (comparisonResult as Record<string, unknown>).descriptor_version !== focal.descriptor_version) return false
+          (comparisonResult as Record<string, unknown>).descriptor_version !== descriptorVersion) return false
     }
     if (profile) {
       if (typeof focalDescriptor !== 'object' || focalDescriptor === null ||

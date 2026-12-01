@@ -443,14 +443,14 @@ def test_shared_scalar_schema_constraints_and_bounded_read(canonical_db_env):
             mismatched = client.post("/api/resources/read", json={**facts,
                 "target": {"kind": "territory", "type": "epci", "id": "29001"}})
         assert full.status_code == 200, full.text
-        assert full.json()["value"] == 0 and full.json()["status"] == "measured"
+        assert full.json()["result"][0]["value"] == 0 and full.json()["result"][0]["status"] == "measured"
         assert full.json()["content_version"] == "fixture-v1"
-        assert [source["version"] for source in full.json()["sources"]] == ["2026", "2025"]
+        assert [source["version"] for source in full.json()["result"][0]["sources"]] == ["2026", "2025"]
         assert support_only.status_code == 200, support_only.text
         assert value_only.status_code == 200, value_only.text
-        assert full.json()["status"] == "measured"
-        assert support_only.json()["support_count"] == 0 and "value" not in support_only.json()
-        assert value_only.json()["value"] == 0 and "support_count" not in value_only.json()
+        assert full.json()["result"][0]["status"] == "measured"
+        assert support_only.json()["result"][0]["support_count"] == 0 and support_only.json()["result"][0]["value"] is None
+        assert value_only.json()["result"][0]["value"] == 0 and value_only.json()["result"][0]["support_count"] is None
         assert len(scalar_sql_reads) >= 4
         assert any("o.status" in sql and "o.value" not in sql.split("FROM scalar_observation o")[0]
                    for sql in scalar_sql_reads)
@@ -604,8 +604,8 @@ def test_ordered_series_read_uses_one_repeatable_read_publication_snapshot():
                 old = response.json()
                 assert old["publication_id"] == "series-snapshot-v1"
                 assert old["descriptor_version"] == "descriptor-v1"
-                assert old["points"][2]["value"] == 2
-                assert old["points"][2]["source_version"] == "2026-01"
+                assert old["result"][2]["value"] == 2
+                assert old["result"][2]["sources"][0]["version"] == "2026-01"
 
                 # A new request must see the next committed snapshot, proving
                 # the paused response was consistently old, not stale forever.
@@ -614,8 +614,8 @@ def test_ordered_series_read_uses_one_repeatable_read_publication_snapshot():
                 new = current.json()
                 assert new["publication_id"] == "series-snapshot-v2"
                 assert new["descriptor_version"] == "descriptor-v2"
-                assert new["points"][2]["value"] == 9
-                assert new["points"][2]["source_version"] == "2026-02"
+                assert new["result"][2]["value"] == 9
+                assert new["result"][2]["sources"][0]["version"] == "2026-02"
         finally:
             continue_read.set()
             if previous is None:

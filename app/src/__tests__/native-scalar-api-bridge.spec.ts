@@ -6,7 +6,7 @@ import { validerCatalogueNavigateur } from '@/payload/validate'
 import type { ScalarComparisonRequest } from '@/payload/scalarCohort'
 import type { Territoire, TerritoireType } from '@/payload/types'
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
-import { nativeResources, replayCapturedBatchV2 } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeResources, replayCapturedBatchV2 } from './helpers/semanticApiFixtures'
 
 type NativeCapture = {
   level: TerritoireType
@@ -66,7 +66,17 @@ async function adaptNativeCapture(wire: NativeCapture, corruption?: 'descriptor'
     if ((captured.response_status ?? 200) >= 400) {
       return new Response(JSON.stringify(captured.response), { status: captured.response_status })
     }
-    return new Response(JSON.stringify(replayCapturedBatchV2(captured.response, request.items)),
+    // The captured bodies predate the one read envelope; present each captured
+    // data body in the API's row layout at the replay boundary (#1228).
+    const replayed = replayCapturedBatchV2(captured.response, request.items) as {
+      results: Array<Record<string, any>> }
+    const results = replayed.results.map((result) => ({
+      ...result,
+      data: 'result' in (result.data as Record<string, any>)
+        ? result.data : asReadEnvelope(result.data as Record<string, any>,
+          (result.data as Record<string, any>).target),
+    }))
+    return new Response(JSON.stringify({ ...replayed, results }),
       { status: captured.response_status ?? 200 })
   })
   vi.stubGlobal('fetch', fetcher)

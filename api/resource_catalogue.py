@@ -495,17 +495,23 @@ def _aedar_families_disjoint(declarations):
         raise ValueError("AEDAR families overlap: a family declares the other's distinguishing axis")
 
 
-_FIELDS_BY_SHAPE = {
-    # Provenance, status/availability, units, axes and descriptors are always
-    # returned where the shape declares them; they are not projection fields.
-    "scalar": ("value", "support_count", "denominator_count"),
-    "declared_profile": ("value",),
-    "ordered_series": ("value",),
-    "period_detail": ("value",),
-    "anchored_membership": ("detail", "label", "rider", "anchor_count", "availability"),
-    "named_reference": ("value",),
-    "distribution": ("value",),
-}
+_COUNT_FIELDS = ("value", "support_count", "denominator_count")
+_MEMBERSHIP_FIELDS = ("detail", "label", "rider", "anchor_count", "availability")
+
+
+def _declared_projection_fields(scalar_contracts, indicator_id, collection):
+    """The fact keys a resource's published Cellule can project.
+
+    Declared by the producer contract that carries the facts — a scalar
+    contract carries its counts, an anchored-membership collection carries its
+    membership columns, every other fact read publishes its value. This is a
+    declaration, never an inference from the store layout (#1228 T1).
+    """
+    if indicator_id in (scalar_contracts or {}):
+        return _COUNT_FIELDS
+    if collection.get("kind") == "anchored_membership":
+        return _MEMBERSHIP_FIELDS
+    return ("value",)
 
 _COMPARABLE_SHAPES = frozenset({
     "scalar", "declared_profile", "ordered_series", "period_detail", "distribution",
@@ -684,7 +690,7 @@ def validate_resource_item(item, catalogue: ResourceCatalogue) -> IndicatorResou
             "focal_value", "median", "rank", "rank_size", "rank_ties",
             "selected_member_count", "eligible_count", "missing_count", "mean", "mean_curve",
             } if item.intent.kind in {"fixed_comparison", "selected_comparison"} else
-                {field for shape in resource.shapes for field in _FIELDS_BY_SHAPE.get(shape, ())})
+                set(resource.fields))
             single_shape = set(resource.shapes) if len(resource.shapes) == 1 else set()
             if (resource.resource_kind == "indicator" and "ordered_series" in resource.shapes
                     and item.intent.kind in {"fixed_comparison", "selected_comparison"}):
@@ -906,8 +912,7 @@ def project_resource_catalogue(metadata_by_theme: dict,
                             if parent_indicator is not None else ()),
                 dynamic_axes=tuple(axis for axis, values in axis_values
                     if not values or "ordered_series" in shapes or "declared_profile" in shapes),
-                fields=tuple(dict.fromkeys(
-                    field for shape in shapes for field in _FIELDS_BY_SHAPE.get(shape, ()))),
+                fields=_declared_projection_fields(scalar_contracts, indicator_id, collection),
                 intents=intents,
                 map_eligible=map_layers.get(indicator_id, True),
                 counts_available=(

@@ -124,7 +124,11 @@ describe('atelier — acquisition des Cellules par le client sémantique partag�
     expect(cohort.availability).toEqual({ status: 'available' })
     expect(cohort.values[0]).toMatchObject({
       territory: '22001', value: 61,
-      sources: [{ sourceId: 'insee-rp', name: 'INSEE — Recensement', version: '2023' }],
+      sources: [{
+        sourceId: 'aedar_bretagne',
+        name: 'Accès aux équipements depuis les adresses résidentielles — Bretagne',
+        vintageId: '2026-v1', version: '2026-v1',
+      }],
     })
   })
 
