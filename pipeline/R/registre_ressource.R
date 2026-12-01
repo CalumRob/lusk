@@ -7,6 +7,15 @@
 #
 # Aucun de ces helpers n'ouvre de connexion : ils reçoivent `con`.
 
+# La colonne du magasin n'existe qu'à partir de la migration 050. L'adoption se
+# fait sur une base PRE-049 (elle refuse ensuite), donc le registre doit rester
+# lisible et inscriptible sans elle : la ressource reste alors 'legacy'.
+registre_a_colonne_stockage <- function(con) {
+  nrow(DBI::dbGetQuery(con, paste0(
+    "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() ",
+    "AND table_name='resource_publication' AND column_name='storage'"))) > 0L
+}
+
 # Lecture du registre -> data.frame(ressource, version, forme, storage, retired)
 # tel que plan_publication() le consomme. Les lignes retired sont conservées avec
 # leur version : ainsi un artefact retiré n'est pas reproposé par `plan` (sa
@@ -14,8 +23,10 @@
 # `storage` dit quel magasin sert la ressource (ADR-0050) : 'legacy' (tables de
 # sa forme) ou 'cellule' (le magasin de Cellules).
 lire_registre_ressource <- function(con, ressource = NULL) {
+  stockage <- if (registre_a_colonne_stockage(con)) "storage" else "'legacy' AS storage"
   sql <- paste0("SELECT resource_id AS ressource, shape AS forme, ",
-                "content_version AS version, storage, retired FROM resource_publication")
+                "content_version AS version, ", stockage,
+                ", retired FROM resource_publication")
   params <- NULL
   if (!is.null(ressource)) {
     sql <- paste0(sql, " WHERE resource_id = $1")
@@ -74,6 +85,21 @@ ecrire_registre_ressource <- function(con, ressource, forme, version,
     stop("Resource storage must be 'legacy' or 'cellule'", call. = FALSE)
   reference <- if (is.null(reference_content_version)) NA_character_ else
     as.character(reference_content_version)[[1L]]
+  avec_stockage <- registre_a_colonne_stockage(con)
+  if (!avec_stockage && !identical(storage, "legacy"))
+    stop("The Cellule store requires migration 050", call. = FALSE)
+  if (!avec_stockage) {
+    DBI::dbExecute(con, paste0(
+      "INSERT INTO resource_publication(resource_id,shape,content_version,",
+      "reference_content_version,published_at,retired) VALUES($1,$2,$3,$4,now(),$5) ",
+      "ON CONFLICT(resource_id) DO UPDATE SET shape=EXCLUDED.shape, ",
+      "content_version=EXCLUDED.content_version, ",
+      "reference_content_version=EXCLUDED.reference_content_version, ",
+      "published_at=EXCLUDED.published_at, retired=EXCLUDED.retired"),
+      params = list(as.character(ressource), as.character(forme)[[1L]],
+                    as.character(version)[[1L]], reference, isTRUE(retired)))
+    return(invisible(TRUE))
+  }
   DBI::dbExecute(con, paste0(
     "INSERT INTO resource_publication(resource_id,shape,content_version,",
     "reference_content_version,published_at,retired,storage) VALUES($1,$2,$3,$4,now(),$5,$6) ",
