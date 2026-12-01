@@ -20,6 +20,7 @@ import type { ChargerMetadonneesTheme } from '../payload/themeCatalogue'
 import { TERRITORY_REFERENCE_CHARGER_KEY } from '../payload/territoryReference'
 import type { ChargerReferenceTerritoires } from '../payload/territoryReference'
 import { acquireThemeFacts } from '../payload/themeAcquisition'
+import { isRecord, readRows } from '../payload/semanticRows'
 import { fetchAedarAggregates } from '../fiche/content/aedarApiClient'
 import { AEDAR_AGGREGATE_READING_KEYS } from '../fiche/content/aedarTimeRampFacts'
 import { AEDAR_TYPEQU_REGISTRY } from '../fiche/content/aedarTypequRegistry'
@@ -2070,20 +2071,21 @@ describe('TerritoireView — modèle atomique par territoire', () => {
       const focale = artifact.summaryResponses['commune/22001'].results[0].data
       const reference = artifact.summaryResponses['epci/200000001'].results[0].data
       const reading = (data: Record<string, any>, measure: string) =>
-        data.readings.find((candidate: Record<string, any>) => candidate.measure === measure)
-      expect(reading(focale, 'meanVolume').value).toBe(1.25)
-      expect(reading(reference, 'meanVolume').value).toBe(2.5)
+        readRows(data, 'synthèse AEDAR').find((candidate) => candidate.measure === measure)
+      expect(reading(focale, 'meanVolume')?.value).toBe(1.25)
+      expect(reading(reference, 'meanVolume')?.value).toBe(2.5)
 
       const fixedResults = artifact.fixedComparisonResponse.results as Array<Record<string, any>>
-      const fixedMeanVolume = fixedResults.find((result) => result.data.comparison.measure === 'meanVolume')?.data.comparison
+      const fixedMeanVolume = fixedResults.find((result) =>
+        isRecord(result.data.result) && result.data.result.measure === 'meanVolume')?.data.result
       expect(fixedMeanVolume).toMatchObject({ group_value: 2.5, rank: 1, rank_size: 2, rank_ties: 1 })
-      const typedArtifactFact = artifact.typedFactResponse.results[0].data.facts[0]
+      const typedArtifactFact = readRows(artifact.typedFactResponse.results[0].data, 'fait AEDAR')[0]!
       expect(typedArtifactFact.measures).toEqual({ count_15_car_mean: 1.25 })
 
       const requests: Array<Array<Record<string, any>>> = []
       const fallback = nativeSemanticFetch(requests)
       const comparisonsByMeasure = new Map(fixedResults.map((result) => [
-        result.data.comparison.measure, result.data,
+        result.data.result.measure, result.data,
       ]))
       let failMountedTypedReads = true
       const bridgeFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -2117,9 +2119,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
             && item.coordinates?.typequ?.join(',') === 'A135'
             && item.fields?.join(',') === 'measures.count_15_car_mean') {
             const captured = artifact.typedFactResponse
-            return new Response(JSON.stringify({ ...captured, results: captured.results.map((result: Record<string, any>) => ({
-              ...result, id: item.id, resource: item.resource, status: 'available',
-            })) }), { status: 200 })
+            return new Response(JSON.stringify(captured), { status: 200 })
           }
           throw new Error('Unexpected AEDAR typed read in guarded bridge replay')
         }

@@ -6,9 +6,14 @@ identical. This guarded proof answers the same reads twice against the same
 seeded schema:
 
 * this checkout answers in the new envelope;
-* the real pre-T1 base — ``git merge-base origin/main HEAD`` — answers in the
+* the real pre-T1 base — the pinned commit ``dc45e843`` — answers in the
   pre-T1 envelope, its readers taken from that git object with ``git archive``
   and run in a child process.
+
+The base is pinned, not computed as ``git merge-base origin/main HEAD``: after
+#1246 merged, the merge base is the T1 merge itself, so a runtime merge base
+would compare the new contract with itself. T1 is not deployed live yet, so this
+proof stays until it is.
 
 Each answer is normalised to the same fact tuples: territory, Cellule
 coordinates, value, status, observation period, label, unit, completeness,
@@ -47,6 +52,11 @@ pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = "bretagne_all_assessed_communes_mean"
+# The last main commit before T1 (#1228) landed. Pin it: a runtime
+# `git merge-base origin/main HEAD` became the T1 merge itself after #1246, and
+# would compare the new contract with itself. The base tree cache stays keyed
+# by this ref; a missing object fails in `_base_api_tree` rather than skipping.
+BASE_REF = "dc45e843"
 
 _BASE_RUNNER = r"""
 import json, sys
@@ -279,13 +289,8 @@ def _git(*args):
 
 
 def _base_ref():
-    """The real pre-T1 base: the merge base of origin/main and this branch."""
-    result = _git("merge-base", "origin/main", "HEAD")
-    ref = result.stdout.strip()
-    assert result.returncode == 0 and ref, (
-        "cannot compute the pre-T1 base (git merge-base origin/main HEAD): "
-        + result.stdout + result.stderr)
-    return ref
+    """The pinned real pre-T1 base (dc45e843), never a runtime merge base."""
+    return BASE_REF
 
 
 def _base_api_tree(base_ref):

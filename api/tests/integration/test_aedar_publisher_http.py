@@ -55,8 +55,10 @@ def test_aedar_r_publication_is_read_through_bounded_http():
         raise AssertionError("AEDAR_IT_PHASE must be semantic, full-audit, or reconciliation")
     required = ("LUSK_TEST_PUBLISH_DSN", "LUSK_TEST_READ_DSN", "LUSK_TEST_READ_USER",
                 "LUSK_TEST_DATABASE_NAME", "LUSK_TEST_DATABASE_PREFIX")
-    if not all(os.getenv(k) for k in required):
-        pytest.skip("requires explicitly configured disposable PostgreSQL publisher/read DSNs")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        pytest.skip("requires explicitly configured guarded PostgreSQL/R environment; missing: "
+                    + ", ".join(missing))
     r_libs_user = os.environ.get("R_LIBS_USER")
     pgpassfile = os.environ.get("PGPASSFILE")
     assert r_libs_user and Path(r_libs_user).is_dir(), "set R_LIBS_USER to an existing populated R library"
@@ -497,7 +499,8 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
             env["PGREADUSER"] = read_role
             env.pop("PGPASSWORD", None)
             child = subprocess.Popen(["Rscript","--vanilla",str(script)],cwd=pipeline,env=env,
-                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,
+                encoding="utf-8",errors="replace",bufsize=1)
             output = []
             def capture_progress():
                 for line in child.stdout:
@@ -723,27 +726,33 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                         assert (row["rank"],row["rank_size"],row["rank_ties"])==(1,1,1)
 
                 # Capture the actual public read-batch bodies after the R
-                # publisher has populated this guarded schema. These sanitized
+                # publisher has populated this guarded schema. The request is
+                # exactly the one the app sends (v2 contract + the shared
+                # request-correlated ids), so the artifact is the real API
+                # answer and the spec can replay it verbatim. These sanitized
                 # fixture responses are replayed through the mounted Vue route;
                 # no database identity or connection configuration enters the
                 # artifact.
                 bridge_summaries = {}
                 for level, territory_id in (("commune", "22001"), ("epci", "200000001")):
-                    item = {"id": "aedar-summary", "resource": "aedar_territory_summary",
+                    item = {"id": "semantic-0-aedar_territory_summary",
+                        "resource": "aedar_territory_summary",
                         "target": {"kind": "territory", "type": level, "id": territory_id},
                         "intent": {"kind": "facts"}}
-                    captured = client.post("/api/resources/read-batch", json={"items": [item]})
+                    captured = client.post("/api/resources/read-batch",
+                        json={"contract": "semantic-read-batch-v2", "items": [item]})
                     assert captured.status_code == 200, captured.text
                     bridge_summaries[f"{level}/{territory_id}"] = captured.json()
 
-                fixed_items = [{"id": f"aedar-comparison-{index}",
+                fixed_items = [{"id": f"semantic-{index}-aedar_territorial_aggregate",
                     "resource": "aedar_territorial_aggregate",
                     "target": {"kind": "territory", "type": "commune", "id": "22001"},
                     "coordinates": {"measure": [measure]},
                     "fields": ["group_value", "rank", "rank_size", "rank_ties"],
                     "intent": {"kind": "fixed_comparison", "context": "epci"}}
                     for index, measure in enumerate(AEDAR_AGGREGATE_READINGS)]
-                fixed_response = client.post("/api/resources/read-batch", json={"items": fixed_items})
+                fixed_response = client.post("/api/resources/read-batch",
+                    json={"contract": "semantic-read-batch-v2", "items": fixed_items})
                 assert fixed_response.status_code == 200, fixed_response.text
                 fixed_body = fixed_response.json()
                 assert len(fixed_body["results"]) == len(AEDAR_AGGREGATE_READINGS)
@@ -752,11 +761,13 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 assert mean_volume["group_value"] == pytest.approx(2.5)
                 assert (mean_volume["rank"], mean_volume["rank_size"], mean_volume["rank_ties"]) == (1, 2, 1)
 
-                typed_item = {"id": "aedar-0", "resource": "aedar_territorial_aggregate",
+                typed_item = {"id": "semantic-0-aedar_territorial_aggregate",
+                    "resource": "aedar_territorial_aggregate",
                     "target": {"kind": "territory", "type": "commune", "id": "22001"},
                     "coordinates": {"typequ": ["A135"]}, "fields": ["measures.count_15_car_mean"],
                     "intent": {"kind": "facts"}}
-                typed_response = client.post("/api/resources/read-batch", json={"items": [typed_item]})
+                typed_response = client.post("/api/resources/read-batch",
+                    json={"contract": "semantic-read-batch-v2", "items": [typed_item]})
                 assert typed_response.status_code == 200, typed_response.text
                 typed_fact = typed_response.json()["results"][0]["data"]["result"][0]
                 assert typed_fact["typequ"] == "A135"
@@ -789,9 +800,12 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 assert node and vitest_cli.is_file(), "Node.js and the app's installed Vitest CLI are required for the bridge replay"
                 vitest = subprocess.run([node, str(vitest_cli), "run",
                     "src/__tests__/territoire-view.spec.ts", "-t", "guarded R publisher API responses"],
-                    cwd=root / "app", env=vitest_env, capture_output=True, text=True, timeout=120)
-                print(vitest.stdout, end="", flush=True)
-                assert vitest.returncode == 0, vitest.stdout + vitest.stderr
+                    cwd=root / "app", env=vitest_env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=120)
+                vitest_output = (vitest.stdout or "") + (vitest.stderr or "")
+                print(vitest_output, end="", flush=True)
+                assert vitest.returncode == 0, (vitest_output
+                    or f"vitest exited {vitest.returncode} without captured output")
 
                 assert client.post("/api/resources/read", json={
                     "resource": "aedar_territorial_aggregate",
@@ -846,9 +860,11 @@ stopifnot(result$changed,identical(result$content_version,aedar_aggregate_conten
                 source_refresh_path.write_text(source_refresh,encoding="utf-8")
                 source_env = env.copy()
                 source_refresh_run = subprocess.run(["Rscript","--vanilla",str(source_refresh_path)],cwd=pipeline,
-                    env=source_env,capture_output=True,text=True,timeout=110)
-                print(source_refresh_run.stdout,end="",flush=True)
-                assert source_refresh_run.returncode==0,source_refresh_run.stdout+source_refresh_run.stderr
+                    env=source_env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=110)
+                source_refresh_output = (source_refresh_run.stdout or "") + (source_refresh_run.stderr or "")
+                print(source_refresh_run.stdout or "",end="",flush=True)
+                assert source_refresh_run.returncode==0,(source_refresh_output
+                    or f"source refresh exited {source_refresh_run.returncode} without captured output")
                 assert pub.execute("SELECT content_version,group_row_count,territory_row_count FROM aedar_comparison_publication WHERE singleton").fetchone() == last_complete
                 assert pub.execute("SELECT count(*) FROM aedar_density_class_summary").fetchone()[0] == last_density_summary_count
                 assert pub.execute("SELECT count(*) FROM aedar_comparison_group").fetchone()[0] == last_group_rows
@@ -896,8 +912,11 @@ stopifnot(failed,identical(before,after))
                     stale_script_path.write_text(stale_script,encoding="utf-8")
                     stale_env = env.copy()
                     stale_env["AEDAR_IT_SCHEMA"] = schema
-                    stale_run = subprocess.run(["Rscript","--vanilla",str(stale_script_path)],cwd=pipeline,env=stale_env,capture_output=True,text=True)
-                    assert stale_run.returncode==0,stale_run.stdout+stale_run.stderr
+                    stale_run = subprocess.run(["Rscript","--vanilla",str(stale_script_path)],cwd=pipeline,env=stale_env,
+                        capture_output=True,text=True,encoding="utf-8",errors="replace")
+                    stale_output = (stale_run.stdout or "") + (stale_run.stderr or "")
+                    assert stale_run.returncode==0,(stale_output
+                        or f"stale fixture exited {stale_run.returncode} without captured output")
                     stale_aedar=semantic_read("commune", "22001",
                         coordinates={"typequ": ["A104"], "measure": ["count_5_walk_mean"]},
                         intent={"kind": "fixed_comparison", "context": "epci"})
