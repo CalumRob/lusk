@@ -30,7 +30,7 @@ def test_scalar_comparison_reads_values_and_distinct_peer_sources_in_batches():
         ("indicator", "source-a", "v2", "Source A", "2026", None, None),
         ("indicator", "source-b", "v1", "Source B", "2025", None, None),
     ]
-    connection = RecordingConnection(observations, sources)
+    connection = RecordingConnection(observations, sources, [])
 
     result, source_map = main._selected_scalar_comparison_inputs(
         connection,
@@ -51,14 +51,18 @@ def test_scalar_comparison_reads_values_and_distinct_peer_sources_in_batches():
              "version": "2025", "reference_date": None, "publication_date": None},
         ]
     }
-    assert len(connection.calls) == 2
+    assert len(connection.calls) == 3
     values_query, values_params = connection.calls[0]
     sources_query, sources_params = connection.calls[1]
+    store_query, store_params = connection.calls[2]
     assert "FROM scalar_observation o JOIN scalar_descriptor d" in values_query
     assert "scalar_observation_source" not in values_query
     assert "SELECT DISTINCT os.indicator_id,os.source_id,os.vintage_id" in sources_query
     assert "scalar_observation_source os" in sources_query
     assert "os.territory_id=ANY(%s)" in sources_query
+    # One registry lookup names the store; an empty answer adds no Cellule read.
+    assert "FROM resource_publication p" in store_query
+    assert store_params == ("scalar",)
     assert values_params == (
         "mobilite", None, None, "commune", ["29001", "29002"], "29001", "commune"
     )

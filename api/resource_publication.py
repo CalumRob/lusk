@@ -17,6 +17,9 @@ class PublishedResource:
     shape: str
     content_version: str
     reference_content_version: str | None
+    # Which store serves this resource (ADR-0050). Read through to_jsonb so a
+    # schema older than migration 050 answers the legacy store instead of failing.
+    storage: str = "legacy"
 
 
 def publication_resource_id(resource) -> str | None:
@@ -40,8 +43,9 @@ def live_resource_publications(conn, resource_ids, family, *, reference_content_
         return {}
     try:
         rows = conn.execute(
-            """SELECT resource_id,shape,content_version,reference_content_version
-               FROM resource_publication
+            """SELECT resource_id,shape,content_version,reference_content_version,
+                      COALESCE(to_jsonb(p)->>'storage','legacy')
+               FROM resource_publication p
                WHERE resource_id=ANY(%s) AND retired=false""",
             (ids,),
         ).fetchall()
