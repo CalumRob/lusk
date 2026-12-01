@@ -121,6 +121,9 @@ test_that("remplacer --retire deletes rows and marks the registry retired", {
     dbWithTransaction = function(con, expr) force(expr),
     dbExecute = function(con, sql, params = list()) { executes <<- c(executes, sql); 0L },
     dbWriteTable = function(con, name, ...) 0L,
+    # The registry writer asks whether the schema carries the store column
+    # (migration 050); an empty answer is the pre-050 shape.
+    dbGetQuery = function(con, sql, ...) data.frame(),
     dbQuoteString = function(con, x) paste0("'", as.character(x), "'"),
     .package = "DBI")
   remplacer_scalaire(structure(list(), class = "mock"), "densite",
