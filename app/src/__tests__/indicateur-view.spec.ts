@@ -13,7 +13,7 @@ import type { Payload, FamilleFigure, IndicatorPageMetadata } from '../payload/t
 import { routes } from '../router'
 import { GEOMETRIE_CHARGER_KEY } from '../geo/useGeometrie'
 import type { Fichier } from '../payload/loader'
-import { nativeBatchResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeBatchResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
 
 const payload: Payload = { territoires: [...territoiresFixture, { territoire: 'e', type: 'epci', nom: 'EPCI test', departement: null, epci: null }], indicateurs: indicateursDemographieFixture, histoires: histoiresDemographieFixture, runReport: runReportFraisFixture, vintages: vintagesFixture, programmes: null, themeMetadata: { demographie: metadonneesThemesFixtures.demographie } }
 const networkRequests: string[] = []
@@ -91,17 +91,28 @@ async function monter(url: string, appels: string[] = [], metadataOverride = met
         const members = routedPayload.territoires.filter((territory) => territory.type === 'commune' &&
           (!item.target.department_id || territory.departement === item.target.department_id) &&
           (!item.target.epci_id || territory.epci === item.target.epci_id))
-        const territories = members.map((territory) => {
+        // The collection read answers rows, one per observation, each carrying
+        // its territory's availability (api/observed_collections.py).
+        const rows = members.flatMap((territory) => {
           const facts = factsOverride.filter((fact) => fact.key === item.resource && fact.territoire === territory.territoire)
-          return { territory: { id: territory.territoire, type: territory.type, name: territory.nom },
-            completeness: 'observed_sparse', availability: facts.length ? 'observed' : 'no_record',
+          const body = asReadEnvelope({
+            resource: item.resource, unit: 'CAD', completeness: 'observed_sparse',
+            availability: facts.length ? 'observed' : 'no_record',
             entries: facts.map((fact) => ({ detail: fact.detail, label: fact.detail, observation_period: fact.dimension,
               value: fact.value, status: 'measured', sources: [{ source_id: 'subventions_scdl', name: 'Région Bretagne',
-                vintage_id: 'fixture-v1', version: '2025', reference_date: '2025-01-01', publication_date: '2025-02-01' }] })) }
+                vintage_id: 'fixture-v1', version: '2025', reference_date: '2025-01-01', publication_date: '2025-02-01' }] })),
+          }, { kind: 'territory', type: 'commune', id: territory.territoire } as Record<string, any>)
+          return (body.result ?? []) as any[]
         })
-        return new Response(JSON.stringify({ ...marker, shape: 'period_detail',
-          descriptor: { indicator_id: item.resource, kind: 'period_detail', unit: 'CAD', descriptor_version: 'collection-dv1' },
-          territories }), { status: 200 })
+        return new Response(JSON.stringify({ ...marker, target: item.target,
+          descriptor: { indicator_id: item.resource, theme_id: 'programmes', kind: 'period_detail', unit: 'CAD',
+            descriptor_version: 'collection-dv1', label: 'Subventions par domaine', direction: 'high',
+            allowed_levels: ['commune', 'epci', 'departement', 'region'] },
+          cohort: { territory_type: 'commune', department_id: item.target.department_id ?? null,
+            epci_id: item.target.epci_id ?? null, member_count: members.length,
+            members: members.map((territory) => ({ id: territory.territoire, type: 'commune', name: territory.nom })),
+            reference_content_version: 'collection-rv1' },
+          result: rows }), { status: 200 })
       }
       if (delayNextCollectionComparison) {
         delayNextCollectionComparison = false

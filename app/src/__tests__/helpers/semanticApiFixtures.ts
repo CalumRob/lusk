@@ -725,7 +725,9 @@ function readRow(values: Record<string, any>): Record<string, any> {
     }
     if (key === 'sources') row.sources = provenanceRows(value)
     else if (key === 'cellule') row.cellule = value ?? {}
-    else row[key] = value
+    // A key the body does not state is null, never absent: the API emits the
+    // whole row schema for every Cellule.
+    else row[key] = value === undefined ? null : value
   }
   return row
 }
