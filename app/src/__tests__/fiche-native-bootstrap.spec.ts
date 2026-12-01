@@ -56,8 +56,9 @@ function monterAvecFetchRestreint() {
       return nativeBatchResponse(items, (item, resource) => {
         const data = nativeReadFixture(item, resource, { syntheticProfileComparisons: true })
         if (item.intent.kind !== 'facts') return data
-        if (resource.resource_id === annual.resource_id && Array.isArray(data.points)) {
-          return { ...data, points: data.points.map((point: Record<string, any>) => ({ ...point, value: SENTINEL_EUROS })) }
+        if (resource.resource_id === annual.resource_id && Array.isArray(data.result)) {
+          return { ...data, result: (data.result as Array<Record<string, any>>).map((row) => ({
+            ...row, value: SENTINEL_EUROS })) }
         }
         return data
       })
