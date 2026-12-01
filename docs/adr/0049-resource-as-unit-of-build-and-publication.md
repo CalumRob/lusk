@@ -5,6 +5,8 @@
 - **Supersedes:** ADR-0044 (indicator-scoped canonical scalar materialization) once migration
   step 4 lands. **Amends:** ADR-0048 decision 5 (the release freeze is scoped to the lineage of
   the resources being published) and decision 4 (checks are attributed by resource lineage).
+- **Amended by:** ADR-0050 (2026-12-01) — decision 1's « Shapes keep their typed tables » and
+  decision 8's « One adapter per shape » are superseded by one Cellule store for every resource.
 - **Related:** ADR-0004 (diff-and-skip cron, retired by step 0), ADR-0035/0038 (serving grains and
   common indicator serving contract), ADR-0037 (publish tables independently from R);
   CONTEXT.md « Ressource sémantique de service », « Version de ressource publiée »,
