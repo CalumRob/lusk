@@ -39,9 +39,6 @@
 
 .gp_schema <- function(con) {
   .guarded_schema_build(con, "it_apply_profil_", function(schema) {
-    sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
-                           warn = FALSE), collapse = "\n")
-    for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
     # Reference marker: apply READS it under the producer lock, never publishes it.
     base <- artefacts_fixture_reference()$rows
     rows <- data.frame(territory_id = base$territory_id,

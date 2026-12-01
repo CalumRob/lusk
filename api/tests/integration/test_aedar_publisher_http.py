@@ -15,6 +15,10 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 import pytest
 
+from api.aedar_reads import aedar_publication_resource_id
+from api.tests.integration.resource_publication_helper import publish_resource
+from api.tests.integration.schema_template import clone_schema
+
 pytestmark = pytest.mark.integration
 
 
@@ -57,8 +61,9 @@ def test_aedar_r_publication_is_read_through_bounded_http():
     pgpassfile = os.environ.get("PGPASSFILE")
     assert r_libs_user and Path(r_libs_user).is_dir(), "set R_LIBS_USER to an existing populated R library"
     assert pgpassfile and Path(pgpassfile).is_file(), "set PGPASSFILE to the private libpq passfile"
-    from api.tests.integration.test_postgres_publication import (
-        _aedar_guarded_configuration, _assert_aedar_server_identity)
+    from api.tests.integration.aedar_guarded import (
+        aedar_guarded_configuration as _aedar_guarded_configuration,
+        assert_aedar_server_identity as _assert_aedar_server_identity)
     publish_dsn, read_dsn = _aedar_guarded_configuration()
     cleanup_enabled = os.environ.get("LUSK_TEST_ALLOW_SCHEMA_CLEANUP") == "1"
     if not cleanup_enabled:
@@ -98,63 +103,20 @@ def test_aedar_r_publication_is_read_through_bounded_http():
         _assert_aedar_server_identity(pub, publisher.username)
         with psycopg.connect(read_dsn) as identity:
             _assert_aedar_server_identity(identity, read_role)
-        pub.execute(f'CREATE SCHEMA "{schema}"')
         schema_created = True
         run_receipt.update(status="running",schema_created=True)
         evidence_manifest.write_text(json.dumps(run_receipt,indent=2),encoding="utf-8")
-        pub.execute(f'SET search_path TO "{schema}"')
-        baseline = subprocess.check_output(
-            ["git", "show", "75b6ad661d8ab677c33c73152598d097590c7886:api/schema.sql"],
-            cwd=root, text=True, encoding="utf-8")
-        pub.execute(baseline)
+        clone_schema(pub, schema)
         assert re.fullmatch(r"[A-Za-z0-9_$-]+",read_role)
         pub.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{read_role}"')
-        pub.execute(f'GRANT SELECT ON territory_reference,table_publication,aedar_territorial_aggregate,aedar_comparison_publication,aedar_comparison_group TO "{read_role}"')
+        pub.execute(f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{read_role}"')
         pub.execute("""INSERT INTO territory_reference(territory_id,territory_type,name) VALUES
           ('22001','commune','Fixture commune'),('200000001','epci','Fixture EPCI'),
           ('22','departement','Fixture département'),('53','region','Fixture région'),
           ('22002','commune','Fixture unchanged')""")
         pub.execute("UPDATE territory_reference SET density_class_code=CASE WHEN territory_id='22001' THEN '1' ELSE '2' END,density_class_label='Fixture density',epci_id='200000001' WHERE territory_type='commune'")
         pub.execute("INSERT INTO table_publication(table_name,content_version,row_count) VALUES('territory_reference','fixture-ref-v1',5)")
-        # Seed a one-row legacy generation on the pre-040 schema. Its marker
-        # and dependencies satisfy the old trigger without manufacturing peers.
-        pub.execute("""INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version)
-            VALUES('aedar_territorial_aggregate',%s,0,'fixture-ref-v1')""", ("a"*64,))
-        pub.execute("""INSERT INTO aedar_comparison_group(comparison_context,group_id,territory_type,
-            typequ,measure,statistic,value,n_addresses,n_observed,coverage_status,
-            member_count,eligible_count,missing_count)
-            VALUES('density_class','1','commune','A135','count_5_walk_mean','pooled',1,2,1,'covered',0,0,0)""")
-        pub.execute("""INSERT INTO aedar_comparison_publication(singleton,content_version,
-            source_snapshot_id,aedar_content_version,reference_content_version,input_content_version,
-            input_identity,group_row_count,territory_row_count)
-            VALUES(true,%s,'2026-v1',%s,'fixture-ref-v1',%s,'{}'::jsonb,1,0)""",
-            ("b"*64,"a"*64,"c"*64))
-        pub.execute((root / "api/migrations/040_aedar_reference_only_publication.sql").read_text(encoding="utf-8"))
-        pub.execute((root / "api/migrations/041_aedar_territory_summaries.sql").read_text(encoding="utf-8"))
-        pub.execute((root / "api/migrations/042_aedar_density_class_summaries.sql").read_text(encoding="utf-8"))
-        pub.execute(f'GRANT SELECT ON aedar_territory_summary,aedar_density_class_summary,table_publication TO "{read_role}"')
-        legacy_marker = pub.execute("SELECT publication_mode,group_row_count,territory_row_count FROM aedar_comparison_publication WHERE singleton").fetchone()
-        assert legacy_marker == ("legacy_rank",1,0)
-        # The migrated reader must reject the retained old marker before the
-        # real R producer replaces it with a reference-only generation.
-        original_database_url = os.environ.get("DATABASE_URL")
-        os.environ["DATABASE_URL"] = scoped(read_dsn)
-        pool.cache_clear()
-        try:
-            with TestClient(app) as client:
-                legacy_read = client.post("/api/resources/read",json={
-                    "resource":"aedar_territorial_aggregate",
-                    "target":{"kind":"territory","type":"commune","id":"22001"},
-                    "coordinates":{"typequ":["A135"],"measure":["count_5_walk_mean"]},
-                    "intent":{"kind":"fixed_comparison","context":"density_class"},
-                })
-                assert legacy_read.status_code == 503, legacy_read.text
-        finally:
-            pool.cache_clear()
-            if original_database_url is None:
-                os.environ.pop("DATABASE_URL",None)
-            else:
-                os.environ["DATABASE_URL"] = original_database_url
+
 
         rscript = r'''started <- proc.time()[[3L]]
 stage <- function(name, ...) {cat(sprintf("AEDAR_STAGE elapsed=%.3fs name=%s %s\n",proc.time()[[3L]]-started,name,paste(...,collapse=" ")));flush.console()}
@@ -564,6 +526,16 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 json.loads(expected_comparison_path.read_text(encoding="utf-8")))
         except Exception:
             raise
+
+        # The reader resolves the live AEDAR publication through the per-resource
+        # registry; the table-owned R adapters write the facts and markers, so
+        # this fixture supplies the same registry row the operator flow writes.
+        aedar_marker = pub.execute(
+            "SELECT content_version,reference_content_version FROM aedar_comparison_publication"
+        ).fetchone()
+        if aedar_marker:
+            publish_resource(pub, aedar_publication_resource_id(), "aedar",
+                             aedar_marker[0], reference_content_version=aedar_marker[1])
 
         if phase == "reconciliation":
             original_database_url = os.environ.get("DATABASE_URL")

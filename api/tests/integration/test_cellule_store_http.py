@@ -27,10 +27,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import pytest
 
+from api.tests.integration.schema_template import clone_schema
+
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_SQL = ROOT / "api" / "schema.sql"
 FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "cellule-store-guarded-postgres.R"
 REFERENCE_VERSION = "reference-v1"
 # The Cellule store's own tables (pipeline/R/cellules_ressource.R: CELLULE_TABLES).
@@ -147,10 +148,8 @@ def cellule_store_fixture():
     try:
         identity = publisher.execute("SELECT current_database(),current_user").fetchone()
         assert identity[0] == config["LUSK_TEST_DATABASE_NAME"]
-        publisher.execute(f'CREATE SCHEMA "{schema}"')
         created = True
-        publisher.execute(f'SET search_path TO "{schema}"')
-        publisher.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        clone_schema(publisher, schema)
         for territory_id, territory_type, epci_id, density in REFERENCE_ROWS:
             publisher.execute(
                 """INSERT INTO territory_reference(territory_id,territory_type,name,

@@ -37,7 +37,7 @@ local({
       .adopt_db_publish_all(etat$con, fixture)
       complete <- TRUE
       list(fixture = fixture, builds = builds, artefacts = artefacts)
-    })
+    }, template = FALSE)
     etat$schema <- bati$schema
     etat$fixture <- bati$value$fixture
     etat$builds <- bati$value$builds

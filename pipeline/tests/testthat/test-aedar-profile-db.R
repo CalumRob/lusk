@@ -120,9 +120,6 @@ test_that("AEDAR real-volume write profile separates R building, statements and 
   con <- .adopt_db_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   schema <- .guarded_schema_build(con, "it_aedar_profile_", function(schema) {
-    sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
-      warn = FALSE), collapse = "\n")
-    for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
     DBI::dbWriteTable(con, "territory_reference", reference, append = TRUE, row.names = FALSE)
     DBI::dbExecute(con, "INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version,published_at) VALUES('territory_reference','reference-v1',$1,'reference-v1',now())", params = list(nrow(reference)))
     schema

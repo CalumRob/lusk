@@ -17,12 +17,15 @@ from pathlib import Path
 import pytest
 
 from api.tests.integration.resource_publication_helper import publish_resource
-from api.tests.integration.test_postgres_publication import (
-    _aedar_guarded_configuration, _assert_aedar_server_identity, _dsn_with_schema)
+from api.tests.integration.schema_template import clone_schema
+from api.tests.integration.aedar_guarded import (
+    aedar_guarded_configuration as _aedar_guarded_configuration,
+    assert_aedar_server_identity as _assert_aedar_server_identity,
+)
+from api.tests.integration.test_postgres_publication import _dsn_with_schema
 
 pytestmark = pytest.mark.integration
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schema.sql"
 FOCAL, PEER = "fixture-c1", "fixture-c2"
 ADOPTED_SCALAR_COMPARISON = "global-scalar-comparison-token"
 ADOPTED_SCALAR_FACTS = "global-scalar-token"
@@ -235,9 +238,7 @@ def test_registry_and_old_global_markers_coexist_over_real_http_sql():
         with psycopg.connect(read_dsn, autocommit=True) as identity:
             _assert_aedar_server_identity(identity, "lusk_it_contract_read")
         with psycopg.connect(publish_dsn, autocommit=True) as publisher:
-            publisher.execute(f'CREATE SCHEMA "{schema}"')
-            publisher.execute(f'SET search_path TO "{schema}"')
-            publisher.execute(SCHEMA.read_text(encoding="utf-8"))
+            clone_schema(publisher, schema)
             reader_role = "lusk_it_contract_read"
             publisher.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{reader_role}"')
             publisher.execute(f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{reader_role}"')

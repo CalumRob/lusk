@@ -1,6 +1,6 @@
-# Guarded owned-series contracts without typed readings: historical migration-011
-# parity plus immutable parent/sibling refresh, no-op/rebind, rollback and reader
-# write denial on the current post-049 schema.
+# Guarded owned-series contracts without typed readings: immutable parent/sibling
+# refresh, no-op/rebind, rollback and reader write denial on the current schema.
+# The migration-011 parity rehearsal was retired with #1240 (011 is applied live).
 
 .series_db_reference <- function() {
   base <- artefacts_fixture_reference()$rows
@@ -50,86 +50,10 @@
       params = list(dataset)))
 }
 
-.series_db_catalog <- function(con, schema, tables, functions) {
-  pg_array <- function(values) paste0("{", paste(values, collapse = ","), "}")
-  normalize <- function(value) {
-    value <- gsub(paste0('"', schema, '".'), "", value, fixed = TRUE)
-    gsub(paste0(schema, "."), "", value, fixed = TRUE)
-  }
-  columns <- DBI::dbGetQuery(con, "SELECT table_name,column_name,data_type,is_nullable,column_default
-    FROM information_schema.columns WHERE table_schema=$1 AND table_name=ANY($2::text[])
-    ORDER BY table_name,ordinal_position", params = list(schema, pg_array(tables)))
-  constraints <- DBI::dbGetQuery(con, "SELECT r.relname,c.conname,pg_get_constraintdef(c.oid,true) AS definition,
-      c.convalidated,c.condeferrable,c.condeferred
-    FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid
-    JOIN pg_namespace n ON n.oid=r.relnamespace
-    WHERE n.nspname=$1 AND r.relname=ANY($2::text[]) ORDER BY r.relname,c.conname",
-    params = list(schema, pg_array(tables)))
-  triggers <- DBI::dbGetQuery(con, "SELECT r.relname,t.tgname,pg_get_triggerdef(t.oid,true) AS definition
-    FROM pg_trigger t JOIN pg_class r ON r.oid=t.tgrelid
-    JOIN pg_namespace n ON n.oid=r.relnamespace
-    WHERE n.nspname=$1 AND NOT t.tgisinternal AND r.relname=ANY($2::text[])
-    ORDER BY r.relname,t.tgname", params = list(schema, pg_array(tables)))
-  indexes <- DBI::dbGetQuery(con, "SELECT tablename,indexname,indexdef FROM pg_indexes
-    WHERE schemaname=$1 AND tablename=ANY($2::text[]) ORDER BY tablename,indexname",
-    params = list(schema, pg_array(tables)))
-  function_defs <- DBI::dbGetQuery(con, "SELECT p.proname,pg_get_functiondef(p.oid) AS definition
-    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-    WHERE n.nspname=$1 AND p.proname=ANY($2::text[]) ORDER BY p.proname",
-    params = list(schema, pg_array(functions)))
-  constraints$definition <- normalize(constraints$definition)
-  triggers$definition <- normalize(triggers$definition)
-  indexes$indexdef <- normalize(indexes$indexdef)
-  function_defs$definition <- normalize(function_defs$definition)
-  list(columns = columns, constraints = constraints, triggers = triggers,
-       indexes = indexes, functions = function_defs)
-}
-
-test_that("guarded: migration 011 recreates the historical owned-series contract", {
-  con <- .adopt_db_connect()
-  on.exit(DBI::dbDisconnect(con), add = TRUE, after = FALSE)
-  root <- normalizePath(testthat::test_path("..", "..", ".."), winslash = "/", mustWork = TRUE)
-  historical_base <- system2("git", c("-C", root, "show", "d8bf2a66^:api/schema.sql"),
-                             stdout = TRUE, stderr = TRUE)
-  historical_fresh <- system2("git", c("-C", root, "show", "0730183f:api/schema.sql"),
-                              stdout = TRUE, stderr = TRUE)
-  if ((attr(historical_base, "status") %||% 0L) != 0L ||
-      (attr(historical_fresh, "status") %||% 0L) != 0L)
-    stop("Could not read reviewed migration-011 schemas")
-  migrated <- .guarded_schema_build(con, "it_series_m011_", function(schema) {
-    for (statement in split_postgres_sql(paste(historical_base, collapse = "\n")))
-      DBI::dbExecute(con, statement)
-    migration <- paste(readLines(testthat::test_path("..", "..", "..", "api", "migrations",
-      "011_owned_series_publications.sql"), warn = FALSE), collapse = "\n")
-    for (statement in split_postgres_sql(migration)) DBI::dbExecute(con, statement)
-    schema
-  })$value
-  fresh <- .guarded_schema_build(con, "it_series_fresh_", function(schema) {
-    for (statement in split_postgres_sql(paste(historical_fresh, collapse = "\n")))
-      DBI::dbExecute(con, statement)
-    schema
-  })$value
-  on.exit({
-    DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', migrated, '" CASCADE'))
-    DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', fresh, '" CASCADE'))
-  }, add = TRUE, after = FALSE)
-
-  tables <- c("series_provenance_revision", "series_dataset_publication",
-    "series_dataset_descriptor", "series_dataset_observation", "series_observation_provenance")
-  functions <- c("reject_series_provenance_revision_mutation", "validate_series_dataset_write",
-    "validate_series_dataset_descriptor", "validate_series_dataset_observation",
-    "validate_series_dataset_publication", "validate_series_observation_provenance")
-  expect_identical(.series_db_catalog(con, migrated, tables, functions),
-                   .series_db_catalog(con, fresh, tables, functions))
-})
-
 test_that("guarded: owned series keeps immutable parent and sibling rows through refresh, rollback and reader denial", {
   con <- .adopt_db_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE, after = FALSE)
   schema <- .guarded_schema_build(con, "it_series_", function(schema) {
-    sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
-                           warn = FALSE), collapse = "\n")
-    for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
     .series_db_seed_reference(con)
     schema
   })$value

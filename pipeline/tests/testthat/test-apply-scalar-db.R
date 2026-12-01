@@ -65,9 +65,6 @@
 
 .guarded_apply_schema <- function(con) {
   .guarded_schema_build(con, "it_apply_", function(schema) {
-    sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
-                           warn = FALSE), collapse = "\n")
-    for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
     .guarded_apply_publish_reference(con)
     schema
   })$value

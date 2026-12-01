@@ -51,7 +51,7 @@
   .guarded_schema_build(con, "it_adopt_", function(schema) {
     .adopt_db_initialize_schema(con, schema)
     schema
-  })$value
+  }, template = FALSE)$value
 }
 
 .adopt_db_scalar_indicator <- function(id, source, values) {
