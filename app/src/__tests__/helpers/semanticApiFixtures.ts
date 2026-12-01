@@ -237,7 +237,7 @@ function raccordementFixtureProvenance(resource: Resource): Record<string, any> 
     named_reference: raccordementAxisNumericValues.map(syntheticRaccordementReferenceValue),
   })).digest('hex')
   raccordementFixtureProvenanceCache = { revision_id: `synthetic-test-${revisionHash.slice(0, 16)}`,
-    source_id: source.source_id, vintage_id: source.vintage_id, source_name: source.name,
+    source_id: source.source_id, vintage_id: source.vintage_id, name: source.name,
     dataset_name: raccordementRoute.dataset_id, version: source.version,
     reference_date: source.reference_date, publication_date: source.publication_date,
     revision_hash: revisionHash }
@@ -355,7 +355,7 @@ function syntheticRaccordementComparison(item: Record<string, any>, resource: Re
     missing_count: 0, rank: available && focalIsSelected
       ? 1 + selectedValues.filter((value: number) => value > focalValue).length : null,
     rank_size: available && focalIsSelected ? cohort.length : null,
-    comparison_sources: cohort.length ? [{ ...provenance, source_name: provenance.source_name }] : [],
+    comparison_sources: cohort.length ? [{ ...provenance }] : [],
     owned_content_version: version,
     mean: available ? meanPoints[comparisonPointIndex]!.value : null,
     mean_curve: available ? { statistic: raccordementRoute.comparison_contract.statistic,
@@ -818,6 +818,10 @@ function readEnvelope(payload: Record<string, any>, target: Record<string, any>)
   }
   if (Array.isArray(response.entries) || Array.isArray(response.relationships)) {
     const name = territoryRow(undefined, target, null)
+    // A collection body keeps its own availability/completeness: the API's
+    // collection read publishes them beside its rows, and the reader answers
+    // `no_record` from them.
+    const collection = typeof response.kind === 'string'
     const rows: Record<string, any>[] = []
     for (const entry of response.entries ?? []) {
       rows.push(readRow({ territory: name, cellule: { detail: entry.detail },
@@ -837,8 +841,10 @@ function readEnvelope(payload: Record<string, any>, target: Record<string, any>)
     delete response.entries
     delete response.relationships
     delete response.summaries
-    delete response.availability
-    delete response.completeness
+    if (!collection) {
+      delete response.availability
+      delete response.completeness
+    }
     return response
   }
   if ('value' in response || 'status' in response) {

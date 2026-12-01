@@ -10,7 +10,7 @@ import { projectRaccordementSemanticReads } from '../payload/raccordementSemanti
 import type { ThemeSelectionMember } from '../payload/themeAcquisition'
 import { semanticPublicationsCompatible } from '../payload/themeAcquisition'
 import { programmesPourTerritoire } from '../payload/selectors'
-import { nativeBatchResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeBatchResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
 import type { SemanticResourceDeclaration } from '../payload/semanticResourceClient'
 import { territoiresFixture } from '../payload/fixtures'
 import type { Payload } from '../payload/types'
@@ -33,6 +33,9 @@ const sources = () => [{
   source_id: 'habitat_api', name: 'Source API habitat', vintage_id: 'api-v1', version: 'api-v1',
   reference_date: null, publication_date: null,
 }]
+
+/** A hand-built read body, presented in the one read envelope the API emits (#1228). */
+const apiRead = (data: Record<string, any>): Record<string, any> => asReadEnvelope(data, data.target)
 
 describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#627)', () => {
   it('accepts the native detail/sex facet identity on a declared-profile comparison', () => {
@@ -81,7 +84,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const declaration = nativeResources('habitat').find((resource) => resource.resource_id === 'prix_m2')!
     const response = (patch: Record<string, unknown> = {}) => ({ theme_id: 'habitat', comparison_reads: [{
       resource: 'prix_m2', declaration, shapes: declaration.shapes, data: {
-        contract: 'indicator-comparison-v1', indicator_id: 'prix_m2', shape: 'scalar',
+        contract: 'indicator-comparison-v1', indicator_id: 'prix_m2',
         content_version: 'scalar-v1', reference_content_version: 'territories-v1',
         target: { kind: 'territory', type: 'commune', id: cible.territoire }, selection: null,
         scope: { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 2 },
@@ -100,10 +103,21 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       indicator_id: 'prix_m2', source_facet: 'prix_m2', status: 'measured',
       direction: 'low', rank: 1, rank_size: 2,
     } }), undefined, targetAttendu)).toThrow(/statut|status/i)
-    expect(() => validerReponseComparaisonTheme('habitat', response({ result: {
-      indicator_id: 'prix_m2', source_facet: '2025', status: 'available',
-      direction: 'low', rank: 1, rank_size: 2,
-    } }), undefined, targetAttendu)).toThrow(/facette/i)
+    // A scalar resource compares as its own facet: only the declared descriptor
+    // names it, so a coordinate-shaped facet contradicts the declaration.
+    const scalarDeclaration = nativeResources('habitat').find((resource) => resource.resource_id === 'part_passoires')!
+    const scalarResponse = (result: Record<string, unknown>) => ({ theme_id: 'habitat', comparison_reads: [{
+      resource: 'part_passoires', declaration: scalarDeclaration, shapes: scalarDeclaration.shapes, data: {
+        contract: 'indicator-comparison-v1', indicator_id: 'part_passoires',
+        content_version: 'scalar-v1', reference_content_version: 'territories-v1',
+        target: { kind: 'territory', type: 'commune', id: cible.territoire }, selection: null,
+        scope: { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 2 },
+        result: { indicator_id: 'part_passoires', source_facet: 'part_passoires', status: 'available',
+          direction: 'low', rank: 1, rank_size: 2, ...result },
+      },
+    }] })
+    expect(() => validerReponseComparaisonTheme('habitat', scalarResponse({ source_facet: '2025' }), undefined,
+      targetAttendu)).toThrow(/facette/i)
     expect(() => validerReponseComparaisonTheme('habitat', response({
       scope: { kind: 'invented_scope', member_count: 2 },
     }), undefined, targetAttendu)).toThrow(/portée|scope/i)
@@ -176,7 +190,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const focalCurveRead = { resource: curve.resource_id, declaration: curve, shapes: curve.shapes, data: focalCurve }
     const regionComparison = (resultPatch: Record<string, unknown> = {}, targetId = regionTarget.id) => ({ theme_id: 'mobilite',
       comparison_reads: [{ resource: curve.resource_id, declaration: curve, shapes: curve.shapes, data: {
-        contract: 'indicator-comparison-v1', indicator_id: curve.indicator_id, shape: 'series',
+        contract: 'indicator-comparison-v1', indicator_id: curve.indicator_id,
         content_version: focalCurve.content_version, reference_content_version: focalCurve.reference_content_version,
         target: { kind: 'territory', type: regionTarget.type, id: targetId }, selection: null, scope: null,
         result: { indicator_id: curve.indicator_id, source_facet: focalCurve.comparison_point, status: 'unavailable',
@@ -208,7 +222,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const response = { theme_id: 'habitat', comparison_reads: [{
       resource: 'part_passoires', shapes: ['scalar'], data: {
         resource: 'part_passoires', target: { kind: 'territory', type: 'commune', id: cible.territoire },
-        contract: 'indicator-comparison-v1', indicator_id: 'part_passoires', shape: 'scalar',
+        contract: 'indicator-comparison-v1', indicator_id: 'part_passoires',
         content_version: 'scalar-v1', reference_content_version: 'territories-v1', selection: null,
         scope: { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 14 },
         result: { indicator_id: 'part_passoires', source_facet: 'part_passoires',
@@ -334,9 +348,9 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const source = [{ source_id: 'dpe', vintage_id: '2025', source_name: 'DPE source', version: '2025',
       reference_date: '2025-01-01', publication_date: null }]
     const adapted = themeFactsRowsFromSemantic('habitat', { resource_reads: [
-      { resource: 'part_passoires', shapes: ['scalar'], data: { resource: 'part_passoires',
+      { resource: 'part_passoires', shapes: ['scalar'], data: apiRead({ resource: 'part_passoires',
         target: { kind: 'territory', type: 'commune', id: cible.territoire },
-        indicator_id: 'part_passoires', unit: '%', value: 0.42, status: 'measured', sources: source },
+        indicator_id: 'part_passoires', unit: '%', value: 0.42, status: 'measured', sources: source }),
         declaration: { resource_id: 'part_passoires', indicator_id: 'part_passoires',
           label: 'Part de passoires API', unit: '%', direction: 'low', shapes: ['scalar'], axes: [],
           theme_id: 'habitat', allowed_levels: ['commune'], sources: ['dpe'], target_kinds: ['territory'],
@@ -347,17 +361,17 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         axis_values: [['detail', ['A']]],
         theme_id: 'habitat', allowed_levels: ['commune'], sources: ['dpe'], target_kinds: ['territory'],
         fields: ['observations'], intents: ['facts'],
-      }, data: { resource: 'distribution_dpe',
+      }, data: apiRead({ resource: 'distribution_dpe',
         target: { kind: 'territory', type: 'commune', id: cible.territoire }, content_version: 'profile-v1',
         descriptor: { indicator_id: 'distribution_dpe', unit: '%', axes: [{ name: 'detail', key: 'A',
           label: 'Étiquette A API', order: 0, unit: '%' }] },
-        observations: [{ detail: 'A', value: 0.25, status: 'measured', unit: '%', sources: source }] } },
-      { resource: 'prix_m2', shapes: ['ordered_series'], data: { resource: 'prix_m2',
+        observations: [{ detail: 'A', value: 0.25, status: 'measured', unit: '%', sources: source }] }) },
+      { resource: 'prix_m2', shapes: ['ordered_series'], data: apiRead({ resource: 'prix_m2',
         target: { kind: 'territory', type: 'commune', id: cible.territoire }, publication_id: 'series-v1',
         reference_content_version: 'territories-v1', indicator_id: 'prix_m2', axis_kind: 'year',
         axis_values: ['2024', '2025'], axis_numeric_values: [2024, 2025], unit: '€/m²',
         points: [{ axis: '2024', observation_period: '2024', value: 3000, status: 'measured', provenance: source },
-          { axis: '2025', observation_period: '2025', value: null, status: 'missing', missing_reason: 'not_published', provenance: source }] } },
+          { axis: '2025', observation_period: '2025', value: null, status: 'missing', missing_reason: 'not_published', provenance: source }] }) },
     ] }, cible)
     expect(adapted.indicateurs.map((row) => [row.key, row.detail, row.value, row.observation_status])).toEqual([
       ['part_passoires', null, 0.42, 'measured'], ['distribution_dpe', 'A', 0.25, 'measured'],
@@ -379,20 +393,20 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const producerMetadata = JSON.parse(readFileSync(resolve(process.cwd(),
       '../pipeline/inst/extdata/theme-metadata/theme_programmes.json'), 'utf8'))
     // These fields and clocks are seeded by the guarded synthetic SQL fixture
-    // in test_cohort_facts_http.py; the API reader projects them flat per point.
+    // in test_cohort_facts_http.py; the API reader projects them into the row's
+    // one `sources` record.
     const sourceClock = { source_id: 'cohort-source', vintage_id: 'cohort-v1',
-      source_version: '2026', source_reference_date: '2026-01-01',
-      source_publication_date: '2026-01-02' }
+      version: '2026', reference_date: '2026-01-01', publication_date: '2026-01-02' }
     const reads = [{ resource: resource.resource_id, shapes: resource.shapes, declaration: resource,
-      data: { resource: resource.resource_id, target, publication_id: 'cohort-legacy-series-v1',
+      data: apiRead({ resource: resource.resource_id, target, publication_id: 'cohort-legacy-series-v1',
         territory: { id: target.id, type: target.type, name: 'Commune 1' },
         indicator_id: resource.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
         label: 'Subventions annuelles', unit: '€', direction: 'none',
         descriptor_version: 'cohort-legacy-series-desc-v1', comparison_point: null,
         points: [
-          { axis: '2024', status: 'measured', observation_period: '2025', ...sourceClock, value: 230 },
-          { axis: '2025', status: 'missing', observation_period: '2025', ...sourceClock, value: null },
-        ], availability: 'incomplete' } }]
+          { axis: '2024', status: 'measured', observation_period: '2025', sources: sourceClock, value: 230 },
+          { axis: '2025', status: 'missing', observation_period: '2025', sources: sourceClock, value: null },
+        ], availability: 'incomplete' }) }]
 
     expect(resource.sources).not.toContain(sourceClock.source_id)
     expect(() => themeFactsRowsFromSemantic('programmes', { resource_reads: reads } as any,
@@ -407,21 +421,21 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const sourceId = resource.sources[0]!
     const displayLabel = 'Région Bretagne'
     const point = (axis: string, status: 'measured' | 'missing', value: number | null,
-      provenance: { vintage_id: string; source_version: string; source_reference_date: string | null;
-        source_publication_date: string | null }) => ({ axis, status, observation_period: '2025', value,
-      source_id: sourceId, ...provenance })
+      provenance: { vintage_id: string; version: string; reference_date: string | null;
+        publication_date: string | null }) => ({ axis, status, observation_period: '2025', value,
+      sources: { ...provenance, source_id: sourceId } })
     const reads = [{ resource: resource.resource_id, shapes: resource.shapes, declaration: resource,
-      data: { resource: resource.resource_id, target, publication_id: 'legacy-series-api-v7',
+      data: apiRead({ resource: resource.resource_id, target, publication_id: 'legacy-series-api-v7',
         territory: { id: target.id, type: target.type, name: 'Commune 35238' },
         indicator_id: resource.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
         label: 'Subventions annuelles', unit: '€', direction: 'none',
         descriptor_version: 'legacy-series-descriptor-v7', comparison_point: null,
         points: [
-          point('2024', 'measured', 230, { vintage_id: 'api-vintage-2027', source_version: 'api-v7-updated',
-            source_reference_date: null, source_publication_date: '2027-09-01' }),
-          point('2025', 'missing', null, { vintage_id: 'api-vintage-2028', source_version: 'api-v8-updated',
-            source_reference_date: '2028-01-01', source_publication_date: null }),
-        ], availability: 'incomplete' } }]
+          point('2024', 'measured', 230, { vintage_id: 'api-vintage-2027', version: 'api-v7-updated',
+            reference_date: null, publication_date: '2027-09-01' }),
+          point('2025', 'missing', null, { vintage_id: 'api-vintage-2028', version: 'api-v8-updated',
+            reference_date: '2028-01-01', publication_date: null }),
+        ], availability: 'incomplete' }) }]
 
     const adapted = themeFactsRowsFromSemantic('programmes', { resource_reads: reads } as any,
       { territoire: target.id, type: target.type }, {}, producerMetadata)
@@ -434,15 +448,15 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       vintage_date_reference: null, vintage_date_publication: '2027-09-01',
       fact_sources: [expect.objectContaining({ sourceId, source: displayLabel, version: 'api-v7-updated',
         referenceDate: null, publicationDate: '2027-09-01', lineage: expect.objectContaining({
-          source_id: sourceId, vintage_id: 'api-vintage-2027', source_version: 'api-v7-updated',
-          source_reference_date: null, source_publication_date: '2027-09-01',
+          source_id: sourceId, vintage_id: 'api-vintage-2027', version: 'api-v7-updated',
+          reference_date: null, publication_date: '2027-09-01',
         }) })] })
     expect(annual[1]).toMatchObject({ source_id: sourceId, vintage_id: 'api-vintage-2028',
       vintage_source: displayLabel, vintage_version: 'api-v8-updated',
       vintage_date_reference: '2028-01-01', vintage_date_publication: null,
       fact_sources: [expect.objectContaining({ lineage: expect.objectContaining({
-        vintage_id: 'api-vintage-2028', source_version: 'api-v8-updated',
-        source_reference_date: '2028-01-01', source_publication_date: null,
+        vintage_id: 'api-vintage-2028', version: 'api-v8-updated',
+        reference_date: '2028-01-01', publication_date: null,
       }) })] })
 
   })
@@ -460,19 +474,19 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const descriptorVintageId = sourceRecord.vintages[0].id
     const displayLabel = 'Région Bretagne'
     const reads: any = [{ resource: resource.resource_id, shapes: resource.shapes, declaration: resource,
-      data: { resource: resource.resource_id, target, publication_id: 'legacy-series-no-record-v1',
+      data: apiRead({ resource: resource.resource_id, target, publication_id: 'legacy-series-no-record-v1',
         territory: { id: target.id, type: target.type, name: 'Commune 35238' },
         indicator_id: resource.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
         label: 'Subventions annuelles', unit: '€', direction: 'none',
         descriptor_version: 'legacy-series-no-record-desc-v1', comparison_point: null,
         points: [
           { axis: '2024', status: 'measured', observation_period: '2024', value: 230,
-            source_id: sourceId, vintage_id: 'api-observed-vintage-2024', source_version: 'api-v4',
-            source_reference_date: null, source_publication_date: '2025-01-10' },
+            sources: { source_id: sourceId, vintage_id: 'api-observed-vintage-2024', version: 'api-v4',
+              reference_date: null, publication_date: '2025-01-10' } },
           { axis: '2025', status: 'missing', observation_period: null, value: null,
-            source_id: sourceId, vintage_id: descriptorVintageId, source_version: null,
-            source_reference_date: null, source_publication_date: null },
-        ], availability: 'incomplete' } }]
+            sources: { source_id: sourceId, vintage_id: descriptorVintageId, version: null,
+              reference_date: null, publication_date: null } },
+        ], availability: 'incomplete' }) }]
 
     const annual = themeFactsRowsFromSemantic('programmes', { resource_reads: reads },
       { territoire: target.id, type: target.type }, {}, producerMetadata).indicateurs
@@ -490,22 +504,22 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     expect(annual[1]).not.toHaveProperty('fact_sources')
 
     const measuredWithoutVersion = structuredClone(reads)
-    measuredWithoutVersion[0].data.points[0].source_version = null
+    measuredWithoutVersion[0].data.result[0].sources[0].version = null
     expect(() => themeFactsRowsFromSemantic('programmes', { resource_reads: measuredWithoutVersion },
       { territoire: target.id, type: target.type }, {}, producerMetadata)).toThrow(/Provenance de série legacy invalide/)
 
     const malformedNoRecordClock = structuredClone(reads)
-    malformedNoRecordClock[0].data.points[1].source_publication_date = '2025-01-10'
+    malformedNoRecordClock[0].data.result[1].sources[0].publication_date = '2025-01-10'
     expect(() => themeFactsRowsFromSemantic('programmes', { resource_reads: malformedNoRecordClock },
       { territoire: target.id, type: target.type }, {}, producerMetadata)).toThrow(/Provenance de série legacy invalide/)
 
     const unboundNoRecordSource = structuredClone(reads)
-    unboundNoRecordSource[0].data.points[1].source_id = 'cohort-source'
+    unboundNoRecordSource[0].data.result[1].sources[0].source_id = 'cohort-source'
     expect(() => themeFactsRowsFromSemantic('programmes', { resource_reads: unboundNoRecordSource },
       { territoire: target.id, type: target.type }, {}, producerMetadata)).toThrow(/Source de série non déclarée/)
 
     const apiSelectedVintage = structuredClone(reads)
-    apiSelectedVintage[0].data.points[1].vintage_id = 'api-selected-vintage-not-in-stale-metadata'
+    apiSelectedVintage[0].data.result[1].sources[0].vintage_id = 'api-selected-vintage-not-in-stale-metadata'
     expect(themeFactsRowsFromSemantic('programmes', { resource_reads: apiSelectedVintage },
       { territoire: target.id, type: target.type }, {}, producerMetadata).indicateurs
       .find((row) => row.key === 'subventions_annuelles' && row.dimension === '2025'))
@@ -522,19 +536,19 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const target = { kind: 'territory' as const, type: 'commune' as const, id: cible.territoire }
     const resource = nativeResources('programmes').find((item) => item.resource_id === 'subventions_annuelles')!
     const reads = [{ resource: resource.resource_id, shapes: resource.shapes, declaration: resource,
-      data: { resource: resource.resource_id, target, publication_id: 'series-publication-v8',
+      data: apiRead({ resource: resource.resource_id, target, publication_id: 'series-publication-v8',
         territory: { id: target.id, type: target.type, name: 'Commune 35238' },
         indicator_id: resource.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
         label: 'Subventions annuelles', unit: '€', direction: 'none',
         descriptor_version: 'series-descriptor-v8', comparison_point: null,
         points: [
           { axis: '2024', status: 'measured', observation_period: '2024', value: 230,
-            source_id: 'subventions_scdl', vintage_id: 'api-vintage-2024', source_version: 'api-v4',
-            source_reference_date: null, source_publication_date: '2025-01-10' },
+            sources: { source_id: 'subventions_scdl', vintage_id: 'api-vintage-2024', version: 'api-v4',
+              reference_date: null, publication_date: '2025-01-10' } },
           { axis: '2025', status: 'missing', observation_period: null, value: null,
-            source_id: 'subventions_scdl', vintage_id: 'api-vintage-new', source_version: null,
-            source_reference_date: null, source_publication_date: null },
-        ], availability: 'incomplete' } }]
+            sources: { source_id: 'subventions_scdl', vintage_id: 'api-vintage-new', version: null,
+              reference_date: null, publication_date: null } },
+        ], availability: 'incomplete' }) }]
 
     const annual = themeFactsRowsFromSemantic('programmes', { resource_reads: reads } as any,
       { territoire: target.id, type: target.type }).indicateurs.filter((row) => row.key === 'subventions_annuelles')
@@ -555,7 +569,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const resource = nativeResources('habitat').find((item) => item.resource_id === 'prix_m2')!
     const data = nativeReadFixture({ target: { kind: 'territory', type: 'commune', id: cible.territoire },
       intent: { kind: 'facts' } }, resource)
-    delete data.points[0]!.provenance
+    delete data.result[0]!.sources
     expect(data).toHaveProperty('content_version')
     expect(() => themeFactsRowsFromSemantic('habitat', { resource_reads: [{ resource: resource.resource_id,
       shapes: resource.shapes, declaration: resource, data }] } as any, cible))
@@ -566,7 +580,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const source = [{ source_id: 'ocs_ge', source_name: 'OCS-GE', vintage_id: 'ocs-ge-2023',
       version: '2023', reference_date: '2023-01-01', publication_date: '2026-03-01' }]
     const adapted = themeFactsRowsFromSemantic('milieux', { resource_reads: [{
-      resource: 'artif_par_habitant', shapes: ['ordered_series'], data: {
+      resource: 'artif_par_habitant', shapes: ['ordered_series'], data: apiRead({
         resource: 'artif_par_habitant',
         target: { kind: 'territory', type: 'commune', id: cible.territoire },
         dataset_id: 'artif_par_habitant', theme_id: 'milieux',
@@ -579,7 +593,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
           { axis: 'M2', observation_period: '2023', value: null, status: 'missing', provenance: [] },
           { axis: 'M3', observation_period: '2023', value: 12.5, status: 'measured', provenance: source },
         ],
-      },
+      }),
     }] }, cible)
 
     expect(adapted.indicateurs.map((row) => [row.key, row.detail, row.value, row.observation_status, row.rider]))
@@ -595,7 +609,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   it('retains the named-reference target and joins its publication to the matching owner series', () => {
     const source = [{ source_id: 'gtfs', vintage_id: '2026', source_name: 'GTFS source', version: '2026',
       reference_date: null, publication_date: null }]
-    const response = { resource_reads: [{ resource: 'raccordement_courbe', shapes: ['ordered_series'], data: {
+    const response = { resource_reads: [{ resource: 'raccordement_courbe', shapes: ['ordered_series'], data: apiRead({
       resource: 'raccordement_courbe', target: { kind: 'territory', type: 'commune', id: cible.territoire },
       dataset_id: 'raccordement_courbe', publication_id: 'series-v1', reference_content_version: 'territories-v1',
       indicator_id: 'raccordement_courbe', unit: '%', axis_kind: 'duration_minute', axis_values: ['0'],
@@ -603,13 +617,13 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       comparison_point: '0', comparison_contract: { statistic: 'mean', scope: 'selected_group' },
       points: [{ axis: '0', observation_period: '2026-01-01', value: 1, status: 'measured', provenance: source }],
       named_references: [],
-    } }], named_reference_reads: [{ resource: 'raccordement_reference', shapes: ['named_reference'], data: {
+    }) }], named_reference_reads: [{ resource: 'raccordement_reference', shapes: ['named_reference'], data: apiRead({
       resource: 'raccordement_reference', target: { kind: 'named_reference', id: 'bretagne-reference' },
       dataset_id: 'raccordement_courbe', publication_id: 'series-v1', reference_content_version: 'territories-v1',
       indicator_id: 'raccordement_reference', unit: '%', reference: { id: 'bretagne-reference', label: 'Bretagne',
         role: 'analytical_reference', statistic: 'mean', required: true },
       points: [{ axis: '0', observation_period: '2026-01-01', value: 2, status: 'measured', provenance: source }],
-    } }] }
+    }) }] }
     const normalized = themeFactsEnvelopeFromSemantic('mobilite', response as any, cible)
     expect(normalized.named_reference_evidence).toEqual([expect.objectContaining({
       indicator_id: 'raccordement_courbe', id: 'bretagne-reference', role: 'analytical_reference',
@@ -639,17 +653,17 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       contract: 'theme-facts-v1', theme_id: 'programmes', territory: { territory_id: '35238', territory_type: 'commune' },
       indicators: [], indicator_metadata: [], named_reference_evidence: [], readings: [],
         collections: [
-        { indicator_id: 'programme_membership', kind: 'anchored_membership', unit: 'adhésion', availability: 'observed',
+        apiRead({ indicator_id: 'programme_membership', kind: 'anchored_membership', unit: 'adhésion', availability: 'observed',
           entries: [
             { detail: 'ACV', rider: 'Aid rider', sources: source },
             { detail: 'PVD', rider: 'convention valant ORT', sources: source },
             { detail: 'Label sans rider', rider: null, sources: source },
             { detail: 'Rider vide', rider: '', sources: source },
           ],
-          relationships: [{ detail: 'CRTE', rider: null, sources: source, anchor: { id: '243500139', type: 'epci', name: 'EPCI' }, relation: 'covering_parent' }] },
-        { indicator_id: 'grants', kind: 'period_detail', availability: 'observed', unit: '€', entries: [
+          relationships: [{ detail: 'CRTE', rider: null, sources: source, anchor: { id: '243500139', type: 'epci', name: 'EPCI' }, relation: 'covering_parent' }] }),
+        apiRead({ indicator_id: 'grants', kind: 'period_detail', availability: 'observed', unit: '€', entries: [
           { observation_period: '2025', label: 'Mobilité', value: 1234, sources: source },
-        ] },
+        ] }),
       ],
       owned_series: [{ indicator_id: 'subventions_annuelles', unit: '€', points: [
         // The live owned-series contract names this field `source_name`;
@@ -677,7 +691,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const absent = themeFactsRowsFromApi('programmes', {
       contract: 'theme-facts-v1', theme_id: 'programmes', territory: { territory_id: '35238', territory_type: 'commune' },
       indicators: [], indicator_metadata: [], named_reference_evidence: [], readings: [],
-      collections: [{ indicator_id: 'programme_membership', kind: 'anchored_membership', unit: 'adhésion', availability: 'no_record', entries: [], relationships: [] }],
+      collections: [apiRead({ indicator_id: 'programme_membership', kind: 'anchored_membership', unit: 'adhésion', availability: 'no_record', entries: [], relationships: [] })],
       owned_series: [],
     }, cible)
     expect(absent.indicateurs).toEqual([])
@@ -692,8 +706,8 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         contract: 'theme-facts-v1', theme_id: 'programmes',
         territory: { territory_id: target.territoire, territory_type: target.type },
         indicators: [], indicator_metadata: [], named_reference_evidence: [], readings: [], owned_series: [],
-        collections: [{ indicator_id: 'programme_membership', kind: 'anchored_membership', unit: 'adhésion',
-          availability: 'observed', entries: [{ detail: sigle, rider, sources: source }], relationships: [] }],
+        collections: [apiRead({ indicator_id: 'programme_membership', kind: 'anchored_membership', unit: 'adhésion',
+          availability: 'observed', entries: [{ detail: sigle, rider, sources: source }], relationships: [] })],
       }, target).indicateurs
       const payload: Payload = { territoires: territoiresFixture, indicateurs: adapted, histoires: [],
         runReport: null, vintages: [], programmes: null }
@@ -712,13 +726,13 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   })
 
   it('projette le total parent de même année depuis le contexte servi (capture live programmes-facts.json)', () => {
-    const provenance = [{ revision_id: 'r1', source_id: 'subventions_scdl', source_name: 'Source subventions', name: 'Source subventions',
+    const provenance = [{ revision_id: 'r1', source_id: 'subventions_scdl', name: 'Source subventions',
       version: '2026-08-05', reference_date: '2026-08-05', publication_date: '2026-08-05' }]
     const response = { contract: 'theme-facts-v1', theme_id: 'programmes', territory: { territory_id: '35238', territory_type: 'commune' },
       indicators: [{ indicator_id: 'subventions_annuelles', value: 71395030.98, status: 'measured', unit: '€', sources: provenance,
         dimensions: { axis: '2025', observation_period: '2025' } }],
       indicator_metadata: [{ indicator_id: 'subventions_annuelles', unit: '€', context: { parent: { id: '243500139', type: 'epci', name: 'Rennes Métropole' },
-        points: [{ axis: '2025', observation_period: '2025', value: 91260697.91, status: 'measured', provenance }] } }],
+        points: [{ axis: '2025', observation_period: '2025', value: 91260697.91, status: 'measured', sources: provenance }] } }],
       named_reference_evidence: [], readings: [], collections: [], owned_series: [] }
     const rows = themeFactsRowsFromApi('programmes', response, cible, { epci: '243500139' }).indicateurs
     expect(rows.find((row) => row.territoire === '243500139')).toMatchObject({ type: 'epci', key: 'subventions_annuelles', dimension: '2025', value: 91260697.91, vintage_source: 'Source subventions' })
@@ -731,9 +745,9 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     expect(() => themeFactsRowsFromApi('programmes', {
       contract: 'theme-facts-v1', theme_id: 'programmes', territory: { territory_id: '35238', territory_type: 'commune' },
       indicators: [], indicator_metadata: [], named_reference_evidence: [], readings: [], owned_series: [],
-      collections: [{ indicator_id: 'membership', kind: 'anchored_membership', unit: 'adhésion', availability: 'observed', entries: [
+      collections: [apiRead({ indicator_id: 'membership', kind: 'anchored_membership', unit: 'adhésion', availability: 'observed', entries: [
         { detail: 'ACV', rider: null, sources: [{ source_id: 's', name: 'S', version: 'v', reference_date: null, publication_date: null }] },
-      ], relationships: [] }],
+      ], relationships: [] })],
     }, cible)).toThrow(/Date de référence/)
   })
 
@@ -742,9 +756,9 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       contract: 'theme-facts-v1', theme_id: 'programmes',
       territory: { territory_id: cible.territoire, territory_type: cible.type },
       indicators: [], indicator_metadata: [], named_reference_evidence: [], readings: [], owned_series: [],
-      collections: [{ indicator_id: 'programme_membership', kind: 'anchored_membership', unit,
+      collections: [apiRead({ indicator_id: 'programme_membership', kind: 'anchored_membership', unit,
         availability: 'observed', entries: [{ detail: 'ACV', rider: null, sources: [{ source_id: 's', name: 'S',
-          version: 'v', reference_date: '2026-01-01', publication_date: null }] }], relationships: [] }],
+          version: 'v', reference_date: '2026-01-01', publication_date: null }] }], relationships: [] })],
     })
     expect(themeFactsRowsFromApi('programmes', response('count'), cible).indicateurs[0]?.unit).toBe('count')
     for (const malformed of [undefined, null, '', '  ', 12]) {
@@ -792,9 +806,9 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const resource = nativeResources('habitat').find((item) => item.resource_id === 'prix_m2')!
     const response = nativeReadFixture({ target: { kind: 'territory', type: 'commune', id: '35238' },
       intent: { kind: 'facts' } }, resource)
-    expect(response.points).toContainEqual(expect.objectContaining({ axis: '2025' }))
+    expect(response.result).toContainEqual(expect.objectContaining({ cellule: { axis: '2025' } }))
     expect(response).not.toHaveProperty('value')
-    expect(response.scalar_facet).toMatchObject({ shape: 'scalar', source_facet: 'prix_m2',
+    expect(response.scalar_facet).toMatchObject({ source_facet: 'prix_m2',
       descriptor: { indicator_id: 'prix_m2', unit: '€/m²' }, observation: { territory_id: '35238' } })
     expect(response.scalar_facet.content_version).not.toBe(response.content_version)
 
@@ -844,7 +858,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const seriesSources = scalarSources.map(({ name, ...item }) => ({ ...item, source_name: name }))
     const scalarDescriptor = { indicator_id: 'prix_m2', unit: '€/m²', direction: apiDirection, completeness: 'sparse',
       descriptor_version: 'scalar-descriptor-v1' }
-    const focal = { resource: 'prix_m2', shapes: ['scalar', 'ordered_series'], data: {
+    const focal = { resource: 'prix_m2', shapes: ['scalar', 'ordered_series'], data: apiRead({
       resource: 'prix_m2', target: { kind: 'territory', type: 'commune', id: cible.territoire },
       dataset_id: 'dvf_prix_m2', theme_id: 'habitat', publication_id: 'series-publication-v1',
       content_version: 'series-publication-v1', reference_content_version: 'reference-v1',
@@ -856,16 +870,16 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         { axis: '2024', observation_period: '2024', value: 211, status: 'measured', provenance: seriesSources },
         { axis: '2025', observation_period: '2025', value: 230, status: 'measured', provenance: seriesSources },
       ],
-      scalar_facet: { shape: 'scalar', source_facet: 'prix_m2', content_version: 'scalar-publication-v1',
+      scalar_facet: { source_facet: 'prix_m2', content_version: 'scalar-publication-v1',
         reference_content_version: 'reference-v1', descriptor_version: 'scalar-descriptor-v1',
         descriptor: scalarDescriptor,
         observation: { territory_id: cible.territoire, territory_type: 'commune', status: 'measured',
           value: 700, support_count: 12, denominator_count: 20, sources: scalarSources } },
-    } }
+    }) }
     const densityScope = { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 2 }
     const comparison = { theme_id: 'habitat', comparison_reads: [{ resource: 'prix_m2', shapes: focal.shapes,
       data: { resource: 'prix_m2', target: focal.data.target, contract: 'indicator-comparison-v1',
-        complete_theme: false, indicator_id: 'prix_m2', theme_id: 'habitat', shape: 'series',
+        complete_theme: false, indicator_id: 'prix_m2', theme_id: 'habitat',
         content_version: 'series-publication-v1',
         reference_content_version: 'reference-v1', selection: null,
         scope: densityScope,
@@ -873,7 +887,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
           unit: '€/m²',
           descriptor_version: 'series-descriptor-v1', rank: 2, rank_size: 2,
           owned_content_version: 'series-publication-v1' },
-        scalar_facet: { shape: 'scalar', source_facet: 'prix_m2', content_version: 'scalar-publication-v1',
+        scalar_facet: { source_facet: 'prix_m2', content_version: 'scalar-publication-v1',
           reference_content_version: 'reference-v1', descriptor_version: 'scalar-descriptor-v1',
           comparison_content_version: 'scalar-comparison-publication-v1',
           descriptor: scalarDescriptor, selection: null, scope: densityScope,
@@ -975,7 +989,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const facts = nativeReadFixture({ target, intent: { kind: 'facts' } }, curve)
     const axes = facts.axis_values as string[]
     const numbers = facts.axis_numeric_values as number[]
-    const points = facts.points as Array<Record<string, any>>
+    const points = facts.result as Array<Record<string, any>>
 
     expect(facts.synthetic_fixture).toMatchObject({ kind: 'synthetic_test_fixture', publication_parity: false })
     expect(facts.completeness).toBe('dense_complete')
@@ -983,8 +997,9 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     expect(axes).toHaveLength(73)
     expect(numbers).toEqual(Array.from({ length: 73 }, (_, index) => index * 5))
     expect(points).toHaveLength(73)
-    expect(points[18]).toMatchObject({ axis: 't0090', observation_period: '2026-10-21', value: 0.125, status: 'measured' })
-    expect(points[18]!.provenance[0]).toMatchObject({
+    expect(points[18]).toMatchObject({ cellule: { axis: 't0090' }, observation_period: '2026-10-21',
+      value: 0.125, status: 'measured' })
+    expect(points[18]!.sources[0]).toMatchObject({
       source_id: curve.sources[0], version: 'national-gtfs-outbound-v1',
       vintage_id: 'national-gtfs-outbound-v1', reference_date: '2026-10-10', publication_date: '2026-10-10',
     })
@@ -1021,8 +1036,8 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         statistic: 'mean_all_assessed_communes', required: true },
       availability: 'complete', synthetic_fixture: { publication_parity: false } })
     expect(named).not.toHaveProperty('territory')
-    expect(named.points).toHaveLength(73)
-    expect(named.points[18]).toMatchObject({ axis: 't0090', value: 0.2, status: 'measured' })
+    expect(named.result).toHaveLength(73)
+    expect(named.result[18]).toMatchObject({ cellule: { axis: 't0090' }, value: 0.2, status: 'measured' })
   })
 
   it('projects only publication-coherent Mobility facts, selected means, and named-reference evidence', () => {
@@ -1053,7 +1068,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const comparisonAxisIndex = (facts.axis_values as string[]).indexOf(comparisonAxis)
     expect(projected.facts).toHaveLength((facts.axis_values as string[]).length)
     expect(projected.referenceFacts[comparisonAxisIndex]).toEqual({
-      detail: comparisonAxis, value: named.points[comparisonAxisIndex]!.value,
+      detail: comparisonAxis, value: named.result[comparisonAxisIndex]!.value,
     })
     expect(projected.comparison).toMatchObject({ statistic: 'mean', selectedMemberCount: defaultData.result.selected_member_count,
       valueAtComparisonPoint: defaultData.result.mean, scope: { kind: 'density_class',
@@ -1071,7 +1086,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         scope: { kind: 'explicit_selection', member_count: 2 } })
 
     const mixedProvenance = structuredClone(facts)
-    mixedProvenance.points[1]!.provenance = [{ ...mixedProvenance.points[1]!.provenance[0],
+    mixedProvenance.result[1]!.sources = [{ ...mixedProvenance.result[1]!.sources[0],
       revision_hash: 'f'.repeat(64) }]
     const incoherentFocal = { ...focal, resource_reads: [{ resource: curve.resource_id, shapes: curve.shapes,
       declaration: curveDeclaration, data: mixedProvenance }] }

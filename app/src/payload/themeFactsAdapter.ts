@@ -489,7 +489,8 @@ function legacySeriesPointSources(point: Row, read: SemanticThemeRead,
   // no label. An observed point carries exactly one bound source.
   const descriptorOnly = point.status === 'missing' && point.value === null &&
     point.observation_period === null && declared.length === 1 &&
-    !texteNonVide(declared[0]!.version) && !texteNonVide(declared[0]!.name)
+    !texteNonVide(declared[0]!.version) && !texteNonVide(declared[0]!.name) &&
+    declared[0]!.reference_date === null && declared[0]!.publication_date === null
   if (descriptorOnly) {
     const data = read.data
     const sourceId = declared[0]!.source_id
