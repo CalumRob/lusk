@@ -75,7 +75,7 @@ For dual `prix_m2`, request `axis_comparisons` for the annual/series projection 
 _Avoid_: le flag (name the switch and its default), le préchargement bloquant (background warm-up must never delay the active theme's render), repli statique (the forbidden fallback), le registre (the registry is THE canonical list — extend it, never bypass it)
 
 **Version de ressource publiée** (ADR-0049, anciennement « Version de table publiée »):
-The content identity of one **Ressource sémantique de service** as published: the hash of its Artefact de ressource (facts, descriptor, provenance, comparison). It changes only when that resource's validated facts or meaning change; it is distinct from a source's observation date or vintage, a Parquet file's encoding, and a whole-site release. What is live is the set of `(ressource, version)` pairs, whatever each resource's storage shape (scalar, declared profile, owned series, observed collection, AEDAR). The shape decides the typed table; the resource decides the version. **Transition (2026-11-24):** migrations 046–048 land the per-resource registry, scalar/profile comparison markers and version-bound discovery descriptors. The #1140 API reads the requested resource's registry row and per-resource comparison marker; series, collections and AEDAR keep their storage markers plus the registry gate. **Retirement (#1141):** migration 049 drops the typed-reading tables, their per-theme markers and the global scalar/profile comparison singletons after the per-resource API is live. `table_publication` retains only `territory_reference`, `ordered_series`, `aedar_territorial_aggregate` and `aedar_territory_summary`; scalar/profile facts remain under `resource_publication`. The app has no typed-reading consumer. `adopt` must complete before 049: on a post-049 schema it refuses with `adoption_globale_retiree` before reading any dropped marker. **Adoption boundary (#1142):** before the first live adoption the splitter may align legacy producer outputs to persisted serving grains (including embedding comparisons). From that adoption onward the artefact version definition is frozen; build-only metadata is outside the facts and no adopted version is reinterpreted.
+The content identity of one **Ressource sémantique de service** as published: the hash of its Artefact de ressource (facts, descriptor, provenance, comparison). It changes only when that resource's validated facts or meaning change; it is distinct from a source's observation date or vintage, a Parquet file's encoding, and a whole-site release. What is live is the set of `(ressource, version)` pairs, whatever each resource's storage shape (scalar, declared profile, owned series, observed collection, AEDAR). The shape decides the typed table; the resource decides the version. **Superseded in part by ADR-0050 (2026-12-01):** every resource moves, one at a time, to a single Cellule store; the shape becomes a property of the descriptor, not a table. Only the live version of a resource is kept in the serving database. **Transition (2026-11-24):** migrations 046–048 land the per-resource registry, scalar/profile comparison markers and version-bound discovery descriptors. The #1140 API reads the requested resource's registry row and per-resource comparison marker; series, collections and AEDAR keep their storage markers plus the registry gate. **Retirement (#1141):** migration 049 drops the typed-reading tables, their per-theme markers and the global scalar/profile comparison singletons after the per-resource API is live. `table_publication` retains only `territory_reference`, `ordered_series`, `aedar_territorial_aggregate` and `aedar_territory_summary`; scalar/profile facts remain under `resource_publication`. The app has no typed-reading consumer. `adopt` must complete before 049: on a post-049 schema it refuses with `adoption_globale_retiree` before reading any dropped marker. **Adoption boundary (#1142):** before the first live adoption the splitter may align legacy producer outputs to persisted serving grains (including embedding comparisons). From that adoption onward the artefact version definition is frozen; build-only metadata is outside the facts and no adopted version is reinterpreted.
 _Avoid_: version de table (the pre-ADR-0049 unit), version globale, vintage de la source, date de déploiement
 
 **Artefact de ressource** (ADR-0049):
@@ -234,8 +234,16 @@ One reader-built figure in an Atelier — a nuage, a distribution, a table, or a
 _Avoid_: graphique, widget, Figure family (the fiche's declared evidence shapes), Relation (the declared cloud of a Page d'indicateur)
 
 **Cellule**:
-One published number per territory: an **Indicateur** plus a value for every one of its declared coordinates — e.g. `structure_age` · 60–74 ans · femmes, or an AEDAR equipment type · vélo · 15 min · accès, or `prix_m2` · 2022. Every published fact (scalar, profile, series, AEDAR) is reachable as a Cellule; its identity is its producer identity and coordinates, never its label. A Cellule no longer published is shown as such, never silently dropped or replaced.
-_Avoid_: variable (too generic), colonne, métrique
+One published fact for one target: an **Indicateur** plus a value for every one of its declared coordinates — e.g. `structure_age` · 60–74 ans · femmes, or an AEDAR equipment type · vélo · 15 min · accès, or `prix_m2` · 2022. Every published fact (scalar, profile, series, collection, AEDAR) is a Cellule; its identity is its producer identity and coordinates, never its label. A Cellule no longer published is shown as such, never silently dropped or replaced. Since ADR-0050 the Cellule is also the unit of storage: its **target** is a territory or a reference declared by its resource (e.g. a named reference curve), its value is a number or a membership (yes), it carries a **Statut de Cellule**, its own sources and vintages, and its resource's **Règle d'absence** says what an absent Cellule means. Each resource version declares its set of Cellules; a fact outside that set does not exist.
+_Avoid_: variable (too generic), colonne, métrique, ligne (storage), point (series only)
+
+**Statut de Cellule** (ADR-0050):
+What a published Cellule says about its value, from one closed set: mesurée, secret statistique (suppressed), non disponible, non prise en charge (unsupported), non publiée — with an optional reason. A value exists if and only if the Cellule is mesurée. An explicit status says more than an absence: « non disponible » is published knowledge, an absent Cellule is governed by the Règle d'absence.
+_Avoid_: missing (use non disponible + reason), zéro, NA, valeur par défaut
+
+**Règle d'absence** (ADR-0050):
+What a resource declares an absent Cellule to mean: *manquante* (the default — unknown, never zero, never `false`) or *non* (a closed list, e.g. the members of a programme: a territory not listed is not a member). No reader may assume either without the declaration.
+_Avoid_: valeur par défaut, zéro implicite, faux implicite
 
 **Formule**:
 A reader-written expression bound to one variable of a figure (x, y, size or colour), over Cellules chosen for that expression (named A, B, C… within it), with arithmetic operators, constants and a closed set of functions. Its label is the formula itself, marked as computed by the reader; the sources of the Cellules it uses are listed beneath the figure; mixing units warns but does not block. A territory with any missing input — or a division by zero — is not plotted and is counted as such, never treated as zero. A Formule is not a published indicator, has no direction and no rank (ADR-0046).
@@ -742,8 +750,14 @@ snapshot. An absent sparse relation is absence, not a zero or `false`; a missing
 indicator value remains missing. AEDAR address-grain measures are a distinct
 source-grain contract, not a replacement for the retired building/service
 accessibility snapshots or their derived narratives.
+**One read identity is one stored resource (ADR-0050):** no identity is a view over another
+resource's Cellules. Data that overlaps another resource (a latest-year scalar beside its series)
+is computed by the producer and published as its own resource; a relation between resources is a
+declared dependency, and every resource carries its own comparison. Discovery lists the registry,
+one to one.
 _Avoid_: Resource type selected by a caller (physical storage is not domain
-identity), AEDAR as a synonym for the former BPE accessibility score.
+identity), AEDAR as a synonym for the former BPE accessibility score, alias / vue (an identity
+over another resource's facts)
 
 **Vintage**:
 The source identity + version + date shown with every indicator ("BPE 2024 · RP 2021"). What makes the "alive" claim honest.

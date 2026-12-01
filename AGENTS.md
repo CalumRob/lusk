@@ -129,8 +129,10 @@ resource. Until then:
   existing shape unchanged.
 - Fixes to existing adapters are allowed (bugs, performance, contract mismatches); they
   must not add shape-specific concepts. If a fix seems to need one, stop and ask the owner.
-- Work on the unification itself follows #1202 (design first, then migration one
-  resource at a time through the per-resource registry).
+- Work on the unification itself follows #1202 and **ADR-0050** (one Cellule store for
+  every resource; design accepted 2026-12-01): `densite` first, then `aedar`, then one
+  resource at a time through the per-resource registry. A storage switch-over must leave
+  every fact identical; API/app contract changes are separate tickets.
 
 ### General implementation rule — derive facts from contracts; own presentation in the app
 
