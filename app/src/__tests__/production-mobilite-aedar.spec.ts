@@ -211,9 +211,10 @@ it('adapte une réponse AEDAR capturée en lectures de production et pose ses va
         reference_content_version: aedarReady.referenceContentVersion,
         selection: members,
         scope: { kind: 'explicit_selection', member_count: members.length, territory_type: 'commune' },
-        comparisons: item.coordinates.measure.map((measure) => {
+        result: item.coordinates.measure.map((measure) => {
           const fact = aedarReady.facts[0]!
-          const capturedCell = selectedComparisonCaptured.comparisons.find((candidate) => candidate.measure === 'count_5_walk_mean')!
+          const capturedCell = (selectedComparisonCaptured as { result: Array<Record<string, any>> }).result
+            .find((candidate) => candidate.measure === 'count_5_walk_mean')!
           return { ...capturedCell, ...fact, typequ: null, measure,
             comparison_context: 'selected_comparison', statistic: 'pooled',
             group_value: measure === 'meanDiversity' || measure.endsWith('Diversity') ? 7.4 : 1739,

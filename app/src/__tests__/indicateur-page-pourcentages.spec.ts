@@ -127,10 +127,10 @@ describe('Pages d’indicateur — unités % rendues ×100 (#466)', () => {
     // The displayed comparison and highlighted fact are tied to the explicitly
     // marked synthetic API observations, not retired published numbers.
     const ligne = ligneDuTableau(wrapper, '22001')
-    const focal = cohort!.observations.find((observation: any) => observation.territory.id === '22001')
+    const focal = cohort!.result.find((row: any) => row.territory.id === '22001')
     expect(focal.value).toBe(NATIVE_API_SCENARIOS.percentagePages.unemployment)
     expect(ligne.findAll('td')[1]!.text()).toBe(display(focal.value))
-    const measured = cohort!.observations.filter((observation: any) => observation.status === 'measured')
+    const measured = cohort!.result.filter((row: any) => row.status === 'measured')
     const high = measured.reduce((best: any, candidate: any) => candidate.value > best.value ? candidate : best)
     const low = measured.reduce((best: any, candidate: any) => candidate.value < best.value ? candidate : best)
     const extremes = wrapper.findAll('.extremes article')
