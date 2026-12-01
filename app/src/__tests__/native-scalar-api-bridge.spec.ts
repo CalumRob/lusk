@@ -6,7 +6,6 @@ import { validerCatalogueNavigateur } from '@/payload/validate'
 import type { ScalarComparisonRequest } from '@/payload/scalarCohort'
 import type { Territoire, TerritoireType } from '@/payload/types'
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
-import { asReadEnvelope, nativeResources, replayCapturedBatchV2 } from './helpers/semanticApiFixtures'
 
 type NativeCapture = {
   level: TerritoireType
@@ -31,14 +30,8 @@ const metadata = { ...validerCatalogueNavigateur(rawMetadata, 'theme_demographie
 afterEach(() => vi.unstubAllGlobals())
 
 async function adaptNativeCapture(wire: NativeCapture, corruption?: 'descriptor' | 'facet') {
-  // These wire captures predate the additive discovery capabilities. Keep the
-  // captured facts, clocks and requests unchanged; supply only those new flags
-  // from today's producer-derived, database-free catalogue.
-  const catalogue = wire.catalogue.resources.map((captured) => {
-    const current = nativeResources().find((candidate) => candidate.resource_id === captured.resource_id)
-    if (!current) throw new Error(`Captured scalar resource is no longer declared: ${captured.resource_id}`)
-    return { ...captured, map_eligible: current.map_eligible, counts_available: current.counts_available }
-  })
+  // The capture carries the API's own discovery answer, flags included.
+  const catalogue = wire.catalogue.resources
   const cohortData = wire.cohort.response.results[0].data
   const territories: Territoire[] = wire.territories ?? cohortData.cohort.members.map((row: { id: string; type: TerritoireType; name: string }) => ({
     territoire: row.id, type: row.type, nom: row.name,
@@ -49,7 +42,7 @@ async function adaptNativeCapture(wire: NativeCapture, corruption?: 'descriptor'
   const comparisonResponse = structuredClone(wire.comparison.response)
   const focalResponse = structuredClone(wire.focal.response)
   if (corruption === 'descriptor') comparisonResponse.results[0].data.result.descriptor_version = 'wrong-descriptor'
-  if (corruption === 'facet') focalResponse.results[0].data.comparison_facet = 'wrong-facet'
+  if (corruption === 'facet') focalResponse.results[0].data.descriptor.comparison_facet = 'wrong-facet'
 
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     expect(String(input)).toBe('/api/resources/read-batch')
@@ -58,26 +51,13 @@ async function adaptNativeCapture(wire: NativeCapture, corruption?: 'descriptor'
     const captured = item.intent.kind === 'facts'
       ? item.target.kind === 'territory_cohort' ? wire.cohort : { ...wire.focal, response: focalResponse }
       : { ...wire.comparison, response: comparisonResponse }
+    // The capture posted the request the app sends (v2 contract, correlated
+    // ids): the app's request must equal it exactly, and the real API answer
+    // is replayed verbatim. A captured hard failure keeps its status/body: it
+    // is a whole-request failure, never a typed publication outcome.
     expect(request.contract).toBe('semantic-read-batch-v2')
-    expect(request.items.map(({ id: _requestId, ...rest }) => rest))
-      .toEqual(captured.request.items.map(({ id: _capturedId, ...rest }: Record<string, any>) => rest))
-    // A captured hard failure keeps its status/body: it is a whole-request
-    // failure, never a typed publication outcome.
-    if ((captured.response_status ?? 200) >= 400) {
-      return new Response(JSON.stringify(captured.response), { status: captured.response_status })
-    }
-    // The captured bodies predate the one read envelope; present each captured
-    // data body in the API's row layout at the replay boundary (#1228).
-    const replayed = replayCapturedBatchV2(captured.response, request.items) as {
-      results: Array<Record<string, any>> }
-    const results = replayed.results.map((result) => ({
-      ...result,
-      data: 'result' in (result.data as Record<string, any>)
-        ? result.data : asReadEnvelope(result.data as Record<string, any>,
-          (result.data as Record<string, any>).target),
-    }))
-    return new Response(JSON.stringify({ ...replayed, results }),
-      { status: captured.response_status ?? 200 })
+    expect(request).toEqual(captured.request)
+    return new Response(JSON.stringify(captured.response), { status: captured.response_status ?? 200 })
   })
   vi.stubGlobal('fetch', fetcher)
 

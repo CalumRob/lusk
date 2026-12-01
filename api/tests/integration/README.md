@@ -734,6 +734,23 @@ python -m pytest api/tests/integration/test_cellule_store_http.py -q
 
 Neither proof switches a real database: the live switch-over is #1217.
 
+### Native bridge captures (#857, #1252)
+
+Three modules write the public answers the app's bridge specs replay:
+`test_native_scalar_bridge_capture.py` (six scenarios), `test_native_series_family_capture.py`
+(four families) and `test_native_series_page_boundary.py`. Each posts exactly the request the
+app sends (`contract: semantic-read-batch-v2` and the request-correlated ids
+`semantic-<index>-<resource>`), so every artefact is the real API answer and the specs replay it
+verbatim: no v1 → v2 conversion and no body the API did not produce.
+
+- `native-scalar-<scenario>-api.json` and `native-state-calendar-boundary.json` are tracked under
+  `app/src/__tests__/fixtures/`. Regenerate them by running the modules through the guarded
+  runner with `PYTEST_ADDOPTS=--basetemp=<directory outside the repository, forward slashes>`
+  and copying the written files unchanged (never edit a captured body by hand).
+- The family captures are not tracked: `npm --prefix app run verify:series-native-bridge --
+  <external-output-directory>` produces fresh ones and runs `native-series-semantic-bridge.spec.ts`
+  against them.
+
 ## Current retained model and migration selectors
 
 Migration 036 and 039 rehearsals were retired with #1240 (both applied live);

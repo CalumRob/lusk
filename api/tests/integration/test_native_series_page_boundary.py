@@ -14,6 +14,10 @@ from api.tests.integration.test_postgres_publication import canonical_db_env
 
 pytestmark = pytest.mark.integration
 
+# The request the app sends: the v2 contract and `semantic-<index>-<resource>` ids,
+# so every captured body is the real API answer and the spec replays it verbatim.
+BATCH_CONTRACT = "semantic-read-batch-v2"
+
 
 def test_capture_native_state_calendar_comparison_boundary(canonical_db_env, tmp_path):
     import psycopg
@@ -108,7 +112,8 @@ def test_capture_native_state_calendar_comparison_boundary(canonical_db_env, tmp
                     item["coordinates"] = coordinates
                 if fields is not None:
                     item["fields"] = fields
-                request = {"items": [{"id": "scalar-0-artif_par_habitant", **item}]}
+                request = {"contract": BATCH_CONTRACT,
+                           "items": [{"id": "semantic-0-artif_par_habitant", **item}]}
                 response = client.post('/api/resources/read-batch', json=request)
                 return {"request": request, "response_status": response.status_code, "response": response.json()}
 
@@ -125,16 +130,16 @@ def test_capture_native_state_calendar_comparison_boundary(canonical_db_env, tmp
             roles = read(target, {"kind": "fixed_comparison", "context": "default"},
                          coordinates={"declared_detail": ["M2", "M3"]}, fields=["axis_comparisons"])
             bridge_items = [
-                {"id": "scalar-0-artif_par_habitant", "resource": "artif_par_habitant",
+                {"id": "semantic-0-artif_par_habitant", "resource": "artif_par_habitant",
                  "target": {"kind": "territory_cohort", "type": "epci"}, "intent": {"kind": "facts"},
                  "fields": ["value"]},
-                {"id": "scalar-1-artif_par_habitant", "resource": "artif_par_habitant",
+                {"id": "semantic-1-artif_par_habitant", "resource": "artif_par_habitant",
                  "target": target, "intent": {"kind": "facts"}},
-                {"id": "scalar-2-artif_par_habitant", "resource": "artif_par_habitant",
+                {"id": "semantic-2-artif_par_habitant", "resource": "artif_par_habitant",
                  "target": target, "intent": {"kind": "fixed_comparison", "context": "default"},
                  "fields": ["axis_comparisons"]},
             ]
-            bridge_response = client.post('/api/resources/read-batch', json={"items": bridge_items})
+            bridge_response = client.post('/api/resources/read-batch', json={"contract": BATCH_CONTRACT, "items": bridge_items})
             assert bridge_response.status_code == 200, bridge_response.text
         for capture in (cohort, focal, fixed, calendar, selected):
             assert capture["response_status"] == 200, capture
@@ -147,7 +152,7 @@ def test_capture_native_state_calendar_comparison_boundary(canonical_db_env, tmp
         assert selected_data["result"]["reason"] == "selected_coordinate_has_no_comparison_result"
         capture = {"schema": canonical_db_env["schema"], "catalogue": catalogue.json(), "territories": territories,
                    "cohort": cohort, "focal": focal, "fixed": fixed, "calendar": calendar, "selected": selected,
-                   "roles": roles, "application_bridge": {"request": {"items": bridge_items},
+                   "roles": roles, "application_bridge": {"request": {"contract": BATCH_CONTRACT, "items": bridge_items},
                        "response_status": bridge_response.status_code, "response": bridge_response.json()}}
         output = tmp_path / 'native-state-calendar-boundary.json'
         output.write_text(json.dumps(capture, indent=2, ensure_ascii=False), encoding='utf-8')
@@ -175,7 +180,7 @@ def test_capture_native_state_calendar_comparison_boundary(canonical_db_env, tmp
         corrupt_ties(3)
         try:
             broken = client.post('/api/resources/read-batch', json={
-                "items": [{"id": "scalar-0-artif_par_habitant", "resource": "artif_par_habitant",
+                "contract": BATCH_CONTRACT, "items": [{"id": "semantic-0-artif_par_habitant", "resource": "artif_par_habitant",
                            "target": target, "intent": {"kind": "fixed_comparison", "context": "default"},
                            "fields": ["axis_comparisons"]}]})
             assert broken.status_code == 503, (broken.status_code, broken.text)
@@ -183,7 +188,7 @@ def test_capture_native_state_calendar_comparison_boundary(canonical_db_env, tmp
         finally:
             corrupt_ties(1)
         healed = client.post('/api/resources/read-batch', json={
-            "items": [{"id": "scalar-0-artif_par_habitant", "resource": "artif_par_habitant",
+            "contract": BATCH_CONTRACT, "items": [{"id": "semantic-0-artif_par_habitant", "resource": "artif_par_habitant",
                        "target": target, "intent": {"kind": "fixed_comparison", "context": "default"},
                        "fields": ["axis_comparisons"]}]})
         assert healed.status_code == 200, healed.text

@@ -736,7 +736,8 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
   const result = value.result
   const selection = scopedMembers(input)
   const cohortEvidence = cohort.cohort
-  const cohortObservations = cohort.result
+  // The cohort facet answers the API's one row list; a malformed body is refused.
+  const cohortObservations = readRows(cohort, 'scalar_facet.cohort.result') as Array<Record<string, any>>
   // The producer's focal scalar facet keeps its single `observation` (API
   // `_scalar_facet_snapshot`); only the cohort facet answers rows.
   const focalObservation = focal.observation
@@ -787,7 +788,7 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
 
   const sourceIdentity = (source: Row) => JSON.stringify([source.source_id, source.vintage_id,
     source.version, source.reference_date ?? null, source.publication_date ?? null])
-  const factSources = new Set((Array.isArray(cohortObservations) ? cohortObservations : []).flatMap((observation: Row) =>
+  const factSources = new Set(cohortObservations.flatMap((observation: Row) =>
     Array.isArray(observation.sources) ? observation.sources.filter(record).map(sourceIdentity) : []))
   const comparisonSources = result.comparison_sources
   if (!Array.isArray(comparisonSources) || comparisonSources.length === 0 ||
@@ -799,21 +800,19 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
         new Set(comparisonSources.map(sourceIdentity)).size !== comparisonSources.length) throw new Error('scalar comparison provenance mismatch')
 
   const factValues = new Map<string, number>()
-  if (Array.isArray(cohortObservations)) {
-    for (const observation of cohortObservations) {
-      if (!record(observation) || !record(observation.territory) ||
-          observation.territory.type !== facts.resolved_cohort_type ||
-          !scalarCohortMembers.some((member) => member.id === observation.territory.id) ||
-          factValues.has(observation.territory.id) ||
-          !isCelluleStatus(observation.status)) return false
-      if (observation.status === 'measured') {
-        if (!finite(observation.value)) return false
-        factValues.set(observation.territory.id, observation.value)
-      } else {
-        if (observation.value !== null && observation.value !== undefined) return false
-      }
+  for (const observation of cohortObservations) {
+    if (!record(observation.territory) ||
+        observation.territory.type !== facts.resolved_cohort_type ||
+        !scalarCohortMembers.some((member) => member.id === observation.territory.id) ||
+        factValues.has(observation.territory.id) ||
+        !isCelluleStatus(observation.status)) return false
+    if (observation.status === 'measured') {
+      if (!finite(observation.value)) return false
+      factValues.set(observation.territory.id, observation.value)
+    } else {
+      if (observation.value !== null && observation.value !== undefined) return false
     }
-  } else throw new Error('scalar cohort observation evidence malformed')
+  }
   if (selection) {
     const selectedValues = selection.map((member) => factValues.get(member.id)).filter(finite)
     if (selectedValues.length !== result.eligible_count ||
