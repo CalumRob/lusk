@@ -66,8 +66,15 @@ of the resource's descriptor (how many axes, which ones), not a set of tables.
 - **Order:** tracer bullet on `densite` (the whole path, cheap loop), then `aedar` (volume and
   four axes: the model's stress test), then every other resource through the registry; each
   adapter is deleted when its last resource leaves it.
+- **Legacy rows (amendment 2026-12-02, owner):** a switch-over does not delete the resource's
+  rows from its shape's tables; they stay, unread, until the legacy tables are dropped wholesale
+  at the end of the migration (#1226). This avoids a per-shape delete seam. It holds only because
+  every read of a Cellule-stored resource is bound to the registry; the existing stale-row
+  injection of the Cellule HTTP proof is the guard (no new guard), extended whenever a resource
+  with a cross-resource read moves (`part_passoires` → `distribution_dpe`, the `prix_m2` facet).
+  `apply --to-legacy` (#1241) rewrites the legacy rows before switching back.
 - **Switch-over gate, per resource:** republish the same artefact (same version) into the Cellule
-  store and delete its old rows in the same transaction; facts compared one by one (values,
+  store; facts compared one by one (values,
   versions, ranks, sources, statuses) must be identical, first on a restored copy, then live.
 - **Contract changes are separate steps.** Where the API grammar or the app encodes the per-shape
   model (`family`, per-shape fields, aliases such as `raccordement_reference`, the two AEDAR
