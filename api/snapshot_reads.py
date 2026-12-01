@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from fastapi import HTTPException
 
+from api import cellule_store
 from api.comparison_members import ComparisonInputError, resolve_commune_members
 from api.field_selection import normalize_field_selection
 from api.observed_collections import (collection_comparison, collection_comparison_preflight,
@@ -25,6 +26,28 @@ _COMPARISON_RESULT_FIELDS = {
     "selected_member_count", "eligible_count", "missing_count", "mean", "mean_curve", "member_ranks",
 }
 _COMPARISON_MANDATORY_FIELDS = {"status", "reason"}
+
+
+def _cellule_scalar_shapes(conn, indicator_id):
+    """The registry's shape rows for a Cellule-stored scalar, or ``None``.
+
+    ``None`` means the legacy tables answer this resource; an empty list means
+    the registry places it in the Cellule store but publishes no descriptor.
+    """
+    if cellule_store.resource_storage(conn, indicator_id) != "cellule":
+        return None
+    return ([("cellule_resource_descriptor", "scalar")]
+            if cellule_store.scalar_descriptor(conn, indicator_id) else [])
+
+
+def _scalar_theme_levels(conn, indicator_id):
+    """``(theme_id, allowed_levels)`` from whichever store serves the resource."""
+    if cellule_store.resource_storage(conn, indicator_id) == "cellule":
+        return cellule_store.scalar_theme_levels(conn, indicator_id)
+    row = conn.execute(
+        "SELECT theme_id,allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
+        (indicator_id,)).fetchone()
+    return (row[0], tuple(row[1])) if row else None
 
 
 def _dual_scalar_projection_fields(selected_fields, include_scalar_facet,
@@ -314,30 +337,41 @@ def _comparison_sources_by_indicator(rows):
 
 
 def _published_comparison_sources(conn, *, family, context, group_id, cohort_type, facets,
-                                  content_version, expected_counts):
+                                  content_version, expected_counts, storages=None):
     """Read source/vintage metadata published for one resolved comparison group.
 
     Fixed-context reads deliberately address the group/facet lineage projection;
     they must not rediscover provenance by joining the cohort's observations.
+    A facet the registry places in the Cellule store reads its own lineage rows.
     """
     if not facets:
         return {}
-    try:
-        rows = _execute_comparison_publication_read(conn,
-        """SELECT l.facet_id,l.source_id,l.vintage_id,sd.name,sv.version,
-                  sv.reference_date,sv.publication_date,l.comparison_content_version
-           FROM comparison_source_lineage l
-           JOIN source_dataset sd USING(source_id)
-           JOIN source_vintage sv USING(source_id,vintage_id)
-           WHERE l.comparison_family=%s AND l.comparison_context=%s
-             AND l.group_id=%s AND l.territory_type=%s AND l.facet_id=ANY(%s)
-           ORDER BY l.facet_id,l.source_id,l.vintage_id""",
-         (family, context, group_id, cohort_type, sorted(facets)),
-        ).fetchall()
-    except Exception as error:
-        if getattr(error, "sqlstate", None) in ("42P01", "42703"):
-            raise HTTPException(503, "Published comparison provenance is unavailable") from error
-        raise
+    storages = storages or {}
+    legacy_facets = sorted(facet for facet in facets
+                           if storages.get(facet, "legacy") == "legacy")
+    cellule_facets = sorted(facet for facet in facets
+                            if storages.get(facet) == "cellule")
+    rows = []
+    if legacy_facets:
+        try:
+            rows.extend(_execute_comparison_publication_read(conn,
+            """SELECT l.facet_id,l.source_id,l.vintage_id,sd.name,sv.version,
+                      sv.reference_date,sv.publication_date,l.comparison_content_version
+               FROM comparison_source_lineage l
+               JOIN source_dataset sd USING(source_id)
+               JOIN source_vintage sv USING(source_id,vintage_id)
+               WHERE l.comparison_family=%s AND l.comparison_context=%s
+                 AND l.group_id=%s AND l.territory_type=%s AND l.facet_id=ANY(%s)
+               ORDER BY l.facet_id,l.source_id,l.vintage_id""",
+             (family, context, group_id, cohort_type, legacy_facets),
+            ).fetchall())
+        except Exception as error:
+            if getattr(error, "sqlstate", None) in ("42P01", "42703"):
+                raise HTTPException(503, "Published comparison provenance is unavailable") from error
+            raise
+    if cellule_facets:
+        rows.extend(cellule_store.comparison_source_rows(
+            conn, cellule_facets, context, group_id, cohort_type))
     result = _comparison_sources_by_indicator(rows)
     counts = {facet: 0 for facet in facets}
     for row in rows:
@@ -873,9 +907,10 @@ def _selected_scalar_comparison_inputs(conn, *, theme_id, indicator_id, cohort_t
 
     Comparison results expose the set of sources per indicator, not provenance
     for every observation. Keep the large value result narrow, then fetch each
-    peer indicator's distinct source/vintage records in one bounded query.
+    peer indicator's distinct source/vintage records in one bounded query. A
+    resource the registry places in the Cellule store contributes its own rows.
     """
-    observations = conn.execute(
+    observations = list(conn.execute(
         """SELECT o.indicator_id,o.territory_id,o.territory_type,o.value,o.status
            FROM scalar_observation o JOIN scalar_descriptor d USING(indicator_id)
            WHERE d.theme_id=%s AND (%s::text IS NULL OR d.indicator_id=%s)
@@ -883,10 +918,10 @@ def _selected_scalar_comparison_inputs(conn, *, theme_id, indicator_id, cohort_t
                OR (o.territory_id=%s AND o.territory_type=%s))""",
         (theme_id, indicator_id, indicator_id, cohort_type, list(members),
          territory_id, territory_type),
-    ).fetchall()
+    ).fetchall())
     source_rows = []
     if members:
-        source_rows = conn.execute(
+        source_rows = list(conn.execute(
             """SELECT DISTINCT os.indicator_id,os.source_id,os.vintage_id,sd.name,
                       sv.version,sv.reference_date,sv.publication_date
                FROM scalar_observation_source os
@@ -898,11 +933,23 @@ def _selected_scalar_comparison_inputs(conn, *, theme_id, indicator_id, cohort_t
                  AND os.territory_id=ANY(%s) AND t.territory_type=%s
                ORDER BY os.indicator_id,os.source_id,os.vintage_id""",
             (theme_id, indicator_id, indicator_id, list(members), cohort_type),
-        ).fetchall()
+        ).fetchall())
+    cellule_ids = cellule_store.scalar_resources(conn, theme_id, indicator_id)
+    if cellule_ids:
+        # The registry decides the store: a legacy row for a resource that lives
+        # in the Cellule store is never counted twice.
+        moved = set(cellule_ids)
+        observations = [row for row in observations if row[0] not in moved]
+        source_rows = [row for row in source_rows if row[0] not in moved]
+        observations.extend(cellule_store.scalar_observation_rows(
+            conn, cellule_ids, cohort_type, members, territory_id, territory_type))
+        source_rows.extend(cellule_store.scalar_observation_sources(
+            conn, cellule_ids, cohort_type, members))
     return observations, _comparison_sources_by_indicator(source_rows)
 
 
-def _scalar_comparison_publication_marker(conn, family="scalar", resource_ids=None):
+def _scalar_comparison_publication_marker(conn, family="scalar", resource_ids=None,
+                                          storages=None):
     """Return compatible per-resource fixed-scalar comparison markers."""
     installed = conn.execute(
         "SELECT to_regclass('scalar_resource_comparison_publication')").fetchone()
@@ -912,11 +959,22 @@ def _scalar_comparison_publication_marker(conn, family="scalar", resource_ids=No
         resource_ids = [row[0] for row in _execute_comparison_publication_read(
             conn, "SELECT indicator_id FROM scalar_resource_comparison_publication").fetchall()]
     resource_ids = sorted({str(resource_id) for resource_id in resource_ids})
-    rows = _execute_comparison_publication_read(conn, """SELECT indicator_id,content_version,
-        scalar_content_version,reference_content_version,group_row_count,territory_row_count,
-        lineage_row_count FROM scalar_resource_comparison_publication
-        WHERE indicator_id=ANY(%s)""", (resource_ids,)).fetchall()
-    markers = {row[0]: row[1:] for row in rows}
+    storages = storages or cellule_store.resource_storages(conn, resource_ids)
+    cellule_ids = [resource_id for resource_id in resource_ids
+                   if storages.get(resource_id) == "cellule"]
+    legacy_ids = [resource_id for resource_id in resource_ids
+                  if resource_id not in cellule_ids]
+    markers = {}
+    if legacy_ids:
+        rows = _execute_comparison_publication_read(conn, """SELECT indicator_id,content_version,
+            scalar_content_version,reference_content_version,group_row_count,territory_row_count,
+            lineage_row_count FROM scalar_resource_comparison_publication
+            WHERE indicator_id=ANY(%s)""", (legacy_ids,)).fetchall()
+        markers.update({row[0]: row[1:] for row in rows})
+    if cellule_ids:
+        # The registry row is the pointer and the published comparison's own row
+        # counts prove it belongs to that one live version.
+        markers.update(cellule_store.comparison_marker(conn, cellule_ids))
     if len(markers) != len(resource_ids):
         publication_unavailable(family, "Published scalar comparison is stale or incompatible")
     marker_references = {marker[2] for marker in markers.values()}
@@ -945,19 +1003,28 @@ def _published_scalar_comparison_results(conn, scalar_descriptors, fixed_context
     if not comparable:
         return {}
     indicator_ids = [row[0] for row in comparable]
+    storages = cellule_store.resource_storages(conn, indicator_ids)
     markers = _scalar_comparison_publication_marker(
-        conn, family=publication_family or "scalar", resource_ids=indicator_ids)
+        conn, family=publication_family or "scalar", resource_ids=indicator_ids,
+        storages=storages)
     comparison_versions = {indicator_id: marker[0]
                            for indicator_id, marker in markers.items()}
     selected = (_COMPARISON_RESULT_FIELDS - {"member_ranks"}) if selected_fields is None else set(selected_fields)
-    groups = _execute_comparison_publication_read(conn, """SELECT indicator_id,statistic,
+    cellule_ids = [indicator_id for indicator_id in indicator_ids
+                   if storages.get(indicator_id) == "cellule"]
+    legacy_ids = [indicator_id for indicator_id in indicator_ids
+                  if indicator_id not in cellule_ids]
+    groups = []
+    territories = []
+    if legacy_ids:
+        groups.extend(_execute_comparison_publication_read(conn, """SELECT indicator_id,statistic,
         CASE WHEN %s THEN median ELSE NULL::double precision END,member_count,eligible_count,missing_count,lineage_source_count,
         ((eligible_count=0 AND median IS NULL) OR
          (eligible_count>0 AND median IS NOT NULL AND median NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8))) AS median_valid
         FROM scalar_comparison_group
         WHERE comparison_context=%s AND group_id=%s AND territory_type=%s
-          AND indicator_id=ANY(%s)""", ("median" in selected,context, group_id, territory_type, indicator_ids)).fetchall()
-    territories = _execute_comparison_publication_read(conn, """SELECT indicator_id,
+          AND indicator_id=ANY(%s)""", ("median" in selected,context, group_id, territory_type, legacy_ids)).fetchall())
+        territories.extend(_execute_comparison_publication_read(conn, """SELECT indicator_id,
         CASE WHEN %s THEN value ELSE NULL::double precision END,status,
         CASE WHEN %s THEN rank ELSE NULL::integer END,
         CASE WHEN %s THEN tie_count ELSE NULL::integer END,
@@ -971,10 +1038,18 @@ def _published_scalar_comparison_results(conn, scalar_descriptors, fixed_context
         WHERE comparison_context=%s AND group_id=%s AND territory_type=%s
           AND territory_id=%s AND indicator_id=ANY(%s)""",
         ("focal_value" in selected,"rank" in selected,"rank_ties" in selected,"rank_size" in selected,
-         context, group_id, territory_type, territory_id, indicator_ids)).fetchall()
+         context, group_id, territory_type, territory_id, legacy_ids)).fetchall())
+    if cellule_ids:
+        groups.extend(cellule_store.comparison_groups(
+            conn, cellule_ids, context, group_id, territory_type,
+            "median" in selected))
+        territories.extend(cellule_store.comparison_territory(
+            conn, cellule_ids, context, group_id, territory_type, territory_id,
+            selected))
     peer_territories = []
     if include_member_ranks and "member_ranks" in selected:
-        peer_territories = _execute_comparison_publication_read(conn, """SELECT indicator_id,territory_id,status,
+        if legacy_ids:
+            peer_territories.extend(_execute_comparison_publication_read(conn, """SELECT indicator_id,territory_id,status,
             rank,tie_count,rank_size,
              ((status='measured' AND value IS NOT NULL AND rank IS NOT NULL AND tie_count IS NOT NULL
                  AND rank_size IS NOT NULL AND tie_count>=1 AND rank_size>=1 AND rank>=1
@@ -985,7 +1060,10 @@ def _published_scalar_comparison_results(conn, scalar_descriptors, fixed_context
             WHERE comparison_context=%s AND group_id=%s AND territory_type=%s
               AND territory_id=ANY(%s) AND indicator_id=ANY(%s)
             ORDER BY indicator_id,territory_id""",
-            (context, group_id, territory_type, list(members), indicator_ids)).fetchall()
+            (context, group_id, territory_type, list(members), legacy_ids)).fetchall())
+        if cellule_ids:
+            peer_territories.extend(cellule_store.comparison_peers(
+                conn, cellule_ids, context, group_id, territory_type, members))
     group_by_indicator = {row[0]: row[1:] for row in groups}
     territory_by_indicator = {row[0]: row[1:] for row in territories}
     peers_by_indicator = {}
@@ -1012,7 +1090,7 @@ def _published_scalar_comparison_results(conn, scalar_descriptors, fixed_context
     sources = _published_comparison_sources(conn, family="scalar", context=context,
         group_id=group_id, cohort_type=cohort_type, facets=set(indicator_ids),
         content_version=comparison_versions, expected_counts={indicator: group_by_indicator[indicator][5]
-            for indicator in indicator_ids})
+            for indicator in indicator_ids}, storages=storages)
     results = {}
     for indicator_id in indicator_ids:
         _statistic, median_value, member_count, eligible_count, missing_count, _lineage_count, _median_valid = group_by_indicator[indicator_id]
@@ -1074,6 +1152,10 @@ def _theme_comparison_snapshot(conn, territory_type, territory_id, theme_id, sel
            FROM scalar_descriptor WHERE theme_id=%s AND (%s::text IS NULL OR indicator_id=%s)
            ORDER BY indicator_id""", (theme_id, indicator_id, indicator_id)
     ).fetchall()
+    # A resource the registry places in the Cellule store contributes its own
+    # descriptor row; the theme query above is the legacy store's answer only.
+    scalar_descriptors = cellule_store.merge_scalar_descriptors(
+        conn, scalar_descriptors, theme_id, indicator_id)
     if preflight_only and profiles is None:
         profile_rows = conn.execute("""SELECT indicator_id,comparison_scalar FROM profile_descriptor
             WHERE theme_id=%s AND %s=ANY(allowed_levels)
@@ -1398,6 +1480,14 @@ def _batch_indicator_resource(conn, indicator_id, snapshot_state):
     if series_exists and conn.execute(
             "SELECT 1 FROM series_descriptor WHERE indicator_id=%s", (indicator_id,)).fetchone():
         shape_rows.append(("series_descriptor", "series"))
+    # The registry decides the store: a Cellule-stored resource keeps its
+    # API-visible shape but its descriptor and rows come from the Cellule store.
+    if cellule_store.resource_storage(conn, indicator_id) == "cellule":
+        cellule_descriptor = cellule_store.scalar_descriptor(conn, indicator_id)
+        shape_rows = ([("cellule_resource_descriptor", "scalar")]
+                      if cellule_descriptor else [])
+        scalar_descriptor = ((cellule_descriptor[1], tuple(cellule_descriptor[6] or ()))
+                             if cellule_descriptor else None)
     owned = _owned_series_route(conn, indicator_id)
     collections = tuple(collection_descriptors(conn, indicator_id=indicator_id))
     resolved = _ResolvedIndicatorResource(None, tuple(shape_rows), owned, collections,
@@ -2166,12 +2256,18 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
         resource = _batch_indicator_resource(conn, indicator_id, snapshot_state)
         shape_rows = list(resource.shape_rows)
     if snapshot_state is None:
-        for table, shape in (("scalar_descriptor", "scalar"),
-                             ("profile_descriptor", "profile"),
-                             ("series_descriptor", "series")):
-            if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] and conn.execute(
-                    f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)).fetchone():
-                shape_rows.append((table, shape))
+        if cellule_store.resource_storage(conn, indicator_id) == "cellule":
+            # The registry, never a table's presence, decides the store and the
+            # API-visible shape (ADR-0050).
+            shape_rows = ([("cellule_resource_descriptor", "scalar")]
+                          if cellule_store.scalar_descriptor(conn, indicator_id) else [])
+        else:
+            for table, shape in (("scalar_descriptor", "scalar"),
+                                 ("profile_descriptor", "profile"),
+                                 ("series_descriptor", "series")):
+                if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] and conn.execute(
+                        f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)).fetchone():
+                    shape_rows.append((table, shape))
         owned = _owned_series_route(conn,indicator_id)
         collections = collection_descriptors(conn,indicator_id=indicator_id)
     else:
@@ -2229,10 +2325,15 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
         live_territory_reference_version(
             conn, expected_content_version=publication.reference_content_version)
         marker = (publication.content_version, publication.reference_content_version)
-        descriptor = ((resource.scalar_descriptor[1],) if snapshot_state is not None else
-                      conn.execute("SELECT allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
-                                   (indicator_id,)).fetchone())
-        if not descriptor or territory_type not in descriptor[0]:
+        if publication.storage == "cellule":
+            descriptor = cellule_store.scalar_descriptor(conn, indicator_id)
+            allowed = (descriptor[6],) if descriptor else None
+        else:
+            descriptor = ((resource.scalar_descriptor[1],) if snapshot_state is not None else
+                          conn.execute("SELECT allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
+                                       (indicator_id,)).fetchone())
+            allowed = (descriptor[0],) if descriptor else None
+        if not allowed or territory_type not in (allowed[0] or ()):
             raise HTTPException(422, "Indicator is not declared for this territory level")
         return {"content_version": marker[0], "reference_content_version": marker[1],
                 "supported_fields": {"value", "support_count", "denominator_count", "status"}}
@@ -2274,6 +2375,15 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
     scalar_selection = normalize_field_selection(fields, set(scalar_columns) | {"status"})
     selected_scalar_columns = (tuple(scalar_columns) if scalar_selection is None else
                                tuple(name for name in scalar_selection if name in scalar_columns))
+    if publication.storage == "cellule":
+        # One store, one fact layout: the Cellule rows are presented in the
+        # scalar response's own projection, so the contract does not change.
+        result = cellule_store.scalar_fact_row(conn, indicator_id, territory_type,
+            territory_id, set(selected_scalar_columns), publication.content_version)
+        if result is None:
+            raise HTTPException(404, "Declared scalar observation is unavailable")
+        result["reference_content_version"] = marker[1]
+        return result
     scalar_projection = ["o.indicator_id", "o.territory_id", "o.territory_type"]
     if "value" in selected_scalar_columns:
         scalar_projection.append(scalar_columns["value"])
@@ -2574,12 +2684,16 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
                 "members": members, "scope": scope}
     shapes = list(resource.shape_rows) if resource else []
     if resource is None:
-        for table, shape in (("scalar_descriptor", "scalar"),
-                             ("profile_descriptor", "profile"),
-                             ("series_descriptor", "series")):
-            if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] and conn.execute(
-                    f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)).fetchone():
-                shapes.append((table, shape))
+        cellule_shapes = _cellule_scalar_shapes(conn, indicator_id)
+        if cellule_shapes is not None:
+            shapes = cellule_shapes
+        else:
+            for table, shape in (("scalar_descriptor", "scalar"),
+                                 ("profile_descriptor", "profile"),
+                                 ("series_descriptor", "series")):
+                if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] and conn.execute(
+                        f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)).fetchone():
+                    shapes.append((table, shape))
     if len(shapes) > 1:
         raise HTTPException(503, "Indicator has ambiguous published storage shapes")
     if not shapes:
@@ -2593,10 +2707,15 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
         raise HTTPException(404, "Indicator descriptor is unavailable")
     if shapes[0][1] in ("scalar", "profile"):
         table, shape = shapes[0]
-        descriptor = ((resource.scalar_descriptor if shape == "scalar" else resource.profile_descriptor)
-                      if resource else conn.execute(
-                          f"SELECT theme_id,allowed_levels FROM {table} WHERE indicator_id=%s",
-                          (indicator_id,)).fetchone())
+        if resource is not None:
+            descriptor = (resource.scalar_descriptor if shape == "scalar"
+                          else resource.profile_descriptor)
+        elif shape == "scalar":
+            descriptor = _scalar_theme_levels(conn, indicator_id)
+        else:
+            descriptor = conn.execute(
+                f"SELECT theme_id,allowed_levels FROM {table} WHERE indicator_id=%s",
+                (indicator_id,)).fetchone()
         if not descriptor:
             raise HTTPException(404, "Indicator descriptor is unavailable")
         if territory_type not in descriptor[1]:
@@ -2693,15 +2812,19 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
             "scope":{**scope,"member_count":len(members)} if scope else None,"result":result},selected_fields)
     shapes = list(resource.shape_rows) if resource else []
     if resource is None:
-        for table, shape in (("scalar_descriptor", "scalar"),
-                             ("profile_descriptor", "profile"),
-                             ("series_descriptor", "series")):
-            if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
-                descriptor = conn.execute(
-                    f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)
-                ).fetchone()
-                if descriptor:
-                    shapes.append((table, shape))
+        cellule_shapes = _cellule_scalar_shapes(conn, indicator_id)
+        if cellule_shapes is not None:
+            shapes = cellule_shapes
+        else:
+            for table, shape in (("scalar_descriptor", "scalar"),
+                                 ("profile_descriptor", "profile"),
+                                 ("series_descriptor", "series")):
+                if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
+                    descriptor = conn.execute(
+                        f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)
+                    ).fetchone()
+                    if descriptor:
+                        shapes.append((table, shape))
     if len(shapes) > 1:
         raise HTTPException(503, "Indicator has ambiguous published storage shapes")
     if not shapes:
@@ -2733,10 +2856,8 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
         comparison["result"] = _comparison_result_without_focal_value(comparison["result"])
         return _project_comparison_payload_fields(comparison,selected_fields)
     if shape == "scalar":
-        descriptor = (resource.scalar_descriptor if resource else conn.execute(
-            "SELECT theme_id,allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
-            (indicator_id,),
-        ).fetchone())
+        descriptor = (resource.scalar_descriptor if resource
+                      else _scalar_theme_levels(conn, indicator_id))
     else:
         descriptor = (resource.profile_descriptor if resource else conn.execute(
             "SELECT theme_id,allowed_levels FROM profile_descriptor WHERE indicator_id=%s",

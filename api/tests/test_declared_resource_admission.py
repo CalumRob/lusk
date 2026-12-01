@@ -45,6 +45,10 @@ class UnpublishedConnection:
             return Cursor(row=(None,))
         if "FROM territory_reference" in sql:
             return Cursor(row=("commune",))
+        if "FROM resource_publication" in sql:
+            # No registry row: the store question has no answer, so the read
+            # stays on the legacy tables and fails closed on the publication.
+            return Cursor(rows=[])
         raise AssertionError(sql)
 
 
