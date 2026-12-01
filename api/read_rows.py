@@ -37,6 +37,19 @@ FACT_ROW_KEYS = (
 SOURCE_KEYS = ("source_id", "name", "vintage_id", "version",
                "reference_date", "publication_date")
 
+# A single fact row projects its value and status; the declared counts belong to
+# the resource's scalar facet, never to a series or profile point. A projection
+# that selects only facet fields still asks the row for its status.
+FACT_PROJECTION_FIELDS = ("value", "status")
+
+
+def fact_projection(fields):
+    """The declared fields a single fact row can project."""
+    if fields is None:
+        return None
+    selected = [field for field in fields if field in FACT_PROJECTION_FIELDS]
+    return selected or ["status"]
+
 
 def territory_identity(territory_id, territory_type, name=None):
     """The row's target identity, in the one territory vocabulary."""

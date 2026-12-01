@@ -17,7 +17,7 @@ from api.observed_collections import (collection_comparison, collection_comparis
     collection_descriptors, collection_marker, collection_snapshot)
 from api.profile_reads import focal_profiles
 from api.publication_outcomes import publication_unavailable
-from api.read_rows import fact_row, source_record, territory_identity
+from api.read_rows import (fact_projection, fact_row, source_record, territory_identity)
 from api.resource_layout import layout_shapes
 from api.resource_publication import (live_resource_publication,
                                        live_resource_publications,
@@ -1521,7 +1521,7 @@ def _owned_series_context(conn, dataset_id, indicator_id, territory_type, territ
 def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indicator_id, *, fields=None,
                            preflight_only=False):
     """Read one active owned series, its focal points and named references in the caller snapshot."""
-    selection = normalize_field_selection(fields, {"value", "status"})
+    selection = normalize_field_selection(fact_projection(fields), {"value", "status"})
     project_value = selection is None or "value" in selection
     publication = live_resource_publication(conn, dataset_id, "ordered_series")
     marker = conn.execute("""SELECT content_version,reference_content_version,row_count,published_at
@@ -1660,7 +1660,7 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
 def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, indicator_id, *, fields=None,
                                     preflight_only=False, reference_target_id=None):
     dataset_id, theme_id, _is_reference, owner_indicator, reference_id = route
-    selection=normalize_field_selection(fields,{"value","status"})
+    selection=normalize_field_selection(fact_projection(fields),{"value","status"})
     project_value=selection is None or "value" in selection
     publication = live_resource_publication(conn, dataset_id, "named_reference")
     marker=conn.execute("""SELECT content_version,reference_content_version,row_count
@@ -2296,10 +2296,10 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
         if territory[0] != territory_type:
             raise HTTPException(422, "Territory context type does not match route")
         if shape == "declared_profile":
-            profile_selection = normalize_field_selection(fields, {"value", "status"})
+            profile_selection = normalize_field_selection(fact_projection(fields), {"value", "status"})
             profiles, version = focal_profiles(
                 conn, territory_type, territory_id, indicator_id=indicator_id,
-                include_cells=False, fields=fields, include_all_descriptors=True)
+                include_cells=False, fields=fact_projection(fields), include_all_descriptors=True)
             if not profiles:
                 raise HTTPException(422, "Profile is not declared for this territory level")
             return {"content_version": version, "supported_fields": {"value", "status"}}
@@ -2333,14 +2333,14 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
         return {"content_version": marker[0], "reference_content_version": marker[1],
                 "supported_fields": {"value", "support_count", "denominator_count", "status"}}
     if shape == "declared_profile":
-        profile_selection = normalize_field_selection(fields, {"value", "status"})
+        profile_selection = normalize_field_selection(fact_projection(fields), {"value", "status"})
         descriptor = ((resource.profile_descriptor[0],) if snapshot_state is not None else
                       conn.execute("SELECT theme_id FROM profile_descriptor WHERE indicator_id=%s",
                                    (indicator_id,)).fetchone())
         if not descriptor:
             raise HTTPException(404, "Profile descriptor is unavailable")
         profiles, _ = focal_profiles(conn, territory_type, territory_id,
-                                     indicator_id=indicator_id, fields=fields)
+                                     indicator_id=indicator_id, fields=fact_projection(fields))
         if not profiles:
             raise HTTPException(422, "Profile is not declared for this territory level")
         profile = profiles[0]
@@ -2397,7 +2397,6 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
                              if column != "value")
     cursor = conn.execute(
         """SELECT """ + ", ".join(scalar_projection) + """,
-                  t.name AS territory_name,
                   d.label, d.unit, d.direction, d.comparison_facet, d.descriptor_version,
                   %s AS content_version,
                   (SELECT json_agg(json_build_object('source_id', os.source_id,
@@ -2410,8 +2409,6 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
                    JOIN source_vintage sv ON sv.source_id=os.source_id AND sv.vintage_id=os.vintage_id
                    WHERE os.indicator_id=o.indicator_id AND os.territory_id=o.territory_id) AS sources
            FROM scalar_observation o
-           LEFT JOIN territory_reference t ON t.territory_id=o.territory_id
-             AND t.territory_type=o.territory_type
            JOIN scalar_descriptor d USING (indicator_id)
            WHERE o.indicator_id = %s AND o.territory_id = %s
              AND o.territory_type = %s AND o.territory_type = ANY(d.allowed_levels)""",
@@ -2906,7 +2903,7 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
 
 
 def _focal_series_snapshot(conn, territory_type, territory_id, indicator_id, *, fields=None):
-    selection = normalize_field_selection(fields, {"value", "status"})
+    selection = normalize_field_selection(fact_projection(fields), {"value", "status"})
     project_value = selection is None or "value" in selection
     publication = live_resource_publication(conn, indicator_id, "ordered_series")
     reference_version = live_territory_reference_version(

@@ -499,7 +499,7 @@ _COUNT_FIELDS = ("value", "support_count", "denominator_count")
 _MEMBERSHIP_FIELDS = ("detail", "label", "rider", "anchor_count", "availability")
 
 
-def _declared_projection_fields(metadata, indicator_id, collection):
+def _declared_projection_fields(scalar_contracts, indicator_id, collection):
     """The fact keys a resource's published Cellule can project.
 
     Declared by the producer contract that carries the facts — a scalar
@@ -507,7 +507,7 @@ def _declared_projection_fields(metadata, indicator_id, collection):
     membership columns, every other fact read publishes its value. This is a
     declaration, never an inference from the store layout (#1228 T1).
     """
-    if indicator_id in (metadata.get("scalar_contracts") or {}):
+    if indicator_id in (scalar_contracts or {}):
         return _COUNT_FIELDS
     if collection.get("kind") == "anchored_membership":
         return _MEMBERSHIP_FIELDS
@@ -912,7 +912,7 @@ def project_resource_catalogue(metadata_by_theme: dict,
                             if parent_indicator is not None else ()),
                 dynamic_axes=tuple(axis for axis, values in axis_values
                     if not values or "ordered_series" in shapes or "declared_profile" in shapes),
-                fields=_declared_projection_fields(metadata, indicator_id, collection),
+                fields=_declared_projection_fields(scalar_contracts, indicator_id, collection),
                 intents=intents,
                 map_eligible=map_layers.get(indicator_id, True),
                 counts_available=(

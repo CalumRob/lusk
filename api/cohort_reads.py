@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from api import cellule_store
 from api.publication_outcomes import publication_unavailable
 from api.read_rows import fact_row, source_record
-from api.resource_layout import CELLULE, read_layout
+from api.resource_layout import CELLULE, COLLECTION, read_layout
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 from api.series_axis import PublishedSeriesAxis
@@ -447,7 +447,7 @@ def preflight_owned_series_cohort(conn, item, resource, cohort, fields, work_bud
 def read_owned_series_cohort(conn, item, resource, cohort, fields):
     route, marker, descriptor, axes = _owned_series_context(conn, item, resource, cohort)
     project_value = fields is None or "value" in fields
-    cursor = conn.execute("""SELECT o.territory_id,o.territory_type,t.name,o.axis_value,o.observation_period,
+    cursor = conn.execute("""SELECT o.territory_id,o.territory_type,t.name AS territory_name,o.axis_value,o.observation_period,
         CASE WHEN %s THEN o.value ELSE NULL::double precision END AS value,o.status,o.missing_reason,o.state_role,
         p.provenance_revision_id,p.source_id,p.vintage_id,p.source_name,p.dataset_name,p.source_version,
         p.reference_date,p.publication_date,p.revision_hash
@@ -988,13 +988,17 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
 
 
 def _cohort_reader(layout):
-    """The reader name a layout selects: the registry shape for the Cellule store.
+    """The reader name a layout selects.
 
-    The Cellule store serves one conversion today (``descriptor_for``); a shape
-    it does not yet project keeps the classified 503 rather than borrowing a
-    legacy table.
+    A collection layout names its published kind (``period_detail`` or
+    ``anchored_membership``) in ``shape``, which is what ``read_cohort``
+    dispatches on; the Cellule store names its declared shape the same way. A
+    shape it does not yet project keeps the classified 503 rather than borrowing
+    a legacy table.
     """
-    return layout.shape if layout.store == CELLULE else layout.store
+    if layout.store in {CELLULE, COLLECTION}:
+        return layout.shape
+    return layout.store
 
 
 def preflight_cohort(conn, item, resource, cohort, fields, work_budget, snapshot_state=None):

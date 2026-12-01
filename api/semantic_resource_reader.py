@@ -13,7 +13,7 @@ from api.cohort_reads import preflight_cohort, read_cohort, resolve_territory_co
 from api.profile_reads import focal_profiles
 from api.publication_outcomes import (PublicationUnavailable, family_for_resource,
                                       publication_unavailable)
-from api.read_rows import fact_row, territory_identity
+from api.read_rows import fact_projection, fact_row, territory_identity
 from api.resource_catalogue import (ResourceCatalogue, database_resource_catalogue,
                                      default_resource_grammar)
 from api.resource_publication import (live_resource_publication,
@@ -807,7 +807,7 @@ class SemanticResourceReader:
                 raise HTTPException(422, "Profile is not declared for this territory level")
             profiles, version = focal_profiles(
                 conn, item.target.type, item.target.id, indicator_id=item.resource,
-                fields=requested_fields)
+                fields=fact_projection(requested_fields))
             if len(profiles) > 1:
                 raise HTTPException(503, "Declared profile publication is unavailable")
             if not profiles:

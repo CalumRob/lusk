@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from api.read_rows import FACT_ROW_KEYS, SOURCE_KEYS, fact_row, source_record
+from api.read_rows import FACT_ROW_KEYS, SOURCE_KEYS, fact_projection, fact_row, source_record
 
 API_DIR = Path(__file__).resolve().parents[1]
 
@@ -41,6 +41,15 @@ def test_a_source_record_uses_the_shared_provenance_vocabulary():
     # A store with lineage or a citation adds its own keys, never renames these.
     lineage = source_record(source_id="s", name="Dataset", version="1", revision_id="r")
     assert lineage["name"] == "Dataset" and lineage["version"] == "1"
+
+
+def test_a_fact_row_projects_value_and_status_only():
+    """Declared counts belong to a scalar facet, never to a series/profile row."""
+    assert fact_projection(None) is None
+    assert fact_projection(["value", "support_count"]) == ["value"]
+    assert fact_projection(["value", "status", "denominator_count"]) == ["value", "status"]
+    # A projection that selects only facet fields still asks the row for status.
+    assert fact_projection(["support_count", "denominator_count"]) == ["status"]
 
 
 def _dict_string_keys(path):
