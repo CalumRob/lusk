@@ -345,7 +345,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
 
 
   it('projects native scalar, declared-profile cells, and ordered-series points with their own axes and evidence', () => {
-    const source = [{ source_id: 'dpe', vintage_id: '2025', source_name: 'DPE source', version: '2025',
+    const source = [{ source_id: 'dpe', vintage_id: '2025', name: 'DPE source', version: '2025',
       reference_date: '2025-01-01', publication_date: null }]
     const adapted = themeFactsRowsFromSemantic('habitat', { resource_reads: [
       { resource: 'part_passoires', shapes: ['scalar'], data: apiRead({ resource: 'part_passoires',
@@ -577,7 +577,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   })
 
   it('projects an owned ordered series whose unobserved point carries no provenance', () => {
-    const source = [{ source_id: 'ocs_ge', source_name: 'OCS-GE', vintage_id: 'ocs-ge-2023',
+    const source = [{ source_id: 'ocs_ge', name: 'OCS-GE', vintage_id: 'ocs-ge-2023',
       version: '2023', reference_date: '2023-01-01', publication_date: '2026-03-01' }]
     const adapted = themeFactsRowsFromSemantic('milieux', { resource_reads: [{
       resource: 'artif_par_habitant', shapes: ['ordered_series'], data: apiRead({
@@ -607,7 +607,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   })
 
   it('retains the named-reference target and joins its publication to the matching owner series', () => {
-    const source = [{ source_id: 'gtfs', vintage_id: '2026', source_name: 'GTFS source', version: '2026',
+    const source = [{ source_id: 'gtfs', vintage_id: '2026', name: 'GTFS source', version: '2026',
       reference_date: null, publication_date: null }]
     const response = { resource_reads: [{ resource: 'raccordement_courbe', shapes: ['ordered_series'], data: apiRead({
       resource: 'raccordement_courbe', target: { kind: 'territory', type: 'commune', id: cible.territoire },
@@ -627,7 +627,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const normalized = themeFactsEnvelopeFromSemantic('mobilite', response as any, cible)
     expect(normalized.named_reference_evidence).toEqual([expect.objectContaining({
       indicator_id: 'raccordement_courbe', id: 'bretagne-reference', role: 'analytical_reference',
-      points: [expect.objectContaining({ axis: '0', value: 2, provenance: [expect.objectContaining({ source_name: 'GTFS source' })] })],
+      points: [expect.objectContaining({ axis: '0', value: 2, provenance: [expect.objectContaining({ name: 'GTFS source' })] })],
     })])
     const invalid = structuredClone(response)
     invalid.named_reference_reads[0]!.data.publication_id = 'stale-series-v0'
@@ -666,9 +666,8 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         ] }),
       ],
       owned_series: [{ indicator_id: 'subventions_annuelles', unit: '€', points: [
-        // The live owned-series contract names this field `source_name`;
-        // collection provenance uses `name`.
-        { axis: '2025', value: 5678, status: 'measured', provenance: source.map(({ name, ...item }) => ({ ...item, source_name: name })) },
+        // One source vocabulary: the point's provenance records carry `name`.
+        { axis: '2025', value: 5678, status: 'measured', provenance: source },
       ] }],
     }, cible)
     expect(rows.histoires).toEqual([])
@@ -802,6 +801,21 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       row.vintage_version === 'api-v1')).toBe(true)
   })
 
+  it('fails closed on a scalar read that carries no one-row envelope', () => {
+    const declaration = { resource_id: 'part_passoires', indicator_id: 'part_passoires',
+      label: 'Part de passoires API', unit: '%', direction: 'low', shapes: ['scalar'], axes: [],
+      theme_id: 'habitat', allowed_levels: ['commune'], sources: ['dpe'],
+      target_kinds: ['territory'], fields: ['value'], intents: ['facts'] } as unknown as SemanticResourceDeclaration
+    const oldBody = { resource: 'part_passoires',
+      target: { kind: 'territory', type: 'commune', id: cible.territoire },
+      indicator_id: 'part_passoires', unit: '%', value: 0.2, status: 'measured',
+      sources: [{ source_id: 'dpe', name: 'DPE', version: '2025',
+        reference_date: null, publication_date: null }] }
+    expect(() => themeFactsEnvelopeFromSemantic('habitat', { resource_reads: [{
+      resource: 'part_passoires', shapes: ['scalar'], declaration, data: oldBody }] }, cible))
+      .toThrow(/Enveloppe scalaire sémantique/)
+  })
+
   it('projects the native DVF pooled scalar facet without promoting it to a top-level series value', () => {
     const resource = nativeResources('habitat').find((item) => item.resource_id === 'prix_m2')!
     const response = nativeReadFixture({ target: { kind: 'territory', type: 'commune', id: '35238' },
@@ -855,7 +869,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     const apiDirection = nativeResource.direction
     const scalarSources = [{ source_id: 'dvf', name: 'DVF pooled fixture', vintage_id: 'dvf-2026',
       version: '2026', reference_date: '2026-01-01', publication_date: '2026-01-02' }]
-    const seriesSources = scalarSources.map(({ name, ...item }) => ({ ...item, source_name: name }))
+    const seriesSources = scalarSources
     const scalarDescriptor = { indicator_id: 'prix_m2', unit: '€/m²', direction: apiDirection, completeness: 'sparse',
       descriptor_version: 'scalar-descriptor-v1' }
     const focal = { resource: 'prix_m2', shapes: ['scalar', 'ordered_series'], data: apiRead({

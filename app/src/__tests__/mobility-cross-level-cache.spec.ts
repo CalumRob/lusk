@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { acquireThemeFacts, ThemeAcquisitionCache } from '@/payload/themeAcquisition'
-import capture from './fixtures/mobility-cross-level-served.json'
-import { nativeCatalogueResponse } from './helpers/semanticApiFixtures'
+import captureRaw from './fixtures/mobility-cross-level-served.json'
+import { nativeCatalogueResponse, replayCapture } from './helpers/semanticApiFixtures'
+
+// The capture predates the one source vocabulary (#1228): the replay boundary
+// maps `source_name` to `name`; product code reads only `name`.
+const capture = replayCapture(captureRaw)
 
 afterEach(() => vi.unstubAllGlobals())
 

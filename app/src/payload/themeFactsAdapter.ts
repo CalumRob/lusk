@@ -279,18 +279,16 @@ interface ProvenanceSource {
 function apiSources(value: unknown, contexte: string): ProvenanceSource[] {
   if (!Array.isArray(value) || !value.length) throw new Error(`Provenance SQL du thème invalide : ${contexte}`)
   return value.map((source) => {
-    // The public fact contract's ordinary observations and collections expose
-    // `name`; owned-series provenance exposes the same source label as
-    // `source_name`. Normalize both at this boundary, retaining the original
-    // fields in lineage.
-    const sourceName = isRecord(source) ? source.name ?? source.source_name : undefined
-    if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(sourceName) ||
+    // The public fact contract carries one source label key, `name`. A captured
+    // legacy body is converted at the replay boundary, never here.
+    const sourceLabel = isRecord(source) ? source.name : undefined
+    if (!isRecord(source) || !texteNonVide(source.source_id) || !texteNonVide(sourceLabel) ||
         !texteNonVide(source.version) ||
         !(source.reference_date === null || text(source.reference_date)) ||
         !(source.publication_date === null || text(source.publication_date))) {
       throw new Error(`Provenance SQL du thème invalide : ${contexte}`)
     }
-    return { sourceId: source.source_id, source: sourceName, version: source.version,
+    return { sourceId: source.source_id, source: sourceLabel, version: source.version,
       referenceDate: source.reference_date, publicationDate: source.publication_date,
       lineage: { ...source } }
   })
@@ -401,7 +399,7 @@ export function nativeFactContractFromEnvelope(value: unknown): NativeThemeFactC
   return Object.keys(contract).length ? contract : undefined
 }
 
-function sourceName(source: Row): unknown { return source.name ?? source.source_name }
+function sourceName(source: Row): unknown { return source.name }
 
 function normalizeNativeSources(value: unknown): Row[] {
   if (!Array.isArray(value)) return []
@@ -413,7 +411,7 @@ export type ThemeSourceMetadata = Pick<ThemeMetadata, 'sources' | 'source_record
 const OWNED_SERIES_FACT_MARKERS = ['dataset_id', 'theme_id', 'axis_values', 'axis_numeric_values',
   'content_version', 'reference_content_version', 'published_at', 'observation_period_kind',
   'comparison_contract', 'scope_series', 'named_references', 'context'] as const
-const LEGACY_NO_RECORD_SOURCE_NAME = Symbol('legacy-no-record-source-name')
+const LEGACY_NO_RECORD_LABEL = Symbol('legacy-no-record-label')
 
 function hasOwn(value: Row, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key)
@@ -478,7 +476,7 @@ function boundLegacySourceLabel(read: SemanticThemeRead, themeMetadata: ThemeSou
 /** Convert only the legacy point envelope; values and all clocks remain API-owned. */
 interface LegacySeriesPointSources {
   sources: Row[]
-  noRecordSourceName?: string
+  noRecordLabel?: string
 }
 
 function legacySeriesPointSources(point: Row, read: SemanticThemeRead,
@@ -501,7 +499,7 @@ function legacySeriesPointSources(point: Row, read: SemanticThemeRead,
       throw new Error(`Absence de série legacy non déclarée : ${String(point.axis)}`)
     }
     const label = boundLegacySourceLabel(read, themeMetadata, sourceId)
-    return { sources: [], noRecordSourceName: label }
+    return { sources: [], noRecordLabel: label }
   }
 
   if (declared.length !== 1) {
@@ -526,7 +524,7 @@ function legacySeriesPointSources(point: Row, read: SemanticThemeRead,
   }
   const label = hasApiLabel ? apiLabel as string : boundLegacySourceLabel(read, themeMetadata, sourceId)
   const normalizedSource = { ...source, source_id: sourceId, vintage_id: source.vintage_id,
-    source_name: label, name: label, version: source.version,
+    name: label, version: source.version,
     reference_date: source.reference_date, publication_date: source.publication_date }
   return { sources: [normalizedSource] }
 }
@@ -639,7 +637,10 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       }
       continue
     }
-    if (Array.isArray(data.result) && shapes.includes('ordered_series')) {
+    if (shapes.includes('ordered_series')) {
+      if (!Array.isArray(data.result)) {
+        throw new Error(`Enveloppe de série sémantique absente ou étrangère : ${resource}`)
+      }
       const points = rows(data.result, 'ordered_series.result').map(rowPoint)
       const legacySeries = isLegacyOrderedSeriesRead(shapes, data)
       const declaration: Row = isRecord(read.declaration) ? read.declaration : {}
@@ -654,8 +655,8 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
           if (!legacySeries) return { ...point, provenance: normalizeNativeSources(point.provenance) }
           const normalized = legacySeriesPointSources(point, read, themeMetadata)
           return { ...point, provenance: normalized.sources,
-            ...(normalized.noRecordSourceName
-              ? { [LEGACY_NO_RECORD_SOURCE_NAME]: normalized.noRecordSourceName } : {}) }
+            ...(normalized.noRecordLabel
+              ? { [LEGACY_NO_RECORD_LABEL]: normalized.noRecordLabel } : {}) }
         }) }
       if (resource === 'subventions_annuelles' || resource === 'prix_m2') ownedSeries.push(series)
       else {
@@ -679,7 +680,7 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       for (const reference of rows(data.named_references ?? [], 'series.named_references')) {
         namedReferences.push({ ...reference, indicator_id: resource,
           points: rows(reference.points, 'series.reference.points').map((point) => ({ ...point,
-            provenance: normalizeNativeSources(point.sources).map((source) => ({ ...source, source_name: source.name })) })) })
+            provenance: normalizeNativeSources(point.sources) })) })
       }
       if (isRecord(data.context)) indicatorMetadata.push({ indicator_id: resource, unit: data.unit, context: data.context })
       // Some producers declare both a pooled scalar headline and a separate
@@ -694,7 +695,10 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       continue
     }
     // A focal scalar answers its descriptor and one Cellule row, not a shape body.
-    if (shapes.includes('scalar') && Array.isArray(data.result)) {
+    if (shapes.includes('scalar')) {
+      if (!Array.isArray(data.result)) {
+        throw new Error(`Enveloppe scalaire sémantique absente ou étrangère : ${resource}`)
+      }
       const [row] = rows(data.result, 'scalar.result')
       const unit = isRecord(data.descriptor) ? data.descriptor.unit : undefined
       indicators.push({ indicator_id: resource, unit: row!.unit ?? unit,
@@ -737,8 +741,7 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
       unit: read.data.unit, points: rows(read.data.result, 'named_reference.result').map((point) => ({
         axis: rowCoordinate(point, 'axis'), value: point.value, status: point.status,
         observation_period: point.observation_period, missing_reason: point.missing_reason,
-        provenance: normalizeNativeSources(rowSources(point))
-          .map((source) => ({ ...source, source_name: source.name })),
+        provenance: normalizeNativeSources(rowSources(point)),
       })) })
   }
 
@@ -935,9 +938,9 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
           !(point.status === 'measured' ? finite(point.value) : point.value === null)) {
         throw new Error('Point annuel Programmes invalide')
       }
-      const noRecordSourceName = (point as Row & { [LEGACY_NO_RECORD_SOURCE_NAME]?: string })[
-        LEGACY_NO_RECORD_SOURCE_NAME]
-      const noRecord = texteNonVide(noRecordSourceName)
+      const noRecordLabel = (point as Row & { [LEGACY_NO_RECORD_LABEL]?: string })[
+        LEGACY_NO_RECORD_LABEL]
+      const noRecord = texteNonVide(noRecordLabel)
       if (noRecord && (point.status !== 'missing' || point.value !== null ||
           point.source_version !== null || point.source_reference_date !== null ||
           point.source_publication_date !== null || !texteNonVide(point.source_id) ||
@@ -949,7 +952,7 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
         throw new Error(`Provenance observée sur un axe Programmes sans ligne : ${point.axis}`)
       }
       const vintage = noRecord
-        ? { vintage_source: noRecordSourceName as string, vintage_version: null,
+        ? { vintage_source: noRecordLabel as string, vintage_version: null,
           vintage_date_reference: point.source_reference_date as null,
           vintage_date_publication: point.source_publication_date as null }
         : vintageSql(pointSources, point.axis)

@@ -604,7 +604,7 @@ describe('SQL Mobilité response to Variant E facts', () => {
     data.named_reference_evidence = [{ indicator_id: 'raccordement_courbe', id: 'median',
       label: 'Median', role: 'analytical_reference', statistic: 'median_routed_communes', unit: '%',
       points: [{ axis: 't0000', observation_period: 'synthetic-test-period', value: null,
-        status: 'unexpected_status', provenance: [{ source_id: 'sql_mobility', source_name: 'SQL mobility',
+        status: 'unexpected_status', provenance: [{ source_id: 'sql_mobility', name: 'SQL mobility',
           version: 'sql-v1', reference_date: null, publication_date: null }] }] }]
     expect(() => mobilityFacts(data, '22001')).toThrow(/Point de référence nommée Mobilité/)
   })
@@ -623,16 +623,16 @@ describe('SQL Mobilité response to Variant E facts', () => {
     expect('losses' in facts.mobility).toBe(false)
     expect(mobilityFactsFromThemeApi(payload, '22001', null).mobility.indicators).toHaveLength(0)
   })
-  it('accepts immutable owned-series lineage using source_name rather than scalar name', () => {
+  it('accepts immutable owned-series lineage in the one source vocabulary', () => {
     const lineage = { revision_id: 'rev-1', source_id: 'sql_mobility', vintage_id: 'v1',
-      source_name: 'SQL mobility', dataset_name: 'Raccordement', version: 'sql-v1',
+      name: 'SQL mobility', dataset_name: 'Raccordement', version: 'sql-v1',
       reference_date: null, publication_date: null, revision_hash: 'hash-1' }
     const data = { ...response(), indicator_metadata: [{ indicator_id: 'raccordement_courbe',
       axis_kind: 'duration_minute', axis_values: ['20'], axis_numeric_values: [20],
       completeness: 'dense_complete', direction: 'low', descriptor_version: 'series-v1',
       comparison_point: '20', observation_period_kind: 'source_snapshot' }],
       indicators: [...response().indicators, { indicator_id: 'raccordement_courbe', unit: '%', value: 0.6,
-        status: 'measured', sources: [{ ...lineage, name: lineage.source_name }],
+        status: 'measured', sources: [lineage],
         dimensions: { axis: '20', numeric_axis_value: 20, observation_period: 'synthetic-test-period' } }] }
     expect(mobilityFacts(data, '22001').mobility.indicators
       .find((fact) => fact.key === 'raccordement_courbe')?.provenance?.lineage?.revision_hash).toBe('hash-1')

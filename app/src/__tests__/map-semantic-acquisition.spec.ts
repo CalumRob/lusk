@@ -203,4 +203,34 @@ describe('map cohort adapter', () => {
       ...(shape === 'declared_profile' ? { fact_status: 'measured' } : {}) })
     expect(result.facts[0]?.dimension).toBe(shape === 'period_detail' ? '2025' : undefined)
   })
+
+  it('reads a dual scalar/series resource as the series its cohort answers', () => {
+    const dual = { ...declaration('ordered_series'), resource_id: 'prix_m2', indicator_id: 'prix_m2',
+      theme_id: 'habitat', label: 'Prix', unit: '€/m²', direction: 'low',
+      shapes: ['scalar', 'ordered_series'], sources: ['dvf'], fields: ['value'] }
+    const member = (id: string, name: string) => ({ id, type: 'commune', name })
+    const source = { source_id: 'dvf', name: 'DVF', vintage_id: '2025', version: '2025',
+      reference_date: '2025-01-01', publication_date: '2026-01-01' }
+    const raw = mapRead({ resource: 'prix_m2', target: { kind: 'territory_cohort', type: 'commune' },
+      content_version: 'v1', reference_content_version: 'ref-v1',
+      descriptor: { axis_kind: 'year', axis_values: ['2024', '2025'], axis_numeric_values: [2024, 2025],
+        unit: '€/m²', completeness: 'may_be_missing', comparison_point: '2025' },
+      cohort: { territory_type: 'commune', department_id: null, epci_id: null, member_count: 2,
+        reference_content_version: 'ref-v1', members: [member('22001', 'A'), member('22002', 'B')] },
+      series: [
+        { territory: member('22001', 'A'), availability: 'complete', points: [
+          { axis: '2024', observation_period: '2024', status: 'measured', value: 1, provenance: [source] },
+          { axis: '2025', observation_period: '2025', status: 'measured', value: 2, provenance: [source] }] },
+        { territory: member('22002', 'B'), availability: 'complete', points: [
+          { axis: '2024', observation_period: '2024', status: 'measured', value: 3, provenance: [source] },
+          { axis: '2025', observation_period: '2025', status: 'measured', value: 4, provenance: [source] }] },
+      ] })
+    const facts = factsCarteDepuisLectureCohorte(dual, raw, territories).facts
+    // The API's own cohort dispatch answers the series facet for a dual
+    // resource (as the pre-T1 body's `shape` did): one fact per vintage, never
+    // one pooled `detail: null` scalar.
+    expect(facts.map((fact) => [fact.territoire, fact.detail, fact.value])).toEqual([
+      ['22001', '2024', 1], ['22001', '2025', 2], ['22002', '2024', 3], ['22002', '2025', 4]])
+    expect(facts.some((fact) => fact.detail === null)).toBe(false)
+  })
 })

@@ -54,6 +54,14 @@ describe('sparse collection indicator-page adapter', () => {
     expect(periodDetailCohortAvailability(cohort, resource)).toEqual({ c1: 'observed', c2: 'no_record' })
   })
 
+  it('keeps a row\'s own no_record availability instead of coercing it to observed', () => {
+    const noRecordRow = { ...(cohort.result[0] as Record<string, unknown>),
+      territory: { id: 'c2', type: 'commune', name: 'Commune 2' },
+      availability: 'no_record', value: null }
+    const body = { ...cohort, result: [...cohort.result, noRecordRow] }
+    expect(periodDetailCohortAvailability(body, resource)).toEqual({ c1: 'observed', c2: 'no_record' })
+  })
+
   it('acquires one scoped native cohort read, not per-territory reads', async () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const item = JSON.parse(String(init?.body))

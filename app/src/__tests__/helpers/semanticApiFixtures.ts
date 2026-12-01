@@ -732,6 +732,44 @@ function readRow(values: Record<string, any>): Record<string, any> {
   return row
 }
 
+/**
+ * One API read row for a spec double, with its whole schema.
+ *
+ * The row builder mirrors `api/read_rows.py` (a Python contract test pins the
+ * key list); `extras` names the reading attributes a family adds beside the
+ * schema (AEDAR's `n_addresses`, …), never a second layout.
+ */
+export function readFactRow(values: Record<string, any>,
+  extras: Record<string, any> = {}): Record<string, any> {
+  const row = readRow(values)
+  for (const [key, value] of Object.entries(extras)) {
+    if ((ROW_KEYS as readonly string[]).includes(key)) {
+      throw new Error(`Fixture extra key collides with the row schema: ${key}`)
+    }
+    row[key] = value
+  }
+  return row
+}
+
+/**
+ * Rename a captured body's legacy provenance label to the one vocabulary.
+ *
+ * Captures were recorded before T1 and carry `source_name`; the replay
+ * boundary — not product code — maps it to `name`.
+ */
+export function replayCapture<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(replayCapture) as T
+  if (!value || typeof value !== 'object') return value
+  const source = value as Record<string, any>
+  const out: Record<string, any> = {}
+  for (const [key, item] of Object.entries(source)) {
+    if (key === 'source_name') continue
+    out[key] = replayCapture(item)
+  }
+  if (source.source_name !== undefined && source.name === undefined) out.name = source.source_name
+  return out as T
+}
+
 function territoryRow(reference: Record<string, any> | undefined, target: Record<string, any>,
   name: string | null): Record<string, any> {
   if (reference) return { id: reference.territoire, type: reference.type, name: reference.nom }

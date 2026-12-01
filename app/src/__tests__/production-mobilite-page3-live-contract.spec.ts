@@ -18,11 +18,12 @@ import {
 } from '@/payload/fixtures'
 import type { Payload } from '@/payload/types'
 import { routes } from '@/router'
-import liveCapture from './fixtures/raccordement-live-envelope.json'
-import { asReadEnvelope } from './helpers/semanticApiFixtures'
+import liveCaptureRaw from './fixtures/raccordement-live-envelope.json'
+import { asReadEnvelope, replayCapture } from './helpers/semanticApiFixtures'
 
-// The capture predates the one read envelope (#1228): present each captured
-// read body in the row layout the API serves, keeping every captured fact.
+// The capture predates the one read envelope and the one source vocabulary
+// (#1228): the replay boundary converts both, product code reads `name` only.
+const liveCapture = replayCapture(liveCaptureRaw)
 const presentCapture = (reads: Array<Record<string, any>> | undefined) => (reads ?? []).map((read) => ({
   ...read,
   data: 'result' in (read.data as Record<string, any>)

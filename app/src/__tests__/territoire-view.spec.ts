@@ -30,7 +30,7 @@ import {
 } from '../payload/themeFactsAdapter'
 import { PayloadError, validerTerritoires, validerCatalogueNavigateur } from '../payload/validate'
 import { routes } from '../router'
-import mobilityCrossLevelCapture from './fixtures/mobility-cross-level-served.json'
+import mobilityCrossLevelCaptureRaw from './fixtures/mobility-cross-level-served.json'
 import {
   asReadEnvelope,
   nativeBatchResponse,
@@ -38,7 +38,11 @@ import {
   nativePublicationFamily,
   nativeReadFixture,
   nativeResources,
+  replayCapture,
 } from './helpers/semanticApiFixtures'
+
+// The capture predates the one source vocabulary (#1228); convert at replay.
+const mobilityCrossLevelCapture = replayCapture(mobilityCrossLevelCaptureRaw)
 
 const fetchBloque = vi.fn(async (input: RequestInfo | URL) => {
   throw new Error(`Accès réseau réel interdit dans ce test : ${String(input)}`)

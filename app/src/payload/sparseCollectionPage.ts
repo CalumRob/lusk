@@ -1,6 +1,7 @@
 import type { Indicateur, Territoire, TerritoireType } from './types'
 import { lireRessource } from './semanticResourceClient'
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
+import { groupRowsByTerritory, readRows, readingAvailability, rowCoordinate, rowSources } from './semanticRows'
 
 export interface SparseCollectionPageRead {
   facts: Indicateur[]
@@ -28,8 +29,8 @@ export function periodDetailCohortFacts(data: unknown, resource: SemanticResourc
   }
   const unit = requireText(data.descriptor.unit, 'unit')
   const facts: Indicateur[] = []
-  for (const raw of data.result) {
-    if (!isRecord(raw) || raw.status !== 'measured' || typeof raw.value !== 'number' || !Number.isFinite(raw.value)) {
+  for (const raw of readRows(data, 'period_detail.result')) {
+    if (raw.status !== 'measured' || typeof raw.value !== 'number' || !Number.isFinite(raw.value)) {
       throw new Error('Observation de collection mesurée invalide')
     }
     if (raw.availability !== 'observed' || raw.completeness !== 'observed_sparse') {
@@ -40,19 +41,19 @@ export function periodDetailCohortFacts(data: unknown, resource: SemanticResourc
     const territoryId = requireText(territory.id, 'territory.id')
     const type = requireText(territory.type, 'territory.type') as TerritoireType
     if (!['commune', 'epci', 'departement', 'region'].includes(type)) throw new Error('Type de territoire invalide')
-    if (!isRecord(raw.cellule)) throw new Error('Coordonnée de collection invalide')
-    const detail = requireText(raw.cellule.detail, 'entry.detail')
+    const detail = requireText(rowCoordinate(raw, 'detail'), 'entry.detail')
     const dimension = requireText(raw.observation_period, 'entry.observation_period')
-    if (!Array.isArray(raw.sources) || raw.sources.length === 0) throw new Error('Provenance native absente')
-    const sources = raw.sources.flatMap((source) => {
+    const rowsSources = rowSources(raw)
+    if (rowsSources.length === 0) throw new Error('Provenance native absente')
+    const sources = rowsSources.flatMap((source) => {
       if (!isRecord(source) || typeof source.source_id !== 'string' || typeof source.name !== 'string' ||
           typeof source.vintage_id !== 'string' || typeof source.version !== 'string') return []
       return [{ sourceId: source.source_id, source: source.name, version: source.version,
         vintageId: source.vintage_id, referenceDate: typeof source.reference_date === 'string' ? source.reference_date : null,
         publicationDate: typeof source.publication_date === 'string' ? source.publication_date : null }]
     })
-    if (sources.length !== raw.sources.length) throw new Error('Provenance native invalide')
-    const first = raw.sources[0] as Record<string, unknown>
+    if (sources.length !== rowsSources.length) throw new Error('Provenance native invalide')
+    const first = rowsSources[0]!
     facts.push({ territoire: territoryId, type, theme: 'programmes', key: resource.indicator_id,
       detail, dimension, value: raw.value, unit, rider: null,
       vintage_source: requireText(first.name, 'source.name'),
@@ -67,25 +68,28 @@ export function periodDetailCohortFacts(data: unknown, resource: SemanticResourc
 
 export function periodDetailCohortAvailability(data: unknown,
   resource: SemanticResourceDeclaration): Record<string, 'observed' | 'no_record'> {
-  if (!isRecord(data) || data.resource !== resource.resource_id || !Array.isArray(data.result) ||
+  if (!isRecord(data) || data.resource !== resource.resource_id ||
       !isRecord(data.cohort) || !Array.isArray(data.cohort.members)) {
     throw new Error('Disponibilité native de collection invalide')
   }
-  const availability: Record<string, 'observed' | 'no_record'> = {}
+  const memberIds = new Set<string>()
   for (const member of data.cohort.members) {
     if (!isRecord(member)) throw new Error('Territoire de collection invalide')
     const territoryId = requireText(member.id, 'territory.id')
-    if (Object.hasOwn(availability, territoryId)) throw new Error('Disponibilité territoriale native invalide')
-    availability[territoryId] = 'no_record'
+    if (memberIds.has(territoryId)) throw new Error('Disponibilité territoriale native invalide')
+    memberIds.add(territoryId)
   }
-  for (const raw of data.result) {
-    if (!isRecord(raw) || !isRecord(raw.territory)) throw new Error('Territoire de collection invalide')
-    const territoryId = requireText(raw.territory.id, 'territory.id')
-    if (raw.availability !== 'observed' && raw.availability !== 'no_record') {
+  const availability: Record<string, 'observed' | 'no_record'> = {}
+  for (const group of groupRowsByTerritory(readRows(data, 'period_detail.result'), data.cohort.members)) {
+    const territoryId = requireText(group.territory.id, 'territory.id')
+    if (!memberIds.has(territoryId)) throw new Error('Territoire de collection hors cohort')
+    // A row keeps its own declared availability; only a member with no row is
+    // `no_record` (absence is a reading, never a silent default).
+    const declared = readingAvailability(group, 'period_detail')
+    if (declared !== 'observed' && declared !== 'no_record') {
       throw new Error('Disponibilité territoriale native invalide')
     }
-    if (!Object.hasOwn(availability, territoryId)) throw new Error('Territoire de collection hors cohort')
-    availability[territoryId] = 'observed'
+    availability[territoryId] = declared
   }
   return availability
 }
@@ -113,12 +117,10 @@ function identity(data: Record<string, unknown>, resource: SemanticResourceDecla
 }
 
 function labelsByDetail(data: unknown, resource: SemanticResourceDeclaration): Record<string, string> {
-  if (!isRecord(data) || data.resource !== resource.resource_id ||
-      !Array.isArray(data.result)) throw new Error('Libellés natifs de collection invalides')
+  if (!isRecord(data) || data.resource !== resource.resource_id) throw new Error('Libellés natifs de collection invalides')
   const labels: Record<string, string> = {}
-  for (const entry of data.result) {
-    if (!isRecord(entry) || !isRecord(entry.cellule)) throw new Error('Entrée de collection invalide')
-    const detail = requireText(entry.cellule.detail, 'entry.detail')
+  for (const entry of readRows(data, 'period_detail.result')) {
+    const detail = requireText(rowCoordinate(entry, 'detail'), 'entry.detail')
     const label = requireText(entry.label, 'entry.label')
     if (Object.hasOwn(labels, detail) && labels[detail] !== label) {
       throw new Error('Libellé natif incohérent pour une catégorie de collection')

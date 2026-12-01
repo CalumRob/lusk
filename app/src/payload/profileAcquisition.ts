@@ -4,6 +4,7 @@ import { THEMES_CANONIQUES } from './types'
 import type { SemanticResourceDeclaration } from './semanticResourceClient'
 import { invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem } from './semanticResourceClient'
+import { readRows, rowCoordinate, rowSources } from './semanticRows'
 import { PayloadError } from './validate'
 
 type Row = Record<string, unknown>
@@ -278,7 +279,7 @@ export function adapterProfilDeclare(input: {
   })
   const expectedFilters = expectedTarget(target)
   const raw = input.cohort
-  if (!isRecord(raw) || raw.resource !== declaration.resource_id || 
+  if (!isRecord(raw) || raw.resource !== declaration.resource_id ||
       !isRecord(raw.target) || raw.target.kind !== 'territory_cohort' || raw.target.type !== expectedFilters.type ||
       !sameNullable(raw.target.department_id, expectedFilters.department) ||
       !sameNullable(raw.target.epci_id, expectedFilters.epci) ||
@@ -321,9 +322,9 @@ export function adapterProfilDeclare(input: {
   }
 
   const cellsByTerritory = new Map<string, Row[]>()
-  for (const row of rows(raw.result)) {
+  for (const row of readRows(raw, 'profile.result')) {
     if (!isRecord(row.territory) || !isNonEmptyText(row.territory.id) ||
-        row.territory.type !== target.type || !isText(row.territory.name) || !isRecord(row.cellule)) {
+        row.territory.type !== target.type || !isText(row.territory.name)) {
       return fail('Une cellule du cohort de profils est mal formée.')
     }
     const territoryId = row.territory.id
@@ -350,9 +351,8 @@ export function adapterProfilDeclare(input: {
   for (const [territoryId, cells] of cellsByTerritory) {
     const seenCells = new Set<string>()
     for (const cell of cells) {
-      if (!isRecord(cell.cellule)) return fail('Une cellule du profil n’expose pas sa coordonnée.')
-      const detail = cell.cellule.detail
-      const sex = cell.cellule.sex === undefined ? null : cell.cellule.sex
+      const detail = rowCoordinate(cell, 'detail')
+      const sex = rowCoordinate(cell, 'sex') === undefined ? null : rowCoordinate(cell, 'sex')
       if (!isNonEmptyText(detail) || !(sex === null || isNonEmptyText(sex)) ||
           !isNonEmptyText(cell.unit) || cell.unit !== axisDetails.find((axis) => axis.key === detail)?.unit ||
           cell.denominator_semantics !== descriptor.denominator_semantics ||
@@ -369,7 +369,7 @@ export function adapterProfilDeclare(input: {
         return fail('Une cellule de profil est dupliquée, inconnue ou incompatible avec son statut.')
       }
       seenCells.add(cellKey)
-      const provenance = sourcesForCell(cell.sources, declaration)
+      const provenance = sourcesForCell(rowSources(cell), declaration)
       const primary = provenance[0]!
       facts.push({
         territoire: territoryId,
@@ -748,7 +748,7 @@ export async function chargerCohorteScalaireLiee(input: {
   const seen = new Set<string>()
   const allowedSources = new Set(resource.sources)
   const statusValues = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
-  const facts = rows(raw.result).map((observation): Indicateur => {
+  const facts = readRows(raw, 'scalar.result').map((observation): Indicateur => {
     if (!isRecord(observation) || !isRecord(observation.territory) ||
         !isNonEmptyText(observation.territory.id) || observation.territory.type !== target.type ||
         !isText(observation.territory.name) || !memberIds.has(observation.territory.id) ||
@@ -762,7 +762,7 @@ export async function chargerCohorteScalaireLiee(input: {
           (observation.denominator_count as number) >= 0))) {
       return fail('Une observation de la ressource scalaire liée est incohérente.')
     }
-    const provenance = sourcesForCell(observation.sources, resource)
+    const provenance = sourcesForCell(rowSources(observation), resource)
     seen.add(observation.territory.id)
     const primary = provenance[0]!
     return {

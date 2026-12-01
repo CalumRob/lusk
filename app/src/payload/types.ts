@@ -162,7 +162,7 @@ export interface Indicateur extends Omit<VintageStamp, 'vintage_version'> {
   source_publication_date?: string | null
   /** Observation-specific immutable provenance components from the owned series API. */
   provenance_revisions?: Array<{ revision_id: string; source_id: string; vintage_id: string;
-    name?: string; source_name?: string; dataset_name: string; version: string; reference_date: string;
+    name?: string; dataset_name: string; version: string; reference_date: string;
     publication_date: string; revision_hash: string }>
   native_series_comparison?: { statistic: 'median' | 'mean'; status: 'available' | 'unavailable';
     value: number | null; min: number | null; max: number | null; eligible_count: number; missing_count: number }

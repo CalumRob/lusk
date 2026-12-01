@@ -2,6 +2,7 @@ import type { Indicateur, NativeThemeFactContract, Territoire, TerritoireType, T
 import { PayloadError } from './validate'
 import { chargerCatalogueRessources, invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
+import { readRows, rowSources } from './semanticRows'
 
 type Row = Record<string, unknown>
 
@@ -533,12 +534,12 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
   }
 
   const seen = new Set<string>()
-  const facts = data.result.map((candidate): Indicateur => {
-    if (!isRecord(candidate) || !isRecord(candidate.territory) || !isNonEmptyText(candidate.territory.id) ||
-        candidate.territory.type !== level || !isText(candidate.territory.name) || !isNonEmptyText(candidate.status) ||
-        !Array.isArray(candidate.sources)) {
+  const facts = readRows(data, 'scalar.result').map((candidate): Indicateur => {
+    if (!isRecord(candidate.territory) || !isNonEmptyText(candidate.territory.id) ||
+        candidate.territory.type !== level || !isText(candidate.territory.name) || !isNonEmptyText(candidate.status)) {
       throw new PayloadError('validation', path, 'Observation native du cohort scalaire mal formée.')
     }
+    const candidateSources = rowSources(candidate)
     const territoryId = candidate.territory.id
     const reference = refs.get(territoryId)
     if (!reference || !memberIds.has(territoryId) || reference.nom !== candidate.territory.name || seen.has(territoryId)) {
@@ -554,10 +555,10 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
     // null, never an absent key.
     const countsValid = validCount(support) && validCount(denominator)
     if (!statuses.includes(status) || (status === 'measured' ? !isFiniteNumber(value) : value !== null) ||
-        !countsValid || candidate.sources.length === 0) {
+        !countsValid || candidateSources.length === 0) {
       throw new PayloadError('validation', path, 'Valeur, statut ou support de l’observation scalaire invalide.')
     }
-    const sources = candidate.sources.map((source) => {
+    const sources = candidateSources.map((source) => {
       if (!isRecord(source) || !isNonEmptyText(source.source_id) || !allowedSources.has(source.source_id) ||
           !isNonEmptyText(source.name) || !isNonEmptyText(source.vintage_id) || !isNonEmptyText(source.version) ||
           !isNullableDate(source.reference_date) || !isNullableDate(source.publication_date)) {
@@ -776,6 +777,7 @@ export async function chargerFaitFocalPageScalaire(
   // A focal scalar answers its descriptor and one Cellule row (#1228 T1).
   const descriptor = isRecord(data.descriptor) ? data.descriptor : null
   const row = Array.isArray(data.result) && isRecord(data.result[0]) ? data.result[0] : null
+  const rowSourceList = row ? rowSources(row) : []
   const status = row?.status
   const value = row?.value
   const validStatuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
@@ -794,11 +796,11 @@ export async function chargerFaitFocalPageScalaire(
       !isNonEmptyText(descriptor.unit) || !['high', 'low'].includes(String(descriptor.direction)) ||
       !isNonEmptyText(descriptor.descriptor_version) || !validStatuses.includes(String(status)) ||
       (status === 'measured' ? !isFiniteNumber(value) : value !== null) || !countsValid ||
-      !Array.isArray(row.sources) || row.sources.length === 0) {
+      rowSourceList.length === 0) {
     throw new PayloadError('validation', path, 'Les faits natifs du territoire focal ne correspondent pas à la publication scalaire.')
   }
   const allowedSources = new Set(declaration.sources)
-  const sources = row.sources.map((source) => {
+  const sources = rowSourceList.map((source) => {
     if (!isRecord(source) || !isNonEmptyText(source.source_id) || !allowedSources.has(source.source_id) ||
         !isNonEmptyText(source.name) || !isNonEmptyText(source.vintage_id) || !isNonEmptyText(source.version) ||
         !isNullableDate(source.reference_date) || !isNullableDate(source.publication_date)) {
