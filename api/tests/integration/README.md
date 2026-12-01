@@ -620,23 +620,29 @@ Two guarded proofs, both non-retained and disposable:
   fact with the shape's own row builder: facts, per-Cellule provenance, group
   statistics, territory positions, lineage and descriptor. It also proves the
   store keeps only the live version, that retirement empties it with a receipt,
-  and that the schema refuses an undeclared Cellule, a value without « mesurée »,
-  a status outside the closed set and a Cellule without a source vintage.
-- `api/tests/integration/test_cellule_store_http.py` creates one guarded schema,
-  has `pipeline/scripts/cellule-store-guarded-postgres.R` publish the SAME artefact
-  through the scalar adapter (legacy tables) and through the generic Cellule
-  writer, then flips `resource_publication.storage` and requires byte-identical
-  API answers for every intent and level the read-only sweep uses (facts at four
-  levels, fixed and selected comparisons, batch, catalogue). The R child needs
-  `Rscript` on `PATH` and inherits `PGPASSFILE`; it connects with the same
-  publish DSN the Python test uses.
+  that `--to-legacy` returns the same version to the shape's own row sets with no
+  Cellule left and refuses an already-legacy resource with `deja_legacy`, and that
+  the schema refuses an undeclared Cellule, a value without « mesurée », a status
+  outside the closed set and a Cellule without a source vintage.
+- `api/tests/integration/test_cellule_store_http.py` creates one guarded schema and
+  lets `pipeline/scripts/cellule-store-guarded-postgres.R` run the pipeline's own
+  `apply` one step per invocation (`prepare` → `--to-cellules` → `--to-legacy`,
+  #1241). It flips `resource_publication.storage` and requires byte-identical API
+  answers for every intent and level the read-only sweep uses (facts at four
+  levels, fixed and selected comparisons, batch, catalogue); then it proves the
+  ROUND TRIP: after `--to-legacy` the registry is back on `legacy`, no Cellule row
+  survives, the shape's tables hold the artefact's own facts again (the abandoned
+  rows are made stale first, so a silent no-op cannot pass) and every answer is
+  byte-identical to the pre-switch state. The R child needs `Rscript` on `PATH`
+  and inherits `PGPASSFILE`; it connects with the same publish DSN the Python test
+  uses.
 
 ```powershell
 $env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
 python -m pytest api/tests/integration/test_cellule_store_http.py -q
 ```
 
-Neither proof switches a real database: the switch-over is #1217.
+Neither proof switches a real database: the live switch-over is #1217.
 
 ## Current retained model and migration selectors
 

@@ -1,5 +1,7 @@
 # Guarded proof of the Cellule store (#1216, ADR-0050) on the operator-owned
 # lusk_it_contract database. NEVER connects to the serving database `lusk`.
+# The explicit return of a resource to its shape's tables (`--to-legacy`, #1241)
+# and its typed refusals are proven here too.
 # Skips before any connection unless the documented test-only DSNs and private
 # passfile are present. Creates ONE random private schema per test, applies fresh
 # api/schema.sql and always drops only that schema.
@@ -85,6 +87,56 @@
   valeur <- if (length(params)) DBI::dbGetQuery(con, sql, params = params) else
     DBI::dbGetQuery(con, sql)
   as.numeric(valeur[[1L]][[1L]])
+}
+
+# The scalar shape's OWN serving row sets, indicator-scoped, with the columns a
+# writer stamps (never a fact of the version: `published_at`) left out. Two
+# publications of the SAME artefact must leave this list identical — that is what
+# « the legacy tables hold exactly the facts they held » means for a shape
+# adapter, and it is the whole round trip's assertion.
+.guarded_cellules_lignes_forme <- function(con, id = "densite") {
+  lire <- function(sql) {
+    lignes <- DBI::dbGetQuery(con, sql, params = list(id))
+    rownames(lignes) <- NULL
+    lignes
+  }
+  list(
+    descriptor = lire(paste0(
+      "SELECT indicator_id,theme_id,label,unit,direction,comparison_facet,",
+      "allowed_levels::text AS allowed_levels,denominator_semantics,completeness,",
+      "descriptor_version FROM scalar_descriptor WHERE indicator_id=$1")),
+    descriptor_source = lire(paste0(
+      "SELECT indicator_id,source_id FROM scalar_descriptor_source ",
+      "WHERE indicator_id=$1 ORDER BY source_id")),
+    observations = lire(paste0(
+      "SELECT indicator_id,territory_id,territory_type,value,status,support_count,",
+      "denominator_count FROM scalar_observation WHERE indicator_id=$1 ",
+      "ORDER BY territory_id")),
+    observation_source = lire(paste0(
+      "SELECT indicator_id,territory_id,source_id,vintage_id FROM scalar_observation_source ",
+      "WHERE indicator_id=$1 ORDER BY territory_id,source_id,vintage_id")),
+    comparison_group = lire(paste0(
+      "SELECT comparison_context,group_id,territory_type,indicator_id,statistic,median,",
+      "member_count,eligible_count,missing_count,lineage_source_count ",
+      "FROM scalar_comparison_group WHERE indicator_id=$1 ",
+      "ORDER BY comparison_context,group_id,territory_type")),
+    comparison_territory = lire(paste0(
+      "SELECT comparison_context,group_id,territory_type,indicator_id,territory_id,value,",
+      "status,rank,tie_count,rank_size FROM scalar_comparison_territory ",
+      "WHERE indicator_id=$1 ORDER BY comparison_context,group_id,territory_type,territory_id")),
+    comparison_lineage = lire(paste0(
+      "SELECT comparison_family,comparison_context,group_id,territory_type,facet_id,",
+      "source_id,vintage_id,comparison_content_version FROM comparison_source_lineage ",
+      "WHERE comparison_family='scalar' AND facet_id=$1 ",
+      "ORDER BY comparison_context,group_id,territory_type,source_id,vintage_id")),
+    marker = lire(paste0(
+      "SELECT indicator_id,content_version,scalar_content_version,",
+      "reference_content_version,group_row_count,territory_row_count,lineage_row_count ",
+      "FROM scalar_resource_comparison_publication WHERE indicator_id=$1")),
+    discovery = lire(paste0(
+      "SELECT resource_id,publication_resource_id,content_version,descriptor::text AS descriptor ",
+      "FROM resource_publication_descriptor WHERE publication_resource_id=$1"))
+  )
 }
 
 test_that("guarded: apply publishes the artefact into the Cellule store, fact for fact", {
@@ -458,4 +510,155 @@ test_that("guarded: apply refuses a schema without migration 050", {
   expect_identical(DBI::dbGetQuery(con,
     "SELECT resource_id,shape,content_version,retired FROM resource_publication"), avant)
   expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM scalar_observation"), 0)
+})
+
+# The round trip of #1241: `--to-cellules` then `--to-legacy` must return a
+# resource to the EXACT facts its shape's tables held, at the SAME version, with
+# no Cellule left behind. This is the whole return statement of ADR-0050
+# « Migration » (« switch-over ... must leave every fact identical »), read
+# backwards.
+test_that("guarded: --to-legacy returns densite to its shape's tables, fact for fact", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_cellules_artefact(root)
+
+  # 1. The reference state: densite served by its shape's tables, as it has been
+  #    since before the store existed.
+  apply_publication("densite", root = root, registre = fixture$lock, con = con)
+  avant <- .guarded_cellules_lignes_forme(con)
+  expect_equal(nrow(avant$observations), 10L)
+  expect_true(nrow(avant$comparison_group) > 0L)
+  expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM cellule_fact"), 0)
+
+  # 2. The explicit switch-over (#1216), for THIS resource only.
+  apply_publication("densite", root = root, registre = fixture$lock, con = con,
+                    to_cellules = "densite")
+  expect_identical(DBI::dbGetQuery(con, paste0(
+    "SELECT storage FROM resource_publication WHERE resource_id='densite'"))$storage[[1L]],
+    "cellule")
+  expect_equal(.guarded_cellules_nombre(con,
+    "SELECT count(*) FROM cellule_fact WHERE resource_id='densite'"),
+    nrow(avant$observations))
+
+  # Make the abandoned shape rows observably NOT the artefact's facts, so the
+  # return must REPLACE them rather than find them already in place: a silent
+  # no-op has to fail this test. (ADR-0050 « Migration » also has the switch-over
+  # delete its old rows; this ticket must not add a per-shape delete seam —
+  # AGENTS.md « Resource-shape freeze » — so the stale rows are made here.)
+  DBI::dbExecute(con, paste0(
+    "UPDATE scalar_observation SET value=-1 ",
+    "WHERE indicator_id='densite' AND status='measured'"))
+  DBI::dbExecute(con, "DELETE FROM scalar_comparison_group WHERE indicator_id='densite'")
+
+  # 3. The explicit return.
+  apply_publication("densite", root = root, registre = fixture$lock, con = con,
+                    to_legacy = "densite")
+
+  registre <- DBI::dbGetQuery(con, paste0(
+    "SELECT shape,storage,content_version,reference_content_version,retired ",
+    "FROM resource_publication WHERE resource_id='densite'"))
+  expect_identical(registre$shape[[1L]], "scalar")
+  expect_identical(registre$storage[[1L]], "legacy")
+  # The SAME artefact, at the SAME version: a return is not a republication.
+  expect_identical(registre$content_version[[1L]], fixture$version)
+  expect_identical(registre$reference_content_version[[1L]],
+                   fixture$reference$content_version)
+  expect_false(registre$retired[[1L]])
+
+  # The shape's tables hold exactly the facts they held before the first switch.
+  apres <- .guarded_cellules_lignes_forme(con)
+  for (partie in names(avant)) expect_identical(apres[[partie]], avant[[partie]], info = partie)
+
+  # The Cellule store holds NOTHING of densite: no dimension, fact, provenance,
+  # comparison row or descriptor survives the return.
+  for (table in CELLULE_TABLES)
+    expect_equal(.guarded_cellules_nombre(con,
+      paste0("SELECT count(*) FROM ", table, " WHERE resource_id='densite'")), 0,
+      info = table)
+
+  # Every step is a receipt: three applies, one version throughout.
+  evenements <- DBI::dbGetQuery(con, paste0(
+    "SELECT operation,old_content_version,new_content_version ",
+    "FROM resource_publication_event WHERE resource_id='densite' ORDER BY event_id"))
+  expect_identical(evenements$operation, rep("apply", 3L))
+  expect_identical(evenements$new_content_version, rep(fixture$version, 3L))
+})
+
+test_that("guarded: --to-legacy populates shape tables that never held the resource", {
+  # The rollback case #1241 exists for: a resource switched over before it was
+  # ever published to its shape's tables must still come back fact for fact; the
+  # return cannot rely on rows that survived the switch.
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_cellules_artefact(root)
+
+  apply_publication("densite", root = root, registre = fixture$lock, con = con,
+                    to_cellules = "densite")
+  expect_equal(.guarded_cellules_nombre(con,
+    "SELECT count(*) FROM scalar_observation"), 0)
+
+  apply_publication("densite", root = root, registre = fixture$lock, con = con,
+                    to_legacy = "densite")
+
+  registre <- DBI::dbGetQuery(con, paste0(
+    "SELECT storage,content_version FROM resource_publication ",
+    "WHERE resource_id='densite'"))
+  expect_identical(registre$storage[[1L]], "legacy")
+  expect_identical(registre$content_version[[1L]], fixture$version)
+  # The adapter's own rows, exactly as `apply` to the legacy store writes them.
+  rows <- projeter_artefact_scalaire(fixture$artefact)$observations
+  observations <- DBI::dbGetQuery(con, paste0(
+    "SELECT territory_id,value,status FROM scalar_observation ",
+    "WHERE indicator_id='densite' ORDER BY territory_id"))
+  attendus <- rows[order(rows$territory_id), , drop = FALSE]
+  rownames(attendus) <- NULL
+  expect_identical(observations$territory_id, as.character(attendus$territory_id))
+  expect_equal(observations$value, as.numeric(attendus$value))
+  expect_identical(observations$status, as.character(attendus$status))
+  for (table in CELLULE_TABLES)
+    expect_equal(.guarded_cellules_nombre(con,
+      paste0("SELECT count(*) FROM ", table, " WHERE resource_id='densite'")), 0,
+      info = table)
+})
+
+test_that("guarded: --to-legacy refuses a resource already served by its shape's tables", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_cellules_artefact(root)
+  apply_publication("densite", root = root, registre = fixture$lock, con = con)
+  avant <- .guarded_cellules_lignes_forme(con)
+  registre_avant <- DBI::dbGetQuery(con,
+    "SELECT resource_id,shape,content_version,storage,retired FROM resource_publication")
+  evenements_avant <- .guarded_cellules_nombre(con,
+    "SELECT count(*) FROM resource_publication_event")
+
+  # An already-legacy resource is a refused no-op, never a silent one.
+  err <- tryCatch(apply_publication("densite", root = root, registre = fixture$lock,
+                                    con = con, to_legacy = "densite"), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "deja_legacy")
+  expect_match(conditionMessage(err), "--to-legacy densite", fixed = TRUE)
+
+  # Zero writes: not one row, not one receipt.
+  expect_identical(.guarded_cellules_lignes_forme(con), avant)
+  expect_identical(DBI::dbGetQuery(con,
+    "SELECT resource_id,shape,content_version,storage,retired FROM resource_publication"),
+    registre_avant)
+  expect_equal(.guarded_cellules_nombre(con,
+    "SELECT count(*) FROM resource_publication_event"), evenements_avant)
 })
