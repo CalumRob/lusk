@@ -2,6 +2,7 @@ import type { Territoire, TerritoireType } from './types'
 import type { OrderedSeriesRead } from './orderedSeriesAdapter'
 import { invalidateSemanticItems, invalidateSemanticReads, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem } from './semanticResourceClient'
+import { groupRowsByTerritory, readRows, rowCoordinate, rowSources } from './semanticRows'
 
 type Row = Record<string, any>
 const record = (value: unknown): value is Row =>
@@ -175,7 +176,7 @@ function assertSeriesPoint(point: unknown, declaredSourceIds: Set<string> | null
   if (!Array.isArray(point.provenance)) throw new Error(`Provenance de point absente (${context})`)
   for (const revision of point.provenance) {
     if (!record(revision) || !text(revision.revision_id) || !text(revision.source_id) ||
-        !text(revision.vintage_id) || !text(revision.source_name) || !text(revision.version) ||
+        !text(revision.vintage_id) || !text(revision.name) || !text(revision.version) ||
         (declaredSourceIds !== null && !declaredSourceIds.has(revision.source_id)) ||
         !(revision.reference_date === null || text(revision.reference_date)) ||
         !(revision.publication_date === null || text(revision.publication_date))) {
@@ -188,6 +189,20 @@ function cohortSourceIds(series: Row[]): Set<string> {
   return new Set(series.flatMap((group) => group.points.flatMap((point: Row) =>
     (Array.isArray(point?.provenance) ? point.provenance : []).map((revision: Row) => revision.source_id)
       .filter((sourceId: unknown): sourceId is string => text(sourceId)))))
+}
+
+/** A read row as this reader's point: one axis Cellule and its provenance. */
+function seriesPointFromRow(row: Row): Row {
+  return { axis: rowCoordinate(row, 'axis'), value: row.value, status: row.status,
+    observation_period: row.observation_period, missing_reason: row.missing_reason,
+    state_role: row.state_role, provenance: rowSources(row) }
+}
+
+/** A series point back in the one row schema, for re-reading admitted facts. */
+function rowFromSeriesPoint(territory: Row, point: Row): Row {
+  return { territory, cellule: { axis: point.axis }, value: point.value, status: point.status,
+    observation_period: point.observation_period, missing_reason: point.missing_reason,
+    state_role: point.state_role, sources: point.provenance ?? [] }
 }
 
 /** The comparison request item shared by the initial batch and the
@@ -583,9 +598,9 @@ async function acquireWithinSession(input: OrderedSeriesAcquireInput, entries: S
       comparisonItem(input, members),
     ], { fresh: true })
   }
-  if (cohort.shape !== 'ordered_series' || !Array.isArray(cohort.series) ||
+  if (!Array.isArray(cohort.result) ||
       !record(cohort.cohort) || !Array.isArray(cohort.cohort.members) ||
-      !record(focal.territory) || !Array.isArray(focal.points)) {
+      !record(focal.territory) || !Array.isArray(focal.result)) {
     throw new Error('Réponse de série sémantique incompatible')
   }
   const descriptor = assertDescriptor(cohort.descriptor)
@@ -614,20 +629,20 @@ async function acquireWithinSession(input: OrderedSeriesAcquireInput, entries: S
   if (focalTerritory.id !== input.focal.territoire || focalTerritory.type !== input.focal.type) {
     throw new Error('Territoire focal de série sémantique incompatible')
   }
-  const groupSeries = cohort.series.map((candidate: unknown) => {
-    if (!record(candidate) || !record(candidate.territory) || !Array.isArray(candidate.points) ||
-        !text(candidate.territory.id) || !text(candidate.territory.type)) {
+  const groupSeries = groupRowsByTerritory(readRows(cohort, 'series.result')).map((group) => {
+    if (!record(group.territory) || !text(group.territory.id) || !text(group.territory.type)) {
       throw new Error('Faits de cohorte de série invalides')
     }
-    return candidate
+    return { territory: group.territory, points: group.rows.map(seriesPointFromRow) }
   })
+  const focalPoints = readRows(focal, 'focal.result').map(seriesPointFromRow)
   // The cohort's own provenance declares the resource's admissible sources.
   const declaredSourceIds = cohortSourceIds(groupSeries)
   for (const group of groupSeries) {
     group.points.forEach((point: unknown, index: number) =>
       assertSeriesPoint(point, declaredSourceIds, `${group.territory.id}#${index}`))
   }
-  focal.points.forEach((point: unknown, index: number) =>
+  focalPoints.forEach((point: unknown, index: number) =>
     assertSeriesPoint(point, declaredSourceIds, `focal#${index}`))
   if (input.includeScalarFacet) {
     for (const facet of [cohort.scalar_facet, focal.scalar_facet]) {
@@ -642,7 +657,7 @@ async function acquireWithinSession(input: OrderedSeriesAcquireInput, entries: S
     axis_kind: descriptor.axis_kind,
     unit: descriptor.unit,
     territory: { id: focalTerritory.id, type: focalTerritory.type, name: focalTerritory.name },
-    points: focal.points,
+    points: focalPoints,
     dataset_id: descriptor.dataset_id,
     scope_series: groupSeries,
     native_descriptor: { label: descriptor.label, unit: descriptor.unit, direction: descriptor.direction,
@@ -655,7 +670,7 @@ async function acquireWithinSession(input: OrderedSeriesAcquireInput, entries: S
     descriptor,
     content_version: cohort.content_version,
     reference_content_version: cohort.reference_content_version,
-    role_axes: [...new Set([...focal.points, ...groupSeries.flatMap((group: Row) => group.points)]
+    role_axes: [...new Set([...focalPoints, ...groupSeries.flatMap((group: Row) => group.points)]
       .flatMap((point: Row) => text(point.state_role) ? [point.state_role] : []))],
     declared_source_ids: [...declaredSourceIds],
     resolved_cohort_type: resolvedCohort.territory_type,
@@ -720,16 +735,16 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
   const result = value.result
   const selection = scopedMembers(input)
   const cohortEvidence = cohort.cohort
-  const cohortObservations = cohort.observations
-  const focalObservation = focal.observation
-  if (value.shape !== 'scalar' || value.source_facet !== input.resource ||
+  const cohortObservations = cohort.result
+  const focalObservation = Array.isArray(focal.result) ? focal.result[0] : undefined
+  if (value.source_facet !== input.resource ||
       value.content_version !== cohort.content_version || value.content_version !== focal.content_version ||
       value.reference_content_version !== cohort.reference_content_version ||
       value.reference_content_version !== focal.reference_content_version ||
       value.descriptor_version !== cohortDescriptor?.descriptor_version ||
       value.descriptor_version !== focalDescriptor?.descriptor_version ||
       value.descriptor_version !== descriptor?.descriptor_version ||
-      !record(cohortEvidence) || cohort.resource !== input.resource || cohort.shape !== 'scalar' ||
+      !record(cohortEvidence) || cohort.resource !== input.resource ||
       cohort.target?.kind !== 'territory_cohort' || cohort.target.type !== input.level ||
       cohort.target.department_id !== (input.departmentId ?? null) ||
       cohort.target.epci_id !== (input.epciId ?? null) ||
@@ -740,9 +755,10 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
       !Number.isInteger(cohortEvidence.member_count) || cohortEvidence.member_count < 1 ||
       !sameCohortMembers(cohortEvidence.members, cohortEvidence.members) ||
       cohortEvidence.member_count !== cohortEvidence.members.length ||
-      focal.shape !== 'scalar' || focal.source_facet !== input.resource ||
-      !record(focalObservation) || focalObservation.territory_id !== facts.territory.id ||
-      focalObservation.territory_type !== facts.territory.type ||
+      focal.source_facet !== input.resource ||
+      !record(focalObservation) || !record(focalObservation.territory) ||
+      focalObservation.territory.id !== facts.territory.id ||
+      focalObservation.territory.type !== facts.territory.type ||
       descriptor?.indicator_id !== input.resource || descriptor.theme_id !== cohortDescriptor?.theme_id ||
       descriptor.comparison_facet !== input.resource || descriptor.direction !== cohortDescriptor?.direction ||
       !record(result) || result.indicator_id !== input.resource || result.source_facet !== input.resource ||
@@ -908,9 +924,11 @@ function sameCohortMembers(actual: unknown, expected: readonly { id: string; typ
 }
 
 function cohortResponseFromFacts(facts: OrderedSeriesFactsEvidence, input: OrderedSeriesAcquireInput): Row {
-  return { resource: input.resource, shape: 'ordered_series',
+  return { resource: input.resource,
     content_version: facts.content_version, reference_content_version: facts.reference_content_version,
-    descriptor: facts.descriptor, series: facts.scope_series,
+    descriptor: facts.descriptor,
+    result: facts.scope_series.flatMap((group: Row) =>
+      (group.points as Row[]).map((point) => rowFromSeriesPoint(group.territory as Row, point))),
     cohort: { territory_type: facts.resolved_cohort_type,
       department_id: facts.cohort_department_id ?? null, epci_id: facts.cohort_epci_id ?? null,
       member_count: facts.resolved_cohort_members.length, members: facts.resolved_cohort_members,

@@ -279,7 +279,7 @@ function adapterComparaisonScalaire(data: Row, indicator: string, page: Indicato
     ? rankSize === null
     : Number.isSafeInteger(rank) && Number.isSafeInteger(rankSize) && (rank as number) >= 1 &&
        (rank as number) <= (rankSize as number) && (rankSize as number) >= 1 && rankSize === eligible && result?.status === 'available'
-  if (data.contract !== 'indicator-comparison-v1' || data.indicator_id !== indicator || data.shape !== 'scalar' ||
+  if (data.contract !== 'indicator-comparison-v1' || data.indicator_id !== indicator ||
       !isNonEmptyText(data.content_version) || !isNonEmptyText(data.reference_content_version) ||
       (identity?.contentVersion !== undefined && data.content_version !== identity.contentVersion) ||
       (identity?.referenceContentVersion !== undefined && data.reference_content_version !== identity.referenceContentVersion) ||
@@ -474,7 +474,7 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
   const target = data.target
   const cohort = data.cohort
   const descriptor = data.descriptor
-  if (data.resource !== indicator || data.shape !== 'scalar' || !isRecord(target) || target.kind !== 'territory_cohort' ||
+  if (data.resource !== indicator || !isRecord(target) || target.kind !== 'territory_cohort' ||
       target.type !== level || !sameFilters(target.department_id, department) || !sameFilters(target.epci_id, epci) ||
       !isRecord(cohort) || cohort.territory_type !== level || !sameFilters(cohort.department_id, department) ||
       !sameFilters(cohort.epci_id, epci) || !Number.isInteger(cohort.member_count) || !Array.isArray(cohort.members) ||
@@ -490,7 +490,7 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
        !['sparse', 'dense_complete'].includes(String(descriptor.completeness)) ||
        (!nativePageDescriptor && !isNonEmptyText(descriptor.denominator_semantics)) ||
        !isNonEmptyText(descriptor.descriptor_version) ||
-       !Array.isArray(data.observations)) {
+       !Array.isArray(data.result)) {
     throw new PayloadError('validation', path, 'Le descripteur ou l’enveloppe du cohort scalaire est incompatible.')
   }
   const nativeContract: NativeThemeFactContract | undefined = nativePageDescriptor ? {
@@ -533,7 +533,7 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
   }
 
   const seen = new Set<string>()
-  const facts = data.observations.map((candidate): Indicateur => {
+  const facts = data.result.map((candidate): Indicateur => {
     if (!isRecord(candidate) || !isRecord(candidate.territory) || !isNonEmptyText(candidate.territory.id) ||
         candidate.territory.type !== level || !isText(candidate.territory.name) || !isNonEmptyText(candidate.status) ||
         !Array.isArray(candidate.sources)) {

@@ -318,7 +318,7 @@ function isNativeLegacySeriesFocal(read: SemanticThemeRead): boolean {
     typeof data.direction === 'string' && Boolean(data.direction) &&
     typeof data.descriptor_version === 'string' && Boolean(data.descriptor_version) &&
     Object.prototype.hasOwnProperty.call(data, 'comparison_point') &&
-    typeof data.availability === 'string' && Boolean(data.availability) && Array.isArray(data.points)
+    typeof data.availability === 'string' && Boolean(data.availability) && Array.isArray(data.result)
 }
 
 function legacySeriesReferenceVersions(facts: ThemeResponse, comparison: ThemeResponse): Map<string, string> {
@@ -326,7 +326,7 @@ function legacySeriesReferenceVersions(facts: ThemeResponse, comparison: ThemeRe
   const references = new Map<string, string>()
   for (const read of comparison.comparison_reads ?? []) {
     const focal = focalByResource.get(read.resource)
-    if (!focal || !isNativeLegacySeriesFocal(focal) || read.data.shape !== 'series') continue
+    if (!focal || !isNativeLegacySeriesFocal(focal) || !(read.shapes ?? []).includes('ordered_series')) continue
     const result = read.data.result
     const ownedEvidence = hasOwnAny(read.data, OWNED_SERIES_COMPARISON_MARKERS) ||
       (typeof result === 'object' && result !== null && !Array.isArray(result) &&
@@ -630,7 +630,7 @@ export class ThemeAcquisitionCache<T extends ThemeResponse = ThemeResponse> {
       this.assertCurrentFocal(cacheKey, focalGeneration, focal)
       const legacySeriesResponse = (focal.focal.resource_reads ?? []).some((read) =>
         isNativeLegacySeriesFocal(read) && comparison.comparison_reads?.some((candidate) =>
-          candidate.resource === read.resource && candidate.data.shape === 'series'))
+          candidate.resource === read.resource && (candidate.shapes ?? []).includes('ordered_series')))
       const hasNativeProfileFocal = (focal.focal.resource_reads ?? []).some((read) =>
         read.shapes?.includes('declared_profile') === true)
       const nativeComparisonShape = Array.isArray(comparison.comparison_reads) &&
@@ -1138,8 +1138,8 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
         !isRecord(scalarScope) || !isRecord(comparedScope) ||
         !(scalarSelection === null || Array.isArray(scalarSelection)) ||
         !(comparedSelection === null || Array.isArray(comparedSelection)) ||
-        scalar.shape !== 'scalar' || scalar.source_facet !== resource ||
-        scalarComparison.shape !== 'scalar' || scalarComparison.source_facet !== resource ||
+        scalar.source_facet !== resource ||
+        scalarComparison.source_facet !== resource ||
         focalDescriptor.indicator_id !== resource || comparedDescriptor.indicator_id !== resource ||
         ![scalar.content_version, scalar.reference_content_version, scalar.descriptor_version,
           scalarComparison.content_version, scalarComparison.reference_content_version,
@@ -1181,7 +1181,7 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
     if ((data.indicator_id !== undefined && data.indicator_id !== resource) ||
         (isRecord(comparisonResult) && comparisonResult.indicator_id !== undefined &&
          comparisonResult.indicator_id !== resource)) return false
-    const nativeSeriesComparison = data.shape === 'series'
+    const nativeSeriesComparison = shapes.includes('ordered_series')
     const hasOwnedFocalEvidence = hasOwnAny(focal, OWNED_SERIES_FACT_MARKERS)
     const hasOwnedComparisonEvidence = hasOwnAny(data, OWNED_SERIES_COMPARISON_MARKERS) ||
       (isRecord(comparisonResult) && Object.prototype.hasOwnProperty.call(comparisonResult, 'owned_content_version'))
@@ -1217,7 +1217,7 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
           typeof focal.completeness !== 'string' || !focal.completeness ||
           typeof focal.label !== 'string' || !focal.label || typeof focal.unit !== 'string' ||
           typeof focal.direction !== 'string' || !focal.direction ||
-          typeof focal.availability !== 'string' || !focal.availability || !Array.isArray(focal.points) ||
+          typeof focal.availability !== 'string' || !focal.availability || !Array.isArray(focal.result) ||
           Object.prototype.hasOwnProperty.call(comparisonResult, 'owned_content_version')) return false
     }
     const profile = shapes.includes('declared_profile')
