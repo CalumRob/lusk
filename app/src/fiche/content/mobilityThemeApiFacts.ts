@@ -354,7 +354,7 @@ function selectedTrajectoryComparison(
     throw new Error('Motifs de zéros du modèle Mobilité invalides')
   }
   const lineage = apiSources(rows(result.comparison_sources, 'comparison_sources').map((source) => ({
-    source_id: source.source_id, name: source.source_name, version: source.version,
+    source_id: source.source_id, name: source.name ?? source.source_name, version: source.version,
     reference_date: source.reference_date, publication_date: source.publication_date,
   })))
   return { statistic: 'mean', scope: expectedSelection !== undefined
