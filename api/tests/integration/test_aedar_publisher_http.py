@@ -15,6 +15,8 @@ from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 import pytest
 
+from api.aedar_reads import aedar_publication_resource_id
+from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.schema_template import clone_schema
 
 pytestmark = pytest.mark.integration
@@ -106,14 +108,14 @@ def test_aedar_r_publication_is_read_through_bounded_http():
         clone_schema(pub, schema)
         assert re.fullmatch(r"[A-Za-z0-9_$-]+",read_role)
         pub.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{read_role}"')
-        pub.execute(f'GRANT SELECT ON territory_reference,table_publication,aedar_territorial_aggregate,aedar_comparison_publication,aedar_comparison_group TO "{read_role}"')
+        pub.execute(f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO "{read_role}"')
         pub.execute("""INSERT INTO territory_reference(territory_id,territory_type,name) VALUES
           ('22001','commune','Fixture commune'),('200000001','epci','Fixture EPCI'),
           ('22','departement','Fixture département'),('53','region','Fixture région'),
           ('22002','commune','Fixture unchanged')""")
         pub.execute("UPDATE territory_reference SET density_class_code=CASE WHEN territory_id='22001' THEN '1' ELSE '2' END,density_class_label='Fixture density',epci_id='200000001' WHERE territory_type='commune'")
         pub.execute("INSERT INTO table_publication(table_name,content_version,row_count) VALUES('territory_reference','fixture-ref-v1',5)")
-        pub.execute(f'GRANT SELECT ON aedar_territory_summary,aedar_density_class_summary,table_publication TO "{read_role}"')
+
 
         rscript = r'''started <- proc.time()[[3L]]
 stage <- function(name, ...) {cat(sprintf("AEDAR_STAGE elapsed=%.3fs name=%s %s\n",proc.time()[[3L]]-started,name,paste(...,collapse=" ")));flush.console()}
@@ -523,6 +525,16 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 json.loads(expected_comparison_path.read_text(encoding="utf-8")))
         except Exception:
             raise
+
+        # The reader resolves the live AEDAR publication through the per-resource
+        # registry; the table-owned R adapters write the facts and markers, so
+        # this fixture supplies the same registry row the operator flow writes.
+        aedar_marker = pub.execute(
+            "SELECT content_version,reference_content_version FROM aedar_comparison_publication"
+        ).fetchone()
+        if aedar_marker:
+            publish_resource(pub, aedar_publication_resource_id(), "aedar",
+                             aedar_marker[0], reference_content_version=aedar_marker[1])
 
         if phase == "reconciliation":
             original_database_url = os.environ.get("DATABASE_URL")

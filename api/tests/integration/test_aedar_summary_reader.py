@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.schema_template import clone_schema
 
 pytestmark = pytest.mark.integration
@@ -39,11 +40,16 @@ def test_aedar_summary_reader_uses_complete_published_snapshot():
             _assert_aedar_server_identity(identity, read_parts.username)
         clone_schema(pub, schema)
         pub.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{os.environ["LUSK_TEST_READ_USER"]}"')
-        pub.execute(f'GRANT SELECT ON table_publication,aedar_territory_summary TO "{os.environ["LUSK_TEST_READ_USER"]}"')
+        pub.execute(f'GRANT SELECT ON table_publication,aedar_territory_summary,resource_publication,resource_publication_descriptor TO "{os.environ["LUSK_TEST_READ_USER"]}"')
         pub.execute("INSERT INTO territory_reference(territory_id,territory_type,name) VALUES('fixture','commune','Fixture')")
         pub.execute("INSERT INTO table_publication(table_name,content_version,row_count) VALUES('territory_reference','ref-v1',1)")
         pub.execute("INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version) VALUES('aedar_territorial_aggregate','source-v1',0,'ref-v1')")
         pub.execute("INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version,aedar_source_content_version) VALUES('aedar_territory_summary','summary-v1',40,'ref-v1','source-v1')")
+        # The reader resolves the live AEDAR publication through the per-resource
+        # registry (the table-owned publishers write these rows in production).
+        from api.aedar_reads import aedar_publication_resource_id
+        publish_resource(pub, aedar_publication_resource_id(), "aedar", "summary-v1",
+                         reference_content_version="ref-v1")
         measures = sorted(AEDAR_AGGREGATE_READINGS)
         assert len(measures) == 40
         insert = """INSERT INTO aedar_territory_summary(territory_type,territory_id,measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,licence,attribution)
