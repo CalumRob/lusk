@@ -24,6 +24,11 @@ local({
         fixture$root, fixture$aedar_dir, fixture$base_metadata), recursive = TRUE),
         add = TRUE)
       .adopt_db_initialize_schema(etat$con, schema)
+      # The dual-series proof adopts and then applies/plans/lists, i.e. the
+      # post-049 flow: its registry carries the store column (migration 050).
+      DBI::dbExecute(etat$con, paste0(
+        "ALTER TABLE resource_publication ADD COLUMN IF NOT EXISTS storage text ",
+        "NOT NULL DEFAULT 'legacy' CHECK (storage IN ('legacy','cellule'))"))
       fixture <- .adopt_db_fixture(dual_prix_m2 = TRUE)
       builds <- splitter_sortie(fixture$sortie, root = fixture$root,
         projections = fixture$projections, reference = fixture$reference,
