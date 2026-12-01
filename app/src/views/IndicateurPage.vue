@@ -655,7 +655,7 @@ const raccordementSource = computed(() => {
   if (!point || typeof point !== 'object') return null
   const provenance = (point as { provenance?: unknown }).provenance
   if (!Array.isArray(provenance) || !provenance[0] || typeof provenance[0] !== 'object') return null
-  return provenance[0] as { source_name?: string; version?: string; reference_date?: string; publication_date?: string }
+  return provenance[0] as { name?: string; version?: string; reference_date?: string; publication_date?: string }
 })
 const serieErreur = ref(false)
 const serieChargement = ref(false)
@@ -835,7 +835,7 @@ async function reessayerComparaisonSerie() {
       serieComparaisonErreur.value = false
       seriePublicationChange.value = false
     }
-  } catch {
+  } catch (error) {
     if (request === serieRequete) {
       serieComparaisonErreur.value = true
       seriePublicationChange.value = refreshingPublication
@@ -1750,7 +1750,7 @@ watch(() => route.query[PARAM_NIVEAU], (niveau) => { if (estNiveauComparable(niv
               <p v-else-if="raccordementComparaisonChargement" role="status" data-testid="raccordement-comparison-pending">Chargement de la comparaison… La courbe du territoire et la référence nommée restent affichées.</p>
               <div v-else-if="raccordementComparaisonErreur" role="alert" data-testid="raccordement-comparison-error">La comparaison est momentanément indisponible. La courbe du territoire et la référence nommée restent affichées.<button type="button" data-testid="raccordement-comparison-retry" @click="chargerSerie(true)">Réessayer la comparaison</button></div>
               <p v-if="raccordementApiLecture.facts.find((fact) => fact.detail === raccordementApiLecture?.metadata.comparison_point)">Territoire à {{ raccordementApiLecture.metadata.comparison_point }} : {{ formaterValeur({ value: raccordementApiLecture.facts.find((fact) => fact.detail === raccordementApiLecture?.metadata.comparison_point)?.value ?? null, unit: page.unit }) }} {{ page.unit }}</p>
-              <p v-if="raccordementSource">Source : {{ raccordementSource.source_name }} · version {{ raccordementSource.version }} · référence {{ raccordementSource.reference_date }} · publication {{ raccordementSource.publication_date }}</p>
+              <p v-if="raccordementSource">Source : {{ raccordementSource.name }} · version {{ raccordementSource.version }} · référence {{ raccordementSource.reference_date }} · publication {{ raccordementSource.publication_date }}</p>
             </section>
             <div v-if="familyDispatch.family !== 'distribution' && !raccordementApiLecture && !profileRegionalFactOnly" class="hero"><article class="median"><span>Médiane</span><strong>{{ model!.median === null ? '—' : formaterValeur({ value: model!.median, unit: familyDispatch.facet.unit }) }} <small>{{ familyDispatch.facet.unit }}</small></strong><p>{{ model!.scopeLabel }}</p></article><article class="distribution"><h2>Distribution</h2><svg class="density" viewBox="0 0 600 180" role="img" aria-label="Densité des valeurs"><title>Densité des valeurs</title><desc v-if="markerDescription">{{ markerDescription }}</desc><path :d="`M ${model!.density.map((point, index) => `${index * (600 / Math.max(model!.density.length - 1, 1))},${20 + point.y * 1.5}`).join(' L ')}`" /><circle v-if="model!.markerX !== null && model!.markerY !== null" :cx="model!.markerX! * 6" :cy="20 + model!.markerY! * 1.5" r="7" class="point-highlight" :aria-label="markerDescription" /></svg><span v-if="markerDescription" class="visually-hidden">{{ markerDescription }}</span></article></div>
             <div v-if="!raccordementApiLecture && !profileRegionalFactOnly" class="extremes"><article><h2>Valeurs les plus hautes</h2><span v-if="model!.high.count > 1">{{ model!.high.count }} territoires à égalité</span><RouterLink v-for="row in model!.high.rows" :key="row.territoire.territoire" :to="row.fiche">{{ row.territoire.nom }} · {{ formaterValeur({ value: row.value, unit: familyDispatch.facet.unit }) }} {{ familyDispatch.facet.unit }}</RouterLink></article><article><h2>Valeurs les plus basses</h2><span v-if="model!.low.count > 1">{{ model!.low.count }} territoires à égalité</span><RouterLink v-for="row in model!.low.rows" :key="row.territoire.territoire" :to="row.fiche">{{ row.territoire.nom }} · {{ formaterValeur({ value: row.value, unit: familyDispatch.facet.unit }) }} {{ familyDispatch.facet.unit }}</RouterLink></article></div>

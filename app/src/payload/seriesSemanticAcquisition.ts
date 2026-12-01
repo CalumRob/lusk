@@ -736,7 +736,9 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
   const selection = scopedMembers(input)
   const cohortEvidence = cohort.cohort
   const cohortObservations = cohort.result
-  const focalObservation = Array.isArray(focal.result) ? focal.result[0] : undefined
+  // The producer's focal scalar facet keeps its single `observation` (API
+  // `_scalar_facet_snapshot`); only the cohort facet answers rows.
+  const focalObservation = focal.observation
   if (value.source_facet !== input.resource ||
       value.content_version !== cohort.content_version || value.content_version !== focal.content_version ||
       value.reference_content_version !== cohort.reference_content_version ||
@@ -756,9 +758,8 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
       !sameCohortMembers(cohortEvidence.members, cohortEvidence.members) ||
       cohortEvidence.member_count !== cohortEvidence.members.length ||
       focal.source_facet !== input.resource ||
-      !record(focalObservation) || !record(focalObservation.territory) ||
-      focalObservation.territory.id !== facts.territory.id ||
-      focalObservation.territory.type !== facts.territory.type ||
+      !record(focalObservation) || focalObservation.territory_id !== facts.territory.id ||
+      focalObservation.territory_type !== facts.territory.type ||
       descriptor?.indicator_id !== input.resource || descriptor.theme_id !== cohortDescriptor?.theme_id ||
       descriptor.comparison_facet !== input.resource || descriptor.direction !== cohortDescriptor?.direction ||
       !record(result) || result.indicator_id !== input.resource || result.source_facet !== input.resource ||

@@ -137,7 +137,7 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       const axisOptions = wrapper.findAll('select[aria-label="Détail (actif)"] option')
       expect(axisOptions).toHaveLength(73)
       expect(axisOptions.map((option) => option.attributes('value')))
-        .toEqual((nativeRead.points as Array<{ axis: string }>).map((point) => point.axis))
+        .toEqual((nativeRead.result as Array<{ cellule: { axis: string } }>).map((row) => row.cellule.axis))
       expect(wrapper.findAll('.trajectoire-territoire-point')).toHaveLength(73)
       const meanPoints = wrapper.findAll('.trajectoire-comparaison-point')
       expect(meanPoints).toHaveLength(73)
@@ -153,7 +153,7 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       expect.soft(Number(ticks[0]?.attributes('x'))).toBe(60)
       expect.soft(Number(ticks.at(-1)?.attributes('x'))).toBe(588)
       expect(wrapper.text()).toContain(target.classe_densite_libelle_public)
-      expect(wrapper.text()).toContain((nativeRead.points as any[])[0].provenance[0].source_name)
+      expect(wrapper.text()).toContain((nativeRead.result as any[])[0].sources[0].name)
       expect(wrapper.text()).not.toContain('Médiane')
       expect(namedReference.target.kind).toBe('named_reference')
     } finally { wrapper.unmount() }
@@ -192,7 +192,7 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       expect(mounted.wrapper.findAll('.trajectoire-territoire-point')).toHaveLength(73)
       expect(mounted.wrapper.findAll('.trajectoire-reference')).toHaveLength(1)
       expect(Number(mounted.wrapper.find('.trajectoire-territoire-point').attributes('data-value')))
-        .toBe((focalRead!.points as Array<Record<string, any>>)[0]!.value)
+        .toBe((focalRead!.result as Array<Record<string, any>>)[0]!.value)
       const fixedRequest = mounted.requests.flat().find((item) => item.resource === curve.resource_id &&
         item.intent.kind === 'fixed_comparison')
       expect(fixedRequest?.target).toEqual({ kind: 'territory', type: targetType, id: targetId })
@@ -207,11 +207,11 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       } else {
         expect(comparisonRead?.scope).toMatchObject({ kind: 'same_level', territory_type: targetType })
         expect(comparisonRead?.result.comparison_sources).toEqual([expect.objectContaining({
-          source_id: focalRead?.points[0]?.provenance[0]?.source_id,
-          vintage_id: focalRead?.points[0]?.provenance[0]?.vintage_id,
-          source_name: focalRead?.points[0]?.provenance[0]?.source_name,
-          version: focalRead?.points[0]?.provenance[0]?.version,
-          revision_hash: focalRead?.points[0]?.provenance[0]?.revision_hash,
+          source_id: focalRead?.result[0]?.sources[0]?.source_id,
+          vintage_id: focalRead?.result[0]?.sources[0]?.vintage_id,
+          name: focalRead?.result[0]?.sources[0]?.name,
+          version: focalRead?.result[0]?.sources[0]?.version,
+          revision_hash: focalRead?.result[0]?.sources[0]?.revision_hash,
         })])
         expect(mounted.wrapper.find('[data-testid="raccordement-selected-mean"]').exists()).toBe(true)
         expect(mounted.wrapper.find('[data-testid="raccordement-selected-mean"]').text()).toContain(label)
@@ -381,19 +381,19 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
         // Faits API compacts de la cohorte : quatre membres, mais 22001 n'a
         // aucune observation publiée en 2025. Le point reste déclaré, sans
         // valeur ni provenance, comme une absence de série native.
-        if (item.intent?.kind === 'facts' && Array.isArray(data?.series)) {
-          sparseSeriesFacts = data.series
-          const missingMember = data.series.find((member: any) => member.territory.id === '22001')
-          const missingPoint = missingMember?.points.find((point: any) => point.axis === '2025')
-          if (missingPoint) Object.assign(missingPoint, {
-            value: null, status: 'missing', missing_reason: null, provenance: [],
+        if (item.intent?.kind === 'facts' && item.target?.kind === 'territory_cohort' &&
+            Array.isArray(data?.result)) {
+          sparseSeriesFacts = data.result as Array<Record<string, any>>
+          const missingRow = sparseSeriesFacts.find((row) => row.territory?.id === '22001' &&
+            row.cellule?.axis === '2025')
+          if (missingRow) Object.assign(missingRow, {
+            value: null, status: 'missing', missing_reason: null, sources: [],
           })
-          for (const member of data.series) {
-            const point = member.points.find((candidate: any) => candidate.axis === '2025')
-            if (point && member.territory.id !== '22001') {
-              point.value = ({ '22002': 3000, '29001': 1000, '29002': 2000 } as Record<string, number>)[member.territory.id]
-              point.status = 'measured'
-              point.missing_reason = null
+          for (const row of sparseSeriesFacts) {
+            if (row.cellule?.axis === '2025' && row.territory?.id !== '22001') {
+              row.value = ({ '22002': 3000, '29001': 1000, '29002': 2000 } as Record<string, number>)[row.territory.id]
+              row.status = 'measured'
+              row.missing_reason = null
             }
           }
         }
@@ -443,10 +443,10 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
         (row.find('td a')?.attributes('href') ?? '').split('?')[0]?.split('/').at(-1) ?? ''
 
       // --- axe comparé (2025, détail par défaut) : quatre membres, trois faits/rangs
-      const missing2025 = sparseSeriesFacts.find((member) => member.territory.id === '22001')!
-        .points.find((point: any) => point.axis === '2025')
-      expect(sparseSeriesFacts).toHaveLength(4)
-      expect(missing2025).toMatchObject({ value: null, status: 'missing', missing_reason: null, provenance: [] })
+      const missing2025 = sparseSeriesFacts.find((row) => row.territory.id === '22001' &&
+        row.cellule.axis === '2025')
+      expect(sparseSeriesFacts.filter((row) => row.cellule.axis === '2025')).toHaveLength(4)
+      expect(missing2025).toMatchObject({ value: null, status: 'missing', missing_reason: null, sources: [] })
       expect(sparseEvidence).toMatchObject({ status: 'available', statistic: 'median', value: 2000,
         min: 1000, max: 3000, selected_member_count: 4, eligible_count: 3, missing_count: 1 })
       expect(sparseEvidence!.member_ranks).toEqual([
@@ -715,12 +715,12 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       // render only values actually admitted in the correct cohort, if present.
       expect(wrapper.find('[role="alert"]').exists()).toBe(true)
       expect(wrapper.find('figure[data-renderer="trajectory"]').exists()).toBe(true)
-      const focalGroup = admittedCohort!.series.find((group: any) => group.territory.id === '22002')
-      expect(focalGroup).toBeDefined()
+      const focalGroup = admittedCohort!.result.filter((row: any) => row.territory.id === '22002')
+      expect(focalGroup).toHaveLength((admittedCohort!.descriptor.axis_values as string[]).length)
       expect(wrapper.findAll('.trajectoire-territoire-point').map((point) => [
         point.attributes('data-detail'), Number(point.attributes('data-value')),
-      ])).toEqual(focalGroup.points.filter((point: any) => point.status === 'measured')
-        .map((point: any) => [point.axis, point.value]))
+      ])).toEqual(focalGroup.filter((row: any) => row.status === 'measured')
+        .map((row: any) => [row.cellule.axis, row.value]))
       const exactFocalValues = wrapper.findAll('.trajectoire-territoire-point')
         .map((point) => Number(point.attributes('data-value')))
       expect(exactFocalValues).not.toEqual([])
@@ -789,13 +789,13 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
         }
         if (publication === 2 && changedFacet === 'series' &&
             item.target.kind === 'territory' && item.intent.kind === 'facts') {
-          data.points = data.points.map((point: Record<string, any>) => ({ ...point,
-            value: point.value === null ? null : point.value + 100 }))
+          data.result = data.result.map((row: Record<string, any>) => ({ ...row,
+            value: row.value === null ? null : row.value + 100 }))
         }
-        if (publication === 2 && changedFacet === 'series' && Array.isArray(data.series)) {
-          data.series = data.series.map((group: Record<string, any>) => ({ ...group,
-            points: group.points.map((point: Record<string, any>) => ({ ...point,
-              value: point.value === null ? null : point.value + 100 })) }))
+        if (publication === 2 && changedFacet === 'series' && Array.isArray(data.result) &&
+            item.target.kind === 'territory_cohort') {
+          data.result = data.result.map((row: Record<string, any>) => ({ ...row,
+            value: row.value === null ? null : row.value + 100 }))
         }
         if (publication === 2 && changedFacet === 'series' && item.intent.kind !== 'facts') {
           data.content_version = 'prix_m2-fixture-publication-v2'
@@ -872,10 +872,11 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       requests.push(items)
       const response = await nativeBatchResponse(items, (item, resource) => {
         const data = nativeReadFixture(item, resource, { territories: territoiresFixture })
-        if (item.target.kind === 'territory_cohort' && Array.isArray(data.series)) {
-          const peer = data.series.find((group: Record<string, any>) => group.territory.id === '22002')
-          if (peer && publication === 1) initialPeerValues = peer.points
-            .filter((point: Record<string, any>) => point.status === 'measured').map((point: Record<string, any>) => point.value)
+        if (!initialPeerValues.length && item.target.kind === 'territory_cohort' &&
+            item.intent.kind === 'facts' && Array.isArray(data.result) && publication === 1) {
+          const peerRows = data.result.filter((row: Record<string, any>) => row.territory.id === '22002')
+          initialPeerValues = peerRows
+            .filter((row: Record<string, any>) => row.status === 'measured').map((row: Record<string, any>) => row.value)
         }
         if (publication === 2) {
           data.content_version = 'prix_m2-fixture-publication-v2'
@@ -885,21 +886,22 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
             data.scalar_facet.reference_content_version = 'semantic-reference-fixture-v1'
           }
           if (item.target.kind === 'territory' && item.intent.kind === 'facts') {
-            data.points = data.points.map((point: Record<string, any>) => ({ ...point,
-              value: point.value === null ? null : point.value + 100 }))
+            data.result = data.result.map((row: Record<string, any>) => ({ ...row,
+              value: row.value === null ? null : row.value + 100 }))
           }
-          if (Array.isArray(data.series)) data.series = data.series.map((group: Record<string, any>) => ({ ...group,
-            points: group.points.map((point: Record<string, any>) => ({ ...point,
-              value: point.value === null ? null : point.value + 100 })) }))
-          if (item.target.kind === 'territory_cohort' && Array.isArray(data.series)) {
-            const peer = data.series.find((group: Record<string, any>) => group.territory.id === '22002')
-            if (peer) refreshedPeerValues = peer.points
-              .filter((point: Record<string, any>) => point.status === 'measured')
-              .map((point: Record<string, any>) => point.value)
-            const initialFocal = data.series.find((group: Record<string, any>) => group.territory.id === '22001')
-            if (initialFocal) refreshedInitialFocalValues = initialFocal.points
-              .filter((point: Record<string, any>) => point.status === 'measured')
-              .map((point: Record<string, any>) => point.value)
+          if (Array.isArray(data.result) && item.target.kind === 'territory_cohort') {
+            data.result = data.result.map((row: Record<string, any>) => ({ ...row,
+              value: row.value === null ? null : row.value + 100 }))
+          }
+          if (item.target.kind === 'territory_cohort' && Array.isArray(data.result)) {
+            const peerRows = data.result.filter((row: Record<string, any>) => row.territory.id === '22002')
+            refreshedPeerValues = peerRows
+              .filter((row: Record<string, any>) => row.status === 'measured')
+              .map((row: Record<string, any>) => row.value)
+            const focalRows = data.result.filter((row: Record<string, any>) => row.territory.id === '22001')
+            refreshedInitialFocalValues = focalRows
+              .filter((row: Record<string, any>) => row.status === 'measured')
+              .map((row: Record<string, any>) => row.value)
           }
           if (item.intent.kind !== 'facts') data.content_version = 'prix_m2-fixture-publication-v2'
         }
@@ -1079,8 +1081,8 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       resource.resource_id === 'artif_par_habitant')!
     const syntheticFacts = nativeReadFixture({ target: { kind: 'territory', type: 'commune', id: '22001' },
       intent: { kind: 'facts' } }, producerResource, { territories: territoiresFixture })
-    const expectedValue = (syntheticFacts.points as Array<Record<string, any>>)
-      .find((point) => point.axis === '2025')?.value
+    const expectedValue = (syntheticFacts.result as Array<Record<string, any>>)
+      .find((row) => row.cellule.axis === '2025')?.value
     expect(wrapper.find('.trajectoire-territoire-point[data-detail="2025"]').attributes('data-value'))
       .toBe(String(expectedValue))
     expect(wrapper.text()).toContain('Comparaison non publiée pour')
@@ -1131,8 +1133,8 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       resource.resource_id === 'conso_enaf_annuel')!
     const expectedSeries = nativeReadFixture({ target: { kind: 'territory', type: 'commune', id: '22001' },
       intent: { kind: 'facts' } }, annualResource, { territories: territoiresFixture })
-    const expected2011 = (expectedSeries.points as Array<Record<string, any>>)
-      .find((point) => point.axis === '2011')?.value
+    const expected2011 = (expectedSeries.result as Array<Record<string, any>>)
+      .find((row) => row.cellule.axis === '2011')?.value
     expect(wrapper.find('.trajectoire-territoire-point[data-detail="2011"]').attributes('data-value'))
       .toBe(String(expected2011))
     expect(wrapper.text()).toContain('Département 22')

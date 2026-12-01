@@ -1206,7 +1206,10 @@ function nativeReadFixturePayload(item: Record<string, any>, resource: Resource,
       series: members.map((member) => ({ territory: { id: member.territoire, type: member.type, name: member.nom },
         availability: 'complete', points: pointsFor(member) })), synthetic_fixture: NATIVE_API_FIXTURE_NOTICE }
     if (shapes.includes('scalar')) {
-      const scalar = nativeReadFixturePayload(item, { ...resource, shapes: ['scalar'] }, context)
+      // The scalar facet is its own read body: the cohort facet answers rows
+      // (`api/cohort_reads.read_scalar_cohort`), in the same one envelope.
+      const scalar = readEnvelope(
+        nativeReadFixturePayload(item, { ...resource, shapes: ['scalar'] }, context), target)
       const scalarVersions = scalarFacetVersions(resource, version, referenceVersion)
       response.scalar_facet = { ...scalar, content_version: scalarVersions.content_version,
         reference_content_version: scalarVersions.reference_content_version,
