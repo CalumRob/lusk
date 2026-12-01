@@ -353,6 +353,25 @@ def test_the_scalar_facet_comparison_budget_counts_the_store(monkeypatch):
                        "territory_id": "c1", "territory_type": "commune"}
 
 
+def test_a_dynamic_comparison_counts_the_store_rows():
+    """The selected-comparison work estimate counts the store's own rows, at the
+    resource's live version (#1222)."""
+    class Counting:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, query, params=None):
+            self.calls.append((" ".join(query.split()), params))
+            return Result(row=(3,))
+
+    connection = Counting()
+    assert cellule_store.comparison_input_counts(
+        connection, "densite", "v1", ["c1", "c2"]) == (3, 3)
+    for query, params in connection.calls:
+        assert "FROM cellule_fact" in query or "FROM cellule_fact_source" in query
+        assert params == ("densite", "v1", ["c1", "c2"])
+
+
 def test_a_profile_dependency_projects_the_cellule_descriptor_facet():
     connection = RecordingConnection(descriptor_rows=[
         ("part_passoires", "Part de passoires", "kWh", "high", "part_passoires",
