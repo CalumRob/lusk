@@ -9,7 +9,7 @@ import { cohortLittoralPourFocal } from '../fiche/comparisonContext'
 import type { ScalarComparisonRequest } from '../payload/scalarCohort'
 import { validerCatalogueNavigateur } from '../payload/validate'
 import type { SemanticReadItem, SemanticResourceDeclaration } from '../payload/semanticResourceClient'
-import { nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativeResources } from './helpers/semanticApiFixtures'
 
 const themeRaw = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8'))
 const producerThemeRaw = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata',
@@ -90,7 +90,8 @@ function scalarData(theme: string, indicator: string, item: SemanticReadItem, op
       }),
   }
   options.mutate?.(result)
-  return result
+  // The producer answers the cohort in rows (#1228); the double owns that layout.
+  return asReadEnvelope(result, target as Record<string, any>)
 }
 
 function installCatalogueAndReads(resources: SemanticResourceDeclaration[], respond: (item: SemanticReadItem) => Record<string, unknown>) {
@@ -392,7 +393,7 @@ describe('ordinary scalar producer declarations and semantic acquisition', () =>
     ['comparison facet', (value: Record<string, unknown>) => { (value.descriptor as Record<string, unknown>).comparison_facet = 'other' }],
     ['source identity', (value: Record<string, unknown>) => { ((value.observations as Array<Record<string, unknown>>)[0]!.sources as Array<Record<string, unknown>>)[0]!.source_id = 'other' }],
     ['support count', (value: Record<string, unknown>) => { ((value.observations as Array<Record<string, unknown>>)[0]!).support_count = -1 }],
-    ['denominator count', (value: Record<string, unknown>) => { delete ((value.observations as Array<Record<string, unknown>>)[0]!).denominator_count }],
+    ['denominator count', (value: Record<string, unknown>) => { ((value.observations as Array<Record<string, unknown>>)[0]!).denominator_count = -1 }],
     ['echoed scope', (value: Record<string, unknown>) => { (value.target as Record<string, unknown>).department_id = '29' }],
   ])('rejects a scalar semantic response with invalid %s evidence', async (_label, mutate) => {
     const indicator = 'densite'

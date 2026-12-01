@@ -3,6 +3,7 @@ import { adapterProfilComparaison, adapterProfilDeclare, chargerCohorteProfilDec
   chargerComparaisonProfilDeclare, adapterProfilFocalDeclare, chargerFaitFocalProfilDeclare } from '@/payload/profileAcquisition'
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
 import type { Territoire } from '@/payload/types'
+import { asReadEnvelope } from './helpers/semanticApiFixtures'
 
 const declaration: SemanticResourceDeclaration = {
   resource_id: 'mix_logements', theme_id: 'habitat', indicator_id: 'mix_logements',
@@ -40,12 +41,12 @@ function cell(detail: string, value: number | null, status = 'measured') {
     value: status === 'measured' ? value : null, sources: [source] }
 }
 
-function cohortResponse() {
+function cohortResponse(): Record<string, any> {
   const members = [
     { id: '22001', type: 'commune', name: 'Focal' },
     { id: '22002', type: 'commune', name: 'Pair' },
   ]
-  return { resource: 'mix_logements', shape: 'declared_profile',
+  const body = { resource: 'mix_logements',
     target: { kind: 'territory_cohort', type: 'commune', department_id: '22', epci_id: null },
     content_version: 'profile-c1', reference_content_version: 'territories-r1', descriptor,
     cohort: { territory_type: 'commune', department_id: '22', epci_id: null,
@@ -53,11 +54,13 @@ function cohortResponse() {
     profiles: members.map((territory) => ({ territory,
       cells: territory.id === '22001' ? [cell('principales', .72), cell('vacantes', .08)]
         : [cell('principales', .61), cell('vacantes', .12)] })) }
+  // The producer answers the cohort in rows (#1228); the double owns that layout.
+  return asReadEnvelope(body, body.target as Record<string, any>)
 }
 
 function comparisonResponse() {
-  return { resource: 'mix_logements', target: { kind: 'territory', type: 'commune', id: '22001' },
-    contract: 'indicator-comparison-v1', indicator_id: 'mix_logements', shape: 'profile',
+  return asReadEnvelope({ resource: 'mix_logements', target: { kind: 'territory', type: 'commune', id: '22001' },
+    contract: 'indicator-comparison-v1', indicator_id: 'mix_logements',
     content_version: null, profile_content_version: 'profile-c1',
     reference_content_version: 'territories-r1', scalar_content_version: null,
     selection: [{ territory_type: 'commune', territory_id: '22001' },
@@ -72,7 +75,7 @@ function comparisonResponse() {
         { territory_id: '22001', rank: 1, rank_size: 2, rank_ties: 1 },
         { territory_id: '22002', rank: 2, rank_size: 2, rank_ties: 1 },
       ],
-      comparison_sources: [source] } }
+      comparison_sources: [source] } }, { kind: 'territory', type: 'commune', id: '22001' })
 }
 
 describe('l’acquisition du profil déclaré', () => {
@@ -103,7 +106,8 @@ describe('l’acquisition du profil déclaré', () => {
 
   it('retient les statuts natifs sans inventer une valeur', () => {
     const unavailable = cohortResponse()
-    unavailable.profiles[0]!.cells[1] = cell('vacantes', null, 'suppressed')
+    Object.assign(unavailable.result.find((row: Record<string, any>) => row.territory.id === '22001' &&
+      row.cellule.detail === 'vacantes')!, { value: null, status: 'suppressed' })
     const result = adapterProfilDeclare({ declaration, target: { type: 'commune', department_id: '22', epci_id: null },
       territories, cohort: unavailable })
     expect(result.facts[1]).toMatchObject({ value: null, fact_status: 'suppressed', observation_status: 'missing' })
@@ -111,7 +115,8 @@ describe('l’acquisition du profil déclaré', () => {
 
   it('refuse une cellule manquante au lieu de réutiliser une ligne statique', () => {
     const broken = cohortResponse()
-    broken.profiles[0]!.cells = broken.profiles[0]!.cells.slice(1)
+    broken.result = broken.result.filter((row: Record<string, any>) =>
+      !(row.territory.id === '22001' && row.cellule.detail === 'vacantes'))
     expect(() => adapterProfilDeclare({ declaration, target: { type: 'commune', department_id: '22', epci_id: null },
       territories, cohort: broken })).toThrow(/incomplet|cellule/i)
   })
@@ -133,15 +138,17 @@ describe('l’acquisition du profil déclaré', () => {
       descriptor: focalDescriptor, observations: [cell('principales', .55), cell('vacantes', .09)] }
 
     const facts = adapterProfilFocalDeclare({ declaration, descriptor: acquired.descriptor, identity: acquired.identity,
-      focal: { type: 'commune', id: '29001' }, territories, result: raw })
+      focal: { type: 'commune', id: '29001' }, territories,
+      result: asReadEnvelope(raw, raw.target as Record<string, any>) })
 
     expect(acquired.memberIds).toEqual(['22001', '22002'])
     expect(facts.map(({ territoire, detail, value }) => [territoire, detail, value])).toEqual([
       ['29001', 'principales', .55], ['29001', 'vacantes', .09],
     ])
+    const stale = { ...raw, content_version: 'stale-profile' }
     expect(() => adapterProfilFocalDeclare({ declaration, descriptor: acquired.descriptor, identity: acquired.identity,
       focal: { type: 'commune', id: '29001' }, territories,
-      result: { ...raw, content_version: 'stale-profile' } })).toThrow(/publication/i)
+      result: asReadEnvelope(stale, stale.target as Record<string, any>) })).toThrow(/publication/i)
   })
 
   it('adapte la comparaison sélectionnée seulement si sa facette et sa version correspondent au cohort', () => {
@@ -217,7 +224,8 @@ describe('l’acquisition du profil déclaré', () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const request = JSON.parse(init?.body as string) as { items: Array<Record<string, unknown>> }
       return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results: request.items.map((item) =>
-        ({ id: item.id, resource: item.resource, status: 'available', data: raw })) }))
+        ({ id: item.id, resource: item.resource, status: 'available',
+          data: asReadEnvelope(raw, raw.target as Record<string, any>) })) }))
     })
     vi.stubGlobal('fetch', fetcher)
     const acquired = adapterProfilDeclare({ declaration, target: { type: 'commune', department_id: '22', epci_id: null },
