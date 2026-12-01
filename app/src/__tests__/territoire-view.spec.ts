@@ -41,9 +41,6 @@ import {
   replayCapture,
 } from './helpers/semanticApiFixtures'
 
-// The capture predates the one source vocabulary (#1228); convert at replay.
-const mobilityCrossLevelCapture = replayCapture(mobilityCrossLevelCaptureRaw)
-
 const fetchBloque = vi.fn(async (input: RequestInfo | URL) => {
   throw new Error(`Accès réseau réel interdit dans ce test : ${String(input)}`)
 })
@@ -305,6 +302,8 @@ describe('TerritoireView — modèle atomique par territoire', () => {
 
   it.each([['commune', '35238'], ['epci', '243500725'], ['departement', '35']])(
     'renders the served %s page-3 default after extending page 2, then retains both on revisit', async (type, id) => {
+      // The capture predates the one source vocabulary (#1228); convert at replay.
+      const mobilityCrossLevelCapture = replayCapture(mobilityCrossLevelCaptureRaw)
       const fallback = nativeSemanticFetch()
       vi.stubGlobal('fetch', vi.fn(async (input, init) => {
         if (String(input) !== '/api/resources/read-batch') return fallback(input, init)

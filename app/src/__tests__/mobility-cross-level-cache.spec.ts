@@ -3,14 +3,12 @@ import { acquireThemeFacts, ThemeAcquisitionCache } from '@/payload/themeAcquisi
 import captureRaw from './fixtures/mobility-cross-level-served.json'
 import { nativeCatalogueResponse, replayCapture } from './helpers/semanticApiFixtures'
 
-// The capture predates the one source vocabulary (#1228): the replay boundary
-// maps `source_name` to `name`; product code reads only `name`.
-const capture = replayCapture(captureRaw)
-
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([['epci', '243500725'], ['departement', '35']])(
   'retains native %s default comparisons when a later chapter extends the facts cache', async (type, id) => {
+    // The capture predates the one source vocabulary (#1228); convert at replay.
+    const capture = replayCapture(captureRaw)
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       if (String(url) === '/api/resources') return nativeCatalogueResponse()
       const { items } = JSON.parse(String(init.body))
