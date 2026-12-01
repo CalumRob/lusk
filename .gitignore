@@ -77,6 +77,9 @@
 # PRs #451/#452/#455/#491.
 # Prototypes are local exploration artifacts, not repository documentation.
 /docs/prototypes/
+# Contract audit of the per-shape model (#1218), the input of the ADR-0050
+# contract tickets: versioned like the ADRs it feeds.
+!/docs/contract-audit-1218.md
 # Local PDF review receipts: generated PNGs/PDFs and harness logs, never versioned.
 /evidence-1034-*/
 /tmp-*.log
