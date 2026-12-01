@@ -1318,3 +1318,166 @@ CREATE INDEX resource_publication_descriptor_live_idx
 GRANT SELECT ON resource_publication_descriptor TO lusk_reader;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON resource_publication_descriptor FROM lusk_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON resource_publication_descriptor TO lusk_publisher;
+
+-- ADR-0050 (#1216): the Cellule store. One store for every resource shape: a
+-- declared dimension of Cellules per resource version, facts keyed
+-- (resource, version, target, cellule) with a closed Statut de Cellule and a
+-- value if and only if measured, per-Cellule provenance many-to-many with
+-- source_vintage, and one producer-computed comparison store. A fact or a
+-- comparison row can only reference a declared Cellule.
+--
+-- Which store serves a resource is one registry column; a fresh install adds it
+-- here, exactly as migration 050 does, so migration 046's block stays the
+-- single definition of the registry table.
+ALTER TABLE resource_publication
+  ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'
+  CHECK (storage IN ('legacy','cellule'));
+CREATE TABLE cellule_dimension (
+    resource_id text NOT NULL REFERENCES resource_publication(resource_id) ON DELETE CASCADE,
+    content_version text NOT NULL CHECK (length(content_version) > 0),
+    cellule_key text NOT NULL CHECK (cellule_key ~ '^[A-Za-z0-9_.:-]{1,64}$'),
+    coordinates jsonb NOT NULL CHECK (jsonb_typeof(coordinates) = 'object'),
+    PRIMARY KEY (resource_id, content_version, cellule_key)
+);
+CREATE TABLE cellule_fact (
+    resource_id text NOT NULL,
+    content_version text NOT NULL,
+    cellule_key text NOT NULL,
+    target_id text NOT NULL CHECK (length(target_id) > 0),
+    target_type text NOT NULL CHECK (target_type IN
+      ('commune','epci','departement','region','reference')),
+    value double precision,
+    status text NOT NULL CHECK (status IN
+      ('measured','suppressed','not_available','unsupported','not_published')),
+    reason text CHECK (reason IS NULL OR length(trim(reason)) > 0),
+    support_count bigint CHECK (support_count IS NULL OR support_count >= 0),
+    denominator_count bigint CHECK (denominator_count IS NULL OR denominator_count >= 0),
+    PRIMARY KEY (resource_id, content_version, target_id, cellule_key),
+    FOREIGN KEY (resource_id, content_version, cellule_key)
+      REFERENCES cellule_dimension(resource_id, content_version, cellule_key)
+      ON DELETE CASCADE,
+    CHECK ((status = 'measured' AND value IS NOT NULL AND
+            value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8))
+        OR (status <> 'measured' AND value IS NULL)),
+    CHECK (denominator_count IS NULL OR support_count IS NULL
+        OR denominator_count >= support_count)
+);
+CREATE TABLE cellule_fact_source (
+    resource_id text NOT NULL,
+    content_version text NOT NULL,
+    target_id text NOT NULL,
+    cellule_key text NOT NULL,
+    source_id text NOT NULL,
+    vintage_id text NOT NULL,
+    PRIMARY KEY (resource_id, content_version, target_id, cellule_key, source_id, vintage_id),
+    FOREIGN KEY (resource_id, content_version, target_id, cellule_key)
+      REFERENCES cellule_fact(resource_id, content_version, target_id, cellule_key)
+      ON DELETE CASCADE,
+    FOREIGN KEY (source_id, vintage_id) REFERENCES source_vintage(source_id, vintage_id)
+);
+CREATE FUNCTION assert_cellule_fact_has_source() RETURNS trigger
+LANGUAGE plpgsql AS $m050_fact_source$
+DECLARE cle record;
+BEGIN
+ IF TG_OP = 'DELETE' THEN
+   cle := OLD;
+ ELSE
+   cle := NEW;
+ END IF;
+ IF EXISTS (SELECT 1 FROM cellule_fact f WHERE
+   f.resource_id=cle.resource_id AND f.content_version=cle.content_version
+   AND f.target_id=cle.target_id AND f.cellule_key=cle.cellule_key)
+   AND NOT EXISTS (SELECT 1 FROM cellule_fact_source s WHERE
+     s.resource_id=cle.resource_id AND s.content_version=cle.content_version
+     AND s.target_id=cle.target_id AND s.cellule_key=cle.cellule_key) THEN
+   RAISE EXCEPTION 'cellule fact lacks a source-vintage association';
+ END IF;
+ RETURN NULL;
+END $m050_fact_source$;
+CREATE CONSTRAINT TRIGGER cellule_fact_source_required
+AFTER INSERT OR UPDATE ON cellule_fact DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_cellule_fact_has_source();
+CREATE CONSTRAINT TRIGGER cellule_fact_source_not_empty
+AFTER INSERT OR UPDATE OR DELETE ON cellule_fact_source DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_cellule_fact_has_source();
+CREATE TABLE cellule_comparison_group (
+    resource_id text NOT NULL,
+    content_version text NOT NULL,
+    cellule_key text NOT NULL,
+    comparison_context text NOT NULL CHECK (length(trim(comparison_context)) > 0),
+    group_id text NOT NULL CHECK (length(trim(group_id)) > 0),
+    cohort_type text NOT NULL CHECK (cohort_type IN
+      ('commune','epci','departement','region')),
+    statistic text NOT NULL CHECK (length(trim(statistic)) > 0),
+    statistic_value double precision,
+    member_count integer NOT NULL CHECK (member_count > 0),
+    eligible_count integer NOT NULL CHECK (eligible_count >= 0),
+    missing_count integer NOT NULL CHECK (missing_count >= 0),
+    lineage_source_count integer NOT NULL CHECK (lineage_source_count >= 0),
+    PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
+                 cohort_type, cellule_key),
+    FOREIGN KEY (resource_id, content_version, cellule_key)
+      REFERENCES cellule_dimension(resource_id, content_version, cellule_key)
+      ON DELETE CASCADE,
+    CHECK (member_count = eligible_count + missing_count),
+    CHECK ((eligible_count = 0 AND statistic_value IS NULL) OR
+      (eligible_count > 0 AND statistic_value IS NOT NULL AND
+       statistic_value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)))
+);
+CREATE TABLE cellule_comparison_territory (
+    resource_id text NOT NULL,
+    content_version text NOT NULL,
+    cellule_key text NOT NULL,
+    comparison_context text NOT NULL,
+    group_id text NOT NULL,
+    cohort_type text NOT NULL CHECK (cohort_type IN
+      ('commune','epci','departement','region')),
+    territory_id text NOT NULL REFERENCES territory_reference(territory_id),
+    value double precision,
+    status text NOT NULL CHECK (status IN
+      ('measured','suppressed','not_available','unsupported','not_published')),
+    rank integer CHECK (rank IS NULL OR rank > 0),
+    tie_count integer CHECK (tie_count IS NULL OR tie_count > 0),
+    rank_size integer CHECK (rank_size IS NULL OR rank_size > 0),
+    PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
+                 cohort_type, cellule_key, territory_id),
+    FOREIGN KEY (resource_id, content_version, comparison_context, group_id,
+                 cohort_type, cellule_key)
+      REFERENCES cellule_comparison_group(resource_id, content_version,
+        comparison_context, group_id, cohort_type, cellule_key) ON DELETE CASCADE,
+    CHECK ((status = 'measured' AND value IS NOT NULL AND
+            value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)
+            AND rank IS NOT NULL AND tie_count IS NOT NULL AND rank_size IS NOT NULL)
+        OR (status <> 'measured' AND value IS NULL AND rank IS NULL
+            AND tie_count IS NULL AND rank_size IS NULL)),
+    CHECK (status <> 'measured' OR (rank <= rank_size AND tie_count <= rank_size))
+);
+CREATE TABLE cellule_comparison_source (
+    resource_id text NOT NULL,
+    content_version text NOT NULL,
+    cellule_key text NOT NULL,
+    comparison_context text NOT NULL,
+    group_id text NOT NULL,
+    cohort_type text NOT NULL,
+    source_id text NOT NULL,
+    vintage_id text NOT NULL,
+    PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
+                 cohort_type, cellule_key, source_id, vintage_id),
+    FOREIGN KEY (resource_id, content_version, comparison_context, group_id,
+                 cohort_type, cellule_key)
+      REFERENCES cellule_comparison_group(resource_id, content_version,
+        comparison_context, group_id, cohort_type, cellule_key) ON DELETE CASCADE,
+    FOREIGN KEY (source_id, vintage_id) REFERENCES source_vintage(source_id, vintage_id)
+);
+CREATE TABLE cellule_resource_descriptor (
+    resource_id text NOT NULL REFERENCES resource_publication(resource_id) ON DELETE CASCADE,
+    content_version text NOT NULL CHECK (length(content_version) > 0),
+    descriptor jsonb NOT NULL CHECK (jsonb_typeof(descriptor) = 'object'),
+    PRIMARY KEY (resource_id, content_version)
+);
+GRANT SELECT ON cellule_dimension, cellule_fact, cellule_fact_source,
+  cellule_comparison_group, cellule_comparison_territory,
+  cellule_comparison_source, cellule_resource_descriptor TO lusk_reader;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_dimension, cellule_fact,
+  cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
+  cellule_comparison_source, cellule_resource_descriptor TO lusk_publisher;
