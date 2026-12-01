@@ -28,16 +28,16 @@ def test_programmes_selected_facts_http_snapshot():
         assert anchors.status_code==200 and riders.status_code==200
         anchor_collection=anchors.json()
         rider_collection=riders.json()
-        assert anchor_collection['summaries'][0]['anchor_count']==1
-        assert 'rider' not in anchor_collection['entries'][0]
-        assert rider_collection['entries'][0]['rider']=='Aid rider'
-        assert 'anchor_count' not in rider_collection['summaries'][0]
-        assert anchor_collection['entries'][0]['detail']=='grant'
-        assert anchor_collection['entries'][0]['sources']==response.json()['entries'][0]['sources']
+        assert anchor_collection['result'][0]['anchor_count']==1
+        assert anchor_collection['result'][0]['rider'] is None
+        assert rider_collection['result'][0]['rider']=='Aid rider'
+        assert rider_collection['result'][0]['anchor_count'] is None
+        assert anchor_collection['result'][0]['cellule']['detail']=='grant'
+        assert anchor_collection['result'][0]['sources']==response.json()['result'][0]['sources']
         item=response.json()
         assert item['resource']=='programme_membership'
         assert item['content_version']=='c1'
-        assert item['entries'][0]['label']=='Programme aid'
-        assert item['entries'][0]['rider']=='Aid rider'
-        assert item['entries'][0]['sources'][0]['source_id']=='programme-src'
+        assert item['result'][0]['label']=='Programme aid'
+        assert item['result'][0]['rider']=='Aid rider'
+        assert item['result'][0]['sources'][0]['source_id']=='programme-src'
         assert item['availability']=='observed'

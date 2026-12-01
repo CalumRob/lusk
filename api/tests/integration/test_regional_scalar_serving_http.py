@@ -87,17 +87,17 @@ def test_every_new_regional_scalar_uses_native_query_or_honest_owned_publication
             return
         assert result["status"] == "available"
         data = result["data"]
-        assert data["value"] == CHANGED.index(key) / 4
-        assert data["status"] == "measured"
+        assert data["result"][0]["value"] == CHANGED.index(key) / 4
+        assert data["result"][0]["status"] == "measured"
         assert data["content_version"] == "oc-scalar-v1"
         assert data["reference_content_version"] == "oc-ref-v1"
         assert "default_comparison" not in data
-        assert data["unit"] == declared["unit"]
-        assert data["descriptor_version"] == "regional-fixture-descriptor"
-        assert {row["source_id"] for row in data["sources"]} == set(declared["sources"])
-        assert all(row["version"] == "fixture-2026" for row in data["sources"])
-        assert all(str(row["reference_date"]).startswith("2026-01-01") for row in data["sources"])
-        assert all(str(row["publication_date"]).startswith("2026-01-02") for row in data["sources"])
+        assert data["result"][0]["unit"] == declared["unit"]
+        assert data["descriptor"]["descriptor_version"] == "regional-fixture-descriptor"
+        assert {row["source_id"] for row in data["result"][0]["sources"]} == set(declared["sources"])
+        assert all(row["version"] == "fixture-2026" for row in data["result"][0]["sources"])
+        assert all(str(row["reference_date"]).startswith("2026-01-01") for row in data["result"][0]["sources"])
+        assert all(str(row["publication_date"]).startswith("2026-01-02") for row in data["result"][0]["sources"])
         single = client.post("/api/resources/read", json={k: v for k, v in item.items() if k != "id"})
         assert single.status_code == 200, single.text
         assert single.json() == data
