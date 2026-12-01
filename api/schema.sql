@@ -1321,10 +1321,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON resource_publication_descriptor TO lusk_
 
 -- ADR-0050 (#1216): the Cellule store. One store for every resource shape: a
 -- declared dimension of Cellules per resource version, facts keyed
--- (resource, version, target, cellule) with a closed Statut de Cellule and a
--- value if and only if measured, per-Cellule provenance many-to-many with
--- source_vintage, and one producer-computed comparison store. A fact or a
--- comparison row can only reference a declared Cellule.
+-- (resource, version, target, cellule) with a closed Statut de Cellule, a number
+-- or boolean value if and only if measured, the version's declared Règle
+-- d'absence, per-Cellule provenance many-to-many with source_vintage, and one
+-- producer-computed comparison store. A fact or a comparison row can only
+-- reference a declared Cellule.
 --
 -- Which store serves a resource is one registry column; a fresh install adds it
 -- here, exactly as migration 050 does, so migration 046's block stays the
@@ -1347,6 +1348,7 @@ CREATE TABLE cellule_fact (
     target_type text NOT NULL CHECK (target_type IN
       ('commune','epci','departement','region','reference')),
     value double precision,
+    value_boolean boolean,
     status text NOT NULL CHECK (status IN
       ('measured','suppressed','not_available','unsupported','not_published')),
     reason text CHECK (reason IS NULL OR length(trim(reason)) > 0),
@@ -1356,9 +1358,10 @@ CREATE TABLE cellule_fact (
     FOREIGN KEY (resource_id, content_version, cellule_key)
       REFERENCES cellule_dimension(resource_id, content_version, cellule_key)
       ON DELETE CASCADE,
-    CHECK ((status = 'measured' AND value IS NOT NULL AND
-            value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8))
-        OR (status <> 'measured' AND value IS NULL)),
+    CHECK ((status = 'measured' AND ((value IS NOT NULL) <> (value_boolean IS NOT NULL))
+            AND (value IS NULL OR
+                 value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)))
+        OR (status <> 'measured' AND value IS NULL AND value_boolean IS NULL)),
     CHECK (denominator_count IS NULL OR support_count IS NULL
         OR denominator_count >= support_count)
 );
@@ -1472,12 +1475,16 @@ CREATE TABLE cellule_comparison_source (
 CREATE TABLE cellule_resource_descriptor (
     resource_id text NOT NULL REFERENCES resource_publication(resource_id) ON DELETE CASCADE,
     content_version text NOT NULL CHECK (length(content_version) > 0),
+    absence_rule text NOT NULL CHECK (absence_rule IN ('missing','no')),
     descriptor jsonb NOT NULL CHECK (jsonb_typeof(descriptor) = 'object'),
     PRIMARY KEY (resource_id, content_version)
 );
 GRANT SELECT ON cellule_dimension, cellule_fact, cellule_fact_source,
   cellule_comparison_group, cellule_comparison_territory,
   cellule_comparison_source, cellule_resource_descriptor TO lusk_reader;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cellule_dimension, cellule_fact,
+  cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
+  cellule_comparison_source, cellule_resource_descriptor FROM lusk_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_dimension, cellule_fact,
   cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
   cellule_comparison_source, cellule_resource_descriptor TO lusk_publisher;

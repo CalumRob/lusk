@@ -4,13 +4,13 @@ BEGIN;
 -- row, marker, constraint or grant is changed; `resource_publication` gains one
 -- column whose default keeps every current resource on its shape's tables.
 -- Applying this DDL alone moves no resource: `storage` stays 'legacy' until an
--- `apply` publishes an artefact that carries its Cellules.
+-- operator explicitly moves a resource with `apply --to-cellules <id>`.
 --
 -- Every resource shape is stored here the same way (ADR-0050 decision 1): one
 -- declared dimension of Cellules per resource version, one fact store keyed
 -- (resource, version, target, cellule), per-Cellule provenance many-to-many with
 -- source_vintage, and one producer-computed comparison store. Nothing here is
--- specific to a shape; the scalar -> Cellules conversion happens once, when the
+-- specific to a shape; the shape -> Cellules conversion happens once, when the
 -- Artefact de ressource is built (decision 11).
 --
 -- Like every migration in this directory, this file OWNS its transaction: apply
@@ -33,11 +33,12 @@ CREATE TABLE IF NOT EXISTS cellule_dimension (
     PRIMARY KEY (resource_id, content_version, cellule_key)
 );
 
--- One published fact for one target (decision 1, 2, 7). The value exists if and
--- only if the Cellule is « mesurée »; any other Statut de Cellule carries a NULL
--- value and may carry a reason. support_count/denominator_count are the
--- producer's nullable evidence counts for the value: they are generic (no shape
--- branch) and they keep the existing scalar response contract identical.
+-- One published fact for one target (decision 1, 2, 7). The value is a NUMBER or
+-- a BOOLEAN (a membership), exactly one of them, and only when the Cellule is
+-- « mesurée »; any other Statut de Cellule carries neither and may carry a
+-- reason. support_count/denominator_count are the producer's nullable evidence
+-- counts for a numeric value: they are generic (no shape branch) and they keep
+-- the existing scalar response contract identical.
 CREATE TABLE IF NOT EXISTS cellule_fact (
     resource_id text NOT NULL,
     content_version text NOT NULL,
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS cellule_fact (
     target_type text NOT NULL CHECK (target_type IN
       ('commune','epci','departement','region','reference')),
     value double precision,
+    value_boolean boolean,
     status text NOT NULL CHECK (status IN
       ('measured','suppressed','not_available','unsupported','not_published')),
     reason text CHECK (reason IS NULL OR length(trim(reason)) > 0),
@@ -55,9 +57,10 @@ CREATE TABLE IF NOT EXISTS cellule_fact (
     FOREIGN KEY (resource_id, content_version, cellule_key)
       REFERENCES cellule_dimension(resource_id, content_version, cellule_key)
       ON DELETE CASCADE,
-    CHECK ((status = 'measured' AND value IS NOT NULL AND
-            value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8))
-        OR (status <> 'measured' AND value IS NULL)),
+    CHECK ((status = 'measured' AND ((value IS NOT NULL) <> (value_boolean IS NOT NULL))
+            AND (value IS NULL OR
+                 value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)))
+        OR (status <> 'measured' AND value IS NULL AND value_boolean IS NULL)),
     CHECK (denominator_count IS NULL OR support_count IS NULL
         OR denominator_count >= support_count)
 );
@@ -186,10 +189,14 @@ CREATE TABLE IF NOT EXISTS cellule_comparison_source (
 );
 
 -- The resource version's own descriptor, exactly as the Artefact de ressource
--- carries it. The reader projects it; it is not a second declaration of facts.
+-- carries it, plus the Règle d'absence it declares: what an absent Cellule means
+-- for this version — 'missing' (manquante, the default: unknown, never zero,
+-- never false) or 'no' (a closed membership list). Typed, from one closed set,
+-- never free JSON (decision 2).
 CREATE TABLE IF NOT EXISTS cellule_resource_descriptor (
     resource_id text NOT NULL REFERENCES resource_publication(resource_id) ON DELETE CASCADE,
     content_version text NOT NULL CHECK (length(content_version) > 0),
+    absence_rule text NOT NULL CHECK (absence_rule IN ('missing','no')),
     descriptor jsonb NOT NULL CHECK (jsonb_typeof(descriptor) = 'object'),
     PRIMARY KEY (resource_id, content_version)
 );
@@ -197,6 +204,9 @@ CREATE TABLE IF NOT EXISTS cellule_resource_descriptor (
 GRANT SELECT ON cellule_dimension, cellule_fact, cellule_fact_source,
   cellule_comparison_group, cellule_comparison_territory,
   cellule_comparison_source, cellule_resource_descriptor TO lusk_reader;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cellule_dimension, cellule_fact,
+  cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
+  cellule_comparison_source, cellule_resource_descriptor FROM lusk_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_dimension, cellule_fact,
   cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
   cellule_comparison_source, cellule_resource_descriptor TO lusk_publisher;

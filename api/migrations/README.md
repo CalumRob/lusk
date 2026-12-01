@@ -170,27 +170,57 @@ row, marker, constraint or grant**. It adds one column and seven tables:
 - `cellule_dimension` — the declared Cellules of one resource version (compact
   `cellule_key` → coordinates). Facts and comparison rows reference it by
   foreign key, so a fact outside the declared dimension cannot exist.
-- `cellule_fact` — one fact per `(resource, version, target, cellule)`: typed
-  value, the closed Statut de Cellule (`measured`, `suppressed`,
-  `not_available`, `unsupported`, `not_published`) with an optional reason, and
-  the producer's nullable `support_count`/`denominator_count`. The value exists
-  if and only if the Cellule is `measured`.
+- `cellule_fact` — one fact per `(resource, version, target, cellule)`: **a number
+  or a boolean** (`value` / `value_boolean`, exactly one), the closed Statut de
+  Cellule (`measured`, `suppressed`, `not_available`, `unsupported`,
+  `not_published`) with an optional reason, and the producer's nullable
+  `support_count`/`denominator_count`. A value exists if and only if the Cellule
+  is `measured`.
 - `cellule_fact_source` — per-Cellule provenance, many-to-many with
   `source_vintage`; a deferred constraint trigger refuses a Cellule without a
   source vintage.
 - `cellule_comparison_group`, `cellule_comparison_territory`,
   `cellule_comparison_source` — the producer-computed comparison store (group
   statistic, territory position, lineage), keyed like the facts.
-- `cellule_resource_descriptor` — the resource version's own descriptor, which
-  the reader projects; discovery keeps using `resource_publication_descriptor`.
+- `cellule_resource_descriptor` — the resource version's own descriptor plus its
+  **Règle d'absence** (`absence_rule`: `missing` — *manquante*, the default — or
+  `no` — *non*), a typed column from one closed set. Discovery keeps using
+  `resource_publication_descriptor`.
+
+The read role gets `SELECT` only: `REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON
+<the seven tables> FROM lusk_reader`, pinned by
+`api/tests/test_cellule_store_migration_contract.py`.
 
 `storage` is read through `to_jsonb(...)->>'storage'` in the API, so a serving
 schema older than this migration reads as the legacy store instead of failing.
 
-This migration publishes nothing and switches nothing: the tracer bullet
-(#1216) builds and tests the path, the switch-over is #1217. There is no down
-migration; the tables are additive and a rollback is an `apply` of the previous
-Artefact de ressource, which points the registry back at the legacy store.
+### Operator flow
+
+**Migration 050 must be applied before `apply`, `listing` or the new API reader.**
+`apply` writes the store column on every registry row it touches, so on a schema
+without it the command refuses with the typed reason `migration_050_absente`
+before any read or write. `adopt` is the exception: it only runs *before* 049, so
+its registry row names no store and the schema decides the default.
+
+**Moving a resource into the Cellule store is an explicit, per-resource operator
+decision** (ADR-0050; the tracer bullet is #1216, the actual switch-over #1217):
+
+```powershell
+Rscript scripts/publication.R apply <ids...> --to-cellules <id> [--to-cellules <id>]...
+```
+
+- Without the flag, `apply` keeps each resource in the store its registry row
+  names: a legacy resource stays on its shape's tables, a Cellule-stored resource
+  stays in the store. There is **no implicit switch and no implicit return**.
+- With the flag, the resource is written into the Cellule store and its registry
+  row is pointed there, in the same transaction. Its artefact must carry the
+  Cellule grain (it does for every shape that has a converter, i.e. `scalar`
+  today); otherwise `apply` refuses with `cellules_absentes`, zero writes.
+- `--to-cellules` cannot be combined with `--retire` in one command.
+
+This migration publishes nothing and switches nothing. There is no down
+migration; the tables are additive, and reverting a resource to its shape's
+tables is not provided yet.
 
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
