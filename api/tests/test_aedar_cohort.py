@@ -38,7 +38,7 @@ SUMMARY_PROVENANCE = ("aedar_bretagne", "2026-v1", "https://example.test",
                       "ODbL", "AEDAR", None, "2026-09-30")
 PERCELL_COLUMNS = ("territory_id", "value", "n_addresses", "n_observed", "coverage_status",
                    "source_id", "vintage_id", "source_url", "licence", "attribution",
-                   "reference_date", "publication_date")
+                   "reference_date", "publication_date", "source_name", "source_version")
 
 
 def catalogue():
@@ -131,7 +131,7 @@ class _Conn:
             else:
                 count = 0
             return _Rows([], [(min(count, limit) if limit is not None else count,)])
-        if "FROM aedar_territory_summary WHERE" in s:
+        if "FROM aedar_territory_summary" in s:
             self.called.append(("summary", tuple(params)))
             return _Rows([], list(self.summary_rows))
         if "FROM aedar_territorial_aggregate" in s and "measures->>" in s:
@@ -146,11 +146,12 @@ class _Conn:
 
 def _summary_row(territory_id, value=0.42, status="available"):
     return (territory_id, SUMMARY_MEASURE, value, status, 235, 1200, 235, "covered",
-            *SUMMARY_PROVENANCE)
+            *SUMMARY_PROVENANCE, "AEDAR source", "2026-v1")
 
 
 def _percell_row(territory_id, value=0.31):
-    return (territory_id, value, 1200, 235, "covered", *SUMMARY_PROVENANCE)
+    return (territory_id, value, 1200, 235, "covered", *SUMMARY_PROVENANCE,
+            "AEDAR source", "2026-v1")
 
 
 def _preflight(conn, request_item, *, work_budget=200_000, snapshot_state=None):
@@ -285,6 +286,19 @@ def test_per_cell_cohort_reads_each_territory():
     values = {entry["territory"]["id"]: entry["value"] for entry in data["result"]}
     assert values == {"22001": 0.11, "22003": 0.29}
     assert "22002" not in values
+    # T1: an AEDAR cohort row is a Cellule row, so its provenance is `sources`.
+    from api.read_rows import FACT_ROW_KEYS
+    entry = data["result"][0]
+    assert tuple(FACT_ROW_KEYS) == tuple(entry)[:len(FACT_ROW_KEYS)]
+    assert entry["sources"] == [{
+        "source_id": "aedar_bretagne", "name": "AEDAR source",
+        "vintage_id": "2026-v1", "version": "2026-v1",
+        "reference_date": None, "publication_date": "2026-09-30",
+        "source_url": "https://example.test", "licence": "ODbL",
+        "attribution": "AEDAR",
+    }]
+    # The Cellule's typequ coordinate is its declared value list, not one text.
+    assert any("a.typequ=ANY(%s::text[])" in query for query in conn.queries)
 
 
 def test_summary_reads_all_members_in_one_set_wise_read_never_one_point():

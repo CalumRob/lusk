@@ -198,6 +198,13 @@ def _seed_aedar(publisher, *, complete_rank_fixture=False):
                 ('53','region','Bretagne',NULL,NULL,NULL,NULL)""")
     publisher.execute("INSERT INTO table_publication(table_name,content_version,row_count)"
                        " VALUES ('territory_reference','b' || repeat('0',63),12)")
+    # The producer registers the AEDAR source's own dataset/vintage rows
+    # (pipeline/R/aedar_aggregates.R: lignes_aedar_persistees); the cohort row
+    # publishes that identity through the one `sources` vocabulary.
+    publisher.execute("""INSERT INTO source_dataset(source_id,name)
+        VALUES ('aedar_bretagne','Accès aux équipements depuis les adresses résidentielles — Bretagne')""")
+    publisher.execute("""INSERT INTO source_vintage(source_id,vintage_id,version,reference_date,publication_date)
+        VALUES ('aedar_bretagne','2026-v1','2026-v1',NULL,'2026-09-30')""")
 
     rows = [
         # communes: n_addresses weights 10 / 30 / 10. The TYPEQU registry of the
@@ -1439,3 +1446,34 @@ def test_batch_reads_selected_comparison_and_facts_on_one_committed_snapshot(aed
     entry = selected["result"][0]
     assert entry["group_value"] == pytest.approx(7.4)
     assert (entry["rank"], entry["rank_size"], entry["rank_ties"]) == (3, 3, 1)
+
+
+def test_aedar_cohort_rows_carry_the_one_row_schema_and_its_sources(aedar_http):
+    """T1: an AEDAR cohort row is a Cellule row, not a flat provenance record."""
+    from api.read_rows import FACT_ROW_KEYS
+
+    response = aedar_http.post("/api/resources/read", json={
+        "resource": "aedar_territorial_aggregate",
+        "target": {"kind": "territory_cohort", "type": "commune"},
+        "coordinates": {"typequ": ["A104"], "horizon": ["5"], "mode": ["walk"],
+                        "statistic": ["mean"]},
+        "intent": {"kind": "facts"},
+    })
+    assert response.status_code == 200, response.text
+    rows = response.json()["result"]
+    assert rows
+    for row in rows:
+        assert tuple(FACT_ROW_KEYS) == tuple(row)[:len(FACT_ROW_KEYS)], row.keys()
+        assert set(row) - set(FACT_ROW_KEYS) <= {"n_addresses", "n_observed", "coverage_status"}
+        assert row["sources"], row
+    row = next(item for item in rows if item["territory"]["id"] == "sel-c1")
+    assert row["value"] == pytest.approx(5.0)
+    assert (row["n_addresses"], row["n_observed"]) == (10, 9)
+    assert row["sources"] == [{
+        "source_id": "aedar_bretagne",
+        "name": "Accès aux équipements depuis les adresses résidentielles — Bretagne",
+        "vintage_id": "2026-v1", "version": "2026-v1",
+        "reference_date": None, "publication_date": "2026-09-30",
+        "source_url": "https://example.test/aedar", "licence": "ODbL",
+        "attribution": "AEDAR fixture",
+    }]

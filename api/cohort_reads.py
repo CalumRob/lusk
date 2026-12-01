@@ -836,7 +836,8 @@ def read_membership_cohort(conn, item, resource, descriptor, cohort, fields):
 _AEDAR_SUMMARY_ROW_COLUMNS = (
     "territory_id", "measure", "value", "status", "n_typequ", "n_addresses",
     "n_observed", "coverage_status", "source_id", "vintage_id", "source_url",
-    "licence", "attribution", "reference_date", "publication_date")
+    "licence", "attribution", "reference_date", "publication_date",
+    "source_name", "source_version")
 
 
 def _aedar_cohort_address(item, resource):
@@ -904,7 +905,7 @@ def preflight_aedar_cohort(conn, item, resource, cohort, fields, work_budget, sn
         # typequ in the cohort. Rows with no value for the Cellule are absent
         # from the response, but they are still scanned and still charged.
         facts = _bounded_count(conn, """SELECT 1 FROM aedar_territorial_aggregate
-            WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s""",
+            WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=ANY(%s::text[])""",
             (cohort.territory_type, cohort.territory_ids, typequ), remaining,
             "Cohort AEDAR per-cell facts exceed the bounded work limit")
     return max(1, len(cohort.members) + facts + 1)
@@ -912,10 +913,14 @@ def preflight_aedar_cohort(conn, item, resource, cohort, fields, work_budget, sn
 
 def _aedar_summary_cohort_values(conn, cohort, measure):
     """Set-wise summary read; missing or suppressed territories are absent, never zero."""
-    cursor = conn.execute("""SELECT territory_id,measure,value,status,n_typequ,n_addresses,n_observed,
-            coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date
-        FROM aedar_territory_summary WHERE territory_type=%s AND territory_id=ANY(%s::text[])
-          AND measure=ANY(%s::text[]) ORDER BY territory_id""",
+    cursor = conn.execute("""SELECT s.territory_id,s.measure,s.value,s.status,s.n_typequ,s.n_addresses,s.n_observed,
+            s.coverage_status,s.source_id,s.vintage_id,s.source_url,s.licence,s.attribution,
+            s.reference_date,s.publication_date,sd.name AS source_name,sv.version AS source_version
+        FROM aedar_territory_summary s
+        LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
+        LEFT JOIN source_vintage sv ON sv.source_id=s.source_id AND sv.vintage_id=s.vintage_id
+        WHERE s.territory_type=%s AND s.territory_id=ANY(%s::text[])
+          AND s.measure=ANY(%s::text[]) ORDER BY s.territory_id""",
         (cohort.territory_type, cohort.territory_ids, [measure]))
     from api.aedar_reads import _aedar_summary_reading_valid
     values = []
@@ -944,23 +949,37 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
     _aedar_pin(marker, family, snapshot_state)
     by_member = {member["id"]: member for member in cohort.members}
     values = []
+
+    def aedar_row(territory_id, *, value, status, source):
+        """One Cellule row of the one schema, plus the AEDAR reading attributes."""
+        return fact_row(territory=dict(by_member[territory_id]), value=value, status=status,
+                        sources=[source_record(
+                            source_id=source["source_id"], name=source["source_name"],
+                            vintage_id=source["vintage_id"],
+                            version=source["source_version"],
+                            reference_date=source["reference_date"],
+                            publication_date=source["publication_date"],
+                            source_url=source["source_url"], licence=source["licence"],
+                            attribution=source["attribution"])])
+
     if family == AEDAR_SUMMARY_FAMILY:
         for row in _aedar_summary_cohort_values(conn, cohort, measure):
-            values.append({"territory": dict(by_member[row["territory_id"]]),
-                "value": row["value"], "status": "available", "n_typequ": row["n_typequ"],
-                "n_addresses": row["n_addresses"], "n_observed": row["n_observed"],
-                "coverage_status": row["coverage_status"], "statistic": "direct",
-                "source_id": row["source_id"], "vintage_id": row["vintage_id"],
-                "source_url": row["source_url"], "licence": row["licence"],
-                "attribution": row["attribution"], "reference_date": row["reference_date"],
-                "publication_date": row["publication_date"]})
+            cell = aedar_row(row["territory_id"], value=row["value"],
+                             status=row["status"], source=row)
+            cell.update({"n_typequ": row["n_typequ"], "n_addresses": row["n_addresses"],
+                         "n_observed": row["n_observed"],
+                         "coverage_status": row["coverage_status"], "statistic": "direct"})
+            values.append(cell)
     else:
-        cursor = conn.execute("""SELECT territory_id,(measures->>%s)::double precision AS value,
-                n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,
-                licence,attribution,reference_date,publication_date
-            FROM aedar_territorial_aggregate
-            WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s
-            ORDER BY territory_id""",
+        cursor = conn.execute("""SELECT a.territory_id,(a.measures->>%s)::double precision AS value,
+                a.n_addresses,a.n_observed,a.coverage_status,a.source_id,a.vintage_id,a.source_url,
+                a.licence,a.attribution,a.reference_date,a.publication_date,
+                sd.name AS source_name,sv.version AS source_version
+            FROM aedar_territorial_aggregate a
+            LEFT JOIN source_dataset sd ON sd.source_id=a.source_id
+            LEFT JOIN source_vintage sv ON sv.source_id=a.source_id AND sv.vintage_id=a.vintage_id
+            WHERE a.territory_type=%s AND a.territory_id=ANY(%s::text[]) AND a.typequ=ANY(%s::text[])
+            ORDER BY a.territory_id""",
             (measure, cohort.territory_type, cohort.territory_ids, typequ))
         names = [column.name for column in cursor.description]
         provenance = set()
@@ -971,13 +990,10 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
                 continue  # uncovered or suppressed cell: absent, never zero
             provenance.add(tuple(row[key] for key in ("source_id", "vintage_id", "source_url",
                 "licence", "attribution", "reference_date", "publication_date")))
-            values.append({"territory": dict(by_member[row["territory_id"]]), "value": value,
-                "n_addresses": row["n_addresses"], "n_observed": row["n_observed"],
-                "coverage_status": row["coverage_status"], "source_id": row["source_id"],
-                "vintage_id": row["vintage_id"], "source_url": row["source_url"],
-                "licence": row["licence"], "attribution": row["attribution"],
-                "reference_date": row["reference_date"],
-                "publication_date": row["publication_date"]})
+            cell = aedar_row(row["territory_id"], value=value, status=None, source=row)
+            cell.update({"n_addresses": row["n_addresses"], "n_observed": row["n_observed"],
+                         "coverage_status": row["coverage_status"]})
+            values.append(cell)
         if len(provenance) != 1:
             raise HTTPException(503, "AEDAR per-cell cohort provenance is inconsistent")
     return {"resource": item.resource, "target": item.target.model_dump(),

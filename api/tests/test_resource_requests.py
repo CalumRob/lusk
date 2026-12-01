@@ -152,6 +152,10 @@ def test_declared_projection_fields_come_from_the_producer_contract_not_the_shap
     catalogue = default_resource_catalogue()
     assert catalogue.resources_by_id["densite"].fields == (
         "value", "support_count", "denominator_count")
+    # The dual scalar/series resource declares its scalar counts, one facet of
+    # the same published resource.
+    assert catalogue.resources_by_id["prix_m2"].fields == (
+        "value", "support_count", "denominator_count")
     assert catalogue.resources_by_id["structure_age"].fields == ("value",)
     assert catalogue.resources_by_id["subventions_annuelles"].fields == ("value",)
     assert catalogue.resources_by_id["couverture_programmes"].fields == (
@@ -168,6 +172,15 @@ def test_provenance_and_status_are_mandatory_not_selectable_fields():
     })
     with pytest.raises(ValueError, match="field"):
         validate_resource_item(scalar, catalogue)
+
+    dual = ResourceReadItem.model_validate({
+        "resource": "prix_m2",
+        "target": {"kind": "territory", "type": "commune", "id": "22001"},
+        "fields": ["sources"],
+        "intent": {"kind": "facts"},
+    })
+    with pytest.raises(ValueError, match="field"):
+        validate_resource_item(dual, catalogue)
 
     series = ResourceReadItem.model_validate({
         "resource": "conso_enaf_annuel",

@@ -1,4 +1,4 @@
-﻿"""Guarded PostgreSQL contract tests for the AEDAR summary snapshot reader."""
+"""Guarded PostgreSQL contract tests for the AEDAR summary snapshot reader."""
 import os
 import subprocess
 import uuid

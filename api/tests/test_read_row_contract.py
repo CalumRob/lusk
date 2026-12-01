@@ -8,6 +8,7 @@ layout or a shape word without failing here.
 """
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,16 @@ def test_the_row_has_exactly_the_one_schema():
     bare = fact_row(territory=None)
     assert tuple(bare) == FACT_ROW_KEYS
     assert bare["value"] is None and bare["sources"] == []
+
+
+def test_the_app_fixture_row_builder_mirrors_the_api_row_schema():
+    """The spec double builds rows from the same key list the API emits."""
+    source = (API_DIR.parent / "app/src/__tests__/helpers/semanticApiFixtures.ts").read_text(
+        encoding="utf-8")
+    match = re.search(r"const ROW_KEYS = \[(.*?)\] as const", source, re.S)
+    assert match, "the app fixture row builder is missing"
+    keys = tuple(re.findall(r"'([a-z_]+)'", match.group(1)))
+    assert keys == FACT_ROW_KEYS
 
 
 def test_a_source_record_uses_the_shared_provenance_vocabulary():

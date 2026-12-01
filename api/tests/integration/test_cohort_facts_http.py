@@ -281,6 +281,23 @@ def cohort_http(canonical_db_env):
 
             publish_indicator(publisher, "densite", "scalar", "cohort-scalar-v1",
                               reference_content_version="cohort-reference-v1")
+            # A plain scalar publishes its own density-class comparison; the
+            # parity proof compares its rank facts with the pre-T1 reader.
+            publisher.execute("""INSERT INTO scalar_comparison_group(comparison_context,group_id,
+                territory_type,indicator_id,statistic,median,member_count,eligible_count,missing_count,
+                lineage_source_count) VALUES ('density_class','D1','commune','densite','median',15.375,2,2,0,1)""")
+            publisher.execute("""INSERT INTO scalar_comparison_territory(comparison_context,group_id,
+                territory_type,indicator_id,territory_id,value,status,rank,tie_count,rank_size)
+                VALUES ('density_class','D1','commune','densite','cohort-c1',10.5,'measured',2,1,2),
+                       ('density_class','D1','commune','densite','cohort-c2',20.25,'measured',1,1,2)""")
+            publisher.execute("""INSERT INTO comparison_source_lineage(comparison_family,
+                comparison_context,group_id,territory_type,facet_id,source_id,vintage_id,
+                comparison_content_version) VALUES ('scalar','density_class','D1','commune','densite',
+                'cohort-source','cohort-v1','cohort-densite-comparison-v1')""")
+            publisher.execute("""INSERT INTO scalar_resource_comparison_publication(indicator_id,
+                content_version,scalar_content_version,reference_content_version,group_row_count,
+                territory_row_count,lineage_row_count) VALUES ('densite',
+                'cohort-densite-comparison-v1','cohort-scalar-v1','cohort-reference-v1',1,2,1)""")
             publish_indicator(publisher, "prix_m2", "owned_series", "cohort-series-v1",
                               reference_content_version="cohort-reference-v1",
                               publication_id="dvf_prix_m2", scalar_version="cohort-scalar-v1")
@@ -756,10 +773,7 @@ def test_period_detail_cohort_keeps_sparse_availability_and_measurement_provenan
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["content_version"] == "cohort-domain-v1"
-    availability = {member["id"]: "no_record" for member in body["cohort"]["members"]}
-    for row in body["result"]:
-        availability[row["territory"]["id"]] = row["availability"]
-    assert list(availability.values()) == ["observed", "no_record"]
+    assert [row["availability"] for row in body["result"]] == ["observed"]
     assert len(body["result"]) == 1
     row = body["result"][0]
     assert (row["cellule"]["detail"], row["label"], row["observation_period"],
@@ -770,8 +784,8 @@ def test_period_detail_cohort_keeps_sparse_availability_and_measurement_provenan
         }])
     other_member = next(member["id"] for member in body["cohort"]["members"]
                         if member["id"] != row["territory"]["id"])
-    assert {item["territory"]["id"] for item in body["result"]} == {row["territory"]["id"]}
-    assert availability[other_member] == "no_record"
+    assert other_member in {member["id"] for member in body["cohort"]["members"]}
+    assert not any(item["territory"]["id"] == other_member for item in body["result"])
 
 
 def test_period_detail_selected_comparison_uses_native_selected_facet(cohort_http):
@@ -906,14 +920,15 @@ def test_anchored_membership_cohort_keeps_rider_and_source_anchor_counts(cohort_
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["content_version"] == "cohort-membership-v1"
-    availability = {member["id"]: "no_record" for member in body["cohort"]["members"]}
-    for row in body["result"]:
-        availability[row["territory"]["id"]] = row["availability"]
-    assert list(availability.values()) == ["observed", "no_record"]
+    assert [row["availability"] for row in body["result"]] == ["observed"]
     assert len(body["result"]) == 1
     row = body["result"][0]
     assert (row["cellule"]["detail"], row["label"], row["rider"], row["anchor_count"]) == (
         "ACV", "Action cœur de ville", "Convention valant ORT", 1)
+    other_member = next(member["id"] for member in body["cohort"]["members"]
+                        if member["id"] != row["territory"]["id"])
+    assert other_member in {member["id"] for member in body["cohort"]["members"]}
+    assert not any(item["territory"]["id"] == other_member for item in body["result"])
 
 
 
