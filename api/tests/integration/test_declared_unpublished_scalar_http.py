@@ -163,30 +163,30 @@ def test_declared_unpublished_scalar_comparisons_fail_closed_http(canonical_db_e
             published = read(_facts(PUBLISHED_RESOURCE))
             assert published.status_code == 200, published.text
             published_facts = published.json()
-            assert published_facts["indicator_id"] == PUBLISHED_RESOURCE
-            assert published_facts["label"] == PUBLISHED_LABEL
-            assert published_facts["unit"] == PUBLISHED_UNIT
-            assert published_facts["direction"] == "high"
-            assert published_facts["descriptor_version"] == "stationnement-v1"
-            assert published_facts["value"] == pytest.approx(12.0)
-            assert published_facts["status"] == "measured"
-            assert published_facts["support_count"] == 12
-            assert published_facts["denominator_count"] == 1000
+            assert published_facts["resource"] == PUBLISHED_RESOURCE
+            assert published_facts["descriptor"]["label"] == PUBLISHED_LABEL
+            assert published_facts["descriptor"]["unit"] == PUBLISHED_UNIT
+            assert published_facts["descriptor"]["direction"] == "high"
+            assert published_facts["descriptor"]["descriptor_version"] == "stationnement-v1"
+            assert published_facts["result"][0]["value"] == pytest.approx(12.0)
+            assert published_facts["result"][0]["status"] == "measured"
+            assert published_facts["result"][0]["support_count"] == 12
+            assert published_facts["result"][0]["denominator_count"] == 1000
             assert published_facts["content_version"] == "scalar-v1"
             assert published_facts["reference_content_version"] == "territory-v1"
             assert {(source["source_id"], source["vintage_id"])
-                    for source in published_facts["sources"]} == {
+                    for source in published_facts["result"][0]["sources"]} == {
                 ("osm_stationnement", "2026-08"), ("ecolab_stationnement", "2022-2025")}
             peer_facts = read(_facts(PUBLISHED_RESOURCE, PEER))
             assert peer_facts.status_code == 200, peer_facts.text
-            assert peer_facts.json()["value"] == pytest.approx(4.0)
+            assert peer_facts.json()["result"][0]["value"] == pytest.approx(4.0)
 
             # Fixed comparison: the published median, direction-aware rank, tie,
             # cohort scope, lineage and version clocks are served unchanged.
             fixed = read(_fixed(PUBLISHED_RESOURCE))
             assert fixed.status_code == 200, fixed.text
             fixed_body = fixed.json()
-            assert fixed_body["shape"] == "scalar"
+            assert "shape" not in fixed_body
             assert fixed_body["selection"] is None
             assert fixed_body["scope"] == {"kind": "density_class",
                                            "density_class_code": DENSITY_CLASS,

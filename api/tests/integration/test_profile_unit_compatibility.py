@@ -93,7 +93,7 @@ def test_legacy_null_unit_falls_back_but_required_per_detail_unit_fails_closed(c
             legacy = read("legacy_uniform")
             assert legacy.status_code == 200, legacy.text
             legacy_body = legacy.json()
-            assert legacy_body["observations"][0]["unit"] == "widgets"
+            assert legacy_body["result"][0]["unit"] == "widgets"
             assert legacy_body["descriptor"]["axes"][0]["unit"] == "widgets"
             assert legacy_body["descriptor"]["comparison_point"]["unit"] == "widgets"
 
@@ -121,7 +121,7 @@ def test_legacy_null_unit_falls_back_but_required_per_detail_unit_fails_closed(c
                 conn.execute("UPDATE profile_axis SET unit='km / 1 000 hab' WHERE indicator_id='mixed_contract' AND axis_key='per_person'")
             mixed = read("mixed_contract")
             assert mixed.status_code == 200, mixed.text
-            assert [row["unit"] for row in mixed.json()["observations"]] == ["km", "km / 1 000 hab"]
+            assert [row["unit"] for row in mixed.json()["result"]] == ["km", "km / 1 000 hab"]
             assert [axis["unit"] for axis in mixed.json()["descriptor"]["axes"]] == ["km", "km / 1 000 hab"]
             assert mixed.json()["descriptor"]["comparison_point"]["unit"] == "km"
     finally:

@@ -271,11 +271,11 @@ DBI::dbDisconnect(con)
                 curve = read_facts("raccordement_courbe",level,code)
                 assert scalar.status_code == curve.status_code == 200, (scalar.text, curve.text)
                 body = scalar.json()
-                assert body["status"] == "measured"
+                assert body["result"][0]["status"] == "measured"
                 assert body["content_version"] == scalar_receipt["content_version"]
-                assert body["value"] == pytest.approx(expected, abs=1e-12)
-                assert body["value"] == next(point["value"] for point in curve.json()["points"] if point["axis"] == "t0090")
-                assert body["sources"] == [{"source_id": vintage["id"], "name": vintage["source"],
+                assert body["result"][0]["value"] == pytest.approx(expected, abs=1e-12)
+                assert body["result"][0]["value"] == next(point["value"] for point in curve.json()["result"] if point["cellule"]["axis"] == "t0090")
+                assert body["result"][0]["sources"] == [{"source_id": vintage["id"], "name": vintage["source"],
                     "vintage_id": vintage["version"] + "/" + vintage["date_reference"],
                     "version": vintage["version"], "reference_date": vintage["date_reference"],
                     "publication_date": vintage["date_publication"]}]
@@ -302,17 +302,17 @@ DBI::dbDisconnect(con)
             if response.status_code != 200
         }
         focal_body, zero_body = focal.json(), zero_response.json()
-        assert len(focal_body["points"]) == len(region.json()["points"]) == len(epci.json()["points"]) == 73
+        assert len(focal_body["result"]) == len(region.json()["result"]) == len(epci.json()["result"]) == 73
         assert focal_body["axis_numeric_values"] == list(range(0, 361, 5))
         assert focal_body["named_references"][0]["id"] == "bretagne_all_assessed_communes_mean"
         assert len(focal_body["named_references"][0]["points"]) == 73
-        assert [point["value"] for point in focal_body["points"]] == pytest.approx(to_values(data["oracle"]["combourg"]), abs=1e-12)
-        assert [point["value"] for point in region.json()["points"]] == pytest.approx(to_values(data["oracle"]["region"]), abs=1e-12)
+        assert [point["value"] for point in focal_body["result"]] == pytest.approx(to_values(data["oracle"]["combourg"]), abs=1e-12)
+        assert [point["value"] for point in region.json()["result"]] == pytest.approx(to_values(data["oracle"]["region"]), abs=1e-12)
         assert [point["value"] for point in focal_body["named_references"][0]["points"]] == pytest.approx(to_values(data["oracle"]["reference"]), abs=1e-12)
-        assert focal_body["points"][18]["value"] == pytest.approx(.31532250816815825, abs=1e-12)
+        assert focal_body["result"][18]["value"] == pytest.approx(.31532250816815825, abs=1e-12)
         assert all(point["value"] == 0 and point["status"] == "measured" and
-                   point["missing_reason"] == zero["structural_zero_reason"] for point in zero_body["points"])
-        assert [point["value"] for point in zero_body["points"]] == pytest.approx(to_values(data["oracle"]["zero"]), abs=1e-12)
+                   point["missing_reason"] == zero["structural_zero_reason"] for point in zero_body["result"])
+        assert [point["value"] for point in zero_body["result"]] == pytest.approx(to_values(data["oracle"]["zero"]), abs=1e-12)
         default_mean = default_facts.json()["result"]
         assert default_mean["statistic"] == "mean" and len(default_mean["mean_curve"]["points"]) == 73
         assert default_mean["mean_curve"]["scope"]["density_class_code"] == density_code
@@ -381,7 +381,7 @@ DBI::dbDisconnect(con)
                         {"type":"epci","id":data["combourg_epci"]}]}})
             assert curve.status_code == selected.status_code == 200
             assert curve.json()["publication_id"] == prior_curve["publication_id"]
-            assert curve.json()["points"] == prior_curve["points"]
+            assert curve.json()["result"] == prior_curve["result"]
             assert selected.json()["result"]["mean_curve"] == prior_selected_mean
 
         missing_member_rows = [row for row in data["indicators"] if not (

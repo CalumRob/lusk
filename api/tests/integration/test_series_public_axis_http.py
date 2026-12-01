@@ -128,14 +128,14 @@ def test_published_duration_series_accepts_the_public_minute(canonical_db_env):
             full = client.post("/api/resources/read", json={
                 "resource": DATASET, "target": focal, "intent": {"kind": "facts"}})
             assert full.status_code == 200, full.text
-            assert [point["axis"] for point in full.json()["points"]] == AXIS_KEYS
+            assert [row["cellule"]["axis"] for row in full.json()["result"]] == AXIS_KEYS
 
             facts = client.post("/api/resources/read", json={
                 "resource": DATASET, "target": focal,
                 "coordinates": {"duration_minute": ["0"]},
                 "intent": {"kind": "facts"}})
             assert facts.status_code == 200, facts.text
-            assert [point["axis"] for point in facts.json()["points"]] == ["t0000"]
+            assert [row["cellule"]["axis"] for row in facts.json()["result"]] == ["t0000"]
             assert facts.json()["axis_numeric_values"] == PUBLIC_MINUTES
 
             fixed = client.post("/api/resources/read", json={
@@ -160,7 +160,7 @@ def test_published_duration_series_accepts_the_public_minute(canonical_db_env):
                 "coordinates": {"duration_minute": ["0"]},
                 "intent": {"kind": "facts"}})
             assert reference.status_code == 200, reference.text
-            assert [point["axis"] for point in reference.json()["points"]] == ["t0000"]
+            assert [row["cellule"]["axis"] for row in reference.json()["result"]] == ["t0000"]
 
             cohort = client.post("/api/resources/read", json={
                 "resource": DATASET,
@@ -169,9 +169,9 @@ def test_published_duration_series_accepts_the_public_minute(canonical_db_env):
                 "coordinates": {"duration_minute": ["15"]},
                 "intent": {"kind": "facts"}})
             assert cohort.status_code == 200, cohort.text
-            assert cohort.json()["series"]
-            assert all([point["axis"] for point in member["points"]] == ["t0015"]
-                       for member in cohort.json()["series"])
+            assert cohort.json()["result"]
+            assert all(row["cellule"]["axis"] == "t0015"
+                       for row in cohort.json()["result"])
 
             stored_key = client.post("/api/resources/read", json={
                 "resource": DATASET, "target": focal,

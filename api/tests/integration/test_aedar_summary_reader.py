@@ -1,4 +1,4 @@
-"""Guarded PostgreSQL contract tests for the AEDAR summary snapshot reader."""
+﻿"""Guarded PostgreSQL contract tests for the AEDAR summary snapshot reader."""
 import os
 import subprocess
 import uuid
@@ -57,9 +57,9 @@ def test_aedar_summary_reader_uses_complete_published_snapshot():
             result = _aedar_territory_summary_snapshot(conn,"commune",["fixture"],measures)
             assert result["content_version"] == "summary-v1"
             assert result["reference_content_version"] == "ref-v1"
-            assert len(result["readings"]) == 40
+            assert len(result["records"]) == 40
             for i,measure in enumerate(measures):
-                reading=result["readings"][("fixture",measure)]
+                reading=result["records"][("fixture",measure)]
                 assert (reading["value"],reading["available"],reading["n_typequ"],reading["n_addresses"],reading["n_observed"]) == (float(i+1),True,235,2,470)
                 assert reading["statistic"] == "direct" and reading["source_id"] == "source"
         # A summary's own content hash is deliberately not the source-facts hash;
@@ -86,7 +86,7 @@ def test_aedar_summary_reader_uses_complete_published_snapshot():
         with psycopg.connect(scoped(read_dsn)) as conn:
             conn.execute(f'SET search_path TO "{schema}"')
             result = _aedar_territory_summary_snapshot(conn,"commune",["fixture"],[measures[-1]])
-        unavailable = result["readings"][("fixture",measures[-1])]
+        unavailable = result["records"][("fixture",measures[-1])]
         assert (unavailable["value"],unavailable["available"],unavailable["n_addresses"],
                 unavailable["n_observed"],unavailable["coverage_status"]) == (None,False,2,470,None)
         pub.execute("DELETE FROM aedar_territory_summary WHERE measure=%s",(measures[-1],))

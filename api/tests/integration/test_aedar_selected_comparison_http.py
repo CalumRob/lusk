@@ -503,8 +503,8 @@ def test_selected_comparison_returns_weighted_mean_ranks_and_group_size(aedar_ht
     ]
     assert body["scope"] == {"kind": "explicit_selection", "member_count": 3,
                              "territory_type": "commune"}
-    assert len(body["comparisons"]) == 1
-    entry = body["comparisons"][0]
+    assert len(body["result"]) == 1
+    entry = body["result"][0]
     assert entry["comparison_context"] == "selected_comparison"
     assert entry["group_id"] is None
     assert entry["territory_type"] == "commune"
@@ -527,7 +527,7 @@ def test_selected_comparison_projects_per_cell_weighted_means_for_curve_readings
         typequ=("A104", "B207"), measures=("count_5_walk_mean", "count_5_walk_decile1"),
         fields=["group_value", "rank", "rank_size", "rank_ties"]))
     assert response.status_code == 200, response.text
-    entries = {(e["typequ"], e["measure"]): e for e in response.json()["comparisons"]}
+    entries = {(e["typequ"], e["measure"]): e for e in response.json()["result"]}
     assert len(entries) == 4
     # Per-cell curve reading: weighted mean over the same address weights, and the
     # decile is ranked (#948) - values 1, 2, 4 -> the focal's 1.0 is 3e/3.
@@ -544,7 +544,7 @@ def test_selected_comparison_field_projection_and_focal_not_a_member(aedar_http)
     projected = aedar_http.post("/api/resources/read", json=_selected_item(
         fields=["group_value", "rank"]))
     assert projected.status_code == 200, projected.text
-    entry = projected.json()["comparisons"][0]
+    entry = projected.json()["result"][0]
     assert entry["group_value"] == pytest.approx(7.4) and entry["rank"] == 3
     assert "value" not in entry and "rank_size" not in entry and "rank_ties" not in entry
 
@@ -556,7 +556,7 @@ def test_selected_comparison_field_projection_and_focal_not_a_member(aedar_http)
     assert without_focal.status_code == 200, without_focal.text
     body = without_focal.json()
     assert body["scope"]["member_count"] == 2
-    entry = body["comparisons"][0]
+    entry = body["result"][0]
     assert entry["group_value"] == pytest.approx(8.0)
     assert entry["rank"] is None and entry["rank_size"] is None and entry["rank_ties"] is None
     assert entry["value"] == 5.0  # the focal's own published value is still returned
@@ -609,7 +609,7 @@ def test_rank_fields_follow_the_fixed_comparison_contract(aedar_http):
         "intent": {"kind": "fixed_comparison", "context": "epci"},
     })
     assert fixed_cell_rank.status_code == 200, fixed_cell_rank.text
-    comparison = fixed_cell_rank.json()["comparison"]
+    comparison = fixed_cell_rank.json()["result"]
     # The reference keeps its declared direct-EPCI semantics (sel-e1 A104 7.0).
     assert comparison["group_value"] == 7.0 and comparison["statistic"] == "direct"
     assert comparison["value"] == 5.0
@@ -634,7 +634,7 @@ def test_rank_fields_follow_the_fixed_comparison_contract(aedar_http):
         "intent": {"kind": "fixed_comparison", "context": "epci"},
     })
     assert fixed_aggregate_rank.status_code == 200, fixed_aggregate_rank.text
-    assert fixed_aggregate_rank.json()["comparison"]["rank"] == 2
+    assert fixed_aggregate_rank.json()["result"]["rank"] == 2
     # Aggregate readings are comparison facets, not facts; they take no typequ
     # coordinate and never mix with per-cell measures in one request.
     facts_aggregate = aedar_http.post("/api/resources/read", json={
@@ -670,7 +670,7 @@ def test_fixed_per_cell_ranks_use_the_declared_context_peer_sets(aedar_http):
             "intent": {"kind": "fixed_comparison", "context": context},
         })
         assert response.status_code == 200, response.text
-        return response.json()["comparison"]
+        return response.json()["result"]
 
     # EPCI: the focal EPCI's communes. sel-c5/sel-c6 publish no count_5_walk_mean
     # for A104, so they are ineligible and never zeroed.
@@ -762,7 +762,7 @@ def test_focal_summary_resource_returns_all_40_readings_at_every_territory_level
         assert body["summary_content_version"] == "summary-fixture-v1"
         assert body["aedar_content_version"] == "a" + "0" * 63
         assert body["reference_content_version"] == "b" + "0" * 63
-        readings = {reading["measure"]: reading for reading in body["readings"]}
+        readings = {reading["measure"]: reading for reading in body["result"]}
         assert set(readings) == set(measures)
         for index, measure in enumerate(measures):
             reading = readings[measure]
@@ -810,14 +810,14 @@ def test_focal_summary_projection_is_partial_and_never_reads_typequ_facts(canoni
         assert body["summary_content_version"] == "summary-fixture-v1"
         assert body["aedar_content_version"] == "a" + "0" * 63
         assert body["reference_content_version"] == "b" + "0" * 63
-        assert body["readings"] == [
+        assert body["result"] == [
             {"measure": "meanVolume", "status": "available", "n_addresses": 10},
             {"measure": "meanDiversity", "status": "available", "n_addresses": 10},
         ]
         unavailable = client.post("/api/resources/read", json=_summary_item(
             target_id="sel-c4", measures=("meanVolume",)))
         assert unavailable.status_code == 200, unavailable.text
-        reading = unavailable.json()["readings"][0]
+        reading = unavailable.json()["result"][0]
         assert reading["value"] is None and reading["status"] == "unavailable"
         assert reading["n_typequ"] is None
         assert reading["n_addresses"] == 5 and reading["n_observed"] == 4
@@ -848,7 +848,7 @@ def test_selected_aggregate_batch_reads_one_summary_projection_without_typequ_sq
         ]
         response = client.post("/api/resources/read-batch", json={"items": items})
         assert response.status_code == 200, response.text
-        results = {result["id"]: result["data"]["comparisons"]
+        results = {result["id"]: result["data"]["result"]
                    for result in response.json()["results"]}
         assert len(results["ranked"]) == 2 and len(results["values"]) == 38
         by_measure = {entry["measure"]: entry for entry in results["ranked"]}
@@ -895,7 +895,7 @@ def test_fixed_aggregate_reading_returns_direct_reference_peer_rank_and_ties(aed
     body = response.json()
     assert body["content_version"] == "c" + "0" * 63
     assert body["source_snapshot_id"] == "2026-v1"
-    comparison = body["comparison"]
+    comparison = body["result"]
     assert comparison["comparison_context"] == "epci"
     assert comparison["measure"] == "meanVolume"
     assert comparison["typequ"] is None and comparison["typequ_label"] is None
@@ -915,7 +915,7 @@ def test_fixed_aggregate_reading_returns_direct_reference_peer_rank_and_ties(aed
         measures=("meanVolume",), fields=["group_value", "value", "rank", "rank_size", "rank_ties"],
         context="bretagne"))
     assert bretagne.status_code == 200, bretagne.text
-    comparison = bretagne.json()["comparison"]
+    comparison = bretagne.json()["result"]
     assert comparison["group_id"] == "53" and comparison["territory_type"] == "region"
     assert comparison["statistic"] == "direct" and comparison["group_value"] == pytest.approx(45.0)
     assert comparison["value"] == pytest.approx(18.0)
@@ -926,13 +926,13 @@ def test_fixed_aggregate_reading_returns_direct_reference_peer_rank_and_ties(aed
         measures=("meanDiversity",), fields=["value", "rank", "rank_size", "rank_ties"],
         context="bretagne"))
     assert bretagne_diversity.status_code == 200, bretagne_diversity.text
-    comparison = bretagne_diversity.json()["comparison"]
+    comparison = bretagne_diversity.json()["result"]
     assert (comparison["rank"], comparison["rank_size"], comparison["rank_ties"]) == (3, 3, 1)
     # The diversity reading reads the same machinery over count_15_car_share.
     diversity = aedar_http.post("/api/resources/read", json=_aggregate_item(
         measures=("meanDiversity",), fields=["group_value", "value", "rank"], context="epci"))
     assert diversity.status_code == 200, diversity.text
-    comparison = diversity.json()["comparison"]
+    comparison = diversity.json()["result"]
     assert comparison["value"] == pytest.approx(0.75)
     assert comparison["group_value"] == pytest.approx(0.9)
     assert comparison["rank"] == 2
@@ -946,7 +946,7 @@ def test_fixed_aggregate_same_level_and_density_contexts(aedar_http):
         target_type="epci", target_id="sel-e1", measures=("meanVolume",),
         fields=["group_value", "value", "rank", "rank_size", "rank_ties"], context="same_level"))
     assert same_level.status_code == 200, same_level.text
-    comparison = same_level.json()["comparison"]
+    comparison = same_level.json()["result"]
     assert comparison["comparison_context"] == "same_level"
     assert comparison["group_id"] == "53" and comparison["territory_type"] == "region"
     assert comparison["statistic"] == "direct" and comparison["group_value"] == pytest.approx(45.0)
@@ -958,7 +958,7 @@ def test_fixed_aggregate_same_level_and_density_contexts(aedar_http):
         measures=("meanVolume",),
         fields=["group_value", "value", "rank", "rank_size", "rank_ties"], context="density_class"))
     assert density.status_code == 200, density.text
-    comparison = density.json()["comparison"]
+    comparison = density.json()["result"]
     assert comparison["comparison_context"] == "density_class"
     assert comparison["statistic"] == "pooled"
     assert comparison["group_id"] == "D1" and comparison["territory_type"] == "commune"
@@ -969,7 +969,7 @@ def test_fixed_aggregate_same_level_and_density_contexts(aedar_http):
     density_diversity = aedar_http.post("/api/resources/read", json=_aggregate_item(
         measures=("meanDiversity",), fields=["group_value", "value"], context="density_class"))
     assert density_diversity.status_code == 200, density_diversity.text
-    comparison = density_diversity.json()["comparison"]
+    comparison = density_diversity.json()["result"]
     assert comparison["group_value"] == pytest.approx(0.95)  # 0.65 + 0.3 pooled shares
     assert comparison["value"] == pytest.approx(0.75)
 
@@ -981,7 +981,7 @@ def test_fixed_summary_missing_or_stale_publication_fails_closed(aedar_http, can
         fields=["group_value", "value"], context="epci")
     successful = aedar_http.post("/api/resources/read", json=item)
     assert successful.status_code == 200, successful.text
-    assert successful.json()["comparison"]["value"] == pytest.approx(18.0)
+    assert successful.json()["result"]["value"] == pytest.approx(18.0)
 
     with psycopg.connect(canonical_db_env["publish_dsn"], autocommit=True) as publisher:
         publisher.execute("UPDATE table_publication SET reference_content_version='stale-ref' WHERE table_name='aedar_territory_summary'")
@@ -1045,7 +1045,7 @@ def test_fixed_aggregate_batch_reads_summaries_without_typequ_expansion(aedar_ht
     for item in items:
         response = aedar_http.post("/api/resources/read", json={key: value for key, value in item.items() if key != "id"})
         assert response.status_code == 200, response.text
-        singles.append(response.json()["comparison"])
+        singles.append(response.json()["result"])
     baseline = dict(counts)
     counts.update({name: 0 for name in counts})
     density_sql.clear()
@@ -1054,7 +1054,7 @@ def test_fixed_aggregate_batch_reads_summaries_without_typequ_expansion(aedar_ht
     assert batch.status_code == 200, batch.text
     results = batch.json()["results"]
     assert len(results) == len(measures) == 40
-    batch_comparisons = [result["data"]["comparison"] for result in results]
+    batch_comparisons = [result["data"]["result"] for result in results]
     assert batch_comparisons == singles, next((f"{measures[index]}: batch={batch_value!r}, single={single_value!r}"
         for index, (batch_value, single_value) in enumerate(zip(batch_comparisons, singles))
         if batch_value != single_value), "length mismatch")
@@ -1083,7 +1083,7 @@ def test_fixed_aggregate_batch_reads_summaries_without_typequ_expansion(aedar_ht
     counts.update({name: 0 for name in counts})
     partial = aedar_http.post("/api/resources/read-batch", json={"items": partial_items})
     assert partial.status_code == 200, partial.text
-    partial_results = [result["data"]["comparison"] for result in partial.json()["results"]]
+    partial_results = [result["data"]["result"] for result in partial.json()["results"]]
     assert len(partial_results) == 40
     for measure, result, expected in zip(measures, partial_results, singles):
         expected_fields = set(expected) if measure in ranked else set(expected) - {"rank", "rank_size", "rank_ties"}
@@ -1105,7 +1105,7 @@ def test_fixed_aggregate_all_40_ranks_have_independent_fixture_expectations(aeda
         for index, measure in enumerate(measures)]
     response = aedar_rank_http.post("/api/resources/read-batch", json={"items": items})
     assert response.status_code == 200, response.text
-    comparisons = [result["data"]["comparison"] for result in response.json()["results"]]
+    comparisons = [result["data"]["result"] for result in response.json()["results"]]
     assert len(comparisons) == 40
 
     facets = default_resource_catalogue().resources_by_id["aedar_territorial_aggregate"].measure_facets
@@ -1153,7 +1153,7 @@ def test_fixed_aggregate_batch_preparation_isolated_by_context_and_focal(aedar_r
             for index, measure in enumerate(measures))
     response = aedar_rank_http.post("/api/resources/read-batch", json={"items": items})
     assert response.status_code == 200, response.text
-    results = {item["id"]: item["data"]["comparison"] for item in response.json()["results"]}
+    results = {item["id"]: item["data"]["result"] for item in response.json()["results"]}
     assert all(results[f"rank-e1-{index}"]["group_id"] == "rank-e" for index in range(2))
     assert all(results[f"rank-e2-{index}"]["group_id"] == "rank-e" for index in range(2))
     assert results["rank-e1-0"]["value"] == pytest.approx(0.2)
@@ -1175,7 +1175,7 @@ def test_fixed_aggregate_density_unavailable_publication_is_honestly_served(aeda
         fields=["group_value", "value", "rank", "rank_size", "rank_ties"],
         context="density_class"))
     assert response.status_code == 200, response.text
-    comparison = response.json()["comparison"]
+    comparison = response.json()["result"]
     assert comparison["comparison_context"] == "density_class"
     assert comparison["group_id"] == "D3" and comparison["statistic"] == "pooled"
     # D3's canonical density-class summary is unavailable; fixed reads consume
@@ -1190,7 +1190,7 @@ def test_fixed_aggregate_density_unavailable_publication_is_honestly_served(aeda
     control = aedar_http.post("/api/resources/read", json=_aggregate_item(
         measures=("meanVolume",), fields=["group_value"], context="density_class"))
     assert control.status_code == 200, control.text
-    assert control.json()["comparison"]["group_value"] == pytest.approx(24.0)
+    assert control.json()["result"]["group_value"] == pytest.approx(24.0)
 
 
 def test_fixed_density_non_car15_aggregates_map_to_declared_sources_and_fail_closed(aedar_http):
@@ -1202,10 +1202,10 @@ def test_fixed_density_non_car15_aggregates_map_to_declared_sources_and_fail_clo
         measures=("transit10Volume",), fields=["group_value", "value"], context="density_class"))
     assert share.status_code == 200, share.text
     assert mean.status_code == 200, mean.text
-    assert share.json()["comparison"]["group_value"] == pytest.approx(.60)
-    assert mean.json()["comparison"]["group_value"] == pytest.approx(5.0)
-    assert share.json()["comparison"]["measure"] == "transit10Diversity"
-    assert mean.json()["comparison"]["measure"] == "transit10Volume"
+    assert share.json()["result"]["group_value"] == pytest.approx(.60)
+    assert mean.json()["result"]["group_value"] == pytest.approx(5.0)
+    assert share.json()["result"]["measure"] == "transit10Diversity"
+    assert mean.json()["result"]["measure"] == "transit10Volume"
 
     # Separate pooled-law failures: D3 share has NULL observed evidence, D3
     # volume is missing a TYPEQU row, and D2 volume is uncovered. Group
@@ -1217,7 +1217,7 @@ def test_fixed_density_non_car15_aggregates_map_to_declared_sources_and_fail_clo
             target_id=target, measures=(measure,), fields=["group_value"],
             context="density_class"))
         assert failed.status_code == 200, failed.text
-        assert failed.json()["comparison"]["group_value"] is None
+        assert failed.json()["result"]["group_value"] is None
 
 
 def test_selected_non_car15_aggregate_readings_are_address_weighted_and_ranked(aedar_http):
@@ -1226,7 +1226,7 @@ def test_selected_non_car15_aggregate_readings_are_address_weighted_and_ranked(a
         measures=("transit10Diversity", "transit10Volume"), members=members,
         fields=["group_value", "value", "rank", "rank_size", "rank_ties"]))
     assert response.status_code == 200, response.text
-    by_measure = {item["measure"]: item for item in response.json()["comparisons"]}
+    by_measure = {item["measure"]: item for item in response.json()["result"]}
     assert set(by_measure) == {"transit10Diversity", "transit10Volume"}
     share, mean = by_measure["transit10Diversity"], by_measure["transit10Volume"]
     # Source sums by member are .33/.70/.50 and 3.3/7.7/5.5; weights are
@@ -1250,7 +1250,7 @@ def test_selected_aggregate_returns_pooled_weighted_readings_and_ranks(aedar_htt
     body = response.json()
     assert body["scope"] == {"kind": "explicit_selection", "member_count": 3,
                              "territory_type": "commune"}
-    by_measure = {entry["measure"]: entry for entry in body["comparisons"]}
+    by_measure = {entry["measure"]: entry for entry in body["result"]}
     assert set(by_measure) == {"meanDiversity", "meanVolume"}
     diversity = by_measure["meanDiversity"]
     # Registry-wide readings 0.75 / 1.2 / 1.2 with weights 10 / 30 / 10: the
@@ -1276,7 +1276,7 @@ def test_selected_aggregate_returns_pooled_weighted_readings_and_ranks(aedar_htt
         members=[{"type": "commune", "id": "sel-c1"}, {"type": "commune", "id": "sel-c4"}],
         fields=["group_value", "value", "rank", "rank_size", "rank_ties"]))
     assert with_c4.status_code == 200, with_c4.text
-    entry = with_c4.json()["comparisons"][0]
+    entry = with_c4.json()["result"][0]
     assert entry["group_value"] == pytest.approx(18.0)  # eligible member only
     assert entry["group_n_addresses"] == 10
     assert (entry["rank"], entry["rank_size"], entry["rank_ties"]) == (1, 1, 1)
@@ -1285,7 +1285,7 @@ def test_selected_aggregate_returns_pooled_weighted_readings_and_ranks(aedar_htt
         members=[{"type": "commune", "id": "sel-c2"}, {"type": "commune", "id": "sel-c3"}],
         fields=["group_value", "value", "rank", "rank_size", "rank_ties"]))
     assert without_focal.status_code == 200, without_focal.text
-    entry = without_focal.json()["comparisons"][0]
+    entry = without_focal.json()["result"][0]
     assert entry["group_value"] == pytest.approx(1.2)
     assert entry["value"] == pytest.approx(0.75)  # the focal's own published reading
     assert entry["rank"] is None and entry["rank_size"] is None and entry["rank_ties"] is None
@@ -1307,7 +1307,7 @@ def test_aggregate_availability_law_marks_incompatible_rows_unavailable(aedar_ht
     response = aedar_http.post("/api/resources/read", json=_aggregate_item(
         target_id="sel-c5", measures=("meanVolume",), fields=fields, context="bretagne"))
     assert response.status_code == 200, response.text
-    comparison = response.json()["comparison"]
+    comparison = response.json()["result"]
     assert comparison["value"] is None and comparison["status"] == "not_available"
     assert comparison["rank"] is None and comparison["rank_size"] is None and comparison["rank_ties"] is None
     assert comparison["group_value"] == pytest.approx(45.0)
@@ -1316,7 +1316,7 @@ def test_aggregate_availability_law_marks_incompatible_rows_unavailable(aedar_ht
     response = aedar_http.post("/api/resources/read", json=_aggregate_item(
         target_id="sel-c1", measures=("meanVolume",), fields=fields, context="epci"))
     assert response.status_code == 200, response.text
-    comparison = response.json()["comparison"]
+    comparison = response.json()["result"]
     assert comparison["value"] == pytest.approx(18.0)
     assert (comparison["rank"], comparison["rank_size"], comparison["rank_ties"]) == (2, 2, 1)
     # Selected intent over members including the incompatible ones: the pooled
@@ -1328,7 +1328,7 @@ def test_aggregate_availability_law_marks_incompatible_rows_unavailable(aedar_ht
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["scope"]["member_count"] == 4  # requested membership stays truthful
-    entry = body["comparisons"][0]
+    entry = body["result"][0]
     # Eligible: sel-c1 18.0 (w10), sel-c2 30.0 (w30) -> pooled 27.0, rank 2e/2.
     assert entry["group_value"] == pytest.approx((18.0 * 10 + 30.0 * 30) / 40)
     assert entry["group_n_addresses"] == 40
@@ -1337,7 +1337,7 @@ def test_aggregate_availability_law_marks_incompatible_rows_unavailable(aedar_ht
     response = aedar_http.post("/api/resources/read", json=_aggregate_item(
         target_id="sel-c6", measures=("meanVolume",), members=members, fields=fields))
     assert response.status_code == 200, response.text
-    entry = response.json()["comparisons"][0]
+    entry = response.json()["result"][0]
     assert entry["value"] is None and entry["status"] == "not_available"
     assert entry["rank"] is None and entry["rank_size"] is None
     # Share above 1 (sel-c7): diversity unavailable, volume still available.
@@ -1346,7 +1346,7 @@ def test_aggregate_availability_law_marks_incompatible_rows_unavailable(aedar_ht
         members=[{"type": "commune", "id": "sel-c7"}, {"type": "commune", "id": "sel-c2"}],
         fields=fields))
     assert response.status_code == 200, response.text
-    by_measure = {entry["measure"]: entry for entry in response.json()["comparisons"]}
+    by_measure = {entry["measure"]: entry for entry in response.json()["result"]}
     assert by_measure["meanDiversity"]["value"] is None
     assert by_measure["meanDiversity"]["status"] == "not_available"
     assert by_measure["meanDiversity"]["rank"] is None
@@ -1367,7 +1367,7 @@ def test_fixed_same_level_returns_the_region_direct_aggregate(aedar_http):
             "intent": {"kind": "fixed_comparison", "context": "same_level"},
         })
         assert response.status_code == 200, response.text
-        comparison = response.json()["comparison"]
+        comparison = response.json()["result"]
         assert comparison["comparison_context"] == "same_level"
         assert comparison["group_id"] == "53"
         assert comparison["territory_type"] == "region"
@@ -1391,7 +1391,7 @@ def test_selected_comparison_derives_group_coverage_from_member_statuses(aedar_h
     # All members covered -> derived group coverage is "covered".
     response = aedar_http.post("/api/resources/read", json=_selected_item(members=members))
     assert response.status_code == 200, response.text
-    assert response.json()["comparisons"][0]["group_coverage_status"] == "covered"
+    assert response.json()["result"][0]["group_coverage_status"] == "covered"
 
     # Mixed statuses (sel-c4 publishes "pending_review" with measured values):
     # no single derivable coverage, so it stays unknown (null), never upgraded.
@@ -1399,7 +1399,7 @@ def test_selected_comparison_derives_group_coverage_from_member_statuses(aedar_h
              {"type": "commune", "id": "sel-c4"}]
     response = aedar_http.post("/api/resources/read", json=_selected_item(members=mixed))
     assert response.status_code == 200, response.text
-    entry = response.json()["comparisons"][0]
+    entry = response.json()["result"][0]
     assert entry["group_coverage_status"] is None
     # The group statistic itself is still the address-weighted mean over the
     # members' published values: (5*10 + 8*30 + 2*5) / 45.
@@ -1410,7 +1410,7 @@ def test_selected_comparison_derives_group_coverage_from_member_statuses(aedar_h
     response = aedar_http.post("/api/resources/read", json=_selected_item(
         members=[{"type": "commune", "id": "sel-c4"}]))
     assert response.status_code == 200, response.text
-    entry = response.json()["comparisons"][0]
+    entry = response.json()["result"][0]
     assert entry["group_coverage_status"] == "pending_review"
     assert entry["group_value"] == pytest.approx(2.0)
     assert entry["rank"] is None  # the focal (sel-c1) is not a member
@@ -1432,10 +1432,10 @@ def test_batch_reads_selected_comparison_and_facts_on_one_committed_snapshot(aed
     results = {result["id"]: result["data"] for result in response.json()["results"]}
     facts = results["facts"]
     assert facts["content_version"] == "a" + "0" * 63
-    assert facts["facts"][0]["measures"] == {"count_5_walk_mean": 5.0}
+    assert facts["result"][0]["measures"] == {"count_5_walk_mean": 5.0}
     selected = results["selected"]
     assert selected["aedar_content_version"] == facts["content_version"]
     assert selected["reference_content_version"] == facts["reference_content_version"]
-    entry = selected["comparisons"][0]
+    entry = selected["result"][0]
     assert entry["group_value"] == pytest.approx(7.4)
     assert (entry["rank"], entry["rank_size"], entry["rank_ties"]) == (3, 3, 1)

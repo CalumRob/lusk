@@ -173,25 +173,26 @@ reference<-DBI::dbGetQuery(con,"SELECT territory_id,territory_type,epci_id,densi
             response=client.post("/api/resources/read",json=curve_request)
         assert response.status_code==200,response.text
         body=response.json()
-        assert [p["axis"] for p in body["points"]]==axes
+        assert [p["cellule"]["axis"] for p in body["result"]]==axes
         assert body["axis_numeric_values"]==[0,15,30,45,60,90,120,180,240,300,360]
-        assert [p["value"] for p in body["points"]]==[.11,.19,.27,.35,.43,.55,.67,.79,.87,.93,.98]
+        assert [p["value"] for p in body["result"]]==[.11,.19,.27,.35,.43,.55,.67,.79,.87,.93,.98]
         assert body["scope_series"]==[]
         assert body["named_references"][0]["id"]=="bretagne_all_assessed_communes_mean"
         assert body["named_references"][0]["statistic"]=="median_routed_communes"
         assert [p["value"] for p in body["named_references"][0]["points"]]==[.02,.08,.16,.24,.33,.45,.59,.72,.82,.9,.96]
-        assert all(p["observation_period"]=="2026-09-16" for p in body["points"])
+        assert all(p["observation_period"]=="2026-09-16" for p in body["result"])
         assert all(p["observation_period"]=="2026-09-16" for p in body["named_references"][0]["points"])
-        assert all(p["provenance"][0]["version"]=="2026-09-18" for p in body["points"])
-        assert all(p["provenance"][0]["source_id"]=="matrice_temps_mairies" for p in body["points"])
+        assert all(p["sources"][0]["version"]=="2026-09-18" for p in body["result"])
+        assert all(p["sources"][0]["source_id"]=="matrice_temps_mairies" for p in body["result"])
         with TestClient(app) as client:
             region_curve=client.post("/api/resources/read",json={**curve_request,
                 "target":{"kind":"territory","type":"region","id":"53"}})
         assert region_curve.status_code==200,region_curve.text
         region_body=region_curve.json()
-        assert [p["value"] for p in region_body["points"]]==[.01,.07,.15,.23,.32,1.0,.58,.71,.81,.9,.96]
+        assert [p["value"] for p in region_body["result"]]==[.01,.07,.15,.23,.32,1.0,.58,.71,.81,.9,.96]
         assert region_body["named_references"][0]["id"]=="bretagne_all_assessed_communes_mean"
-        assert region_body["named_references"][0]["points"]!=region_body["points"]
+        assert [p["value"] for p in region_body["named_references"][0]["points"]] != [
+            p["value"] for p in region_body["result"]]
         named_item={"resource":"raccordement_reference",
             "target":{"kind":"named_reference","id":"bretagne_all_assessed_communes_mean"},
             "intent":{"kind":"facts"}}
@@ -209,9 +210,9 @@ reference<-DBI::dbGetQuery(con,"SELECT territory_id,territory_type,epci_id,densi
         named=named_reference.json()
         assert named["reference"]=={"id":"bretagne_all_assessed_communes_mean","label":"Commune bretonne médiane",
             "role":"analytical_reference","statistic":"median_routed_communes","required":True}
-        assert "territory" not in named and len(named["points"])==11
-        assert all(p["observation_period"]=="2026-09-16" for p in named["points"])
-        assert all(p["provenance"][0]["version"]=="2026-09-18" for p in named["points"])
+        assert "territory" not in named and len(named["result"])==11
+        assert all(p["observation_period"]=="2026-09-16" for p in named["result"])
+        assert all(p["sources"][0]["version"]=="2026-09-18" for p in named["result"])
         assert wrong_reference.status_code in {404,422}
         assert reference_comparison.status_code==422
         with pytest.raises(psycopg.errors.UniqueViolation):
@@ -263,12 +264,12 @@ reference<-DBI::dbGetQuery(con,"SELECT territory_id,territory_type,epci_id,densi
             wrong_type=client.post("/api/resources/read",json={"resource":"raccordement_courbe",
                 "target":{"kind":"territory","type":"region","id":"35238"},"intent":{"kind":"facts"}})
         assert region_curve.status_code==200,region_curve.text
-        assert len(region_curve.json()["points"])==11
+        assert len(region_curve.json()["result"])==11
         assert focal_curve.status_code==200,focal_curve.text
-        assert len(focal_curve.json()["points"])==11
+        assert len(focal_curve.json()["result"])==11
         assert named_curve.status_code==200,named_curve.text
         assert named_curve.json()["reference"]["id"]=="bretagne_all_assessed_communes_mean"
-        assert len(named_curve.json()["points"])==11
+        assert len(named_curve.json()["result"])==11
         assert named_batch.status_code==200,named_batch.text
         assert named_batch.json()["results"][0]["data"]==named_curve.json()
         assert named_batch.json()["results"][1]["data"]==focal_curve.json()
@@ -480,14 +481,14 @@ reference<-DBI::dbGetQuery(con,"SELECT territory_id,territory_type,epci_id,densi
                 "intent":{"kind":"facts"}})
         assert canonical_http.status_code==200,canonical_http.text
         ren_expected=expected_curve[expected_curve.territoire.astype(str)=="35238"].set_index("axis_value").loc[axes]
-        assert [point["axis"] for point in canonical_http.json()["points"]]==axes
-        assert [point["value"] for point in canonical_http.json()["points"]]==[
+        assert [point["cellule"]["axis"] for point in canonical_http.json()["result"]]==axes
+        assert [point["value"] for point in canonical_http.json()["result"]]==[
             None if pd.isna(value) else float(value) for value in ren_expected.value]
-        assert [point["status"] for point in canonical_http.json()["points"]]==[
+        assert [point["status"] for point in canonical_http.json()["result"]]==[
             "missing" if pd.isna(value) else "measured" for value in ren_expected.value]
-        assert [point["missing_reason"] for point in canonical_http.json()["points"]]==[
+        assert [point["missing_reason"] for point in canonical_http.json()["result"]]==[
             None if pd.isna(row.rider) else str(row.rider) for row in ren_expected.itertuples()]
-        assert [point["observation_period"] for point in canonical_http.json()["points"]]==[
+        assert [point["observation_period"] for point in canonical_http.json()["result"]]==[
             expected_observation_period]*len(axes)
         with TestClient(app) as client:
             region_http=client.post("/api/resources/read",json={"resource":"raccordement_courbe",
@@ -495,16 +496,17 @@ reference<-DBI::dbGetQuery(con,"SELECT territory_id,territory_type,epci_id,densi
                 "intent":{"kind":"facts"}})
         assert region_http.status_code==200,region_http.text
         region_expected=expected_curve[expected_curve.territoire.astype(str)=="53"].set_index("axis_value").loc[axes]
-        assert [point["value"] for point in region_http.json()["points"]]==[
+        assert [point["value"] for point in region_http.json()["result"]]==[
             None if pd.isna(value) else float(value) for value in region_expected.value]
         assert region_http.json()["named_references"][0]["id"]==historical_reference
-        assert region_http.json()["named_references"][0]["points"] != region_http.json()["points"]
+        assert [point["value"] for point in region_http.json()["named_references"][0]["points"]] != [
+            point["value"] for point in region_http.json()["result"]]
         with TestClient(app) as client:
             canonical_reference=client.post("/api/resources/read",json={"resource":"raccordement_reference",
                 "target":{"kind":"named_reference","id":route["reference_id"]},
                 "intent":{"kind":"facts"}})
         assert canonical_reference.status_code==200
-        assert [point["observation_period"] for point in canonical_reference.json()["points"]]==[
+        assert [point["observation_period"] for point in canonical_reference.json()["result"]]==[
             expected_observation_period]*len(axes)
         pub.execute("UPDATE table_publication SET content_version='stale-reference-v1' WHERE table_name='territory_reference'")
         with TestClient(app) as client:

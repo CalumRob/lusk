@@ -902,14 +902,14 @@ def test_shared_scalar_schema_constraints_and_bounded_read(canonical_db_env):
             mismatched = client.post("/api/resources/read", json={**facts,
                 "target": {"kind": "territory", "type": "epci", "id": "29001"}})
         assert full.status_code == 200, full.text
-        assert full.json()["value"] == 0 and full.json()["status"] == "measured"
+        assert full.json()["result"][0]["value"] == 0 and full.json()["result"][0]["status"] == "measured"
         assert full.json()["content_version"] == "fixture-v1"
-        assert [source["version"] for source in full.json()["sources"]] == ["2026", "2025"]
+        assert [source["version"] for source in full.json()["result"][0]["sources"]] == ["2026", "2025"]
         assert support_only.status_code == 200, support_only.text
         assert value_only.status_code == 200, value_only.text
-        assert full.json()["status"] == "measured"
-        assert support_only.json()["support_count"] == 0 and "value" not in support_only.json()
-        assert value_only.json()["value"] == 0 and "support_count" not in value_only.json()
+        assert full.json()["result"][0]["status"] == "measured"
+        assert support_only.json()["result"][0]["support_count"] == 0 and support_only.json()["result"][0]["value"] is None
+        assert value_only.json()["result"][0]["value"] == 0 and value_only.json()["result"][0]["support_count"] is None
         assert len(scalar_sql_reads) >= 4
         assert any("o.status" in sql and "o.value" not in sql.split("FROM scalar_observation o")[0]
                    for sql in scalar_sql_reads)
@@ -1474,23 +1474,30 @@ def test_synthetic_r_comparison_lineage_publish_to_api_reader(canonical_r_publis
         assert profile_status.status_code==profile_value.status_code==200
         full_profile=alias_full.json()
         selected_status,selected_value=alias_status.json(),alias_value.json()
-        assert selected_value["observations"]==full_profile["observations"]
-        assert all("value" in cell and cell["status"] in ("measured","suppressed","unsupported","not_available")
-            and cell["sources"] for cell in full_profile["observations"])
+        assert selected_value["result"]==full_profile["result"]
+        assert all(cell["value"] is not None and cell["status"] in ("measured","suppressed","unsupported","not_available")
+            and cell["sources"] for cell in full_profile["result"])
         assert full_profile["descriptor"]["axes"] and full_profile["descriptor"]["descriptor_version"] and full_profile["content_version"]
-        assert all("status" in cell for cell in selected_status["observations"])
+        assert all("status" in cell for cell in selected_status["result"])
         def profile_axis_status_values(cells, *, include_value):
             keys=("detail","sex","status","value") if include_value else ("detail","sex","status")
-            return [{key:cell.get(key) for key in keys} for cell in cells]
-        assert profile_axis_status_values(full_profile["observations"],include_value=True)==profile_axis_status_values(
-            profile_value.json()["observations"],include_value=True)
-        assert profile_axis_status_values(selected_status["observations"],include_value=True)==profile_axis_status_values(
-            profile_status.json()["observations"],include_value=True)
-        assert all(cell["status"]==full_profile["observations"][index]["status"]
-            and cell["sources"]==full_profile["observations"][index]["sources"]
-            and cell["detail"]==full_profile["observations"][index]["detail"]
-            and cell.get("sex")==full_profile["observations"][index].get("sex")
-            for index,cell in enumerate(selected_status["observations"]))
+            projected=[]
+            for cell in cells:
+                row={"detail":cell["cellule"]["detail"],"sex":cell["cellule"]["sex"],
+                     "status":cell.get("status")}
+                if include_value:
+                    row["value"]=cell.get("value")
+                projected.append(row)
+            return projected
+        assert profile_axis_status_values(full_profile["result"],include_value=True)==profile_axis_status_values(
+            profile_value.json()["result"],include_value=True)
+        assert profile_axis_status_values(selected_status["result"],include_value=True)==profile_axis_status_values(
+            profile_status.json()["result"],include_value=True)
+        assert all(cell["status"]==full_profile["result"][index]["status"]
+            and cell["sources"]==full_profile["result"][index]["sources"]
+            and cell["cellule"]["detail"]==full_profile["result"][index]["cellule"]["detail"]
+            and cell["cellule"]["sex"]==full_profile["result"][index]["cellule"]["sex"]
+            for index,cell in enumerate(selected_status["result"]))
         assert {key:selected_status["descriptor"][key] for key in
             ("indicator","label","unit","axes","descriptor_version")} == {
                 key:full_profile["descriptor"][key] for key in
@@ -1530,10 +1537,10 @@ def test_synthetic_r_comparison_lineage_publish_to_api_reader(canonical_r_publis
             owned_single.text, owned_batch.text)
         owned = owned_single.json()
         assert owned_batch.json()["results"][0]["data"] == owned
-        assert owned.get("observations") or owned.get("points"), "owned-series read must expose published focal rows"
+        assert owned["result"], "owned-series read must expose published focal rows"
         owned_pairs = {(source["source_id"], source["vintage_id"])
-            for row in owned.get("observations", owned.get("points", []))
-            for source in row.get("sources", row.get("provenance", []))}
+            for row in owned["result"]
+            for source in row["sources"]}
         # Focal facts retain the focal territory's two axis vintages; the
         # comparison-lineage assertion below separately checks cohort-wide
         # vintages across all eligible territories.
@@ -2621,23 +2628,23 @@ def test_ordered_series_bounded_read_comparison_and_rollback():
                 retired_owned = client.get("/api/series-datasets/owned_fixture/territories/commune/59701/fixture_owned")
             assert annual.status_code == annual_value.status_code == 200, (annual.text, annual_value.text)
             series_data = annual.json()
-            assert [point["axis"] for point in series_data["points"]] == ["2022", "2023", "2024"]
-            assert series_data["points"][0]["value"] == 0
-            assert series_data["points"][1]["status"] == "missing"
-            assert [point["value"] for point in annual_value.json()["points"]] == [
-                point["value"] for point in series_data["points"]]
-            assert [point["status"] for point in annual_value.json()["points"]] == [
-                point["status"] for point in series_data["points"]]
+            assert [row["cellule"]["axis"] for row in series_data["result"]] == ["2022", "2023", "2024"]
+            assert series_data["result"][0]["value"] == 0
+            assert series_data["result"][1]["status"] == "missing"
+            assert [row["value"] for row in annual_value.json()["result"]] == [
+                row["value"] for row in series_data["result"]]
+            assert [row["status"] for row in annual_value.json()["result"]] == [
+                row["status"] for row in series_data["result"]]
             assert series_data["publication_id"] == "series-v2"
             assert profile.status_code == 200, profile.text
-            assert [cell["value"] for cell in profile.json()["observations"]] == [.2, .3, .4, .5]
+            assert [row["value"] for row in profile.json()["result"]] == [.2, .3, .4, .5]
             assert collection.status_code == 200, collection.text
-            assert collection.json()["entries"][0]["value"] == 0
+            assert collection.json()["result"][0]["value"] == 0
             assert owned.status_code == 200, owned.text
-            assert [point["axis"] for point in owned.json()["points"]] == ["2022", "2024"]
-            assert all(point["provenance"] for point in owned.json()["points"])
+            assert [row["cellule"]["axis"] for row in owned.json()["result"]] == ["2022", "2024"]
+            assert all(row["sources"] for row in owned.json()["result"])
             assert reference.status_code == 200, reference.text
-            assert [point["value"] for point in reference.json()["points"]] == [0, 2]
+            assert [row["value"] for row in reference.json()["result"]] == [0, 2]
             assert compared.status_code == 200, compared.text
             assert compared.json()["result"]["median"] == 1.5
             assert sparse.status_code == 200, sparse.text
@@ -2766,8 +2773,8 @@ def test_ordered_series_read_uses_one_repeatable_read_publication_snapshot():
                 old = response.json()
                 assert old["publication_id"] == "series-snapshot-v1"
                 assert old["descriptor_version"] == "descriptor-v1"
-                assert old["points"][2]["value"] == 2
-                assert old["points"][2]["source_version"] == "2026-01"
+                assert old["result"][2]["value"] == 2
+                assert old["result"][2]["sources"][0]["version"] == "2026-01"
 
                 # A new request must see the next committed snapshot, proving
                 # the paused response was consistently old, not stale forever.
@@ -2776,8 +2783,8 @@ def test_ordered_series_read_uses_one_repeatable_read_publication_snapshot():
                 new = current.json()
                 assert new["publication_id"] == "series-snapshot-v2"
                 assert new["descriptor_version"] == "descriptor-v2"
-                assert new["points"][2]["value"] == 9
-                assert new["points"][2]["source_version"] == "2026-02"
+                assert new["result"][2]["value"] == 9
+                assert new["result"][2]["sources"][0]["version"] == "2026-02"
         finally:
             continue_read.set()
             if previous is None:
@@ -2884,8 +2891,8 @@ def test_shared_scalar_additive_migration_rehearsal(db_env):
                     "intent": {"kind": "facts"},
                 })
             assert response.status_code == 200, response.text
-            assert response.json()["value"] == pytest.approx(3.5)
-            assert len(response.json()["sources"]) == 1
+            assert response.json()["result"][0]["value"] == pytest.approx(3.5)
+            assert len(response.json()["result"][0]["sources"]) == 1
             assert response.json()["content_version"] == "migrated-scalar-v1"
         finally:
             if previous is None:
