@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { orderedSeriesAdapterFor, orderedSeriesFacts } from '../payload/orderedSeriesAdapter'
 import { territoiresFixture } from '../payload/fixtures'
+import { readFactRow } from './helpers/semanticApiFixtures'
 
 const metadataMilieux = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_milieux.json'), 'utf8'))
 const metadataHabitat = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_habitat.json'), 'utf8'))
@@ -44,6 +45,35 @@ describe('owned M2/M3 series adapter', () => {
     expect(fact[0]).toMatchObject({ detail: '2024', value: null, observation_status: 'missing',
       vintage_id: '2025', observation_period: '2024' })
     expect(fact[0].provenance_revisions?.[0].revision_id).toBe('dvf-2025')
+  })
+  it('keeps the pooled prix_m2 cohort facts of the API row list (T1 `scalar_facet.cohort.result`)', () => {
+    const source = { source_id: 'dvf_2025_dep22', name: 'Etalab DVF', vintage_id: '2025', version: '2025',
+      reference_date: '2025-12-31', publication_date: '2026-05-18' }
+    // Rows built with the API's one row schema (FACT_ROW_KEYS), never a hand-written layout.
+    const result = [['22001', 'Commune A1', 987], ['22002', 'Commune A2', 987]].map(([id, name, value]) =>
+      readFactRow({ territory: { id, type: 'commune', name }, value, status: 'measured', unit: '€/m²',
+        sources: [source] }))
+    const read = {
+      dataset_id: 'dvf_prix_m2', indicator_id: 'prix_m2', axis_kind: 'year' as const, unit: '€/m²',
+      territory: { id: '22001', type: 'commune' as const, name: 'Commune A1' }, points: [], comparison: null,
+      scalar_facet: {
+        cohort: { descriptor: { unit: '€/m²' }, result },
+        comparison: { scope: {}, result: { status: 'available', statistic: 'median', median: 987,
+          eligible_count: 2, missing_count: 0, direction: 'low', member_ranks: [
+            { territory_id: '22001', rank: 1, rank_size: 2, rank_ties: 2 },
+            { territory_id: '22002', rank: 1, rank_size: 2, rank_ties: 2 }] } },
+      },
+    }
+    const facts = orderedSeriesFacts(read, 'habitat', territoiresFixture)
+    const pooled = facts.filter((fact) => fact.detail === null)
+    expect(pooled.map((fact) => [fact.territoire, fact.value])).toEqual([['22001', 987], ['22002', 987]])
+    expect(pooled[0]).toMatchObject({ unit: '€/m²', fact_status: 'measured', native_scalar_comparison: {
+      status: 'available', statistic: 'median', value: 987, eligible_count: 2, missing_count: 0,
+      rank: 1, rank_size: 2, rank_ties: 2 } })
+    expect(pooled[0].fact_sources?.[0]).toMatchObject({ sourceId: 'dvf_2025_dep22', version: '2025' })
+    // A cohort facet without the API's row list is refused, never read as empty.
+    expect(() => orderedSeriesFacts({ ...read, scalar_facet: { ...read.scalar_facet, cohort: { descriptor: {} } } },
+      'habitat', territoiresFixture)).toThrow()
   })
   it('registers a dataset-qualified no-comparison adapter and preserves per-point revisions', () => {
     const adapter = orderedSeriesAdapterFor('milieux', 'artif_par_habitant', {

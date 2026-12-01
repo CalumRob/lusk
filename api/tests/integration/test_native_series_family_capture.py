@@ -10,6 +10,9 @@ from api.tests.integration.test_postgres_publication import canonical_db_env
 
 pytestmark = pytest.mark.integration
 ROOT = Path(__file__).resolve().parents[3]
+# The request the app sends: the v2 contract and `semantic-<index>-<resource>` ids,
+# so every captured body is the real API answer and the specs replay it verbatim.
+BATCH_CONTRACT = 'semantic-read-batch-v2'
 
 
 @pytest.mark.parametrize('theme,indicator', [('habitat', 'prix_m2'), ('milieux', 'conso_enaf_annuel'),
@@ -136,10 +139,10 @@ def test_native_series_family_capture(canonical_db_env, tmp_path, theme, indicat
             assert catalogue.status_code == 200
             captures = {}
             def read(name, target, intent, fields=None):
-                item = {'id': f'scalar-0-{indicator}', 'resource': indicator, 'target': target, 'intent': intent}
+                item = {'id': f'semantic-0-{indicator}', 'resource': indicator, 'target': target, 'intent': intent}
                 if fields is not None:
                     item['fields'] = fields
-                request = {'items': [item]}
+                request = {'contract': BATCH_CONTRACT, 'items': [item]}
                 response = client.post('/api/resources/read-batch', json=request)
                 captures[name] = {'request': request, 'response_status': response.status_code, 'response': response.json()}
                 assert response.status_code == 200, response.text
@@ -150,7 +153,7 @@ def test_native_series_family_capture(canonical_db_env, tmp_path, theme, indicat
                  {'kind': 'selected_comparison', 'members': [{'type': 'commune', 'id': 'native-c1'},
                     {'type': 'commune', 'id': 'native-c2'}]})
             if mean:
-                request = {'items': [{'id': 'scalar-0-raccordement_reference', 'resource': 'raccordement_reference',
+                request = {'contract': BATCH_CONTRACT, 'items': [{'id': 'semantic-0-raccordement_reference', 'resource': 'raccordement_reference',
                     'target': {'kind': 'named_reference', 'id': route['reference']['id']}, 'intent': {'kind': 'facts'}}]}
                 response = client.post('/api/resources/read-batch', json=request)
                 assert response.status_code == 200, response.text
@@ -162,44 +165,44 @@ def test_native_series_family_capture(canonical_db_env, tmp_path, theme, indicat
             pooled_page_fields = ['axis_comparisons', 'scalar_facet', 'median', 'rank', 'rank_size',
                 'rank_ties', 'selected_member_count', 'eligible_count', 'missing_count', 'member_ranks']
             bridge_items = [
-                {'id': f'scalar-0-{indicator}', 'resource': indicator,
+                {'id': f'semantic-0-{indicator}', 'resource': indicator,
                  'target': cohort_target,
                  'intent': {'kind': 'facts'},
                  'fields': ['value', 'scalar_facet'] if indicator == 'prix_m2' else ['value']},
-                {'id': f'scalar-1-{indicator}', 'resource': indicator,
+                {'id': f'semantic-1-{indicator}', 'resource': indicator,
                  'target': {'kind': 'territory', 'type': 'commune', 'id': 'native-c3'},
                  'intent': {'kind': 'facts'}},
-                {'id': f'scalar-2-{indicator}', 'resource': indicator,
+                {'id': f'semantic-2-{indicator}', 'resource': indicator,
                  'target': {'kind': 'territory', 'type': 'commune', 'id': 'native-c3'},
                  'intent': {'kind': 'selected_comparison', 'members': [
                      {'type': 'commune', 'id': member['territoire']} for member in bridge_members]},
                  'fields': pooled_page_fields if indicator == 'prix_m2' else ['axis_comparisons']},
             ]
-            bridge_response = client.post('/api/resources/read-batch', json={'items': bridge_items})
+            bridge_response = client.post('/api/resources/read-batch', json={'contract': BATCH_CONTRACT, 'items': bridge_items})
             assert bridge_response.status_code == 200, bridge_response.text
-            captures['application_bridge'] = {'request': {'items': bridge_items},
+            captures['application_bridge'] = {'request': {'contract': BATCH_CONTRACT, 'items': bridge_items},
                 'response_status': bridge_response.status_code, 'response': bridge_response.json()}
             if indicator == 'prix_m2':
                 # The page focal is inside the explicit EPCI selection so the
                 # native scalar comparison must return its actual pooled rank
                 # and tie evidence for that member, not just metadata.
                 page_items = [
-                    {'id': 'scalar-0-prix_m2', 'resource': indicator,
+                    {'id': 'semantic-0-prix_m2', 'resource': indicator,
                      'target': {'kind': 'territory_cohort', 'type': 'commune', 'department_id': '35', 'epci_id': None},
                      'intent': {'kind': 'facts'}, 'fields': ['value', 'scalar_facet']},
-                    {'id': 'scalar-1-prix_m2', 'resource': indicator,
+                    {'id': 'semantic-1-prix_m2', 'resource': indicator,
                      'target': {'kind': 'territory', 'type': 'commune', 'id': 'native-c1'},
                      'intent': {'kind': 'facts'}},
-                    {'id': 'scalar-2-prix_m2', 'resource': indicator,
+                    {'id': 'semantic-2-prix_m2', 'resource': indicator,
                      'target': {'kind': 'territory', 'type': 'commune', 'id': 'native-c1'},
                      'intent': {'kind': 'selected_comparison', 'members': [
                          {'type': 'commune', 'id': 'native-c1'}, {'type': 'commune', 'id': 'native-c2'},
                          {'type': 'commune', 'id': 'native-c4'}]},
                      'fields': pooled_page_fields},
                 ]
-                page_response = client.post('/api/resources/read-batch', json={'items': page_items})
+                page_response = client.post('/api/resources/read-batch', json={'contract': BATCH_CONTRACT, 'items': page_items})
                 assert page_response.status_code == 200, page_response.text
-                captures['application_page'] = {'request': {'items': page_items},
+                captures['application_page'] = {'request': {'contract': BATCH_CONTRACT, 'items': page_items},
                     'response_status': page_response.status_code, 'response': page_response.json()}
         capture = {'catalogue': catalogue.json(), 'territories': territories, **captures}
         output = tmp_path / f'native-{indicator}.json'
