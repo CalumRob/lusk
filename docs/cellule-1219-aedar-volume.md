@@ -41,34 +41,35 @@ number or boolean, and each of the 312 measures of a wide row is a distinct
 declared coordinate combination. There is no "skip the zeros" saving — 86 % of
 the values are genuine zeros, i.e. measured Cellules.
 
-## 2. `apply --to-cellules` — 16 to 27 hours
+## 2. `apply --to-cellules` — 33 to 37 hours
 
 Legacy baseline (same database, from the #1143 rollout receipts, recheck at
 #1197): **`apply aedar` = 685.1 s / 688.7 s ≈ 11.5 min**, for ~1.16 M rows.
 
-Measured Cellule write of one territory's grain (73,320 facts + 73,320 sources),
-clean heaps, in one transaction like `remplacer_cellules()`:
+Through the store's own writer (`remplacer_cellules()`, the single
+implementation of every statement the store issues), in a disposable schema:
 
-| Step | 73,320 facts (A) | 73,320 facts (B) | 73,320 facts (C) | 146,640 facts |
-|---|---:|---:|---:|---:|
-| `cellule_dimension` COPY (73,320 rows, once per version) | 10.4 | 15.6 | 13.4 | 12.3 |
-| `cellule_fact` COPY | 27.2 | 10.0 | 9.9 | 41.3 |
-| `cellule_fact_source` COPY | 15.3 | 20.9 | 12.8 | 72.5 |
-| `COMMIT` (deferred source trigger + FK checks) | 24.0 | 19.4 | 21.5 | 40.9 |
-| **fact + source + commit** | **66.4** | **50.4** | **44.2** | **154.6** |
+| Grain written | Seconds |
+|---|---:|
+| 1 territory (73,320 facts + 73,320 sources) | 158.9 / 163.1 / 181.7 |
+| 3 territories (219,960 facts + 219,960 sources) | 369.0 |
 
-A second run at 146,640 fact rows measured 1,055 s per million fact rows
-(167 s); two later, single-territory runs measured 687 s/M and 603 s/M
-(`fact` 10.0/9.9 s, `source` 20.9/12.8 s, `commit` 19.4/21.5 s). Four runs
-bracket **603–1,055 s per million fact rows** on this host. Projected onto
-92,969,760 facts:
+The marginal cost is **94–105 s per territory (73,320 facts)** and the fixed
+part **54–88 s per version**. Projected onto 1,268 territories:
 
-- **≈ 56,000–98,000 s ≈ 15.5 to 27 hours**.
-- Budget: 685 s. **Missed by ≈ 82–143×.**
+- **≈ 118,000–133,000 s ≈ 33 to 37 hours**.
+- Budget: 685 s. **Missed by ≈ 170–195×.**
 
-The deferred `cellule_fact_source_required` trigger alone is 19–24 s per 73,320
-facts (≈ 7.5–8.5 h at full volume): it runs two `EXISTS` probes per Cellule at
-commit. Even deleting that trigger would leave ≈ 8–19 h.
+The fixed part is a defect of its own: `.ecrire_cellules_dimension()` inserts the
+73,320 dimension rows **one `DBI::dbExecute()` at a time** (a loop over
+`nrow(dimension)`), which is the whole fixed cost.
+
+A lower bound, writing the same tables with `DBI::dbWriteTable` directly and
+excluding the dimension, is **44–66 s per 73,320 facts (603–1,055 s per million
+rows over four runs)** — still **≈ 16–27 h**, so even removing every writer
+overhead leaves a two-order-of-magnitude miss. The deferred
+`cellule_fact_source_required` trigger alone is 19–24 s per 73,320 facts
+(≈ 7.5–8.5 h at full volume): it runs two `EXISTS` probes per Cellule at commit.
 
 ## 3. Read latency — 40× the legacy read, on one intent
 
@@ -77,10 +78,10 @@ projection): **median 6.3 ms** for 50 rows, **23.0 ms** for all 235.
 
 The generic reader's minimum work from the store — one territory's 73,320 facts
 aggregated back into 235 rows of 312-measure JSON, using the PK range
-`(resource, content_version, target_id)` — measured **median 921 ms** (7 runs,
-590 ms in `EXPLAIN ANALYZE`), before any TYPEQU metadata, provenance, status or
-validation join. That is **40×** the 235-row legacy read and **146×** the
-50-row one. Budget: +20 %.
+`(resource, content_version, target_id)` — measured **854–1,011 ms** (7 runs per
+grain, median ≈ 0.95 s; 590 ms in `EXPLAIN ANALYZE`), before any TYPEQU metadata,
+provenance, status or validation join. That is **≈ 41×** the 235-row legacy read
+and **≈ 151×** the 50-row one. Budget: +20 %.
 
 A Cellule read cannot be made much cheaper by SQL: the cost is fetching and
 aggregating 73,320 narrow rows to rebuild 235 wide ones. The `cellule_key`
@@ -140,6 +141,12 @@ These are real blockers for **any** multi-axis resource, independent of volume:
    publishes `source_url`, `licence` and `attribution` as well. Reading them from
    the store needs a vintage extension (051) or an AEDAR-only copy in the
    descriptor — the second being exactly the shape branch ADR-0050 forbids.
+4. **The writer inserts the dimension one row at a time.**
+   `.ecrire_cellules_dimension()` loops `DBI::dbExecute()` over
+   `seq_len(nrow(dimension))`; for AEDAR's 73,320 Cellules that is 54–88 s per
+   version on every apply, regardless of how few territories change. A
+   `dbWriteTable`/COPY write is the obvious fix (a generic writer improvement,
+   not AEDAR-specific).
 
 ## 7. Hypotheses and the decision this ticket needs
 
@@ -168,17 +175,18 @@ Options for the owner (none is a storage-switch hack):
    Cellule per statistical decile). This is the only option that keeps aedar in
    one store at today's row count, and it is an ADR-0050 decision, not a #1219
    implementation detail.
-3. **Revise the budget for `aedar`** and accept ~27 h applies and 66 GB — not
+3. **Revise the budget for `aedar`** and accept ~35 h applies and 66 GB — not
    compatible with the guarded test database or the rollout window; not
    recommended.
 
 ## 8. How to reproduce
 
 `pipeline/scripts/measure-cellule-aedar-volume.R` (guarded, explicit `it_*`
-schema, refuses anything else; truncates only the Cellule tables and prints a
-JSON receipt) reproduces the write and read numbers. The "legacy baseline"
-figures are the #1143/#1197 receipts (685.1 s / 688.7 s) and the reader's own
-`SELECT` on the same schema, timed here at 6.3 ms / 23.0 ms.
+schema, refuses anything else; runs from `pipeline/`; writes through
+`remplacer_cellules()`, then truncates only the Cellule tables and prints a JSON
+receipt) reproduces the write and read numbers. The "legacy baseline" figures are
+the #1143/#1197 receipts (685.1 s / 688.7 s) and the reader's own `SELECT` on the
+same schema, timed here at 6.3 ms / 23.0 ms.
 
 Leftovers from these runs (for the orchestrator's cleanup, not dropped here):
 `it_probe_23c66c51da3144aa` and `lusk_tpl_1796145135_fb08996a`,
