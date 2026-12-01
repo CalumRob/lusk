@@ -32,18 +32,6 @@ _ALLOWED_LEVELS_ARRAY = (
 )
 
 
-def store_installed(conn):
-    """Whether this serving schema carries the Cellule store (migration 050).
-
-    Kept for callers that must know before naming a Cellule relation. The read
-    path does not need it: the registry is the gate, because a row can only say
-    ``cellule`` once the store exists, and ``to_jsonb`` reads an absent column as
-    the legacy store.
-    """
-    return bool(conn.execute(
-        "SELECT to_regclass('cellule_fact') IS NOT NULL").fetchone()[0])
-
-
 def resource_storages(conn, resource_ids):
     """The store each resource lives in, from the one registry column."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
