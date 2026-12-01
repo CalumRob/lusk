@@ -10,7 +10,7 @@ import { territoiresFixture } from '../payload/fixtures'
 import type { ThemeMetadata, TerritoireType } from '../payload/types'
 import { PAYLOAD_CHARGER_KEY, type ChargerFichier } from '../payload/usePayload'
 import { routes } from '../router'
-import { nativePublicationFamily, nativeResources } from './helpers/semanticApiFixtures'
+import { asReadEnvelope, nativePublicationFamily, nativeResources } from './helpers/semanticApiFixtures'
 import IndicateurView from '../views/IndicateurView.vue'
 
 type JsonRecord = Record<string, unknown>
@@ -111,7 +111,10 @@ function profileDescriptor(spec: ProfileSpec) {
 }
 
 function responseEnvelope(item: JsonRecord, data: JsonRecord) {
-  return { id: item.id, resource: item.resource, status: 'available', data }
+  // The transport answers in the API's one read envelope (#1228): the double
+  // states facts, the fixture helper owns the row layout.
+  return { id: item.id, resource: item.resource, status: 'available',
+    data: 'result' in data ? data : asReadEnvelope(data, item.target as JsonRecord) }
 }
 
 function createTransport(options: { failComparisons?: number; failProfileFacts?: number; unavailableProfileFacts?: number; failCatalogues?: number;
@@ -213,7 +216,7 @@ function createTransport(options: { failComparisons?: number; failProfileFacts?:
                   status, value: status === 'measured' ? measured : null,
                   sources: [source] }
               })) }))
-            const data: JsonRecord = { resource, shape: 'declared_profile', target,
+            const data: JsonRecord = { resource, target,
               content_version: `profile-content-${resource}-v1`, reference_content_version: 'reference-api-v1',
               descriptor, cohort: { territory_type: type, department_id: department, epci_id: epci,
                 member_count: responseMembers.length, members: responseMembers, reference_content_version: 'reference-api-v1' }, profiles }
@@ -231,7 +234,7 @@ function createTransport(options: { failComparisons?: number; failProfileFacts?:
           const observations = members.map((territory, index) => ({ territory,
             value: 0.623 + index * 0.023, status: 'measured', support_count: 100 + index,
             denominator_count: 200 + index, sources: [sourceInfo(specWithScalar.page.sources[0]!)] }))
-          const data: JsonRecord = { resource, shape: 'scalar', target,
+          const data: JsonRecord = { resource, target,
             content_version: 'scalar-content-v1', reference_content_version: 'reference-api-v1',
             descriptor: descriptorScalar,
             cohort: { territory_type: type, department_id: department, epci_id: epci,
@@ -312,7 +315,7 @@ function createTransport(options: { failComparisons?: number; failProfileFacts?:
           result.required_scalar_version = 'scalar-content-v1'
         }
         const data: JsonRecord = { resource, target,
-          contract: 'indicator-comparison-v1', indicator_id: resource, shape: 'profile',
+          contract: 'indicator-comparison-v1', indicator_id: resource,
           content_version: null,
           profile_content_version: `profile-content-${resource}-v1`,
           reference_content_version: 'reference-api-v1',
