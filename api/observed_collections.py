@@ -4,7 +4,7 @@ from statistics import median
 from math import isfinite
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
-from api.read_rows import fact_row, source_record, territory_identity
+from api.read_rows import absence_rule, fact_row, source_record, territory_identity
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 
@@ -18,7 +18,9 @@ def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
           AND (%s::text IS NULL OR theme_id=%s) ORDER BY indicator_id""",
         (indicator_id,indicator_id,theme_id,theme_id))
     names = [column.name for column in cursor.description]
-    return [dict(zip(names,row)) for row in cursor.fetchall()]
+    # The collection descriptor declares no Règle d'absence column: a member with
+    # no row is « no record », never a « non » (the app reads null, not false).
+    return [{**dict(zip(names,row)), "absence_rule": absence_rule()} for row in cursor.fetchall()]
 
 
 def collection_marker(conn, descriptor):
@@ -308,7 +310,7 @@ def membership_snapshot(conn, descriptor, territory_type, territory_id, focal_na
         entries.append(fact_row(
             territory=territory_identity(territory_id, territory_type, focal_name),
             cellule={"detail": detail}, label=label,
-            unit=descriptor["unit"],
+            unit=descriptor["unit"], status="measured",
             availability="observed", completeness="observed_sparse",
             anchor_count=anchor_counts[detail] if project_anchor_count else None,
             rider=rider if project_rider else None,

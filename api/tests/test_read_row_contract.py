@@ -31,9 +31,34 @@ def test_the_row_has_exactly_the_one_schema():
                    cellule={"detail": "F"}, value=1.0, status="measured")
     assert tuple(row) == FACT_ROW_KEYS
     # A row with no optional fact is the same row, not a narrower layout.
-    bare = fact_row(territory=None)
+    bare = fact_row(territory=None, status="not_available")
     assert tuple(bare) == FACT_ROW_KEYS
     assert bare["value"] is None and bare["sources"] == []
+
+
+def test_the_row_status_is_one_of_the_five_and_the_only_stored_alias_is_mapped():
+    """ADR-0050 decision 7: one closed set; ``missing`` is storage-only (#1229)."""
+    from api.read_rows import CELLULE_STATUSES, cellule_status
+    assert CELLULE_STATUSES == ("measured", "suppressed", "not_available",
+                                "unsupported", "not_published")
+    for status in CELLULE_STATUSES:
+        assert fact_row(territory=None, status=status)["status"] == status
+    assert fact_row(territory=None, status="missing")["status"] == "not_available"
+    for word in (None, "", "available", "unavailable", "no_record", "observed"):
+        with pytest.raises(ValueError):
+            cellule_status(word)
+        with pytest.raises(ValueError):
+            fact_row(territory=None, status=word)
+
+
+def test_the_absence_rule_is_the_declared_one_and_defaults_to_missing():
+    from api.read_rows import absence_rule
+    assert absence_rule() == "missing" and absence_rule("missing") == "missing"
+    assert absence_rule("no") == "no"
+    # The legacy descriptor words both declare « a missing value, never a zero ».
+    assert absence_rule("unavailable") == "missing" and absence_rule("no_record") == "missing"
+    with pytest.raises(ValueError):
+        absence_rule("peut_etre")
 
 
 def test_the_app_fixture_row_builder_mirrors_the_api_row_schema():

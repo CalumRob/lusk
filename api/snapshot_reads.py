@@ -17,7 +17,8 @@ from api.observed_collections import (collection_comparison, collection_comparis
     collection_descriptors, collection_marker, collection_snapshot)
 from api.profile_reads import focal_profiles
 from api.publication_outcomes import publication_unavailable
-from api.read_rows import (fact_projection, fact_row, source_record, territory_identity)
+from api.read_rows import (absence_rule, cellule_status, fact_projection, fact_row, source_record,
+                           territory_identity)
 from api.resource_layout import layout_shapes
 from api.resource_publication import (live_resource_publication,
                                        live_resource_publications,
@@ -1637,13 +1638,13 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
         if not matching:
             if descriptor[3]=="dense_complete":
                 raise HTTPException(503,"Owned series declared axis point is missing")
-            missing_point={"cellule":{"axis":axis},"observation_period":None,"status":"missing",
+            missing_point={"cellule":{"axis":axis},"observation_period":None,"status":"not_available",
                 "missing_reason":None,"sources":[]}
             if project_value: missing_point["value"]=None
             points.append(missing_point)
             continue
         row=matching[0]
-        point={"cellule":{"axis":row[0]},"observation_period":row[1],"status":row[3],
+        point={"cellule":{"axis":row[0]},"observation_period":row[1],"status":cellule_status(row[3]),
             "missing_reason":row[4],"sources":[lineage(item,5) for item in matching]}
         if project_value: point["value"]=row[2]
         points.append(point)
@@ -1664,7 +1665,7 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
             "observation_period_kind":descriptor[11],"points":[]})
         point=next((item for item in group["points"] if item["axis"]==axis),None)
         if point is None:
-            point={"axis":axis,"observation_period":period,"status":status,
+            point={"axis":axis,"observation_period":period,"status":cellule_status(status),
                 "missing_reason":reason,"sources":[]}
             if project_value: point["value"]=value
             group["points"].append(point)
@@ -1680,7 +1681,7 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
         "axis_values":descriptor[1],"axis_numeric_values":descriptor[2],"completeness":descriptor[3],
         "label":descriptor[4],"unit":descriptor[5],"direction":descriptor[6],
         "descriptor_version":descriptor[7],"comparison_point":descriptor[9],"points":points,"scope_series":[],
-        "observation_period_kind":descriptor[11],
+        "observation_period_kind":descriptor[11],"absence_rule":absence_rule(descriptor[12]),
         **({"comparison_contract":{"statistic":descriptor[13],"scope":descriptor[14]}}
            if descriptor[14]=="selected_group" else {}),
         **_owned_series_context(conn,dataset_id,indicator_id,territory_type,territory_id,points,
@@ -1751,7 +1752,7 @@ def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, i
     for axis in descriptor[1]:
         matching=[row for row in rows if row[0]==axis]
         if not matching:
-            missing_point={"cellule":{"axis":axis},"observation_period":None,"status":"missing",
+            missing_point={"cellule":{"axis":axis},"observation_period":None,"status":"not_available",
                 "missing_reason":None,"sources":[]}
             if project_value: missing_point["value"]=None
             points.append(missing_point)
@@ -1759,7 +1760,7 @@ def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, i
         row=matching[0]
         if any(item[5] is None for item in matching):
             raise HTTPException(503,"Analytical-reference provenance is incomplete")
-        point={"cellule":{"axis":row[0]},"observation_period":row[1],"status":row[3],
+        point={"cellule":{"axis":row[0]},"observation_period":row[1],"status":cellule_status(row[3]),
             "missing_reason":row[4],"sources":[source_record(revision_id=item[5],
                 source_id=item[6], vintage_id=item[7], name=item[8], dataset_name=item[9],
                 version=item[10], reference_date=item[11], publication_date=item[12],
@@ -2070,7 +2071,7 @@ def _owned_series_comparison_results(conn, routes, territory_type, territory_id,
                 zero_reason_counts={row[0]:row[1] for row in zero_rows}
                 result["mean"]=group[2] if enough else None
                 result["mean_curve"]={"statistic":"mean","axis_kind":axis_kind,
-                    "points":[{"axis":row[0],"value":row[2],"status":"measured" if row[4]==row[3] else "unavailable"}
+                    "points":[{"axis":row[0],"value":row[2],"status":"measured" if row[4]==row[3] else "not_available"}
                               for row in groups],"selected_member_count":len(members),
                     "eligible_count":len(members),"model_zero_reason_counts":zero_reason_counts,"scope":scope} if enough else None
             else:
@@ -2174,7 +2175,7 @@ def _complete_owned_mean_curve(axes, members, rows, *, territory_index, value_in
         value=(sum(float(row[value_index]) for row in axis_rows)/len(axis_rows)
                if axis_rows else None)
         points.append({"axis":axis,"value":value,
-                       "status":"measured" if axis_rows else "unavailable"})
+                       "status":"measured" if axis_rows else "not_available"})
     return points,member_axis
 
 
@@ -2285,7 +2286,7 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
             WHERE o.indicator_id=%s AND o.territory_id=%s AND o.territory_type=%s""",
             (indicator_id, territory_id, territory_type)).fetchone()
     observation = {"territory_id": territory_id, "territory_type": territory_type,
-                   "status": row[0] if row else "unavailable"}
+                   "status": cellule_status(row[0]) if row else "not_available"}
     if row:
         index = 1
         for field in ("value", "support_count", "denominator_count"):
@@ -2488,6 +2489,9 @@ def _scalar_fact_envelope(fact, reference_content_version):
                                    fact.pop("territory_name", None))
     descriptor = {key: fact.get(key) for key in
                   ("label", "unit", "direction", "comparison_facet", "descriptor_version")}
+    # The Règle d'absence is the resource's own declaration; a legacy scalar
+    # declares none, which is the default ``missing`` rule.
+    descriptor["absence_rule"] = absence_rule(fact.pop("absence_rule", None))
     return {"content_version": fact["content_version"],
             "reference_content_version": reference_content_version,
             "descriptor": descriptor,
@@ -3035,7 +3039,7 @@ def _focal_series_snapshot(conn, territory_type, territory_id, indicator_id, *, 
     points = []
     for axis in descriptor[1]:
         row = by_axis.get(axis)
-        point = {"cellule": {"axis": axis}, "status": row[3] if row else "missing",
+        point = {"cellule": {"axis": axis}, "status": cellule_status(row[3]) if row else "not_available",
             "observation_period": row[1] if row else None,
             "sources": [source_record(source_id=row[4] if row else descriptor[7],
                 name=row[6] if row else None,

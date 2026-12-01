@@ -37,6 +37,49 @@ FACT_ROW_KEYS = (
 SOURCE_KEYS = ("source_id", "name", "vintage_id", "version",
                "reference_date", "publication_date")
 
+# The one closed set of Statut de Cellule (ADR-0050 decision 7, CONTEXT.md): a value
+# exists if and only if the status is ``measured``. Every fact read answers with
+# exactly these words, whichever store or table serves the resource.
+CELLULE_STATUSES = ("measured", "suppressed", "not_available", "unsupported",
+                    "not_published")
+
+# The only stored word outside the set: the owned-series tables record a point
+# with no value as ``missing`` (api/schema.sql, written by the series publishers).
+# A point without a value carries no stronger claim than "not available", so the
+# one reader of storage maps it there (#1229, audit § 5 T2); nothing else maps.
+_STORED_STATUS_TO_CELLULE = {"missing": "not_available"}
+
+
+def cellule_status(stored):
+    """The Statut de Cellule a stored fact status stands for; unknown words are refused."""
+    status = _STORED_STATUS_TO_CELLULE.get(stored, stored)
+    if status not in CELLULE_STATUSES:
+        raise ValueError(f"Fact status outside the Statut de Cellule set: {stored!r}")
+    return status
+
+
+# The Règle d'absence a resource declares (ADR-0050 decision 2): what an absent
+# Cellule means. ``missing`` (default): the value is missing, never zero.
+# ``no``: a closed membership list, where absence is a declared « non ».
+ABSENCE_RULES = ("missing", "no")
+
+
+def absence_rule(declared=None):
+    """The declared Règle d'absence of a resource, ``missing`` when none is declared.
+
+    Legacy descriptors declare their absence reading in ``absence_semantics``
+    (``unavailable`` / ``no_record``): both say an absent Cellule is a missing
+    value, never a zero and never a « non », so both are the ``missing`` rule.
+    A store that declares the rule itself (``cellule_resource_descriptor``) passes
+    it through unchanged.
+    """
+    if declared in (None, "unavailable", "no_record"):
+        return "missing"
+    if declared not in ABSENCE_RULES:
+        raise ValueError(f"Règle d'absence outside the declared set: {declared!r}")
+    return declared
+
+
 # A single fact row projects its value and status; the declared counts belong to
 # the resource's scalar facet, never to a series or profile point. A projection
 # that selects only facet fields still asks the row for its status.
@@ -66,13 +109,18 @@ def source_record(*, source_id, name=None, vintage_id=None, version=None,
     return record
 
 
-def fact_row(*, territory, cellule=None, value=None, status=None, label=None,
+def fact_row(*, territory, status, cellule=None, value=None, label=None,
              unit=None, observation_period=None, availability=None,
              completeness=None, denominator_semantics=None, support_count=None,
              denominator_count=None, state_role=None, missing_reason=None,
              anchor_count=None, anchor=None, relation=None, rider=None,
              sources=()):
-    """One Cellule row with the complete row key set."""
+    """One Cellule row with the complete row key set.
+
+    The status is required and must be a Statut de Cellule (a value exists if and
+    only if it is ``measured``, ADR-0050 decision 7; the parity proof checks it).
+    """
+    status = cellule_status(status)
     return {
         "territory": territory,
         "cellule": dict(cellule or {}),

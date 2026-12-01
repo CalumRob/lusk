@@ -179,7 +179,7 @@ def test_owned_series_snapshot_preserves_axis_lineage_references_and_optional_pr
     ]
     assert read["named_references"][0]["statistic"] == "median"
     assert [point["value"] for point in read["named_references"][0]["points"]] == [8.0, 9.0, 10.0]
-    assert read["result"][2]["status"] == "missing"
+    assert read["result"][2]["status"] == "not_available"  # was "missing" (#1229 mapping)
     projected_item = ResourceReadItem.model_validate({
         "resource": "prix_m2",
         "target": {"kind": "territory", "type": "commune", "id": "22001"},

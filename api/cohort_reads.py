@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from api import cellule_store
 from api.publication_outcomes import publication_unavailable
-from api.read_rows import fact_row, source_record
+from api.read_rows import absence_rule, cellule_status, fact_row, source_record
 from api.resource_layout import CELLULE, COLLECTION, read_layout
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
@@ -471,11 +471,11 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
                           "name": value["territory_name"]},
             "cellule": {"axis": value["axis_value"]},
             "observation_period": value["observation_period"],
-            "status": value["status"], "missing_reason": value["missing_reason"],
+            "status": cellule_status(value["status"]), "missing_reason": value["missing_reason"],
             "sources": [],
         })
         if (point["observation_period"], point["status"], point["missing_reason"]) != (
-                value["observation_period"], value["status"], value["missing_reason"]):
+                value["observation_period"], cellule_status(value["status"]), value["missing_reason"]):
             raise HTTPException(503, "Owned-series fact conflicts across provenance rows")
         if project_value:
             if "value" in point and point["value"] != value["value"]:
@@ -507,7 +507,7 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
                     if descriptor[3] == "dense_complete":
                         raise HTTPException(503, "Owned-series declared axis point is missing")
                     point = {"territory": dict(member), "cellule": {"axis": axis},
-                             "observation_period": None, "status": "missing",
+                             "observation_period": None, "status": "not_available",
                              "missing_reason": None, "sources": []}
                     if project_value:
                         point["value"] = None
@@ -522,7 +522,7 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
                     for point in points)
     desc = {"dataset_id": route[0], "theme_id": descriptor[10], "axis_kind": descriptor[0],
         "axis_values": descriptor[1], "axis_numeric_values": descriptor[2],
-        "completeness": descriptor[3], "absence_semantics": descriptor[12],
+        "completeness": descriptor[3], "absence_rule": absence_rule(descriptor[12]),
         "label": descriptor[4], "unit": descriptor[5], "direction": descriptor[6],
         "descriptor_version": descriptor[7], "allowed_levels": descriptor[8],
         "comparison_point": descriptor[9], "observation_period_kind": descriptor[11]}
@@ -603,7 +603,7 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
         points = by_member.setdefault(row["territory_id"], {})
         if row["axis_value"] in points:
             raise HTTPException(503, "Series contains duplicate axis facts")
-        point = {"cellule": {"axis": row["axis_value"]}, "status": row["status"],
+        point = {"cellule": {"axis": row["axis_value"]}, "status": cellule_status(row["status"]),
             "observation_period": row["observation_period"],
             "sources": [source_record(source_id=row["source_id"],
                 name=row["source_name"], vintage_id=row["vintage_id"],
@@ -621,7 +621,7 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
         for axis in axes:
             point = actual.get(axis)
             if point is None:
-                point = {"cellule": {"axis": axis}, "status": "missing", "observation_period": None,
+                point = {"cellule": {"axis": axis}, "status": "not_available", "observation_period": None,
                          "sources": [source_record(source_id=descriptor[7],
                              vintage_id=descriptor[8])]}
                 if project_value:
@@ -788,7 +788,7 @@ def read_membership_cohort(conn, item, resource, descriptor, cohort, fields):
         row = dict(zip(names, raw))
         result = by_focal[row["focal_id"]]
         entry = {"cellule": {"detail": row["detail_key"]}, "label": row["label"],
-                 "rider": row["rider"], "status": None,
+                 "rider": row["rider"], "status": "measured",
                  "sources": [source_record(source_id=row["source_id"],
                      name=row["source_name"], vintage_id=row["vintage_id"],
                      version=row["version"], reference_date=row["reference_date"],
@@ -964,8 +964,10 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
 
     if family == AEDAR_SUMMARY_FAMILY:
         for row in _aedar_summary_cohort_values(conn, cohort, measure):
+            # The summary store's ``available`` is its comparison outcome (T2b);
+            # only available rows are read, and a published value is measured.
             cell = aedar_row(row["territory_id"], value=row["value"],
-                             status=row["status"], source=row)
+                             status="measured", source=row)
             cell.update({"n_typequ": row["n_typequ"], "n_addresses": row["n_addresses"],
                          "n_observed": row["n_observed"],
                          "coverage_status": row["coverage_status"], "statistic": "direct"})
@@ -990,7 +992,7 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
                 continue  # uncovered or suppressed cell: absent, never zero
             provenance.add(tuple(row[key] for key in ("source_id", "vintage_id", "source_url",
                 "licence", "attribution", "reference_date", "publication_date")))
-            cell = aedar_row(row["territory_id"], value=value, status=None, source=row)
+            cell = aedar_row(row["territory_id"], value=value, status="measured", source=row)
             cell.update({"n_addresses": row["n_addresses"], "n_observed": row["n_observed"],
                          "coverage_status": row["coverage_status"]})
             values.append(cell)

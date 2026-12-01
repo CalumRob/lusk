@@ -92,7 +92,7 @@ def test_a_cellule_fact_is_presented_in_the_scalar_response_layout():
     connection = RecordingConnection(
         registry=[("densite", "cellule")],
         fact_row=("densite", "35238", "commune", 12.5, "measured", 4, 10,
-                  "Densité", "hab/km2", "high", "densite", "d-v1", "v1",
+                  "Densité", "hab/km2", "high", "densite", "d-v1", "missing", "v1",
                   [{"source_id": "census", "name": "Census", "vintage_id": "2020",
                     "version": "2020", "reference_date": None,
                     "publication_date": None}]))
@@ -104,7 +104,7 @@ def test_a_cellule_fact_is_presented_in_the_scalar_response_layout():
     assert list(row) == ["indicator_id", "territory_id", "territory_type", "value",
                          "status", "support_count", "denominator_count", "label",
                          "unit", "direction", "comparison_facet",
-                         "descriptor_version", "content_version", "sources"]
+                         "descriptor_version", "absence_rule", "content_version", "sources"]
     assert row["value"] == 12.5 and row["status"] == "measured"
     assert row["content_version"] == "v1"
     assert row["sources"][0]["source_id"] == "census"
@@ -122,7 +122,7 @@ def test_a_selected_field_projection_stays_narrow():
     connection = RecordingConnection(
         registry=[("densite", "cellule")],
         fact_row=("densite", "35238", "commune", 12.5, "measured", "Densité",
-                  "hab/km2", "high", "densite", "d-v1", "v1", []))
+                  "hab/km2", "high", "densite", "d-v1", "missing", "v1", []))
     row = cellule_store.scalar_fact_row(
         connection, "densite", "commune", "35238", {"value"}, "v1")
     assert "support_count" not in row and "denominator_count" not in row
@@ -258,7 +258,7 @@ def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(mo
             if "FROM cellule_fact f" in query:
                 return Result(row=("prix_m2", "35238", "commune", 525.0, "measured", 12, 20,
                                    "Prix au m²", "€/m²", "low", "prix_m2",
-                                   "prix-descriptor-v1", "v1", facts["sources"]))
+                                   "prix-descriptor-v1", "missing", "v1", facts["sources"]))
             raise AssertionError(query)
 
     connection = Connection()
