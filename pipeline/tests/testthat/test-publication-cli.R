@@ -57,6 +57,28 @@ test_that("apply forwards only an explicit attestation argument", {
     "--attestation")), "Missing file")
 })
 
+test_that("apply forwards the store decisions --to-cellules and --to-legacy (#1241)", {
+  vu <- list()
+  local_mocked_bindings(apply_publication = function(ids, ...) {
+    vu[[length(vu) + 1L]] <<- list(ids = ids, ...)
+    list(receipts = list())
+  })
+  capture.output(commande_publication_apply(c("apply", "densite",
+    "--to-cellules", "densite", "--to-cellules", "offre_tc")))
+  expect_identical(vu[[1L]]$to_cellules, c("densite", "offre_tc"))
+  expect_length(vu[[1L]]$to_legacy, 0L)
+
+  # The return is a separate, repeatable flag; the orchestration (not the CLI)
+  # owns the typed refusal when both name the same resource.
+  capture.output(commande_publication_apply(c("apply", "densite", "offre_tc",
+    "--to-legacy", "densite", "--to-legacy", "offre_tc")))
+  expect_identical(vu[[2L]]$ids, c("densite", "offre_tc"))
+  expect_identical(vu[[2L]]$to_legacy, c("densite", "offre_tc"))
+  expect_length(vu[[2L]]$to_cellules, 0L)
+  expect_error(commande_publication_apply(c("apply", "densite", "--to-legacy")),
+    "Missing id after --to-legacy")
+})
+
 test_that("listing reads the registry read-only through the shared seam and plan can consume it", {
   statements <- character()
   local_mocked_bindings(

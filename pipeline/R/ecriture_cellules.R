@@ -3,7 +3,9 @@
 # reçoit les Cellules déjà construites avec l'Artefact de ressource et ne
 # connaît aucune forme. Une seule transaction couvre le pointeur de registre,
 # les lignes de la nouvelle version et la suppression des précédentes
-# (ADR-0050 décision 4) : aucun lecteur ne voit un mélange.
+# (ADR-0050 décision 4) : aucun lecteur ne voit un mélange. Il possède aussi la
+# SUPPRESSION des lignes d'une ressource qui quitte le magasin (`apply
+# --to-legacy`, #1241), dans la transaction de l'appelant.
 
 .ecrire_cellules_dimension <- function(con, dimension) {
   for (i in seq_len(nrow(dimension)))
@@ -29,6 +31,27 @@
   invisible(TRUE)
 }
 
+# La SEULE suppression des lignes du magasin pour une ressource : le remplacement
+# de la version vivante et le retour de la ressource vers les tables de sa forme
+# (#1241) passent tous deux par ici. Aucun autre code n'écrit un DELETE sur ces
+# tables.
+.supprimer_lignes_cellules <- function(con, ressource) {
+  for (table in CELLULE_TABLES)
+    DBI::dbExecute(con, paste0("DELETE FROM ", table, " WHERE resource_id=$1"),
+                   params = list(ressource))
+  invisible(TRUE)
+}
+
+# Le retour d'une ressource vers les tables de sa forme (`apply --to-legacy`,
+# #1241) supprime ses Cellules DANS LA TRANSACTION de l'appelant : le pointeur de
+# registre est écrit par le magasin qui sert désormais la ressource (l'adaptateur
+# de la forme), jamais ici. Aucun retour implicite : `apply` n'appelle cette
+# fonction que pour une ressource nommée par l'opérateur avec --to-legacy.
+supprimer_cellules <- function(con, ressource) {
+  valider_identite_ressource(ressource)
+  publication_transaction(con, .supprimer_lignes_cellules(con, ressource))
+}
+
 remplacer_cellules <- function(con, ressource, rows = NULL, version = NULL,
                                retire = FALSE, forme = NULL,
                                reference_content_version = NULL, ...) {
@@ -45,9 +68,7 @@ remplacer_cellules <- function(con, ressource, rows = NULL, version = NULL,
     ecrire_registre_ressource(con, ressource, forme, version,
       reference_content_version = reference_content_version,
       retired = isTRUE(retire), storage = "cellule")
-    for (table in CELLULE_TABLES)
-      DBI::dbExecute(con, paste0("DELETE FROM ", table, " WHERE resource_id=$1"),
-                     params = list(ressource))
+    .supprimer_lignes_cellules(con, ressource)
     if (isTRUE(retire))
       return(invisible(list(ressource = ressource, operation = "retire")))
     if (!is.list(rows) || !all(CELLULE_TABLES %in% names(rows)))
