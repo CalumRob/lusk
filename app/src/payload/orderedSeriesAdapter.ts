@@ -13,8 +13,8 @@ export interface OrderedSeriesPoint {
   source_reference_date?: string | null
   source_publication_date?: string | null
   provenance?: Array<{ revision_id: string; source_id: string; vintage_id: string; name?: string;
-    source_name?: string; dataset_name: string;
-    version: string; reference_date: string; publication_date: string; revision_hash: string }>
+    source_name?: string; dataset_name: string; version: string; reference_date: string;
+    publication_date: string; revision_hash: string }>
   comparison_rank?: number | null
   comparison_ties?: number | null
   comparison_count?: number | null

@@ -32,7 +32,7 @@ function mapRead(data: Record<string, any>): Record<string, any> {
 }
 
 /** One member's collection entries as read rows, in the one read envelope. */
-function collectionRows(target: Record<string, any>, body: Record<string, any>): Record<string, any>[] {
+function collectionRows(body: Record<string, any>): Record<string, any>[] {
   return (body.territories ?? []).flatMap((member: Record<string, any>) => {
     const rows = asReadEnvelope({ unit: body.descriptor?.unit, completeness: member.completeness,
       availability: member.availability, entries: member.entries }, member.territory)
@@ -196,7 +196,7 @@ describe('map cohort adapter', () => {
       : {}) }
     const base = { ...cohort(resource, []), ...payload }
     const raw = shape === 'period_detail'
-      ? { ...base, result: collectionRows({ kind: 'territory_cohort', type: 'commune' }, base) }
+      ? { ...base, result: collectionRows(base) }
       : mapRead(base)
     const result = factsCarteDepuisLectureCohorte(resource, raw, territories)
     expect(result.facts[0]).toMatchObject({ value: 0, unit: shape === 'declared_profile' ? '%' : 'hab/km²',

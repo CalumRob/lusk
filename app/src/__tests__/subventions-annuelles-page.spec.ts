@@ -149,7 +149,7 @@ describe('Page d’indicateur subventions_annuelles — lecture native complète
     const serieCohorte = capture.serieCohorte
     expect(serieCohorte?.synthetic_fixture).toMatchObject({ kind: 'synthetic_test_fixture', publication_parity: false })
     if (!serieCohorte) throw new Error('Synthetic API cohort series was not captured')
-    const points = (serieCohorte.result as Array<Record<string, any>>)
+    const points: Array<Record<string, any>> = (serieCohorte.result as Array<Record<string, any>>)
       .filter((row) => row.cellule?.axis === '2025' && row.status === 'measured')
       .map((row) => ({ ...row, axis: row.cellule.axis, observation_period: row.observation_period,
         territory: row.territory }))

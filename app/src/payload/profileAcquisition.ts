@@ -350,6 +350,7 @@ export function adapterProfilDeclare(input: {
   for (const [territoryId, cells] of cellsByTerritory) {
     const seenCells = new Set<string>()
     for (const cell of cells) {
+      if (!isRecord(cell.cellule)) return fail('Une cellule du profil n’expose pas sa coordonnée.')
       const detail = cell.cellule.detail
       const sex = cell.cellule.sex === undefined ? null : cell.cellule.sex
       if (!isNonEmptyText(detail) || !(sex === null || isNonEmptyText(sex)) ||

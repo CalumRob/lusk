@@ -260,7 +260,7 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
             comparison_scalar: null, required_scalar_version: null, denominator_semantics: 'fixture',
             comparison_point: { detail: details[0], sex: sexes[0] ?? null, direction: resource.direction,
               unit: resource.unit }, axes },
-            result: members.flatMap((territory) => {
+            result: members.flatMap((territory): Array<Record<string, any>> => {
               const cells = rows.filter((row) => row.territoire === territory.territoire).map((row) => ({
                 territory: territoryOf(territory), cellule: { detail: row.detail, sex: row.sex ?? null },
                 unit: row.unit, denominator_semantics: 'fixture', status: row.fact_status ?? 'measured',

@@ -8,6 +8,9 @@ import { chargerCatalogueRessources, invalidateSemanticItems, invalidateSemantic
 import type { SemanticPublicationFamily, SemanticPublicationReason, SemanticReadItem,
   SemanticReadOutcome, SemanticResourceDeclaration, SemanticTerritoryTarget } from './semanticResourceClient'
 import { PayloadError } from './validate'
+
+/** One semantic response body, read structurally at this seam. */
+type Row = Record<string, unknown>
 /** Every canonical theme is acquired (active priority, then background warm-up) unless an owner-owned flow handles it. */
 export const THEMES_ACQUISITION_API: readonly Theme[] = ['programmes', 'demographie', 'habitat', 'economie', 'milieux', 'mobilite']
 export type ThemeSelectionMember = { territory_type: 'commune' | 'epci' | 'departement' | 'region'; territory_id: string }

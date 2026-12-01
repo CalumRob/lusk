@@ -225,7 +225,7 @@ describe('lecture AEDAR de la Sélection', () => {
     }
   })
   it('accepte un agrégat fixe indisponible aux adresses incompatibles mais refuse le dépassement per-TYPEQU', async () => {
-    const fixedData = { ...envelope, selection: undefined, scope: undefined, result: undefined,
+    const fixedData = { ...envelope, selection: undefined, scope: undefined,
       result: { ...cell, typequ: null, measure: 'meanDiversity', comparison_context: 'density_class',
         group_value: null, group_n_addresses: null, group_n_observed: null, group_coverage_status: null,
         rank: null, rank_size: null, rank_ties: null, direction: undefined } }
@@ -273,7 +273,7 @@ describe('lecture AEDAR de la Sélection', () => {
     mockResponse(selected)
     expect(await fetchAedarComparison('commune', 'sel-c1', { ...options, typequ: [], measures: ['meanDiversity'] }))
       .toMatchObject({ status: 'ready', evidence: { cells: [expect.objectContaining({ rank: 3, rank_size: 3, rank_ties: 1, direction: 'high' })] } })
-    const fixed = { ...envelope, selection: undefined, scope: undefined, result: undefined,
+    const fixed = { ...envelope, selection: undefined, scope: undefined,
       result: { ...cell, typequ: null, measure: 'meanDiversity', comparison_context: 'density_class', direction: undefined } }
     mockResponse(fixed)
     expect(await fetchAedarComparison('commune', 'sel-c1', { ...options, intent: { kind: 'fixed_comparison', context: 'density_class' }, typequ: [], measures: ['meanDiversity'] }))

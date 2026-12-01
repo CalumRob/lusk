@@ -181,7 +181,8 @@ function validatedFocalReads(focal: ThemeResponse, target: Territoire) {
     throw new Error('Lecture focale native du raccordement absente ou niveau non déclaré')
   }
   assertFocalSeries(seriesData, target)
-  const namedDeclaration = seriesData.named_references[0]
+  const namedReferences = Array.isArray(seriesData.named_references) ? seriesData.named_references : []
+  const namedDeclaration = namedReferences[0]
   if (!isRecord(namedDeclaration) || !text(namedDeclaration.id)) {
     throw new Error('La courbe raccordement ne déclare aucune référence nommée')
   }
@@ -208,6 +209,7 @@ export function projectRaccordementSemanticFocal(
 ): RaccordementSemanticFocalProjection {
   const { seriesData, referenceData } = validatedFocalReads(focal, target)
   const rows = seriesData.result as Row[]
+  const axisValues = Array.isArray(seriesData.axis_values) ? seriesData.axis_values as string[] : []
   const curveOnlyFocal: ThemeResponse = { ...focal,
     resource_reads: (focal.resource_reads ?? []).filter((read) => read.resource === 'raccordement_courbe'),
     named_reference_reads: (focal.named_reference_reads ?? []).filter((read) => read.resource === 'raccordement_reference'),
@@ -216,8 +218,8 @@ export function projectRaccordementSemanticFocal(
     territoire: target.territoire, type: target.type,
   }, { epci: target.epci })
   const facts = adapted.indicateurs.filter((fact) => fact.key === 'raccordement_courbe')
-  if (facts.length !== seriesData.axis_values.length || facts.some((fact, index) =>
-    fact.detail !== seriesData.axis_values[index] || fact.observation_status !== 'measured' ||
+  if (facts.length !== axisValues.length || facts.some((fact, index) =>
+    fact.detail !== axisValues[index] || fact.observation_status !== 'measured' ||
     fact.value !== rows[index]!.value)) {
     throw new Error('Les faits projetés de la courbe raccordement ont perdu leurs axes ou leurs valeurs')
   }
@@ -244,6 +246,8 @@ export function projectRaccordementSemanticComparison(
   validerReponseComparaisonTheme('mobilite', comparison, selection,
     { type: target.type, id: target.territoire })
   const { seriesData } = validatedFocalReads(focal, target)
+  const axisValues = Array.isArray(seriesData.axis_values) ? seriesData.axis_values as string[] : []
+  const comparisonContract = isRecord(seriesData.comparison_contract) ? seriesData.comparison_contract : {}
   const comparisonRead = readFor(comparison, 'raccordement_courbe', 'comparison_reads')
   const comparisonData = comparisonRead && isRecord(comparisonRead.data) ? comparisonRead.data : null
   const comparisonDeclaration = comparisonRead && isRecord(comparisonRead.declaration) ? comparisonRead.declaration : null
@@ -258,7 +262,7 @@ export function projectRaccordementSemanticComparison(
       result.indicator_id !== 'raccordement_courbe' || result.descriptor_version !== seriesData.descriptor_version ||
       result.status !== 'available' && result.status !== 'unavailable' ||
       result.owned_content_version !== expectedVersion ||
-      result.statistic !== seriesData.comparison_contract.statistic || result.source_facet !== seriesData.comparison_point ||
+      result.statistic !== comparisonContract.statistic || result.source_facet !== seriesData.comparison_point ||
       !Number.isInteger(result.selected_member_count) || (result.selected_member_count as number) < 0 ||
       !Number.isInteger(result.eligible_count) || (result.eligible_count as number) < 0 ||
       (result.eligible_count as number) > (result.selected_member_count as number) ||
@@ -297,10 +301,10 @@ export function projectRaccordementSemanticComparison(
   const meanPoints = meanCurve && Array.isArray(meanCurve.points) ? meanCurve.points : null
   if (!meanCurve || !meanPoints || !finite(result.mean) ||
       result.selected_member_count !== result.eligible_count || (result.selected_member_count as number) < 2 ||
-      result.missing_count !== 0 || meanCurve.statistic !== seriesData.comparison_contract.statistic ||
+      result.missing_count !== 0 || meanCurve.statistic !== comparisonContract.statistic ||
       meanCurve.axis_kind !== seriesData.axis_kind || meanCurve.selected_member_count !== result.selected_member_count ||
-      meanCurve.eligible_count !== result.eligible_count || meanPoints.length !== seriesData.axis_values.length ||
-      meanPoints.some((point, index) => !isRecord(point) || point.axis !== seriesData.axis_values[index] ||
+      meanCurve.eligible_count !== result.eligible_count || meanPoints.length !== axisValues.length ||
+      meanPoints.some((point, index) => !isRecord(point) || point.axis !== axisValues[index] ||
         point.status !== 'measured' || !finite(point.value))) {
     throw new Error('Réponse disponible de comparaison native de la courbe raccordement invalide')
   }

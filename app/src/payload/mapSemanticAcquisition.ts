@@ -134,7 +134,7 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
     const facts = orderedSeriesFacts({ indicator_id: declaration.indicator_id,
       axis_kind: rawDescriptor.axis_kind as 'year' | 'state_role' | 'declared_detail', unit: String(rawDescriptor.unit),
       territory: wireSeries.territory as Parameters<typeof orderedSeriesFacts>[0]['territory'],
-      points: seriesPoints(wireSeries) as Parameters<typeof orderedSeriesFacts>[0]['points'],
+      points: seriesPoints(wireSeries) as unknown as Parameters<typeof orderedSeriesFacts>[0]['points'],
       scope_series: groups.map((group) => ({ territory: group.territory as unknown as { id: string; type: TerritoireType; name: string },
         points: seriesPoints(group) as unknown as Parameters<typeof orderedSeriesFacts>[0]['points'] })),
       native_descriptor: { label: declaration.label, unit: declaration.unit,
@@ -202,7 +202,8 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
           type: territory.type as 'commune' | 'epci', sigle,
           availability, member: availability === 'no_record' || !entry ? null : true,
           rider: typeof entry?.rider === 'string' ? entry.rider : null,
-          relationships: matchedRelationships, summaries: [summaries.get(sigle)].filter(Boolean) })
+          relationships: matchedRelationships,
+          summaries: [...summaries.get(sigle) ? [summaries.get(sigle)!] : []] })
       }
     }
   } else {

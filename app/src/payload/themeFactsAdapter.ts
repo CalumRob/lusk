@@ -696,7 +696,8 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
     // A focal scalar answers its descriptor and one Cellule row, not a shape body.
     if (shapes.includes('scalar') && Array.isArray(data.result)) {
       const [row] = rows(data.result, 'scalar.result')
-      indicators.push({ indicator_id: resource, unit: row!.unit ?? descriptor?.unit,
+      const unit = isRecord(data.descriptor) ? data.descriptor.unit : undefined
+      indicators.push({ indicator_id: resource, unit: row!.unit ?? unit,
         value: row!.value, status: row!.status, dimensions: {},
         sources: normalizeNativeSources(row!.sources) })
     }
