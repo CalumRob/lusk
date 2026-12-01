@@ -20,7 +20,14 @@ pytestmark = pytest.mark.integration
 
 MIGRATION = (Path(__file__).resolve().parents[2] /
              "migrations/046_resource_publication.sql")
+MIGRATION_050 = (Path(__file__).resolve().parents[2] /
+                 "migrations/050_cellule_store.sql")
 SCHEMA = Path(__file__).resolve().parents[2] / "schema.sql"
+CELLULE_TABLES = (
+    "cellule_dimension", "cellule_fact", "cellule_fact_source",
+    "cellule_comparison_group", "cellule_comparison_territory",
+    "cellule_comparison_source", "cellule_resource_descriptor",
+)
 
 # A faithful pre-046 shape with a real scalar descriptor and the two GLOBAL
 # markers the expand phase must leave untouched. Migration 046 is purely
@@ -46,6 +53,32 @@ CREATE TABLE scalar_comparison_publication (
     reference_content_version text NOT NULL,
     group_row_count integer NOT NULL, territory_row_count integer NOT NULL,
     lineage_row_count integer NOT NULL, published_at timestamptz NOT NULL DEFAULT now()
+);
+-- Every real pre-046 schema carries the shared source vintages and the territory
+-- reference; migration 050's Cellule provenance and comparison rows reference
+-- them, so the rehearsal must too.
+CREATE TABLE source_dataset (
+    source_id text PRIMARY KEY,
+    name text NOT NULL
+);
+CREATE TABLE source_vintage (
+    source_id text NOT NULL REFERENCES source_dataset(source_id),
+    vintage_id text NOT NULL,
+    version text,
+    reference_date date,
+    publication_date date,
+    PRIMARY KEY (source_id, vintage_id)
+);
+CREATE TABLE territory_reference (
+    territory_id text PRIMARY KEY,
+    territory_type text NOT NULL,
+    name text NOT NULL,
+    department_id text,
+    epci_id text,
+    density_class_code text,
+    density_class_label text,
+    littoral_code text,
+    littoral_classement_source text
 );
 INSERT INTO scalar_descriptor VALUES
   ('a','demographie','A','count','high',ARRAY['commune'],'count','sparse','a-v1'),
@@ -140,10 +173,13 @@ def test_migration_046_upgrade_preserves_every_existing_row_and_marker():
             assert connection.execute(
                 "SELECT count(*) FROM resource_publication_event").fetchone()[0] == 2
 
-            # Fresh-install parity for the three new relations.
+            # Fresh-install parity for the three new relations. A fresh install
+            # also carries every later migration, so apply 050 to the upgraded
+            # schema first and compare the Cellule store's relations too.
+            connection.execute(MIGRATION_050.read_text(encoding="utf-8"))
             connection.execute(f'SET search_path TO "{fresh}"')
             connection.execute(SCHEMA.read_text(encoding="utf-8"))
-            for table in NEW_TABLES:
+            for table in NEW_TABLES + CELLULE_TABLES:
                 assert _columns(connection, upgraded, table) == _columns(connection, fresh, table)
 
             # Grant model for the NAMED serving roles is a static contract of
