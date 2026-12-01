@@ -20,6 +20,11 @@ ARTEFACTES_FICHIERS <- c(
 # Le manifeste ne peut pas s'auto-hasher : seuls les grains de contenu sont
 # checksummés ; le manifeste porte ces empreintes et son propre nom de fichier.
 ARTEFACTES_GRAINS_HACHES <- ARTEFACTES_FICHIERS[setdiff(names(ARTEFACTES_FICHIERS), "manifeste")]
+# Grain optionnel des Cellules (ADR-0050, #1216) : il est une PROJECTION
+# DÉTERMINISTE des quatre grains ci-dessus, donc il ne participe pas à la
+# Version de ressource publiée. C'est ce qui permet à la bascule (#1217) de
+# republier le MÊME artefact, à la même version, dans les deux magasins.
+ARTEFACTES_FICHIERS_CELLULES <- c(cellules = "cellules.rds")
 
 racine_artefacts <- function(root = NULL) {
   if (is.null(root)) {
@@ -114,10 +119,14 @@ verifier_dossier_artefact <- function(dossier, ressource, forme, version) {
       !identical(manifest$ressource, ressource) || !identical(manifest$forme, forme))
     stop("Artefact de ressource manifest disagrees with its address", call. = FALSE)
   noms <- unname(unlist(manifest$files))
-  if (!identical(noms, unname(ARTEFACTES_GRAINS_HACHES)))
+  # Un artefact antérieur au grain des Cellules reste lisible : son manifeste
+  # déclare exactement les grains de contenu d'origine.
+  avec_cellules <- ARTEFACTES_FICHIERS_CELLULES[["cellules"]] %in% noms
+  grains <- c(ARTEFACTES_GRAINS_HACHES,
+    if (avec_cellules) ARTEFACTES_FICHIERS_CELLULES)
+  if (!identical(noms, unname(grains)))
     stop("Artefact de ressource manifest has an undeclared file set", call. = FALSE)
-  chemins <- stats::setNames(file.path(dossier, ARTEFACTES_GRAINS_HACHES),
-                             names(ARTEFACTES_GRAINS_HACHES))
+  chemins <- stats::setNames(file.path(dossier, grains), names(grains))
   if (any(!file.exists(chemins)))
     stop("Artefact de ressource is incomplete at ", dossier, call. = FALSE)
   hashes <- unname(unlist(manifest$hashes))
@@ -132,11 +141,42 @@ verifier_dossier_artefact <- function(dossier, ressource, forme, version) {
     lire("provenance"), lire("comparaison"))
   if (!identical(version_artefact(contenu), version))
     stop("Artefact de ressource content no longer matches its version", call. = FALSE)
-  list(contenu = contenu, digests_lignage = lire("digests_lignage"), manifest = manifest)
+  # Le grain des Cellules est vérifié comme le reste : on le re-dérive des grains
+  # de contenu, avec le même convertisseur que la construction.
+  cellules <- if (avec_cellules) lire("cellules") else NULL
+  if (avec_cellules) {
+    attendues <- cellules_artefact(ressource, forme, version, contenu)
+    if (is.null(attendues) || !identical(cellules, attendues))
+      stop("Artefact de ressource Cellules no longer match its content", call. = FALSE)
+  }
+  list(contenu = contenu, digests_lignage = lire("digests_lignage"),
+       manifest = manifest, cellules = cellules)
+}
+
+# Ajoute le grain des Cellules à une version déjà installée. Le contenu est
+# inchangé (les quatre grains sont vérifiés avant l'appel) : seule l'adresse
+# gagne le grain dérivé, par un remplacement atomique du manifeste.
+ecrire_grain_cellules <- function(dossier, cellules) {
+  chemin <- file.path(dossier, ARTEFACTES_FICHIERS_CELLULES[["cellules"]])
+  saveRDS(cellules, chemin, version = 3)
+  manifest_path <- file.path(dossier, ARTEFACTES_FICHIERS[["manifeste"]])
+  manifest <- jsonlite::fromJSON(manifest_path, simplifyVector = FALSE)
+  grains <- c(ARTEFACTES_GRAINS_HACHES, ARTEFACTES_FICHIERS_CELLULES)
+  chemins <- stats::setNames(file.path(dossier, grains), names(grains))
+  manifest$files <- as.list(grains)
+  manifest$hashes <- as.list(stats::setNames(unname(tools::md5sum(chemins)), names(grains)))
+  stage <- tempfile(pattern = ".manifest-", tmpdir = dossier)
+  jsonlite::write_json(manifest, stage, auto_unbox = TRUE, pretty = TRUE)
+  if (!file.rename(stage, manifest_path)) {
+    unlink(stage)
+    stop("Could not extend the Artefact de ressource manifest", call. = FALSE)
+  }
+  invisible(manifest_path)
 }
 
 ecrire_artefact_ressource <- function(ressource, forme, contenu,
-                                      digests_lignage = list(), root = NULL) {
+                                      digests_lignage = list(), root = NULL,
+                                      cellules = NULL) {
   valider_identite_ressource(ressource)
   # Le registre des formes est l'unique source de vérité : aucune énumération
   # parallèle dans le magasin d'Artefacts de ressource.
@@ -147,11 +187,25 @@ ecrire_artefact_ressource <- function(ressource, forme, contenu,
     stop("Artefact de ressource content is missing a required grain", call. = FALSE)
   if (!is.list(digests_lignage)) stop("Lineage digests must be a named list", call. = FALSE)
   version <- version_artefact(contenu)
+  # Les Cellules sont construites à la construction de l'Artefact de ressource,
+  # par le constructeur (splitter_sortie) : elles sont passées ici et vérifiées
+  # contre les grains de contenu, jamais réécrites ni devinées.
+  if (!is.null(cellules)) {
+    attendues <- cellules_artefact(ressource, forme, version, contenu)
+    if (is.null(attendues) || !identical(cellules, attendues))
+      stop("Artefact de ressource Cellules do not match its content", call. = FALSE)
+  }
   dossier <- file.path(racine_artefacts(root), ressource, version)
   parent <- dirname(dossier)
   if (!dir.exists(parent)) dir.create(parent, recursive = TRUE, showWarnings = FALSE)
   if (dir.exists(dossier)) {
-    verifier_dossier_artefact(dossier, ressource, forme, version)
+    lu <- verifier_dossier_artefact(dossier, ressource, forme, version)
+    # Une version construite avant le grain des Cellules le reçoit une fois : la
+    # version est adressée par ses quatre grains de contenu, inchangés et
+    # vérifiés ci-dessus, et le grain ajouté est leur projection déterministe.
+    # Sans cela, un artefact déjà présent ne pourrait jamais servir le magasin.
+    if (!is.null(cellules) && is.null(lu$cellules))
+      ecrire_grain_cellules(dossier, cellules)
     return(list(ressource = ressource, forme = forme, version = version,
                 statut = "unchanged"))
   }
@@ -163,14 +217,17 @@ ecrire_artefact_ressource <- function(ressource, forme, contenu,
   saveRDS(contenu$descriptor, file.path(stage, ARTEFACTES_FICHIERS[["descripteur"]]), version = 3)
   saveRDS(contenu$provenance, file.path(stage, ARTEFACTES_FICHIERS[["provenance"]]), version = 3)
   saveRDS(contenu$comparison, file.path(stage, ARTEFACTES_FICHIERS[["comparaison"]]), version = 3)
+  if (!is.null(cellules))
+    saveRDS(cellules, file.path(stage, ARTEFACTES_FICHIERS_CELLULES[["cellules"]]), version = 3)
   jsonlite::write_json(digests_lignage,
     file.path(stage, ARTEFACTES_FICHIERS[["digests_lignage"]]),
     auto_unbox = TRUE, pretty = TRUE, na = "null", digits = 17)
-  chemins <- stats::setNames(file.path(stage, ARTEFACTES_GRAINS_HACHES),
-                             names(ARTEFACTES_GRAINS_HACHES))
-  hashes <- stats::setNames(unname(tools::md5sum(chemins)), names(ARTEFACTES_GRAINS_HACHES))
+  grains <- c(ARTEFACTES_GRAINS_HACHES,
+              if (!is.null(cellules)) ARTEFACTES_FICHIERS_CELLULES)
+  chemins <- stats::setNames(file.path(stage, grains), names(grains))
+  hashes <- stats::setNames(unname(tools::md5sum(chemins)), names(grains))
   manifest <- list(version = version, ressource = ressource, forme = forme,
-                   files = as.list(ARTEFACTES_GRAINS_HACHES), hashes = as.list(hashes))
+                   files = as.list(grains), hashes = as.list(hashes))
   jsonlite::write_json(manifest, file.path(stage, ARTEFACTES_FICHIERS[["manifeste"]]),
     auto_unbox = TRUE, pretty = TRUE)
   # Valider les octets mis en scène par le même lecteur qui servira la lecture,
@@ -203,7 +260,7 @@ lire_artefact_ressource <- function(ressource, version, root = NULL, forme = NUL
     stop("Artefact de ressource manifest disagrees with the requested shape", call. = FALSE)
   lu <- verifier_dossier_artefact(dossier, ressource, manifest$forme, version)
   c(list(ressource = ressource, version = version, forme = manifest$forme),
-    lu[c("contenu", "digests_lignage", "manifest")])
+    lu[c("contenu", "digests_lignage", "manifest", "cellules")])
 }
 
 lister_artefacts_ressource <- function(root = NULL, ressource = NULL) {
