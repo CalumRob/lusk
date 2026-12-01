@@ -13,6 +13,10 @@ The template is named ``lusk_tpl_*`` on purpose: the guarded lifetime fixtures
 only police ``it_*`` schemas, and the template is dropped by the session
 fixture (or by the next run after an abnormal exit) so it never appears in a
 ``Leftover schemas`` report.
+
+:func:`install_schema` is the shared install step: the volume-experiment runner
+(``pipeline/scripts/run-volume.ps1``, #1253) builds its one ``vol_*`` schema
+through it instead of re-implementing ``api/schema.sql``.
 """
 
 from __future__ import annotations
@@ -76,13 +80,25 @@ def _drop_stale_templates(connection, *, now=None):
     return dropped
 
 
+def install_schema(connection, name):
+    """Apply the current ``schema.sql`` into a freshly created schema ``name``.
+
+    The guarded template and the volume-experiment runner
+    (``pipeline/scripts/run-volume.ps1``) share this one install path: a volume
+    experiment must exercise the same ``api/schema.sql`` build, never a second
+    implementation.
+    """
+    connection.execute(f'CREATE SCHEMA "{name}"')
+    connection.execute(f'SET search_path TO "{name}"')
+    connection.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+    return name
+
+
 def _build_template(connection):
     """Apply the current schema.sql once into a private template schema."""
     _drop_stale_templates(connection)
     name = f"{TEMPLATE_PREFIX}{int(time.time())}_{uuid.uuid4().hex[:8]}"
-    connection.execute(f'CREATE SCHEMA "{name}"')
-    connection.execute(f'SET search_path TO "{name}"')
-    connection.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+    install_schema(connection, name)
     _templates.schema = name
     return name
 
