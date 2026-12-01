@@ -330,7 +330,6 @@ Boundary notes for reviewers:
 | `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | Dense scalar facet observation is missing |
 | `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | Scalar facet observation provenance is incomplete |
 | `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | Scalar facet observation provenance is incomplete |
-| `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | The scalar facet of a Cellule-stored resource is not served yet |
 | `fatal` | `snapshot_reads.py` | `_series_comparison_snapshot` | `—` | Series comparison point is not a declared axis |
 | `fatal` | `snapshot_reads.py` | `_series_comparison_snapshot` | `—` | Series publication is unavailable or incompatible |
 | `fatal` | `snapshot_reads.py` | `_theme_comparison_snapshot` | `—` | Profile publication is unavailable or incompatible |

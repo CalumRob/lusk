@@ -481,7 +481,7 @@ class SemanticResourceReader:
         identities, cohort_targets = self._territory_identities([item])
         self._validate_territory_identities(conn, identities, {}, name_member=True)
         try:
-            self._require_live_publication(conn, resource)
+            publication = self._require_live_publication(conn, resource)
         except PublicationUnavailable:
             # A missing publication must not mask an invalid cohort filter. For a
             # live publication the normal cohort resolver performs these checks,
@@ -633,12 +633,19 @@ class SemanticResourceReader:
                             (route[0], route[3], members)).fetchone()[0]
                         work = max(work, int(facts) + int(lineage))
             elif resource.shapes and "scalar" in resource.shapes and item.intent.kind == "selected_comparison":
-                facts = conn.execute("""SELECT count(*) FROM scalar_observation
-                    WHERE indicator_id=%s AND territory_id=ANY(%s::text[])""",
-                    (item.resource, members)).fetchone()[0]
-                lineage = conn.execute("""SELECT count(*) FROM scalar_observation_source
-                    WHERE indicator_id=%s AND territory_id=ANY(%s::text[])""",
-                    (item.resource, members)).fetchone()[0]
+                # The registry names the store the estimate counts in; the rows a
+                # switch-over left behind are never counted (#1222).
+                from api import cellule_store
+                if publication is not None and publication.storage == "cellule":
+                    facts, lineage = cellule_store.comparison_input_counts(
+                        conn, item.resource, publication.content_version, members)
+                else:
+                    facts = conn.execute("""SELECT count(*) FROM scalar_observation
+                        WHERE indicator_id=%s AND territory_id=ANY(%s::text[])""",
+                        (item.resource, members)).fetchone()[0]
+                    lineage = conn.execute("""SELECT count(*) FROM scalar_observation_source
+                        WHERE indicator_id=%s AND territory_id=ANY(%s::text[])""",
+                        (item.resource, members)).fetchone()[0]
                 work = max(work, int(facts) + int(lineage))
             elif fixed_lookup and resource.shapes and "scalar" in resource.shapes:
                 from api.snapshot_reads import _execute_comparison_publication_read
