@@ -29,21 +29,25 @@ _COMPARISON_MANDATORY_FIELDS = {"status", "reason"}
 
 
 def _cellule_scalar_shapes(conn, indicator_id):
-    """The registry's shape rows for a Cellule-stored scalar, or ``None``.
+    """The registry's shape rows for a Cellule-stored resource, or ``None``.
 
     ``None`` means the legacy tables answer this resource; an empty list means
-    the registry places it in the Cellule store but publishes no descriptor.
+    the registry places it in the Cellule store but publishes no descriptor. The
+    relation name and the API-visible shape come from the store module and the
+    registry — this reader carries no shape literal.
     """
-    if cellule_store.resource_storage(conn, indicator_id) != "cellule":
+    state = cellule_store.resource_state(conn, indicator_id)
+    if state is None or state[0] != "cellule":
         return None
-    return ([("cellule_resource_descriptor", "scalar")]
-            if cellule_store.scalar_descriptor(conn, indicator_id) else [])
+    return ([(cellule_store.DESCRIPTOR_RELATION, state[1])]
+            if cellule_store.descriptor_for(conn, indicator_id, state[1]) else [])
 
 
 def _scalar_theme_levels(conn, indicator_id):
     """``(theme_id, allowed_levels)`` from whichever store serves the resource."""
-    if cellule_store.resource_storage(conn, indicator_id) == "cellule":
-        return cellule_store.scalar_theme_levels(conn, indicator_id)
+    state = cellule_store.resource_state(conn, indicator_id)
+    if state is not None and state[0] == "cellule":
+        return cellule_store.theme_levels(conn, indicator_id, state[1])
     row = conn.execute(
         "SELECT theme_id,allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
         (indicator_id,)).fetchone()
@@ -1482,9 +1486,10 @@ def _batch_indicator_resource(conn, indicator_id, snapshot_state):
         shape_rows.append(("series_descriptor", "series"))
     # The registry decides the store: a Cellule-stored resource keeps its
     # API-visible shape but its descriptor and rows come from the Cellule store.
-    if cellule_store.resource_storage(conn, indicator_id) == "cellule":
-        cellule_descriptor = cellule_store.scalar_descriptor(conn, indicator_id)
-        shape_rows = ([("cellule_resource_descriptor", "scalar")]
+    state = cellule_store.resource_state(conn, indicator_id)
+    if state is not None and state[0] == "cellule":
+        cellule_descriptor = cellule_store.descriptor_for(conn, indicator_id, state[1])
+        shape_rows = ([(cellule_store.DESCRIPTOR_RELATION, state[1])]
                       if cellule_descriptor else [])
         scalar_descriptor = ((cellule_descriptor[1], tuple(cellule_descriptor[6] or ()))
                              if cellule_descriptor else None)
@@ -2171,6 +2176,11 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
                            preflight_only=False, expected_theme_id=None):
     """Read the native scalar facet without changing the ordered-series envelope."""
     publication = live_resource_publication(conn, indicator_id, "scalar")
+    if publication.storage == "cellule":
+        # The facet is a legacy scalar read; a Cellule-stored resource must not be
+        # served from tables that no longer hold it. Refuse rather than read stale.
+        raise HTTPException(503,
+            "The scalar facet of a Cellule-stored resource is not served yet")
     live_territory_reference_version(
         conn, expected_content_version=publication.reference_content_version)
     marker = (publication.content_version, publication.reference_content_version)
@@ -2256,11 +2266,11 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
         resource = _batch_indicator_resource(conn, indicator_id, snapshot_state)
         shape_rows = list(resource.shape_rows)
     if snapshot_state is None:
-        if cellule_store.resource_storage(conn, indicator_id) == "cellule":
+        cellule_shapes = _cellule_scalar_shapes(conn, indicator_id)
+        if cellule_shapes is not None:
             # The registry, never a table's presence, decides the store and the
             # API-visible shape (ADR-0050).
-            shape_rows = ([("cellule_resource_descriptor", "scalar")]
-                          if cellule_store.scalar_descriptor(conn, indicator_id) else [])
+            shape_rows = cellule_shapes
         else:
             for table, shape in (("scalar_descriptor", "scalar"),
                                  ("profile_descriptor", "profile"),

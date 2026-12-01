@@ -126,8 +126,8 @@ def cellule_store_fixture():
             publisher.execute(
                 """INSERT INTO territory_reference(territory_id,territory_type,name,
                     department_id,epci_id,density_class_code,density_class_label)
-                    VALUES (%s,%s,%s,NULL,%s,%s,%s)""",
-                (territory_id, territory_type, territory_id, epci_id, density, density))
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                (territory_id, territory_type, territory_id, "29", epci_id, density, density))
         publisher.execute(
             """INSERT INTO table_publication(table_name,content_version,row_count,
                 reference_content_version) VALUES('territory_reference',%s,%s,%s)""",
@@ -204,7 +204,18 @@ def _sweep_requests():
                      {"resource": "densite",
                       "target": _target("commune", "c5"),
                       "intent": {"kind": "facts"}}))
+    # The app also reads a scalar as a TERRITORY COHORT (maps, lists, the fiche's
+    # population views): every level, and the two bounded filters the API accepts.
+    for level, _territory in LEVEL_TARGETS:
+        requests.append((f"cohort-{level}", _cohort_item(level)))
+    requests.append(("cohort-commune-departement", _cohort_item("commune", department_id="29")))
+    requests.append(("cohort-commune-epci", _cohort_item("commune", epci_id="e1")))
     return requests
+
+
+def _cohort_item(level, **scope):
+    target = {"kind": "territory_cohort", "type": level, **scope}
+    return {"resource": "densite", "target": target, "intent": {"kind": "facts"}}
 
 
 def _read_both_stores(client, publisher):
@@ -217,9 +228,9 @@ def _read_both_stores(client, publisher):
         for label, payload in _sweep_requests():
             response = client.post("/api/resources/read", json=payload)
             answers[store][label] = (response.status_code, response.json())
-        batch = client.post("/api/resources/read-batch",
-                            json={"items": [_item(level, "facts")
-                                            for level, _t in LEVEL_TARGETS]})
+        batch = client.post("/api/resources/read-batch", json={"items": [
+            *(_item(level, "facts") for level, _t in LEVEL_TARGETS),
+            _cohort_item("commune")]})
         answers[store]["batch-facts"] = (batch.status_code, batch.json())
         catalogue = client.get("/api/resources")
         answers[store]["catalogue"] = (catalogue.status_code, catalogue.json())
@@ -248,6 +259,19 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         assert status == 200, body
         assert body["status"] == "not_available"
         assert body["value"] is None
+        # A territory-cohort read is served from the Cellule store too, and its
+        # bounded filters still narrow the members.
+        status, body = answers["cellule"]["cohort-commune"]
+        assert status == 200, body
+        assert body["content_version"] == version
+        assert body["cohort"]["member_count"] == 5
+        assert len(body["observations"]) == 5
+        status, body = answers["cellule"]["cohort-commune-epci"]
+        assert status == 200, body
+        assert [row["territory"]["id"] for row in body["observations"]] == ["c1", "c2"]
+        status, body = answers["cellule"]["cohort-departement"]
+        assert status == 200, body
+        assert len(body["observations"]) == 2
         # Every read went through the schema-scoped read pool.
         assert checked["connections"]
 

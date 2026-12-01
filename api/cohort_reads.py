@@ -9,6 +9,7 @@ from api.publication_outcomes import family_for_resource, publication_unavailabl
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 from api.series_axis import PublishedSeriesAxis
+from api import cellule_store
 
 
 @dataclass(frozen=True)
@@ -92,9 +93,14 @@ def _bounded_fact_summary(conn, query, params, budget, message):
 def _scalar_contract(conn, resource_id, territory_type, cohort):
     publication = live_resource_publication(
         conn, resource_id, "scalar", reference_content_version=cohort.reference_content_version)
-    descriptor = conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,
-        comparison_facet,allowed_levels,denominator_semantics,completeness,descriptor_version
-        FROM scalar_descriptor WHERE indicator_id=%s""", (resource_id,)).fetchone()
+    if publication.storage == "cellule":
+        # The registry names the store: the descriptor and the facts both come
+        # from it, bound to the live version the response reports.
+        descriptor = cellule_store.scalar_descriptor(conn, resource_id)
+    else:
+        descriptor = conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,
+            comparison_facet,allowed_levels,denominator_semantics,completeness,descriptor_version
+            FROM scalar_descriptor WHERE indicator_id=%s""", (resource_id,)).fetchone()
     if not descriptor:
         publication_unavailable("scalar", "Declared scalar publication is unavailable")
     if territory_type not in descriptor[6]:
@@ -106,9 +112,13 @@ def _scalar_contract(conn, resource_id, territory_type, cohort):
 
 
 def preflight_scalar_cohort(conn, item, resource, cohort, fields, work_budget):
-    descriptor, _marker = _scalar_contract(conn, item.resource, item.target.type, cohort)
+    descriptor, marker = _scalar_contract(conn, item.resource, item.target.type, cohort)
     remaining = work_budget - len(cohort.members)
     ids = cohort.territory_ids
+    if live_resource_publication(conn, item.resource, "scalar").storage == "cellule":
+        facts, provenance = cellule_store.cohort_counts(
+            conn, item.resource, marker[0], item.target.type, ids)
+        return max(1, len(cohort.members) + facts + provenance)
     facts = _bounded_count(conn, """SELECT 1 FROM scalar_observation o
         WHERE o.indicator_id=%s AND o.territory_type=%s AND o.territory_id=ANY(%s::text[])""",
         (item.resource, item.target.type, ids), remaining,
@@ -125,29 +135,39 @@ def read_scalar_cohort(conn, item, resource, cohort, fields):
     descriptor, marker = _scalar_contract(conn, item.resource, item.target.type, cohort)
     selected = set(fields) if fields is not None else {"value", "support_count", "denominator_count"}
     optional_columns = {
-        "value": "o.value AS value",
-        "support_count": "o.support_count AS support_count",
-        "denominator_count": "o.denominator_count AS denominator_count",
+        "value": "value",
+        "support_count": "support_count",
+        "denominator_count": "denominator_count",
     }
-    projection = ["o.territory_id", "o.territory_type", "t.name AS territory_name"]
-    projection.extend(optional_columns[field] for field in ("value", "support_count", "denominator_count")
-                      if field in selected)
-    projection.extend(("o.status", "s.source_id", "sd.name AS source_name", "s.vintage_id", "v.version",
-                      "v.reference_date", "v.publication_date"))
-    cursor = conn.execute("""SELECT """ + ",".join(projection) + """
-        FROM scalar_observation o
-        JOIN territory_reference t ON t.territory_id=o.territory_id
-          AND t.territory_type=o.territory_type
-        LEFT JOIN scalar_observation_source s ON s.indicator_id=o.indicator_id
-          AND s.territory_id=o.territory_id
-        LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
-        LEFT JOIN source_vintage v ON v.source_id=s.source_id AND v.vintage_id=s.vintage_id
-        WHERE o.indicator_id=%s AND o.territory_type=%s AND o.territory_id=ANY(%s::text[])
-        ORDER BY o.territory_id,s.source_id,s.vintage_id""",
-        (item.resource, item.target.type, cohort.territory_ids))
-    names = [column.name for column in cursor.description]
+    if live_resource_publication(conn, item.resource, "scalar").storage == "cellule":
+        rows = cellule_store.cohort_fact_rows(
+            conn, item.resource, marker[0], item.target.type, cohort.territory_ids, selected)
+    else:
+        projection = ["o.territory_id", "o.territory_type", "t.name AS territory_name"]
+        projection.extend(f"o.{optional_columns[field]} AS {field}"
+                          for field in ("value", "support_count", "denominator_count")
+                          if field in selected)
+        projection.extend(("o.status", "s.source_id", "sd.name AS source_name", "s.vintage_id", "v.version",
+                          "v.reference_date", "v.publication_date"))
+        cursor = conn.execute("""SELECT """ + ",".join(projection) + """
+            FROM scalar_observation o
+            JOIN territory_reference t ON t.territory_id=o.territory_id
+              AND t.territory_type=o.territory_type
+            LEFT JOIN scalar_observation_source s ON s.indicator_id=o.indicator_id
+              AND s.territory_id=o.territory_id
+            LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
+            LEFT JOIN source_vintage v ON v.source_id=s.source_id AND v.vintage_id=s.vintage_id
+            WHERE o.indicator_id=%s AND o.territory_type=%s AND o.territory_id=ANY(%s::text[])
+            ORDER BY o.territory_id,s.source_id,s.vintage_id""",
+            (item.resource, item.target.type, cohort.territory_ids))
+        rows = cursor.fetchall()
+    names = (["territory_id", "territory_type", "territory_name"] +
+             [field for field in ("value", "support_count", "denominator_count")
+              if field in selected] +
+             ["status", "source_id", "source_name", "vintage_id", "version",
+              "reference_date", "publication_date"])
     grouped = {}
-    for row in cursor.fetchall():
+    for row in rows:
         values = dict(zip(names, row))
         territory_id = values["territory_id"]
         fact = grouped.setdefault(territory_id, {
@@ -329,10 +349,23 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
         "descriptor": desc, "profiles": members}
 
 
+def _declared_shape(shape, resource):
+    """Refuse a published storage shape its producer declaration does not carry."""
+    declared = {"legacy_series": "ordered_series"}.get(shape, shape)
+    if declared not in resource.shapes:
+        raise HTTPException(503, "Published storage shape differs from its producer declaration")
+    return shape
+
+
 def _indicator_shape(conn, item, resource):
     from api.observed_collections import collection_descriptors
     from api.snapshot_reads import _owned_series_route
 
+    # The registry names the store and the API-visible shape; a resource the
+    # Cellule store serves never falls back to a shape table.
+    state = cellule_store.resource_state(conn, item.resource)
+    if state is not None and state[0] == "cellule":
+        return _declared_shape(state[1], resource), None
     route = _owned_series_route(conn, item.resource) if "ordered_series" in resource.shapes else None
     if route and not route[2]:
         return "owned_series", route
@@ -360,11 +393,7 @@ def _indicator_shape(conn, item, resource):
             "Indicator has ambiguous or unavailable published storage shapes")
     if len(shapes) != 1:
         raise HTTPException(503, "Indicator has ambiguous or unavailable published storage shapes")
-    shape = shapes[0]
-    declared = {"legacy_series": "ordered_series"}.get(shape, shape)
-    if declared not in resource.shapes:
-        raise HTTPException(503, "Published storage shape differs from its producer declaration")
-    return shape, None
+    return _declared_shape(shapes[0], resource), None
 
 
 def _selected_axis_values(item, axis, declared, axis_numeric_values=None):

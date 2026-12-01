@@ -50,6 +50,14 @@ def resource_storage(conn, resource_id):
     return resource_storages(conn, [resource_id]).get(resource_id, "legacy")
 
 
+def resource_state(conn, resource_id):
+    """``(storage, shape)`` from the live registry row, or ``None``."""
+    row = conn.execute(
+        "SELECT " + _STORAGE_EXPRESSION + """,p.shape FROM resource_publication p
+         WHERE p.resource_id=%s AND NOT p.retired""", (resource_id,)).fetchone()
+    return (row[0], row[1]) if row else None
+
+
 def cellule_resource_ids(conn, shape="scalar"):
     """Every live resource the registry places in the Cellule store."""
     rows = conn.execute(
@@ -57,6 +65,11 @@ def cellule_resource_ids(conn, shape="scalar"):
          FROM resource_publication p WHERE NOT p.retired AND p.shape=%s""",
         (shape,)).fetchall()
     return sorted(row[0] for row in rows if row[1] == "cellule")
+
+
+# The relation that holds a version's descriptor in the store. The reader names
+# this constant (the store module owns storage layout), never a shape.
+DESCRIPTOR_RELATION = "cellule_resource_descriptor"
 
 
 def scalar_descriptor(conn, resource_id):
@@ -75,12 +88,27 @@ def scalar_descriptor(conn, resource_id):
     return tuple(row) if row else None
 
 
-def scalar_theme_levels(conn, resource_id):
+def descriptor_for(conn, resource_id, shape):
+    """The live descriptor in the layout the resource's own shape reads.
+
+    Only the shapes whose conversion exists are served from the store; a shape
+    with no registered layout here is not served from it.
+    """
+    if str(shape) != "scalar":
+        return None
+    return scalar_descriptor(conn, resource_id)
+
+
+def theme_levels(conn, resource_id, shape):
     """``(theme_id, allowed_levels)`` for the comparison dispatch, or ``None``."""
-    descriptor = scalar_descriptor(conn, resource_id)
+    descriptor = descriptor_for(conn, resource_id, shape)
     if descriptor is None:
         return None
     return (descriptor[1], tuple(descriptor[6] or ()))
+
+
+def scalar_theme_levels(conn, resource_id):
+    return theme_levels(conn, resource_id, "scalar")
 
 
 def scalar_descriptor_rows(conn, resource_ids, theme_id=None, indicator_id=None):
@@ -232,19 +260,21 @@ def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
         (with_statistic, ids, context, group_id, cohort_type)).fetchall()
 
 
+_TERRITORY_VALIDITY = """((t.status='measured' AND t.value IS NOT NULL AND t.rank IS NOT NULL
+            AND t.tie_count IS NOT NULL AND t.rank_size IS NOT NULL
+            AND t.tie_count>=1 AND t.rank_size>=1 AND t.rank>=1 AND t.rank<=t.rank_size
+            AND t.tie_count<=t.rank_size AND t.rank+t.tie_count<=t.rank_size+1)
+         OR (t.status IN ('suppressed','unsupported','not_available','not_published')
+             AND t.value IS NULL AND t.rank IS NULL AND t.tie_count IS NULL
+             AND t.rank_size IS NULL))"""
+
 _COMPARISON_POSITION_COLUMNS = """
         t.resource_id,
         CASE WHEN %s THEN t.value ELSE NULL::double precision END,t.status,
         CASE WHEN %s THEN t.rank ELSE NULL::integer END,
         CASE WHEN %s THEN t.tie_count ELSE NULL::integer END,
         CASE WHEN %s THEN t.rank_size ELSE NULL::integer END,
-        ((t.status='measured' AND t.value IS NOT NULL AND t.rank IS NOT NULL
-            AND t.tie_count IS NOT NULL AND t.rank_size IS NOT NULL
-            AND t.tie_count>=1 AND t.rank_size>=1 AND t.rank>=1 AND t.rank<=t.rank_size
-            AND t.tie_count<=t.rank_size AND t.rank+t.tie_count<=t.rank_size+1)
-         OR (t.status IN ('suppressed','unsupported','not_available','not_published')
-             AND t.value IS NULL AND t.rank IS NULL AND t.tie_count IS NULL
-             AND t.rank_size IS NULL)) AS result_valid"""
+        """ + _TERRITORY_VALIDITY + """ AS result_valid"""
 
 _COMPARISON_POSITION_FROM = """
         FROM cellule_comparison_territory t
@@ -275,14 +305,7 @@ def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members
         return []
     return conn.execute(
         """SELECT t.resource_id,t.territory_id,t.status,t.rank,t.tie_count,t.rank_size,
-                  ((t.status='measured' AND t.value IS NOT NULL AND t.rank IS NOT NULL
-                      AND t.tie_count IS NOT NULL AND t.rank_size IS NOT NULL
-                      AND t.tie_count>=1 AND t.rank_size>=1 AND t.rank>=1
-                      AND t.rank<=t.rank_size AND t.tie_count<=t.rank_size
-                      AND t.rank+t.tie_count<=t.rank_size+1)
-                   OR (t.status IN ('suppressed','unsupported','not_available','not_published')
-                       AND t.value IS NULL AND t.rank IS NULL AND t.tie_count IS NULL
-                       AND t.rank_size IS NULL)) AS result_valid
+                  """ + _TERRITORY_VALIDITY + """ AS result_valid
            FROM cellule_comparison_territory t
            JOIN resource_publication p ON p.resource_id=t.resource_id
              AND p.content_version=t.content_version AND NOT p.retired
@@ -308,6 +331,52 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
              AND l.group_id=%s AND l.cohort_type=%s
            ORDER BY l.resource_id,l.source_id,l.vintage_id""",
         (ids, context, group_id, cohort_type)).fetchall()
+
+
+def cohort_fact_rows(conn, resource_id, content_version, territory_type,
+                     territory_ids, selected):
+    """A cohort's facts, in ``read_scalar_cohort``'s row layout."""
+    optional = {"value": "f.value AS value",
+                "support_count": "f.support_count AS support_count",
+                "denominator_count": "f.denominator_count AS denominator_count"}
+    projection = ["f.target_id AS territory_id", "f.target_type AS territory_type",
+                  "t.name AS territory_name"]
+    projection.extend(optional[field] for field in ("value", "support_count",
+                                                    "denominator_count")
+                      if field in selected)
+    projection.extend(("f.status", "s.source_id", "sd.name AS source_name",
+                       "s.vintage_id", "sv.version", "sv.reference_date",
+                       "sv.publication_date"))
+    return conn.execute(
+        "SELECT " + ",".join(projection) + """
+           FROM cellule_fact f
+           JOIN territory_reference t ON t.territory_id=f.target_id
+             AND t.territory_type=f.target_type
+           LEFT JOIN cellule_fact_source s ON s.resource_id=f.resource_id
+             AND s.content_version=f.content_version AND s.target_id=f.target_id
+             AND s.cellule_key=f.cellule_key
+           LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
+           LEFT JOIN source_vintage sv ON sv.source_id=s.source_id
+             AND sv.vintage_id=s.vintage_id
+          WHERE f.resource_id=%s AND f.content_version=%s
+            AND f.target_type=%s AND f.target_id=ANY(%s::text[])
+          ORDER BY f.target_id,s.source_id,s.vintage_id""",
+        (resource_id, content_version, territory_type,
+         list(territory_ids))).fetchall()
+
+
+def cohort_counts(conn, resource_id, content_version, territory_type, territory_ids):
+    """``(facts, provenance_rows)`` for one cohort, for the bounded preflight."""
+    ids = list(territory_ids)
+    facts = conn.execute(
+        """SELECT count(*) FROM cellule_fact WHERE resource_id=%s
+             AND content_version=%s AND target_type=%s AND target_id=ANY(%s::text[])""",
+        (resource_id, content_version, territory_type, ids)).fetchone()[0]
+    provenance = conn.execute(
+        """SELECT count(*) FROM cellule_fact_source WHERE resource_id=%s
+             AND content_version=%s AND target_id=ANY(%s::text[])""",
+        (resource_id, content_version, ids)).fetchone()[0]
+    return int(facts), int(provenance)
 
 
 def comparison_marker(conn, resource_ids):

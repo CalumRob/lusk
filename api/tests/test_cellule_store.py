@@ -26,17 +26,21 @@ class RecordingConnection:
     """Answers registry and store queries; any other relation is a hard failure."""
 
     def __init__(self, registry=(), descriptor_row=None, fact_row=None,
-                 marker_rows=(), descriptor_rows=()):
+                 marker_rows=(), descriptor_rows=(), cohort_rows=(), state=None):
         self.registry = list(registry)
         self.descriptor_row = descriptor_row
         self.fact_row = fact_row
         self.marker_rows = list(marker_rows)
         self.descriptor_rows = list(descriptor_rows)
+        self.cohort_rows = list(cohort_rows)
+        self.state = state
         self.calls = []
 
     def execute(self, query, params=None):
         self.calls.append((query, params))
         if "FROM cellule_fact f" in query:
+            if "f.target_id=ANY(%s::text[])" in query:
+                return Result(rows=self.cohort_rows)
             return Result(row=self.fact_row)
         if "FROM cellule_comparison_group g" in query:
             return Result(rows=self.marker_rows)
@@ -44,6 +48,8 @@ class RecordingConnection:
             if "d.resource_id=ANY(%s)" in query:
                 return Result(rows=self.descriptor_rows)
             return Result(row=self.descriptor_row)
+        if "p.resource_id=%s AND NOT p.retired" in query:
+            return Result(row=self.state)
         if "FROM resource_publication" in query:
             return Result(rows=self.registry)
         raise AssertionError(query)
@@ -164,6 +170,52 @@ def test_the_comparison_marker_is_the_registry_pointer_with_its_row_counts():
     assert params == (["densite"],)
 
 
+def test_the_registry_state_names_both_the_store_and_the_shape():
+    legacy = RecordingConnection(state=("legacy", "scalar"))
+    assert cellule_store.resource_state(legacy, "densite") == ("legacy", "scalar")
+    # The shape is the registry's, never a literal of the reader.
+    moved = RecordingConnection(state=("cellule", "scalar"))
+    assert cellule_store.resource_state(moved, "densite") == ("cellule", "scalar")
+    assert cellule_store.resource_state(RecordingConnection(state=None), "x") is None
+    # Only a shape with a registered layout is served from the store.
+    descriptor = ("densite", "demographie", "Densité", "hab/km2", "high",
+                  "densite", ["commune"], "population", "dense_complete", "d-v1")
+    connection = RecordingConnection(state=("cellule", "scalar"), descriptor_row=descriptor)
+    assert cellule_store.descriptor_for(connection, "densite", "scalar") is not None
+    assert cellule_store.descriptor_for(connection, "densite", "aedar") is None
+
+
+def test_a_cohort_read_uses_the_live_version_and_the_shared_provenance_join():
+    rows = [("c1", "commune", "Commune 1", 10.0, 100, 200, "measured", "census",
+             "Census", "2020", "2020", None, None)]
+    connection = RecordingConnection(cohort_rows=rows)
+    selected = {"value", "support_count", "denominator_count"}
+    assert cellule_store.cohort_fact_rows(
+        connection, "densite", "v1", "commune", ["c1", "c2"], selected) == rows
+    query, params = connection.calls[-1]
+    assert params == ("densite", "v1", "commune", ["c1", "c2"])
+    for column in ("f.target_id AS territory_id", "FROM cellule_fact f",
+                   "LEFT JOIN cellule_fact_source s", "f.status",
+                   "sv.reference_date", "ORDER BY f.target_id,s.source_id,s.vintage_id"):
+        assert column in query, column
+
+
+def test_cohort_counts_are_version_bound():
+    class Counting:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, query, params=None):
+            self.calls.append((query, params))
+            return Result(row=(4,))
+
+    connection = Counting()
+    assert cellule_store.cohort_counts(
+        connection, "densite", "v1", "commune", ["c1"]) == (4, 4)
+    for query, params in connection.calls:
+        assert params == ("densite", "v1", ["c1"]) or params == ("densite", "v1", "commune", ["c1"])
+
+
 @pytest.mark.parametrize("table", ["cellule_fact", "cellule_dimension",
                                    "cellule_comparison_group",
                                    "cellule_resource_descriptor"])
@@ -172,3 +224,21 @@ def test_every_cellule_relation_is_read_through_the_registry_gate(table):
     cellule_store.cellule_resource_ids(connection, "scalar")
     for query, _params in connection.calls:
         assert table not in query
+
+
+def test_the_scalar_facet_refuses_a_cellule_stored_resource(monkeypatch):
+    """A legacy-only facet route never silently reads tables that no longer hold it."""
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from api import snapshot_reads
+
+    published = SimpleNamespace(storage="cellule", content_version="v1",
+                                reference_content_version="ref-v1")
+    monkeypatch.setattr(snapshot_reads, "live_resource_publication",
+                        lambda *_args, **_kwargs: published)
+    with pytest.raises(HTTPException) as error:
+        snapshot_reads._scalar_facet_snapshot(object(), "commune", "35238", "densite")
+    assert error.value.status_code == 503
+    assert "Cellule-stored" in error.value.detail
