@@ -295,8 +295,13 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
           "apply : artefact absent pour ", ressource, " — zéro écriture.")))
       old <- version_live_ressource(ressource, live)
       # UNE branche de stockage, jamais une branche par forme : le magasin est une
-      # propriété de la ressource (ADR-0050), pas de sa forme.
-      if (identical(stockage_artefact(artefact), "cellule")) {
+      # propriété de la ressource (ADR-0050), pas de sa forme. Une base antérieure
+      # à la migration 050 ne porte pas le magasin : l'artefact garde alors ses
+      # grains de forme et la ressource y est publiée, le registre le consignant.
+      stockage <- stockage_artefact(artefact)
+      if (identical(stockage, "cellule") && !registre_a_colonne_stockage(con))
+        stockage <- "legacy"
+      if (identical(stockage, "cellule")) {
         remplacer_cellules(con, ressource, artefact$cellules,
           as.character(artefact$version), retire = isTRUE(retire),
           forme = as.character(artefact$forme),
