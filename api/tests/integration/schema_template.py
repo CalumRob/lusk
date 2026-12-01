@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import time
 import uuid
 
 from api.tests.integration.guarded_database import (
@@ -31,6 +32,9 @@ CLONE_SQL = HERE / "schema_clone.sql"
 
 TEMPLATE_PREFIX = "lusk_tpl_"
 _STALE_LIKE = "lusk\\_tpl\\_%"
+# A live template can belong to another lock-free filtered run. Only names whose
+# embedded creation epoch is clearly abandoned (a crashed run) are swept.
+STALE_AFTER_SECONDS = 12 * 3600
 
 
 class _Templates:
@@ -48,18 +52,34 @@ def _quote(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def _drop_stale_templates(connection):
-    stale = [row[0] for row in connection.execute(
+def template_created_epoch(name):
+    """Return the creation epoch embedded in ``lusk_tpl_<epoch>_<hex>``."""
+    if not name.startswith(TEMPLATE_PREFIX):
+        return None
+    head = name[len(TEMPLATE_PREFIX):].split("_", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
+def _drop_stale_templates(connection, *, now=None):
+    """Drop only clearly abandoned templates, never a concurrent fresh one."""
+    now = time.time() if now is None else now
+    names = [row[0] for row in connection.execute(
         "SELECT nspname FROM pg_namespace WHERE nspname LIKE %s", (_STALE_LIKE,)
     ).fetchall()]
-    for name in stale:
+    dropped = []
+    for name in names:
+        created = template_created_epoch(name)
+        if created is None or now - created < STALE_AFTER_SECONDS:
+            continue
         connection.execute(f'DROP SCHEMA IF EXISTS "{name}" CASCADE')
+        dropped.append(name)
+    return dropped
 
 
 def _build_template(connection):
     """Apply the current schema.sql once into a private template schema."""
     _drop_stale_templates(connection)
-    name = TEMPLATE_PREFIX + uuid.uuid4().hex[:12]
+    name = f"{TEMPLATE_PREFIX}{int(time.time())}_{uuid.uuid4().hex[:8]}"
     connection.execute(f'CREATE SCHEMA "{name}"')
     connection.execute(f'SET search_path TO "{name}"')
     connection.execute(SCHEMA_SQL.read_text(encoding="utf-8"))

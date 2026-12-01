@@ -18,12 +18,14 @@ import pytest
 
 from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.schema_template import clone_schema
-from api.tests.integration.test_postgres_publication import (
-    _aedar_guarded_configuration, _assert_aedar_server_identity, _dsn_with_schema)
+from api.tests.integration.aedar_guarded import (
+    aedar_guarded_configuration as _aedar_guarded_configuration,
+    assert_aedar_server_identity as _assert_aedar_server_identity,
+)
+from api.tests.integration.test_postgres_publication import _dsn_with_schema
 
 pytestmark = pytest.mark.integration
 
-SCHEMA = Path(__file__).resolve().parents[2] / "schema.sql"
 FOCAL, PEER = "fixture-c1", "fixture-c2"
 ADOPTED_SCALAR_COMPARISON = "global-scalar-comparison-token"
 ADOPTED_SCALAR_FACTS = "global-scalar-token"

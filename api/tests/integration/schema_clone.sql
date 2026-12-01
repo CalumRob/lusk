@@ -127,5 +127,57 @@ BEGIN
                    r.privilege_type, dst, r.relname, grantee,
                    CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
   END LOOP;
+
+  -- Sequence grants (identity sequences are owned by the clone's columns; any
+  -- explicit ACL on the template is replayed with the same non-owner rule).
+  FOR r IN
+    SELECT c.relname, a.grantee, a.privilege_type, a.is_grantable
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace,
+    LATERAL aclexplode(c.relacl) a
+    WHERE n.nspname = src
+      AND c.relkind = 'S'
+      AND a.grantee <> c.relowner
+    ORDER BY c.relname, a.grantee, a.privilege_type
+  LOOP
+    grantee := CASE WHEN r.grantee = 0 THEN 'PUBLIC'
+                    ELSE quote_ident(pg_get_userbyid(r.grantee)) END;
+    EXECUTE format('GRANT %s ON SEQUENCE %I.%I TO %s%s',
+                   r.privilege_type, dst, r.relname, grantee,
+                   CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+  END LOOP;
+
+  -- Schema-level grants recorded on the template (USAGE/CREATE), excluding the
+  -- owner that schema.sql's install role already is in the clone.
+  FOR r IN
+    SELECT n.nspowner AS owner, a.grantee, a.privilege_type, a.is_grantable
+    FROM pg_namespace n, LATERAL aclexplode(n.nspacl) a
+    WHERE n.nspname = src AND a.grantee <> n.nspowner
+    ORDER BY a.grantee, a.privilege_type
+  LOOP
+    grantee := CASE WHEN r.grantee = 0 THEN 'PUBLIC'
+                    ELSE quote_ident(pg_get_userbyid(r.grantee)) END;
+    EXECUTE format('GRANT %s ON SCHEMA %I TO %s%s',
+                   r.privilege_type, dst, grantee,
+                   CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+  END LOOP;
+
+  -- Function EXECUTE ACLs recorded on the template (the default PUBLIC EXECUTE
+  -- needs no row and is therefore absent from proacl).
+  FOR r IN
+    SELECT p.proname, pg_get_function_identity_arguments(p.oid) AS args,
+           p.proowner AS owner, a.grantee, a.privilege_type, a.is_grantable
+    FROM pg_proc p
+    JOIN pg_namespace n ON n.oid = p.pronamespace,
+    LATERAL aclexplode(p.proacl) a
+    WHERE n.nspname = src AND a.grantee <> p.proowner
+    ORDER BY p.proname, 2, a.grantee, a.privilege_type
+  LOOP
+    grantee := CASE WHEN r.grantee = 0 THEN 'PUBLIC'
+                    ELSE quote_ident(pg_get_userbyid(r.grantee)) END;
+    EXECUTE format('GRANT %s ON FUNCTION %I.%I(%s) TO %s%s',
+                   r.privilege_type, dst, r.proname, r.args, grantee,
+                   CASE WHEN r.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END);
+  END LOOP;
 END
 $lusk_clone$;

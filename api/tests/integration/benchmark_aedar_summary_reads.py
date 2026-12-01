@@ -104,9 +104,9 @@ def _guarded_fixture(schema: str) -> tuple[dict, dict]:
     if os.environ.get("LUSK_TEST_ALLOW_SCHEMA_CLEANUP") == "1":
         raise RuntimeError("unset LUSK_TEST_ALLOW_SCHEMA_CLEANUP; this benchmark is read-only")
 
-    from api.tests.integration.test_postgres_publication import (
-        _aedar_guarded_configuration,
-        _assert_aedar_server_identity,
+    from api.tests.integration.aedar_guarded import (
+        aedar_guarded_configuration as _aedar_guarded_configuration,
+        assert_aedar_server_identity as _assert_aedar_server_identity,
     )
     import psycopg
 

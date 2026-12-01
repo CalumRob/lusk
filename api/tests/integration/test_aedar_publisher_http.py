@@ -61,8 +61,9 @@ def test_aedar_r_publication_is_read_through_bounded_http():
     pgpassfile = os.environ.get("PGPASSFILE")
     assert r_libs_user and Path(r_libs_user).is_dir(), "set R_LIBS_USER to an existing populated R library"
     assert pgpassfile and Path(pgpassfile).is_file(), "set PGPASSFILE to the private libpq passfile"
-    from api.tests.integration.test_postgres_publication import (
-        _aedar_guarded_configuration, _assert_aedar_server_identity)
+    from api.tests.integration.aedar_guarded import (
+        aedar_guarded_configuration as _aedar_guarded_configuration,
+        assert_aedar_server_identity as _assert_aedar_server_identity)
     publish_dsn, read_dsn = _aedar_guarded_configuration()
     cleanup_enabled = os.environ.get("LUSK_TEST_ALLOW_SCHEMA_CLEANUP") == "1"
     if not cleanup_enabled:

@@ -30,18 +30,35 @@
     connect_timeout = 5)
 }
 
+.guarded_template_created_epoch <- function(name) {
+  if (!startsWith(name, "lusk_tpl_")) return(NA_real_)
+  head <- strsplit(sub("^lusk_tpl_", "", name), "_", fixed = TRUE)[[1L]][[1L]]
+  if (!grepl("^[0-9]+$", head)) return(NA_real_)
+  as.numeric(head)
+}
+
+.guarded_template_sweep_stale <- function(con, now = as.numeric(Sys.time())) {
+  names <- DBI::dbGetQuery(con,
+    "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'lusk\\_tpl\\_%'")$nspname
+  dropped <- character()
+  for (name in names) {
+    created <- .guarded_template_created_epoch(name)
+    if (is.na(created) || now - created < 12 * 3600) next
+    DBI::dbExecute(con, sprintf('DROP SCHEMA IF EXISTS "%s" CASCADE', name))
+    dropped <- c(dropped, name)
+  }
+  dropped
+}
+
 .guarded_schema_template <- function() {
   if (!is.null(.guarded_template_state$schema))
     return(.guarded_template_state$schema)
   con <- .guarded_template_connect()
   keep <- FALSE
   on.exit(if (!keep) try(DBI::dbDisconnect(con), silent = TRUE), add = TRUE)
-  stale <- DBI::dbGetQuery(con,
-    "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'lusk\\_tpl\\_%'")$nspname
-  for (name in stale)
-    DBI::dbExecute(con, sprintf('DROP SCHEMA IF EXISTS "%s" CASCADE', name))
-  schema <- paste0("lusk_tpl_",
-    paste(sample(c(letters, 0:9), 12, TRUE), collapse = ""))
+  .guarded_template_sweep_stale(con)
+  schema <- paste0("lusk_tpl_", as.integer(Sys.time()), "_",
+    paste(sample(c(letters, 0:9), 8, TRUE), collapse = ""))
   DBI::dbExecute(con, sprintf('CREATE SCHEMA "%s"', schema))
   DBI::dbExecute(con, sprintf('SET search_path TO "%s"', schema))
   sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),

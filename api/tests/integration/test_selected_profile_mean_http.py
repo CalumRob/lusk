@@ -27,8 +27,10 @@ import pytest
 
 from api.tests.integration.schema_template import clone_schema
 
-from api.tests.integration.test_postgres_publication import (
-    _aedar_guarded_configuration, _dsn_with_schema)
+from api.tests.integration.aedar_guarded import (
+    aedar_guarded_configuration as _aedar_guarded_configuration,
+)
+from api.tests.integration.test_postgres_publication import _dsn_with_schema
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue
 from api.tests.integration.resource_publication_fixtures import publish_indicator
 

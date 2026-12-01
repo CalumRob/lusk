@@ -459,15 +459,30 @@ and a rehearsal that also carries a not-yet-live or current check keeps that
 check (the #1239 050 additions in the 046/049 and adopt/baseline files are
 kept).
 
-Each layer now builds the current `api/schema.sql` once per run into a private
-`lusk_tpl_*` schema and clones it per test with
+Each layer builds the current `api/schema.sql` once per run into a private
+`lusk_tpl_<epoch>_<hex>` schema and clones it per test with
 `api/tests/integration/schema_clone.sql`. `CREATE DATABASE ... TEMPLATE` is not
 usable: the target is the shared `lusk_it_contract` database with its two test
 roles, and per-run isolation is a disposable schema. The template is dropped at
 session exit (Python session fixture; R exit finalizer), so the runner still
 reports `Leftover schemas: none`, and the per-run random `it_*` schemas remain
-disposable. `test_schema_template.py` and `test-schema-template-db.R` pin that a
-clone has the same objects and grants as a fresh `schema.sql` install.
+disposable. Only templates older than 12 hours (embedded creation epoch) are
+swept as abandoned; a live template from a concurrent lock-free filtered run is
+never dropped.
+
+The clone covers exactly these object kinds: tables (columns, types, NOT NULL,
+defaults, identity, generated columns, comments), named CHECK/PRIMARY
+KEY/UNIQUE/EXCLUSION constraints, named non-constraint indexes, foreign keys,
+functions, triggers, and table/schema/function/sequence grants (non-owner
+entries, with grant option). Identity sequences are created per clone and
+verified per schema. It does **not** clone data, standalone sequences, views,
+materialized views, domains/enums/standalone composites, procedures/aggregates,
+foreign tables or partitioned tables. `test_schema_template.py` and
+`test-schema-template-db.R` fail loudly if `schema.sql` introduces an object
+kind outside that list, compare every cloned object and grant with a fresh
+`schema.sql` install, and fail if any cloned definition still points at the
+template (`lusk_tpl_*`) or if an identity sequence is not owned by its own
+schema.
 
 ### Per-resource publication (migration 046 and scalar apply, #1137)
 

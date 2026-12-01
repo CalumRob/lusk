@@ -22,6 +22,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 import pytest
 
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue
+from api.tests.integration.aedar_guarded import (
+    aedar_guarded_configuration as _aedar_guarded_configuration,
+    assert_aedar_server_identity as _assert_aedar_server_identity,
+    configuration as _configuration,
+)
 from api.tests.integration.guarded_database import retain_schema
 from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.schema_template import clone_schema
@@ -30,63 +35,10 @@ from api.tests.integration.schema_template import clone_schema
 pytestmark = pytest.mark.integration
 
 
-def _configuration():
-    publish_dsn = os.environ.get("LUSK_TEST_PUBLISH_DSN")
-    read_dsn = os.environ.get("LUSK_TEST_READ_DSN")
-    database_name = os.environ.get("LUSK_TEST_DATABASE_NAME")
-    prefix = os.environ.get("LUSK_TEST_DATABASE_PREFIX")
-    if not all((publish_dsn, read_dsn, database_name, prefix)):
-        pytest.skip("requires explicit LUSK_TEST_* DSNs, database name, and disposable prefix")
-    if prefix != "lusk_it_" or not database_name.startswith(prefix):
-        pytest.fail("LUSK_TEST_DATABASE_PREFIX must be exactly 'lusk_it_' and prefix the database name")
-    if database_name.casefold() in {"lusk", "postgres", "template0", "template1"}:
-        pytest.fail("Refusing a production/default PostgreSQL database name")
-    publish = urlsplit(publish_dsn)
-    reader = urlsplit(read_dsn)
-    if publish.scheme not in {"postgres", "postgresql"} or reader.scheme not in {"postgres", "postgresql"}:
-        pytest.fail("Integration DSNs must be PostgreSQL URI DSNs")
-    if publish.path.lstrip("/") != database_name or reader.path.lstrip("/") != database_name:
-        pytest.fail("Both DSNs must target exactly LUSK_TEST_DATABASE_NAME")
-    if not publish.hostname or not publish.port or not reader.hostname or not reader.port:
-        pytest.fail("Both DSNs must specify an explicit PostgreSQL host and port")
-    if publish.hostname.casefold() != reader.hostname.casefold() or publish.port != reader.port:
-        pytest.fail("Publish/read DSNs must target the same explicitly named test server")
-    if publish.username == reader.username:
-        pytest.fail("Use distinct publisher and read-only database roles")
-    return publish_dsn, read_dsn
 
 
-def _aedar_guarded_configuration():
-    """Pin AEDAR DDL proofs to the documented operator-owned test target."""
-    publish_dsn, read_dsn = _configuration()
-    passfile = os.environ.get("PGPASSFILE")
-    if not passfile or not Path(passfile).is_file():
-        pytest.fail("AEDAR guarded tests require the existing private PGPASSFILE")
-    publish, reader = urlsplit(publish_dsn), urlsplit(read_dsn)
-    expected = {
-        "database": "lusk_it_contract",
-        "host": "192.168.1.120",
-        "port": 5432,
-        "publisher": "lusk_it_contract_pub",
-        "reader": "lusk_it_contract_read",
-    }
-    if (os.environ.get("LUSK_TEST_DATABASE_NAME") != expected["database"] or
-            os.environ.get("LUSK_TEST_DATABASE_PREFIX") != "lusk_it_" or
-            publish.scheme not in {"postgres", "postgresql"} or
-            reader.scheme not in {"postgres", "postgresql"} or
-            (publish.hostname, publish.port, publish.path.lstrip("/"), publish.username) !=
-            (expected["host"], expected["port"], expected["database"], expected["publisher"]) or
-            (reader.hostname, reader.port, reader.path.lstrip("/"), reader.username) !=
-            (expected["host"], expected["port"], expected["database"], expected["reader"])):
-        pytest.fail("AEDAR guarded tests require the exact documented test host, database, and roles")
-    return publish_dsn, read_dsn
 
 
-def _assert_aedar_server_identity(connection, expected_role):
-    identity = connection.execute("""SELECT current_database(),current_user,
-        inet_server_addr()::text,inet_server_port()""").fetchone()
-    if identity != ("lusk_it_contract", expected_role, "192.168.16.3/32", 5432):
-        pytest.fail(f"AEDAR guarded server identity mismatch: {identity!r}")
 
 
 def _lineage_r_library_preflight():
@@ -681,5 +633,100 @@ def test_ordered_series_read_uses_one_repeatable_read_publication_snapshot():
                 connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
 
 
+def _collection_conflict_seed(connection):
+    """A complete period/detail collection the real publisher can republish."""
+    connection.execute(
+        "INSERT INTO source_dataset(source_id,name) VALUES('collection_source','Collection source')")
+    connection.execute(
+        """INSERT INTO source_vintage(source_id,vintage_id,version,reference_date,publication_date)
+           VALUES('collection_source','v1','2023-01','2022-01-01','2023-01-01')""")
+    connection.execute(
+        """INSERT INTO territory_reference(territory_id,territory_type,name)
+           VALUES('22001','commune','Focal'),('22002','commune','Peer'),
+                 ('53','region','Bretagne')""")
+    connection.execute(
+        """INSERT INTO table_publication(table_name,content_version,row_count)
+           VALUES('territory_reference','ref-v1',3)""")
+    # The publication's own deferred completeness trigger fires at COMMIT, so
+    # the marker, descriptor, categories and facts must land in one transaction.
+    with connection.transaction():
+        connection.execute(
+            """INSERT INTO observed_collection_publication(indicator_id,content_version,
+               reference_content_version,row_count)
+               VALUES('lineage_collection','collection-v1','ref-v1',4)""")
+        connection.execute(
+            """INSERT INTO observed_collection_descriptor(indicator_id,theme_id,kind,label,unit,
+               descriptor_version,allowed_levels,comparison_detail,comparison_period,direction)
+               VALUES('lineage_collection','mobilite','period_detail','Lineage collection','%',
+               'collection-d1',ARRAY['commune'],'detail-a','2024','high')""")
+        connection.execute(
+            """INSERT INTO observed_collection_category(indicator_id,detail_key,label,ordinal,source_id)
+               VALUES('lineage_collection','detail-a','Detail A',0,'collection_source')""")
+        for territory, value in (("22001", 1.0), ("22002", 2.0)):
+            for period in ("2023", "2024"):
+                connection.execute(
+                    """INSERT INTO period_detail_observation(indicator_id,territory_id,territory_type,
+                       detail_key,observation_period,value,source_id,vintage_id)
+                       VALUES('lineage_collection',%s,'commune','detail-a',%s,%s,
+                       'collection_source','v1')""", (territory, period, value))
 
 
+def _schema_table_snapshot(connection, schema):
+    tables = [row[0] for row in connection.execute(
+        "SELECT tablename FROM pg_tables WHERE schemaname=%s ORDER BY 1", (schema,))]
+    return {
+        table: sorted(connection.execute(
+            f'SELECT * FROM "{schema}"."{table}"').fetchall(), key=repr)
+        for table in tables
+    }
+
+
+def test_collection_vintage_conflict_rolls_back_label_and_full_schema_snapshot(tmp_path):
+    """The real collection publisher rolls back a conflicting vintage publish.
+
+    This restores the current-behaviour proof that was previously reached through
+    the retired retained synthetic schema: a changed source label and fact with an
+    incompatible immutable vintage clock must leave every base-table row unchanged.
+    """
+    import psycopg
+
+    publish_dsn, _read_dsn = _configuration()
+    r_libs_user = _lineage_r_library_preflight()
+    schema = "it_collection_conflict_" + uuid.uuid4().hex[:12]
+    root = Path(__file__).resolve().parents[3]
+    created = False
+    try:
+        with psycopg.connect(publish_dsn, autocommit=True) as connection:
+            created = True
+            clone_schema(connection, schema)
+            _collection_conflict_seed(connection)
+            before = _schema_table_snapshot(connection, schema)
+
+        publish = urlsplit(publish_dsn)
+        env = os.environ.copy()
+        env.update({
+            "LUSK_LINEAGE_TEST_HOST": publish.hostname or "",
+            "LUSK_LINEAGE_TEST_PORT": str(publish.port or ""),
+            "LUSK_LINEAGE_TEST_DATABASE": os.environ["LUSK_TEST_DATABASE_NAME"],
+            "LUSK_LINEAGE_TEST_USER": publish.username or "",
+            "LUSK_LINEAGE_TEST_SCHEMA": schema,
+            "LUSK_LINEAGE_TEST_MANIFEST": str(tmp_path / "conflict-manifest.json"),
+            "LUSK_LINEAGE_TEST_INDICATOR": "lineage_collection",
+            "LUSK_LINEAGE_TEST_COLLECTION_CONFLICT_ONLY": "1",
+            "R_LIBS_USER": r_libs_user,
+            "PGCONNECT_TIMEOUT": "5",
+        })
+        completed = subprocess.run(
+            ["Rscript", "--vanilla", "scripts/smoke-comparison-lineage-fixture.R"],
+            cwd=root / "pipeline", env=env, capture_output=True, text=True, timeout=180,
+        )
+        assert completed.returncode == 0, completed.stdout + "\n" + completed.stderr
+        assert "expected vintage conflict rolled back changed source label and collection publication" in completed.stdout
+
+        with psycopg.connect(publish_dsn, autocommit=True) as connection:
+            after = _schema_table_snapshot(connection, schema)
+        assert after == before
+    finally:
+        if created:
+            with psycopg.connect(publish_dsn, autocommit=True) as connection:
+                connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')

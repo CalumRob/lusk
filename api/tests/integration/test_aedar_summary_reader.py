@@ -20,8 +20,9 @@ def test_aedar_summary_reader_uses_complete_published_snapshot():
     psycopg = pytest.importorskip("psycopg")
     from api.aedar_models import AEDAR_AGGREGATE_READINGS
     from api.aedar_reads import _aedar_territory_summary_snapshot
-    from api.tests.integration.test_postgres_publication import (
-        _aedar_guarded_configuration, _assert_aedar_server_identity)
+    from api.tests.integration.aedar_guarded import (
+        aedar_guarded_configuration as _aedar_guarded_configuration,
+        assert_aedar_server_identity as _assert_aedar_server_identity)
     from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
     pub_dsn, read_dsn = _aedar_guarded_configuration()

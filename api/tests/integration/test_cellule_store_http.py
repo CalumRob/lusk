@@ -32,7 +32,6 @@ from api.tests.integration.schema_template import clone_schema
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_SQL = ROOT / "api" / "schema.sql"
 FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "cellule-store-guarded-postgres.R"
 REFERENCE_VERSION = "reference-v1"
 # The Cellule store's own tables (pipeline/R/cellules_ressource.R: CELLULE_TABLES).
