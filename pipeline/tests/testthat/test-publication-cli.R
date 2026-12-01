@@ -60,7 +60,15 @@ test_that("apply forwards only an explicit attestation argument", {
 test_that("listing reads the registry read-only through the shared seam and plan can consume it", {
   statements <- character()
   local_mocked_bindings(
-    dbWithTransaction = function(conn, code, ...) force(code),
+    # The transaction boundary is recorded so the captured sequence proves the
+    # ordering itself: the store probe runs OUTSIDE the read transaction, and
+    # READ ONLY is the first statement INSIDE it.
+    dbWithTransaction = function(conn, code, ...) {
+      statements <<- c(statements, "BEGIN")
+      valeur <- force(code)
+      statements <<- c(statements, "COMMIT")
+      valeur
+    },
     dbExecute = function(conn, statement, ...) { statements <<- c(statements, statement); 0L },
     dbGetQuery = function(conn, statement, params = NULL, ...) {
       statements <<- c(statements, statement)
@@ -76,8 +84,16 @@ test_that("listing reads the registry read-only through the shared seam and plan
   fichier <- file.path(dossier, "live.json")
   sortie <- capture.output(
     commande_publication_listing(c("listing", "--output", fichier), con = con))
-  expect_match(statements[[1L]], "information_schema.columns", fixed = TRUE)
-  expect_true(any(grepl("SET TRANSACTION READ ONLY", statements, fixed = TRUE)))
+  # The EXACT statement sequence of one listing: the store probe alone (in
+  # autocommit, outside the transaction), then the read transaction opening on
+  # READ ONLY before any query inside it, the one registry read, and nothing else.
+  # A probe inside the transaction before SET TRANSACTION would make the whole
+  # transaction read-write in PostgreSQL, so this ordering is the contract.
+  expect_identical(length(statements), 5L)
+  expect_match(statements[[1L]], "^\\s*SELECT 1 FROM information_schema\\.columns")
+  expect_identical(statements[2:3], c("BEGIN", "SET TRANSACTION READ ONLY"))
+  expect_match(statements[[4L]], "^SELECT resource_id AS ressource")
+  expect_identical(statements[[5L]], "COMMIT")
   expect_false(any(grepl("^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE)", statements)))
   expect_match(sortie[[1L]], "^listing=.* resources=2$")
   listing <- lire_listing_live_fichier(fichier)
@@ -94,10 +110,11 @@ test_that("listing reads the registry read-only through the shared seam and plan
   # (writing) transaction does not carry it.
   statements <- character()
   with_publication_transaction(con, lecture_seule = TRUE, DBI::dbExecute(con, "SELECT 1"))
-  expect_identical(statements, c("SET TRANSACTION READ ONLY", "SELECT 1"))
+  expect_identical(statements,
+                   c("BEGIN", "SET TRANSACTION READ ONLY", "SELECT 1", "COMMIT"))
   statements <- character()
   with_publication_transaction(con, DBI::dbExecute(con, "SELECT 1"))
-  expect_identical(statements, "SELECT 1")
+  expect_identical(statements, c("BEGIN", "SELECT 1", "COMMIT"))
 
   # The seam is the ONLY connection owner: it must be what listing goes through.
   expect_true(grepl("avec_session_service_publication\\(",
