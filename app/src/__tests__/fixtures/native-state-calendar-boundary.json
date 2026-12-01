@@ -1,5 +1,5 @@
 {
-  "schema": "it_199d17eb7da348e893d4",
+  "schema": "it_f07deb968f924ed28cdc",
   "catalogue": {
     "contract": "semantic-resource-catalogue-v1",
     "resources": [
@@ -284,7 +284,7 @@
               ],
               "axis_numeric_values": null,
               "completeness": "may_be_missing",
-              "absence_semantics": "unavailable",
+              "absence_rule": "missing",
               "label": "Intensité état",
               "unit": "m²/hab",
               "direction": "low",
@@ -426,7 +426,7 @@
                   "axis": "2021"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -453,7 +453,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -519,7 +519,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -546,7 +546,7 @@
                   "axis": "2025"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -651,7 +651,7 @@
                   "axis": "2020"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -717,7 +717,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -744,7 +744,7 @@
                   "axis": "2023"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -771,7 +771,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -954,7 +954,7 @@
                   "axis": "2021"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -981,7 +981,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -1047,7 +1047,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -1074,7 +1074,7 @@
                   "axis": "2025"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -1133,7 +1133,7 @@
             "dataset_id": "ocsge_artif_etats",
             "publication_id": "state-facts-v1",
             "reference_content_version": "state-ref-v1",
-            "published_at": "2026-12-01T21:50:30.566720Z",
+            "published_at": "2026-12-01T22:58:25.798868Z",
             "territory": {
               "id": "state-e1",
               "type": "epci",
@@ -1234,7 +1234,7 @@
                   "axis": "2021"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -1244,7 +1244,7 @@
                   "axis": "2022"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -1277,7 +1277,7 @@
                   "axis": "2024"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -1287,7 +1287,7 @@
                   "axis": "2025"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -1295,6 +1295,7 @@
             ],
             "scope_series": [],
             "observation_period_kind": null,
+            "absence_rule": "missing",
             "named_references": [],
             "availability": "incomplete",
             "result": [
@@ -1425,7 +1426,7 @@
                   "axis": "2021"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -1452,7 +1453,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -1518,7 +1519,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -1545,7 +1546,7 @@
                   "axis": "2025"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2232,7 +2233,7 @@
               ],
               "axis_numeric_values": null,
               "completeness": "may_be_missing",
-              "absence_semantics": "unavailable",
+              "absence_rule": "missing",
               "label": "Intensité état",
               "unit": "m²/hab",
               "direction": "low",
@@ -2374,7 +2375,7 @@
                   "axis": "2021"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2401,7 +2402,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2467,7 +2468,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2494,7 +2495,7 @@
                   "axis": "2025"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2599,7 +2600,7 @@
                   "axis": "2020"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2665,7 +2666,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2692,7 +2693,7 @@
                   "axis": "2023"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2719,7 +2720,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2902,7 +2903,7 @@
                   "axis": "2021"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2929,7 +2930,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -2995,7 +2996,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -3022,7 +3023,7 @@
                   "axis": "2025"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -3056,7 +3057,7 @@
             "dataset_id": "ocsge_artif_etats",
             "publication_id": "state-facts-v1",
             "reference_content_version": "state-ref-v1",
-            "published_at": "2026-12-01T21:50:30.566720Z",
+            "published_at": "2026-12-01T22:58:25.798868Z",
             "territory": {
               "id": "state-e1",
               "type": "epci",
@@ -3157,7 +3158,7 @@
                   "axis": "2021"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -3167,7 +3168,7 @@
                   "axis": "2022"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -3200,7 +3201,7 @@
                   "axis": "2024"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -3210,7 +3211,7 @@
                   "axis": "2025"
                 },
                 "observation_period": null,
-                "status": "missing",
+                "status": "not_available",
                 "missing_reason": null,
                 "sources": [],
                 "value": null
@@ -3218,6 +3219,7 @@
             ],
             "scope_series": [],
             "observation_period_kind": null,
+            "absence_rule": "missing",
             "named_references": [],
             "availability": "incomplete",
             "result": [
@@ -3348,7 +3350,7 @@
                   "axis": "2021"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -3375,7 +3377,7 @@
                   "axis": "2022"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -3441,7 +3443,7 @@
                   "axis": "2024"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,
@@ -3468,7 +3470,7 @@
                   "axis": "2025"
                 },
                 "value": null,
-                "status": "missing",
+                "status": "not_available",
                 "label": null,
                 "unit": "m²/hab",
                 "observation_period": null,

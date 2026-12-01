@@ -162,7 +162,8 @@
               ],
               "denominator_semantics": "population municipale",
               "completeness": "sparse",
-              "descriptor_version": "densite-native-d1"
+              "descriptor_version": "densite-native-d1",
+              "absence_rule": "missing"
             },
             "result": [
               {
@@ -282,7 +283,8 @@
               "unit": "hab/km²",
               "direction": "high",
               "comparison_facet": "densite",
-              "descriptor_version": "densite-native-d1"
+              "descriptor_version": "densite-native-d1",
+              "absence_rule": "missing"
             },
             "result": [
               {
