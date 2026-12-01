@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pytest
 from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.guarded_database import retain_schema
+from api.tests.integration.schema_template import clone_schema
 from api.tests.integration.test_postgres_publication import canonical_db_env
 
 pytestmark = pytest.mark.integration
@@ -270,8 +271,7 @@ def _test_dsns():
     return publisher, reader, read.username
 
 
-@pytest.mark.parametrize('installation', ['fresh', 'upgrade'])
-def test_declared_profile_postgres_api_contract(installation):
+def test_declared_profile_postgres_api_contract():
     import psycopg
     from fastapi.testclient import TestClient
     from psycopg_pool import ConnectionPool
@@ -279,7 +279,6 @@ def test_declared_profile_postgres_api_contract(installation):
 
     publisher_dsn, reader_dsn, reader_role = _test_dsns()
     schema = "profile_api_it_" + uuid.uuid4().hex[:16]
-    schema_file = Path(__file__).resolve().parents[2] / "schema.sql"
     territory = "api" + uuid.uuid4().hex[:12]
     peer = territory + "p"
     created = False
@@ -289,26 +288,8 @@ def test_declared_profile_postgres_api_contract(installation):
     previous_reader = main.app.dependency_overrides.get(reader_provider)
     try:
         with psycopg.connect(publisher_dsn, autocommit=True) as conn:
-            conn.execute(f'CREATE SCHEMA "{schema}"')
             created = True
-            conn.execute(f'SET search_path TO "{schema}"')
-            if installation == 'upgrade':
-                import subprocess
-                previous_schema = subprocess.check_output(
-                    ['git', 'show', '298831504f1a755d0f83fe919e9999616c98e8ce:api/schema.sql'],
-                    cwd=schema_file.parent, text=True, encoding='utf-8')
-                conn.execute(previous_schema)
-                # The historical profile shape is upgraded through the additive
-                # per-resource registry, comparison-marker and descriptor contracts.
-                for migration in (
-                    "046_resource_publication.sql",
-                    "047_profile_resource_comparison.sql",
-                    "048_resource_publication_descriptor.sql",
-                ):
-                    conn.execute((schema_file.parent / "migrations" / migration).read_text(
-                        encoding="utf-8"))
-            else:
-                conn.execute(schema_file.read_text(encoding="utf-8"))
+            clone_schema(conn, schema)
             role = '"' + reader_role.replace('"', '""') + '"'
             conn.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO {role}')
             conn.execute(f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO {role}')
@@ -331,20 +312,16 @@ def test_declared_profile_postgres_api_contract(installation):
             for tid, value in ((territory, .2), (peer, .6), (territory + 'x', .9), (territory + 'n', .5)):
                 conn.execute("INSERT INTO scalar_observation(indicator_id,territory_id,territory_type,value,status) VALUES ('habitat_fixture',%s,'commune',%s,'measured')", (tid,value))
                 conn.execute("INSERT INTO scalar_observation_source VALUES ('habitat_fixture',%s,'indicator_fixture','v1')", (tid,))
-            if installation == 'fresh':
-                conn.execute("""INSERT INTO scalar_comparison_group(comparison_context,group_id,territory_type,
-                    indicator_id,statistic,median,member_count,eligible_count,missing_count,lineage_source_count)
-                    VALUES ('density_class','D1','commune','habitat_fixture','median',.4,2,2,0,0)""")
-                conn.execute("""INSERT INTO scalar_comparison_territory(comparison_context,group_id,territory_type,
-                    indicator_id,territory_id,value,status,rank,tie_count,rank_size) VALUES
-                    ('density_class','D1','commune','habitat_fixture',%s,.2,'measured',2,1,2),
-                    ('density_class','D1','commune','habitat_fixture',%s,.6,'measured',1,1,2)""", (territory, peer))
+            conn.execute("""INSERT INTO scalar_comparison_group(comparison_context,group_id,territory_type,
+                indicator_id,statistic,median,member_count,eligible_count,missing_count,lineage_source_count)
+                VALUES ('density_class','D1','commune','habitat_fixture','median',.4,2,2,0,0)""")
+            conn.execute("""INSERT INTO scalar_comparison_territory(comparison_context,group_id,territory_type,
+                indicator_id,territory_id,value,status,rank,tie_count,rank_size) VALUES
+                ('density_class','D1','commune','habitat_fixture',%s,.2,'measured',2,1,2),
+                ('density_class','D1','commune','habitat_fixture',%s,.6,'measured',1,1,2)""", (territory, peer))
             conn.execute("COMMIT")
-            profile_insert = """INSERT INTO profile_descriptor(indicator_id,label,unit,allowed_levels,completeness,descriptor_version,comparison_detail,comparison_sex,comparison_direction) VALUES
-                    ('structure_age','Structure par âge','%',ARRAY['commune'],'dense_complete','fixture-v1','<15','F','high')"""
-            if installation == 'fresh':
-                profile_insert = """INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,allowed_levels,completeness,descriptor_version,comparison_detail,comparison_sex,comparison_direction) VALUES
-                        ('structure_age','demographie','Structure par âge','%',ARRAY['commune'],'dense_complete','fixture-v1','<15','F','high')"""
+            profile_insert = """INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,allowed_levels,completeness,descriptor_version,comparison_detail,comparison_sex,comparison_direction) VALUES
+                    ('structure_age','demographie','Structure par âge','%',ARRAY['commune'],'dense_complete','fixture-v1','<15','F','high')"""
             conn.execute(profile_insert)
             conn.execute("""INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,ordinal) VALUES
                 ('structure_age','detail','<15','Moins de 15 ans',0),
@@ -357,14 +334,6 @@ def test_declared_profile_postgres_api_contract(installation):
                 for detail, sex, value in zip(('<15','<15','15-24','15-24'), ('F','M','F','M'), vals):
                     conn.execute("INSERT INTO profile_observation(indicator_id,territory_id,territory_type,detail_key,sex_key,value,status) VALUES ('structure_age',%s,'commune',%s,%s,%s,'measured')", (tid,detail,sex,value))
                     conn.execute("INSERT INTO profile_observation_source VALUES ('structure_age',%s,%s,%s,'age_detail','v1')", (tid,detail,sex))
-            if installation == 'upgrade':
-                # Rehearse expansion over a populated age profile and unchanged
-                # marker, not only a fresh empty schema.
-                conn.execute((schema_file.parent / 'migrations/013_profile_optional_axis.sql').read_text(encoding='utf-8'))
-                conn.execute("UPDATE profile_descriptor SET theme_id='demographie' WHERE indicator_id='structure_age'")
-                unit_migration = schema_file.parent / 'migrations/014_profile_axis_units.sql'
-                if unit_migration.exists():
-                    conn.execute(unit_migration.read_text(encoding='utf-8'))
             conn.execute("INSERT INTO source_dataset VALUES ('one_axis_source','One axis fixture')")
             conn.execute("INSERT INTO source_vintage VALUES ('one_axis_source','v1','2025',NULL,NULL)")
             conn.execute("INSERT INTO source_dataset VALUES ('housing_detail','Housing detail fixture')")
@@ -423,50 +392,49 @@ def test_declared_profile_postgres_api_contract(installation):
                         (tid,detail,value,status))
                     conn.execute("""INSERT INTO profile_observation_source VALUES
                         ('mix_logements',%s,%s,'','housing_detail','v1')""", (tid,detail))
-            if installation == 'fresh':
-                conn.execute("""INSERT INTO profile_comparison_group(comparison_context,group_id,territory_type,
-                    indicator_id,detail_key,sex_key,statistic,median,member_count,eligible_count,missing_count,
-                    lineage_source_count,profile_content_version,reference_content_version) VALUES
-                        ('density_class','D1','commune','structure_age','<15','F','median',.4,2,2,0,0,'profile-v1','ref-v1'),
-                    ('density_class','D1','commune','one_axis_fixture','length','','median',.9,2,2,0,0,'profile-v1','ref-v1'),
-                        ('epci','E1','commune','structure_age','<15','F','median',.4,3,2,1,0,'profile-v1','ref-v1'),
-                    ('epci','E1','commune','one_axis_fixture','length','','median',.9,3,2,1,0,'profile-v1','ref-v1')""")
-                conn.execute("""INSERT INTO profile_comparison_territory(comparison_context,group_id,territory_type,
-                    indicator_id,detail_key,sex_key,territory_id,value,status,rank,tie_count,rank_size,
-                    profile_content_version,reference_content_version) VALUES
-                        ('density_class','D1','commune','structure_age','<15','F',%s,.2,'measured',2,1,2,'profile-v1','ref-v1'),
-                        ('density_class','D1','commune','structure_age','<15','F',%s,.6,'measured',1,1,2,'profile-v1','ref-v1'),
-                    ('density_class','D1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
-                    ('density_class','D1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
-                        ('epci','E1','commune','structure_age','<15','F',%s,.2,'measured',2,1,2,'profile-v1','ref-v1'),
-                        ('epci','E1','commune','structure_age','<15','F',%s,.6,'measured',1,1,2,'profile-v1','ref-v1'),
-                    ('epci','E1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
-                    ('epci','E1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
-                        ('epci','E1','commune','structure_age','<15','F',%s,NULL,'not_available',NULL,NULL,NULL,'profile-v1','ref-v1'),
-                    ('epci','E1','commune','one_axis_fixture','length','',%s,NULL,'not_available',NULL,NULL,NULL,'profile-v1','ref-v1')""",
-                    (territory, peer, territory, peer, territory, peer, territory, peer, territory + 'n', territory + 'n'))
-                for context, group_id in (("density_class", "D1"), ("epci", "E1")):
-                    for detail in ("principales", "secondaires", "vacants"):
-                        member_count = 2 if context == "density_class" else 3
-                        missing_count = 0 if context == "density_class" else 1
-                        conn.execute("""INSERT INTO profile_comparison_group(comparison_context,group_id,territory_type,
-                            indicator_id,detail_key,sex_key,statistic,median,member_count,eligible_count,missing_count,
-                            lineage_source_count,profile_content_version,reference_content_version)
-                            VALUES (%s,%s,'commune','mix_logements',%s,'','median',.5,%s,2,%s,1,'profile-v1','ref-v1')""",
-                            (context,group_id,detail,member_count,missing_count))
-                        for tid, value, rank, status in ((territory,.3,2,'measured'),
-                                (peer,.7,1,'measured'), *(([(territory+'n',None,None,'not_available')]
-                                    if context == "epci" else []))):
-                            conn.execute("""INSERT INTO profile_comparison_territory(comparison_context,group_id,
-                                territory_type,indicator_id,detail_key,sex_key,territory_id,value,status,rank,tie_count,
-                                rank_size,profile_content_version,reference_content_version)
-                                VALUES (%s,%s,'commune','mix_logements',%s,'',%s,%s,%s,%s,%s,%s,'profile-v1','ref-v1')""",
-                                (context,group_id,detail,tid,value,status,rank,1 if rank is not None else None,
-                                 2 if rank is not None else None))
-                conn.execute("""INSERT INTO comparison_source_lineage(comparison_family,comparison_context,group_id,
-                    territory_type,facet_id,source_id,vintage_id,comparison_content_version) VALUES
-                    ('profile','density_class','D1','commune','mix_logements','housing_detail','v1','profile-comparison-v1'),
-                    ('profile','epci','E1','commune','mix_logements','housing_detail','v1','profile-comparison-v1')""")
+            conn.execute("""INSERT INTO profile_comparison_group(comparison_context,group_id,territory_type,
+                indicator_id,detail_key,sex_key,statistic,median,member_count,eligible_count,missing_count,
+                lineage_source_count,profile_content_version,reference_content_version) VALUES
+                    ('density_class','D1','commune','structure_age','<15','F','median',.4,2,2,0,0,'profile-v1','ref-v1'),
+                ('density_class','D1','commune','one_axis_fixture','length','','median',.9,2,2,0,0,'profile-v1','ref-v1'),
+                    ('epci','E1','commune','structure_age','<15','F','median',.4,3,2,1,0,'profile-v1','ref-v1'),
+                ('epci','E1','commune','one_axis_fixture','length','','median',.9,3,2,1,0,'profile-v1','ref-v1')""")
+            conn.execute("""INSERT INTO profile_comparison_territory(comparison_context,group_id,territory_type,
+                indicator_id,detail_key,sex_key,territory_id,value,status,rank,tie_count,rank_size,
+                profile_content_version,reference_content_version) VALUES
+                    ('density_class','D1','commune','structure_age','<15','F',%s,.2,'measured',2,1,2,'profile-v1','ref-v1'),
+                    ('density_class','D1','commune','structure_age','<15','F',%s,.6,'measured',1,1,2,'profile-v1','ref-v1'),
+                ('density_class','D1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
+                ('density_class','D1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
+                    ('epci','E1','commune','structure_age','<15','F',%s,.2,'measured',2,1,2,'profile-v1','ref-v1'),
+                    ('epci','E1','commune','structure_age','<15','F',%s,.6,'measured',1,1,2,'profile-v1','ref-v1'),
+                ('epci','E1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
+                ('epci','E1','commune','one_axis_fixture','length','',%s,.9,'measured',1,2,2,'profile-v1','ref-v1'),
+                    ('epci','E1','commune','structure_age','<15','F',%s,NULL,'not_available',NULL,NULL,NULL,'profile-v1','ref-v1'),
+                ('epci','E1','commune','one_axis_fixture','length','',%s,NULL,'not_available',NULL,NULL,NULL,'profile-v1','ref-v1')""",
+                (territory, peer, territory, peer, territory, peer, territory, peer, territory + 'n', territory + 'n'))
+            for context, group_id in (("density_class", "D1"), ("epci", "E1")):
+                for detail in ("principales", "secondaires", "vacants"):
+                    member_count = 2 if context == "density_class" else 3
+                    missing_count = 0 if context == "density_class" else 1
+                    conn.execute("""INSERT INTO profile_comparison_group(comparison_context,group_id,territory_type,
+                        indicator_id,detail_key,sex_key,statistic,median,member_count,eligible_count,missing_count,
+                        lineage_source_count,profile_content_version,reference_content_version)
+                        VALUES (%s,%s,'commune','mix_logements',%s,'','median',.5,%s,2,%s,1,'profile-v1','ref-v1')""",
+                        (context,group_id,detail,member_count,missing_count))
+                    for tid, value, rank, status in ((territory,.3,2,'measured'),
+                            (peer,.7,1,'measured'), *(([(territory+'n',None,None,'not_available')]
+                                if context == "epci" else []))):
+                        conn.execute("""INSERT INTO profile_comparison_territory(comparison_context,group_id,
+                            territory_type,indicator_id,detail_key,sex_key,territory_id,value,status,rank,tie_count,
+                            rank_size,profile_content_version,reference_content_version)
+                            VALUES (%s,%s,'commune','mix_logements',%s,'',%s,%s,%s,%s,%s,%s,'profile-v1','ref-v1')""",
+                            (context,group_id,detail,tid,value,status,rank,1 if rank is not None else None,
+                             2 if rank is not None else None))
+            conn.execute("""INSERT INTO comparison_source_lineage(comparison_family,comparison_context,group_id,
+                territory_type,facet_id,source_id,vintage_id,comparison_content_version) VALUES
+                ('profile','density_class','D1','commune','mix_logements','housing_detail','v1','profile-comparison-v1'),
+                ('profile','epci','E1','commune','mix_logements','housing_detail','v1','profile-comparison-v1')""")
 
             with conn.transaction():
                 _publish_fixture_resource(conn, "structure_age", "declared_profile", "profile-v1",
@@ -491,16 +459,15 @@ def test_declared_profile_postgres_api_contract(installation):
                         detail_units={detail: "%" for detail in
                                       ("principales", "secondaires", "vacants")},
                         version="2025", reference_date="2025-01-01"))
-                if installation == 'fresh':
-                    _profile_comparison_marker(conn, "structure_age",
-                        comparison_version="profile-comparison-v1", facts_version="profile-v1",
-                        group_rows=2, territory_rows=5, lineage_rows=0)
-                    _profile_comparison_marker(conn, "one_axis_fixture",
-                        comparison_version="profile-comparison-v1", facts_version="profile-v1",
-                        group_rows=2, territory_rows=5, lineage_rows=0)
-                    _profile_comparison_marker(conn, "mix_logements",
-                        comparison_version="profile-comparison-v1", facts_version="profile-v1",
-                        group_rows=6, territory_rows=15, lineage_rows=2)
+                _profile_comparison_marker(conn, "structure_age",
+                    comparison_version="profile-comparison-v1", facts_version="profile-v1",
+                    group_rows=2, territory_rows=5, lineage_rows=0)
+                _profile_comparison_marker(conn, "one_axis_fixture",
+                    comparison_version="profile-comparison-v1", facts_version="profile-v1",
+                    group_rows=2, territory_rows=5, lineage_rows=0)
+                _profile_comparison_marker(conn, "mix_logements",
+                    comparison_version="profile-comparison-v1", facts_version="profile-v1",
+                    group_rows=6, territory_rows=15, lineage_rows=2)
 
         scoped = reader_dsn + ("&" if "?" in reader_dsn else "?") + "options=" + __import__('urllib.parse').parse.quote(f"-csearch_path={schema}")
         pool = ConnectionPool(conninfo=scoped, min_size=0, max_size=1, open=True, kwargs={"autocommit": True})
@@ -572,8 +539,6 @@ def test_declared_profile_postgres_api_contract(installation):
                 for observation in result["data"]["result"]]
             initial_profile_values = [observation["value"] for observation in semantic_data["result"]]
             assert snapshot_values == initial_profile_values * 2
-            if installation == 'upgrade':
-                return
             semantic_comparison_item = {
                 "resource": "structure_age",
                 "target": {"kind": "territory", "type": "commune", "id": territory},

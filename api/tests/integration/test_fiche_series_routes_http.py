@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import pytest
 from producer_artifacts import read_owned_series_artifact, records
+from api.tests.integration.schema_template import clone_schema
 
 pytestmark = pytest.mark.integration
 
@@ -66,10 +67,8 @@ def test_canonical_owned_series_have_independent_fiche_routes():
         with psycopg.connect(os.environ["LUSK_TEST_READ_DSN"]) as read:
             assert read.execute("SELECT current_database(),current_user").fetchone() == (
                 os.environ["LUSK_TEST_DATABASE_NAME"], urlsplit(os.environ["LUSK_TEST_READ_DSN"]).username)
-        pub.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
         try:
-            pub.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
-            pub.execute((root / "api/schema.sql").read_text(encoding="utf-8"))
+            clone_schema(pub, schema)
             completed = subprocess.run(["Rscript", "scripts/smoke-fiche-series-postgres.R", schema],
                 cwd=root / "pipeline", env=os.environ.copy(), capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=900)

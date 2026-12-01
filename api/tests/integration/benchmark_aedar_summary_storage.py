@@ -58,9 +58,9 @@ def _run(schema: str, evidence_dir: Path) -> dict:
     from psycopg import sql
     import psycopg
 
-    from api.tests.integration.test_postgres_publication import (
-        _aedar_guarded_configuration,
-        _assert_aedar_server_identity,
+    from api.tests.integration.aedar_guarded import (
+        aedar_guarded_configuration as _aedar_guarded_configuration,
+        assert_aedar_server_identity as _assert_aedar_server_identity,
     )
 
     if not re.fullmatch(r"it_aedar_size_[0-9a-f]{32}", schema):

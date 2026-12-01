@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 import pytest
 import pandas as pd
 
+from api.tests.integration.schema_template import clone_schema
 from producer_artifacts import records
 
 pytestmark = pytest.mark.integration
@@ -152,14 +153,8 @@ def test_canonical_annual_grants_survive_registered_publication(tmp_path):
         with psycopg.connect(os.environ["LUSK_TEST_READ_DSN"]) as reader:
             assert reader.execute("SELECT current_database(),current_user").fetchone() == (
                 os.environ["LUSK_TEST_DATABASE_NAME"], urlsplit(os.environ["LUSK_TEST_READ_DSN"]).username)
-        pub.execute(f'CREATE SCHEMA "{schema}"')
         try:
-            pub.execute(f'SET search_path TO "{schema}"')
-            # This proof replays historical 017/018/030 DDL, including the
-            # pre-049 profile comparison singleton. Pin its reviewed schema.
-            pub.execute(subprocess.check_output(
-                ["git", "show", "a0807c710569b65c64b1154f7ab0683b671551a5:api/schema.sql"],
-                cwd=root, text=True, encoding="utf-8"))
+            clone_schema(pub, schema)
             completed = subprocess.run(
                 ["Rscript", "scripts/smoke-programme-postgres.R", schema],
                 cwd=root / "pipeline", env=smoke_env, capture_output=True,

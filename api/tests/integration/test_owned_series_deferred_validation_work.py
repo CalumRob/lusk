@@ -38,6 +38,8 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from api.tests.integration.schema_template import clone_schema
+
 pytestmark = pytest.mark.integration
 
 REFERENCE_VERSION = "owned-work-reference-v1"
@@ -75,9 +77,7 @@ def _target():
 def _new_schema(psycopg, dsn, api_root, prefix):
     schema = f"it_owned_{prefix}_" + uuid.uuid4().hex[:12]
     conn = psycopg.connect(dsn, autocommit=True)
-    conn.execute(f'CREATE SCHEMA "{schema}"')
-    conn.execute(f'SET search_path TO "{schema}"')
-    conn.execute((api_root / "schema.sql").read_text(encoding="utf-8"))
+    clone_schema(conn, schema)
     return conn, schema
 
 
@@ -191,32 +191,8 @@ def _publish_valid(conn, dataset_id, territories, content_version):
     return observations
 
 
-def _validator_source(conn, schema):
-    return conn.execute("""SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-        WHERE n.nspname=%s AND p.proname='validate_series_dataset_publication'""",
-        (schema,)).fetchone()[0]
 
 
-def _semantics_probe(psycopg, conn, territories):
-    """Focal publication outcome on one schema: accepted, rejected, restored."""
-    observations = _observation_rows(DATASET_ID, territories)
-    provenance = _provenance_rows(DATASET_ID, territories)
-    with conn.transaction():
-        _replace_publication(conn, DATASET_ID, "parity-v1", observations, provenance)
-    accepted = conn.execute("SELECT content_version FROM series_dataset_publication WHERE dataset_id=%s",
-                            (DATASET_ID,)).fetchone()
-    incomplete = [row for row in provenance if (row[2], row[3]) != (territories[1], AXIS_VALUES[1])]
-    rejected = None
-    try:
-        with conn.transaction():
-            _replace_publication(conn, DATASET_ID, "parity-v2", observations, incomplete)
-    except psycopg.Error as error:
-        rejected = str(error).strip()
-    restored = (conn.execute("SELECT content_version FROM series_dataset_publication WHERE dataset_id=%s",
-                             (DATASET_ID,)).fetchone(),
-                conn.execute("SELECT count(*) FROM series_dataset_observation WHERE dataset_id=%s",
-                             (DATASET_ID,)).fetchone())
-    return accepted, rejected, restored
 
 
 def test_owned_series_publication_validation_work_is_bounded_without_statistics():
@@ -382,55 +358,3 @@ def test_owned_series_named_reference_provenance_checks_are_unchanged():
         _cleanup(psycopg, dsn, schema)
 
 
-def test_migration_038_matches_fresh_schema_and_bounds_validation_work():
-    psycopg, dsn = _target()
-    api_root = Path(__file__).resolve().parents[2]
-    migration = api_root / "migrations/038_owned_series_provenance_set_validation.sql"
-    if not migration.exists():
-        pytest.skip("migration 038 is not present in this checkout")
-    text = migration.read_text(encoding="utf-8")
-    # The migration replaces the validator function and nothing else.
-    assert "CREATE OR REPLACE FUNCTION validate_series_dataset_publication()" in text
-    assert re.search(r"\bEXCEPT\b", text), "set-based EXCEPT validator is missing"
-    for forbidden in ("DROP ", "CREATE TRIGGER", "CREATE TABLE", "ALTER TABLE", "DELETE ", "INSERT "):
-        assert forbidden not in text, forbidden
-
-    conn, schema = _new_schema(psycopg, dsn, api_root, "upgrade")
-    fresh_conn, fresh_schema = _new_schema(psycopg, dsn, api_root, "fresh")
-    try:
-        legacy = (api_root / "migrations/015_owned_series_duration_reference.sql").read_text(
-            encoding="utf-8")
-        legacy_statement = "CREATE OR REPLACE FUNCTION validate_series_dataset_publication()" + \
-            legacy.split("CREATE OR REPLACE FUNCTION validate_series_dataset_publication()", 1)[1] \
-                  .split("END $$;", 1)[0] + "END $$;"
-        conn.execute(legacy_statement)
-        assert _validator_source(conn, schema) != _validator_source(fresh_conn, fresh_schema)
-
-        territories = _territories()
-        for connection in (conn, fresh_conn):
-            _register_reference(connection)
-        probe_territories = territories[:3]
-        assert _semantics_probe(psycopg, conn, probe_territories) == \
-            _semantics_probe(psycopg, fresh_conn, probe_territories)
-        assert MISSING_PROVENANCE in _semantics_probe(psycopg, fresh_conn, probe_territories)[1]
-
-        conn.execute(text)
-        assert _validator_source(conn, schema) == _validator_source(fresh_conn, fresh_schema)
-        assert _semantics_probe(psycopg, conn, probe_territories) == \
-            _semantics_probe(psycopg, fresh_conn, probe_territories)
-
-        for connection, label in ((conn, "migrated"), (fresh_conn, "fresh")):
-            observations = _observation_rows("upgrade_work", territories)
-            provenance = _provenance_rows("upgrade_work", territories)
-            before = _tuple_visits(connection, schema if label == "migrated" else fresh_schema)
-            with connection.transaction():
-                _write_publication(connection, "upgrade_work", "work-v1", observations, provenance)
-            after = _tuple_visits(connection, schema if label == "migrated" else fresh_schema)
-            visits = sum(after[name] - before.get(name, 0) for name in after)
-            print(f"{label} owned-series deferred validation: observations={len(observations)} "
-                  f"tuple_visits={visits}")
-            assert visits <= WORK_BOUND_PER_OBSERVATION * len(observations), label
-    finally:
-        conn.close()
-        fresh_conn.close()
-        _cleanup(psycopg, dsn, schema, fresh_schema)

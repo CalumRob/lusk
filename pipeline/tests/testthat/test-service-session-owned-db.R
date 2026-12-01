@@ -23,9 +23,6 @@
   } else {
     owner <- .adopt_db_connect()
     build <- function(con, schema) {
-      sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
-                             warn = FALSE), collapse = "\n")
-      for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
       base <- artefacts_fixture_reference()$rows
       rows <- data.frame(territory_id = base$territory_id,
         territory_type = base$territory_type, name = base$territory_id,
@@ -59,7 +56,7 @@
     value <- build(owner, schema)
     list(root = if (identical(shape, "adopt")) value$fixture$root else value$root,
       value = value)
-  })
+  }, template = identical(shape, "apply"))
   list(shape = shape, owner = owner, schema = built$schema,
     root = built$value$root, value = built$value$value)
 }

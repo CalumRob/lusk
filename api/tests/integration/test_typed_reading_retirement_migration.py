@@ -18,8 +18,11 @@ import pytest
 
 from api.tests.integration.resource_publication_fixtures import publish_aedar, publish_indicator
 from api.tests.integration.test_per_resource_publication_http import FOCAL, PEER, _seed
-from api.tests.integration.test_postgres_publication import (
-    _aedar_guarded_configuration, _assert_aedar_server_identity, _dsn_with_schema)
+from api.tests.integration.aedar_guarded import (
+    aedar_guarded_configuration as _aedar_guarded_configuration,
+    assert_aedar_server_identity as _assert_aedar_server_identity,
+)
+from api.tests.integration.test_postgres_publication import _dsn_with_schema
 
 pytestmark = pytest.mark.integration
 

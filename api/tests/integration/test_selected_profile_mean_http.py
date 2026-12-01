@@ -25,8 +25,12 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from api.tests.integration.test_postgres_publication import (
-    _aedar_guarded_configuration, _dsn_with_schema)
+from api.tests.integration.schema_template import clone_schema
+
+from api.tests.integration.aedar_guarded import (
+    aedar_guarded_configuration as _aedar_guarded_configuration,
+)
+from api.tests.integration.test_postgres_publication import _dsn_with_schema
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue
 from api.tests.integration.resource_publication_fixtures import publish_indicator
 
@@ -96,7 +100,6 @@ def mean_db(integration_db_mutex):
     schema = "it_mean_" + uuid.uuid4().hex[:16]
     scoped_publish = _dsn_with_schema(publish_dsn, schema)
     scoped_read = _dsn_with_schema(read_dsn, schema)
-    schema_sql = (Path(__file__).resolve().parents[2] / "schema.sql").read_text(encoding="utf-8")
     created = False
     state_before = state_after = None
     with _guarded_identity(publish_dsn, read_dsn) as (publisher, _reader):
@@ -105,10 +108,8 @@ def mean_db(integration_db_mutex):
         assert schema not in state_before[0]
     try:
         with psycopg.connect(publish_dsn, autocommit=True) as publisher:
-            publisher.execute(f'CREATE SCHEMA "{schema}"')
             created = True
-            publisher.execute(f'SET search_path TO "{schema}"')
-            publisher.execute(schema_sql)
+            clone_schema(publisher, schema)
             reader_role = urlsplit(read_dsn).username
             quoted = '"' + reader_role.replace('"', '""') + '"'
             publisher.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO {quoted}')

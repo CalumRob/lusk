@@ -21,10 +21,12 @@ $env:LUSK_TEST_READ_DSN = "postgresql://lusk_it_reader:...@localhost:5432/lusk_i
 ```
 
 The publisher role must be allowed to create a schema in that disposable
-database. Each invocation creates a random, private schema and applies the
-current `api/schema.sql` there. It grants only `USAGE` on that schema and `SELECT`
-on its tables to the configured read role. The read-role test verifies an
-`INSERT` is denied. Do not grant the test roles access to production data.
+database. Each invocation builds the current `api/schema.sql` once into a
+private `lusk_tpl_*` template and clones it into each random, private test
+schema (see the template section below). Tests grant only `USAGE` on their
+schema and `SELECT` on its tables to the configured read role. The read-role
+test verifies an `INSERT` is denied. Do not grant the test roles access to
+production data.
 
 ```powershell
 python -m pytest api/tests/integration -m integration
@@ -44,10 +46,12 @@ interleave database work with a live guarded fixture. A module-lifetime guard
 also fails in the owning module if a new `it_*` schema survives its teardown.
 
 The current PostgreSQL integration tests exercise database-backed serving,
-publication contracts, and guarded migration rehearsals against an explicitly
-provided disposable database. They do not invoke the retired Python importer or
-read production artifacts. The `legacy_*.sql` files below are historical schema
-references; the current suite does not rehearse those importer-era layouts.
+publication contracts and the not-yet-live migration-050 checks against an
+explicitly provided disposable database. Rehearsals of migrations already
+applied live (up to and including 049) were retired with #1240. The suite does
+not invoke the retired Python importer or read production artifacts. The
+`legacy_*.sql` files below are historical schema references; the current suite
+does not rehearse those importer-era layouts.
 
 No external database is touched during ordinary development/test runs. The
 integrator must inspect the DSNs and disposable target before opting in.
@@ -378,17 +382,13 @@ This is a populated comparison-storage upgrade rehearsal, not a
 restored production-database or deployed-API rehearsal. The pinned Git object
 must be available locally; no network fetch or pipeline data is needed.
 
-### Littoral reference migration proof (#1041)
+### Littoral reference publisher proof (#1041)
 
-The focused, non-retained migration rehearsal upgrades a populated pre-043
-`territory_reference` and compares it with a fresh `api/schema.sql` install. It
-holds `Local\LuskIntegrationContractDb` for the whole process, requires the
-documented cleanup opt-in, creates only its own random schemas, and always
-drops them in `finally`. Without the guarded `LUSK_TEST_*` DSNs the module
-skips. It proves existing rows/markers survive, old rows keep NULL/NULL, both
-column sets and the closed CHECK agree, and invalid classifications fail.
+The pre-043 migration rehearsal was retired with #1240 (migration 043 is
+applied live); the current `territory_reference` contract is covered by the
+schema template and the publisher proof below.
 
-The companion real-adapter proof is
+The real-adapter proof is
 `test_littoral_reference_publisher.py`: it applies a fresh `api/schema.sql` in
 one random schema, runs `pipeline/scripts/smoke-littoral-reference.R` against a
 small synthetic classified reference (valid publish, marker, no-op,
@@ -406,24 +406,22 @@ $env:PYTHONPATH = '.'
 $env:PGCONNECT_TIMEOUT = '5'
 $env:PGOPTIONS = '-c statement_timeout=45000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000'
 $env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
-python -m pytest api/tests/integration/test_littoral_reference_migration.py -q
 python -m pytest api/tests/integration/test_littoral_reference_publisher.py -q
 ```
 
-### AEDAR littoral sibling migration proof (#1043)
+### AEDAR littoral summary trigger proof (#1043)
 
-The focused, non-retained migration rehearsal
-`api/tests/integration/test_aedar_littoral_migration.py` applies a fresh
-`api/schema.sql` in an own random `it_littoral_aedar_*` schema and proves: an
-existing complete pre-extension AEDAR generation (zero littoral groups and
+The focused, non-retained proof
+`api/tests/integration/test_aedar_littoral_summary_trigger.py` clones the
+current `api/schema.sql` into its own random `it_littoral_aedar_*` schema and
+proves: a complete pre-extension AEDAR generation (zero littoral groups and
 counters) still commits; an incomplete littoral generation is rejected with a
-named reason; a complete C/NC generation commits in the SIBLING summary table
-with density counters still correct and no C/NC inserted into the density
-summary; and replaying migration 045 on a current schema leaves the AEDAR
-catalog structurally unchanged with both widened CHECKs present. It holds the
-shared mutex for the whole process, verifies both dedicated roles and the exact
-`lusk_it_contract` database before any DDL, and drops only its own schemas in
-`finally`. Without the guarded `LUSK_TEST_*` DSNs it skips.
+named reason; and a complete C/NC generation commits in the SIBLING summary
+table with density counters still correct and no C/NC inserted into the density
+summary. The migration-045 replay was retired with #1240 (045 is applied live).
+It holds the shared mutex for the whole process, verifies both dedicated roles
+and the exact `lusk_it_contract` database before any DDL, and drops only its own
+schema in `finally`. Without the guarded `LUSK_TEST_*` DSNs it skips.
 
 ```powershell
 $env:PGPASSFILE = Join-Path $env:APPDATA 'PostgreSQL\pgpass.conf'
@@ -435,7 +433,7 @@ $env:PYTHONPATH = '.'
 $env:PGCONNECT_TIMEOUT = '5'
 $env:PGOPTIONS = '-c statement_timeout=45000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000'
 $env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
-python -m pytest api/tests/integration/test_aedar_littoral_migration.py -q
+python -m pytest api/tests/integration/test_aedar_littoral_summary_trigger.py -q
 ```
 
 ### Guarded-loop policy (owner decision 2026-11-26)
@@ -449,6 +447,42 @@ verifies receipt/head/clean-tree and compares with the same suite on
 `origin/main`. No scheduled/nightly guarded runs. The focused commands below are
 instructions for eligible proofs, not a standing schedule; the complete rule is
 in `AGENTS.md`.
+
+### Retired migration rehearsals and the run template (#1240)
+
+Owner rule (2026-12-01): a migration's own tests are retired once that migration
+is applied live. Every migration up to and including 049 is applied on `lusk`, so
+the guarded rehearsals that rebuilt a pre-049 schema (for example 004-036, 025,
+043, 044, 047 and 048) are gone; current behaviour keeps its coverage against
+`api/schema.sql`. Migrations not yet applied live (050 onward) keep their tests,
+and a rehearsal that also carries a not-yet-live or current check keeps that
+check (the #1239 050 additions in the 046/049 and adopt/baseline files are
+kept).
+
+Each layer builds the current `api/schema.sql` once per run into a private
+`lusk_tpl_<epoch>_<hex>` schema and clones it per test with
+`api/tests/integration/schema_clone.sql`. `CREATE DATABASE ... TEMPLATE` is not
+usable: the target is the shared `lusk_it_contract` database with its two test
+roles, and per-run isolation is a disposable schema. The template is dropped at
+session exit (Python session fixture; R exit finalizer), so the runner still
+reports `Leftover schemas: none`, and the per-run random `it_*` schemas remain
+disposable. Only templates older than 12 hours (embedded creation epoch) are
+swept as abandoned; a live template from a concurrent lock-free filtered run is
+never dropped.
+
+The clone covers exactly these object kinds: tables (columns, types, NOT NULL,
+defaults, identity, generated columns, comments), named CHECK/PRIMARY
+KEY/UNIQUE/EXCLUSION constraints, named non-constraint indexes, foreign keys,
+functions, triggers, and table/schema/function/sequence grants (non-owner
+entries, with grant option). Identity sequences are created per clone and
+verified per schema. It does **not** clone data, standalone sequences, views,
+materialized views, domains/enums/standalone composites, procedures/aggregates,
+foreign tables or partitioned tables. `test_schema_template.py` and
+`test-schema-template-db.R` fail loudly if `schema.sql` introduces an object
+kind outside that list, compare every cloned object and grant with a fresh
+`schema.sql` install, and fail if any cloned definition still points at the
+template (`lusk_tpl_*`) or if an identity sequence is not owned by its own
+schema.
 
 ### Per-resource publication (migration 046 and scalar apply, #1137)
 
@@ -482,22 +516,11 @@ $env:TESTTHAT_PARALLEL = 'FALSE'
 Rscript -e "testthat::test_local(filter='apply-scalar-db', stop_on_failure=TRUE)"
 ```
 
-### Declared-profile cascade and migration 047 (#1138)
+### Declared-profile cascade proof (#1138)
 
-`test_profile_resource_comparison_migration.py` is the guarded, non-retained
-populated-upgrade rehearsal of migration 047 (per-resource profile comparison
-marker). It uses the same documented `lusk_it_contract` DSNs, dedicated roles,
-private `PGPASSFILE`, mutex, cleanup opt-in and runtime identity checks, owns
-only its two random schemas, and drops them in `finally`. It proves the global
-`table_publication['declared_profile']` marker and the
-`profile_comparison_publication` singleton survive, the new relation matches a
-fresh `schema.sql`, and its CHECK/PK behaviour rejects a negative count and a
-duplicate indicator. Without the `LUSK_TEST_*` variables it skips before any
-connection.
-
-```powershell
-python -m pytest api/tests/integration/test_profile_resource_comparison_migration.py -q
-```
+The migration-047 rehearsal was retired with #1240 (047 is applied live); the
+per-resource profile comparison contract is covered by `api/schema.sql` and the
+template clone. The end-to-end apply proof below remains.
 
 **Retirement boundary (#1141).** The expand-phase coexistence ended with
 migration 049: typed readings and the global scalar/profile markers are gone,
@@ -525,23 +548,20 @@ Rscript -e "testthat::test_local(filter='apply-profile-db', stop_on_failure=TRUE
 
 ### Per-resource API readers and database discovery (#1140)
 
-`test_resource_descriptor_migration.py` rehearses additive migration 048 on a
-populated registry, proves the old registry/global marker rows survive, checks
-descriptor object/FK behaviour and replay, and compares the new relation and
-index with a fresh `schema.sql`. `test_per_resource_publication_http.py` uses a
-fresh random schema and documented SQL fixtures to exercise the real read-role
-SQL/HTTP path: scalar and profile reads use their resource versions while old
-global markers remain; publishing B does not stale A; retirement disappears
-from `/api/resources` and returns typed `503` (including a v2 item outcome); a
-new registry descriptor appears without an image change; and a grammar-known
+The migration-048 rehearsal was retired with #1240 (048 is applied live). The
+current proof is `test_per_resource_publication_http.py`: it clones the current
+schema and uses documented SQL fixtures to exercise the real read-role SQL/HTTP
+path: scalar and profile reads use their resource versions while old global
+markers remain; publishing B does not stale A; retirement disappears from
+`/api/resources` and returns typed `503` (including a v2 item outcome); a new
+registry descriptor appears without an image change; and a grammar-known
 resource with no registry row fails closed rather than being reported unknown.
-Both proofs hold `Local\LuskIntegrationContractDb`, verify the exact documented
-database/roles before DDL, require the cleanup opt-in, create only their own
-schemas and drop them in `finally`. Without guarded DSNs they skip before any
+It holds `Local\LuskIntegrationContractDb`, verifies the exact documented
+database/roles before DDL, requires the cleanup opt-in, creates only its own
+schema and drops it in `finally`. Without guarded DSNs it skips before any
 connection.
 
 ```powershell
-python -m pytest api/tests/integration/test_resource_descriptor_migration.py -q
 python -m pytest api/tests/integration/test_per_resource_publication_http.py -q
 ```
 
@@ -641,19 +661,21 @@ Neither proof switches a real database: the live switch-over is #1217.
 
 ## Current retained model and migration selectors
 
-Migration 036 is the guarded populated-schema retirement rehearsal. Migration
-039 is the scalar/ordered-series comparison base repair and follows the
-dependency order **030 -> 039 -> 033 -> 034**. Migration 037 is applied and
-exercised by the exhaustive AEDAR publisher-to-HTTP proof; it has no standalone
-fast selector. Do not confuse these current selectors with the historical
-migration 009 procedure retained in
-[`migrations/README.md`](../../migrations/README.md).
+Migration 036 and 039 rehearsals were retired with #1240 (both applied live);
+the comparison-base and legacy-retirement contracts are covered by the current
+`api/schema.sql` and its template clone. Migration 037 is applied and exercised
+by the exhaustive AEDAR publisher-to-HTTP proof; it has no standalone fast
+selector. Migration 046 and 049 rehearsals remain because #1239 extended them
+with migration-050 parity; 050 is not applied live, so its tests stay. Do not
+confuse these current selectors with the historical migration 009 procedure
+retained in [`migrations/README.md`](../../migrations/README.md).
 
 ```powershell
 # From repository root; use the guarded DSNs above.
-python -m pytest api/tests/integration/test_postgres_publication.py -k test_migration_036 -q
-python -m pytest api/tests/integration/test_postgres_publication.py -k test_migration_039 -q
-python -m pytest "api/tests/integration/test_postgres_publication.py::test_synthetic_r_comparison_lineage_publish_to_api_reader[bases_absent_upgrade]" -q
+# 046/049 rehearsals also prove migration-050 parity (050 is not live yet).
+python -m pytest api/tests/integration/test_resource_publication_migration.py -q
+python -m pytest api/tests/integration/test_typed_reading_retirement_migration.py -q
+python -m pytest api/tests/integration/test_schema_template.py -q
 
 # Migration 037 is part of this comprehensive AEDAR proof (about 8 minutes).
 # Do not run it as part of quick harness iteration.
