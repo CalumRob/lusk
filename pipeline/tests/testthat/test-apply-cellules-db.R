@@ -58,27 +58,29 @@
   })$value
 }
 
-# ONE densite artefact, built exactly as the splitter builds it: the package's
-# bounded scalar projection, the producer's own comparison, and the Cellule grain
-# derived by the artefact writer (never by the test).
-.guarded_cellules_artefact <- function(root, values = c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)) {
-  projection <- artefacts_fixture_scalar_indicator("densite", "src_densite", values)
-  projection$descriptors$label <- "Densité de population"
+# ONE scalar artefact (densite by default), built exactly as the splitter builds
+# it: the package's bounded scalar projection, the producer's own comparison, and
+# the Cellule grain derived by the artefact writer (never by the test).
+.guarded_cellules_artefact <- function(root, values = c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30),
+                                       id = "densite") {
+  source_id <- paste0("src_", id)
+  projection <- artefacts_fixture_scalar_indicator(id, source_id, values)
+  projection$descriptors$label <- paste("Indicateur", id)
   projection$descriptors$unit <- "hab/km2"
   reference <- artefacts_fixture_reference()
-  comparison <- comparaison_scalaire_ressource(projection, "densite", reference)
+  comparison <- comparaison_scalaire_ressource(projection, id, reference)
   contenu <- contenu_artefact(
     faits_forme(REGISTRE_FORMES_RESSOURCE[["scalar"]], projection),
     projection$descriptors, projection$provenance, comparison)
-  digests <- artefacts_fixture_digests("src_densite")
+  digests <- artefacts_fixture_digests(source_id)
   version <- version_artefact(contenu)
-  ecrit <- ecrire_artefact_ressource("densite", "scalar", contenu,
-    digests_lignage = digests_lignage_ressource("src_densite", digests),
-    root = root, cellules = cellules_artefact("densite", "scalar", version, contenu))
+  ecrit <- ecrire_artefact_ressource(id, "scalar", contenu,
+    digests_lignage = digests_lignage_ressource(source_id, digests),
+    root = root, cellules = cellules_artefact(id, "scalar", version, contenu))
   list(version = ecrit$version, reference = reference, projection = projection,
-       artefact = lire_artefact_ressource("densite", ecrit$version, root = root),
-       lock = stats::setNames(list(list(sha256 = "sha256-src_densite",
-                                        acquired_at = "2026-01-01")), "src_densite"))
+       artefact = lire_artefact_ressource(id, ecrit$version, root = root),
+       lock = stats::setNames(list(list(sha256 = paste0("sha256-", source_id),
+                                        acquired_at = "2026-01-01")), source_id))
 }
 
 .guarded_cellules_nombre <- function(con, sql, ...) {
@@ -99,7 +101,8 @@ test_that("guarded: apply publishes the artefact into the Cellule store, fact fo
   fixture <- .guarded_cellules_artefact(root)
   expect_true(is.list(fixture$artefact$cellules))
 
-  apply_publication("densite", root = root, registre = fixture$lock, con = con)
+  apply_publication("densite", root = root, registre = fixture$lock, con = con,
+                    to_cellules = "densite")
 
   registre <- DBI::dbGetQuery(con, paste0(
     "SELECT shape,storage,content_version,reference_content_version,retired ",
@@ -204,15 +207,25 @@ test_that("guarded: apply publishes the artefact into the Cellule store, fact fo
     "ORDER BY comparison_context,group_id,cohort_type,source_id,vintage_id"))
   expect_equal(nrow(lignage), nrow(rows$comparison$lineage))
 
-  # The descriptor the reader projects is the artefact's own descriptor grain.
+  # The descriptor the reader projects is the artefact's own descriptor grain,
+  # with the version's declared Règle d'absence.
   descripteur <- DBI::dbGetQuery(con, paste0(
     "SELECT descriptor->>'label' AS label,descriptor->>'unit' AS unit,",
-    "descriptor->>'descriptor_version' AS version,descriptor->>'theme_id' AS theme ",
-    "FROM cellule_resource_descriptor WHERE resource_id='densite'"))
-  expect_identical(descripteur$label[[1L]], "Densité de population")
+    "descriptor->>'descriptor_version' AS version,descriptor->>'theme_id' AS theme,",
+    "absence_rule FROM cellule_resource_descriptor WHERE resource_id='densite'"))
+  expect_identical(descripteur$label[[1L]], "Indicateur densite")
   expect_identical(descripteur$unit[[1L]], "hab/km2")
   expect_identical(descripteur$version[[1L]], "densite-descriptor-v1")
   expect_identical(descripteur$theme[[1L]], "demographie")
+  expect_identical(descripteur$absence_rule[[1L]], "missing")
+
+  # The grain is add-only: two extra files, and the content manifest never lists
+  # them (ADR-0049 §5).
+  dossier <- file.path(root, "densite", fixture$version)
+  expect_true(file.exists(file.path(dossier, "cellules.rds")))
+  expect_true(file.exists(file.path(dossier, "cellules-manifest.json")))
+  expect_false("cellules.rds" %in% unlist(jsonlite::fromJSON(
+    file.path(dossier, "manifest.json"), simplifyVector = FALSE)$files))
 
   # The shape's tables stay empty: the registry decided the store.
   expect_equal(.guarded_cellules_nombre(con,
@@ -230,13 +243,18 @@ test_that("guarded: only the live version is stored", {
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
   premier <- .guarded_cellules_artefact(root)
-  apply_publication("densite", root = root, registre = premier$lock, con = con)
+  apply_publication("densite", root = root, registre = premier$lock, con = con,
+                    to_cellules = "densite")
   expect_equal(.guarded_cellules_nombre(con,
     "SELECT count(*) FROM cellule_fact"), nrow(premier$projection$facts))
 
   second <- .guarded_cellules_artefact(root, c(11, 11, 6, 4, NA, 101, 51, 9, 9, 31))
   expect_false(identical(second$version, premier$version))
+  # Une ressource déjà déplacée y RESTE : sans le drapeau, `apply` garde son magasin.
   apply_publication("densite", root = root, registre = second$lock, con = con)
+  expect_identical(DBI::dbGetQuery(con,
+    "SELECT storage FROM resource_publication WHERE resource_id='densite'")$storage[[1L]],
+    "cellule")
 
   expect_equal(.guarded_cellules_nombre(con,
     "SELECT count(DISTINCT content_version) FROM cellule_fact"), 1)
@@ -272,7 +290,8 @@ test_that("guarded: the store refuses an undeclared Cellule, a value without mes
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
   fixture <- .guarded_cellules_artefact(root)
-  apply_publication("densite", root = root, registre = fixture$lock, con = con)
+  apply_publication("densite", root = root, registre = fixture$lock, con = con,
+                    to_cellules = "densite")
   version <- fixture$version
   # RPostgres warns when a statement after a failed one opens a new result set;
   # the refusal itself is what this test asserts.
@@ -300,6 +319,35 @@ test_that("guarded: the store refuses an undeclared Cellule, a value without mes
     "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'inconnu')")),
     "violates check constraint")
 
+  # The value is a number OR a boolean, exactly one, and only when measured.
+  expect_error(refus(paste0(
+    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
+    "target_type,value,value_boolean,status) VALUES('densite',$1,'0','c9','commune',",
+    "12,true,'measured')")), "violates check constraint")
+  expect_error(refus(paste0(
+    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
+    "target_type,status) VALUES('densite',$1,'0','c9','commune','measured')")),
+    "violates check constraint")
+  # A membership is a boolean value, and it is accepted (with its source vintage).
+  suppressWarnings(DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0(
+      "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
+      "target_type,value_boolean,status) VALUES('densite',$1,'0','c10','commune',true,'measured')"),
+      params = list(version))
+    DBI::dbExecute(con, paste0(
+      "INSERT INTO cellule_fact_source(resource_id,content_version,target_id,cellule_key,",
+      "source_id,vintage_id) VALUES('densite',$1,'c10','0','src_densite','2020')"),
+      params = list(version))
+  }))
+  expect_true(suppressWarnings(DBI::dbGetQuery(con, paste0(
+    "SELECT value_boolean FROM cellule_fact WHERE resource_id='densite' ",
+    "AND target_id='c10'")))$value_boolean[[1L]])
+
+  # The Règle d'absence is a closed, typed column on the version's descriptor.
+  expect_error(suppressWarnings(DBI::dbExecute(con, paste0(
+    "UPDATE cellule_resource_descriptor SET absence_rule='peut_etre' ",
+    "WHERE resource_id='densite'"))), "violates check constraint")
+
   # A Cellule that exists carries at least one source vintage: the constraint
   # trigger is deferred, so it fires when the writing transaction commits.
   expect_error(suppressWarnings(DBI::dbWithTransaction(con, DBI::dbExecute(con, paste0(
@@ -324,4 +372,93 @@ test_that("guarded: the store refuses an undeclared Cellule, a value without mes
   expect_identical(motif$status[[1L]], "suppressed")
   expect_identical(motif$reason[[1L]], "secret statistique")
   expect_true(is.na(motif$value[[1L]]))
+})
+
+test_that("guarded: the switch-over is an explicit per-resource decision", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  a <- .guarded_cellules_artefact(root, id = "indicateur_a")
+  b <- .guarded_cellules_artefact(root, c(2, 4, 6, 8, 10, 20, 40, 1, 2, 3),
+                                  id = "indicateur_b")
+  registre <- c(a$lock, b$lock)
+
+  # Two scalars, the flag for ONE of them: only that one moves.
+  apply_publication(c("indicateur_a", "indicateur_b"), root = root,
+                    registre = registre, con = con, to_cellules = "indicateur_a")
+  etat <- DBI::dbGetQuery(con, paste0(
+    "SELECT resource_id,storage FROM resource_publication ORDER BY resource_id"))
+  expect_identical(etat$resource_id, c("indicateur_a", "indicateur_b"))
+  expect_identical(etat$storage, c("cellule", "legacy"))
+  expect_equal(.guarded_cellules_nombre(con,
+    "SELECT count(*) FROM cellule_fact WHERE resource_id='indicateur_b'"), 0)
+  expect_true(.guarded_cellules_nombre(con, paste0(
+    "SELECT count(*) FROM scalar_observation WHERE indicator_id='indicateur_b'")) > 0)
+
+  # Re-publishing WITHOUT the flag keeps each resource where it is.
+  a2 <- .guarded_cellules_artefact(root, c(1, 1, 1, 1, NA, 1, 1, 1, 1, 1),
+                                   id = "indicateur_a")
+  b2 <- .guarded_cellules_artefact(root, c(3, 5, 7, 9, 11, 21, 41, 2, 3, 4),
+                                   id = "indicateur_b")
+  apply_publication(c("indicateur_a", "indicateur_b"), root = root,
+                    registre = c(a2$lock, b2$lock), con = con)
+  apres <- DBI::dbGetQuery(con, paste0(
+    "SELECT resource_id,storage FROM resource_publication ORDER BY resource_id"))
+  expect_identical(apres$storage, c("cellule", "legacy"))
+  expect_identical(DBI::dbGetQuery(con, paste0(
+    "SELECT content_version FROM resource_publication WHERE resource_id='indicateur_a'"))
+      $content_version[[1L]], a2$version)
+  expect_equal(.guarded_cellules_nombre(con,
+    "SELECT count(*) FROM cellule_fact WHERE resource_id='indicateur_a'"),
+    nrow(a2$projection$facts))
+
+  # A flag on a resource whose artefact has no Cellule grain refuses, with zero writes.
+  projection <- artefacts_fixture_scalar_indicator("indicateur_c", "src_c", 1:10)
+  contenu_c <- contenu_artefact(
+    faits_forme(REGISTRE_FORMES_RESSOURCE[["scalar"]], projection),
+    projection$descriptors, projection$provenance,
+    comparaison_scalaire_ressource(projection, "indicateur_c",
+                                   artefacts_fixture_reference()))
+  sans_grain <- ecrire_artefact_ressource("indicateur_c", "scalar", contenu_c,
+    digests_lignage = artefacts_fixture_digests("src_c"), root = root)
+  expect_false(file.exists(file.path(root, "indicateur_c", sans_grain$version,
+                                     "cellules.rds")))
+  err <- tryCatch(apply_publication("indicateur_c", root = root,
+    registre = stats::setNames(list(list(sha256 = "sha256-src_c",
+                                         acquired_at = "2026-01-01")), "src_c"),
+    con = con, to_cellules = "indicateur_c"), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "cellules_absentes")
+  expect_equal(.guarded_cellules_nombre(con, paste0(
+    "SELECT count(*) FROM resource_publication WHERE resource_id='indicateur_c'")), 0)
+})
+
+test_that("guarded: apply refuses a schema without migration 050", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_cellules_artefact(root)
+  # A serving schema that predates migration 050: no store column, no store.
+  DBI::dbExecute(con, "ALTER TABLE resource_publication DROP COLUMN storage")
+  DBI::dbExecute(con, "DROP TABLE cellule_fact_source, cellule_fact, cellule_dimension,
+    cellule_comparison_source, cellule_comparison_territory, cellule_comparison_group,
+    cellule_resource_descriptor")
+  avant <- DBI::dbGetQuery(con,
+    "SELECT resource_id,shape,content_version,retired FROM resource_publication")
+  err <- tryCatch(apply_publication("densite", root = root, registre = fixture$lock,
+                                    con = con), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "migration_050_absente")
+  # Zero writes.
+  expect_identical(DBI::dbGetQuery(con,
+    "SELECT resource_id,shape,content_version,retired FROM resource_publication"), avant)
+  expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM scalar_observation"), 0)
 })

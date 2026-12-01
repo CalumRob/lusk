@@ -151,6 +151,16 @@ test_that("guarded: real full-path publication adopts every shape with unchanged
   expect_equal(nrow(DBI::dbGetQuery(con, paste0(
     "SELECT * FROM resource_publication_event WHERE operation='adopt'"))), length(attendus))
 
+  # The operator flow is adopt -> 049 -> 050 -> listing/plan/apply: the rehearsal
+  # applies the part of 050 the registry tools need (the store column; the Cellule
+  # tables are unused by an all-legacy adoption), then checks listing/plan/apply
+  # on the migrated schema. `adopt` itself ran before it, without the column.
+  DBI::dbExecute(con, paste0(
+    "ALTER TABLE resource_publication ADD COLUMN IF NOT EXISTS storage text NOT NULL ",
+    "DEFAULT 'legacy' CHECK (storage IN ('legacy','cellule'))"))
+  expect_identical(DBI::dbGetQuery(con, paste0(
+    "SELECT DISTINCT storage FROM resource_publication"))$storage, "legacy")
+
   # The operator path to "plan shows every resource unchanged": `listing --output`
   # reads the live registry read-only through the shared seam and writes the file
   # `plan` (which never connects, #1136) consumes via LUSK_LIVE_LISTING. Both are

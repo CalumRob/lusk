@@ -13,6 +13,11 @@
 CELLULE_STATUTS <- c("measured", "suppressed", "not_available", "unsupported",
                      "not_published")
 
+# La Règle d'absence d'une version, close (ADR-0050 décision 2) : « manquante »
+# (défaut : inconnu, jamais zéro, jamais faux) ou « non » (une liste fermée de
+# membres — un territoire absent n'est pas membre).
+CELLULE_REGLES_ABSENCE <- c("missing", "no")
+
 # Le magasin de Cellules, dans l'ordre de suppression (enfants d'abord). Le
 # pointeur de registre est écrit dans la même transaction, avant ces lignes.
 CELLULE_TABLES <- c("cellule_comparison_source", "cellule_comparison_territory",
@@ -71,6 +76,17 @@ convertir_scalaire_cellules <- function(artefact) {
     stop("The Cellule converter requires a published resource version", call. = FALSE)
   rows <- projeter_artefact_scalaire(artefact)
   cle <- cle_cellule()
+  # La Règle d'absence est déclarée par la version (défaut « manquante ») et doit
+  # appartenir au jeu fermé : un convertisseur ne devine jamais ce qu'une absence
+  # signifie (ADR-0050 décision 2).
+  descripteur_lu <- if (is.data.frame(artefact$contenu$descriptor))
+    as.list(artefact$contenu$descriptor[1L, , drop = FALSE]) else
+    artefact$contenu$descriptor
+  regle_absence <- if (is.list(descripteur_lu) && !is.null(descripteur_lu$absence_rule))
+    as.character(descripteur_lu$absence_rule)[[1L]] else "missing"
+  if (!identical(regle_absence, "missing") && !identical(regle_absence, "no"))
+    stop("Règle d'absence inconnue : ", regle_absence, " (jeu fermé : ",
+         paste(CELLULE_REGLES_ABSENCE, collapse = ", "), ")", call. = FALSE)
 
   observations <- rows$observations
   if (!is.data.frame(observations))
@@ -164,6 +180,7 @@ convertir_scalaire_cellules <- function(artefact) {
     cellule_comparison_source = enveloppe(lignage),
     cellule_resource_descriptor = data.frame(
       resource_id = id, content_version = version,
+      absence_rule = regle_absence,
       descriptor = as.character(descripteur_cellules(rows$descriptor)),
       stringsAsFactors = FALSE),
     sources = rows$sources, vintages = rows$vintages)
@@ -181,12 +198,4 @@ cellules_artefact <- function(ressource, forme, version, contenu) {
   convertisseur(list(ressource = as.character(ressource),
                      version = as.character(version),
                      forme = as.character(forme), contenu = contenu))
-}
-
-# Le magasin qui sert une ressource : les Cellules quand l'artefact les porte,
-# sinon les tables de sa forme. C'est la seule branche de stockage du chemin
-# d'écriture — jamais une branche par forme.
-stockage_artefact <- function(artefact) {
-  cellules <- if (is.list(artefact)) artefact$cellules else NULL
-  if (is.list(cellules)) "cellule" else "legacy"
 }

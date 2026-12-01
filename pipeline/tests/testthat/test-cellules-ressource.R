@@ -81,21 +81,30 @@ test_that("le convertisseur scalaire projette les lignes de la forme dans le mag
   expect_identical(descripteur$allowed_levels,
                    c("commune", "epci", "departement", "region"))
   expect_null(descripteur$discovery)
+  # La Règle d'absence de la version est déclarée, close, et « manquante » par défaut.
+  expect_identical(cellules$cellule_resource_descriptor$absence_rule, "missing")
 
   # Aucun état hors du Statut de Cellule ne peut entrer dans le magasin.
   hors_jeu <- fixture
   hors_jeu$projection$facts$status <- rep("inconnu", nrow(hors_jeu$projection$facts))
   expect_error(cellules_artefact("densite", "scalar", artefact$version,
     .cellules_contenu(hors_jeu)), "Statut de Cellule")
+
+  # Aucune Règle d'absence hors du jeu fermé n'est acceptée.
+  regle_inconnue <- .cellules_contenu(fixture)
+  regle_inconnue$descriptor$absence_rule <- "peut_etre"
+  expect_error(cellules_artefact("densite", "scalar", artefact$version, regle_inconnue),
+    "Règle d'absence inconnue")
+  regle_non <- .cellules_contenu(fixture)
+  regle_non$descriptor$absence_rule <- "no"
+  expect_identical(cellules_artefact("densite", "scalar", artefact$version,
+    regle_non)$cellule_resource_descriptor$absence_rule, "no")
 })
 
 test_that("une forme sans convertisseur ne produit aucune Cellule", {
   expect_null(cellules_artefact("aedar", "aedar", "v1", list()))
   expect_null(cellules_artefact("prix_m2", "owned_series", "v1", list()))
   expect_null(cellules_artefact("distribution_dpe", "declared_profile", "v1", list()))
-  # Le magasin d'une ressource est une propriété de son artefact, jamais de sa forme.
-  expect_identical(stockage_artefact(list(forme = "scalar")), "legacy")
-  expect_identical(stockage_artefact(list(forme = "scalar", cellules = list())), "cellule")
 })
 
 test_that("l'artefact porte ses Cellules sans changer la Version de ressource publiée", {
@@ -106,19 +115,43 @@ test_that("l'artefact porte ses Cellules sans changer la Version de ressource pu
   version <- version_artefact(contenu)
   cellules <- cellules_artefact("densite", "scalar", version, contenu)
 
+  # Une version construite SANS le grain reste lisible : elle n'a pas de Cellules.
   sans <- ecrire_artefact_ressource("densite", "scalar", contenu, root = root)
+  expect_identical(sans$version, version)
+  expect_null(lire_artefact_ressource("densite", version, root = root)$cellules)
+
+  # Reconstruire la même version AVEC le grain l'AJOUTE : deux fichiers neufs,
+  # ni le manifeste de contenu ni les grains existants ne sont réécrits.
+  dossier <- file.path(root, "densite", version)
+  avant <- tools::md5sum(file.path(dossier, unname(ARTEFACTES_GRAINS_HACHES)))
   avec <- ecrire_artefact_ressource("densite", "scalar", contenu, root = root,
     cellules = cellules)
   expect_identical(avec$version, version)
-  expect_identical(sans$version, version)
+  expect_identical(tools::md5sum(file.path(dossier, unname(ARTEFACTES_GRAINS_HACHES))), avant)
+  expect_true(file.exists(file.path(dossier, "cellules.rds")))
+  expect_true(file.exists(file.path(dossier, "cellules-manifest.json")))
+  # Le manifeste de contenu ne liste JAMAIS le grain : il est add-only.
+  expect_false("cellules.rds" %in% unlist(jsonlite::fromJSON(
+    file.path(dossier, "manifest.json"), simplifyVector = FALSE)$files))
 
   lu <- lire_artefact_ressource("densite", version, root = root)
   expect_identical(lu$cellules, cellules)
-  # Le grain est vérifié : un contenu falsifié est refusé à la relecture.
+  expect_identical(lu$contenu$faits, contenu$faits)
+
+  # Un grain qui ne correspond pas au contenu est refusé à l'écriture.
   expect_error(ecrire_artefact_ressource("densite", "scalar", contenu, root = root,
     cellules = list(cellule_fact = data.frame())), "Cellules")
-  # Un artefact antérieur au grain reste lisible : il n'a simplement pas de Cellules.
-  expect_true("cellules" %in% names(jsonlite::fromJSON(
-    file.path(root, "densite", version, "manifest.json"), simplifyVector = FALSE)$files))
-  expect_identical(lu$contenu$faits, contenu$faits)
+
+  # Le grain est vérifié par SON empreinte, jamais re-dérivé : sans convertisseur,
+  # un artefact qui porte ses Cellules reste lisible (le convertisseur est
+  # temporaire, l'artefact doit lui survivre).
+  stub <- function(...) NULL
+  testthat::with_mocked_bindings(
+    expect_identical(lire_artefact_ressource("densite", version, root = root)$cellules,
+                     cellules),
+    cellules_artefact = stub, .package = "lusk")
+  # Une falsification du grain est refusée.
+  saveRDS(list(cellule_fact = data.frame()), file.path(dossier, "cellules.rds"), version = 3)
+  expect_error(lire_artefact_ressource("densite", version, root = root),
+               "checksum mismatch")
 })

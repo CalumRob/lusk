@@ -64,8 +64,11 @@ test_that("listing reads the registry read-only through the shared seam and plan
     dbExecute = function(conn, statement, ...) { statements <<- c(statements, statement); 0L },
     dbGetQuery = function(conn, statement, params = NULL, ...) {
       statements <<- c(statements, statement)
+      if (grepl("information_schema.columns", statement, fixed = TRUE))
+        return(data.frame(installed = 1L))
       data.frame(ressource = c("a", "b"), forme = c("scalar", "scalar"),
-                 version = c("va", "vb"), retired = c(FALSE, TRUE), stringsAsFactors = FALSE)
+                 version = c("va", "vb"), storage = c("legacy", "legacy"),
+                 retired = c(FALSE, TRUE), stringsAsFactors = FALSE)
     }, .package = "DBI")
   con <- structure(list(), class = "mock")
   dossier <- tempfile("listing-cli-"); dir.create(dossier)
@@ -73,7 +76,8 @@ test_that("listing reads the registry read-only through the shared seam and plan
   fichier <- file.path(dossier, "live.json")
   sortie <- capture.output(
     commande_publication_listing(c("listing", "--output", fichier), con = con))
-  expect_match(statements[[1L]], "SET TRANSACTION READ ONLY", fixed = TRUE)
+  expect_match(statements[[1L]], "information_schema.columns", fixed = TRUE)
+  expect_true(any(grepl("SET TRANSACTION READ ONLY", statements, fixed = TRUE)))
   expect_false(any(grepl("^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE)", statements)))
   expect_match(sortie[[1L]], "^listing=.* resources=2$")
   listing <- lire_listing_live_fichier(fichier)
@@ -99,9 +103,12 @@ test_that("listing reads the registry read-only through the shared seam and plan
   expect_true(grepl("avec_session_service_publication\\(",
     paste(deparse(lister_registre_publication), collapse = "\n")))
   # An empty registry prints a listing the plan reader treats as "not adopted".
-  local_mocked_bindings(dbGetQuery = function(conn, statement, params = NULL, ...)
+  local_mocked_bindings(dbGetQuery = function(conn, statement, params = NULL, ...) {
+    if (grepl("information_schema.columns", statement, fixed = TRUE))
+      return(data.frame(installed = 1L))
     data.frame(ressource = character(), forme = character(), version = character(),
-               retired = logical()), .package = "DBI")
+               storage = character(), retired = logical())
+  }, .package = "DBI")
   vide <- capture.output(
     commande_publication_listing(c("listing", "--output", fichier), con = con))
   expect_null(lire_listing_live_fichier(fichier))
@@ -175,10 +182,12 @@ test_that("listing --output writes exactly the JSON, whatever printed on stdout"
     dbWithTransaction = function(conn, code, ...) force(code),
     dbExecute = function(conn, statement, ...) 0L,
     dbGetQuery = function(conn, statement, params = NULL, ...) {
+      if (grepl("information_schema.columns", statement, fixed = TRUE))
+        return(data.frame(installed = 1L))
       cat("- The project is out-of-sync -- use renv::status() for details.\n")
       data.frame(ressource = c("a", "b"), forme = "scalar",
-                 version = c("va", "vb"), retired = c(FALSE, TRUE),
-                 stringsAsFactors = FALSE)
+                 version = c("va", "vb"), storage = c("legacy", "legacy"),
+                 retired = c(FALSE, TRUE), stringsAsFactors = FALSE)
     }, .package = "DBI")
   con <- structure(list(), class = "mock")
   dossier <- tempfile("listing-"); dir.create(dossier)

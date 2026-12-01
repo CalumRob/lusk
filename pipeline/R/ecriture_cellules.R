@@ -20,10 +20,11 @@
 .ecrire_cellules_descripteur <- function(con, descripteur) {
   for (i in seq_len(nrow(descripteur)))
     DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_resource_descriptor(resource_id,content_version,descriptor) ",
-      "VALUES($1,$2,$3::jsonb)"),
+      "INSERT INTO cellule_resource_descriptor(resource_id,content_version,",
+      "absence_rule,descriptor) VALUES($1,$2,$3,$4::jsonb)"),
       params = list(as.character(descripteur$resource_id[[i]]),
                     as.character(descripteur$content_version[[i]]),
+                    as.character(descripteur$absence_rule[[i]]),
                     as.character(descripteur$descriptor[[i]])))
   invisible(TRUE)
 }

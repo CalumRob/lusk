@@ -7,13 +7,22 @@
 #
 # Aucun de ces helpers n'ouvre de connexion : ils reçoivent `con`.
 
-# La colonne du magasin n'existe qu'à partir de la migration 050. L'adoption se
-# fait sur une base PRE-049 (elle refuse ensuite), donc le registre doit rester
-# lisible et inscriptible sans elle : la ressource reste alors 'legacy'.
-registre_a_colonne_stockage <- function(con) {
-  nrow(DBI::dbGetQuery(con, paste0(
+# La colonne du magasin n'existe qu'à partir de la migration 050. Toute opération
+# qui écrit le registre AVEC un magasin (`apply`, ses adaptateurs) exige donc 050
+# et refuse AVANT toute écriture, avec une raison nommée ; il n'y a AUCUN repli
+# silencieux vers le magasin historique. La seule exception est l'adoption : elle
+# se fait sur une base PRE-049 (`adopt` refuse ensuite) et écrit sa ligne SANS
+# nommer de magasin, donc sans dépendre de la colonne (voir
+# `ecrire_registre_ressource(storage = NULL)`).
+verifier_magasin_cellules <- function(con, operation = "apply") {
+  installe <- nrow(DBI::dbGetQuery(con, paste0(
     "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() ",
     "AND table_name='resource_publication' AND column_name='storage'"))) > 0L
+  if (!installe)
+    stop(erreur_apply("migration_050_absente", paste0(
+      operation, " : migration_050_absente: le registre ne porte pas de magasin ",
+      "(migration 050 non appliquée) — zéro écriture.")))
+  invisible(TRUE)
 }
 
 # Lecture du registre -> data.frame(ressource, version, forme, storage, retired)
@@ -23,10 +32,8 @@ registre_a_colonne_stockage <- function(con) {
 # `storage` dit quel magasin sert la ressource (ADR-0050) : 'legacy' (tables de
 # sa forme) ou 'cellule' (le magasin de Cellules).
 lire_registre_ressource <- function(con, ressource = NULL) {
-  stockage <- if (registre_a_colonne_stockage(con)) "storage" else "'legacy' AS storage"
   sql <- paste0("SELECT resource_id AS ressource, shape AS forme, ",
-                "content_version AS version, ", stockage,
-                ", retired FROM resource_publication")
+                "content_version AS version, storage, retired FROM resource_publication")
   params <- NULL
   if (!is.null(ressource)) {
     sql <- paste0(sql, " WHERE resource_id = $1")
@@ -42,9 +49,6 @@ lire_registre_ressource <- function(con, ressource = NULL) {
   lignes$ressource <- as.character(lignes$ressource)
   lignes$forme <- as.character(lignes$forme)
   lignes$version <- as.character(lignes$version)
-  # A listing injected without the store column (older shape, test seam) is the
-  # legacy store: the column never decides anything on its own.
-  if (!"storage" %in% names(lignes)) lignes$storage <- rep("legacy", nrow(lignes))
   lignes$storage <- as.character(lignes$storage)
   lignes$retired <- as.logical(lignes$retired)
   rownames(lignes) <- NULL
@@ -76,19 +80,15 @@ version_faits_live_ressource <- function(con, ressource) {
 # l'adaptateur. `retired = TRUE` garde la version connue mais retire la
 # ressource de l'ensemble vivant. `storage` est le magasin qui sert la ressource
 # (ADR-0050) : il est écrit par l'écrivain qui a réellement écrit les lignes.
+# `storage = NULL` n'est admis que pour l'adoption (base PRE-049) : la ligne ne
+# nomme alors aucun magasin et le schéma décide de son défaut.
 ecrire_registre_ressource <- function(con, ressource, forme, version,
                                       reference_content_version = NULL,
                                       retired = FALSE, storage = "legacy") {
   valider_identite_ressource(ressource)
-  if (!is.character(storage) || length(storage) != 1L || is.na(storage) ||
-      !storage %in% c("legacy", "cellule"))
-    stop("Resource storage must be 'legacy' or 'cellule'", call. = FALSE)
   reference <- if (is.null(reference_content_version)) NA_character_ else
     as.character(reference_content_version)[[1L]]
-  avec_stockage <- registre_a_colonne_stockage(con)
-  if (!avec_stockage && !identical(storage, "legacy"))
-    stop("The Cellule store requires migration 050", call. = FALSE)
-  if (!avec_stockage) {
+  if (is.null(storage)) {
     DBI::dbExecute(con, paste0(
       "INSERT INTO resource_publication(resource_id,shape,content_version,",
       "reference_content_version,published_at,retired) VALUES($1,$2,$3,$4,now(),$5) ",
@@ -100,6 +100,9 @@ ecrire_registre_ressource <- function(con, ressource, forme, version,
                     as.character(version)[[1L]], reference, isTRUE(retired)))
     return(invisible(TRUE))
   }
+  if (!is.character(storage) || length(storage) != 1L || is.na(storage) ||
+      !storage %in% c("legacy", "cellule"))
+    stop("Resource storage must be 'legacy' or 'cellule'", call. = FALSE)
   DBI::dbExecute(con, paste0(
     "INSERT INTO resource_publication(resource_id,shape,content_version,",
     "reference_content_version,published_at,retired,storage) VALUES($1,$2,$3,$4,now(),$5,$6) ",

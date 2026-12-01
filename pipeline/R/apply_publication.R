@@ -105,15 +105,20 @@ charger_dependances_artefacts_construits <- function(builds, root = NULL) {
 }
 
 # Refus PRÉFLIGHT : chaque membre de la fermeture doit avoir l'écrivain de son
-# magasin. Une ressource dont l'artefact porte ses Cellules est écrite par
+# magasin. Une ressource explicitement déplacée (`--to-cellules`) est écrite par
 # l'UNIQUE écrivain générique (ADR-0050) ; toute autre reste sur l'adaptateur de
 # sa forme. Aucune connexion, aucune écriture — y compris `projeter` pour un
 # `apply` normal (la retirement n'a besoin que de `remplacer`).
-verifier_adaptateurs_apply <- function(cibles, artefacts, retire = FALSE) {
+verifier_adaptateurs_apply <- function(cibles, artefacts, retire = FALSE,
+                                       to_cellules = character()) {
   manquants <- character()
   for (ressource in cibles) {
     artefact <- artefacts[[ressource]]
-    if (identical(stockage_artefact(artefact), "cellule")) {
+    if (ressource %in% to_cellules) {
+      if (!is.list(artefact$cellules))
+        stop(erreur_apply("cellules_absentes", paste0(
+          "apply : --to-cellules ", ressource,
+          " mais son artefact ne porte pas de Cellules — zéro connexion, zéro écriture.")))
       if (!is.function(remplacer_cellules))
         manquants <- c(manquants, paste0(ressource, "(cellule)"))
       next
@@ -223,9 +228,11 @@ avec_session_service_publication <- function(artefacts, cibles, lock = NULL,
 # et le fournit à `plan` par LUSK_LIVE_LISTING.
 lister_registre_publication <- function(lock = NULL, registre = NULL, con = NULL) {
   avec_session_service_publication(list(), character(), lock = lock, registre = registre,
-    con = con, code = function(con)
+    con = con, code = function(con) {
+      verifier_magasin_cellules(con, "listing")
       with_publication_transaction(con, lecture_seule = TRUE,
-        lire_listing_live_registre(con)))
+        lire_listing_live_registre(con))
+    })
 }
 
 # Orchestration. `con` peut être injecté (tests) ; sinon la SEULE ouverture de
@@ -234,9 +241,19 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
                               root = NULL, lock = NULL, registre = NULL,
                               attributions = NULL, con = NULL,
                               receipts_dir = NULL, commit_sha = NULL,
-                               attestation = NULL) {
+                               attestation = NULL, to_cellules = character()) {
   analysés <- analyser_ids_apply(ids)
   attestation <- normaliser_attestation_raccordement(attestation)
+  # Le magasin est une décision EXPLICITE par ressource (ADR-0050) : `apply` ne
+  # déplace une ressource vers les Cellules que si l'opérateur la nomme, et une
+  # ressource déjà déplacée y reste (aucun retour arrière implicite).
+  to_cellules <- unique(as.character(to_cellules))
+  for (id in to_cellules) valider_identite_ressource(id)
+  if (length(to_cellules) && isTRUE(retire))
+    stop("apply : --to-cellules ne s'applique pas à une retirement", call. = FALSE)
+  if (length(to_cellules) && !all(to_cellules %in% analysés$ressource))
+    stop("apply : --to-cellules doit nommer une ressource publiée par ce apply",
+         call. = FALSE)
 
   # --- PRÉFLIGHT 100% LOCAL : aucune connexion, aucune écriture -------------
   builds <- construites_depuis_magasin(root)
@@ -269,12 +286,16 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
   builds_requis <- builds[indices_requis[!is.na(indices_requis)], , drop = FALSE]
   artefacts_pre <- enrichir_lignage_attestation(
     charger_artefacts_construits(builds_requis, root), attestation)
-  verifier_adaptateurs_apply(requis, artefacts_pre, retire = retire)
+  verifier_adaptateurs_apply(requis, artefacts_pre, retire = retire,
+                             to_cellules = to_cellules)
 
   # Le seam partagé porte le gel AVANT la connexion, puis rend la session au
   # callback. apply et adopt ne peuvent pas dériver ce garde.
   avec_session_service_publication(artefacts_pre, requis, lock = lock,
     registre = registre, con = con, attestation = attestation, code = function(con) {
+  # Le magasin fait partie du registre depuis la migration 050 : `apply` l'écrit,
+  # donc il l'exige et refuse AVANT toute lecture de registre et toute écriture.
+  verifier_magasin_cellules(con, "apply")
   # Le registre vivant est la source du plan (remplace LUSK_LIVE_LISTING).
   live <- lire_listing_live_registre(con)
   plan <- plan_publication(builds = builds_requis, live = live, lock = lock,
@@ -288,6 +309,13 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
     # AEDAR le faisait) : il est positionné AVANT la première requête, ici.
     reference <- preparer_session_service_publication(con, plan$artefacts, cibles,
                                                        operation = "apply")
+    # Le magasin courant de chaque ressource : une ressource déjà déplacée y
+    # reste, une ressource historique n'en bouge que si l'opérateur la nomme.
+    registre_courant <- lire_registre_ressource(con)
+    stockage_courant <- function(id) {
+      ligne <- registre_courant[registre_courant$ressource == id, , drop = FALSE]
+      if (nrow(ligne) && identical(ligne$storage[[1L]], "cellule")) "cellule" else "legacy"
+    }
     for (ressource in cibles) {
       artefact <- plan$artefacts[[ressource]]
       if (is.null(artefact))
@@ -295,13 +323,13 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
           "apply : artefact absent pour ", ressource, " — zéro écriture.")))
       old <- version_live_ressource(ressource, live)
       # UNE branche de stockage, jamais une branche par forme : le magasin est une
-      # propriété de la ressource (ADR-0050), pas de sa forme. Une base antérieure
-      # à la migration 050 ne porte pas le magasin : l'artefact garde alors ses
-      # grains de forme et la ressource y est publiée, le registre le consignant.
-      stockage <- stockage_artefact(artefact)
-      if (identical(stockage, "cellule") && !registre_a_colonne_stockage(con))
-        stockage <- "legacy"
+      # propriété de la ressource (ADR-0050), décidée explicitement par l'opérateur.
+      stockage <- if (ressource %in% to_cellules) "cellule" else stockage_courant(ressource)
       if (identical(stockage, "cellule")) {
+        if (!is.list(artefact$cellules))
+          stop(erreur_apply("cellules_absentes", paste0(
+            "apply : ", ressource, " est servie par le magasin de Cellules mais son ",
+            "artefact n'en porte pas — zéro écriture.")))
         remplacer_cellules(con, ressource, artefact$cellules,
           as.character(artefact$version), retire = isTRUE(retire),
           forme = as.character(artefact$forme),
