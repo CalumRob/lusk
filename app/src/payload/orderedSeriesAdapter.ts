@@ -1,4 +1,5 @@
 import type { Indicateur, Territoire, Theme, TerritoireType } from './types'
+import { readRows } from './semanticRows'
 
 export interface OrderedSeriesPoint {
   axis: string
@@ -175,7 +176,7 @@ export function orderedSeriesFacts(
   }
   const scalar = read.scalar_facet
   if (scalar) {
-    const observations = scalar.cohort?.result
+    const observations = scalar.cohort ? (readRows(scalar.cohort, 'scalar_facet.cohort.result') as Array<Record<string, any>>) : undefined
     const ranks = scalar.comparison?.result?.member_ranks
     if (Array.isArray(observations)) {
       for (const observation of observations) {
