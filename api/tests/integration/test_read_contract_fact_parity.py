@@ -283,6 +283,66 @@ def _comparison_result(body):
     raise AssertionError("comparison envelope names no result")
 
 
+# --- T2 (#1229): the one status mapping, old word -> Statut de Cellule ----------
+#
+# The base answers fact rows with today's vocabulary; this checkout answers with
+# the five-word set of ADR-0050 decision 7. The mapping is the whole change:
+#
+#   measured | suppressed | not_available | unsupported | not_published -> itself
+#   missing        (owned-series point or reference with no value)  -> not_available
+#   unavailable    (scalar facet with no observation; mean-curve axis) -> not_available
+#   <null>         (anchored-membership row: the reading said « member ») -> measured
+#
+# `<null>` is legal only for membership rows, whose base answered no status at all.
+STATUS_MAP = {
+    "measured": "measured", "suppressed": "suppressed", "not_available": "not_available",
+    "unsupported": "unsupported", "not_published": "not_published",
+    "missing": "not_available", "unavailable": "not_available",
+}
+NULL_STATUS_FAMILIES = {"anchored_membership"}
+CELLULE_STATUSES = {"measured", "suppressed", "not_available", "unsupported", "not_published"}
+STATUS_INDEX = 4  # position of the status in a comparable fact tuple (`_fact`)
+VALUE_INDEX = 3
+
+# family -> the (old, new) status pairs its fixture exercises.
+EXPECTED_STATUS_PAIRS = {
+    "scalar": {("measured", "measured")},
+    "declared_profile": {("measured", "measured")},
+    "owned_series": {("measured", "measured"), ("missing", "not_available")},
+    "period_detail": {("measured", "measured")},
+    "anchored_membership": {(None, "measured")},
+    "named_reference": {("measured", "measured")},
+    "aedar": set(),
+}
+
+
+def _map_statuses(old_facts, family):
+    """The base facts with each status read through the table, plus the pairs seen."""
+    if family == "aedar":  # flat aggregate attributes carry no status (T6)
+        return sorted(old_facts, key=repr), set()
+    mapped, pairs = [], set()
+    for fact in old_facts:
+        old = fact[STATUS_INDEX]
+        if old is None:
+            assert family in NULL_STATUS_FAMILIES, (family, fact)
+            new = "measured"
+        else:
+            assert old in STATUS_MAP, (family, old)
+            new = STATUS_MAP[old]
+        pairs.add((old, new))
+        mapped.append(fact[:STATUS_INDEX] + (new,) + fact[STATUS_INDEX + 1:])
+    return sorted(mapped, key=repr), pairs
+
+
+def _assert_one_status_set(new_facts, family):
+    """Every new fact reads one of the five words; a value exists only if measured."""
+    if family == "aedar":
+        return
+    for fact in new_facts:
+        assert fact[STATUS_INDEX] in CELLULE_STATUSES, (family, fact)
+        assert fact[VALUE_INDEX] is None or fact[STATUS_INDEX] == "measured", (family, fact)
+
+
 def _git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
@@ -461,7 +521,12 @@ def test_one_envelope_carries_the_same_facts_as_its_pre_t1_shapes(
     assert new_facts, f"{family}: the new envelope carries no fact"
     assert old_facts, f"{family}/{base_ref}: the pre-T1 readers carry no fact"
     assert len(new_facts) == len(old_facts) == expected_facts, family
-    assert new_facts == old_facts, (family, base_ref)
+    # T2 (#1229): every value, version, rank and source stays identical; only the
+    # status word moves, by the one documented table.
+    mapped_old, pairs = _map_statuses(old_facts, family)
+    assert sorted(new_facts, key=repr) == mapped_old, (family, base_ref)
+    assert pairs == EXPECTED_STATUS_PAIRS[family], (family, pairs)
+    _assert_one_status_set(new_facts, family)
     if family in CASE_COMPARISON:
         assert (_comparison_result(_answer(client, payloads[1]))
                 == _comparison_result(base[1]["body"])), (family, base_ref)

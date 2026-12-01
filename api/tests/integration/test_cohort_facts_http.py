@@ -448,7 +448,7 @@ def test_dual_shape_facet_projection_and_sparse_suppression_are_independent(coho
         })
         assert absent.status_code == 200, absent.text
         absent_observation = absent.json()["scalar_facet"]["observation"]
-        assert absent_observation["status"] == "unavailable"
+        assert absent_observation["status"] == "not_available"  # was "unavailable" (#1229 mapping)
         assert absent_observation["value"] is None and absent_observation["sources"] == []
     finally:
         cohort_http.publish(
@@ -941,13 +941,14 @@ def test_owned_series_cohort_preserves_sparse_no_record_and_lineage(cohort_http)
     assert response.status_code == 200, response.text
     body = response.json()
     assert "shape" not in body
-    assert body["descriptor"]["absence_semantics"] == "no_record"
+    assert body["descriptor"]["absence_rule"] == "missing"  # was absence_semantics == "no_record" (#1229)
+    assert "absence_semantics" not in body["descriptor"]
     assert [member["id"] for member in body["cohort"]["members"]] == [
         "cohort-c1", "cohort-c2", "cohort-c3"]
     c1_rows = [row for row in body["result"] if row["territory"]["id"] == "cohort-c1"]
     assert [(row["cellule"]["axis"], row["status"], row["value"])
             for row in c1_rows] == [
-        ("2024", "measured", 230.0), ("2025", "missing", None)]
+        ("2024", "measured", 230.0), ("2025", "not_available", None)]  # was "missing" (#1229 mapping)
     assert c1_rows[0]["sources"][0]["version"] == "2026"
     assert [row for row in body["result"] if row["territory"]["id"] == "cohort-c3"] == []
 
@@ -962,7 +963,7 @@ def test_legacy_series_cohort_preserves_declared_axis_and_source_vintage(cohort_
     assert [member["id"] for member in body["cohort"]["members"]] == [
         "cohort-c1", "cohort-c2", "cohort-c3"]
     c1_rows = [row for row in body["result"] if row["territory"]["id"] == "cohort-c1"]
-    assert [row["status"] for row in c1_rows] == ["measured", "missing"]
+    assert [row["status"] for row in c1_rows] == ["measured", "not_available"]  # was "missing" (#1229 mapping)
     assert c1_rows[0]["sources"][0]["version"] == "2026"
 
 
