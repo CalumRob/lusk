@@ -55,10 +55,10 @@ const NETWORK_CAPTURE: Readonly<Record<string, Readonly<Record<string, number | 
 
 function applyCoherentNetworkCapture(item: Record<string, any>, data: Record<string, any>) {
   const values = NETWORK_CAPTURE[item.resource]
-  if (!values || !Array.isArray(data.observations)) return data
-  for (const observation of data.observations) {
-    const value = values[observation.detail]
-    if (typeof value === 'number') observation.value = value
+  if (!values || !Array.isArray(data.result)) return data
+  for (const row of data.result) {
+    const value = values[row.cellule?.detail]
+    if (typeof value === 'number') row.value = value
   }
   return data
 }

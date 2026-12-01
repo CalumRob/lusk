@@ -18,7 +18,21 @@ import {
 } from '@/payload/fixtures'
 import type { Payload } from '@/payload/types'
 import { routes } from '@/router'
-import liveEnvelope from './fixtures/raccordement-live-envelope.json'
+import liveCapture from './fixtures/raccordement-live-envelope.json'
+import { asReadEnvelope } from './helpers/semanticApiFixtures'
+
+// The capture predates the one read envelope (#1228): present each captured
+// read body in the row layout the API serves, keeping every captured fact.
+const presentCapture = (reads: Array<Record<string, any>> | undefined) => (reads ?? []).map((read) => ({
+  ...read,
+  data: 'result' in (read.data as Record<string, any>)
+    ? read.data : asReadEnvelope(read.data as Record<string, any>, (read.data as Record<string, any>).target),
+}))
+const liveEnvelope = {
+  ...liveCapture,
+  resource_reads: presentCapture((liveCapture as Record<string, any>).resource_reads),
+  named_reference_reads: presentCapture((liveCapture as Record<string, any>).named_reference_reads),
+}
 
 const publicMetadata = JSON.parse(readFileSync(
   join(process.cwd(), '..', 'public', 'data', 'theme_mobilite.json'), 'utf8',
