@@ -104,13 +104,20 @@ charger_dependances_artefacts_construits <- function(builds, root = NULL) {
   artefacts
 }
 
-# Refus PRÉFLIGHT : chaque membre de la fermeture doit avoir un adaptateur de
+# Refus PRÉFLIGHT : chaque membre de la fermeture doit avoir l'écrivain de son
+# magasin. Une ressource dont l'artefact porte ses Cellules est écrite par
+# l'UNIQUE écrivain générique (ADR-0050) ; toute autre reste sur l'adaptateur de
 # sa forme. Aucune connexion, aucune écriture — y compris `projeter` pour un
 # `apply` normal (la retirement n'a besoin que de `remplacer`).
 verifier_adaptateurs_apply <- function(cibles, artefacts, retire = FALSE) {
   manquants <- character()
   for (ressource in cibles) {
     artefact <- artefacts[[ressource]]
+    if (identical(stockage_artefact(artefact), "cellule")) {
+      if (!is.function(remplacer_cellules))
+        manquants <- c(manquants, paste0(ressource, "(cellule)"))
+      next
+    }
     forme <- if (is.null(artefact)) NA_character_ else as.character(artefact$forme)
     handler <- if (is.na(forme)) NULL else REGISTRE_FORMES_RESSOURCE[[forme]]
     if (is.na(forme) || is.null(handler) || !is.function(handler$remplacer) ||
@@ -286,20 +293,29 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
       if (is.null(artefact))
         stop(erreur_apply("artefact_absent", paste0(
           "apply : artefact absent pour ", ressource, " — zéro écriture.")))
-      handler <- REGISTRE_FORMES_RESSOURCE[[as.character(artefact$forme)]]
-      if (is.null(handler) || !is.function(handler$remplacer))
-        stop(erreur_apply("adaptateur_absent", paste0(
-          "apply : aucun adaptateur pour la forme ", artefact$forme,
-          " — zéro écriture.")))
       old <- version_live_ressource(ressource, live)
-      rows <- if (isTRUE(retire)) NULL else handler$projeter(artefact)
-      # The closure's artefact versions travel with the apply so a shape adapter
-      # can bind a declared dependency to its RESOURCE version in this same
-      # transaction (the DPE profile's required_scalar_version, #1138).
-      handler$remplacer(con, ressource, rows, as.character(artefact$version),
-                        retire = isTRUE(retire), artefacts = plan$artefacts,
-                        reference_content_version = reference$version,
-                        reference_rows = reference$rows)
+      # UNE branche de stockage, jamais une branche par forme : le magasin est une
+      # propriété de la ressource (ADR-0050), pas de sa forme.
+      if (identical(stockage_artefact(artefact), "cellule")) {
+        remplacer_cellules(con, ressource, artefact$cellules,
+          as.character(artefact$version), retire = isTRUE(retire),
+          forme = as.character(artefact$forme),
+          reference_content_version = reference$version)
+      } else {
+        handler <- REGISTRE_FORMES_RESSOURCE[[as.character(artefact$forme)]]
+        if (is.null(handler) || !is.function(handler$remplacer))
+          stop(erreur_apply("adaptateur_absent", paste0(
+            "apply : aucun adaptateur pour la forme ", artefact$forme,
+            " — zéro écriture.")))
+        rows <- if (isTRUE(retire)) NULL else handler$projeter(artefact)
+        # The closure's artefact versions travel with the apply so a shape adapter
+        # can bind a declared dependency to its RESOURCE version in this same
+        # transaction (the DPE profile's required_scalar_version, #1138).
+        handler$remplacer(con, ressource, rows, as.character(artefact$version),
+                          retire = isTRUE(retire), artefacts = plan$artefacts,
+                          reference_content_version = reference$version,
+                          reference_rows = reference$rows)
+      }
       operation <- if (isTRUE(retire)) "retire" else "apply"
       ecrire_recette_ressource(con = con, ressource = ressource,
         forme = as.character(artefact$forme), operation = operation,
