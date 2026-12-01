@@ -159,6 +159,39 @@ unchanged, only the four retained `table_publication` markers remain, and the
 HTTP sweep still succeeds. Do not run `adopt` after 049: it refuses with the
 typed reason `adoption_globale_retiree` before reading any dropped marker.
 
+## Migration 050 (#1216) — the Cellule store (additive)
+
+`050_cellule_store.sql` adds the store of ADR-0050 and **changes no existing
+row, marker, constraint or grant**. It adds one column and seven tables:
+
+- `resource_publication.storage` — `'legacy'` (default) or `'cellule'`: the one
+  answer to "which store serves this resource". Every current resource stays
+  `'legacy'`; applying this DDL alone moves nothing.
+- `cellule_dimension` — the declared Cellules of one resource version (compact
+  `cellule_key` → coordinates). Facts and comparison rows reference it by
+  foreign key, so a fact outside the declared dimension cannot exist.
+- `cellule_fact` — one fact per `(resource, version, target, cellule)`: typed
+  value, the closed Statut de Cellule (`measured`, `suppressed`,
+  `not_available`, `unsupported`, `not_published`) with an optional reason, and
+  the producer's nullable `support_count`/`denominator_count`. The value exists
+  if and only if the Cellule is `measured`.
+- `cellule_fact_source` — per-Cellule provenance, many-to-many with
+  `source_vintage`; a deferred constraint trigger refuses a Cellule without a
+  source vintage.
+- `cellule_comparison_group`, `cellule_comparison_territory`,
+  `cellule_comparison_source` — the producer-computed comparison store (group
+  statistic, territory position, lineage), keyed like the facts.
+- `cellule_resource_descriptor` — the resource version's own descriptor, which
+  the reader projects; discovery keeps using `resource_publication_descriptor`.
+
+`storage` is read through `to_jsonb(...)->>'storage'` in the API, so a serving
+schema older than this migration reads as the legacy store instead of failing.
+
+This migration publishes nothing and switches nothing: the tracer bullet
+(#1216) builds and tests the path, the switch-over is #1217. There is no down
+migration; the tables are additive and a rollback is an `apply` of the previous
+Artefact de ressource, which points the registry back at the legacy store.
+
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
 `045_aedar_littoral_summary.sql` extends the AEDAR reference-only publication
