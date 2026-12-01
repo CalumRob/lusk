@@ -1,6 +1,9 @@
 # ADR-0050: One Cellule store for every resource
 
-- **Status:** accepted — decision 2026-12-01 (owner grilling session, #1202). Not yet implemented.
+- **Status:** accepted — decision 2026-12-01 (owner grilling session, #1202). Implementation
+  started: #1216 lands the store (migration 050), the temporary shape→Cellules converter at
+  artefact build, the generic `apply` writer and the registry-selected reader; `densite` is
+  switched in #1217 and no other resource has moved yet.
 - **Supersedes:** ADR-0049 decision 1's « Shapes keep their typed tables and constraints » and
   decision 8's « One adapter per shape » seam. The rest of ADR-0049 (resource as the unit of
   version, plan/apply, lineage freeze, immutable artefacts, catalogue from the database) stands.
