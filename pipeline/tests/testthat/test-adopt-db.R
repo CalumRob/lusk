@@ -38,7 +38,7 @@ local({
         completed <- TRUE
         list(fixture = fixture, builds = builds, artefacts = artefacts,
           digest = digest, registry = registry)
-      })
+      }, template = FALSE)
       etat$schema <- built$schema
       etat$fixture <- built$value$fixture
       etat$builds <- built$value$builds

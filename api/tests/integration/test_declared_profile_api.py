@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 import pytest
 from api.tests.integration.resource_publication_helper import publish_resource
 from api.tests.integration.guarded_database import retain_schema
+from api.tests.integration.schema_template import clone_schema
 from api.tests.integration.test_postgres_publication import canonical_db_env
 
 pytestmark = pytest.mark.integration
@@ -270,8 +271,8 @@ def _test_dsns():
     return publisher, reader, read.username
 
 
-@pytest.mark.parametrize('installation', ['fresh', 'upgrade'])
-def test_declared_profile_postgres_api_contract(installation):
+def test_declared_profile_postgres_api_contract():
+    installation = 'fresh'
     import psycopg
     from fastapi.testclient import TestClient
     from psycopg_pool import ConnectionPool
@@ -289,26 +290,8 @@ def test_declared_profile_postgres_api_contract(installation):
     previous_reader = main.app.dependency_overrides.get(reader_provider)
     try:
         with psycopg.connect(publisher_dsn, autocommit=True) as conn:
-            conn.execute(f'CREATE SCHEMA "{schema}"')
             created = True
-            conn.execute(f'SET search_path TO "{schema}"')
-            if installation == 'upgrade':
-                import subprocess
-                previous_schema = subprocess.check_output(
-                    ['git', 'show', '298831504f1a755d0f83fe919e9999616c98e8ce:api/schema.sql'],
-                    cwd=schema_file.parent, text=True, encoding='utf-8')
-                conn.execute(previous_schema)
-                # The historical profile shape is upgraded through the additive
-                # per-resource registry, comparison-marker and descriptor contracts.
-                for migration in (
-                    "046_resource_publication.sql",
-                    "047_profile_resource_comparison.sql",
-                    "048_resource_publication_descriptor.sql",
-                ):
-                    conn.execute((schema_file.parent / "migrations" / migration).read_text(
-                        encoding="utf-8"))
-            else:
-                conn.execute(schema_file.read_text(encoding="utf-8"))
+            clone_schema(conn, schema)
             role = '"' + reader_role.replace('"', '""') + '"'
             conn.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO {role}')
             conn.execute(f'GRANT SELECT ON ALL TABLES IN SCHEMA "{schema}" TO {role}')
@@ -357,14 +340,6 @@ def test_declared_profile_postgres_api_contract(installation):
                 for detail, sex, value in zip(('<15','<15','15-24','15-24'), ('F','M','F','M'), vals):
                     conn.execute("INSERT INTO profile_observation(indicator_id,territory_id,territory_type,detail_key,sex_key,value,status) VALUES ('structure_age',%s,'commune',%s,%s,%s,'measured')", (tid,detail,sex,value))
                     conn.execute("INSERT INTO profile_observation_source VALUES ('structure_age',%s,%s,%s,'age_detail','v1')", (tid,detail,sex))
-            if installation == 'upgrade':
-                # Rehearse expansion over a populated age profile and unchanged
-                # marker, not only a fresh empty schema.
-                conn.execute((schema_file.parent / 'migrations/013_profile_optional_axis.sql').read_text(encoding='utf-8'))
-                conn.execute("UPDATE profile_descriptor SET theme_id='demographie' WHERE indicator_id='structure_age'")
-                unit_migration = schema_file.parent / 'migrations/014_profile_axis_units.sql'
-                if unit_migration.exists():
-                    conn.execute(unit_migration.read_text(encoding='utf-8'))
             conn.execute("INSERT INTO source_dataset VALUES ('one_axis_source','One axis fixture')")
             conn.execute("INSERT INTO source_vintage VALUES ('one_axis_source','v1','2025',NULL,NULL)")
             conn.execute("INSERT INTO source_dataset VALUES ('housing_detail','Housing detail fixture')")

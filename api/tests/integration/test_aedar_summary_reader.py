@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from api.tests.integration.schema_template import clone_schema
+
 pytestmark = pytest.mark.integration
 
 
@@ -35,12 +37,7 @@ def test_aedar_summary_reader_uses_complete_published_snapshot():
         _assert_aedar_server_identity(pub, pub_parts.username)
         with psycopg.connect(read_dsn) as identity:
             _assert_aedar_server_identity(identity, read_parts.username)
-        pub.execute(f'CREATE SCHEMA "{schema}"')
-        pub.execute(f'SET search_path TO "{schema}"')
-        baseline = subprocess.check_output(["git", "show", "75b6ad661d8ab677c33c73152598d097590c7886:api/schema.sql"],cwd=root,text=True,encoding="utf-8")
-        pub.execute(baseline)
-        pub.execute((root / "api/migrations/040_aedar_reference_only_publication.sql").read_text(encoding="utf-8"))
-        pub.execute((root / "api/migrations/041_aedar_territory_summaries.sql").read_text(encoding="utf-8"))
+        clone_schema(pub, schema)
         pub.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{os.environ["LUSK_TEST_READ_USER"]}"')
         pub.execute(f'GRANT SELECT ON table_publication,aedar_territory_summary TO "{os.environ["LUSK_TEST_READ_USER"]}"')
         pub.execute("INSERT INTO territory_reference(territory_id,territory_type,name) VALUES('fixture','commune','Fixture')")

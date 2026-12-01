@@ -39,9 +39,6 @@
 # retained path does; `apply` only reads its marker.
 .guarded_cellules_schema <- function(con) {
   .guarded_schema_build(con, "it_cellules_", function(schema) {
-    sql <- paste(readLines(testthat::test_path("..", "..", "..", "api", "schema.sql"),
-                           warn = FALSE), collapse = "\n")
-    for (statement in split_postgres_sql(sql)) DBI::dbExecute(con, statement)
     base <- artefacts_fixture_reference()$rows
     rows <- data.frame(territory_id = base$territory_id,
       territory_type = base$territory_type, name = base$territory_id,

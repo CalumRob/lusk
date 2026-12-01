@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from api.tests.integration.schema_template import clone_schema
 from api.tests.integration.test_postgres_publication import (
     _aedar_guarded_configuration, _assert_aedar_server_identity)
 
@@ -41,9 +42,7 @@ def test_littoral_reference_publisher_roundtrip():
         verified = True
 
         with psycopg.connect(publish_dsn, autocommit=True) as connection:
-            connection.execute(f'CREATE SCHEMA "{schema}"')
-            connection.execute(f'SET search_path TO "{schema}"')
-            connection.execute(SCHEMA.read_text(encoding="utf-8"))
+            clone_schema(connection, schema)
 
         publish = urlsplit(publish_dsn)
         env = os.environ.copy()

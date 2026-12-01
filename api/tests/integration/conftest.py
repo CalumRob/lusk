@@ -38,7 +38,26 @@ def guarded_psycopg_connections():
 
 @pytest.fixture(scope="session", autouse=True)
 def guarded_schema_templates():
-    """Drop the run's private schema template after the last module."""
+    """Build the run's schema template before any module, and drop it last.
+
+    Building it here (not lazily in the first cloning test) keeps it inside the
+    "before" snapshot of the proofs that compare the whole user-schema set, and
+    makes the run hold exactly one template regardless of test order.
+    """
+    if guarded_configuration_present():
+        handle = acquire_mutex()
+        token = _current_mutex.set(handle)
+        try:
+            import psycopg
+
+            from api.tests.integration.schema_template import template_schema
+
+            with psycopg.connect(os.environ["LUSK_TEST_PUBLISH_DSN"],
+                                 autocommit=True) as connection:
+                template_schema(connection)
+        finally:
+            _current_mutex.reset(token)
+            release_mutex(handle)
     yield
     from api.tests.integration.schema_template import drop_templates
 

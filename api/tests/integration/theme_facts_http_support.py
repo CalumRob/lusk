@@ -7,6 +7,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import pytest
 
+from api.tests.integration.schema_template import clone_schema
+
 
 @contextmanager
 def fixture(theme, inserts):
@@ -28,9 +30,8 @@ def fixture(theme, inserts):
     prior_catalogue=app.dependency_overrides.get(get_resource_catalogue)
     try:
         assert pub.execute("select current_database(),current_user").fetchone()==(os.environ["LUSK_TEST_DATABASE_NAME"],urlsplit(os.environ["LUSK_TEST_PUBLISH_DSN"]).username)
-        pub.execute(f'CREATE SCHEMA "{schema}"'); created=True
-        pub.execute(f'SET search_path TO "{schema}"')
-        pub.execute((root/"api/schema.sql").read_text(encoding="utf-8"))
+        created=True
+        clone_schema(pub, schema)
         pub.execute("INSERT INTO territory_reference(territory_id,territory_type,name,department_id,epci_id,density_class_code) VALUES('35238','commune','Focal','35','243500139','D1'),('35001','commune','Peer','35','243500139','D1')")
         pub.execute("INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version) VALUES('territory_reference','ref-v1',2,'ref-v1')")
         pub.execute("BEGIN")

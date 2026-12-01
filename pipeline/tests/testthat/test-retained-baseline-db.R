@@ -46,7 +46,7 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
       "ALTER TABLE resource_publication ADD COLUMN IF NOT EXISTS storage text ",
       "NOT NULL DEFAULT 'legacy' CHECK (storage IN ('legacy','cellule'))"))
     schema
-  })$value
+  }, template = FALSE)$value
   on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
           add = TRUE, after = FALSE)
 
