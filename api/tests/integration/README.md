@@ -700,11 +700,11 @@ Rscript scripts/verify-r-suite-budget.R --csv-prefix=<path-outside-repo>/r-seria
 The AEDAR semantic phase also writes sanitized public `read-batch` responses
 (focal/reference summaries, fixed comparison evidence including ranks, and one
 typed fact) under `E:\Temp\opencode`, then invokes the focused mounted Vue route
-test with that artifact. The artifact records the bodies as the raw v1 batch
-responded (no client-correlated ids); the spec re-envelopes them for the v2
-client contract at the replay boundary (`replayCapturedBatchV2`), so the replay
-never passes an old wrapper where the app expects its real contract. The route
-replays captured fixture responses through
+test with that artifact. The capture posts exactly the request the app sends
+(`contract: semantic-read-batch-v2` and the shared request-correlated ids), so
+the artifact is the real public API answer and the spec replays it verbatim —
+never a converted body the API did not produce. The route replays captured
+fixture responses through
 the real app clients while an independent typed-detail request returns 503;
 the test checks the summary remains visible and the typed consumer accepts its
 captured response when retried directly. This is synthetic guarded fixture

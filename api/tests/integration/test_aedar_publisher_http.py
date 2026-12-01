@@ -726,27 +726,33 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                         assert (row["rank"],row["rank_size"],row["rank_ties"])==(1,1,1)
 
                 # Capture the actual public read-batch bodies after the R
-                # publisher has populated this guarded schema. These sanitized
+                # publisher has populated this guarded schema. The request is
+                # exactly the one the app sends (v2 contract + the shared
+                # request-correlated ids), so the artifact is the real API
+                # answer and the spec can replay it verbatim. These sanitized
                 # fixture responses are replayed through the mounted Vue route;
                 # no database identity or connection configuration enters the
                 # artifact.
                 bridge_summaries = {}
                 for level, territory_id in (("commune", "22001"), ("epci", "200000001")):
-                    item = {"id": "aedar-summary", "resource": "aedar_territory_summary",
+                    item = {"id": "semantic-0-aedar_territory_summary",
+                        "resource": "aedar_territory_summary",
                         "target": {"kind": "territory", "type": level, "id": territory_id},
                         "intent": {"kind": "facts"}}
-                    captured = client.post("/api/resources/read-batch", json={"items": [item]})
+                    captured = client.post("/api/resources/read-batch",
+                        json={"contract": "semantic-read-batch-v2", "items": [item]})
                     assert captured.status_code == 200, captured.text
                     bridge_summaries[f"{level}/{territory_id}"] = captured.json()
 
-                fixed_items = [{"id": f"aedar-comparison-{index}",
+                fixed_items = [{"id": f"semantic-{index}-aedar_territorial_aggregate",
                     "resource": "aedar_territorial_aggregate",
                     "target": {"kind": "territory", "type": "commune", "id": "22001"},
                     "coordinates": {"measure": [measure]},
                     "fields": ["group_value", "rank", "rank_size", "rank_ties"],
                     "intent": {"kind": "fixed_comparison", "context": "epci"}}
                     for index, measure in enumerate(AEDAR_AGGREGATE_READINGS)]
-                fixed_response = client.post("/api/resources/read-batch", json={"items": fixed_items})
+                fixed_response = client.post("/api/resources/read-batch",
+                    json={"contract": "semantic-read-batch-v2", "items": fixed_items})
                 assert fixed_response.status_code == 200, fixed_response.text
                 fixed_body = fixed_response.json()
                 assert len(fixed_body["results"]) == len(AEDAR_AGGREGATE_READINGS)
@@ -755,11 +761,13 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 assert mean_volume["group_value"] == pytest.approx(2.5)
                 assert (mean_volume["rank"], mean_volume["rank_size"], mean_volume["rank_ties"]) == (1, 2, 1)
 
-                typed_item = {"id": "aedar-0", "resource": "aedar_territorial_aggregate",
+                typed_item = {"id": "semantic-0-aedar_territorial_aggregate",
+                    "resource": "aedar_territorial_aggregate",
                     "target": {"kind": "territory", "type": "commune", "id": "22001"},
                     "coordinates": {"typequ": ["A135"]}, "fields": ["measures.count_15_car_mean"],
                     "intent": {"kind": "facts"}}
-                typed_response = client.post("/api/resources/read-batch", json={"items": [typed_item]})
+                typed_response = client.post("/api/resources/read-batch",
+                    json={"contract": "semantic-read-batch-v2", "items": [typed_item]})
                 assert typed_response.status_code == 200, typed_response.text
                 typed_fact = typed_response.json()["results"][0]["data"]["result"][0]
                 assert typed_fact["typequ"] == "A135"

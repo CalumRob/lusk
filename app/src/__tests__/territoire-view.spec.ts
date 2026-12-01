@@ -40,7 +40,6 @@ import {
   nativeReadFixture,
   nativeResources,
   replayCapture,
-  replayCapturedBatchV2,
 } from './helpers/semanticApiFixtures'
 
 const fetchBloque = vi.fn(async (input: RequestInfo | URL) => {
@@ -2097,7 +2096,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           const target = items[0]!.target
           const captured = artifact.summaryResponses[`${target.type}/${target.id}`]
           if (!captured) throw new Error(`Missing guarded summary response for ${target.type}/${target.id}`)
-          return new Response(JSON.stringify(replayCapturedBatchV2(captured, items)), { status: 200 })
+          return new Response(JSON.stringify(captured), { status: 200 })
         }
         if (items.every((item) => item.resource === 'aedar_territorial_aggregate'
           && item.intent?.kind === 'fixed_comparison' && item.intent?.context === 'epci'
@@ -2120,7 +2119,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
             && item.coordinates?.typequ?.join(',') === 'A135'
             && item.fields?.join(',') === 'measures.count_15_car_mean') {
             const captured = artifact.typedFactResponse
-            return new Response(JSON.stringify(replayCapturedBatchV2(captured, items)), { status: 200 })
+            return new Response(JSON.stringify(captured), { status: 200 })
           }
           throw new Error('Unexpected AEDAR typed read in guarded bridge replay')
         }
