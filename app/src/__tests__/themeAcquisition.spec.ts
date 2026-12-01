@@ -601,10 +601,10 @@ describe('theme acquisition cache', () => {
             territory: { id: item.target.id, type: item.target.type, name: 'Focal' },
             indicator_id: legacy.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
             label: legacy.label, unit: legacy.unit, direction: 'none',
-            descriptor_version: 'legacy-series-descriptor-v1', comparison_point: null, points: [],
+            descriptor_version: 'legacy-series-descriptor-v1', comparison_point: null, result: [],
             availability: 'incomplete' }
           const comparison = { ...shared, contract: 'indicator-comparison-v1', complete_theme: false,
-            indicator_id: legacy.indicator_id, shape: 'series', content_version: 'legacy-series-v1',
+            indicator_id: legacy.indicator_id, content_version: 'legacy-series-v1',
             reference_content_version: 'reference-v1', selection: null,
             scope: { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 2 },
             result: { indicator_id: legacy.indicator_id, label: legacy.label, facet: null,
@@ -1105,13 +1105,13 @@ describe('theme acquisition cache', () => {
           indicator_id: declaration.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
           label: declaration.label, unit: declaration.unit, direction: declaration.direction,
           descriptor_version: 'legacy-series-descriptor-v1', comparison_point: null,
-          points: [], availability: 'no_record' } }],
+          result: [], availability: 'no_record' } }],
     } as unknown as ThemeResponse)
     const comparison = (publication: string, reference: string): ThemeResponse => ({
       theme_id: 'programmes', selection,
       comparison_reads: [{ resource: declaration.resource_id, shapes: declaration.shapes, declaration,
         data: { resource: declaration.resource_id, target, contract: 'indicator-comparison-v1',
-          complete_theme: false, indicator_id: declaration.indicator_id, shape: 'series',
+          complete_theme: false, indicator_id: declaration.indicator_id,
           content_version: publication, reference_content_version: reference,
           selection: [{ territory_type: 'commune', territory_id: 'cohort-c2' }],
           scope: { kind: 'explicit_selection', member_count: 1 },
@@ -1159,13 +1159,13 @@ describe('theme acquisition cache', () => {
           indicator_id: declaration.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
           label: declaration.label, unit: declaration.unit, direction: declaration.direction,
           descriptor_version: 'legacy-series-descriptor-v1', comparison_point: null,
-          points: [], availability: 'no_record' } }],
+          result: [], availability: 'no_record' } }],
     } as unknown as ThemeResponse)
     const comparison = (publication: string, reference: string): ThemeResponse => ({
       theme_id: 'programmes', selection,
       comparison_reads: [{ resource: declaration.resource_id, shapes: declaration.shapes, declaration,
         data: { resource: declaration.resource_id, target, contract: 'indicator-comparison-v1',
-          complete_theme: false, indicator_id: declaration.indicator_id, shape: 'series',
+          complete_theme: false, indicator_id: declaration.indicator_id,
           content_version: publication, reference_content_version: reference,
           selection: [{ territory_type: 'commune', territory_id: 'cohort-c2' }],
           scope: { kind: 'explicit_selection', member_count: 1 },
@@ -1353,7 +1353,7 @@ describe('theme acquisition cache', () => {
       resource: 'regional_series', target, dataset_id: 'regional-series-dataset', theme_id: 'mobilite',
       axis_values: ['2024'],
       publication_id: 'series-v1', content_version: 'series-v1', reference_content_version: 'territories-v1',
-      territory: { id: '54', type: 'region' }, indicator_id: 'regional_series', axis_kind: 'year', points: [],
+      territory: { id: '54', type: 'region' }, indicator_id: 'regional_series', axis_kind: 'year', result: [],
       comparison_point: '2024', unit: 'units', direction: 'low', descriptor_version: 'series-descriptor-v1',
     } }] }
     const comparison = { comparison_reads: [{ resource: 'regional_series', shapes: ['ordered_series'], data: {
@@ -1406,14 +1406,15 @@ describe('theme acquisition cache', () => {
       indicator_id: resource.indicator_id, axis_kind: 'year', completeness: 'may_be_missing',
       label: resource.label, unit: resource.unit, direction: 'none',
       descriptor_version: 'cohort-legacy-series-desc-v1', comparison_point: null,
-      points: [{ axis: '2024', status: 'measured', observation_period: '2025', value: 10 }],
+      result: [{ territory: { id: target.id, type: target.type, name: 'Cohort one' },
+        cellule: { axis: '2024' }, value: 10, status: 'measured', observation_period: '2025', sources: [] }],
       availability: 'incomplete' }
     const focalRead = { resource: resource.resource_id, shapes: resource.shapes, data: focal }
     const comparisonRead = (referenceVersion = 'cohort-reference-v1', selection: Array<{ type: string; id: string }> | null = null,
       patch: Record<string, unknown> = {}) => ({ resource: resource.resource_id,
       shapes: resource.shapes, data: { resource: resource.resource_id, target,
         contract: 'indicator-comparison-v1', complete_theme: false,
-        indicator_id: resource.indicator_id, shape: 'series', content_version: 'cohort-legacy-series-v1',
+        indicator_id: resource.indicator_id, content_version: 'cohort-legacy-series-v1',
         reference_content_version: referenceVersion,
         selection: selection?.map(({ type, id }) => ({ territory_type: type, territory_id: id })) ?? null,
         scope: selection ? { kind: 'explicit_selection', member_count: 1 } : {
@@ -1489,7 +1490,7 @@ describe('theme acquisition cache', () => {
         territory: { id, type: 'commune', name: 'Fixture' }, indicator_id: declaration.indicator_id,
         axis_kind: 'year', completeness: 'may_be_missing', label: declaration.label, unit: declaration.unit,
         direction: declaration.direction, descriptor_version: 'legacy-series-descriptor-v1',
-        comparison_point: null, points: [], availability: 'no_record' },
+        comparison_point: null, result: [], availability: 'no_record' },
     }] } as unknown as ThemeResponse)
     const response = (id: string, selection: readonly ThemeSelectionMember[], reference: string): ThemeResponse => ({
       theme_id: 'programmes' as const, selection,
@@ -1543,20 +1544,27 @@ describe('theme acquisition cache', () => {
     const scalarDescriptor = { indicator_id: 'prix_m2', unit: '€/m²', descriptor_version: 'scalar-desc-v1' }
     const scope = { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 2 }
     const focalRead = { resource: 'prix_m2', shapes: ['scalar', 'ordered_series'], data: {
-      resource: 'prix_m2', target, content_version: 'series-v1', reference_content_version: 'series-ref-v1',
-      descriptor_version: 'series-desc-v1', points: [{ axis: '2025', value: 230 }],
-      scalar_facet: { shape: 'scalar', source_facet: 'prix_m2', content_version: 'scalar-v1',
+      resource: 'prix_m2', target, dataset_id: 'prix_m2', theme_id: 'habitat',
+      content_version: 'series-v1', reference_content_version: 'series-ref-v1',
+      descriptor_version: 'series-desc-v1', axis_values: ['2025'], unit: '€/m²', direction: 'low',
+      comparison_point: '2025', indicator_id: 'prix_m2',
+      territory: { id: '22001', type: 'commune' },
+      result: [{ territory: { id: '22001', type: 'commune', name: null }, cellule: { axis: '2025' },
+        value: 230, status: 'measured', sources: [] }],
+      scalar_facet: { source_facet: 'prix_m2', content_version: 'scalar-v1',
         reference_content_version: 'scalar-ref-v1', descriptor_version: 'scalar-desc-v1',
         descriptor: scalarDescriptor, observation: { territory_id: '22001', territory_type: 'commune',
           status: 'measured', value: 700, sources: [] } },
     } }
     const comparisonRead = (facetPatch: Record<string, unknown> = {}) => ({ resource: 'prix_m2',
-      data: { resource: 'prix_m2', target, contract: 'indicator-comparison-v1', indicator_id: 'prix_m2',
-        shape: 'ordered_series', content_version: 'series-v1', reference_content_version: 'series-ref-v1',
-         selection: null, scope, result: { indicator_id: 'prix_m2', source_facet: '2025',
+      data: { resource: 'prix_m2', target, contract: 'indicator-comparison-v1', complete_theme: false,
+        indicator_id: 'prix_m2',
+        theme_id: 'habitat', content_version: 'series-v1', reference_content_version: 'series-ref-v1',
+         selection: null, scope, result: { indicator_id: 'prix_m2', source_facet: '2025', unit: '€/m²',
+           direction: 'low',
            descriptor_version: 'series-desc-v1', status: 'available', rank: 2, rank_size: 2,
            owned_content_version: 'series-v1' },
-        scalar_facet: { shape: 'scalar', source_facet: 'prix_m2', content_version: 'scalar-v1',
+        scalar_facet: { source_facet: 'prix_m2', content_version: 'scalar-v1',
           reference_content_version: 'scalar-ref-v1', descriptor_version: 'scalar-desc-v1',
           descriptor: scalarDescriptor, selection: null, scope,
           comparison_content_version: 'scalar-comparison-v1',
@@ -1601,13 +1609,28 @@ describe('theme acquisition cache', () => {
   })
 
   it.each(['ordered_series', 'period_detail'])('rejects %s descriptor drift even when publication tokens match', (shape) => {
-    const facts = { resource_reads: [{ resource: 'resource', shapes: [shape], data: {
+    // A declared ordered series validates against its own comparison contract as
+    // the producer emits it; a collection keeps its single result.
+    const target = { kind: 'territory', type: 'commune', id: '22001' }
+    const facts = { resource_reads: [{ resource: 'resource', shapes: [shape], data: shape === 'ordered_series' ? {
+      resource: 'resource', target, dataset_id: 'resource', theme_id: 'mobilite',
+      content_version: 'publication-v1', reference_content_version: 'reference-v1', descriptor_version: 'descriptor-v1',
+      axis_values: ['2024'], unit: 'u', direction: 'low', comparison_point: '2024', result: [],
+      indicator_id: 'resource', territory: { id: '22001', type: 'commune' },
+    } : {
       content_version: 'publication-v1', reference_content_version: 'reference-v1', descriptor_version: 'descriptor-v1',
     } }] }
-    const comparison = (descriptorVersion?: string) => ({ comparison_reads: [{ resource: 'resource', data: {
-      content_version: 'publication-v1', reference_content_version: 'reference-v1',
-      result: { descriptor_version: descriptorVersion },
-    } }] })
+    const comparison = (descriptorVersion?: string) => ({ comparison_reads: [{ resource: 'resource', data:
+      shape === 'ordered_series' ? {
+        resource: 'resource', target, contract: 'indicator-comparison-v1', complete_theme: false,
+        indicator_id: 'resource', theme_id: 'mobilite',
+        content_version: 'publication-v1', reference_content_version: 'reference-v1',
+        result: { indicator_id: 'resource', source_facet: '2024', unit: 'u', direction: 'low',
+          descriptor_version: descriptorVersion, owned_content_version: 'publication-v1' },
+      } : {
+        content_version: 'publication-v1', reference_content_version: 'reference-v1',
+        result: { descriptor_version: descriptorVersion },
+      } }] })
     expect(semanticPublicationsCompatible(facts, comparison('descriptor-v1'))).toBe(true)
     expect(semanticPublicationsCompatible(facts, comparison('descriptor-v2'))).toBe(false)
     expect(semanticPublicationsCompatible(facts, comparison())).toBe(false)

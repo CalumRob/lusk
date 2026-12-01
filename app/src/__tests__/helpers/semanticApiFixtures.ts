@@ -1063,10 +1063,16 @@ function nativeReadFixturePayload(item: Record<string, any>, resource: Resource,
             }
           })
         })() : undefined
+    // An owned-series comparison names its compared axis as the facet, exactly
+    // as the producer publishes it (`api/snapshot_reads.py` owned-series result).
+    const seriesComparisonPoint = metadataFor(resource.theme_id)
+      .indicator_pages?.[resource.indicator_id]?.comparison
     const result = { indicator_id: resource.indicator_id, theme_id: resource.theme_id,
       label: resource.label, status: 'unavailable', reason: 'fixture_unavailable',
       unit: resource.unit, direction: resource.direction,
-      source_facet: isProfile ? undefined : isSeries ? null : resource.indicator_id,
+      source_facet: isProfile ? undefined : isSeries
+        ? (seriesComparisonPoint?.detail ?? seriesComparisonPoint?.dimension ?? null)
+        : resource.indicator_id,
       descriptor_version: descriptorVersion,
       statistic: isSeries ? (metadataFor(resource.theme_id).indicator_pages?.[resource.indicator_id]?.comparison?.statistic ?? 'median') : undefined,
       ...(isSeries ? { owned_content_version: version } : {}),
