@@ -25,6 +25,7 @@
 #                                one transaction. Any mismatch refuses with zero
 #                                writes. Typed readings are ignored.
 #   apply <ids...> [--confirm-definition <id>] [--retire <id>] [--attestation <file>]
+#         [--to-cellules <id>]... [--to-legacy <id>]...
 #                             -> publishes explicit resources through the SAME
 #                                serving-session seam and the SAME lock/registre
 #                                options as adopt. Refuses before any write on
@@ -33,6 +34,12 @@
 #                                receipt; local JSON after commit.
 #                                `<id>@<version>` applies that artefact version
 #                                (rollback). Run from pipeline/.
+#                                `--to-cellules <id>` moves that resource into the
+#                                Cellule store (ADR-0050); `--to-legacy <id>`
+#                                (#1241) returns it to its shape's tables at the
+#                                SAME version. Both are explicit per-resource
+#                                decisions: without the flag a resource keeps the
+#                                store its registry row names.
 if (!requireNamespace("pkgload", quietly = TRUE)) {
   stop("pkgload is required to load the pipeline.", call. = FALSE)
 }

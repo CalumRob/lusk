@@ -1,14 +1,18 @@
-"""Guarded proof: the Cellule store serves `densite` exactly like its legacy tables.
+"""Guarded proof: the Cellule store serves `densite` exactly like its legacy tables,
+and the explicit return (`--to-legacy`, #1241) answers byte-identically.
 
-One disposable schema holds ONE Artefact de ressource published twice — through
-the scalar shape adapter (legacy tables) and through the generic Cellule writer.
-``resource_publication.storage`` then selects which store the API reads, and every
-intent and level the read-only sweep uses must answer byte-identically from both.
-That is the switch-over statement set of #1217, minus the rehearsal database.
+One disposable schema holds ONE Artefact de ressource published through the
+pipeline's own `apply`:
+``prepare`` puts it on the scalar shape's tables, ``--to-cellules`` moves it into
+the generic Cellule store, ``--to-legacy`` returns it to its shape's tables at the
+SAME version. ``resource_publication.storage`` selects which store the API reads,
+and every intent and level the read-only sweep uses must answer byte-identically
+from both — before and after the round trip. That is the switch-over statement
+set of #1217/ADR-0050, minus the rehearsal database.
 
 The publication is done by the pipeline's own code, never by SQL written here:
-``pipeline/scripts/cellule-store-guarded-postgres.R`` builds the artefact, applies
-the scalar adapter and calls the generic Cellule writer.
+``pipeline/scripts/cellule-store-guarded-postgres.R`` builds the artefact and
+calls `apply_publication()` for one step per invocation.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import subprocess
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 import pytest
@@ -28,6 +33,13 @@ ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_SQL = ROOT / "api" / "schema.sql"
 FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "cellule-store-guarded-postgres.R"
 REFERENCE_VERSION = "reference-v1"
+# The Cellule store's own tables (pipeline/R/cellules_ressource.R: CELLULE_TABLES).
+# A return must leave none of the resource's rows in any of them.
+CELLULE_TABLES = (
+    "cellule_comparison_source", "cellule_comparison_territory",
+    "cellule_comparison_group", "cellule_fact_source", "cellule_fact",
+    "cellule_dimension", "cellule_resource_descriptor",
+)
 # The bounded reference the pipeline fixture computes the artefact's comparison
 # on (pipeline/tests/testthat/helper-artefacts-ressource.R:
 # artefacts_fixture_reference). A transport fixture, not a domain literal.
@@ -76,6 +88,23 @@ def _r_environment(publish_dsn):
         "LUSK_PROFILE_TEST_USER": parsed.username or "",
     })
     return environment
+
+
+def _run_fixture(fixture, step):
+    """Run ONE `apply` step of the pipeline fixture; return its published version."""
+    completed = subprocess.run(
+        ["Rscript", str(FIXTURE_SCRIPT), fixture.schema, str(fixture.artefacts), step],
+        cwd=ROOT / "pipeline",
+        env=_r_environment(fixture.config["LUSK_TEST_PUBLISH_DSN"]),
+        capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    lines = [line.strip() for line in completed.stdout.splitlines() if line.strip()]
+    assert lines, completed.stdout
+    version = lines[-1]
+    # Every step publishes the SAME artefact: a store decision is not a republication.
+    if fixture.version is not None:
+        assert version == fixture.version, completed.stdout
+    return version
 
 
 class _Pool:
@@ -133,14 +162,10 @@ def cellule_store_fixture():
                 reference_content_version) VALUES('territory_reference',%s,%s,%s)""",
             (REFERENCE_VERSION, len(REFERENCE_ROWS), REFERENCE_VERSION))
 
-        completed = subprocess.run(
-            ["Rscript", str(FIXTURE_SCRIPT), schema, str(artefacts)],
-            cwd=ROOT / "pipeline",
-            env=_r_environment(config["LUSK_TEST_PUBLISH_DSN"]),
-            capture_output=True, text=True)
-        assert completed.returncode == 0, completed.stdout + completed.stderr
-        version = [line.strip() for line in completed.stdout.splitlines() if line.strip()][-1]
-        assert version, completed.stdout
+        fixture = SimpleNamespace(publisher=publisher, client=None, version=None,
+                                 checked=checked, schema=schema, artefacts=artefacts,
+                                 config=config)
+        fixture.version = _run_fixture(fixture, "prepare")
 
         reader_role = urlsplit(config["LUSK_TEST_READ_DSN"]).username
         publisher.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{reader_role}"')
@@ -150,7 +175,8 @@ def cellule_store_fixture():
         main.app.dependency_overrides[main.get_repository] = lambda: ReadRepository(
             _Pool(config["LUSK_TEST_READ_DSN"], schema, checked))
         main.pool.cache_clear()
-        yield publisher, TestClient(main.app), version, checked
+        fixture.client = TestClient(main.app)
+        yield fixture
     finally:
         main.app.dependency_overrides.pop(main.get_repository, None)
         if previous is not None:
@@ -218,6 +244,21 @@ def _cohort_item(level, **scope):
     return {"resource": "densite", "target": target, "intent": {"kind": "facts"}}
 
 
+def _read_answers(client):
+    """Ask every sweep request once, through whatever store the registry names."""
+    answers = {}
+    for label, payload in _sweep_requests():
+        response = client.post("/api/resources/read", json=payload)
+        answers[label] = (response.status_code, response.json())
+    batch = client.post("/api/resources/read-batch", json={"items": [
+        *(_item(level, "facts") for level, _t in LEVEL_TARGETS),
+        _cohort_item("commune")]})
+    answers["batch-facts"] = (batch.status_code, batch.json())
+    catalogue = client.get("/api/resources")
+    answers["catalogue"] = (catalogue.status_code, catalogue.json())
+    return answers
+
+
 def _read_both_stores(client, publisher):
     """Ask every request once from the Cellule store and once from the legacy one."""
     answers = {"cellule": {}, "legacy": {}}
@@ -225,21 +266,15 @@ def _read_both_stores(client, publisher):
         publisher.execute(
             "UPDATE resource_publication SET storage=%s WHERE resource_id='densite'",
             (store,))
-        for label, payload in _sweep_requests():
-            response = client.post("/api/resources/read", json=payload)
-            answers[store][label] = (response.status_code, response.json())
-        batch = client.post("/api/resources/read-batch", json={"items": [
-            *(_item(level, "facts") for level, _t in LEVEL_TARGETS),
-            _cohort_item("commune")]})
-        answers[store]["batch-facts"] = (batch.status_code, batch.json())
-        catalogue = client.get("/api/resources")
-        answers[store]["catalogue"] = (catalogue.status_code, catalogue.json())
+        answers[store] = _read_answers(client)
     return answers
 
 
 def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
-    with cellule_store_fixture() as (publisher, client, version, checked):
-        answers = _read_both_stores(client, publisher)
+    with cellule_store_fixture() as fixture:
+        # The switch-over: the same artefact is now in both stores.
+        _run_fixture(fixture, "to-cellules")
+        answers = _read_both_stores(fixture.client, fixture.publisher)
         assert answers["cellule"], "no request was answered"
         for label in answers["cellule"]:
             assert answers["cellule"][label] == answers["legacy"][label], label
@@ -247,7 +282,7 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         # fixed comparison are served from the Cellule store.
         status, body = answers["cellule"]["facts-commune"]
         assert status == 200, body
-        assert body["content_version"] == version
+        assert body["content_version"] == fixture.version
         assert body["value"] == 10
         status, body = answers["cellule"]["fixed-commune"]
         assert status == 200, body
@@ -263,7 +298,7 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         # bounded filters still narrow the members.
         status, body = answers["cellule"]["cohort-commune"]
         assert status == 200, body
-        assert body["content_version"] == version
+        assert body["content_version"] == fixture.version
         assert body["cohort"]["member_count"] == 5
         assert len(body["observations"]) == 5
         status, body = answers["cellule"]["cohort-commune-epci"]
@@ -273,16 +308,69 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         assert status == 200, body
         assert len(body["observations"]) == 2
         # Every read went through the schema-scoped read pool.
-        assert checked["connections"]
+        assert fixture.checked["connections"]
 
 
 def test_cellule_store_is_selected_by_the_registry():
-    with cellule_store_fixture() as (publisher, client, _version, _checked):
-        publisher.execute(
+    with cellule_store_fixture() as fixture:
+        _run_fixture(fixture, "to-cellules")
+        fixture.publisher.execute(
             "UPDATE resource_publication SET storage='legacy' WHERE resource_id='densite'")
-        legacy = client.post("/api/resources/read", json=_item("commune", "facts"))
-        publisher.execute(
+        legacy = fixture.client.post("/api/resources/read", json=_item("commune", "facts"))
+        fixture.publisher.execute(
             "UPDATE resource_publication SET storage='cellule' WHERE resource_id='densite'")
-        cellule = client.post("/api/resources/read", json=_item("commune", "facts"))
+        cellule = fixture.client.post("/api/resources/read", json=_item("commune", "facts"))
         assert legacy.status_code == cellule.status_code == 200
         assert legacy.json() == cellule.json()
+
+
+def test_the_round_trip_to_legacy_answers_byte_identically():
+    """`--to-cellules` then `--to-legacy` (#1241): the same artefact, the same
+    version, the same facts — and not one Cellule left behind."""
+    with cellule_store_fixture() as fixture:
+        # 1. The reference state: densite served by its shape's tables.
+        avant = _read_answers(fixture.client)
+        status, body = avant["facts-commune"]
+        assert status == 200, body
+        assert body["value"] == 10
+        assert body["content_version"] == fixture.version
+
+        # 2. The explicit switch-over.
+        _run_fixture(fixture, "to-cellules")
+        cellule = _read_answers(fixture.client)
+        assert cellule, "no request was answered"
+        for label in avant:
+            assert cellule[label] == avant[label], label
+
+        # Make the abandoned shape rows observably NOT the artefact's facts, so
+        # the return must rewrite them: a mere pointer flip, or a silent no-op,
+        # fails the byte comparison below. (They are not served while the
+        # registry names the Cellule store.)
+        fixture.publisher.execute(
+            "UPDATE scalar_observation SET value=-1 "
+            "WHERE indicator_id='densite' AND status='measured'")
+        fixture.publisher.execute(
+            "DELETE FROM scalar_comparison_group WHERE indicator_id='densite'")
+
+        # 3. The explicit return.
+        _run_fixture(fixture, "to-legacy")
+        registre = fixture.publisher.execute(
+            "SELECT storage,content_version FROM resource_publication "
+            "WHERE resource_id='densite'").fetchone()
+        assert registre[0] == "legacy"
+        assert registre[1] == fixture.version
+        # The Cellule store holds NOTHING of densite.
+        for table in CELLULE_TABLES:
+            reste = fixture.publisher.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            assert reste == 0, table
+        # And the shape's tables hold the artefact's own facts again.
+        row = fixture.publisher.execute(
+            "SELECT value FROM scalar_observation "
+            "WHERE indicator_id='densite' AND territory_id='c1'").fetchone()
+        assert row == (10.0,)
+
+        # Every request answers byte-identically to the state before the switch.
+        apres = _read_answers(fixture.client)
+        assert apres, "no request was answered"
+        for label in avant:
+            assert apres[label] == avant[label], label

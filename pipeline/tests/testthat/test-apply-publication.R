@@ -736,3 +736,125 @@ test_that("apply @version selects that artefact for rollback", {
     registre = fixture_apply_registre_lock(), con = structure(list(), class = "mock"))
   expect_identical(versions_utilisees, version0)
 })
+
+# `--to-legacy` (#1241): the exact mirror of `--to-cellules`. The resource keeps
+# the SAME artefact and version; the shape adapter is its ONLY writer and writes
+# the registry pointer back to 'legacy'; the Cellule store's own writer deletes
+# the rows it owned. Nothing is implicit: the flag names the resource.
+fixture_apply_retour_run <- function(root, ids, builds, live, registre_rows,
+                                     to_cellules = character(),
+                                     to_legacy = character()) {
+  appels <- list(cellules = character(), remplacer = character(),
+                 cellules_ecrites = character())
+  registry <- REGISTRE_FORMES_RESSOURCE
+  registry$scalar$remplacer <- function(con, ressource, rows, version, ...) {
+    appels$remplacer <<- c(appels$remplacer, ressource); invisible(NULL)
+  }
+  local_mocked_bindings(
+    construites_depuis_magasin = function(root = NULL) builds,
+    lire_listing_live_registre = function(con) live,
+    lire_registre_ressource = function(con, ressource = NULL) registre_rows,
+    supprimer_cellules = function(con, ressource) {
+      appels$cellules <<- c(appels$cellules, ressource); invisible(TRUE)
+    },
+    remplacer_cellules = function(con, ressource, ...) {
+      appels$cellules_ecrites <<- c(appels$cellules_ecrites, ressource); invisible(NULL)
+    },
+    ecrire_recette_ressource = function(...) invisible(TRUE),
+    ecrire_recette_locale = function(...) "x.json",
+    REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbWithTransaction = function(con, expr) force(expr),
+    dbExecute = function(con, sql, params = list()) 1L,
+    dbGetQuery = fixture_dbget_reference(), .package = "DBI")
+  err <- NULL
+  tryCatch(apply_publication(ids, root = root, registre = fixture_apply_registre_lock(),
+    con = structure(list(), class = "mock"), to_cellules = to_cellules,
+    to_legacy = to_legacy), error = function(e) err <<- e)
+  list(err = err, appels = appels)
+}
+
+test_that("--to-legacy refuses a conflicting store or retire decision before any connection", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  fixture_apply_magasin(root)
+  connexions <- 0L
+  local_mocked_bindings(
+    dbConnect = function(...) { connexions <<- connexions + 1L; stop("no connection expected") },
+    .package = "DBI")
+  local_mocked_bindings(
+    configuration_service_postgres = function() stop("no DB config expected"))
+
+  # Both store decisions for the same resource: the operator must choose one.
+  err <- tryCatch(apply_publication("densite", root = root,
+    registre = fixture_apply_registre_lock(), to_cellules = "densite",
+    to_legacy = "densite"), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "drapeaux_incompatibles")
+  expect_match(conditionMessage(err), "--to-cellules et --to-legacy", fixed = TRUE)
+
+  # A retirement removes the resource; it cannot also return it to its tables.
+  err <- tryCatch(apply_publication("densite", retire = TRUE, root = root,
+    registre = fixture_apply_registre_lock(), to_legacy = "densite"), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "drapeaux_incompatibles")
+  expect_match(conditionMessage(err), "retirement", fixed = TRUE)
+  expect_identical(connexions, 0L)
+})
+
+test_that("--to-legacy refuses a shape without an adapter BEFORE any connection", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  listing <- fixture_apply_magasin(root)
+  builds <- listing[listing$ressource == "densite", , drop = FALSE]
+  registry <- REGISTRE_FORMES_RESSOURCE
+  # The shape's adapter is deleted (#1222-#1226): its last resource can no longer
+  # come back from the Cellule store.
+  registry$scalar$remplacer <- NULL
+  connexions <- 0L
+  local_mocked_bindings(REGISTRE_FORMES_RESSOURCE = registry)
+  local_mocked_bindings(
+    dbConnect = function(...) { connexions <<- connexions + 1L; stop("no connection expected") },
+    .package = "DBI")
+  local_mocked_bindings(
+    configuration_service_postgres = function() stop("no DB config expected"))
+  err <- tryCatch(apply_publication("densite", root = root,
+    registre = fixture_apply_registre_lock(), to_legacy = builds$ressource[[1L]]),
+    error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "adaptateur_absent")
+  expect_match(conditionMessage(err), "scalar", fixed = TRUE)
+  expect_match(conditionMessage(err), "zéro connexion", fixed = TRUE)
+  expect_identical(connexions, 0L)
+})
+
+test_that("--to-legacy returns only the named resource, through the shape adapter", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  listing <- fixture_apply_magasin(root)
+  builds <- listing[listing$ressource %in% c("densite", "offre_tc"), , drop = FALSE]
+  live <- data.frame(ressource = builds$ressource, version = builds$version,
+                     stringsAsFactors = FALSE)
+  registre_rows <- data.frame(ressource = builds$ressource, forme = "scalar",
+    version = builds$version, storage = c("cellule", "legacy"), retired = FALSE,
+    stringsAsFactors = FALSE)
+
+  # One resource is returned, the other keeps its store and is only re-applied.
+  a <- fixture_apply_retour_run(root, c("densite", "offre_tc"), builds, live,
+    registre_rows, to_legacy = "densite")
+  expect_null(a$err)
+  expect_identical(a$appels$cellules, "densite")
+  expect_setequal(a$appels$remplacer, c("densite", "offre_tc"))
+  expect_length(a$appels$cellules_ecrites, 0L)
+
+  # The return is never a silent no-op: a resource its own tables already serve
+  # is refused, before any store or shape write.
+  deja_legacy <- registre_rows
+  deja_legacy$storage <- "legacy"
+  b <- fixture_apply_retour_run(root, "densite", builds, live, deja_legacy,
+    to_legacy = "densite")
+  expect_s3_class(b$err, "erreur_apply")
+  expect_identical(b$err$refus, "deja_legacy")
+  expect_length(b$appels$cellules, 0L)
+  expect_length(b$appels$remplacer, 0L)
+})
