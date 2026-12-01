@@ -222,6 +222,9 @@ def test_mean_is_rejected_for_scalar_backed_and_scalar_profiles(monkeypatch, pro
         def execute(self, sql, params=None):
             if "SELECT indicator_id,label,unit,direction,comparison_facet" in sql:
                 return Cursor(rows=[])
+            if "FROM resource_publication" in sql:
+                # No live registry row in this fixture: the legacy tables answer.
+                return Cursor(rows=[])
             raise AssertionError(sql)
 
     monkeypatch.setattr(reads, "focal_profiles", lambda *_a, **_kw: (profiles, "pv"))

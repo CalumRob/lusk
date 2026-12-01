@@ -51,6 +51,8 @@ fixture_cascade_apply <- function(root, ids, magasin) {
     dbWithTransaction = function(con, expr) { transactions <<- transactions + 1L; force(expr) },
     dbExecute = function(con, sql, params = list()) 1L,
     dbGetQuery = function(con, sql, params = list()) {
+      if (grepl("information_schema.columns", sql, fixed = TRUE))
+        return(data.frame(installed = 1L))
       if (grepl("table_publication WHERE table_name='territory_reference'", sql, fixed = TRUE))
         return(data.frame(content_version = "reference-v1"))
       data.frame()

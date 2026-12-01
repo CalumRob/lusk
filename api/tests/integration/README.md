@@ -605,6 +605,34 @@ repo runner with a receipt. The orchestrator verifies that receipt against the
 PR head and clean tree and compares the same suite with `origin/main`; there are
 no scheduled/nightly guarded runs.
 
+### The Cellule store, tracer bullet on `densite` (#1216, ADR-0050)
+
+Two guarded proofs, both non-retained and disposable:
+
+- `pipeline/tests/testthat/test-apply-cellules-db.R` (run with
+  `filter='apply-cellules-db'` and the `LUSK_SCALAR_TEST_*` configuration) builds
+  one `densite` artefact, applies it, and compares the Cellule store fact for
+  fact with the shape's own row builder: facts, per-Cellule provenance, group
+  statistics, territory positions, lineage and descriptor. It also proves the
+  store keeps only the live version, that retirement empties it with a receipt,
+  and that the schema refuses an undeclared Cellule, a value without « mesurée »,
+  a status outside the closed set and a Cellule without a source vintage.
+- `api/tests/integration/test_cellule_store_http.py` creates one guarded schema,
+  has `pipeline/scripts/cellule-store-guarded-postgres.R` publish the SAME artefact
+  through the scalar adapter (legacy tables) and through the generic Cellule
+  writer, then flips `resource_publication.storage` and requires byte-identical
+  API answers for every intent and level the read-only sweep uses (facts at four
+  levels, fixed and selected comparisons, batch, catalogue). The R child needs
+  `Rscript` on `PATH` and inherits `PGPASSFILE`; it connects with the same
+  publish DSN the Python test uses.
+
+```powershell
+$env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
+python -m pytest api/tests/integration/test_cellule_store_http.py -q
+```
+
+Neither proof switches a real database: the switch-over is #1217.
+
 ## Current retained model and migration selectors
 
 Migration 036 is the guarded populated-schema retirement rehearsal. Migration

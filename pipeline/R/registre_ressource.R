@@ -7,13 +7,33 @@
 #
 # Aucun de ces helpers n'ouvre de connexion : ils reçoivent `con`.
 
-# Lecture du registre -> data.frame(ressource, version, forme, retired) tel que
-# plan_publication() le consomme. Les lignes retired sont conservées avec leur
-# version : ainsi un artefact retiré n'est pas reproposé par `plan` (sa version
-# live égale la version construite) jusqu'à la cutover API de l'étape 4.
+# La colonne du magasin n'existe qu'à partir de la migration 050. Toute opération
+# qui écrit le registre AVEC un magasin (`apply`, ses adaptateurs) exige donc 050
+# et refuse AVANT toute écriture, avec une raison nommée ; il n'y a AUCUN repli
+# silencieux vers le magasin historique. La seule exception est l'adoption : elle
+# se fait sur une base PRE-049 (`adopt` refuse ensuite) et écrit sa ligne SANS
+# nommer de magasin, donc sans dépendre de la colonne (voir
+# `ecrire_registre_ressource(storage = NULL)`).
+verifier_magasin_cellules <- function(con, operation = "apply") {
+  installe <- nrow(DBI::dbGetQuery(con, paste0(
+    "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() ",
+    "AND table_name='resource_publication' AND column_name='storage'"))) > 0L
+  if (!installe)
+    stop(erreur_apply("migration_050_absente", paste0(
+      operation, " : migration_050_absente: le registre ne porte pas de magasin ",
+      "(migration 050 non appliquée) — zéro écriture.")))
+  invisible(TRUE)
+}
+
+# Lecture du registre -> data.frame(ressource, version, forme, storage, retired)
+# tel que plan_publication() le consomme. Les lignes retired sont conservées avec
+# leur version : ainsi un artefact retiré n'est pas reproposé par `plan` (sa
+# version live égale la version construite) jusqu'à la cutover API de l'étape 4.
+# `storage` dit quel magasin sert la ressource (ADR-0050) : 'legacy' (tables de
+# sa forme) ou 'cellule' (le magasin de Cellules).
 lire_registre_ressource <- function(con, ressource = NULL) {
   sql <- paste0("SELECT resource_id AS ressource, shape AS forme, ",
-                "content_version AS version, retired FROM resource_publication")
+                "content_version AS version, storage, retired FROM resource_publication")
   params <- NULL
   if (!is.null(ressource)) {
     sql <- paste0(sql, " WHERE resource_id = $1")
@@ -24,11 +44,12 @@ lire_registre_ressource <- function(con, ressource = NULL) {
     DBI::dbGetQuery(con, sql, params = params)
   if (!is.data.frame(lignes))
     lignes <- data.frame(ressource = character(), forme = character(),
-                         version = character(), retired = logical(),
-                         stringsAsFactors = FALSE)
+                         version = character(), storage = character(),
+                         retired = logical(), stringsAsFactors = FALSE)
   lignes$ressource <- as.character(lignes$ressource)
   lignes$forme <- as.character(lignes$forme)
   lignes$version <- as.character(lignes$version)
+  lignes$storage <- as.character(lignes$storage)
   lignes$retired <- as.logical(lignes$retired)
   rownames(lignes) <- NULL
   lignes
@@ -57,22 +78,42 @@ version_faits_live_ressource <- function(con, ressource) {
 
 # Upsert de la ligne de registre, DANS LA MÊME TRANSACTION que les lignes de
 # l'adaptateur. `retired = TRUE` garde la version connue mais retire la
-# ressource de l'ensemble vivant.
+# ressource de l'ensemble vivant. `storage` est le magasin qui sert la ressource
+# (ADR-0050) : il est écrit par l'écrivain qui a réellement écrit les lignes.
+# `storage = NULL` n'est admis que pour l'adoption (base PRE-049) : la ligne ne
+# nomme alors aucun magasin et le schéma décide de son défaut.
 ecrire_registre_ressource <- function(con, ressource, forme, version,
                                       reference_content_version = NULL,
-                                      retired = FALSE) {
+                                      retired = FALSE, storage = "legacy") {
   valider_identite_ressource(ressource)
   reference <- if (is.null(reference_content_version)) NA_character_ else
     as.character(reference_content_version)[[1L]]
+  if (is.null(storage)) {
+    DBI::dbExecute(con, paste0(
+      "INSERT INTO resource_publication(resource_id,shape,content_version,",
+      "reference_content_version,published_at,retired) VALUES($1,$2,$3,$4,now(),$5) ",
+      "ON CONFLICT(resource_id) DO UPDATE SET shape=EXCLUDED.shape, ",
+      "content_version=EXCLUDED.content_version, ",
+      "reference_content_version=EXCLUDED.reference_content_version, ",
+      "published_at=EXCLUDED.published_at, retired=EXCLUDED.retired"),
+      params = list(as.character(ressource), as.character(forme)[[1L]],
+                    as.character(version)[[1L]], reference, isTRUE(retired)))
+    return(invisible(TRUE))
+  }
+  if (!is.character(storage) || length(storage) != 1L || is.na(storage) ||
+      !storage %in% c("legacy", "cellule"))
+    stop("Resource storage must be 'legacy' or 'cellule'", call. = FALSE)
   DBI::dbExecute(con, paste0(
     "INSERT INTO resource_publication(resource_id,shape,content_version,",
-    "reference_content_version,published_at,retired) VALUES($1,$2,$3,$4,now(),$5) ",
+    "reference_content_version,published_at,retired,storage) VALUES($1,$2,$3,$4,now(),$5,$6) ",
     "ON CONFLICT(resource_id) DO UPDATE SET shape=EXCLUDED.shape, ",
     "content_version=EXCLUDED.content_version, ",
     "reference_content_version=EXCLUDED.reference_content_version, ",
-    "published_at=EXCLUDED.published_at, retired=EXCLUDED.retired"),
+    "published_at=EXCLUDED.published_at, retired=EXCLUDED.retired, ",
+    "storage=EXCLUDED.storage"),
     params = list(as.character(ressource), as.character(forme)[[1L]],
-                  as.character(version)[[1L]], reference, isTRUE(retired)))
+                  as.character(version)[[1L]], reference, isTRUE(retired),
+                  as.character(storage)[[1L]]))
   invisible(TRUE)
 }
 

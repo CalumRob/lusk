@@ -166,6 +166,12 @@ class ProfileHTTPConnection:
             return Cursor(row=("commune",))
         if "SELECT territory_id,territory_type FROM territory_reference" in normalized:
             return Cursor(rows=[(territory_id, "commune") for territory_id in params[0]])
+        if "p.shape=%s" in normalized:
+            # The fixture holds no Cellule-stored resource.
+            return Cursor(rows=[])
+        if "p.resource_id=%s AND NOT p.retired" in normalized:
+            # One registry row, asked for its store and shape.
+            return Cursor(row=("legacy", "declared_profile"))
         if "FROM resource_publication" in normalized:
             return Cursor(rows=[(resource_id, "declared_profile", self.versions[resource_id], "ref-v1")
                                 for resource_id in params[0]])

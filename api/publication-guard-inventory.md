@@ -139,9 +139,9 @@ Boundary notes for reviewers:
 | `fatal` | `cohort_reads.py` | `_aedar_summary_cohort_values` | `—` | AEDAR territory cohort provenance is inconsistent |
 | `fatal` | `cohort_reads.py` | `_collection_context` | `—` | Collection coordinate descriptor is unavailable |
 | `fatal` | `cohort_reads.py` | `_collection_context` | `—` | Observed collection publication is incompatible with the cohort |
+| `fatal` | `cohort_reads.py` | `_declared_shape` | `—` | Published storage shape differs from its producer declaration |
 | `fatal` | `cohort_reads.py` | `_indicator_shape` | `—` | Indicator has ambiguous collection/storage declarations |
 | `fatal` | `cohort_reads.py` | `_indicator_shape` | `—` | Indicator has ambiguous or unavailable published storage shapes |
-| `fatal` | `cohort_reads.py` | `_indicator_shape` | `—` | Published storage shape differs from its producer declaration |
 | `fatal` | `cohort_reads.py` | `_legacy_series_context` | `—` | Series descriptor is unavailable |
 | `fatal` | `cohort_reads.py` | `_legacy_series_context` | `—` | Series publication is unavailable or incompatible |
 | `fatal` | `cohort_reads.py` | `_owned_series_context` | `—` | Owned-series active publication route is unavailable |
@@ -330,6 +330,7 @@ Boundary notes for reviewers:
 | `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | Dense scalar facet observation is missing |
 | `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | Scalar facet observation provenance is incomplete |
 | `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | Scalar facet observation provenance is incomplete |
+| `fatal` | `snapshot_reads.py` | `_scalar_facet_snapshot` | `—` | The scalar facet of a Cellule-stored resource is not served yet |
 | `fatal` | `snapshot_reads.py` | `_series_comparison_snapshot` | `—` | Series comparison point is not a declared axis |
 | `fatal` | `snapshot_reads.py` | `_series_comparison_snapshot` | `—` | Series publication is unavailable or incompatible |
 | `fatal` | `snapshot_reads.py` | `_theme_comparison_snapshot` | `—` | Profile publication is unavailable or incompatible |
