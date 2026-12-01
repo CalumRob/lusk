@@ -1,17 +1,20 @@
-"""Guarded proof: the Cellule store serves `densite` exactly like its legacy tables,
+"""Guarded proof: the Cellule store serves a resource exactly like its legacy tables,
 and the explicit return (`--to-legacy`, #1241) answers byte-identically.
 
-One disposable schema holds ONE Artefact de ressource published through the
-pipeline's own `apply`:
-``prepare`` puts it on the scalar shape's tables, ``--to-cellules`` moves it into
-the generic Cellule store, ``--to-legacy`` returns it to its shape's tables at the
-SAME version. ``resource_publication.storage`` selects which store the API reads,
-and every intent and level the read-only sweep uses must answer byte-identically
-from both — before and after the round trip. That is the switch-over statement
-set of #1217/ADR-0050, minus the rehearsal database.
+One disposable schema holds THREE Artefacts de ressource published through the
+pipeline's own `apply`: a scalar nobody reads (`densite`), a scalar a declared
+profile compares through (`part_passoires`) and that profile (`distribution_dpe`),
+which stays on its shape's tables while its dependency moves (#1222).
+``prepare`` puts them on their shapes' tables, ``--to-cellules`` moves the two
+scalars into the generic Cellule store, ``--to-legacy`` returns them to their
+tables at the SAME version. ``resource_publication.storage`` selects which store
+the API reads, and every intent and level the read-only sweep uses must answer
+byte-identically from both — before and after the round trip, and with the
+abandoned shape rows made stale. That is the switch-over statement set of
+#1217/#1222/ADR-0050, minus the rehearsal database.
 
 The publication is done by the pipeline's own code, never by SQL written here:
-``pipeline/scripts/cellule-store-guarded-postgres.R`` builds the artefact and
+``pipeline/scripts/cellule-store-guarded-postgres.R`` builds the artefacts and
 calls `apply_publication()` for one step per invocation.
 """
 
@@ -308,6 +311,101 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         assert len(body["result"]) == 2
         # Every read went through the schema-scoped read pool.
         assert fixture.checked["connections"]
+
+
+PROFILE = "distribution_dpe"
+DEPENDENCY = "part_passoires"
+
+
+def _profile_item(kind):
+    item = {"resource": PROFILE, "target": _target("commune", "c1"),
+            "intent": {"kind": kind}}
+    if kind == "fixed_comparison":
+        item["intent"]["context"] = "default"
+    if kind == "selected_comparison":
+        # A member list that is NOT a published fixed group, so the dynamic
+        # comparison path reads the dependency's own facts and provenance.
+        item["intent"]["members"] = [
+            {"type": "commune", "id": member} for member in ("c1", "c2", "c3")]
+    return item
+
+
+def _profile_requests():
+    """Every intent that reads the declared profile's scalar dependency (#1222)."""
+    return [("facts", _profile_item("facts")),
+            ("fixed", _profile_item("fixed_comparison")),
+            ("selected", _profile_item("selected_comparison"))]
+
+
+def _ask(client, requests):
+    answers = {}
+    for label, payload in requests:
+        response = client.post("/api/resources/read", json=payload)
+        answers[label] = (response.status_code, response.json())
+    return answers
+
+
+def test_a_profile_dependency_moved_to_the_store_answers_identically():
+    """#1222: the profile reads its declared scalar dependency through the
+    registry's store, so switching that scalar cannot make it read the rows the
+    switch-over left behind."""
+    with cellule_store_fixture() as fixture:
+        requests = _profile_requests()
+        avant = _ask(fixture.client, requests)
+        # Real answers, before any switch: the profile's own cells, its published
+        # comparison and its dynamic comparison over the engine's own facts.
+        for label in avant:
+            assert avant[label][0] == 200, (label, avant[label][1])
+        assert [row["value"] for row in avant["facts"][1]["result"]] == [1.0, 2.0]
+        selected = avant["selected"][1]["result"]
+        assert (selected["status"], selected["eligible_count"], selected["median"],
+                selected["rank"]) == ("available", 3, 0.8, 1)
+        assert [source["source_id"] for source in selected["comparison_sources"]] == [
+            "src_part_passoires"]
+
+        # 2. The switch-over: only the scalar moves; its dependent profile stays.
+        _run_fixture(fixture, "to-cellules")
+        registre = dict(fixture.publisher.execute(
+            "SELECT resource_id,storage FROM resource_publication "
+            "WHERE resource_id IN ('part_passoires','distribution_dpe')").fetchall())
+        assert registre == {DEPENDENCY: "cellule", PROFILE: "legacy"}
+        assert fixture.publisher.execute(
+            "SELECT count(*) FROM cellule_fact WHERE resource_id='part_passoires'"
+        ).fetchone()[0] == 10
+        cellule = _ask(fixture.client, requests)
+        for label in avant:
+            assert cellule[label] == avant[label], label
+
+        # 3. Make the abandoned legacy rows observably NOT the artefact's facts:
+        # a reader that still goes to them cannot answer these requests. The
+        # extra vintage is a second provenance row the Cellule store does not have.
+        fixture.publisher.execute(
+            "UPDATE scalar_observation SET value=-1 "
+            "WHERE indicator_id='part_passoires' AND status='measured'")
+        fixture.publisher.execute(
+            """UPDATE scalar_descriptor SET unit='stale-unit',direction='low',
+               comparison_facet='stale-facet' WHERE indicator_id='part_passoires'""")
+        fixture.publisher.execute(
+            """INSERT INTO source_vintage(source_id,vintage_id,version)
+               VALUES('src_part_passoires','stale-vintage','stale-vintage')""")
+        fixture.publisher.execute(
+            """INSERT INTO scalar_observation_source(indicator_id,territory_id,source_id,
+               vintage_id) VALUES('part_passoires','c1','src_part_passoires','stale-vintage')""")
+        stale = _ask(fixture.client, requests)
+        for label in avant:
+            assert stale[label] == avant[label], label
+
+        # 4. The explicit return rewrites those rows: the same answers again.
+        _run_fixture(fixture, "to-legacy")
+        assert fixture.publisher.execute(
+            "SELECT value FROM scalar_observation WHERE indicator_id='part_passoires' "
+            "AND territory_id='c1'").fetchone() == (0.9,)
+        assert fixture.publisher.execute(
+            "SELECT count(*) FROM cellule_fact WHERE resource_id='part_passoires'"
+        ).fetchone()[0] == 0
+        apres = _ask(fixture.client, requests)
+        for label in avant:
+            assert apres[label] == avant[label], label
 
 
 def test_cellule_store_is_selected_by_the_registry():

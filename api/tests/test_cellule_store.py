@@ -226,11 +226,10 @@ def test_every_cellule_relation_is_read_through_the_registry_gate(table):
         assert table not in query
 
 
-def test_the_scalar_facet_refuses_a_cellule_stored_resource(monkeypatch):
-    """A legacy-only facet route never silently reads tables that no longer hold it."""
+def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(monkeypatch):
+    """#1222: a legacy-only facet route never silently reads tables that no longer
+    hold the resource — and never refuses a resource the registry moved."""
     from types import SimpleNamespace
-
-    from fastapi import HTTPException
 
     from api import snapshot_reads
 
@@ -238,7 +237,166 @@ def test_the_scalar_facet_refuses_a_cellule_stored_resource(monkeypatch):
                                 reference_content_version="ref-v1")
     monkeypatch.setattr(snapshot_reads, "live_resource_publication",
                         lambda *_args, **_kwargs: published)
-    with pytest.raises(HTTPException) as error:
-        snapshot_reads._scalar_facet_snapshot(object(), "commune", "35238", "densite")
-    assert error.value.status_code == 503
-    assert "Cellule-stored" in error.value.detail
+    monkeypatch.setattr(snapshot_reads, "live_territory_reference_version",
+                        lambda *_args, **_kwargs: "ref-v1")
+    queries = []
+    facts = {
+        "value": 525.0, "support_count": 12, "denominator_count": 20,
+        "sources": [{"source_id": "dvf", "name": "DVF", "vintage_id": "2025",
+                     "version": "2025", "reference_date": None,
+                     "publication_date": None}]}
+
+    class Connection:
+        def execute(self, query, params=None):
+            queries.append(" ".join(query.split()))
+            if "FROM cellule_resource_descriptor d" in query:
+                return Result(row=("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
+                                   "prix_m2", ["commune"], "transactions", "sparse",
+                                   "prix-descriptor-v1"))
+            if "SELECT territory_type FROM territory_reference" in query:
+                return Result(row=("commune",))
+            if "FROM cellule_fact f" in query:
+                return Result(row=("prix_m2", "35238", "commune", 525.0, "measured", 12, 20,
+                                   "Prix au m²", "€/m²", "low", "prix_m2",
+                                   "prix-descriptor-v1", "v1", facts["sources"]))
+            raise AssertionError(query)
+
+    connection = Connection()
+    facet = snapshot_reads._scalar_facet_snapshot(
+        connection, "commune", "35238", "prix_m2")
+    assert facet == {
+        "source_facet": "prix_m2", "content_version": "v1",
+        "reference_content_version": "ref-v1",
+        "descriptor_version": "prix-descriptor-v1",
+        "descriptor": {"indicator_id": "prix_m2", "theme_id": "habitat",
+                       "label": "Prix au m²", "unit": "€/m²", "direction": "low",
+                       "comparison_facet": "prix_m2", "allowed_levels": ["commune"],
+                       "denominator_semantics": "transactions", "completeness": "sparse",
+                       "descriptor_version": "prix-descriptor-v1"},
+        "observation": {"territory_id": "35238", "territory_type": "commune",
+                        "status": "measured", "value": 525.0, "support_count": 12,
+                        "denominator_count": 20, "sources": facts["sources"]}}
+    assert not any("scalar_observation" in query for query in queries)
+
+
+def test_the_scalar_facet_preflight_counts_the_store_rows(monkeypatch):
+    from types import SimpleNamespace
+
+    from api import snapshot_reads
+
+    published = SimpleNamespace(storage="cellule", content_version="v1",
+                                reference_content_version="ref-v1")
+    monkeypatch.setattr(snapshot_reads, "live_resource_publication",
+                        lambda *_args, **_kwargs: published)
+    monkeypatch.setattr(snapshot_reads, "live_territory_reference_version",
+                        lambda *_args, **_kwargs: "ref-v1")
+    queries = []
+
+    class Connection:
+        def execute(self, query, params=None):
+            queries.append(" ".join(query.split()))
+            if "FROM cellule_resource_descriptor d" in query:
+                return Result(row=("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
+                                   "prix_m2", ["commune"], "transactions", "sparse",
+                                   "prix-descriptor-v1"))
+            if "SELECT territory_type FROM territory_reference" in query:
+                return Result(row=("commune",))
+            if "FROM cellule_fact" in query:
+                return Result(row=(1,))
+            raise AssertionError(query)
+
+    assert snapshot_reads._scalar_facet_snapshot(
+        Connection(), "commune", "35238", "prix_m2",
+        preflight_only=True) == {"content_version": "v1",
+                                 "reference_content_version": "ref-v1",
+                                 "work_units": 2}  # one fact + one provenance row
+    assert not any("scalar_observation" in query for query in queries)
+
+
+def test_the_scalar_facet_comparison_budget_counts_the_store(monkeypatch):
+    """#1222: the facet comparison's bounded budget counts the store the registry
+    names, at that resource's live version."""
+    from types import SimpleNamespace
+
+    from api import snapshot_reads
+
+    published = SimpleNamespace(storage="cellule", content_version="v1",
+                                reference_content_version="ref-v1")
+    monkeypatch.setattr(snapshot_reads, "live_resource_publication",
+                        lambda *_args, **_kwargs: published)
+    monkeypatch.setattr(snapshot_reads, "_theme_comparison_snapshot",
+                        lambda *_args, **_kwargs: {"cohort_type": "commune",
+                                                   "members": ["c1", "c2"],
+                                                   "fixed_context": None})
+    counted = {}
+
+    def counts(_conn, resource_id, content_version, cohort_type, members,
+               territory_id, territory_type):
+        counted.update(resource_id=resource_id, content_version=content_version,
+                       cohort_type=cohort_type, members=list(members),
+                       territory_id=territory_id, territory_type=territory_type)
+        return 2, 1
+
+    monkeypatch.setattr(cellule_store, "facet_comparison_counts", counts)
+
+    class Connection:
+        def execute(self, query, params=None):
+            assert "FROM cellule_resource_descriptor d" in query
+            return Result(row=("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
+                               "prix_m2", ["commune"], "transactions", "sparse",
+                               "prix-descriptor-v1"))
+
+    assert snapshot_reads._scalar_facet_comparison_preflight(
+        Connection(), "commune", "c1", "prix_m2", "habitat", None, None) == 2 + 1 + 1
+    assert counted == {"resource_id": "prix_m2", "content_version": "v1",
+                       "cohort_type": "commune", "members": ["c1", "c2"],
+                       "territory_id": "c1", "territory_type": "commune"}
+
+
+def test_a_profile_dependency_projects_the_cellule_descriptor_facet():
+    connection = RecordingConnection(descriptor_rows=[
+        ("part_passoires", "Part de passoires", "kWh", "high", "part_passoires",
+         ["commune"], "part-v1")])
+    assert cellule_store.scalar_descriptor_facets(connection, ["part_passoires"]) == {
+        "part_passoires": ("kWh", "high", ["commune"], "part_passoires")}
+
+
+def test_a_profile_dependency_row_keeps_its_descriptor_without_a_fact():
+    """The legacy LEFT JOIN yields one descriptor row when nothing matched; the
+    store read must answer the same shape, or a sparse dependency would turn into
+    a failed comparison."""
+    class Connection:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, query, params=None):
+            self.calls.append(" ".join(query.split()))
+            if "FROM cellule_resource_descriptor d" in query:
+                return Result(rows=[("part_passoires", "Part de passoires", "kWh",
+                                     "high", "part_passoires", ["commune"], "part-v1")])
+            if "FROM cellule_fact f" in query:
+                return Result(rows=[("part_passoires", "c2", 0.8, "measured")])
+            raise AssertionError(query)
+
+    connection = Connection()
+    rows = cellule_store.scalar_dependency_rows(
+        connection, {"distribution_dpe": "part_passoires"},
+        "commune", ["c1", "c2"])
+    assert rows == [
+        ("distribution_dpe", "Part de passoires", "kWh", "high", "part_passoires",
+         ["commune"], "part-v1", "c2", 0.8, "measured")]
+    missing = cellule_store.scalar_dependency_rows(
+        _EmptyFacts(), {"distribution_dpe": "part_passoires"}, "commune", ["c9"])
+    assert missing == [
+        ("distribution_dpe", "Part de passoires", "kWh", "high", "part_passoires",
+         ["commune"], "part-v1", None, None, None)]
+
+
+class _EmptyFacts:
+    def execute(self, query, params=None):
+        if "FROM cellule_resource_descriptor d" in query:
+            return Result(rows=[("part_passoires", "Part de passoires", "kWh", "high",
+                                 "part_passoires", ["commune"], "part-v1")])
+        if "FROM cellule_fact f" in query:
+            return Result(rows=[])
+        raise AssertionError(query)

@@ -159,6 +159,9 @@ def test_selected_external_profile_keeps_support_count_internal_only(monkeypatch
         "comparison_point":{"direction":"high"}}
     class Connection:
         def execute(self,sql,params=None):
+            if "FROM resource_publication p" in sql:
+                # The registry names the store: this dependency stays legacy.
+                return Cursor(rows=[("employment","legacy")])
             assert "FROM scalar_descriptor" in sql
             return Cursor(rows=[("employment","Employment","count","high","employment",
                 ["commune"],"sd1")])
