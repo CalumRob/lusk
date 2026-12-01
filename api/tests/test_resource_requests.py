@@ -141,27 +141,21 @@ def test_dynamic_series_coordinates_defer_value_membership_to_published_descript
     assert validate_resource_item(item, catalogue) == resource
 
 
-def test_mandatory_field_projection_does_not_accidentally_restore_optional_values():
-    catalogue = default_resource_catalogue()
-    for resource_id, target in (
-        ("densite", {"kind": "territory", "type": "commune", "id": "22001"}),
-        ("structure_age", {"kind": "territory", "type": "commune", "id": "22001"}),
-    ):
-        item = ResourceReadItem.model_validate({
-            "resource": resource_id,
-            "target": target,
-            "fields": ["sources"],
-            "intent": {"kind": "facts"},
-        })
-        assert SemanticResourceReader._legacy_fields(item, catalogue) == ["status"]
+def test_declared_projection_fields_come_from_the_producer_contract_not_the_shape():
+    """A resource advertises the fact keys its producer contract carries.
 
-    membership = ResourceReadItem.model_validate({
-        "resource": "couverture_programmes",
-        "target": {"kind": "territory", "type": "commune", "id": "22001"},
-        "fields": ["sources"],
-        "intent": {"kind": "facts"},
-    })
-    assert SemanticResourceReader._legacy_fields(membership, catalogue) == ["availability"]
+    The per-shape field table is gone: discovery, admission and the readers now
+    share the declared projection (a scalar contract carries its counts, an
+    anchored-membership collection its membership columns, every other fact
+    read its value).
+    """
+    catalogue = default_resource_catalogue()
+    assert catalogue.resources_by_id["densite"].fields == (
+        "value", "support_count", "denominator_count")
+    assert catalogue.resources_by_id["structure_age"].fields == ("value",)
+    assert catalogue.resources_by_id["subventions_annuelles"].fields == ("value",)
+    assert catalogue.resources_by_id["couverture_programmes"].fields == (
+        "detail", "label", "rider", "anchor_count", "availability")
 
 
 def test_provenance_and_status_are_mandatory_not_selectable_fields():

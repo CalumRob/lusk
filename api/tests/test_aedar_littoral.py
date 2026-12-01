@@ -146,19 +146,19 @@ def _fixed_cell(conn, code, typequ="A104", measure="count_5_walk_mean"):
     return aedar_reads._aedar_comparison_snapshot(
         conn, "commune", code, "littoral", typequ, measure,
         ["group_value", "value", "rank", "rank_size", "rank_ties"], _FACETS,
-        snapshot_state={})["comparison"]
+        snapshot_state={})["result"]
 
 
 def test_littoral_aggregate_reference_is_pooled_and_same_status_ranked():
     state = _littoral_state()
     c = _fixed_aggregate(_LittoralConnection(state), "22001")
-    comp = c["comparison"]
+    comp = c["result"]
     assert comp["comparison_context"] == "littoral"
     assert comp["group_id"] == "C" and comp["territory_type"] == "commune"
     assert comp["statistic"] == "pooled"
     assert comp["group_value"] == 15.0  # producer-pooled C reference
     assert (comp["rank"], comp["rank_size"], comp["rank_ties"]) == (2, 2, 1)
-    nc = _fixed_aggregate(_LittoralConnection(state), "22003")["comparison"]
+    nc = _fixed_aggregate(_LittoralConnection(state), "22003")["result"]
     assert nc["group_id"] == "NC" and nc["group_value"] == 35.0
     assert (nc["rank"], nc["rank_size"], nc["rank_ties"]) == (2, 2, 1)
 
@@ -166,12 +166,12 @@ def test_littoral_aggregate_reference_is_pooled_and_same_status_ranked():
 def test_littoral_aggregate_rank_ties_and_unavailable_peer_exclusion():
     state = _littoral_state()
     state["summaries"][("commune", "22002", "meanVolume")] = _summary(10.0)
-    comp = _fixed_aggregate(_LittoralConnection(state), "22001")["comparison"]
+    comp = _fixed_aggregate(_LittoralConnection(state), "22001")["result"]
     assert (comp["rank"], comp["rank_size"], comp["rank_ties"]) == (1, 2, 2)
     state = _littoral_state()
     state["summaries"][("commune", "22002", "meanVolume")] = _summary(
         None, status="unavailable")
-    comp = _fixed_aggregate(_LittoralConnection(state), "22001")["comparison"]
+    comp = _fixed_aggregate(_LittoralConnection(state), "22001")["result"]
     assert (comp["rank"], comp["rank_size"], comp["rank_ties"]) == (1, 1, 1)
 
 
@@ -179,7 +179,7 @@ def test_littoral_aggregate_unavailable_focal_is_null_rank_not_zero():
     state = _littoral_state()
     state["summaries"][("commune", "22001", "meanVolume")] = _summary(
         None, status="unavailable")
-    comp = _fixed_aggregate(_LittoralConnection(state), "22001")["comparison"]
+    comp = _fixed_aggregate(_LittoralConnection(state), "22001")["result"]
     assert comp["value"] is None
     assert comp["rank"] is None and comp["rank_size"] is None and comp["rank_ties"] is None
     assert comp["group_value"] == 15.0  # reference still served
@@ -259,5 +259,5 @@ def test_density_and_direct_contexts_are_unchanged_by_littoral_extension():
     epci = aedar_reads._aedar_comparison_snapshot(
         _LittoralConnection(state), "commune", "22001", "epci", None, "meanVolume",
         None, _FACETS, snapshot_state={})
-    assert epci["comparison"]["comparison_context"] == "epci"
-    assert epci["comparison"]["statistic"] == "direct"
+    assert epci["result"]["comparison_context"] == "epci"
+    assert epci["result"]["statistic"] == "direct"

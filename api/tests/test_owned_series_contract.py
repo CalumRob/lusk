@@ -167,28 +167,28 @@ def test_owned_series_snapshot_preserves_axis_lineage_references_and_optional_pr
     assert read["scalar_facet"]["content_version"] == "scalar-v4"
     assert read["reference_content_version"] == "ref-v8"
     assert read["axis_values"] == ["2024", "2025", "2026"]
-    assert [point["axis"] for point in read["points"]] == ["2024", "2025", "2026"]
-    assert [point["value"] for point in read["points"]] == [4.5, 0.0, None]
-    assert read["points"][1]["provenance"] == [
+    assert [row["cellule"]["axis"] for row in read["result"]] == ["2024", "2025", "2026"]
+    assert [row["value"] for row in read["result"]] == [4.5, 0.0, None]
+    assert read["result"][1]["sources"] == [
         {"revision_id": "rev-a", "source_id": "source-a", "vintage_id": "v1",
-         "source_name": "Source A", "dataset_name": "dataset-a", "version": "2025",
+         "name": "Source A", "dataset_name": "dataset-a", "version": "2025",
          "reference_date": "2025-01-01", "publication_date": "2025-02-01", "revision_hash": "hash-a"},
         {"revision_id": "rev-b", "source_id": "source-b", "vintage_id": "v2",
-         "source_name": "Source B", "dataset_name": "dataset-b", "version": "2025",
+         "name": "Source B", "dataset_name": "dataset-b", "version": "2025",
          "reference_date": "2025-03-01", "publication_date": "2025-04-01", "revision_hash": "hash-b"},
     ]
     assert read["named_references"][0]["statistic"] == "median"
     assert [point["value"] for point in read["named_references"][0]["points"]] == [8.0, 9.0, 10.0]
-    assert read["points"][2]["status"] == "missing"
+    assert read["result"][2]["status"] == "missing"
     projected_item = ResourceReadItem.model_validate({
         "resource": "prix_m2",
         "target": {"kind": "territory", "type": "commune", "id": "22001"},
         "fields": ["status"], "intent": {"kind": "facts"},
     })
     projected = reader.read(connection, projected_item, catalogue)
-    assert all("value" not in point for point in projected["points"])
+    assert all(row["value"] is None for row in projected["result"])
     assert "value" not in projected["scalar_facet"]["observation"]
-    assert [point["axis"] for point in projected["points"]] == ["2024", "2025", "2026"]
+    assert [row["cellule"]["axis"] for row in projected["result"]] == ["2024", "2025", "2026"]
     with pytest.raises(HTTPException, match="stale or unavailable"):
         reader.read(Connection(reference_version="ref-v7"), item, catalogue)
     with pytest.raises(HTTPException, match="type does not match"):

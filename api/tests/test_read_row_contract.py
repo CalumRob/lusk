@@ -1,0 +1,90 @@
+"""The one read contract: one ``result`` container, one row schema, no shape (#1228).
+
+Every intent answers with exactly one container named ``result``; every row of
+a facts or cohort answer carries exactly the one row schema; no response body
+names a storage shape. These are the assertions the audit's T1 evidence table
+records, kept as a test so a future reader cannot reintroduce a per-shape row
+layout or a shape word without failing here.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+
+from api.read_rows import FACT_ROW_KEYS, SOURCE_KEYS, fact_row, source_record
+
+API_DIR = Path(__file__).resolve().parents[1]
+
+# The storage vocabulary a response must never carry. The layout resolver names
+# it internally; a response field with one of these names is the defect.
+SHAPE_WORDS = {
+    "scalar", "declared_profile", "profile", "ordered_series", "series",
+    "named_reference", "period_detail", "anchored_membership", "collection",
+    "observed_collection", "aedar_per_cell_cohort", "aedar_summary_cohort",
+}
+
+
+def test_the_row_has_exactly_the_one_schema():
+    row = fact_row(territory={"id": "22001", "type": "commune", "name": "Commune"},
+                   cellule={"detail": "F"}, value=1.0, status="measured")
+    assert tuple(row) == FACT_ROW_KEYS
+    # A row with no optional fact is the same row, not a narrower layout.
+    bare = fact_row(territory=None)
+    assert tuple(bare) == FACT_ROW_KEYS
+    assert bare["value"] is None and bare["sources"] == []
+
+
+def test_a_source_record_uses_the_shared_provenance_vocabulary():
+    record = source_record(source_id="s", vintage_id="v", name="Dataset", version="2024")
+    assert tuple(record)[:len(SOURCE_KEYS)] == SOURCE_KEYS
+    # A store with lineage or a citation adds its own keys, never renames these.
+    lineage = source_record(source_id="s", name="Dataset", version="1", revision_id="r")
+    assert lineage["name"] == "Dataset" and lineage["version"] == "1"
+
+
+def _dict_string_keys(path):
+    """Every string key of every dict literal in one module."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            for key in node.keys:
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    yield node, key.value
+
+
+def _response_dict_literals():
+    """Dict literals returned or nested in returned payloads."""
+    for path in sorted(API_DIR.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Return) or not isinstance(node.value, ast.Dict):
+                continue
+            for key, value in zip(node.value.keys, node.value.values):
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    yield path.name, key.value, value
+
+
+def test_no_read_body_names_a_storage_shape():
+    offenders = [(name, key) for name, key, _value in _response_dict_literals()
+                 if key == "shape"]
+    assert not offenders, (
+        "A read body names a storage shape again (#1228 T1 removed `shape`): "
+        f"{offenders}")
+
+
+def test_the_result_container_is_the_one_row_container():
+    """No module builds a per-shape row container in a response literal."""
+    per_shape_containers = {"observations", "profiles", "values", "territories",
+                            "facts", "readings", "comparisons"}
+    offenders = [(name, key) for name, key, _value in _response_dict_literals()
+                 if key in per_shape_containers]
+    assert not offenders, (
+        "A response carries a per-shape row container instead of `result`: "
+        f"{offenders}")
+
+
+@pytest.mark.parametrize("word", sorted(SHAPE_WORDS))
+def test_shape_vocabulary_is_not_a_response_key(word):
+    offenders = [name for name, key, _value in _response_dict_literals() if key == word]
+    assert not offenders, f"`{word}` is a storage word, not a response field: {offenders}"

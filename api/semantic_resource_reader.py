@@ -13,12 +13,46 @@ from api.cohort_reads import preflight_cohort, read_cohort, resolve_territory_co
 from api.profile_reads import focal_profiles
 from api.publication_outcomes import (PublicationUnavailable, family_for_resource,
                                       publication_unavailable)
+from api.read_rows import fact_row, territory_identity
 from api.resource_catalogue import (ResourceCatalogue, database_resource_catalogue,
                                      default_resource_grammar)
 from api.resource_publication import (live_resource_publication,
                                       live_territory_reference_version,
                                       publication_resource_id)
 from api.series_axis import PublishedSeriesAxis
+
+
+# The row's declared coordinate values live in ``cellule``; the two reading
+# facts (period, state role) travel at row level. One map serves every resource;
+# a reference point keeps its axis at top level, which the lookup honours.
+_ROW_DIMENSIONS = {
+    "detail": ("cellule", "detail"),
+    "membership": ("cellule", "detail"),
+    "sex": ("cellule", "sex"),
+    "axis": ("cellule", "axis"),
+    "year": ("cellule", "axis"),
+    "duration_minute": ("cellule", "axis"),
+    "declared_detail": ("cellule", "axis"),
+    "typequ": ("cellule", "typequ"),
+    "measure": ("cellule", "measure"),
+    "period": ("row", "observation_period"),
+    "observation_period": ("row", "observation_period"),
+    "state_role": ("row", "state_role"),
+}
+
+
+def _row_dimension(row, axis):
+    source, key = _ROW_DIMENSIONS.get(axis, ("cellule", axis))
+    if source == "row" or key in row:
+        return row.get(key)
+    cellule = row.get("cellule")
+    return cellule.get(key) if isinstance(cellule, dict) else None
+
+
+def _row_matches(row, coordinates):
+    """Whether one row (or one reference point) is inside the selection."""
+    return all(str(_row_dimension(row, axis)) in set(values)
+               for axis, values in coordinates.items())
 
 
 def profile_comparison_default(conn, resource_id):
@@ -487,7 +521,7 @@ class SemanticResourceReader:
         if item.target.kind == "territory_cohort":
             cohort = self._cohort_for_request(conn, item.target, work_budget, snapshot_state)
             estimate = preflight_cohort(conn, item, resource, cohort,
-                self._legacy_fields(item, catalogue), work_budget, snapshot_state)
+                item.fields, work_budget, snapshot_state)
             if item.fields and "scalar_facet" in item.fields and self._has_dual_scalar_series(resource):
                 from api.cohort_reads import preflight_scalar_cohort
                 scalar_item = item.model_copy(update={"fields": ["value"]})
@@ -618,7 +652,7 @@ class SemanticResourceReader:
                 work = max(1, int(rows) + int(lineage))
             return work + int((estimate or {}).get("scalar_facet_work_units", 0))
 
-        requested_fields = self._legacy_fields(item, catalogue)
+        requested_fields = item.fields
         if item.target.kind == "named_reference":
             route = self._owned_series_route(conn, item.resource, family=self._publication_family(resource))
             if not route:
@@ -668,23 +702,6 @@ class SemanticResourceReader:
             declared_cells *= self._max_owned_series_provenance_per_point
         return estimate.get("work_units", declared_cells) + scalar_facet_work
 
-    @staticmethod
-    def _legacy_fields(item, catalogue):
-        if item.fields is None:
-            return None
-        resource = catalogue.resources_by_id[item.resource]
-        shape = "ordered_series" if "ordered_series" in resource.shapes else resource.shapes[0]
-        selected = set(item.fields)
-        if shape == "scalar":
-            return [field for field in selected
-                    if field in {"value", "support_count", "denominator_count", "status"}] or ["status"]
-        if shape in {"declared_profile", "ordered_series", "period_detail"}:
-            return ["value"] if "value" in selected else ["status"]
-        if shape == "anchored_membership":
-            return [field for field in selected if field in {
-                "detail", "label", "rider", "anchor_count", "availability"}] or ["availability"]
-        return None
-
     def read(self, conn, item, catalogue: ResourceCatalogue | None = None, *, snapshot_state=None) -> dict:
         catalogue = catalogue or database_resource_catalogue(conn, default_resource_grammar())
         resource = catalogue.resources_by_id[item.resource]
@@ -714,7 +731,7 @@ class SemanticResourceReader:
             if cohort is None:
                 cohort = self._cohort_for_request(conn, item.target, 200_000, snapshot_state)
             data = read_cohort(conn, item, resource, cohort,
-                               self._legacy_fields(item, catalogue), snapshot_state)
+                               item.fields, snapshot_state)
             if item.fields and "scalar_facet" in item.fields and self._has_dual_scalar_series(resource):
                 from api.cohort_reads import read_scalar_cohort
                 scalar_item = item.model_copy(update={"fields": ["value"]})
@@ -765,7 +782,7 @@ class SemanticResourceReader:
                                                 series_axis=series_axis)
             return {"resource": item.resource, "target": item.target.model_dump(), **data}
 
-        requested_fields = self._legacy_fields(item, catalogue)
+        requested_fields = item.fields
         if item.target.kind == "named_reference":
             route = self._owned_series_route(conn, item.resource, family=self._publication_family(resource))
             if not route:
@@ -796,15 +813,21 @@ class SemanticResourceReader:
             if not profiles:
                 publication_unavailable("profile", "Declared profile publication is unavailable")
             profile = profiles[0]
-            observations = profile.pop("cells")
-            if item.coordinates:
-                observations = [observation for observation in observations if all(
-                    observation.get(axis) in values for axis, values in item.coordinates.items())]
+            cells = profile.pop("cells")
+            # A focal read's target is the territory the client asked for; the
+            # cohort envelope is the only place a published member name travels.
+            territory = territory_identity(item.target.id, item.target.type)
             return {"resource": item.resource, "target": item.target.model_dump(),
                     "content_version": version,
                     "reference_content_version": profile["reference_content_version"],
                     "descriptor": profile,
-                    "observations": observations}
+                    "result": [fact_row(territory=territory,
+                                        cellule={"detail": cell["detail"], "sex": cell["sex"]},
+                                        value=cell.get("value"), status=cell["status"],
+                                        unit=cell["unit"],
+                                        denominator_semantics=cell["denominator_semantics"],
+                                        sources=cell["sources"])
+                               for cell in cells]}
 
         data = self._indicator_facts_snapshot(
             conn, item.target.type, item.target.id, item.resource, requested_fields,
@@ -818,8 +841,7 @@ class SemanticResourceReader:
             data["scalar_facet"] = self._indicator_facts_snapshot(conn, item.target.type,
                 item.target.id, item.resource, self._scalar_facet_fields(item),
                 scalar_facet=True, expected_theme_id=resource.theme_id)
-        return {"resource": item.resource, "target": item.target.model_dump(),
-                **(data if isinstance(data, dict) else {"result": data})}
+        return {"resource": item.resource, "target": item.target.model_dump(), **data}
 
     @staticmethod
     def _filter_coordinates(data, coordinates, resource, series_axis=None):
@@ -827,36 +849,32 @@ class SemanticResourceReader:
             coordinates = {axis: (series_axis.storage_keys(values)
                                   if axis == resource.axes[0] else values)
                            for axis, values in coordinates.items()}
-        dimensions = {"detail": "detail", "membership": "detail", "sex": "sex",
-                      "year": "axis", "duration_minute": "axis", "declared_detail": "axis",
-                      "axis": "axis", "period": "observation_period", "state_role": "state_role",
-                      "typequ": "typequ"}
         rows_found = False
-        row_keys = {"cells", "points", "observations", "facts", "entries", "relationships", "summaries", "results"}
-
-        def project(node):
-            nonlocal rows_found
-            if isinstance(node, dict):
-                for key, value in list(node.items()):
-                    if key in row_keys and isinstance(value, list):
-                        row_keys_present = all(all(dimensions.get(axis) in row for axis in coordinates)
-                                               for row in value if isinstance(row, dict))
-                        if row_keys_present:
-                            rows_found = True
-                            node[key] = [row for row in value if isinstance(row, dict) and all(
-                                str(row[dimensions[axis]]) in set(values)
-                                for axis, values in coordinates.items())]
-                            project(node[key])
-                    else:
-                        project(value)
-            elif isinstance(node, list):
-                for value in node:
-                    project(value)
-
-        project(data)
-        if not rows_found and isinstance(data, dict):
-            result = data.get("result")
-            if isinstance(result, dict) and result.get("source_facet") is not None:
+        rows = data.get("result") if isinstance(data, dict) else None
+        if isinstance(rows, list):
+            rows_found = True
+            data["result"] = [row for row in rows
+                              if _row_matches(row, coordinates)]
+        for group in data.get("named_references") or ():
+            if isinstance(group, dict) and isinstance(group.get("points"), list):
+                rows_found = True
+                group["points"] = [point for point in group["points"]
+                                   if _row_matches(point, coordinates)]
+        context = data.get("context")
+        if isinstance(context, dict) and isinstance(context.get("points"), list):
+            rows_found = True
+            context["points"] = [point for point in context["points"]
+                                 if _row_matches(point, coordinates)]
+        if not rows_found and isinstance(data.get("result"), dict):
+            result = data["result"]
+            curve = result.get("mean_curve")
+            if isinstance(curve, dict) and isinstance(curve.get("points"), list):
+                # An owned-series comparison transports its mean curve as the
+                # rows of the compared axis; the selected point filters them.
+                rows_found = True
+                curve["points"] = [point for point in curve["points"]
+                                   if _row_matches(point, coordinates)]
+            if not rows_found and result.get("source_facet") is not None:
                 source_facet = result["source_facet"]
                 values = None
                 if isinstance(source_facet, dict):

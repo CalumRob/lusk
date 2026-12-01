@@ -4,6 +4,7 @@ from statistics import median
 from math import isfinite
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
+from api.read_rows import fact_row, source_record, territory_identity
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 
@@ -74,13 +75,18 @@ def collection_snapshot(conn, descriptor, territory_type, territory_id, *, field
         JOIN source_vintage v ON v.source_id=o.source_id AND v.vintage_id=o.vintage_id
         WHERE o.indicator_id=%s AND o.territory_id=%s AND o.territory_type=%s
         ORDER BY o.observation_period,c.ordinal""", (project_value,descriptor["indicator_id"],territory_id,territory_type)).fetchall()
-    entries = [{"detail":key,"label":label,"observation_period":period,
-        **({"value":value} if project_value else {}),"status":"measured",
-        "sources":[{"source_id":source_id,"name":source_name,"vintage_id":vintage_id,"version":version,
-                     "reference_date":reference_date,"publication_date":publication_date}]}
+    territory = territory_identity(territory_id, territory_type, focal[0])
+    entries = [fact_row(territory=territory, cellule={"detail": key}, label=label,
+        unit=descriptor["unit"], observation_period=period,
+        value=value if project_value else None, status="measured",
+        availability="observed" if rows else "no_record",
+        completeness="observed_sparse",
+        sources=[source_record(source_id=source_id, name=source_name,
+            vintage_id=vintage_id, version=version, reference_date=reference_date,
+            publication_date=publication_date)])
         for key,label,period,value,source_id,source_name,vintage_id,version,reference_date,publication_date in rows]
-    return {**descriptor,**marker,"territory":{"id":territory_id,"type":territory_type,"name":focal[0]},
-            "completeness":"observed_sparse","availability":"observed" if entries else "no_record","entries":entries}
+    return {**descriptor,**marker,"availability":"observed" if rows else "no_record",
+            "completeness":"observed_sparse","result": entries}
 
 
 def collection_comparison(conn, descriptor, territory_type, territory_id, cohort_type, members,
@@ -295,20 +301,26 @@ def membership_snapshot(conn, descriptor, territory_type, territory_id, focal_na
     if preflight_only:
         return int(cursor.fetchone()[0])
     rows = cursor.fetchall()
-    entries,relationships,summaries = [],[],{}
+    anchor_counts = {}
+    entries = []
     for anchor_id,anchor_type,name,detail,label,rider,source_id,source_name,vintage_id,version,reference_date,publication_date in rows:
-        entry = {"detail":detail,"label":label,**({"rider":rider} if project_rider else {}),
-                 "sources":[{"source_id":source_id,"name":source_name,"vintage_id":vintage_id,
-                    "version":version,"reference_date":reference_date,"publication_date":publication_date}]}
-        summary = summaries.setdefault(detail,{"detail":detail,"label":label,
-            **({"anchor_count":0} if project_anchor_count else {})})
-        if project_anchor_count:
-            summary["anchor_count"] += 1
-        if anchor_id == territory_id:
-            entries.append(entry)
-        else:
-            relationships.append({**entry,"anchor":{"id":anchor_id,"type":anchor_type,"name":name},
-                "relation":"covering_parent" if territory_type=="commune" else "member_anchor"})
-    return {**descriptor,**marker,"territory":{"id":territory_id,"type":territory_type,"name":focal_name},
-        "completeness":"observed_sparse","availability":"observed" if entries or relationships else "no_record",
-        "entries":entries,"relationships":relationships,"summaries":list(summaries.values())}
+        anchor_counts[detail] = anchor_counts.get(detail, 0) + 1
+        entries.append(fact_row(
+            territory=territory_identity(territory_id, territory_type, focal_name),
+            cellule={"detail": detail}, label=label,
+            unit=descriptor["unit"],
+            availability="observed", completeness="observed_sparse",
+            anchor_count=anchor_counts[detail] if project_anchor_count else None,
+            rider=rider if project_rider else None,
+            anchor=None if anchor_id == territory_id else {
+                "id": anchor_id, "type": anchor_type, "name": name},
+            relation=None if anchor_id == territory_id else (
+                "covering_parent" if territory_type == "commune" else "member_anchor"),
+            sources=[source_record(source_id=source_id, name=source_name,
+                vintage_id=vintage_id, version=version, reference_date=reference_date,
+                publication_date=publication_date)]))
+    if not entries:
+        return {**descriptor, **marker, "result": [],
+                "availability": "no_record", "completeness": "observed_sparse"}
+    return {**descriptor,**marker,"availability":"observed","completeness":"observed_sparse",
+            "result": entries}

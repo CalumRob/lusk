@@ -312,4 +312,4 @@ class AEDARTerritorialAggregateResponse(BaseModel):
     reference_content_version: str
     limit: int = Field(ge=1, le=100)
     offset: int = Field(ge=0, le=10000)
-    facts: list[AEDARFactResponse]
+    result: list[AEDARFactResponse]

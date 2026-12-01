@@ -85,14 +85,14 @@ def _wire_snapshots(monkeypatch, captured):
 
     monkeypatch.setattr(main, "pool", lambda: _Pool())
     monkeypatch.setattr("api.aedar_reads._aedar_comparison_snapshot", capture("comparison", {
-        "comparison": {"group_value": 1.0, "value": 1.0, "status": "available",
+        "result": {"group_value": 1.0, "value": 1.0, "status": "available",
                        "rank": 1, "rank_size": 3, "rank_ties": 1}}))
     monkeypatch.setattr("api.aedar_reads._aedar_selected_comparison_snapshot",
-                        capture("selected", {"comparison": {"group_value": 1.0}}))
+                        capture("selected", {"result": {"group_value": 1.0}}))
     monkeypatch.setattr("api.aedar_reads._aedar_territorial_aggregate_snapshot",
-                        capture("aggregate_facts", {"facts": []}))
+                        capture("aggregate_facts", {"result": []}))
     monkeypatch.setattr("api.aedar_reads._aedar_territory_summary_resource_snapshot",
-                        capture("summary_facts", {"readings": []}))
+                        capture("summary_facts", {"result": []}))
     monkeypatch.setattr("api.aedar_reads._aedar_fixed_peer_ids_cached", capture("peers", ["22002"]))
 
 
@@ -210,7 +210,7 @@ def test_alias_summary_on_aggregate_still_works(monkeypatch):
         "resource": AGGREGATE, "target": TARGET,
         "coordinates": {"measure": ["meanDiversity"]}, "intent": _fixed()})
     assert response.status_code == 200, response.text
-    assert response.json()["comparison"]["group_value"] == 1.0
+    assert response.json()["result"]["group_value"] == 1.0
     args = captured["comparison"][0]
     assert args[4] is None and args[5] == "meanDiversity"
 
@@ -253,7 +253,7 @@ def test_alias_and_declared_address_resolve_to_the_same_read(monkeypatch, declar
     assert declared_args == alias_args
     # The response envelope differs only in the resource identity; the read
     # itself is identical.
-    assert first.json()["comparison"] == second.json()["comparison"]
+    assert first.json()["result"] == second.json()["result"]
 
 
 # Fixed summary comparison charges the peer group like the aggregate reading.
@@ -274,7 +274,7 @@ def test_declared_summary_receives_diversity_ranks(monkeypatch):
         "fields": ["group_value", "value", "rank", "rank_size", "rank_ties"],
         "intent": _fixed()})
     assert response.status_code == 200, response.text
-    comparison = response.json()["comparison"]
+    comparison = response.json()["result"]
     assert (comparison["rank"], comparison["rank_size"], comparison["rank_ties"]) == (1, 3, 1)
     assert {"rank", "rank_size", "rank_ties"} <= set(captured["comparison"][0][6])
 

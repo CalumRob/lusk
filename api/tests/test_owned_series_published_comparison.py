@@ -245,7 +245,7 @@ def test_raccordement_fixed_default_uses_published_complete_mean_curve_contract(
     response=main._owned_series_comparison_result(conn,
         (conn.dataset,"mobilite",False,conn.indicator),"commune","c1",conn.indicator,None)
     result=response["result"]
-    assert response["contract"]=="indicator-comparison-v1" and response["shape"]=="series"
+    assert response["contract"]=="indicator-comparison-v1" and "shape" not in response
     assert result["statistic"]=="mean" and result["mean"]==7.5
     assert result["mean_curve"]["points"]==[
         {"axis":"t0000","value":7.5,"status":"measured"},

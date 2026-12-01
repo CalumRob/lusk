@@ -64,7 +64,6 @@ Boundary notes for reviewers:
 | `unavailable` | `aedar_reads.py` | `_aedar_littoral_summary_records` | `aedar` | AEDAR littoral summary is missing or incomplete |
 | `unavailable` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
 | `unavailable` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
-| `unavailable` | `cohort_reads.py` | `_indicator_shape` | `?` | Indicator has ambiguous or unavailable published storage shapes |
 | `unavailable` | `cohort_reads.py` | `_legacy_series_context` | `ordered_series` | Series publication is unavailable or incompatible |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series cohort route is unavailable |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series publication is stale or unavailable |
@@ -74,6 +73,7 @@ Boundary notes for reviewers:
 | `unavailable` | `observed_collections.py` | `_published_collection_comparison` | `collection` | Observed collection comparison publication is missing or incompatible |
 | `unavailable` | `observed_collections.py` | `collection_comparison_preflight` | `collection` | Observed collection comparison publication is missing or incompatible |
 | `unavailable` | `observed_collections.py` | `collection_marker` | `collection` | Observed collection publication is missing or incompatible |
+| `unavailable` | `resource_layout.py` | `read_layout` | `?` | Indicator has ambiguous or unavailable published storage shapes |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `profile` | Profile coordinate descriptor is unavailable |
@@ -139,9 +139,6 @@ Boundary notes for reviewers:
 | `fatal` | `cohort_reads.py` | `_aedar_summary_cohort_values` | `—` | AEDAR territory cohort provenance is inconsistent |
 | `fatal` | `cohort_reads.py` | `_collection_context` | `—` | Collection coordinate descriptor is unavailable |
 | `fatal` | `cohort_reads.py` | `_collection_context` | `—` | Observed collection publication is incompatible with the cohort |
-| `fatal` | `cohort_reads.py` | `_declared_shape` | `—` | Published storage shape differs from its producer declaration |
-| `fatal` | `cohort_reads.py` | `_indicator_shape` | `—` | Indicator has ambiguous collection/storage declarations |
-| `fatal` | `cohort_reads.py` | `_indicator_shape` | `—` | Indicator has ambiguous or unavailable published storage shapes |
 | `fatal` | `cohort_reads.py` | `_legacy_series_context` | `—` | Series descriptor is unavailable |
 | `fatal` | `cohort_reads.py` | `_legacy_series_context` | `—` | Series publication is unavailable or incompatible |
 | `fatal` | `cohort_reads.py` | `_owned_series_context` | `—` | Owned-series active publication route is unavailable |
@@ -203,6 +200,9 @@ Boundary notes for reviewers:
 | `fatal` | `resource_catalogue.py` | `database_resource_catalogue` | `—` | Resource publication catalogue is unavailable |
 | `fatal` | `resource_execution.py` | `_read_snapshot` | `—` | Resource admission returned an invalid work estimate |
 | `fatal` | `resource_execution.py` | `_read_snapshot` | `—` | Resource preflight returned an invalid work estimate |
+| `fatal` | `resource_layout.py` | `declared_shape` | `—` | Published storage shape differs from its producer declaration |
+| `fatal` | `resource_layout.py` | `read_layout` | `—` | Indicator has ambiguous collection/storage declarations |
+| `fatal` | `resource_layout.py` | `read_layout` | `—` | Indicator has ambiguous or unavailable published storage shapes |
 | `fatal` | `resource_publication.py` | `live_resource_publications` | `—` | Resource publication is stale or incompatible |
 | `fatal` | `resource_publication.py` | `live_territory_reference_version` | `—` | Territory reference publication is stale or incompatible |
 | `fatal` | `resource_publication.py` | `live_territory_reference_version` | `—` | Territory reference publication is unavailable |

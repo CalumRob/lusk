@@ -17,6 +17,8 @@ from api.observed_collections import (collection_comparison, collection_comparis
     collection_descriptors, collection_marker, collection_snapshot)
 from api.profile_reads import focal_profiles
 from api.publication_outcomes import publication_unavailable
+from api.read_rows import fact_row, source_record, territory_identity
+from api.resource_layout import layout_shapes
 from api.resource_publication import (live_resource_publication,
                                        live_resource_publications,
                                        live_territory_reference_version)
@@ -26,21 +28,6 @@ _COMPARISON_RESULT_FIELDS = {
     "selected_member_count", "eligible_count", "missing_count", "mean", "mean_curve", "member_ranks",
 }
 _COMPARISON_MANDATORY_FIELDS = {"status", "reason"}
-
-
-def _cellule_scalar_shapes(conn, indicator_id):
-    """The registry's shape rows for a Cellule-stored resource, or ``None``.
-
-    ``None`` means the legacy tables answer this resource; an empty list means
-    the registry places it in the Cellule store but publishes no descriptor. The
-    relation name and the API-visible shape come from the store module and the
-    registry — this reader carries no shape literal.
-    """
-    state = cellule_store.resource_state(conn, indicator_id)
-    if state is None or state[0] != "cellule":
-        return None
-    return ([(cellule_store.DESCRIPTOR_RELATION, state[1])]
-            if cellule_store.descriptor_for(conn, indicator_id, state[1]) else [])
 
 
 def _scalar_theme_levels(conn, indicator_id):
@@ -1463,36 +1450,24 @@ def _batch_indicator_resource(conn, indicator_id, snapshot_state):
     cached = snapshot_state.indicator_resources.get(indicator_id)
     if cached is not None:
         return cached
-    shape_rows = []
+    shape_rows = layout_shapes(conn, indicator_id)
     scalar_descriptor = None
     profile_descriptor = None
-    scalar_exists = conn.execute("SELECT to_regclass('scalar_descriptor')").fetchone()[0]
-    scalar_row = (conn.execute(
-        "SELECT theme_id,allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
-        (indicator_id,)).fetchone() if scalar_exists else None)
-    if scalar_row:
-        scalar_descriptor = (scalar_row[0], tuple(scalar_row[1]))
-        shape_rows.append(("scalar_descriptor", "scalar"))
-    profile_exists = conn.execute("SELECT to_regclass('profile_descriptor')").fetchone()[0]
-    profile_row = (conn.execute(
-        "SELECT theme_id,allowed_levels FROM profile_descriptor WHERE indicator_id=%s",
-        (indicator_id,)).fetchone() if profile_exists else None)
-    if profile_row:
-        profile_descriptor = (profile_row[0], tuple(profile_row[1]))
-        shape_rows.append(("profile_descriptor", "profile"))
-    series_exists = conn.execute("SELECT to_regclass('series_descriptor')").fetchone()[0]
-    if series_exists and conn.execute(
-            "SELECT 1 FROM series_descriptor WHERE indicator_id=%s", (indicator_id,)).fetchone():
-        shape_rows.append(("series_descriptor", "series"))
-    # The registry decides the store: a Cellule-stored resource keeps its
-    # API-visible shape but its descriptor and rows come from the Cellule store.
-    state = cellule_store.resource_state(conn, indicator_id)
-    if state is not None and state[0] == "cellule":
-        cellule_descriptor = cellule_store.descriptor_for(conn, indicator_id, state[1])
-        shape_rows = ([(cellule_store.DESCRIPTOR_RELATION, state[1])]
-                      if cellule_descriptor else [])
-        scalar_descriptor = ((cellule_descriptor[1], tuple(cellule_descriptor[6] or ()))
-                             if cellule_descriptor else None)
+    for relation, shape in shape_rows:
+        if relation == cellule_store.DESCRIPTOR_RELATION:
+            descriptor = cellule_store.descriptor_for(conn, indicator_id, shape)
+            scalar_descriptor = ((descriptor[1], tuple(descriptor[6] or ()))
+                                 if descriptor else None)
+        elif shape == "scalar":
+            row = conn.execute(
+                "SELECT theme_id,allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
+                (indicator_id,)).fetchone()
+            scalar_descriptor = (row[0], tuple(row[1])) if row else None
+        elif shape == "declared_profile":
+            row = conn.execute(
+                "SELECT theme_id,allowed_levels FROM profile_descriptor WHERE indicator_id=%s",
+                (indicator_id,)).fetchone()
+            profile_descriptor = (row[0], tuple(row[1])) if row else None
     owned = _owned_series_route(conn, indicator_id)
     collections = tuple(collection_descriptors(conn, indicator_id=indicator_id))
     resolved = _ResolvedIndicatorResource(None, tuple(shape_rows), owned, collections,
@@ -1524,11 +1499,11 @@ def _owned_series_context(conn, dataset_id, indicator_id, territory_type, territ
     if not parents:
         return {"context": None}
     parent_id,parent_type,parent_name = parents[0]
-    axes = [point["axis"] for point in points]
+    axes = [point["cellule"]["axis"] for point in points]
     rows = conn.execute("""SELECT o.axis_value,o.observation_period,
         CASE WHEN %s THEN o.value ELSE NULL::double precision END AS value,o.status,
         json_agg(json_build_object('revision_id',v.provenance_revision_id,'source_id',v.source_id,
-          'vintage_id',v.vintage_id,'source_name',v.source_name,'dataset_name',v.dataset_name,
+          'vintage_id',v.vintage_id,'name',v.source_name,'dataset_name',v.dataset_name,
           'version',v.source_version,'reference_date',v.reference_date,'publication_date',v.publication_date,
           'revision_hash',v.revision_hash) ORDER BY v.provenance_revision_id)
         FROM series_dataset_observation o JOIN series_observation_provenance p
@@ -1539,7 +1514,7 @@ def _owned_series_context(conn, dataset_id, indicator_id, territory_type, territ
         GROUP BY o.axis_value,o.observation_period,o.value,o.status ORDER BY o.axis_value""",
         (project_value,dataset_id,indicator_id,parent_id,axes)).fetchall()
     return {"context": {"parent":{"id":parent_id,"type":parent_type,"name":parent_name},
-        "points":[{"axis":axis,"observation_period":period,**({"value":value} if project_value else {}),"status":status,"provenance":sources}
+        "points":[{"axis":axis,"observation_period":period,**({"value":value} if project_value else {}),"status":status,"sources":sources}
                   for axis,period,value,status,sources in rows]}}
 
 
@@ -1607,9 +1582,10 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
     def lineage(row, offset):
         if row[offset] is None:
             raise HTTPException(503, "Owned series provenance is incomplete")
-        return {"revision_id":row[offset],"source_id":row[offset+1],"vintage_id":row[offset+2],
-            "source_name":row[offset+3],"dataset_name":row[offset+4],"version":row[offset+5],
-            "reference_date":row[offset+6],"publication_date":row[offset+7],"revision_hash":row[offset+8]}
+        return source_record(revision_id=row[offset], source_id=row[offset+1],
+            vintage_id=row[offset+2], name=row[offset+3], dataset_name=row[offset+4],
+            version=row[offset+5], reference_date=row[offset+6],
+            publication_date=row[offset+7], revision_hash=row[offset+8])
     points=[]
     for axis in descriptor[1]:
         if no_record:
@@ -1618,14 +1594,14 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
         if not matching:
             if descriptor[3]=="dense_complete":
                 raise HTTPException(503,"Owned series declared axis point is missing")
-            missing_point={"axis":axis,"observation_period":None,"status":"missing",
-                "missing_reason":None,"provenance":[]}
+            missing_point={"cellule":{"axis":axis},"observation_period":None,"status":"missing",
+                "missing_reason":None,"sources":[]}
             if project_value: missing_point["value"]=None
             points.append(missing_point)
             continue
         row=matching[0]
-        point={"axis":row[0],"observation_period":row[1],"status":row[3],
-            "missing_reason":row[4],"provenance":[lineage(item,5) for item in matching]}
+        point={"cellule":{"axis":row[0]},"observation_period":row[1],"status":row[3],
+            "missing_reason":row[4],"sources":[lineage(item,5) for item in matching]}
         if project_value: point["value"]=row[2]
         points.append(point)
         if row[14] is not None:
@@ -1646,10 +1622,10 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
         point=next((item for item in group["points"] if item["axis"]==axis),None)
         if point is None:
             point={"axis":axis,"observation_period":period,"status":status,
-                "missing_reason":reason,"provenance":[]}
+                "missing_reason":reason,"sources":[]}
             if project_value: point["value"]=value
             group["points"].append(point)
-            point["provenance"].append(lineage(row,9))
+            point["sources"].append(lineage(row,9))
     for rid in required_ids:
         group=reference_groups.get(rid)
         if not group or (descriptor[3]=="dense_complete" and
@@ -1667,7 +1643,18 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
         **_owned_series_context(conn,dataset_id,indicator_id,territory_type,territory_id,points,
                                 project_value=project_value),
         "named_references":list(reference_groups.values()),"availability":"no_record" if no_record else "complete" if all(
-            point["status"]=="measured" for point in points) else "incomplete"}
+            point["status"]=="measured" for point in points) else "incomplete",
+        "result":[fact_row(territory={"id":territory_id,"type":territory_type,"name":focal[0]},
+                           cellule=point["cellule"], value=point.get("value"),
+                           status=point["status"], unit=descriptor[5],
+                           observation_period=point["observation_period"],
+                           availability=("no_record" if no_record else
+                               "complete" if all(item["status"]=="measured" for item in points)
+                               else "incomplete"),
+                           completeness=descriptor[3],
+                           missing_reason=point["missing_reason"],
+                           state_role=point.get("state_role"), sources=point["sources"])
+                  for point in points]}
 
 
 def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, indicator_id, *, fields=None,
@@ -1721,19 +1708,19 @@ def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, i
     for axis in descriptor[1]:
         matching=[row for row in rows if row[0]==axis]
         if not matching:
-            missing_point={"axis":axis,"observation_period":None,"status":"missing",
-                "missing_reason":None,"provenance":[]}
+            missing_point={"cellule":{"axis":axis},"observation_period":None,"status":"missing",
+                "missing_reason":None,"sources":[]}
             if project_value: missing_point["value"]=None
             points.append(missing_point)
             continue
         row=matching[0]
         if any(item[5] is None for item in matching):
             raise HTTPException(503,"Analytical-reference provenance is incomplete")
-        point={"axis":row[0],"observation_period":row[1],"status":row[3],
-            "missing_reason":row[4],"provenance":[{"revision_id":item[5],"source_id":item[6],
-                "vintage_id":item[7],"source_name":item[8],"dataset_name":item[9],
-                "version":item[10],"reference_date":item[11],"publication_date":item[12],
-                "revision_hash":item[13]} for item in matching]}
+        point={"cellule":{"axis":row[0]},"observation_period":row[1],"status":row[3],
+            "missing_reason":row[4],"sources":[source_record(revision_id=item[5],
+                source_id=item[6], vintage_id=item[7], name=item[8], dataset_name=item[9],
+                version=item[10], reference_date=item[11], publication_date=item[12],
+                revision_hash=item[13]) for item in matching]}
         if project_value: point["value"]=row[2]
         points.append(point)
     row_count=conn.execute("""SELECT (SELECT count(*) FROM series_dataset_observation
@@ -1741,13 +1728,23 @@ def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, i
         (dataset_id,dataset_id)).fetchone()[0]
     if row_count!=marker[2]:
         raise HTTPException(503,"Owned named-reference marker row count is inconsistent")
+    availability = "complete" if all(point["status"]=="measured" for point in points) else "incomplete"
+    row_territory = (None if reference_target_id is not None else
+                     territory_identity(territory_id, territory_type, None))
     return {"dataset_id":dataset_id,"publication_id":marker[0],
         "reference_content_version":marker[1],"indicator_id":indicator_id,"theme_id":theme_id,
         "reference":{"id":reference_id,"label":descriptor[3],"role":descriptor[4],
             "statistic":descriptor[5],"required":descriptor[6]},
         "axis_kind":descriptor[0],"axis_values":descriptor[1],"unit":descriptor[2],
-        "observation_period_kind":descriptor[8],
-        "points":points,"availability":"complete" if all(p["status"]=="measured" for p in points) else "incomplete"}
+        "observation_period_kind":descriptor[8],"availability":availability,
+        "result":[fact_row(territory=row_territory,
+                           cellule=point["cellule"], value=point.get("value"),
+                           status=point["status"], unit=descriptor[2],
+                           observation_period=point["observation_period"],
+                           availability=availability,
+                           missing_reason=point["missing_reason"],
+                           sources=point["sources"])
+                  for point in points]}
 
 
 def _owned_reference_comparison_result(conn, route, territory_type, territory_id, indicator_id, selection):
@@ -1771,7 +1768,7 @@ def _owned_reference_comparison_result(conn, route, territory_type, territory_id
     if not identity or identity[1]!="analytical_reference":
         raise HTTPException(503,"Analytical-reference identity is unavailable")
     return {"contract":"indicator-comparison-v1","complete_theme":False,"indicator_id":indicator_id,
-        "theme_id":theme_id,"shape":"named_reference","content_version":marker[0],
+        "theme_id":theme_id,"content_version":marker[0],
         "reference_content_version":marker[1],"selection":None if selection is None else [
             {"territory_type":level,"territory_id":code} for level,code in selection],
         "scope":None,"result":{"indicator_id":indicator_id,"label":identity[0],
@@ -2147,7 +2144,7 @@ def _owned_series_comparison_result(conn, route, territory_type, territory_id, i
         conn,[route],territory_type,territory_id,selection,selected_fields=selected_fields,strict_fields=True)
     result=results[0]
     return {"contract":"indicator-comparison-v1","complete_theme":False,
-        "indicator_id":indicator_id,"theme_id":route[1],"shape":"series",
+        "indicator_id":indicator_id,"theme_id":route[1],
         "content_version":result["owned_content_version"],
         "reference_content_version":(markers[route[0]][3] if markers else None),
         "selection":None if selection is None else [
@@ -2247,7 +2244,7 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
                 observation[field] = None
         observation["sources"] = []
 
-    return {"shape": "scalar", "source_facet": indicator_id,
+    return {"source_facet": indicator_id,
         "content_version": marker[0], "reference_content_version": marker[1],
         "descriptor_version": descriptor["descriptor_version"],
         "descriptor": descriptor, "observation": observation}
@@ -2261,26 +2258,14 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
         return _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id,
             fields, preflight_only=preflight_only, expected_theme_id=expected_theme_id)
     if snapshot_state is None:
-        shape_rows = []
-    else:
-        resource = _batch_indicator_resource(conn, indicator_id, snapshot_state)
-        shape_rows = list(resource.shape_rows)
-    if snapshot_state is None:
-        cellule_shapes = _cellule_scalar_shapes(conn, indicator_id)
-        if cellule_shapes is not None:
-            # The registry, never a table's presence, decides the store and the
-            # API-visible shape (ADR-0050).
-            shape_rows = cellule_shapes
-        else:
-            for table, shape in (("scalar_descriptor", "scalar"),
-                                 ("profile_descriptor", "profile"),
-                                 ("series_descriptor", "series")):
-                if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] and conn.execute(
-                        f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)).fetchone():
-                    shape_rows.append((table, shape))
+        # One store-layout resolution for every reader; no reader probes a
+        # serving table of its own.
+        shape_rows = list(layout_shapes(conn, indicator_id))
         owned = _owned_series_route(conn,indicator_id)
         collections = collection_descriptors(conn,indicator_id=indicator_id)
     else:
+        resource = _batch_indicator_resource(conn, indicator_id, snapshot_state)
+        shape_rows = list(resource.shape_rows)
         owned = resource.owned_route
         collections = list(resource.collections)
     if owned:
@@ -2310,7 +2295,7 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
             raise HTTPException(404, "Territory context not found")
         if territory[0] != territory_type:
             raise HTTPException(422, "Territory context type does not match route")
-        if shape == "profile":
+        if shape == "declared_profile":
             profile_selection = normalize_field_selection(fields, {"value", "status"})
             profiles, version = focal_profiles(
                 conn, territory_type, territory_id, indicator_id=indicator_id,
@@ -2318,7 +2303,7 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
             if not profiles:
                 raise HTTPException(422, "Profile is not declared for this territory level")
             return {"content_version": version, "supported_fields": {"value", "status"}}
-        if shape == "series":
+        if shape == "legacy_series":
             normalize_field_selection(fields, {"value", "status"})
             marker = conn.execute("""SELECT s.content_version,s.reference_content_version,t.content_version
                 FROM table_publication s LEFT JOIN table_publication t
@@ -2347,7 +2332,7 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
             raise HTTPException(422, "Indicator is not declared for this territory level")
         return {"content_version": marker[0], "reference_content_version": marker[1],
                 "supported_fields": {"value", "support_count", "denominator_count", "status"}}
-    if shape == "profile":
+    if shape == "declared_profile":
         profile_selection = normalize_field_selection(fields, {"value", "status"})
         descriptor = ((resource.profile_descriptor[0],) if snapshot_state is not None else
                       conn.execute("SELECT theme_id FROM profile_descriptor WHERE indicator_id=%s",
@@ -2369,10 +2354,21 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
             **({} if publication_family == "scalar" else
                {"publication_family": publication_family}),
             **({} if comparison_fields is None else {"selected_fields":comparison_fields}))
-        profile["default_comparison"] = {
-            "scope": scope, "results": profile_comparison_results}
-        return profile
-    if shape == "series":
+        territory = territory_identity(territory_id, territory_type)
+        cells = profile.pop("cells")
+        return {"content_version": profile["content_version"],
+            "reference_content_version": profile["reference_content_version"],
+            "descriptor": {key: value for key, value in profile.items()
+                           if key not in {"content_version", "reference_content_version"}},
+            "default_comparison": {"scope": scope, "results": profile_comparison_results},
+            "result": [fact_row(territory=territory,
+                                cellule={"detail": cell["detail"], "sex": cell["sex"]},
+                                value=cell.get("value"), status=cell["status"],
+                                unit=cell["unit"],
+                                denominator_semantics=cell["denominator_semantics"],
+                                sources=cell["sources"])
+                       for cell in cells]}
+    if shape == "legacy_series":
         return _focal_series_snapshot(conn, territory_type, territory_id, indicator_id, fields=fields)
     # Scalar route: focal observation only. Comparison reads use the
     # dedicated bounded theme comparison endpoint.
@@ -2387,13 +2383,12 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
                                tuple(name for name in scalar_selection if name in scalar_columns))
     if publication.storage == "cellule":
         # One store, one fact layout: the Cellule rows are presented in the
-        # scalar response's own projection, so the contract does not change.
-        result = cellule_store.scalar_fact_row(conn, indicator_id, territory_type,
+        # scalar response's own projection, so the fact contract does not change.
+        fact = cellule_store.scalar_fact_row(conn, indicator_id, territory_type,
             territory_id, set(selected_scalar_columns), publication.content_version)
-        if result is None:
+        if fact is None:
             raise HTTPException(404, "Declared scalar observation is unavailable")
-        result["reference_content_version"] = marker[1]
-        return result
+        return _scalar_fact_envelope(fact, marker[1])
     scalar_projection = ["o.indicator_id", "o.territory_id", "o.territory_type"]
     if "value" in selected_scalar_columns:
         scalar_projection.append(scalar_columns["value"])
@@ -2402,6 +2397,7 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
                              if column != "value")
     cursor = conn.execute(
         """SELECT """ + ", ".join(scalar_projection) + """,
+                  t.name AS territory_name,
                   d.label, d.unit, d.direction, d.comparison_facet, d.descriptor_version,
                   %s AS content_version,
                   (SELECT json_agg(json_build_object('source_id', os.source_id,
@@ -2414,6 +2410,8 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
                    JOIN source_vintage sv ON sv.source_id=os.source_id AND sv.vintage_id=os.vintage_id
                    WHERE os.indicator_id=o.indicator_id AND os.territory_id=o.territory_id) AS sources
            FROM scalar_observation o
+           LEFT JOIN territory_reference t ON t.territory_id=o.territory_id
+             AND t.territory_type=o.territory_type
            JOIN scalar_descriptor d USING (indicator_id)
            WHERE o.indicator_id = %s AND o.territory_id = %s
              AND o.territory_type = %s AND o.territory_type = ANY(d.allowed_levels)""",
@@ -2422,9 +2420,25 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
     row = cursor.fetchone()
     if row is None:
         raise HTTPException(404, "Declared scalar observation is unavailable")
-    result = dict(zip((column.name for column in cursor.description), row))
-    result["reference_content_version"] = marker[1]
-    return result
+    fact = dict(zip((column.name for column in cursor.description), row))
+    return _scalar_fact_envelope(fact, marker[1])
+
+
+def _scalar_fact_envelope(fact, reference_content_version):
+    """One scalar Cellule as the facts envelope: descriptor plus one row."""
+    sources = fact.pop("sources", None) or []
+    territory = territory_identity(fact.get("territory_id"), fact.get("territory_type"),
+                                   fact.pop("territory_name", None))
+    descriptor = {key: fact.get(key) for key in
+                  ("label", "unit", "direction", "comparison_facet", "descriptor_version")}
+    return {"content_version": fact["content_version"],
+            "reference_content_version": reference_content_version,
+            "descriptor": descriptor,
+            "result": [fact_row(territory=territory, value=fact.get("value"),
+                                status=fact.get("status"), unit=fact.get("unit"),
+                                support_count=fact.get("support_count"),
+                                denominator_count=fact.get("denominator_count"),
+                                sources=sources)]}
 
 
 def _comparison_result_without_focal_value(result):
@@ -2469,7 +2483,7 @@ def _series_comparison_snapshot(conn, territory_type, territory_id, indicator_id
     if not point or direction not in ("high", "low"):
         cohort_type, members, scope = _comparison_cohort(conn, territory_type, territory_id, selection)
         return {"contract": "indicator-comparison-v1", "complete_theme": False,
-            "indicator_id": indicator_id, "shape": "series",
+            "indicator_id": indicator_id,
             "content_version": marker[0], "reference_content_version": marker[2],
             "selection": None if selection is None else [
                 {"territory_type": level, "territory_id": code} for level, code in selection],
@@ -2530,7 +2544,7 @@ def _series_comparison_snapshot(conn, territory_type, territory_id, indicator_id
         "rank_ties": ties if enough and better is not None and territory_id in members else None,
         "comparison_sources": sources}
     return {"contract": "indicator-comparison-v1", "complete_theme": False,
-        "indicator_id": indicator_id, "shape": "series", "content_version": marker[0],
+        "indicator_id": indicator_id, "content_version": marker[0],
         "reference_content_version": marker[2],
         "selection": None if selection is None else [
             {"territory_type": level, "territory_id": code} for level, code in selection],
@@ -2603,7 +2617,7 @@ def _scalar_facet_comparison_snapshot(conn, territory_type, territory_id, indica
     result["source_facet"] = indicator_id
     result = _project_comparison_result_fields(result, selected_fields)
     result = _comparison_result_without_focal_value(result)
-    facet = {"shape": "scalar", "source_facet": indicator_id,
+    facet = {"source_facet": indicator_id,
         "content_version": comparison["scalar_content_version"],
         "reference_content_version": comparison["reference_content_version"],
         "descriptor_version": descriptor["descriptor_version"],
@@ -2656,7 +2670,7 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
             # identity, and focal territory; it does not read reference facts.
             checked = _owned_reference_comparison_result(conn,active_owned,territory_type,territory_id,
                                                           indicator_id,selection)
-            return {"shape": "named_reference", "checked": checked}
+            return {"layout": "named_reference", "checked": checked}
         series_fields, scalar_fields = _dual_scalar_projection_fields(
             selected_fields, include_scalar_facet, scalar_facet_projection)
         cohort = _comparison_cohort_in_snapshot(conn,territory_type,territory_id,selection,
@@ -2669,7 +2683,7 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
             scalar_work = _scalar_facet_comparison_preflight(conn, territory_type, territory_id,
                 indicator_id, scalar_facet_theme_id, selection, scalar_fields,
                 publication_family=publication_family)
-        return {"shape": "ordered_series", "cohort_type": cohort[0],
+        return {"layout": "ordered_series", "cohort_type": cohort[0],
                 "members": cohort[1], "scope": cohort[2], "fixed_context": checked[2],
                 "checked": checked, "scalar_facet_work_units": scalar_work}
     collections = list(resource.collections) if resource else collection_descriptors(
@@ -2690,20 +2704,11 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
             selection,cohort_type,members,scope,snapshot_state=snapshot_state)
         marker = collection_marker(conn,descriptor)
         collection_comparison_preflight(conn,descriptor,selected_fields,fixed_context,marker)
-        return {"shape": "collection", "cohort_type": cohort_type,
+        return {"layout": "collection", "cohort_type": cohort_type,
                 "members": members, "scope": scope}
     shapes = list(resource.shape_rows) if resource else []
     if resource is None:
-        cellule_shapes = _cellule_scalar_shapes(conn, indicator_id)
-        if cellule_shapes is not None:
-            shapes = cellule_shapes
-        else:
-            for table, shape in (("scalar_descriptor", "scalar"),
-                                 ("profile_descriptor", "profile"),
-                                 ("series_descriptor", "series")):
-                if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] and conn.execute(
-                        f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)).fetchone():
-                    shapes.append((table, shape))
+        shapes = list(layout_shapes(conn, indicator_id))
     if len(shapes) > 1:
         raise HTTPException(503, "Indicator has ambiguous published storage shapes")
     if not shapes:
@@ -2715,12 +2720,12 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
             publication_unavailable(publication_family,
                 "Declared resource publication is unavailable")
         raise HTTPException(404, "Indicator descriptor is unavailable")
-    if shapes[0][1] in ("scalar", "profile"):
-        table, shape = shapes[0]
+    if shapes[0][1] in ("scalar", "declared_profile"):
+        table, layout = shapes[0]
         if resource is not None:
-            descriptor = (resource.scalar_descriptor if shape == "scalar"
+            descriptor = (resource.scalar_descriptor if layout == "scalar"
                           else resource.profile_descriptor)
-        elif shape == "scalar":
+        elif layout == "scalar":
             descriptor = _scalar_theme_levels(conn, indicator_id)
         else:
             descriptor = conn.execute(
@@ -2738,21 +2743,22 @@ def _indicator_comparison_preflight(conn, territory_type, territory_id, indicato
                                    snapshot_state=snapshot_state,
                                    profile_coordinates=profile_coordinates,
                                    profile_member_ranks_allowed=(
-                                       shape != "profile" or intent_kind != "fixed_comparison"),
+                                       layout != "declared_profile"
+                                       or intent_kind != "fixed_comparison"),
                                    publication_family=publication_family,
                                    comparison_statistic=comparison_statistic)
-        return {**estimate, "theme_id": descriptor[0], "shape": shape}
-    elif shapes[0][1] == "series":
+        return {**estimate, "theme_id": descriptor[0], "layout": layout}
+    elif shapes[0][1] == "legacy_series":
         if comparison_statistic is not None:
             raise HTTPException(422, "Comparison statistic is not declared for this resource")
         result = _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id,
                                            preflight_only=True, snapshot_state=snapshot_state)
-        return {"shape": "series", "content_version": result.get("content_version")}
+        return {"layout": "legacy_series", "content_version": result.get("content_version")}
     # Validate every explicit scope against the published reference before any
     # result query, including collection/owned dynamic readers.
     cohort_type,members,scope = _comparison_cohort_in_snapshot(
         conn, territory_type, territory_id, selection, snapshot_state)
-    return {"shape": shapes[0][1], "cohort_type": cohort_type,
+    return {"layout": shapes[0][1], "cohort_type": cohort_type,
             "members": members, "scope": scope}
 
 
@@ -2816,25 +2822,13 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
         result = collection_comparison(conn,collections[0],territory_type,territory_id,cohort_type,members,
                                        fixed_context,fields=selected_fields,coordinates=collection_coordinates)
         return _project_comparison_payload_fields({"contract":"indicator-comparison-v1","complete_theme":False,"indicator_id":indicator_id,
-            "theme_id":collections[0]["theme_id"],"shape":"observed_collection",
+            "theme_id":collections[0]["theme_id"],
             "content_version":result["content_version"],"reference_content_version":result["reference_content_version"],
             "selection":None if selection is None else [{"territory_type":cohort_type,"territory_id":code} for code in members],
             "scope":{**scope,"member_count":len(members)} if scope else None,"result":result},selected_fields)
     shapes = list(resource.shape_rows) if resource else []
     if resource is None:
-        cellule_shapes = _cellule_scalar_shapes(conn, indicator_id)
-        if cellule_shapes is not None:
-            shapes = cellule_shapes
-        else:
-            for table, shape in (("scalar_descriptor", "scalar"),
-                                 ("profile_descriptor", "profile"),
-                                 ("series_descriptor", "series")):
-                if conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
-                    descriptor = conn.execute(
-                        f"SELECT 1 FROM {table} WHERE indicator_id=%s", (indicator_id,)
-                    ).fetchone()
-                    if descriptor:
-                        shapes.append((table, shape))
+        shapes = list(layout_shapes(conn, indicator_id))
     if len(shapes) > 1:
         raise HTTPException(503, "Indicator has ambiguous published storage shapes")
     if not shapes:
@@ -2846,7 +2840,7 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
             publication_unavailable(publication_family,
                 "Declared resource publication is unavailable")
         raise HTTPException(404, "Indicator descriptor is unavailable")
-    shape = shapes[0][1]
+    layout = shapes[0][1]
     _validate_comparison_fields(selected_fields,
         _comparison_statistic_fields(comparison_statistic,
             _COMPARISON_RESULT_FIELDS - {"mean", "mean_curve", "focal_value"}))
@@ -2858,14 +2852,14 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
         raise HTTPException(404, "Focal territory not found")
     if focal[0] != territory_type:
         raise HTTPException(422, "Focal territory type does not match route")
-    if shape == "series":
+    if layout == "legacy_series":
         if comparison_statistic is not None:
             raise HTTPException(422, "Comparison statistic is not declared for this resource")
         comparison = _series_comparison_snapshot(conn, territory_type, territory_id,
                                                  indicator_id, selection)
         comparison["result"] = _comparison_result_without_focal_value(comparison["result"])
         return _project_comparison_payload_fields(comparison,selected_fields)
-    if shape == "scalar":
+    if layout == "scalar":
         descriptor = (resource.scalar_descriptor if resource
                       else _scalar_theme_levels(conn, indicator_id))
     else:
@@ -2883,13 +2877,14 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
         descriptor[0], selection, indicator_id=indicator_id,result_fields=selected_fields,
         snapshot_state=snapshot_state, profile_coordinates=profile_coordinates,
         profile_member_ranks_allowed=(
-            shape != "profile" or intent_kind != "fixed_comparison"),
+            layout != "declared_profile" or intent_kind != "fixed_comparison"),
         publication_family=publication_family, comparison_statistic=comparison_statistic)
-    result_rows = comparison["results"] if shape == "scalar" else comparison["profile_comparisons"]
+    result_rows = (comparison["results"] if layout == "scalar"
+                   else comparison["profile_comparisons"])
     if len(result_rows) != 1:
         raise HTTPException(503, "Indicator comparison facet is unavailable or ambiguous")
     result = dict(result_rows[0])
-    if shape == "profile":
+    if layout == "declared_profile":
         source_facet = result.pop("facet", None)
         result.pop("indicator", None)
         result["indicator_id"] = indicator_id
@@ -2900,10 +2895,10 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
         result["source_facet"] = indicator_id
     result = _comparison_result_without_focal_value(result)
     return _project_comparison_payload_fields({"contract": "indicator-comparison-v1", "complete_theme": False,
-        "indicator_id": indicator_id, "shape": shape,
+        "indicator_id": indicator_id,
         "content_version": comparison["content_version"],
         "scalar_content_version": (result.get("required_scalar_version")
-            if shape == "profile" and result.get("source_facet_indicator_id") else None),
+            if layout == "declared_profile" and result.get("source_facet_indicator_id") else None),
         "profile_content_version": comparison["profile_content_version"],
         "reference_content_version": comparison["reference_content_version"],
         "selection": comparison["selection"], "scope": comparison["scope"],
@@ -2944,8 +2939,9 @@ def _focal_series_snapshot(conn, territory_type, territory_id, indicator_id, *, 
     rows = conn.execute(
         """SELECT s.axis_value,s.observation_period,
                    CASE WHEN %s THEN s.value ELSE NULL::double precision END AS value,s.status,s.source_id,s.vintage_id,
-                  v.version,v.reference_date,v.publication_date
+                  sd.name AS source_name,v.version,v.reference_date,v.publication_date
            FROM ordered_series s JOIN source_vintage v USING(source_id,vintage_id)
+           LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
            WHERE s.indicator_id=%s AND s.territory_id=%s AND s.territory_type=%s
            ORDER BY array_position(%s::text[],s.axis_value)""",
         (project_value, indicator_id, territory_id, territory_type, list(descriptor[1])),
@@ -2955,22 +2951,32 @@ def _focal_series_snapshot(conn, territory_type, territory_id, indicator_id, *, 
         raise HTTPException(503, "Invalid published series axis")
     if descriptor[2] == "dense_complete" and set(by_axis) != set(descriptor[1]):
         raise HTTPException(503, "Incomplete published series")
+    territory_row = territory_identity(territory_id, territory_type, territory[1])
     points = []
     for axis in descriptor[1]:
         row = by_axis.get(axis)
-        point = {"axis": axis, "status": row[3] if row else "missing",
+        point = {"cellule": {"axis": axis}, "status": row[3] if row else "missing",
             "observation_period": row[1] if row else None,
-            "source_id": row[4] if row else descriptor[7],
-            "vintage_id": row[5] if row else descriptor[8],
-            "source_version": row[6] if row else None,
-            "source_reference_date": row[7] if row else None,
-            "source_publication_date": row[8] if row else None}
+            "sources": [source_record(source_id=row[4] if row else descriptor[7],
+                name=row[6] if row else None,
+                vintage_id=row[5] if row else descriptor[8],
+                version=row[7] if row else None,
+                reference_date=row[8] if row else None,
+                publication_date=row[9] if row else None)]}
         if project_value:
             point["value"] = row[2] if row else None
         points.append(point)
-    return {"publication_id": marker[0], "territory": {"id": territory_id,
-        "type": territory_type, "name": territory[1]}, "indicator_id": indicator_id,
+    availability = ("complete" if all(p["status"] == "measured" for p in points)
+                    else "incomplete")
+    return {"publication_id": marker[0], "territory": territory_row,
+        "indicator_id": indicator_id,
         "axis_kind": descriptor[0], "completeness": descriptor[2], "label": descriptor[4],
         "unit": descriptor[5], "direction": descriptor[6], "descriptor_version": descriptor[9],
-        "comparison_point": descriptor[3], "points": points,
-        "availability": "complete" if all(p["status"] == "measured" for p in points) else "incomplete"}
+        "comparison_point": descriptor[3], "availability": availability,
+        "result": [fact_row(territory=territory_row, cellule=point["cellule"],
+                            value=point.get("value"), status=point["status"],
+                            unit=descriptor[5],
+                            observation_period=point["observation_period"],
+                            availability=availability, completeness=descriptor[2],
+                            sources=point["sources"])
+                   for point in points]}

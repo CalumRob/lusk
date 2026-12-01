@@ -181,7 +181,7 @@ def test_fixed_aggregate_reads_peer_population_only_when_rank_is_requested(
             reading.update(dict(zip(("source_id", "vintage_id", "source_url", "licence",
                                      "attribution", "reference_date", "publication_date"), provenance)))
             readings[(territory_id, "meanDiversity")] = reading
-        return {"content_version": "summary-v1", "readings": readings}
+        return {"content_version": "summary-v1", "records": readings}
     monkeypatch.setattr(aedar_reads, "_aedar_territory_summary_snapshot", summary_snapshot)
     marker = ("comparison-v1", "2026-v1", "aedar-v1", "reference-v1", "input-v1", {}, None, None, None)
     facet = {"direction": "high"}
@@ -190,7 +190,7 @@ def test_fixed_aggregate_reads_peer_population_only_when_rank_is_requested(
         Connection(), "commune", "35238", "density_class", "meanDiversity",
         facet, (set(aedar_reads._aedar_comparison_field_selection(fields))
                 if fields is not None else set(aedar_reads._aedar_comparison_optional_fields(True))), marker)
-    comparison = result["comparison"]
+    comparison = result["result"]
 
     assert comparison["group_value"] == 2.0
     assert result["summary_content_version"] == "summary-v1"
@@ -468,21 +468,21 @@ def test_aedar_semantic_facts_read_bounds_results_for_all_territory_levels(monke
         assert body["target"] == {"kind": "territory", "type": level, "id": "id"}
         assert body["territory"] == {"territory_type": level, "territory_id": "id"}
         assert body["limit"] == 100 and body["offset"] == 0
-        assert len(body["facts"]) == 1
-        assert body["facts"][0]["licence"] == "ODbL"
-        assert body["facts"][0]["measures"]["count_5_walk_share"] == 0
-        assert body["facts"][0]["typequ_domain_code"] == "C"
-        assert body["facts"][0]["typequ_label"] == "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES ÉCOLES"
-        assert body["facts"][0]["typequ_hierarchy_label"] == "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES\nÉCOLES"
-        assert body["facts"][0]["typequ_description"] == "Official description line one\nline two"
-        assert body["facts"][0]["typequ_gamme"] == "Hors Gamme"
-        assert body["facts"][0]["typequ_gamme_status"] == "hors_gamme"
-        assert body["facts"][0]["typequ_source_order"] == 1
-        assert len(body["facts"][0]["measures"]) == 312
-        assert body["facts"][0]["publication_date"] == "2026-09-30"
+        assert len(body["result"]) == 1
+        assert body["result"][0]["licence"] == "ODbL"
+        assert body["result"][0]["measures"]["count_5_walk_share"] == 0
+        assert body["result"][0]["typequ_domain_code"] == "C"
+        assert body["result"][0]["typequ_label"] == "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES ÉCOLES"
+        assert body["result"][0]["typequ_hierarchy_label"] == "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES\nÉCOLES"
+        assert body["result"][0]["typequ_description"] == "Official description line one\nline two"
+        assert body["result"][0]["typequ_gamme"] == "Hors Gamme"
+        assert body["result"][0]["typequ_gamme_status"] == "hors_gamme"
+        assert body["result"][0]["typequ_source_order"] == 1
+        assert len(body["result"][0]["measures"]) == 312
+        assert body["result"][0]["publication_date"] == "2026-09-30"
         assert body["content_version"] == "aedar-v1"
         assert body["reference_content_version"] == "ref-v1"
-        assert body["facts"][0]["attribution"] == "© OpenStreetMap contributors; données AEDAR — licence ODbL"
+        assert body["result"][0]["attribution"] == "© OpenStreetMap contributors; données AEDAR — licence ODbL"
         # The typed AEDAR response contract still describes the semantic facts envelope.
         AEDARTerritorialAggregateResponse.model_validate(body)
         projected = client.post("/api/resources/read", json={
@@ -493,8 +493,8 @@ def test_aedar_semantic_facts_read_bounds_results_for_all_territory_levels(monke
             "intent": {"kind": "facts"},
         })
         assert projected.status_code == 200, projected.text
-        assert projected.json()["facts"][0]["measures"] == {"count_5_walk_max": None}
-        assert projected.json()["facts"][0]["source_id"] == "aedar_bretagne"
+        assert projected.json()["result"][0]["measures"] == {"count_5_walk_max": None}
+        assert projected.json()["result"][0]["source_id"] == "aedar_bretagne"
     # Bounded, closed request grammar: no unbounded limit, no empty or unknown
     # projection, and no coordinate absent from the published descriptor.
     base = {"resource": "aedar_territorial_aggregate",
@@ -638,24 +638,24 @@ def test_aedar_fixed_comparison_http_read_returns_direct_reference_without_peer_
     assert body["aedar_content_version"]=="aed-v1"
     assert body["reference_content_version"]=="ref-v1"
     assert body["input_content_version"]=="inputs-v1"
-    assert body["comparison"]["group_value"]==11.0
-    assert body["comparison"]["value"]==5.0
-    assert body["comparison"]["statistic"]=="direct"
-    assert not {"rank","rank_size","member_count","eligible_count","missing_count"} & set(body["comparison"])
+    assert body["result"]["group_value"]==11.0
+    assert body["result"]["value"]==5.0
+    assert body["result"]["statistic"]=="direct"
+    assert not {"rank","rank_size","member_count","eligible_count","missing_count"} & set(body["result"])
     # Direct source references do not require commune density membership.
     assert not any("SELECT territory_id,territory_type,department_id,epci_id,density_class_code" in q
                    for q,_ in state["queries"])
     value_only=TestClient(main.app).post("/api/resources/read", json=payload(fields=["value"]))
     group_only=TestClient(main.app).post("/api/resources/read", json=payload(fields=["group_value"]))
     assert value_only.status_code==group_only.status_code==200
-    assert value_only.json()["comparison"]["value"]==5.0
-    assert "group_value" not in value_only.json()["comparison"]
-    assert group_only.json()["comparison"]["group_value"]==11.0
-    assert "value" not in group_only.json()["comparison"]
+    assert value_only.json()["result"]["value"]==5.0
+    assert "group_value" not in value_only.json()["result"]
+    assert group_only.json()["result"]["group_value"]==11.0
+    assert "value" not in group_only.json()["result"]
     state["context"]="bretagne"
     bretagne=TestClient(main.app).post("/api/resources/read",json=payload())
     assert bretagne.status_code==200, bretagne.text
-    assert bretagne.json()["comparison"]["group_value"]==13.0
+    assert bretagne.json()["result"]["group_value"]==13.0
     state["epci"]=None
     unavailable_epci=TestClient(main.app).post("/api/resources/read",json=payload(intent={"kind":"fixed_comparison","context":"epci"}))
     assert unavailable_epci.status_code==503
@@ -677,8 +677,8 @@ def test_aedar_fixed_comparison_http_read_returns_direct_reference_without_peer_
     state["density"]="1"
     pooled=TestClient(main.app).post("/api/resources/read", json=payload())
     assert pooled.status_code==200, pooled.text
-    assert pooled.json()["comparison"]["statistic"]=="pooled"
-    assert pooled.json()["comparison"]["group_id"]=="1"
+    assert pooled.json()["result"]["statistic"]=="pooled"
+    assert pooled.json()["result"]["group_id"]=="1"
     state["density"]=None
     missing_density=TestClient(main.app).post("/api/resources/read",json=payload())
     assert missing_density.status_code==503
@@ -1407,8 +1407,8 @@ def test_aedar_selected_comparison_returns_weighted_mean_ranks_and_curve_cells()
                                "territory_type": "commune"}
     assert result["content_version"] == "cmp-v1" and result["source_snapshot_id"] == "2026-v1"
     assert result["aedar_content_version"] == "aed-v1" and result["reference_content_version"] == "ref-v1"
-    by_cell = {(entry["typequ"], entry["measure"]): entry for entry in result["comparisons"]}
-    assert len(result["comparisons"]) == 4
+    by_cell = {(entry["typequ"], entry["measure"]): entry for entry in result["result"]}
+    assert len(result["result"]) == 4
     scalar = by_cell[("A104", "count_5_walk_mean")]
     # Address-weighted mean: (5*10 + 8*30 + 8*10) / 50 = 7.4 - exactly the pooled
     # address aggregate of the selection, with the summed source counts.
@@ -1432,7 +1432,7 @@ def test_aedar_selected_comparison_returns_weighted_mean_ranks_and_curve_cells()
     projected = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", members,
         ["A104"], ["count_5_walk_mean"], ["group_value", "rank"], _aedar_facets())
-    entry = projected["comparisons"][0]
+    entry = projected["result"][0]
     assert entry["group_value"] == pytest.approx(7.4) and entry["rank"] == 3
     assert "value" not in entry and "rank_size" not in entry and "rank_ties" not in entry
     # Preflight only validates marker, focal and members without reading facts.
@@ -1451,7 +1451,7 @@ def test_aedar_selected_comparison_rank_is_direction_aware_and_needs_a_member_fo
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", members,
         ["A104"], ["count_5_walk_mean"], ["rank", "rank_size", "rank_ties"], facets)
-    entry = result["comparisons"][0]
+    entry = result["result"][0]
     assert (entry["rank"], entry["rank_size"], entry["rank_ties"]) == (1, 3, 1)
     # The focal must be a member to receive a rank; the group stat still reads
     # over exactly the requested membership.
@@ -1459,7 +1459,7 @@ def test_aedar_selected_comparison_rank_is_direction_aware_and_needs_a_member_fo
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001",
         [("commune", "22002"), ("commune", "22003")], ["A104"], ["count_5_walk_mean"],
         ["group_value", "rank", "rank_size", "rank_ties"], _aedar_facets())
-    entry = without_focal["comparisons"][0]
+    entry = without_focal["result"][0]
     assert entry["group_value"] == pytest.approx(8.0)
     assert entry["rank"] is None and entry["rank_size"] is None and entry["rank_ties"] is None
     assert without_focal["scope"]["member_count"] == 2
@@ -1524,7 +1524,7 @@ def test_aedar_fixed_same_level_reference_reads_the_region_direct_aggregate():
     # ("Moyenne de Bretagne"), never the retired same-level median summaries.
     result = aedar_reads._aedar_comparison_snapshot(conn, "epci", "E1", "same_level",
                                                    "A104", "count_5_walk_mean")
-    comparison = result["comparison"]
+    comparison = result["result"]
     assert comparison["comparison_context"] == "same_level"
     assert comparison["group_id"] == "53" and comparison["territory_type"] == "region"
     assert comparison["statistic"] == "direct"
@@ -1546,7 +1546,7 @@ def test_aedar_selected_comparison_derives_group_coverage_honestly():
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", members,
         ["A104"], ["count_5_walk_mean"], None, _aedar_facets())
-    assert result["comparisons"][0]["group_coverage_status"] == "covered"
+    assert result["result"][0]["group_coverage_status"] == "covered"
     # Mixed member statuses: no single derivable coverage, so it stays
     # unknown (null) - never upgraded to covered.
     state = _aedar_selected_state()
@@ -1554,7 +1554,7 @@ def test_aedar_selected_comparison_derives_group_coverage_honestly():
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22001", members,
         ["A104"], ["count_5_walk_mean"], None, _aedar_facets())
-    assert result["comparisons"][0]["group_coverage_status"] is None
+    assert result["result"][0]["group_coverage_status"] is None
     # A uniform lesser status is reflected as published, not upgraded.
     state = _aedar_selected_state()
     for code in ("22001", "22002", "22003"):
@@ -1562,7 +1562,7 @@ def test_aedar_selected_comparison_derives_group_coverage_honestly():
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22001", members,
         ["A104"], ["count_5_walk_mean"], None, _aedar_facets())
-    assert result["comparisons"][0]["group_coverage_status"] == "uncovered_no_address_origins"
+    assert result["result"][0]["group_coverage_status"] == "uncovered_no_address_origins"
 
 
 def test_aedar_fixed_aggregate_reading_serves_direct_reference_and_peer_rank():
@@ -1574,7 +1574,7 @@ def test_aedar_fixed_aggregate_reading_serves_direct_reference_and_peer_rank():
     result = aedar_reads._aedar_comparison_snapshot(
         conn, "commune", "22001", "epci", None, "meanVolume",
         ["group_value", "value", "rank", "rank_size", "rank_ties"], facets)
-    comparison = result["comparison"]
+    comparison = result["result"]
     assert comparison["comparison_context"] == "epci"
     assert comparison["measure"] == "meanVolume" and comparison["typequ"] is None
     assert comparison["typequ_label"] is None
@@ -1595,7 +1595,7 @@ def test_aedar_fixed_aggregate_reading_serves_direct_reference_and_peer_rank():
     # the reference is the Région's direct aggregate (30 + 15 = 45.0).
     bretagne = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "bretagne",
-        None, "meanVolume", None, facets)["comparison"]
+        None, "meanVolume", None, facets)["result"]
     assert bretagne["group_value"] == pytest.approx(45.0)
     assert bretagne["group_id"] == "53" and bretagne["territory_type"] == "region"
     assert (bretagne["rank"], bretagne["rank_size"], bretagne["rank_ties"]) == (3, 3, 1)
@@ -1603,14 +1603,14 @@ def test_aedar_fixed_aggregate_reading_serves_direct_reference_and_peer_rank():
     # The diversity reading reads the same machinery over count_15_car_share.
     diversity = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "epci",
-        None, "meanDiversity", None, facets)["comparison"]
+        None, "meanDiversity", None, facets)["result"]
     assert diversity["value"] == pytest.approx(0.75)
     assert diversity["group_value"] == pytest.approx(0.9)
     assert (diversity["rank"], diversity["rank_size"], diversity["rank_ties"]) == (2, 2, 1)
     # Field projection drops the unselected optional rank/value fields.
     projected = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "epci",
-        None, "meanVolume", ["group_value", "rank"], facets)["comparison"]
+        None, "meanVolume", ["group_value", "rank"], facets)["result"]
     assert projected["group_value"] == pytest.approx(23.0) and projected["rank"] == 2
     assert "value" not in projected and "rank_size" not in projected and "rank_ties" not in projected
     # Preflight validates marker and territory without reading facts.
@@ -1626,7 +1626,7 @@ def test_aedar_fixed_aggregate_same_level_and_density_contexts():
     # rank reads over all Breton EPCIs (E1 23.0, E2 27.0 -> 2e/2).
     same_level = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "epci", "E1", "same_level",
-        None, "meanVolume", None, facets)["comparison"]
+        None, "meanVolume", None, facets)["result"]
     assert same_level["statistic"] == "direct"
     assert same_level["group_id"] == "53" and same_level["territory_type"] == "region"
     assert same_level["group_value"] == pytest.approx(45.0)
@@ -1636,7 +1636,7 @@ def test_aedar_fixed_aggregate_same_level_and_density_contexts():
     # (16 + 8 = 24.0); peers are the density class communes.
     density = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "density_class",
-        None, "meanVolume", None, facets)["comparison"]
+        None, "meanVolume", None, facets)["result"]
     assert density["statistic"] == "pooled"
     assert density["group_id"] == "D1" and density["territory_type"] == "commune"
     assert density["group_value"] == pytest.approx(24.0)
@@ -1644,7 +1644,7 @@ def test_aedar_fixed_aggregate_same_level_and_density_contexts():
     assert (density["rank"], density["rank_size"], density["rank_ties"]) == (2, 2, 1)
     diversity = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "density_class",
-        None, "meanDiversity", None, facets)["comparison"]
+        None, "meanDiversity", None, facets)["result"]
     assert diversity["group_value"] == pytest.approx(0.95)
     assert diversity["value"] == pytest.approx(0.75)
 
@@ -1696,7 +1696,7 @@ def _aedar_fixed_cell(conn, measure="count_5_walk_mean", typequ="A104",
                       context="epci", fields=None, facets=None):
     return aedar_reads._aedar_comparison_snapshot(
         conn, "commune", "22001", context, typequ, measure, fields,
-        _aedar_facets() if facets is None else facets)["comparison"]
+        _aedar_facets() if facets is None else facets)["result"]
 
 
 def test_aedar_fixed_per_cell_comparison_serves_peer_ranks():
@@ -1829,7 +1829,7 @@ def test_aedar_fixed_per_cell_rank_fields_are_admitted_and_served_over_http(monk
         "intent": {"kind": "fixed_comparison", "context": "epci"},
     }]})
     assert response.status_code == 200, response.text
-    comparison = response.json()["results"][0]["data"]["comparison"]
+    comparison = response.json()["results"][0]["data"]["result"]
     assert comparison["group_value"] == 11.0 and comparison["value"] == 5.0
     assert (comparison["rank"], comparison["rank_size"], comparison["rank_ties"]) == (2, 2, 1)
 
@@ -1878,7 +1878,7 @@ def test_aedar_selected_aggregate_returns_pooled_weighted_readings_and_ranks():
         ["group_value", "value", "rank", "rank_size", "rank_ties"], _aedar_facets())
     assert result["scope"] == {"kind": "explicit_selection", "member_count": 3,
                                "territory_type": "commune"}
-    by_measure = {entry["measure"]: entry for entry in result["comparisons"]}
+    by_measure = {entry["measure"]: entry for entry in result["result"]}
     assert set(by_measure) == {"meanDiversity", "meanVolume"}
     diversity = by_measure["meanDiversity"]
     # Each member's reading is the registry-wide sum: 0.75 / 1.2 / 1.2; the
@@ -1901,7 +1901,7 @@ def test_aedar_selected_aggregate_returns_pooled_weighted_readings_and_ranks():
     projected = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", members,
         None, ["meanVolume"], ["group_value", "rank"], _aedar_facets())
-    entry = projected["comparisons"][0]
+    entry = projected["result"][0]
     assert entry["group_value"] == pytest.approx(27.6) and entry["rank"] == 3
     assert "value" not in entry and "rank_size" not in entry and "rank_ties" not in entry
     # The focal must be a member to receive a rank; the group stat still reads
@@ -1910,7 +1910,7 @@ def test_aedar_selected_aggregate_returns_pooled_weighted_readings_and_ranks():
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001",
         [("commune", "22002"), ("commune", "22003")], None, ["meanDiversity"],
         ["group_value", "value", "rank", "rank_size", "rank_ties"], _aedar_facets())
-    entry = without_focal["comparisons"][0]
+    entry = without_focal["result"][0]
     assert entry["group_value"] == pytest.approx(1.2)
     assert entry["value"] == pytest.approx(0.75)
     assert entry["rank"] is None and entry["rank_size"] is None and entry["rank_ties"] is None
@@ -1933,7 +1933,7 @@ def test_aedar_selected_aggregate_skips_ineligible_members_instead_of_ranking_th
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22001", members, None,
         ["meanVolume"], ["group_value", "value", "rank", "rank_size", "rank_ties"], facets)
-    entry = result["comparisons"][0]
+    entry = result["result"][0]
     assert entry["group_value"] == pytest.approx((18.0 * 10 + 30.0 * 30) / 40)
     assert entry["group_n_addresses"] == 40 and entry["group_n_observed"] == 68
     assert entry["group_coverage_status"] == "covered"
@@ -1948,7 +1948,7 @@ def test_aedar_selected_aggregate_skips_ineligible_members_instead_of_ranking_th
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22001", members, None,
         ["meanVolume"], ["group_value", "rank", "rank_size"], facets)
-    entry = result["comparisons"][0]
+    entry = result["result"][0]
     assert entry["group_value"] == pytest.approx(27.0)
     assert (entry["rank"], entry["rank_size"]) == (2, 2)
     # Coordinate-shape rejections: mixed, unknown, missing or conflicting axes.
@@ -1973,7 +1973,7 @@ def test_aedar_aggregate_comparison_consumes_published_summary_availability():
         result = aedar_reads._aedar_selected_comparison_snapshot(
             _AedarSelectedConnection(state), "commune", "22001", members, None,
             ["meanVolume"], ["group_value", "value", "rank", "rank_size", "rank_ties"], facets)
-        return result["comparisons"][0]
+        return result["result"][0]
 
     def mark_22003_unavailable(state):
         state["summaries"][("commune", "22003", "meanVolume")].update(
@@ -1995,7 +1995,7 @@ def test_aedar_aggregate_comparison_consumes_published_summary_availability():
     result = aedar_reads._aedar_selected_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22001", members, None,
         ["meanDiversity", "meanVolume"], ["group_value", "rank", "rank_size"], facets)
-    by_measure = {entry["measure"]: entry for entry in result["comparisons"]}
+    by_measure = {entry["measure"]: entry for entry in result["result"]}
     assert (by_measure["meanDiversity"]["rank"], by_measure["meanDiversity"]["rank_size"]) == (2, 2)
     assert by_measure["meanDiversity"]["group_value"] == pytest.approx(
         (0.75 * 10 + 1.2 * 10) / 20)  # 22002 ineligible for the share sum
@@ -2014,7 +2014,7 @@ def test_aedar_aggregate_comparison_consumes_published_summary_availability():
     result = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22003", "bretagne", None,
         "meanVolume", ["group_value", "value", "status", "rank", "rank_size", "rank_ties"], facets)
-    comparison = result["comparison"]
+    comparison = result["result"]
     assert comparison["value"] is None and comparison["status"] == "not_available"
     assert comparison["rank"] is None and comparison["rank_size"] is None
     assert comparison["n_addresses"] == 10 and comparison["n_observed"] == 16
@@ -2025,7 +2025,7 @@ def test_aedar_aggregate_comparison_consumes_published_summary_availability():
     result = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(state), "commune", "22001", "bretagne", None,
         "meanVolume", ["value", "rank", "rank_size", "rank_ties"], facets)
-    comparison = result["comparison"]
+    comparison = result["result"]
     assert comparison["value"] == pytest.approx(18.0)
     assert (comparison["rank"], comparison["rank_size"], comparison["rank_ties"]) == (2, 2, 1)
 
@@ -2076,7 +2076,7 @@ def test_aedar_fixed_density_reads_unavailable_published_summary_without_reaggre
         conn, "commune", "22003", "density_class", None, "meanVolume",
         ["group_value", "value", "status", "rank", "rank_size", "rank_ties"],
         _aedar_facets())
-    comparison = result["comparison"]
+    comparison = result["result"]
     assert comparison["comparison_context"] == "density_class"
     assert comparison["group_id"] == "D2" and comparison["statistic"] == "pooled"
     assert comparison["group_value"] is None

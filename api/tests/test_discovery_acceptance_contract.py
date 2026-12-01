@@ -348,8 +348,8 @@ class Connections:
 def validation_reader():
     def comparison_snapshot(*args, **kwargs):
         if kwargs.get("publication_family") == "ordered_series":
-            return {"result": {"points": [{"axis": "t0000", "value": 1.0},
-                                          {"axis": "t0015", "value": 2.0}]}}
+            return {"result": {"mean_curve": {"points": [{"axis": "t0000", "value": 1.0},
+                                          {"axis": "t0015", "value": 2.0}]}}}
         return {"result": {"cells": [{"detail": "A", "axis": "5"}]}}
 
     return SemanticResourceReader(
@@ -432,7 +432,7 @@ def test_owned_series_discovery_advertises_the_published_public_values():
         })
         assert accepted.status_code == 200, accepted.text
         # The public minute addressed the stored point, so one row survives.
-        assert accepted.json()["result"]["points"] == [{"axis": "t0015", "value": 2.0}]
+        assert accepted.json()["result"]["mean_curve"]["points"] == [{"axis": "t0015", "value": 2.0}]
 
         refused = client.post("/api/resources/read", json={
             "resource": "raccordement_courbe",

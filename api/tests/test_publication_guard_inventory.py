@@ -19,6 +19,7 @@ DYNAMIC_FAMILY_GUARDS = {
     ("snapshot_reads.py", "_indicator_comparison_snapshot"),
     ("snapshot_reads.py", "_owned_series_route"),
     ("cohort_reads.py", "_indicator_shape"),
+    ("resource_layout.py", "read_layout"),
     ("series_comparison_projection.py", "_context"),
     ("snapshot_reads.py", "_profile_comparison_publication_marker"),
     ("snapshot_reads.py", "_scalar_comparison_publication_marker"),

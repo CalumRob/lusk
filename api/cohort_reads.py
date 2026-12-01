@@ -5,11 +5,13 @@ from math import isfinite
 
 from fastapi import HTTPException
 
-from api.publication_outcomes import family_for_resource, publication_unavailable
+from api import cellule_store
+from api.publication_outcomes import publication_unavailable
+from api.read_rows import fact_row, source_record
+from api.resource_layout import CELLULE, read_layout
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 from api.series_axis import PublishedSeriesAxis
-from api import cellule_store
 
 
 @dataclass(frozen=True)
@@ -192,10 +194,17 @@ def read_scalar_cohort(conn, item, resource, cohort, fields):
     observations = list(grouped.values())
     if any(not fact["sources"] for fact in observations):
         raise HTTPException(503, "Scalar observation provenance is incomplete")
+    rows = [fact_row(territory=fact["territory"],
+                     value=fact.get("value"),
+                     status=fact["status"],
+                     support_count=fact.get("support_count"),
+                     denominator_count=fact.get("denominator_count"),
+                     sources=fact["sources"])
+            for fact in observations]
     return {"resource": item.resource, "target": item.target.model_dump(),
-        "shape": "scalar", "cohort": cohort.envelope(),
+        "cohort": cohort.envelope(),
         "content_version": marker[0], "reference_content_version": marker[1],
-        "descriptor": desc, "observations": observations}
+        "descriptor": desc, "result": rows}
 
 
 def _profile_context(conn, item, cohort, fields):
@@ -309,7 +318,8 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
         territory_id = value["territory_id"]
         key = (territory_id, value["detail_key"], value["sex_key"])
         cell = grouped.setdefault(key, {
-            "detail": value["detail_key"], "sex": value["sex_key"] or None,
+            "territory": territory_id,
+            "cellule": {"detail": value["detail_key"], "sex": value["sex_key"] or None},
             "unit": detail_units[value["detail_key"]],
             "denominator_semantics": descriptor[12], "status": value["status"], "sources": [],
         })
@@ -344,56 +354,15 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
             "unit": detail_units.get(descriptor[7], descriptor[3])}),
     }
     return {"resource": item.resource, "target": item.target.model_dump(),
-        "shape": "declared_profile", "cohort": cohort.envelope(),
+        "cohort": cohort.envelope(),
         "content_version": marker[0], "reference_content_version": marker[1],
-        "descriptor": desc, "profiles": members}
-
-
-def _declared_shape(shape, resource):
-    """Refuse a published storage shape its producer declaration does not carry."""
-    declared = {"legacy_series": "ordered_series"}.get(shape, shape)
-    if declared not in resource.shapes:
-        raise HTTPException(503, "Published storage shape differs from its producer declaration")
-    return shape
-
-
-def _indicator_shape(conn, item, resource):
-    from api.observed_collections import collection_descriptors
-    from api.snapshot_reads import _owned_series_route
-
-    # The registry names the store and the API-visible shape; a resource the
-    # Cellule store serves never falls back to a shape table.
-    state = cellule_store.resource_state(conn, item.resource)
-    if state is not None and state[0] == "cellule":
-        return _declared_shape(state[1], resource), None
-    route = _owned_series_route(conn, item.resource) if "ordered_series" in resource.shapes else None
-    if route and not route[2]:
-        return "owned_series", route
-    collections = collection_descriptors(conn, indicator_id=item.resource)
-    if collections:
-        shapes = []
-        for relation, shape in (("scalar_descriptor", "scalar"),
-                                ("profile_descriptor", "declared_profile"),
-                                ("series_descriptor", "legacy_series")):
-            if conn.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] and conn.execute(
-                    f"SELECT 1 FROM {relation} WHERE indicator_id=%s", (item.resource,)).fetchone():
-                shapes.append(shape)
-        if shapes:
-            raise HTTPException(503, "Indicator has ambiguous collection/storage declarations")
-        return collections[0]["kind"], collections[0]
-    shapes = []
-    for relation, shape in (("scalar_descriptor", "scalar"),
-                            ("profile_descriptor", "declared_profile"),
-                            ("series_descriptor", "legacy_series")):
-        if conn.execute("SELECT to_regclass(%s)", (relation,)).fetchone()[0] and conn.execute(
-                f"SELECT 1 FROM {relation} WHERE indicator_id=%s", (item.resource,)).fetchone():
-            shapes.append(shape)
-    if not shapes:
-        publication_unavailable(family_for_resource(resource),
-            "Indicator has ambiguous or unavailable published storage shapes")
-    if len(shapes) != 1:
-        raise HTTPException(503, "Indicator has ambiguous or unavailable published storage shapes")
-    return _declared_shape(shapes[0], resource), None
+        "descriptor": desc,
+        "result": [fact_row(territory=member["territory"], cellule=cell["cellule"],
+                            value=cell.get("value"), status=cell["status"],
+                            unit=cell["unit"],
+                            denominator_semantics=cell["denominator_semantics"],
+                            sources=cell["sources"])
+                   for member in members for cell in member["cells"]]}
 
 
 def _selected_axis_values(item, axis, declared, axis_numeric_values=None):
@@ -498,9 +467,12 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
         value = dict(zip(names, row))
         key = (value["territory_id"], value["axis_value"])
         point = grouped.setdefault(key, {
-            "axis": value["axis_value"], "observation_period": value["observation_period"],
+            "territory": {"id": value["territory_id"], "type": value["territory_type"],
+                          "name": value["territory_name"]},
+            "cellule": {"axis": value["axis_value"]},
+            "observation_period": value["observation_period"],
             "status": value["status"], "missing_reason": value["missing_reason"],
-            "provenance": [],
+            "sources": [],
         })
         if (point["observation_period"], point["status"], point["missing_reason"]) != (
                 value["observation_period"], value["status"], value["missing_reason"]):
@@ -511,15 +483,17 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
             point["value"] = value["value"]
         if value["provenance_revision_id"] is None or not value["source_id"] or not value["source_version"]:
             raise HTTPException(503, "Owned-series provenance is incomplete")
-        point["provenance"].append({"revision_id": value["provenance_revision_id"],
-            "source_id": value["source_id"], "vintage_id": value["vintage_id"],
-            "source_name": value["source_name"], "dataset_name": value["dataset_name"],
-            "version": value["source_version"], "reference_date": value["reference_date"],
-            "publication_date": value["publication_date"], "revision_hash": value["revision_hash"]})
+        point["sources"].append(source_record(
+            revision_id=value["provenance_revision_id"],
+            source_id=value["source_id"], vintage_id=value["vintage_id"],
+            name=value["source_name"], dataset_name=value["dataset_name"],
+            version=value["source_version"], reference_date=value["reference_date"],
+            publication_date=value["publication_date"],
+            revision_hash=value["revision_hash"]))
         if value["state_role"] is not None:
             point["state_role"] = value["state_role"]
 
-    series = []
+    rows = []
     for member in cohort.members:
         observations = [grouped.get((member["id"], axis)) for axis in axes]
         present = [point for point in observations if point is not None]
@@ -532,16 +506,20 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
                 if point is None:
                     if descriptor[3] == "dense_complete":
                         raise HTTPException(503, "Owned-series declared axis point is missing")
-                    missing = {"axis": axis, "observation_period": None, "status": "missing",
-                               "missing_reason": None, "provenance": []}
+                    point = {"territory": dict(member), "cellule": {"axis": axis},
+                             "observation_period": None, "status": "missing",
+                             "missing_reason": None, "sources": []}
                     if project_value:
-                        missing["value"] = None
-                    points.append(missing)
-                else:
-                    points.append(point)
+                        point["value"] = None
+                points.append(point)
             availability = "complete" if all(point["status"] == "measured" for point in points) else "incomplete"
-        territory = dict(member)
-        series.append({"territory": territory, "availability": availability, "points": points})
+        rows.extend(fact_row(territory=point["territory"], cellule=point["cellule"],
+                             value=point.get("value"), status=point["status"],
+                             unit=descriptor[5], observation_period=point["observation_period"],
+                             availability=availability, completeness=descriptor[3],
+                             missing_reason=point["missing_reason"],
+                             state_role=point.get("state_role"), sources=point["sources"])
+                    for point in points)
     desc = {"dataset_id": route[0], "theme_id": descriptor[10], "axis_kind": descriptor[0],
         "axis_values": descriptor[1], "axis_numeric_values": descriptor[2],
         "completeness": descriptor[3], "absence_semantics": descriptor[12],
@@ -549,9 +527,9 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
         "descriptor_version": descriptor[7], "allowed_levels": descriptor[8],
         "comparison_point": descriptor[9], "observation_period_kind": descriptor[11]}
     return {"resource": item.resource, "target": item.target.model_dump(),
-        "shape": "ordered_series", "cohort": cohort.envelope(),
+        "cohort": cohort.envelope(),
         "content_version": marker[0], "reference_content_version": marker[1],
-        "descriptor": desc, "series": series}
+        "descriptor": desc, "result": rows}
 
 
 def _legacy_series_context(conn, item, cohort):
@@ -606,9 +584,10 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
     project_value = fields is None or "value" in fields
     cursor = conn.execute("""SELECT o.territory_id,o.territory_type,t.name,o.axis_value,o.observation_period,
         CASE WHEN %s THEN o.value ELSE NULL::double precision END AS value,o.status,o.source_id,o.vintage_id,
-        v.version,v.reference_date,v.publication_date
+        sd.name AS source_name,v.version,v.reference_date,v.publication_date
         FROM ordered_series o JOIN territory_reference t
           ON t.territory_id=o.territory_id AND t.territory_type=o.territory_type
+        LEFT JOIN source_dataset sd ON sd.source_id=o.source_id
         LEFT JOIN source_vintage v ON v.source_id=o.source_id AND v.vintage_id=o.vintage_id
         WHERE o.indicator_id=%s AND o.territory_type=%s AND o.territory_id=ANY(%s::text[])
           AND o.axis_value=ANY(%s::text[])
@@ -624,15 +603,16 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
         points = by_member.setdefault(row["territory_id"], {})
         if row["axis_value"] in points:
             raise HTTPException(503, "Series contains duplicate axis facts")
-        point = {"axis": row["axis_value"], "status": row["status"],
-            "observation_period": row["observation_period"], "source_id": row["source_id"],
-            "vintage_id": row["vintage_id"], "source_version": row["version"],
-            "source_reference_date": row["reference_date"],
-            "source_publication_date": row["publication_date"]}
+        point = {"cellule": {"axis": row["axis_value"]}, "status": row["status"],
+            "observation_period": row["observation_period"],
+            "sources": [source_record(source_id=row["source_id"],
+                name=row["source_name"], vintage_id=row["vintage_id"],
+                version=row["version"], reference_date=row["reference_date"],
+                publication_date=row["publication_date"])]}
         if project_value:
             point["value"] = row["value"]
         points[row["axis_value"]] = point
-    series = []
+    rows = []
     for member in cohort.members:
         actual = by_member.get(member["id"], {})
         if descriptor[2] == "dense_complete" and set(actual) != set(axes):
@@ -641,24 +621,28 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
         for axis in axes:
             point = actual.get(axis)
             if point is None:
-                point = {"axis": axis, "status": "missing", "observation_period": None,
-                         "source_id": descriptor[7], "vintage_id": descriptor[8],
-                         "source_version": None, "source_reference_date": None,
-                         "source_publication_date": None}
+                point = {"cellule": {"axis": axis}, "status": "missing", "observation_period": None,
+                         "sources": [source_record(source_id=descriptor[7],
+                             vintage_id=descriptor[8])]}
                 if project_value:
                     point["value"] = None
             points.append(point)
-        series.append({"territory": dict(member), "points": points,
-            "availability": "complete" if all(p["status"] == "measured" for p in points) else "incomplete"})
+        availability = "complete" if all(p["status"] == "measured" for p in points) else "incomplete"
+        rows.extend(fact_row(territory=dict(member), cellule=point["cellule"],
+                             value=point.get("value"), status=point["status"],
+                             unit=descriptor[5], observation_period=point["observation_period"],
+                             availability=availability, completeness=descriptor[2],
+                             sources=point["sources"])
+                    for point in points)
     desc = {"axis_kind": descriptor[0], "axis_values": descriptor[1],
         "completeness": descriptor[2], "comparison_point": descriptor[3],
         "label": descriptor[4], "unit": descriptor[5], "direction": descriptor[6],
         "source_id": descriptor[7], "vintage_id": descriptor[8],
         "descriptor_version": descriptor[9], "allowed_levels": descriptor[10]}
     return {"resource": item.resource, "target": item.target.model_dump(),
-        "shape": "ordered_series", "cohort": cohort.envelope(),
+        "cohort": cohort.envelope(),
         "content_version": marker[0], "reference_content_version": marker[1],
-        "descriptor": desc, "series": series}
+        "descriptor": desc, "result": rows}
 
 
 def _collection_context(conn, item, cohort, descriptor):
@@ -725,24 +709,31 @@ def read_period_detail_cohort(conn, item, resource, descriptor, cohort, fields):
     entries = {}
     for raw in cursor.fetchall():
         row = dict(zip(names, raw))
-        entry = {"detail": row["detail_key"], "label": row["label"],
+        entry = {"cellule": {"detail": row["detail_key"]}, "label": row["label"],
             "observation_period": row["observation_period"], "status": "measured",
-            "sources": [{"source_id": row["source_id"], "name": row["source_name"],
-                "vintage_id": row["vintage_id"], "version": row["version"],
-                "reference_date": row["reference_date"], "publication_date": row["publication_date"]}]}
+            "sources": [source_record(source_id=row["source_id"], name=row["source_name"],
+                vintage_id=row["vintage_id"], version=row["version"],
+                reference_date=row["reference_date"],
+                publication_date=row["publication_date"])]}
         if project_value:
             entry["value"] = row["value"]
         entries.setdefault(row["territory_id"], []).append(entry)
-    populations = []
+    rows = []
     for member in cohort.members:
-        rows = entries.get(member["id"], [])
-        populations.append({"territory": dict(member), "completeness": "observed_sparse",
-            "availability": "observed" if rows else "no_record", "entries": rows})
+        member_rows = entries.get(member["id"], [])
+        rows.extend(fact_row(territory=dict(member), cellule=entry["cellule"],
+                             value=entry.get("value"), status=entry["status"],
+                             label=entry["label"], unit=descriptor["unit"],
+                             observation_period=entry["observation_period"],
+                             availability="observed" if member_rows else "no_record",
+                             completeness="observed_sparse",
+                             sources=entry["sources"])
+                    for entry in member_rows)
     return {"resource": item.resource, "target": item.target.model_dump(),
-        "shape": "period_detail", "cohort": cohort.envelope(),
+        "cohort": cohort.envelope(),
         "content_version": marker["content_version"],
         "reference_content_version": marker["reference_content_version"],
-        "descriptor": descriptor, "territories": populations}
+        "descriptor": descriptor, "result": rows}
 
 
 def _membership_cohort_query(projection):
@@ -791,43 +782,48 @@ def read_membership_cohort(conn, item, resource, descriptor, cohort, fields):
         " ORDER BY f.territory_id,c.ordinal,a.territory_id",
         (project_rider, item.resource, item.target.type, cohort.territory_ids, details))
     names = [column.name for column in cursor.description]
-    by_focal = {member["id"]: {"entries": [], "relationships": [], "summaries": {}}
-                for member in cohort.members}
+    by_focal = {member["id"]: [] for member in cohort.members}
+    anchor_counts = {}
     for raw in cursor.fetchall():
         row = dict(zip(names, raw))
         result = by_focal[row["focal_id"]]
-        entry = {"detail": row["detail_key"], "label": row["label"],
-                 **({"rider": row["rider"]} if project_rider else {}),
-                 "sources": [{"source_id": row["source_id"], "name": row["source_name"],
-                     "vintage_id": row["vintage_id"], "version": row["version"],
-                     "reference_date": row["reference_date"],
-                     "publication_date": row["publication_date"]}]}
-        summary = result["summaries"].setdefault(row["detail_key"], {
-            "detail": row["detail_key"], "label": row["label"],
-            **({"anchor_count": 0} if project_anchor_count else {})})
-        if project_anchor_count:
-            summary["anchor_count"] += 1
+        entry = {"cellule": {"detail": row["detail_key"]}, "label": row["label"],
+                 "rider": row["rider"], "status": None,
+                 "sources": [source_record(source_id=row["source_id"],
+                     name=row["source_name"], vintage_id=row["vintage_id"],
+                     version=row["version"], reference_date=row["reference_date"],
+                     publication_date=row["publication_date"])]}
+        key = (row["focal_id"], row["detail_key"])
+        anchor_counts[key] = anchor_counts.get(key, 0) + 1
         if row["anchor_id"] == row["focal_id"]:
-            result["entries"].append(entry)
+            entry["anchor"] = None
+            entry["relation"] = None
         else:
-            relation = "covering_parent" if item.target.type == "commune" else "member_anchor"
-            result["relationships"].append({**entry, "anchor": {
-                "id": row["anchor_id"], "type": row["anchor_type"], "name": row["anchor_name"]},
-                "relation": relation})
+            entry["anchor"] = {"id": row["anchor_id"], "type": row["anchor_type"],
+                               "name": row["anchor_name"]}
+            entry["relation"] = ("covering_parent" if item.target.type == "commune"
+                                 else "member_anchor")
+        result.append(entry)
 
-    territories = []
+    rows = []
     for member in cohort.members:
-        result = by_focal[member["id"]]
-        entries, relationships = result["entries"], result["relationships"]
-        territories.append({"territory": dict(member), "completeness": "observed_sparse",
-            "availability": "observed" if entries or relationships else "no_record",
-            "entries": entries, "relationships": relationships,
-            "summaries": list(result["summaries"].values())})
+        member_rows = by_focal[member["id"]]
+        availability = "observed" if member_rows else "no_record"
+        rows.extend(fact_row(territory=dict(member), cellule=entry["cellule"],
+                             label=entry["label"], unit=descriptor["unit"],
+                             availability=availability, completeness="observed_sparse",
+                             anchor_count=(anchor_counts[(member["id"],
+                                                          entry["cellule"]["detail"])]
+                                           if project_anchor_count else None),
+                             anchor=entry["anchor"], relation=entry["relation"],
+                             rider=(entry["rider"] if project_rider else None),
+                             status=entry["status"], sources=entry["sources"])
+                    for entry in member_rows)
     return {"resource": item.resource, "target": item.target.model_dump(),
-        "shape": "anchored_membership", "cohort": cohort.envelope(),
+        "cohort": cohort.envelope(),
         "content_version": marker["content_version"],
         "reference_content_version": marker["reference_content_version"],
-        "descriptor": descriptor, "territories": territories}
+        "descriptor": descriptor, "result": rows}
 
 
 # --- AEDAR Cellule cohorts (#1078) ----------------------------------------
@@ -958,7 +954,6 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
                 "source_url": row["source_url"], "licence": row["licence"],
                 "attribution": row["attribution"], "reference_date": row["reference_date"],
                 "publication_date": row["publication_date"]})
-        shape = "aedar_summary_cohort"
     else:
         cursor = conn.execute("""SELECT territory_id,(measures->>%s)::double precision AS value,
                 n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,
@@ -985,30 +980,42 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
                 "publication_date": row["publication_date"]})
         if len(provenance) != 1:
             raise HTTPException(503, "AEDAR per-cell cohort provenance is inconsistent")
-        shape = "aedar_per_cell_cohort"
-    return {"resource": item.resource, "target": item.target.model_dump(), "shape": shape,
+    return {"resource": item.resource, "target": item.target.model_dump(),
         "family": family, "cellule": {"measure": measure, **({"typequ": typequ} if typequ else {})},
         "cohort": cohort.envelope(), "content_version": marker["content_version"],
         "reference_content_version": marker["reference_content_version"],
-        "aedar_content_version": marker["aedar_content_version"], "values": values}
+        "aedar_content_version": marker["aedar_content_version"], "result": values}
+
+
+def _cohort_reader(layout):
+    """The reader name a layout selects: the registry shape for the Cellule store.
+
+    The Cellule store serves one conversion today (``descriptor_for``); a shape
+    it does not yet project keeps the classified 503 rather than borrowing a
+    legacy table.
+    """
+    return layout.shape if layout.store == CELLULE else layout.store
 
 
 def preflight_cohort(conn, item, resource, cohort, fields, work_budget, snapshot_state=None):
     """Validate the native publication and actual bounded work before any read."""
     if resource.resource_kind == "indicator":
-        shape, route = _indicator_shape(conn, item, resource)
-        if shape == "owned_series":
+        layout = read_layout(conn, item, resource)
+        reader = _cohort_reader(layout)
+        if reader == "owned_series":
             return preflight_owned_series_cohort(conn, item, resource, cohort, fields, work_budget)
-        if shape == "scalar":
+        if reader == "scalar":
             return preflight_scalar_cohort(conn, item, resource, cohort, fields, work_budget)
-        if shape == "declared_profile":
+        if reader == "declared_profile":
             return preflight_profile_cohort(conn, item, resource, cohort, fields, work_budget)
-        if shape == "legacy_series":
+        if reader == "legacy_series":
             return preflight_legacy_series_cohort(conn, item, resource, cohort, fields, work_budget)
-        if shape == "period_detail":
-            return preflight_period_detail_cohort(conn, item, resource, route, cohort, fields, work_budget)
-        if shape == "anchored_membership":
-            return preflight_membership_cohort(conn, item, resource, route, cohort, fields, work_budget)
+        if reader == "period_detail":
+            return preflight_period_detail_cohort(conn, item, resource, layout.collection,
+                                                  cohort, fields, work_budget)
+        if reader == "anchored_membership":
+            return preflight_membership_cohort(conn, item, resource, layout.collection,
+                                               cohort, fields, work_budget)
         raise HTTPException(503, "Cohort facts are unavailable for this published resource shape")
     if resource.resource_kind in {"aedar_source_grain", "aedar_territory_summary"}:
         return preflight_aedar_cohort(conn, item, resource, cohort, fields, work_budget,
@@ -1018,19 +1025,22 @@ def preflight_cohort(conn, item, resource, cohort, fields, work_budget, snapshot
 
 def read_cohort(conn, item, resource, cohort, fields, snapshot_state=None):
     if resource.resource_kind == "indicator":
-        shape, route = _indicator_shape(conn, item, resource)
-        if shape == "owned_series":
+        layout = read_layout(conn, item, resource)
+        reader = _cohort_reader(layout)
+        if reader == "owned_series":
             return read_owned_series_cohort(conn, item, resource, cohort, fields)
-        if shape == "scalar":
+        if reader == "scalar":
             return read_scalar_cohort(conn, item, resource, cohort, fields)
-        if shape == "declared_profile":
+        if reader == "declared_profile":
             return read_profile_cohort(conn, item, resource, cohort, fields)
-        if shape == "legacy_series":
+        if reader == "legacy_series":
             return read_legacy_series_cohort(conn, item, resource, cohort, fields)
-        if shape == "period_detail":
-            return read_period_detail_cohort(conn, item, resource, route, cohort, fields)
-        if shape == "anchored_membership":
-            return read_membership_cohort(conn, item, resource, route, cohort, fields)
+        if reader == "period_detail":
+            return read_period_detail_cohort(conn, item, resource, layout.collection,
+                                             cohort, fields)
+        if reader == "anchored_membership":
+            return read_membership_cohort(conn, item, resource, layout.collection,
+                                          cohort, fields)
     if resource.resource_kind in {"aedar_source_grain", "aedar_territory_summary"}:
         return read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state)
     raise HTTPException(503, "Cohort facts are unavailable for this published resource shape")

@@ -66,9 +66,10 @@ def test_membership_coordinate_filters_category_rows_instead_of_returning_empty(
     conn = Connection([])
     domains = reader()._coordinate_values(conn, request, resource)
     assert domains["membership"] == {"ACV", "PVD"}
-    data = reader()._filter_coordinates({"entries": [{"detail": "ACV"}, {"detail": "PVD"}]},
-                                        request.coordinates, resource)
-    assert data["entries"] == [{"detail": "ACV"}]
+    data = reader()._filter_coordinates(
+        {"result": [{"cellule": {"detail": "ACV"}}, {"cellule": {"detail": "PVD"}}]},
+        request.coordinates, resource)
+    assert data["result"] == [{"cellule": {"detail": "ACV"}}]
 
 
 def test_dynamic_axis_domain_comes_from_published_descriptor_not_facts():
@@ -86,27 +87,40 @@ def test_dynamic_axis_domain_comes_from_published_descriptor_not_facts():
 
 
 @pytest.mark.parametrize("coordinate,rows,expected", [
-    ({"membership": ["ACV"]}, [{"detail": "ACV"}, {"detail": "PVD"}], ["ACV"]),
-    ({"year": ["2021"]}, [{"axis": "2020"}, {"axis": "2021"}], ["2021"]),
-    ({"declared_detail": ["A"]}, [{"axis": "A"}, {"axis": "B"}], ["A"]),
-    ({"sex": ["F"]}, [{"sex": "F"}, {"sex": "M"}], ["F"]),
-    ({"typequ": ["B316"]}, [{"typequ": "B316"}, {"typequ": "A104"}], ["B316"]),
-    ({"period": ["2025"]}, [{"observation_period": "2024"}, {"observation_period": "2025"}], ["2025"]),
+    ({"membership": ["ACV"]},
+     [{"cellule": {"detail": "ACV"}}, {"cellule": {"detail": "PVD"}}],
+     [{"cellule": {"detail": "ACV"}}]),
+    ({"year": ["2021"]},
+     [{"cellule": {"axis": "2020"}}, {"cellule": {"axis": "2021"}}],
+     [{"cellule": {"axis": "2021"}}]),
+    ({"declared_detail": ["A"]},
+     [{"cellule": {"axis": "A"}}, {"cellule": {"axis": "B"}}],
+     [{"cellule": {"axis": "A"}}]),
+    ({"sex": ["F"]},
+     [{"cellule": {"sex": "F"}}, {"cellule": {"sex": "M"}}],
+     [{"cellule": {"sex": "F"}}]),
+    ({"typequ": ["B316"]},
+     [{"cellule": {"typequ": "B316"}}, {"cellule": {"typequ": "A104"}}],
+     [{"cellule": {"typequ": "B316"}}]),
+    ({"period": ["2025"]},
+     [{"observation_period": "2024"}, {"observation_period": "2025"}],
+     [{"observation_period": "2025"}]),
 ])
 def test_declared_axis_names_bind_to_typed_row_properties(coordinate, rows, expected):
     resource = SimpleNamespace()
-    result = reader()._filter_coordinates({"entries": rows}, coordinate, resource)
-    assert [next(iter(row.values())) for row in result["entries"]] == expected
+    result = reader()._filter_coordinates({"result": rows}, coordinate, resource)
+    assert result["result"] == expected
 
 
 def test_comparison_coordinate_grammar_is_supported_but_not_ignored():
     parsed = item("prix_m2", "year", "2021", {"kind": "selected_comparison", "members": [
         {"type": "commune", "id": "22002"}]})
     assert parsed.coordinates == {"year": ["2021"]}
-    result = reader()._filter_coordinates({"result": {"points": [
-        {"axis": "2020", "value": 1}, {"axis": "2021", "value": 2}]}},
+    result = reader()._filter_coordinates({"result": [
+        {"cellule": {"axis": "2020"}, "value": 1},
+        {"cellule": {"axis": "2021"}, "value": 2}]},
         parsed.coordinates, SimpleNamespace())
-    assert result["result"]["points"] == [{"axis": "2021", "value": 2}]
+    assert result["result"] == [{"cellule": {"axis": "2021"}, "value": 2}]
 
 
 class DurationConnection:
@@ -151,14 +165,15 @@ def test_published_duration_domain_is_the_public_minute_value():
 def test_public_duration_coordinate_addresses_stored_row_keys():
     resource = SimpleNamespace(axes=("duration_minute",))
     axis = PublishedSeriesAxis(["t0000", "t0015", "t0360"], [0, 15, 360])
-    points = [{"axis": "t0000", "value": 1}, {"axis": "t0015", "value": 2}]
+    rows = [{"cellule": {"axis": "t0000"}, "value": 1},
+            {"cellule": {"axis": "t0015"}, "value": 2}]
     translated = reader()._filter_coordinates(
-        {"points": points}, {"duration_minute": ["15"]}, resource, series_axis=axis)
-    assert translated["points"] == [{"axis": "t0015", "value": 2}]
+        {"result": rows}, {"duration_minute": ["15"]}, resource, series_axis=axis)
+    assert translated["result"] == [{"cellule": {"axis": "t0015"}, "value": 2}]
     # Without the published translation a public value addresses no stored row.
     untranslated = reader()._filter_coordinates(
-        {"points": points}, {"duration_minute": ["0"]}, resource)
-    assert untranslated["points"] == []
+        {"result": rows}, {"duration_minute": ["0"]}, resource)
+    assert untranslated["result"] == []
 
 
 def test_scalar_comparison_facet_coordinate_is_applied():
