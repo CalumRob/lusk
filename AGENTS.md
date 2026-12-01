@@ -26,8 +26,12 @@ and the serving `lusk` live in ONE PostgreSQL server: a crash in any database re
 production included (a 1.47 M-row single-transaction test did exactly that on 2026-12-01). Guarded
 tests stay on small fixtures; agents never load a full real artefact, run a volume or performance
 experiment, or open a bulk transaction there. Volume measurements run on a PostgreSQL off the Pi
-(e.g. a local one on the owner's PC), with the owner's go. Production-sized `apply` rehearsals on
-`lusk_rehearsal` stay owner-run, in a window.
+(e.g. a local one on the owner's PC), with the owner's go, through the one supported entry
+point: `pipeline/scripts/run-volume.ps1` (`-SelfCheck`, or `-Script <a .R/.py file under pipeline/, api/ or
+E:\Temp\opencode\volume-probe\> [-ScriptArgs ...]` — an experiment is a file, never a command string). It
+is hard-wired to the local `lusk_it_volume` database, one `vol_*` schema dropped in a `finally`, and
+it deletes no files; receipts go to `E:\Temp\opencode\volume-receipts`. Production-sized `apply`
+rehearsals on `lusk_rehearsal` stay owner-run, in a window.
 
 **Two passfiles on the owner's PC (since 2026-11-25).** The libpq default
 `%APPDATA%\PostgreSQL\pgpass.conf` holds **only** the two `lusk_it_contract` test roles, so a
