@@ -9,9 +9,11 @@
 --
 -- The function lives in pg_temp: it is session-local, so nothing is left
 -- behind in the test database. Both guarded layers (Python psycopg and R
--- RPostgres) send this file followed by
+-- RPostgres) define it on their connection and then call
 --     SELECT pg_temp.lusk_clone_schema('<template>', '<destination>');
--- as one multi-statement execute, so the clone is a single round trip.
+-- Python sends both in one multi-statement execute; RPostgres sends the two
+-- statements separately because it does not guarantee multi-statement
+-- dbExecute.
 CREATE OR REPLACE FUNCTION pg_temp.lusk_clone_schema(src text, dst text)
 RETURNS void LANGUAGE plpgsql AS $lusk_clone$
 DECLARE
