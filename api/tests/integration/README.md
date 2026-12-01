@@ -128,6 +128,13 @@ $env:LUSK_TEST_DATABASE_PREFIX = 'lusk_it_'
 $env:LUSK_TEST_DATABASE_NAME = 'lusk_it_contract'
 $env:LUSK_TEST_PUBLISH_DSN = 'postgresql://lusk_it_contract_pub@192.168.1.120:5432/lusk_it_contract'
 $env:LUSK_TEST_READ_DSN = 'postgresql://lusk_it_contract_read@192.168.1.120:5432/lusk_it_contract'
+# Read-role name: guarded modules that publish through R and read back through
+# the HTTP API assert it (the AEDAR publisher-to-HTTP proof is one of them).
+$env:LUSK_TEST_READ_USER = 'lusk_it_contract_read'
+# Any guarded module that spawns Rscript needs the populated project library;
+# take it from `Rscript -e ".libPaths()[1]"` in the main checkout's pipeline/.
+# Without it the module fails loudly rather than skipping.
+$env:R_LIBS_USER = '<populated R library>'
 $env:PYTHONPATH = '.'
 $env:TESTTHAT_PARALLEL = 'FALSE'
 $env:PGCONNECT_TIMEOUT = '5'
@@ -693,7 +700,11 @@ Rscript scripts/verify-r-suite-budget.R --csv-prefix=<path-outside-repo>/r-seria
 The AEDAR semantic phase also writes sanitized public `read-batch` responses
 (focal/reference summaries, fixed comparison evidence including ranks, and one
 typed fact) under `E:\Temp\opencode`, then invokes the focused mounted Vue route
-test with that artifact. The route replays captured fixture responses through
+test with that artifact. The artifact records the bodies as the raw v1 batch
+responded (no client-correlated ids); the spec re-envelopes them for the v2
+client contract at the replay boundary (`replayCapturedBatchV2`), so the replay
+never passes an old wrapper where the app expects its real contract. The route
+replays captured fixture responses through
 the real app clients while an independent typed-detail request returns 503;
 the test checks the summary remains visible and the typed consumer accepts its
 captured response when retried directly. This is synthetic guarded fixture

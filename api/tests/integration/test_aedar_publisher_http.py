@@ -55,8 +55,10 @@ def test_aedar_r_publication_is_read_through_bounded_http():
         raise AssertionError("AEDAR_IT_PHASE must be semantic, full-audit, or reconciliation")
     required = ("LUSK_TEST_PUBLISH_DSN", "LUSK_TEST_READ_DSN", "LUSK_TEST_READ_USER",
                 "LUSK_TEST_DATABASE_NAME", "LUSK_TEST_DATABASE_PREFIX")
-    if not all(os.getenv(k) for k in required):
-        pytest.skip("requires explicitly configured disposable PostgreSQL publisher/read DSNs")
+    missing = [name for name in required if not os.getenv(name)]
+    if missing:
+        pytest.skip("requires explicitly configured guarded PostgreSQL/R environment; missing: "
+                    + ", ".join(missing))
     r_libs_user = os.environ.get("R_LIBS_USER")
     pgpassfile = os.environ.get("PGPASSFILE")
     assert r_libs_user and Path(r_libs_user).is_dir(), "set R_LIBS_USER to an existing populated R library"
@@ -497,7 +499,8 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
             env["PGREADUSER"] = read_role
             env.pop("PGPASSWORD", None)
             child = subprocess.Popen(["Rscript","--vanilla",str(script)],cwd=pipeline,env=env,
-                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,
+                encoding="utf-8",errors="replace",bufsize=1)
             output = []
             def capture_progress():
                 for line in child.stdout:
@@ -789,9 +792,12 @@ compare_db_projection('groups','aedar_comparison_group',group_columns,group_orde
                 assert node and vitest_cli.is_file(), "Node.js and the app's installed Vitest CLI are required for the bridge replay"
                 vitest = subprocess.run([node, str(vitest_cli), "run",
                     "src/__tests__/territoire-view.spec.ts", "-t", "guarded R publisher API responses"],
-                    cwd=root / "app", env=vitest_env, capture_output=True, text=True, timeout=120)
-                print(vitest.stdout, end="", flush=True)
-                assert vitest.returncode == 0, vitest.stdout + vitest.stderr
+                    cwd=root / "app", env=vitest_env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=120)
+                vitest_output = (vitest.stdout or "") + (vitest.stderr or "")
+                print(vitest_output, end="", flush=True)
+                assert vitest.returncode == 0, (vitest_output
+                    or f"vitest exited {vitest.returncode} without captured output")
 
                 assert client.post("/api/resources/read", json={
                     "resource": "aedar_territorial_aggregate",
@@ -846,9 +852,11 @@ stopifnot(result$changed,identical(result$content_version,aedar_aggregate_conten
                 source_refresh_path.write_text(source_refresh,encoding="utf-8")
                 source_env = env.copy()
                 source_refresh_run = subprocess.run(["Rscript","--vanilla",str(source_refresh_path)],cwd=pipeline,
-                    env=source_env,capture_output=True,text=True,timeout=110)
-                print(source_refresh_run.stdout,end="",flush=True)
-                assert source_refresh_run.returncode==0,source_refresh_run.stdout+source_refresh_run.stderr
+                    env=source_env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=110)
+                source_refresh_output = (source_refresh_run.stdout or "") + (source_refresh_run.stderr or "")
+                print(source_refresh_run.stdout or "",end="",flush=True)
+                assert source_refresh_run.returncode==0,(source_refresh_output
+                    or f"source refresh exited {source_refresh_run.returncode} without captured output")
                 assert pub.execute("SELECT content_version,group_row_count,territory_row_count FROM aedar_comparison_publication WHERE singleton").fetchone() == last_complete
                 assert pub.execute("SELECT count(*) FROM aedar_density_class_summary").fetchone()[0] == last_density_summary_count
                 assert pub.execute("SELECT count(*) FROM aedar_comparison_group").fetchone()[0] == last_group_rows
@@ -896,8 +904,11 @@ stopifnot(failed,identical(before,after))
                     stale_script_path.write_text(stale_script,encoding="utf-8")
                     stale_env = env.copy()
                     stale_env["AEDAR_IT_SCHEMA"] = schema
-                    stale_run = subprocess.run(["Rscript","--vanilla",str(stale_script_path)],cwd=pipeline,env=stale_env,capture_output=True,text=True)
-                    assert stale_run.returncode==0,stale_run.stdout+stale_run.stderr
+                    stale_run = subprocess.run(["Rscript","--vanilla",str(stale_script_path)],cwd=pipeline,env=stale_env,
+                        capture_output=True,text=True,encoding="utf-8",errors="replace")
+                    stale_output = (stale_run.stdout or "") + (stale_run.stderr or "")
+                    assert stale_run.returncode==0,(stale_output
+                        or f"stale fixture exited {stale_run.returncode} without captured output")
                     stale_aedar=semantic_read("commune", "22001",
                         coordinates={"typequ": ["A104"], "measure": ["count_5_walk_mean"]},
                         intent={"kind": "fixed_comparison", "context": "epci"})
