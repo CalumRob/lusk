@@ -21,6 +21,14 @@ test-only database, dedicated roles, and private passfile setup. The persistent 
 `lusk_it_contract`; per-run random schemas are disposable. Never point tests at the serving
 database `lusk` or copy credentials into the repository.
 
+**No volume runs on the Pi's PostgreSQL (owner, 2026-12-01).** `lusk_it_contract`, `lusk_rehearsal`
+and the serving `lusk` live in ONE PostgreSQL server: a crash in any database restarts all of them,
+production included (a 1.47 M-row single-transaction test did exactly that on 2026-12-01). Guarded
+tests stay on small fixtures; agents never load a full real artefact, run a volume or performance
+experiment, or open a bulk transaction there. Volume measurements run on a PostgreSQL off the Pi
+(e.g. a local one on the owner's PC), with the owner's go. Production-sized `apply` rehearsals on
+`lusk_rehearsal` stay owner-run, in a window.
+
 **Two passfiles on the owner's PC (since 2026-11-25).** The libpq default
 `%APPDATA%\PostgreSQL\pgpass.conf` holds **only** the two `lusk_it_contract` test roles, so a
 connection that forgets to set `PGPASSFILE`, or names the wrong database, can never authenticate to
@@ -190,13 +198,28 @@ directory path. A **git worktree is a different path → a different hash → an
 library itself never does). On R startup renv then prints "None of the packages recorded in the
 lockfile are currently installed. Use renv::restore()...". **This is a trap.**
 
-**Workers and reviewers never read, list or write the renv cache (`%LOCALAPPDATA%\R\cache\...`) or anything else under the owner's user profile** (owner has denied such access repeatedly). The only allowed environment check is, from the worktree's `pipeline/`, `Rscript -e "cat(requireNamespace('dplyr'), requireNamespace('testthat'), requireNamespace('pkgload'))"` → `TRUE TRUE TRUE`; the startup notice "The project is out-of-sync" is normal. If the check fails, STOP and report — the orchestrator populates the library (copy procedure below).
+**A worktree uses the main checkout's library — no copy (owner decision 2026-12-01).** Every R
+command run from a worktree's `pipeline/` sets, in the same command and for that process only:
+
+```powershell
+$env:RENV_PATHS_LIBRARY = Join-Path $env:LOCALAPPDATA 'R\cache\R\renv\library\pipeline-fc1859c3'
+```
+
+renv then resolves the project library to the main checkout's (`E:\Lusk\pipeline` →
+`pipeline-fc1859c3`). Guarded Python tests that spawn the R publisher also need `R_LIBS_USER` set to
+that library's `windows\R-4.4\x86_64-w64-mingw32` subfolder. Setting these variables is the only
+contact with the renv cache allowed: the library is shared, so it is **read-only** from a worktree
+(nothing installs, updates or removes packages there). Never persist either variable as a user or
+machine variable. One exception: a branch that changes `renv.lock` needs its own library — the
+orchestrator copies one (procedure at the end of this section).
+
+**Workers and reviewers never read, list or write the renv cache (`%LOCALAPPDATA%\R\cache\...`) or anything else under the owner's user profile** (owner has denied such access repeatedly). The only allowed environment check is, from the worktree's `pipeline/` with `RENV_PATHS_LIBRARY` set as above, `Rscript -e "cat(basename(dirname(dirname(dirname(.libPaths()[1])))), requireNamespace('dplyr'), requireNamespace('testthat'), requireNamespace('pkgload'))"` → `pipeline-fc1859c3 TRUE TRUE TRUE`; the startup notice "The project is out-of-sync" is normal. If the check fails, STOP and report to the orchestrator.
 
 **NEVER run `renv::restore()`, `renv::install()`, `source('renv/activate.R')`, or any `renv::` function from a worktree.** It re-triggers bootstrap/restore against the shared cache, wipes/truncates the worktree library mid-copy, breaks the environment, and can disturb the main checkout's working renv. If a command seems to need renv, STOP and report to the orchestrator instead.
 
 The environment is already live: R's startup `.Rprofile` auto-activates renv, and the packages
-resolve from the populated worktree library + the user library. Run R commands from `pipeline/`
-(never activate renv yourself). Keep three verification loops distinct:
+resolve from the main checkout's library (via `RENV_PATHS_LIBRARY`) + the user library. Run R
+commands from `pipeline/` (never activate renv yourself); the runners below inherit the variable. Keep three verification loops distinct:
 
 ```
 # During iteration: only the affected default/guarded test files (the value is a regex).
@@ -244,8 +267,10 @@ This audit is separate from the real-data verification locks: those remain input
 targets in `_targets.R` and need no environment-variable opt-in (issue #342). Do not reintroduce
 `LUSK_RUN_REAL` for those checks.
 
-**If the worktree library is genuinely empty** (fresh worktree), populate it by copying the main
-checkout's populated library into the worktree's hashed library — never by restoring:
+**Only for a branch that changes `renv.lock`** (orchestrator only), give the worktree its own
+library by copying the main checkout's library into the worktree's hashed library — never by
+restoring — then run that worktree WITHOUT `RENV_PATHS_LIBRARY`. Each copy is ~330 MB on C:; the
+owner deletes it after merge.
 
 ```powershell
 # find each side's hash by running Rscript there and reading .libPaths()[1]
@@ -256,7 +281,7 @@ $dst = "C:\Users\calum\AppData\Local\R\cache\R\renv\library\pipeline-<WORKTREE-H
 Copy-Item (Join-Path $src '*') -Destination $dst -Recurse -Force
 ```
 
-Verify from the worktree before proceeding: `Rscript -e "cat(requireNamespace('dplyr'), requireNamespace('testthat'), requireNamespace('pkgload'))"` → `TRUE TRUE TRUE`.
+Verify from that worktree (without `RENV_PATHS_LIBRARY`): `Rscript -e "cat(requireNamespace('dplyr'), requireNamespace('testthat'), requireNamespace('pkgload'))"` → `TRUE TRUE TRUE`.
 
 ### Data + worktrees (pipeline) — READ BEFORE ANY WORKTREE OPERATION
 
