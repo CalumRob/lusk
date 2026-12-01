@@ -61,7 +61,9 @@ jobs:
         run: npm --prefix app ci
 
       - name: Verify API fixture contracts are importable
-        run: python -c "from api.resource_catalogue import default_resource_catalogue; from api.aedar_models import AEDAR_MEASURE_KEYS; assert default_resource_catalogue().discovery_payload()['resources']; assert AEDAR_MEASURE_KEYS"
+        # Discovery comes from the database registry since #1140; the image-owned
+        # producer grammar is the DB-free contract the app fixtures rely on.
+        run: python -c "from api.resource_catalogue import default_resource_grammar; from api.aedar_models import AEDAR_MEASURE_KEYS; assert default_resource_grammar().semantic_by_id; assert AEDAR_MEASURE_KEYS"
 
       - name: Tests (suite complète — un échec arrête le run)
         run: npm test
