@@ -34,7 +34,8 @@ it deletes no files; receipts go to `E:\Temp\opencode\volume-receipts`. Producti
 rehearsals on `lusk_rehearsal` stay owner-run, in a window.
 
 **Two passfiles on the owner's PC (since 2026-11-25).** The libpq default
-`%APPDATA%\PostgreSQL\pgpass.conf` holds **only** the two `lusk_it_contract` test roles, so a
+`%APPDATA%\PostgreSQL\pgpass.conf` holds **only** test entries (`lusk_it_*`: the two
+`lusk_it_contract` test roles on the Pi and the local `lusk_it_volume` role on `127.0.0.1`), so a
 connection that forgets to set `PGPASSFILE`, or names the wrong database, can never authenticate to
 `lusk`. The serving credential (`lusk:lusk_publisher`) lives alone in
 `%APPDATA%\PostgreSQL\pgpass-prod.conf`. Only the owner points `PGPASSFILE` at it, process-scoped, in
