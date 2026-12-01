@@ -150,7 +150,9 @@ function validerResultatMoyenneProfile(result: Row): void {
 
 function validerResultatComparaison(result: Row, data: Row, declaration?: Row, shapes: readonly string[] = []): void {
   const profileShape = shapes.includes('declared_profile')
-  const scalarShape = shapes.includes('scalar')
+  // A dual scalar/ordered-series resource compares as its series: its scalar
+  // headline travels in `scalar_facet`, never as the series result's facet.
+  const scalarShape = shapes.includes('scalar') && !shapes.includes('ordered_series')
   const seriesShape = shapes.includes('ordered_series')
   if (result.status !== 'available' && result.status !== 'unavailable') {
     throw new Error('Statut de comparaison sémantique invalide')
@@ -848,7 +850,7 @@ export function lignesAvecComparaisonApi(lignes: Indicateur[], comparison: unkno
       return (facet.detail ?? null) === (row.detail ?? null) && (facet.sex ?? null) === (row.sex ?? null)
     })
     if (!match) return row
-    validerResultatComparaison(match, profiles.includes(match) ? { shape: 'profile' } : {})
+    validerResultatComparaison(match, {}, undefined, profiles.includes(match) ? ['declared_profile'] : [])
     if (match.status !== 'available') return row
     const reference = finite(match.mean) ? { kind: 'mean' as const, value: match.mean,
       ...(Array.isArray(match.eligible_members) ? { eligibleMembers: match.eligible_members as string[] } : {}) }
@@ -1037,9 +1039,7 @@ export function themeFactsRowsFromApi(
           throw new Error('Point annuel Habitat invalide')
         }
         const provenance = rows(point.provenance, 'series provenance')
-        const converted = apiSources(provenance.map((source) => ({ source_id: source.source_id,
-          name: source.source_name, version: source.version, reference_date: source.reference_date,
-          publication_date: source.publication_date })), 'prix_m2')
+        const converted = apiSources(provenance, 'prix_m2')
         const axisIndex = axisValues.indexOf(point.axis)
         indicateurs.push({ territoire: target.territoire, type: target.type, theme, key: series.indicator_id,
           detail: point.axis, sex: null, dimension: null, value: point.status === 'measured' ? point.value as number : null,

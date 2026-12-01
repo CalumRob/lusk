@@ -32,6 +32,7 @@ import { PayloadError, validerTerritoires, validerCatalogueNavigateur } from '..
 import { routes } from '../router'
 import mobilityCrossLevelCapture from './fixtures/mobility-cross-level-served.json'
 import {
+  asReadEnvelope,
   nativeBatchResponse,
   nativeCatalogueResponse,
   nativePublicationFamily,
@@ -81,7 +82,7 @@ function aedarSummaryFixture(item: Record<string, any>, summaryContentVersion = 
     summary_content_version: summaryContentVersion,
     aedar_content_version: aedarContentVersion,
     reference_content_version: referenceContentVersion,
-    readings: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
+    result: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
       measure, value: measure.toLowerCase().includes('diversity') ? diversity : volume,
       status: 'available', n_typequ: AEDAR_TYPEQU_REGISTRY.length, n_addresses: 100,
       n_observed: 90, coverage_status: 'covered', statistic: 'direct',
@@ -123,8 +124,8 @@ function aedarComparisonFixture(item: Record<string, any>, summaryClock: string,
     reference_content_version: referenceContentVersion,
     ...(selected ? {
       selection: item.intent.members.map((member: any) => ({ territory_type: member.type, territory_id: member.id })),
-      scope: { kind: 'explicit_selection', member_count: memberCount }, comparisons: rows,
-    } : { comparison: rows[0] }),
+      scope: { kind: 'explicit_selection', member_count: memberCount }, result: rows,
+    } : { result: rows[0] }),
   }
 }
 
@@ -316,7 +317,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           return fallback(input, init)
         }
         return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results: items.map((item: any, index: number) =>
-          ({ id: item.id, resource: item.resource, status: 'available', data: captured[index]!.data })) }))
+          ({ id: item.id, resource: item.resource, status: 'available', data: asReadEnvelope(captured[index]!.data) })) }))
       }))
       const { router, wrapper } = await monter(
         `/territoire/${type}/${id}?theme=mobilite#figure-partage-de-lespace-public`, chargerReferenceReelle)
@@ -369,13 +370,13 @@ describe('TerritoireView — modèle atomique par territoire', () => {
         return nativeBatchResponse(items, (item, resource) => {
           const data = nativeReadFixture(item, resource)
           if (item.intent.kind !== 'facts') return data
-          if (resource.resource_id === annual.resource_id && Array.isArray(data.points)) {
-            return { ...data, points: data.points.map((point: Record<string, any>) => ({
+          if (resource.resource_id === annual.resource_id && Array.isArray(data.result)) {
+            return { ...data, result: data.result.map((point: Record<string, any>) => ({
               ...point, value: 8_765_432,
             })) }
           }
           if (resource.resource_kind === 'collection') {
-            return { ...data, entries: data.entries.map((entry: Record<string, any>) => ({ ...entry, value: 9_876 })) }
+            return { ...data, result: data.result.map((entry: Record<string, any>) => ({ ...entry, value: 9_876 })) }
           }
           return data
         })
@@ -496,7 +497,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
         return nativeBatchResponse(items, (item, resource) => {
           const data = nativeReadFixture(item, resource)
           return item.intent.kind === 'facts' && resource.resource_id === focalResource
-            ? { ...data, value: focalValue } : data
+            ? { ...data, result: [{ ...(data.result as Record<string, any>[])[0], value: focalValue }] } : data
         })
       }
       throw new Error(`Unexpected request: ${url}`)
@@ -541,14 +542,14 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           const data = nativeReadFixture(item, resource)
           if (item.intent.kind !== 'facts') return data
           if (resource.resource_id === series.resource_id) {
-            const points = data.points as Array<Record<string, any>>
-            return { ...data, points: points.map((point) => ({
+            const points = data.result as Array<Record<string, any>>
+            return { ...data, result: points.map((point) => ({
               ...point,
               // A distinct test sentinel proves the native response drives the displayed value.
               value: 9_999_999,
             })) }
           }
-          if (Array.isArray(data.entries)) return { ...data, entries: data.entries.map((entry: Record<string, any>) => ({
+          if (Array.isArray(data.result)) return { ...data, result: data.result.map((entry: Record<string, any>) => ({
             ...entry, value: 9_876,
           })) }
           return data
@@ -578,7 +579,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
     expect(text).toContain('10,00 M€')
     expect(text).toContain('Subventions attribuées')
     const syntheticSeries = syntheticResourceRead('programmes', series.resource_id)
-    const sourceName = (syntheticSeries.points as Array<Record<string, any>>)[0]?.provenance?.[0]?.source_name
+    const sourceName = (syntheticSeries.result as Array<Record<string, any>>)[0]?.sources?.[0]?.name
     expect(text).toContain(sourceName)
     expect(text).toContain('9 876 €')
     expect(text).not.toContain('1 600 €')
@@ -904,7 +905,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
     const subventions = nativeResources('programmes').find((resource) =>
       resource.resource_id === 'subventions_annuelles')!
     const syntheticFacts = syntheticResourceRead('programmes', subventions.resource_id)
-    expect(Array.isArray(syntheticFacts.points) && syntheticFacts.points.length > 0).toBe(true)
+    expect(Array.isArray(syntheticFacts.result) && syntheticFacts.result.length > 0).toBe(true)
     const fetchApi = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url === '/api/resources') return nativeCatalogueResponse()
@@ -914,13 +915,13 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           const data = nativeReadFixture(item, resource)
           if (item.intent.kind !== 'facts') return data
           if (resource.shapes.includes('anchored_membership')) {
-            return { ...data, availability: 'no_record', entries: [], relationships: [], summaries: [] }
+            return { ...data, availability: 'no_record', result: [] }
           }
           if (resource.shapes.includes('ordered_series')) {
-            return { ...data, axis_values: [], axis_numeric_values: [], points: [], availability: 'no_record' }
+            return { ...data, axis_values: [], axis_numeric_values: [], result: [], availability: 'no_record' }
           }
           if (resource.shapes.includes('period_detail')) {
-            return { ...data, entries: [], availability: 'no_record' }
+            return { ...data, result: [], availability: 'no_record' }
           }
           return data
         })
@@ -987,7 +988,8 @@ describe('TerritoireView — modèle atomique par territoire', () => {
         const syntheticDensity = syntheticResourceRead('demographie', 'densite')
         expect(syntheticDensity.synthetic_fixture).toMatchObject({ kind: 'synthetic_test_fixture', publication_parity: false })
         expect(wrapper.get('[data-clef="densite"] .valeur-numerique').text()).toBe(
-          formaterValeur({ value: syntheticDensity.value, unit: syntheticDensity.unit }),
+          formaterValeur({ value: (syntheticDensity.result as Array<Record<string, any>>)[0]!.value as number,
+            unit: (syntheticDensity.result as Array<Record<string, any>>)[0]!.unit as string }),
         )
       } else if (theme === 'habitat') {
         const passoires = nativeResources(theme).find((resource) => resource.resource_id === 'part_passoires')!
@@ -996,12 +998,13 @@ describe('TerritoireView — modèle atomique par territoire', () => {
         const visibleResource = nativeResources(theme).find((resource) =>
           resource.shapes.includes('ordered_series') && resource.target_kinds.includes('territory'))!
         const syntheticSeries = syntheticResourceRead('milieux', visibleResource.resource_id)
-        const sourceName = (syntheticSeries.points as Array<Record<string, any>>)[0]?.provenance?.[0]?.source_name
+        const sourceName = (syntheticSeries.result as Array<Record<string, any>>)[0]?.sources?.[0]?.name
         expect(wrapper.get('[role="tabpanel"]').text()).toContain(sourceName)
       } else if (theme === 'economie') {
         const chomage = syntheticResourceRead('economie', 'chomage')
         expect(wrapper.get('[data-clef="chomage"] .valeur-numerique').text()).toBe(
-          formaterValeur({ value: chomage.value, unit: chomage.unit }))
+          formaterValeur({ value: (chomage.result as Array<Record<string, any>>)[0]!.value as number,
+            unit: (chomage.result as Array<Record<string, any>>)[0]!.unit as string }))
       } else if (theme === 'mobilite') {
         // A separate AEDAR comparison request may fail without making the
         // independently valid native trajectory look unavailable.
@@ -1180,7 +1183,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
       chargerReferenceReelle)
     const passoires = nativeResources('habitat').find((resource) => resource.resource_id === 'part_passoires')!
     const passoiresFacts = syntheticResourceRead('habitat', passoires.resource_id)
-    const sourceLabel = passoiresFacts.sources?.[0]?.name
+    const sourceLabel = (passoiresFacts.result as Array<Record<string, any>>)[0]?.sources?.[0]?.name
 
     expect(requests.length).toBeGreaterThan(0)
     expect(resolveFirstRead).toBeTypeOf('function')
@@ -1308,9 +1311,9 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           const data = nativeReadFixture(item, resource)
           if (resource.resource_id !== 'prix_m2') return data
           if (item.intent.kind === 'facts') {
-            data.points = (data.points as Array<Record<string, any>>).map((point) => point.axis === '2025'
+            data.result = (data.result as Array<Record<string, any>>).map((point) => (point.cellule as Record<string, any>).axis === '2025'
               ? { ...point, value: 230, status: 'measured', missing_reason: null }
-              : point.axis === '2024' ? { ...point, value: 211, status: 'measured', missing_reason: null } : point)
+              : (point.cellule as Record<string, any>).axis === '2024' ? { ...point, value: 211, status: 'measured', missing_reason: null } : point)
             data.scalar_facet.observation = { ...data.scalar_facet.observation,
               status: 'measured', value: 700, support_count: 12, denominator_count: 20 }
           } else {
@@ -1351,9 +1354,9 @@ describe('TerritoireView — modèle atomique par territoire', () => {
       const data = nativeReadFixture(item, resource)
       if (resource.resource_id !== 'prix_m2') return data
       if (item.intent.kind === 'facts') {
-        data.points = (data.points as Array<Record<string, any>>).map((point) => point.axis === '2025'
+        data.result = (data.result as Array<Record<string, any>>).map((point) => (point.cellule as Record<string, any>).axis === '2025'
           ? { ...point, value: 230, status: 'measured', missing_reason: null }
-          : point.axis === '2024' ? { ...point, value: 211, status: 'measured', missing_reason: null } : point)
+          : (point.cellule as Record<string, any>).axis === '2024' ? { ...point, value: 211, status: 'measured', missing_reason: null } : point)
         data.scalar_facet.observation = { ...data.scalar_facet.observation,
           status: 'measured', value: 700, support_count: 12, denominator_count: 20 }
       } else {
@@ -1512,7 +1515,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
     const fixtureCurve = nativeReadFixture({ target: { kind: 'territory', type: 'commune', id: '22001' },
       intent: { kind: 'facts' } }, curve)
     const declaredAxisCount = curve.axis_values?.[0]?.[1].length ?? 0
-    const fixturePoint = (fixtureCurve.points as Array<Record<string, any>>)[0]!
+    const fixturePoint = (fixtureCurve.result as Array<Record<string, any>>)[0]!
     const reads = () => requests.flat()
 
     expect(wrapper.find('.mobilite-raccordement-curve__territory').exists()).toBe(true)
@@ -1522,7 +1525,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
     expect((territoryPath.match(/L/g) ?? [])).toHaveLength(declaredAxisCount - 1)
     expect(wrapper.findAll('.mobilite-raccordement-curve__point--territory')).toHaveLength(0)
     expect(territoryPath).not.toContain('NaN')
-    expect(wrapper.text()).toContain(fixturePoint.provenance[0].source_name)
+    expect(wrapper.text()).toContain(fixturePoint.sources[0].name)
     expect(reads().some((item) => item.resource === curve.resource_id && item.intent.kind === 'facts')).toBe(true)
     expect(reads().some((item) => item.resource === reference.resource_id &&
       item.target.kind === 'named_reference' && reference.target_ids.includes(item.target.id))).toBe(true)

@@ -824,7 +824,7 @@ function readEnvelope(payload: Record<string, any>, target: Record<string, any>)
         label: entry.label, unit: response.unit, status: entry.status ?? null,
         observation_period: entry.observation_period, availability: response.availability,
         completeness: response.completeness, rider: entry.rider ?? null,
-        sources: entry.sources }))
+        value: entry.value ?? null, sources: entry.sources }))
     }
     for (const relationship of response.relationships ?? []) {
       rows.push(readRow({ territory: name, cellule: { detail: relationship.detail },

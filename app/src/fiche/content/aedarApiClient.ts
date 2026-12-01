@@ -298,7 +298,9 @@ export function validateAedarResponse(response: unknown, expectedTerritory: Aeda
         !(value.reference_date === null || isText(value.reference_date)) ||
         !(value.publication_date === null || isText(value.publication_date))) invalid()
   }
-  return response as unknown as AedarApiResponse
+  // The wire answers its rows in `result` (#1228 T1); this client keeps its own
+  // app-level name for the same list.
+  return { ...response, facts: response.result } as unknown as AedarApiResponse
 }
 
 function errorResult(code: Extract<AedarFetchResult, { status: 'error' }>['error']['code'], message: string): AedarFetchResult {

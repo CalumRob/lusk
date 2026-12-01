@@ -244,12 +244,21 @@ function acquisitionCoherence(response: ThemeResponse): string | undefined {
   }
 }
 
+/** A focal read's descriptor version: the focal descriptor owns it; a series keeps it flat. */
+export function focalDescriptorVersion(data: Row): unknown {
+  return isRecordValue(data.descriptor) ? data.descriptor.descriptor_version : data.descriptor_version
+}
+
+function isRecordValue(value: unknown): value is Row {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export function normalizePublicationTokens(response: ThemeResponse): Record<string, unknown> {
   if (Array.isArray(response.resource_reads)) {
     return Object.fromEntries(response.resource_reads.map(({ resource, data }) => [resource, {
       content_version: data.content_version ?? data.publication_id,
       reference_content_version: data.reference_content_version,
-      descriptor_version: data.descriptor_version,
+      descriptor_version: focalDescriptorVersion(data),
       profile_content_version: data.profile_content_version,
       scalar_content_version: data.scalar_content_version,
       collection_content_version: data.collection_content_version,
@@ -1269,9 +1278,10 @@ export function semanticPublicationsCompatible(facts: ThemeResponse, comparison:
     const dualScalarSeries = shapes.includes('scalar') && shapes.includes('ordered_series')
     if (dualScalarSeries && !validDualScalarFacet(focal, data, resource)) return false
     if (shapes.includes('scalar') || shapes.includes('ordered_series') || shapes.includes('period_detail')) {
-      if (typeof focal.descriptor_version !== 'string' || !focal.descriptor_version ||
+      const descriptorVersion = focalDescriptorVersion(focal)
+      if (typeof descriptorVersion !== 'string' || !descriptorVersion ||
           typeof comparisonResult !== 'object' || comparisonResult === null ||
-          (comparisonResult as Record<string, unknown>).descriptor_version !== focal.descriptor_version) return false
+          (comparisonResult as Record<string, unknown>).descriptor_version !== descriptorVersion) return false
     }
     if (profile) {
       if (typeof focalDescriptor !== 'object' || focalDescriptor === null ||

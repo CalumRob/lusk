@@ -774,30 +774,34 @@ export async function chargerFaitFocalPageScalaire(
     if (cause instanceof PayloadError && cause.status === 404) return null
     throw cause
   }
-  const status = data.status
-  const value = data.value
+  // A focal scalar answers its descriptor and one Cellule row (#1228 T1).
+  const descriptor = isRecord(data.descriptor) ? data.descriptor : null
+  const row = Array.isArray(data.result) && isRecord(data.result[0]) ? data.result[0] : null
+  const status = row?.status
+  const value = row?.value
   const validStatuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
   const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
-  const support = data.support_count
-  const denominator = data.denominator_count
+  const support = row?.support_count
+  const denominator = row?.denominator_count
   const countsValid = countsAvailable
-    ? 'support_count' in data && 'denominator_count' in data && validCount(support) && validCount(denominator)
-    : !('support_count' in data) && !('denominator_count' in data)
-  if (data.indicator_id !== indicator || data.territory_id !== focal.territoire || data.territory_type !== focal.type ||
-      data.label !== contract.label || data.unit !== contract.unit || data.direction !== contract.direction ||
-      data.descriptor_version !== contract.descriptorVersion || data.comparison_facet !== contract.comparisonFacet ||
+    ? validCount(support) && validCount(denominator)
+    : support === null && denominator === null
+  if (!descriptor || !row || !isRecord(row.territory) ||
+      data.resource !== indicator || row.territory.id !== focal.territoire || row.territory.type !== focal.type ||
+      descriptor.label !== contract.label || descriptor.unit !== contract.unit || descriptor.direction !== contract.direction ||
+      descriptor.descriptor_version !== contract.descriptorVersion || descriptor.comparison_facet !== contract.comparisonFacet ||
       data.content_version !== identity.contentVersion ||
       data.content_version !== contract.contentVersion ||
       data.reference_content_version !== identity.referenceContentVersion ||
-      data.reference_content_version !== contract.referenceContentVersion || !isNonEmptyText(data.label) ||
-      !isNonEmptyText(data.unit) || !['high', 'low'].includes(String(data.direction)) ||
-      !isNonEmptyText(data.descriptor_version) || !validStatuses.includes(String(status)) ||
+      data.reference_content_version !== contract.referenceContentVersion || !isNonEmptyText(descriptor.label) ||
+      !isNonEmptyText(descriptor.unit) || !['high', 'low'].includes(String(descriptor.direction)) ||
+      !isNonEmptyText(descriptor.descriptor_version) || !validStatuses.includes(String(status)) ||
       (status === 'measured' ? !isFiniteNumber(value) : value !== null) || !countsValid ||
-      !Array.isArray(data.sources) || data.sources.length === 0) {
+      !Array.isArray(row.sources) || row.sources.length === 0) {
     throw new PayloadError('validation', path, 'Les faits natifs du territoire focal ne correspondent pas à la publication scalaire.')
   }
   const allowedSources = new Set(declaration.sources)
-  const sources = data.sources.map((source) => {
+  const sources = row.sources.map((source) => {
     if (!isRecord(source) || !isNonEmptyText(source.source_id) || !allowedSources.has(source.source_id) ||
         !isNonEmptyText(source.name) || !isNonEmptyText(source.vintage_id) || !isNonEmptyText(source.version) ||
         !isNullableDate(source.reference_date) || !isNullableDate(source.publication_date)) {

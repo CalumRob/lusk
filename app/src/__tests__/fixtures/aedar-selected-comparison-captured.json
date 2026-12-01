@@ -12,7 +12,7 @@
     { "territory_type": "commune", "territory_id": "22003" }
   ],
   "scope": { "kind": "explicit_selection", "member_count": 3, "territory_type": "commune" },
-  "comparisons": [
+  "result": [
     {
       "comparison_context": "selected_comparison", "group_id": null, "territory_type": "commune",
       "typequ": "A104", "typequ_label": "Alimentation", "source_id": "aedar_bretagne",
