@@ -175,7 +175,7 @@ export function orderedSeriesFacts(
   }
   const scalar = read.scalar_facet
   if (scalar) {
-    const observations = scalar.cohort?.observations
+    const observations = scalar.cohort?.result
     const ranks = scalar.comparison?.result?.member_ranks
     if (Array.isArray(observations)) {
       for (const observation of observations) {

@@ -7,6 +7,8 @@ import { acquireOrderedSeriesSemantic, reacquireOrderedSeriesComparison }
 import { createOrderedSeriesSemanticSession, SeriesComparisonRejectedError }
   from '@/payload/seriesSemanticAcquisition'
 import { orderedSeriesFacts } from '@/payload/orderedSeriesAdapter'
+import { SemanticReadSupersededError } from '@/payload/semanticResourceClient'
+import { readRows } from '@/payload/semanticRows'
 import type { Territoire } from '@/payload/types'
 import { dispatchIndicatorFamily } from '@/indicateurs/familySeam'
 import { modeleTrajectoire } from '@/indicateurs/explorationModel'
@@ -72,7 +74,9 @@ describe('guarded native SQL/HTTP → shared ordered-series acquisition bridge',
           'rank_size', 'rank_ties', 'selected_member_count', 'eligible_count', 'missing_count', 'member_ranks'])
         const data = page.response.results.find((result: any) => result.id === page.request.items[2].id).data
         const scalar = data.scalar_facet
-        expect(scalar).toMatchObject({ shape: 'scalar', source_facet: 'prix_m2',
+        // The retired storage word is gone from the wire (T1): the facet is addressed by its identity.
+        expect(scalar).not.toHaveProperty('shape')
+        expect(scalar).toMatchObject({ source_facet: 'prix_m2',
           content_version: 'native-pooled', reference_content_version: 'native-ref',
           descriptor_version: 'pooled-desc', selection: [
           { territory_type: 'commune', territory_id: 'native-c1' },
@@ -118,9 +122,9 @@ describe('guarded native SQL/HTTP → shared ordered-series acquisition bridge',
             status: 'available', statistic: 'median', value: 987, eligible_count: 2, missing_count: 1,
             rank: 1, rank_size: 2, rank_ties: 2,
           } })
-        const nativeAnnualPoints = bridge.response.results[0].data.series
-          .find((group: any) => group.territory.id === 'native-c1').points
-          .filter((point: any) => point.status === 'measured').map((point: any) => point.value)
+        const nativeAnnualPoints = readRows(bridge.response.results[0].data, 'series.result')
+          .filter((row) => (row.territory as any).id === 'native-c1' && row.status === 'measured')
+          .map((row) => row.value)
         const pageAnnualPoints = pageFacts.filter((fact) => fact.territoire === 'native-c1' && fact.detail !== null)
           .map((fact) => fact.value)
         expect(pageAnnualPoints).toEqual(nativeAnnualPoints)
@@ -179,7 +183,7 @@ describe('guarded native SQL/HTTP → shared ordered-series acquisition bridge',
             expect(request.items).toHaveLength(1)
             expect(request.items[0]).toEqual({ ...bridge.request.items[2], id: request.items[0].id })
             return Response.json({ contract: 'semantic-read-batch-v2', results: [{
-              id: request.items[0].id, resource, data: validData[2],
+              ...bridge.response.results[2], id: request.items[0].id, data: validData[2],
             }] }, { status: 200 })
           })
           vi.stubGlobal('fetch', fetcher)
@@ -383,7 +387,8 @@ describe('guarded native SQL/HTTP → shared ordered-series acquisition bridge',
         const current = await session.refresh(input)
         expect(admittedContentVersion(current)).toBe('native-series-refresh-v2')
         releaseOld(Response.json(bridge.response, { status: bridge.response_status }))
-        await late
+        // The v2 client rejects a read whose generation was superseded by the refresh.
+        await expect(late).rejects.toBeInstanceOf(SemanticReadSupersededError)
         const cached = await session.acquire(input)
         expect(admittedContentVersion(cached)).toBe('native-series-refresh-v2')
         expect(cached.points).toEqual(current.points)
@@ -454,12 +459,16 @@ conditionalDescribe('guarded native corrupt-evidence rejection → shared series
     }, (bridge) => bridge.request.items[2]?.intent?.kind === 'selected_comparison'],
     ['impossible peer rank', (data) => { data[2].result.axis_comparisons[0].member_ranks[0].rank = 999 }, () => true],
     ['focal descriptor version', (data) => { data[1].descriptor_version = 'other-focal-descriptor' }, () => true],
-    ['focal provenance identity', (data) => { data[1].points[0].provenance[0].source_id = 'undeclared-producer' }, () => true],
+    ['focal provenance identity', (data) => {
+      data[1].result.find((row: any) => row.sources.length > 0).sources[0].source_id = 'undeclared-producer'
+    }, () => true],
     ['resolved cohort filter echo', (data) => { data[0].cohort.department_id = '22' }, () => true],
     ['resolved cohort reference identity', (data) => {
       data[0].cohort.reference_content_version = 'other-reference'
     }, () => true],
-    ['measured point without value', (data) => { delete data[0].series[0].points[0].value }, () => true],
+    ['measured point without value', (data) => {
+      delete data[0].result.find((row: any) => row.status === 'measured').value
+    }, () => true],
   ]
 
   for (const path of capturePaths) {
