@@ -10,9 +10,8 @@
   completed <- FALSE
   on.exit(if (created && !completed) try(DBI::dbExecute(con,
     paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')), silent = TRUE), add = TRUE)
-  DBI::dbExecute(con, paste0('CREATE SCHEMA "', schema, '"'))
   created <- TRUE
-  DBI::dbExecute(con, paste0('SET search_path TO "', schema, '"'))
+  .guarded_clone_schema(con, schema)
   value <- build(schema)
   completed <- TRUE
   list(schema = schema, value = value)

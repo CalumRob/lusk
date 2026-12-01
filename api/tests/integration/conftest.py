@@ -36,6 +36,15 @@ def guarded_psycopg_connections():
         psycopg.connect = original
 
 
+@pytest.fixture(scope="session", autouse=True)
+def guarded_schema_templates():
+    """Drop the run's private schema template after the last module."""
+    yield
+    from api.tests.integration.schema_template import drop_templates
+
+    drop_templates()
+
+
 @pytest.fixture(scope="module", autouse=True)
 def integration_db_mutex():
     """Hold the shared mutex for setup, every test, cleanup and verification."""
