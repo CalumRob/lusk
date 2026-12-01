@@ -550,10 +550,9 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
     const denominator = candidate.denominator_count
     const statuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
     const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
-    const countsValid = countsAvailable
-      ? 'support_count' in candidate && 'denominator_count' in candidate && validCount(support) && validCount(denominator)
-      : (!('support_count' in candidate) && !('denominator_count' in candidate)) ||
-        (validCount(support) && validCount(denominator))
+    // Every row carries the whole schema (#1228 T1): an unrequested count is
+    // null, never an absent key.
+    const countsValid = validCount(support) && validCount(denominator)
     if (!statuses.includes(status) || (status === 'measured' ? !isFiniteNumber(value) : value !== null) ||
         !countsValid || candidate.sources.length === 0) {
       throw new PayloadError('validation', path, 'Valeur, statut ou support de l’observation scalaire invalide.')
@@ -783,9 +782,7 @@ export async function chargerFaitFocalPageScalaire(
   const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
   const support = row?.support_count
   const denominator = row?.denominator_count
-  const countsValid = countsAvailable
-    ? validCount(support) && validCount(denominator)
-    : support === null && denominator === null
+  const countsValid = validCount(support) && validCount(denominator)
   if (!descriptor || !row || !isRecord(row.territory) ||
       data.resource !== indicator || row.territory.id !== focal.territoire || row.territory.type !== focal.type ||
       descriptor.label !== contract.label || descriptor.unit !== contract.unit || descriptor.direction !== contract.direction ||
