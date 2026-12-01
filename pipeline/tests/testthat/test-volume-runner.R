@@ -137,14 +137,15 @@ test_that("the volume runner refuses a script it may not execute", {
               info = paste(ps1, collapse = "\n"))
 
   probe_dir <- "E:/Temp/opencode/volume-probe"
-  skip_if_not(dir.exists(probe_dir))
-  bat <- file.path(probe_dir, paste0("refusal-", paste(sample(c(letters, 0:9), 10, TRUE),
-                                                       collapse = ""), ".bat"))
-  on.exit(unlink(bat), add = TRUE)
-  writeLines("@echo off", bat)
-  bat_out <- refused(bat)
-  expect_true(any(grepl("Refusing: volume script must be a .R or .py file",
-                        bat_out, fixed = TRUE)))
+  if (dir.exists(probe_dir)) {
+    bat <- file.path(probe_dir, paste0("refusal-", paste(sample(c(letters, 0:9), 10, TRUE),
+                                                         collapse = ""), ".bat"))
+    on.exit(unlink(bat), add = TRUE)
+    writeLines("@echo off", bat)
+    bat_out <- refused(bat)
+    expect_true(any(grepl("Refusing: volume script must be a .R or .py file",
+                          bat_out, fixed = TRUE)))
+  }
 
   outside <- tempfile(fileext = ".py")
   on.exit(unlink(outside), add = TRUE)
