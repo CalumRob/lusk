@@ -430,6 +430,26 @@ def _selected_profile_comparison_sources(conn, *, external, details, cohort_type
             _comparison_sources_by_indicator(detail_sources))
 
 
+def _dependency_comparison_sources(conn, dependencies, cohort_type, members):
+    """Distinct source/vintage records behind Cellule-stored scalar dependencies.
+
+    ``dependencies`` maps each profile to the scalar it declares as
+    ``comparison_scalar``; the rows are attributed to the profile, exactly as the
+    legacy join attributes them, so both stores feed one source map.
+    """
+    if not dependencies or not members:
+        return {}
+    rows = cellule_store.scalar_observation_sources(
+        conn, sorted(set(dependencies.values())), cohort_type, members)
+    by_scalar = {}
+    for row in rows:
+        by_scalar.setdefault(row[0], []).append(row)
+    attributed = [(profile_id, *row[1:])
+                  for profile_id, scalar_id in sorted(dependencies.items())
+                  for row in by_scalar.get(scalar_id, ())]
+    return _comparison_sources_by_indicator(attributed)
+
+
 def _profile_comparison_publication_marker(conn, family="profile", resource_ids=None):
     """Return compatible per-resource declared-profile comparison markers."""
     installed = conn.execute(
@@ -651,9 +671,23 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
         **({} if publication_family is None else {"publication_family": publication_family}),
         **({} if internal_profile_fields is None else {"selected_fields":internal_profile_fields}))
         if fixed_context and details else {})
-    scalar_descriptors = (conn.execute("""SELECT indicator_id,label,unit,direction,comparison_facet,
-        allowed_levels,descriptor_version FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
-        ([p["comparison_scalar"] for p in external],)).fetchall() if fixed_context and external else [])
+    # The registry names the store of each declared dependency: a scalar switched
+    # over to the Cellule store is read from it, and its abandoned shape row is
+    # never consulted (ADR-0050 amendment, #1222).
+    scalar_storages = (cellule_store.resource_storages(
+        conn, [p["comparison_scalar"] for p in external]) if external else {})
+    moved_scalars = {p["indicator"]: p["comparison_scalar"] for p in external
+                     if scalar_storages.get(p["comparison_scalar"]) == "cellule"}
+    retained_scalars = sorted({p["comparison_scalar"] for p in external
+                               if p["indicator"] not in moved_scalars})
+    scalar_descriptors = []
+    if fixed_context and external:
+        scalar_descriptors = ([tuple(row) for row in cellule_store.scalar_descriptor_rows(
+            conn, sorted(set(moved_scalars.values())))] if moved_scalars else [])
+        if retained_scalars:
+            scalar_descriptors += conn.execute("""SELECT indicator_id,label,unit,direction,comparison_facet,
+                allowed_levels,descriptor_version FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
+                (retained_scalars,)).fetchall()
     published_scalar = (_published_scalar_comparison_results(conn, scalar_descriptors, fixed_context,
         cohort_type, members, territory_id, include_ties=True,
         **({} if publication_family is None else {"publication_family": publication_family}),
@@ -663,24 +697,33 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
     read_ids = list(dict.fromkeys([*members, territory_id]))
     # Published adapters already supply complete comparison provenance. Only
     # dynamic comparisons consume these separate facet source maps.
+    retained_profiles = [p["indicator"] for p in external if p["indicator"] not in moved_scalars]
     external_sources, detail_sources = _selected_profile_comparison_sources(
-        conn, external=[p["indicator"] for p in external],
+        conn, external=retained_profiles,
         details=[p["indicator"] for p in details],
         cohort_type=cohort_type, members=members,
         detail=(profile_coordinates or {}).get("detail"),
         sex=(profile_coordinates or {}).get("sex")) if not fixed_context else ({}, {})
+    if not fixed_context and (external_sources or moved_scalars):
+        external_sources = {
+            **_dependency_comparison_sources(conn, moved_scalars, cohort_type, members),
+            **external_sources}
     scalar_rows = []
     if external and not fixed_context:
-        scalar_rows = conn.execute(
-            """SELECT p.indicator_id,s.label,s.unit,s.direction,s.comparison_facet,s.allowed_levels,
-                      s.descriptor_version,o.territory_id,o.value,o.status
-               FROM profile_descriptor p
-               JOIN scalar_descriptor s ON s.indicator_id=p.comparison_scalar
-               LEFT JOIN scalar_observation o ON o.indicator_id=s.indicator_id
-                    AND o.territory_type=%s AND o.territory_id=ANY(%s)
-               WHERE p.indicator_id=ANY(%s) ORDER BY p.indicator_id,o.territory_id""",
-            (cohort_type, read_ids, [p["indicator"] for p in external]),
-        ).fetchall()
+        if retained_profiles:
+            scalar_rows = conn.execute(
+                """SELECT p.indicator_id,s.label,s.unit,s.direction,s.comparison_facet,s.allowed_levels,
+                          s.descriptor_version,o.territory_id,o.value,o.status
+                   FROM profile_descriptor p
+                   JOIN scalar_descriptor s ON s.indicator_id=p.comparison_scalar
+                   LEFT JOIN scalar_observation o ON o.indicator_id=s.indicator_id
+                        AND o.territory_type=%s AND o.territory_id=ANY(%s)
+                   WHERE p.indicator_id=ANY(%s) ORDER BY p.indicator_id,o.territory_id""",
+                (cohort_type, read_ids, retained_profiles),
+            ).fetchall()
+        if moved_scalars:
+            scalar_rows += cellule_store.scalar_dependency_rows(
+                conn, moved_scalars, cohort_type, read_ids)
     detail_rows = []
     detail_contracts = {}
     if details and not fixed_context:
@@ -2153,10 +2196,13 @@ def _owned_series_comparison_result(conn, route, territory_type, territory_id, i
         "result":_comparison_result_without_focal_value(result)}
 
 
-def _scalar_facet_descriptor(conn, indicator_id, territory_type, expected_theme_id=None):
-    row = conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,comparison_facet,
+def _scalar_facet_descriptor(conn, indicator_id, territory_type, expected_theme_id=None, *,
+                             stored):
+    """The declared scalar facet descriptor, from whichever store serves it."""
+    row = (cellule_store.scalar_descriptor(conn, indicator_id) if stored == "cellule"
+           else conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,comparison_facet,
         allowed_levels,denominator_semantics,completeness,descriptor_version
-        FROM scalar_descriptor WHERE indicator_id=%s""", (indicator_id,)).fetchone()
+        FROM scalar_descriptor WHERE indicator_id=%s""", (indicator_id,)).fetchone())
     if not row:
         publication_unavailable("scalar", "Declared scalar facet descriptor is unavailable or incompatible")
     if not row[9] or (expected_theme_id is not None and row[1] != expected_theme_id):
@@ -2173,15 +2219,11 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
                            preflight_only=False, expected_theme_id=None):
     """Read the native scalar facet without changing the ordered-series envelope."""
     publication = live_resource_publication(conn, indicator_id, "scalar")
-    if publication.storage == "cellule":
-        # The facet is a legacy scalar read; a Cellule-stored resource must not be
-        # served from tables that no longer hold it. Refuse rather than read stale.
-        raise HTTPException(503,
-            "The scalar facet of a Cellule-stored resource is not served yet")
     live_territory_reference_version(
         conn, expected_content_version=publication.reference_content_version)
     marker = (publication.content_version, publication.reference_content_version)
-    descriptor = _scalar_facet_descriptor(conn, indicator_id, territory_type, expected_theme_id)
+    descriptor = _scalar_facet_descriptor(conn, indicator_id, territory_type, expected_theme_id,
+        stored=publication.storage)
     territory = conn.execute("SELECT territory_type FROM territory_reference WHERE territory_id=%s",
                              (territory_id,)).fetchone()
     if not territory:
@@ -2197,11 +2239,16 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
         if unsupported:
             raise HTTPException(422, "Field selection is not declared for the scalar facet")
     if preflight_only:
-        observation_count = conn.execute("""SELECT count(*) FROM scalar_observation
-            WHERE indicator_id=%s AND territory_id=%s AND territory_type=%s""",
-            (indicator_id, territory_id, territory_type)).fetchone()[0]
-        source_count = conn.execute("""SELECT count(*) FROM scalar_observation_source
-            WHERE indicator_id=%s AND territory_id=%s""", (indicator_id, territory_id)).fetchone()[0]
+        if publication.storage == "cellule":
+            observation_count, source_count = cellule_store.cohort_counts(
+                conn, indicator_id, publication.content_version, territory_type,
+                [territory_id])
+        else:
+            observation_count = conn.execute("""SELECT count(*) FROM scalar_observation
+                WHERE indicator_id=%s AND territory_id=%s AND territory_type=%s""",
+                (indicator_id, territory_id, territory_type)).fetchone()[0]
+            source_count = conn.execute("""SELECT count(*) FROM scalar_observation_source
+                WHERE indicator_id=%s AND territory_id=%s""", (indicator_id, territory_id)).fetchone()[0]
         if observation_count > 1 or (observation_count and not source_count):
             raise HTTPException(503, "Scalar facet observation provenance is incomplete")
         if not observation_count and descriptor["completeness"] != "sparse":
@@ -2209,21 +2256,34 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
         return {"content_version": marker[0], "reference_content_version": marker[1],
                 "work_units": max(1, observation_count + source_count)}
 
-    projections = ["o.status"]
-    for field, column in (("value", "value"), ("support_count", "support_count"),
-                          ("denominator_count", "denominator_count")):
-        if field in selected:
-            projections.append(f"o.{column}")
-    row = conn.execute("""SELECT """ + ",".join(projections) + """,
-        (SELECT json_agg(json_build_object('source_id',os.source_id,'name',sd.name,
-            'vintage_id',os.vintage_id,'version',sv.version,'reference_date',sv.reference_date,
-            'publication_date',sv.publication_date) ORDER BY os.source_id,os.vintage_id)
-         FROM scalar_observation_source os JOIN source_dataset sd USING(source_id)
-         JOIN source_vintage sv USING(source_id,vintage_id)
-         WHERE os.indicator_id=o.indicator_id AND os.territory_id=o.territory_id) AS sources
-        FROM scalar_observation o
-        WHERE o.indicator_id=%s AND o.territory_id=%s AND o.territory_type=%s""",
-        (indicator_id, territory_id, territory_type)).fetchone()
+    if publication.storage == "cellule":
+        # The registry names the store: a facet of a Cellule-stored scalar is
+        # never answered from the rows its switch-over left behind. The Cellule
+        # fact is presented in this read's own row shape, so the response rules
+        # below stay the single implementation.
+        fact = cellule_store.scalar_fact_row(conn, indicator_id, territory_type, territory_id,
+                                             selected, publication.content_version)
+        row = None if fact is None else (
+            fact["status"],
+            *[fact[field] for field in ("value", "support_count", "denominator_count")
+              if field in selected],
+            fact["sources"])
+    else:
+        projections = ["o.status"]
+        for field, column in (("value", "value"), ("support_count", "support_count"),
+                              ("denominator_count", "denominator_count")):
+            if field in selected:
+                projections.append(f"o.{column}")
+        row = conn.execute("""SELECT """ + ",".join(projections) + """,
+            (SELECT json_agg(json_build_object('source_id',os.source_id,'name',sd.name,
+                'vintage_id',os.vintage_id,'version',sv.version,'reference_date',sv.reference_date,
+                'publication_date',sv.publication_date) ORDER BY os.source_id,os.vintage_id)
+             FROM scalar_observation_source os JOIN source_dataset sd USING(source_id)
+             JOIN source_vintage sv USING(source_id,vintage_id)
+             WHERE os.indicator_id=o.indicator_id AND os.territory_id=o.territory_id) AS sources
+            FROM scalar_observation o
+            WHERE o.indicator_id=%s AND o.territory_id=%s AND o.territory_type=%s""",
+            (indicator_id, territory_id, territory_type)).fetchone()
     observation = {"territory_id": territory_id, "territory_type": territory_type,
                    "status": row[0] if row else "unavailable"}
     if row:
@@ -2552,7 +2612,10 @@ def _series_comparison_snapshot(conn, territory_type, territory_id, indicator_id
 def _scalar_facet_comparison_preflight(conn, territory_type, territory_id, indicator_id,
                                        theme_id, selection, selected_fields, *,
                                        publication_family="scalar"):
-    descriptor = _scalar_facet_descriptor(conn, indicator_id, territory_type, theme_id)
+    publication = live_resource_publication(conn, indicator_id, "scalar")
+    stored = publication.storage
+    descriptor = _scalar_facet_descriptor(conn, indicator_id, territory_type, theme_id,
+        stored=stored)
     if (descriptor["comparison_facet"] != indicator_id
             or descriptor["direction"] not in ("high", "low")):
         raise HTTPException(503, "Declared scalar facet comparison is incompatible")
@@ -2566,22 +2629,40 @@ def _scalar_facet_comparison_preflight(conn, territory_type, territory_id, indic
     fixed = checked["fixed_context"]
     if fixed is not None and territory_id in checked["members"]:
         context, group_id, fixed_level = fixed
-        group = _execute_comparison_publication_read(conn, """SELECT member_count,lineage_source_count
-            FROM scalar_comparison_group WHERE comparison_context=%s AND group_id=%s
-              AND territory_type=%s AND indicator_id=%s""",
-            (context, group_id, fixed_level, indicator_id)).fetchall()
-        territory = _execute_comparison_publication_read(conn, """SELECT count(*)
-            FROM scalar_comparison_territory WHERE comparison_context=%s AND group_id=%s
-              AND territory_type=%s AND indicator_id=%s AND territory_id=%s""",
-            (context, group_id, fixed_level, indicator_id, territory_id)).fetchone()[0]
-        lineage = _execute_comparison_publication_read(conn, """SELECT count(*)
-            FROM comparison_source_lineage WHERE comparison_family='scalar'
-              AND comparison_context=%s AND group_id=%s AND territory_type=%s AND facet_id=%s""",
-            (context, group_id, fixed_level, indicator_id)).fetchone()[0]
-        if (len(group) != 1 or territory != 1 or group[0][0] != len(checked["members"])
-                or group[0][1] != lineage):
+        if stored == "cellule":
+            # The store's own published comparison, in the same counts.
+            groups = cellule_store.comparison_groups(conn, [indicator_id], context,
+                group_id, fixed_level, False)
+            territory = len(cellule_store.comparison_territory(conn, [indicator_id],
+                context, group_id, fixed_level, territory_id, set()))
+            lineage = len(cellule_store.comparison_source_rows(conn, [indicator_id],
+                context, group_id, fixed_level))
+            member_count = groups[0][3] if len(groups) == 1 else None
+            lineage_count = groups[0][6] if len(groups) == 1 else None
+        else:
+            group = _execute_comparison_publication_read(conn, """SELECT member_count,lineage_source_count
+                FROM scalar_comparison_group WHERE comparison_context=%s AND group_id=%s
+                  AND territory_type=%s AND indicator_id=%s""",
+                (context, group_id, fixed_level, indicator_id)).fetchall()
+            territory = _execute_comparison_publication_read(conn, """SELECT count(*)
+                FROM scalar_comparison_territory WHERE comparison_context=%s AND group_id=%s
+                  AND territory_type=%s AND indicator_id=%s AND territory_id=%s""",
+                (context, group_id, fixed_level, indicator_id, territory_id)).fetchone()[0]
+            lineage = _execute_comparison_publication_read(conn, """SELECT count(*)
+                FROM comparison_source_lineage WHERE comparison_family='scalar'
+                  AND comparison_context=%s AND group_id=%s AND territory_type=%s AND facet_id=%s""",
+                (context, group_id, fixed_level, indicator_id)).fetchone()[0]
+            member_count = group[0][0] if len(group) == 1 else None
+            lineage_count = group[0][1] if len(group) == 1 else None
+        if (member_count != len(checked["members"]) or territory != 1
+                or lineage_count != lineage):
             raise HTTPException(503, "Published scalar facet comparison is incomplete")
         work_units = 2 + lineage + 1  # group, focal result, lineage, and comparison marker
+    elif stored == "cellule":
+        observations, lineage = cellule_store.facet_comparison_counts(conn, indicator_id,
+            publication.content_version, cohort_type, checked["members"], territory_id,
+            territory_type)
+        work_units = observations + lineage + 1
     else:
         members = list(checked["members"])
         observations = conn.execute("""SELECT count(*) FROM scalar_observation o
@@ -2601,7 +2682,9 @@ def _scalar_facet_comparison_preflight(conn, territory_type, territory_id, indic
 def _scalar_facet_comparison_snapshot(conn, territory_type, territory_id, indicator_id,
                                       theme_id, selection, selected_fields, *,
                                       publication_family="scalar"):
-    descriptor = _scalar_facet_descriptor(conn, indicator_id, territory_type, theme_id)
+    publication = live_resource_publication(conn, indicator_id, "scalar")
+    descriptor = _scalar_facet_descriptor(conn, indicator_id, territory_type, theme_id,
+        stored=publication.storage)
     if (descriptor["comparison_facet"] != indicator_id
             or descriptor["direction"] not in ("high", "low")):
         raise HTTPException(503, "Declared scalar facet comparison is incompatible")

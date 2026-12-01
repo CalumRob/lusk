@@ -651,6 +651,15 @@ Two guarded proofs, both non-retained and disposable:
   byte-identical to the pre-switch state. The R child needs `Rscript` on `PATH`
   and inherits `PGPASSFILE`; it connects with the same publish DSN the Python test
   uses.
+  The same schema publishes three resources (#1222): `densite`, plus the scalar
+  `part_passoires` and the declared profile `distribution_dpe` that compares
+  through it. One test proves the cross-resource read: with only the scalar moved,
+  the profile's facts, fixed comparison and dynamic comparison must answer
+  byte-identically to the pre-switch state **after** the scalar's abandoned shape
+  rows (facts, descriptor facet and provenance) are made stale, and again after
+  `--to-legacy` rewrites them. `prix_m2`'s scalar facet is bound to the registry
+  too (unit-tested in `api/tests/test_cellule_store.py`) but cannot be exercised
+  here until its dual read identity has one stored resource (T4, #1232).
 
 ```powershell
 $env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'

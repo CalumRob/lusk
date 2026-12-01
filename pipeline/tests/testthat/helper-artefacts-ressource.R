@@ -92,7 +92,8 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
                                                required_scalar_version = "part-passoires-v1",
                                                reference_version = "reference-v1",
                                                label = "DPE distribution",
-                                               source_id = "profile_source") {
+                                               source_id = "profile_source",
+                                               discovery = FALSE) {
   descriptor <- list(indicator_id = owner, theme_id = "habitat", label = label,
     unit = "kWh", direction = "none", comparison_direction = "high",
     levels = c("commune"), completeness = "dense_complete",
@@ -103,6 +104,11 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
     required_scalar_version = required_scalar_version,
     denominator_semantics = "count", detail_units_required = FALSE,
     sexes = character(), source = source_id)
+  if (isTRUE(discovery)) {
+    # The producer's discovery declaration, attached exactly as the splitter does
+    # it: the API admits a semantic identity from it (never from a shape table).
+    descriptor <- attacher_declaration_ressource(descriptor, owner)
+  }
   axes <- data.frame(axis_name = c("detail", "detail"), axis_key = c("d1", "d2"),
     label = c("D1", "D2"), ordinal = c(0L, 1L), unit = c("kWh", "kWh"),
     stringsAsFactors = FALSE)
