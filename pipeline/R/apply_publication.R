@@ -107,8 +107,12 @@ charger_dependances_artefacts_construits <- function(builds, root = NULL) {
 # Refus PRÉFLIGHT : chaque membre de la fermeture doit avoir l'écrivain de son
 # magasin. Une ressource explicitement déplacée (`--to-cellules`) est écrite par
 # l'UNIQUE écrivain générique (ADR-0050) ; toute autre reste sur l'adaptateur de
-# sa forme. Aucune connexion, aucune écriture — y compris `projeter` pour un
-# `apply` normal (la retirement n'a besoin que de `remplacer`).
+# sa forme. Une ressource ramenée (`--to-legacy`, #1241) suit exactement la même
+# règle que l'apply normal — l'adaptateur de sa forme est son seul écrivain — et
+# partage donc ce contrôle : sans adaptateur, le retour est refusé AVANT toute
+# connexion, sous la même raison `adaptateur_absent`. Aucune connexion, aucune
+# écriture — y compris `projeter` pour un `apply` normal (la retirement n'a besoin
+# que de `remplacer`).
 verifier_adaptateurs_apply <- function(cibles, artefacts, retire = FALSE,
                                        to_cellules = character()) {
   manquants <- character()
@@ -241,18 +245,37 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
                               root = NULL, lock = NULL, registre = NULL,
                               attributions = NULL, con = NULL,
                               receipts_dir = NULL, commit_sha = NULL,
-                               attestation = NULL, to_cellules = character()) {
+                               attestation = NULL, to_cellules = character(),
+                              to_legacy = character()) {
   analysés <- analyser_ids_apply(ids)
   attestation <- normaliser_attestation_raccordement(attestation)
   # Le magasin est une décision EXPLICITE par ressource (ADR-0050) : `apply` ne
   # déplace une ressource vers les Cellules que si l'opérateur la nomme, et une
-  # ressource déjà déplacée y reste (aucun retour arrière implicite).
+  # ressource déjà déplacée y reste (aucun retour arrière implicite). Le retour
+  # (`--to-legacy`, #1241) n'est pas davantage implicite : il n'a lieu que si
+  # l'opérateur nomme la ressource.
   to_cellules <- unique(as.character(to_cellules))
+  to_legacy <- unique(as.character(to_legacy))
   for (id in to_cellules) valider_identite_ressource(id)
+  for (id in to_legacy) valider_identite_ressource(id)
   if (length(to_cellules) && isTRUE(retire))
     stop("apply : --to-cellules ne s'applique pas à une retirement", call. = FALSE)
   if (length(to_cellules) && !all(to_cellules %in% analysés$ressource))
     stop("apply : --to-cellules doit nommer une ressource publiée par ce apply",
+         call. = FALSE)
+  # Les deux décisions de magasin sont exclusives pour une même ressource, et une
+  # retirement ne ramène rien : refus TYPÉS, avant toute connexion et écriture.
+  conflit <- intersect(to_cellules, to_legacy)
+  if (length(conflit))
+    stop(erreur_apply("drapeaux_incompatibles", paste0(
+      "apply : --to-cellules et --to-legacy pour la même ressource (",
+      paste(conflit, collapse = ","), ") — zéro connexion, zéro écriture.")))
+  if (length(to_legacy) && isTRUE(retire))
+    stop(erreur_apply("drapeaux_incompatibles", paste0(
+      "apply : --to-legacy ne s'applique pas à une retirement — ",
+      "zéro connexion, zéro écriture.")))
+  if (length(to_legacy) && !all(to_legacy %in% analysés$ressource))
+    stop("apply : --to-legacy doit nommer une ressource publiée par ce apply",
          call. = FALSE)
 
   # --- PRÉFLIGHT 100% LOCAL : aucune connexion, aucune écriture -------------
@@ -316,6 +339,16 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
       ligne <- registre_courant[registre_courant$ressource == id, , drop = FALSE]
       if (nrow(ligne) && identical(ligne$storage[[1L]], "cellule")) "cellule" else "legacy"
     }
+    # Refus TYPÉ avant la PREMIÈRE écriture : `--to-legacy` sur une ressource que
+    # ses propres tables servent déjà est un no-op, jamais un silence.
+    if (length(to_legacy)) {
+      deja <- to_legacy[vapply(to_legacy, function(id)
+        identical(stockage_courant(id), "legacy"), logical(1))]
+      if (length(deja))
+        stop(erreur_apply("deja_legacy", paste0(
+          "apply : --to-legacy ", paste(deja, collapse = ","),
+          " mais la ressource est déjà servie par ses tables de forme — zéro écriture.")))
+    }
     for (ressource in cibles) {
       artefact <- plan$artefacts[[ressource]]
       if (is.null(artefact))
@@ -324,7 +357,8 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
       old <- version_live_ressource(ressource, live)
       # UNE branche de stockage, jamais une branche par forme : le magasin est une
       # propriété de la ressource (ADR-0050), décidée explicitement par l'opérateur.
-      stockage <- if (ressource %in% to_cellules) "cellule" else stockage_courant(ressource)
+      stockage <- if (ressource %in% to_cellules) "cellule" else
+        if (ressource %in% to_legacy) "legacy" else stockage_courant(ressource)
       if (identical(stockage, "cellule")) {
         if (!is.list(artefact$cellules))
           stop(erreur_apply("cellules_absentes", paste0(
@@ -340,6 +374,11 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
           stop(erreur_apply("adaptateur_absent", paste0(
             "apply : aucun adaptateur pour la forme ", artefact$forme,
             " — zéro écriture.")))
+        # Le retour (`--to-legacy`, #1241) : les Cellules de la ressource sont
+        # supprimées DANS CETTE transaction, par l'unique écrivain du magasin ;
+        # l'adaptateur de la forme écrit ensuite ses lignes et le pointeur de
+        # registre (`storage = 'legacy'`), dans la même transaction.
+        if (ressource %in% to_legacy) supprimer_cellules(con, ressource)
         rows <- if (isTRUE(retire)) NULL else handler$projeter(artefact)
         # The closure's artefact versions travel with the apply so a shape adapter
         # can bind a declared dependency to its RESOURCE version in this same
