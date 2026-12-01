@@ -3,6 +3,7 @@ import type { OrderedSeriesRead } from './orderedSeriesAdapter'
 import { invalidateSemanticItems, invalidateSemanticReads, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem } from './semanticResourceClient'
 import { groupRowsByTerritory, readRows, rowCoordinate, rowSources } from './semanticRows'
+import { isAbsenceRule, isCelluleStatus } from './celluleStatus'
 
 type Row = Record<string, any>
 const record = (value: unknown): value is Row =>
@@ -149,7 +150,7 @@ function assertDescriptor(value: unknown): Row {
         value.axis_numeric_values.length === value.axis_values.length &&
         value.axis_numeric_values.every((axis: unknown) => finite(axis)))) ||
       !['may_be_missing', 'dense_complete'].includes(value.completeness) ||
-      !text(value.absence_semantics) || !text(value.label) || !text(value.unit) ||
+      !isAbsenceRule(value.absence_rule) || !text(value.label) || !text(value.unit) ||
       !['high', 'low', 'none'].includes(value.direction) || !text(value.descriptor_version) ||
       !Array.isArray(value.allowed_levels) ||
       !(value.comparison_point === null || text(value.comparison_point)) ||
@@ -162,7 +163,7 @@ function assertDescriptor(value: unknown): Row {
 /** One series point: a measured point carries a finite value, a missing point
  *  carries none, and provenance binds only the cohort's declared sources. */
 function assertSeriesPoint(point: unknown, declaredSourceIds: Set<string> | null, context: string): void {
-  if (!record(point) || !text(point.axis) || !['measured', 'missing'].includes(point.status) ||
+  if (!record(point) || !text(point.axis) || !isCelluleStatus(point.status) ||
       !(point.observation_period === null || point.observation_period === undefined ||
         text(point.observation_period)) ||
       !(point.missing_reason === null || point.missing_reason === undefined || text(point.missing_reason))) {
@@ -804,7 +805,7 @@ function isValidScalarComparisonFacet(value: unknown, facts: OrderedSeriesFactsE
           observation.territory.type !== facts.resolved_cohort_type ||
           !scalarCohortMembers.some((member) => member.id === observation.territory.id) ||
           factValues.has(observation.territory.id) ||
-          !['measured', 'suppressed', 'unsupported', 'not_available'].includes(observation.status)) return false
+          !isCelluleStatus(observation.status)) return false
       if (observation.status === 'measured') {
         if (!finite(observation.value)) return false
         factValues.set(observation.territory.id, observation.value)

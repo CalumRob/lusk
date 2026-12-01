@@ -1,6 +1,7 @@
 import type { Histoire, Indicateur, NativeThemeFactContract, NativeThemeFactAxis, TerritoireType, ThemeMetadata } from './types'
 import type { SemanticThemeRead, ThemeKey, ThemeResponse, ThemeSelectionMember } from './themeAcquisition'
 import { rowCoordinate, rowSources } from './semanticRows'
+import { isCelluleStatus } from './celluleStatus'
 import { DESCRIPTIONS_SOURCES } from '@/methodes/sources'
 
 /**
@@ -344,9 +345,7 @@ function indicateurDeSql(
     }
   }
   const measured = fact.status === 'measured'
-  const factStatus = typeof fact.status === 'string' &&
-    ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published', 'unavailable'].includes(fact.status)
-    ? fact.status as Indicateur['fact_status'] : undefined
+  const factStatus = isCelluleStatus(fact.status) ? fact.status : undefined
   if (measured && !finite(fact.value)) throw new Error(`Valeur mesurée absente : ${String(fact.indicator_id)}`)
   const detail = text(dimensions.detail) ? dimensions.detail : text(dimensions.axis) ? dimensions.axis : null
   return {
@@ -485,7 +484,7 @@ function legacySeriesPointSources(point: Row, read: SemanticThemeRead,
   // The legacy focal projection publishes its descriptor's source/vintage on a
   // point that has no observed row: one source with no version, no dates and
   // no label. An observed point carries exactly one bound source.
-  const descriptorOnly = point.status === 'missing' && point.value === null &&
+  const descriptorOnly = point.status === 'not_available' && point.value === null &&
     point.observation_period === null && declared.length === 1 &&
     !texteNonVide(declared[0]!.version) && !texteNonVide(declared[0]!.name) &&
     declared[0]!.reference_date === null && declared[0]!.publication_date === null
@@ -542,9 +541,7 @@ function dualShapeScalarObservation(data: Row, resource: string,
       facet.observation.territory_type !== target.type || !texteNonVide(facet.observation.status) ||
       !texteNonVide(facet.descriptor.unit)) return invalid()
   const observation = facet.observation
-  if (!(observation.status === 'measured' || observation.status === 'suppressed' ||
-      observation.status === 'unsupported' || observation.status === 'not_available' ||
-      observation.status === 'not_published' || observation.status === 'unavailable') ||
+  if (!isCelluleStatus(observation.status) ||
       !(observation.value === undefined || observation.value === null || finite(observation.value)) ||
       (observation.status === 'measured' && !finite(observation.value)) ||
       !Array.isArray(observation.sources) ||
@@ -552,7 +549,8 @@ function dualShapeScalarObservation(data: Row, resource: string,
         field in observation && !(observation[field] === null || finite(observation[field])))) return invalid()
   const sources = normalizeNativeSources(observation.sources)
   if (sources.length !== observation.sources.length ||
-      (observation.status === 'unavailable' ? sources.length !== 0 : sources.length === 0)) return invalid()
+      // A sparse facet with no observation reads `not_available` with no source.
+      (sources.length === 0 && observation.status !== 'not_available')) return invalid()
   return { indicator_id: resource, unit: facet.descriptor.unit, ...facet.observation,
     dimensions: {}, sources }
 }
@@ -934,14 +932,14 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
     if (series.indicator_id !== 'subventions_annuelles') continue
     if (!texteNonVide(series.unit)) throw new Error('Unité de série Programmes absente')
     for (const point of rows(series.points, 'series.points')) {
-      if (!texteNonVide(point.axis) || !(point.status === 'measured' || point.status === 'missing') ||
+      if (!texteNonVide(point.axis) || !isCelluleStatus(point.status) ||
           !(point.status === 'measured' ? finite(point.value) : point.value === null)) {
         throw new Error('Point annuel Programmes invalide')
       }
       const noRecordLabel = (point as Row & { [LEGACY_NO_RECORD_LABEL]?: string })[
         LEGACY_NO_RECORD_LABEL]
       const noRecord = texteNonVide(noRecordLabel)
-      if (noRecord && (point.status !== 'missing' || point.value !== null ||
+      if (noRecord && (point.status !== 'not_available' || point.value !== null ||
           point.source_version !== null || point.source_reference_date !== null ||
           point.source_publication_date !== null || !texteNonVide(point.source_id) ||
           !texteNonVide(point.vintage_id))) {
@@ -960,7 +958,7 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
       result.push({ territoire: target.territoire, type: target.type, theme: 'programmes', key: 'subventions_annuelles',
         detail: null, dimension: point.axis, value: point.status === 'measured' ? point.value as number : null,
         unit: series.unit, rider: point.status === 'measured' ? null : text(point.missing_reason) ? point.missing_reason : String(point.status),
-        observation_status: point.status, observation_period: text(point.observation_period) ? point.observation_period : null,
+        observation_status: point.status === 'measured' ? 'measured' : 'missing', observation_period: text(point.observation_period) ? point.observation_period : null,
         source_id: noRecord ? point.source_id as string : texteNonVide(pointSource?.source_id) ? pointSource.source_id : null,
         vintage_id: noRecord ? point.vintage_id as string : texteNonVide(pointSource?.vintage_id) ? pointSource.vintage_id : null,
         ...(noRecord ? { source_version: point.source_version as null,

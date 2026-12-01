@@ -371,7 +371,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         reference_content_version: 'territories-v1', indicator_id: 'prix_m2', axis_kind: 'year',
         axis_values: ['2024', '2025'], axis_numeric_values: [2024, 2025], unit: '€/m²',
         points: [{ axis: '2024', observation_period: '2024', value: 3000, status: 'measured', provenance: source },
-          { axis: '2025', observation_period: '2025', value: null, status: 'missing', missing_reason: 'not_published', provenance: source }] }) },
+          { axis: '2025', observation_period: '2025', value: null, status: 'not_available', missing_reason: 'not_published', provenance: source }] }) },
     ] }, cible)
     expect(adapted.indicateurs.map((row) => [row.key, row.detail, row.value, row.observation_status])).toEqual([
       ['part_passoires', null, 0.42, 'measured'], ['distribution_dpe', 'A', 0.25, 'measured'],
@@ -405,7 +405,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         descriptor_version: 'cohort-legacy-series-desc-v1', comparison_point: null,
         points: [
           { axis: '2024', status: 'measured', observation_period: '2025', sources: sourceClock, value: 230 },
-          { axis: '2025', status: 'missing', observation_period: '2025', sources: sourceClock, value: null },
+          { axis: '2025', status: 'not_available', observation_period: '2025', sources: sourceClock, value: null },
         ], availability: 'incomplete' }) }]
 
     expect(resource.sources).not.toContain(sourceClock.source_id)
@@ -420,7 +420,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       '../pipeline/inst/extdata/theme-metadata/theme_programmes.json'), 'utf8'))
     const sourceId = resource.sources[0]!
     const displayLabel = 'Région Bretagne'
-    const point = (axis: string, status: 'measured' | 'missing', value: number | null,
+    const point = (axis: string, status: 'measured' | 'not_available', value: number | null,
       provenance: { vintage_id: string; version: string; reference_date: string | null;
         publication_date: string | null }) => ({ axis, status, observation_period: '2025', value,
       sources: { ...provenance, source_id: sourceId } })
@@ -433,7 +433,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         points: [
           point('2024', 'measured', 230, { vintage_id: 'api-vintage-2027', version: 'api-v7-updated',
             reference_date: null, publication_date: '2027-09-01' }),
-          point('2025', 'missing', null, { vintage_id: 'api-vintage-2028', version: 'api-v8-updated',
+          point('2025', 'not_available', null, { vintage_id: 'api-vintage-2028', version: 'api-v8-updated',
             reference_date: '2028-01-01', publication_date: null }),
         ], availability: 'incomplete' }) }]
 
@@ -483,7 +483,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
           { axis: '2024', status: 'measured', observation_period: '2024', value: 230,
             sources: { source_id: sourceId, vintage_id: 'api-observed-vintage-2024', version: 'api-v4',
               reference_date: null, publication_date: '2025-01-10' } },
-          { axis: '2025', status: 'missing', observation_period: null, value: null,
+          { axis: '2025', status: 'not_available', observation_period: null, value: null,
             sources: { source_id: sourceId, vintage_id: descriptorVintageId, version: null,
               reference_date: null, publication_date: null } },
         ], availability: 'incomplete' }) }]
@@ -545,7 +545,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
           { axis: '2024', status: 'measured', observation_period: '2024', value: 230,
             sources: { source_id: 'subventions_scdl', vintage_id: 'api-vintage-2024', version: 'api-v4',
               reference_date: null, publication_date: '2025-01-10' } },
-          { axis: '2025', status: 'missing', observation_period: null, value: null,
+          { axis: '2025', status: 'not_available', observation_period: null, value: null,
             sources: { source_id: 'subventions_scdl', vintage_id: 'api-vintage-new', version: null,
               reference_date: null, publication_date: null } },
         ], availability: 'incomplete' }) }]
@@ -590,7 +590,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
         // The producer leaves an uncovered axis with no observation to
         // attribute: no source is invented for the absence.
         points: [
-          { axis: 'M2', observation_period: '2023', value: null, status: 'missing', provenance: [] },
+          { axis: 'M2', observation_period: '2023', value: null, status: 'not_available', provenance: [] },
           { axis: 'M3', observation_period: '2023', value: 12.5, status: 'measured', provenance: source },
         ],
       }),
@@ -598,7 +598,8 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
 
     expect(adapted.indicateurs.map((row) => [row.key, row.detail, row.value, row.observation_status, row.rider]))
       .toEqual([
-        ['artif_par_habitant', 'M2', null, 'missing', 'missing'],
+        // rider: the point's wire status word, `not_available` (was `missing`, #1229)
+        ['artif_par_habitant', 'M2', null, 'missing', 'not_available'],
         ['artif_par_habitant', 'M3', 12.5, 'measured', null],
       ])
     expect(adapted.indicateurs[0]!.fact_sources).toEqual([])
@@ -857,11 +858,11 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
 
     const unavailableFacet = structuredClone(response)
     unavailableFacet.scalar_facet.observation = { ...unavailableFacet.scalar_facet.observation,
-      status: 'unavailable', value: null, support_count: null, denominator_count: null, sources: [] }
+      status: 'not_available', value: null, support_count: null, denominator_count: null, sources: [] }
     const unavailableRows = themeFactsRowsFromSemantic('habitat', { resource_reads: [{ resource: resource.resource_id,
       shapes: resource.shapes, declaration, data: unavailableFacet }] }, cible).indicateurs
     expect(unavailableRows.find((fact) => fact.key === 'prix_m2' && fact.detail === null))
-      .toMatchObject({ value: null, fact_status: 'unavailable' })
+      .toMatchObject({ value: null, fact_status: 'not_available' })
   })
 
   it('projects the native DVF pooled scalar and rank separately from its annual series facet', () => {

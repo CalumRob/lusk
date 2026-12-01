@@ -3,6 +3,7 @@
  * projection are shaped here. No framework, no derived value, no direction.
  */
 
+import type { CelluleStatus } from '@/payload/celluleStatus'
 import type { AtelierLevel, CellRef } from './state'
 
 /** The producer-declared Cellule addressing block carried by discovery (#1075/#1076). */
@@ -48,6 +49,8 @@ export interface CohortValue {
   nom: string
   /** Absent, suppressed, non-finite or uncovered: null, never zero. */
   value: number | null
+  /** The published Statut de Cellule; a value exists if and only if it is `measured`. */
+  status: CelluleStatus
   sources: CohortSource[]
 }
 

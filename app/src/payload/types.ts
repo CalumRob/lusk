@@ -20,6 +20,8 @@
  * - territoires.epci is the SIREN for communes, null otherwise
  */
 
+import type { CelluleStatus } from './celluleStatus'
+
 /**
  * The six themes, in canonical order (#408 — Programmes et subventions is the
  * sixth). The FICHE presents Programmes et subventions FIRST and selects it by
@@ -147,7 +149,7 @@ export interface Indicateur extends Omit<VintageStamp, 'vintage_version'> {
   /** Optional typed lineage carried by the ordered-series API adapter. */
   observation_status?: 'measured' | 'missing'
   /** Producer-owned availability state for semantic scalar observations. */
-  fact_status?: 'measured' | 'suppressed' | 'unsupported' | 'not_available' | 'not_published' | 'unavailable'
+  fact_status?: CelluleStatus
   /** Producer-declared profile denominator semantics, when supplied by the API. */
   denominator_semantics?: string | null
   /** Producer-owned evidence counts for scalar facts; null means not declared. */

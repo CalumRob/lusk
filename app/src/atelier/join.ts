@@ -10,6 +10,7 @@
 
 import type { Territoire } from '@/payload/types'
 
+import { celluleStatusReason } from '@/payload/celluleStatus'
 import { ATTRIBUTE_LABELS } from './content/atelierContent'
 import { cellKey, type AtelierLevel, type AtelierState, type AttributeBinding, type Binding, type CellRef, type FigureSpec } from './state'
 import type { AdmittedCohort, CohortSource, DiscoveryResource } from './types'
@@ -158,7 +159,9 @@ function resolve(
   }
   const row = cohort.values.find((value) => value.territory === territory.territoire)
   if (!row) return { reason: `${role} : absence de donnée` }
-  if (row.value === null) return { reason: `${role} : valeur absente` }
+  // The reason is the fiche's own copy for the published status (#1229), so a
+  // suppressed or unpublished value reads the same here as on the fiche.
+  if (row.value === null) return { reason: `${role} : ${celluleStatusReason(row.status) ?? 'valeur absente'}` }
   return { value: row.value }
 }
 

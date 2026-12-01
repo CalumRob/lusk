@@ -622,7 +622,7 @@ describe('TerritoireView — modèle atomique par territoire', () => {
                 { axis: '2024', status: 'measured', observation_period: '2024', value: 230,
                   sources: { source_id: sourceId, vintage_id: 'api-vintage-2027',
                     version: 'api-v7-updated', reference_date: null, publication_date: '2027-09-01' } },
-                { axis: '2025', status: 'missing', observation_period: null, value: null,
+                { axis: '2025', status: 'not_available', observation_period: null, value: null,
                   sources: { source_id: sourceId, vintage_id: descriptorVintageId,
                     version: null, reference_date: null, publication_date: null } },
               ], availability: 'incomplete' }

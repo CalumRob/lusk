@@ -5,6 +5,7 @@ import type { SemanticResourceDeclaration } from './semanticResourceClient'
 import { invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem } from './semanticResourceClient'
 import { readRows, rowCoordinate, rowSources } from './semanticRows'
+import { celluleStatusReason, isCelluleStatus } from './celluleStatus'
 import { PayloadError } from './validate'
 
 type Row = Record<string, unknown>
@@ -14,8 +15,6 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 const isNonEmptyText = (value: unknown): value is string => isText(value) && value.length > 0
 const isFinite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isDate = (value: unknown): value is string | null => value === null || isText(value)
-const PROFILE_STATUSES = ['measured', 'not_available', 'suppressed', 'unsupported'] as const
-type ProfileStatus = (typeof PROFILE_STATUSES)[number]
 
 export interface ProfileTarget {
   type: TerritoireType
@@ -256,13 +255,6 @@ function nativeFactContract(descriptor: DeclaredProfileDescriptor, identity: Pro
   }
 }
 
-function statusRider(status: ProfileStatus): string | null {
-  if (status === 'suppressed') return 'Valeur masquée selon les règles de diffusion.'
-  if (status === 'unsupported') return 'Valeur non prise en charge pour ce territoire.'
-  if (status === 'not_available') return 'Valeur non disponible.'
-  return null
-}
-
 /** Validate and project the actual semantic declared-profile cohort contract. */
 export function adapterProfilDeclare(input: {
   declaration?: SemanticResourceDeclaration
@@ -356,14 +348,14 @@ export function adapterProfilDeclare(input: {
       if (!isNonEmptyText(detail) || !(sex === null || isNonEmptyText(sex)) ||
           !isNonEmptyText(cell.unit) || cell.unit !== axisDetails.find((axis) => axis.key === detail)?.unit ||
           cell.denominator_semantics !== descriptor.denominator_semantics ||
-          !PROFILE_STATUSES.includes(cell.status as ProfileStatus)) {
+          !isCelluleStatus(cell.status)) {
         return fail('Une cellule du profil ne correspond pas aux axes, unités ou statut déclarés.')
       }
       if ((axisSexes.length === 0 && sex !== null) || (axisSexes.length > 0 && !sexKeys.some((key) => key === sex))) {
         return fail('Une cellule du profil porte une coordonnée de sexe non déclarée.')
       }
       const cellKey = `${detail}\u0000${sex ?? ''}`
-      const status = cell.status as ProfileStatus
+      const status = cell.status
       if (!expectedCells.has(cellKey) || seenCells.has(cellKey) ||
           (status === 'measured' ? !isFinite(cell.value) : cell.value !== undefined && cell.value !== null)) {
         return fail('Une cellule de profil est dupliquée, inconnue ou incompatible avec son statut.')
@@ -382,7 +374,7 @@ export function adapterProfilDeclare(input: {
         unit: cell.unit,
         fact_status: status,
         observation_status: status === 'measured' ? 'measured' : 'missing',
-        rider: statusRider(status),
+        rider: celluleStatusReason(status),
         denominator_semantics: descriptor.denominator_semantics,
         nativeContract,
         vintage_source: primary.source,
@@ -747,13 +739,12 @@ export async function chargerCohorteScalaireLiee(input: {
   }
   const seen = new Set<string>()
   const allowedSources = new Set(resource.sources)
-  const statusValues = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
   const facts = readRows(raw, 'scalar.result').map((observation): Indicateur => {
     if (!isRecord(observation) || !isRecord(observation.territory) ||
         !isNonEmptyText(observation.territory.id) || observation.territory.type !== target.type ||
         !isText(observation.territory.name) || !memberIds.has(observation.territory.id) ||
         references.get(observation.territory.id)?.nom !== observation.territory.name ||
-        seen.has(observation.territory.id) || !statusValues.includes(String(observation.status)) ||
+        seen.has(observation.territory.id) || !isCelluleStatus(observation.status) ||
         (observation.status === 'measured'
           ? !isFinite(observation.value) : observation.value !== null) ||
         !(observation.support_count === null || (Number.isSafeInteger(observation.support_count) &&
@@ -770,12 +761,9 @@ export async function chargerCohorteScalaireLiee(input: {
       key: resource.indicator_id, detail: null,
       value: observation.status === 'measured' ? observation.value as number : null,
       unit: scalarDescriptor.unit as string,
-      fact_status: observation.status as Indicateur['fact_status'],
+      fact_status: observation.status,
       observation_status: observation.status === 'measured' ? 'measured' : 'missing',
-      rider: observation.status === 'suppressed' ? 'Valeur masquée selon les règles de diffusion.'
-        : observation.status === 'unsupported' ? 'Valeur non prise en charge pour ce territoire.'
-          : observation.status === 'not_available' ? 'Valeur non disponible.'
-            : observation.status === 'not_published' ? 'Valeur non publiée à ce niveau.' : null,
+      rider: celluleStatusReason(observation.status),
       support_count: observation.support_count as number | null,
       denominator_count: observation.denominator_count as number | null,
       nativeContract: { label: scalarDescriptor.label as string, direction: resource.direction,

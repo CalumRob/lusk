@@ -387,7 +387,7 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
           const missingRow = sparseSeriesFacts.find((row) => row.territory?.id === '22001' &&
             row.cellule?.axis === '2025')
           if (missingRow) Object.assign(missingRow, {
-            value: null, status: 'missing', missing_reason: null, sources: [],
+            value: null, status: 'not_available', missing_reason: null, sources: [],
           })
           for (const row of sparseSeriesFacts) {
             if (row.cellule?.axis === '2025' && row.territory?.id !== '22001') {
@@ -446,7 +446,7 @@ describe("Page d'indicateur — lecture ordonnée dans le contrat existant", () 
       const missing2025 = sparseSeriesFacts.find((row) => row.territory.id === '22001' &&
         row.cellule.axis === '2025')
       expect(sparseSeriesFacts.filter((row) => row.cellule.axis === '2025')).toHaveLength(4)
-      expect(missing2025).toMatchObject({ value: null, status: 'missing', missing_reason: null, sources: [] })
+      expect(missing2025).toMatchObject({ value: null, status: 'not_available', missing_reason: null, sources: [] })
       expect(sparseEvidence).toMatchObject({ status: 'available', statistic: 'median', value: 2000,
         min: 1000, max: 3000, selected_member_count: 4, eligible_count: 3, missing_count: 1 })
       expect(sparseEvidence!.member_ranks).toEqual([

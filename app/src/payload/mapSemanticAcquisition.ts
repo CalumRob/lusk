@@ -9,6 +9,7 @@ import { chargerCatalogueRessources, invalidateSemanticItems, lireRessourcesBatc
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
 import { PayloadError } from './validate'
 import { groupRowsByTerritory, readRows, readingAvailability, rowCoordinate, rowSources } from './semanticRows'
+import { absentMemberReading, readAbsenceRule } from './celluleStatus'
 
 type Row = Record<string, unknown>
 const isRecord = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -163,6 +164,8 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
   const memberships: MapSemanticFacts['memberships'] = []
   const grants: Indicateur[] = []
   if (shape === 'anchored_membership') {
+    // What a member with no Cellule reads as is the resource's declared Règle d'absence.
+    const absentMember = absentMemberReading(readAbsenceRule(data.descriptor, 'map.membership'))
     const groups = groupRowsByTerritory(readRows(data, 'map.membership'), cohort.members)
     for (const group of groups) {
       const territory = group.territory
@@ -200,7 +203,7 @@ export function factsCarteDepuisLectureCohorte(declaration: SemanticResourceDecl
           isRecord(value.cellule) && value.cellule.detail === sigle)
         memberships.push({ territoire: String(territory.id),
           type: territory.type as 'commune' | 'epci', sigle,
-          availability, member: availability === 'no_record' || !entry ? null : true,
+          availability, member: availability === 'no_record' || !entry ? absentMember : true,
           rider: typeof entry?.rider === 'string' ? entry.rider : null,
           relationships: matchedRelationships,
           summaries: [...summaries.get(sigle) ? [summaries.get(sigle)!] : []] })

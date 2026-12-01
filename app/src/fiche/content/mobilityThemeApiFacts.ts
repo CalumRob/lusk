@@ -4,6 +4,7 @@ import { libellePorteeMembres } from '@/fiche/comparisonContext'
 import type { ThemeResponse } from '@/payload/themeAcquisition'
 import { nativeFactContractFromEnvelope, semanticComparisonForTheme, themeFactsEnvelopeFromSemantic } from '@/payload/themeFactsAdapter'
 import { meanComparisonResources } from '@/payload/comparisonResources'
+import { isCelluleStatus } from '@/payload/celluleStatus'
 import { territoryFactsFor } from './territoryFacts'
 import type { ComparisonScopeKind, FactProvenance, MobilityResourceFailure, MobilityTrajectoryContract,
   NamedTrajectoryReference, NumericFact, SelectedTrajectoryComparison, TerritoryFacts } from './territoryFacts'
@@ -237,7 +238,7 @@ export function mobilityFactsFromThemeApi(
         !text(reference.statistic) || !text(reference.unit)) throw new Error('Référence nommée Mobilité invalide')
     const points = rows(reference.points, 'named_reference_evidence.points').map((point) => {
       if (!text(point.axis) || !text(point.observation_period) ||
-          !['measured', 'missing'].includes(String(point.status)) ||
+          !isCelluleStatus(point.status) ||
           !(point.status === 'measured' ? finite(point.value) : point.value === null)) {
         throw new Error('Point de référence nommée Mobilité invalide')
       }
