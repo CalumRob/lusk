@@ -34,6 +34,8 @@ fixture_plan_minimal <- function(lignes) {
 # SELECT and every other query return an empty frame.
 fixture_dbget_reference <- function(version = "reference-v1") {
   function(con, sql, params = list()) {
+    if (grepl("information_schema.columns", sql, fixed = TRUE))
+      return(data.frame(installed = 1L))
     if (grepl("table_publication WHERE table_name='territory_reference'", sql,
               fixed = TRUE))
       return(data.frame(content_version = version))
@@ -333,6 +335,8 @@ test_that("apply refuses an absent live reference with zero writes", {
     dbWithTransaction = function(con, expr) force(expr),
     dbExecute = function(con, sql, params = list()) 1L,
     dbGetQuery = function(con, sql, params = list()) {
+      if (grepl("information_schema.columns", sql, fixed = TRUE))
+        return(data.frame(installed = 1L))
       if (grepl("table_publication WHERE table_name='territory_reference'", sql,
                 fixed = TRUE)) return(data.frame(content_version = character()))
       data.frame()
@@ -365,6 +369,8 @@ test_that("apply refuses a divergent live reference with zero writes", {
     dbWithTransaction = function(con, expr) force(expr),
     dbExecute = function(con, sql, params = list()) 1L,
     dbGetQuery = function(con, sql, params = list()) {
+      if (grepl("information_schema.columns", sql, fixed = TRUE))
+        return(data.frame(installed = 1L))
       if (grepl("table_publication WHERE table_name='territory_reference'", sql,
                 fixed = TRUE)) return(data.frame(content_version = "other-reference"))
       data.frame()

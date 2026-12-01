@@ -25,12 +25,13 @@
 #   adopt <sortie> [--dry-run]         prouve puis enregistre (registre + descripteurs
 #                                      + reçus, une transaction)
 #   apply <ids...> [--confirm-definition <id>] [--retire <id>]
+#                                     [--to-cellules <id>]...
 
 usage_publication <- paste0("Usage: Rscript scripts/publication.R split <sortie> | ",
   "plan [sortie] | listing --output <fichier> | ",
   "adopt <sortie> [--dry-run] [--attestation <file>] | ",
   "apply <ids...> [--confirm-definition <id>] [--retire <id>] ",
-  "[--attestation <file>] (from pipeline/)")
+  "[--to-cellules <id>]... [--attestation <file>] (from pipeline/)")
 
 commande_publication_split <- function(args, root = NULL, out = stdout()) {
   if (length(args) != 2L) stop("Usage: Rscript scripts/publication.R split <sortie> (from pipeline/)",
@@ -133,16 +134,20 @@ commande_publication_apply <- function(args, root = NULL, lock = NULL, registre 
                                        attestation = NULL, out = stdout()) {
   if (length(args) < 2L)
     stop(paste0("Usage: Rscript scripts/publication.R apply <ids...> ",
-      "[--confirm-definition <id>] [--retire <id>] [--attestation <file>] (from pipeline/)"),
+      "[--confirm-definition <id>] [--retire <id>] [--to-cellules <id>]... ",
+      "[--attestation <file>] (from pipeline/)"),
       call. = FALSE)
   reste <- args[-1L]
   confirmer <- character(); retirer <- character(); ids <- character()
+  deplacer <- character()
   i <- 1L
   while (i <= length(reste)) {
     token <- reste[[i]]
-    if (identical(token, "--confirm-definition") || identical(token, "--retire")) {
+    if (identical(token, "--confirm-definition") || identical(token, "--retire") ||
+        identical(token, "--to-cellules")) {
       if (i == length(reste)) stop("Missing id after ", token, call. = FALSE)
       if (identical(token, "--confirm-definition")) confirmer <- c(confirmer, reste[[i + 1L]])
+      else if (identical(token, "--to-cellules")) deplacer <- c(deplacer, reste[[i + 1L]])
       else retirer <- c(retirer, reste[[i + 1L]])
       i <- i + 2L
     } else if (identical(token, "--attestation")) {
@@ -160,7 +165,7 @@ commande_publication_apply <- function(args, root = NULL, lock = NULL, registre 
   resultat <- apply_publication(cibles, confirm_definition = confirmer,
     retire = length(retirer) > 0L, root = root, lock = lock, registre = registre, con = con,
     receipts_dir = receipts_dir, commit_sha = commit_sha,
-    attestation = attestation)
+    attestation = attestation, to_cellules = deplacer)
   for (recette in resultat$receipts)
     cat(sprintf("applied %s %s %s -> %s\n", recette$ressource, recette$operation,
                 if (is.null(recette$old_version)) "none" else recette$old_version,

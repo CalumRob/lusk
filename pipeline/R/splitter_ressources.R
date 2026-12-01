@@ -600,8 +600,11 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
       digests_lignage <- digests_lignage_ressource(
         sources_provenance_ressource(provenance), digests, verrous = verrous,
         sortie = sortie, attestation = attestation)
+      # La conversion forme -> Cellules a lieu ICI et nulle part ailleurs
+      # (ADR-0050 décision 11) : l'artefact est construit, ses Cellules aussi.
+      cellules <- cellules_artefact(id, forme, version_artefact(contenu), contenu)
       ecrit <- ecrire_artefact_ressource(id, forme, contenu,
-        digests_lignage = digests_lignage, root = root)
+        digests_lignage = digests_lignage, root = root, cellules = cellules)
       lignes[[length(lignes) + 1L]] <- data.frame(ressource = id, forme = forme,
         version = ecrit$version, statut = ecrit$statut, stringsAsFactors = FALSE)
     }

@@ -1,0 +1,405 @@
+"""Read the Cellule store (ADR-0050) for resources the registry places there.
+
+One store for every resource: a declared dimension of Cellules per resource
+version, facts keyed ``(resource, version, target, cellule)``, per-Cellule
+provenance many-to-many with ``source_vintage``, and one producer-computed
+comparison store. Nothing here is specific to a shape: a resource is read from
+this store because ``resource_publication.storage`` says so, never because of its
+shape or of which tables happen to have rows.
+
+ADR-0050 leaves the API grammar for its own ticket, so a Cellule-stored scalar is
+still served in the scalar response contract. This module therefore presents the
+Cellule rows in the row layout the existing response builders already consume.
+That projection is the read counterpart of the temporary shape -> Cellules
+converter at artefact build: both disappear with the shape adapters, and neither
+is a second implementation of the response.
+
+Every Cellule table is reached only after the registry has said that some
+resource lives there, so a serving schema older than migration 050 (or a read
+that touches only legacy resources) never references a missing relation. The
+registry is read through ``to_jsonb``: an absent ``storage`` key reads as the
+legacy store instead of raising.
+"""
+
+from __future__ import annotations
+
+_STORAGE_EXPRESSION = "COALESCE(to_jsonb(p)->>'storage','legacy')"
+
+_ALLOWED_LEVELS_ARRAY = (
+    "CASE WHEN jsonb_typeof(d.descriptor->'allowed_levels')='array' "
+    "THEN ARRAY(SELECT jsonb_array_elements_text(d.descriptor->'allowed_levels')) "
+    "ELSE ARRAY[]::text[] END"
+)
+
+
+def resource_storages(conn, resource_ids):
+    """The store each resource lives in, from the one registry column."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return {}
+    rows = conn.execute(
+        "SELECT p.resource_id," + _STORAGE_EXPRESSION + """
+         FROM resource_publication p WHERE p.resource_id=ANY(%s)""",
+        (ids,)).fetchall()
+    found = {row[0]: row[1] for row in rows}
+    return {resource_id: ("cellule" if found.get(resource_id) == "cellule" else "legacy")
+            for resource_id in ids}
+
+
+def resource_storage(conn, resource_id):
+    return resource_storages(conn, [resource_id]).get(resource_id, "legacy")
+
+
+def resource_state(conn, resource_id):
+    """``(storage, shape)`` from the live registry row, or ``None``."""
+    row = conn.execute(
+        "SELECT " + _STORAGE_EXPRESSION + """,p.shape FROM resource_publication p
+         WHERE p.resource_id=%s AND NOT p.retired""", (resource_id,)).fetchone()
+    return (row[0], row[1]) if row else None
+
+
+def cellule_resource_ids(conn, shape="scalar"):
+    """Every live resource the registry places in the Cellule store."""
+    rows = conn.execute(
+        "SELECT p.resource_id," + _STORAGE_EXPRESSION + """
+         FROM resource_publication p WHERE NOT p.retired AND p.shape=%s""",
+        (shape,)).fetchall()
+    return sorted(row[0] for row in rows if row[1] == "cellule")
+
+
+# The relation that holds a version's descriptor in the store. The reader names
+# this constant (the store module owns storage layout), never a shape.
+DESCRIPTOR_RELATION = "cellule_resource_descriptor"
+
+
+def scalar_descriptor(conn, resource_id):
+    """The live Cellule descriptor in ``scalar_descriptor``'s column order."""
+    row = conn.execute(
+        """SELECT d.descriptor->>'indicator_id',d.descriptor->>'theme_id',
+                  d.descriptor->>'label',d.descriptor->>'unit',
+                  d.descriptor->>'direction',d.descriptor->>'comparison_facet',
+                  """ + _ALLOWED_LEVELS_ARRAY + """,
+                  d.descriptor->>'denominator_semantics',
+                  d.descriptor->>'completeness',d.descriptor->>'descriptor_version'
+           FROM cellule_resource_descriptor d
+           JOIN resource_publication p ON p.resource_id=d.resource_id
+             AND p.content_version=d.content_version AND NOT p.retired
+           WHERE d.resource_id=%s""", (resource_id,)).fetchone()
+    return tuple(row) if row else None
+
+
+def descriptor_for(conn, resource_id, shape):
+    """The live descriptor in the layout the resource's own shape reads.
+
+    Only the shapes whose conversion exists are served from the store; a shape
+    with no registered layout here is not served from it.
+    """
+    if str(shape) != "scalar":
+        return None
+    return scalar_descriptor(conn, resource_id)
+
+
+def theme_levels(conn, resource_id, shape):
+    """``(theme_id, allowed_levels)`` for the comparison dispatch, or ``None``."""
+    descriptor = descriptor_for(conn, resource_id, shape)
+    if descriptor is None:
+        return None
+    return (descriptor[1], tuple(descriptor[6] or ()))
+
+
+def scalar_theme_levels(conn, resource_id):
+    return theme_levels(conn, resource_id, "scalar")
+
+
+def scalar_descriptor_rows(conn, resource_ids, theme_id=None, indicator_id=None):
+    """Cellule-stored scalar descriptors, in the theme query's column order."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    rows = conn.execute(
+        """SELECT d.resource_id,d.descriptor->>'label',d.descriptor->>'unit',
+                  d.descriptor->>'direction',d.descriptor->>'comparison_facet',
+                  """ + _ALLOWED_LEVELS_ARRAY + """,
+                  d.descriptor->>'descriptor_version'
+           FROM cellule_resource_descriptor d
+           JOIN resource_publication p ON p.resource_id=d.resource_id
+             AND p.content_version=d.content_version AND NOT p.retired
+           WHERE d.resource_id=ANY(%s)
+             AND (%s::text IS NULL OR d.descriptor->>'theme_id'=%s)
+             AND (%s::text IS NULL OR d.resource_id=%s)""",
+        (ids, theme_id, theme_id, indicator_id, indicator_id)).fetchall()
+    return [tuple(row) for row in rows]
+
+
+def merge_scalar_descriptors(conn, rows, theme_id, indicator_id=None):
+    """Legacy scalar descriptor rows plus the Cellule-stored ones, by identity.
+
+    The registry decides which store represents a resource: a legacy descriptor
+    row for a resource the registry places in the Cellule store is ignored, never
+    served twice.
+    """
+    cellule_ids = cellule_resource_ids(conn, "scalar")
+    if not cellule_ids:
+        return list(rows)
+    moved = set(cellule_ids)
+    merged = [row for row in rows if row[0] not in moved]
+    merged += scalar_descriptor_rows(conn, cellule_ids, theme_id, indicator_id)
+    return sorted(merged, key=lambda row: row[0])
+
+
+def scalar_resources(conn, theme_id, indicator_id=None):
+    """Cellule-stored scalar identities of one theme (the registry's answer)."""
+    cellule_ids = cellule_resource_ids(conn, "scalar")
+    if not cellule_ids:
+        return []
+    return [row[0] for row in scalar_descriptor_rows(
+        conn, cellule_ids, theme_id, indicator_id)]
+
+
+def scalar_fact_row(conn, resource_id, territory_type, territory_id, columns,
+                    content_version):
+    """One focal fact in the scalar response's row layout, or ``None``."""
+    selected = set(columns)
+    projection = ["f.resource_id", "f.target_id", "f.target_type"]
+    names = ["indicator_id", "territory_id", "territory_type"]
+    if "value" in selected:
+        projection.append("f.value")
+        names.append("value")
+    projection.append("f.status")
+    names.append("status")
+    for column in ("support_count", "denominator_count"):
+        if column in selected:
+            projection.append(f"f.{column}")
+            names.append(column)
+    names.extend(["label", "unit", "direction", "comparison_facet",
+                  "descriptor_version", "content_version", "sources"])
+    row = conn.execute(
+        "SELECT " + ",".join(projection) + """,
+                d.descriptor->>'label',d.descriptor->>'unit',
+                d.descriptor->>'direction',d.descriptor->>'comparison_facet',
+                d.descriptor->>'descriptor_version',%s AS content_version,
+                (SELECT json_agg(json_build_object('source_id',fs.source_id,
+                    'name',sd.name,'vintage_id',fs.vintage_id,
+                    'version',sv.version,'reference_date',sv.reference_date,
+                    'publication_date',sv.publication_date)
+                  ORDER BY fs.source_id,fs.vintage_id)
+                   FROM cellule_fact_source fs
+                   JOIN source_dataset sd ON sd.source_id=fs.source_id
+                   JOIN source_vintage sv ON sv.source_id=fs.source_id
+                     AND sv.vintage_id=fs.vintage_id
+                  WHERE fs.resource_id=f.resource_id
+                    AND fs.content_version=f.content_version
+                    AND fs.target_id=f.target_id AND fs.cellule_key=f.cellule_key) AS sources
+           FROM cellule_fact f
+           JOIN cellule_resource_descriptor d ON d.resource_id=f.resource_id
+             AND d.content_version=f.content_version
+           JOIN resource_publication p ON p.resource_id=f.resource_id
+             AND p.content_version=f.content_version AND NOT p.retired
+           WHERE f.resource_id=%s AND f.target_id=%s AND f.target_type=%s
+             AND f.target_type = ANY(""" + _ALLOWED_LEVELS_ARRAY + ")",
+        (content_version, resource_id, territory_id, territory_type)).fetchone()
+    return dict(zip(names, row)) if row else None
+
+
+def scalar_observation_rows(conn, resource_ids, cohort_type, members, territory_id,
+                            territory_type):
+    """Facts the selected-comparison projection reads, in its row layout."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return conn.execute(
+        """SELECT f.resource_id,f.target_id,f.target_type,f.value,f.status
+           FROM cellule_fact f
+           JOIN resource_publication p ON p.resource_id=f.resource_id
+             AND p.content_version=f.content_version AND NOT p.retired
+           WHERE f.resource_id=ANY(%s)
+             AND ((f.target_type=%s AND f.target_id=ANY(%s))
+               OR (f.target_id=%s AND f.target_type=%s))""",
+        (ids, cohort_type, list(members), territory_id, territory_type)).fetchall()
+
+
+def scalar_observation_sources(conn, resource_ids, cohort_type, members):
+    """Distinct source/vintage records behind those facts, one bounded query."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids or not members:
+        return []
+    return conn.execute(
+        """SELECT DISTINCT fs.resource_id,fs.source_id,fs.vintage_id,sd.name,
+                  sv.version,sv.reference_date,sv.publication_date
+           FROM cellule_fact_source fs
+           JOIN territory_reference t ON t.territory_id=fs.target_id
+           JOIN source_dataset sd ON sd.source_id=fs.source_id
+           JOIN source_vintage sv ON sv.source_id=fs.source_id
+             AND sv.vintage_id=fs.vintage_id
+           WHERE fs.resource_id=ANY(%s) AND fs.target_id=ANY(%s)
+             AND t.territory_type=%s
+           ORDER BY fs.resource_id,fs.source_id,fs.vintage_id""",
+        (ids, list(members), cohort_type)).fetchall()
+
+
+def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
+                      with_statistic):
+    """Published group statistics, in ``_published_scalar_comparison_results``' shape."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return conn.execute(
+        """SELECT g.resource_id,g.statistic,
+                  CASE WHEN %s THEN g.statistic_value ELSE NULL::double precision END,
+                  g.member_count,g.eligible_count,g.missing_count,
+                  g.lineage_source_count,
+                  ((g.eligible_count=0 AND g.statistic_value IS NULL) OR
+                   (g.eligible_count>0 AND g.statistic_value IS NOT NULL AND
+                    g.statistic_value NOT IN ('Infinity'::float8,'-Infinity'::float8,
+                      'NaN'::float8))) AS statistic_valid
+           FROM cellule_comparison_group g
+           JOIN resource_publication p ON p.resource_id=g.resource_id
+             AND p.content_version=g.content_version AND NOT p.retired
+           WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
+             AND g.group_id=%s AND g.cohort_type=%s""",
+        (with_statistic, ids, context, group_id, cohort_type)).fetchall()
+
+
+_TERRITORY_VALIDITY = """((t.status='measured' AND t.value IS NOT NULL AND t.rank IS NOT NULL
+            AND t.tie_count IS NOT NULL AND t.rank_size IS NOT NULL
+            AND t.tie_count>=1 AND t.rank_size>=1 AND t.rank>=1 AND t.rank<=t.rank_size
+            AND t.tie_count<=t.rank_size AND t.rank+t.tie_count<=t.rank_size+1)
+         OR (t.status IN ('suppressed','unsupported','not_available','not_published')
+             AND t.value IS NULL AND t.rank IS NULL AND t.tie_count IS NULL
+             AND t.rank_size IS NULL))"""
+
+_COMPARISON_POSITION_COLUMNS = """
+        t.resource_id,
+        CASE WHEN %s THEN t.value ELSE NULL::double precision END,t.status,
+        CASE WHEN %s THEN t.rank ELSE NULL::integer END,
+        CASE WHEN %s THEN t.tie_count ELSE NULL::integer END,
+        CASE WHEN %s THEN t.rank_size ELSE NULL::integer END,
+        """ + _TERRITORY_VALIDITY + """ AS result_valid"""
+
+_COMPARISON_POSITION_FROM = """
+        FROM cellule_comparison_territory t
+        JOIN resource_publication p ON p.resource_id=t.resource_id
+          AND p.content_version=t.content_version AND NOT p.retired
+        WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
+          AND t.cohort_type=%s"""
+
+
+def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
+                         territory_id, selected):
+    """One territory's published position, in the fixed-read projection's shape."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return conn.execute(
+        "SELECT " + _COMPARISON_POSITION_COLUMNS + _COMPARISON_POSITION_FROM +
+        " AND t.territory_id=%s",
+        ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
+         "rank_size" in selected, ids, context, group_id, cohort_type,
+         territory_id)).fetchall()
+
+
+def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members):
+    """Every selected member's published position, for ``member_ranks``."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return conn.execute(
+        """SELECT t.resource_id,t.territory_id,t.status,t.rank,t.tie_count,t.rank_size,
+                  """ + _TERRITORY_VALIDITY + """ AS result_valid
+           FROM cellule_comparison_territory t
+           JOIN resource_publication p ON p.resource_id=t.resource_id
+             AND p.content_version=t.content_version AND NOT p.retired
+           WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
+             AND t.cohort_type=%s AND t.territory_id=ANY(%s)
+           ORDER BY t.resource_id,t.territory_id""",
+        (ids, context, group_id, cohort_type, list(members))).fetchall()
+
+
+def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
+    """Comparison lineage rows, in ``comparison_source_lineage``'s read shape."""
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return conn.execute(
+        """SELECT l.resource_id,l.source_id,l.vintage_id,sd.name,sv.version,
+                  sv.reference_date,sv.publication_date,l.content_version
+           FROM cellule_comparison_source l
+           JOIN source_dataset sd ON sd.source_id=l.source_id
+           JOIN source_vintage sv ON sv.source_id=l.source_id
+             AND sv.vintage_id=l.vintage_id
+           WHERE l.resource_id=ANY(%s) AND l.comparison_context=%s
+             AND l.group_id=%s AND l.cohort_type=%s
+           ORDER BY l.resource_id,l.source_id,l.vintage_id""",
+        (ids, context, group_id, cohort_type)).fetchall()
+
+
+def cohort_fact_rows(conn, resource_id, content_version, territory_type,
+                     territory_ids, selected):
+    """A cohort's facts, in ``read_scalar_cohort``'s row layout."""
+    optional = {"value": "f.value AS value",
+                "support_count": "f.support_count AS support_count",
+                "denominator_count": "f.denominator_count AS denominator_count"}
+    projection = ["f.target_id AS territory_id", "f.target_type AS territory_type",
+                  "t.name AS territory_name"]
+    projection.extend(optional[field] for field in ("value", "support_count",
+                                                    "denominator_count")
+                      if field in selected)
+    projection.extend(("f.status", "s.source_id", "sd.name AS source_name",
+                       "s.vintage_id", "sv.version", "sv.reference_date",
+                       "sv.publication_date"))
+    return conn.execute(
+        "SELECT " + ",".join(projection) + """
+           FROM cellule_fact f
+           JOIN territory_reference t ON t.territory_id=f.target_id
+             AND t.territory_type=f.target_type
+           LEFT JOIN cellule_fact_source s ON s.resource_id=f.resource_id
+             AND s.content_version=f.content_version AND s.target_id=f.target_id
+             AND s.cellule_key=f.cellule_key
+           LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
+           LEFT JOIN source_vintage sv ON sv.source_id=s.source_id
+             AND sv.vintage_id=s.vintage_id
+          WHERE f.resource_id=%s AND f.content_version=%s
+            AND f.target_type=%s AND f.target_id=ANY(%s::text[])
+          ORDER BY f.target_id,s.source_id,s.vintage_id""",
+        (resource_id, content_version, territory_type,
+         list(territory_ids))).fetchall()
+
+
+def cohort_counts(conn, resource_id, content_version, territory_type, territory_ids):
+    """``(facts, provenance_rows)`` for one cohort, for the bounded preflight."""
+    ids = list(territory_ids)
+    facts = conn.execute(
+        """SELECT count(*) FROM cellule_fact WHERE resource_id=%s
+             AND content_version=%s AND target_type=%s AND target_id=ANY(%s::text[])""",
+        (resource_id, content_version, territory_type, ids)).fetchone()[0]
+    provenance = conn.execute(
+        """SELECT count(*) FROM cellule_fact_source WHERE resource_id=%s
+             AND content_version=%s AND target_id=ANY(%s::text[])""",
+        (resource_id, content_version, ids)).fetchone()[0]
+    return int(facts), int(provenance)
+
+
+def comparison_marker(conn, resource_ids):
+    """The Cellule store's comparison marker, in the legacy marker's row shape.
+
+    The registry row is the pointer; the counts prove the published comparison
+    belongs to that one live version.
+    """
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return {}
+    rows = conn.execute(
+        """SELECT p.resource_id,p.content_version,p.content_version,
+                  p.reference_content_version,
+                  (SELECT count(*) FROM cellule_comparison_group g
+                    WHERE g.resource_id=p.resource_id
+                      AND g.content_version=p.content_version),
+                  (SELECT count(*) FROM cellule_comparison_territory t
+                    WHERE t.resource_id=p.resource_id
+                      AND t.content_version=p.content_version),
+                  (SELECT count(*) FROM cellule_comparison_source l
+                    WHERE l.resource_id=p.resource_id
+                      AND l.content_version=p.content_version)
+           FROM resource_publication p
+           WHERE p.resource_id=ANY(%s) AND NOT p.retired""", (ids,)).fetchall()
+    return {row[0]: tuple(row[1:]) for row in rows}

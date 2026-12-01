@@ -39,7 +39,8 @@ def test_044_through_049_are_the_pinned_migration_numbers():
     assert 47 in numbers, "the per-resource profile comparison migration must be 047 (#1138)"
     assert 48 in numbers, "the resource discovery descriptor migration must be 048 (#1140)"
     assert 49 in numbers, "the typed-reading contract migration must be 049 (#1141)"
-    assert not any(number > 49 for number in numbers), numbers
+    assert 50 in numbers, "the Cellule store migration must be 050 (#1216)"
+    assert not any(number > 50 for number in numbers), numbers
 
 
 def test_schema_and_migration_widen_the_same_five_context_checks():

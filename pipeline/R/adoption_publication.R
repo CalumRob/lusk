@@ -136,7 +136,10 @@ adopter_artefacts <- function(builds, artefacts, dry_run = FALSE, lock = NULL,
           artefact <- artefacts[[id]]
           ecrire_registre_ressource(con, id, as.character(artefact$forme),
             as.character(artefact$version),
-            reference_content_version = reference$version, retired = FALSE)
+            reference_content_version = reference$version, retired = FALSE,
+            # `adopt` s'exécute AVANT la migration 049, donc avant que le registre
+            # ne porte un magasin : la ligne n'en nomme aucun (le schéma décide).
+            storage = NULL)
           # Migration 048: discovery descriptors are version-bound to the
           # registry row and travel through the SAME shared writer as apply.
           ecrire_descripteurs_ressource(con, artefact)

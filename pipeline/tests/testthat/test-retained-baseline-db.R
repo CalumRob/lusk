@@ -40,6 +40,11 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   on.exit(DBI::dbDisconnect(con), add = TRUE, after = FALSE)
   schema <- .guarded_schema_build(con, "it_baseline_", function(schema) {
     .adopt_db_initialize_schema(con, schema)
+    # A retained baseline is a POST-049 database: its registry carries the store
+    # column (migration 050) that the publishers write.
+    DBI::dbExecute(con, paste0(
+      "ALTER TABLE resource_publication ADD COLUMN IF NOT EXISTS storage text ",
+      "NOT NULL DEFAULT 'legacy' CHECK (storage IN ('legacy','cellule'))"))
     schema
   })$value
   on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),

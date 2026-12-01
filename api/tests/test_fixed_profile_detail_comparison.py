@@ -199,6 +199,9 @@ def test_fixed_profile_indicator_preflight_keeps_peer_ranks_out_of_the_fixed_sur
             if "to_regclass" in sql:
                 table = params[0] if params else None
                 return Cursor([("profile_descriptor",)] if table == "profile_descriptor" else [(None,)])
+            if "FROM resource_publication" in sql:
+                # No live registry row in this fixture: the legacy tables answer.
+                return Cursor([])
             if "SELECT 1 FROM profile_descriptor WHERE indicator_id=%s" in sql:
                 return Cursor([(1,)])
             if "SELECT theme_id,allowed_levels FROM profile_descriptor" in sql:
