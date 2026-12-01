@@ -191,6 +191,7 @@ def read_scalar_cohort(conn, item, resource, cohort, fields):
     desc = dict(zip(("indicator_id", "theme_id", "label", "unit", "direction",
                      "comparison_facet", "allowed_levels", "denominator_semantics",
                      "completeness", "descriptor_version"), descriptor))
+    desc["absence_rule"] = absence_rule()
     observations = list(grouped.values())
     if any(not fact["sources"] for fact in observations):
         raise HTTPException(503, "Scalar observation provenance is incomplete")
@@ -347,6 +348,7 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
         "allowed_levels": descriptor[4], "completeness": descriptor[5],
         "descriptor_version": descriptor[6], "comparison_scalar": descriptor[10],
         "required_scalar_version": descriptor[11], "denominator_semantics": descriptor[12],
+        "absence_rule": absence_rule(),
         "axes": [{**axis, "unit": detail_units[axis["key"]] if axis["name"] == "detail" else axis["unit"]}
                  for axis in (*axes_by_name.get("detail", []), *axes_by_name.get("sex", []))],
         "comparison_point": (None if descriptor[10] else {
@@ -638,7 +640,8 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
         "completeness": descriptor[2], "comparison_point": descriptor[3],
         "label": descriptor[4], "unit": descriptor[5], "direction": descriptor[6],
         "source_id": descriptor[7], "vintage_id": descriptor[8],
-        "descriptor_version": descriptor[9], "allowed_levels": descriptor[10]}
+        "descriptor_version": descriptor[9], "allowed_levels": descriptor[10],
+        "absence_rule": absence_rule()}
     return {"resource": item.resource, "target": item.target.model_dump(),
         "cohort": cohort.envelope(),
         "content_version": marker[0], "reference_content_version": marker[1],

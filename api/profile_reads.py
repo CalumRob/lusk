@@ -3,6 +3,7 @@ from fastapi import HTTPException
 from api import cellule_store
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
+from api.read_rows import absence_rule
 from api.resource_publication import (live_resource_publications,
                                        live_territory_reference_version)
 
@@ -141,7 +142,7 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
             'content_version': publications[d[0]].content_version,
             'reference_content_version': publications[d[0]].reference_content_version,
             'comparison_scalar': d[8], 'required_scalar_version': d[9],
-            'allowed_levels': d[3],
+            'allowed_levels': d[3], 'absence_rule': absence_rule(),
             'comparison_point': None if d[8] else {'detail': d[5], 'sex': d[6], 'direction': d[7], 'unit': comparison_unit},
             'axes': [{'name': name, 'key': key, 'label': label, 'order': order,
                       'unit': detail_units[key] if name == 'detail' else unit} for name,key,label,order,unit in axes],

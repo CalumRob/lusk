@@ -300,6 +300,9 @@ STATUS_MAP = {
     "missing": "not_available", "unavailable": "not_available",
 }
 NULL_STATUS_FAMILIES = {"anchored_membership"}
+# A named reference is a target of its owner's series and AEDAR keeps its flat
+# aggregate attributes (T6): neither carries a descriptor of its own here.
+NO_DECLARED_RULE_FAMILIES = {"named_reference", "aedar"}
 CELLULE_STATUSES = {"measured", "suppressed", "not_available", "unsupported", "not_published"}
 STATUS_INDEX = 4  # position of the status in a comparable fact tuple (`_fact`)
 VALUE_INDEX = 3
@@ -516,8 +519,14 @@ def test_one_envelope_carries_the_same_facts_as_its_pre_t1_shapes(
     assert [answer["status"] for answer in base] == [200] * len(payloads), (
         base_ref, base)
 
-    new_facts = _new_facts(_answer(client, facts_payload))
+    new_body = _answer(client, facts_payload)
+    new_facts = _new_facts(new_body)
     old_facts = _base_facts(base[0]["body"])
+    # T2: the resource declares its Règle d'absence (every fixture resource reads
+    # a missing Cellule as missing, never zero and never « non »).
+    if family not in NO_DECLARED_RULE_FAMILIES:
+        declared = new_body.get("absence_rule") or (new_body.get("descriptor") or {}).get("absence_rule")
+        assert declared == "missing", (family, declared)
     assert new_facts, f"{family}: the new envelope carries no fact"
     assert old_facts, f"{family}/{base_ref}: the pre-T1 readers carry no fact"
     assert len(new_facts) == len(old_facts) == expected_facts, family
