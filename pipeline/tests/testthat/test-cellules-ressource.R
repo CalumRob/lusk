@@ -30,10 +30,15 @@ test_that("la clé de Cellule suit la grammaire compacte du magasin (#1219)", {
                "^[A-Za-z0-9_.:-]{1,64}$")
   expect_error(cle_cellule(list(h = c("10", "15"))), "one non-empty value")
   expect_error(cle_cellule(list(h = "")) , "one non-empty value")
-  # La clé de Bloc retire la coordonnée packée, et une clé vide retombe sur « 0 ».
-  expect_identical(cle_bloc("t:A504.h:10.m:walk.s:share", "h"), "t:A504.m:walk.s:share")
-  expect_identical(cle_bloc("t:A504.h:10.m:walk.s:share", c("h", "m", "s")), "t:A504")
-  expect_identical(cle_bloc("0"), "0")
+  # La clé de Bloc retire la coordonnée packée des COORDONNÉES (jamais d'un
+  # découpage de chaîne : `.` est légal dans une valeur). Une clé vide retombe
+  # sur « 0 ».
+  coords <- list(t = "A.1", h = "10", m = "walk", s = "share")
+  expect_identical(cle_bloc(coords, "h"), "m:walk.s:share.t:A.1")
+  expect_identical(cle_bloc(coords, c("h", "m", "s")), "t:A.1")
+  expect_identical(cle_bloc(coords), cle_cellule(coords))
+  expect_identical(cle_bloc(list()), "0")
+  expect_identical(cle_bloc(coords, names(coords)), "0")
 })
 
 test_that("le convertisseur scalaire projette les lignes de la forme dans les Blocs", {

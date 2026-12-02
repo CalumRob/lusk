@@ -275,19 +275,82 @@ schema holding `densite` in the 050 layout.
 
 ### Operator flow
 
-Apply 050 (already live) then:
+`051` is destructive to the 050 store relations and **must be applied in a
+short window** with the API of the new release deployed immediately after it.
+The registry row for `densite` already says `storage='cellule'`; at 051's
+`COMMIT` the previous API loses `cellule_fact` and fails every `densite` read,
+and the new API cannot run before 051 exists. Only `densite` reads fail in
+between. Nothing else in the serving schema changes.
 
-```powershell
-psql -v ON_ERROR_STOP=1 -f api/migrations/051_cellule_blocs.sql
-```
+**051 md5: `7911D3C5298AFFDE1FAFC46D86A3ECE8`**
+(`api/migrations/051_cellule_blocs.sql`).
 
-**Migration 051 must be applied before moving a resource into the Bloc store
-(`apply --to-cellules`) or returning one (`apply --to-legacy`), and before the
-new API reader.** `apply` refuses a schema that has the 050 store column but not
-the Bloc layout with the typed reason `migration_051_absente`, before any write.
-Nothing switches automatically: a resource moves to the store only through
-`apply --to-cellules`, and returns through `apply --to-legacy` (#1241), exactly
-as for 050.
+Before the window, on the owner's PC with the serving credential set
+process-scoped:
+
+1. Take and restore-test a fresh `pg_dump -Fc`; record the database, schema,
+   roles/grants, timestamp and backup location. This dump is the rollback.
+2. Rehearse on `lusk_rehearsal`: restore the dump there and apply 051 with the
+   command below, then compare the counts in step 4. The guarded conversion
+   proof `api/tests/integration/test_cellule_store_http.py` (test
+   `test_migration_051_converts_a_050_schema_to_identical_answers`) proves on
+   `lusk_it_contract` that a schema holding `densite` in the 050 layout answers
+   byte-identically after 051; it does not replace the `lusk_rehearsal` run.
+3. Record the 050 counts **before** the window (run with the target schema
+   first in `search_path`):
+
+   ```sql
+   SELECT 'cellule_fact' AS relation, resource_id, count(*) AS n
+   FROM cellule_fact GROUP BY resource_id
+   UNION ALL SELECT 'cellule_fact_source', resource_id, count(*)
+   FROM cellule_fact_source GROUP BY resource_id
+   UNION ALL SELECT 'cellule_comparison_group', resource_id, count(*)
+   FROM cellule_comparison_group GROUP BY resource_id
+   UNION ALL SELECT 'cellule_comparison_territory', resource_id, count(*)
+   FROM cellule_comparison_territory GROUP BY resource_id
+   UNION ALL SELECT 'cellule_comparison_source', resource_id, count(*)
+   FROM cellule_comparison_source GROUP BY resource_id
+   ORDER BY 1, 2;
+   ```
+
+4. Apply 051 once. The file owns its transaction; **do not add
+   `--single-transaction`** — it would wrap the file's own `BEGIN`/`COMMIT` and
+   turn any failure into a session-level aborted transaction instead of the
+   migration's clean rollback.
+
+   ```powershell
+   docker exec -i lusk-db-postgres-1 psql -X -U postgres -d <db> `
+     -v ON_ERROR_STOP=1 < api/migrations/051_cellule_blocs.sql
+   ```
+
+5. Immediately deploy the API (and the app release, T1 is already on main).
+   Verify the 051 counts **after** the window:
+
+   ```sql
+   SELECT 'cellule_bloc' AS relation, resource_id, count(*) AS n
+   FROM cellule_bloc GROUP BY resource_id
+   UNION ALL SELECT 'cellule_bloc_source', resource_id, count(*)
+   FROM cellule_bloc_source GROUP BY resource_id
+   UNION ALL SELECT 'cellule_comparison_group', resource_id, count(*)
+   FROM cellule_comparison_group GROUP BY resource_id
+   UNION ALL SELECT 'cellule_comparison_territory', resource_id, count(*)
+   FROM cellule_comparison_territory GROUP BY resource_id
+   UNION ALL SELECT 'cellule_comparison_source', resource_id, count(*)
+   FROM cellule_comparison_source GROUP BY resource_id
+   ORDER BY 1, 2;
+   ```
+
+   For `densite` (the only resource in the store) each 050 Cellule becomes one
+   Bloc of length 1: `cellule_fact` count = `cellule_bloc` count, and the
+   source/comparison counts are equal before and after. A later resource with
+   `axis_length > 1` legitimately has fewer Blocs than Cellules.
+
+Rollback is restoring the pre-051 dump; there is no down migration.
+
+**After 051**, `apply` refuses a schema with the 050 store column but no Bloc
+layout with the typed reason `migration_051_absente` before any write. Nothing
+switches automatically: a resource moves into the store only through
+`apply --to-cellules`, and returns through `apply --to-legacy` (#1241).
 
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 

@@ -13,31 +13,42 @@
 # groupé : un littéral de tableau par Bloc, jamais un formatage par élément.
 
 # Littéraux PostgreSQL construits en bloc depuis les listes du convertisseur.
-.litteral_nombres <- function(x) {
-  if (is.null(x)) return(NA_character_)
-  s <- vapply(as.numeric(x), function(v) if (is.na(v)) "NULL" else
-    sprintf("%.17g", v), character(1))
-  paste0("{", paste(s, collapse = ","), "}")
+# Le formatage des éléments est fait UNE fois sur le vecteur aplati de tous les
+# Blocs ; seule la mise entre accolades reste par Bloc. Jamais un `sprintf` par
+# élément dans une boucle R (ADR-0050 amendement C, #1254).
+.litteraux_groupes <- function(xs, formater) {
+  longueurs <- lengths(xs)
+  sortie <- rep(NA_character_, length(xs))
+  garnis <- which(longueurs > 0L)
+  if (!length(garnis)) return(sortie)
+  aplati <- unlist(xs[garnis], use.names = FALSE)
+  texte <- formater(aplati)
+  fins <- cumsum(longueurs[garnis])
+  debuts <- fins - longueurs[garnis] + 1L
+  sortie[garnis] <- vapply(seq_along(garnis), function(i)
+    paste0("{", paste(texte[debuts[[i]]:fins[[i]]], collapse = ","), "}"),
+    character(1))
+  sortie
 }
 
-.litteral_logiques <- function(x) {
-  if (is.null(x)) return(NA_character_)
-  s <- ifelse(is.na(x), "NULL", ifelse(as.logical(x), "true", "false"))
-  paste0("{", paste(s, collapse = ","), "}")
-}
+.litteraux_nombres <- function(xs) .litteraux_groupes(xs, function(v)
+  ifelse(is.na(v), "NULL", sprintf("%.17g", as.numeric(v))))
 
-.litteral_entiers <- function(x) {
-  if (is.null(x)) return(NA_character_)
-  s <- ifelse(is.na(x), "NULL", as.character(as.integer(x)))
-  paste0("{", paste(s, collapse = ","), "}")
-}
+.litteraux_logiques <- function(xs) .litteraux_groupes(xs, function(v)
+  ifelse(is.na(v), "NULL", ifelse(as.logical(v), "true", "false")))
 
-.litteral_textes <- function(x) {
-  if (is.null(x)) return(NA_character_)
-  s <- vapply(x, function(v) if (is.na(v)) "NULL" else
-    paste0('"', gsub('(["\\\\])', '\\\\\\1', as.character(v)), '"'), character(1))
-  paste0("{", paste(s, collapse = ","), "}")
-}
+.litteraux_entiers <- function(xs) .litteraux_groupes(xs, function(v)
+  ifelse(is.na(v), "NULL", as.character(as.integer(v))))
+
+.litteraux_textes <- function(xs) .litteraux_groupes(xs, function(v)
+  ifelse(is.na(v), "NULL",
+         paste0('"', gsub('(["\\\\])', '\\\\\\1', as.character(v)), '"')))
+
+# Une entrée (un Bloc) : même sortie que les précédents littéraux unitaires.
+.litteral_nombres <- function(x) .litteraux_nombres(list(x))[[1L]]
+.litteral_logiques <- function(x) .litteraux_logiques(list(x))[[1L]]
+.litteral_entiers <- function(x) .litteraux_entiers(list(x))[[1L]]
+.litteral_textes <- function(x) .litteraux_textes(list(x))[[1L]]
 
 # L'invariant par élément. `valeurs`/`membres` sont des listes de vecteurs,
 # `etats` une liste de codes, `motifs` une liste (ou NULL). Une longueur nulle
@@ -100,10 +111,10 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
     target_id = as.character(blocs$target_id),
     target_type = as.character(blocs$target_type),
     axis_length = as.integer(blocs$axis_length),
-    values = vapply(blocs$values, .litteral_nombres, character(1)),
-    values_boolean = vapply(blocs$values_boolean, .litteral_logiques, character(1)),
-    statuses = vapply(blocs$statuses, .litteral_entiers, character(1)),
-    reasons = vapply(blocs$reasons, .litteral_textes, character(1)),
+    values = .litteraux_nombres(blocs$values),
+    values_boolean = .litteraux_logiques(blocs$values_boolean),
+    statuses = .litteraux_entiers(blocs$statuses),
+    reasons = .litteraux_textes(blocs$reasons),
     support_count = blocs$support_count,
     denominator_count = blocs$denominator_count,
     stringsAsFactors = FALSE)
@@ -121,18 +132,17 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 .ecrire_cellules_comparaison <- function(con, rows) {
   groupes <- rows$cellule_comparison_group
   if (nrow(groupes)) {
-    groupes$statistic_values <- vapply(groupes$statistic_values,
-                                       .litteral_nombres, character(1))
+    groupes$statistic_values <- .litteraux_nombres(groupes$statistic_values)
     DBI::dbWriteTable(con, "cellule_comparison_group", groupes, append = TRUE,
                       row.names = FALSE)
   }
   territoires <- rows$cellule_comparison_territory
   if (nrow(territoires)) {
-    for (colonne in c("values", "statuses", "ranks", "tie_counts", "rank_sizes"))
-      territoires[[colonne]] <- vapply(
-        territoires[[colonne]],
-        if (colonne %in% c("values")) .litteral_nombres else .litteral_entiers,
-        character(1))
+    limites <- c(values = .litteraux_nombres, statuses = .litteraux_entiers,
+                 ranks = .litteraux_entiers, tie_counts = .litteraux_entiers,
+                 rank_sizes = .litteraux_entiers)
+    for (colonne in names(limites))
+      territoires[[colonne]] <- limites[[colonne]](territoires[[colonne]])
     DBI::dbWriteTable(con, "cellule_comparison_territory", territoires,
                       append = TRUE, row.names = FALSE)
   }

@@ -83,11 +83,18 @@ def test_reader_can_select_but_not_mutate_the_cellule_store():
     assert "TO lusk_publisher" in publisher
 
 
-def test_fresh_schema_carries_the_051_bloc_layout():
+def test_fresh_schema_carries_the_051_bloc_layout_and_the_050_store_column():
     """Retired here, moved to migration 051: 050 is applied live, so its own
     fresh-install parity is now the Bloc layout's contract
-    (``test_cellule_bloc_migration_contract.py``)."""
+    (``test_cellule_bloc_migration_contract.py``). The registry's store column,
+    added by 050, is still exactly its definition: it must not drift."""
     schema = SCHEMA.read_text(encoding="utf-8")
     assert "CREATE TABLE cellule_bloc (" in schema
     assert "CREATE TABLE cellule_dimension" not in schema
+    assert ("ALTER TABLE resource_publication\n"
+            "  ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'\n"
+            "  CHECK (storage IN ('legacy','cellule'));") in schema
+    assert ("ALTER TABLE resource_publication\n"
+            "  ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'\n"
+            "  CHECK (storage IN ('legacy','cellule'));") in _m()
 

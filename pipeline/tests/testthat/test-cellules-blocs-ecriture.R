@@ -1,5 +1,8 @@
 # Loi par élément de l'écrivain des Blocs de Cellules (ADR-0050 amendement C,
-# #1262) — tests sans base. Porte les 25 cas de rejet de #1254 côté écrivain.
+# #1262) — tests sans base. Porte les cas d'écrivain de #1254 qui s'appliquent
+# (valeur/statut, statut hors jeu, longueur d'axe, non-fini, membre, motif).
+# La provenance mixte est refusée par l'ÉCRIVAIN SEUL : le SQL voit l'union des
+# lignes de source d'un Bloc et ne peut pas savoir quelles Cellules les portaient.
 
 .bloc_ok <- function(n = 2L, longueur = 4L) {
   values <- I(replicate(n, rep(0.5, longueur), simplify = FALSE))
@@ -89,6 +92,20 @@ test_that("l'écrivain construit des littéraux de tableau en bloc", {
   expect_identical(.litteral_logiques(c(TRUE, NA, FALSE)), "{true,NULL,false}")
   expect_identical(.litteral_textes(c(NA, 'secret "stat"')), '{NULL,"secret \\"stat\\""}')
   expect_true(is.na(.litteral_nombres(NULL)))
+  # La forme vectorisée (un seul formatage pour tous les Blocs) rend exactement
+  # la même sortie que la forme unitaire.
+  nombres <- list(c(0.5, NA), c(1, 2), NULL)
+  expect_identical(.litteraux_nombres(nombres),
+                   vapply(nombres, .litteral_nombres, character(1)))
+  entiers <- list(c(1L, NA), c(2L, 3L), NULL)
+  expect_identical(.litteraux_entiers(entiers),
+                   vapply(entiers, .litteral_entiers, character(1)))
+  logiques <- list(c(TRUE, NA), c(FALSE), NULL)
+  expect_identical(.litteraux_logiques(logiques),
+                   vapply(logiques, .litteral_logiques, character(1)))
+  textes <- list(c(NA, "a"), c("b.c"), NULL)
+  expect_identical(.litteraux_textes(textes),
+                   vapply(textes, .litteral_textes, character(1)))
 })
 
 test_that("l'écrivain refuse de paquer des Cellules de provenance différente", {

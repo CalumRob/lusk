@@ -53,18 +53,12 @@ cle_cellule <- function(coordonnees = list()) {
   cle
 }
 
-# La clé d'un Bloc = la clé de Cellule sans la coordonnée packée. Pour un Bloc de
-# longueur 1 sans axe, c'est la clé de la Cellule elle-même.
-cle_bloc <- function(cle, coordonnees_packees = character()) {
-  if (!length(coordonnees_packees)) return(cle)
-  morceaux <- strsplit(cle, ".", fixed = TRUE)[[1L]]
-  gardes <- morceaux[!vapply(morceaux, function(m)
-    any(startsWith(m, paste0(coordonnees_packees, ":"))), logical(1))]
-  if (!length(gardes)) return("0")
-  bloc <- paste(gardes, collapse = ".")
-  if (!grepl(CELLULE_CLE_GRAMMAIRE, bloc, perl = TRUE))
-    stop("Bloc key must follow the compact store grammar: ", bloc, call. = FALSE)
-  bloc
+# La clé d'un Bloc = la clé de Cellule sans la coordonnée packée. Elle est
+# construite depuis les COORDONNÉES (jamais en découpant une chaîne de clé : `.`
+# est légal dans une valeur, donc une chaîne n'est pas analysable sans ambiguïté).
+cle_bloc <- function(coordonnees = list(), coordonnees_packees = character()) {
+  gardees <- coordonnees[!names(coordonnees) %in% as.character(coordonnees_packees)]
+  cle_cellule(gardees)
 }
 
 .cellules_vide <- function(champs, types = rep("character", length(champs))) {

@@ -569,6 +569,18 @@ def test_migration_051_converts_a_050_schema_to_identical_answers():
         assert fixture.publisher.execute(
             "SELECT to_regclass('cellule_fact')").fetchone()[0] is None
 
+        # Replay-safe: a second run changes nothing (the deferred triggers are
+        # dropped and recreated, the conversion block is skipped).
+        tables = ("cellule_bloc", "cellule_bloc_source",
+                  "cellule_comparison_group", "cellule_comparison_territory",
+                  "cellule_comparison_source")
+        before_replay = {table: fixture.publisher.execute(
+            f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables}
+        fixture.publisher.execute(MIGRATION_051.read_text(encoding="utf-8"))
+        after_replay = {table: fixture.publisher.execute(
+            f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables}
+        assert after_replay == before_replay
+
         apres = _read_answers(fixture.client)
         assert apres, "no request was answered"
         for label in avant:

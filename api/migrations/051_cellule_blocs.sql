@@ -212,6 +212,10 @@ BEGIN
  END IF;
  RETURN NULL;
 END $m051_source$;
+-- Re-runnable: the trigger names are stable, so a replay drops and recreates
+-- them instead of failing on an existing trigger.
+DROP TRIGGER IF EXISTS cellule_bloc_source_required ON cellule_bloc;
+DROP TRIGGER IF EXISTS cellule_bloc_source_not_empty ON cellule_bloc_source;
 CREATE CONSTRAINT TRIGGER cellule_bloc_source_required
 AFTER INSERT OR UPDATE ON cellule_bloc DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION assert_cellule_bloc_has_source();

@@ -82,6 +82,10 @@ def test_provenance_is_per_bloc_and_deferred():
     assert "bloc_key text NOT NULL" in body
     assert "cellule_bloc_source_required" in _m()
     assert "cellule bloc lacks a source-vintage association" in _m()
+    # Replay-safe: the triggers are dropped before being recreated.
+    assert "DROP TRIGGER IF EXISTS cellule_bloc_source_required ON cellule_bloc" in _m()
+    assert ("DROP TRIGGER IF EXISTS cellule_bloc_source_not_empty "
+            "ON cellule_bloc_source" in _m())
 
 
 def test_the_descriptor_declares_the_packed_axis_and_filterable_measures():
