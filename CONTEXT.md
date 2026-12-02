@@ -107,6 +107,7 @@ _Avoid_: section de page, panneau, card
 An exploratory visual model for the **Fiche d'identité**: a territory fiche that feels like a notebook or field report, giving Lusk a recognisable identity beyond a conventional data dashboard. The first direction is a long scroll with each subgroup treated as a possible page/chapter, and a compact sticky **Sommaire du cahier** in the desktop margin; mobile would use an accessible collapsed navigation. The margin may carry the chapter title, short description, sources, and useful links, while the main field carries the reading and evidence. A carousel or page-at-a-time mode remains a possible later layer. The existing #499 « Cahier » prototype is useful for this structure, but its visual language is not a reference: it inherited the incumbent Manrope/Newsreader, theme washes, card/tile grammar, and dashboard vocabulary that #511 is now questioning. Keep the structural experiment; treat its skin as an anti-reference. This is not a locked visual decision and does not amend `DESIGN.md`.
 
 **Marelle (Cahier design reference)**:
+**Retired (owner, 2026-12-02):** the Marelle typeface does not survive the Cahier rewrite, not even as an optional text style. Historical record:
 The free, OFL-licensed cursive typeface created for teaching handwriting in primary school ([official site](https://marelle.forge.apps.education.fr/)). It is not intended for full-cursive use in Lusk; it may be tested as restrained marginalia, a handwritten annotation, a single emphasized word, or a small chapter/page label. Body copy, data, sources, controls, and essential meaning remain in the existing accessible typography. Treat it as a possible identity accent—or inspiration only—until a prototype proves that it adds warmth without reducing credibility or legibility. Any use must account for the current `DESIGN.md` rule of two type families.
 
 **Aperçu**:
@@ -118,7 +119,7 @@ _Avoid_: Vue d'ensemble, overview, accueil (the landing page, not the tab)
 **Story**:
 **Retired product concept (2026-08-28).** Story selection, candidate pools, and salience no longer define the fiche: every territory uses the same underlying data and the app determines the data-deterministic text that presents it. `story_key`, `salience_reason`, `histoires`, and related pipeline fields remain historical/schema vocabulary until the payload is migrated; they must not become new product-side ownership rules.
 **Lecture**:
-The block-local reading aid for a ContentSection: a **Marelle** and, where needed, a compact **Comment lire** explanation of the measure or figure. The main interpretation of a Cahier page belongs to its **Page rundown**, not by default to every block. A lecture may have figures as evidence, but it does not require every ContentSection to have a prose paragraph or every figure family to be implemented. The lecture is a presentation of data, not a pipeline-selected Story.
+**Retiring (owner, 2026-12-02):** with the **Modèle**, text no longer adapts to a territory's data; Lecture, **Marelle**, **Page rundown** and **Figure textuelle** retire with the generated readings (timing undecided; the future of **Comment lire** is open). Definition while it lasts: the block-local reading aid for a ContentSection: a **Marelle** and, where needed, a compact **Comment lire** explanation of the measure or figure. The main interpretation of a Cahier page belongs to its **Page rundown**, not by default to every block. A lecture may have figures as evidence, but it does not require every ContentSection to have a prose paragraph or every figure family to be implemented. The lecture is a presentation of data, not a pipeline-selected Story.
 _Avoid_: Story (retired product concept), récit, insight
 
 **Page rundown**:
@@ -226,12 +227,72 @@ The declared cross-territory cloud of a **relationship**-family **Page d'indicat
 _Avoid_: nuage de points (the chart type, not the grammar's sense), corrélation (never claimed — the cloud reads two declared forces side by side), scatter plot (English)
 
 **Atelier**:
-The public, expert-register exploration page (`/atelier`, decided 2026-11-20, ADR-0046) where a reader builds their own **Figures d'atelier** from published **Cellules** and **Formules**. It shares the visual language of the current production cahier pages but is not the Cahier: Lusk writes no Lecture, Marelle or Page rundown there and never claims a reading. The reader may title the page and each figure and write their own prose blocks, in a small Markdown subset (headings, bold, italic, lists) that never renders links; that text is the reader's, never presented as Lusk's. A blank Atelier opens on an empty page with « Ajouter une figure »; its whole state lives in its link, so an Atelier is shared by sharing its URL. Entry points: the main navigation, a Page d'indicateur (its cell pre-filled), and a fiche section (its cells, its territory selected, and its **Contexte de comparaison** expressed as a **Filtre de population**).
-_Avoid_: playground (English), Cahier (the fiche's visual model), Carnet (confusable with the Cahier), explorateur, labo
+The public editor (`/atelier`, ADR-0046) in which a **Cahier** is built from **Blocs** bound to published **Cellules** and reader **Formules**. Readers use it for their own Cahiers, kept on their device and shared by **Lien de partage**; the owner uses the same public editor to author **Modèles** and published Cahiers, only saving them into the repository being owner-only (dev). **Reshaped 2026-12-02 (owner):** the Atelier is no longer itself the page — it edits a Cahier. Reader text is the reader's, never presented as Lusk's, and renders no link but a Mention de source. Entry points: the main navigation and « Ouvrir dans l'Atelier » on any published Cahier, territory pages included (a reader's copy, its territory selected).
+_Avoid_: playground (English), Carnet (confusable with the Cahier), explorateur, labo
 
-**Figure d'atelier**:
-One reader-built figure in an Atelier — a nuage, a distribution, a table, or a classement — with its own level, its own **Filtre de population**, its own reader-editable title and axis titles, and its own **variables** (x, y, taille, couleur), each bound to one Cellule, a Formule, or (couleur only) a Catégorie or Appartenance. Figures and the reader's prose blocks flow as one reorderable page, with no sections, numbering or figure frames; a selected territory is highlighted in every figure that contains it. Territories of another level may appear only as labelled overlay marks carrying their own published facts. A figure has no rank, direction or comparison statistic of its own.
-_Avoid_: graphique, widget, Figure family (the fiche's declared evidence shapes), Relation (the declared cloud of a Page d'indicateur)
+**Cahier** (owner, 2026-12-02):
+A composed document of ordered pages holding **Blocs** — figures bound to published Cellules (or Formules, in a reader's Cahier only) and texts, which may carry inline numbers — rendered in any **Format**. A Cahier has no sections (owner, 2026-12-02): a heading is a text Bloc, and anchors, export and exploration hang off Pages, headings and Figures. A reader's Cahier is concrete; a territory page is a **Modèle** applied to a Territoire. Supersedes the 2026-08-27 « Cahier (design exploration) » sense of a visual model for the fiche.
+_Avoid_: document, rapport, note, dashboard
+
+**Modèle** (owner, 2026-12-02):
+A Cahier whose territory is left open: it **s'applique à un Territoire**, from which its level, Appartenances and default Contexte de comparaison derive. Territory pages are the owner's published Modèles — one per Thème serving every level to start; a Bloc may declare the levels it applies to and is absent elsewhere. A published Modèle binds only published Cellules, never Formules — a Formule wanted on a public page is first published by the pipeline. A reader may also leave their Cahier's territory open. Not to be confused with the retired **Modèle de lecture**.
+_Avoid_: gabarit, template (English), paramètre (for the territory it applies to)
+
+**Page** (of a Cahier, owner 2026-12-02):
+The authored chapter of a Cahier: a title, an entry in the sommaire and an anchor, identical in every Format. Distinct from the physical **Feuille** and **Diapositive**.
+_Avoid_: feuille, diapositive, écran
+
+**Feuille / Diapositive** (owner, 2026-12-02):
+The fixed-size physical unit of the *A4* and *Diapositives* Formats. Each Page starts a new one; content then flows Rangée by Rangée (a Rangée is never cut), with the author's manual breaks per Format on top. A Rangée too tall to fit is flagged in the editor and never silently clipped: a splittable Bloc continues on the next unit (« suite »), otherwise it overflows visibly.
+_Avoid_: page (the authored chapter)
+
+**Lien de partage** (owner, 2026-12-02):
+The short link (`/atelier/<code>`) to an immutable snapshot of a reader's Cahier, stored off the Pi. Each « Partager » makes a new snapshot; there is no editing and no account. Snapshots are kept indefinitely (no advertised retention); a reported snapshot can be removed by the owner and then reads « Ce cahier a été retiré ». A reader's work in progress is kept on their own device (« Mes cahiers »), never on the server. Published Modèles and owner Cahiers are referenced by their content identity, never copied into a link. Amends ADR-0046 point 4 (no write path).
+_Avoid_: URL d'état (the former long link), sauvegarde (the device-local work in progress), compte
+
+**Rangée** (owner, 2026-12-02):
+The unit of layout within a Cahier page: one to three columns of relative widths, each column a stack of Blocs. Each Format reflows Rangées by its own rules; a Modèle may override a specific Rangée in one Format. Side alternation and alignment are set by hand.
+_Avoid_: section (retired), grille, ligne (storage)
+
+**Encadré** (owner, 2026-12-02):
+A visual frame around one or more consecutive Rangées. Purely visual separation: it carries no title, sources, export or availability of its own.
+_Avoid_: section, carte, card
+
+**Format** (owner, 2026-12-02):
+How a Cahier is laid out into pages: *Web* (the current cahier, pages cut where the author chooses), *A4* (PDF export) or *Diapositives* (16:9 PDF slides). A Cahier is not bound to one Format: the Format is switchable at any time — while building in the Atelier, so the author sees the work as it will render, and when viewing or exporting. Every Cahier, Modèle or reader's, renders in all three; per-Format overrides are local.
+_Avoid_: mise en page (the act, not the choice), gabarit, thème (taken)
+
+**Bloc** (owner, 2026-12-02):
+One element of a Cahier page: a **Figure**, a text, a **Sélecteur** or an **Image**. A text's wording is the same for every territory a Modèle is applied to; it may embed inline numbers, each a published Cellule of the territory, optionally with its rank in the comparison group, and honest when absent. Distinct from the storage **Bloc de Cellules**.
+_Avoid_: widget, card, élément, Figure d'atelier (the former name of a figure Bloc)
+
+**Figure** (formerly « Figure d'atelier »):
+A figure Bloc of a Cahier, described by one small grammar (owner, 2026-12-02): its **rows** — the territories of a population (Filtre de population), or the coordinates of a Cellule for the territory, optionally with its comparison group — a **mark** (point, bar, line, area, cell, number, map), and **encodings** (x, y, size, colour, facet), each bound to a Cellule, a Sélecteur, a Formule (reader's Cahier only), or for colour a Catégorie or Appartenance. Shared elements (title, axis titles, legend, sources) are on by default and removable by the author. A figure may show published ranks and comparison references; it never computes them, and a Formule has none. A selected territory is highlighted in every figure that contains it; territories of another level appear only as labelled overlay marks with their own published facts.
+_Avoid_: graphique, widget, Figure family (the fiche's former declared evidence shapes), Relation (the declared cloud of a Page d'indicateur), Figure d'atelier (former name)
+
+**Préréglage de figure** (owner, 2026-12-02):
+A named starting configuration of the figure grammar offered first in the builder — nuage, classement, pyramide, barres comparées, trajectoire, nombre, carte… A new figure is a new Préréglage where the grammar allows it, a new mark otherwise.
+_Avoid_: type de figure, famille (the retired fiche families), template
+
+**Vue des données** (owner, 2026-12-02):
+An optional « Voir les données » table of a Figure's rows, enabled per Figure by its author: a modal in the *Web* Format; in *A4* and *Diapositives*, an optional annex table at the end, off by default.
+_Avoid_: export CSV (one use of it), tableau annexe obligatoire
+
+**Sélecteur** (owner, 2026-12-02):
+A Bloc that lets the reader choose one value of a producer-declared coordinate axis (an equipment type, a year, a mode, a travel time…), with a default; Figures may bind a coordinate to it and follow the choice. The same Bloc in Modèles and reader Cahiers; in *A4* and *Diapositives* it renders as a caption of its current value. With the territory, the comparison group and the Vue des données, it is the whole of a Cahier's interaction.
+_Avoid_: filtre (taken by Filtre de population), contrôle, explorateur
+
+**Sources (d'un Cahier)** (owner, 2026-12-02):
+The final, unremovable part of every Cahier — its last Feuille or Diapositive in print Formats — listing the sources of the Cellules actually shown. A Figure's own sources show under it by default (removable). Distinct from the site's top-level **Sources** page, which its entries may link to.
+_Avoid_: Carnet des sources (the former name), bibliographie
+
+**Mention de source** (owner, 2026-12-02):
+A citation, inside a text Bloc, of one or more sources used on the page, in the sources formatting with the producer-declared link. It references the source's identity and resolves its version, date and link at render; a Mention naming a source the page no longer shows is flagged in the editor. In a reader's Cahier or a Lien de partage it is the only link text may render; the owner's published Modèles and Cahiers (authored and reviewed in the repo) may also carry ordinary links.
+_Avoid_: lien (reader text never renders links), note de bas de page
+
+**Image** (Bloc, owner 2026-12-02):
+A Bloc showing one of the owner's published generated images (e.g. a cartographic export), bound in a Modèle to the territory it applies to and honest when absent; the Cadre cartographique circle is optional. Never an arbitrary upload.
+_Avoid_: illustration, upload
 
 **Cellule**:
 One published fact for one target: an **Indicateur** plus a value for every one of its declared coordinates — e.g. `structure_age` · 60–74 ans · femmes, or an AEDAR equipment type · vélo · 15 min · accès, or `prix_m2` · 2022. Every published fact (scalar, profile, series, collection, AEDAR) is a Cellule; its identity is its producer identity and coordinates, never its label. A Cellule no longer published is shown as such, never silently dropped or replaced. Since ADR-0050 the Cellule is also the unit of the stored model (physically packed into **Blocs de Cellules**, amendment 2026-12-02): its **target** is a territory or a reference declared by its resource (e.g. a named reference curve), its value is a number or a membership (yes), it carries a **Statut de Cellule**, its own sources and vintages, and its resource's **Règle d'absence** says what an absent Cellule means. Each resource version declares its set of Cellules; a fact outside that set does not exist.
@@ -266,6 +327,7 @@ The one vocabulary for narrowing a level's territories by **Catégories** and **
 _Avoid_: scope (ambiguous with level), sélection (the Sélection de comparaison is an explicit assortment, not a filter)
 
 **Open question (2026-11-20): Pages d'indicateur après l'Atelier.** Once the Atelier ships, the owner may reduce each Page d'indicateur to describing its indicator (reversing ADR-0024's data-first role). Deliberately not decided until the Atelier is in real use.
+**Direction (owner, 2026-12-02), not decided:** Pages d'indicateur are probably let go entirely. Data exploration belongs to the Atelier; explaining data (how it was built, what it can mean, its caveats) moves into a deliberately wider set of owner-authored concrete Cahiers — e.g. an AEDAR notice, an analysis, the homepage rundowns — all created through the Atelier. Where these live on the site and how they are reached is open (an information-architecture brainstorm, not yet held). No coverage rule binds indicators to such pages.
 
 ## Themes & indicators
 
