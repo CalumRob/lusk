@@ -361,10 +361,16 @@ axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
 }
 
 convertir_aedar_cellules <- function(artefact) {
-  if (!is.list(artefact) || !identical(as.character(artefact$forme), "aedar") ||
-      !is.list(artefact$contenu))
+  if (!identical(as.character(artefact$forme), "aedar") || !is.list(artefact$contenu))
     stop("The AEDAR Cellule converter requires an aedar Artefact de ressource",
          call. = FALSE)
+  # Un artefact SANS comparaison liée n'est pas publiable (l'adaptateur de la
+  # forme le refuse aussi) : il ne porte aucun Bloc, et `apply --to-cellules`
+  # refuse alors avec `cellules_absentes` au lieu d'écrire un magasin incomplet.
+  comparaison_brute <- artefact$contenu$comparison
+  if (!is.list(comparaison_brute) || !is.data.frame(comparaison_brute$groups) ||
+      is.null(comparaison_brute$reference_content_version))
+    return(NULL)
   id <- as.character(artefact$ressource)
   version <- as.character(artefact$version)
   valider_identite_ressource(id)

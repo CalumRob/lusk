@@ -42,7 +42,7 @@ litteral_tableau_postgres <- function(x) {
     "INSERT INTO source_dataset(source_id,name) VALUES($1,$2) ON CONFLICT(source_id) DO NOTHING"
   sql_vintage <- paste0(
     "INSERT INTO source_vintage(", paste(colonnes_vintage, collapse = ","), ") VALUES(",
-    paste0("$", seq_along(colonnes_vintage), collapse = ","),
+    in_params(colonnes_vintage),
     ") ON CONFLICT(source_id,vintage_id) DO ",
     if (identical(conflict, "update")) paste0("UPDATE SET ",
       paste(paste0(colonnes_vintage[-c(1L, 2L)], "=EXCLUDED.",
