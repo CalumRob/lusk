@@ -80,6 +80,9 @@
 # Contract audit of the per-shape model (#1218), the input of the ADR-0050
 # contract tickets: versioned like the ADRs it feeds.
 !/docs/contract-audit-1218.md
+# Measured physical layouts for aedar (#1254): the evidence for the ADR-0050
+# amendment, versioned like the ADRs it feeds.
+!/docs/cellule-layout-measure-1254.md
 # Local PDF review receipts: generated PNGs/PDFs and harness logs, never versioned.
 /evidence-1034-*/
 /tmp-*.log
