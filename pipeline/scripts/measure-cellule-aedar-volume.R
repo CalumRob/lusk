@@ -104,17 +104,20 @@ verite <- contenu$faits$facts[contenu$faits$facts$territory_type == "commune" &
                                 contenu$faits$facts$territory_id == territoire, ]
 verite <- verite[order(verite$TYPEQU), ]
 lignes_store <- DBI::dbGetQuery(con, paste0(
-  "SELECT bloc_key,values,statuses FROM cellule_bloc WHERE resource_id='aedar' ",
-  "AND content_version=$1 AND target_type='commune' AND target_id=$2 ORDER BY bloc_key"),
+  "SELECT bloc_key,array_to_json(values) AS values_json,",
+  "array_to_json(statuses) AS statuses_json FROM cellule_bloc ",
+  "WHERE resource_id='aedar' AND content_version=$1 AND target_type='commune' ",
+  "AND target_id=$2 ORDER BY bloc_key"),
   params = list(artefact$version, territoire))
 if (nrow(lignes_store) != nrow(verite))
   stop("store/artefact row count differs for the identity territory", call. = FALSE)
-stocke <- do.call(rbind, lignes_store$values)
+stocke <- do.call(rbind, lapply(lignes_store$values_json, jsonlite::fromJSON))
 attendu <- as.matrix(verite[AEDAR_AGGREGATE_MEASURES])
 stocke[is.na(stocke)] <- NA_real_
 if (!isTRUE(all.equal(stocke, attendu, tolerance = 0, check.attributes = FALSE)))
   stop("store values differ from the artefact for the identity territory", call. = FALSE)
-mesure <- lignes_store$statuses[[1L]] == unname(CELLULE_STATUT_CODES[["measured"]])
+mesure <- jsonlite::fromJSON(lignes_store$statuses_json[[1L]]) ==
+  unname(CELLULE_STATUT_CODES[["measured"]])
 if (!identical(mesure, !is.na(attendu[1L, ])))
   stop("store statuses disagree with the artefact's measured positions", call. = FALSE)
 
