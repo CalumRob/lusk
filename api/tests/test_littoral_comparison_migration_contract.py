@@ -41,7 +41,8 @@ def test_044_through_049_are_the_pinned_migration_numbers():
     assert 49 in numbers, "the typed-reading contract migration must be 049 (#1141)"
     assert 50 in numbers, "the Cellule store migration must be 050 (#1216)"
     assert 51 in numbers, "the Bloc layout migration must be 051 (#1262)"
-    assert not any(number > 51 for number in numbers), numbers
+    assert 52 in numbers, "the generic evidence migration must be 052 (#1219)"
+    assert not any(number > 52 for number in numbers), numbers
 
 
 def test_schema_and_migration_widen_the_same_five_context_checks():

@@ -282,7 +282,7 @@ axe_aedar_faits <- function(measures = AEDAR_AGGREGATE_MEASURES) {
          call. = FALSE)
   lapply(seq_len(nrow(grille)), function(i) list(
     horizon = as.character(grille$horizon[[i]]), mode = as.character(grille$mode[[i]]),
-    statistic = as.character(grille$statistic[[i]])))
+    statistic = as.character(grille$statistic[[i]]), measure = attendu[[i]]))
 }
 
 # L'axe packé des résumés : la même grammaire producteur que les lectures
@@ -303,7 +303,7 @@ axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
          call. = FALSE)
   lapply(seq_len(nrow(grille)), function(i) list(
     horizon = as.character(grille$horizon[[i]]), mode = as.character(grille$mode[[i]]),
-    kind = as.character(grille$kind[[i]])))
+    kind = as.character(grille$kind[[i]]), measure = attendu[[i]]))
 }
 
 .axe_json <- function(axe) jsonlite::toJSON(axe, auto_unbox = TRUE, null = "null")
@@ -562,6 +562,48 @@ convertir_aedar_cellules <- function(artefact) {
       # L'identité de publication relie les identifiants de lecture stockés à la
       # seule ligne de registre (`resource_publication`).
       lu$publication_resource_id <- id
+      # Les métadonnées TYPEQU sont une référence de la ressource, pas une
+      # Cellule : le descripteur de la version les porte, et le lecteur générique
+      # les joint sans table AEDAR.
+      if (identical(cle, id) && is.data.frame(rows$projection$typequ_metadata))
+        lu$typequ_metadata <- jsonlite::fromJSON(jsonlite::toJSON(
+          rows$projection$typequ_metadata, dataframe = "rows", na = "null",
+          digits = 17), simplifyVector = FALSE)
+      # L'identité d'une cible est une référence de la ressource : le
+      # descripteur la porte telle que la forme l'écrivait, jamais une
+      # reconstruction côté lecture.
+      if (identical(cle, id)) {
+        identites <- lapply(AEDAR_AGGREGATE_LEVELS, function(niveau) {
+          x <- faits[faits$territory_type == niveau, , drop = FALSE]
+          if (!nrow(x)) return(NULL)
+          x <- x[!duplicated(x$territory_id), , drop = FALSE]
+          colonnes <- setdiff(AEDAR_AGGREGATE_LEVEL_COLUMNS[[niveau]],
+                              c("TYPEQU", "LIB_TYPEQU", "n_addresses",
+                                "n_observed", "coverage_status"))
+          data.frame(territory_type = niveau,
+                     territory_id = as.character(x$territory_id),
+                     identity = serialize_aedar_json_rows(
+                       as.data.frame(x[colonnes], stringsAsFactors = FALSE)),
+                     stringsAsFactors = FALSE)
+        })
+        lu$target_metadata <- jsonlite::fromJSON(jsonlite::toJSON(
+          do.call(rbind, Filter(Negate(is.null), identites)), dataframe = "rows",
+          na = "null", digits = 17), simplifyVector = FALSE)
+      }
+      # Les jetons de publication de la version voyagent avec le descripteur :
+      # le lecteur générique les rend sans reconstruire une table AEDAR.
+      if (identical(cle, id)) lu$publication <- list(
+        content_version = as.character(rows$comparison$aedar_content_version),
+        aedar_content_version = as.character(rows$comparison$aedar_content_version),
+        source_snapshot_id = as.character(rows$comparison$source_snapshot_id),
+        input_content_version = as.character(rows$comparison$input_content_version),
+        input_identity = as.character(rows$comparison$input_identity),
+        publication_mode = as.character(rows$comparison$publication_mode),
+        group_row_count = as.integer(rows$comparison$group_row_count),
+        territory_row_count = as.integer(rows$comparison$territory_row_count),
+        summary_content_version = resume_version,
+        summary_row_count = as.integer(nrow(resume_faits)),
+        summary_measure_count = as.integer(length(axe_resume)))
       jsonlite::toJSON(lu, auto_unbox = TRUE, null = "null", digits = 17)
     }),
     axis_length = as.integer(longueur),

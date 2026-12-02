@@ -22,6 +22,12 @@
     territory_id = grille$territory_id,
     territory_type = rep("commune", nrow(grille)),
     TYPEQU = grille$TYPEQU,
+    code_insee = grille$territory_id,
+    code_departement = rep("22", nrow(grille)),
+    nom_commune = paste0("Commune ", grille$territory_id),
+    code_region = rep("53", nrow(grille)),
+    epci_code = rep("200000001", nrow(grille)),
+    LIB_TYPEQU = paste0("Équipement ", grille$TYPEQU),
     n_addresses = rep(10, nrow(grille)),
     n_observed = rep(8, nrow(grille)),
     coverage_status = rep("covered", nrow(grille)),
@@ -57,16 +63,28 @@
              publication_date = "2026-09-30", stringsAsFactors = FALSE)
 }
 
+.aedar_metadata <- function(typequ = sprintf("T%03d", 1:235)) {
+  data.frame(TYPEQU = typequ, LIB_TYPEQU = paste0("Équipement ", typequ),
+             description = paste0("Description ", typequ), domain_code = "A",
+             domain_label = "Domaine", subdomain_code = "A1",
+             subdomain_label = "Sous-domaine", GAMME = NA_character_,
+             gamme_status = "absent", source_order = seq_along(typequ),
+             stringsAsFactors = FALSE)
+}
+
 .aedar_artefact <- function() {
   faits <- .aedar_faits()
+  groupes <- .aedar_groupes()
   comparison <- list(
     reference_content_version = "reference-v1", content_version = "compare-v1",
     aedar_content_version = "aedar-v1", input_content_version = "input-v1",
     input_identity = "{}", source_snapshot_id = "2026-v1",
-    groups = .aedar_groupes(), density_rows = .aedar_reference(),
+    publication_mode = "reference_only", group_row_count = nrow(groupes),
+    territory_row_count = 0L,
+    groups = groupes, density_rows = .aedar_reference(),
     littoral_rows = NULL)
   contenu <- list(
-    faits = list(facts = faits, typequ_metadata = NULL,
+    faits = list(facts = faits, typequ_metadata = .aedar_metadata(),
                  measures = AEDAR_AGGREGATE_MEASURES),
     provenance = .aedar_source(),
     descriptor = list(indicator_id = "aedar",
@@ -81,9 +99,11 @@
 test_that("le convertisseur AEDAR déclare l'axe horizon x mode x statistique", {
   axe <- axe_aedar_faits()
   expect_length(axe, 312L)
-  expect_identical(axe[[1L]], list(horizon = "5", mode = "walk", statistic = "share"))
+  expect_identical(axe[[1L]], list(horizon = "5", mode = "walk", statistic = "share",
+                                   measure = "count_5_walk_share"))
   expect_identical(axe[[312L]],
-                   list(horizon = "20", mode = "car", statistic = "mean"))
+                   list(horizon = "20", mode = "car", statistic = "mean",
+                        measure = "count_20_car_mean"))
   expect_error(axe_aedar_faits(rev(AEDAR_AGGREGATE_MEASURES)), "declared")
 })
 
@@ -142,6 +162,17 @@ test_that("les 40 résumés sont un second identifiant de lecture stocké", {
   for (i in seq_len(nrow(descripteur)))
     expect_identical(jsonlite::fromJSON(as.character(descripteur$descriptor[[i]]))$
                        publication_resource_id, "aedar")
+  # La version porte les références que les lectures publient : métadonnées
+  # TYPEQU, identité des cibles, jetons de publication et version du résumé.
+  lu <- jsonlite::fromJSON(as.character(
+    descripteur$descriptor[descripteur$resource_id == "aedar"]), simplifyVector = FALSE)
+  expect_length(lu$typequ_metadata, 235L)
+  expect_length(lu$target_metadata, 2L)
+  expect_true(all(c("territory_type", "territory_id", "identity") %in%
+                    names(lu$target_metadata[[1L]])))
+  expect_identical(lu$publication$publication_mode[[1L]], "reference_only")
+  expect_equal(lu$publication$summary_measure_count[[1L]], 40L)
+  expect_match(lu$publication$summary_content_version[[1L]], "^[0-9a-f]{64}$")
   # Les références fixes (classes de densité) sont des statistiques de groupe
   # packées sur l'axe des 40 lectures.
   reference <- cellules$cellule_comparison_group[
@@ -158,6 +189,12 @@ test_that("la provenance publiée vit au vintage, jamais dans le descripteur", {
   expect_identical(cellules$vintages$attribution, "© contributeurs")
   expect_false(grepl("ODbL", as.character(
     cellules$cellule_resource_descriptor$descriptor[[1L]])))
+  # Le chemin historique écrit la même provenance au vintage : le défaut #1219
+  # est corrigé avant tout basculement.
+  heritage <- lignes_aedar_persistees(.aedar_artefact())
+  expect_identical(heritage$source_vintage$url, "https://example.test/aedar")
+  expect_identical(heritage$source_vintage$licence, "ODbL")
+  expect_identical(heritage$source_vintage$attribution, "© contributeurs")
 })
 
 test_that("un groupe partiellement absent est refusé par le convertisseur", {

@@ -352,6 +352,36 @@ layout with the typed reason `migration_051_absente` before any write. Nothing
 switches automatically: a resource moves into the store only through
 `apply --to-cellules`, and returns through `apply --to-legacy` (#1241).
 
+## Migration 052 (#1219) - generic evidence and vintage provenance (additive)
+
+`052_cellule_evidence.sql` adds the two things the AEDAR reads publish and the
+051 store had nowhere to put, as **generic columns** (no AEDAR table, no shape
+branch):
+
+- `cellule_bloc` and `cellule_comparison_group` declare `n_addresses`,
+  `n_observed`, `n_typequ` and `coverage_status` — nullable, with non-negative
+  and non-blank checks; a resource that publishes none keeps `NULL`, never a
+  fabricated zero.
+- `source_vintage` declares `url`, `licence` and `attribution` — the vintage
+  provenance the reads publish (the #1219 provenance defect: the artefact
+  carried these values and the legacy AEDAR tables copied them per row).
+
+**052 md5: `C8C42FBCAAF4AAF33D2E3C8737D80548`**
+(`api/migrations/052_cellule_evidence.sql`).
+
+The migration is additive and replay-safe (each constraint is created only when
+absent). It publishes nothing, switches nothing and has no down migration.
+
+**Which 050/051 tests remain (050+ rule, #1265 review).** 050 was applied live;
+its guarded tests stay retired. 051 is the current store layout but is not yet
+applied live, so `test_cellule_bloc_migration_contract.py` (DB-free) and its
+guarded conversion proof in `test_cellule_store_http.py` stay. 052's DB-free
+contract is `test_cellule_evidence_migration_contract.py`; it also pins the SQL
+Statut de Cellule spelling to `api/read_rows.py` `CELLULE_STATUSES` so the one
+closed set has one spelling. Because 052 is additive, the 051 parity test now
+proves every 051 column/constraint survives in order rather than byte-equal
+blocks (the old equality could not survive a later additive migration).
+
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
 `045_aedar_littoral_summary.sql` extends the AEDAR reference-only publication
