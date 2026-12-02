@@ -179,7 +179,7 @@ def test_owned_series_snapshot_preserves_axis_lineage_references_and_optional_pr
     ]
     assert read["named_references"][0]["statistic"] == "median"
     assert [point["value"] for point in read["named_references"][0]["points"]] == [8.0, 9.0, 10.0]
-    assert read["result"][2]["status"] == "missing"
+    assert read["result"][2]["status"] == "not_available"  # was "missing" (#1229 mapping)
     projected_item = ResourceReadItem.model_validate({
         "resource": "prix_m2",
         "target": {"kind": "territory", "type": "commune", "id": "22001"},
@@ -291,3 +291,67 @@ def test_owned_series_migration_is_additive_and_fresh_schema_matches():
     assert page["series_dataset_id"] == "ocsge_artif_etats"
     assert page["series_publication"] == "owned"
     assert page["comparison"]["detail"] in page["comparison"]["details"]
+
+
+def test_the_owned_series_parent_context_maps_its_stored_status_through_the_one_reader():
+    """The parent context reads stored series rows, so it maps their status the
+    same way the focal points do (#1229 B3): a stored ``missing`` is not available.
+
+    Unit, not guarded: no guarded fixture publishes a ``series_context_parent_policy``,
+    and seeding one is refused - every owned-series write must happen inside the
+    marker publication transaction, whose deferred completeness trigger re-checks
+    each queued marker event against the final rows at commit.
+    """
+    from api.snapshot_reads import _owned_series_context
+
+    class Cursor:
+        def __init__(self, rows=(), row=None):
+            self.rows, self.row = list(rows), row
+
+        def fetchone(self):
+            return self.row
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        def __init__(self):
+            self.calls = []
+
+        def execute(self, sql, params=None):
+            self.calls.append(sql)
+            if "to_regclass('series_context_parent_policy')" in sql:
+                return Cursor(row=("series_context_parent_policy",))
+            if "FROM series_context_parent_policy" in sql:
+                return Cursor([("commune", "epci")])
+            if "FROM territory_reference f JOIN territory_reference p" in sql:
+                return Cursor([("cohort-e29", "epci", "EPCI 29")])
+            if "FROM series_dataset_observation o JOIN series_observation_provenance p" in sql:
+                return Cursor([
+                    ("2025", "2025", None, "missing", [{"revision_id": "r1", "source_id": "s1",
+                        "vintage_id": "v1", "name": "Source", "dataset_name": "DVF",
+                        "version": "2025", "reference_date": None, "publication_date": None,
+                        "revision_hash": "h1"}]),
+                    ("2024", "2024", 4.5, "measured", [{"revision_id": "r2", "source_id": "s1",
+                        "vintage_id": "v1", "name": "Source", "dataset_name": "DVF",
+                        "version": "2025", "reference_date": None, "publication_date": None,
+                        "revision_hash": "h2"}]),
+                ])
+            raise AssertionError(sql)
+
+    context = _owned_series_context(Connection(), "dvf_prix_m2", "prix_m2", "commune", "22001",
+                                    points=[{"cellule": {"axis": "2024"}},
+                                            {"cellule": {"axis": "2025"}}])
+    assert context["context"]["parent"] == {"id": "cohort-e29", "type": "epci", "name": "EPCI 29"}
+    assert [(point["axis"], point["status"]) for point in context["context"]["points"]] == [
+        ("2025", "not_available"), ("2024", "measured")]
+    # Both directions of the biconditional hold on the context rows too.
+    for point in context["context"]["points"]:
+        assert (point["value"] is not None) == (point["status"] == "measured")
+    # A field selection that leaves the value out keeps the status.
+    status_only = _owned_series_context(Connection(), "dvf_prix_m2", "prix_m2", "commune",
+                                        "22001", points=[{"cellule": {"axis": "2024"}}],
+                                        project_value=False)
+    assert all("value" not in point for point in status_only["context"]["points"])
+    assert [point["status"] for point in status_only["context"]["points"]] == [
+        "not_available", "measured"]

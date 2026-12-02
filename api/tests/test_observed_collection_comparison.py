@@ -255,7 +255,7 @@ def test_period_detail_field_selection_projects_value_and_keeps_sparse_provenanc
                 return Cursor(("ref-v1", 1))
             if "FROM observed_collection_publication" in sql: return Cursor(("collection-v1", "ref-v1", "ref-v1"))
             if "FROM period_detail_observation o" in sql:
-                return Cursor(rows=[("housing", "Housing", "2024", None, "source", "Dataset", "v1", "2024", None, None)])
+                return Cursor(rows=[("housing", "Housing", "2024", 12.5, "source", "Dataset", "v1", "2024", None, None)])
             raise AssertionError(sql)
 
     conn = SnapshotConnection()
@@ -268,7 +268,7 @@ def test_period_detail_field_selection_projects_value_and_keeps_sparse_provenanc
     assert "CASE WHEN %s THEN o.value" in select_sql and params[0] is False
 
     full = collection_snapshot(SnapshotConnection(), DESCRIPTOR, "commune", "c1")
-    assert full["result"][0]["value"] is None
+    assert full["result"][0]["value"] == 12.5
 
 
 def test_period_detail_preflight_counts_actual_focal_rows():

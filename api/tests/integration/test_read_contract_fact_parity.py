@@ -283,6 +283,74 @@ def _comparison_result(body):
     raise AssertionError("comparison envelope names no result")
 
 
+# --- T2 (#1229): the one status mapping, old word -> Statut de Cellule ----------
+#
+# The base answers fact rows with today's vocabulary; this checkout answers with
+# the five-word set of ADR-0050 decision 7. The mapping is the whole change:
+#
+#   measured | suppressed | not_available | unsupported | not_published -> itself
+#   missing        (owned-series point or reference with no value)  -> not_available
+#   unavailable    (scalar facet with no observation; mean-curve axis) -> not_available
+#   <null>         (anchored-membership row: the reading said « member ») -> measured
+#
+# `<null>` is legal only for membership rows, whose base answered no status at all.
+STATUS_MAP = {
+    "measured": "measured", "suppressed": "suppressed", "not_available": "not_available",
+    "unsupported": "unsupported", "not_published": "not_published",
+    "missing": "not_available", "unavailable": "not_available",
+}
+NULL_STATUS_FAMILIES = {"anchored_membership"}
+# family -> the rule its descriptor declares (None: nothing declared, nothing emitted).
+DECLARED_RULE = {"scalar": None, "declared_profile": None, "owned_series": "missing",
+                 "period_detail": None, "anchored_membership": None,
+                 "named_reference": None, "aedar": None}
+CELLULE_STATUSES = {"measured", "suppressed", "not_available", "unsupported", "not_published"}
+STATUS_INDEX = 4  # position of the status in a comparable fact tuple (`_fact`)
+VALUE_INDEX = 3
+
+# family -> the (old, new) status pairs its fixture exercises.
+EXPECTED_STATUS_PAIRS = {
+    "scalar": {("measured", "measured")},
+    "declared_profile": {("measured", "measured")},
+    "owned_series": {("measured", "measured"), ("missing", "not_available")},
+    "period_detail": {("measured", "measured")},
+    "anchored_membership": {(None, "measured")},
+    "named_reference": {("measured", "measured")},
+    "aedar": set(),
+}
+
+
+def _map_statuses(old_facts, family):
+    """The base facts with each status read through the table, plus the pairs seen."""
+    if family == "aedar":  # flat aggregate attributes carry no status (T6)
+        return sorted(old_facts, key=repr), set()
+    mapped, pairs = [], set()
+    for fact in old_facts:
+        old = fact[STATUS_INDEX]
+        if old is None:
+            assert family in NULL_STATUS_FAMILIES, (family, fact)
+            new = "measured"
+        else:
+            assert old in STATUS_MAP, (family, old)
+            new = STATUS_MAP[old]
+        pairs.add((old, new))
+        value = fact[VALUE_INDEX]
+        if old is None:  # a present membership is the boolean true (ADR-0050 decision 2)
+            assert value is None, (family, fact)
+            value = True
+        mapped.append(fact[:VALUE_INDEX] + (value, new) + fact[STATUS_INDEX + 1:])
+    return sorted(mapped, key=repr), pairs
+
+
+def _assert_one_status_set(new_facts, family):
+    """Every new fact reads one of the five words; a value exists if and only if measured."""
+    if family == "aedar":
+        return
+    for fact in new_facts:
+        assert fact[STATUS_INDEX] in CELLULE_STATUSES, (family, fact)
+        assert (fact[VALUE_INDEX] is not None) == (fact[STATUS_INDEX] == "measured"), (family, fact)
+
+
 def _git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
@@ -456,12 +524,51 @@ def test_one_envelope_carries_the_same_facts_as_its_pre_t1_shapes(
     assert [answer["status"] for answer in base] == [200] * len(payloads), (
         base_ref, base)
 
-    new_facts = _new_facts(_answer(client, facts_payload))
+    new_body = _answer(client, facts_payload)
+    new_facts = _new_facts(new_body)
     old_facts = _base_facts(base[0]["body"])
+    # T2: a resource that declares a Règle d'absence emits it (an owned series
+    # declares it in its descriptor); one that declares nothing emits none.
+    declared = new_body.get("absence_rule") or (new_body.get("descriptor") or {}).get("absence_rule")
+    assert declared == DECLARED_RULE[family], (family, declared)
     assert new_facts, f"{family}: the new envelope carries no fact"
     assert old_facts, f"{family}/{base_ref}: the pre-T1 readers carry no fact"
     assert len(new_facts) == len(old_facts) == expected_facts, family
-    assert new_facts == old_facts, (family, base_ref)
+    # T2 (#1229): every value, version, rank and source stays identical; only the
+    # status word moves, by the one documented table.
+    mapped_old, pairs = _map_statuses(old_facts, family)
+    assert sorted(new_facts, key=repr) == mapped_old, (family, base_ref)
+    assert pairs == EXPECTED_STATUS_PAIRS[family], (family, pairs)
+    _assert_one_status_set(new_facts, family)
     if family in CASE_COMPARISON:
         assert (_comparison_result(_answer(client, payloads[1]))
                 == _comparison_result(base[1]["body"])), (family, base_ref)
+
+
+# --- T2 (#1229): the AEDAR territory summary reading ---------------------------
+#
+# The summary store records ``available`` / ``unavailable`` (its comparison-outcome
+# column, T2b). Read as a fact, that word is the reading's Statut de Cellule.
+SUMMARY_STATUS_MAP = {"available": "measured", "unavailable": "not_available"}
+
+
+@pytest.mark.parametrize("target_id,old,new", [
+    ("sel-c1", "available", "measured"), ("sel-c4", "unavailable", "not_available")])
+def test_the_aedar_summary_reading_maps_its_stored_word_to_the_cellule_status(
+        target_id, old, new, aedar_http, canonical_db_env, base_api_tree):
+    from api.tests.integration.test_aedar_selected_comparison_http import _summary_item
+
+    base_ref, base_tree = base_api_tree
+    payload = _summary_item(target_id=target_id, measures=("meanVolume",))
+    base = _base_reads(base_tree, canonical_db_env["read_dsn"], [payload])
+    assert base[0]["status"] == 200, base
+    old_reading = base[0]["body"]["readings"][0]  # the base's envelope named them `readings`
+    new_body = _answer(aedar_http, payload)
+    new_reading = new_body["result"][0]
+    assert old_reading["status"] == old and new_reading["status"] == new
+    assert SUMMARY_STATUS_MAP[old] == new
+    # Everything but the status word is the same reading, value included.
+    assert {**old_reading, "status": None} == {**new_reading, "status": None}
+    assert (new_reading["value"] is not None) == (new == "measured")
+    assert {key: value for key, value in base[0]["body"].items() if key != "readings"} == {
+        key: value for key, value in new_body.items() if key != "result"}

@@ -830,8 +830,8 @@ class SemanticResourceReader:
                     "descriptor": profile,
                     "result": [fact_row(territory=territory,
                                         cellule={"detail": cell["detail"], "sex": cell["sex"]},
-                                        value=cell.get("value"), status=cell["status"],
-                                        unit=cell["unit"],
+                                        value=cell.get("value"), value_projected="value" in cell,
+                                        status=cell["status"], unit=cell["unit"],
                                         denominator_semantics=cell["denominator_semantics"],
                                         sources=cell["sources"])
                                for cell in cells]}

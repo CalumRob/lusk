@@ -36,7 +36,7 @@ describe('AEDAR API client', () => {
       const { items } = JSON.parse(String(init?.body))
       const item = items[0]
       const readings = measures.map((measure, index) => ({
-        measure, value: index + 0.25, status: 'available', n_typequ: 235, n_addresses: 10,
+        measure, value: index + 0.25, status: 'measured', n_typequ: 235, n_addresses: 10,
         n_observed: 900, coverage_status: 'covered', statistic: 'direct',
         source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test/aedar',
         licence: 'ODbL', attribution: 'AEDAR', reference_date: null, publication_date: '2026-09-30',
@@ -78,7 +78,7 @@ describe('AEDAR API client', () => {
           territory: { territory_type: 'commune', territory_id: 'clock-boundary' },
           ...versions,
           result: measures.map((measure) => ({ measure, value: versions[clock] === `${clock}-v2` ? 2 : 1,
-            status: 'available', n_typequ: 235, n_addresses: 10, n_observed: 900, coverage_status: 'covered',
+            status: 'measured', n_typequ: 235, n_addresses: 10, n_observed: 900, coverage_status: 'covered',
             statistic: 'direct', source_id: 'aedar_bretagne', vintage_id: '2026-v1',
             source_url: 'https://example.test/aedar', licence: 'ODbL', attribution: 'AEDAR',
             reference_date: null, publication_date: '2026-09-30' })),
@@ -112,7 +112,7 @@ describe('AEDAR API client', () => {
         resource: item.resource, target: item.target,
         territory: { territory_type: 'commune', territory_id: 'late-write' },
         summary_content_version: version, aedar_content_version: version, reference_content_version: version,
-        result: measures.map((measure) => ({ measure, value, status: 'available', n_typequ: 235,
+        result: measures.map((measure) => ({ measure, value, status: 'measured', n_typequ: 235,
           n_addresses: 10, n_observed: 900, coverage_status: 'covered', statistic: 'direct',
           source_id: 'aedar_bretagne', vintage_id: version, source_url: 'https://example.test/aedar',
           licence: 'ODbL', attribution: 'AEDAR', reference_date: null, publication_date: '2026-09-30' })),
@@ -151,7 +151,7 @@ describe('AEDAR API client', () => {
       if (String(url) === '/api/resources') return nativeCatalogueResponse()
       const { items } = JSON.parse(String(init?.body))
       if (retryNetworkFailure) { retryNetworkFailure = false; return new Response('', { status: 503 }) }
-      const readings = measures.map((measure) => ({ measure, value: 1, status: 'available', n_typequ: 235,
+      const readings = measures.map((measure) => ({ measure, value: 1, status: 'measured', n_typequ: 235,
         n_addresses: 10, n_observed: 900, coverage_status: 'covered', statistic: 'direct',
         source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test/aedar',
         licence: 'ODbL', attribution: 'AEDAR', reference_date: null, publication_date: '2026-09-30' }))
@@ -186,7 +186,7 @@ describe('AEDAR API client', () => {
     const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       if (String(url) === '/api/resources') return nativeCatalogueResponse()
       const { items } = JSON.parse(String(init?.body))
-      const readings = measures.map((measure) => ({ measure, value: 0, status: 'available', n_typequ: 235,
+      const readings = measures.map((measure) => ({ measure, value: 0, status: 'measured', n_typequ: 235,
         n_addresses: 10, n_observed: invalidSupport ? 2351 : 0, coverage_status: 'covered', statistic: 'direct',
         source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test/aedar',
         licence: 'ODbL', attribution: 'AEDAR', reference_date: null, publication_date: '2026-09-30' }))
@@ -211,7 +211,7 @@ describe('AEDAR API client', () => {
       const { items } = JSON.parse(String(init?.body))
       const readings = measures.map((measure, index) => ({ measure,
         value: index === 0 ? null : 1,
-        status: index === 0 ? 'unavailable' : 'available',
+        status: index === 0 ? 'not_available' : 'measured',
         n_typequ: index === 0 ? null : 235,
         n_addresses: 2, n_observed: 235, coverage_status: 'covered', statistic: 'direct',
         source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test/aedar',
@@ -230,8 +230,8 @@ describe('AEDAR API client', () => {
 
     expect(result.status).toBe('ready')
     if (result.status !== 'ready') throw new Error('Expected a valid mixed-availability summary')
-    expect(result.summary.readings[0]).toMatchObject({ status: 'unavailable', n_typequ: null })
-    expect(result.summary.readings[1]).toMatchObject({ status: 'available', n_typequ: 235 })
+    expect(result.summary.readings[0]).toMatchObject({ status: 'not_available', n_typequ: null })
+    expect(result.summary.readings[1]).toMatchObject({ status: 'measured', n_typequ: 235 })
   })
 
   it('reads selected equipment through the semantic resource API, not the retired GET route', async () => {

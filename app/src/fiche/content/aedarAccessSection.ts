@@ -240,7 +240,7 @@ function carAccessMeans(data: AedarTerritorySummary) {
   const keyBySourceMeasure = new Map(Object.entries(AEDAR_AGGREGATE_READING_MEASURES).map(([key, source]) => [source, key]))
   const valueFor = (sourceMeasure: string): number | null => {
     const reading = readingByMeasure.get(keyBySourceMeasure.get(sourceMeasure) ?? '')
-    return reading?.status === 'available' && typeof reading.value === 'number' && Number.isFinite(reading.value)
+    return reading?.status === 'measured' && typeof reading.value === 'number' && Number.isFinite(reading.value)
       ? reading.value : null
   }
   const first = data.readings[0]

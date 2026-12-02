@@ -35,7 +35,7 @@ function contentFor(): ThemeContent {
     territory: { territory_type: 'commune', territory_id: '22001' },
     summaryContentVersion: 'summary', aedarContentVersion: 'facts', referenceContentVersion: 'reference',
     readings: Object.keys(AEDAR_AGGREGATE_READING_MEASURES).map((measure) => ({
-      measure, value: 5, status: 'available', n_typequ: 1, n_addresses: 100, n_observed: 100,
+      measure, value: 5, status: 'measured', n_typequ: 1, n_addresses: 100, n_observed: 100,
       coverage_status: 'covered', statistic: 'direct', ...source,
     })),
     provenance: { contentVersion: 'facts', sources: [source] },

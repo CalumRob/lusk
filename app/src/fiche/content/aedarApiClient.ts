@@ -4,6 +4,7 @@ import { invalidateSemanticItems, invalidateSemanticReadsForTarget, publicationF
   readSemanticOutcomes } from '@/payload/semanticResourceClient'
 import type { SemanticReadItem } from '@/payload/semanticResourceClient'
 import { PayloadError } from '@/payload/validate'
+import { isCelluleStatus } from '@/payload/celluleStatus'
 
 export type AedarTerritoryType = 'commune' | 'epci' | 'departement' | 'region'
 
@@ -52,7 +53,8 @@ export type AedarFetchResult =
 export interface AedarTerritorySummaryReading extends Pick<AedarFact, 'source_id' | 'vintage_id' | 'source_url' | 'licence' | 'attribution' | 'reference_date' | 'publication_date'> {
   measure: string
   value: number | null
-  status: 'available' | 'unavailable'
+  /** The reading's Statut de Cellule: a summary is either measured or not available. */
+  status: 'measured' | 'not_available'
   n_typequ: number | null
   n_addresses: number | null
   n_observed: number | null
@@ -147,7 +149,7 @@ function summaryError(code: Extract<AedarSummaryFetchResult, { status: 'error' }
 
 function validSummaryReading(value: unknown): value is AedarTerritorySummaryReading {
   if (!isRecord(value) || !isText(value.measure) || !value.measure.trim() ||
-      (value.status !== 'available' && value.status !== 'unavailable') || value.statistic !== 'direct' ||
+      !isCelluleStatus(value.status) || (value.status !== 'measured' && value.status !== 'not_available') || value.statistic !== 'direct' ||
       !(value.value === null || (typeof value.value === 'number' && Number.isFinite(value.value))) ||
       !(value.n_typequ === null || (Number.isInteger(value.n_typequ) && (value.n_typequ as number) > 0)) ||
       !(value.n_addresses === null || (Number.isInteger(value.n_addresses) && (value.n_addresses as number) >= 0)) ||
@@ -157,7 +159,7 @@ function validSummaryReading(value: unknown): value is AedarTerritorySummaryRead
       !isText(value.licence) || !isText(value.attribution) ||
       !(value.reference_date === null || isText(value.reference_date)) ||
       !(value.publication_date === null || isText(value.publication_date))) return false
-  if (value.status === 'available') {
+  if (value.status === 'measured') {
     const numericValue = value.value
     const nTypequ = value.n_typequ
     const nAddresses = value.n_addresses
@@ -235,11 +237,11 @@ async function readAedarTerritorySummary(
     }
     const normalized = measures.map((measure) => returned.get(measure)!)
     const first = normalized[0]!
-    const firstAvailable = normalized.find((reading) => reading.status === 'available')
+    const firstAvailable = normalized.find((reading) => reading.status === 'measured')
     const provenanceKeys = ['source_id', 'vintage_id', 'source_url', 'licence', 'attribution', 'reference_date', 'publication_date'] as const
     if (normalized.some((reading) => provenanceKeys.some((key) => reading[key] !== first[key]) ||
         reading.n_addresses !== first.n_addresses || reading.n_observed !== first.n_observed ||
-        (reading.status === 'available' && reading.n_typequ !== firstAvailable?.n_typequ))) {
+        (reading.status === 'measured' && reading.n_typequ !== firstAvailable?.n_typequ))) {
       return invalidSummary('Provenance ou support incohérent dans la synthèse AEDAR')
     }
     const provenanceSource = Object.fromEntries(provenanceKeys.map((key) => [key, first[key]])) as AedarProvenance['sources'][number]

@@ -56,7 +56,7 @@ function cohortAvecValeurs(publiees: Array<[string, number]>): AdmittedCohort {
     availability: { status: 'available' },
     values: publiees.map(([territoire, value]) => {
       const territory = atelierReferenceFixture.find((row) => row.territoire === territoire)!
-      return { territory: territoire, type: territory.type, nom: territory.nom, value, sources: [source] }
+      return { territory: territoire, type: territory.type, nom: territory.nom, value, status: 'measured' as const, sources: [source] }
     }),
   }
 }

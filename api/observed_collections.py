@@ -78,7 +78,7 @@ def collection_snapshot(conn, descriptor, territory_type, territory_id, *, field
     territory = territory_identity(territory_id, territory_type, focal[0])
     entries = [fact_row(territory=territory, cellule={"detail": key}, label=label,
         unit=descriptor["unit"], observation_period=period,
-        value=value if project_value else None, status="measured",
+        value=value if project_value else None, value_projected=project_value, status="measured",
         availability="observed" if rows else "no_record",
         completeness="observed_sparse",
         sources=[source_record(source_id=source_id, name=source_name,
@@ -308,7 +308,7 @@ def membership_snapshot(conn, descriptor, territory_type, territory_id, focal_na
         entries.append(fact_row(
             territory=territory_identity(territory_id, territory_type, focal_name),
             cellule={"detail": detail}, label=label,
-            unit=descriptor["unit"],
+            unit=descriptor["unit"], status="measured", value=True,
             availability="observed", completeness="observed_sparse",
             anchor_count=anchor_counts[detail] if project_anchor_count else None,
             rider=rider if project_rider else None,

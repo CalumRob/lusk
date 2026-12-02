@@ -15,7 +15,7 @@ function summary(values: Record<string, number | null> = {}): AedarTerritorySumm
     summaryContentVersion: 'summary-v1', aedarContentVersion: 'aed-1', referenceContentVersion: 'ref-1',
     readings: Object.keys(AEDAR_AGGREGATE_READING_MEASURES).map((measure) => ({
       measure, value: Object.hasOwn(values, measure) ? values[measure]! : 0,
-      status: Object.hasOwn(values, measure) && values[measure] === null ? 'unavailable' as const : 'available' as const,
+      status: Object.hasOwn(values, measure) && values[measure] === null ? 'not_available' as const : 'measured' as const,
       n_typequ: 235, n_addresses: 100, n_observed: 97, coverage_status: 'covered', statistic: 'direct' as const, ...source,
     })),
     provenance: { contentVersion: 'aed-1', sources: [source] },

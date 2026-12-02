@@ -74,7 +74,7 @@ function aedarSummary(source: AedarSourceFixture = aedarProvenanceFixture): Aeda
     readings: Object.keys(AEDAR_AGGREGATE_READING_MEASURES).map((measure) => ({
       measure,
       value: 5,
-      status: 'available',
+      status: 'measured',
       n_typequ: 1,
       n_addresses: 100,
       n_observed: 100,

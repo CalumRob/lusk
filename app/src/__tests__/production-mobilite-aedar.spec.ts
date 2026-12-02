@@ -463,7 +463,7 @@ function aedarSummary(territoryId = '22001', territoryType: 'commune' | 'epci' |
     summaryContentVersion: 'test-summary-version', aedarContentVersion: 'test-version',
     referenceContentVersion: 'test-reference-version',
     readings: Object.keys(AEDAR_AGGREGATE_READING_MEASURES).map((measure) => ({
-      measure, value, status: 'available', n_typequ: AEDAR_TYPEQU_REGISTRY.length,
+      measure, value, status: 'measured', n_typequ: AEDAR_TYPEQU_REGISTRY.length,
       n_addresses: 100, n_observed: 100, coverage_status: 'covered', statistic: 'direct', ...source,
     })),
     provenance: aedarProvenance('test-version'),
