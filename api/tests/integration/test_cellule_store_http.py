@@ -548,6 +548,11 @@ def test_migration_051_converts_a_050_schema_to_identical_answers():
             "SELECT to_regclass('cellule_bloc')").fetchone()[0] is None
 
         fixture.publisher.execute(MIGRATION_051.read_text(encoding="utf-8"))
+        # The migration recreates relations after the fixture's blanket grant;
+        # re-grant to the guarded reader role exactly as the fixture did.
+        reader_role = urlsplit(fixture.config["LUSK_TEST_READ_DSN"]).username
+        fixture.publisher.execute(
+            f'GRANT SELECT ON ALL TABLES IN SCHEMA "{fixture.schema}" TO "{reader_role}"')
 
         # The real migration rebuilt the 051 layout from the 050 rows, exactly.
         for table in ("cellule_bloc", "cellule_bloc_source",
