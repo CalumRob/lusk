@@ -11,7 +11,7 @@ Nothing ran on the Pi. Timings are **relative, same-machine comparisons — not 
 latencies**; bytes and row counts are physical.
 
 The database peaked at **112 MB** (checks), **468 MB** (sample), **1,248 MB**
-(vector-full) and **937 MB** (legacy-full) — binary MB, as the runner prints —
+(vector-full) and **932 MB** (legacy-full) — binary MB, as the runner prints —
 and returned to 14–16 MB after each run. No file was copied or deleted; the
 artefacts were read in place, read-only.
 
@@ -115,7 +115,10 @@ per filterable measure**: A = `(resource, version, target_type, typequ,
 
 **`legacy`** — the real tables, filled by the real writer
 `publish_aedar_aggregates()` (149 JSON batches of 2,000 rows, one transaction),
-plus a COPY-only baseline of the same aggregate rows.
+plus a COPY-only baseline of the same aggregate rows, loaded into a
+`LIKE … INCLUDING ALL` clone of the table (measured, then dropped) so the
+harness itself never writes a service table; the real table is filled only by
+the producer's writer.
 
 ## 3. Same-sample comparison (8 communes, 586,560 Cellules)
 
@@ -213,7 +216,7 @@ measure column, suffix `LIKE`) cannot use an index at all.
 | `projection` (PK only) | 1,787,880 | 235.2 | 0.1 | 284.5 | 519.7 | 290.7 |
 | `projection` + typequ-leading index | 1,787,880 | 235.1 | 0.1 | 500.8 | **736.0** | 411.6 |
 | `projection` + value-leading index | 1,787,880 | 235.1 | 0.1 | 508.9 | 744.1 | 416.2 |
-| `legacy` aggregate (jsonb) | 297,980 | 327.2 | 596.8 | 14.4 | **938.3** | 3,148.9 |
+| `legacy` aggregate (jsonb) | 297,980 | 321.7 | 596.8 | 14.4 | **932.9** | 3,130.6 |
 | `legacy` summary | 50,720 | 16.6 | 0.0 | 12.0 | 28.7 | 565.8 |
 
 Index sizes that matter (measured, each alone): vector PK 25.7 MB, typequ index
@@ -299,14 +302,14 @@ bytes/row (×158.5 = 92,969,760 / 586,560); the vector and legacy rows are
 | **total with provenance** | **58.47 GB** | **391.0 MB** |
 | filter support (one index) | +10.62 GB | +2.4 MB (typequ) or +25.8 MB per expression index |
 | **total with provenance + filter support** | **69.09 GB** | **393.4 MB** (typequ) / **547.8 MB** (6 expression indexes) |
-| `legacy` (measured, for reference) | — | 967.0 MB |
+| `legacy` (measured, for reference) | — | 961.6 MB |
 
 Derived multiples, stated both ways:
 
 - **facts only:** 26.36 GB / 321.5 MB = **82×**;
 - **with the per-Cellule / per-row provenance ADR-0050 requires:** 58.47 GB /
   391.0 MB = **149×**;
-- vector-with-provenance against today's legacy shape: 967.0 / 391.0 = **2.5×
+- vector-with-provenance against today's legacy shape: 961.6 / 391.0 = **2.46×
   smaller**.
 
 Provenance is 55 % of the narrow footprint (32.09 of 58.47 GB) and 18 % of the
@@ -455,14 +458,15 @@ slow scalars down; the +6.5 B is the array header.
    source per Cellule; in the narrow grain that is a second 92.97 M-row table
    whose PK alone is 19.84 GB. Facts-only, the packed axis is 82× smaller; with
    the provenance both layouts need, it is **149×** smaller (58.47 GB vs
-   391.0 MB), and 2.5× smaller than today's legacy shape (967.0 MB).
+   391.0 MB), and 2.5× smaller than today's legacy shape (961.6 MB).
 2. **The narrow layout's provenance table is more than half its bytes** (32.09 of
    58.47 GB) and its read cost: one territory's source/vintage answer is 16.75 ms
    against 0.72 ms for the vector (22×).
 3. **Writes invert.** The narrow write is ~1.7 h (a floor) for 92.97 M facts +
    92.97 M sources; the vector's database write is **46.1 s** for the whole
    resource including provenance and the per-element check (plus 135.6 s of
-   removable R text formatting). The legacy writer takes 180.0 s.
+   removable R text formatting). The legacy writer takes 175.4 s, and a COPY of
+   the same rows into a byte-identical clone 80.4 s.
 4. **One-territory reads.** Server-side the vector and legacy reads are equal
    (0.27 vs 0.26 ms); the narrow read needs 16.0 ms. The vector's R round trip is
    parsing-dominated (30.7 ms) because RPostgres returns arrays as text; a
@@ -565,11 +569,12 @@ script writes its JSON result to `LUSK_MEASURE_OUT` (default
 | `checks` | `vol_1796207780_3372bfbf` | `6412667c` | `F8D21034…` | 112 | `volume-1796207780-3372bfbf.receipt.json` |
 | `sample` | `vol_1796205461_ce276f38` | `b09fa289` | `7289E5CF…` | 468 | `volume-1796205461-ce276f38.receipt.json` |
 | `vector-full` | `vol_1796205713_3b57cf57` | `b09fa289` | `7289E5CF…` | 1,248 | `volume-1796205713-3b57cf57.receipt.json` |
-| `legacy-full` | `vol_1796206480_ea418159` | `b09fa289` | `7289E5CF…` | 937 | `volume-1796206480-ea418159.receipt.json` |
+| `legacy-full` | `vol_1796208365_1aedb26a` | `2b1510fe` | `F9998922…` | 932 | `volume-1796208365-1aedb26a.receipt.json` |
 
 The `checks` phase was rerun at `6412667c` after making its synthetic probe data
-deterministic; that commit changes only the probe's data generation (no
-measurement code), so the other three receipts still measure the code at
+deterministic, and `legacy-full` at `2b1510fe` after moving the COPY baseline
+into a clone (no service-table write). Those commits change only those two
+phases' setup, so `sample` and `vector-full` still measure the code at
 `b09fa289`.
 
 Per-query samples (25 values each) are in the four `phase-*.json` files.
