@@ -1517,11 +1517,11 @@ CREATE TABLE cellule_comparison_group (
     missing_count integer NOT NULL CHECK (missing_count >= 0),
     lineage_source_count integer NOT NULL CHECK (lineage_source_count >= 0),
     axis_length smallint NOT NULL CHECK (axis_length >= 1),
-    statuses smallint[],
     n_addresses bigint,
     n_observed bigint,
     n_typequ integer,
     coverage_status text,
+    statuses smallint[],
     PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
                  cohort_type, bloc_key),
     FOREIGN KEY (resource_id, content_version, axis_length)
