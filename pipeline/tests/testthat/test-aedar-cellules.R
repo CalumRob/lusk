@@ -109,7 +109,7 @@ test_that("le convertisseur AEDAR déclare l'axe horizon x mode x statistique", 
 
 test_that("le convertisseur AEDAR construit un Bloc par (territoire, TYPEQU)", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
-  blocs <- cellules$cellule_bloc[cellules$cellule_bloc$resource_id == "aedar", ]
+  blocs <- cellules$cellule_bloc[cellules$cellule_bloc$axis_length == 312L, ]
   # 2 territoires × 235 TYPEQU ; l'équipement est une coordonnée, pas un statut.
   expect_equal(nrow(blocs), 470L)
   expect_true(all(grepl("^typequ:T[0-9]{3}$", blocs$bloc_key)))
@@ -131,7 +131,7 @@ test_that("le convertisseur AEDAR construit un Bloc par (territoire, TYPEQU)", {
 test_that("la comparaison est packée sur le même axe avec ses preuves", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
   groupes <- cellules$cellule_comparison_group
-  faits <- groupes[groupes$resource_id == "aedar", ]
+  faits <- groupes[groupes$axis_length == 312L, ]
   # 2 contextes × 2 groupes × 2 TYPEQU = 8 lignes de 312 positions.
   expect_equal(nrow(faits), 8L)
   expect_true(all(vapply(faits$statistic_values, length, integer(1)) == 312L))
@@ -142,30 +142,34 @@ test_that("la comparaison est packée sur le même axe avec ses preuves", {
   expect_setequal(faits$bloc_key, c("typequ:A104", "typequ:A105"))
 })
 
-test_that("les 40 résumés sont un second identifiant de lecture stocké", {
+test_that("les 40 résumés sont une seconde version de lecture du même magasin", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
-  resume <- cellules$cellule_bloc[cellules$cellule_bloc$resource_id ==
-                                    "aedar_territory_summary", ]
+  resume <- cellules$cellule_bloc[cellules$cellule_bloc$axis_length == 40L, ]
   expect_equal(nrow(resume), 2L)
-  expect_equal(resume$axis_length, rep(40L, 2L))
+  expect_equal(resume$resource_id, rep("aedar", 2L))
+  expect_true(all(resume$content_version != "artefact-v1"))
   expect_true(all(vapply(resume$values, length, integer(1)) == 40L))
   expect_equal(resume$n_typequ, c(235L, 235L))
   descripteur <- cellules$cellule_resource_descriptor
-  expect_setequal(descripteur$resource_id, c("aedar", "aedar_territory_summary"))
+  # Un seul identifiant stocké, deux versions de lecture (le résumé a sa
+  # propre empreinte de contenu, comme la publication historique).
+  expect_identical(descripteur$resource_id, c("aedar", "aedar"))
   expect_equal(descripteur$axis_length, c(312L, 40L))
+  expect_identical(sort(descripteur$content_version),
+                   sort(c("artefact-v1", resume$content_version[[1L]])))
   resume_axe <- jsonlite::fromJSON(as.character(
-    descripteur$packed_axis[descripteur$resource_id == "aedar_territory_summary"]),
+    descripteur$packed_axis[descripteur$axis_length == 40L]),
     simplifyVector = FALSE)
   expect_length(resume_axe, 40L)
   expect_true(all(c("horizon", "mode", "kind") %in% names(resume_axe[[1L]])))
-  # L'identité de publication relie les deux identifiants à une seule ligne.
+  # L'identité de publication relie les deux versions à une seule ligne.
   for (i in seq_len(nrow(descripteur)))
     expect_identical(jsonlite::fromJSON(as.character(descripteur$descriptor[[i]]))$
                        publication_resource_id, "aedar")
   # La version porte les références que les lectures publient : métadonnées
   # TYPEQU, identité des cibles, jetons de publication et version du résumé.
   lu <- jsonlite::fromJSON(as.character(
-    descripteur$descriptor[descripteur$resource_id == "aedar"]), simplifyVector = FALSE)
+    descripteur$descriptor[descripteur$axis_length == 312L]), simplifyVector = FALSE)
   expect_length(lu$typequ_metadata, 235L)
   expect_length(lu$target_metadata, 2L)
   expect_true(all(c("territory_type", "territory_id", "identity") %in%
@@ -176,9 +180,9 @@ test_that("les 40 résumés sont un second identifiant de lecture stocké", {
   # Les références fixes (classes de densité) sont des statistiques de groupe
   # packées sur l'axe des 40 lectures.
   reference <- cellules$cellule_comparison_group[
-    cellules$cellule_comparison_group$resource_id == "aedar_territory_summary", ]
+    cellules$cellule_comparison_group$axis_length == 40L, ]
   expect_equal(nrow(reference), 2L)
-  expect_equal(reference$axis_length, c(40L, 40L))
+  expect_equal(reference$resource_id, rep("aedar", 2L))
   expect_equal(reference$n_typequ, c(235L, 235L))
 })
 

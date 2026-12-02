@@ -467,7 +467,7 @@ convertir_aedar_cellules <- function(artefact) {
     as.integer(valeurs[[1L]])
   }, integer(1))
   blocs_resume <- data.frame(
-    resource_id = rep("aedar_territory_summary", length(ordre)),
+    resource_id = rep(id, length(ordre)),
     content_version = rep(resume_version, length(ordre)),
     bloc_key = rep("0", length(ordre)),
     target_id = as.character(premiere$territory_id),
@@ -503,7 +503,7 @@ convertir_aedar_cellules <- function(artefact) {
     premiere_groupe <- reference[match(ordre_groupe, as.character(reference$group_id)), ,
                                  drop = FALSE]
     groupes_resume[[length(groupes_resume) + 1L]] <- data.frame(
-      resource_id = rep("aedar_territory_summary", length(ordre_groupe)),
+      resource_id = rep(id, length(ordre_groupe)),
       content_version = rep(resume_version, length(ordre_groupe)),
       bloc_key = rep("0", length(ordre_groupe)),
       comparison_context = rep(contexte, length(ordre_groupe)),
@@ -534,7 +534,7 @@ convertir_aedar_cellules <- function(artefact) {
   resultat$resume <- list(
     cellule_bloc = blocs_resume,
     cellule_bloc_source = data.frame(
-      resource_id = rep("aedar_territory_summary", length(ordre)),
+      resource_id = rep(id, length(ordre)),
       content_version = rep(resume_version, length(ordre)),
       target_id = as.character(premiere$territory_id),
       bloc_key = rep("0", length(ordre)),
@@ -551,28 +551,28 @@ convertir_aedar_cellules <- function(artefact) {
     axe, function(typequ) paste0("typequ:", as.character(typequ)), mesures,
     resultat$faits)
 
-  descripteur <- function(cle, longueur, axe) data.frame(
-    resource_id = cle, content_version = if (identical(cle, id)) version else resume_version,
+  descripteur <- function(contenu_version, longueur, axe, principale) data.frame(
+    resource_id = id, content_version = contenu_version,
     absence_rule = "missing",
     descriptor = as.character({
       lu <- jsonlite::fromJSON(descripteur_cellules({
         ligne <- rows$projection$descriptor
         if (is.data.frame(ligne)) as.list(ligne[1L, , drop = FALSE]) else ligne
       }), simplifyVector = FALSE)
-      # L'identité de publication relie les identifiants de lecture stockés à la
+      # L'identité de publication relie les versions de lecture stockées à la
       # seule ligne de registre (`resource_publication`).
       lu$publication_resource_id <- id
       # Les métadonnées TYPEQU sont une référence de la ressource, pas une
       # Cellule : le descripteur de la version les porte, et le lecteur générique
       # les joint sans table AEDAR.
-      if (identical(cle, id) && is.data.frame(rows$projection$typequ_metadata))
+      if (principale && is.data.frame(rows$projection$typequ_metadata))
         lu$typequ_metadata <- jsonlite::fromJSON(jsonlite::toJSON(
           rows$projection$typequ_metadata, dataframe = "rows", na = "null",
           digits = 17), simplifyVector = FALSE)
       # L'identité d'une cible est une référence de la ressource : le
       # descripteur la porte telle que la forme l'écrivait, jamais une
       # reconstruction côté lecture.
-      if (identical(cle, id)) {
+      if (principale) {
         identites <- lapply(AEDAR_AGGREGATE_LEVELS, function(niveau) {
           x <- faits[faits$territory_type == niveau, , drop = FALSE]
           if (!nrow(x)) return(NULL)
@@ -592,7 +592,7 @@ convertir_aedar_cellules <- function(artefact) {
       }
       # Les jetons de publication de la version voyagent avec le descripteur :
       # le lecteur générique les rend sans reconstruire une table AEDAR.
-      if (identical(cle, id)) lu$publication <- list(
+      if (principale) lu$publication <- list(
         content_version = as.character(rows$comparison$aedar_content_version),
         aedar_content_version = as.character(rows$comparison$aedar_content_version),
         source_snapshot_id = as.character(rows$comparison$source_snapshot_id),
@@ -639,8 +639,8 @@ convertir_aedar_cellules <- function(artefact) {
       c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
         "cohort_type", "source_id", "vintage_id")),
     cellule_resource_descriptor = rbind(
-      descripteur(id, longueur, axe),
-      descripteur("aedar_territory_summary", length(axe_resume), axe_resume)),
+      descripteur(version, longueur, axe, TRUE),
+      descripteur(resume_version, length(axe_resume), axe_resume, FALSE)),
     sources = data.frame(source_id = as.character(source$source_id),
                          name = as.character(source$name), stringsAsFactors = FALSE),
     vintages = vintages)
