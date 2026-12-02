@@ -16,10 +16,11 @@
 #   * each completed dump gets a sha256 + size line in backups.log and a
 #     `pg_restore --list` check. The script reports the folder size and the
 #     oldest dumps; it deletes nothing, ever (no retention here).
-#   * -RestoreTest (on demand) restores the newest dump into the local
-#     database lusk_backup_check with --no-owner --no-privileges and reports
-#     per-table row counts. It only ever creates/drops lusk_backup_check and
-#     never touches lusk_it_volume.
+#   * -RestoreTest (on demand) restores the newest dump into the EXISTING local
+#     database lusk_backup_check with --clean --if-exists --no-owner
+#     --no-privileges and reports per-table row counts. It never creates or
+#     drops a database, and never touches lusk_it_volume; if lusk_backup_check
+#     is missing it refuses with the owner's one-time setup step.
 #
 # Test seam: -DumpSource <existing local .dump file> uses a local file instead
 # of ssh. It is TEST ONLY, is loudly announced, and can only name an existing
@@ -52,8 +53,6 @@ $script:LocalRole = 'lusk_it_volume'
 $script:PgBin = 'E:\Program Files\PostgreSQL\18\bin'
 $script:PgRestore = 'E:\Program Files\PostgreSQL\18\bin\pg_restore.exe'
 $script:Psql = Join-Path $script:PgBin 'psql.exe'
-$script:Createdb = Join-Path $script:PgBin 'createdb.exe'
-$script:Dropdb = Join-Path $script:PgBin 'dropdb.exe'
 $script:UtcStampFormat = 'yyyyMMdd-HHmm'
 
 function Assert-BackupRoots {
@@ -280,7 +279,7 @@ function Invoke-RestoreTest {
     [Parameter(Mandatory = $true)][object[]]$CoreTables
   )
   Write-Output "RestoreTest: restoring $DumpPath into $($script:CheckDatabase) (local only)"
-  foreach ($tool in @($script:Psql, $script:Createdb, $script:Dropdb, $script:PgRestore)) {
+  foreach ($tool in @($script:Psql, $script:PgRestore)) {
     if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) {
       throw "Refusing: PostgreSQL tool not found at $tool."
     }
@@ -288,33 +287,31 @@ function Invoke-RestoreTest {
   Set-TestPassfile
   $conn = Get-LocalConnectionArguments
   try {
+    # The database is created once by the owner, owned by lusk_it_volume.
+    # This script never creates or drops a database; it refuses if it is absent.
     try {
       $ErrorActionPreference = 'Continue'
-      $dropOut = @(& $script:Dropdb @conn '--if-exists' '--maintenance-db=postgres' $script:CheckDatabase 2>&1)
-      $dropCode = $LASTEXITCODE
+      $checkOut = @(& $script:Psql @conn '--dbname' $script:CheckDatabase '-tA' '-v' 'ON_ERROR_STOP=1' '-c' 'SELECT current_database()' 2>&1)
+      $checkCode = $LASTEXITCODE
     } finally {
       $ErrorActionPreference = 'Stop'
     }
-    if ($dropCode -ne 0) {
-      throw ("Refusing: could not drop $($script:CheckDatabase) before the restore test: {0}" -f
-        (($dropOut | ForEach-Object { "$_" }) -join ' '))
+    if ($checkCode -ne 0) {
+      throw ("Refusing: local database $($script:CheckDatabase) does not exist or is not reachable. " +
+        'Create it ONCE as postgres, owned by lusk_it_volume; the exact command is in ' +
+        'api/migrations/README.md section "Live database backup to the PC (#1267)". ' +
+        (($checkOut | ForEach-Object { "$_" }) -join ' '))
     }
-    try {
-      $ErrorActionPreference = 'Continue'
-      $createOut = @(& $script:Createdb @conn '--maintenance-db=postgres' $script:CheckDatabase 2>&1)
-      $createCode = $LASTEXITCODE
-    } finally {
-      $ErrorActionPreference = 'Stop'
-    }
-    if ($createCode -ne 0) {
-      throw ("Refusing: could not create $($script:CheckDatabase). The local role needs CREATEDB. " +
-        'Owner one-time command: psql -U postgres -d postgres -c "ALTER ROLE lusk_it_volume CREATEDB;". ' +
-        (($createOut | ForEach-Object { "$_" }) -join ' '))
+    $current = @($checkOut | Where-Object { "$_" -match '\S' } | ForEach-Object { "$_".Trim() })
+    $currentDatabase = if ($current.Count -gt 0) { $current[-1] } else { '' }
+    if ($currentDatabase -ne $script:CheckDatabase) {
+      throw ("Refusing: connected to database '$currentDatabase', expected $($script:CheckDatabase); " +
+        'no restore was attempted.')
     }
 
     try {
       $ErrorActionPreference = 'Continue'
-      $restoreOut = @(& $script:PgRestore '--no-owner' '--no-privileges' '--exit-on-error' @conn '--dbname' $script:CheckDatabase $DumpPath 2>&1)
+      $restoreOut = @(& $script:PgRestore '--clean' '--if-exists' '--no-owner' '--no-privileges' '--exit-on-error' @conn '--dbname' $script:CheckDatabase $DumpPath 2>&1)
       $restoreCode = $LASTEXITCODE
     } finally {
       $ErrorActionPreference = 'Stop'

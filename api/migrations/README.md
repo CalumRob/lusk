@@ -331,16 +331,20 @@ nothing is overwritten and nothing is pruned.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1 -RestoreTest
 ```
 
-It restores the newest dump into the local database `lusk_backup_check` with
-`--no-owner --no-privileges`, reports per-table row counts, and requires
-`resource_publication`, `territory_reference` and every `cellule_*` table
-present in the dump to be non-empty. It only ever creates/drops
-`lusk_backup_check`; it never touches `lusk_it_volume`. The local role
-`lusk_it_volume` needs `CREATEDB` once:
+It restores the newest dump into the **existing** local database
+`lusk_backup_check` with
+`--clean --if-exists --no-owner --no-privileges`, reports per-table row counts,
+and requires `resource_publication`, `territory_reference` and every `cellule_*`
+table present in the dump to be non-empty. It never creates or drops a database,
+and never touches `lusk_it_volume`. The owner creates `lusk_backup_check` once,
+owned by `lusk_it_volume`, as the superuser:
 
 ```powershell
-psql -U postgres -d postgres -c "ALTER ROLE lusk_it_volume CREATEDB;"
+psql -U postgres -d postgres -c "CREATE DATABASE lusk_backup_check OWNER lusk_it_volume;"
 ```
+
+If the database is missing, `-RestoreTest` refuses loudly with that one-time
+step; it does not create it itself.
 
 **Owner one-time setup (PC and Pi).** The key is dedicated to this one forced
 command. On the PC:

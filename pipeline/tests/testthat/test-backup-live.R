@@ -26,8 +26,11 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
     "$script:PgRestore = 'E:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe'",
     ".ssh\\lusk_backup",
     "'--list'",
+    "'--clean'",
+    "'--if-exists'",
     "'--no-owner'",
     "'--no-privileges'",
+    "current_database()",
     "resource_publication",
     "territory_reference",
     "cellule_",
@@ -47,6 +50,10 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
     expect_false(grepl(forbidden, source, fixed = TRUE), info = forbidden)
   }
   expect_false(grepl("\\brmdir?\\b|\\bdel\\b|\\brm\\b", source, ignore.case = TRUE))
+  # The database is created once by the owner; the script never creates/drops it.
+  expect_false(grepl("\\bcreatedb\\b|\\bdropdb\\b", source, ignore.case = TRUE))
+  expect_false(grepl("\\bcreate\\s+database\\b|\\bdrop\\s+database\\b", source,
+                     ignore.case = TRUE))
 })
 
 test_that("backup-live.ps1 parses under Windows PowerShell 5.1", {
