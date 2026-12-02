@@ -774,7 +774,7 @@ def test_focal_summary_resource_returns_all_40_readings_at_every_territory_level
         for index, measure in enumerate(measures):
             reading = readings[measure]
             assert reading["value"] == pytest.approx(overrides.get(measure, base + index * .002))
-            assert reading["status"] == "available" and reading["n_typequ"] == 235
+            assert reading["status"] == "measured" and reading["n_typequ"] == 235  # was "available" (#1229)
             assert reading["coverage_status"] == "covered" and reading["statistic"] == "direct"
             assert reading["source_id"] == "aedar_bretagne"
             assert reading["n_addresses"] == {"commune": 10, "epci": 40,
@@ -818,14 +818,14 @@ def test_focal_summary_projection_is_partial_and_never_reads_typequ_facts(canoni
         assert body["aedar_content_version"] == "a" + "0" * 63
         assert body["reference_content_version"] == "b" + "0" * 63
         assert body["result"] == [
-            {"measure": "meanVolume", "status": "available", "n_addresses": 10},
-            {"measure": "meanDiversity", "status": "available", "n_addresses": 10},
+            {"measure": "meanVolume", "status": "measured", "n_addresses": 10},
+            {"measure": "meanDiversity", "status": "measured", "n_addresses": 10},
         ]
         unavailable = client.post("/api/resources/read", json=_summary_item(
             target_id="sel-c4", measures=("meanVolume",)))
         assert unavailable.status_code == 200, unavailable.text
         reading = unavailable.json()["result"][0]
-        assert reading["value"] is None and reading["status"] == "unavailable"
+        assert reading["value"] is None and reading["status"] == "not_available"  # was "unavailable" (#1229)
         assert reading["n_typequ"] is None
         assert reading["n_addresses"] == 5 and reading["n_observed"] == 4
         unknown = client.post("/api/resources/read", json=_summary_item(measures=("not_a_measure",)))

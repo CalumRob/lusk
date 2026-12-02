@@ -233,4 +233,27 @@ describe('map cohort adapter', () => {
       ['22001', '2024', 1], ['22001', '2025', 2], ['22002', '2024', 3], ['22002', '2025', 4]])
     expect(facts.some((fact) => fact.detail === null)).toBe(false)
   })
+
+  it.each([
+    ['missing', null],
+    ['no', false],
+  ] as const)('reads a member with no membership row per the declared Règle d\'absence (%s)', (rule, absent) => {
+    // 22001 is listed in ACV; 22002 has no row at all. What 22002 reads as is the
+    // resource's own declaration (descriptor.absence_rule), never an app default.
+    const resource = declaration('anchored_membership')
+    const source = { source_id: 'source-a', name: 'Source', vintage_id: 'v1', version: '2025',
+      reference_date: null, publication_date: null }
+    const raw = {
+      ...cohort(resource, []), descriptor: { absence_rule: rule },
+      result: [{ territory: { id: '22001', type: 'commune', name: 'A' }, cellule: { detail: 'ACV' },
+        value: null, status: 'measured', label: 'ACV', availability: 'observed', anchor_count: 1, anchor: null,
+        relation: null, rider: null, sources: [source] }],
+    }
+    const { memberships } = factsCarteDepuisLectureCohorte(resource, raw, territories)
+    const of = (territory: string, sigle: string) => memberships.find((entry) =>
+      entry.territoire === territory && entry.sigle === sigle)!
+    expect(of('22001', 'ACV')).toMatchObject({ member: true, availability: 'observed' })
+    expect(of('22001', 'PVD')).toMatchObject({ member: absent })
+    expect(of('22002', 'ACV')).toMatchObject({ member: absent, availability: 'no_record' })
+  })
 })

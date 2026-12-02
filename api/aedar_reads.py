@@ -9,6 +9,7 @@ from api.aedar_models import (AEDAR_AGGREGATE_READINGS, AEDAR_CELLULE_AXES, AEDA
                               aedar_fixed_context_level_error, aedar_typequ_registry_size)
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
+from api.read_rows import summary_status
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 from api.resource_catalogue import default_resource_grammar
@@ -133,6 +134,7 @@ def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measu
         if not _aedar_summary_reading_valid(value, status, n_typequ, n_addresses, n_observed, coverage):
             raise HTTPException(503, "AEDAR territory summary contains an invalid reading")
         readings[(territory_id, measure)] = {"value": value, "available": status == "available",
+            "status": summary_status(status),
             "n_typequ": n_typequ, "n_addresses": n_addresses, "n_observed": n_observed,
             "coverage_status": coverage, "statistic": "direct", "source_id": source,
             "vintage_id": vintage, "source_url": url, "licence": licence,
@@ -167,8 +169,7 @@ def _aedar_territory_summary_resource_snapshot(conn, territory_type, territory_i
     readings = []
     for measure in requested:
         record = snapshot["records"][(territory_id, measure)]
-        values = {**record, "status": "available" if record["available"] else "unavailable",
-                  "statistic": "direct"}
+        values = {**record, "statistic": "direct"}
         readings.append({"measure": measure,
                          **{field: values[field] for field in summary_fields if field in projected}})
     return {"territory": {"territory_type": territory_type, "territory_id": territory_id},

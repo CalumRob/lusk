@@ -97,7 +97,7 @@ export function aedarTimeRampSummary(summary: AedarTerritorySummary): AedarTimeR
       result[mode] = horizons.map((horizon) => {
         const sourceMeasure = `count_${horizon}_${mode}_${statistic}`
         const reading = readings.get(measureByReading.get(sourceMeasure) ?? '')
-        return reading?.status === 'available' && typeof reading.value === 'number' && Number.isFinite(reading.value)
+        return reading?.status === 'measured' && typeof reading.value === 'number' && Number.isFinite(reading.value)
           ? reading.value : null
       })
     }

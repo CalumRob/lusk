@@ -72,7 +72,7 @@ function aedarSummary(territoryId: string, territoryType: 'commune' | 'epci' = '
     summaryContentVersion: 'summary-v1', aedarContentVersion: 'test-version', referenceContentVersion: 'test-reference-version',
     readings: Object.entries(AEDAR_AGGREGATE_READING_MEASURES).map(([measure, sourceMeasure]) => ({
       measure, value: sourceMeasure.endsWith('_share') ? value : value,
-      status: 'available' as const, n_typequ: AEDAR_TYPEQU_REGISTRY.length, n_addresses: 100, n_observed: 100,
+      status: 'measured' as const, n_typequ: AEDAR_TYPEQU_REGISTRY.length, n_addresses: 100, n_observed: 100,
       coverage_status: 'covered', statistic: 'direct' as const, ...source,
     })),
     provenance: { contentVersion: 'test-version', sources: [source] },
@@ -245,7 +245,7 @@ describe('aedarAccessSection', () => {
     const data = aedarSummary('22001')
     const reading = data.readings.find(({ measure }) => measure === 'car5Diversity')!
     reading.value = null
-    reading.status = 'unavailable'
+    reading.status = 'not_available'
     reading.n_typequ = null
     reading.coverage_status = null
     const section = aedarAccessSection(data, territory)
@@ -270,7 +270,7 @@ describe('aedarAccessSection', () => {
     const data = aedarSummary('22001')
     const reading = data.readings.find(({ measure }) => measure === 'walk15Diversity')!
     reading.value = null
-    reading.status = 'unavailable'
+    reading.status = 'not_available'
     reading.n_typequ = null
     reading.coverage_status = null
     const section = aedarAccessSection(data, territory)

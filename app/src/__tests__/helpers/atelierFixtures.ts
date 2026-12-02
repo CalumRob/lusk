@@ -101,7 +101,7 @@ export function aedarCohort(resource: string, level: AtelierLevel, rows: Array<[
     result: rows.map(([id, value]) => readFactRow({
       territory: member(id, level),
       value,
-      status: 'available',
+      status: value === null ? 'not_available' : 'measured',
       sources: [{
         source_id: 'aedar_bretagne',
         name: 'Accès aux équipements depuis les adresses résidentielles — Bretagne',

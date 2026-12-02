@@ -196,12 +196,12 @@ def scalar_fact_row(conn, resource_id, territory_type, territory_id, columns,
             projection.append(f"f.{column}")
             names.append(column)
     names.extend(["label", "unit", "direction", "comparison_facet",
-                  "descriptor_version", "content_version", "sources"])
+                  "descriptor_version", "absence_rule", "content_version", "sources"])
     row = conn.execute(
         "SELECT " + ",".join(projection) + """,
                 d.descriptor->>'label',d.descriptor->>'unit',
                 d.descriptor->>'direction',d.descriptor->>'comparison_facet',
-                d.descriptor->>'descriptor_version',%s AS content_version,
+                d.descriptor->>'descriptor_version',d.absence_rule,%s AS content_version,
                 (SELECT json_agg(json_build_object('source_id',fs.source_id,
                     'name',sd.name,'vintage_id',fs.vintage_id,
                     'version',sv.version,'reference_date',sv.reference_date,

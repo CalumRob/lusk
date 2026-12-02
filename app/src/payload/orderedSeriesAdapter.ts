@@ -1,4 +1,5 @@
 import type { Indicateur, Territoire, Theme, TerritoireType } from './types'
+import { celluleStatusReason, isCelluleStatus, type CelluleStatus } from './celluleStatus'
 import { readRows } from './semanticRows'
 
 export interface OrderedSeriesPoint {
@@ -6,7 +7,7 @@ export interface OrderedSeriesPoint {
   state_role?: 'M2' | 'M3' | null
   observation_period: string | null
   value: number | null
-  status: 'measured' | 'missing'
+  status: CelluleStatus
   missing_reason?: string | null
   source_id?: string
   vintage_id?: string
@@ -127,9 +128,9 @@ export function orderedSeriesFacts(
         native_ordered_series_fact: true,
         value: point?.status === 'measured' ? point.value : null,
         unit: read.unit,
-        rider: point?.status === 'measured' ? null : point?.missing_reason ?? null,
-        ...(point?.status !== 'measured' && ['suppressed', 'unsupported', 'not_available', 'not_published', 'unavailable']
-          .includes(point?.missing_reason ?? '') ? { fact_status: point.missing_reason as Indicateur['fact_status'] } : {}),
+        rider: point?.status === 'measured' ? null : point?.missing_reason ?? celluleStatusReason(point.status),
+        ...(point?.status !== 'measured' && isCelluleStatus(point?.missing_reason)
+          ? { fact_status: point.missing_reason } : {}),
         vintage_source: point?.provenance?.map((lineage) => lineageName(lineage)).join(' · ') ?? point?.source_id ?? '',
         vintage_version: point?.provenance?.map((lineage) => lineage.version).join(' · ') ?? point?.source_version ?? point?.vintage_id ?? '',
         vintage_date_reference: point?.provenance?.map((lineage) => lineage.reference_date).join(' · ') ?? point?.source_reference_date ?? null,
@@ -146,7 +147,7 @@ export function orderedSeriesFacts(
           ? point.comparison_rank ?? null : null,
         rang_reg_n: read.comparison?.scope?.rank_field === 'rang_reg' && point.axis === read.comparison.point
           ? point.comparison_count ?? null : null,
-        observation_status: point?.status ?? 'missing',
+        observation_status: point?.status === 'measured' ? 'measured' : 'missing',
         ...(comparisonByAxis.get(point.axis)?.status === 'available' && point.comparison_rank !== null &&
           point.comparison_rank !== undefined ? { comparaisonApi: {
             rang: point.comparison_rank, taille: point.comparison_count ?? null,

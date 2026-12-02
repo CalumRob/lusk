@@ -3,6 +3,7 @@ import { PayloadError } from './validate'
 import { chargerCatalogueRessources, invalidateSemanticItems, lireRessourcesBatch } from './semanticResourceClient'
 import type { SemanticReadItem, SemanticResourceDeclaration } from './semanticResourceClient'
 import { readRows, rowSources } from './semanticRows'
+import { celluleStatusReason, isCelluleStatus } from './celluleStatus'
 
 type Row = Record<string, unknown>
 
@@ -11,16 +12,6 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 const isNonEmptyText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isNullableDate = (value: unknown): value is string | null => value === null || isText(value)
-
-function explicationStatutScalaire(status: string): string | null {
-  switch (status) {
-    case 'suppressed': return 'Valeur masquée selon les règles de diffusion.'
-    case 'unsupported': return 'Valeur non prise en charge pour ce territoire.'
-    case 'not_available': return 'Valeur non disponible.'
-    case 'not_published': return 'Valeur non publiée à ce niveau.'
-    default: return null
-  }
-}
 
 export interface ScalarComparisonRank {
   rank: number
@@ -549,12 +540,11 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
     const value = candidate.value
     const support = candidate.support_count
     const denominator = candidate.denominator_count
-    const statuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
     const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
     // Every row carries the whole schema (#1228 T1): an unrequested count is
     // null, never an absent key.
     const countsValid = validCount(support) && validCount(denominator)
-    if (!statuses.includes(status) || (status === 'measured' ? !isFiniteNumber(value) : value !== null) ||
+    if (!isCelluleStatus(status) || (status === 'measured' ? !isFiniteNumber(value) : value !== null) ||
         !countsValid || candidateSources.length === 0) {
       throw new PayloadError('validation', path, 'Valeur, statut ou support de l’observation scalaire invalide.')
     }
@@ -576,9 +566,9 @@ function adapterCohorteScalaire(data: Row, declaration: SemanticResourceDeclarat
       return { territoire: territoryId, type: level, theme, key: indicator, detail: null,
         value: status === 'measured' ? value as number : null, unit: descriptor.unit as string,
       ...(nativeContract ? { nativeContract } : {}),
-      rider: status === 'measured' ? null : explicationStatutScalaire(status),
+      rider: celluleStatusReason(status),
       observation_status: status === 'measured' ? 'measured' : 'missing',
-      fact_status: status as Indicateur['fact_status'],
+      fact_status: status,
       ...(countsAvailable ? { support_count: support as number | null, denominator_count: denominator as number | null } : {}),
       vintage_source: primary.source, vintage_version: primary.version,
       vintage_date_reference: primary.referenceDate, vintage_date_publication: primary.publicationDate,
@@ -780,7 +770,6 @@ export async function chargerFaitFocalPageScalaire(
   const rowSourceList = row ? rowSources(row) : []
   const status = row?.status
   const value = row?.value
-  const validStatuses = ['measured', 'suppressed', 'unsupported', 'not_available', 'not_published']
   const validCount = (count: unknown) => count === null || (Number.isSafeInteger(count) && (count as number) >= 0)
   const support = row?.support_count
   const denominator = row?.denominator_count
@@ -794,7 +783,7 @@ export async function chargerFaitFocalPageScalaire(
       data.reference_content_version !== identity.referenceContentVersion ||
       data.reference_content_version !== contract.referenceContentVersion || !isNonEmptyText(descriptor.label) ||
       !isNonEmptyText(descriptor.unit) || !['high', 'low'].includes(String(descriptor.direction)) ||
-      !isNonEmptyText(descriptor.descriptor_version) || !validStatuses.includes(String(status)) ||
+      !isNonEmptyText(descriptor.descriptor_version) || !isCelluleStatus(status) ||
       (status === 'measured' ? !isFiniteNumber(value) : value !== null) || !countsValid ||
       rowSourceList.length === 0) {
     throw new PayloadError('validation', path, 'Les faits natifs du territoire focal ne correspondent pas à la publication scalaire.')
@@ -817,9 +806,9 @@ export async function chargerFaitFocalPageScalaire(
   return { territoire: focal.territoire, type: focal.type, theme, key: indicator, detail: null,
     value: status === 'measured' && isFiniteNumber(value) ? value : null, unit: contract.unit!,
     nativeContract: contract,
-    rider: status === 'measured' ? null : explicationStatutScalaire(status as string),
+    rider: celluleStatusReason(status),
     observation_status: status === 'measured' ? 'measured' : 'missing',
-    fact_status: status as Indicateur['fact_status'],
+    fact_status: status,
     ...(countsAvailable ? { support_count: support as number | null, denominator_count: denominator as number | null } : {}),
     vintage_source: primary.source, vintage_version: primary.version,
     vintage_date_reference: primary.referenceDate, vintage_date_publication: primary.publicationDate,

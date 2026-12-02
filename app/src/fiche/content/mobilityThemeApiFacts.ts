@@ -4,6 +4,7 @@ import { libellePorteeMembres } from '@/fiche/comparisonContext'
 import type { ThemeResponse } from '@/payload/themeAcquisition'
 import { nativeFactContractFromEnvelope, semanticComparisonForTheme, themeFactsEnvelopeFromSemantic } from '@/payload/themeFactsAdapter'
 import { meanComparisonResources } from '@/payload/comparisonResources'
+import { celluleStatusReason, isCelluleStatus, type CelluleStatus } from '@/payload/celluleStatus'
 import { territoryFactsFor } from './territoryFacts'
 import type { ComparisonScopeKind, FactProvenance, MobilityResourceFailure, MobilityTrajectoryContract,
   NamedTrajectoryReference, NumericFact, SelectedTrajectoryComparison, TerritoryFacts } from './territoryFacts'
@@ -87,7 +88,7 @@ function indicatorFromSql(
   return {
     territoire: target.territoire, type: target.type, theme: 'mobilite', key: indicatorId,
     detail, sex: sex as Indicateur['sex'], dimension, value: measured ? value as number : null, unit,
-    rider: measured ? null : status,
+    rider: measured ? null : isCelluleStatus(status) ? celluleStatusReason(status) : status,
     vintage_source: provenance[0]?.source ?? '', vintage_version: provenance[0]?.version ?? '',
     vintage_date_reference: provenance[0]?.referenceDate ?? null,
     vintage_date_publication: provenance[0]?.publicationDate ?? null,
@@ -237,7 +238,7 @@ export function mobilityFactsFromThemeApi(
         !text(reference.statistic) || !text(reference.unit)) throw new Error('Référence nommée Mobilité invalide')
     const points = rows(reference.points, 'named_reference_evidence.points').map((point) => {
       if (!text(point.axis) || !text(point.observation_period) ||
-          !['measured', 'missing'].includes(String(point.status)) ||
+          !isCelluleStatus(point.status) ||
           !(point.status === 'measured' ? finite(point.value) : point.value === null)) {
         throw new Error('Point de référence nommée Mobilité invalide')
       }
@@ -256,7 +257,7 @@ export function mobilityFactsFromThemeApi(
         value: point.status === 'measured' ? point.value as number : null, unit: reference.unit as string,
         availability: point.status === 'measured' ? 'complete' as const : 'incomplete' as const,
         provenance: source, sourceLineage: provenance, comparison: null, comparisonBasis: 'territory-median' as const,
-        reason: point.status === 'measured' ? null : String(point.status) }
+        reason: point.status === 'measured' ? null : celluleStatusReason(point.status as CelluleStatus) }
     })
     return { indicatorId: 'raccordement_courbe', id: reference.id as string, label: reference.label as string,
       role: reference.role as string, statistic: reference.statistic as string, unit: reference.unit as string, points }

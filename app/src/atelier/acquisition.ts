@@ -16,6 +16,7 @@ import {
 
 import { cellKey, type AtelierState, type Binding, type CellRef, type FigureSpec } from './state'
 import type { AdmittedCohort, CelluleDemand, CohortSource, CohortValue, DiscoveryResource } from './types'
+import { readCelluleStatus } from '@/payload/celluleStatus'
 
 type Raw = Record<string, unknown>
 
@@ -126,6 +127,7 @@ function normaliseEntry(entry: unknown): CohortValue | null {
     type: territory.type,
     nom: territory.nom,
     value: valueOf(entry),
+    status: readCelluleStatus(entry.status, 'atelier.cohort'),
     sources: sourcesOf(entry),
   }
 }
@@ -147,7 +149,13 @@ function toCohort(demand: CelluleDemand, outcome: SemanticReadOutcome): Admitted
   if (outcome.status === 'publication_unavailable') {
     return { ...base, availability: { status: 'publication_unavailable', reason: outcome.reason, family: outcome.family } }
   }
-  const normalised = normaliseValues(outcome.data)
+  let normalised: { values: CohortValue[] } | null
+  try {
+    normalised = normaliseValues(outcome.data)
+  } catch {
+    // A row outside the Statut de Cellule set is a contract breach, never an absence.
+    return { ...base, availability: { status: 'unsupported_shape', shape: 'status_invalid' } }
+  }
   if (!normalised) {
     return { ...base, availability: { status: 'unsupported_shape', shape: 'result_absent' } }
   }

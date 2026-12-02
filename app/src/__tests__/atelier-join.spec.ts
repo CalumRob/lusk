@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { joinFigures } from '@/atelier/join'
+import { celluleStatusReason } from '@/payload/celluleStatus'
 import { cellKey, type AtelierLevel, type AtelierState, type CellRef, type FigureSpec } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource, CohortValue, DiscoveryResource } from '@/atelier/types'
 import { atelierDiscoveryFixture, atelierReferenceFixture, aedarCell, densiteCell } from './helpers/atelierFixtures'
@@ -10,7 +11,8 @@ const sourceB: CohortSource = { sourceId: 'bpe', name: 'BPE — INSEE', vintageI
 
 function valeur(territory: string, value: number | null, sources: CohortSource[] = [sourceA]): CohortValue {
   const territoryRow = atelierReferenceFixture.find((row) => row.territoire === territory)!
-  return { territory, type: territoryRow.type, nom: territoryRow.nom, value, sources }
+  return { territory, type: territoryRow.type, nom: territoryRow.nom, value,
+    status: value === null ? 'not_available' : 'measured', sources }
 }
 
 function cohorte(cell: CellRef, level: AtelierLevel, valeurs: CohortValue[]): AdmittedCohort {
@@ -48,8 +50,25 @@ describe('atelier — jointure des Cellules en figures tracées', () => {
     const sansAedar = rendue.nonTracees.territories.find((t) => t.territory.id === '22002')!
     expect(sansAedar.reasons.join(' ')).toMatch(/y/)
     const sansValeur = rendue.nonTracees.territories.find((t) => t.territory.id === '29002')!
-    expect(sansValeur.reasons.join(' ')).toMatch(/absente|manquante/i)
+    // The reason is the fiche's own copy for the published status (#1229): it was
+    // `x : valeur absente` (a regex on « absente|manquante ») before the status travelled.
+    expect(sansValeur.reasons).toContain(`x : ${celluleStatusReason('not_available')}`)
     expect(rendue.points.some((point) => point.values.x === 0)).toBe(false)
+  })
+
+  it('dit pourquoi une valeur manque avec la même formulation que la fiche, statut par statut', () => {
+    const statuses = ['suppressed', 'unsupported', 'not_available', 'not_published'] as const
+    for (const status of statuses) {
+      const rows = [{ ...valeur('22001', null), status }]
+      const sortie = joinFigures({
+        state: figure({ x: { cell: densiteCell } }),
+        discovery: atelierDiscoveryFixture,
+        reference: atelierReferenceFixture,
+        cohorts: [cohorte(densiteCell, 'commune', rows)],
+      })
+      const nonTracee = sortie[0]!.nonTracees.territories.find((t) => t.territory.id === '22001')!
+      expect(nonTracee.reasons).toEqual([`x : ${celluleStatusReason(status)}`])
+    }
   })
 
   it('trace un zéro publié comme une valeur, pas comme une absence', () => {

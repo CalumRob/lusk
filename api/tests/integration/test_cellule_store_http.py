@@ -274,6 +274,32 @@ def _read_both_stores(client, publisher):
     return answers
 
 
+def _without_declared_rule(answer):
+    """One store's answer with the resource's declared Règle d'absence removed.
+
+    The Cellule store carries the resource's own declaration (`absence_rule`, the
+    `cellule_resource_descriptor` column); the shape's legacy tables have no column
+    to declare one, so they emit none (#1229 S2: the store is the only producer).
+    That declaration is the one documented difference between the two answers;
+    every fact and every other descriptor field must still be identical.
+    """
+    status, body = answer
+    if not isinstance(body, dict) or not isinstance(body.get("descriptor"), dict):
+        return answer
+    if "absence_rule" not in body["descriptor"]:
+        return answer
+    descriptor = {key: value for key, value in body["descriptor"].items()
+                  if key != "absence_rule"}
+    return status, {**body, "descriptor": descriptor}
+
+
+def _declared_rule(answer):
+    _status, body = answer
+    if not isinstance(body, dict) or not isinstance(body.get("descriptor"), dict):
+        return None
+    return body["descriptor"].get("absence_rule")
+
+
 def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
     with cellule_store_fixture() as fixture:
         # The switch-over: the same artefact is now in both stores.
@@ -281,13 +307,17 @@ def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
         answers = _read_both_stores(fixture.client, fixture.publisher)
         assert answers["cellule"], "no request was answered"
         for label in answers["cellule"]:
-            assert answers["cellule"][label] == answers["legacy"][label], label
+            assert (_without_declared_rule(answers["cellule"][label])
+                    == _without_declared_rule(answers["legacy"][label])), label
+            assert _declared_rule(answers["legacy"][label]) is None, label
         # A real answer, not two identical failures: the focal facts and the
         # fixed comparison are served from the Cellule store.
         status, body = answers["cellule"]["facts-commune"]
         assert status == 200, body
         assert body["content_version"] == fixture.version
         assert body["result"][0]["value"] == 10
+        # The resource's own Règle d'absence travels with the store's descriptor.
+        assert body["descriptor"]["absence_rule"] == "missing"
         status, body = answers["cellule"]["fixed-commune"]
         assert status == 200, body
         assert body["result"]["status"] == "available"
@@ -376,7 +406,15 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
         ).fetchone()[0] == 10
         cellule = _ask(fixture.client, requests)
         for label in avant:
-            assert cellule[label] == avant[label], label
+            assert (_without_declared_rule(cellule[label])
+                    == _without_declared_rule(avant[label])), label
+        # The moved scalar's store declares its Règle d'absence; the profile that
+        # stays on its legacy table declares none (the one documented difference,
+        # stated as in the other cases rather than stripped silently).
+        assert fixture.publisher.execute(
+            "SELECT DISTINCT absence_rule FROM cellule_resource_descriptor "
+            "WHERE resource_id='part_passoires'").fetchall() == [("missing",)]
+        assert all(_declared_rule(cellule[label]) is None for label in cellule)
 
         # 3. Make the abandoned legacy rows observably NOT the artefact's facts:
         # a reader that still goes to them cannot answer these requests. The
@@ -420,12 +458,21 @@ def test_cellule_store_is_selected_by_the_registry():
             "UPDATE resource_publication SET storage='cellule' WHERE resource_id='densite'")
         cellule = fixture.client.post("/api/resources/read", json=_item("commune", "facts"))
         assert legacy.status_code == cellule.status_code == 200
-        assert legacy.json() == cellule.json()
+        assert (_without_declared_rule((200, legacy.json()))
+                == _without_declared_rule((200, cellule.json())))
+        assert cellule.json()["descriptor"]["absence_rule"] == "missing"
+        assert "absence_rule" not in legacy.json()["descriptor"]
 
 
-def test_the_round_trip_to_legacy_answers_byte_identically():
+def test_the_round_trip_to_legacy_answers_identically_apart_from_the_declared_rule():
     """`--to-cellules` then `--to-legacy` (#1241): the same artefact, the same
-    version, the same facts — and not one Cellule left behind."""
+    version, the same facts — and not one Cellule left behind.
+
+    Each answer is compared with the declared `descriptor.absence_rule` removed:
+    the Cellule store declares it through `cellule_resource_descriptor`, and the
+    shape's legacy tables have no column to (the rule is asserted separately where
+    the comparison is first stated). Every other field is compared unchanged.
+    """
     with cellule_store_fixture() as fixture:
         # 1. The reference state: densite served by its shape's tables.
         avant = _read_answers(fixture.client)
@@ -439,7 +486,8 @@ def test_the_round_trip_to_legacy_answers_byte_identically():
         cellule = _read_answers(fixture.client)
         assert cellule, "no request was answered"
         for label in avant:
-            assert cellule[label] == avant[label], label
+            assert (_without_declared_rule(cellule[label])
+                    == _without_declared_rule(avant[label])), label
 
         # Make the abandoned shape rows observably NOT the artefact's facts, so
         # the return must rewrite them: a mere pointer flip, or a silent no-op,
