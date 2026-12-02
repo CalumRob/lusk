@@ -1044,6 +1044,21 @@ phase_legacy_full <- function(con, schema) {
   facts <- a$projection$facts
   paires <- unique(facts[c("territory_type", "territory_id")])
   attendus <- list(un = attendu_un(facts), tous = attendu_tous(facts))
+
+  # Ligne de base COPY : mêmes lignes dans un CLONE de la table (LIKE … INCLUDING
+  # ALL : mêmes colonnes, contraintes et index), puis le clone est supprimé. Le
+  # script n'écrit donc AUCUNE table de service lui-même : la table réelle n'est
+  # remplie que par l'écrivain du producteur, plus bas.
+  cat("  COPY baseline into a LIKE clone of aedar_territorial_aggregate\n")
+  exec(con, "CREATE TABLE mesure_legacy_copy (LIKE aedar_territorial_aggregate INCLUDING ALL)")
+  legacy <- lignes_legacy(a$projection, facts)
+  ecrit_copy <- inserer_blocs(con, "mesure_legacy_copy", legacy, 5000L)
+  vider_analyse(con, "mesure_legacy_copy")
+  tailles_copy <- tailles(con, schema, "mesure_legacy_copy")
+  exec(con, "DROP TABLE mesure_legacy_copy")
+
+  # écrivain réel du producteur (upsert JSON par lots de 2 000, une transaction)
+  # sur la table vide : c'est un premier `apply`.
   cat("  publishing through publish_aedar_aggregates()\n")
   t_reel <- horloge(publish_aedar_aggregates(a$projection, con,
     reference_version = "mesure-1254", reference_pairs = paires,
@@ -1051,13 +1066,6 @@ phase_legacy_full <- function(con, schema) {
   cat("  legacy writer:", t_reel$seconds, "s\n")
   vider_analyse(con, c("aedar_territorial_aggregate", "aedar_territory_summary"))
   tailles_reel <- tailles(con, schema, c("aedar_territorial_aggregate", "aedar_territory_summary"))
-
-  # ligne de base COPY : mêmes lignes, écrites en bloc
-  legacy <- lignes_legacy(a$projection, facts)
-  exec(con, "TRUNCATE aedar_territorial_aggregate")
-  ecrit_copy <- inserer_blocs(con, "aedar_territorial_aggregate", legacy, 5000L)
-  vider_analyse(con, "aedar_territorial_aggregate")
-  tailles_copy <- tailles(con, schema, "aedar_territorial_aggregate")
 
   cible <- sort(unique(facts$territory_id[facts$territory_type == "commune"]))[[1L]]
   rd <- list(
@@ -1073,10 +1081,10 @@ phase_legacy_full <- function(con, schema) {
     legacy_all = plan(con, sprintf("SELECT typequ, measures FROM aedar_territorial_aggregate WHERE territory_type='commune' AND territory_id='%s' ORDER BY typequ", cible)),
     legacy_typequ = plan(con, sprintf("SELECT measures FROM aedar_territorial_aggregate WHERE territory_type='commune' AND territory_id='%s' AND typequ='%s'", cible, FILTRE_TYPEQU)))
   list(phase = "legacy-full", schema = schema,
-       tables = rbind(tailles_reel[tailles_reel$table == "aedar_territory_summary", ],
-                      tailles_copy),
-       ecritures = list(real_writer = list(seconds = t_reel$seconds, result = t_reel$value),
-                        copy_baseline = ecrit_copy),
+       tables = tailles_reel,
+       copy_baseline = list(seconds = ecrit_copy$seconds, rows = ecrit_copy$rows,
+                            blocs = ecrit_copy$blocs, tables = tailles_copy),
+       ecritures = list(real_writer = list(seconds = t_reel$seconds, result = t_reel$value)),
        lectures = rd, assemblage = asm, filtres = filtres, plans = plans)
 }
 
