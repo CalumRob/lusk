@@ -467,8 +467,28 @@ describe('atelier — structure visuelle du Cahier', () => {
 
   it('donne au téléphone le même retrait que les pages à l’en-tête et au sommaire', () => {
     const source = css()
-    expect(source).toMatch(/\.atelier-entete\s*\{\s*padding-inline:\s*var\(--space-4\)/u)
+    expect(source).toMatch(/\.atelier-entete\s*\{[^}]*padding-inline:\s*var\(--space-4\)/u)
     expect(source).toMatch(/\.atelier \.mobile-index\s*\{\s*display:\s*block;\s*padding:\s*0\s+var\(--space-4\)/u)
+  })
+
+  it('laisse le titre du Cahier occuper toute la largeur au téléphone, actions dessous', () => {
+    const source = css()
+    expect(source).toMatch(/\.atelier-titre\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*grid-row:\s*1;/u)
+    expect(source).toMatch(/\.atelier-entete__actions\s*\{\s*grid-column:\s*1\s*\/\s*-1;\s*grid-row:\s*2;/u)
+  })
+
+  it('donne à chaque en-tête de Page le même filet rouge, sans bord gris de feuille', () => {
+    const source = css()
+    expect(source).toMatch(/\.atelier-page\s*\{[^}]*border-top-color:\s*transparent/su)
+    expect(source).toMatch(/\.atelier-page > \.page-heading\s*\{[^}]*border-bottom:\s*1px solid var\(--red-soft\)/su)
+
+    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    // Une Page + la page Sources : les deux portent le filet de production.
+    expect(view.match(/class="page-heading editorial-rule"/gu)).toHaveLength(2)
+  })
+
+  it('détache la première Page du filet du Cahier', () => {
+    expect(css()).toMatch(/\.atelier \.cahier-reader\s*\{[^}]*margin-top:\s*var\(--space-8\)/su)
   })
 })
 

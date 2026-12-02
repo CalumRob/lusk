@@ -162,6 +162,9 @@
   grid-template-columns: minmax(160px, 210px) minmax(0, 1fr);
   gap: clamp(28px, 4vw, 68px);
   align-items: start;
+  /* La première Page respire sous le filet du Cahier comme sous la barre de
+     navigation de la production. */
+  margin-top: var(--space-8);
 }
 .atelier .cahier-spine {
   position: sticky;
@@ -209,6 +212,10 @@
   min-height: 0;
   padding: 0 64px 48px;
   border: 1px solid var(--editorial-page-border-color);
+  /* Le bord supérieur gris de la feuille se lisait comme un second filet sous
+     celui du Cahier. Le filet rouge de l'en-tête est la seule règle de Page,
+     comme sur la production et comme sur téléphone. */
+  border-top-color: transparent;
   box-shadow: 0 14px 30px var(--editorial-page-shadow-color);
   scroll-margin-top: var(--space-6);
   /* La production indexed-sections (Mobilité, la référence) supprime le
@@ -217,6 +224,9 @@
 }
 
 .atelier-page > .page-heading {
+  /* Le filet rouge de production, explicite à chaque Page (Sources incluse),
+     quel que soit l'état d'édition ou la position. */
+  border-bottom: 1px solid var(--red-soft);
   margin-bottom: var(--space-5);
   padding: var(--space-3) 0 10px;
 }
@@ -374,8 +384,11 @@
 
 @media (max-width: 760px) {
   .atelier-wrap { padding: 0 0 var(--space-16); }
-  .atelier-entete { padding-inline: var(--space-4); }
-  .atelier .cahier-reader { grid-template-columns: 1fr; gap: 0; }
+  .atelier-entete { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-1); padding-inline: var(--space-4); }
+  /* Le titre prend toute la largeur ; les actions passent dessous. */
+  .atelier-titre { grid-column: 1 / -1; grid-row: 1; }
+  .atelier-entete__actions { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: space-between; }
+  .atelier .cahier-reader { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
   .atelier .cahier-spine { display: none; }
   .atelier .mobile-index {
     display: block;
