@@ -311,7 +311,8 @@ Pi to `E:\Backups\lusk`, checks it with `pg_restore --list`, and appends its
 sha256 and size to `E:\Backups\lusk\backups.log`. The dump path writes nothing
 on the Pi (no shell is opened, no file is created), never asks for or stores a
 password, and deletes nothing: pruning old dumps is the owner's job. The
-on-demand restore test uses only the local test passfile.
+on-demand restore test lets libpq use the default test passfile; the script
+never reads it, parses it or handles a password, and it never prompts (`-w`).
 
 **Final step of every live operation**, from the repository root on the PC:
 

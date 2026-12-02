@@ -99,53 +99,19 @@ function Assert-TestDumpSource {
   }
 }
 
-function Set-TestPassfile {
-  # Local restore-test credentials only: libpq's default passfile, which must
-  # hold nothing but lusk_it_* entries. The serving passfile is never read.
-  if (-not $env:APPDATA) { throw 'Refusing: APPDATA is not set; cannot find the default passfile.' }
-  $passPath = Join-Path $env:APPDATA 'PostgreSQL\pgpass.conf'
-  if (-not (Test-Path -LiteralPath $passPath -PathType Leaf)) {
-    throw "Refusing: libpq default passfile not found at $passPath."
-  }
-  $entries = @(Get-Content -LiteralPath $passPath |
-    Where-Object { $_ -and $_ -notmatch '^\s*#' })
-  foreach ($entry in $entries) {
-    $fields = $entry -split ':', 5
-    if ($fields.Count -ge 4 -and $fields[2] -notlike 'lusk_it_*' -and $fields[2] -ne '*') {
-      throw 'Refusing: the default passfile holds a non-test entry. Stop and report to the orchestrator.'
-    }
-  }
-  $env:PGPASSFILE = $passPath
-  # pgpass matches the exact database name, so lusk_it_backup_check needs the
-  # local test role's password for this process only. It is never written.
-  $password = $null
-  foreach ($entry in $entries) {
-    $fields = $entry -split ':', 5
-    if ($fields.Count -lt 5) { continue }
-    if ($fields[0] -eq '127.0.0.1' -and $fields[1] -eq '5432' -and
-        $fields[3] -eq 'lusk_it_volume' -and ($fields[2] -eq 'lusk_it_volume' -or
-        $fields[2] -eq $script:CheckDatabase -or $fields[2] -eq '*')) {
-      $password = $fields[4] -replace '\\:', ':' -replace '\\\\', '\'
-      break
-    }
-  }
-  if (-not $password) {
-    throw 'Refusing: no local lusk_it_volume entry in the default passfile for the restore test.'
-  }
-  $env:PGPASSWORD = $password
+function Clear-PgPassfileOverride {
+  # Let libpq use its default passfile. The script never reads or parses it,
+  # and never holds a password.
+  [Environment]::SetEnvironmentVariable('PGPASSFILE', $null, 'Process')
 }
 
-function Clear-LocalPassword {
-  if (Test-Path Env:PGPASSWORD) {
-    [Environment]::SetEnvironmentVariable('PGPASSWORD', $null, 'Process')
-  }
-}
-
-function Get-LocalConnectionArguments {
+function Get-LocalArguments {
   @(
-    '--host', $script:LocalHost,
-    '--port', $script:LocalPort,
-    '--username', $script:LocalRole
+    '-w',
+    '-h', $script:LocalHost,
+    '-p', $script:LocalPort,
+    '-U', $script:LocalRole,
+    '-d', $script:CheckDatabase
   )
 }
 
@@ -290,22 +256,22 @@ function Invoke-RestoreTest {
       throw "Refusing: PostgreSQL tool not found at $tool."
     }
   }
-  Set-TestPassfile
-  $conn = Get-LocalConnectionArguments
-  try {
-    # The database is created once by the owner, owned by lusk_it_volume.
+  Clear-PgPassfileOverride
+  $conn = Get-LocalArguments
+  # The database is created once by the owner, owned by lusk_it_volume.
     # This script never creates or drops a database; it refuses if it is absent.
     try {
       $ErrorActionPreference = 'Continue'
-      $checkOut = @(& $script:Psql @conn '--dbname' $script:CheckDatabase '-tA' '-v' 'ON_ERROR_STOP=1' '-c' 'SELECT current_database()' 2>&1)
+      $checkOut = @(& $script:Psql @conn '-tA' '-v' 'ON_ERROR_STOP=1' '-c' 'SELECT current_database()' 2>&1)
       $checkCode = $LASTEXITCODE
     } finally {
       $ErrorActionPreference = 'Stop'
     }
     if ($checkCode -ne 0) {
       throw ("Refusing: local database $($script:CheckDatabase) does not exist or is not reachable. " +
-        'Create it ONCE as postgres, owned by lusk_it_volume; the exact command is in ' +
-        'api/migrations/README.md section "Live database backup to the PC (#1267)". ' +
+        'Create it ONCE as postgres, owned by lusk_it_volume, and add its lusk_it_* ' +
+        'passfile line; the exact commands are in api/migrations/README.md section ' +
+        '"Live database backup to the PC (#1267)". ' +
         (($checkOut | ForEach-Object { "$_" }) -join ' '))
     }
     $current = @($checkOut | Where-Object { "$_" -match '\S' } | ForEach-Object { "$_".Trim() })
@@ -317,7 +283,7 @@ function Invoke-RestoreTest {
 
     try {
       $ErrorActionPreference = 'Continue'
-      $restoreOut = @(& $script:PgRestore '--clean' '--if-exists' '--no-owner' '--no-privileges' '--exit-on-error' @conn '--dbname' $script:CheckDatabase $DumpPath 2>&1)
+      $restoreOut = @(& $script:PgRestore '--clean' '--if-exists' '--no-owner' '--no-privileges' '--exit-on-error' @conn $DumpPath 2>&1)
       $restoreCode = $LASTEXITCODE
     } finally {
       $ErrorActionPreference = 'Stop'
@@ -335,7 +301,7 @@ function Invoke-RestoreTest {
       $sql = 'SELECT count(*) FROM "{0}"."{1}"' -f $schema, $name
       try {
         $ErrorActionPreference = 'Continue'
-        $countOut = @(& $script:Psql @conn '--dbname' $script:CheckDatabase '-tA' '-v' 'ON_ERROR_STOP=1' '-c' $sql 2>&1)
+        $countOut = @(& $script:Psql @conn '-tA' '-v' 'ON_ERROR_STOP=1' '-c' $sql 2>&1)
         $countCode = $LASTEXITCODE
       } finally {
         $ErrorActionPreference = 'Stop'
@@ -358,9 +324,6 @@ function Invoke-RestoreTest {
         $script:CheckDatabase, ($failed -join ', '))
     }
     Write-Output "RestoreTest: all core tables non-empty in $($script:CheckDatabase); database left in place for inspection."
-  } finally {
-    Clear-LocalPassword
-  }
 }
 
 Assert-BackupRoots

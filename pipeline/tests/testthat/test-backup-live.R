@@ -34,7 +34,12 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
     "'--no-owner'",
     "'--no-privileges'",
     "current_database()",
-    "$fields[2] -eq $script:CheckDatabase",
+    "'-w'",
+    "'-h', $script:LocalHost",
+    "'-p', $script:LocalPort",
+    "'-U', $script:LocalRole",
+    "'-d', $script:CheckDatabase",
+    "SetEnvironmentVariable('PGPASSFILE', $null, 'Process')",
     "resource_publication",
     "territory_reference",
     "cellule_",
@@ -59,6 +64,10 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
   expect_false(grepl("\\bcreatedb\\b|\\bdropdb\\b", source, ignore.case = TRUE))
   expect_false(grepl("\\bcreate\\s+database\\b|\\bdrop\\s+database\\b", source,
                      ignore.case = TRUE))
+  # libpq reads the default passfile; the script never does and holds no password.
+  expect_false(grepl("PGPASSWORD", source, fixed = TRUE))
+  expect_false(grepl("pgpass\\.conf", source, ignore.case = TRUE))
+  expect_false(grepl("APPDATA", source, fixed = TRUE))
   # Never overwrite a completed dump/partial file.
   expect_false(grepl("(Move-Item|Copy-Item)[^\\r\\n]*-Force", source,
                      ignore.case = TRUE))
