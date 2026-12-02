@@ -1517,6 +1517,7 @@ CREATE TABLE cellule_comparison_group (
     missing_count integer NOT NULL CHECK (missing_count >= 0),
     lineage_source_count integer NOT NULL CHECK (lineage_source_count >= 0),
     axis_length smallint NOT NULL CHECK (axis_length >= 1),
+    statuses smallint[],
     n_addresses bigint,
     n_observed bigint,
     n_typequ integer,
@@ -1528,7 +1529,13 @@ CREATE TABLE cellule_comparison_group (
     CHECK (member_count = eligible_count + missing_count),
     CONSTRAINT cellule_comparison_group_statistiques CHECK (
       cardinality(statistic_values) = axis_length
-      AND cellule_statistiques_valides(statistic_values, eligible_count)),
+      AND ((statuses IS NULL
+            AND cellule_statistiques_valides(statistic_values, eligible_count))
+        OR (statuses IS NOT NULL
+            AND cardinality(statuses) = axis_length
+            AND array_position(statuses, NULL) IS NULL
+            AND statuses <@ ARRAY[1,2,3,4,5]::smallint[]
+            AND cellule_nombres_iff_mesure(statistic_values, statuses)))),
     CONSTRAINT cellule_comparison_group_evidence CHECK (
       (n_addresses IS NULL OR n_addresses >= 0)
       AND (n_observed IS NULL OR n_observed >= 0)

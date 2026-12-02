@@ -31,6 +31,38 @@ ALTER TABLE cellule_comparison_group
   ADD COLUMN IF NOT EXISTS n_typequ integer,
   ADD COLUMN IF NOT EXISTS coverage_status text;
 
+-- A packed group statistic may carry a per-position Statut, exactly like a
+-- Bloc: a producer can publish an absent position inside an otherwise measured
+-- group. `statuses` stays nullable so a resource that publishes only values
+-- keeps the 051 contract unchanged.
+ALTER TABLE cellule_comparison_group
+  ADD COLUMN IF NOT EXISTS statuses smallint[];
+
+-- Replace the 051 group-statistic law with the one that accepts an optional
+-- per-position status array (the value-present rule is unchanged when absent).
+DO $m052_groupe_law$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint c
+              JOIN pg_class t ON t.oid = c.conrelid
+              JOIN pg_namespace n ON n.oid = t.relnamespace
+              WHERE c.conname = 'cellule_comparison_group_statistiques'
+                AND n.nspname = current_schema()) THEN
+    ALTER TABLE cellule_comparison_group
+      DROP CONSTRAINT cellule_comparison_group_statistiques;
+  END IF;
+  ALTER TABLE cellule_comparison_group ADD CONSTRAINT
+    cellule_comparison_group_statistiques CHECK (
+      cardinality(statistic_values) = axis_length
+      AND ((statuses IS NULL
+            AND cellule_statistiques_valides(statistic_values, eligible_count))
+        OR (statuses IS NOT NULL
+            AND cardinality(statuses) = axis_length
+            AND array_position(statuses, NULL) IS NULL
+            AND statuses <@ ARRAY[1,2,3,4,5]::smallint[]
+            AND cellule_nombres_iff_mesure(statistic_values, statuses))));
+END
+$m052_groupe_law$;
+
 -- Vintage provenance published by the reads (the #1219 provenance defect: the
 -- artefact carries these values, the legacy AEDAR tables copied them per row,
 -- and the store had nowhere to put them). Generic vintage columns, never an

@@ -137,6 +137,8 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
   groupes <- rows$cellule_comparison_group
   if (nrow(groupes)) {
     groupes$statistic_values <- .litteraux_nombres(groupes$statistic_values)
+    if ("statuses" %in% names(groupes))
+      groupes$statuses <- .litteraux_entiers(groupes$statuses)
     DBI::dbWriteTable(con, "cellule_comparison_group", groupes, append = TRUE,
                       row.names = FALSE)
   }

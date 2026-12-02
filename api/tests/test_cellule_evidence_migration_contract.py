@@ -29,9 +29,13 @@ def test_migration_052_owns_its_transaction_and_is_additive():
     assert m.lstrip().startswith("BEGIN;")
     assert m.rstrip().endswith("COMMIT;")
     assert "WITHOUT --single-transaction" in m
-    # Additive only: no resource-specific table, no drop, no data rewrite.
+    # Additive: no resource-specific table, no table/column drop, no data rewrite.
+    # The 051 group-statistic CHECK is replaced (a constraint, not a table) so a
+    # partial group can carry a position status.
     assert "CREATE TABLE" not in m.upper().replace("CREATE TABLE IF NOT EXISTS", "")
-    assert "DROP " not in m.upper()
+    assert "DROP TABLE" not in m.upper()
+    assert "DROP COLUMN" not in m.upper()
+    assert "DELETE FROM" not in m.upper() and "UPDATE " not in m.upper()
     assert "aedar" not in "\n".join(
         line for line in m.splitlines() if not line.lstrip().startswith("--")
     ).lower()
@@ -71,6 +75,18 @@ def test_migration_and_fresh_schema_agree_on_the_evidence_contract():
         assert constraint in schema
     # Replay-safe guards: each constraint is created only when absent.
     assert m.count("IF NOT EXISTS (SELECT 1 FROM pg_constraint c") == 3
+
+
+def test_the_group_carries_an_optional_per_position_status():
+    """A partial group is representable without a second layout (#1219)."""
+    m = M052.read_text(encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS statuses smallint[]" in m
+    schema = SCHEMA.read_text(encoding="utf-8")
+    assert "statuses smallint[]" in _block(schema, "cellule_comparison_group")
+    # The 051 value-only law is the `statuses IS NULL` branch; the new branch
+    # pair each value with its position status.
+    assert "statuses IS NULL" in m and "cellule_statistiques_valides" in m
+    assert "cellule_nombres_iff_mesure(statistic_values, statuses)" in m
 
 
 def test_the_sql_status_names_are_the_python_closed_set():

@@ -201,8 +201,14 @@ test_that("la provenance publiée vit au vintage, jamais dans le descripteur", {
   expect_identical(heritage$source_vintage$attribution, "© contributeurs")
 })
 
-test_that("un groupe partiellement absent est refusé par le convertisseur", {
+test_that("un groupe partiellement absent porte un statut par position", {
   artefact <- .aedar_artefact()
   artefact$contenu$comparison$groups$value[1L] <- NA_real_
-  expect_error(convertir_aedar_cellules(artefact), "mixes absent and measured")
+  cellules <- convertir_aedar_cellules(artefact)
+  groupe <- cellules$cellule_comparison_group[1L, ]
+  expect_true(is.na(groupe$statistic_values[[1L]][1L]))
+  expect_identical(groupe$statuses[[1L]][1L],
+                   unname(CELLULE_STATUT_CODES[["not_available"]]))
+  expect_true(all(groupe$statuses[[1L]][-1L] ==
+                  unname(CELLULE_STATUT_CODES[["measured"]])))
 })

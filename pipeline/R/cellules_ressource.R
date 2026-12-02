@@ -321,11 +321,9 @@ axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
   lapply(seq_len(nrow(matrice)), function(i) unname(matrice[i, ]))
 }
 
-# Les groupes comparés sont packés sur le MÊME axe : une ligne par groupe et
-# par TYPEQU, `statistic_values` dans l'ordre de l'axe. Un groupe dont toutes
-# les valeurs sont absentes est éligible à zéro ; un groupe partiellement
-# absent est refusé (le magasin ne sait pas représenter un statut par position
-# dans une statistique de groupe).
+# Les groupes comparés sont packés sur le même axe : une ligne par groupe et
+# par TYPEQU, `statistic_values` et `statuses` dans l'ordre de l'axe (un groupe
+# peut publier une position absente au milieu de positions mesurées).
 .paquet_groupes_aedar <- function(groupes, axe, cle_de_typequ, mesures, resultat) {
   if (!is.data.frame(groupes) || !nrow(groupes)) return(resultat)
   cles <- paste(groupes$comparison_context, groupes$group_id,
@@ -336,10 +334,6 @@ axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
   for (i in seq_along(ordre)) {
     if (!identical(as.character(listes[[i]]), as.character(mesures)))
       stop("AEDAR comparison group does not carry the declared packed axis",
-           call. = FALSE)
-    v <- as.numeric(valeurs[[i]])
-    if (any(is.na(v)) && any(!is.na(v)))
-      stop("AEDAR comparison group mixes absent and measured positions",
            call. = FALSE)
   }
   premiere <- groupes[match(ordre, cles), , drop = FALSE]
@@ -352,9 +346,10 @@ axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
     cohort_type = as.character(premiere$territory_type),
     statistic = as.character(premiere$statistic),
     statistic_values = I(lapply(valeurs, as.numeric)),
+    statuses = I(lapply(valeurs, .stats_mesure_ou_absent)),
     member_count = rep(1L, length(ordre)),
-    eligible_count = vapply(valeurs, function(v) as.integer(any(!is.na(v))), integer(1)),
-    missing_count = vapply(valeurs, function(v) as.integer(all(is.na(v))), integer(1)),
+    eligible_count = rep(1L, length(ordre)),
+    missing_count = rep(0L, length(ordre)),
     lineage_source_count = rep(0L, length(ordre)),
     axis_length = rep(length(axe), length(ordre)),
     n_addresses = as.numeric(premiere$n_addresses),
@@ -463,6 +458,8 @@ convertir_aedar_cellules <- function(artefact) {
   premiere <- resume_faits[vapply(par_territoire, `[[`, integer(1), 1L), , drop = FALSE]
   n_typequ <- vapply(par_territoire, function(indices) {
     valeurs <- unique(resume_faits$n_typequ[indices])
+    valeurs <- valeurs[!is.na(valeurs)]
+    if (!length(valeurs)) return(NA_integer_)
     if (length(valeurs) != 1L) stop("AEDAR summary TYPEQU count is not uniform", call. = FALSE)
     as.integer(valeurs[[1L]])
   }, integer(1))
@@ -511,6 +508,8 @@ convertir_aedar_cellules <- function(artefact) {
       cohort_type = rep("commune", length(ordre_groupe)),
       statistic = rep("pooled", length(ordre_groupe)),
       statistic_values = I(lapply(valeurs, as.numeric)),
+      statuses = I(rep(list(rep(unname(CELLULE_STATUT_CODES[["measured"]]),
+                                length(axe_resume))), length(ordre_groupe))),
       member_count = rep(1L, length(ordre_groupe)),
       eligible_count = rep(1L, length(ordre_groupe)),
       missing_count = rep(0L, length(ordre_groupe)),
@@ -525,10 +524,10 @@ convertir_aedar_cellules <- function(artefact) {
   groupes_resume <- if (length(groupes_resume)) do.call(rbind, groupes_resume) else
     .cellules_vide(
       c("resource_id", "content_version", "bloc_key", "comparison_context",
-        "group_id", "cohort_type", "statistic", "statistic_values",
+        "group_id", "cohort_type", "statistic", "statistic_values", "statuses",
         "member_count", "eligible_count", "missing_count", "lineage_source_count",
         "axis_length", "n_addresses", "n_observed", "n_typequ", "coverage_status"),
-      c(rep("character", 7L), "liste", rep("integer", 5L), "numeric",
+      c(rep("character", 7L), "liste", "liste", rep("integer", 5L), "numeric",
         "numeric", "integer", "character"))
 
   resultat$resume <- list(
