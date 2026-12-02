@@ -150,10 +150,26 @@ def test_reader_can_select_but_not_mutate_the_bloc_store():
                                    "cellule_comparison_territory",
                                    "cellule_comparison_source"])
 def test_fresh_schema_matches_migration_051(table):
-    schema = SCHEMA.read_text(encoding="utf-8")
-    assert (f"CREATE TABLE {table}" in schema), table
-    assert (_normalised(_block(_m(), table))
-            == _normalised(_block(schema, table))), f"schema.sql drift for {table}"
+    """051's contract survives later additive migrations verbatim.
+
+    Migration 052 adds the generic evidence columns (ADR-0050 #1219) after 051;
+    it never removes or rewrites a 051 column, constraint or key. Every element
+    of the 051 block still appears in the current schema, in order.
+    """
+    def elements(body):
+        for line in body.splitlines():
+            line = line.strip().rstrip(",")
+            if line and not line.startswith("--") and line not in {"CREATE TABLE " + table, ");"}:
+                yield line
+
+    m_elements = list(elements(_normalised(_block(_m(), table))))
+    schema_elements = list(elements(_normalised(_block(SCHEMA.read_text(encoding="utf-8"), table))))
+    cursor = 0
+    for element in m_elements:
+        match = next((index for index in range(cursor, len(schema_elements))
+                      if schema_elements[index] == element), None)
+        assert match is not None, f"schema.sql dropped a 051 element of {table}: {element}"
+        cursor = match + 1
 
 
 def test_fresh_schema_carries_the_descriptor_declaration_and_no_050_tables():

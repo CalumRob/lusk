@@ -117,6 +117,10 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
     reasons = .litteraux_textes(blocs$reasons),
     support_count = blocs$support_count,
     denominator_count = blocs$denominator_count,
+    n_addresses = blocs$n_addresses,
+    n_observed = blocs$n_observed,
+    n_typequ = blocs$n_typequ,
+    coverage_status = blocs$coverage_status,
     stringsAsFactors = FALSE)
   DBI::dbWriteTable(con, "cellule_bloc", lignes, append = TRUE, row.names = FALSE)
   invisible(TRUE)
@@ -157,10 +161,24 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 # de la version vivante et le retour de la ressource vers les tables de sa forme
 # (#1241) passent tous deux par ici. Aucun autre code n'écrit un DELETE sur ces
 # tables.
+#
+# Une ressource stockée peut porter plusieurs identifiants de lecture (ADR-0050
+# décision 9) : le sien et ceux de ses identités déclarées, rattachés par
+# `descriptor->>'publication_resource_id'`. Tous ses Blocs partent ensemble.
+.ressources_magasin <- function(con, ressource) {
+  lignes <- DBI::dbGetQuery(con, paste0(
+    "SELECT DISTINCT resource_id FROM cellule_resource_descriptor ",
+    "WHERE resource_id=$1 OR descriptor->>'publication_resource_id'=$1"),
+    params = list(as.character(ressource)))
+  sort(unique(c(as.character(ressource),
+                if (is.data.frame(lignes) && nrow(lignes)) as.character(lignes$resource_id))))
+}
+
 .supprimer_lignes_cellules <- function(con, ressource) {
-  for (table in CELLULE_TABLES)
-    DBI::dbExecute(con, paste0("DELETE FROM ", table, " WHERE resource_id=$1"),
-                   params = list(ressource))
+  for (identifiant in .ressources_magasin(con, ressource))
+    for (table in CELLULE_TABLES)
+      DBI::dbExecute(con, paste0("DELETE FROM ", table, " WHERE resource_id=$1"),
+                     params = list(identifiant))
   invisible(TRUE)
 }
 
@@ -197,13 +215,19 @@ remplacer_cellules <- function(con, ressource, rows = NULL, version = NULL,
       return(invisible(list(ressource = ressource, operation = "retire")))
     if (!is.list(rows) || !all(CELLULE_TABLES %in% names(rows)))
       stop("Cellule rows are incomplete", call. = FALSE)
+    identifiants <- character()
     for (table in CELLULE_TABLES) {
       lignes <- rows[[table]]
       if (!is.data.frame(lignes) || !nrow(lignes)) next
       if (!"resource_id" %in% names(lignes) ||
-          !all(as.character(lignes$resource_id) == ressource))
-        stop("Cellule rows do not match the requested resource", call. = FALSE)
+          anyNA(lignes$resource_id) || any(!nzchar(as.character(lignes$resource_id))))
+        stop("Cellule rows must name their stored resource", call. = FALSE)
+      identifiants <- c(identifiants, as.character(lignes$resource_id))
     }
+    # Une ressource stockée peut publier plusieurs identifiants de lecture ; elle
+    # doit toujours être l'un d'eux (jamais un magasin orphelin de son registre).
+    if (!ressource %in% identifiants)
+      stop("Cellule rows do not match the requested resource", call. = FALSE)
     .ecrire_sources_serveur(con, rows$sources, rows$vintages, conflict = "nothing")
     .ecrire_cellules_descripteur(con, rows$cellule_resource_descriptor)
     .ecrire_blocs(con, rows$cellule_bloc)
