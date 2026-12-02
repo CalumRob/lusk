@@ -92,7 +92,7 @@ of the resource's descriptor (how many axes, which ones), not a set of tables.
 93.4 M numbers, a 38 MB artefact) would become ~186 M rows and ~58.5 GB with the per-Cellule
 provenance of decision 5, an `apply` of ≥ 1.7 h, and a 10.6 GB index to filter one measure
 (#1219, `docs/cellule-layout-measure-1254.md`, #1254). Measured on the same data, the packed
-layout below holds `aedar` in **391 MB with its provenance** (today's shape tables: 967 MB),
+layout below holds `aedar` in **391 MB with its provenance** (today's shape tables: 961.6 MB),
 writes it in 46 s, reads one territory as fast as today (0.27 vs 0.26 ms server), and `densite`
 is indifferent to it (0.571 vs 0.576 ms, +2.5 % bytes). PC timings are relative, not Pi latencies.
 
