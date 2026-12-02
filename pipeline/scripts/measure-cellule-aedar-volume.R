@@ -82,11 +82,20 @@ store_tables <- c("cellule_bloc", "cellule_bloc_source",
 # --- Legacy layout, written by the producer's own writer --------------------
 projection <- projeter_artefact_aedar(artefact)$projection
 pairs <- unique(contenu$faits$facts[c("territory_type", "territory_id")])
-legacy <- elapsed(publish_aedar_aggregates(
-  projection, con,
-  reference_version = contenu$comparison$reference_content_version,
-  reference_pairs = pairs,
-  version = contenu$comparison$aedar_content_version))
+legacy <- elapsed({
+  publie <- publish_aedar_aggregates(
+    projection, con,
+    reference_version = contenu$comparison$reference_content_version,
+    reference_pairs = pairs,
+    version = contenu$comparison$aedar_content_version)
+  # Le chemin historique complet : l'adaptateur écrit aussi la comparaison
+  # publiée et ses résumés de référence. Sans eux la comparaison de taille et
+  # de temps serait incomplète.
+  ecrire_aedar_comparaison_rows(con, contenu$comparison, contenu$comparison$groups,
+                                contenu$comparison$density_rows,
+                                contenu$comparison$littoral_rows)
+  publie
+})
 legacy_bytes <- bytes(legacy_tables)
 cat(sprintf("AEDAR_LEGACY_APPLY seconds=%.1f bytes=%s\n", legacy$seconds, legacy_bytes))
 
