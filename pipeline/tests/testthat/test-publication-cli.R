@@ -106,16 +106,17 @@ test_that("listing reads the registry read-only through the shared seam and plan
   fichier <- file.path(dossier, "live.json")
   sortie <- capture.output(
     commande_publication_listing(c("listing", "--output", fichier), con = con))
-  # The EXACT statement sequence of one listing: the store probe alone (in
+  # The EXACT statement sequence of one listing: the two store probes alone (in
   # autocommit, outside the transaction), then the read transaction opening on
   # READ ONLY before any query inside it, the one registry read, and nothing else.
   # A probe inside the transaction before SET TRANSACTION would make the whole
   # transaction read-write in PostgreSQL, so this ordering is the contract.
-  expect_identical(length(statements), 5L)
+  expect_identical(length(statements), 6L)
   expect_match(statements[[1L]], "^\\s*SELECT 1 FROM information_schema\\.columns")
-  expect_identical(statements[2:3], c("BEGIN", "SET TRANSACTION READ ONLY"))
-  expect_match(statements[[4L]], "^SELECT resource_id AS ressource")
-  expect_identical(statements[[5L]], "COMMIT")
+  expect_match(statements[[2L]], "^\\s*SELECT 1 FROM information_schema\\.columns")
+  expect_identical(statements[3:4], c("BEGIN", "SET TRANSACTION READ ONLY"))
+  expect_match(statements[[5L]], "^SELECT resource_id AS ressource")
+  expect_identical(statements[[6L]], "COMMIT")
   expect_false(any(grepl("^(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE)", statements)))
   expect_match(sortie[[1L]], "^listing=.* resources=2$")
   listing <- lire_listing_live_fichier(fichier)
