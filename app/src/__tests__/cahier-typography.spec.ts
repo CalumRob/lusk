@@ -445,7 +445,7 @@ describe('shared editorial page shell', () => {
     // compositions over the shared type/rule layer — not a slot-only header.
     expect(varianteCahierLibreSource).toContain('page-heading-index')
     expect(varianteCahierLibreSource).toContain('page-heading-comparaison')
-    expect(atelierViewSource).toContain('atelier-partager')
+    expect(atelierViewSource).toContain('atelier-mes-cahiers-bouton')
     expect(atelierViewSource).not.toContain('page-heading-index')
     expect(atelierViewSource).not.toContain('page-heading-comparaison')
   })
