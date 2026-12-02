@@ -1558,7 +1558,7 @@ def _owned_series_context(conn, dataset_id, indicator_id, territory_type, territ
         GROUP BY o.axis_value,o.observation_period,o.value,o.status ORDER BY o.axis_value""",
         (project_value,dataset_id,indicator_id,parent_id,axes)).fetchall()
     return {"context": {"parent":{"id":parent_id,"type":parent_type,"name":parent_name},
-        "points":[{"axis":axis,"observation_period":period,**({"value":value} if project_value else {}),"status":status,"sources":sources}
+        "points":[{"axis":axis,"observation_period":period,**({"value":value} if project_value else {}),"status":cellule_status(status),"sources":sources}
                   for axis,period,value,status,sources in rows]}}
 
 
@@ -1690,6 +1690,7 @@ def _owned_series_snapshot(conn, dataset_id, territory_type, territory_id, indic
             point["status"]=="measured" for point in points) else "incomplete",
         "result":[fact_row(territory={"id":territory_id,"type":territory_type,"name":focal[0]},
                            cellule=point["cellule"], value=point.get("value"),
+                           value_projected=project_value,
                            status=point["status"], unit=descriptor[5],
                            observation_period=point["observation_period"],
                            availability=("no_record" if no_record else
@@ -1783,6 +1784,7 @@ def _owned_named_reference_snapshot(conn, route, territory_type, territory_id, i
         "observation_period_kind":descriptor[8],"availability":availability,
         "result":[fact_row(territory=row_territory,
                            cellule=point["cellule"], value=point.get("value"),
+                           value_projected=project_value,
                            status=point["status"], unit=descriptor[2],
                            observation_period=point["observation_period"],
                            availability=availability,
@@ -2071,7 +2073,7 @@ def _owned_series_comparison_results(conn, routes, territory_type, territory_id,
                 zero_reason_counts={row[0]:row[1] for row in zero_rows}
                 result["mean"]=group[2] if enough else None
                 result["mean_curve"]={"statistic":"mean","axis_kind":axis_kind,
-                    "points":[{"axis":row[0],"value":row[2],"status":"measured" if row[4]==row[3] else "not_available"}
+                    "points":[{"axis":row[0],"value":row[2],"status":"measured" if row[4]==row[3] else "unavailable"}
                               for row in groups],"selected_member_count":len(members),
                     "eligible_count":len(members),"model_zero_reason_counts":zero_reason_counts,"scope":scope} if enough else None
             else:
@@ -2175,7 +2177,7 @@ def _complete_owned_mean_curve(axes, members, rows, *, territory_index, value_in
         value=(sum(float(row[value_index]) for row in axis_rows)/len(axis_rows)
                if axis_rows else None)
         points.append({"axis":axis,"value":value,
-                       "status":"measured" if axis_rows else "not_available"})
+                       "status":"measured" if axis_rows else "unavailable"})
     return points,member_axis
 
 
@@ -2424,8 +2426,8 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
             "default_comparison": {"scope": scope, "results": profile_comparison_results},
             "result": [fact_row(territory=territory,
                                 cellule={"detail": cell["detail"], "sex": cell["sex"]},
-                                value=cell.get("value"), status=cell["status"],
-                                unit=cell["unit"],
+                                value=cell.get("value"), value_projected="value" in cell,
+                                status=cell["status"], unit=cell["unit"],
                                 denominator_semantics=cell["denominator_semantics"],
                                 sources=cell["sources"])
                        for cell in cells]}
@@ -2489,13 +2491,16 @@ def _scalar_fact_envelope(fact, reference_content_version):
                                    fact.pop("territory_name", None))
     descriptor = {key: fact.get(key) for key in
                   ("label", "unit", "direction", "comparison_facet", "descriptor_version")}
-    # The Règle d'absence is the resource's own declaration; a legacy scalar
-    # declares none, which is the default ``missing`` rule.
-    descriptor["absence_rule"] = absence_rule(fact.pop("absence_rule", None))
+    # The Règle d'absence is the resource's own declaration (the store's column);
+    # a legacy scalar declares none and emits none.
+    declared = fact.pop("absence_rule", None)
+    if declared is not None:
+        descriptor["absence_rule"] = absence_rule(declared)
     return {"content_version": fact["content_version"],
             "reference_content_version": reference_content_version,
             "descriptor": descriptor,
             "result": [fact_row(territory=territory, value=fact.get("value"),
+                                value_projected="value" in fact,
                                 status=fact.get("status"), unit=fact.get("unit"),
                                 support_count=fact.get("support_count"),
                                 denominator_count=fact.get("denominator_count"),
@@ -3058,7 +3063,8 @@ def _focal_series_snapshot(conn, territory_type, territory_id, indicator_id, *, 
         "unit": descriptor[5], "direction": descriptor[6], "descriptor_version": descriptor[9],
         "comparison_point": descriptor[3], "availability": availability,
         "result": [fact_row(territory=territory_row, cellule=point["cellule"],
-                            value=point.get("value"), status=point["status"],
+                            value=point.get("value"), value_projected=project_value,
+                            status=point["status"],
                             unit=descriptor[5],
                             observation_period=point["observation_period"],
                             availability=availability, completeness=descriptor[2],

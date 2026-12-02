@@ -86,7 +86,7 @@ function aedarSummaryFixture(item: Record<string, any>, summaryContentVersion = 
     reference_content_version: referenceContentVersion,
     result: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({
       measure, value: measure.toLowerCase().includes('diversity') ? diversity : volume,
-      status: 'available', n_typequ: AEDAR_TYPEQU_REGISTRY.length, n_addresses: 100,
+      status: 'measured', n_typequ: AEDAR_TYPEQU_REGISTRY.length, n_addresses: 100,
       n_observed: 90, coverage_status: 'covered', statistic: 'direct',
       source_id: 'aedar_bretagne', vintage_id: '2026-v1', source_url: 'https://example.test/aedar',
       licence: 'ODbL', attribution: 'AEDAR', reference_date: '2026-01-01', publication_date: '2026-09-30',

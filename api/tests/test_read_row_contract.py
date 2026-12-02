@@ -42,7 +42,8 @@ def test_the_row_status_is_one_of_the_five_and_the_only_stored_alias_is_mapped()
     assert CELLULE_STATUSES == ("measured", "suppressed", "not_available",
                                 "unsupported", "not_published")
     for status in CELLULE_STATUSES:
-        assert fact_row(territory=None, status=status)["status"] == status
+        value = 1.0 if status == "measured" else None
+        assert fact_row(territory=None, status=status, value=value)["status"] == status
     assert fact_row(territory=None, status="missing")["status"] == "not_available"
     for word in (None, "", "available", "unavailable", "no_record", "observed"):
         with pytest.raises(ValueError):
@@ -51,14 +52,35 @@ def test_the_row_status_is_one_of_the_five_and_the_only_stored_alias_is_mapped()
             fact_row(territory=None, status=word)
 
 
-def test_the_absence_rule_is_the_declared_one_and_defaults_to_missing():
+def test_a_value_exists_if_and_only_if_the_cellule_is_measured():
+    for status in ("suppressed", "not_available", "unsupported", "not_published", "missing"):
+        with pytest.raises(ValueError, match="carries no value"):
+            fact_row(territory=None, status=status, value=1.0)
+    with pytest.raises(ValueError, match="carries its value"):
+        fact_row(territory=None, status="measured")
+    # A field selection that left the value out is the one legal measured-without-value row.
+    assert fact_row(territory=None, status="measured", value_projected=False)["value"] is None
+    # A membership Cellule's value is a boolean (decision 2): present means true.
+    assert fact_row(territory=None, status="measured", value=True)["value"] is True
+
+
+def test_the_summary_store_word_is_mapped_in_one_place():
+    from api.read_rows import summary_status
+    assert summary_status("available") == "measured"
+    assert summary_status("unavailable") == "not_available"
+    for word in ("measured", "missing", None):
+        with pytest.raises(ValueError):
+            summary_status(word)
+
+
+def test_the_absence_rule_is_the_declared_one_and_an_undeclared_rule_is_refused():
     from api.read_rows import absence_rule
-    assert absence_rule() == "missing" and absence_rule("missing") == "missing"
-    assert absence_rule("no") == "no"
-    # The legacy descriptor words both declare « a missing value, never a zero ».
+    assert absence_rule("missing") == "missing" and absence_rule("no") == "no"
+    # The series descriptor's words both declare « a missing value, never a zero ».
     assert absence_rule("unavailable") == "missing" and absence_rule("no_record") == "missing"
-    with pytest.raises(ValueError):
-        absence_rule("peut_etre")
+    for undeclared in (None, "peut_etre"):
+        with pytest.raises(ValueError):
+            absence_rule(undeclared)
 
 
 def test_the_app_fixture_row_builder_mirrors_the_api_row_schema():

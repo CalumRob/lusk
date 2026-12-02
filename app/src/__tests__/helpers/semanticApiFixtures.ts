@@ -333,7 +333,7 @@ function syntheticRaccordementComparison(item: Record<string, any>, resource: Re
   })
   const meanPoints = raccordementAxisKeys.map((axis, index) => ({ axis,
     value: cohort.length ? curves.reduce((sum: number, curve: number[]) => sum + curve[index]!, 0) / cohort.length : null,
-    status: cohort.length >= 2 ? 'measured' : 'not_available' }))
+    status: cohort.length >= 2 ? 'measured' : 'unavailable' }))
   const comparisonPointIndex = raccordementAxisKeys.indexOf(raccordementPage.comparison.detail)
   const focalValue = syntheticRaccordementValue(target.type, target.id,
     raccordementAxisNumericValues[comparisonPointIndex]!)

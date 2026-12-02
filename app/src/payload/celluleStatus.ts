@@ -44,15 +44,18 @@ export function isAbsenceRule(value: unknown): value is AbsenceRule {
   return value === 'missing' || value === 'no'
 }
 
-export function readAbsenceRule(descriptor: unknown, label: string): AbsenceRule {
+export function readAbsenceRule(descriptor: unknown, label: string): AbsenceRule | undefined {
   const declared = typeof descriptor === 'object' && descriptor !== null && !Array.isArray(descriptor)
     ? (descriptor as Record<string, unknown>).absence_rule : undefined
-  if (declared === undefined) return 'missing'
+  if (declared === undefined) return undefined
   if (!isAbsenceRule(declared)) throw new Error(`Règle d'absence invalide : ${label}`)
   return declared
 }
 
-/** What a member with no Cellule reads as, under the resource's declared rule. */
-export function absentMemberReading(rule: AbsenceRule): false | null {
+/**
+ * What a member with no Cellule reads as. Only a declared `no` says « non »; a
+ * resource that declares `missing`, or declares nothing, makes no claim (null).
+ */
+export function absentMemberReading(rule: AbsenceRule | undefined): false | null {
   return rule === 'no' ? false : null
 }

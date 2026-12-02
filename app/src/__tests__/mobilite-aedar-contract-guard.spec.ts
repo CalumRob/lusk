@@ -99,7 +99,7 @@ function aedarSummary(value = 5): AedarTerritorySummary {
     readings: Object.keys(AEDAR_AGGREGATE_READING_MEASURES).map((measure) => ({
       measure,
       value,
-      status: 'available',
+      status: 'measured',
       n_typequ: AEDAR_TYPEQU_REGISTRY.length,
       n_addresses: 100,
       n_observed: 100,

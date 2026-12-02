@@ -599,7 +599,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
     expect(adapted.indicateurs.map((row) => [row.key, row.detail, row.value, row.observation_status, row.rider]))
       .toEqual([
         // rider: the point's wire status word, `not_available` (was `missing`, #1229)
-        ['artif_par_habitant', 'M2', null, 'missing', 'not_available'],
+        ['artif_par_habitant', 'M2', null, 'missing', 'Valeur non disponible.'],
         ['artif_par_habitant', 'M3', 12.5, 'measured', null],
       ])
     expect(adapted.indicateurs[0]!.fact_sources).toEqual([])
@@ -1162,7 +1162,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
       ],
     }), cible)
     expect(rows.indicateurs[0]!.value).toBeNull()
-    expect(rows.indicateurs[0]!.rider).toBe('suppressed')
+    expect(rows.indicateurs[0]!.rider).toBe('Valeur masquée selon les règles de diffusion.')
     expect(rows.indicateurs[0]!.observation_status).toBe('missing')
     expect(() => themeFactsRowsFromApi('habitat', faitsHabitat({
       indicators: [

@@ -1,5 +1,5 @@
 import type { Indicateur, Territoire, Theme, TerritoireType } from './types'
-import { isCelluleStatus, type CelluleStatus } from './celluleStatus'
+import { celluleStatusReason, isCelluleStatus, type CelluleStatus } from './celluleStatus'
 import { readRows } from './semanticRows'
 
 export interface OrderedSeriesPoint {
@@ -128,7 +128,7 @@ export function orderedSeriesFacts(
         native_ordered_series_fact: true,
         value: point?.status === 'measured' ? point.value : null,
         unit: read.unit,
-        rider: point?.status === 'measured' ? null : point?.missing_reason ?? null,
+        rider: point?.status === 'measured' ? null : point?.missing_reason ?? celluleStatusReason(point.status),
         ...(point?.status !== 'measured' && isCelluleStatus(point?.missing_reason)
           ? { fact_status: point.missing_reason } : {}),
         vintage_source: point?.provenance?.map((lineage) => lineageName(lineage)).join(' · ') ?? point?.source_id ?? '',

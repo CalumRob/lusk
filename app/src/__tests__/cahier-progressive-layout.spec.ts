@@ -58,7 +58,7 @@ it('keeps honest source and requested comparison roles mounted before focal fact
     summaryContentVersion: 'fixture-summary', aedarContentVersion: 'fixture-aedar', referenceContentVersion: 'fixture-territories',
     provenance: { contentVersion: 'fixture-aedar', sources: [provenance] },
     readings: AEDAR_AGGREGATE_READING_KEYS.map((measure) => ({ measure, value: 12,
-      status: 'available', n_typequ: 235, n_addresses: 100, n_observed: 100,
+      status: 'measured', n_typequ: 235, n_addresses: 100, n_observed: 100,
       coverage_status: 'covered', statistic: 'direct', ...provenance })),
   }
   await wrapper.setProps({ aedarSummaryData: { status: 'ready', summary }, aedarSummaryStatus: 'ready' })

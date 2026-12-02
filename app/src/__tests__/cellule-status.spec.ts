@@ -29,13 +29,16 @@ describe('Statut de Cellule - the one status set the app reads (#1229)', () => {
     ])
   })
 
-  it('reads the Règle d\'absence from the descriptor, defaulting to missing, and never invents « non »', () => {
-    expect(readAbsenceRule({}, 'spec')).toBe('missing')
-    expect(readAbsenceRule(undefined, 'spec')).toBe('missing')
+  it('reads the Règle d\'absence from the descriptor and never invents one', () => {
+    // An undeclared rule stays undeclared: the app does not default it to a claim.
+    expect(readAbsenceRule({}, 'spec')).toBeUndefined()
+    expect(readAbsenceRule(undefined, 'spec')).toBeUndefined()
     expect(readAbsenceRule({ absence_rule: 'missing' }, 'spec')).toBe('missing')
     expect(readAbsenceRule({ absence_rule: 'no' }, 'spec')).toBe('no')
     expect(() => readAbsenceRule({ absence_rule: 'no_record' }, 'spec')).toThrow(/Règle d'absence invalide/)
+    // Only a declared « non » reads false; missing or undeclared makes no claim.
     expect(absentMemberReading('missing')).toBeNull()
+    expect(absentMemberReading(undefined)).toBeNull()
     expect(absentMemberReading('no')).toBe(false)
   })
 

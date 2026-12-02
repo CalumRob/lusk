@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from api import cellule_store
 from api.publication_outcomes import publication_unavailable
-from api.read_rows import absence_rule, cellule_status, fact_row, source_record
+from api.read_rows import absence_rule, cellule_status, fact_row, source_record, summary_status
 from api.resource_layout import CELLULE, COLLECTION, read_layout
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
@@ -191,12 +191,11 @@ def read_scalar_cohort(conn, item, resource, cohort, fields):
     desc = dict(zip(("indicator_id", "theme_id", "label", "unit", "direction",
                      "comparison_facet", "allowed_levels", "denominator_semantics",
                      "completeness", "descriptor_version"), descriptor))
-    desc["absence_rule"] = absence_rule()
     observations = list(grouped.values())
     if any(not fact["sources"] for fact in observations):
         raise HTTPException(503, "Scalar observation provenance is incomplete")
     rows = [fact_row(territory=fact["territory"],
-                     value=fact.get("value"),
+                     value=fact.get("value"), value_projected="value" in fact,
                      status=fact["status"],
                      support_count=fact.get("support_count"),
                      denominator_count=fact.get("denominator_count"),
@@ -348,7 +347,6 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
         "allowed_levels": descriptor[4], "completeness": descriptor[5],
         "descriptor_version": descriptor[6], "comparison_scalar": descriptor[10],
         "required_scalar_version": descriptor[11], "denominator_semantics": descriptor[12],
-        "absence_rule": absence_rule(),
         "axes": [{**axis, "unit": detail_units[axis["key"]] if axis["name"] == "detail" else axis["unit"]}
                  for axis in (*axes_by_name.get("detail", []), *axes_by_name.get("sex", []))],
         "comparison_point": (None if descriptor[10] else {
@@ -360,8 +358,8 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
         "content_version": marker[0], "reference_content_version": marker[1],
         "descriptor": desc,
         "result": [fact_row(territory=member["territory"], cellule=cell["cellule"],
-                            value=cell.get("value"), status=cell["status"],
-                            unit=cell["unit"],
+                            value=cell.get("value"), value_projected="value" in cell,
+                            status=cell["status"], unit=cell["unit"],
                             denominator_semantics=cell["denominator_semantics"],
                             sources=cell["sources"])
                    for member in members for cell in member["cells"]]}
@@ -516,7 +514,8 @@ def read_owned_series_cohort(conn, item, resource, cohort, fields):
                 points.append(point)
             availability = "complete" if all(point["status"] == "measured" for point in points) else "incomplete"
         rows.extend(fact_row(territory=point["territory"], cellule=point["cellule"],
-                             value=point.get("value"), status=point["status"],
+                             value=point.get("value"), value_projected=project_value,
+                             status=point["status"],
                              unit=descriptor[5], observation_period=point["observation_period"],
                              availability=availability, completeness=descriptor[3],
                              missing_reason=point["missing_reason"],
@@ -631,7 +630,8 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
             points.append(point)
         availability = "complete" if all(p["status"] == "measured" for p in points) else "incomplete"
         rows.extend(fact_row(territory=dict(member), cellule=point["cellule"],
-                             value=point.get("value"), status=point["status"],
+                             value=point.get("value"), value_projected=project_value,
+                             status=point["status"],
                              unit=descriptor[5], observation_period=point["observation_period"],
                              availability=availability, completeness=descriptor[2],
                              sources=point["sources"])
@@ -640,8 +640,7 @@ def read_legacy_series_cohort(conn, item, resource, cohort, fields):
         "completeness": descriptor[2], "comparison_point": descriptor[3],
         "label": descriptor[4], "unit": descriptor[5], "direction": descriptor[6],
         "source_id": descriptor[7], "vintage_id": descriptor[8],
-        "descriptor_version": descriptor[9], "allowed_levels": descriptor[10],
-        "absence_rule": absence_rule()}
+        "descriptor_version": descriptor[9], "allowed_levels": descriptor[10]}
     return {"resource": item.resource, "target": item.target.model_dump(),
         "cohort": cohort.envelope(),
         "content_version": marker[0], "reference_content_version": marker[1],
@@ -725,7 +724,8 @@ def read_period_detail_cohort(conn, item, resource, descriptor, cohort, fields):
     for member in cohort.members:
         member_rows = entries.get(member["id"], [])
         rows.extend(fact_row(territory=dict(member), cellule=entry["cellule"],
-                             value=entry.get("value"), status=entry["status"],
+                             value=entry.get("value"), value_projected=project_value,
+                             status=entry["status"],
                              label=entry["label"], unit=descriptor["unit"],
                              observation_period=entry["observation_period"],
                              availability="observed" if member_rows else "no_record",
@@ -791,7 +791,7 @@ def read_membership_cohort(conn, item, resource, descriptor, cohort, fields):
         row = dict(zip(names, raw))
         result = by_focal[row["focal_id"]]
         entry = {"cellule": {"detail": row["detail_key"]}, "label": row["label"],
-                 "rider": row["rider"], "status": "measured",
+                 "rider": row["rider"], "status": "measured", "value": True,
                  "sources": [source_record(source_id=row["source_id"],
                      name=row["source_name"], vintage_id=row["vintage_id"],
                      version=row["version"], reference_date=row["reference_date"],
@@ -820,7 +820,8 @@ def read_membership_cohort(conn, item, resource, descriptor, cohort, fields):
                                            if project_anchor_count else None),
                              anchor=entry["anchor"], relation=entry["relation"],
                              rider=(entry["rider"] if project_rider else None),
-                             status=entry["status"], sources=entry["sources"])
+                             status=entry["status"], value=entry["value"],
+                             sources=entry["sources"])
                     for entry in member_rows)
     return {"resource": item.resource, "target": item.target.model_dump(),
         "cohort": cohort.envelope(),
@@ -967,10 +968,8 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
 
     if family == AEDAR_SUMMARY_FAMILY:
         for row in _aedar_summary_cohort_values(conn, cohort, measure):
-            # The summary store's ``available`` is its comparison outcome (T2b);
-            # only available rows are read, and a published value is measured.
             cell = aedar_row(row["territory_id"], value=row["value"],
-                             status="measured", source=row)
+                             status=summary_status(row["status"]), source=row)
             cell.update({"n_typequ": row["n_typequ"], "n_addresses": row["n_addresses"],
                          "n_observed": row["n_observed"],
                          "coverage_status": row["coverage_status"], "statistic": "direct"})

@@ -1,7 +1,7 @@
 import type { Histoire, Indicateur, NativeThemeFactContract, NativeThemeFactAxis, TerritoireType, ThemeMetadata } from './types'
 import type { SemanticThemeRead, ThemeKey, ThemeResponse, ThemeSelectionMember } from './themeAcquisition'
 import { rowCoordinate, rowSources } from './semanticRows'
-import { isCelluleStatus } from './celluleStatus'
+import { celluleStatusReason, isCelluleStatus } from './celluleStatus'
 import { DESCRIPTIONS_SOURCES } from '@/methodes/sources'
 
 /**
@@ -353,7 +353,7 @@ function indicateurDeSql(
     detail, sex: text(dimensions.sex) ? dimensions.sex as Indicateur['sex'] : null, dimension: null,
     ...(dimensions.numeric_axis_value === undefined ? {} : { numericAxisValue: dimensions.numeric_axis_value as number | null }),
     value: measured ? fact.value as number : null, unit: fact.unit,
-    rider: measured ? null : fact.status,
+    rider: measured ? null : factStatus === undefined ? fact.status : celluleStatusReason(factStatus),
     observation_status: measured ? 'measured' : 'missing',
     ...(factStatus === undefined ? {} : { fact_status: factStatus }),
     ...(fact.support_count === undefined ? {} : { support_count: fact.support_count as number | null }),
@@ -957,7 +957,7 @@ function programmesRows(response: Row, target: { territoire: string; type: Terri
       const pointSource = noRecord ? null : pointSources[0]!
       result.push({ territoire: target.territoire, type: target.type, theme: 'programmes', key: 'subventions_annuelles',
         detail: null, dimension: point.axis, value: point.status === 'measured' ? point.value as number : null,
-        unit: series.unit, rider: point.status === 'measured' ? null : text(point.missing_reason) ? point.missing_reason : String(point.status),
+        unit: series.unit, rider: point.status === 'measured' ? null : text(point.missing_reason) ? point.missing_reason : celluleStatusReason(point.status),
         observation_status: point.status === 'measured' ? 'measured' : 'missing', observation_period: text(point.observation_period) ? point.observation_period : null,
         source_id: noRecord ? point.source_id as string : texteNonVide(pointSource?.source_id) ? pointSource.source_id : null,
         vintage_id: noRecord ? point.vintage_id as string : texteNonVide(pointSource?.vintage_id) ? pointSource.vintage_id : null,
@@ -1048,7 +1048,9 @@ export function themeFactsRowsFromApi(
           detail: point.axis, sex: null, dimension: null, value: point.status === 'measured' ? point.value as number : null,
           ...(axisIndex >= 0 && finite(axisNumericValues[axisIndex])
             ? { numericAxisValue: axisNumericValues[axisIndex] as number } : {}),
-          unit: series.unit as string, rider: point.status === 'measured' ? null : text(point.missing_reason) ? point.missing_reason as string : point.status as string,
+          unit: series.unit as string, rider: point.status === 'measured' ? null :
+            text(point.missing_reason) ? point.missing_reason as string :
+              isCelluleStatus(point.status) ? celluleStatusReason(point.status) : null,
           observation_status: point.status === 'measured' ? 'measured' : 'missing', observation_period: text(point.observation_period) ? point.observation_period : null,
           vintage_source: converted[0]?.source ?? '', vintage_version: converted[0]?.version ?? '',
           vintage_date_reference: converted[0]?.referenceDate ?? null, vintage_date_publication: converted[0]?.publicationDate ?? null,

@@ -21,7 +21,7 @@ function summary(overrides: Record<string, number | null> = {}, territoryId = '2
   const readings = Object.entries(AEDAR_AGGREGATE_READING_MEASURES).map(([measure, sourceMeasure]) => ({
     measure,
     value: Object.hasOwn(overrides, measure) ? overrides[measure]! : sourceMeasure.endsWith('_share') ? 0.5 : 1,
-    status: 'available' as const, n_typequ: 235, n_addresses: 3, n_observed: 2,
+    status: 'measured' as const, n_typequ: 235, n_addresses: 3, n_observed: 2,
     coverage_status: 'covered', statistic: 'direct' as const, ...source,
   }))
   const target: AedarTerritorySummary = {
@@ -110,9 +110,9 @@ describe('AEDAR summary-driven car access overview', () => {
   it('keeps unavailable summary values null instead of rebuilding them from any typed facts', () => {
     const focal = summary({ meanDiversity: null, meanVolume: 7 / 3, car5Diversity: null })
     const missingDiversity = focal.readings.find(({ measure }) => measure === 'meanDiversity')!
-    missingDiversity.status = 'unavailable'; missingDiversity.n_typequ = null; missingDiversity.coverage_status = null
+    missingDiversity.status = 'not_available'; missingDiversity.n_typequ = null; missingDiversity.coverage_status = null
     const missingRamp = focal.readings.find(({ measure }) => measure === 'car5Diversity')!
-    missingRamp.status = 'unavailable'; missingRamp.n_typequ = null; missingRamp.coverage_status = null
+    missingRamp.status = 'not_available'; missingRamp.n_typequ = null; missingRamp.coverage_status = null
     const [overview, access] = aedarPrototypeSections(focal, null, territory)
     expect(overview.evidence?.kind === 'aedar-car-overview' && overview.evidence.scalars.map(({ value }) => value))
       .toEqual([null, 7 / 3])

@@ -58,22 +58,38 @@ def cellule_status(stored):
     return status
 
 
+# The AEDAR territory summary store records its reading as ``available`` /
+# ``unavailable`` (its comparison-outcome column, T2b). Read as a fact, that word
+# is the reading's Statut de Cellule: a published value is measured, none is not
+# available. This is the one place the stored word is mapped; every reader of the
+# summary store (resource snapshot and cohort) goes through it.
+_SUMMARY_STORE_STATUS = {"available": "measured", "unavailable": "not_available"}
+
+
+def summary_status(stored):
+    """The Statut de Cellule of an AEDAR territory summary reading."""
+    if stored not in _SUMMARY_STORE_STATUS:
+        raise ValueError(f"AEDAR summary status outside the stored set: {stored!r}")
+    return _SUMMARY_STORE_STATUS[stored]
+
+
 # The Règle d'absence a resource declares (ADR-0050 decision 2): what an absent
-# Cellule means. ``missing`` (default): the value is missing, never zero.
-# ``no``: a closed membership list, where absence is a declared « non ».
+# Cellule means. ``missing``: the value is missing, never zero. ``no``: a closed
+# membership list, where absence is a declared « non ». Nothing is assumed.
 ABSENCE_RULES = ("missing", "no")
 
 
-def absence_rule(declared=None):
-    """The declared Règle d'absence of a resource, ``missing`` when none is declared.
+def absence_rule(declared):
+    """A resource's declared Règle d'absence; an undeclared rule is refused.
 
-    Legacy descriptors declare their absence reading in ``absence_semantics``
+    A series descriptor declares its absence reading in ``absence_semantics``
     (``unavailable`` / ``no_record``): both say an absent Cellule is a missing
-    value, never a zero and never a « non », so both are the ``missing`` rule.
+    value, never a zero and never a « non », so both read as the ``missing`` rule.
     A store that declares the rule itself (``cellule_resource_descriptor``) passes
-    it through unchanged.
+    it through. A resource that declares nothing emits no rule: the reader never
+    invents one.
     """
-    if declared in (None, "unavailable", "no_record"):
+    if declared in ("unavailable", "no_record"):
         return "missing"
     if declared not in ABSENCE_RULES:
         raise ValueError(f"Règle d'absence outside the declared set: {declared!r}")
@@ -114,13 +130,19 @@ def fact_row(*, territory, status, cellule=None, value=None, label=None,
              completeness=None, denominator_semantics=None, support_count=None,
              denominator_count=None, state_role=None, missing_reason=None,
              anchor_count=None, anchor=None, relation=None, rider=None,
-             sources=()):
+             sources=(), value_projected=True):
     """One Cellule row with the complete row key set.
 
-    The status is required and must be a Statut de Cellule (a value exists if and
-    only if it is ``measured``, ADR-0050 decision 7; the parity proof checks it).
+    The status is required and must be a Statut de Cellule, and a value exists if
+    and only if it is ``measured`` (ADR-0050 decision 7): a measured Cellule with no
+    value and a value on any other status are both refused. ``value_projected`` is
+    False only when the request's field selection left the value out.
     """
     status = cellule_status(status)
+    if value is not None and status != "measured":
+        raise ValueError(f"A {status} Cellule carries no value")
+    if value is None and status == "measured" and value_projected:
+        raise ValueError("A measured Cellule carries its value")
     return {
         "territory": territory,
         "cellule": dict(cellule or {}),
