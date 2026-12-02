@@ -64,6 +64,9 @@ Boundary notes for reviewers:
 | `unavailable` | `aedar_reads.py` | `_aedar_littoral_summary_records` | `aedar` | AEDAR littoral summary is missing or incomplete |
 | `unavailable` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
 | `unavailable` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
+| `unavailable` | `aedar_reads.py` | `_cellule_aggregate_marker` | `aedar` | AEDAR territorial publication is unavailable or incompatible |
+| `unavailable` | `aedar_reads.py` | `_cellule_comparison_marker` | `aedar` | AEDAR comparison publication is unavailable or stale |
+| `unavailable` | `aedar_reads.py` | `_cellule_summary_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
 | `unavailable` | `cohort_reads.py` | `_legacy_series_context` | `ordered_series` | Series publication is unavailable or incompatible |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series cohort route is unavailable |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series publication is stale or unavailable |
@@ -105,6 +108,7 @@ Boundary notes for reviewers:
 | `unavailable` | `snapshot_reads.py` | `_series_comparison_snapshot` | `ordered_series` | Series publication is unavailable or incompatible |
 | `fatal` | `aedar_reads.py` | `_aedar_aggregate_publication_marker` | `—` | AEDAR territorial publication is unavailable or incompatible |
 | `fatal` | `aedar_reads.py` | `_aedar_aggregate_publication_marker` | `—` | AEDAR territorial publication is unavailable or incompatible |
+| `fatal` | `aedar_reads.py` | `_aedar_cohort_fact_rows` | `—` | AEDAR store has no published provenance |
 | `fatal` | `aedar_reads.py` | `_aedar_comparison_marker` | `—` | AEDAR comparison publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `_aedar_comparison_marker` | `—` | AEDAR comparison publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `_aedar_comparison_marker` | `—` | AEDAR littoral publication is incomplete |
@@ -124,6 +128,7 @@ Boundary notes for reviewers:
 | `fatal` | `aedar_reads.py` | `_aedar_prepare_fixed_aggregate_batch` | `—` | AEDAR territory summary publication changed within the read snapshot |
 | `fatal` | `aedar_reads.py` | `_aedar_prepare_fixed_aggregate_batch` | `—` | Published AEDAR reference identity is unavailable |
 | `fatal` | `aedar_reads.py` | `_aedar_selected_comparison_snapshot` | `—` | AEDAR comparison facet declaration is incomplete for the requested measures |
+| `fatal` | `aedar_reads.py` | `_aedar_summary_cohort_rows` | `—` | AEDAR store has no published provenance |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `—` | AEDAR territory summary publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `—` | AEDAR territory summary publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `—` | AEDAR territory summary publication is unavailable or stale |
@@ -132,6 +137,11 @@ Boundary notes for reviewers:
 | `fatal` | `aedar_reads.py` | `_aedar_territory_summary_snapshot` | `—` | AEDAR territory summary contains an invalid reading |
 | `fatal` | `aedar_reads.py` | `_aedar_territory_summary_snapshot` | `—` | AEDAR territory summary is incomplete for the requested projection |
 | `fatal` | `aedar_reads.py` | `_aedar_territory_summary_snapshot` | `—` | AEDAR territory summary provenance is inconsistent |
+| `fatal` | `aedar_reads.py` | `_cellule_aggregate_marker` | `—` | AEDAR territorial publication is unavailable or incompatible |
+| `fatal` | `aedar_reads.py` | `_cellule_comparison_marker` | `—` | AEDAR comparison publication is unavailable or stale |
+| `fatal` | `aedar_reads.py` | `_cellule_marker_publication` | `—` | AEDAR Bloc publication is unavailable |
+| `fatal` | `aedar_reads.py` | `_cellule_provenance` | `—` | AEDAR store has no published provenance |
+| `fatal` | `aedar_reads.py` | `_cellule_summary_marker` | `—` | AEDAR territory summary publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `aedar_publication_resource_id` | `—` | AEDAR publication resource identity is unavailable |
 | `fatal` | `cohort_reads.py` | `_aedar_cohort_marker` | `—` | AEDAR publication is inconsistent with the cohort reference |
 | `fatal` | `cohort_reads.py` | `_aedar_pin` | `—` | AEDAR publication changed within the batch snapshot |

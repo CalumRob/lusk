@@ -571,9 +571,31 @@ convertir_aedar_cellules <- function(artefact) {
       # Cellule : le descripteur de la version les porte, et le lecteur générique
       # les joint sans table AEDAR.
       if (principale && is.data.frame(rows$projection$typequ_metadata))
-        lu$typequ_metadata <- jsonlite::fromJSON(jsonlite::toJSON(
-          rows$projection$typequ_metadata, dataframe = "rows", na = "null",
-          digits = 17), simplifyVector = FALSE)
+        lu$typequ_metadata <- {
+          metadonnees <- rows$projection$typequ_metadata
+          # Le libellé publié de la ligne de fait (distinct du libellé de la
+          # hiérarchie officielle) voyage avec la référence TYPEQU.
+          publie <- vapply(as.character(metadonnees$TYPEQU), function(code) {
+            valeurs <- unique(as.character(faits$LIB_TYPEQU[faits$TYPEQU == code]))
+            if (length(valeurs) != 1L)
+              stop("AEDAR TYPEQU published label is not uniform", call. = FALSE)
+            valeurs[[1L]]
+          }, character(1))
+          metadonnees$PUBLISHED_LIB_TYPEQU <- unname(publie)
+          jsonlite::fromJSON(jsonlite::toJSON(
+            metadonnees, dataframe = "rows", na = "null",
+            digits = 17), simplifyVector = FALSE)
+        }
+      # La grammaire de la clé de Bloc et les clés de la référence de cible :
+      # le lecteur générique sait où trouver la coordonnée non packée et son
+      # attribut, sans connaître la ressource.
+      if (principale) lu$bloc_reference <- list(
+        coordinate_separator = ":", packed_separator = ".",
+        coordinate = "typequ", attribute_source = "typequ_metadata",
+        attribute_key = "TYPEQU")
+      if (principale) lu$target_reference <- list(
+        type_key = "territory_type", id_key = "territory_id",
+        attribute_source = "target_metadata")
       # L'identité d'une cible est une référence de la ressource : le
       # descripteur la porte telle que la forme l'écrivait, jamais une
       # reconstruction côté lecture.
@@ -587,8 +609,8 @@ convertir_aedar_cellules <- function(artefact) {
                                 "n_observed", "coverage_status"))
           data.frame(territory_type = niveau,
                      territory_id = as.character(x$territory_id),
-                     identity = serialize_aedar_json_rows(
-                       as.data.frame(x[colonnes], stringsAsFactors = FALSE)),
+                     identity = as.character(serialize_aedar_json_rows(
+                       as.data.frame(x[colonnes], stringsAsFactors = FALSE))),
                      stringsAsFactors = FALSE)
         })
         lu$target_metadata <- jsonlite::fromJSON(jsonlite::toJSON(
@@ -599,6 +621,7 @@ convertir_aedar_cellules <- function(artefact) {
       # le lecteur générique les rend sans reconstruire une table AEDAR.
       if (principale) lu$publication <- list(
         content_version = as.character(rows$comparison$aedar_content_version),
+        comparison_content_version = as.character(rows$comparison$content_version),
         aedar_content_version = as.character(rows$comparison$aedar_content_version),
         source_snapshot_id = as.character(rows$comparison$source_snapshot_id),
         input_content_version = as.character(rows$comparison$input_content_version),
@@ -606,6 +629,7 @@ convertir_aedar_cellules <- function(artefact) {
         publication_mode = as.character(rows$comparison$publication_mode),
         group_row_count = as.integer(rows$comparison$group_row_count),
         territory_row_count = as.integer(rows$comparison$territory_row_count),
+        row_count = as.integer(nrow(faits)),
         summary_content_version = resume_version,
         summary_row_count = as.integer(nrow(resume_faits)),
         summary_measure_count = as.integer(length(axe_resume)))

@@ -132,6 +132,8 @@ class FixtureConnection:
         self.statements.append(normalized)
         if normalized.startswith("SET TRANSACTION"):
             return Cursor()
+        if "SELECT p.resource_id,COALESCE(to_jsonb(p)->>'storage','legacy')" in normalized:
+            return Cursor()
         if "FROM resource_publication_descriptor d" in normalized:
             return Cursor(self.registry_rows)
         if "SELECT dataset_id,theme_id,indicator_id,axis_values,axis_numeric_values,active_read_route FROM series_dataset_descriptor" in normalized:
@@ -292,6 +294,8 @@ class BatchCountingConnection:
         normalized = " ".join(sql.split())
         self.statements.append(normalized)
         if normalized.startswith("SET TRANSACTION"):
+            return Cursor()
+        if "SELECT p.resource_id,COALESCE(to_jsonb(p)->>'storage','legacy')" in normalized:
             return Cursor()
         if "FROM resource_publication_descriptor d" in normalized:
             return Cursor(self.registry_rows)

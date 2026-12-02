@@ -97,10 +97,14 @@ def _r_environment(publish_dsn):
     return environment
 
 
-def _run_fixture(fixture, step):
+def _run_fixture(fixture, step, resources=None):
     """Run ONE `apply` step of the pipeline fixture; return its published version."""
+    command = ["Rscript", str(FIXTURE_SCRIPT), fixture.schema,
+               str(fixture.artefacts), step]
+    if resources is not None:
+        command.append(resources)
     completed = subprocess.run(
-        ["Rscript", str(FIXTURE_SCRIPT), fixture.schema, str(fixture.artefacts), step],
+        command,
         cwd=ROOT / "pipeline",
         env=_r_environment(fixture.config["LUSK_TEST_PUBLISH_DSN"]),
         capture_output=True, text=True)
@@ -156,12 +160,17 @@ def cellule_store_fixture():
         assert identity[0] == config["LUSK_TEST_DATABASE_NAME"]
         created = True
         clone_schema(publisher, schema)
+        littoral = {"c1": ("C", "Mer"), "c2": ("C", "Estuaire"),
+                    "c3": ("NC", None), "c4": ("C", "Mer"), "c5": ("NC", None)}
         for territory_id, territory_type, epci_id, density in REFERENCE_ROWS:
+            code, classement = littoral.get(territory_id, (None, None))
             publisher.execute(
                 """INSERT INTO territory_reference(territory_id,territory_type,name,
-                    department_id,epci_id,density_class_code,density_class_label)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s)""",
-                (territory_id, territory_type, territory_id, "29", epci_id, density, density))
+                    department_id,epci_id,density_class_code,density_class_label,
+                    littoral_code,littoral_classement_source)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (territory_id, territory_type, territory_id, "29", epci_id, density,
+                 density, code, classement))
         publisher.execute(
             """INSERT INTO table_publication(table_name,content_version,row_count,
                 reference_content_version) VALUES('territory_reference',%s,%s,%s)""",
@@ -523,6 +532,29 @@ def test_the_round_trip_to_legacy_answers_identically_apart_from_the_declared_ru
         for label in avant:
             assert apres[label] == avant[label], label
 
+def _diff(a, b, path=""):
+    """First structural/value difference between two JSON answers, or None."""
+    if type(a) is not type(b):
+        return f"{path}: {type(a).__name__} != {type(b).__name__}"
+    if isinstance(a, dict):
+        if set(a) != set(b):
+            return f"{path}: keys differ by {sorted(set(a) ^ set(b))}"
+        for key in a:
+            found = _diff(a[key], b[key], f"{path}.{key}")
+            if found:
+                return found
+        return None
+    if isinstance(a, (list, tuple)):
+        if len(a) != len(b):
+            return f"{path}: length {len(a)} != {len(b)}"
+        for index, (left, right) in enumerate(zip(a, b)):
+            found = _diff(left, right, f"{path}[{index}]")
+            if found:
+                return found
+        return None
+    return None if a == b else f"{path}: {a!r} != {b!r}"
+
+
 def _downgrade_store_to_050(publisher):
     """Rewrite the live Bloc rows into the 050 per-Cellule layout, as a rehearsal.
 
@@ -642,3 +674,173 @@ def test_migration_051_converts_a_050_schema_to_identical_answers():
         status, body = apres["facts-commune"]
         assert status == 200, body
         assert body["descriptor"]["absence_rule"] == "missing"
+
+
+AEDAR_AGGREGATE = "aedar_territorial_aggregate"
+AEDAR_SUMMARY = "aedar_territory_summary"
+
+
+def _aedar_item(resource, coordinates, intent, level="commune", territory="c1",
+                target_kind="territory", **scope):
+    target = {"kind": target_kind, "type": level}
+    if target_kind == "territory":
+        target["id"] = territory
+    target.update(scope)
+    return {"resource": resource, "target": target,
+            "coordinates": coordinates, "intent": intent}
+
+
+def _aedar_requests(typequ, summary):
+    """Every intent the sweep uses for AEDAR, on one small declared Cellule.
+
+    Per-cell readings address one measure (horizon/mode/statistic); summary
+    readings address one of the 40 readings (horizon/mode/kind).
+    """
+    cell = {"typequ": [typequ], "horizon": ["5"], "mode": ["walk"],
+            "statistic": ["mean"]}
+    aggregate = {"horizon": ["5"], "mode": ["walk"], "kind": ["volume"]}
+    contexts = {"density_class": ("commune", "c1"), "littoral": ("commune", "c1"),
+                "epci": ("commune", "c1"), "bretagne": ("commune", "c1"),
+                "same_level": ("epci", "e1")}
+    selected_member = [{"type": "commune", "id": "c2"}]
+    requests = [
+        ("agg-facts", _aedar_item(AEDAR_AGGREGATE, cell, {"kind": "facts"})),
+        ("agg-facts-all", _aedar_item(AEDAR_AGGREGATE, {"typequ": [typequ]},
+                                      {"kind": "facts"})),
+        ("summary-facts", _aedar_item(AEDAR_SUMMARY, aggregate, {"kind": "facts"})),
+        ("summary-facts-all", _aedar_item(AEDAR_SUMMARY, None, {"kind": "facts"})),
+    ]
+    for context, (level, territory) in contexts.items():
+        requests.append((f"agg-fixed-{context}", _aedar_item(
+            AEDAR_AGGREGATE, cell, {"kind": "fixed_comparison", "context": context},
+            level=level, territory=territory)))
+        requests.append((f"summary-fixed-{context}", _aedar_item(
+            AEDAR_SUMMARY, aggregate,
+            {"kind": "fixed_comparison", "context": context},
+            level=level, territory=territory)))
+    requests.append(("agg-selected", _aedar_item(
+        AEDAR_AGGREGATE, cell,
+        {"kind": "selected_comparison", "members": selected_member})))
+    requests.append(("summary-selected", _aedar_item(
+        AEDAR_SUMMARY, aggregate,
+        {"kind": "selected_comparison", "members": selected_member})))
+    requests.append(("agg-cohort", _aedar_item(
+        AEDAR_AGGREGATE, cell, {"kind": "facts"}, target_kind="territory_cohort")))
+    requests.append(("summary-cohort", _aedar_item(
+        AEDAR_SUMMARY, aggregate, {"kind": "facts"}, target_kind="territory_cohort")))
+    return requests
+
+
+def _aedar_answers(client, typequ, summary):
+    answers = {}
+    for label, payload in _aedar_requests(typequ, summary):
+        response = client.post("/api/resources/read", json=payload)
+        answers[label] = (response.status_code, response.json())
+    batch = client.post("/api/resources/read-batch", json={"items": [
+        {**_aedar_item(AEDAR_AGGREGATE, {"typequ": [typequ],
+                                         "horizon": ["5"], "mode": ["walk"],
+                                         "statistic": ["mean"]}, {"kind": "facts"}),
+         "id": "a"},
+        {**_aedar_item(AEDAR_SUMMARY, {"horizon": ["5"], "mode": ["walk"],
+                                       "kind": ["volume"]}, {"kind": "facts"}),
+         "id": "b"}]})
+    answers["batch"] = (batch.status_code, batch.json())
+    return answers
+
+
+def _aedar_cellule_rows(publisher, schema):
+    tables = ("cellule_bloc", "cellule_bloc_source",
+              "cellule_comparison_group", "cellule_comparison_territory",
+              "cellule_comparison_source", "cellule_resource_descriptor")
+    return {table: publisher.execute(
+        f'SELECT count(*) FROM "{schema}"."{table}" WHERE resource_id=\'aedar\''
+    ).fetchone()[0] for table in tables}
+
+
+def _aedar_shape(publisher):
+    typequ = publisher.execute(
+        "SELECT DISTINCT typequ FROM aedar_territorial_aggregate ORDER BY typequ LIMIT 1"
+    ).fetchone()[0]
+    return typequ
+
+
+def _aedar_answers_are_identical(client, expected, typequ):
+    answers = _aedar_answers(client, typequ, None)
+    for label, answer in answers.items():
+        assert answer[0] == 200, (label, answer)
+    for label in expected:
+        difference = _diff(answers[label], expected[label])
+        assert difference is None, (label, difference)
+
+
+def test_aedar_bloc_store_answers_every_sweep_intent_identically():
+    """#1219: both AEDAR read identities answer byte-identically from the Bloc.
+
+    The same artefact is published by the pipeline's own `apply`; the Bloc store
+    must answer every focal/fixed/selected/cohort intent, all levels and both
+    read identities, exactly as the legacy tables do. The abandoned legacy rows
+    are then made observably stale: answers that still match prove the read path
+    is the Bloc, not a surviving legacy table.
+    """
+    with cellule_store_fixture() as fixture:
+        typequ = _aedar_shape(fixture.publisher)
+        avant = _aedar_answers(fixture.client, typequ, None)
+        for label, answer in avant.items():
+            assert answer[0] == 200, (label, answer)
+
+        _run_fixture(fixture, "to-cellules", resources="aedar")
+        assert fixture.publisher.execute(
+            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
+        ).fetchone() == ("cellule",)
+        _aedar_answers_are_identical(fixture.client, avant, typequ)
+
+        # The abandoned rows must be observably NOT the artefact's facts.
+        fixture.publisher.execute(
+            """UPDATE aedar_territorial_aggregate
+                 SET measures=jsonb_set(measures,'{count_5_walk_mean}','0.999'),
+                     source_url='https://stale'
+               WHERE territory_type='commune' AND territory_id='c1'""")
+        fixture.publisher.execute(
+            """UPDATE aedar_territory_summary SET value=99,
+                 source_url='https://stale' WHERE territory_id='c1'""")
+        fixture.publisher.execute(
+            """UPDATE aedar_comparison_group SET value=99, n_addresses=1,
+                 n_observed=0""")
+        fixture.publisher.execute(
+            """UPDATE aedar_density_class_summary SET value=99""")
+        fixture.publisher.execute(
+            """UPDATE aedar_littoral_summary SET value=99""")
+        _aedar_answers_are_identical(fixture.client, avant, typequ)
+
+
+def test_aedar_bloc_store_round_trips_to_legacy_byte_identically():
+    """#1219: `--to-legacy` returns the same answers and leaves no Bloc rows.
+
+    `apply` is idempotent on an unchanged content version, so the return is
+    proven from a fresh publication (not on top of the deliberately staled
+    rows above): the legacy tables are rebuilt by the shape writer and every
+    sweep intent must answer exactly as it did before the switch-over.
+    """
+    with cellule_store_fixture() as fixture:
+        typequ = _aedar_shape(fixture.publisher)
+        avant = _aedar_answers(fixture.client, typequ, None)
+        for label, answer in avant.items():
+            assert answer[0] == 200, (label, answer)
+
+        _run_fixture(fixture, "to-cellules", resources="aedar")
+        assert fixture.publisher.execute(
+            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
+        ).fetchone() == ("cellule",)
+        _aedar_answers_are_identical(fixture.client, avant, typequ)
+
+        _run_fixture(fixture, "to-legacy", resources="aedar")
+        assert fixture.publisher.execute(
+            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
+        ).fetchone() == ("legacy",)
+        assert _aedar_cellule_rows(fixture.publisher, fixture.schema) == {
+            table: 0 for table in (
+                "cellule_bloc", "cellule_bloc_source",
+                "cellule_comparison_group", "cellule_comparison_territory",
+                "cellule_comparison_source", "cellule_resource_descriptor")}
+        _aedar_answers_are_identical(fixture.client, avant, typequ)
+

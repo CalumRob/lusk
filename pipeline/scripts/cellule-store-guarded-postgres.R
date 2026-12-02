@@ -25,7 +25,7 @@ pkgload::load_all(".", quiet = TRUE)
 source(file.path("tests", "testthat", "helper-artefacts-ressource.R"))
 args <- commandArgs(TRUE)
 etapes <- c("prepare", "to-cellules", "to-legacy")
-stopifnot(length(args) == 3L,
+stopifnot(length(args) %in% c(3L, 4L),
   grepl("^it_cellule_[a-f0-9]{20}$", args[[1L]]),
   args[[3L]] %in% etapes,
   identical(Sys.getenv("LUSK_TEST_DATABASE_PREFIX"), "lusk_it_"),
@@ -33,8 +33,15 @@ stopifnot(length(args) == 3L,
 schema <- args[[1L]]
 root <- args[[2L]]
 etape <- args[[3L]]
+# Which resources this step moves. The historical default keeps the 050/051
+# rehearsal on the scalar store; the AEDAR proof names `aedar` explicitly
+# because the 051 downgrade rehearsal describes a pre-052 scalar layout.
+cellules <- if (length(args) == 4L)
+  strsplit(args[[4L]], ",", fixed = TRUE)[[1L]] else c("densite", "part_passoires")
+stopifnot(length(cellules) > 0L,
+  all(cellules %in% c("densite", "part_passoires", "aedar")))
 # The resources the switch-over names; the profile follows its dependency.
-cellules <- c("densite", "part_passoires")
+# (The step's optional fourth argument narrows this list; see `cellules` above.)
 
 con <- DBI::dbConnect(RPostgres::Postgres(),
   host = Sys.getenv("LUSK_PROFILE_TEST_HOST"),
@@ -89,12 +96,111 @@ tryCatch({
   profile <- artefacts_fixture_profile_artefact(root = root,
     owner = "distribution_dpe", comparison_scalar = "part_passoires",
     required_scalar_version = part_passoires$faits, discovery = TRUE)
+  # --- AEDAR: one small complete artefact (10 reference territories x the 235
+  # TYPEQU registry), built exactly as the producer's canonical shapes. Its
+  # packed axis (312) and its 40 summary readings are what the guarded proof
+  # compares between the legacy tables and the Bloc store.
+  aedar <- (function() {
+    axe <- read_aedar_typequ_registry()
+    metadata <- make_aedar_test_typequ_metadata()
+    source <- utils::modifyList(aedar_littoral_test_source(),
+      list(source_id = "aedar_fixture",
+           name = "Accès aux équipements — fixture"))
+    reference <- artefacts_fixture_reference()
+    niveaux <- list(
+      commune = function(ids) data.frame(code_insee = ids$territory_id,
+        code_departement = "22", nom_commune = paste0("Commune ", ids$territory_id),
+        code_region = "53", epci_code = ids$epci_id, stringsAsFactors = FALSE),
+      epci = function(ids) data.frame(epci_code = ids$territory_id,
+        code_region = "53", nom_epci = paste0("EPCI ", ids$territory_id),
+        stringsAsFactors = FALSE),
+      departement = function(ids) data.frame(code_departement = ids$territory_id,
+        code_region = "53", nom_departement = paste0("Département ", ids$territory_id),
+        stringsAsFactors = FALSE),
+      region = function(ids) data.frame(code_region = ids$territory_id,
+        nom_region = paste0("Région ", ids$territory_id), stringsAsFactors = FALSE))
+    required <- unique(c("territory_type", "territory_id",
+      unlist(AEDAR_AGGREGATE_LEVEL_COLUMNS), AEDAR_AGGREGATE_MEASURES))
+    faits <- do.call(rbind, lapply(AEDAR_AGGREGATE_LEVELS, function(niveau) {
+      ids <- reference$rows[reference$rows$territory_type == niveau, , drop = FALSE]
+      grille <- expand.grid(territory_id = ids$territory_id, TYPEQU = axe$TYPEQU,
+                            stringsAsFactors = FALSE)
+      identite <- niveaux[[niveau]](ids)
+      x <- as.data.frame(stats::setNames(
+        replicate(length(required), rep(NA, nrow(grille)), simplify = FALSE),
+        required), stringsAsFactors = FALSE)
+      x$territory_type <- niveau
+      x$territory_id <- grille$territory_id
+      x$TYPEQU <- grille$TYPEQU
+      for (colonne in names(identite)) {
+        index <- match(grille$territory_id, ids$territory_id)
+        x[[colonne]] <- identite[[colonne]][index]
+      }
+      x$LIB_TYPEQU <- axe$LIB_TYPEQU[match(grille$TYPEQU, axe$TYPEQU)]
+      x$n_addresses <- 5L
+      x$n_observed <- 4L
+      x$coverage_status <- "covered"
+      for (i in seq_along(AEDAR_AGGREGATE_MEASURES))
+        x[[AEDAR_AGGREGATE_MEASURES[[i]]]] <-
+          ((seq_len(nrow(x)) + i) %% 7 + 1) / 10
+      x[required]
+    }))
+    bindings <- aedar_aggregate_reading_bindings()
+    typequ <- axe$TYPEQU[[1L]]
+    groupes <- do.call(rbind, lapply(list(
+      c("density_class", "A"), c("density_class", "B"),
+      c("littoral", "C"), c("littoral", "NC")), function(groupe)
+      data.frame(comparison_context = groupe[[1L]], group_id = groupe[[2L]],
+        territory_type = "commune", typequ = typequ,
+        measure = AEDAR_AGGREGATE_MEASURES, statistic = "pooled", value = 0.5,
+        n_addresses = 1000, n_observed = 200, coverage_status = "covered",
+        stringsAsFactors = FALSE)))
+    resume <- function(groupes_reference) do.call(rbind, lapply(groupes_reference,
+      function(groupe) data.frame(group_id = groupe, measure = bindings$measure,
+        value = 1, status = "available", n_typequ = 235L, n_addresses = 100L,
+        n_observed = 200L, coverage_status = "covered",
+        source_id = source$source_id, vintage = source$vintage,
+        source_url = source$url, licence = source$licence,
+        attribution = source$attribution, reference_date = source$reference_date,
+        publication_date = source$publication_date, stringsAsFactors = FALSE)))
+    comparaison <- list(content_version = paste(rep("c", 64L), collapse = ""),
+      aedar_content_version = paste(rep("a", 64L), collapse = ""),
+      reference_content_version = "reference-v1",
+      input_content_version = paste(rep("b", 64L), collapse = ""),
+      input_identity = "{}",
+      source_snapshot_id = "2026-v1", publication_mode = "reference_only",
+      group_row_count = nrow(groupes), territory_row_count = 0L,
+      groups = groupes, density_rows = resume(c("A", "B")),
+      littoral_rows = resume(c("C", "NC")),
+      density_class_summaries = list(row_count = 80L, class_count = 2L,
+        measure_count = 40L, typequ_count = 235L),
+      littoral_summaries = list(row_count = 80L, status_count = 2L,
+        measure_count = 40L, typequ_count = 235L))
+    descripteur <- attacher_declaration_ressource(list(indicator_id = "aedar",
+      semantic_resources = c("aedar_territorial_aggregate",
+                             "aedar_territory_summary"),
+      source_id = source$source_id, vintage = source$vintage), "aedar",
+      forme = "aedar")
+    contenu <- contenu_artefact(
+      list(facts = faits, typequ_metadata = metadata,
+           measures = AEDAR_AGGREGATE_MEASURES),
+      descripteur, source, comparaison)
+    version <- version_artefact(contenu)
+    digests <- artefacts_fixture_digests("aedar_fixture")
+    ecrit <- ecrire_artefact_ressource("aedar", "aedar", contenu,
+      digests_lignage = digests_lignage_ressource("aedar_fixture", digests),
+      root = root,
+      cellules = cellules_artefact("aedar", "aedar", version, contenu))
+    stopifnot(identical(ecrit$version, version))
+    list(version = version)
+  })()
   # The lineage lock the operator holds for the run: `apply` refuses to publish
   # without the matching digest (ADR-0049 gel de lignage).
-  lock <- stats::setNames(lapply(c("src_densite", "src_part_passoires", "profile_source"),
+  lock <- stats::setNames(lapply(
+    c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture"),
     function(id) list(sha256 = paste0("sha256-", id), acquired_at = "2026-01-01")),
-    c("src_densite", "src_part_passoires", "profile_source"))
-  ressources <- c("densite", "part_passoires", profile$ressource)
+    c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture"))
+  ressources <- c("densite", "part_passoires", profile$ressource, "aedar")
 
   if (identical(etape, "prepare")) {
     apply_publication(ressources, root = root, registre = lock, con = con)
@@ -111,13 +217,13 @@ tryCatch({
   attendu <- switch(etape, prepare = "legacy", `to-cellules` = "cellule",
                     `to-legacy` = "legacy")
   versions <- stats::setNames(list(densite$version, part_passoires$version,
-    profile$version), ressources)
+    profile$version, aedar$version), ressources)
   for (id in ressources) {
     ligne <- match(id, stored$resource_id)
+    expected <- if (id %in% profile$ressource || !(id %in% cellules)) "legacy" else attendu
     stopifnot(identical(as.character(stored$content_version[[ligne]]),
       as.character(versions[[id]])),
-      identical(stored$storage[[ligne]],
-        if (id %in% profile$ressource) "legacy" else attendu))
+      identical(stored$storage[[ligne]], expected))
   }
   cat(as.character(densite$version), "\n", sep = "")
 }, finally = DBI::dbDisconnect(con))

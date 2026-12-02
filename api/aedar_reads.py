@@ -2,6 +2,7 @@
 
 from math import fsum, isfinite
 from typing import NamedTuple
+import json
 
 from fastapi import HTTPException
 
@@ -13,6 +14,411 @@ from api.read_rows import summary_status
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 from api.resource_catalogue import default_resource_grammar
+
+
+# --- The Cellule store's row shapes (#1219) --------------------------------
+# One dispatch point: the registry names the store. When it names the Bloc
+# store, the generic projections in `api/cellule_store.py` supply the same rows
+# the legacy queries returned; every caller below reads one row shape either
+# way, so there is one AEDAR reader and no second store path.
+
+def _cellule_store_mode(conn):
+    from api import cellule_store
+    return cellule_store.resource_storage(conn, aedar_publication_resource_id()) == "cellule"
+
+
+def _cellule_descriptor(conn, content_version=None):
+    from api import cellule_store
+    return cellule_store.declared_descriptor(conn, "aedar", content_version)
+
+
+def _cellule_publication(descriptor):
+    return ((descriptor or {}).get("descriptor") or {}).get("publication") or {}
+
+
+def _cellule_summary_version(descriptor):
+    return _cellule_publication(descriptor).get("summary_content_version")
+
+
+def _cellule_bloc_value(bloc_key, descriptor):
+    declaration = (descriptor.get("descriptor") or {}).get("bloc_reference") or {}
+    separator = declaration.get("coordinate_separator", ":")
+    return bloc_key.split(separator, 1)[1] if separator in bloc_key else bloc_key
+
+
+def _cellule_references(descriptor):
+    """The declared TYPEQU attributes and per-target identity, keyed for a join."""
+    declared = descriptor.get("descriptor") or {}
+    bloc = declared.get("bloc_reference") or {}
+    typequ_key = bloc.get("attribute_key", "TYPEQU")
+    attributes = {str(row.get(typequ_key)): row
+                  for row in declared.get("typequ_metadata") or ()
+                  if row.get(typequ_key) is not None}
+    targets = {}
+    for row in declared.get("target_metadata") or ():
+        identity = row.get("identity")
+        if isinstance(identity, str):
+            identity = json.loads(identity)
+        targets[(row.get("territory_type"), row.get("territory_id"))] = identity
+    return attributes, targets
+
+
+def _cellule_provenance(conn):
+    """The one published vintage's seven provenance fields."""
+    from api import cellule_store
+    rows = cellule_store.provenance_rows(conn, "aedar")
+    if not rows:
+        raise HTTPException(503, "AEDAR store has no published provenance")
+    row = rows[0]
+    return (row[0], row[1], row[4], row[5], row[6], row[7], row[8])
+
+
+def _jsonb_order(mapping):
+    """A dict in PostgreSQL jsonb key order (length, then bytewise)."""
+    return {key: mapping[key]
+            for key in sorted(mapping, key=lambda item: (len(item), item.encode()))}
+
+
+def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
+                            limit=None, offset=0):
+    """Legacy `aedar_territorial_aggregate` columns, built from the Bloc store."""
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None:
+        return []
+    keys = ([f"typequ:{value}" for value in typequ] if typequ else None)
+    positions = cellule_store.position_rows(
+        conn, "aedar", descriptor["content_version"], target_type=territory_type,
+        target_ids=territory_ids, bloc_keys=keys)
+    axis = descriptor.get("packed_axis") or []
+    measures = [entry.get("measure") for entry in axis]
+    attributes, identities = _cellule_references(descriptor)
+    provenance = _cellule_provenance(conn)
+    grouped = {}
+    for target, target_type, bloc_key, measure, value, status, n_addresses, \
+            n_observed, coverage, n_typequ in positions:
+        key = (target, target_type, _cellule_bloc_value(bloc_key, descriptor))
+        record = grouped.get(key)
+        if record is None:
+            record = grouped[key] = {
+                "measures": {name: None for name in measures},
+                "n_addresses": n_addresses, "n_observed": n_observed,
+                "coverage_status": coverage}
+        record["measures"][measure] = value if status == "measured" else None
+    rows = []
+    for (target, target_type, typequ_value), record in grouped.items():
+        metadata = attributes.get(typequ_value) or {}
+        rows.append((
+            target, target_type, typequ_value,
+            metadata.get("PUBLISHED_LIB_TYPEQU"), metadata.get("LIB_TYPEQU"),
+            metadata.get("description"), metadata.get("domain_code"),
+            metadata.get("domain_label"), metadata.get("subdomain_code"),
+            metadata.get("subdomain_label"), metadata.get("GAMME"),
+            metadata.get("gamme_status"), metadata.get("source_order"),
+            identities.get((target_type, target)),
+            record["n_addresses"], record["n_observed"], record["coverage_status"],
+            _jsonb_order(record["measures"]),
+            provenance[0], provenance[1], provenance[2], provenance[3],
+            provenance[4], provenance[5], provenance[6]))
+    rows.sort(key=lambda row: row[2])
+    if offset:
+        rows = rows[offset:]
+    if limit is not None:
+        rows = rows[:limit]
+    return rows
+
+
+def _cellule_summary_rows(conn, territory_type, territory_ids, measures):
+    """Legacy `aedar_territory_summary` columns, built from the summary version."""
+    from api import cellule_store
+    facts = _cellule_descriptor(conn)
+    if facts is None:
+        return []
+    version = _cellule_summary_version(facts)
+    if not version:
+        return []
+    descriptor = _cellule_descriptor(conn, version)
+    if descriptor is None:
+        return []
+    positions = cellule_store.position_rows(
+        conn, "aedar", version, target_type=territory_type, target_ids=territory_ids)
+    wanted = set(measures)
+    provenance = _cellule_provenance(conn)
+    rows = []
+    for target, target_type, _bloc_key, measure, value, status, n_addresses, \
+            n_observed, coverage, n_typequ in positions:
+        if measure not in wanted:
+            continue
+        available = status == "measured"
+        rows.append((
+            target, measure, value if available else None,
+            "available" if available else "unavailable",
+            n_typequ if available else None, n_addresses, n_observed,
+            coverage, provenance[0], provenance[1], provenance[2], provenance[3],
+            provenance[4], provenance[5], provenance[6]))
+    rows.sort(key=lambda row: (row[0], row[1]))
+    return rows
+
+
+def _cellule_comparison_group_row(conn, context, group_id, cohort_type, typequ,
+                                  measure):
+    """Legacy `aedar_comparison_group` row shape: value/evidence/statistic."""
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None:
+        return None
+    wanted = f"typequ:{typequ}"
+    for row in cellule_store.group_position_rows(
+            conn, "aedar", descriptor["content_version"], context, group_id,
+            cohort_type):
+        if row[3] == wanted and row[4] == measure:
+            return (row[5], row[12], row[13], row[15], row[7])
+    return None
+
+
+def _cellule_reference_summary_rows(conn, context, group_id, measures):
+    """Fixed density-class/littoral reference rows from the summary version."""
+    from api import cellule_store
+    facts = _cellule_descriptor(conn)
+    if facts is None:
+        return []
+    publication = _cellule_publication(facts)
+    version = publication.get("summary_content_version")
+    if not version:
+        return []
+    rows = cellule_store.group_position_rows(
+        conn, "aedar", version, context, group_id, "commune")
+    wanted = set(measures)
+    ordered = []
+    for row in rows:
+        if row[4] not in wanted:
+            continue
+        available = row[5] is not None
+        ordered.append((
+            row[4], row[5], "available" if available else "unavailable",
+            row[14] if available else None, row[12], row[13], row[15],
+            publication.get("aedar_content_version"),
+            facts.get("reference_content_version"),
+            publication.get("input_content_version")))
+    ordered.sort(key=lambda item: item[0])
+    return ordered
+
+
+def _cellule_law_rows(conn, territory_type, territory_ids, measures):
+    """The aggregate-law rows (territory, measure, law inputs) from the store."""
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None or not territory_ids:
+        return []
+    return cellule_store.law_rows(
+        conn, "aedar", descriptor["content_version"], territory_type,
+        territory_ids, measures)
+
+
+def _cellule_focal_provenance(conn):
+    return _cellule_provenance(conn)
+
+
+def _cellule_peer_rows(conn, territory_type, territory_ids, typequ, measure):
+    """Legacy peer-rank rows: (territory_id, value) for one typequ/measure."""
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None:
+        return []
+    rows = cellule_store.position_rows(
+        conn, "aedar", descriptor["content_version"], target_type=territory_type,
+        target_ids=territory_ids, bloc_keys=[f"typequ:{typequ}"])
+    return [(row[0], row[4]) for row in rows if row[3] == measure]
+
+
+def _cellule_selected_rows(conn, territory_type, territory_ids, typequ,
+                           measures, focal=False):
+    """Selected-comparison rows, in the legacy member/focal column order."""
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None:
+        return []
+    attributes, _identities = _cellule_references(descriptor)
+    provenance = _cellule_provenance(conn)
+    positions = cellule_store.position_rows(
+        conn, "aedar", descriptor["content_version"], target_type=territory_type,
+        target_ids=territory_ids,
+        bloc_keys=[f"typequ:{value}" for value in typequ] if typequ else None)
+    wanted = set(measures)
+    grouped = {}
+    for target, target_type, bloc_key, measure, value, status, n_addresses, \
+            n_observed, coverage, _n_typequ in positions:
+        key = (target, _cellule_bloc_value(bloc_key, descriptor))
+        record = grouped.get(key)
+        if record is None:
+            record = grouped[key] = {
+                "measures": {}, "n_addresses": n_addresses,
+                "n_observed": n_observed, "coverage_status": coverage}
+        if measure in wanted:
+            record["measures"][measure] = value if status == "measured" else None
+    rows = []
+    for (target, typequ_value), record in grouped.items():
+        ordered = _jsonb_order(record["measures"])
+        if focal:
+            metadata = attributes.get(typequ_value) or {}
+            rows.append((
+                typequ_value, metadata.get("PUBLISHED_LIB_TYPEQU"),
+                provenance[0], provenance[1], provenance[2], provenance[3],
+                provenance[4], provenance[5], provenance[6],
+                record["n_addresses"], record["n_observed"],
+                record["coverage_status"], ordered))
+        else:
+            rows.append((target, typequ_value, record["n_addresses"],
+                         record["n_observed"], record["coverage_status"], ordered))
+    rows.sort(key=lambda row: (row[1] if not focal else row[0]))
+    return rows
+
+
+def _cellule_focal_row(conn, territory_type, territory_id, typequ, measure):
+    rows = _cellule_selected_rows(conn, territory_type, [territory_id], [typequ],
+                                 [measure], focal=True)
+    for row in rows:
+        if row[0] != typequ:
+            continue
+        return (row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8],
+                (row[12] or {}).get(measure), row[9], row[10], row[11])
+    return None
+
+
+_AEDAR_SELECTED_FOCAL_COLUMNS = (
+    "typequ", "typequ_label", "source_id", "vintage_id", "source_url",
+    "licence", "attribution", "reference_date", "publication_date",
+    "n_addresses", "n_observed", "coverage_status", "measures")
+
+
+def _aedar_summary_cohort_rows(conn, territory_type, territory_ids, measure):
+    """Cohort summary rows incl. the source name/version the cohort response adds."""
+    from api import cellule_store
+    rows = _cellule_summary_rows(conn, territory_type, territory_ids, [measure])
+    provenance = cellule_store.provenance_rows(conn, "aedar")
+    if not provenance:
+        raise HTTPException(503, "AEDAR store has no published provenance")
+    name, version = provenance[0][2], provenance[0][3]
+    return [(row[0], *row[1:], name, version) for row in rows]
+
+
+def _aedar_cohort_fact_rows(conn, territory_type, territory_ids, typequ, measure):
+    """Cohort per-cell rows incl. the source name/version the response adds."""
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None:
+        return []
+    positions = cellule_store.position_rows(
+        conn, "aedar", descriptor["content_version"], target_type=territory_type,
+        target_ids=territory_ids, bloc_keys=[f"typequ:{value}" for value in typequ])
+    provenance = cellule_store.provenance_rows(conn, "aedar")
+    if not provenance:
+        raise HTTPException(503, "AEDAR store has no published provenance")
+    source = provenance[0]
+    rows = [(row[0], row[4], row[6], row[7], row[8], source[0], source[1],
+             source[4], source[5], source[6], source[7], source[8],
+             source[2], source[3])
+            for row in positions if row[3] == measure]
+    rows.sort(key=lambda row: row[0])
+    return rows
+
+
+def _aedar_cohort_summary_count(conn, territory_type, territory_ids):
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    version = _cellule_summary_version(descriptor) if descriptor else None
+    if not version or not territory_ids:
+        return 0
+    return cellule_store.bloc_count(conn, "aedar", version, territory_type,
+                                    list(territory_ids))
+
+
+def _aedar_cohort_fact_count(conn, territory_type, territory_ids, typequ):
+    from api import cellule_store
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None or not territory_ids:
+        return 0
+    return cellule_store.bloc_count(conn, "aedar", descriptor["content_version"],
+                                    territory_type, list(territory_ids),
+                                    [f"typequ:{value}" for value in typequ])
+
+
+def _cellule_marker_publication(conn):
+    descriptor = _cellule_descriptor(conn)
+    if descriptor is None:
+        raise HTTPException(503, "AEDAR Bloc publication is unavailable")
+    return descriptor, _cellule_publication(descriptor)
+
+
+def _cellule_aggregate_marker(conn):
+    descriptor, publication = _cellule_marker_publication(conn)
+    reference = descriptor.get("reference_content_version")
+    live = live_territory_reference_version(conn, expected_content_version=reference)
+    if not publication.get("content_version") or not publication.get("row_count"):
+        publication_unavailable("aedar", "AEDAR territorial publication is unavailable or incompatible")
+    if live != reference:
+        raise HTTPException(503, "AEDAR territorial publication is unavailable or incompatible")
+    return (publication.get("content_version"), publication.get("row_count"),
+            reference, live)
+
+
+def _cellule_summary_marker(conn):
+    descriptor, publication = _cellule_marker_publication(conn)
+    reference = descriptor.get("reference_content_version")
+    live = live_territory_reference_version(conn, expected_content_version=reference)
+    version = publication.get("summary_content_version")
+    if not version or not publication.get("summary_row_count"):
+        publication_unavailable("aedar", "AEDAR territory summary publication is unavailable or stale")
+    if (live != reference or publication.get("content_version")
+            != publication.get("aedar_content_version")):
+        raise HTTPException(503, "AEDAR territory summary publication is unavailable or stale")
+    return (version, publication.get("summary_row_count"), reference,
+            publication.get("aedar_content_version"),
+            publication.get("content_version"), reference, live)
+
+
+def _cellule_comparison_marker(conn):
+    from api import cellule_store
+    descriptor, publication = _cellule_marker_publication(conn)
+    reference = descriptor.get("reference_content_version")
+    live = live_territory_reference_version(conn, expected_content_version=reference)
+    version = publication.get("summary_content_version")
+    summary = _cellule_descriptor(conn, version) if version else None
+    if summary is None or not publication.get("group_row_count"):
+        publication_unavailable("aedar", "AEDAR comparison publication is unavailable or stale")
+    measure_count = summary["axis_length"]
+    counts = {}
+    for context in ("density_class", "littoral"):
+        packed, groups, typequ = cellule_store.comparison_counts(
+            conn, "aedar", version, context)
+        counts[context] = (int(groups), measure_count,
+                           int(groups) * measure_count, int(typequ))
+    density_groups, density_measures, density_rows, density_typequ = counts["density_class"]
+    littoral_groups, littoral_measures, littoral_rows, _ = counts["littoral"]
+    if (live != reference
+            or publication.get("publication_mode") != "reference_only"
+            or publication.get("territory_row_count") != 0
+            or density_rows < 1 or density_typequ is None):
+        raise HTTPException(503, "AEDAR comparison publication is unavailable or stale")
+    input_identity = publication.get("input_identity")
+    if isinstance(input_identity, str):
+        try:
+            input_identity = json.loads(input_identity)
+        except ValueError:
+            input_identity = {}
+    return (
+        publication.get("comparison_content_version"),
+        publication.get("source_snapshot_id"),
+        publication.get("aedar_content_version"), reference,
+        publication.get("input_content_version"), input_identity,
+        publication.get("group_row_count"), publication.get("territory_row_count"),
+        publication.get("publication_mode"), publication.get("content_version"), live,
+        density_groups, density_measures, density_rows, density_rows, density_groups,
+        density_typequ,
+        littoral_groups, littoral_measures, littoral_rows, littoral_rows,
+        littoral_groups)
+
+
 
 
 def aedar_publication_resource_id():
@@ -34,6 +440,8 @@ def _aedar_summary_publication_marker(conn):
     Shared by the focal summary read and the whole-level cohort read so the
     clock predicate and the typed-absence classification cannot drift.
     """
+    if _cellule_store_mode(conn):
+        return _cellule_summary_marker(conn)
     publication = live_resource_publication(conn, aedar_publication_resource_id(), "aedar")
     reference_version = live_territory_reference_version(
         conn, expected_content_version=publication.reference_content_version)
@@ -66,6 +474,8 @@ def _aedar_summary_publication_marker(conn):
 
 def _aedar_aggregate_publication_marker(conn):
     """Read and validate the aggregate publication clocks once, for focal and cohort reads."""
+    if _cellule_store_mode(conn):
+        return _cellule_aggregate_marker(conn)
     publication = live_resource_publication(conn, aedar_publication_resource_id(), "aedar")
     reference_version = live_territory_reference_version(
         conn, expected_content_version=publication.reference_content_version)
@@ -117,12 +527,14 @@ def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measu
     if preflight_only:
         return {"content_version": marker[0], "aedar_content_version": marker[3],
                 "reference_content_version": marker[2]}
-    cursor = conn.execute("""SELECT territory_id,measure,value,status,n_typequ,n_addresses,n_observed,
+    if _cellule_store_mode(conn):
+        rows = _cellule_summary_rows(conn, territory_type, ids, requested)
+    else:
+        rows = conn.execute("""SELECT territory_id,measure,value,status,n_typequ,n_addresses,n_observed,
             coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date
         FROM aedar_territory_summary WHERE territory_type=%s AND territory_id=ANY(%s::text[])
           AND measure=ANY(%s::text[]) ORDER BY territory_id,measure""",
-        (territory_type, list(ids), list(requested)))
-    rows = cursor.fetchall()
+        (territory_type, list(ids), list(requested))).fetchall()
     by_key = {(row[0], row[1]): row[2:] for row in rows}
     expected = {(territory_id, measure) for territory_id in ids for measure in requested}
     if len(by_key) != len(rows) or set(by_key) != expected:
@@ -282,10 +694,13 @@ def _aedar_fixed_cell_rank(conn, territory_type, territory_id, typequ, measure, 
         return None, None, None
     peer_ids = _aedar_fixed_peer_ids_cached(conn, territory_type, territory_id, context,
                                             snapshot_state)
-    rows = conn.execute("""SELECT territory_id,(measures->>%s)::double precision AS value
-              FROM aedar_territorial_aggregate
-              WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s""",
-        (measure, territory_type, peer_ids, typequ)).fetchall()
+    if _cellule_store_mode(conn):
+        rows = _cellule_peer_rows(conn, territory_type, peer_ids, typequ, measure)
+    else:
+        rows = conn.execute("""SELECT territory_id,(measures->>%s)::double precision AS value
+                      FROM aedar_territorial_aggregate
+                      WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s""",
+            (measure, territory_type, peer_ids, typequ)).fetchall()
     comparable = {row[0]: row[1] for row in rows if _aedar_cell_value_published(row[1])}
     return _aedar_peer_rank(comparable, territory_id, facet["direction"])
 
@@ -320,9 +735,25 @@ def _aedar_territorial_aggregate_snapshot(conn, territory_type, territory_id,
     params = ((sorted(selected_measure_keys), territory_type,territory_id,typequ,typequ,limit,offset)
               if selected_measure_keys is not None else
               (territory_type,territory_id,typequ,typequ,limit,offset))
-    cursor = conn.execute(base_projection, params)
-    names = [d.name for d in cursor.description]
-    rows = [dict(zip(names,row)) for row in cursor.fetchall()]
+    if _cellule_store_mode(conn):
+        names = ["territory_id", "territory_type", "typequ", "typequ_label",
+                 "typequ_hierarchy_label", "typequ_description", "typequ_domain_code",
+                 "typequ_domain_label", "typequ_subdomain_code",
+                 "typequ_subdomain_label", "typequ_gamme", "typequ_gamme_status",
+                 "typequ_source_order", "identity", "n_addresses", "n_observed",
+                 "coverage_status", "measures", "source_id", "vintage_id",
+                 "source_url", "licence", "attribution", "reference_date",
+                 "publication_date"]
+        rows = [dict(zip(names, row)) for row in _cellule_aggregate_rows(
+            conn, territory_type, [territory_id], typequ, limit=limit, offset=offset)]
+        if selected_measure_keys is not None:
+            for row in rows:
+                row["measures"] = {key: value for key, value in row["measures"].items()
+                                   if key in selected_measure_keys}
+    else:
+        cursor = conn.execute(base_projection, params)
+        names = [d.name for d in cursor.description]
+        rows = [dict(zip(names,row)) for row in cursor.fetchall()]
     expected_measures = AEDAR_MEASURE_KEYS if selected_measure_keys is None else selected_measure_keys
     if any(set(row["measures"] or {}) != expected_measures for row in rows):
         raise HTTPException(503, "AEDAR measure publication is incomplete for the requested projection")
@@ -337,6 +768,8 @@ def _aedar_territorial_aggregate_snapshot(conn, territory_type, territory_id,
 
 def _aedar_comparison_marker(conn):
     """Read and validate the reference-only AEDAR comparison publication marker."""
+    if _cellule_store_mode(conn):
+        return _cellule_comparison_marker(conn)
     publication = live_resource_publication(conn, aedar_publication_resource_id(), "aedar")
     reference_version = live_territory_reference_version(
         conn, expected_content_version=publication.reference_content_version)
@@ -486,7 +919,7 @@ def _aedar_aggregate_reading(inputs, registry_size, underlying):
 
 
 def _aedar_aggregate_records(conn, territory_type, territory_ids, underlying, registry_size):
-    """Territorial adapter: per-territory law inputs from `aedar_territorial_aggregate`.
+    """Territorial adapter: per-territory law inputs from the published store.
 
     A territory's reading is the sum over its complete published registry and
     is available only under the full compatibility law above; otherwise it
@@ -494,12 +927,21 @@ def _aedar_aggregate_records(conn, territory_type, territory_ids, underlying, re
     #914). All law inputs — including provenance uniformity and observed
     validity — are computed in SQL.
     """
-    cursor = conn.execute(_AEDAR_AGGREGATE_RECORDS_SQL,
-                          (underlying, underlying, underlying, underlying,
-                           territory_type, sorted(set(territory_ids))))
+    if _cellule_store_mode(conn):
+        rows = [row for row in _cellule_law_rows(conn, territory_type,
+                sorted(set(territory_ids)), [underlying])]
+    else:
+        cursor = conn.execute(_AEDAR_AGGREGATE_RECORDS_SQL,
+                              (underlying, underlying, underlying, underlying,
+                               territory_type, sorted(set(territory_ids))))
+        rows = cursor.fetchall()
     records = {}
-    for row in cursor.fetchall():
-        territory_id, *law_inputs = row
+    for row in rows:
+        if _cellule_store_mode(conn):
+            territory_id = row[0]
+            law_inputs = row[2:]
+        else:
+            territory_id, *law_inputs = row
         records[territory_id] = _aedar_aggregate_reading(
             _AEDARAggregateLawInputs(*law_inputs), registry_size, underlying)
     return records
@@ -529,6 +971,16 @@ _AEDAR_MULTI_TERRITORIAL_AGGREGATES_SQL = f"""SELECT a.territory_id,m.measure,
 def _aedar_multi_aggregate_records(conn, territory_type, territory_ids, measures, registry_size):
     """Set-wise territorial adapter for compatible readings in one request snapshot."""
     underlying_to_reading = {AEDAR_AGGREGATE_READINGS[measure]: measure for measure in measures}
+    if _cellule_store_mode(conn):
+        rows = _cellule_law_rows(conn, territory_type, sorted(set(territory_ids)),
+                                 sorted(underlying_to_reading))
+        result = {measure: {} for measure in measures}
+        for row in rows:
+            territory_id, underlying, *law_inputs = row
+            measure = underlying_to_reading[underlying]
+            result[measure][territory_id] = _aedar_aggregate_reading(
+                _AEDARAggregateLawInputs(*law_inputs), registry_size, underlying)
+        return result
     cursor = conn.execute(_AEDAR_MULTI_TERRITORIAL_AGGREGATES_SQL,
                           (sorted(underlying_to_reading), territory_type, sorted(set(territory_ids))))
     result = {measure: {} for measure in measures}
@@ -542,6 +994,8 @@ def _aedar_multi_aggregate_records(conn, territory_type, territory_ids, measures
 
 def _aedar_focal_provenance(conn, territory_type, territory_id):
     """Shared source provenance of one territory's published aggregate rows."""
+    if _cellule_store_mode(conn):
+        return _cellule_focal_provenance(conn)
     row = conn.execute("""SELECT source_id,vintage_id,source_url,licence,attribution,
         reference_date,publication_date FROM aedar_territorial_aggregate
         WHERE territory_type=%s AND territory_id=%s LIMIT 1""",
@@ -569,7 +1023,10 @@ def _aedar_density_class_summary_records(conn, group_id, measures, marker):
     requested = tuple(dict.fromkeys(measures))
     if not requested or not set(requested) <= set(AEDAR_AGGREGATE_READINGS):
         raise HTTPException(422, "Unknown AEDAR density summary measure")
-    rows = conn.execute("""SELECT measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,
+    if _cellule_store_mode(conn):
+        rows = _cellule_reference_summary_rows(conn, "density_class", group_id, requested)
+    else:
+        rows = conn.execute("""SELECT measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,
             aedar_content_version,reference_content_version,input_content_version
         FROM aedar_density_class_summary
         WHERE comparison_content_version=%s AND group_id=%s AND measure=ANY(%s::text[])""",
@@ -616,7 +1073,10 @@ def _aedar_littoral_summary_records(conn, group_id, measures, marker):
         raise HTTPException(422, "Unknown AEDAR littoral summary measure")
     if group_id not in ("C", "NC"):
         raise HTTPException(422, "AEDAR littoral group must be C or NC")
-    rows = conn.execute("""SELECT measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,
+    if _cellule_store_mode(conn):
+        rows = _cellule_reference_summary_rows(conn, "littoral", group_id, requested)
+    else:
+        rows = conn.execute("""SELECT measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,
             aedar_content_version,reference_content_version,input_content_version
         FROM aedar_littoral_summary
         WHERE comparison_content_version=%s AND group_id=%s AND measure=ANY(%s::text[])""",
@@ -807,17 +1267,25 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
         if not scope or scope.get("kind") != "density_class":
             raise HTTPException(422, "Density reference is available for commune scopes only")
         group_id, reference_type = scope["density_class_code"], "commune"
-        group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
-            FROM aedar_comparison_group WHERE comparison_context='density_class' AND group_id=%s
-              AND territory_type='commune' AND typequ=%s AND measure=%s""",
-            (group_id,typequ,measure)).fetchone()
+        if _cellule_store_mode(conn):
+            group_row = _cellule_comparison_group_row(
+                conn, "density_class", group_id, "commune", typequ, measure)
+        else:
+            group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
+                FROM aedar_comparison_group WHERE comparison_context='density_class' AND group_id=%s
+                  AND territory_type='commune' AND typequ=%s AND measure=%s""",
+                (group_id,typequ,measure)).fetchone()
     elif context == "littoral":
         group_id = _aedar_fixed_littoral_code(conn, territory_type, territory_id)
         reference_type = "commune"
-        group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
-            FROM aedar_comparison_group WHERE comparison_context='littoral' AND group_id=%s
-              AND territory_type='commune' AND typequ=%s AND measure=%s""",
-            (group_id,typequ,measure)).fetchone()
+        if _cellule_store_mode(conn):
+            group_row = _cellule_comparison_group_row(
+                conn, "littoral", group_id, "commune", typequ, measure)
+        else:
+            group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
+                FROM aedar_comparison_group WHERE comparison_context='littoral' AND group_id=%s
+                  AND territory_type='commune' AND typequ=%s AND measure=%s""",
+                (group_id,typequ,measure)).fetchone()
     elif context == "same_level":
         # The published EPCI/departement same-level median summaries are retired
         # (#768/#859): the reference is the Region's own direct published AEDAR
@@ -834,11 +1302,15 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
         raise HTTPException(422, "AEDAR comparison context is not declared")
     if not group_row:
         raise HTTPException(404, "No published result for this fixed context")
-    focal_row = conn.execute("""SELECT a.typequ_label,a.source_id,a.vintage_id,a.source_url,a.licence,
-        a.attribution,a.reference_date,a.publication_date,(a.measures->>%s)::double precision AS value,a.n_addresses,
-        a.n_observed,a.coverage_status FROM aedar_territorial_aggregate a
-        WHERE a.territory_type=%s AND a.territory_id=%s AND a.typequ=%s""",
-        (measure,territory_type,territory_id,typequ)).fetchone()
+    if _cellule_store_mode(conn):
+        focal_row = _cellule_focal_row(
+            conn, territory_type, territory_id, typequ, measure)
+    else:
+        focal_row = conn.execute("""SELECT a.typequ_label,a.source_id,a.vintage_id,a.source_url,a.licence,
+            a.attribution,a.reference_date,a.publication_date,(a.measures->>%s)::double precision AS value,a.n_addresses,
+            a.n_observed,a.coverage_status FROM aedar_territorial_aggregate a
+            WHERE a.territory_type=%s AND a.territory_id=%s AND a.typequ=%s""",
+            (measure,territory_type,territory_id,typequ)).fetchone()
     if not focal_row:
         raise HTTPException(404, "No published focal AEDAR value")
     result = {
@@ -1103,28 +1575,40 @@ def _aedar_selected_comparison_snapshot(conn, territory_type, territory_id, memb
     measure_list = sorted(measures)
     member_ids = [code for _, code in resolved]
     member_rows = {}
-    cursor = conn.execute("""SELECT territory_id,typequ,n_addresses,n_observed,coverage_status,
+    focal_rows = {}
+    if _cellule_store_mode(conn):
+        for row in _cellule_selected_rows(conn, territory_type, member_ids,
+                                          typequ_list, measure_list):
+            record = dict(zip(
+                ("territory_id", "typequ", "n_addresses", "n_observed",
+                 "coverage_status", "measures"), row))
+            member_rows[(record["territory_id"], record["typequ"])] = record
+        for row in _cellule_selected_rows(conn, territory_type, [territory_id],
+                                          typequ_list, measure_list, focal=True):
+            record = dict(zip(_AEDAR_SELECTED_FOCAL_COLUMNS, row))
+            focal_rows[record["typequ"]] = record
+    else:
+        cursor = conn.execute("""SELECT territory_id,typequ,n_addresses,n_observed,coverage_status,
               COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(aedar_territorial_aggregate.measures) AS m(k,v)
                         WHERE k = ANY(%s::text[])), '{}'::jsonb) AS measures
               FROM aedar_territorial_aggregate
               WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=ANY(%s::text[])""",
-        (measure_list, territory_type, member_ids, typequ_list))
-    names = [d.name for d in cursor.description]
-    for row in cursor.fetchall():
-        record = dict(zip(names, row))
-        member_rows[(record["territory_id"], record["typequ"])] = record
-    focal_rows = {}
-    cursor = conn.execute("""SELECT a.typequ,a.typequ_label,a.source_id,a.vintage_id,a.source_url,a.licence,
+            (measure_list, territory_type, member_ids, typequ_list))
+        names = [d.name for d in cursor.description]
+        for row in cursor.fetchall():
+            record = dict(zip(names, row))
+            member_rows[(record["territory_id"], record["typequ"])] = record
+        cursor = conn.execute("""SELECT a.typequ,a.typequ_label,a.source_id,a.vintage_id,a.source_url,a.licence,
               a.attribution,a.reference_date,a.publication_date,a.n_addresses,a.n_observed,a.coverage_status,
               COALESCE((SELECT jsonb_object_agg(k, v) FROM jsonb_each(a.measures) AS m(k,v)
                         WHERE k = ANY(%s::text[])), '{}'::jsonb) AS measures
               FROM aedar_territorial_aggregate a
               WHERE a.territory_type=%s AND a.territory_id=%s AND a.typequ=ANY(%s::text[])""",
-        (measure_list, territory_type, territory_id, typequ_list))
-    names = [d.name for d in cursor.description]
-    for row in cursor.fetchall():
-        record = dict(zip(names, row))
-        focal_rows[record["typequ"]] = record
+            (measure_list, territory_type, territory_id, typequ_list))
+        names = [d.name for d in cursor.description]
+        for row in cursor.fetchall():
+            record = dict(zip(names, row))
+            focal_rows[record["typequ"]] = record
     entries = []
     for typequ_value in typequ_list:
         focal_row = focal_rows.get(typequ_value)

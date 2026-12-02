@@ -83,6 +83,9 @@
 # Measured physical layouts for aedar (#1254): the evidence for the ADR-0050
 # amendment, versioned like the ADRs it feeds.
 !/docs/cellule-layout-measure-1254.md
+# Implementation note for the aedar Bloc layout and its read path (#1219): the
+# evidence for the ADR-0050 amendment, versioned like the ADRs it feeds.
+!/docs/cellule-aedar-blocs-1219.md
 # Local PDF review receipts: generated PNGs/PDFs and harness logs, never versioned.
 /evidence-1034-*/
 /tmp-*.log

@@ -67,6 +67,231 @@ def resource_state(conn, resource_id):
     return (row[0], row[1]) if row else None
 
 
+# --- Generic Bloc projections (#1219) ---------------------------------------
+# The one reader of a packed store: these projections are driven only by the
+# version's descriptor (packed axis, declared reference metadata and provenance).
+# They know no resource, no shape and no legacy table.
+
+_POSITION_ELEMENTS = """JOIN LATERAL unnest(f.values, f.statuses)
+      WITH ORDINALITY AS e(value, code, position) ON TRUE
+    JOIN LATERAL jsonb_array_elements(d.packed_axis)
+      WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position"""
+
+
+def declared_descriptor(conn, resource_id, content_version=None):
+    """The descriptor a live publication pins, or the one at ``content_version``.
+
+    Without ``content_version`` the descriptor is the version the declared
+    publication registry row names; with it, the exact version (a resource can
+    publish several read versions under one publication, e.g. a summary).
+    """
+    if content_version is None:
+        condition, params = "d.content_version = p.content_version", (resource_id,)
+    else:
+        condition = "d.content_version = %s"
+        params = (resource_id, content_version)
+    row = conn.execute(
+        """SELECT d.resource_id,d.content_version,d.axis_length,d.packed_axis,
+                  d.absence_rule,d.descriptor,p.content_version,
+                  p.reference_content_version
+           FROM cellule_resource_descriptor d
+           JOIN resource_publication p
+             ON p.resource_id = d.descriptor->>'publication_resource_id'
+            AND NOT p.retired
+           WHERE d.resource_id=%s AND """ + condition, params).fetchone()
+    if not row:
+        return None
+    keys = ("resource_id", "content_version", "axis_length", "packed_axis",
+            "absence_rule", "descriptor", "publication_content_version",
+            "reference_content_version")
+    return dict(zip(keys, row))
+
+
+def position_rows(conn, resource_id, content_version=None, target_type=None,
+                  target_ids=None, bloc_keys=None):
+    """One row per stored Bloc position, with its declared reading key.
+
+    ``(target_id,target_type,bloc_key,measure,value,status,n_addresses,
+       n_observed,coverage_status)``.
+    """
+    clauses = ["f.resource_id=%s"]
+    params = [resource_id]
+    if content_version is not None:
+        clauses.append("f.content_version=%s")
+        params.append(content_version)
+    else:
+        clauses.append("f.content_version=d.content_version")
+    if target_type is not None:
+        clauses.append("f.target_type=%s")
+        params.append(target_type)
+    if target_ids is not None:
+        clauses.append("f.target_id=ANY(%s::text[])")
+        params.append(list(target_ids))
+    if bloc_keys is not None:
+        clauses.append("f.bloc_key=ANY(%s::text[])")
+        params.append(list(bloc_keys))
+    sql = ("""SELECT f.target_id,f.target_type,f.bloc_key,ax.entry->>'measure',
+                     e.value,cellule_statut_nom(e.code),f.n_addresses,f.n_observed,
+                     f.coverage_status,f.n_typequ
+              FROM cellule_bloc f
+              JOIN cellule_resource_descriptor d
+                ON d.resource_id=f.resource_id
+               AND d.content_version=f.content_version
+              """ + _POSITION_ELEMENTS + """
+              JOIN resource_publication p
+                ON p.resource_id = d.descriptor->>'publication_resource_id'
+               AND NOT p.retired
+              WHERE """ + " AND ".join(clauses) + """
+              ORDER BY f.target_id,f.bloc_key,e.position""")
+    return conn.execute(sql, params).fetchall()
+
+
+def group_position_rows(conn, resource_id, content_version=None,
+                        comparison_context=None, group_id=None,
+                        cohort_type=None):
+    """One row per packed group position, with evidence and the reading key."""
+    clauses = ["g.resource_id=%s"]
+    params = [resource_id]
+    if content_version is not None:
+        clauses.append("g.content_version=%s")
+        params.append(content_version)
+    else:
+        clauses.append("g.content_version=d.content_version")
+    for column, value in (("comparison_context", comparison_context),
+                          ("group_id", group_id), ("cohort_type", cohort_type)):
+        if value is not None:
+            clauses.append(f"g.{column}=%s")
+            params.append(value)
+    sql = ("""SELECT g.comparison_context,g.group_id,g.cohort_type,g.bloc_key,
+                     ax.entry->>'measure',e.value,NULL::text AS status,
+                     g.statistic,g.member_count,g.eligible_count,g.missing_count,
+                     g.lineage_source_count,g.n_addresses,g.n_observed,g.n_typequ,
+                     g.coverage_status
+              FROM cellule_comparison_group g
+              JOIN cellule_resource_descriptor d
+                ON d.resource_id=g.resource_id
+               AND d.content_version=g.content_version
+              LEFT JOIN LATERAL unnest(g.statistic_values)
+                WITH ORDINALITY AS e(value, position) ON TRUE
+              JOIN LATERAL jsonb_array_elements(d.packed_axis)
+                WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position
+              JOIN resource_publication p
+                ON p.resource_id = d.descriptor->>'publication_resource_id'
+               AND NOT p.retired
+              WHERE """ + " AND ".join(clauses) + """
+              ORDER BY g.comparison_context,g.group_id,g.cohort_type,g.bloc_key,
+                       e.position""")
+    return conn.execute(sql, params).fetchall()
+
+
+def provenance_rows(conn, resource_id):
+    """The vintage provenance a resource publishes, one row per source/vintage."""
+    return conn.execute(
+        """SELECT DISTINCT fs.source_id,fs.vintage_id,sd.name,sv.version,
+                  sv.url,sv.licence,sv.attribution,sv.reference_date,
+                  sv.publication_date
+           FROM cellule_bloc_source fs
+           JOIN cellule_resource_descriptor d
+             ON d.resource_id=fs.resource_id
+            AND d.content_version=fs.content_version
+           JOIN resource_publication p
+             ON p.resource_id = d.descriptor->>'publication_resource_id'
+            AND NOT p.retired
+           JOIN source_dataset sd ON sd.source_id=fs.source_id
+           JOIN source_vintage sv ON sv.source_id=fs.source_id
+             AND sv.vintage_id=fs.vintage_id
+           WHERE fs.resource_id=%s
+           ORDER BY fs.source_id,fs.vintage_id""", (resource_id,)).fetchall()
+
+
+def comparison_counts(conn, resource_id, content_version, comparison_context):
+    """``(packed_rows, distinct_groups, max_n_typequ)`` for one context."""
+    return tuple(conn.execute(
+        """SELECT count(*),count(DISTINCT group_id),max(n_typequ)
+           FROM cellule_comparison_group
+           WHERE resource_id=%s AND content_version=%s
+             AND comparison_context=%s""",
+        (resource_id, content_version, comparison_context)).fetchone())
+
+
+def bloc_count(conn, resource_id, content_version, target_type=None, target_ids=None,
+               bloc_keys=None):
+    clauses = ["resource_id=%s", "content_version=%s"]
+    params = [resource_id, content_version]
+    if target_type is not None:
+        clauses.append("target_type=%s")
+        params.append(target_type)
+    if target_ids is not None:
+        clauses.append("target_id=ANY(%s::text[])")
+        params.append(list(target_ids))
+    if bloc_keys is not None:
+        clauses.append("bloc_key=ANY(%s::text[])")
+        params.append(list(bloc_keys))
+    return int(conn.execute(
+        "SELECT count(*) FROM cellule_bloc WHERE " + " AND ".join(clauses),
+        params).fetchone()[0])
+
+
+def distinct_bloc_keys(conn, resource_id, content_version):
+    return [row[0] for row in conn.execute(
+        """SELECT DISTINCT bloc_key FROM cellule_bloc
+           WHERE resource_id=%s AND content_version=%s""",
+        (resource_id, content_version)).fetchall()]
+
+
+def law_rows(conn, resource_id, content_version, target_type, target_ids, measures):
+    """The aggregate-law inputs per (target, declared reading), in SQL.
+
+    Same law as the legacy per-resource query: row/measured counts, sum, min,
+    max, evidence ranges, observed sum, provenance cardinality, uncovered and
+    invalid-evidence counts, and the direct-statistic marker. The sum stays in
+    SQL so float accumulation is the store's, never a client reimplementation.
+    """
+    ids = list(target_ids)
+    if not ids:
+        return []
+    return conn.execute(
+        """WITH p AS (
+             SELECT f.target_id,ax.entry->>'measure' AS measure,e.value,
+                    f.n_addresses,f.n_observed,f.coverage_status,
+                    fs.source_id,fs.vintage_id,sv.url,sv.licence,sv.attribution,
+                    sv.reference_date,sv.publication_date
+               FROM cellule_bloc f
+               JOIN cellule_resource_descriptor d
+                 ON d.resource_id=f.resource_id
+                AND d.content_version=f.content_version
+               JOIN LATERAL unnest(f.values, f.statuses)
+                 WITH ORDINALITY AS e(value, code, position) ON TRUE
+               JOIN LATERAL jsonb_array_elements(d.packed_axis)
+                 WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position
+               JOIN cellule_bloc_source fs
+                 ON fs.resource_id=f.resource_id
+                AND fs.content_version=f.content_version
+                AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key
+               JOIN source_vintage sv
+                 ON sv.source_id=fs.source_id AND sv.vintage_id=fs.vintage_id
+              WHERE f.resource_id=%s AND f.content_version=%s
+                AND f.target_type=%s AND f.target_id=ANY(%s::text[])
+                AND ax.entry->>'measure'=ANY(%s::text[]))
+           SELECT target_id,measure,count(*) AS n_rows,count(value) AS n_measured,
+                  sum(value) AS total,min(value) AS v_min,max(value) AS v_max,
+                  min(n_addresses) AS na_min,max(n_addresses) AS na_max,
+                  sum(n_observed)::bigint AS observed_sum,
+                  count(DISTINCT (source_id,vintage_id,url,licence,attribution,
+                                  reference_date,publication_date)) AS n_provenance,
+                  count(*) FILTER (WHERE coverage_status IS DISTINCT FROM 'covered')
+                    AS n_uncovered,
+                  count(*) FILTER (WHERE n_observed IS NULL OR n_observed < 0
+                                     OR n_observed > n_addresses) AS n_bad_observed,
+                  1 AS n_statistic,'direct' AS statistic,
+                  min(coverage_status) AS coverage,
+                  count(DISTINCT coverage_status) AS n_coverage
+             FROM p GROUP BY target_id,measure""",
+        (resource_id, content_version, target_type, ids, list(measures))).fetchall()
+
+
+
+
 def cellule_resource_ids(conn, shape="scalar"):
     """Every live resource the registry places in the Cellule store."""
     rows = conn.execute(
