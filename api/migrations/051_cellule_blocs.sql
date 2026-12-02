@@ -377,12 +377,11 @@ BEGIN
       FROM cellule_comparison_source_050 l;
     END IF;
 
+    DROP TABLE IF EXISTS cellule_comparison_territory_050,
+      cellule_comparison_group_050, cellule_comparison_source_050;
     DROP TABLE IF EXISTS cellule_fact_source, cellule_fact, cellule_dimension;
     DROP FUNCTION IF EXISTS assert_cellule_fact_has_source();
   END IF;
-
-  DROP TABLE IF EXISTS cellule_comparison_territory_050,
-    cellule_comparison_group_050, cellule_comparison_source_050;
 END
 $m051_conversion$;
 
