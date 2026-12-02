@@ -89,11 +89,19 @@ legacy <- elapsed({
     reference_pairs = pairs,
     version = contenu$comparison$aedar_content_version)
   # Le chemin historique complet : l'adaptateur écrit aussi la comparaison
-  # publiée et ses résumés de référence. Sans eux la comparaison de taille et
-  # de temps serait incomplète.
-  ecrire_aedar_comparaison_rows(con, contenu$comparison, contenu$comparison$groups,
-                                contenu$comparison$density_rows,
-                                contenu$comparison$littoral_rows)
+  # publiée et ses résumés de référence, dans SA transaction (les FK de
+  # comparaison sont différées jusqu'au COMMIT). Sans eux la comparaison de
+  # taille et de temps serait incomplète.
+  DBI::dbBegin(con)
+  tryCatch({
+    ecrire_aedar_comparaison_rows(con, contenu$comparison, contenu$comparison$groups,
+                                  contenu$comparison$density_rows,
+                                  contenu$comparison$littoral_rows)
+    DBI::dbCommit(con)
+  }, error = function(erreur) {
+    DBI::dbRollback(con)
+    stop(erreur)
+  })
   publie
 })
 legacy_bytes <- bytes(legacy_tables)
