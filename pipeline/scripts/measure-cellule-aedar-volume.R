@@ -65,12 +65,11 @@ DBI::dbExecute(con, paste0("SET search_path TO ",
 DBI::dbExecute(con, "SET statement_timeout = 0")
 
 bytes <- function(tables) {
-  existantes <- tables[!is.na(vapply(tables, function(t)
-    DBI::dbGetQuery(con, "SELECT to_regclass($1)", params = list(t))[[1L]], character(1)))]
-  if (!length(existantes)) return(0)
-  DBI::dbGetQuery(con, paste0(
-    "SELECT COALESCE(sum(pg_total_relation_size(to_regclass(x))),0)::bigint ",
-    "FROM unnest($1::text[]) AS x"), params = list(existantes))[[1L]]
+  sum(vapply(tables, function(t) {
+    valeur <- DBI::dbGetQuery(con,
+      "SELECT pg_total_relation_size(to_regclass($1)) AS n", params = list(t))$n[[1L]]
+    if (is.null(valeur) || is.na(valeur)) 0 else as.numeric(valeur)
+  }, numeric(1)))
 }
 
 legacy_tables <- c("aedar_territorial_aggregate", "aedar_territory_summary",
@@ -133,6 +132,7 @@ chrono <- function(sql, params = NULL) {
 serveur <- function(sql, params = NULL) {
   plan <- DBI::dbGetQuery(con, paste0("EXPLAIN (ANALYZE, FORMAT JSON) ", sql),
                           params = params)[[1L]]
+  if (!is.character(plan)) plan <- jsonlite::toJSON(plan, auto_unbox = TRUE)
   jsonlite::fromJSON(plan)[[1L]]$"Execution Time"
 }
 lecture_store_bloc <- chrono(paste0(
