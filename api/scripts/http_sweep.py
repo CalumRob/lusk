@@ -520,7 +520,7 @@ def _item(resource, target, intent, request_id, *, level=None, members=()):
 def _littoral_group(data):
     if not isinstance(data, dict):
         return None
-    comparison = data.get("comparison")
+    comparison = data.get("result")  # T1 (#1228): one `result` container per read
     if isinstance(comparison, dict):
         if (comparison.get("comparison_context") == "littoral"
                 and comparison.get("group_id") in LITTORAL_GROUPS

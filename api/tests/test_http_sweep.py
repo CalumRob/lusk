@@ -98,7 +98,9 @@ class FakeReader:
             code = conn.littoral.get(item.target.id)
             if code is None:
                 raise HTTPException(503, "Fixture littoral classification is unavailable")
-            data["comparison"] = {
+            # T1 (#1228) envelope: a fixed comparison answers in `result`, as the
+            # API does (e.g. aedar_territorial_aggregate littoral: result.group_id).
+            data["result"] = {
                 "comparison_context": "littoral",
                 "group_id": code,
                 "territory_type": "commune",
