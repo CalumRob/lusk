@@ -135,11 +135,18 @@ $m051_descriptor$;
 
 -- A Bloc rows reference the declaration's cardinality by foreign key, so a
 -- length mismatch is impossible at rest as well as in the per-element CHECK.
-ALTER TABLE cellule_resource_descriptor
-  DROP CONSTRAINT IF EXISTS cellule_resource_descriptor_axe_longueur;
-ALTER TABLE cellule_resource_descriptor
-  ADD CONSTRAINT cellule_resource_descriptor_axe_longueur
-  UNIQUE (resource_id, content_version, axis_length);
+-- Replay-safe: the unique constraint is created only when absent (dropping it
+-- would fail while the Bloc/group foreign keys depend on it).
+DO $m051_axe_longueur$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conname = 'cellule_resource_descriptor_axe_longueur') THEN
+    ALTER TABLE cellule_resource_descriptor ADD CONSTRAINT
+      cellule_resource_descriptor_axe_longueur
+      UNIQUE (resource_id, content_version, axis_length);
+  END IF;
+END
+$m051_axe_longueur$;
 
 -- One stored Bloc de Cellules (facts). Exactly one typed value array: numbers
 -- for a measured numeric Cellule, booleans for a membership (decision 2).
