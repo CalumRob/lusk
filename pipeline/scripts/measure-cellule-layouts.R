@@ -170,6 +170,11 @@ tailles_indexes <- function(con, schema, table) {
 
 inserer_blocs <- function(con, table, df, bloc) {
   # COPY par blocs bornés : chaque appel dbWriteTable est une transaction.
+  # Refuse une table absente : dbWriteTable la créerait sans PK ni contrainte.
+  existe <- DBI::dbGetQuery(con, paste0("SELECT to_regclass(",
+    DBI::dbQuoteString(con, table), ") IS NOT NULL AS ok"))$ok[[1L]]
+  if (!isTRUE(existe))
+    stop("refusing: table ", table, " does not exist (its DDL did not run)", call. = FALSE)
   n <- nrow(df)
   if (!n) return(list(seconds = 0, blocs = 0L, rows = 0L))
   deb <- maintenant_ms()
@@ -728,6 +733,7 @@ famille_vecteur <- function(con, schema, a, facts, cible, attendus, bloc) {
   db_bytes <- list()
   for (d in ddl_vecteur()) exec(con, d)
   for (d in ddl_vecteur_sans_check()) exec(con, d)
+  for (d in ddl_projection()) exec(con, d)
   DBI::dbWriteTable(con, "mesure_axe", axe_mesures(a$mesures), append = TRUE, row.names = FALSE)
   # Positions relues dans l'axe déclaré (le SQL d'index/filtre en a besoin) et vérifiées.
   pos <- vapply(FILTRABLE, function(m) as.integer(q1(con, sprintf(
