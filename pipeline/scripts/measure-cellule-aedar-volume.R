@@ -154,9 +154,10 @@ attendu <- as.matrix(verite[AEDAR_AGGREGATE_MEASURES])
 stocke[is.na(stocke)] <- NA_real_
 if (!isTRUE(all.equal(stocke, attendu, tolerance = 0, check.attributes = FALSE)))
   stop("store values differ from the artefact for the identity territory", call. = FALSE)
-mesure <- jsonlite::fromJSON(lignes_store$statuses_json[[1L]]) ==
-  unname(CELLULE_STATUT_CODES[["measured"]])
-if (!identical(mesure, !is.na(attendu[1L, ])))
+mesure <- unname(jsonlite::fromJSON(lignes_store$statuses_json[[1L]]) ==
+  unname(CELLULE_STATUT_CODES[["measured"]]))
+mesure_attendue <- unname(!is.na(attendu[1L, ]))
+if (!identical(mesure, mesure_attendue))
   stop("store statuses disagree with the artefact's measured positions", call. = FALSE)
 
 # --- Read timings: 25 warm runs, p50/p95 ------------------------------------
