@@ -161,21 +161,27 @@ if (!identical(mesure, mesure_attendue))
   stop("store statuses disagree with the artefact's measured positions", call. = FALSE)
 
 # --- Read timings: 25 warm runs, p50/p95 ------------------------------------
-chrono <- function(sql, params = NULL) {
+chrono <- function(sql, params = NULL, repetitions = 20L) {
   for (i in seq_len(3L)) DBI::dbGetQuery(con, sql, params = params)
   temps <- numeric(25L)
   for (i in seq_len(25L)) {
     t <- proc.time()[[3L]]
-    DBI::dbGetQuery(con, sql, params = params)
-    temps[[i]] <- (proc.time()[[3L]] - t) * 1000
+    for (j in seq_len(repetitions))
+      DBI::dbGetQuery(con, sql, params = params)
+    temps[[i]] <- (proc.time()[[3L]] - t) * 1000 / repetitions
   }
   quantile(temps, c(0.5, 0.95), names = FALSE)
 }
 serveur <- function(sql, params = NULL) {
   plan <- DBI::dbGetQuery(con, paste0("EXPLAIN (ANALYZE, FORMAT JSON) ", sql),
                           params = params)[[1L]]
-  if (!is.character(plan)) plan <- jsonlite::toJSON(plan, auto_unbox = TRUE)
-  jsonlite::fromJSON(plan)[[1L]]$"Execution Time"
+  if (is.character(plan)) {
+    plan <- jsonlite::fromJSON(plan, simplifyVector = FALSE)
+  } else {
+    plan <- jsonlite::fromJSON(jsonlite::toJSON(plan, auto_unbox = TRUE),
+                               simplifyVector = FALSE)
+  }
+  as.numeric(plan[[1L]]$"Execution Time")
 }
 lecture_store_bloc <- chrono(paste0(
   "SELECT bloc_key,values,statuses FROM cellule_bloc WHERE resource_id='aedar' ",
@@ -183,7 +189,8 @@ lecture_store_bloc <- chrono(paste0(
   list(artefact$version, territoire))
 lecture_store_resume <- chrono(paste0(
   "SELECT bloc_key,values,statuses FROM cellule_bloc ",
-  "WHERE resource_id='aedar_territory_summary' AND target_type='commune' AND target_id=$1"),
+  "WHERE resource_id='aedar' AND axis_length=40 AND target_type='commune' ",
+  "AND target_id=$1"),
   list(territoire))
 lecture_legacy <- chrono(paste0(
   "SELECT territory_id,typequ,measures,n_addresses,n_observed,coverage_status ",
@@ -198,7 +205,8 @@ srv_store <- serveur(paste0(
   list(artefact$version, territoire))
 srv_store_resume <- serveur(paste0(
   "SELECT bloc_key,values,statuses FROM cellule_bloc ",
-  "WHERE resource_id='aedar_territory_summary' AND target_type='commune' AND target_id=$1"),
+  "WHERE resource_id='aedar' AND axis_length=40 AND target_type='commune' ",
+  "AND target_id=$1"),
   list(territoire))
 srv_legacy <- serveur(paste0(
   "SELECT territory_id,typequ,measures,n_addresses,n_observed,coverage_status ",
@@ -211,9 +219,8 @@ srv_legacy_resume <- serveur(paste0(
 resultat <- list(
   artefact_version = artefact$version,
   rows = list(blocs = nrow(cellules$cellule_bloc),
-              facts_blocs = sum(cellules$cellule_bloc$resource_id == "aedar"),
-              summary_blocs = sum(cellules$cellule_bloc$resource_id ==
-                                    "aedar_territory_summary"),
+              facts_blocs = sum(cellules$cellule_bloc$axis_length == 312L),
+              summary_blocs = sum(cellules$cellule_bloc$axis_length == 40L),
               groups = nrow(cellules$cellule_comparison_group)),
   conversion_seconds = conversion_seconds,
   conversion_cached = conversion_cached,

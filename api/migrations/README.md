@@ -362,15 +362,22 @@ branch):
   `n_observed`, `n_typequ` and `coverage_status` — nullable, with non-negative
   and non-blank checks; a resource that publishes none keeps `NULL`, never a
   fabricated zero.
+- `cellule_comparison_group` declares an optional per-position `statuses`
+  array: a producer can publish an absent position inside an otherwise
+  measured group. The 051 value-only law becomes the `statuses IS NULL`
+  branch; the new branch pairs each value with its position status through the
+  same `cellule_nombres_iff_mesure` law.
 - `source_vintage` declares `url`, `licence` and `attribution` — the vintage
   provenance the reads publish (the #1219 provenance defect: the artefact
   carried these values and the legacy AEDAR tables copied them per row).
 
-**052 md5: `C8C42FBCAAF4AAF33D2E3C8737D80548`**
+**052 md5: `539DB2B85CFDA8AF4B8612C619BBE456`**
 (`api/migrations/052_cellule_evidence.sql`).
 
-The migration is additive and replay-safe (each constraint is created only when
-absent). It publishes nothing, switches nothing and has no down migration.
+The migration is additive except for replacing the 051 group-statistic CHECK
+(a constraint, never a table, column or row); each constraint is created only
+when absent, so replay is a no-op. It publishes nothing, switches nothing and
+has no down migration.
 
 **Which 050/051 tests remain (050+ rule, #1265 review).** 050 was applied live;
 its guarded tests stay retired. 051 is the current store layout but is not yet
