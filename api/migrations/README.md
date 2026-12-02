@@ -302,6 +302,81 @@ The littoral builder obtains its crosswalk through
 it. A stale or renamed crosswalk fails closed; the publisher never invents an
 NC classification for a commune absent from the pinned DREAL positive list.
 
+### Live database backup to the PC (#1267)
+
+The live database changes only during a live operation (`apply`, `adopt`,
+migrations, an owner fix). Every live operation therefore ends with a copy of
+the live database on the PC: `scripts/backup-live.ps1` streams `pg_dump` from the
+Pi to `E:\Backups\lusk`, checks it with `pg_restore --list`, and appends its
+sha256 and size to `E:\Backups\lusk\backups.log`. The dump path writes nothing
+on the Pi (no shell is opened, no file is created), never asks for or stores a
+password, and deletes nothing: pruning old dumps is the owner's job. The
+on-demand restore test uses only the local test passfile.
+
+**Final step of every live operation**, from the repository root on the PC:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1
+```
+
+It prints the dump path, its sha256 log line, the `pg_restore --list` result
+(core tables `resource_publication` and `territory_reference`, plus any
+`cellule_*` store tables the dump carries), and the folder size and oldest
+dumps. A failed run leaves `lusk-<UTC>.dump.partial` untouched for inspection;
+nothing is overwritten and nothing is pruned.
+
+**On-demand restore test** (newest completed dump only; it takes no new dump):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1 -RestoreTest
+```
+
+It restores the newest dump into the local database `lusk_backup_check` with
+`--no-owner --no-privileges`, reports per-table row counts, and requires
+`resource_publication`, `territory_reference` and every `cellule_*` table
+present in the dump to be non-empty. It only ever creates/drops
+`lusk_backup_check`; it never touches `lusk_it_volume`. The local role
+`lusk_it_volume` needs `CREATEDB` once:
+
+```powershell
+psql -U postgres -d postgres -c "ALTER ROLE lusk_it_volume CREATEDB;"
+```
+
+**Owner one-time setup (PC and Pi).** The key is dedicated to this one forced
+command. On the PC:
+
+```powershell
+ssh-keygen -t ed25519 -f "$HOME\.ssh\lusk_backup" -N '""' -C lusk-backup
+Get-Content "$HOME\.ssh\lusk_backup.pub"
+ssh-keyscan -H 192.168.1.120 >> "$HOME\.ssh\known_hosts"
+```
+
+Append exactly one line to the Pi user's `~/.ssh/authorized_keys` (replace the
+key body with the printed public key):
+
+```text
+command="sudo docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA… lusk-backup
+```
+
+If `sudo` prompts, allow only that exact command without a password in
+`/etc/sudoers.d/lusk-backup` (via `sudo visudo -f /etc/sudoers.d/lusk-backup`),
+with the Pi login user and the absolute `docker` path:
+
+```text
+<pi-user> ALL=(root) NOPASSWD: /usr/bin/docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk
+```
+
+Verify the forced command refuses a shell — `ls` is ignored and the key still
+produces a dump (redirect it, do not print binary to the terminal):
+
+```powershell
+ssh -i "$HOME\.ssh\lusk_backup" 192.168.1.120 ls > "$env:TEMP\lusk-forced-probe.dump"
+& "E:\Program Files\PostgreSQL\18\bin\pg_restore.exe" --list "$env:TEMP\lusk-forced-probe.dump" | Select-Object -First 5
+```
+
+If the Pi login user is not the PC's user name, pass
+`-PiTarget user@192.168.1.120` to the script.
+
 ### Measured operator sequence (#1156)
 
 Rehearsed end to end on 2026-11-23 against a template copy of `lusk`. Each
@@ -1217,6 +1292,12 @@ contract migration (#1141) -> **sweep again**.
    reason (`magasin_vide`, or `magasin_incomplet` naming each expected resource
    absent from the store) and a non-zero exit instead of reporting a false green
    over zero resources (#1205), and must report every resource `status=unchanged`.
+8. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1`
+   -- the final step of the live operation: stream a fresh `pg_dump` of `lusk`
+   to `E:\Backups\lusk`, log its sha256 and size, and check it with
+   `pg_restore --list` (see « Live database backup to the PC (#1267) » above).
+   It writes nothing on the Pi and deletes nothing; `-RestoreTest` verifies the
+   newest dump on demand in the local `lusk_backup_check` database.
 
 ### HTTP sweep commands (#1186)
 

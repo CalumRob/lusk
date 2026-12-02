@@ -1,0 +1,90 @@
+# scripts/backup-live.ps1 (#1267): every live operation ends with a copy of the
+# live database on the PC. The script deletes nothing, the backup folder and
+# restore-test database are pinned, and the dump is checked with pg_restore.
+
+backup_live_script <- function() {
+  file.path(pkgload::pkg_path(), "..", "scripts", "backup-live.ps1")
+}
+
+run_backup_powershell <- function(path, arguments = character()) {
+  sortie <- suppressWarnings(system2("powershell", c("-NoProfile",
+    "-ExecutionPolicy", "Bypass", "-File", shQuote(path), arguments),
+    stdout = TRUE, stderr = TRUE))
+  status <- attr(sortie, "status")
+  if (is.null(status)) status <- 0L
+  list(status = status, output = sortie)
+}
+
+test_that("backup-live.ps1 is pinned to the PC backup folder and check database", {
+  path <- backup_live_script()
+  expect_true(file.exists(path))
+  source <- paste(readLines(path, warn = FALSE), collapse = "\n")
+
+  for (token in c(
+    "$script:BackupDir = 'E:\\Backups\\lusk'",
+    "$script:CheckDatabase = 'lusk_backup_check'",
+    "$script:PgRestore = 'E:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe'",
+    ".ssh\\lusk_backup",
+    "'--list'",
+    "'--no-owner'",
+    "'--no-privileges'",
+    "resource_publication",
+    "territory_reference",
+    "cellule_",
+    "$finalPath.partial",
+    "Move-Item -LiteralPath $partialPath",
+    "Start-Process -FilePath $ssh.Source",
+    "-DumpSource",
+    "Add-Content -LiteralPath $script:LogPath",
+    "Get-FileHash",
+    "sha256"
+  )) {
+    expect_match(source, token, fixed = TRUE, info = token)
+  }
+
+  for (forbidden in c("Remove-Item", "Clear-Content", "Invoke-Expression",
+                      "iex", "cmd /c", "powershell -Command")) {
+    expect_false(grepl(forbidden, source, fixed = TRUE), info = forbidden)
+  }
+  expect_false(grepl("\\brmdir?\\b|\\bdel\\b|\\brm\\b", source, ignore.case = TRUE))
+})
+
+test_that("backup-live.ps1 parses under Windows PowerShell 5.1", {
+  skip_if_not(.Platform$OS.type == "windows")
+  skip_if_not(nzchar(Sys.which("powershell")))
+  path <- backup_live_script()
+  harness <- tempfile(fileext = ".ps1")
+  on.exit(unlink(harness), add = TRUE)
+  writeLines(c(
+    "$ErrorActionPreference = 'Stop'",
+    sprintf("$tokens = $null; $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('%s', [ref]$tokens, [ref]$errors)",
+            path),
+    "if ($errors.Count) { throw ($errors | Out-String) }",
+    "'parsed'"
+  ), harness)
+  parsed <- run_backup_powershell(harness)
+  expect_identical(parsed$status, 0L,
+                   info = paste(parsed$output, collapse = "\n"))
+  expect_true(any(grepl("parsed", parsed$output, fixed = TRUE)))
+})
+
+test_that("an edited backup folder is refused before anything is written", {
+  skip_if_not(.Platform$OS.type == "windows")
+  skip_if_not(nzchar(Sys.which("powershell")))
+  scratch <- tempfile("backup-live-")
+  dir.create(scratch)
+  on.exit(unlink(scratch, recursive = TRUE), add = TRUE)
+  original <- readLines(backup_live_script(), warn = FALSE)
+  edited <- sub("$script:BackupDir = 'E:\\Backups\\lusk'",
+                "$script:BackupDir = 'E:\\Temp\\wrong-backup-live'",
+                original, fixed = TRUE)
+  expect_true(any(edited != original))
+  edited_script <- file.path(scratch, "backup-live.ps1")
+  writeLines(edited, edited_script)
+  result <- run_backup_powershell(edited_script, c(
+    "-DumpSource", shQuote(file.path(scratch, "missing.dump"))))
+  expect_true(result$status != 0L,
+              info = paste(result$output, collapse = "\n"))
+  expect_true(any(grepl("Refusing: backup folder must be E:\\Backups\\lusk",
+                        result$output, fixed = TRUE)))
+})
