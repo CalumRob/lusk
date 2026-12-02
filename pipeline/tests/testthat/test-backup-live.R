@@ -22,7 +22,7 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
 
   for (token in c(
     "$script:BackupDir = 'E:\\Backups\\lusk'",
-    "$script:CheckDatabase = 'lusk_backup_check'",
+    "$script:CheckDatabase = 'lusk_it_backup_check'",
     "$script:IdentityFile = Join-Path $HOME '.ssh\\lusk_backup'",
     "$script:PgRestore = 'E:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe'",
     "calum@calum-pi",

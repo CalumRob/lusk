@@ -19,9 +19,9 @@
 #     `pg_restore --list` check. The script reports the folder size and the
 #     oldest dumps; it deletes nothing, ever (no retention here).
 #   * -RestoreTest (on demand) restores the newest dump into the EXISTING local
-#     database lusk_backup_check with --clean --if-exists --no-owner
+#     database lusk_it_backup_check with --clean --if-exists --no-owner
 #     --no-privileges and reports per-table row counts. It never creates or
-#     drops a database, and never touches lusk_it_volume; if lusk_backup_check
+#     drops a database, and never touches lusk_it_volume; if lusk_it_backup_check
 #     is missing it refuses with the owner's one-time setup step.
 #
 # Test seam: -DumpSource <existing local .dump file> uses a local file instead
@@ -48,7 +48,7 @@ $ErrorActionPreference = 'Stop'
 $script:BackupDir = 'E:\Backups\lusk'
 $script:LogPath = Join-Path $script:BackupDir 'backups.log'
 $script:IdentityFile = Join-Path $HOME '.ssh\lusk_backup'
-$script:CheckDatabase = 'lusk_backup_check'
+$script:CheckDatabase = 'lusk_it_backup_check'
 $script:LocalHost = '127.0.0.1'
 $script:LocalPort = '5432'
 $script:LocalRole = 'lusk_it_volume'
@@ -64,8 +64,8 @@ function Assert-BackupRoots {
   if ($script:IdentityFile -cne (Join-Path $HOME '.ssh\lusk_backup')) {
     throw "Refusing: backup key must be $HOME\.ssh\lusk_backup (computed $($script:IdentityFile))."
   }
-  if ($script:CheckDatabase -cne 'lusk_backup_check') {
-    throw "Refusing: restore-test database must be lusk_backup_check (computed $($script:CheckDatabase))."
+  if ($script:CheckDatabase -cne 'lusk_it_backup_check') {
+    throw "Refusing: restore-test database must be lusk_it_backup_check (computed $($script:CheckDatabase))."
   }
   if ($script:PgRestore -cne 'E:\Program Files\PostgreSQL\18\bin\pg_restore.exe') {
     throw 'Refusing: pg_restore must be E:\Program Files\PostgreSQL\18\bin\pg_restore.exe.'
@@ -116,7 +116,7 @@ function Set-TestPassfile {
     }
   }
   $env:PGPASSFILE = $passPath
-  # pgpass matches the exact database name, so lusk_backup_check needs the
+  # pgpass matches the exact database name, so lusk_it_backup_check needs the
   # local test role's password for this process only. It is never written.
   $password = $null
   foreach ($entry in $entries) {

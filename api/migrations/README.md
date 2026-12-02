@@ -332,19 +332,37 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1 -Res
 ```
 
 It restores the newest dump into the **existing** local database
-`lusk_backup_check` with
+`lusk_it_backup_check` with
 `--clean --if-exists --no-owner --no-privileges`, reports per-table row counts,
 and requires `resource_publication`, `territory_reference` and every `cellule_*`
 table present in the dump to be non-empty. It never creates or drops a database,
-and never touches `lusk_it_volume`. The owner creates `lusk_backup_check` once,
-owned by `lusk_it_volume`, as the superuser:
+and never touches `lusk_it_volume`. The owner sets up `lusk_it_backup_check`
+once, owned by `lusk_it_volume`. If the old `lusk_backup_check` exists, rename
+it (as superuser):
 
 ```powershell
-psql -U postgres -d postgres -c "CREATE DATABASE lusk_backup_check OWNER lusk_it_volume;"
+psql -U postgres -d postgres -c "ALTER DATABASE lusk_backup_check RENAME TO lusk_it_backup_check;"
 ```
 
-If the database is missing, `-RestoreTest` refuses loudly with that one-time
-step; it does not create it itself.
+Then append one line to `%APPDATA%\PostgreSQL\pgpass.conf` (replace
+`<password>` with the local `lusk_it_volume` password already on its
+`lusk_it_volume` line):
+
+```text
+127.0.0.1:5432:lusk_it_backup_check:lusk_it_volume:<password>
+```
+
+The default passfile must hold only `lusk_it_*` database entries (the guarded
+runner and `run-volume.ps1` refuse anything else), which is why the database is
+named `lusk_it_backup_check`. For a fresh setup, create it instead of renaming:
+
+```powershell
+psql -U postgres -d postgres -c "CREATE DATABASE lusk_it_backup_check OWNER lusk_it_volume;"
+```
+
+If the database or its passfile line is missing, `-RestoreTest` refuses loudly
+with these one-time steps; it does not create the database or write the passfile
+itself.
 
 **Owner one-time setup (PC and Pi).** The key is dedicated to this one forced
 command. On the PC:
@@ -1310,7 +1328,7 @@ contract migration (#1141) -> **sweep again**.
    to `E:\Backups\lusk`, log its sha256 and size, and check it with
    `pg_restore --list` (see « Live database backup to the PC (#1267) » above).
    It writes nothing on the Pi and deletes nothing; `-RestoreTest` verifies the
-   newest dump on demand in the local `lusk_backup_check` database.
+   newest dump on demand in the local `lusk_it_backup_check` database.
 
 ### HTTP sweep commands (#1186)
 
