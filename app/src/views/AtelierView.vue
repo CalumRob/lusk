@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * L'Atelier (#1271) — l'unique éditeur public d'un Cahier (ADR-0051).
  *
@@ -9,22 +9,24 @@
  * n'a pas de bouton de retrait. « Ajouter une figure » est visible mais
  * attend la grammaire de figures (#1272).
  *
- * Le travail est gardé sur l'appareil (« Mes cahiers ») et reflété dans le
- * fragment d'URL ; l'ancien lien `?c=` est importé avec une notice, jamais
- * réécrit dans la requête. Le document lui-même est pur : il vient de
- * `@/cahier/document`, pas d'ici.
+ * Un `/atelier` nu ouvre le Cahier le plus récemment modifié de l'appareil ;
+ * un fragment `#c=` gagne toujours. Le travail est gardé sur l'appareil
+ * (« Mes cahiers ») et reflété dans le fragment d'URL ; l'ancien lien `?c=`
+ * est importé avec une notice, jamais réécrit dans la requête. Le Cahier
+ * lui-même est pur : il vient de `@/cahier/cahier`, pas d'ici.
  */
-import { BookOpen, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { BookOpen, Check, ChevronDown, ChevronUp, Plus, Share2, Trash2 } from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
   LINK_PARAM, decodeAtelierLink, type ProseBlock as ProseBlockState,
 } from '@/atelier'
 import {
-  DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, emptyCahier, emptyPage, newCahierId,
-  pageHasBlocs, type Cahier, type CahierPage, type TextBloc,
-} from '@/cahier/document'
+  emptyCahier, emptyPage, modifierBlocs, newCahierId, pageHasBlocs,
+  type Cahier, type CahierPage, type TextBloc,
+} from '@/cahier/cahier'
+import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { cahierFragmentToken, decodeCahierFragment, encodeCahierFragment } from '@/cahier/fragment'
 import AppIcon from '@/components/AppIcon.vue'
@@ -41,6 +43,12 @@ import IconButton from '../atelier/IconButton.vue'
 import ProseBlock from '../atelier/ProseBlock.vue'
 import '../atelier/atelierPage.css'
 
+interface EntreeSommaire {
+  anchor: string
+  numero: string
+  label: string
+}
+
 const route = useRoute()
 const router = useRouter()
 const store = createDeviceCahierStore()
@@ -50,11 +58,30 @@ const notice = ref<string | undefined>()
 const mesCahiers = ref<CahierSummary[]>([])
 const panneauOuvert = ref(false)
 const nouveauBloc = ref<string | null>(null)
+const copie = ref(false)
 
 let minuteur: ReturnType<typeof setTimeout> | undefined
+let minuteurCopie: ReturnType<typeof setTimeout> | undefined
 let restauree = false
+/** Chargement programmatique : le watcher ne doit pas le compter comme édition. */
+let chargementProgramme = false
+/** Un Cahier propre (ouvert, jamais édité) n'est pas réécrit dans la liste. */
+let cahierPropre = true
 
 const pages = computed(() => cahier.value.pages)
+
+const entreesSommaire = computed<EntreeSommaire[]>(() => [
+  ...pages.value.map((page, index) => ({
+    anchor: `page-${page.id}`,
+    numero: numeroPage(index + 1),
+    label: page.title || DEFAULT_PAGE_TITLE,
+  })),
+  { anchor: 'sources', numero: numeroPage(pages.value.length + 1), label: 'Sources' },
+])
+
+function numeroPage(numero: number): string {
+  return String(numero).padStart(2, '0')
+}
 
 function changerTitreCahier(titre: string): void {
   cahier.value = { ...cahier.value, title: titre.trim() || DEFAULT_CAHIER_TITLE }
@@ -64,10 +91,18 @@ function definirPages(nouvelles: CahierPage[]): void {
   cahier.value = { ...cahier.value, pages: nouvelles }
 }
 
+/** Charge un Cahier sans le marquer comme édité ni le réécrire sur l'appareil. */
+function chargerCahier(nouveau: Cahier): void {
+  chargementProgramme = true
+  cahier.value = nouveau
+  cahierPropre = true
+  void nextTick(() => { chargementProgramme = false })
+}
+
 /* --------------------------------------------------------------- Pages */
 
 function ajouterPage(): void {
-  definirPages([...cahier.value.pages, emptyPage(undefined, 'Nouvelle page')])
+  definirPages([...cahier.value.pages, emptyPage(undefined, DEFAULT_PAGE_TITLE)])
 }
 
 function titrerPage(pageId: string, titre: string): void {
@@ -93,52 +128,18 @@ function retirerPage(pageId: string): void {
 
 function ajouterTexte(pageId: string): void {
   const bloc: TextBloc = { kind: 'text', id: newCahierId('bloc'), markdown: '' }
-  definirPages(cahier.value.pages.map((page) => {
-    if (page.id !== pageId) return page
-    if (page.rangees.length === 0) {
-      return { ...page, rangees: [{ id: newCahierId('rangee'), colonnes: [{ blocs: [bloc] }] }] }
-    }
-    const rangees = page.rangees.map((rangee, index) => {
-      if (index !== page.rangees.length - 1) return rangee
-      const colonnes = [...rangee.colonnes]
-      const derniere = colonnes[colonnes.length - 1] ?? { blocs: [] }
-      colonnes[colonnes.length - 1] = { blocs: [...derniere.blocs, bloc] }
-      return { ...rangee, colonnes }
-    })
-    return { ...page, rangees }
-  }))
+  cahier.value = modifierBlocs(cahier.value, pageId, { operation: 'ajouter', bloc })
   nouveauBloc.value = bloc.id
 }
 
 function enregistrerTexte(pageId: string, blocId: string, markdown: string): void {
-  definirPages(cahier.value.pages.map((page) => {
-    if (page.id !== pageId) return page
-    return {
-      ...page,
-      rangees: page.rangees.map((rangee) => ({
-        ...rangee,
-        colonnes: rangee.colonnes.map((colonne) => ({
-          blocs: colonne.blocs.map((bloc) => (bloc.id === blocId ? { ...bloc, markdown } : bloc)),
-        })),
-      })),
-    }
-  }))
+  const bloc: TextBloc = { kind: 'text', id: blocId, markdown }
+  cahier.value = modifierBlocs(cahier.value, pageId, { operation: 'remplacer', bloc })
   if (nouveauBloc.value === blocId) nouveauBloc.value = null
 }
 
 function retirerBloc(pageId: string, blocId: string): void {
-  definirPages(cahier.value.pages.map((page) => {
-    if (page.id !== pageId) return page
-    const rangees = page.rangees
-      .map((rangee) => ({
-        ...rangee,
-        colonnes: rangee.colonnes
-          .map((colonne) => ({ blocs: colonne.blocs.filter((bloc) => bloc.id !== blocId) }))
-          .filter((colonne) => colonne.blocs.length > 0),
-      }))
-      .filter((rangee) => rangee.colonnes.length > 0)
-    return { ...page, rangees }
-  }))
+  cahier.value = modifierBlocs(cahier.value, pageId, { operation: 'retirer', blocId })
   if (nouveauBloc.value === blocId) nouveauBloc.value = null
 }
 
@@ -153,39 +154,55 @@ function basculerPanneau(): void {
   if (panneauOuvert.value) rafraichirMesCahiers()
 }
 
+async function nouveauCahier(): Promise<void> {
+  // Ne jamais perdre l'édition en attente du Cahier qu'on quitte.
+  await flush()
+  chargerCahier(emptyCahier())
+  nouveauBloc.value = null
+  panneauOuvert.value = false
+  notice.value = undefined
+  await ecrireFragment()
+}
+
 async function ouvrirCahier(id: string): Promise<void> {
+  await flush()
   const charge = store.load(id)
   if (!charge) {
     notice.value = 'Ce cahier est introuvable sur cet appareil.'
     rafraichirMesCahiers()
     return
   }
-  cahier.value = charge
+  chargerCahier(charge)
   nouveauBloc.value = null
   panneauOuvert.value = false
   notice.value = undefined
-  await persister()
+  await ecrireFragment()
 }
 
-function supprimerCahier(id: string): void {
-  store.remove(id)
-  if (id === cahier.value.id) {
-    cahier.value = emptyCahier()
-    nouveauBloc.value = null
-    void persister()
+async function supprimerCahier(id: string): Promise<void> {
+  // Vider d'abord l'édition en attente : supprimer ne doit pas emporter un
+  // dernier mot non enregistré, même si le Cahier visé est celui qu'on quitte.
+  await flush()
+  let supprime = true
+  try {
+    store.remove(id)
+  } catch {
+    supprime = false
+    notice.value = 'Suppression impossible : le Cahier reste sur cet appareil.'
   }
   rafraichirMesCahiers()
+  if (!supprime || id !== cahier.value.id) return
+  // Le Cahier courant a disparu : ouvrir le suivant, ou un Cahier vide qui ne
+  // sera enregistré qu'à la première édition (jamais un fantôme dans la liste).
+  const suivant = mesCahiers.value[0]
+  chargerCahier((suivant ? store.load(suivant.id) : null) ?? emptyCahier())
+  nouveauBloc.value = null
+  await ecrireFragment()
 }
 
 /* ----------------------------------------- travail local et fragment */
 
-async function persister(): Promise<void> {
-  try {
-    store.save(cahier.value)
-  } catch {
-    notice.value = 'Enregistrement local impossible : le Cahier n’est pas gardé sur cet appareil.'
-  }
-  rafraichirMesCahiers()
+async function ecrireFragment(): Promise<void> {
   try {
     const hash = await encodeCahierFragment(cahier.value)
     // Le fragment, jamais la requête : un ancien `?c=` disparaît au passage.
@@ -195,13 +212,61 @@ async function persister(): Promise<void> {
   }
 }
 
+async function persister(): Promise<void> {
+  if (!cahierPropre) {
+    try {
+      // Écriture synchrone : c'est elle qui survit à `pagehide`.
+      store.save(cahier.value)
+      cahierPropre = true
+    } catch {
+      notice.value = 'Enregistrement local impossible : le Cahier n’est pas gardé sur cet appareil.'
+    }
+    rafraichirMesCahiers()
+  }
+  await ecrireFragment()
+}
+
 function planifierPersistance(): void {
-  if (!restauree) return
   clearTimeout(minuteur)
   minuteur = setTimeout(() => { void persister() }, 400)
 }
 
-watch(cahier, planifierPersistance, { deep: true })
+/** Vide le différé : dernier filet avant fermeture, masquage ou démontage. */
+async function flush(): Promise<void> {
+  if (!restauree) return
+  clearTimeout(minuteur)
+  await persister()
+}
+
+function surPagehide(): void {
+  void flush()
+}
+
+function surVisibilite(): void {
+  if (document.visibilityState === 'hidden') void flush()
+}
+
+watch(cahier, () => {
+  if (!restauree || chargementProgramme) return
+  cahierPropre = false
+  planifierPersistance()
+}, { deep: true })
+
+/* -------------------------------------------------------------- partage */
+
+async function partager(): Promise<void> {
+  const hash = await encodeCahierFragment(cahier.value)
+  const href = router.resolve({ path: route.path, hash }).href
+  const url = `${window.location.origin}${href}`
+  try {
+    await navigator.clipboard.writeText(url)
+    copie.value = true
+    clearTimeout(minuteurCopie)
+    minuteurCopie = setTimeout(() => { copie.value = false }, 2200)
+  } catch {
+    notice.value = 'Copie impossible : le lien est dans la barre d’adresse.'
+  }
+}
 
 /* ---------------------------------------------------------- restauration */
 
@@ -232,37 +297,41 @@ async function restaurer(): Promise<void> {
   const ancien = route.query[LINK_PARAM]
   if (typeof ancien === 'string' && ancien) {
     const importe = await importerAncienLien(ancien)
-    cahier.value = importe.cahier
+    chargerCahier(importe.cahier)
     notice.value = importe.notice
     return
   }
   if (cahierFragmentToken(route.hash)) {
     const decode = await decodeCahierFragment(route.hash)
-    cahier.value = decode.cahier
+    chargerCahier(decode.cahier)
     notice.value = decode.notice
     return
   }
-  cahier.value = emptyCahier()
+  // Un `/atelier` nu ouvre le Cahier le plus récemment modifié de l'appareil ;
+  // à défaut, un Cahier vide qui n'entrera dans la liste qu'à la première édition.
+  rafraichirMesCahiers()
+  const recent = mesCahiers.value[0]
+  chargerCahier((recent ? store.load(recent.id) : null) ?? emptyCahier())
 }
 
 onMounted(async () => {
   await restaurer()
   restauree = true
-  await persister()
+  rafraichirMesCahiers()
+  await ecrireFragment()
+  window.addEventListener('pagehide', surPagehide)
+  document.addEventListener('visibilitychange', surVisibilite)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', surPagehide)
+  document.removeEventListener('visibilitychange', surVisibilite)
   clearTimeout(minuteur)
-  // Dernier filet avant de quitter la page ; le fragment, lui, est déjà à jour
-  // à chaque édition différée.
-  if (!restauree) return
-  try {
-    store.save(cahier.value)
-  } catch {
-    // Rien à faire au démontage : la notice appartient à la page vivante.
-  }
+  clearTimeout(minuteurCopie)
+  // Le store est écrit de façon synchrone ; le fragment suit dans la mesure où
+  // le navigateur laisse la promesse se terminer.
+  void flush()
 })
-
 </script>
 
 <template>
@@ -281,6 +350,10 @@ onBeforeUnmount(() => {
           @commit="changerTitreCahier"
         />
         <div class="atelier-entete__actions">
+          <button type="button" class="atelier-action atelier-partager" @click="partager">
+            <AppIcon :icone="copie ? Check : Share2" :taille="14" aria-hidden="true" />
+            <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
+          </button>
           <button type="button" class="atelier-action atelier-mes-cahiers-bouton" @click="basculerPanneau">
             <AppIcon :icone="BookOpen" :taille="14" aria-hidden="true" />
             <span>Mes cahiers</span>
@@ -292,19 +365,15 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <nav class="atelier-sommaire" aria-label="Sommaire">
-        <p class="atelier-sommaire__titre">Sommaire</p>
-        <ol>
-          <li v-for="page in pages" :key="page.id">
-            <a :href="`#page-${page.id}`">{{ page.title || DEFAULT_PAGE_TITLE }}</a>
-          </li>
-        </ol>
-      </nav>
-
       <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
       <section v-if="panneauOuvert" class="atelier-mes-cahiers" aria-labelledby="atelier-mes-cahiers-titre">
-        <h2 id="atelier-mes-cahiers-titre" class="atelier-mes-cahiers__titre">Mes cahiers</h2>
+        <div class="atelier-mes-cahiers__entete">
+          <h2 id="atelier-mes-cahiers-titre" class="atelier-mes-cahiers__titre">Mes cahiers</h2>
+          <button type="button" class="atelier-nouveau-cahier" @click="nouveauCahier">
+            Nouveau cahier
+          </button>
+        </div>
         <p v-if="mesCahiers.length === 0" class="atelier-mes-cahiers__vide">
           Aucun cahier sur cet appareil pour l’instant.
         </p>
@@ -325,94 +394,122 @@ onBeforeUnmount(() => {
         </ul>
       </section>
 
-      <div class="atelier-pages">
-        <section
-          v-for="(page, index) in pages"
-          :key="page.id"
-          :id="`page-${page.id}`"
-          :data-page="page.id"
-          class="atelier-page editorial-sheet"
-          :aria-labelledby="`page-titre-${page.id}`"
-        >
-          <header class="atelier-page__entete">
-            <p class="atelier-page__compte">{{ index + 1 }} / {{ pages.length }}</p>
-            <EditableText
-              :id="`page-titre-${page.id}`"
-              class="atelier-page-titre"
-              tag="h2"
-              label="Titre de la page"
-              :model-value="page.title"
-              @commit="titrerPage(page.id, $event)"
-            />
-            <div class="atelier-page__actions">
-              <IconButton
-                :icon="ChevronUp"
-                label="Monter la page"
-                :disabled="index === 0"
-                @click="deplacerPage(index, -1)"
-              />
-              <IconButton
-                :icon="ChevronDown"
-                label="Descendre la page"
-                :disabled="index === pages.length - 1"
-                @click="deplacerPage(index, 1)"
-              />
-              <IconButton
-                :icon="Trash2"
-                label="Retirer la page"
-                :disabled="pages.length === 1"
-                @click="retirerPage(page.id)"
-              />
-            </div>
-          </header>
+      <div class="cahier-reader">
+        <aside class="cahier-spine" aria-label="Sommaire du cahier">
+          <p class="spine-title">Sommaire</p>
+          <ol>
+            <li v-for="entree in entreesSommaire" :key="entree.anchor">
+              <a :href="`#${entree.anchor}`">
+                <span class="spine-number">{{ entree.numero }}</span>
+                <span>{{ entree.label }}</span>
+              </a>
+            </li>
+          </ol>
+        </aside>
 
-          <div class="atelier-rangees">
-            <div v-for="rangee in page.rangees" :key="rangee.id" class="atelier-rangee">
-              <div v-for="(colonne, colonneIndex) in rangee.colonnes" :key="colonneIndex" class="atelier-colonne">
-                <ProseBlock
-                  v-for="bloc in colonne.blocs"
-                  :key="bloc.id"
-                  :uid="bloc.id"
-                  :text="bloc.markdown"
-                  :anchor-prefix="bloc.id"
-                  :start-editing="nouveauBloc === bloc.id"
-                  @save="enregistrerTexte(page.id, bloc.id, $event)"
-                  @remove="retirerBloc(page.id, bloc.id)"
+        <details class="mobile-index">
+          <summary>Sommaire du cahier</summary>
+          <nav aria-label="Sommaire du cahier">
+            <a v-for="entree in entreesSommaire" :key="entree.anchor" :href="`#${entree.anchor}`">
+              <span class="spine-number">{{ entree.numero }}</span>
+              <span>{{ entree.label }}</span>
+            </a>
+          </nav>
+        </details>
+
+        <div class="cahier-pages">
+          <section
+            v-for="(page, index) in pages"
+            :key="page.id"
+            :id="`page-${page.id}`"
+            :data-page="page.id"
+            class="atelier-page editorial-sheet"
+            :aria-labelledby="`page-titre-${page.id}`"
+          >
+            <header class="page-heading editorial-rule">
+              <span class="page-heading-index">
+                <span class="page-heading-sr-only">Page </span>
+                <span>{{ numeroPage(index + 1) }}</span>
+                <small>/{{ numeroPage(pages.length) }}</small>
+              </span>
+              <EditableText
+                :id="`page-titre-${page.id}`"
+                class="atelier-page-titre editorial-page-title"
+                tag="h2"
+                label="Titre de la page"
+                :model-value="page.title"
+                @commit="titrerPage(page.id, $event)"
+              />
+              <div class="atelier-page__actions">
+                <IconButton
+                  :icon="ChevronUp"
+                  label="Monter la page"
+                  :disabled="index === 0"
+                  @click="deplacerPage(index, -1)"
+                />
+                <IconButton
+                  :icon="ChevronDown"
+                  label="Descendre la page"
+                  :disabled="index === pages.length - 1"
+                  @click="deplacerPage(index, 1)"
+                />
+                <IconButton
+                  :icon="Trash2"
+                  label="Retirer la page"
+                  :disabled="pages.length === 1"
+                  @click="retirerPage(page.id)"
                 />
               </div>
+            </header>
+
+            <div class="atelier-rangees">
+              <div v-for="rangee in page.rangees" :key="rangee.id" class="atelier-rangee">
+                <div v-for="(colonne, colonneIndex) in rangee.colonnes" :key="colonneIndex" class="atelier-colonne">
+                  <ProseBlock
+                    v-for="bloc in colonne.blocs"
+                    :key="bloc.id"
+                    :uid="bloc.id"
+                    :text="bloc.markdown"
+                    :anchor-prefix="bloc.id"
+                    :start-editing="nouveauBloc === bloc.id"
+                    @save="enregistrerTexte(page.id, bloc.id, $event)"
+                    @remove="retirerBloc(page.id, bloc.id)"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
 
-          <p v-if="!pageHasBlocs(page)" class="atelier-page__vide">
-            Cette page est vide : ajoutez un texte ou une figure.
-          </p>
+            <p v-if="!pageHasBlocs(page)" class="atelier-page__vide">
+              Cette page est vide : ajoutez un texte ou une figure.
+            </p>
 
-          <div class="atelier-page__ajouts">
-            <button
-              type="button"
-              class="atelier-ajouter atelier-ajouter-figure"
-              disabled
-              title="Disponible avec l’éditeur de figures"
-            >
-              <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter une figure
-            </button>
-            <button type="button" class="atelier-ajouter atelier-ajouter-texte" @click="ajouterTexte(page.id)">
-              <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter un texte
-            </button>
-          </div>
-        </section>
+            <div class="atelier-page__ajouts">
+              <button
+                type="button"
+                class="atelier-ajouter atelier-ajouter-figure"
+                disabled
+                title="Disponible avec l’éditeur de figures"
+              >
+                <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter une figure
+              </button>
+              <button type="button" class="atelier-ajouter atelier-ajouter-texte" @click="ajouterTexte(page.id)">
+                <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter un texte
+              </button>
+            </div>
+          </section>
+
+          <!-- La page Sources ferme toujours le Cahier : elle n'est pas un Bloc et
+               ne peut donc pas être retirée. Son contenu viendra des figures (#1272+). -->
+          <section id="sources" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
+            <header class="page-heading editorial-rule">
+              <h2 id="atelier-sources-titre" class="atelier-page-titre editorial-page-title">Sources</h2>
+            </header>
+            <p class="atelier-sources__vide">
+              Les sources apparaîtront ici dès qu’une figure sera ajoutée.
+            </p>
+          </section>
+        </div>
       </div>
-
-      <!-- La page Sources ferme toujours le Cahier : elle n'est pas un Bloc et
-           ne peut donc pas être retirée. Son contenu viendra des figures (#1272+). -->
-      <section id="sources" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
-        <header class="atelier-page__entete">
-          <h2 id="atelier-sources-titre" class="atelier-page-titre">Sources</h2>
-        </header>
-        <p class="atelier-sources__vide">
-          Les sources apparaîtront ici dès qu’une figure sera ajoutée.
-        </p>
-      </section>
     </div>
   </article>
 </template>

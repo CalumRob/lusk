@@ -100,7 +100,9 @@ const PRODUCERS: Readonly<Record<string, readonly string[]>> = {
   '.cahier-page': ['VarianteCahierLibre.vue'],
   '.page-layout': ['VarianteCahierLibre.vue'],
   '.page-main': ['VarianteCahierLibre.vue'],
-  '.page-heading': ['VarianteCahierLibre.vue'],
+  // #1271 : l'Atelier reprend l'en-tête de Page de production (index, titre,
+  // filet) pour que l'édition ressemble au rendu ; c'est un émetteur réel.
+  '.page-heading': ['VarianteCahierLibre.vue', 'AtelierView.vue'],
 }
 
 /**
@@ -115,7 +117,7 @@ const MENTION_ONLY: Readonly<Record<string, readonly string[]>> = {
     'cahierNativePdf.ts', 'cahierPdfComposer.ts', 'cahierPdfGrammaire.ts',
     'cahierPdfPalette.ts', 'useCahierBaselineGrid.ts',
   ],
-  '.cahier-page': ['CahierAedarOverviewSection.vue', 'useCahierBaselineGrid.ts'], // `cahier-pages`
+  '.cahier-page': ['CahierAedarOverviewSection.vue', 'useCahierBaselineGrid.ts', 'AtelierView.vue'], // `cahier-pages`
   '.page-heading': [
     'BoutonComparaison.vue', 'TerritoireView.vue', 'comparisonContext.ts',
     'cahierPdfComposer.ts', 'cahierPdfGrammaire.ts', 'cahierPdfPalette.ts',

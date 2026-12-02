@@ -8,9 +8,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
-import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/document'
+import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
+import { DEFAULT_PAGE_TITLE } from '../cahier/content'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
-import { encodeCahierFragment } from '../cahier/fragment'
+import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
 import { routes } from '../router'
 import AtelierView from '../views/AtelierView.vue'
 
@@ -49,6 +50,7 @@ class DecompressionStreamMemoire {
 }
 
 const montees: Array<ReturnType<typeof mount>> = []
+const ecrirePressePapier = vi.fn(async (_texte: string) => {})
 
 async function monter(chemin = '/atelier') {
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -64,6 +66,10 @@ async function monter(chemin = '/atelier') {
 
 function page(wrapper: ReturnType<typeof mount>, index = 0) {
   return wrapper.findAll('[data-page]')[index]!
+}
+
+function sommaireLabels(wrapper: ReturnType<typeof mount>): string[] {
+  return wrapper.findAll('.cahier-spine a').map((lien) => lien.findAll('span')[1]!.text())
 }
 
 async function ajouterTexte(wrapper: ReturnType<typeof mount>, texte: string, index = 0): Promise<void> {
@@ -89,10 +95,23 @@ function cahierAvecTexte(id: string, titre: string, texte: string): Cahier {
   }
 }
 
+function amorcerDeuxCahiers(): void {
+  const horodatage = (minute: number) => `2026-12-02T10:${String(minute).padStart(2, '0')}:00.000Z`
+  const store = createDeviceCahierStore(window.localStorage, () => horodatage(0))
+  store.save(cahierAvecTexte('c-ancien', 'Ancien', 'Texte ancien'))
+  const plusRecent = createDeviceCahierStore(window.localStorage, () => horodatage(1))
+  plusRecent.save(cahierAvecTexte('c-recent', 'Récent', 'Texte récent'))
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   vi.stubGlobal('CompressionStream', CompressionStreamMemoire)
   vi.stubGlobal('DecompressionStream', DecompressionStreamMemoire)
+  ecrirePressePapier.mockClear()
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: ecrirePressePapier },
+  })
   window.localStorage.clear()
 })
 
@@ -100,6 +119,8 @@ afterEach(() => {
   for (const wrapper of montees.splice(0)) wrapper.unmount()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  delete (document as unknown as Record<string, unknown>).visibilityState
   window.localStorage.clear()
 })
 
@@ -108,12 +129,20 @@ describe('atelier — page blanche du Cahier', () => {
     const { wrapper } = await monter()
 
     expect(wrapper.findAll('[data-page]')).toHaveLength(1)
-    const liens = wrapper.findAll('.atelier-sommaire a')
-    expect(liens).toHaveLength(1)
+    expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE, 'Sources'])
+    const liens = wrapper.findAll('.cahier-spine a')
     expect(liens[0]!.attributes('href')).toBe(`#page-${page(wrapper).attributes('data-page')}`)
-    expect(wrapper.find('.atelier-sommaire').text()).toContain('Page sans titre')
+    expect(liens[0]!.find('.spine-number').text()).toBe('01')
+    expect(liens[1]!.attributes('href')).toBe('#sources')
+    expect(liens[1]!.find('.spine-number').text()).toBe('02')
+
+    // Le sommaire téléphone est le même, sous un « details » repliable.
+    expect(wrapper.find('details.mobile-index summary').text()).toBe('Sommaire du cahier')
+    expect(wrapper.findAll('.mobile-index a')).toHaveLength(2)
 
     const premiere = page(wrapper)
+    expect(premiere.find('.page-heading-index').text()).toContain('01')
+    expect(premiere.find('.page-heading-index').text()).toContain('/01')
     expect(premiere.find('button.atelier-ajouter-texte').text()).toContain('Ajouter un texte')
     // #1272 : la figure est visible mais pas encore offerte.
     expect(premiere.find('button.atelier-ajouter-figure').attributes('disabled')).toBeDefined()
@@ -127,6 +156,14 @@ describe('atelier — page blanche du Cahier', () => {
     const sections = wrapper.findAll('section')
     expect(sections[sections.length - 1]!.classes()).toContain('atelier-sources')
     expect(sections[sections.length - 1]!.findAll('button')).toHaveLength(0)
+  })
+
+  it('emploie le même titre de Page par défaut pour la première et « Ajouter une page »', async () => {
+    const { wrapper } = await monter()
+    await wrapper.find('button.atelier-ajouter-page').trigger('click')
+
+    const titres = wrapper.findAll('[data-page] .atelier-page-titre').map((titre) => titre.text())
+    expect(titres).toEqual([DEFAULT_PAGE_TITLE, DEFAULT_PAGE_TITLE])
   })
 })
 
@@ -167,23 +204,107 @@ describe('atelier — Pages', () => {
     const { wrapper } = await monter()
     await wrapper.find('button.atelier-ajouter-page').trigger('click')
     expect(wrapper.findAll('[data-page]')).toHaveLength(2)
-    expect(wrapper.findAll('.atelier-sommaire a')).toHaveLength(2)
+    expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE, DEFAULT_PAGE_TITLE, 'Sources'])
 
     // Titre inline de la deuxième Page, repris au sommaire.
     const deuxieme = page(wrapper, 1)
     await deuxieme.find('.atelier-page-titre .atelier-titre-bouton').trigger('click')
     await deuxieme.find('.atelier-page-titre .atelier-titre-champ').setValue('Méthode')
     await deuxieme.find('.atelier-page-titre .atelier-titre-champ').trigger('keydown.enter')
-    expect(wrapper.find('.atelier-sommaire').text()).toContain('Méthode')
+    expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE, 'Méthode', 'Sources'])
 
     const [premierId, secondId] = wrapper.findAll('[data-page]').map((section) => section.attributes('data-page'))
     await page(wrapper, 1).find('button[aria-label="Monter la page"]').trigger('click')
     expect(wrapper.findAll('[data-page]').map((section) => section.attributes('data-page'))).toEqual([secondId, premierId])
-    expect(wrapper.findAll('.atelier-sommaire a').map((lien) => lien.text())).toEqual(['Méthode', 'Page sans titre'])
+    expect(sommaireLabels(wrapper)).toEqual(['Méthode', DEFAULT_PAGE_TITLE, 'Sources'])
+    expect(page(wrapper, 1).find('.page-heading-index').text()).toContain('/02')
 
     await page(wrapper, 0).find('button[aria-label="Retirer la page"]').trigger('click')
     expect(wrapper.findAll('[data-page]')).toHaveLength(1)
+    expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE, 'Sources'])
     expect(page(wrapper).find('button[aria-label="Retirer la page"]').attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('atelier — ouverture et suppression', () => {
+  it('ouvre le Cahier le plus récemment modifié sur un /atelier nu', async () => {
+    amorcerDeuxCahiers()
+
+    const { wrapper } = await monter()
+
+    expect(wrapper.find('.atelier-titre').text()).toContain('Récent')
+    expect(wrapper.find('.atelier-md').text()).toBe('Texte récent')
+  })
+
+  it('laisse un fragment `#c=` gagner sur le Cahier le plus récent de l’appareil', async () => {
+    amorcerDeuxCahiers()
+    const partage = cahierAvecTexte('c-partage', 'Partagé', 'Texte partagé')
+    const hash = await encodeCahierFragment(partage, codec)
+
+    const { wrapper } = await monter(`/atelier${hash}`)
+
+    expect(wrapper.find('.atelier-titre').text()).toContain('Partagé')
+    expect(wrapper.find('.atelier-md').text()).toBe('Texte partagé')
+  })
+
+  it('« Nouveau cahier » ouvre un Cahier vide qui n’entre dans la liste qu’à la première édition', async () => {
+    amorcerDeuxCahiers()
+    const { wrapper } = await monter()
+
+    await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
+    await wrapper.find('button.atelier-nouveau-cahier').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.atelier-titre').text()).toContain('Cahier sans titre')
+    expect(wrapper.find('.atelier-md').exists()).toBe(false)
+    expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(2)
+
+    await ajouterTexte(wrapper, 'Premier texte')
+    await vi.advanceTimersByTimeAsync(450)
+    await flushPromises()
+    expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(3)
+  })
+
+  it('ouvre le Cahier suivant en supprimant le courant, sans réenregistrer un Cahier vide', async () => {
+    amorcerDeuxCahiers()
+    const { wrapper } = await monter()
+    expect(wrapper.find('.atelier-md').text()).toBe('Texte récent')
+
+    await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
+    const ligne = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Récent'))!
+    await ligne.find('button.atelier-supprimer-cahier').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.atelier-md').text()).toBe('Texte ancien')
+    expect(createDeviceCahierStore(window.localStorage).list().map((entree) => entree.title)).toEqual(['Ancien'])
+
+    // Supprimer le dernier Cahier ouvre un vide qui ne rejoint pas la liste.
+    if (!wrapper.find('.atelier-mes-cahiers').exists()) {
+      await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
+    }
+    const derniere = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Ancien'))!
+    await derniere.find('button.atelier-supprimer-cahier').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.atelier-md').exists()).toBe(false)
+    expect(createDeviceCahierStore(window.localStorage).list()).toEqual([])
+  })
+
+  it('survit à une suppression impossible et rafraîchit la liste', async () => {
+    amorcerDeuxCahiers()
+    const { wrapper } = await monter()
+    await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
+
+    const setItem = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('quota')
+    })
+    const ligne = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Récent'))!
+    await ligne.find('button.atelier-supprimer-cahier').trigger('click')
+    await flushPromises()
+    setItem.mockRestore()
+
+    expect(wrapper.find('.atelier-notice').text()).toMatch(/suppression impossible/i)
+    expect(wrapper.find('.atelier-mes-cahiers').exists()).toBe(true)
   })
 })
 
@@ -203,29 +324,66 @@ describe('atelier — travail gardé sur l’appareil', () => {
     expect(wrapper.find('.atelier-mes-cahiers').text()).toContain(summaries[0]!.title)
   })
 
-  it('ouvre et supprime les Cahiers listés', async () => {
-    const store = createDeviceCahierStore(window.localStorage)
-    store.save(cahierAvecTexte('c-a', 'Habitat', 'Texte du cahier Habitat'))
-    store.save(cahierAvecTexte('c-b', 'Mobilité', 'Texte du cahier Mobilité'))
+  it('vide le différé sur pagehide sans perdre le dernier texte', async () => {
+    const { router, wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Dernier mot')
 
+    window.dispatchEvent(new Event('pagehide'))
+    await flushPromises()
+
+    const summaries = createDeviceCahierStore(window.localStorage).list()
+    expect(summaries).toHaveLength(1)
+    const enregistre = createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
+    expect(enregistre?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Dernier mot')
+    expect(router.currentRoute.value.hash.startsWith('#c=')).toBe(true)
+  })
+
+  it('vide le différé quand la page devient cachée', async () => {
     const { wrapper } = await monter()
-    await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
+    await ajouterTexte(wrapper, 'Onglet masqué')
 
-    const ouvrir = wrapper.findAll('.atelier-ouvrir-cahier')
-    expect(ouvrir.map((bouton) => bouton.text())).toEqual(expect.arrayContaining(['Habitat', 'Mobilité']))
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
 
-    await ouvrir.find((bouton) => bouton.text() === 'Habitat')!.trigger('click')
-    expect(wrapper.find('.atelier-md').text()).toBe('Texte du cahier Habitat')
+    const summaries = createDeviceCahierStore(window.localStorage).list()
+    expect(summaries).toHaveLength(1)
+    expect(createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
+      ?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Onglet masqué')
+  })
 
-    await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
-    const ligne = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Habitat'))!
-    await ligne.find('button.atelier-supprimer-cahier').trigger('click')
+  it('vide le différé au démontage', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Avant démontage')
 
-    expect(createDeviceCahierStore(window.localStorage).list().map((entree) => entree.title)).not.toContain('Habitat')
+    montees.splice(montees.indexOf(wrapper), 1)
+    wrapper.unmount()
+    await flushPromises()
+
+    const summaries = createDeviceCahierStore(window.localStorage).list()
+    expect(summaries).toHaveLength(1)
+    expect(createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
+      ?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Avant démontage')
   })
 })
 
-describe('atelier — fragment d’URL et ancien lien', () => {
+describe('atelier — partage, fragment et ancien lien', () => {
+  it('« Partager » copie le lien `/atelier#c=…`, jamais la requête', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Texte partagé')
+
+    await wrapper.find('button.atelier-partager').trigger('click')
+    await flushPromises()
+
+    expect(ecrirePressePapier).toHaveBeenCalledTimes(1)
+    const url = new URL(ecrirePressePapier.mock.calls[0]![0] as string)
+    expect(url.pathname).toBe('/atelier')
+    expect(url.search).toBe('')
+    expect(url.hash.startsWith('#c=')).toBe(true)
+    const restaure = await decodeCahierFragment(url.hash, codec)
+    expect(restaure.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Texte partagé')
+  })
+
   it('reflète le Cahier dans le fragment, jamais dans la requête, et restaure un rechargement', async () => {
     const { router, wrapper } = await monter()
     await ajouterTexte(wrapper, 'Texte rechargé')
@@ -274,6 +432,32 @@ describe('atelier — fragment d’URL et ancien lien', () => {
     expect(wrapper.text()).toContain('[Cliquer](javascript:alert(1))')
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.find('a[href^="javascript"]').exists()).toBe(false)
+  })
+})
+
+describe('atelier — structure visuelle du Cahier', () => {
+  const css = () => readFileSync(resolve(process.cwd(), 'src', 'atelier', 'atelierPage.css'), 'utf8')
+
+  it('n’impose plus de grande hauteur fixe et rend l’état vide en texte discret', () => {
+    const source = css()
+    const pageRule = [...source.matchAll(/\.atelier-page\s*\{([^}]*)\}/gu)].map((regle) => regle[1] ?? '')
+    expect(pageRule.some((regle) => /min-height:\s*0/u.test(regle))).toBe(true)
+    expect(source).not.toMatch(/min-height:\s*min\(/u)
+    expect(source).toMatch(/\.atelier-page__vide\s*\{[^}]*color:\s*var\(--muted\)/su)
+  })
+
+  it('rend les actions de Bloc visibles et dans le flux au toucher', () => {
+    const source = css()
+    const toucher = source.slice(source.indexOf('@media (max-width: 760px), (hover: none)'))
+    expect(toucher).toContain('.atelier-bloc__actions')
+    expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*position:\s*static/su)
+    expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0\.55/su)
+  })
+
+  it('donne au téléphone le même retrait que les pages à l’en-tête et au sommaire', () => {
+    const source = css()
+    expect(source).toMatch(/\.atelier-entete\s*\{\s*padding-inline:\s*var\(--space-4\)/u)
+    expect(source).toMatch(/\.atelier \.mobile-index\s*\{\s*display:\s*block;\s*padding:\s*0\s+var\(--space-4\)/u)
   })
 })
 

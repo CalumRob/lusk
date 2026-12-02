@@ -441,13 +441,15 @@ describe('shared editorial page shell', () => {
     expect(atelierPageCssSource).not.toMatch(/\.atelier-entete\s*\{[^}]*border-bottom/u)
     expect(varianteCahierLibreSource).toContain('class="page-heading editorial-rule"')
     expect(atelierViewSource).toContain('class="atelier-entete editorial-rule"')
-    // Deletion test applied structurally: different interfaces, so two
-    // compositions over the shared type/rule layer — not a slot-only header.
+    // L'Atelier réutilise l'index et le filet du page-heading de production
+    // (#1283), mais garde sa propre interface : partage, pas de contrôles de
+    // comparaison ni de contexte thème↔territoire.
     expect(varianteCahierLibreSource).toContain('page-heading-index')
     expect(varianteCahierLibreSource).toContain('page-heading-comparaison')
-    expect(atelierViewSource).toContain('atelier-mes-cahiers-bouton')
-    expect(atelierViewSource).not.toContain('page-heading-index')
+    expect(atelierViewSource).toContain('atelier-partager')
+    expect(atelierViewSource).toContain('page-heading-index')
     expect(atelierViewSource).not.toContain('page-heading-comparaison')
+    expect(atelierViewSource).not.toContain('page-heading-context')
   })
 
   it('keeps the Atelier sheet on the clean ground of the production cahier', () => {
