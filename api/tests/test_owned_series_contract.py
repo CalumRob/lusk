@@ -295,7 +295,13 @@ def test_owned_series_migration_is_additive_and_fresh_schema_matches():
 
 def test_the_owned_series_parent_context_maps_its_stored_status_through_the_one_reader():
     """The parent context reads stored series rows, so it maps their status the
-    same way the focal points do (#1229 B3): a stored ``missing`` is not available."""
+    same way the focal points do (#1229 B3): a stored ``missing`` is not available.
+
+    Unit, not guarded: no guarded fixture publishes a ``series_context_parent_policy``,
+    and seeding one is refused - every owned-series write must happen inside the
+    marker publication transaction, whose deferred completeness trigger re-checks
+    each queued marker event against the final rows at commit.
+    """
     from api.snapshot_reads import _owned_series_context
 
     class Cursor:

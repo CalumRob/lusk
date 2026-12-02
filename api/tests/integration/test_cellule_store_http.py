@@ -406,6 +406,13 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
         for label in avant:
             assert (_without_declared_rule(cellule[label])
                     == _without_declared_rule(avant[label])), label
+        # The moved scalar's store declares its Règle d'absence; the profile that
+        # stays on its legacy table declares none (the one documented difference,
+        # stated as in the other cases rather than stripped silently).
+        assert fixture.publisher.execute(
+            "SELECT DISTINCT absence_rule FROM cellule_resource_descriptor "
+            "WHERE resource_id='part_passoires'").fetchall() == [("missing",)]
+        assert all(_declared_rule(cellule[label]) is None for label in cellule)
 
         # 3. Make the abandoned legacy rows observably NOT the artefact's facts:
         # a reader that still goes to them cannot answer these requests. The
@@ -455,9 +462,15 @@ def test_cellule_store_is_selected_by_the_registry():
         assert "absence_rule" not in legacy.json()["descriptor"]
 
 
-def test_the_round_trip_to_legacy_answers_byte_identically():
+def test_the_round_trip_to_legacy_answers_identically_apart_from_the_declared_rule():
     """`--to-cellules` then `--to-legacy` (#1241): the same artefact, the same
-    version, the same facts — and not one Cellule left behind."""
+    version, the same facts — and not one Cellule left behind.
+
+    Each answer is compared with the declared `descriptor.absence_rule` removed:
+    the Cellule store declares it through `cellule_resource_descriptor`, and the
+    shape's legacy tables have no column to (the rule is asserted separately where
+    the comparison is first stated). Every other field is compared unchanged.
+    """
     with cellule_store_fixture() as fixture:
         # 1. The reference state: densite served by its shape's tables.
         avant = _read_answers(fixture.client)
