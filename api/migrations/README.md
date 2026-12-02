@@ -352,34 +352,41 @@ command. On the PC:
 ```powershell
 ssh-keygen -t ed25519 -f "$HOME\.ssh\lusk_backup" -N '""' -C lusk-backup
 Get-Content "$HOME\.ssh\lusk_backup.pub"
-ssh-keyscan -H 192.168.1.120 >> "$HOME\.ssh\known_hosts"
+ssh-keyscan -H calum-pi >> "$HOME\.ssh\known_hosts"
 ```
 
-Append exactly one line to the Pi user's `~/.ssh/authorized_keys` (replace the
-key body with the printed public key):
+The script's default target is `calum@calum-pi`. On the Pi, run
+`command -v docker` and use its exact absolute path in **both** the forced
+command and the `sudoers` line (the examples use `/usr/bin/docker`; if the path
+differs, change both or `sudo` will not match the forced command). Append exactly
+one line to the Pi user's `~/.ssh/authorized_keys` (replace the key body with
+the printed public key):
 
 ```text
-command="sudo docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA… lusk-backup
+command="sudo /usr/bin/docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA… lusk-backup
 ```
 
 If `sudo` prompts, allow only that exact command without a password in
 `/etc/sudoers.d/lusk-backup` (via `sudo visudo -f /etc/sudoers.d/lusk-backup`),
-with the Pi login user and the absolute `docker` path:
+with the Pi login user and the same absolute `docker` path:
 
 ```text
 <pi-user> ALL=(root) NOPASSWD: /usr/bin/docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk
 ```
 
 Verify the forced command refuses a shell — `ls` is ignored and the key still
-produces a dump (redirect it, do not print binary to the terminal):
+produces a dump. Use a byte-safe redirect (`cmd /c`), never PowerShell `>`:
 
 ```powershell
-ssh -i "$HOME\.ssh\lusk_backup" 192.168.1.120 ls > "$env:TEMP\lusk-forced-probe.dump"
+cmd /c "ssh -i %USERPROFILE%\.ssh\lusk_backup -o IdentitiesOnly=yes calum@calum-pi ls > %TEMP%\lusk-forced-probe.dump"
 & "E:\Program Files\PostgreSQL\18\bin\pg_restore.exe" --list "$env:TEMP\lusk-forced-probe.dump" | Select-Object -First 5
 ```
 
+`pg_restore --list` must succeed on the probe file: the forced command ran
+`pg_dump`, not `ls`.
+
 If the Pi login user is not the PC's user name, pass
-`-PiTarget user@192.168.1.120` to the script.
+`-PiTarget user@calum-pi` to the script.
 
 ### Measured operator sequence (#1156)
 

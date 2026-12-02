@@ -7,8 +7,10 @@
 # How it works:
 #   * ssh reaches the Pi with the dedicated key $HOME\.ssh\lusk_backup. The
 #     matching authorized_keys entry forces exactly
-#     `sudo docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk`,
-#     so ssh never opens a shell on the Pi and the key cannot do anything else.
+#     `sudo /usr/bin/docker exec lusk-db-postgres-1 pg_dump -U postgres -Fc -d lusk`
+#     (use the Pi's `command -v docker` path in both the forced command and
+#     sudoers), so ssh never opens a shell on the Pi and the key cannot do
+#     anything else.
 #   * stdout is streamed straight into E:\Backups\lusk\lusk-<UTC>.dump.partial
 #     (binary-safe, through Start-Process redirection) and renamed only when the
 #     dump is complete and non-empty. A failed run leaves the .partial file for
@@ -30,11 +32,10 @@
 # Usage (repo root, owner's PC):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1 -RestoreTest
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1 -PiTarget calum@192.168.1.120
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-live.ps1 -PiTarget calum@calum-pi
 [CmdletBinding()]
 param(
-  [string]$PiTarget = '192.168.1.120',
-  [string]$IdentityFile = (Join-Path $HOME '.ssh\lusk_backup'),
+  [string]$PiTarget = 'calum@calum-pi',
   [switch]$RestoreTest,
   [string]$DumpSource = ''
 )
@@ -46,6 +47,7 @@ $ErrorActionPreference = 'Stop'
 # Assert-BackupRoots is the tripwire that refuses an edited script.
 $script:BackupDir = 'E:\Backups\lusk'
 $script:LogPath = Join-Path $script:BackupDir 'backups.log'
+$script:IdentityFile = Join-Path $HOME '.ssh\lusk_backup'
 $script:CheckDatabase = 'lusk_backup_check'
 $script:LocalHost = '127.0.0.1'
 $script:LocalPort = '5432'
@@ -59,6 +61,9 @@ function Assert-BackupRoots {
   if ($script:BackupDir -cne 'E:\Backups\lusk') {
     throw "Refusing: backup folder must be E:\Backups\lusk (computed $($script:BackupDir))."
   }
+  if ($script:IdentityFile -cne (Join-Path $HOME '.ssh\lusk_backup')) {
+    throw "Refusing: backup key must be $HOME\.ssh\lusk_backup (computed $($script:IdentityFile))."
+  }
   if ($script:CheckDatabase -cne 'lusk_backup_check') {
     throw "Refusing: restore-test database must be lusk_backup_check (computed $($script:CheckDatabase))."
   }
@@ -69,8 +74,8 @@ function Assert-BackupRoots {
 
 function Assert-PiTarget {
   param([Parameter(Mandatory = $true)][string]$Target)
-  if ($Target -notmatch '^[A-Za-z0-9._@:-]+$') {
-    throw "Refusing: invalid Pi target '$Target' (expected host or user@host)."
+  if ($Target -notmatch '^[A-Za-z0-9._][A-Za-z0-9._@:-]*$') {
+    throw "Refusing: invalid Pi target '$Target' (expected host or user@host, never a leading option)."
   }
 }
 
@@ -210,7 +215,7 @@ function Invoke-DumpAcquisition {
   }
 
   Assert-PiTarget -Target $PiTarget
-  Assert-IdentityFile -Path $IdentityFile
+  Assert-IdentityFile -Path $script:IdentityFile
   $ssh = Get-Command ssh -CommandType Application -ErrorAction SilentlyContinue |
     Select-Object -First 1
   if (-not $ssh) { throw 'Refusing: ssh is not on PATH.' }
@@ -218,13 +223,13 @@ function Invoke-DumpAcquisition {
   # No remote command: the authorized_keys forced command produces the dump.
   # Start-Process (not the pipeline) keeps the stream byte-for-byte intact.
   $sshArgs = @(
-    '-i', "`"$IdentityFile`"",
+    '-i', "`"$script:IdentityFile`"",
     '-o', 'BatchMode=yes',
     '-o', 'IdentitiesOnly=yes',
     '-o', 'RequestTTY=no',
     '-o', 'ConnectTimeout=20',
     '-o', 'ServerAliveInterval=15',
-    $PiTarget
+    '--', $PiTarget
   )
   $stderrPath = Join-Path $script:BackupDir 'backup-live.stderr.log'
   $process = Start-Process -FilePath $ssh.Source -ArgumentList $sshArgs `

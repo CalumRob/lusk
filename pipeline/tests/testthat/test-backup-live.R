@@ -23,8 +23,11 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
   for (token in c(
     "$script:BackupDir = 'E:\\Backups\\lusk'",
     "$script:CheckDatabase = 'lusk_backup_check'",
+    "$script:IdentityFile = Join-Path $HOME '.ssh\\lusk_backup'",
     "$script:PgRestore = 'E:\\Program Files\\PostgreSQL\\18\\bin\\pg_restore.exe'",
-    ".ssh\\lusk_backup",
+    "calum@calum-pi",
+    "'--', $PiTarget",
+    "^[A-Za-z0-9._][A-Za-z0-9._@:-]*$",
     "'--list'",
     "'--clean'",
     "'--if-exists'",
@@ -46,7 +49,8 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
   }
 
   for (forbidden in c("Remove-Item", "Clear-Content", "Invoke-Expression",
-                      "iex", "cmd /c", "powershell -Command")) {
+                      "iex", "cmd /c", "powershell -Command",
+                      "Set-Content", "Out-File", "[IO.File]::Delete")) {
     expect_false(grepl(forbidden, source, fixed = TRUE), info = forbidden)
   }
   expect_false(grepl("\\brmdir?\\b|\\bdel\\b|\\brm\\b", source, ignore.case = TRUE))
@@ -54,6 +58,14 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
   expect_false(grepl("\\bcreatedb\\b|\\bdropdb\\b", source, ignore.case = TRUE))
   expect_false(grepl("\\bcreate\\s+database\\b|\\bdrop\\s+database\\b", source,
                      ignore.case = TRUE))
+  # Never overwrite a completed dump/partial file.
+  expect_false(grepl("(Move-Item|Copy-Item)[^\\r\\n]*-Force", source,
+                     ignore.case = TRUE))
+  # The key is a constant, not a parameter.
+  param_block <- regmatches(source, regexpr("(?s)param\\(.*?\\)", source,
+                                            perl = TRUE))
+  expect_length(param_block, 1L)
+  expect_false(grepl("IdentityFile", param_block, fixed = TRUE))
 })
 
 test_that("backup-live.ps1 parses under Windows PowerShell 5.1", {
