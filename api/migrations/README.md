@@ -419,7 +419,9 @@ After the window, verify: the four `offre_tc` anchors (Rennes 0.9967512,
 Brest 0.9260954, Finistère 0.6486402, Bretagne 0.5663383), the "adresses"
 descriptor, zero retired ids, zero `table_publication` rows whose
 `reference_content_version` differs from the live reference, and the littoral
-C/NC counts against the DREAL positive list.
+C/NC counts against the DREAL positive list. The operation is not finished until
+`scripts/backup-live.ps1` has streamed a fresh dump to the PC (see « Live
+database backup to the PC (#1267) »).
 
 **Full retained publication is atomic (#1126).** The full backend publication
 (`publish-serving-tables.R --publish` / the `publie_backend_retained` target,
