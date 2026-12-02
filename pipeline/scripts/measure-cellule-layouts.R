@@ -1185,14 +1185,25 @@ phase_checks <- function(con, schema) {
     essai_r("writer: values/statuses dimension mismatch", ok_m, ok_s[, 1:3], TRUE),
     essai_r("writer: a non-finite measured value", val_inf, ok_s, TRUE))
 
-  # ---- sondes du planificateur sur une table synthétique (génération côté serveur)
-  cat("phase checks: planner probes on a synthetic 141,000-row table\n")
+  # ---- sondes du planificateur sur une table synthétique, données DÉTERMINISTES
+  # (aucun random() : mêmes valeurs à chaque exécution, quel que soit l'ordre
+  # d'évaluation ; ~20 % de valeurs non nulles réparties sur [0,1)).
+  cat("phase checks: planner probes on a synthetic 141,000-row table (deterministic data)\n")
   exec(con, "CREATE TABLE sonde (resource_id text, content_version text, target_type text, target_id text, typequ text, values double precision[], PRIMARY KEY (resource_id, content_version, target_type, target_id, typequ))")
-  exec(con, "INSERT INTO sonde SELECT 'aedar','v1','commune','c'||t,'T'||q, ARRAY(SELECT CASE WHEN random() < 0.8 + (t*q)*0 THEN 0 ELSE random() END FROM generate_series(1,312)) FROM generate_series(1,600) t, generate_series(1,235) q")
+  exec(con, paste0(
+    "INSERT INTO sonde SELECT 'aedar','v1','commune','c'||t,'T'||q, ",
+    "ARRAY(SELECT CASE WHEN ((t*17 + q*31 + i*7) % 5) = 0 ",
+    "THEN (((t*13 + q*11 + i*97) % 1000)::float8 / 1000) ELSE 0 END ",
+    "FROM generate_series(1,312) AS i) ",
+    "FROM generate_series(1,600) t, generate_series(1,235) q"))
   vider_analyse(con, "sonde")
   qtous <- "SELECT target_id, typequ FROM sonde WHERE resource_id='aedar' AND content_version='v1' AND target_type='commune' AND values[79] > 0.9"
   qun <- "SELECT target_id FROM sonde WHERE resource_id='aedar' AND content_version='v1' AND target_type='commune' AND typequ='T7' AND values[79] > 0.5"
-  sonde <- function(nom, sql) { pl <- plan(con, sql); list(probe = nom, server_ms = ms_serveur(pl), plan = pl) }
+  sonde <- function(nom, sql) {
+    pl <- plan(con, sql)
+    list(probe = nom, server_ms = ms_serveur(pl),
+         rows_found = nrow(DBI::dbGetQuery(con, sql)), plan = pl)
+  }
   sondes <- list()
   exec(con, "CREATE INDEX sonde_a ON sonde (resource_id, content_version, target_type, typequ, (values[79]))")
   exec(con, "ANALYZE sonde")
