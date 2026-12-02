@@ -43,12 +43,24 @@ contenu <- list(
 artefact <- list(ressource = manifest$ressource, version = manifest$version,
                  forme = manifest$forme, contenu = contenu)
 
-conversion <- elapsed(cellules_artefact(artefact$ressource, artefact$forme,
-                                        artefact$version, artefact$contenu))
-cellules <- conversion$value
-cat(sprintf("AEDAR_CONVERT seconds=%.1f blocs=%d groups=%d\n",
-            conversion$seconds, nrow(cellules$cellule_bloc),
-            nrow(cellules$cellule_comparison_group)))
+conversion_cache <- Sys.getenv("LUSK_AEDAR_CELLULES_RDS", unset = "")
+if (nzchar(conversion_cache) && file.exists(conversion_cache)) {
+  cellules <- readRDS(conversion_cache)
+  conversion_seconds <- NA_real_
+  conversion_cached <- TRUE
+  cat(sprintf("AEDAR_CONVERT cached=%s blocs=%d groups=%d\n", conversion_cache,
+              nrow(cellules$cellule_bloc), nrow(cellules$cellule_comparison_group)))
+} else {
+  conversion <- elapsed(cellules_artefact(artefact$ressource, artefact$forme,
+                                          artefact$version, artefact$contenu))
+  cellules <- conversion$value
+  conversion_seconds <- conversion$seconds
+  conversion_cached <- FALSE
+  if (nzchar(conversion_cache)) saveRDS(cellules, conversion_cache)
+  cat(sprintf("AEDAR_CONVERT seconds=%.1f blocs=%d groups=%d\n",
+              conversion$seconds, nrow(cellules$cellule_bloc),
+              nrow(cellules$cellule_comparison_group)))
+}
 
 con <- (function() {
   m <- regmatches(dsn, regexec("^postgres(?:ql)?://([^@/]+)@([^:/]+):([0-9]+)/([^/?]+)$", dsn))[[1]]
@@ -82,6 +94,15 @@ store_tables <- c("cellule_bloc", "cellule_bloc_source",
 # --- Legacy layout, written by the producer's own writer --------------------
 projection <- projeter_artefact_aedar(artefact)$projection
 pairs <- unique(contenu$faits$facts[c("territory_type", "territory_id")])
+# La référence territoriale est un pré-requis de la publication historique : la
+# comparaison est liée à sa version. Le schéma de volume est vide, on déclare
+# donc ce marqueur (aucune ligne de territoire n'est publiée ici).
+DBI::dbExecute(con, paste0(
+  "INSERT INTO table_publication(table_name,content_version,row_count,published_at) ",
+  "VALUES('territory_reference',$1,0,now()) ON CONFLICT(table_name) DO UPDATE ",
+  "SET content_version=EXCLUDED.content_version,row_count=EXCLUDED.row_count"),
+  params = list(contenu$comparison$reference_content_version))
+
 legacy <- elapsed({
   publie <- publish_aedar_aggregates(
     projection, con,
@@ -193,7 +214,8 @@ resultat <- list(
               summary_blocs = sum(cellules$cellule_bloc$resource_id ==
                                     "aedar_territory_summary"),
               groups = nrow(cellules$cellule_comparison_group)),
-  conversion_seconds = conversion$seconds,
+  conversion_seconds = conversion_seconds,
+  conversion_cached = conversion_cached,
   apply = list(legacy_seconds = legacy$seconds, bloc_seconds = bloc$seconds,
                legacy_bytes = legacy_bytes, bloc_bytes = store_bytes,
                budget_seconds = 685.1),
