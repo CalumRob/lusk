@@ -1319,67 +1319,150 @@ GRANT SELECT ON resource_publication_descriptor TO lusk_reader;
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON resource_publication_descriptor FROM lusk_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON resource_publication_descriptor TO lusk_publisher;
 
--- ADR-0050 (#1216): the Cellule store. One store for every resource shape: a
--- declared dimension of Cellules per resource version, facts keyed
--- (resource, version, target, cellule) with a closed Statut de Cellule, a number
--- or boolean value if and only if measured, the version's declared Règle
--- d'absence, per-Cellule provenance many-to-many with source_vintage, and one
--- producer-computed comparison store. A fact or a comparison row can only
--- reference a declared Cellule.
---
--- Which store serves a resource is one registry column; a fresh install adds it
--- here, exactly as migration 050 does, so migration 046's block stays the
--- single definition of the registry table.
+-- ADR-0050 amendment 2026-12-02 (#1262): the Cellule store. ONE layout for every
+-- resource shape: the Cellules of one target that differ only along the version's
+-- declared packed axis are stored in one Bloc de Cellules -- an array of values,
+-- one of Statuts de Cellule, optionally one reason per element. A resource with
+-- no packed axis stores Blocs of length 1. Provenance is per Bloc, the comparison
+-- store is packed along the same axis, and the version's descriptor declares the
+-- packed axis (values + order) and the declared filterable measures (none by
+-- default). Which store serves a resource is one registry column.
 ALTER TABLE resource_publication
   ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'
   CHECK (storage IN ('legacy','cellule'));
-CREATE TABLE cellule_dimension (
+CREATE FUNCTION cellule_statut_nom(code smallint) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_statut$
+  SELECT CASE code
+    WHEN 1 THEN 'measured' WHEN 2 THEN 'suppressed'
+    WHEN 3 THEN 'not_available' WHEN 4 THEN 'unsupported'
+    WHEN 5 THEN 'not_published' END
+$m051_statut$;
+
+CREATE FUNCTION cellule_nombres_iff_mesure(v double precision[], s smallint[])
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_nombres$
+  SELECT cardinality(v) = cardinality(s)
+     AND array_position(s, NULL) IS NULL
+     AND (SELECT bool_and(CASE WHEN val IS NULL THEN st <> 1::smallint
+                               ELSE st = 1::smallint AND val NOT IN
+                                 ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8) END)
+            FROM (SELECT unnest(v) AS val, unnest(s) AS st) AS z) IS TRUE
+$m051_nombres$;
+CREATE FUNCTION cellule_membres_iff_mesure(v boolean[], s smallint[])
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_membres$
+  SELECT cardinality(v) = cardinality(s)
+     AND array_position(s, NULL) IS NULL
+     AND (SELECT bool_and(CASE WHEN st = 1::smallint THEN val IS NOT NULL
+                               ELSE val IS NULL END)
+            FROM (SELECT unnest(v) AS val, unnest(s) AS st) AS z) IS TRUE
+$m051_membres$;
+CREATE FUNCTION cellule_axe_valide(axe jsonb, longueur smallint)
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_axe$
+  SELECT jsonb_typeof(axe) = 'array'
+     AND jsonb_array_length(axe)::bigint = longueur::bigint
+     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(axe) e
+                      WHERE jsonb_typeof(e) <> 'object')
+$m051_axe$;
+CREATE FUNCTION cellule_mesures_filtrables_valides(m text[])
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_filtrables$
+  SELECT m IS NULL OR cardinality(m) = 0
+     OR (SELECT bool_and(x IS NOT NULL AND length(trim(x)) > 0)
+           FROM unnest(m) AS x) IS TRUE
+$m051_filtrables$;
+CREATE FUNCTION cellule_motifs_valides(m text[], longueur smallint)
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_motifs$
+  SELECT m IS NULL
+     OR (cardinality(m) = longueur
+         AND (SELECT bool_and(x IS NULL OR length(trim(x)) > 0)
+                FROM unnest(m) AS x) IS TRUE)
+$m051_motifs$;
+CREATE FUNCTION cellule_statistiques_valides(v double precision[], eligibles integer)
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_groupes$
+  SELECT (SELECT bool_and(CASE WHEN eligibles = 0 THEN val IS NULL
+                               ELSE val IS NOT NULL AND val NOT IN
+                                 ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8) END)
+            FROM unnest(v) AS val) IS TRUE
+$m051_groupes$;
+CREATE FUNCTION cellule_positions_valides(
+    v double precision[], s smallint[], r integer[], tc integer[], rz integer[])
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $m051_positions$
+  SELECT cardinality(v) = cardinality(s) AND cardinality(v) = cardinality(r)
+     AND cardinality(v) = cardinality(tc) AND cardinality(v) = cardinality(rz)
+     AND (SELECT bool_and(
+            CASE WHEN st = 1::smallint THEN
+              val IS NOT NULL AND val NOT IN
+                ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)
+              AND rk IS NOT NULL AND tc2 IS NOT NULL AND rz2 IS NOT NULL
+              AND rk > 0 AND tc2 > 0 AND rz2 > 0
+              AND rk <= rz2 AND tc2 <= rz2 AND rk + tc2 <= rz2 + 1
+            ELSE val IS NULL AND rk IS NULL AND tc2 IS NULL AND rz2 IS NULL END)
+          FROM (SELECT unnest(v) AS val, unnest(s) AS st, unnest(r) AS rk,
+                       unnest(tc) AS tc2, unnest(rz) AS rz2) AS z) IS TRUE
+$m051_positions$;
+
+CREATE TABLE cellule_resource_descriptor (
     resource_id text NOT NULL REFERENCES resource_publication(resource_id) ON DELETE CASCADE,
     content_version text NOT NULL CHECK (length(content_version) > 0),
-    cellule_key text NOT NULL CHECK (cellule_key ~ '^[A-Za-z0-9_.:-]{1,64}$'),
-    coordinates jsonb NOT NULL CHECK (jsonb_typeof(coordinates) = 'object'),
-    PRIMARY KEY (resource_id, content_version, cellule_key)
+    absence_rule text NOT NULL CHECK (absence_rule IN ('missing','no')),
+    descriptor jsonb NOT NULL CHECK (jsonb_typeof(descriptor) = 'object'),
+    axis_length smallint NOT NULL DEFAULT 1 CHECK (axis_length >= 1),
+    packed_axis jsonb NOT NULL DEFAULT '[{}]'::jsonb,
+    filterable_measures text[] NOT NULL DEFAULT '{}',
+    PRIMARY KEY (resource_id, content_version),
+    CONSTRAINT cellule_resource_descriptor_axe
+      CHECK (cellule_axe_valide(packed_axis, axis_length)),
+    CONSTRAINT cellule_resource_descriptor_mesures
+      CHECK (cellule_mesures_filtrables_valides(filterable_measures)),
+    CONSTRAINT cellule_resource_descriptor_axe_longueur
+      UNIQUE (resource_id, content_version, axis_length)
 );
-CREATE TABLE cellule_fact (
+CREATE TABLE cellule_bloc (
     resource_id text NOT NULL,
     content_version text NOT NULL,
-    cellule_key text NOT NULL,
+    bloc_key text NOT NULL CHECK (bloc_key ~ '^[A-Za-z0-9_.:-]{1,64}$'),
     target_id text NOT NULL CHECK (length(target_id) > 0),
     target_type text NOT NULL CHECK (target_type IN
       ('commune','epci','departement','region','reference')),
-    value double precision,
-    value_boolean boolean,
-    status text NOT NULL CHECK (status IN
-      ('measured','suppressed','not_available','unsupported','not_published')),
-    reason text CHECK (reason IS NULL OR length(trim(reason)) > 0),
+    axis_length smallint NOT NULL CHECK (axis_length >= 1),
+    values double precision[],
+    values_boolean boolean[],
+    statuses smallint[] NOT NULL,
+    reasons text[],
     support_count bigint CHECK (support_count IS NULL OR support_count >= 0),
     denominator_count bigint CHECK (denominator_count IS NULL OR denominator_count >= 0),
-    PRIMARY KEY (resource_id, content_version, target_id, cellule_key),
-    FOREIGN KEY (resource_id, content_version, cellule_key)
-      REFERENCES cellule_dimension(resource_id, content_version, cellule_key)
-      ON DELETE CASCADE,
-    CHECK ((status = 'measured' AND ((value IS NOT NULL) <> (value_boolean IS NOT NULL))
-            AND (value IS NULL OR
-                 value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)))
-        OR (status <> 'measured' AND value IS NULL AND value_boolean IS NULL)),
+    PRIMARY KEY (resource_id, content_version, target_id, bloc_key),
+    FOREIGN KEY (resource_id, content_version, axis_length)
+      REFERENCES cellule_resource_descriptor(resource_id, content_version, axis_length),
+    CONSTRAINT cellule_bloc_valeur CHECK (
+      (values IS NOT NULL AND values_boolean IS NULL
+       AND cardinality(values) = axis_length
+       AND cellule_nombres_iff_mesure(values, statuses))
+      OR (values IS NULL AND values_boolean IS NOT NULL
+       AND cardinality(values_boolean) = axis_length
+       AND cellule_membres_iff_mesure(values_boolean, statuses))),
+    CONSTRAINT cellule_bloc_etats CHECK (
+      cardinality(statuses) = axis_length
+      AND array_position(statuses, NULL) IS NULL
+      AND statuses <@ ARRAY[1,2,3,4,5]::smallint[]),
+    CONSTRAINT cellule_bloc_motifs CHECK (
+      cellule_motifs_valides(reasons, axis_length)),
     CHECK (denominator_count IS NULL OR support_count IS NULL
         OR denominator_count >= support_count)
 );
-CREATE TABLE cellule_fact_source (
+CREATE TABLE cellule_bloc_source (
     resource_id text NOT NULL,
     content_version text NOT NULL,
     target_id text NOT NULL,
-    cellule_key text NOT NULL,
+    bloc_key text NOT NULL,
     source_id text NOT NULL,
     vintage_id text NOT NULL,
-    PRIMARY KEY (resource_id, content_version, target_id, cellule_key, source_id, vintage_id),
-    FOREIGN KEY (resource_id, content_version, target_id, cellule_key)
-      REFERENCES cellule_fact(resource_id, content_version, target_id, cellule_key)
+    PRIMARY KEY (resource_id, content_version, target_id, bloc_key, source_id, vintage_id),
+    FOREIGN KEY (resource_id, content_version, target_id, bloc_key)
+      REFERENCES cellule_bloc(resource_id, content_version, target_id, bloc_key)
       ON DELETE CASCADE,
     FOREIGN KEY (source_id, vintage_id) REFERENCES source_vintage(source_id, vintage_id)
 );
-CREATE FUNCTION assert_cellule_fact_has_source() RETURNS trigger
-LANGUAGE plpgsql AS $m050_fact_source$
+CREATE FUNCTION assert_cellule_bloc_has_source() RETURNS trigger
+LANGUAGE plpgsql AS $m051_source$
 DECLARE cle record;
 BEGIN
  IF TG_OP = 'DELETE' THEN
@@ -1387,104 +1470,103 @@ BEGIN
  ELSE
    cle := NEW;
  END IF;
- IF EXISTS (SELECT 1 FROM cellule_fact f WHERE
+ IF EXISTS (SELECT 1 FROM cellule_bloc f WHERE
    f.resource_id=cle.resource_id AND f.content_version=cle.content_version
-   AND f.target_id=cle.target_id AND f.cellule_key=cle.cellule_key)
-   AND NOT EXISTS (SELECT 1 FROM cellule_fact_source s WHERE
+   AND f.target_id=cle.target_id AND f.bloc_key=cle.bloc_key)
+   AND NOT EXISTS (SELECT 1 FROM cellule_bloc_source s WHERE
      s.resource_id=cle.resource_id AND s.content_version=cle.content_version
-     AND s.target_id=cle.target_id AND s.cellule_key=cle.cellule_key) THEN
-   RAISE EXCEPTION 'cellule fact lacks a source-vintage association';
+     AND s.target_id=cle.target_id AND s.bloc_key=cle.bloc_key) THEN
+   RAISE EXCEPTION 'cellule bloc lacks a source-vintage association';
  END IF;
  RETURN NULL;
-END $m050_fact_source$;
-CREATE CONSTRAINT TRIGGER cellule_fact_source_required
-AFTER INSERT OR UPDATE ON cellule_fact DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION assert_cellule_fact_has_source();
-CREATE CONSTRAINT TRIGGER cellule_fact_source_not_empty
-AFTER INSERT OR UPDATE OR DELETE ON cellule_fact_source DEFERRABLE INITIALLY DEFERRED
-FOR EACH ROW EXECUTE FUNCTION assert_cellule_fact_has_source();
+END $m051_source$;
+CREATE CONSTRAINT TRIGGER cellule_bloc_source_required
+AFTER INSERT OR UPDATE ON cellule_bloc DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_cellule_bloc_has_source();
+CREATE CONSTRAINT TRIGGER cellule_bloc_source_not_empty
+AFTER INSERT OR UPDATE OR DELETE ON cellule_bloc_source DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION assert_cellule_bloc_has_source();
 CREATE TABLE cellule_comparison_group (
     resource_id text NOT NULL,
     content_version text NOT NULL,
-    cellule_key text NOT NULL,
+    bloc_key text NOT NULL,
     comparison_context text NOT NULL CHECK (length(trim(comparison_context)) > 0),
     group_id text NOT NULL CHECK (length(trim(group_id)) > 0),
     cohort_type text NOT NULL CHECK (cohort_type IN
       ('commune','epci','departement','region')),
     statistic text NOT NULL CHECK (length(trim(statistic)) > 0),
-    statistic_value double precision,
+    statistic_values double precision[] NOT NULL,
     member_count integer NOT NULL CHECK (member_count > 0),
     eligible_count integer NOT NULL CHECK (eligible_count >= 0),
     missing_count integer NOT NULL CHECK (missing_count >= 0),
     lineage_source_count integer NOT NULL CHECK (lineage_source_count >= 0),
+    axis_length smallint NOT NULL CHECK (axis_length >= 1),
     PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
-                 cohort_type, cellule_key),
-    FOREIGN KEY (resource_id, content_version, cellule_key)
-      REFERENCES cellule_dimension(resource_id, content_version, cellule_key)
-      ON DELETE CASCADE,
+                 cohort_type, bloc_key),
+    FOREIGN KEY (resource_id, content_version, axis_length)
+      REFERENCES cellule_resource_descriptor(resource_id, content_version, axis_length),
     CHECK (member_count = eligible_count + missing_count),
-    CHECK ((eligible_count = 0 AND statistic_value IS NULL) OR
-      (eligible_count > 0 AND statistic_value IS NOT NULL AND
-       statistic_value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)))
+    CONSTRAINT cellule_comparison_group_statistiques CHECK (
+      cardinality(statistic_values) = axis_length
+      AND cellule_statistiques_valides(statistic_values, eligible_count))
 );
 CREATE TABLE cellule_comparison_territory (
     resource_id text NOT NULL,
     content_version text NOT NULL,
-    cellule_key text NOT NULL,
+    bloc_key text NOT NULL,
     comparison_context text NOT NULL,
     group_id text NOT NULL,
     cohort_type text NOT NULL CHECK (cohort_type IN
       ('commune','epci','departement','region')),
     territory_id text NOT NULL REFERENCES territory_reference(territory_id),
-    value double precision,
-    status text NOT NULL CHECK (status IN
-      ('measured','suppressed','not_available','unsupported','not_published')),
-    rank integer CHECK (rank IS NULL OR rank > 0),
-    tie_count integer CHECK (tie_count IS NULL OR tie_count > 0),
-    rank_size integer CHECK (rank_size IS NULL OR rank_size > 0),
+    values double precision[] NOT NULL,
+    statuses smallint[] NOT NULL,
+    ranks integer[] NOT NULL,
+    tie_counts integer[] NOT NULL,
+    rank_sizes integer[] NOT NULL,
+    axis_length smallint NOT NULL CHECK (axis_length >= 1),
     PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
-                 cohort_type, cellule_key, territory_id),
+                 cohort_type, bloc_key, territory_id),
     FOREIGN KEY (resource_id, content_version, comparison_context, group_id,
-                 cohort_type, cellule_key)
+                 cohort_type, bloc_key)
       REFERENCES cellule_comparison_group(resource_id, content_version,
-        comparison_context, group_id, cohort_type, cellule_key) ON DELETE CASCADE,
-    CHECK ((status = 'measured' AND value IS NOT NULL AND
-            value NOT IN ('Infinity'::float8,'-Infinity'::float8,'NaN'::float8)
-            AND rank IS NOT NULL AND tie_count IS NOT NULL AND rank_size IS NOT NULL)
-        OR (status <> 'measured' AND value IS NULL AND rank IS NULL
-            AND tie_count IS NULL AND rank_size IS NULL)),
-    CHECK (status <> 'measured' OR (rank <= rank_size AND tie_count <= rank_size))
+        comparison_context, group_id, cohort_type, bloc_key) ON DELETE CASCADE,
+    CONSTRAINT cellule_comparison_territory_etats CHECK (
+      cardinality(statuses) = axis_length
+      AND array_position(statuses, NULL) IS NULL
+      AND statuses <@ ARRAY[1,2,3,4,5]::smallint[]),
+    CONSTRAINT cellule_comparison_territory_positions CHECK (
+      cardinality(values) = axis_length
+      AND cardinality(ranks) = axis_length
+      AND cardinality(tie_counts) = axis_length
+      AND cardinality(rank_sizes) = axis_length
+      AND cellule_positions_valides(values, statuses, ranks, tie_counts, rank_sizes))
 );
 CREATE TABLE cellule_comparison_source (
     resource_id text NOT NULL,
     content_version text NOT NULL,
-    cellule_key text NOT NULL,
+    bloc_key text NOT NULL,
     comparison_context text NOT NULL,
     group_id text NOT NULL,
     cohort_type text NOT NULL,
     source_id text NOT NULL,
     vintage_id text NOT NULL,
     PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
-                 cohort_type, cellule_key, source_id, vintage_id),
+                 cohort_type, bloc_key, source_id, vintage_id),
     FOREIGN KEY (resource_id, content_version, comparison_context, group_id,
-                 cohort_type, cellule_key)
+                 cohort_type, bloc_key)
       REFERENCES cellule_comparison_group(resource_id, content_version,
-        comparison_context, group_id, cohort_type, cellule_key) ON DELETE CASCADE,
+        comparison_context, group_id, cohort_type, bloc_key) ON DELETE CASCADE,
     FOREIGN KEY (source_id, vintage_id) REFERENCES source_vintage(source_id, vintage_id)
 );
-CREATE TABLE cellule_resource_descriptor (
-    resource_id text NOT NULL REFERENCES resource_publication(resource_id) ON DELETE CASCADE,
-    content_version text NOT NULL CHECK (length(content_version) > 0),
-    absence_rule text NOT NULL CHECK (absence_rule IN ('missing','no')),
-    descriptor jsonb NOT NULL CHECK (jsonb_typeof(descriptor) = 'object'),
-    PRIMARY KEY (resource_id, content_version)
-);
-GRANT SELECT ON cellule_dimension, cellule_fact, cellule_fact_source,
+GRANT SELECT ON cellule_bloc, cellule_bloc_source,
   cellule_comparison_group, cellule_comparison_territory,
   cellule_comparison_source, cellule_resource_descriptor TO lusk_reader;
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cellule_dimension, cellule_fact,
-  cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
-  cellule_comparison_source, cellule_resource_descriptor FROM lusk_reader;
-GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_dimension, cellule_fact,
-  cellule_fact_source, cellule_comparison_group, cellule_comparison_territory,
-  cellule_comparison_source, cellule_resource_descriptor TO lusk_publisher;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cellule_bloc, cellule_bloc_source,
+  cellule_comparison_group, cellule_comparison_territory,
+  cellule_comparison_source, cellule_resource_descriptor
+  FROM lusk_reader;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_bloc, cellule_bloc_source,
+  cellule_comparison_group, cellule_comparison_territory,
+  cellule_comparison_source, cellule_resource_descriptor
+  TO lusk_publisher;

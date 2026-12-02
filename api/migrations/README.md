@@ -248,6 +248,46 @@ Rscript scripts/publication.R apply <ids...> --to-legacy <id> [--to-legacy <id>]
 This migration publishes nothing and switches nothing. There is no down
 migration; the tables are additive.
 
+## Migration 051 (#1262) - Blocs de Cellules (one packed layout)
+
+`051_cellule_blocs.sql` replaces the per-Cellule layout of 050 with **Blocs de
+Cellules** (ADR-0050 amendment 2026-12-02). A Bloc stores the Cellules of one
+target that differ only along the version's declared packed axis: `values` (or
+`values_boolean` for a membership), `statuses` as codes of the closed Statut de
+Cellule set, and optional per-position `reasons`. A resource with no packed axis
+stores Blocs of length 1. The version's descriptor declares the packed axis
+(`axis_length`, `packed_axis`) and the declared `filterable_measures` (none by
+default; no projection is built).
+
+The per-element law is enforced twice: by the SQL CHECKs (paired-`unnest`
+formulation measured in #1254) and by the one writer's assertion. Provenance is
+per Bloc (`cellule_bloc_source`, deferred source-vintage constraint); the
+comparison store is packed along the same axis. Keys follow the compact grammar
+`^[A-Za-z0-9_.:-]{1,64}$` (the #1219 defect is fixed in `cle_cellule()`).
+
+050 was applied live; **this migration converts its rows in place** (one Cellule
+to one Bloc of length 1, same provenance, same comparison) and drops the
+per-Cellule relations (`cellule_fact`, `cellule_fact_source`,
+`cellule_dimension`). `densite` is today the only resource in the store; every
+fact is left identical. 050's own guarded tests are retired (applied live); this
+one keeps its guard until it is applied live (050+ rule), including a proof on a
+schema holding `densite` in the 050 layout.
+
+### Operator flow
+
+Apply 050 (already live) then:
+
+```powershell
+psql -v ON_ERROR_STOP=1 -f api/migrations/051_cellule_blocs.sql
+```
+
+**Migration 051 must be applied before `apply`, `listing` or the new API
+reader.** `apply` refuses a schema that has the 050 store column but not the Bloc
+layout with the typed reason `migration_051_absente`, before any read or write.
+Nothing switches automatically: a resource moves to the store only through
+`apply --to-cellules`, and returns through `apply --to-legacy` (#1241), exactly
+as for 050.
+
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
 `045_aedar_littoral_summary.sql` extends the AEDAR reference-only publication

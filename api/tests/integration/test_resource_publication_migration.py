@@ -24,9 +24,11 @@ MIGRATION = (Path(__file__).resolve().parents[2] /
              "migrations/046_resource_publication.sql")
 MIGRATION_050 = (Path(__file__).resolve().parents[2] /
                  "migrations/050_cellule_store.sql")
+MIGRATION_051 = (Path(__file__).resolve().parents[2] /
+                 "migrations/051_cellule_blocs.sql")
 SCHEMA = Path(__file__).resolve().parents[2] / "schema.sql"
 CELLULE_TABLES = (
-    "cellule_dimension", "cellule_fact", "cellule_fact_source",
+    "cellule_bloc", "cellule_bloc_source",
     "cellule_comparison_group", "cellule_comparison_territory",
     "cellule_comparison_source", "cellule_resource_descriptor",
 )
@@ -176,9 +178,10 @@ def test_migration_046_upgrade_preserves_every_existing_row_and_marker():
                 "SELECT count(*) FROM resource_publication_event").fetchone()[0] == 2
 
             # Fresh-install parity for the three new relations. A fresh install
-            # also carries every later migration, so apply 050 to the upgraded
-            # schema first and compare the Cellule store's relations too.
+            # also carries every later migration, so apply 050 and 051 to the
+            # upgraded schema first and compare the Cellule store's relations too.
             connection.execute(MIGRATION_050.read_text(encoding="utf-8"))
+            connection.execute(MIGRATION_051.read_text(encoding="utf-8"))
             connection.execute(f'SET search_path TO "{fresh}"')
             connection.execute(SCHEMA.read_text(encoding="utf-8"))
             for table in NEW_TABLES + CELLULE_TABLES:

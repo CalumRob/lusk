@@ -22,6 +22,15 @@ verifier_magasin_cellules <- function(con, operation = "apply") {
     stop(erreur_apply("migration_050_absente", paste0(
       operation, " : migration_050_absente: le registre ne porte pas de magasin ",
       "(migration 050 non appliquée) — zéro écriture.")))
+  # La disposition en Blocs de Cellules est la migration 051 : une base qui n'a
+  # que 050 ne peut pas recevoir le magasin, et aucun repli silencieux n'existe.
+  blocs <- nrow(DBI::dbGetQuery(con, paste0(
+    "SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() ",
+    "AND table_name='cellule_bloc'"))) > 0L
+  if (!blocs)
+    stop(erreur_apply("migration_051_absente", paste0(
+      operation, " : migration_051_absente: le magasin n'a pas la disposition en ",
+      "Blocs de Cellules (migration 051 non appliquée) — zéro écriture.")))
   invisible(TRUE)
 }
 

@@ -163,23 +163,28 @@ test_that("guarded: apply publishes the artefact into the Cellule store, fact fo
                    fixture$reference$content_version)
   expect_false(registre$retired[[1L]])
 
-  # The declared dimension: one Cellule for a resource with no axes, and every
-  # fact references it (the foreign key makes any other key impossible).
-  dimension <- DBI::dbGetQuery(con, paste0(
-    "SELECT cellule_key,coordinates::text AS coordinates FROM cellule_dimension ",
+  # The declared packed axis: one position for a resource with no axis, and the
+  # Bloc's cardinality references it (the foreign key makes another length
+  # impossible at rest).
+  descripteur_axe <- DBI::dbGetQuery(con, paste0(
+    "SELECT axis_length,packed_axis::text AS packed_axis,",
+    "filterable_measures::text AS filterable_measures FROM cellule_resource_descriptor ",
     "WHERE resource_id='densite'"))
-  expect_equal(nrow(dimension), 1L)
-  expect_identical(dimension$coordinates[[1L]], "{}")
+  expect_identical(descripteur_axe$axis_length[[1L]], 1L)
+  expect_identical(descripteur_axe$packed_axis[[1L]], "[{}]")
+  expect_identical(descripteur_axe$filterable_measures[[1L]], "{}")
   expect_equal(.guarded_cellules_nombre(con, paste0(
-    "SELECT count(*) FROM cellule_fact f WHERE f.resource_id='densite' AND NOT EXISTS ",
-    "(SELECT 1 FROM cellule_dimension d WHERE d.resource_id=f.resource_id ",
-    "AND d.content_version=f.content_version AND d.cellule_key=f.cellule_key)")), 0)
+    "SELECT count(*) FROM cellule_bloc f WHERE f.resource_id='densite' AND NOT EXISTS ",
+    "(SELECT 1 FROM cellule_resource_descriptor d WHERE d.resource_id=f.resource_id ",
+    "AND d.content_version=f.content_version AND d.axis_length=f.axis_length)")), 0)
 
-  # Facts: exactly the shape adapter's own rows, keyed by target.
+  # Facts: exactly the shape adapter's own rows, at position 1 of each Bloc.
   rows <- projeter_artefact_scalaire(fixture$artefact)
   faits <- DBI::dbGetQuery(con, paste0(
-    "SELECT target_id,target_type,value,status,reason,support_count,denominator_count ",
-    "FROM cellule_fact WHERE resource_id='densite' AND content_version=$1 ",
+    "SELECT target_id,target_type,values[1] AS value,",
+    "cellule_statut_nom(statuses[1]) AS status,reasons,",
+    "support_count,denominator_count ",
+    "FROM cellule_bloc WHERE resource_id='densite' AND content_version=$1 ",
     "ORDER BY target_type,target_id"), params = list(fixture$version))
   attendus <- rows$observations[order(rows$observations$territory_type,
                                       rows$observations$territory_id), , drop = FALSE]
@@ -189,30 +194,31 @@ test_that("guarded: apply publishes the artefact into the Cellule store, fact fo
   expect_identical(faits$target_type, as.character(attendus$territory_type))
   expect_equal(faits$value, as.numeric(attendus$value))
   expect_identical(faits$status, as.character(attendus$status))
-  expect_true(all(is.na(faits$reason)))
+  expect_true(all(is.na(faits$reasons)))
   expect_equal(as.numeric(faits$support_count), as.numeric(attendus$support_count))
   expect_equal(as.numeric(faits$denominator_count),
                as.numeric(attendus$denominator_count))
 
-  # Provenance: per Cellule, many-to-many, exactly the artefact's own pairs.
+  # Provenance: per Bloc, many-to-many, exactly the artefact's own pairs.
   sources <- DBI::dbGetQuery(con, paste0(
-    "SELECT target_id,source_id,vintage_id FROM cellule_fact_source ",
+    "SELECT target_id,source_id,vintage_id FROM cellule_bloc_source ",
     "WHERE resource_id='densite' ORDER BY target_id,source_id,vintage_id"))
   attendues <- rows$provenance[order(rows$provenance$territory_id), , drop = FALSE]
   expect_equal(nrow(sources), nrow(attendues))
   expect_identical(sources$target_id, as.character(attendues$territory_id))
   expect_identical(sources$source_id, as.character(attendues$source_id))
   expect_identical(sources$vintage_id, as.character(attendues$vintage_id))
-  # A Cellule never exists without a source vintage.
+  # A Bloc never exists without a source vintage.
   expect_equal(.guarded_cellules_nombre(con, paste0(
-    "SELECT count(*) FROM cellule_fact f WHERE f.resource_id='densite' AND NOT EXISTS ",
-    "(SELECT 1 FROM cellule_fact_source s WHERE s.resource_id=f.resource_id ",
+    "SELECT count(*) FROM cellule_bloc f WHERE f.resource_id='densite' AND NOT EXISTS ",
+    "(SELECT 1 FROM cellule_bloc_source s WHERE s.resource_id=f.resource_id ",
     "AND s.content_version=f.content_version AND s.target_id=f.target_id ",
-    "AND s.cellule_key=f.cellule_key)")), 0)
+    "AND s.bloc_key=f.bloc_key)")), 0)
 
-  # The producer-computed comparison, keyed the same way.
+  # The producer-computed comparison, packed at position 1.
   groupes <- DBI::dbGetQuery(con, paste0(
-    "SELECT comparison_context,group_id,cohort_type,statistic,statistic_value,",
+    "SELECT comparison_context,group_id,cohort_type,statistic,",
+    "statistic_values[1] AS statistic_value,",
     "member_count,eligible_count,missing_count,lineage_source_count ",
     "FROM cellule_comparison_group WHERE resource_id='densite' ",
     "ORDER BY comparison_context,group_id,cohort_type"))
@@ -233,8 +239,10 @@ test_that("guarded: apply publishes the artefact into the Cellule store, fact fo
                as.integer(groupes_attendus$lineage_source_count))
 
   territoires <- DBI::dbGetQuery(con, paste0(
-    "SELECT comparison_context,group_id,cohort_type,territory_id,value,status,rank,",
-    "tie_count,rank_size FROM cellule_comparison_territory WHERE resource_id='densite' ",
+    "SELECT comparison_context,group_id,cohort_type,territory_id,",
+    "values[1] AS value,cellule_statut_nom(statuses[1]) AS status,",
+    "ranks[1] AS rank,tie_counts[1] AS tie_count,rank_sizes[1] AS rank_size ",
+    "FROM cellule_comparison_territory WHERE resource_id='densite' ",
     "ORDER BY comparison_context,group_id,cohort_type,territory_id"))
   territoires_attendus <- rows$comparison$territories[order(
     rows$comparison$territories$comparison_context,
@@ -295,7 +303,7 @@ test_that("guarded: only the live version is stored", {
   apply_publication("densite", root = root, registre = premier$lock, con = con,
                     to_cellules = "densite")
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(*) FROM cellule_fact"), nrow(premier$projection$facts))
+    "SELECT count(*) FROM cellule_bloc"), nrow(premier$projection$facts))
 
   second <- .guarded_cellules_artefact(root, c(11, 11, 6, 4, NA, 101, 51, 9, 9, 31))
   expect_false(identical(second$version, premier$version))
@@ -306,16 +314,16 @@ test_that("guarded: only the live version is stored", {
     "cellule")
 
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(DISTINCT content_version) FROM cellule_fact"), 1)
+    "SELECT count(DISTINCT content_version) FROM cellule_bloc"), 1)
   expect_equal(.guarded_cellules_nombre(con, paste0(
-    "SELECT count(*) FROM cellule_fact WHERE content_version<>$1"),
+    "SELECT count(*) FROM cellule_bloc WHERE content_version<>$1"),
     second$version), 0)
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(*) FROM cellule_fact"), nrow(second$projection$facts))
+    "SELECT count(*) FROM cellule_bloc"), nrow(second$projection$facts))
   expect_equal(.guarded_cellules_nombre(con,
     "SELECT count(DISTINCT content_version) FROM cellule_comparison_group"), 1)
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(DISTINCT content_version) FROM cellule_dimension"), 1)
+    "SELECT count(DISTINCT content_version) FROM cellule_resource_descriptor"), 1)
 
   # Retirement removes the rows and keeps the append-only receipt.
   apply_publication("densite", retire = TRUE, root = root, registre = second$lock,
@@ -330,12 +338,12 @@ test_that("guarded: only the live version is stored", {
     "WHERE resource_id='densite' AND operation='retire'")) >= 1)
 })
 
-test_that("guarded: the store refuses an undeclared Cellule, a value without mesurée and an unknown status", {
+test_that("guarded: the store enforces the per-element law of a Bloc", {
   con <- .guarded_cellules_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   schema <- .guarded_cellules_schema(con)
-  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
-          add = TRUE, after = FALSE)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')), add = TRUE,
+          after = FALSE)
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
   fixture <- .guarded_cellules_artefact(root)
@@ -345,78 +353,83 @@ test_that("guarded: the store refuses an undeclared Cellule, a value without mes
   # RPostgres warns when a statement after a failed one opens a new result set;
   # the refusal itself is what this test asserts.
   refus <- function(sql) suppressWarnings(DBI::dbExecute(con, sql, params = list(version)))
+  ins <- function(id, colonnes) paste0(
+    "INSERT INTO cellule_bloc(resource_id,content_version,bloc_key,target_id,",
+    "target_type,axis_length,", colonnes, ") VALUES('densite',$1,'0','", id,
+    "','commune',1,")
 
-  # A fact can only reference a declared Cellule.
-  expect_error(refus(paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'inconnue','c1','commune',1,'measured')")),
-    "violates foreign key constraint")
-
+  # Lengths equal the declared packed-axis cardinality (axis_length = 1).
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY[1,2]::double precision[],ARRAY[1,1]::smallint[] )")),
+    "violates check constraint")
   # A value exists if and only if the Cellule is measured.
-  expect_error(refus(paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'measured')")),
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY[NULL]::double precision[],ARRAY[1]::smallint[] )")),
     "violates check constraint")
-  expect_error(refus(paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',12,'not_available')")),
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY[12]::double precision[],ARRAY[3]::smallint[] )")),
     "violates check constraint")
-
-  # The Statut de Cellule is one closed set.
-  expect_error(refus(paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',NULL,'inconnu')")),
+  # Non-finite measured values are refused (NULL value + measured already above).
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY['NaN'::float8],ARRAY[1]::smallint[] )")),
     "violates check constraint")
-
-  # The value is a number OR a boolean, exactly one, and only when measured.
-  expect_error(refus(paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,value_boolean,status) VALUES('densite',$1,'0','c9','commune',",
-    "12,true,'measured')")), "violates check constraint")
-  expect_error(refus(paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,status) VALUES('densite',$1,'0','c9','commune','measured')")),
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY['Infinity'::float8],ARRAY[1]::smallint[] )")),
+    "violates check constraint")
+  # The Statut de Cellule is one closed set, with no NULL element.
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY[NULL]::double precision[],ARRAY[9]::smallint[] )")),
+    "violates check constraint")
+  expect_error(refus(paste0(ins("c9", "values,statuses"),
+    "ARRAY[NULL]::double precision[],ARRAY[NULL]::smallint[] )")),
+    "violates check constraint")
+  # Exactly one typed value array.
+  expect_error(refus(paste0(ins("c9", "values,values_boolean,statuses"),
+    "ARRAY[12]::double precision[],ARRAY[true]::boolean[],ARRAY[1]::smallint[] )")),
     "violates check constraint")
   # A membership is a boolean value, and it is accepted (with its source vintage).
   suppressWarnings(DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0(ins("c10", "values_boolean,statuses"),
+      "ARRAY[true]::boolean[],ARRAY[1]::smallint[] )"), params = list(version))
     DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-      "target_type,value_boolean,status) VALUES('densite',$1,'0','c10','commune',true,'measured')"),
-      params = list(version))
-    DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_fact_source(resource_id,content_version,target_id,cellule_key,",
+      "INSERT INTO cellule_bloc_source(resource_id,content_version,target_id,bloc_key,",
       "source_id,vintage_id) VALUES('densite',$1,'c10','0','src_densite','2020')"),
       params = list(version))
   }))
   expect_true(suppressWarnings(DBI::dbGetQuery(con, paste0(
-    "SELECT value_boolean FROM cellule_fact WHERE resource_id='densite' ",
-    "AND target_id='c10'")))$value_boolean[[1L]])
+    "SELECT values_boolean[1] AS membre FROM cellule_bloc WHERE resource_id='densite' ",
+    "AND target_id='c10'")))$membre[[1L]])
+
+  # A reason must be non-blank and one per position.
+  expect_error(refus(paste0(ins("c9", "values,statuses,reasons"),
+    "ARRAY[NULL]::double precision[],ARRAY[2]::smallint[],ARRAY['  ']::text[] )")),
+    "violates check constraint")
 
   # The Règle d'absence is a closed, typed column on the version's descriptor.
   expect_error(suppressWarnings(DBI::dbExecute(con, paste0(
     "UPDATE cellule_resource_descriptor SET absence_rule='peut_etre' ",
     "WHERE resource_id='densite'"))), "violates check constraint")
 
-  # A Cellule that exists carries at least one source vintage: the constraint
+  # A Bloc that exists carries at least one source vintage: the constraint
   # trigger is deferred, so it fires when the writing transaction commits.
   expect_error(suppressWarnings(DBI::dbWithTransaction(con, DBI::dbExecute(con, paste0(
-    "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-    "target_type,value,status) VALUES('densite',$1,'0','c9','commune',12,'measured')"),
+    ins("c9", "values,statuses"),
+    "ARRAY[12]::double precision[],ARRAY[1]::smallint[] )"),
     params = list(version)))), "source-vintage")
 
   # An explicit status may carry a reason, and an absent value stays absent.
   DBI::dbWithTransaction(con, {
+    DBI::dbExecute(con, paste0(ins("c9", "values,statuses,reasons"),
+      "ARRAY[NULL]::double precision[],ARRAY[2]::smallint[],",
+      "ARRAY['secret statistique']::text[] )"), params = list(version))
     DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,",
-      "target_type,value,status,reason) VALUES('densite',$1,'0','c9','commune',NULL,",
-      "'suppressed','secret statistique')"), params = list(version))
-    DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_fact_source(resource_id,content_version,target_id,cellule_key,",
+      "INSERT INTO cellule_bloc_source(resource_id,content_version,target_id,bloc_key,",
       "source_id,vintage_id) VALUES('densite',$1,'c9','0','src_densite','2020')"),
       params = list(version))
   })
   motif <- suppressWarnings(DBI::dbGetQuery(con, paste0(
-    "SELECT status,reason,value FROM cellule_fact WHERE resource_id='densite' ",
+    "SELECT cellule_statut_nom(statuses[1]) AS status,reasons[1] AS reason,",
+    "values[1] AS value FROM cellule_bloc WHERE resource_id='densite' ",
     "AND target_id='c9'")))
   expect_identical(motif$status[[1L]], "suppressed")
   expect_identical(motif$reason[[1L]], "secret statistique")
@@ -444,7 +457,7 @@ test_that("guarded: the switch-over is an explicit per-resource decision", {
   expect_identical(etat$resource_id, c("indicateur_a", "indicateur_b"))
   expect_identical(etat$storage, c("cellule", "legacy"))
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(*) FROM cellule_fact WHERE resource_id='indicateur_b'"), 0)
+    "SELECT count(*) FROM cellule_bloc WHERE resource_id='indicateur_b'"), 0)
   expect_true(.guarded_cellules_nombre(con, paste0(
     "SELECT count(*) FROM scalar_observation WHERE indicator_id='indicateur_b'")) > 0)
 
@@ -462,7 +475,7 @@ test_that("guarded: the switch-over is an explicit per-resource decision", {
     "SELECT content_version FROM resource_publication WHERE resource_id='indicateur_a'"))
       $content_version[[1L]], a2$version)
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(*) FROM cellule_fact WHERE resource_id='indicateur_a'"),
+    "SELECT count(*) FROM cellule_bloc WHERE resource_id='indicateur_a'"),
     nrow(a2$projection$facts))
 
   # A flag on a resource whose artefact has no Cellule grain refuses, with zero writes.
@@ -497,7 +510,7 @@ test_that("guarded: apply refuses a schema without migration 050", {
   fixture <- .guarded_cellules_artefact(root)
   # A serving schema that predates migration 050: no store column, no store.
   DBI::dbExecute(con, "ALTER TABLE resource_publication DROP COLUMN storage")
-  DBI::dbExecute(con, "DROP TABLE cellule_fact_source, cellule_fact, cellule_dimension,
+  DBI::dbExecute(con, "DROP TABLE cellule_bloc_source, cellule_bloc,
     cellule_comparison_source, cellule_comparison_territory, cellule_comparison_group,
     cellule_resource_descriptor")
   avant <- DBI::dbGetQuery(con,
@@ -509,6 +522,29 @@ test_that("guarded: apply refuses a schema without migration 050", {
   # Zero writes.
   expect_identical(DBI::dbGetQuery(con,
     "SELECT resource_id,shape,content_version,retired FROM resource_publication"), avant)
+  expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM scalar_observation"), 0)
+})
+
+test_that("guarded: apply refuses a schema with the store column but no Bloc layout", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_cellules_artefact(root)
+  # 050 is present (the storage column exists) but the Bloc layout is not.
+  DBI::dbExecute(con, "DROP TABLE cellule_bloc_source, cellule_bloc CASCADE")
+  avant <- DBI::dbGetQuery(con,
+    "SELECT resource_id,shape,content_version,storage,retired FROM resource_publication")
+  err <- tryCatch(apply_publication("densite", root = root, registre = fixture$lock,
+                                    con = con), error = identity)
+  expect_s3_class(err, "erreur_apply")
+  expect_identical(err$refus, "migration_051_absente")
+  expect_identical(DBI::dbGetQuery(con,
+    "SELECT resource_id,shape,content_version,storage,retired FROM resource_publication"),
+    avant)
   expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM scalar_observation"), 0)
 })
 
@@ -533,7 +569,7 @@ test_that("guarded: --to-legacy returns densite to its shape's tables, fact for 
   avant <- .guarded_cellules_lignes_forme(con)
   expect_equal(nrow(avant$observations), 10L)
   expect_true(nrow(avant$comparison_group) > 0L)
-  expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM cellule_fact"), 0)
+  expect_equal(.guarded_cellules_nombre(con, "SELECT count(*) FROM cellule_bloc"), 0)
 
   # 2. The explicit switch-over (#1216), for THIS resource only.
   apply_publication("densite", root = root, registre = fixture$lock, con = con,
@@ -542,7 +578,7 @@ test_that("guarded: --to-legacy returns densite to its shape's tables, fact for 
     "SELECT storage FROM resource_publication WHERE resource_id='densite'"))$storage[[1L]],
     "cellule")
   expect_equal(.guarded_cellules_nombre(con,
-    "SELECT count(*) FROM cellule_fact WHERE resource_id='densite'"),
+    "SELECT count(*) FROM cellule_bloc WHERE resource_id='densite'"),
     nrow(avant$observations))
 
   # Make the abandoned shape rows observably NOT the artefact's facts, so the

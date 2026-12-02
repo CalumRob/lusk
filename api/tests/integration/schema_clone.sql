@@ -37,6 +37,21 @@ BEGIN
       dst, r.relname, src, r.relname);
   END LOOP;
 
+  -- Functions BEFORE any CHECK constraint that calls one (the store's
+  -- per-element law lives in IMMUTABLE SQL functions). The body is unqualified
+  -- and resolves through the destination search_path, exactly like a fresh
+  -- schema.sql install.
+  FOR r IN
+    SELECT p.oid
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = src
+    ORDER BY p.proname, p.oid
+  LOOP
+    EXECUTE replace(replace(pg_get_functiondef(r.oid),
+                            format('"%I".', src), format('%I.', dst)),
+                    format('%I.', src), format('%I.', dst));
+  END LOOP;
+
   -- CHECK / PRIMARY KEY / UNIQUE / EXCLUSION constraints, with their names.
   FOR r IN
     SELECT t.relname, c.conname, pg_get_constraintdef(c.oid) AS def
@@ -79,18 +94,7 @@ BEGIN
                            format('%I.', src), format('%I.', dst)));
   END LOOP;
 
-  -- Functions before triggers; the body is unqualified and resolves through
-  -- the destination search_path, exactly like a fresh schema.sql install.
-  FOR r IN
-    SELECT p.oid
-    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = src
-    ORDER BY p.proname, p.oid
-  LOOP
-    EXECUTE replace(replace(pg_get_functiondef(r.oid),
-                            format('"%I".', src), format('%I.', dst)),
-                    format('%I.', src), format('%I.', dst));
-  END LOOP;
+  -- (Functions were cloned before the CHECK constraints that call them.)
 
   -- Triggers, with their names and timing/condition text.
   FOR r IN
