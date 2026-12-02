@@ -36,13 +36,15 @@ pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "cellule-store-guarded-postgres.R"
+MIGRATION_050 = ROOT / "api" / "migrations" / "050_cellule_store.sql"
+MIGRATION_051 = ROOT / "api" / "migrations" / "051_cellule_blocs.sql"
 REFERENCE_VERSION = "reference-v1"
 # The Cellule store's own tables (pipeline/R/cellules_ressource.R: CELLULE_TABLES).
 # A return must leave none of the resource's rows in any of them.
 CELLULE_TABLES = (
     "cellule_comparison_source", "cellule_comparison_territory",
-    "cellule_comparison_group", "cellule_fact_source", "cellule_fact",
-    "cellule_dimension", "cellule_resource_descriptor",
+    "cellule_comparison_group", "cellule_bloc_source", "cellule_bloc",
+    "cellule_resource_descriptor",
 )
 # The bounded reference the pipeline fixture computes the artefact's comparison
 # on (pipeline/tests/testthat/helper-artefacts-ressource.R:
@@ -400,7 +402,7 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
             "WHERE resource_id IN ('part_passoires','distribution_dpe')").fetchall())
         assert registre == {DEPENDENCY: "cellule", PROFILE: "legacy"}
         assert fixture.publisher.execute(
-            "SELECT count(*) FROM cellule_fact WHERE resource_id='part_passoires'"
+            "SELECT count(*) FROM cellule_bloc WHERE resource_id='part_passoires'"
         ).fetchone()[0] == 10
         cellule = _ask(fixture.client, requests)
         for label in avant:
@@ -439,7 +441,7 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
             "SELECT value FROM scalar_observation WHERE indicator_id='part_passoires' "
             "AND territory_id='c1'").fetchone() == (0.9,)
         assert fixture.publisher.execute(
-            "SELECT count(*) FROM cellule_fact WHERE resource_id='part_passoires'"
+            "SELECT count(*) FROM cellule_bloc WHERE resource_id='part_passoires'"
         ).fetchone()[0] == 0
         apres = _ask(fixture.client, requests)
         for label in avant:
@@ -519,3 +521,120 @@ def test_the_round_trip_to_legacy_answers_identically_apart_from_the_declared_ru
         assert apres, "no request was answered"
         for label in avant:
             assert apres[label] == avant[label], label
+
+def _downgrade_store_to_050(publisher):
+    """Rewrite the live Bloc rows into the 050 per-Cellule layout, as a rehearsal.
+
+    This is a fixture of the pre-051 state (migration 050 applied, densite's rows
+    stored one Cellule per row), never a production conversion: it lets the 051
+    guarded proof apply the real migration to exactly the layout it targets.
+    """
+    for table in ("cellule_bloc", "cellule_bloc_source",
+                  "cellule_comparison_group", "cellule_comparison_territory",
+                  "cellule_comparison_source"):
+        publisher.execute(f"CREATE TABLE {table}_backup AS SELECT * FROM {table}")
+    publisher.execute("DROP TABLE cellule_bloc_source, cellule_bloc")
+    publisher.execute("DROP TABLE cellule_comparison_source, "
+                      "cellule_comparison_territory, cellule_comparison_group")
+    # 050's additive DDL creates the per-Cellule relations (the 051 relations
+    # whose names it would reuse are gone or renamed here).
+    publisher.execute(MIGRATION_050.read_text(encoding="utf-8"))
+    with publisher.transaction():
+        publisher.execute(
+            """INSERT INTO cellule_dimension(resource_id,content_version,cellule_key,coordinates)
+               SELECT DISTINCT resource_id,content_version,'0','{}'::jsonb
+               FROM cellule_bloc_backup""")
+        publisher.execute(
+            """INSERT INTO cellule_fact(resource_id,content_version,cellule_key,target_id,
+                 target_type,value,value_boolean,status,reason,support_count,denominator_count)
+               SELECT resource_id,content_version,bloc_key,target_id,target_type,
+                 values[1],values_boolean[1],cellule_statut_nom(statuses[1]),
+                 reasons[1],support_count,denominator_count
+               FROM cellule_bloc_backup""")
+        publisher.execute(
+            """INSERT INTO cellule_fact_source(resource_id,content_version,target_id,
+                 cellule_key,source_id,vintage_id)
+               SELECT resource_id,content_version,target_id,bloc_key,source_id,vintage_id
+               FROM cellule_bloc_source_backup""")
+    publisher.execute(
+        """INSERT INTO cellule_comparison_group(resource_id,content_version,cellule_key,
+             comparison_context,group_id,cohort_type,statistic,statistic_value,
+             member_count,eligible_count,missing_count,lineage_source_count)
+           SELECT resource_id,content_version,bloc_key,comparison_context,group_id,
+             cohort_type,statistic,statistic_values[1],member_count,eligible_count,
+             missing_count,lineage_source_count
+           FROM cellule_comparison_group_backup""")
+    publisher.execute(
+        """INSERT INTO cellule_comparison_territory(resource_id,content_version,cellule_key,
+             comparison_context,group_id,cohort_type,territory_id,value,status,rank,
+             tie_count,rank_size)
+           SELECT resource_id,content_version,bloc_key,comparison_context,group_id,
+             cohort_type,territory_id,values[1],cellule_statut_nom(statuses[1]),
+             ranks[1],tie_counts[1],rank_sizes[1]
+           FROM cellule_comparison_territory_backup""")
+    publisher.execute(
+        """INSERT INTO cellule_comparison_source(resource_id,content_version,cellule_key,
+             comparison_context,group_id,cohort_type,source_id,vintage_id)
+           SELECT resource_id,content_version,bloc_key,comparison_context,group_id,
+             cohort_type,source_id,vintage_id
+           FROM cellule_comparison_source_backup""")
+
+
+def test_migration_051_converts_a_050_schema_to_identical_answers():
+    """050+ rule: 051 keeps its own guarded proof until it is applied live.
+
+    A schema holding densite in the 050 layout, after the real migration 051,
+    answers byte-identically and stores the same Blocs the 051 writer produced.
+    """
+    with cellule_store_fixture() as fixture:
+        avant = _read_answers(fixture.client)
+        _run_fixture(fixture, "to-cellules")
+        _downgrade_store_to_050(fixture.publisher)
+        assert fixture.publisher.execute(
+            "SELECT count(*) FROM cellule_fact").fetchone()[0] > 0
+        assert fixture.publisher.execute(
+            "SELECT to_regclass('cellule_bloc')").fetchone()[0] is None
+
+        fixture.publisher.execute(MIGRATION_051.read_text(encoding="utf-8"))
+        # The migration recreates relations after the fixture's blanket grant;
+        # re-grant to the guarded reader role exactly as the fixture did.
+        reader_role = urlsplit(fixture.config["LUSK_TEST_READ_DSN"]).username
+        fixture.publisher.execute(
+            f'GRANT SELECT ON ALL TABLES IN SCHEMA "{fixture.schema}" TO "{reader_role}"')
+
+        # The real migration rebuilt the 051 layout from the 050 rows, exactly.
+        for table in ("cellule_bloc", "cellule_bloc_source",
+                      "cellule_comparison_group", "cellule_comparison_territory",
+                      "cellule_comparison_source"):
+            diff = fixture.publisher.execute(
+                f"""SELECT count(*) FROM (
+                      (SELECT * FROM {table}
+                       EXCEPT SELECT * FROM {table}_backup)
+                      UNION ALL
+                      (SELECT * FROM {table}_backup
+                       EXCEPT SELECT * FROM {table})) AS diff""").fetchone()[0]
+            assert diff == 0, table
+        assert fixture.publisher.execute(
+            "SELECT to_regclass('cellule_fact')").fetchone()[0] is None
+
+        # Replay-safe: a second run changes nothing (the deferred triggers are
+        # dropped and recreated, the conversion block is skipped).
+        tables = ("cellule_bloc", "cellule_bloc_source",
+                  "cellule_comparison_group", "cellule_comparison_territory",
+                  "cellule_comparison_source")
+        before_replay = {table: fixture.publisher.execute(
+            f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables}
+        fixture.publisher.execute(MIGRATION_051.read_text(encoding="utf-8"))
+        after_replay = {table: fixture.publisher.execute(
+            f"SELECT count(*) FROM {table}").fetchone()[0] for table in tables}
+        assert after_replay == before_replay
+
+        apres = _read_answers(fixture.client)
+        assert apres, "no request was answered"
+        for label in avant:
+            assert (_without_declared_rule(apres[label])
+                    == _without_declared_rule(avant[label])), label
+        # The store's own declared Règle d'absence survives the conversion.
+        status, body = apres["facts-commune"]
+        assert status == 200, body
+        assert body["descriptor"]["absence_rule"] == "missing"

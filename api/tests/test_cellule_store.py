@@ -38,7 +38,7 @@ class RecordingConnection:
 
     def execute(self, query, params=None):
         self.calls.append((query, params))
-        if "FROM cellule_fact f" in query:
+        if "FROM cellule_bloc f" in query:
             if "f.target_id=ANY(%s::text[])" in query:
                 return Result(rows=self.cohort_rows)
             return Result(row=self.fact_row)
@@ -67,7 +67,7 @@ def test_a_legacy_read_never_names_a_cellule_relation():
         connection, rows, "demographie", "population") == rows
     assert cellule_store.scalar_resources(connection, "demographie", "population") == []
     for query, _params in connection.calls:
-        assert "cellule_fact" not in query and "cellule_resource_descriptor" not in query
+        assert "cellule_bloc" not in query and "cellule_resource_descriptor" not in query
 
 
 def test_the_registry_column_is_the_only_selector():
@@ -110,11 +110,12 @@ def test_a_cellule_fact_is_presented_in_the_scalar_response_layout():
     assert row["sources"][0]["source_id"] == "census"
     fact_query, params = connection.calls[-1]
     assert params == ("v1", "densite", "35238", "commune")
-    for column in ("f.value", "f.status", "f.support_count", "f.denominator_count",
+    for column in ("e.value", "cellule_statut_nom(e.code)", "f.support_count", "f.denominator_count",
                    "d.descriptor->>'label'", "d.descriptor->>'unit'",
                    "d.descriptor->>'direction'", "d.descriptor->>'comparison_facet'",
                    "d.descriptor->>'descriptor_version'",
-                   "FROM cellule_fact_source fs", "AS sources"):
+                   "FROM cellule_bloc_source fs", "AS sources",
+                   "unnest(f.values, f.statuses)", "cellule_statut_nom"):
         assert column in fact_query, column
 
 
@@ -194,8 +195,9 @@ def test_a_cohort_read_uses_the_live_version_and_the_shared_provenance_join():
         connection, "densite", "v1", "commune", ["c1", "c2"], selected) == rows
     query, params = connection.calls[-1]
     assert params == ("densite", "v1", "commune", ["c1", "c2"])
-    for column in ("f.target_id AS territory_id", "FROM cellule_fact f",
-                   "LEFT JOIN cellule_fact_source s", "f.status",
+    for column in ("f.target_id AS territory_id", "FROM cellule_bloc f",
+                   "LEFT JOIN cellule_bloc_source s", "cellule_statut_nom(e.code) AS status",
+                   "unnest(f.values, f.statuses)",
                    "sv.reference_date", "ORDER BY f.target_id,s.source_id,s.vintage_id"):
         assert column in query, column
 
@@ -216,7 +218,7 @@ def test_cohort_counts_are_version_bound():
         assert params == ("densite", "v1", ["c1"]) or params == ("densite", "v1", "commune", ["c1"])
 
 
-@pytest.mark.parametrize("table", ["cellule_fact", "cellule_dimension",
+@pytest.mark.parametrize("table", ["cellule_bloc", "cellule_bloc_source",
                                    "cellule_comparison_group",
                                    "cellule_resource_descriptor"])
 def test_every_cellule_relation_is_read_through_the_registry_gate(table):
@@ -255,7 +257,7 @@ def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(mo
                                    "prix-descriptor-v1"))
             if "SELECT territory_type FROM territory_reference" in query:
                 return Result(row=("commune",))
-            if "FROM cellule_fact f" in query:
+            if "FROM cellule_bloc f" in query:
                 return Result(row=("prix_m2", "35238", "commune", 525.0, "measured", 12, 20,
                                    "Prix au m²", "€/m²", "low", "prix_m2",
                                    "prix-descriptor-v1", "missing", "v1", facts["sources"]))
@@ -301,7 +303,7 @@ def test_the_scalar_facet_preflight_counts_the_store_rows(monkeypatch):
                                    "prix-descriptor-v1"))
             if "SELECT territory_type FROM territory_reference" in query:
                 return Result(row=("commune",))
-            if "FROM cellule_fact" in query:
+            if "FROM cellule_bloc" in query:
                 return Result(row=(1,))
             raise AssertionError(query)
 
@@ -368,7 +370,7 @@ def test_a_dynamic_comparison_counts_the_store_rows():
     assert cellule_store.comparison_input_counts(
         connection, "densite", "v1", ["c1", "c2"]) == (3, 3)
     for query, params in connection.calls:
-        assert "FROM cellule_fact" in query or "FROM cellule_fact_source" in query
+        assert "FROM cellule_bloc" in query or "FROM cellule_bloc_source" in query
         assert params == ("densite", "v1", ["c1", "c2"])
 
 
@@ -393,7 +395,7 @@ def test_a_profile_dependency_row_keeps_its_descriptor_without_a_fact():
             if "FROM cellule_resource_descriptor d" in query:
                 return Result(rows=[("part_passoires", "Part de passoires", "kWh",
                                      "high", "part_passoires", ["commune"], "part-v1")])
-            if "FROM cellule_fact f" in query:
+            if "FROM cellule_bloc f" in query:
                 return Result(rows=[("part_passoires", "c2", 0.8, "measured")])
             raise AssertionError(query)
 
@@ -416,6 +418,6 @@ class _EmptyFacts:
         if "FROM cellule_resource_descriptor d" in query:
             return Result(rows=[("part_passoires", "Part de passoires", "kWh", "high",
                                  "part_passoires", ["commune"], "part-v1")])
-        if "FROM cellule_fact f" in query:
+        if "FROM cellule_bloc f" in query:
             return Result(rows=[])
         raise AssertionError(query)

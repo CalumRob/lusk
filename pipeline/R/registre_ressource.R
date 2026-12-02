@@ -25,6 +25,21 @@ verifier_magasin_cellules <- function(con, operation = "apply") {
   invisible(TRUE)
 }
 
+# La disposition en Blocs de Cellules est la migration 051. Seul l'ÉCRIVAIN du
+# magasin l'exige : `listing`, l'adoption et un `apply` qui ne déplace aucune
+# ressource n'ont pas besoin des relations du magasin, et une base encore en 050
+# doit rester lisible.
+verifier_magasin_blocs <- function(con, operation = "apply") {
+  blocs <- nrow(DBI::dbGetQuery(con, paste0(
+    "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() ",
+    "AND table_name='cellule_bloc' AND column_name='values'"))) > 0L
+  if (!blocs)
+    stop(erreur_apply("migration_051_absente", paste0(
+      operation, " : migration_051_absente: le magasin n'a pas la disposition en ",
+      "Blocs de Cellules (migration 051 non appliquée) — zéro écriture.")))
+  invisible(TRUE)
+}
+
 # Lecture du registre -> data.frame(ressource, version, forme, storage, retired)
 # tel que plan_publication() le consomme. Les lignes retired sont conservées avec
 # leur version : ainsi un artefact retiré n'est pas reproposé par `plan` (sa

@@ -1,0 +1,168 @@
+"""Fast (DB-free) contract for migration 051 / schema.sql parity (#1262, ADR-0050).
+
+050 is applied live, so the current store layout is the Bloc layout introduced by
+migration 051. This contract is retained until 051 is applied live (050+ rule).
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+M051 = ROOT / "api/migrations/051_cellule_blocs.sql"
+SCHEMA = ROOT / "api/schema.sql"
+
+BLOC_TABLES = (
+    "cellule_bloc", "cellule_bloc_source",
+    "cellule_comparison_group", "cellule_comparison_territory",
+    "cellule_comparison_source", "cellule_resource_descriptor",
+)
+PER_ELEMENT_FUNCTIONS = (
+    "cellule_nombres_iff_mesure", "cellule_membres_iff_mesure",
+    "cellule_axe_valide", "cellule_motifs_valides",
+    "cellule_statistiques_valides", "cellule_positions_valides",
+)
+
+
+def _m():
+    return M051.read_text(encoding="utf-8")
+
+
+def _block(text, table):
+    marker = "CREATE TABLE " + table
+    if marker not in text:
+        marker = "CREATE TABLE IF NOT EXISTS " + table
+    start = text.index(marker)
+    end = text.index(");", start) + 2
+    return text[start:end]
+
+
+def _normalised(body):
+    return body.replace("CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ")
+
+
+def test_migration_051_owns_its_transaction_and_converts_050_in_place():
+    m = _m()
+    assert m.lstrip().startswith("BEGIN;")
+    assert m.rstrip().endswith("COMMIT;")
+    assert "WITHOUT --single-transaction" in m
+    # One layout only: the 050 facts become Blocs and their relations go.
+    assert "INSERT INTO cellule_bloc(" in m
+    assert "FROM cellule_fact f" in m
+    assert "DROP TABLE IF EXISTS cellule_fact_source, cellule_fact, cellule_dimension" in m
+    # No second (scalar) storage state and no scalar side table.
+    assert "cellule_fact" in m  # only as the converted source
+    assert "CREATE TABLE IF NOT EXISTS cellule_fact" not in m
+
+
+def test_the_bloc_row_carries_both_typed_value_arrays_and_the_closed_status_set():
+    body = _block(_m(), "cellule_bloc")
+    assert "values double precision[]" in body
+    assert "values_boolean boolean[]" in body
+    assert "statuses smallint[] NOT NULL" in body
+    assert "cardinality(values) = axis_length" in body
+    assert "cardinality(values_boolean) = axis_length" in body
+    assert "statuses <@ ARRAY[1,2,3,4,5]::smallint[]" in body
+    # The per-element law is the measured paired-`unnest` formulation.
+    assert "unnest(v)" in _m() and "unnest(s)" in _m()
+    code = "\n".join(line for line in _m().splitlines()
+                     if not line.lstrip().startswith("--"))
+    assert "generate_subscripts" not in code
+    assert "cellule_nombres_iff_mesure(values, statuses)" in body
+    assert "cellule_membres_iff_mesure(values_boolean, statuses)" in body
+    # Lengths come from the version's declared packed-axis cardinality.
+    assert ("FOREIGN KEY (resource_id, content_version, axis_length)\n"
+            "      REFERENCES cellule_resource_descriptor(resource_id, content_version, axis_length)"
+            in body)
+
+
+def test_provenance_is_per_bloc_and_deferred():
+    body = _block(_m(), "cellule_bloc_source")
+    assert "bloc_key text NOT NULL" in body
+    assert "cellule_bloc_source_required" in _m()
+    assert "cellule bloc lacks a source-vintage association" in _m()
+    # Replay-safe: the triggers are dropped before being recreated.
+    assert "DROP TRIGGER IF EXISTS cellule_bloc_source_required ON cellule_bloc" in _m()
+    assert ("DROP TRIGGER IF EXISTS cellule_bloc_source_not_empty "
+            "ON cellule_bloc_source" in _m())
+
+
+def test_the_descriptor_declares_the_packed_axis_and_filterable_measures():
+    m = _m()
+    for column in ("axis_length smallint NOT NULL DEFAULT 1",
+                   "packed_axis jsonb NOT NULL DEFAULT '[{}]'::jsonb",
+                   "filterable_measures text[] NOT NULL DEFAULT '{}'"):
+        assert column in m, column
+    assert "CHECK (cellule_axe_valide(packed_axis, axis_length))" in m
+    assert "cellule_mesures_filtrables_valides(filterable_measures)" in m
+    # Positions are part of the version: the descriptor is keyed by the version.
+    assert ("PRIMARY KEY (resource_id, content_version)" in
+            _block(SCHEMA.read_text(encoding="utf-8"), "cellule_resource_descriptor"))
+
+
+def test_the_comparison_store_is_packed_on_the_same_axis():
+    group = _block(_m(), "cellule_comparison_group")
+    assert "statistic_values double precision[] NOT NULL" in group
+    assert "cardinality(statistic_values) = axis_length" in group
+    territory = _block(_m(), "cellule_comparison_territory")
+    for column in ("values double precision[] NOT NULL",
+                   "statuses smallint[] NOT NULL", "ranks integer[] NOT NULL",
+                   "tie_counts integer[] NOT NULL", "rank_sizes integer[] NOT NULL"):
+        assert column in territory
+    assert "cellule_positions_valides(values, statuses, ranks, tie_counts, rank_sizes)" in territory
+    # The declared evidence counts remain declared columns of the store.
+    for column in ("member_count integer NOT NULL", "eligible_count integer NOT NULL",
+                   "missing_count integer NOT NULL",
+                   "lineage_source_count integer NOT NULL"):
+        assert column in group
+
+
+def test_the_status_names_are_spelled_once_from_the_closed_set():
+    m = _m()
+    assert "FUNCTION cellule_statut_nom(code smallint)" in m
+    code = "\n".join(line for line in m.splitlines()
+                     if not line.lstrip().startswith("--"))
+    for name in ("measured", "suppressed", "not_available", "unsupported",
+                 "not_published"):
+        assert f"'{name}'" in code
+    schema = SCHEMA.read_text(encoding="utf-8")
+    assert "CREATE FUNCTION cellule_statut_nom(code smallint)" in schema
+    assert "CREATE TABLE cellule_statut " not in schema
+
+
+def test_reader_can_select_but_not_mutate_the_bloc_store():
+    m = _m()
+    select = "cellule_bloc" + m.split("GRANT SELECT ON cellule_bloc")[1].split(";")[0]
+    revoke = m.split("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cellule_bloc")[1].split(";")[0]
+    publisher = m.split("GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_bloc")[1].split(";")[0]
+    for table in BLOC_TABLES:
+        assert table in select, table
+        assert table in revoke, table
+        assert table in publisher, table
+    assert "TO lusk_reader" in select
+    assert "FROM lusk_reader" in revoke
+    assert "TO lusk_publisher" in publisher
+
+
+@pytest.mark.parametrize("table", ["cellule_bloc", "cellule_bloc_source",
+                                   "cellule_comparison_group",
+                                   "cellule_comparison_territory",
+                                   "cellule_comparison_source"])
+def test_fresh_schema_matches_migration_051(table):
+    schema = SCHEMA.read_text(encoding="utf-8")
+    assert (f"CREATE TABLE {table}" in schema), table
+    assert (_normalised(_block(_m(), table))
+            == _normalised(_block(schema, table))), f"schema.sql drift for {table}"
+
+
+def test_fresh_schema_carries_the_descriptor_declaration_and_no_050_tables():
+    schema = SCHEMA.read_text(encoding="utf-8")
+    body = _block(schema, "cellule_resource_descriptor")
+    assert "axis_length smallint NOT NULL DEFAULT 1 CHECK (axis_length >= 1)" in body
+    assert "packed_axis jsonb NOT NULL DEFAULT '[{}]'::jsonb" in body
+    assert "filterable_measures text[] NOT NULL DEFAULT '{}'" in body
+    assert "CONSTRAINT cellule_resource_descriptor_axe" in body
+    assert "cellule_axe_valide(packed_axis, axis_length)" in body
+    for old in ("cellule_dimension", "cellule_fact ", "cellule_fact_source"):
+        assert re.search(r"CREATE TABLE " + re.escape(old.strip()) + r"\b", schema) is None

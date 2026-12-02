@@ -83,22 +83,18 @@ def test_reader_can_select_but_not_mutate_the_cellule_store():
     assert "TO lusk_publisher" in publisher
 
 
-def test_fresh_schema_matches_migration_050():
+def test_fresh_schema_carries_the_051_bloc_layout_and_the_050_store_column():
+    """Retired here, moved to migration 051: 050 is applied live, so its own
+    fresh-install parity is now the Bloc layout's contract
+    (``test_cellule_bloc_migration_contract.py``). The registry's store column,
+    added by 050, is still exactly its definition: it must not drift."""
     schema = SCHEMA.read_text(encoding="utf-8")
-    migrated = _m()
-    for table in CELLULE_TABLES:
-        assert f"CREATE TABLE {table}" in schema, table
-    for grant in (
-        "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON cellule_dimension, cellule_fact,",
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON cellule_dimension, cellule_fact,",
-    ):
-        assert grant in schema
-    # The store column is added exactly as the migration adds it, so migration
-    # 046's block stays the single definition of the registry table.
+    assert "CREATE TABLE cellule_bloc (" in schema
+    assert "CREATE TABLE cellule_dimension" not in schema
     assert ("ALTER TABLE resource_publication\n"
-            "  ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'"
-            in schema)
-    # Same typed fact and descriptor bodies as the migration.
-    for table in CELLULE_TABLES:
-        assert (_normalised(_block(migrated, table))
-                == _normalised(_block(schema, table))), f"schema.sql drift for {table}"
+            "  ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'\n"
+            "  CHECK (storage IN ('legacy','cellule'));") in schema
+    assert ("ALTER TABLE resource_publication\n"
+            "  ADD COLUMN IF NOT EXISTS storage text NOT NULL DEFAULT 'legacy'\n"
+            "  CHECK (storage IN ('legacy','cellule'));") in _m()
+

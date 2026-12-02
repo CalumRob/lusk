@@ -1,18 +1,21 @@
 """Read the Cellule store (ADR-0050) for resources the registry places there.
 
-One store for every resource: a declared dimension of Cellules per resource
-version, facts keyed ``(resource, version, target, cellule)``, per-Cellule
-provenance many-to-many with ``source_vintage``, and one producer-computed
-comparison store. Nothing here is specific to a shape: a resource is read from
-this store because ``resource_publication.storage`` says so, never because of its
-shape or of which tables happen to have rows.
+One store for every resource: facts are stored as **Blocs de Cellules**
+(ADR-0050 amendment 2026-12-02, #1262) -- an array of values and an array of
+Statuts de Cellule over the resource version's declared packed axis. This
+module expands a Bloc server-side into the one-row-per-Cellule layout the
+existing response builders already consume; packed arrays never reach the app,
+and the API/app contract is unchanged. A resource with no packed axis has Blocs
+of length 1.
+
+A resource is read from this store because ``resource_publication.storage`` says
+so, never because of its shape or of which tables happen to have rows.
 
 ADR-0050 leaves the API grammar for its own ticket, so a Cellule-stored scalar is
-still served in the scalar response contract. This module therefore presents the
-Cellule rows in the row layout the existing response builders already consume.
-That projection is the read counterpart of the temporary shape -> Cellules
-converter at artefact build: both disappear with the shape adapters, and neither
-is a second implementation of the response.
+still served in the scalar response contract. That projection is the read
+counterpart of the temporary shape -> Blocs converter at artefact build: both
+disappear with the shape adapters, and neither is a second implementation of the
+response.
 
 Every Cellule table is reached only after the registry has said that some
 resource lives there, so a serving schema older than migration 050 (or a read
@@ -30,6 +33,12 @@ _ALLOWED_LEVELS_ARRAY = (
     "THEN ARRAY(SELECT jsonb_array_elements_text(d.descriptor->'allowed_levels')) "
     "ELSE ARRAY[]::text[] END"
 )
+
+# One Stored Bloc's packed position: values/statuses position-paired by
+# ``unnest`` (#1254: the paired ``unnest`` form, not the indexing loop).
+_BLOC_ELEMENTS = (
+    "CROSS JOIN LATERAL unnest(f.values, f.statuses) "
+    "WITH ORDINALITY AS e(value, code, position)")
 
 
 def resource_storages(conn, resource_ids):
@@ -169,14 +178,18 @@ def scalar_resources(conn, theme_id, indicator_id=None):
 
 def scalar_fact_row(conn, resource_id, territory_type, territory_id, columns,
                     content_version):
-    """One focal fact in the scalar response's row layout, or ``None``."""
+    """One focal fact in the scalar response's row layout, or ``None``.
+
+    The focal Cellule of a scalar resource is the single position of its Bloc;
+    the expansion is server-side, so the response carries one value and status.
+    """
     selected = set(columns)
     projection = ["f.resource_id", "f.target_id", "f.target_type"]
     names = ["indicator_id", "territory_id", "territory_type"]
     if "value" in selected:
-        projection.append("f.value")
+        projection.append("e.value")
         names.append("value")
-    projection.append("f.status")
+    projection.append("cellule_statut_nom(e.code)")
     names.append("status")
     for column in ("support_count", "denominator_count"):
         if column in selected:
@@ -194,19 +207,22 @@ def scalar_fact_row(conn, resource_id, territory_type, territory_id, columns,
                     'version',sv.version,'reference_date',sv.reference_date,
                     'publication_date',sv.publication_date)
                   ORDER BY fs.source_id,fs.vintage_id)
-                   FROM cellule_fact_source fs
+                   FROM cellule_bloc_source fs
                    JOIN source_dataset sd ON sd.source_id=fs.source_id
                    JOIN source_vintage sv ON sv.source_id=fs.source_id
                      AND sv.vintage_id=fs.vintage_id
-                  WHERE fs.resource_id=f.resource_id
-                    AND fs.content_version=f.content_version
-                    AND fs.target_id=f.target_id AND fs.cellule_key=f.cellule_key) AS sources
-           FROM cellule_fact f
+                   WHERE fs.resource_id=f.resource_id
+                     AND fs.content_version=f.content_version
+                     AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key) AS sources
+           FROM cellule_bloc f
+           """ + _BLOC_ELEMENTS + """
+           
            JOIN cellule_resource_descriptor d ON d.resource_id=f.resource_id
              AND d.content_version=f.content_version
            JOIN resource_publication p ON p.resource_id=f.resource_id
              AND p.content_version=f.content_version AND NOT p.retired
            WHERE f.resource_id=%s AND f.target_id=%s AND f.target_type=%s
+             AND e.position = 1
              AND f.target_type = ANY(""" + _ALLOWED_LEVELS_ARRAY + ")",
         (content_version, resource_id, territory_id, territory_type)).fetchone()
     return dict(zip(names, row)) if row else None
@@ -219,8 +235,10 @@ def scalar_observation_rows(conn, resource_ids, cohort_type, members, territory_
     if not ids:
         return []
     return conn.execute(
-        """SELECT f.resource_id,f.target_id,f.target_type,f.value,f.status
-           FROM cellule_fact f
+        """SELECT f.resource_id,f.target_id,f.target_type,e.value,cellule_statut_nom(e.code)
+           FROM cellule_bloc f
+           """ + _BLOC_ELEMENTS + """
+           
            JOIN resource_publication p ON p.resource_id=f.resource_id
              AND p.content_version=f.content_version AND NOT p.retired
            WHERE f.resource_id=ANY(%s)
@@ -237,7 +255,7 @@ def scalar_observation_sources(conn, resource_ids, cohort_type, members):
     return conn.execute(
         """SELECT DISTINCT fs.resource_id,fs.source_id,fs.vintage_id,sd.name,
                   sv.version,sv.reference_date,sv.publication_date
-           FROM cellule_fact_source fs
+           FROM cellule_bloc_source fs
            JOIN territory_reference t ON t.territory_id=fs.target_id
            JOIN source_dataset sd ON sd.source_id=fs.source_id
            JOIN source_vintage sv ON sv.source_id=fs.source_id
@@ -266,8 +284,10 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
     facts = {}
     if targets:
         for row in conn.execute(
-                """SELECT f.resource_id,f.target_id,f.value,f.status
-                   FROM cellule_fact f
+                """SELECT f.resource_id,f.target_id,e.value,cellule_statut_nom(e.code)
+                   FROM cellule_bloc f
+                   """ + _BLOC_ELEMENTS + """
+                   
                    JOIN resource_publication p ON p.resource_id=f.resource_id
                      AND p.content_version=f.content_version AND NOT p.retired
                    WHERE f.resource_id=ANY(%s) AND f.target_type=%s
@@ -295,14 +315,16 @@ def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
         return []
     return conn.execute(
         """SELECT g.resource_id,g.statistic,
-                  CASE WHEN %s THEN g.statistic_value ELSE NULL::double precision END,
+                  CASE WHEN %s THEN e.value ELSE NULL::double precision END,
                   g.member_count,g.eligible_count,g.missing_count,
                   g.lineage_source_count,
-                  ((g.eligible_count=0 AND g.statistic_value IS NULL) OR
-                   (g.eligible_count>0 AND g.statistic_value IS NOT NULL AND
-                    g.statistic_value NOT IN ('Infinity'::float8,'-Infinity'::float8,
+                  ((g.eligible_count=0 AND e.value IS NULL) OR
+                   (g.eligible_count>0 AND e.value IS NOT NULL AND
+                    e.value NOT IN ('Infinity'::float8,'-Infinity'::float8,
                       'NaN'::float8))) AS statistic_valid
            FROM cellule_comparison_group g
+           CROSS JOIN LATERAL unnest(g.statistic_values)
+             WITH ORDINALITY AS e(value, position)
            JOIN resource_publication p ON p.resource_id=g.resource_id
              AND p.content_version=g.content_version AND NOT p.retired
            WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
@@ -310,28 +332,17 @@ def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
         (with_statistic, ids, context, group_id, cohort_type)).fetchall()
 
 
-_TERRITORY_VALIDITY = """((t.status='measured' AND t.value IS NOT NULL AND t.rank IS NOT NULL
-            AND t.tie_count IS NOT NULL AND t.rank_size IS NOT NULL
-            AND t.tie_count>=1 AND t.rank_size>=1 AND t.rank>=1 AND t.rank<=t.rank_size
-            AND t.tie_count<=t.rank_size AND t.rank+t.tie_count<=t.rank_size+1)
-         OR (t.status IN ('suppressed','unsupported','not_available','not_published')
-             AND t.value IS NULL AND t.rank IS NULL AND t.tie_count IS NULL
-             AND t.rank_size IS NULL))"""
+_TERRITORY_VALIDITY = """((cellule_statut_nom(e.code)='measured' AND e.value IS NOT NULL AND e.rank IS NOT NULL
+            AND e.tie_count IS NOT NULL AND e.rank_size IS NOT NULL
+            AND e.tie_count>=1 AND e.rank_size>=1 AND e.rank>=1 AND e.rank<=e.rank_size
+            AND e.tie_count<=e.rank_size AND e.rank+e.tie_count<=e.rank_size+1)
+         OR (cellule_statut_nom(e.code) IN ('suppressed','unsupported','not_available','not_published')
+             AND e.value IS NULL AND e.rank IS NULL AND e.tie_count IS NULL
+             AND e.rank_size IS NULL))"""
 
-_COMPARISON_POSITION_COLUMNS = """
-        t.resource_id,
-        CASE WHEN %s THEN t.value ELSE NULL::double precision END,t.status,
-        CASE WHEN %s THEN t.rank ELSE NULL::integer END,
-        CASE WHEN %s THEN t.tie_count ELSE NULL::integer END,
-        CASE WHEN %s THEN t.rank_size ELSE NULL::integer END,
-        """ + _TERRITORY_VALIDITY + """ AS result_valid"""
-
-_COMPARISON_POSITION_FROM = """
-        FROM cellule_comparison_territory t
-        JOIN resource_publication p ON p.resource_id=t.resource_id
-          AND p.content_version=t.content_version AND NOT p.retired
-        WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
-          AND t.cohort_type=%s"""
+_TERRITORY_ELEMENTS = """CROSS JOIN LATERAL unnest(t.values, t.statuses, t.ranks,
+              t.tie_counts, t.rank_sizes)
+            WITH ORDINALITY AS e(value, code, rank, tie_count, rank_size, position)"""
 
 
 def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
@@ -341,8 +352,19 @@ def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
     if not ids:
         return []
     return conn.execute(
-        "SELECT " + _COMPARISON_POSITION_COLUMNS + _COMPARISON_POSITION_FROM +
-        " AND t.territory_id=%s",
+        """SELECT t.resource_id,
+                  CASE WHEN %s THEN e.value ELSE NULL::double precision END,cellule_statut_nom(e.code),
+                  CASE WHEN %s THEN e.rank ELSE NULL::integer END,
+                  CASE WHEN %s THEN e.tie_count ELSE NULL::integer END,
+                  CASE WHEN %s THEN e.rank_size ELSE NULL::integer END,
+                  """ + _TERRITORY_VALIDITY + """ AS result_valid
+           FROM cellule_comparison_territory t
+           """ + _TERRITORY_ELEMENTS + """
+           JOIN resource_publication p ON p.resource_id=t.resource_id
+             AND p.content_version=t.content_version AND NOT p.retired
+           WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
+             AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s
+             AND e.position = 1""",
         ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
          "rank_size" in selected, ids, context, group_id, cohort_type,
          territory_id)).fetchall()
@@ -354,13 +376,16 @@ def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members
     if not ids:
         return []
     return conn.execute(
-        """SELECT t.resource_id,t.territory_id,t.status,t.rank,t.tie_count,t.rank_size,
+        """SELECT t.resource_id,t.territory_id,cellule_statut_nom(e.code),e.rank,e.tie_count,
+                  e.rank_size,
                   """ + _TERRITORY_VALIDITY + """ AS result_valid
            FROM cellule_comparison_territory t
+           """ + _TERRITORY_ELEMENTS + """
            JOIN resource_publication p ON p.resource_id=t.resource_id
              AND p.content_version=t.content_version AND NOT p.retired
            WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
              AND t.cohort_type=%s AND t.territory_id=ANY(%s)
+             AND e.position = 1
            ORDER BY t.resource_id,t.territory_id""",
         (ids, context, group_id, cohort_type, list(members))).fetchall()
 
@@ -386,7 +411,7 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
 def cohort_fact_rows(conn, resource_id, content_version, territory_type,
                      territory_ids, selected):
     """A cohort's facts, in ``read_scalar_cohort``'s row layout."""
-    optional = {"value": "f.value AS value",
+    optional = {"value": "e.value AS value",
                 "support_count": "f.support_count AS support_count",
                 "denominator_count": "f.denominator_count AS denominator_count"}
     projection = ["f.target_id AS territory_id", "f.target_type AS territory_type",
@@ -394,17 +419,19 @@ def cohort_fact_rows(conn, resource_id, content_version, territory_type,
     projection.extend(optional[field] for field in ("value", "support_count",
                                                     "denominator_count")
                       if field in selected)
-    projection.extend(("f.status", "s.source_id", "sd.name AS source_name",
-                       "s.vintage_id", "sv.version", "sv.reference_date",
-                       "sv.publication_date"))
+    projection.extend(("cellule_statut_nom(e.code) AS status", "s.source_id",
+                       "sd.name AS source_name", "s.vintage_id", "sv.version",
+                       "sv.reference_date", "sv.publication_date"))
     return conn.execute(
         "SELECT " + ",".join(projection) + """
-           FROM cellule_fact f
+           FROM cellule_bloc f
+           """ + _BLOC_ELEMENTS + """
+           
            JOIN territory_reference t ON t.territory_id=f.target_id
              AND t.territory_type=f.target_type
-           LEFT JOIN cellule_fact_source s ON s.resource_id=f.resource_id
+           LEFT JOIN cellule_bloc_source s ON s.resource_id=f.resource_id
              AND s.content_version=f.content_version AND s.target_id=f.target_id
-             AND s.cellule_key=f.cellule_key
+             AND s.bloc_key=f.bloc_key
            LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
            LEFT JOIN source_vintage sv ON sv.source_id=s.source_id
              AND sv.vintage_id=s.vintage_id
@@ -416,33 +443,33 @@ def cohort_fact_rows(conn, resource_id, content_version, territory_type,
 
 
 def cohort_counts(conn, resource_id, content_version, territory_type, territory_ids):
-    """``(facts, provenance_rows)`` for one cohort, for the bounded preflight."""
+    """``(blocs, provenance_rows)`` for one cohort, for the bounded preflight."""
     ids = list(territory_ids)
     facts = conn.execute(
-        """SELECT count(*) FROM cellule_fact WHERE resource_id=%s
+        """SELECT count(*) FROM cellule_bloc WHERE resource_id=%s
              AND content_version=%s AND target_type=%s AND target_id=ANY(%s::text[])""",
         (resource_id, content_version, territory_type, ids)).fetchone()[0]
     provenance = conn.execute(
-        """SELECT count(*) FROM cellule_fact_source WHERE resource_id=%s
+        """SELECT count(*) FROM cellule_bloc_source WHERE resource_id=%s
              AND content_version=%s AND target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     return int(facts), int(provenance)
 
 
 def comparison_input_counts(conn, resource_id, content_version, territory_ids):
-    """``(facts, provenance_rows)`` a dynamic comparison of the resource reads.
+    """``(blocs, provenance_rows)`` a dynamic comparison of the resource reads.
 
-    The Cellule counterpart of the selected-comparison work estimate: the facts
-    and provenance rows the request will touch, at whatever level the members
-    belong to.
+    The Cellule counterpart of the selected-comparison work estimate: the stored
+    Blocs and provenance rows the request will touch, at whatever level the
+    members belong to.
     """
     ids = list(territory_ids)
     facts = conn.execute(
-        """SELECT count(*) FROM cellule_fact WHERE resource_id=%s
+        """SELECT count(*) FROM cellule_bloc WHERE resource_id=%s
              AND content_version=%s AND target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     provenance = conn.execute(
-        """SELECT count(*) FROM cellule_fact_source WHERE resource_id=%s
+        """SELECT count(*) FROM cellule_bloc_source WHERE resource_id=%s
              AND content_version=%s AND target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     return int(facts), int(provenance)
@@ -450,7 +477,7 @@ def comparison_input_counts(conn, resource_id, content_version, territory_ids):
 
 def facet_comparison_counts(conn, resource_id, content_version, cohort_type, members,
                             territory_id, territory_type):
-    """``(facts, distinct source/vintages)`` the scalar facet's dynamic budget reads.
+    """``(blocs, distinct source/vintages)`` the scalar facet's dynamic budget reads.
 
     The cohort filter is the facet comparison's own: the selected members at the
     cohort level, or the focal territory at its own level. Provenance is counted
@@ -458,7 +485,7 @@ def facet_comparison_counts(conn, resource_id, content_version, cohort_type, mem
     """
     ids = list(members)
     facts = conn.execute(
-        """SELECT count(*) FROM cellule_fact f WHERE f.resource_id=%s
+        """SELECT count(*) FROM cellule_bloc f WHERE f.resource_id=%s
              AND f.content_version=%s
              AND ((f.target_type=%s AND f.target_id=ANY(%s::text[]))
                OR (f.target_id=%s AND f.target_type=%s))""",
@@ -466,7 +493,7 @@ def facet_comparison_counts(conn, resource_id, content_version, cohort_type, mem
          territory_type)).fetchone()[0]
     lineage = conn.execute(
         """SELECT count(*) FROM (
-             SELECT DISTINCT fs.source_id,fs.vintage_id FROM cellule_fact_source fs
+             SELECT DISTINCT fs.source_id,fs.vintage_id FROM cellule_bloc_source fs
              JOIN territory_reference t ON t.territory_id=fs.target_id
              WHERE fs.resource_id=%s AND fs.content_version=%s
                AND fs.target_id=ANY(%s::text[]) AND t.territory_type=%s
