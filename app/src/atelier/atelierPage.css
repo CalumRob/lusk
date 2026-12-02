@@ -26,47 +26,46 @@
   padding: var(--space-8) var(--space-6) var(--space-24);
 }
 
-/* ---------------------------------------------------------------- en-tête */
+/* ---------------------------------------------------------- en-tête courant */
 
-.atelier-entete {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--space-6);
-  padding: var(--space-4) 0 14px;
-  background-color: var(--paper);
-}
-
-/* Le type de titre vient de .editorial-page-title (couche partagée). */
-.atelier-titre {
-  text-align: left;
-}
-
-.atelier-entete__actions {
+/* Une seule ligne de texte au-dessus de la première Page, sans bande ni grand
+   titre. À droite, deux liens discrets ; sur un écran étroit ils passent sous
+   le titre seulement s'ils ne tiennent pas. */
+.atelier-running-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-self: end;
-  gap: var(--space-3);
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-6);
 }
-
-.atelier-action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 28px;
-  padding: 0 var(--space-2);
+.atelier-running-head__titre {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.atelier-running-head__liens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin-left: auto;
+}
+.atelier-lien {
+  padding: 0;
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--red);
   font: var(--type-figure-label);
   white-space: nowrap;
   cursor: pointer;
 }
-.atelier-action:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.atelier-action:active { background: color-mix(in srgb, currentColor 14%, transparent); }
-.atelier-action:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-lien:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+.atelier-lien:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 
 .atelier-notice {
   margin: var(--space-4) 0;
@@ -201,7 +200,7 @@
 .atelier .cahier-spine a:hover { color: var(--ink); }
 .atelier .spine-number { color: var(--cahier-theme-strong, var(--red)); font-variant-numeric: tabular-nums; }
 .atelier .mobile-index { display: none; }
-
+.atelier .cahier-main { min-width: 0; }
 .atelier .cahier-pages { display: grid; gap: 96px; min-width: 0; }
 
 /* ----------------------------------------------------------------- Pages */
@@ -338,6 +337,25 @@
 .atelier-ajouter:disabled { opacity: 0.45; cursor: default; background: none; }
 .atelier-ajouter__plus { font: 400 1.25rem/1 var(--font-figure-label); }
 
+/* La Page suivante s'ajoute après la dernière Page, jamais dans l'en-tête. */
+.atelier-page-ajout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3);
+  border: 1px dashed var(--red);
+  border-radius: 0;
+  background: transparent;
+  color: var(--red);
+  font: var(--type-figure-label);
+  cursor: pointer;
+}
+.atelier-page-ajout:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.atelier-page-ajout:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-page-ajout > span { margin-right: var(--space-2); font: 400 1.25rem/1 var(--font-figure-label); }
+
 /* --------------------------------------------------------------- Sources */
 
 .atelier-sources { padding-bottom: var(--space-8); }
@@ -384,10 +402,7 @@
 
 @media (max-width: 760px) {
   .atelier-wrap { padding: 0 0 var(--space-16); }
-  .atelier-entete { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-1); padding-inline: var(--space-4); }
-  /* Le titre prend toute la largeur ; les actions passent dessous. */
-  .atelier-titre { grid-column: 1 / -1; grid-row: 1; }
-  .atelier-entete__actions { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: space-between; }
+  .atelier-running-head { padding-inline: var(--space-4); gap: var(--space-1) var(--space-3); }
   .atelier .cahier-reader { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
   .atelier .cahier-spine { display: none; }
   .atelier .mobile-index {

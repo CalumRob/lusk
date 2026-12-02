@@ -15,7 +15,7 @@
  * est importé avec une notice, jamais réécrit dans la requête. Le Cahier
  * lui-même est pur : il vient de `@/cahier/cahier`, pas d'ici.
  */
-import { BookOpen, Check, ChevronDown, ChevronUp, Plus, Share2, Trash2 } from 'lucide-vue-next'
+import { ChevronDown, ChevronUp, Trash2 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -23,7 +23,7 @@ import {
   LINK_PARAM, decodeAtelierLink, type ProseBlock as ProseBlockState,
 } from '@/atelier'
 import {
-  emptyCahier, emptyPage, modifierBlocs, newCahierId, pageHasBlocs,
+  cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageHasBlocs,
   type Cahier, type CahierPage, type TextBloc,
 } from '@/cahier/cahier'
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from '@/cahier/content'
@@ -69,15 +69,19 @@ let chargementProgramme = false
 let cahierPropre = true
 
 const pages = computed(() => cahier.value.pages)
+const montreSources = computed(() => cahierMontreSources(cahier.value))
 
-const entreesSommaire = computed<EntreeSommaire[]>(() => [
-  ...pages.value.map((page, index) => ({
+const entreesSommaire = computed<EntreeSommaire[]>(() => {
+  const entrees: EntreeSommaire[] = pages.value.map((page, index) => ({
     anchor: `page-${page.id}`,
     numero: numeroPage(index + 1),
     label: page.title || DEFAULT_PAGE_TITLE,
-  })),
-  { anchor: 'sources', numero: numeroPage(pages.value.length + 1), label: 'Sources' },
-])
+  }))
+  if (montreSources.value) {
+    entrees.push({ anchor: 'sources', numero: numeroPage(pages.value.length + 1), label: 'Sources' })
+  }
+  return entrees
+})
 
 function numeroPage(numero: number): string {
   return String(numero).padStart(2, '0')
@@ -340,31 +344,6 @@ onBeforeUnmount(() => {
     :style="EDITORIAL_PAGE_ROLES"
   >
     <div class="atelier-wrap">
-      <header class="atelier-entete editorial-rule">
-        <EditableText
-          id="atelier-titre"
-          class="atelier-titre editorial-page-title"
-          tag="h1"
-          label="Titre du cahier"
-          :model-value="cahier.title"
-          @commit="changerTitreCahier"
-        />
-        <div class="atelier-entete__actions">
-          <button type="button" class="atelier-action atelier-partager" @click="partager">
-            <AppIcon :icone="copie ? Check : Share2" :taille="14" aria-hidden="true" />
-            <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
-          </button>
-          <button type="button" class="atelier-action atelier-mes-cahiers-bouton" @click="basculerPanneau">
-            <AppIcon :icone="BookOpen" :taille="14" aria-hidden="true" />
-            <span>Mes cahiers</span>
-          </button>
-          <button type="button" class="atelier-action atelier-ajouter-page" @click="ajouterPage">
-            <AppIcon :icone="Plus" :taille="14" aria-hidden="true" />
-            <span>Ajouter une page</span>
-          </button>
-        </div>
-      </header>
-
       <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
       <section v-if="panneauOuvert" class="atelier-mes-cahiers" aria-labelledby="atelier-mes-cahiers-titre">
@@ -417,15 +396,35 @@ onBeforeUnmount(() => {
           </nav>
         </details>
 
-        <div class="cahier-pages">
-          <section
-            v-for="(page, index) in pages"
-            :key="page.id"
-            :id="`page-${page.id}`"
-            :data-page="page.id"
-            class="atelier-page editorial-sheet"
-            :aria-labelledby="`page-titre-${page.id}`"
-          >
+        <div class="cahier-main">
+          <div class="atelier-running-head">
+            <EditableText
+              id="atelier-titre"
+              class="atelier-running-head__titre"
+              tag="span"
+              label="Titre du cahier"
+              :model-value="cahier.title"
+              @commit="changerTitreCahier"
+            />
+            <div class="atelier-running-head__liens">
+              <button type="button" class="atelier-lien atelier-partager" @click="partager">
+                <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
+              </button>
+              <button type="button" class="atelier-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
+                Mes cahiers
+              </button>
+            </div>
+          </div>
+
+          <div class="cahier-pages">
+            <section
+              v-for="(page, index) in pages"
+              :key="page.id"
+              :id="`page-${page.id}`"
+              :data-page="page.id"
+              class="atelier-page editorial-sheet"
+              :aria-labelledby="`page-titre-${page.id}`"
+            >
             <header class="page-heading editorial-rule">
               <span class="page-heading-index">
                 <span class="page-heading-sr-only">Page </span>
@@ -496,18 +495,29 @@ onBeforeUnmount(() => {
                 <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter un texte
               </button>
             </div>
-          </section>
+            </section>
 
-          <!-- La page Sources ferme toujours le Cahier : elle n'est pas un Bloc et
-               ne peut donc pas être retirée. Son contenu viendra des figures (#1272+). -->
-          <section id="sources" class="atelier-page atelier-sources editorial-sheet" aria-labelledby="atelier-sources-titre">
-            <header class="page-heading editorial-rule">
-              <h2 id="atelier-sources-titre" class="atelier-page-titre editorial-page-title">Sources</h2>
-            </header>
-            <p class="atelier-sources__vide">
-              Les sources apparaîtront ici dès qu’une figure sera ajoutée.
-            </p>
-          </section>
+            <button type="button" class="atelier-ajouter-page atelier-page-ajout" @click="ajouterPage">
+              <span aria-hidden="true">+</span> Ajouter une page
+            </button>
+
+            <!-- Les Sources n'existent qu'une fois une Figure ou une Image
+                 présente : elles ferment alors le Cahier et ne peuvent plus
+                 être retirées. #1272 ajoute le type de Bloc. -->
+            <section
+              v-if="montreSources"
+              id="sources"
+              class="atelier-page atelier-sources editorial-sheet"
+              aria-labelledby="atelier-sources-titre"
+            >
+              <header class="page-heading editorial-rule">
+                <h2 id="atelier-sources-titre" class="atelier-page-titre editorial-page-title">Sources</h2>
+              </header>
+              <p class="atelier-sources__vide">
+                Les sources apparaîtront ici dès qu’une figure sera ajoutée.
+              </p>
+            </section>
+          </div>
         </div>
       </div>
     </div>

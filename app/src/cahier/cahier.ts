@@ -164,6 +164,20 @@ export function pageHasBlocs(page: CahierPage): boolean {
   return page.rangees.some((rangee) => rangee.colonnes.some((colonne) => colonne.blocs.length > 0))
 }
 
+/** Les Blocs qui portent des Cellules, donc une provenance à citer. */
+const BLOCS_AVEC_SOURCES = new Set(['figure', 'image'])
+
+/**
+ * Les Sources d'un Cahier n'existent que s'il montre au moins une Figure ou
+ * une Image ; un Cahier vide ou de textes seulement n'en a pas. La visibilité
+ * se dérive des Blocs, jamais d'un drapeau : #1272 ajoute le type de Bloc et
+ * cette règle suit sans autre branche.
+ */
+export function cahierMontreSources(cahier: Cahier): boolean {
+  return cahier.pages.some((page) => page.rangees.some((rangee) => rangee.colonnes.some((colonne) =>
+    colonne.blocs.some((bloc) => BLOCS_AVEC_SOURCES.has((bloc as { kind: string }).kind)))))
+}
+
 /* ------------------------------------------------------- édition des Blocs */
 
 /**

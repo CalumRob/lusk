@@ -1,7 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, emptyCahier, emptyPage, modifierBlocs, parseCahier,
+  CAHIER_SCHEMA_VERSION, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, parseCahier,
   type Cahier,
 } from '../cahier/cahier'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
@@ -128,6 +128,31 @@ describe('cahier — modèle pur', () => {
     if (resultat.ok) return
     expect(resultat.rejection).toBe('invalid')
     expect(resultat.detail).toContain(champ)
+  })
+
+  it('ne montre aucune Source pour un Cahier de textes seulement', () => {
+    expect(cahierMontreSources(cahierDeuxPages())).toBe(false)
+    expect(cahierMontreSources(emptyCahier())).toBe(false)
+  })
+
+  it('montre les Sources dès qu’un Bloc figure ou image existe', () => {
+    const avecFigure = {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'page-1', title: 'T',
+        rangees: [{ id: 'r', colonnes: [{ blocs: [{ kind: 'figure', id: 'f1' }] }] }],
+      }],
+    } as unknown as Cahier
+    const avecImage = {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'page-1', title: 'T',
+        rangees: [{ id: 'r', colonnes: [{ blocs: [{ kind: 'text', id: 'b', markdown: 'x' }, { kind: 'image', id: 'i1' }] }] }],
+      }],
+    } as unknown as Cahier
+
+    expect(cahierMontreSources(avecFigure)).toBe(true)
+    expect(cahierMontreSources(avecImage)).toBe(true)
   })
 
   it('refuse une valeur qui n’est pas un objet', () => {

@@ -429,18 +429,19 @@ describe('shared editorial page shell', () => {
     expect(cahierHeading).toContain('text-align: center')
     expect(varianteCahierLibreSource).toMatch(/class="cahier-baseline-anchor editorial-page-title"/u)
     // The Atelier imports the same type instead of copying the declarations.
-    const atelierTitle = cssRule(atelierPageCssSource, '.atelier-titre')
+    const atelierTitle = cssRule(atelierPageCssSource, '.atelier-page-titre')
     expect(atelierTitle).not.toContain('font: var(--text-page-heading)')
     expect(atelierTitle).not.toContain('letter-spacing: var(--text-page-heading-tracking)')
-    expect(atelierViewSource).toContain('class="atelier-titre editorial-page-title"')
+    expect(atelierViewSource).toContain('class="atelier-page-titre editorial-page-title"')
   })
 
   it('owns the thin red rule once; each header keeps its own real interface', () => {
     expect(cssRule(sharedEditorialPageSource, '.editorial-rule')).toContain('border-bottom: 1px solid var(--red-soft)')
     expect(cssRule(varianteCahierLibreSource, '.page-layout--sticky .page-heading')).not.toContain('border-bottom')
-    expect(atelierPageCssSource).not.toMatch(/\.atelier-entete\s*\{[^}]*border-bottom/u)
     expect(varianteCahierLibreSource).toContain('class="page-heading editorial-rule"')
-    expect(atelierViewSource).toContain('class="atelier-entete editorial-rule"')
+    // Le Cahier n'a plus de bande d'en-tête : une ligne courante, puis les Pages.
+    expect(atelierViewSource).not.toContain('atelier-entete')
+    expect(atelierViewSource).toContain('class="page-heading editorial-rule"')
     // L'Atelier réutilise l'index et le filet du page-heading de production
     // (#1283), mais garde sa propre interface : partage, pas de contrôles de
     // comparaison ni de contexte thème↔territoire.
