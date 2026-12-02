@@ -11,8 +11,15 @@ import { Check, CircleHelp, Pencil, Trash2, X } from 'lucide-vue-next'
 import IconButton from './IconButton.vue'
 import { ProseMarkdown } from './markdown'
 
-const props = withDefaults(defineProps<{ uid: string; text: string; startEditing?: boolean }>(), {
+const props = withDefaults(defineProps<{
+  uid: string
+  text: string
+  startEditing?: boolean
+  /** Préfixe des ancres de titres ; le Bloc de texte devient ainsi adressable. */
+  anchorPrefix?: string
+}>(), {
   startEditing: false,
+  anchorPrefix: undefined,
 })
 const emit = defineEmits<{ save: [text: string]; remove: [] }>()
 
@@ -67,7 +74,7 @@ function annuler(): void {
       </div>
     </template>
     <template v-else>
-      <ProseMarkdown :source="text" />
+      <ProseMarkdown :source="text" :anchor-prefix="anchorPrefix" />
       <div class="atelier-bloc__actions">
         <IconButton :icon="Pencil" label="Modifier le texte" @click="editer" />
         <IconButton :icon="Trash2" label="Retirer le texte" @click="emit('remove')" />
