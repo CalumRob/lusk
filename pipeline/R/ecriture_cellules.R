@@ -161,6 +161,7 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 # fonction que pour une ressource nommée par l'opérateur avec --to-legacy.
 supprimer_cellules <- function(con, ressource) {
   valider_identite_ressource(ressource)
+  verifier_magasin_blocs(con, "apply --to-legacy")
   publication_transaction(con, .supprimer_lignes_cellules(con, ressource))
 }
 
@@ -168,6 +169,7 @@ remplacer_cellules <- function(con, ressource, rows = NULL, version = NULL,
                                retire = FALSE, forme = NULL,
                                reference_content_version = NULL, ...) {
   valider_identite_ressource(ressource)
+  verifier_magasin_blocs(con, "apply --to-cellules")
   if (!is.character(forme) || length(forme) != 1L || is.na(forme) ||
       !forme %in% names(REGISTRE_FORMES_RESSOURCE))
     stop("The Cellule writer requires the resource's declared shape", call. = FALSE)

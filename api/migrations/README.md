@@ -281,9 +281,10 @@ Apply 050 (already live) then:
 psql -v ON_ERROR_STOP=1 -f api/migrations/051_cellule_blocs.sql
 ```
 
-**Migration 051 must be applied before `apply`, `listing` or the new API
-reader.** `apply` refuses a schema that has the 050 store column but not the Bloc
-layout with the typed reason `migration_051_absente`, before any read or write.
+**Migration 051 must be applied before moving a resource into the Bloc store
+(`apply --to-cellules`) or returning one (`apply --to-legacy`), and before the
+new API reader.** `apply` refuses a schema that has the 050 store column but not
+the Bloc layout with the typed reason `migration_051_absente`, before any write.
 Nothing switches automatically: a resource moves to the store only through
 `apply --to-cellules`, and returns through `apply --to-legacy` (#1241), exactly
 as for 050.

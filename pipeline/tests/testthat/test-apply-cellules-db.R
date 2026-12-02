@@ -539,7 +539,7 @@ test_that("guarded: apply refuses a schema with the store column but no Bloc lay
   avant <- DBI::dbGetQuery(con,
     "SELECT resource_id,shape,content_version,storage,retired FROM resource_publication")
   err <- tryCatch(apply_publication("densite", root = root, registre = fixture$lock,
-                                    con = con), error = identity)
+                                    con = con, to_cellules = "densite"), error = identity)
   expect_s3_class(err, "erreur_apply")
   expect_identical(err$refus, "migration_051_absente")
   expect_identical(DBI::dbGetQuery(con,
