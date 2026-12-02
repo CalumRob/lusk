@@ -632,4 +632,9 @@ def test_migration_051_converts_a_050_schema_to_identical_answers():
         apres = _read_answers(fixture.client)
         assert apres, "no request was answered"
         for label in avant:
-            assert apres[label] == avant[label], label
+            assert (_without_declared_rule(apres[label])
+                    == _without_declared_rule(avant[label])), label
+        # The store's own declared Règle d'absence survives the conversion.
+        status, body = apres["facts-commune"]
+        assert status == 200, body
+        assert body["descriptor"]["absence_rule"] == "missing"
