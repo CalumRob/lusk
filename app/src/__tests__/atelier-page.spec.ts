@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
-import { DEFAULT_PAGE_TITLE } from '../cahier/content'
+import { DEFAULT_PAGE_TITLE, SOMMAIRE_LABEL } from '../cahier/content'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
 import { routes } from '../router'
@@ -136,7 +136,8 @@ describe('atelier — page blanche du Cahier', () => {
     expect(liens[0]!.find('.spine-number').text()).toBe('01')
 
     // Le sommaire téléphone est le même, sous un « details » repliable.
-    expect(wrapper.find('details.mobile-index summary').text()).toBe('Sommaire du cahier')
+    expect(wrapper.find('.spine-title').text()).toBe(SOMMAIRE_LABEL)
+    expect(wrapper.find('details.mobile-index summary').text()).toBe(SOMMAIRE_LABEL)
     expect(wrapper.findAll('.mobile-index a')).toHaveLength(1)
 
     // La ligne courante : titre-kicker éditable à gauche, liens à droite.
@@ -481,8 +482,12 @@ describe('atelier — structure visuelle du Cahier', () => {
 
   it('donne au téléphone le même retrait que les pages à la ligne courante et au sommaire', () => {
     const source = css()
-    expect(source).toMatch(/\.atelier-running-head\s*\{\s*padding-inline:\s*var\(--space-4\)/u)
-    expect(source).toMatch(/\.atelier \.mobile-index\s*\{\s*display:\s*block;\s*padding:\s*0\s+var\(--space-4\)/u)
+    const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
+    expect(mobile).toMatch(/\.atelier-running-head\s*\{[^}]*padding-inline:\s*var\(--space-4\)/su)
+    expect(mobile).toMatch(/\.atelier \.mobile-index\s*\{[^}]*padding:\s*0\s+var\(--space-4\)/su)
+    // Divulgation discrète : aucune bande ni filet pleine largeur.
+    expect(mobile).toMatch(/\.atelier \.mobile-index\s*\{[^}]*background:\s*transparent/su)
+    expect(mobile).not.toMatch(/\.atelier \.mobile-index\s*\{[^}]*border-bottom/su)
   })
 
   it('garde titre à gauche et liens à droite, avec repli seulement si nécessaire', () => {
@@ -494,6 +499,40 @@ describe('atelier — structure visuelle du Cahier', () => {
   it('présente « Ajouter une page » en placeholder pleine largeur, contour rouge pointillé', () => {
     const source = css()
     expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*width:\s*100%;[^}]*border:\s*1px dashed var\(--red\)/su)
+    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper-deep\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*justify-content:\s*center/su)
+    // Au téléphone, le placeholder suit la marge intérieure des Pages.
+    const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
+    expect(mobile).toMatch(/\.atelier-page-ajout\s*\{[^}]*margin-inline:\s*var\(--space-4\)/su)
+  })
+
+  it('donne aux boutons d’ajout la papier profond et centre leur rangée', () => {
+    const source = css()
+    expect(source).toMatch(/\.atelier-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper-deep\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).toMatch(/\.atelier-ajouter:disabled\s*\{[^}]*opacity:\s*0\.45/su)
+    expect(source).toMatch(/\.atelier-page__ajouts\s*\{[^}]*justify-content:\s*center/su)
+    expect(source).toMatch(/\.atelier-page__vide\s*\{[^}]*text-align:\s*center/su)
+  })
+
+  it('partage le libellé du sommaire avec le Cahier de production', () => {
+    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    const production = readFileSync(
+      resolve(process.cwd(), 'src', 'fiche', 'prototype', 'VarianteCahierLibre.vue'), 'utf8')
+    for (const source of [view, production]) {
+      expect(source).toContain("from '@/cahier/content'")
+      expect(source).toContain('SOMMAIRE_LABEL')
+      expect(source).not.toContain('Sommaire du cahier')
+    }
+  })
+
+  it('garde les actions de Page sur la ligne du titre au téléphone', () => {
+    const source = css()
+    const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
+    // Pas de seconde rangée réservée aux actions, et la grille à trois colonnes
+    // de production reste la seule définition.
+    expect(mobile).not.toMatch(/\.atelier-page__actions\s*\{[^}]*grid-column/su)
+    expect(mobile).not.toMatch(/\.atelier-page:not\(\.atelier-sources\) > \.page-heading\s*\{[^}]*grid-template-columns/su)
+    expect(source).toMatch(/\.atelier-page:not\(\.atelier-sources\) > \.page-heading\s*\{[^}]*grid-template-columns:\s*36px minmax\(0,\s*1fr\) auto/su)
   })
 
   it('donne à chaque en-tête de Page le même filet rouge, sans bord gris de feuille', () => {

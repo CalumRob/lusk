@@ -31,6 +31,7 @@ import { SlidersHorizontal } from 'lucide-vue-next'
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
+import { SOMMAIRE_LABEL } from '@/cahier/content'
 import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import PassarelleExploration from '@/components/fiche/PassarelleExploration.vue'
@@ -490,8 +491,8 @@ onBeforeUnmount(() => {
     :style="EDITORIAL_PAGE_ROLES"
   >
       <div class="cahier-reader">
-      <aside class="cahier-spine" aria-label="Sommaire du cahier">
-        <p class="spine-title">Sommaire</p>
+      <aside class="cahier-spine" :aria-label="SOMMAIRE_LABEL">
+        <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
         <ol>
           <li v-for="entry in pagination.entries" :key="entry.key">
             <a
@@ -506,8 +507,8 @@ onBeforeUnmount(() => {
       </aside>
 
       <details class="mobile-index">
-        <summary>Sommaire du cahier</summary>
-        <nav aria-label="Sommaire du cahier">
+        <summary>{{ SOMMAIRE_LABEL }}</summary>
+        <nav :aria-label="SOMMAIRE_LABEL">
           <a v-for="entry in pagination.entries" :key="entry.key" :href="`#${entry.anchor}`">
             <span class="spine-number">{{ entry.page === null ? '—' : String(entry.page).padStart(2, '0') }}</span>
             <span>{{ entry.label }}</span>

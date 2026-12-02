@@ -159,13 +159,19 @@
 .atelier .cahier-reader {
   display: grid;
   grid-template-columns: minmax(160px, 210px) minmax(0, 1fr);
-  gap: clamp(28px, 4vw, 68px);
+  grid-template-areas:
+    "spine head"
+    "spine main";
+  column-gap: clamp(28px, 4vw, 68px);
+  row-gap: 0;
   align-items: start;
-  /* La première Page respire sous le filet du Cahier comme sous la barre de
+  /* La première Page respire sous la ligne courante comme sous la barre de
      navigation de la production. */
   margin-top: var(--space-8);
 }
+.atelier .atelier-running-head { grid-area: head; }
 .atelier .cahier-spine {
+  grid-area: spine;
   position: sticky;
   top: 24px;
   align-self: start;
@@ -200,7 +206,7 @@
 .atelier .cahier-spine a:hover { color: var(--ink); }
 .atelier .spine-number { color: var(--cahier-theme-strong, var(--red)); font-variant-numeric: tabular-nums; }
 .atelier .mobile-index { display: none; }
-.atelier .cahier-main { min-width: 0; }
+.atelier .cahier-main { grid-area: main; min-width: 0; }
 .atelier .cahier-pages { display: grid; gap: 96px; min-width: 0; }
 
 /* ----------------------------------------------------------------- Pages */
@@ -311,11 +317,13 @@
   color: var(--muted);
   font: var(--type-figure-legend);
   letter-spacing: normal;
+  text-align: center;
 }
 
 .atelier-page__ajouts {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-3);
   margin-top: var(--space-6);
 }
@@ -325,16 +333,16 @@
   gap: var(--space-2);
   min-height: 36px;
   padding: 0 var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
   border-radius: 0;
-  background: transparent;
-  color: var(--cahier-default);
+  background: var(--editorial-paper-deep);
+  color: var(--ink);
   font: 600 var(--type-figure-lecture-size, 0.8125rem)/1 var(--font-ui);
   cursor: pointer;
 }
-.atelier-ajouter:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.atelier-ajouter:hover { background: color-mix(in srgb, var(--editorial-paper-deep) 92%, var(--ink)); }
 .atelier-ajouter:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.atelier-ajouter:disabled { opacity: 0.45; cursor: default; background: none; }
+.atelier-ajouter:disabled { opacity: 0.45; cursor: default; }
 .atelier-ajouter__plus { font: 400 1.25rem/1 var(--font-figure-label); }
 
 /* La Page suivante s'ajoute après la dernière Page, jamais dans l'en-tête. */
@@ -347,12 +355,12 @@
   padding: var(--space-3);
   border: 1px dashed var(--red);
   border-radius: 0;
-  background: transparent;
-  color: var(--red);
+  background: var(--editorial-paper-deep);
+  color: var(--ink);
   font: var(--type-figure-label);
   cursor: pointer;
 }
-.atelier-page-ajout:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+.atelier-page-ajout:hover { background: color-mix(in srgb, var(--editorial-paper-deep) 92%, var(--ink)); }
 .atelier-page-ajout:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .atelier-page-ajout > span { margin-right: var(--space-2); font: 400 1.25rem/1 var(--font-figure-label); }
 
@@ -402,37 +410,50 @@
 
 @media (max-width: 760px) {
   .atelier-wrap { padding: 0 0 var(--space-16); }
-  .atelier-running-head { padding-inline: var(--space-4); gap: var(--space-1) var(--space-3); }
-  .atelier .cahier-reader { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
+  .atelier-running-head {
+    padding-inline: var(--space-4);
+    gap: var(--space-1) var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+  .atelier .cahier-reader {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "head"
+      "index"
+      "main";
+    row-gap: 0;
+    margin-top: 0;
+  }
   .atelier .cahier-spine { display: none; }
+  /* Une divulgation discrète, aux mêmes marges que les Pages : ni bande ni filet. */
   .atelier .mobile-index {
+    grid-area: index;
     display: block;
+    margin: 0 0 var(--space-3);
     padding: 0 var(--space-4);
-    border-bottom: 1px solid var(--red-soft);
-    background: var(--paper);
+    background: transparent;
   }
   .atelier .mobile-index summary {
-    padding: 17px 0;
-    color: var(--cahier-theme-strong, var(--red));
+    padding: var(--space-2) 0;
+    color: var(--muted);
     cursor: pointer;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
   }
-  .atelier .mobile-index nav { display: grid; gap: 2px; padding: 0 0 18px 18px; }
+  .atelier .mobile-index nav { display: grid; gap: 2px; padding: 0 0 var(--space-3); }
   .atelier .mobile-index a {
     display: flex;
     gap: 12px;
-    padding: 8px 0;
+    padding: 6px 0;
     color: var(--muted);
     font-size: 14px;
     text-decoration: none;
   }
   .atelier .cahier-pages { gap: var(--space-16); }
   .atelier-page { padding: 0 var(--space-4) 40px; border: 0; box-shadow: none; }
-  .atelier-page:not(.atelier-sources) > .page-heading { grid-template-columns: 36px minmax(0, 1fr); row-gap: var(--space-2); }
-  .atelier-page__actions { grid-column: 1 / -1; justify-self: stretch; justify-content: flex-end; }
+  .atelier-page-ajout { width: auto; margin-inline: var(--space-4); }
 }
 
 @media (prefers-reduced-motion: reduce) {

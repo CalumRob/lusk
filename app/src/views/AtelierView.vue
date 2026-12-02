@@ -26,7 +26,7 @@ import {
   cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageHasBlocs,
   type Cahier, type CahierPage, type TextBloc,
 } from '@/cahier/cahier'
-import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from '@/cahier/content'
+import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, SOMMAIRE_LABEL } from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { cahierFragmentToken, decodeCahierFragment, encodeCahierFragment } from '@/cahier/fragment'
 import AppIcon from '@/components/AppIcon.vue'
@@ -374,8 +374,37 @@ onBeforeUnmount(() => {
       </section>
 
       <div class="cahier-reader">
-        <aside class="cahier-spine" aria-label="Sommaire du cahier">
-          <p class="spine-title">Sommaire</p>
+        <div class="atelier-running-head">
+          <EditableText
+            id="atelier-titre"
+            class="atelier-running-head__titre"
+            tag="span"
+            label="Titre du cahier"
+            :model-value="cahier.title"
+            @commit="changerTitreCahier"
+          />
+          <div class="atelier-running-head__liens">
+            <button type="button" class="atelier-lien atelier-partager" @click="partager">
+              <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
+            </button>
+            <button type="button" class="atelier-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
+              Mes cahiers
+            </button>
+          </div>
+        </div>
+
+        <details class="mobile-index">
+          <summary>{{ SOMMAIRE_LABEL }}</summary>
+          <nav :aria-label="SOMMAIRE_LABEL">
+            <a v-for="entree in entreesSommaire" :key="entree.anchor" :href="`#${entree.anchor}`">
+              <span class="spine-number">{{ entree.numero }}</span>
+              <span>{{ entree.label }}</span>
+            </a>
+          </nav>
+        </details>
+
+        <aside class="cahier-spine" :aria-label="SOMMAIRE_LABEL">
+          <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
           <ol>
             <li v-for="entree in entreesSommaire" :key="entree.anchor">
               <a :href="`#${entree.anchor}`">
@@ -386,36 +415,7 @@ onBeforeUnmount(() => {
           </ol>
         </aside>
 
-        <details class="mobile-index">
-          <summary>Sommaire du cahier</summary>
-          <nav aria-label="Sommaire du cahier">
-            <a v-for="entree in entreesSommaire" :key="entree.anchor" :href="`#${entree.anchor}`">
-              <span class="spine-number">{{ entree.numero }}</span>
-              <span>{{ entree.label }}</span>
-            </a>
-          </nav>
-        </details>
-
         <div class="cahier-main">
-          <div class="atelier-running-head">
-            <EditableText
-              id="atelier-titre"
-              class="atelier-running-head__titre"
-              tag="span"
-              label="Titre du cahier"
-              :model-value="cahier.title"
-              @commit="changerTitreCahier"
-            />
-            <div class="atelier-running-head__liens">
-              <button type="button" class="atelier-lien atelier-partager" @click="partager">
-                <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
-              </button>
-              <button type="button" class="atelier-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
-                Mes cahiers
-              </button>
-            </div>
-          </div>
-
           <div class="cahier-pages">
             <section
               v-for="(page, index) in pages"

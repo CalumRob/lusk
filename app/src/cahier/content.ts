@@ -8,3 +8,6 @@
 
 export const DEFAULT_CAHIER_TITLE = 'Cahier sans titre'
 export const DEFAULT_PAGE_TITLE = 'Page sans titre'
+
+/** The one label of the Cahier sommaire, Atelier and production alike. */
+export const SOMMAIRE_LABEL = 'Sommaire'
