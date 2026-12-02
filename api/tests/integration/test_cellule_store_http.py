@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_SCRIPT = ROOT / "pipeline" / "scripts" / "cellule-store-guarded-postgres.R"
 MIGRATION_050 = ROOT / "api" / "migrations" / "050_cellule_store.sql"
 MIGRATION_051 = ROOT / "api" / "migrations" / "051_cellule_blocs.sql"
+MIGRATION_052 = ROOT / "api" / "migrations" / "052_cellule_evidence.sql"
 REFERENCE_VERSION = "reference-v1"
 # The Cellule store's own tables (pipeline/R/cellules_ressource.R: CELLULE_TABLES).
 # A return must leave none of the resource's rows in any of them.
@@ -596,6 +597,9 @@ def test_migration_051_converts_a_050_schema_to_identical_answers():
             "SELECT to_regclass('cellule_bloc')").fetchone()[0] is None
 
         fixture.publisher.execute(MIGRATION_051.read_text(encoding="utf-8"))
+        # 052 is the current store layout (051 is applied live); replay it so
+        # the rebuilt relations carry the evidence columns the fixture wrote.
+        fixture.publisher.execute(MIGRATION_052.read_text(encoding="utf-8"))
         # The migration recreates relations after the fixture's blanket grant;
         # re-grant to the guarded reader role exactly as the fixture did.
         reader_role = urlsplit(fixture.config["LUSK_TEST_READ_DSN"]).username
