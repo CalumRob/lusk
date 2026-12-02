@@ -108,8 +108,31 @@ test_that("l'écrivain construit des littéraux de tableau en bloc", {
                    vapply(textes, .litteral_textes, character(1)))
 })
 
-test_that("l'écrivain refuse de paquer des Cellules de provenance différente", {
-  provenance <- data.frame(
+test_that("les colonnes de preuve ne sont écrites que si la ressource les publie", {
+  blocs <- .bloc_ok()
+  blocs$resource_id <- rep("densite", 2L)
+  blocs$content_version <- rep("v1", 2L)
+  blocs$bloc_key <- rep("0", 2L)
+  blocs$target_id <- c("c1", "c2")
+  blocs$target_type <- rep("commune", 2L)
+  blocs$support_count <- c(1, 2)
+  blocs$denominator_count <- c(3, 4)
+  lignes <- .lignes_blocs(blocs)
+  expect_equal(nrow(lignes), 2L)
+  expect_false(any(c("n_addresses", "n_observed", "n_typequ",
+                     "coverage_status") %in% names(lignes)))
+  # Une ressource qui publie les preuves les porte, sans changer les autres.
+  blocs$n_addresses <- c(10, 20)
+  blocs$n_observed <- c(8, 18)
+  blocs$n_typequ <- c(235L, NA_integer_)
+  blocs$coverage_status <- c("covered", "covered")
+  avec <- .lignes_blocs(blocs)
+  expect_equal(avec$n_addresses, c(10, 20))
+  expect_true(is.na(avec$n_typequ[[2L]]))
+  expect_identical(avec$coverage_status, c("covered", "covered"))
+})
+
+test_that("l'écrivain refuse de paquer des Cellules de provenance différente", {  provenance <- data.frame(
     target_id = c("c1", "c1", "c2", "c2"),
     cellule_key = c("0", "0", "0", "0"),
     bloc_key = c("0", "0", "0", "0"),

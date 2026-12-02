@@ -101,9 +101,7 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 
 # Un COPY par table : les littéraux de tableau sont construits en bloc, une ligne
 # par Bloc (jamais un INSERT par élément).
-.ecrire_blocs <- function(con, blocs) {
-  verifier_blocs_cellules(blocs$values, blocs$values_boolean, blocs$statuses,
-                          blocs$reasons, blocs$axis_length)
+.lignes_blocs <- function(blocs) {
   lignes <- data.frame(
     resource_id = as.character(blocs$resource_id),
     content_version = as.character(blocs$content_version),
@@ -117,11 +115,19 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
     reasons = .litteraux_textes(blocs$reasons),
     support_count = blocs$support_count,
     denominator_count = blocs$denominator_count,
-    n_addresses = blocs$n_addresses,
-    n_observed = blocs$n_observed,
-    n_typequ = blocs$n_typequ,
-    coverage_status = blocs$coverage_status,
     stringsAsFactors = FALSE)
+  # Les colonnes de preuve n'existent que pour une ressource qui les publie ;
+  # un `NULL` dans `data.frame()` n'est pas une colonne absente mais une
+  # colonne de longueur zéro (le scalaire n'en publie aucune).
+  for (colonne in c("n_addresses", "n_observed", "n_typequ", "coverage_status"))
+    if (!is.null(blocs[[colonne]])) lignes[[colonne]] <- blocs[[colonne]]
+  lignes
+}
+
+.ecrire_blocs <- function(con, blocs) {
+  verifier_blocs_cellules(blocs$values, blocs$values_boolean, blocs$statuses,
+                          blocs$reasons, blocs$axis_length)
+  lignes <- .lignes_blocs(blocs)
   DBI::dbWriteTable(con, "cellule_bloc", lignes, append = TRUE, row.names = FALSE)
   invisible(TRUE)
 }
