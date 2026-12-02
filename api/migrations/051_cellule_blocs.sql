@@ -121,11 +121,20 @@ ALTER TABLE cellule_resource_descriptor
 
 DO $m051_descriptor$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                  WHERE conname = 'cellule_resource_descriptor_axe') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint c
+                  JOIN pg_class t ON t.oid = c.conrelid
+                  JOIN pg_namespace n ON n.oid = t.relnamespace
+                  WHERE c.conname = 'cellule_resource_descriptor_axe'
+                    AND n.nspname = current_schema()) THEN
     ALTER TABLE cellule_resource_descriptor ADD CONSTRAINT
       cellule_resource_descriptor_axe
       CHECK (cellule_axe_valide(packed_axis, axis_length));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint c
+                  JOIN pg_class t ON t.oid = c.conrelid
+                  JOIN pg_namespace n ON n.oid = t.relnamespace
+                  WHERE c.conname = 'cellule_resource_descriptor_mesures'
+                    AND n.nspname = current_schema()) THEN
     ALTER TABLE cellule_resource_descriptor ADD CONSTRAINT
       cellule_resource_descriptor_mesures
       CHECK (cellule_mesures_filtrables_valides(filterable_measures));
@@ -139,8 +148,11 @@ $m051_descriptor$;
 -- would fail while the Bloc/group foreign keys depend on it).
 DO $m051_axe_longueur$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                  WHERE conname = 'cellule_resource_descriptor_axe_longueur') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint c
+                  JOIN pg_class t ON t.oid = c.conrelid
+                  JOIN pg_namespace n ON n.oid = t.relnamespace
+                  WHERE c.conname = 'cellule_resource_descriptor_axe_longueur'
+                    AND n.nspname = current_schema()) THEN
     ALTER TABLE cellule_resource_descriptor ADD CONSTRAINT
       cellule_resource_descriptor_axe_longueur
       UNIQUE (resource_id, content_version, axis_length);
