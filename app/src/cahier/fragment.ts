@@ -8,13 +8,14 @@
  * Cahier vide avec une notice, jamais un demi-document et jamais une exception.
  */
 
+import { emptyCahier, parseCahier, type Cahier } from './cahier'
 import { defaultCodec, fromBase64Url, toBase64Url, type Codec } from './codec'
-import { emptyCahier, parseCahier, type Cahier } from './document'
+import { CAHIER_URL_KEY } from './keys'
 
 export type { Codec }
 
-/** Clé du fragment ; l'ancien lien Atelier utilisait la requête `?c=`. */
-export const CAHIER_FRAGMENT_KEY = 'c'
+/** Clé du fragment ; l'ancien lien Atelier utilisait la même clé en requête. */
+export const CAHIER_FRAGMENT_KEY = CAHIER_URL_KEY
 
 const INVALID_NOTICE = 'Ce cahier est illisible : un nouveau cahier a été ouvert.'
 const VERSION_NOTICE = 'Ce cahier provient d’une version inconnue : un nouveau cahier a été ouvert.'

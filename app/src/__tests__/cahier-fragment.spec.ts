@@ -6,7 +6,8 @@ import {
   CAHIER_FRAGMENT_KEY, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment,
   type Codec,
 } from '../cahier/fragment'
-import { CAHIER_SCHEMA_VERSION, DEFAULT_CAHIER_TITLE, type Cahier } from '../cahier/document'
+import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
+import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
  * Le fragment d'URL du Cahier en cours (#1271). Le codec est injecté pour que

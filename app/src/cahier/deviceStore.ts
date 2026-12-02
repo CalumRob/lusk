@@ -9,7 +9,9 @@
  * sur un `Storage` en mémoire.
  */
 
-import { parseCahier, type Cahier } from './document'
+import { isRecord } from '@/payload/semanticRows'
+
+import { parseCahier, type Cahier } from './cahier'
 
 export const DEVICE_STORE_KEY = 'lusk.cahiers.v1'
 const STORE_SCHEMA_VERSION = 1 as const
@@ -31,9 +33,6 @@ interface StoredCahier {
   updatedAt: string
   cahier: Cahier
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function lire(storage: Storage): StoredCahier[] {
   try {

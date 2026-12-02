@@ -1,8 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest'
 
-import {
-  CAHIER_SCHEMA_VERSION, DEFAULT_CAHIER_TITLE, emptyCahier, type Cahier,
-} from '../cahier/document'
+import { CAHIER_SCHEMA_VERSION, emptyCahier, type Cahier } from '../cahier/cahier'
+import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 import { DEVICE_STORE_KEY, createDeviceCahierStore } from '../cahier/deviceStore'
 
 /**

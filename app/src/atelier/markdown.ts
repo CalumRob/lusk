@@ -12,6 +12,8 @@
  */
 import { defineComponent, h, type VNodeChild } from 'vue'
 
+import { slugifierAncre } from '@/ancres'
+
 /** Ferme un `*` simple : ni `**`, ni précédé d'une espace (évite `a * b`). */
 function fermeSimple(src: string, depuis: number): number {
   for (let k = depuis; k < src.length; k++) {
@@ -58,17 +60,6 @@ const TITRE = /^(#{2,3}) (.+)$/
 const PUCE = /^- (.*)$/
 const NUMERO = /^\d+\. (.*)$/
 
-/** Ancre d'un titre : accents retirés, tout le reste réduit à des tirets. */
-function ancre(texte: string): string {
-  const base = texte
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  return base || 'titre'
-}
-
 function rendreMarkdown(source: string, anchorPrefix?: string): VNodeChild[] {
   const lignes = source.replace(/\r/g, '').split('\n')
   const sortie: VNodeChild[] = []
@@ -85,10 +76,10 @@ function rendreMarkdown(source: string, anchorPrefix?: string): VNodeChild[] {
       const niveau = titre[1]!.length === 2 ? 'h2' : 'h3'
       const props: Record<string, string> = { class: niveau === 'h2' ? 'atelier-md-h2' : 'atelier-md-h3' }
       if (anchorPrefix) {
-        const base = ancre(titre[2]!.trim())
+        const base = slugifierAncre(anchorPrefix, titre[2]!.trim())
         const rang = (ancres.get(base) ?? 0) + 1
         ancres.set(base, rang)
-        props.id = `${anchorPrefix}-${base}${rang > 1 ? `-${rang}` : ''}`
+        props.id = rang > 1 ? `${base}-${rang}` : base
       }
       sortie.push(h(niveau, props, enLigne(titre[2]!.trim())))
       i++

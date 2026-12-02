@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Le registre Méthodes — les faits éditoriaux des sources (CONTEXT.md →
  * Méthodes, docs/themes/README.md §The Méthodes contract). Un registre typé :
  * par id de source → nom, libellé éditorial, éditeur, URL, thèmes utilisés.
@@ -24,7 +24,7 @@
  * docs/research/*.md). Une URL introuvable resterait null — jamais inventée.
  */
 
-import { slugifierAncre } from '@/methodes/ancres'
+import { slugifierAncre } from '@/ancres'
 import type { Theme } from '@/payload/types'
 
 /** Les faits éditoriaux d'une source — la moitié « auteur » du registre. */

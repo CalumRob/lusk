@@ -9,10 +9,11 @@
  */
 
 import { defaultCodec, fromBase64Url, toBase64Url, type Codec } from '../cahier/codec'
+import { CAHIER_URL_KEY } from '../cahier/keys'
 import { emptyAtelierState, isValidAtelierState, STATE_VERSION, type AtelierState } from './state'
 
 /** Query parameter the legacy link lives in; the router/view owns the sync. */
-export const LINK_PARAM = 'c'
+export const LINK_PARAM = CAHIER_URL_KEY
 
 // Le transport de compression appartient au codec partagé (#1271) : l'ancien
 // lien `?c=` et le fragment du Cahier emploient le même, sans recopie.

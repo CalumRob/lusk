@@ -1,22 +1,23 @@
 /**
- * Le document Cahier (ADR-0051, #1271) — Pages → Rangées → Blocs.
+ * Le Cahier (ADR-0051, #1271) — Pages → Rangées → Blocs.
  *
  * Module pur : aucun Vue, aucune I/O, aucune valeur dérivée. Il possède la
  * forme que toutes les tranches suivantes étendent (figures, Sélecteurs,
  * Images, Encadrés, Formats) et sert au stockage sur l'appareil, au fragment
  * d'URL et, plus tard, aux fichiers du dépôt. Une version inconnue est
- * refusée par son nom ; un document invalide nomme le champ fautif, jamais
- * un demi-document.
+ * refusée par son nom ; un Cahier invalide nomme le champ fautif, jamais un
+ * demi-Cahier.
  *
  * Une Rangée porte une à trois colonnes (le passage à plusieurs colonnes est
  * #1273) ; cette tranche n'en crée qu'une. La page Sources ne fait pas partie
- * du document : elle est rendue après lui et ne peut donc pas être retirée.
+ * du Cahier : elle est rendue après lui et ne peut donc pas être retirée.
  */
 
-export const CAHIER_SCHEMA_VERSION = 1 as const
+import { isRecord } from '@/payload/semanticRows'
 
-export const DEFAULT_CAHIER_TITLE = 'Cahier sans titre'
-export const DEFAULT_PAGE_TITLE = 'Page sans titre'
+import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
+
+export const CAHIER_SCHEMA_VERSION = 1 as const
 
 /** Un Bloc de texte : le sous-ensemble Markdown sûr de l'Atelier. */
 export interface TextBloc {
@@ -59,26 +60,30 @@ export type CahierValidation =
 
 const MAX_COLONNES = 3
 
-/** Identité opaque d'une entité du document ; le préfixe la rend lisible. */
+/** Identité opaque d'une entité du Cahier ; le préfixe la rend lisible. */
 export function newCahierId(prefix: 'cahier' | 'page' | 'rangee' | 'bloc'): string {
   return `${prefix}-${crypto.randomUUID()}`
 }
 
-export function emptyPage(id: string = newCahierId('page'), title: string = DEFAULT_PAGE_TITLE): CahierPage {
+export function emptyPage(
+  id: string = newCahierId('page'),
+  title: string = DEFAULT_PAGE_TITLE,
+): CahierPage {
   return { id, title, rangees: [] }
 }
 
-export function emptyCahier(id: string = newCahierId('cahier'), title: string = DEFAULT_CAHIER_TITLE): Cahier {
+export function emptyCahier(
+  id: string = newCahierId('cahier'),
+  title: string = DEFAULT_CAHIER_TITLE,
+  pageTitle: string = DEFAULT_PAGE_TITLE,
+): Cahier {
   return {
     schemaVersion: CAHIER_SCHEMA_VERSION,
     id,
     title,
-    pages: [emptyPage()],
+    pages: [emptyPage(undefined, pageTitle)],
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => {
   const permitted = new Set(allowed)
@@ -90,7 +95,7 @@ const invalid = (detail: string): CahierValidation => ({ ok: false, rejection: '
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
 /**
- * Valide un document venu de l'appareil, d'un fragment ou d'un fichier.
+ * Valide un Cahier venu de l'appareil, d'un fragment ou d'un fichier.
  *
  * - Une version différente de `CAHIER_SCHEMA_VERSION` est refusée en tant que
  *   `unknown-version` (le champ `schemaVersion` est nommé).
@@ -157,4 +162,76 @@ export function parseCahier(value: unknown): CahierValidation {
 
 export function pageHasBlocs(page: CahierPage): boolean {
   return page.rangees.some((rangee) => rangee.colonnes.some((colonne) => colonne.blocs.length > 0))
+}
+
+/* ------------------------------------------------------- édition des Blocs */
+
+/**
+ * L'unique mise à jour immuable d'une Page → Rangée → Colonne → Bloc.
+ *
+ * Chaque niveau est recopié avec `...` : un champ futur (largeur de colonne,
+ * alignement de Rangée, métadonnées de Page) survit à l'édition d'un Bloc.
+ * Ajouter place le Bloc dans la dernière colonne de la dernière Rangée (ou
+ * crée la Rangée) ; remplacer et retirer travaillent par identifiant et
+ * élaguent les conteneurs devenus vides.
+ */
+export type ModificationBlocs =
+  | { operation: 'ajouter'; bloc: CahierBloc }
+  | { operation: 'remplacer'; bloc: CahierBloc }
+  | { operation: 'retirer'; blocId: string }
+
+export function modifierBlocs(cahier: Cahier, pageId: string, modification: ModificationBlocs): Cahier {
+  return {
+    ...cahier,
+    pages: cahier.pages.map((page) =>
+      page.id === pageId ? modifierPage(page, modification) : page),
+  }
+}
+
+function modifierPage(page: CahierPage, modification: ModificationBlocs): CahierPage {
+  if (modification.operation === 'ajouter') {
+    if (page.rangees.length === 0) {
+      return {
+        ...page,
+        rangees: [{ id: newCahierId('rangee'), colonnes: [{ blocs: [modification.bloc] }] }],
+      }
+    }
+    const rangees = page.rangees.map((rangee, index) => {
+      if (index !== page.rangees.length - 1) return rangee
+      const colonnes = [...rangee.colonnes]
+      const derniere = colonnes[colonnes.length - 1] ?? { blocs: [] }
+      colonnes[colonnes.length - 1] = { ...derniere, blocs: [...derniere.blocs, modification.bloc] }
+      return { ...rangee, colonnes }
+    })
+    return { ...page, rangees }
+  }
+
+  if (modification.operation === 'remplacer') {
+    return {
+      ...page,
+      rangees: page.rangees.map((rangee) => ({
+        ...rangee,
+        colonnes: rangee.colonnes.map((colonne) => ({
+          ...colonne,
+          blocs: colonne.blocs.map((bloc) =>
+            bloc.id === modification.bloc.id ? modification.bloc : bloc),
+        })),
+      })),
+    }
+  }
+
+  return {
+    ...page,
+    rangees: page.rangees
+      .map((rangee) => ({
+        ...rangee,
+        colonnes: rangee.colonnes
+          .map((colonne) => ({
+            ...colonne,
+            blocs: colonne.blocs.filter((bloc) => bloc.id !== modification.blocId),
+          }))
+          .filter((colonne) => colonne.blocs.length > 0),
+      }))
+      .filter((rangee) => rangee.colonnes.length > 0),
+  }
 }

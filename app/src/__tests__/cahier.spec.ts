@@ -1,16 +1,18 @@
 ﻿import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, DEFAULT_CAHIER_TITLE, emptyCahier, emptyPage, parseCahier,
+  CAHIER_SCHEMA_VERSION, emptyCahier, emptyPage, modifierBlocs, parseCahier,
   type Cahier,
-} from '../cahier/document'
+} from '../cahier/cahier'
+import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
- * Le document Cahier (ADR-0051, #1271) : Pages → Rangées → Blocs.
+ * Le Cahier (ADR-0051, #1271) : Pages → Rangées → Blocs.
  *
  * Le module est pur (aucun Vue, aucune I/O). Ce test fixe son bord public :
  * une forme vide qui contient déjà une Page, un aller-retour JSON sans perte,
- * et un refus nommé de tout document invalide ou d'une version inconnue.
+ * un refus nommé de tout Cahier invalide ou d'une version inconnue, et
+ * l'unique mise à jour immuable d'un Bloc.
  */
 const texte = (id: string, markdown: string) => ({ kind: 'text' as const, id, markdown })
 
@@ -134,5 +136,60 @@ describe('cahier — document pur', () => {
       expect(resultat.ok).toBe(false)
       if (!resultat.ok) expect(resultat.rejection).toBe('invalid')
     }
+  })
+})
+
+describe('cahier — édition immuable des Blocs', () => {
+  function cahierAvecExtras(): Cahier {
+    return {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'page-1',
+        title: 'T',
+        entete: { note: 'à garder' },
+        rangees: [{
+          id: 'rangee-1',
+          alignement: 'centre',
+          colonnes: [{ blocs: [texte('b1', 'Avant'), texte('b2', 'Autre')], largeur: 2 }],
+        }],
+      }],
+    } as unknown as Cahier
+  }
+
+  it('ajoute un Bloc en créant la Rangée quand la Page est vide', () => {
+    const vide = emptyCahier('c', 'C', 'Page')
+    vide.pages = [emptyPage('page-1', 'Page')]
+
+    const modifie = modifierBlocs(vide, 'page-1', { operation: 'ajouter', bloc: texte('b1', 'Texte') })
+
+    const rangee = modifie.pages[0]!.rangees[0]!
+    expect(rangee.colonnes[0]!.blocs).toEqual([texte('b1', 'Texte')])
+    expect(rangee.id).toEqual(expect.any(String))
+  })
+
+  it('remplace un Bloc sans perdre les champs de Page, Rangée ou colonne', () => {
+    const base = cahierAvecExtras()
+
+    const modifie = modifierBlocs(base, 'page-1', { operation: 'remplacer', bloc: texte('b1', 'Après') })
+
+    const page = modifie.pages[0] as unknown as Record<string, any>
+    expect(page.entete).toEqual({ note: 'à garder' })
+    expect(page.rangees[0].alignement).toBe('centre')
+    expect(page.rangees[0].colonnes[0].largeur).toBe(2)
+    expect(page.rangees[0].colonnes[0].blocs).toEqual([texte('b1', 'Après'), texte('b2', 'Autre')])
+    // La mise à jour est immuable : le Cahier reçu n'a pas bougé.
+    expect(base.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Avant')
+  })
+
+  it('retire un Bloc puis élague les colonnes et Rangées devenues vides', () => {
+    const base = cahierAvecExtras()
+
+    const sansPremier = modifierBlocs(base, 'page-1', { operation: 'retirer', blocId: 'b1' })
+    const page = sansPremier.pages[0] as unknown as Record<string, any>
+    expect(page.rangees[0].colonnes[0].blocs).toEqual([texte('b2', 'Autre')])
+    expect(page.rangees[0].colonnes[0].largeur).toBe(2)
+
+    const vide = modifierBlocs(sansPremier, 'page-1', { operation: 'retirer', blocId: 'b2' })
+    expect(vide.pages[0]!.rangees).toEqual([])
   })
 })
