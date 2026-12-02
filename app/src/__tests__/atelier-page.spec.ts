@@ -499,7 +499,8 @@ describe('atelier — structure visuelle du Cahier', () => {
   it('présente « Ajouter une page » en placeholder pleine largeur, contour rouge pointillé', () => {
     const source = css()
     expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*width:\s*100%;[^}]*border:\s*1px dashed var\(--red\)/su)
-    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper-deep\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).not.toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper-deep\)/su)
     expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*justify-content:\s*center/su)
     // Au téléphone, le placeholder suit la marge intérieure des Pages.
     const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))

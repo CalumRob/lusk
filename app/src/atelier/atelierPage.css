@@ -355,12 +355,12 @@
   padding: var(--space-3);
   border: 1px dashed var(--red);
   border-radius: 0;
-  background: var(--editorial-paper-deep);
+  background: var(--editorial-paper);
   color: var(--ink);
   font: var(--type-figure-label);
   cursor: pointer;
 }
-.atelier-page-ajout:hover { background: color-mix(in srgb, var(--editorial-paper-deep) 92%, var(--ink)); }
+.atelier-page-ajout:hover { background: color-mix(in srgb, var(--editorial-paper) 92%, var(--ink)); }
 .atelier-page-ajout:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .atelier-page-ajout > span { margin-right: var(--space-2); font: 400 1.25rem/1 var(--font-figure-label); }
 
