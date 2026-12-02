@@ -10,7 +10,7 @@ Measurements ran on the owner's PC, on the local volume database
 Nothing ran on the Pi. Timings are **relative, same-machine comparisons — not Pi
 latencies**; bytes and row counts are physical.
 
-The database peaked at **137 MB** (checks), **468 MB** (sample), **1,248 MB**
+The database peaked at **112 MB** (checks), **468 MB** (sample), **1,248 MB**
 (vector-full) and **937 MB** (legacy-full) — binary MB, as the runner prints —
 and returned to 14–16 MB after each run. No file was copied or deleted; the
 artefacts were read in place, read-only.
@@ -28,7 +28,7 @@ Four phases, one volume-runner invocation each:
 
 | phase | what it loads | receipt |
 |---|---|---|
-| `checks` | no layout: the negative tests of §7 plus planner probes (§8) | `volume-1796205434-eefbb5be` |
+| `checks` | no layout: the negative tests of §7 plus planner probes (§8) | `volume-1796207780-3372bfbf` |
 | `sample` | **all four layouts on the same 8 communes** (586,560 Cellules) | `volume-1796205461-ce276f38` |
 | `vector-full` | the vector family on the whole artefact | `volume-1796205713-3b57cf57` |
 | `legacy-full` | the real `aedar_*` tables on the whole artefact | `volume-1796206480-ea418159` |
@@ -360,7 +360,7 @@ finiteness test per element.
 no NA status, no status outside the closed set, no non-finite measured value,
 and identical dimensions.
 
-### 7.1 Negative tests (committed, run through the runner, receipt `volume-1796205434-eefbb5be`)
+### 7.1 Negative tests (committed, run through the runner, receipt `volume-1796207780-3372bfbf`)
 
 17 SQL cases and 8 writer cases, all with the expected outcome and — for the
 rejections — the expected constraint in the error message:
@@ -403,15 +403,18 @@ formulation is 8.6× more expensive for the same law.
 
 ## 8. The expression-index option (and why non-partial)
 
-A committed probe (same receipt) on a synthetic 141,000-row table shows the
-planner behaviour that decides the shape:
+A committed probe (receipt `volume-1796207780-3372bfbf`) on a synthetic
+141,000-row table shows the planner behaviour that decides the shape. Its data
+is **deterministic** (built from `(territory, typequ, element)`, no `random()`,
+so the numbers are reproducible): ~20 % non-zero values on `[0,1)`, 2,783 rows
+above the 0.9 threshold across all typequ and 57 above 0.5 on `T7`.
 
 | index | all typequ | one typequ |
 |---|---:|---:|
-| A `(…, typequ, (values[79]))`, non-partial | 5.15 ms (241 index searches, skip scan) | 0.055 ms |
-| B `(…, (values[79]), typequ)`, non-partial | 1.89 ms (1 search) | 1.12 ms |
-| B **partial** `WHERE resource_id='aedar'`, no extended statistics | **214 ms, sequential scan** | — |
-| B partial + `CREATE STATISTICS ON (values[79])` | 2.23 ms | — |
+| A `(…, typequ, (values[79]))`, non-partial | 6.62 ms (236 index searches, skip scan) | 0.058 ms |
+| B `(…, (values[79]), typequ)`, non-partial | 1.84 ms (1 search) | 1.03 ms |
+| B **partial** `WHERE resource_id='aedar'`, no extended statistics | **165.5 ms, sequential scan** | — |
+| B partial + `CREATE STATISTICS ON (values[79])` | 1.93 ms | — |
 
 A **partial** expression index gets no expression statistics, so the planner
 estimates the range predicate with the default selectivity and abandons the
@@ -491,12 +494,14 @@ slow scalars down; the +6.5 B is the array header.
    one-territory server read equal to today's (0.27 vs 0.26 ms).
 2. **Make the filter set a descriptor declaration, and choose its
    implementation deliberately.** If the API must filter many measures with one
-   index shape, the projection with the **value-leading** index is best
-   (2.0 ms all-typequ, 1.0 ms one-typequ, 122.7 MB per measure). If the
-   filterable set is small and fixed, one expression index per measure is
-   cheaper in bytes (25.8 MB each) and fastest for one typequ (1.0 ms), but it
-   needs the constant subscript and, if partial, `CREATE STATISTICS`. Do not
-   ship the packed arrays to the app: expand them server-side.
+   index shape, the projection is the best option: its **typequ-leading** index
+   answers one typequ in 1.0 ms (all typequ: 28.1 ms), its **value-leading**
+   index answers all typequ in 2.0 ms (one typequ: 1.5 ms) — 122.7 MB per
+   measure. If the filterable set is small and fixed, one expression index per
+   measure is cheaper in bytes (25.8 MB each) and the fastest one-typequ path
+   (1.0 ms, and 5.4 ms for all typequ), but it needs the constant subscript and,
+   if partial, `CREATE STATISTICS`. Do not ship the packed arrays to the app:
+   expand them server-side.
 3. **Keep the per-element law in SQL** (39.0 µs/row) plus the writer assertion
    (6.3 µs/row); drop the `generate_subscripts` formulation (8.6× the cost) and
    keep the `unnest` one.
@@ -553,15 +558,19 @@ Each run builds one `vol_<epoch>_<hex>` schema from `api/schema.sql`, drops it i
 a `finally`, and writes a receipt under `E:\Temp\opencode\volume-receipts`. The
 script writes its JSON result to `LUSK_MEASURE_OUT` (default
 `E:\Temp\opencode\work-1254`, `phase-<name>.json`). Receipts behind this report
-(all on HEAD `b09fa289`, script SHA-256 `7289E5CF04BF…`, `dirty: false`,
-`dropped: true`):
+(`dirty: false`, `dropped: true`):
 
-| phase | schema | peak DB (binary MB) | receipt |
-|---|---|---:|---|
-| `checks` | `vol_1796205434_eefbb5be` | 137 | `volume-1796205434-eefbb5be.receipt.json` |
-| `sample` | `vol_1796205461_ce276f38` | 468 | `volume-1796205461-ce276f38.receipt.json` |
-| `vector-full` | `vol_1796205713_3b57cf57` | 1,248 | `volume-1796205713-3b57cf57.receipt.json` |
-| `legacy-full` | `vol_1796206480_ea418159` | 937 | `volume-1796206480-ea418159.receipt.json` |
+| phase | schema | HEAD | script SHA-256 | peak DB (binary MB) | receipt |
+|---|---|---|---|---|---|
+| `checks` | `vol_1796207780_3372bfbf` | `6412667c` | `F8D21034…` | 112 | `volume-1796207780-3372bfbf.receipt.json` |
+| `sample` | `vol_1796205461_ce276f38` | `b09fa289` | `7289E5CF…` | 468 | `volume-1796205461-ce276f38.receipt.json` |
+| `vector-full` | `vol_1796205713_3b57cf57` | `b09fa289` | `7289E5CF…` | 1,248 | `volume-1796205713-3b57cf57.receipt.json` |
+| `legacy-full` | `vol_1796206480_ea418159` | `b09fa289` | `7289E5CF…` | 937 | `volume-1796206480-ea418159.receipt.json` |
+
+The `checks` phase was rerun at `6412667c` after making its synthetic probe data
+deterministic; that commit changes only the probe's data generation (no
+measurement code), so the other three receipts still measure the code at
+`b09fa289`.
 
 Per-query samples (25 values each) are in the four `phase-*.json` files.
 
