@@ -282,7 +282,7 @@ The registry row for `densite` already says `storage='cellule'`; at 051's
 and the new API cannot run before 051 exists. Only `densite` reads fail in
 between. Nothing else in the serving schema changes.
 
-**051 md5: `7911D3C5298AFFDE1FAFC46D86A3ECE8`**
+**051 md5: `EF5CA91FA07A99B9E8838ED6EEDFB030`**
 (`api/migrations/051_cellule_blocs.sql`).
 
 Before the window, on the owner's PC with the serving credential set
