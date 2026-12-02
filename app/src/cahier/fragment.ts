@@ -5,7 +5,7 @@
  * de requête : recharger l'Atelier restaure exactement ce que le lecteur
  * faisait, et un vieux lien `?c=` reste reconnu par la vue avec une notice.
  * Décoder est total : un fragment invalide ou d'une version inconnue ouvre un
- * Cahier vide avec une notice, jamais un demi-document et jamais une exception.
+ * Cahier vide avec une notice, jamais un demi-Cahier et jamais une exception.
  */
 
 import { emptyCahier, parseCahier, type Cahier } from './cahier'

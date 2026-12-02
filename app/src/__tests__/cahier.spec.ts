@@ -46,7 +46,7 @@ function cahierDeuxPages(): Cahier {
   }
 }
 
-describe('cahier — document pur', () => {
+describe('cahier — modèle pur', () => {
   it('ouvre un Cahier vide avec une Page vide et le titre par défaut', () => {
     const cahier = emptyCahier('cahier-vide')
 

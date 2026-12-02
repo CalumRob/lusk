@@ -2,8 +2,8 @@
  * Le stockage local des Cahiers du lecteur (#1271, ADR-0051).
  *
  * Le travail en cours et « Mes cahiers » vivent dans le `localStorage` de
- * l'appareil, jamais sur le serveur. Le store garde des documents Cahier
- * validés : une entrée corrompue ou d'une version inconnue est ignorée, et une
+ * l'appareil, jamais sur le serveur. Le store garde des Cahiers validés :
+ * une entrée corrompue ou d'une version inconnue est ignorée, et une
  * lecture ne lève jamais. L'interface publique – lister, charger, enregistrer,
  * supprimer – est la seule surface que la vue connaît ; les tests l'exercent
  * sur un `Storage` en mémoire.

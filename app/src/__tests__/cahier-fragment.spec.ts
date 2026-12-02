@@ -77,7 +77,7 @@ describe('cahier — fragment d’URL', () => {
     expect(resultat.notice).toMatch(/version/i)
   })
 
-  it('ne restaure jamais un Cahier à moitié : un document invalide ouvre un Cahier vide', async () => {
+  it('ne restaure jamais un Cahier à moitié : un Cahier invalide en ouvre un vide', async () => {
     const invalide = new TextEncoder().encode(JSON.stringify({ ...cahier, pages: [] }))
     const token = Buffer.from(deflateRawSync(invalide)).toString('base64url')
     const resultat = await decodeCahierFragment(`#c=${token}`, codec)

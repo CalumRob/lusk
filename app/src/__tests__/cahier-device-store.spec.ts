@@ -7,7 +7,7 @@ import { DEVICE_STORE_KEY, createDeviceCahierStore } from '../cahier/deviceStore
 /**
  * Le stockage local du Cahier en cours (#1271) : « Mes cahiers » liste, ouvre
  * et supprime les Cahiers de l'appareil. Le bord public est testé sur un
- * `Storage` en mémoire ; le contenu écrit reste un document Cahier validé,
+ * `Storage` en mémoire ; le contenu écrit reste un Cahier validé,
  * et une entrée corrompue est ignorée, jamais montrée à moitié.
  */
 class MemoireStorage implements Storage {
@@ -92,7 +92,7 @@ describe('cahier — stockage sur l’appareil', () => {
     expect(store.load('c1')).toBeNull()
   })
 
-  it('ignore une entrée dont le document n’est pas un Cahier valide', () => {
+  it('ignore une entrée qui n’est pas un Cahier valide', () => {
     const storage = new MemoireStorage()
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({
       schemaVersion: 1,
