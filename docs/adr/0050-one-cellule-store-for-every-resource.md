@@ -1,6 +1,7 @@
 # ADR-0050: One Cellule store for every resource
 
-- **Status:** accepted — decision 2026-12-01 (owner grilling session, #1202). Implementation
+- **Status:** accepted — decision 2026-12-01 (owner grilling session, #1202); physical layout
+  amended 2026-12-02 (« Blocs de Cellules », below, after #1219/#1254). Implementation
   started: #1216 lands the store (migration 050), the temporary shape→Cellules converter at
   artefact build, the generic `apply` writer and the registry-selected reader; `densite` is
   switched in #1217 and no other resource has moved yet.
@@ -84,6 +85,62 @@ of the resource's descriptor (how many axes, which ones), not a set of tables.
 - **Performance budget, per switch-over:** the resource's read latency (p95 in the sweep) at most
   +20% over the old storage, `apply` no slower than today; a resource over budget does not switch.
   Guarded suite size and duration are measured before and after the whole migration.
+
+## Amendment 2026-12-02 — physical layout: Blocs de Cellules (owner)
+
+**Why.** Decision 1 stored one row per Cellule. `aedar` (297,980 wide facts × 312 measures =
+93.4 M numbers, a 38 MB artefact) would become ~186 M rows and ~58.5 GB with the per-Cellule
+provenance of decision 5, an `apply` of ≥ 1.7 h, and a 10.6 GB index to filter one measure
+(#1219, `docs/cellule-layout-measure-1254.md`, #1254). Measured on the same data, the packed
+layout below holds `aedar` in **391 MB with its provenance** (today's shape tables: 967 MB),
+writes it in 46 s, reads one territory as fast as today (0.27 vs 0.26 ms server), and `densite`
+is indifferent to it (0.571 vs 0.576 ms, +2.5 % bytes). PC timings are relative, not Pi latencies.
+
+**Decisions (amending 1, 5 and 8; the rest stands):**
+
+A. **The Cellule stays the unit of the model, not of the row.** A Cellule is still one number
+   (or membership) with its status; the API and the app read one row per Cellule, unchanged.
+   Storage packs the Cellules of one target that differ only along the resource's declared
+   **packed axis** into one stored **Bloc de Cellules**: an array of values and an array of
+   statuses, position *i* being the *i*-th value of the packed axis as the version's descriptor
+   orders it. Readers expand Blocs server-side; packed arrays never reach the app.
+B. **One layout for every resource.** A resource without a packed axis stores Blocs of length 1;
+   there is no second (scalar) layout and no per-resource storage branch. `densite`, already live
+   in the 050 layout, moves to it through a rehearsed switch-over like any other.
+C. **The per-element law is enforced twice.** For every position: a value if and only if the
+   status is « measured », status within the closed set, array lengths equal to the declared
+   packed-axis cardinality — by a SQL check on the stored row and by an assertion in the one
+   writer. (Measured: 39 µs/row in SQL, 6.3 µs/row in the writer; 25 rejection cases.)
+D. **Provenance per Bloc** (amends 5): a stored row carries one set of source vintages, shared by
+   all its Cellules. The writer refuses to pack Cellules whose provenance differs; they go in
+   separate Blocs. Comparison lineage keeps the same link.
+E. **Positions are part of the version.** The packed axis and its order belong to the version's
+   descriptor (and so to its content hash): changing the measure list or order is a new version,
+   never an in-place reinterpretation.
+F. **Keys.** Cellule and Bloc keys follow the compact grammar `^[A-Za-z0-9_.:-]{1,64}$` (`:`
+   between coordinate and value, `.` between coordinates); the Bloc key is the Cellule key
+   without the packed coordinate, ordered so that a target's Blocs read from one primary-key
+   range.
+G. **Comparisons use the same packing** along the same axis: one group-statistic row and one
+   territory-position row per Bloc, with the producer's evidence counts the reads need (for
+   `aedar`: address and observed counts, coverage status) as declared columns of the store, not
+   resource-specific tables.
+H. **Value filtering is designed in, not built.** The descriptor may declare **filterable
+   measures** (none by default). When a feature needs to filter territories by value, the one
+   writer also fills a narrow filter projection — one row per (target, filterable Cellule), with a
+   value-leading index — for the declared measures only (measured: 123 MB per `aedar` measure,
+   2 ms across all equipment types). No projection is built before such a feature exists.
+   Per-position expression indexes were measured cheaper per measure (26 MB) but are tied to a
+   fixed array position and therefore fragile across versions in a shared store.
+
+**Considered and rejected here:** keeping one row per Cellule with a faster writer (still
+~58.5 GB, the provenance alone 32 GB); leaving `aedar` in its shape tables (keeps an adapter and
+prevents #1226 from dropping every legacy table); publishing only the measures the app reads
+(still a 300×-amplified grain for the rest, and a product decision disguised as storage).
+
+**Migration impact.** The scalar switch-overs into the 050 layout pause until the Bloc layout has
+landed on `densite`, so no resource is converted twice. #1219 becomes `aedar` into the Bloc
+layout.
 
 ## Considered options
 

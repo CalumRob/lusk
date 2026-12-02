@@ -234,7 +234,7 @@ One reader-built figure in an Atelier — a nuage, a distribution, a table, or a
 _Avoid_: graphique, widget, Figure family (the fiche's declared evidence shapes), Relation (the declared cloud of a Page d'indicateur)
 
 **Cellule**:
-One published fact for one target: an **Indicateur** plus a value for every one of its declared coordinates — e.g. `structure_age` · 60–74 ans · femmes, or an AEDAR equipment type · vélo · 15 min · accès, or `prix_m2` · 2022. Every published fact (scalar, profile, series, collection, AEDAR) is a Cellule; its identity is its producer identity and coordinates, never its label. A Cellule no longer published is shown as such, never silently dropped or replaced. Since ADR-0050 the Cellule is also the unit of storage: its **target** is a territory or a reference declared by its resource (e.g. a named reference curve), its value is a number or a membership (yes), it carries a **Statut de Cellule**, its own sources and vintages, and its resource's **Règle d'absence** says what an absent Cellule means. Each resource version declares its set of Cellules; a fact outside that set does not exist.
+One published fact for one target: an **Indicateur** plus a value for every one of its declared coordinates — e.g. `structure_age` · 60–74 ans · femmes, or an AEDAR equipment type · vélo · 15 min · accès, or `prix_m2` · 2022. Every published fact (scalar, profile, series, collection, AEDAR) is a Cellule; its identity is its producer identity and coordinates, never its label. A Cellule no longer published is shown as such, never silently dropped or replaced. Since ADR-0050 the Cellule is also the unit of the stored model (physically packed into **Blocs de Cellules**, amendment 2026-12-02): its **target** is a territory or a reference declared by its resource (e.g. a named reference curve), its value is a number or a membership (yes), it carries a **Statut de Cellule**, its own sources and vintages, and its resource's **Règle d'absence** says what an absent Cellule means. Each resource version declares its set of Cellules; a fact outside that set does not exist.
 _Avoid_: variable (too generic), colonne, métrique, ligne (storage), point (series only)
 
 **Statut de Cellule** (ADR-0050):
@@ -244,6 +244,10 @@ _Avoid_: missing (use non disponible + reason), zéro, NA, valeur par défaut
 **Règle d'absence** (ADR-0050):
 What a resource declares an absent Cellule to mean: *manquante* (the default — unknown, never zero, never `false`) or *non* (a closed list, e.g. the members of a programme: a territory not listed is not a member). No reader may assume either without the declaration.
 _Avoid_: valeur par défaut, zéro implicite, faux implicite
+
+**Bloc de Cellules** (ADR-0050, amendment 2026-12-02):
+The stored row of the Cellule store: the Cellules of one target that differ only along their resource's declared **axe empaqueté** (packed axis), held as one array of values and one array of Statuts de Cellule, position *i* being the *i*-th value of that axis in the version's descriptor. A resource without a packed axis stores Blocs of one Cellule. A Bloc carries one set of sources and vintages for all its Cellules. Storage only: readers expand Blocs, and the API, the app and the Atelier always see one Cellule per value.
+_Avoid_: vecteur (in domain talk), ligne large, mesure (for a Cellule), tableau
 
 **Formule**:
 A reader-written expression bound to one variable of a figure (x, y, size or colour), over Cellules chosen for that expression (named A, B, C… within it), with arithmetic operators, constants and a closed set of functions. Its label is the formula itself, marked as computed by the reader; the sources of the Cellules it uses are listed beneath the figure; mixing units warns but does not block. A territory with any missing input — or a division by zero — is not plotted and is counted as such, never treated as zero. A Formule is not a published indicator, has no direction and no rank (ADR-0046).
