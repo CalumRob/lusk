@@ -1,0 +1,63 @@
+/**
+ * Le fragment d'URL qui reflète le Cahier en cours (#1271).
+ *
+ * L'état non enregistré vit dans le fragment (`#c=…`), jamais dans la chaîne
+ * de requête : recharger l'Atelier restaure exactement ce que le lecteur
+ * faisait, et un vieux lien `?c=` reste reconnu par la vue avec une notice.
+ * Décoder est total : un fragment invalide ou d'une version inconnue ouvre un
+ * Cahier vide avec une notice, jamais un demi-document et jamais une exception.
+ */
+
+import { defaultCodec, fromBase64Url, toBase64Url, type Codec } from './codec'
+import { emptyCahier, parseCahier, type Cahier } from './document'
+
+export type { Codec }
+
+/** Clé du fragment ; l'ancien lien Atelier utilisait la requête `?c=`. */
+export const CAHIER_FRAGMENT_KEY = 'c'
+
+const INVALID_NOTICE = 'Ce cahier est illisible : un nouveau cahier a été ouvert.'
+const VERSION_NOTICE = 'Ce cahier provient d’une version inconnue : un nouveau cahier a été ouvert.'
+
+export interface DecodedCahierFragment {
+  cahier: Cahier
+  notice?: string
+}
+
+/** Le jeton base64url du fragment, ou null si le hash n'est pas un Cahier. */
+export function cahierFragmentToken(hash: string): string | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  const token = params.get(CAHIER_FRAGMENT_KEY)
+  return token ? token : null
+}
+
+export async function encodeCahierFragment(cahier: Cahier, codec: Codec = defaultCodec()): Promise<string> {
+  const json = new TextEncoder().encode(JSON.stringify(cahier))
+  return `#${CAHIER_FRAGMENT_KEY}=${toBase64Url(await codec.deflate(json))}`
+}
+
+export async function decodeCahierFragment(
+  hash: string,
+  codec: Codec = defaultCodec(),
+): Promise<DecodedCahierFragment> {
+  try {
+    const token = cahierFragmentToken(hash)
+    if (!token) return { cahier: emptyCahier(), notice: INVALID_NOTICE }
+    const inflated = await codec.inflate(fromBase64Url(token))
+    // Fatal decoding: a truncated or corrupt byte stream cannot become a Cahier.
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(inflated)
+    const parsed: unknown = JSON.parse(json)
+    const resultat = parseCahier(parsed)
+    if (!resultat.ok) {
+      return {
+        cahier: emptyCahier(),
+        notice: resultat.rejection === 'unknown-version' ? VERSION_NOTICE : INVALID_NOTICE,
+      }
+    }
+    return { cahier: resultat.cahier }
+  } catch {
+    // atob, inflate, UTF-8 decoding and JSON parsing all throw on bad input;
+    // every one of them is the same quiet, empty-Cahier outcome.
+    return { cahier: emptyCahier(), notice: INVALID_NOTICE }
+  }
+}
