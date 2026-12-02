@@ -259,6 +259,11 @@ describe('atelier — ouverture et suppression', () => {
     expect(wrapper.find('.atelier-md').exists()).toBe(false)
     expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(2)
 
+    // Même un flush (fermeture) ne doit pas inscrire un Cahier vide.
+    window.dispatchEvent(new Event('pagehide'))
+    await flushPromises()
+    expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(2)
+
     await ajouterTexte(wrapper, 'Premier texte')
     await vi.advanceTimersByTimeAsync(450)
     await flushPromises()
@@ -287,6 +292,12 @@ describe('atelier — ouverture et suppression', () => {
     await flushPromises()
 
     expect(wrapper.find('.atelier-md').exists()).toBe(false)
+    expect(createDeviceCahierStore(window.localStorage).list()).toEqual([])
+
+    // Le Cahier vide ouvert après suppression reste propre : un flush ne le
+    // réinscrit pas dans « Mes cahiers ».
+    window.dispatchEvent(new Event('pagehide'))
+    await flushPromises()
     expect(createDeviceCahierStore(window.localStorage).list()).toEqual([])
   })
 
