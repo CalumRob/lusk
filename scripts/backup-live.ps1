@@ -123,7 +123,8 @@ function Set-TestPassfile {
     $fields = $entry -split ':', 5
     if ($fields.Count -lt 5) { continue }
     if ($fields[0] -eq '127.0.0.1' -and $fields[1] -eq '5432' -and
-        $fields[3] -eq 'lusk_it_volume' -and ($fields[2] -eq 'lusk_it_volume' -or $fields[2] -eq '*')) {
+        $fields[3] -eq 'lusk_it_volume' -and ($fields[2] -eq 'lusk_it_volume' -or
+        $fields[2] -eq $script:CheckDatabase -or $fields[2] -eq '*')) {
       $password = $fields[4] -replace '\\:', ':' -replace '\\\\', '\'
       break
     }

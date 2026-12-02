@@ -34,6 +34,7 @@ test_that("backup-live.ps1 is pinned to the PC backup folder and check database"
     "'--no-owner'",
     "'--no-privileges'",
     "current_database()",
+    "$fields[2] -eq $script:CheckDatabase",
     "resource_publication",
     "territory_reference",
     "cellule_",
