@@ -10,13 +10,15 @@ import type { PrototypeVariante } from './variants'
 import VariantA from './VariantA.vue'
 import VariantB from './VariantB.vue'
 import VariantC from './VariantC.vue'
+import VariantD from './VariantD.vue'
 import './prototype.css'
 
 defineProps<{ variant: PrototypeVariante }>()
 </script>
 
 <template>
-  <VariantA v-if="variant === 'A'" />
+  <VariantD v-if="variant === 'D'" />
+  <VariantA v-else-if="variant === 'A'" />
   <VariantB v-else-if="variant === 'B'" />
   <VariantC v-else />
 </template>

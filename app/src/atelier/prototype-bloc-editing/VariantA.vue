@@ -266,6 +266,7 @@ onBeforeUnmount(finGouttiere)
               class="proto-gutter"
               role="separator"
               aria-orientation="vertical"
+              data-fleches-locales
               :aria-label="`Ajuster les largeurs de la ligne ${item.index + 1}`"
               :aria-valuenow="valeurGouttiere(item.rangee, colonneIndex - 1)"
               aria-valuemin="0"

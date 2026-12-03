@@ -5,9 +5,10 @@
  * et la lecture du paramètre `?variant=`.
  */
 
-export type PrototypeVariante = 'A' | 'B' | 'C'
+export type PrototypeVariante = 'D' | 'A' | 'B' | 'C'
 
 export const VARIANTES: readonly { id: PrototypeVariante; label: string; detail: string }[] = [
+  { id: 'D', label: 'Combinaison', detail: 'rédiger comme A, composer comme C' },
   { id: 'A', label: 'Manipulation directe', detail: 'glisser, déposer, insérer, ajuster' },
   { id: 'B', label: 'Cliquer pour placer', detail: 'des cibles, un clic, pensé pour le toucher' },
   { id: 'C', label: 'Mise en page', detail: 'rédiger d’un côté, composer de l’autre' },

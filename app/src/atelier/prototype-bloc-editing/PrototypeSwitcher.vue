@@ -24,6 +24,7 @@ function aller(delta: -1 | 1): void {
 
 function dansUnChamp(cible: EventTarget | null): boolean {
   if (!(cible instanceof HTMLElement)) return false
+  if (cible.closest('[data-fleches-locales]')) return true
   const balise = cible.tagName
   return balise === 'INPUT' || balise === 'TEXTAREA' || balise === 'SELECT' || cible.isContentEditable
 }

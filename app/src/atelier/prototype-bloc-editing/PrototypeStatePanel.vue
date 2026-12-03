@@ -13,11 +13,15 @@ import type { CahierPage } from '@/cahier/cahier'
 
 import { modeleTexte } from './operations'
 
-const props = defineProps<{ page: CahierPage }>()
+const props = defineProps<{
+  page?: CahierPage
+  /** Le modèle déjà mis en lignes (variante D, conteneurs). */
+  model?: readonly string[]
+}>()
 const emit = defineEmits<{ reinitialiser: [] }>()
 
 const ouvert = ref(true)
-const lignes = computed(() => modeleTexte(props.page))
+const lignes = computed<readonly string[]>(() => props.model ?? (props.page ? modeleTexte(props.page) : []))
 </script>
 
 <template>
