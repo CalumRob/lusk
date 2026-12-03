@@ -25,7 +25,7 @@
  */
 import {
   AlignCenterVertical, AlignStartVertical, ArrowLeftRight, ChevronDown, ChevronUp,
-  Frame, MoreHorizontal, Plus, Trash2,
+  Frame, MoreHorizontal, Plus, Redo2, Trash2, Undo2,
 } from 'lucide-vue-next'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -38,6 +38,9 @@ import { useGlisserDeposer } from '@/atelier/deplacement'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import PrototypeSwitcher from '@/atelier/prototype-bloc-editing/PrototypeSwitcher.vue'
 import PrototypeVariant from '@/atelier/prototype-bloc-editing/PrototypeVariant.vue'
+import {
+  actionsModeE, modeParentE, peutAnnulerE, peutRetablirE, sousModeE,
+} from '@/atelier/prototype-bloc-editing/modeE'
 import { varianteDepuis, type PrototypeVariante } from '@/atelier/prototype-bloc-editing/variants'
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
@@ -151,6 +154,7 @@ const annonce = ref('')
 /** PROTOTYPE — `?variant=A|B|C` monte les variantes d'édition des Blocs ; sans
  * le paramètre, `/atelier` reste exactement inchangé. */
 const prototypeVariant = computed<PrototypeVariante | null>(() => varianteDepuis(route.query.variant))
+const apercuProtoE = computed(() => prototypeVariant.value === 'E' && modeParentE.value === 'apercu')
 
 function changerPrototypeVariante(variant: PrototypeVariante): void {
   void router.replace({
@@ -1093,6 +1097,7 @@ onBeforeUnmount(() => {
           tag="h1"
           :label="TITRE_CAHIER_LABEL"
           :model-value="cahier.title"
+          :readonly="apercuProtoE"
           @commit="changerTitreCahier"
         />
       </template>
@@ -1111,21 +1116,106 @@ onBeforeUnmount(() => {
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
         <!-- Le Format de rendu : Web aujourd'hui, A4 et Diapositives à venir. -->
-        <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
-          <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
-          <div class="atelier-format__groupe">
-            <button
-              v-for="format in FORMATS"
-              :key="format.id"
-              type="button"
-              class="atelier-format__choix"
-              :class="{ 'atelier-format__choix--actif': format.disponible }"
-              :data-format="format.id"
-              :aria-pressed="format.disponible"
-              :disabled="!format.disponible"
-            >
-              <span class="atelier-format__texte">{{ format.label }}</span><span v-if="!format.disponible" class="atelier-format__bientot">{{ FORMAT_BIENTOT_LABEL }}</span>            </button>
+        <div class="atelier-format-rangee">
+          <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
+            <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
+            <div class="atelier-format__groupe">
+              <button
+                v-for="format in FORMATS"
+                :key="format.id"
+                type="button"
+                class="atelier-format__choix"
+                :class="{ 'atelier-format__choix--actif': format.disponible }"
+                :data-format="format.id"
+                :aria-pressed="format.disponible"
+                :disabled="!format.disponible"
+              >
+                <span class="atelier-format__texte">{{ format.label }}</span><span v-if="!format.disponible" class="atelier-format__bientot">{{ FORMAT_BIENTOT_LABEL }}</span>            </button>
+            </div>
           </div>
+
+          <template v-if="prototypeVariant === 'E'">
+            <div class="atelier-format atelier-format--proto" role="group" aria-label="Mode d’affichage">
+              <span class="atelier-format__label" aria-hidden="true">Mode</span>
+              <div class="atelier-format__groupe">
+                <button
+                  type="button"
+                  class="atelier-format__choix"
+                  :class="{ 'atelier-format__choix--actif': modeParentE === 'apercu' }"
+                  :aria-pressed="modeParentE === 'apercu'"
+                  @click="modeParentE = 'apercu'"
+                >
+                  Aperçu
+                </button>
+                <button
+                  type="button"
+                  class="atelier-format__choix"
+                  :class="{ 'atelier-format__choix--actif': modeParentE === 'modifier' }"
+                  :aria-pressed="modeParentE === 'modifier'"
+                  @click="modeParentE = 'modifier'"
+                >
+                  Modifier
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="modeParentE === 'modifier'"
+              class="atelier-format atelier-format--proto"
+              role="group"
+              aria-label="Mode d’édition"
+            >
+              <span class="atelier-format__label" aria-hidden="true">Édition</span>
+              <div class="atelier-format__groupe">
+                <button
+                  type="button"
+                  class="atelier-format__choix"
+                  :class="{ 'atelier-format__choix--actif': sousModeE === 'rediger' }"
+                  :aria-pressed="sousModeE === 'rediger'"
+                  @click="sousModeE = 'rediger'"
+                >
+                  Rédiger
+                </button>
+                <button
+                  type="button"
+                  class="atelier-format__choix"
+                  :class="{ 'atelier-format__choix--actif': sousModeE === 'maquette' }"
+                  :aria-pressed="sousModeE === 'maquette'"
+                  @click="sousModeE = 'maquette'"
+                >
+                  Mise en page
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="modeParentE === 'modifier'"
+              class="atelier-format atelier-format--proto atelier-format--historique"
+              role="group"
+              aria-label="Historique"
+            >
+              <div class="atelier-format__groupe">
+                <button
+                  type="button"
+                  class="atelier-format__choix"
+                  :disabled="!peutAnnulerE"
+                  title="Annuler (Ctrl+Z)"
+                  @click="actionsModeE.annuler()"
+                >
+                  <Undo2 :size="14" aria-hidden="true" /><span class="atelier-format__texte">Annuler</span>
+                </button>
+                <button
+                  type="button"
+                  class="atelier-format__choix"
+                  :disabled="!peutRetablirE"
+                  title="Rétablir (Ctrl+Maj+Z)"
+                  @click="actionsModeE.retablir()"
+                >
+                  <Redo2 :size="14" aria-hidden="true" /><span class="atelier-format__texte">Rétablir</span>
+                </button>
+              </div>
+            </div>
+          </template>
         </div>
 
         <section v-if="panneauOuvert" class="atelier-mes-cahiers" aria-labelledby="atelier-mes-cahiers-titre">
@@ -1160,6 +1250,7 @@ onBeforeUnmount(() => {
             :entrees="entreesSommaire"
             :selection="pageSelectionnee"
             :label="SOMMAIRE_LABEL"
+            :gestionnaire="!apercuProtoE"
             @selectionner="choisirPage"
             @monter="deplacerPage($event, -1)"
             @descendre="deplacerPage($event, 1)"
@@ -1173,6 +1264,7 @@ onBeforeUnmount(() => {
               :entrees="entreesSommaire"
               :selection="pageSelectionnee"
               :label="SOMMAIRE_LABEL"
+              :gestionnaire="!apercuProtoE"
               @selectionner="choisirPage"
               @monter="deplacerPage($event, -1)"
               @descendre="deplacerPage($event, 1)"
@@ -1198,9 +1290,10 @@ onBeforeUnmount(() => {
                     tag="h2"
                     :label="TITRE_PAGE_LABEL"
                     :model-value="pageCourante.title"
+                    :readonly="apercuProtoE"
                     @commit="titrerPage(pageCourante.id, $event)"
                   />
-                  <div class="atelier-page__actions">
+                  <div v-if="!apercuProtoE" class="atelier-page__actions">
                     <IconButton
                       :icon="Trash2"
                       :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)"

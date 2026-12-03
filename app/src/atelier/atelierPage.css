@@ -258,6 +258,21 @@
   color: var(--muted);
   font: var(--type-figure-label);
 }
+.atelier-format-rangee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.atelier-format-rangee > .atelier-format { margin-bottom: 0; }
+@media (max-width: 760px) {
+  .atelier-format-rangee { gap: var(--space-2); }
+  .atelier-format--proto .atelier-format__label { display: none; }
+  .atelier-format--proto .atelier-format__choix { padding-inline: var(--space-1); }
+  .atelier-format--historique .atelier-format__texte { display: none; }
+  .atelier-format--historique .atelier-format__choix { padding-inline: var(--space-1); }
+}
 .atelier-format__label {
   letter-spacing: var(--text-overline-tracking, 0.08em);
   text-transform: uppercase;

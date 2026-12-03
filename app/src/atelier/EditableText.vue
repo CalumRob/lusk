@@ -4,18 +4,27 @@
  * (0657b2fe). Entrée ou perte de focus valide, Échap annule. La police vient
  * de la classe que donne la page (le type de titre de page de production).
  */
-import { nextTick, ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { Pencil } from 'lucide-vue-next'
 
 import AppIcon from '@/components/AppIcon.vue'
 
-const props = defineProps<{ modelValue: string; tag: 'h1' | 'h2' | 'h3' | 'span'; label: string }>()
+const props = withDefaults(defineProps<{
+  modelValue: string
+  tag: 'h1' | 'h2' | 'h3' | 'span'
+  label: string
+  readonly?: boolean
+}>(), { readonly: false })
 const emit = defineEmits<{ commit: [value: string] }>()
 
 const edition = ref(false)
 const brouillon = ref('')
 const champ = ref<HTMLInputElement | null>(null)
 let annule = false
+
+watch(() => props.readonly, (lecture) => {
+  if (lecture) edition.value = false
+})
 
 async function commencer(): Promise<void> {
   brouillon.value = props.modelValue
@@ -52,7 +61,7 @@ function annuler(): void {
       @blur="terminer"
     />
     <button
-      v-else
+      v-else-if="!readonly"
       type="button"
       class="atelier-editable__bouton atelier-titre-bouton"
       :aria-label="`${label} : ${modelValue}. Modifier`"
@@ -62,6 +71,7 @@ function annuler(): void {
       <span>{{ modelValue }}</span>
       <AppIcon class="atelier-editable__crayon" :icone="Pencil" :taille="13" aria-hidden="true" />
     </button>
+    <span v-else class="atelier-editable__lecture">{{ modelValue }}</span>
   </component>
 </template>
 

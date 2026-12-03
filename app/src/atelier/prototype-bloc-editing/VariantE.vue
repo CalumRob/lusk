@@ -8,10 +8,10 @@
  * gestes de la grille passent par Pointer Events, y compris au doigt.
  */
 import {
-  ArrowLeftRight, ArrowUpDown, GripVertical, Image as ImageIcon, Pencil, Plus, Redo2, Trash2,
-  Type as TypeIcon, Undo2, X,
+  ArrowLeftRight, ArrowUpDown, GripVertical, Image as ImageIcon, Pencil, Plus, Trash2,
+  Type as TypeIcon, X,
 } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 
 import IconButton from '@/atelier/IconButton.vue'
 import type { CahierBloc } from '@/cahier/cahier'
@@ -25,11 +25,12 @@ import {
   remplacerBlocGrille, retirerCadreGrille, rectDe, rectDeCadre, unitesLecture,
   type BlocGrille, type CadreGrille, type PageGrille, type RectGrille, type ResultatGrille,
 } from './grille'
+import {
+  brancherActionsModeE, modeParentE, peutAnnulerE, peutRetablirE, sousModeE,
+} from './modeE'
 import { premiersMots } from './operations'
 import PrototypeStatePanel from './PrototypeStatePanel.vue'
 
-type ModeParent = 'apercu' | 'modifier'
-type SousMode = 'rediger' | 'maquette'
 type BordBloc = 'gauche' | 'droite' | 'bas'
 type BordCadre = 'gauche' | 'droite' | 'haut' | 'bas'
 
@@ -76,12 +77,10 @@ const DELAI_APPUI = 330
 const SEUIL_MOUVEMENT = 8
 const MAX_HISTORIQUE = 50
 
-const modeParent = ref<ModeParent>('modifier')
-const sousMode = ref<SousMode>('rediger')
-const edition = computed(() => modeParent.value === 'modifier')
-const maquette = computed(() => edition.value && sousMode.value === 'maquette')
-const rediger = computed(() => edition.value && sousMode.value === 'rediger')
-const apercu = computed(() => modeParent.value === 'apercu')
+const edition = computed(() => modeParentE.value === 'modifier')
+const maquette = computed(() => edition.value && sousModeE.value === 'maquette')
+const rediger = computed(() => edition.value && sousModeE.value === 'rediger')
+const apercu = computed(() => modeParentE.value === 'apercu')
 
 const editionId = ref<string | null>(null)
 const selection = ref<string[]>([])
@@ -100,6 +99,13 @@ const passe = ref<PageGrille[]>([])
 const futur = ref<PageGrille[]>([])
 const peutAnnuler = computed(() => passe.value.length > 0)
 const peutRetablir = computed(() => futur.value.length > 0)
+
+watch(modeParentE, () => viderTransitoire())
+watch(sousModeE, () => viderTransitoire())
+watchEffect(() => {
+  peutAnnulerE.value = peutAnnuler.value
+  peutRetablirE.value = peutRetablir.value
+})
 
 let appui: Appui | null = null
 let minuterie: ReturnType<typeof setTimeout> | null = null
@@ -328,6 +334,29 @@ function preparerSelectionGeste(blocId: string): void {
   cadreSelectionne.value = null
 }
 
+function selectionnerCadre(event: PointerEvent, cadre: CadreGrille): void {
+  event.stopPropagation()
+  event.preventDefault()
+  cadreSelectionne.value = cadre.id
+  selection.value = []
+  menu.value = null
+  message.value = undefined
+}
+
+function classeCadreBloc(bloc: BlocGrille): Record<string, boolean> {
+  const cadre = cadreDeBloc(pageGrille.value, bloc)
+  if (!cadre) return {}
+  const rect = rectDe(bloc)
+  const cadreRect = rectDeCadre(cadre)
+  return {
+    'proto-e__tuile--dans-cadre': true,
+    'proto-e__tuile--bord-gauche': rect.col === cadreRect.col,
+    'proto-e__tuile--bord-droite': finColonne(rect) === finColonne(cadreRect),
+    'proto-e__tuile--bord-haut': rect.row === cadreRect.row,
+    'proto-e__tuile--bord-bas': finLigne(rect) === finLigne(cadreRect),
+  }
+}
+
 /* -------------------------------------------------------------- pointeur */
 
 function estPetitEcran(): boolean {
@@ -410,8 +439,8 @@ function pointerDownPrise(event: PointerEvent, bloc: BlocGrille): void {
   message.value = undefined
   menu.value = null
   if (estPetitEcran()) {
-    modeParent.value = 'modifier'
-    sousMode.value = 'maquette'
+    modeParentE.value = 'modifier'
+    sousModeE.value = 'maquette'
     editionId.value = null
     selection.value = [bloc.id]
     selectionMultiple.value = false
@@ -852,22 +881,6 @@ function toucheCurseur(event: KeyboardEvent): void {
 
 /* -------------------------------------------------------------- actions */
 
-function changerModeParent(parent: ModeParent): void {
-  if (parent === modeParent.value) return
-  viderTransitoire()
-  modeParent.value = parent
-}
-
-function changerSousMode(nouveau: SousMode): void {
-  if (nouveau === sousMode.value) return
-  viderTransitoire()
-  sousMode.value = nouveau
-}
-
-function terminer(): void {
-  changerSousMode('rediger')
-}
-
 function encadrerSelection(): void {
   const resultat = creerCadrePourSelection(pageGrille.value, selection.value)
   if (!resultat.ok) {
@@ -879,10 +892,10 @@ function encadrerSelection(): void {
   message.value = undefined
 }
 
-function retirerCadre(): void {
-  if (!cadreSelectionne.value) return
-  commitPage(retirerCadreGrille(pageGrille.value, cadreSelectionne.value))
-  cadreSelectionne.value = null
+function retirerCadre(id = cadreSelectionne.value): void {
+  if (!id) return
+  commitPage(retirerCadreGrille(pageGrille.value, id))
+  if (cadreSelectionne.value === id) cadreSelectionne.value = null
   message.value = undefined
 }
 
@@ -1016,10 +1029,16 @@ function surToucheGlobale(event: KeyboardEvent): void {
     message.value = undefined
     return
   }
-  if (edition.value && maquette.value && selection.value.length
-    && (event.key === 'Delete' || event.key === 'Backspace')) {
-    event.preventDefault()
-    supprimerSelection()
+  if (edition.value && (event.key === 'Delete' || event.key === 'Backspace')) {
+    if (selection.value.length) {
+      event.preventDefault()
+      supprimerSelection()
+      return
+    }
+    if (cadreSelectionne.value) {
+      event.preventDefault()
+      retirerCadre()
+    }
   }
 }
 
@@ -1027,9 +1046,13 @@ function surContextMenu(event: MouseEvent): void {
   if (maquette.value) event.preventDefault()
 }
 
-onMounted(() => window.addEventListener('keydown', surToucheGlobale, true))
+onMounted(() => {
+  brancherActionsModeE({ annuler, retablir })
+  window.addEventListener('keydown', surToucheGlobale, true)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', surToucheGlobale, true)
+  brancherActionsModeE({ annuler: () => {}, retablir: () => {} })
   annulerInteraction()
   annulerAppui()
 })
@@ -1037,101 +1060,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="proto proto-e">
-    <div class="proto-e__modes">
-      <div class="proto-d__mode">
-        <span class="proto-d__mode-label">Mode</span>
-        <div class="proto-d__pill" role="group" aria-label="Mode d’affichage">
-          <button
-            type="button"
-            class="proto-d__pill-bouton"
-            :aria-pressed="apercu"
-            @click="changerModeParent('apercu')"
-          >
-            Aperçu
-          </button>
-          <button
-            type="button"
-            class="proto-d__pill-bouton"
-            :aria-pressed="edition"
-            @click="changerModeParent('modifier')"
-          >
-            Modifier
-          </button>
-        </div>
-      </div>
-      <div v-if="edition" class="proto-d__pill proto-e__sous-mode" role="group" aria-label="Mode d’édition">
-        <button
-          type="button"
-          class="proto-d__pill-bouton"
-          :aria-pressed="rediger"
-          @click="changerSousMode('rediger')"
-        >
-          Rédiger
-        </button>
-        <button
-          type="button"
-          class="proto-d__pill-bouton"
-          :aria-pressed="maquette"
-          @click="changerSousMode('maquette')"
-        >
-          Mise en page
-        </button>
-      </div>
-    </div>
+    <p v-if="rediger" class="proto-hint">
+      Glissez un Bloc par sa poignée. Les « + » ajoutent une ligne de 6 colonnes.
+      <strong>Mise en page</strong> ouvre la grille de 6 colonnes.
+    </p>
 
-    <template v-if="edition">
-      <div v-if="maquette" class="proto-d__band">
-        <p>Mise en page — faites glisser les blocs, cliquez une cellule vide pour ajouter.</p>
-        <div class="proto-e__historique" role="group" aria-label="Historique">
-          <button
-            type="button"
-            class="proto-bouton"
-            :disabled="!peutAnnuler"
-            title="Annuler (Ctrl+Z)"
-            @click="annuler"
-          >
-            <Undo2 :size="14" aria-hidden="true" /> Annuler
-          </button>
-          <button
-            type="button"
-            class="proto-bouton"
-            :disabled="!peutRetablir"
-            title="Rétablir (Ctrl+Maj+Z)"
-            @click="retablir"
-          >
-            <Redo2 :size="14" aria-hidden="true" /> Rétablir
-          </button>
-        </div>
-        <button type="button" class="proto-bouton" @click="terminer">Terminer</button>
-      </div>
-      <div v-else class="proto-e__barre-rediger">
-        <p class="proto-hint">
-          Glissez un Bloc par sa poignée. Les « + » ajoutent une ligne de 6 colonnes.
-          <strong>Mise en page</strong> ouvre la grille de 6 colonnes.
-        </p>
-        <div class="proto-e__historique" role="group" aria-label="Historique">
-          <button
-            type="button"
-            class="proto-bouton"
-            :disabled="!peutAnnuler"
-            title="Annuler (Ctrl+Z)"
-            @click="annuler"
-          >
-            <Undo2 :size="14" aria-hidden="true" /> Annuler
-          </button>
-          <button
-            type="button"
-            class="proto-bouton"
-            :disabled="!peutRetablir"
-            title="Rétablir (Ctrl+Maj+Z)"
-            @click="retablir"
-          >
-            <Redo2 :size="14" aria-hidden="true" /> Rétablir
-          </button>
-        </div>
-      </div>
-
-      <div v-if="maquette" class="proto-e__outils">
+    <div v-if="maquette" class="proto-e__outils">
         <button
           type="button"
           class="proto-bouton"
@@ -1160,7 +1094,7 @@ onBeforeUnmount(() => {
           v-if="cadreSelectionne"
           type="button"
           class="proto-bouton proto-bouton--danger"
-          @click="retirerCadre"
+          @click="retirerCadre()"
         >
           Retirer le cadre
         </button>
@@ -1169,7 +1103,6 @@ onBeforeUnmount(() => {
           Touchez une cellule vide pour ajouter, un Bloc pour le sélectionner.
         </span>
       </div>
-    </template>
 
     <!-- Grille de 6 colonnes ; les lignes sont implicites. -->
     <div
@@ -1240,6 +1173,38 @@ onBeforeUnmount(() => {
         :style="styleCadre(cadre)"
         :data-cadre="cadre.id"
       >
+        <template v-if="edition">
+          <span
+            class="proto-e__cadre-hit proto-e__cadre-hit--haut"
+            aria-hidden="true"
+            @pointerdown.stop="selectionnerCadre($event, cadre)"
+          />
+          <span
+            class="proto-e__cadre-hit proto-e__cadre-hit--bas"
+            aria-hidden="true"
+            @pointerdown.stop="selectionnerCadre($event, cadre)"
+          />
+          <span
+            class="proto-e__cadre-hit proto-e__cadre-hit--gauche"
+            aria-hidden="true"
+            @pointerdown.stop="selectionnerCadre($event, cadre)"
+          />
+          <span
+            class="proto-e__cadre-hit proto-e__cadre-hit--droite"
+            aria-hidden="true"
+            @pointerdown.stop="selectionnerCadre($event, cadre)"
+          />
+          <button
+            type="button"
+            class="proto-e__retirer-cadre"
+            aria-label="Retirer le cadre"
+            title="Retirer le cadre"
+            @pointerdown.stop
+            @click.stop="retirerCadre(cadre.id)"
+          >
+            <Trash2 :size="14" aria-hidden="true" />
+          </button>
+        </template>
         <template v-if="maquette">
           <button
             type="button"
@@ -1303,16 +1268,17 @@ onBeforeUnmount(() => {
         v-for="bloc in pageGrille.blocs"
         :key="bloc.id"
         class="proto-e__tuile"
-        :class="{
+        :class="[classeCadreBloc(bloc), {
           'proto-e__tuile--maquette': maquette,
           'proto-e__tuile--rediger': rediger,
           'proto-e__tuile--apercu': apercu,
           'proto-e__tuile--selectionnee': estSelectionne(bloc.id),
           'proto-e__tuile--entrant': estEntrant(bloc.id),
           'proto-e__tuile--sortant': estSortant(bloc.id),
-        }"
+        }]"
         :style="styleBloc(bloc)"
         :tabindex="maquette ? 0 : -1"
+        :data-bloc-id="bloc.id"
         role="group"
         :aria-label="etiquetteBloc(bloc)"
         data-fleches-locales
@@ -1444,9 +1410,9 @@ onBeforeUnmount(() => {
     <!-- Téléphone : lecture empilée ; en Rédiger, les actions restent visibles. -->
     <div v-if="!maquette" class="proto-e__mobile" :class="{ 'proto-e__mobile--apercu': apercu }">
       <template v-for="unite in unites" :key="unite.type === 'cadre' ? unite.cadre.id : unite.bloc.id">
-        <div v-if="unite.type === 'cadre'" class="proto-e__mobile-cadre">
+        <div v-if="unite.type === 'cadre'" class="proto-e__mobile-cadre" :data-cadre="unite.cadre.id">
           <template v-for="bloc in unite.blocs" :key="bloc.id">
-            <div v-if="rediger" class="proto-e__mobile-bloc">
+            <div v-if="rediger" class="proto-e__mobile-bloc" :data-bloc-id="bloc.id">
               <button
                 type="button"
                 class="proto-handle proto-e__prise proto-e__prise--mobile"
@@ -1476,14 +1442,14 @@ onBeforeUnmount(() => {
                 />
               </div>
             </div>
-            <div v-else class="proto-e__mobile-bloc">
+            <div v-else class="proto-e__mobile-bloc" :data-bloc-id="bloc.id">
               <BlocContenu :bloc="bloc.bloc" />
             </div>
           </template>
           <p v-if="rediger && unite.blocs.length === 0" class="proto-vide">Cadre vide.</p>
         </div>
         <div v-else class="proto-e__mobile-suite">
-          <div v-if="rediger" class="proto-e__mobile-bloc">
+          <div v-if="rediger" class="proto-e__mobile-bloc" :data-bloc-id="unite.bloc.id">
             <button
               type="button"
               class="proto-handle proto-e__prise proto-e__prise--mobile"
@@ -1513,7 +1479,7 @@ onBeforeUnmount(() => {
               />
             </div>
           </div>
-          <div v-else class="proto-e__mobile-bloc">
+          <div v-else class="proto-e__mobile-bloc" :data-bloc-id="unite.bloc.id">
             <BlocContenu :bloc="unite.bloc.bloc" />
           </div>
         </div>

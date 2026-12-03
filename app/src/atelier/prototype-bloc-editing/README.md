@@ -23,8 +23,15 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
 
 - **Deux modes parents.** **Aperçu** montre la Page finie, sans poignée, `+`,
   guide ni barre d'outils. **Modifier** ouvre deux sous-modes : **Rédiger** et
-  **Mise en page**. Le commutateur parent reste en haut de la Page ; le
-  sous-mode n'apparaît qu'en Modifier.
+  **Mise en page**. Les contrôles sont dans la rangée du haut, à côté de
+  **Format** : même style segmenté, « Aperçu / Modifier », puis
+  « Rédiger / Mise en page » et Annuler / Rétablir en Modifier. Le corps de la
+  Page ne porte plus ni pastille de mode ni bandeau « Terminer » ; le sous-mode
+  suffit à revenir à Rédiger.
+- **Aperçu** garde le titre de Page et le Sommaire, mais cache le crayon et la
+  corbeille du titre, « Ajouter une page » et les flèches de déplacement du
+  Sommaire, tous les contrôles de Bloc/cadre, les `+`, les guides et le panneau
+  Modèle.
 - Une Page est une grille de 6 colonnes. Chaque Bloc et chaque cadre est un
   rectangle `(colonne, portée, ligne, portée de lignes)` ; les lignes sont
   implicites et prennent la hauteur de leur contenu.
@@ -50,9 +57,20 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
 - **Cadres** : fond teinté `--cahier-encadre-fond` et filet
   `--cahier-encadre-bordure`, sans libellé. La poignée de cadre le déplace sans
   ses Blocs ; les quatre bords le redimensionnent, avec aperçu des Blocs qui
-  entrent ou sortent. « Retirer le cadre » supprime le cadre, jamais ses Blocs.
-  Un Bloc est entièrement dans un cadre ou entièrement en dehors ; les cadres ne
-  se chevauchent jamais ; un seul niveau ; un cadre vide est permis.
+  entrent ou sortent. Cliquer le bord ou la marge intérieure sélectionne le
+  cadre ; une action « Retirer le cadre » apparaît en haut à droite au survol,
+  au focus ou à la sélection, en Mise en page comme en Rédiger. Suppr/Retour
+  arrière la remplace quand le cadre est sélectionné. Elle retire le cadre,
+  jamais ses Blocs, et passe par l'historique.
+- **Marges intérieures d'un cadre** : un seul retrait de `--space-3` sur les
+  quatre côtés, et l'écart entre deux Blocs vaut le même `--space-3` qu'entre
+  deux Blocs hors cadre. Les Blocs intérieurs n'ont ni padding, ni bordure de
+  boîte, ni marge de premier/dernier paragraphe ; les actions sont en overlay
+  absolu. Même règle en Aperçu, Rédiger, Mise en page et au téléphone.
+- **Règles des cadres** : un Bloc est entièrement dans un cadre ou entièrement
+  en dehors ; les cadres ne se chevauchent jamais ; un seul niveau ; un cadre
+  vide est permis. Un cadre sans libellé : son fond et son filet sont la seule
+  marque.
 - **Chevauchements** : un déplacement ne réorganise que les Blocs qu'il
   chevauche, sur leur ligne, en les poussant vers la droite puis vers le bas. Les
   autres lignes ne bougent pas. Sans place, le geste est refusé avec une raison.
@@ -60,12 +78,14 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
 - **Supprimer** : icône corbeille nommée dans les deux sous-modes ; en Mise en
   page, Suppr/Retour arrière supprime les Blocs sélectionnés, jamais pendant
   qu'un champ de texte est actif. Un Bloc supprimé dans un cadre laisse le cadre.
+  Quand c'est le cadre qui est sélectionné, Suppr/Retour arrière supprime le
+  cadre seul.
 - **Historique** : une pile de copies de Page pour chaque changement (déplacer,
   redimensionner, ajouter, supprimer, encadrer, retirer un cadre, déplacer ou
   redimensionner un cadre, une édition de texte par enregistrement). Annuler /
-  Rétablir sont dans le bandeau de Mise en page et dans la barre de Rédiger ;
-  Ctrl/Cmd+Z, Ctrl/Cmd+Maj+Z et Ctrl+Y, sauf dans un champ de saisie ou un
-  contenteditable.
+  Rétablir sont dans la rangée de contrôles du haut, à côté des modes, en
+  Modifier seulement ; Ctrl/Cmd+Z, Ctrl/Cmd+Maj+Z et Ctrl+Y, sauf dans un champ
+  de saisie ou un contenteditable.
 - **Rédiger** : contenu sur la même grille, cadres compris, sans guide ni
   séparateur vertical ; les `+` entre les lignes insèrent un Texte ou une Figure
   de 6 colonnes. Une poignée au survol/focus déplace un Bloc sur la grille.
