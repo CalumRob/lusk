@@ -15,6 +15,7 @@ import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '
 import { valeurAffichage } from '@/payload/selectors'
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import type { ThemeMetadata, Territoire } from '@/payload/types'
+import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
 
 import {
   FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
@@ -305,9 +306,8 @@ export function figureSources(
 
 /**
  * #1305 — les sources DÉCLARÉES d'une Figure : les sources que chacun de ses
- * Blocs de Cellules déclare dans la découverte producteur, résolues par les
- * `source_records` du thème. Elles existent avant toute valeur, pour que la
- * page Sources du Cahier ne dépende pas d'une lecture en cours.
+ * Blocs de Cellules déclare dans la découverte producteur, résolues par le
+ * même résolveur que la fiche. Elles existent avant toute valeur.
  */
 export function declaredFigureSources(
   spec: CahierFigureSpec,
@@ -315,57 +315,44 @@ export function declaredFigureSources(
   metadata: Readonly<Record<string, ThemeMetadata | undefined>>,
 ): CohortSource[] {
   const resources = new Map(discovery.map((resource) => [resource.resource_id, resource]))
-  const seen = new Set<string>()
   const sources: CohortSource[] = []
   for (const cell of cellulesLiees(spec)) {
     const resource = resources.get(cell.resource)
     if (!resource) continue
-    const records = resource.theme_id ? metadata[resource.theme_id]?.source_records : undefined
+    const themeMetadata = resource.theme_id ? metadata[resource.theme_id] : undefined
     for (const sourceId of resource.sources ?? []) {
-      const record = records?.[sourceId]
-      if (!record) continue
-      const clock = record.vintages?.[0]
-      const source: CohortSource = {
-        sourceId,
-        name: record.publisher || record.dataset,
-        version: clock?.version ?? record.vintage,
-        ...(clock?.id ? { vintageId: clock.id } : {}),
-        ...(clock?.dateReference ? { referenceDate: clock.dateReference } : {}),
-        ...(clock?.datePublication ? { publicationDate: clock.datePublication } : {}),
-        ...(record.url ? { url: record.url } : {}),
-        ...(record.licence ? { licence: record.licence } : {}),
-      }
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      sources.push(source)
+      const declared = declaredSourceFrom(sourceId, themeMetadata)
+      if (declared) sources.push(declared)
     }
   }
-  return sources
+  return uniqueSources(sources)
 }
 
 /**
- * L'union des sources des Figures d'un Cahier, dans l'ordre d'apparition.
- * Les sources servies priment (même libellé qu'aujourd'hui) ; une source
- * déclarée dont la Figure n'a pas encore de valeurs la précède sans doublon.
+ * L'union des sources des Figures d'un Cahier, dans l'ordre des DÉCLARATIONS :
+ * une source déclarée garde sa place et son libellé quand ses valeurs arrivent ;
+ * une source servie qui n'est déclarée nulle part (AEDAR) vient après.
  */
 export function cahierSources(
   specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
-  discovery: readonly FigureDiscoveryResource[] = [],
-  metadata: Readonly<Record<string, ThemeMetadata | undefined>> = {},
+  discovery: readonly FigureDiscoveryResource[],
+  metadata: Readonly<Record<string, ThemeMetadata | undefined>>,
 ): CohortSource[] {
   const seen = new Set<string>()
   const sources: CohortSource[] = []
+  const add = (source: CohortSource): void => {
+    const key = sourceIdentity(source)
+    if (seen.has(key)) return
+    seen.add(key)
+    sources.push(source)
+  }
   for (const spec of specs) {
-    const served = figureSources(spec, cohorts)
     const declared = declaredFigureSources(spec, discovery, metadata)
-    const servedIds = new Set(served.map((source) => source.sourceId))
-    for (const source of [...served, ...declared.filter((entry) => !servedIds.has(entry.sourceId))]) {
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      sources.push(source)
+    const declaredIds = new Set(declared.map((source) => source.sourceId))
+    for (const source of declared) add(source)
+    for (const source of figureSources(spec, cohorts)) {
+      if (!declaredIds.has(source.sourceId)) add(source)
     }
   }
   return sources

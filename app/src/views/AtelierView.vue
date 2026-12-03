@@ -74,7 +74,7 @@ import {
   INVERSER_COLONNES_LABEL, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT,
   NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, REPARTITION_LABEL,
   RETIRER_ENCADRE_LABEL, RETIRER_RANGEE_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL,
-  SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
+  SOURCES_VIDE_TEXT, FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT, SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
   TROIS_COLONNES_MAX_TEXT, AUCUNE_COLONNE_TEXT, AUCUNE_RANGEE_TEXT,
   annonceDeplacement, annonceExtremite, descendreRangeeLabel, detailSuppressionCahier,
   detailSuppressionPage, libelleRepartition, menuRangeeLabel, monterRangeeLabel,
@@ -158,8 +158,13 @@ const catalogueErreur = ref<string | null>(null)
  */
 const chargerThemeMetadata = inject(THEME_METADATA_CHARGER_KEY, chargerMetadonneesTheme)
 const metadonneesThemes = ref<Record<string, ThemeMetadata>>({})
-watch([discovery, cahier], ([resources]) => {
-  if (!resources) return
+const metadonneesThemesErreur = ref<Theme[]>([])
+const metadonneesThemesChargement = ref(false)
+const retryMetadonneesThemes = ref(0)
+const metadonneesThemesEnCours = new Set<Theme>()
+
+/** Les thèmes dont les Figures du Cahier lisent au moins une Cellule. */
+function themesDesFigures(resources: readonly FigureDiscoveryResource[]): Theme[] {
   const resourcesById = new Map(resources.map((resource) => [resource.resource_id, resource]))
   const themes = new Set<Theme>()
   for (const spec of cahierFigures(cahier.value)) {
@@ -168,13 +173,41 @@ watch([discovery, cahier], ([resources]) => {
       if (typeof theme === 'string' && theme.length > 0) themes.add(theme as Theme)
     }
   }
-  for (const theme of themes) {
-    if (metadonneesThemes.value[theme]) continue
-    void chargerThemeMetadata(theme)
-      .then((metadata) => { metadonneesThemes.value = { ...metadonneesThemes.value, [theme]: metadata } })
-      .catch(() => undefined)
-  }
+  return [...themes]
+}
+
+async function chargerMetadonneesDesThemes(themes: readonly Theme[]): Promise<void> {
+  const manquants = themes.filter((theme) =>
+    !metadonneesThemes.value[theme] && !metadonneesThemesEnCours.has(theme))
+  if (!manquants.length) return
+  metadonneesThemesChargement.value = true
+  await Promise.all(manquants.map(async (theme) => {
+    metadonneesThemesEnCours.add(theme)
+    try {
+      const metadata = await chargerThemeMetadata(theme)
+      metadonneesThemes.value = { ...metadonneesThemes.value, [theme]: metadata }
+      metadonneesThemesErreur.value = metadonneesThemesErreur.value.filter((item) => item !== theme)
+    } catch {
+      if (!metadonneesThemesErreur.value.includes(theme)) {
+        metadonneesThemesErreur.value = [...metadonneesThemesErreur.value, theme]
+      }
+    } finally {
+      metadonneesThemesEnCours.delete(theme)
+    }
+  }))
+  metadonneesThemesChargement.value = false
+}
+
+watch([discovery, cahier, retryMetadonneesThemes], () => {
+  if (!discovery.value) return
+  void chargerMetadonneesDesThemes(themesDesFigures(discovery.value))
 }, { immediate: true })
+
+const sourcesMetadonneesEnEchec = computed(() => metadonneesThemesErreur.value.length > 0)
+function retrySourcesMetadonnees(): void {
+  metadonneesThemesErreur.value = []
+  retryMetadonneesThemes.value += 1
+}
 const reference = ref<readonly Territoire[] | null>(null)
 const referenceChargement = ref(false)
 const referenceErreur = ref<string | null>(null)
@@ -1454,8 +1487,12 @@ onBeforeUnmount(() => {
                     {{ SOURCES_LABEL }}
                   </h2>
                 </header>
+                <p v-if="sourcesMetadonneesEnEchec" class="atelier-figure-erreur" role="alert">
+                  {{ FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT }}
+                  <button type="button" @click="retrySourcesMetadonnees">Réessayer</button>
+                </p>
                 <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide">
-                  {{ figuresChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT }}
+                  {{ figuresChargement || metadonneesThemesChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT }}
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li

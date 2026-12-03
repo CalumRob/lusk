@@ -106,16 +106,20 @@ function fakeApi() {
   })
 }
 
-async function monter(cahier: Cahier = cahierAvecFigure()) {
+async function monter(
+  cahier: Cahier = cahierAvecFigure(),
+  options: { chargerMetadata?: (theme: string) => Promise<ThemeMetadata> } = {},
+) {
   createDeviceCahierStore(window.localStorage).save(cahier)
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/atelier')
   await router.isReady()
+  const chargerMetadata = options.chargerMetadata ?? (async (theme: string) =>
+    JSON.parse(readFileSync(resolve(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8')) as ThemeMetadata)
   const Hote = defineComponent({
     setup() {
       provide(TERRITORY_REFERENCE_CHARGER_KEY, async () => atelierReferenceFixture)
-      provide(THEME_METADATA_CHARGER_KEY, async (theme: string) =>
-        JSON.parse(readFileSync(resolve(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8')) as ThemeMetadata)
+      provide(THEME_METADATA_CHARGER_KEY, chargerMetadata)
       return () => h(AtelierView)
     },
   })
@@ -185,6 +189,30 @@ describe('Atelier — une Figure dans le Cahier', () => {
 
     const liste = wrapper.get('.atelier-sources__liste')
     expect(liste.text()).toContain('INSEE (2023)')
+    wrapper.unmount()
+  })
+
+  it('signale une métadonnée de sources indisponible et la recharge sur demande', async () => {
+    let indisponible = true
+    const chargerMetadata = async (theme: string): Promise<ThemeMetadata> => {
+      if (theme === 'demographie' && indisponible) throw new Error('metadata indisponible')
+      return JSON.parse(readFileSync(resolve(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8')) as ThemeMetadata
+    }
+    vi.stubGlobal('fetch', fakeApi())
+    const wrapper = await monter(cahierAvecFigure(), { chargerMetadata })
+
+    const entreeSources = wrapper.findAll('.cahier-spine a').find((lien) => lien.text().includes('Sources'))
+    await entreeSources!.trigger('click')
+    await flushPromises()
+
+    const alerte = wrapper.get('.atelier-sources [role="alert"]')
+    expect(alerte.text()).toContain('Les sources déclarées de ce cahier ne sont pas disponibles.')
+    indisponible = false
+    await alerte.get('button').trigger('click')
+    await flushPromises()
+    await flushPromises()
+
+    expect(wrapper.get('.atelier-sources__liste').text()).toContain('INSEE (2023)')
     wrapper.unmount()
   })
 
