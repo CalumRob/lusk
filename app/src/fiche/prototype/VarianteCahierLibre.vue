@@ -29,10 +29,14 @@ import { EDITORIAL_PAGE_ROLES } from '@/styles/editorialPageRoles'
  * only lays those two inputs out as the existing Cahier exploration.
  */
 import { SlidersHorizontal } from 'lucide-vue-next'
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { SOMMAIRE_LABEL } from '@/cahier/content'
+import PaginationPages from '@/atelier/PaginationPages.vue'
+import SommairePages from '@/atelier/SommairePages.vue'
+import type { EntreeSommaire } from '@/atelier/SommairePages.vue'
+import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import PassarelleExploration from '@/components/fiche/PassarelleExploration.vue'
@@ -49,6 +53,7 @@ import {
 } from '@/fiche/explorationHandoff'
 import type { ChapitreDemandStatus } from '@/fiche/content/demandInventory'
 import type { CahierPagination } from './cahierPagination'
+import { fragmentPageCanonique, resoudreSelectionPage } from './cahierPagination'
 import CahierProse from './CahierProse.vue'
 import CahierPdfAction from './CahierPdfAction.vue'
 import type { CahierPdfGenerator } from './cahierPdfExportController'
@@ -109,9 +114,17 @@ const props = withDefaults(defineProps<{
    * wires the composer; the shared action then stays inert and honest.
    */
   pdfGenerator?: CahierPdfGenerator | null
-}>(), { aedarChapterActive: true, pdfGenerator: null })
+  /**
+   * #1286 — one Page at a time: render ONLY the selected Page (a `Cahier` Page
+   * chosen from the Sommaire, explicit in the URL `#p=…`, with previous/next at
+   * the bottom). The production Mobilité cahier sets it; other mounts keep the
+   * continuous-scroll rendering.
+   */
+  pageUnique?: boolean
+}>(), { aedarChapterActive: true, pdfGenerator: null, pageUnique: false })
 const emit = defineEmits<{ 'chapitre-visible': [anchor: string]; 'chapitre-reessayer': [chapter: string] }>()
 const route = useRoute()
+const router = useRouter()
 const nativeRender = useCahierNativeRender()
 
 /** #860 (ruling 2026-11-03) — le contrôle de comparaison fourni par la fiche
@@ -143,8 +156,101 @@ let emittedChapitre: string | null = null
 
 // The theme's display name is app-owned content (NOMS_THEMES), never a copy.
 const nomTheme = computed(() => NOMS_THEMES[props.content.theme])
-const units = computed(() => props.showAllUnits ? props.content.units : props.content.units.slice(0, 1))
+
+/* ----------------------- Une Page à la fois (#1286) ----------------------- */
+
+const CAHIER_SOURCES_KEY = CAHIER_SOURCES_ENTRY_ID
+const allUnits = computed(() => props.content.units)
+
+/** The selected Page key (`CahierPaginationEntry.key`) or `sources`. */
+const selectionPage = computed<string>(() => {
+  if (!props.pageUnique) return allUnits.value[0]?.key ?? ''
+  return resoudreSelectionPage(route.hash, props.pagination, allUnits.value).key
+})
+const sourcesSelected = computed(() => props.pageUnique && selectionPage.value === CAHIER_SOURCES_KEY)
+
+const units = computed(() => {
+  if (props.pageUnique) {
+    if (sourcesSelected.value) return []
+    const selected = allUnits.value.find((currentUnit) => currentUnit.key === selectionPage.value)
+    return selected ? [selected] : allUnits.value.slice(0, 1)
+  }
+  return props.showAllUnits ? props.content.units : props.content.units.slice(0, 1)
+})
 const unit = computed(() => units.value[0] ?? null)
+/** Sources rendered: always in continuous scroll; in page-unique mode only when selected. */
+const montrerSources = computed(() => !props.pageUnique || sourcesSelected.value)
+
+/** Every sommaire entry (Pages + Sources), shared with the Atelier list (#1285). */
+const entreesSommaire = computed<EntreeSommaire[]>(() => props.pagination.entries.map((entry, index) => ({
+  id: entry.key,
+  numero: entry.page === null ? '—' : String(entry.page).padStart(2, '0'),
+  label: entry.label,
+  page: entry.page !== null,
+  premiere: index === 0,
+  derniere: index === props.pagination.entries.length - 1,
+})))
+const entreeSelectionnee = computed(() =>
+  props.pagination.entries.find((entry) => entry.key === selectionPage.value)?.key ?? props.pagination.entries[0]?.key ?? '')
+const indexSelection = computed(() => props.pagination.entries.findIndex((entry) => entry.key === entreeSelectionnee.value))
+const entreePrecedente = computed<EntreeSommaire | null>(() =>
+  props.pageUnique && indexSelection.value > 0 ? entreesSommaire.value[indexSelection.value - 1]! : null)
+const entreeSuivante = computed<EntreeSommaire | null>(() =>
+  props.pageUnique && indexSelection.value >= 0 && indexSelection.value < entreesSommaire.value.length - 1
+    ? entreesSommaire.value[indexSelection.value + 1]! : null)
+
+/** The selected Page's own anchor (`chapitre-visible` keeps its contract). */
+const selectedAnchor = computed(() => {
+  if (props.pageUnique && sourcesSelected.value) {
+    return props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_KEY)?.anchor ?? 'figure-sources'
+  }
+  return pageAnchorFor(unit.value?.key ?? '') 
+})
+
+/** Choisir une Page : sélection explicite dans l'URL + scroll (#1286). */
+async function choisirPage(id: string, cible?: string | null): Promise<void> {
+  if (!props.pageUnique) return
+  const entry = props.pagination.entries.find((candidate) => candidate.key === id)
+  if (!entry) return
+  const ancre = cible ?? null
+  const hash = fragmentPageCanonique({ key: id, cible: ancre ?? undefined })
+  await router.replace({ query: route.query, hash })
+  await nextTick()
+  defilerVers(ancre ?? entry.anchor)
+}
+
+/** After render, scroll to the requested element or the Page heading. */
+function defilerVers(elementId: string | null): void {
+  if (typeof document === 'undefined') return
+  const target = elementId ? document.getElementById(elementId) : null
+  target?.scrollIntoView({ block: 'start' })
+}
+
+/**
+ * #1286 — once the selected Page is rendered, scroll to the in-page target it
+ * names (`#section-…`, `#a=…`) or to the Page heading. The URL is never
+ * rewritten; no Page is invented. Selecting a Page through the Sommaire or
+ * previous/next writes `#p=<page-key>` (`choisirPage`).
+ */
+async function faireDefilerFragment(hash: string): Promise<void> {
+  if (!props.pageUnique) return
+  const selection = resoudreSelectionPage(hash, props.pagination, allUnits.value)
+  const hadExplicitTarget = selection.cible != null
+  const pageAnchor = selection.key === CAHIER_SOURCES_KEY
+    ? props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_KEY)?.anchor
+    : pageAnchorFor(selection.key)
+  await nextTick()
+  defilerVers(selection.cible ?? (hadExplicitTarget ? null : pageAnchor) ?? null)
+}
+
+watch(() => route.hash, (hash) => { void faireDefilerFragment(hash) }, { immediate: true })
+watch(selectedAnchor, (anchor) => {
+  if (!props.pageUnique || !anchor) return
+  activeFigure.value = anchor
+  emit('chapitre-visible', anchor)
+}, { immediate: true })
+
+/* ------------------------------------------------------------------------- */
 const aedarSection = provideAedarSectionContext(computed(() => props.content),
   computed(() => props.aedarChapterActive !== false),
   computed(() => ({ status: props.comparisonStatus ?? 'idle', error: props.comparisonError, retry: props.retryComparison })),
@@ -443,6 +549,7 @@ const sourceLabels = computed(() => props.content.sourceRegister.map(sourceLabel
 useCahierBaselineGrid(rootRef, () => props.presentation !== 'plain')
 
 onMounted(() => {
+  if (props.pageUnique) return
   activeFigure.value = pageEntry.value?.anchor ?? anchorForEntry('acces-aux-services')
   if (!rootRef.value || !('IntersectionObserver' in window)) return
   const figures = [...rootRef.value.querySelectorAll<HTMLElement>('[data-figure]')]
@@ -495,7 +602,18 @@ onBeforeUnmount(() => {
     :style="EDITORIAL_PAGE_ROLES"
   >
       <div class="cahier-reader">
-      <aside class="cahier-spine" :aria-label="SOMMAIRE_LABEL">
+      <!-- #1286 — one Page at a time: the shared Sommaire selects the Page. -->
+      <aside v-if="props.pageUnique" class="cahier-spine" :aria-label="SOMMAIRE_LABEL">
+        <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
+        <SommairePages
+          :entrees="entreesSommaire"
+          :selection="entreeSelectionnee"
+          :label="SOMMAIRE_LABEL"
+          :gestionnaire="false"
+          @selectionner="choisirPage"
+        />
+      </aside>
+      <aside v-else class="cahier-spine" :aria-label="SOMMAIRE_LABEL">
         <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
         <ol>
           <li v-for="entry in pagination.entries" :key="entry.key">
@@ -510,7 +628,17 @@ onBeforeUnmount(() => {
         </ol>
       </aside>
 
-      <details class="mobile-index">
+      <details v-if="props.pageUnique" class="mobile-index">
+        <summary>{{ SOMMAIRE_LABEL }}</summary>
+        <SommairePages
+          :entrees="entreesSommaire"
+          :selection="entreeSelectionnee"
+          :label="SOMMAIRE_LABEL"
+          :gestionnaire="false"
+          @selectionner="choisirPage"
+        />
+      </details>
+      <details v-else class="mobile-index">
         <summary>{{ SOMMAIRE_LABEL }}</summary>
         <nav :aria-label="SOMMAIRE_LABEL">
           <a v-for="entry in pagination.entries" :key="entry.key" :href="`#${entry.anchor}`">
@@ -712,9 +840,18 @@ onBeforeUnmount(() => {
               </div>
             </aside>
           </div>
+
+          <!-- #1286 — previous/next at the bottom of each Page. -->
+          <PaginationPages
+            v-if="props.pageUnique"
+            :precedente="entreePrecedente"
+            :suivante="entreeSuivante"
+            @selectionner="choisirPage"
+          />
         </section>
 
         <section
+          v-if="montrerSources"
           :id="sourceEntry?.anchor ?? 'figure-sources'"
           class="sources-page editorial-sheet"
           :data-figure="sourceEntry?.anchor ?? 'figure-sources'"
@@ -733,6 +870,13 @@ onBeforeUnmount(() => {
             </div>
           </dl>
           <RouterLink class="sources-link" to="/sources">Voir toutes les sources</RouterLink>
+
+          <PaginationPages
+            v-if="props.pageUnique"
+            :precedente="entreePrecedente"
+            :suivante="entreeSuivante"
+            @selectionner="choisirPage"
+          />
         </section>
       </main>
       <ConstructeurComparaison v-if="controleComparaison"
