@@ -2535,7 +2535,16 @@ empreinte_resume_canonique <- function(summary_facts) {
     if (is.character(df[[colonne]])) df[[colonne]] <- enc2utf8(df[[colonne]])
     if (inherits(df[[colonne]], "Date")) df[[colonne]] <- format(df[[colonne]], "%Y-%m-%d")
   }
-  ordre <- order(df$territory_type, df$territory_id, df$measure, method = "radix")
+  # Les clés de tri sont coerccées en caractères : un facteur ne doit pas faire
+  # dépendre le jeton de l'ordre de ses niveaux.
+  cle_territoire_type <- as.character(df$territory_type)
+  cle_territory_id <- as.character(df$territory_id)
+  cle_measure <- as.character(df$measure)
+  df$territory_type <- cle_territoire_type
+  df$territory_id <- cle_territory_id
+  df$measure <- cle_measure
+  ordre <- order(cle_territoire_type, cle_territory_id, cle_measure,
+                 method = "radix")
   df <- df[ordre, , drop = FALSE]
   rownames(df) <- NULL
   json <- jsonlite::toJSON(df, dataframe = "rows", na = "null", null = "null",

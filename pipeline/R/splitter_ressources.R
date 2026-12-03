@@ -568,6 +568,20 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
   if (is.null(digests)) digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
   if (!is.list(projections)) stop("Sortie projections must be a named list by shape", call. = FALSE)
   attendues <- inventaire_ressources_projections(projections)
+  # L'inventaire attendu est connu AVANT toute écriture : vérifier qu'il sera
+  # entièrement traité ici, en nommant toute ressource attendue absente, avant
+  # `ecrire_artefact_ressource`. Aucune écriture si la vérification échoue.
+  planifiees <- character()
+  for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
+    famille <- projections[[forme]]
+    if (is.null(famille)) next
+    handler <- REGISTRE_FORMES_RESSOURCE[[forme]]
+    for (nom in names(famille))
+      planifiees <- c(planifiees, as.character(
+        identites_publication_ressource(handler, famille[[nom]], nom)$publication))
+  }
+  verifier_inventaire_traite(attendues,
+    data.frame(ressource = planifiees, stringsAsFactors = FALSE))
 
   lignes <- list()
   for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
@@ -613,13 +627,11 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
     resultat <- data.frame(ressource = character(), forme = character(),
       version = character(), statut = character(), stringsAsFactors = FALSE)
     attr(resultat, "inventaire_attendu") <- attendues
-    verifier_inventaire_traite(attendues, resultat)
     return(resultat)
   }
   resultat <- do.call(rbind, lignes)
   rownames(resultat) <- NULL
   attr(resultat, "inventaire_attendu") <- attendues
-  verifier_inventaire_traite(attendues, resultat)
   resultat
 }
 

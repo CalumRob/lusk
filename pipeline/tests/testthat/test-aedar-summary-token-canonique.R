@@ -55,3 +55,16 @@ test_that("jeton sha256 64 hex stable (deux appels identiques)", {
   expect_match(tok, "^[0-9a-f]{64}$")
   expect_identical(tok, empreinte_resume_canonique(df))
 })
+test_that("un facteur donne le même jeton qu'un caractère", {
+  df <- .base_summary_facts()
+  facteurs <- df
+  # Niveaux dans un ordre qui n'est PAS l'ordre alphabétique : sans coercition
+  # explicite des clés, `order()` trierait par niveau de facteur.
+  facteurs$territory_type <- factor(facteurs$territory_type,
+    levels = c("commune", "departement"))
+  facteurs$territory_id <- factor(facteurs$territory_id, levels = c("22001", "29001"))
+  facteurs$measure <- factor(facteurs$measure,
+    levels = c("walk5Volume", "walk5Diversity"))
+  expect_identical(empreinte_resume_canonique(df),
+                   empreinte_resume_canonique(facteurs))
+})

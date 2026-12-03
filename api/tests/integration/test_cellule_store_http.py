@@ -25,6 +25,7 @@ calls `apply_publication()` for one step per invocation.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import uuid
 from contextlib import contextmanager
@@ -798,22 +799,38 @@ def test_aedar_bloc_store_round_trips_to_legacy_byte_identically():
         _assert_aedar_answers_match(fixture.client, plan, avant)
 
 
+# Canonical summary token for the guarded fixture, computed by
+# pipeline/R/aedar_aggregates.R:empreinte_resume_canonique on the fixture summary
+# rows (the one-time value this PR moves the live token to).
+AEDAR_FIXTURE_SUMMARY_TOKEN = "a4526da57734dbd5cea271e6b922598cc299deb8a21e880e89f91b6fc4465aca"
+
+_AEDAR_SUMMARY_TOKEN = re.compile(
+    rb'"summary_content_version"\s*:\s*"([0-9a-f]{64})"')
+
+
+def _summary_tokens(answers):
+    tokens = set()
+    for _label, (status, content) in answers.items():
+        assert status == 200, (status, content[:300])
+        tokens.update(m.group(1).decode()
+                      for m in _AEDAR_SUMMARY_TOKEN.finditer(content))
+    return tokens
+
+
 def test_aedar_round_trip_from_pre052_vintage_byte_identical():
     """#1294: production-shaped pre-052 legacy publication round-trips byte-identically.
 
-    A legacy publication whose `source_vintage` lacks provenance (written before
-    migration 052) and whose tokens come from the published legacy rows:
-    `--to-cellules` is byte-identical, provenance fields and
-    `summary_content_version` included, then `--to-legacy` is byte-identical
-    again. The vintage write completes NULL provenance, never overwrites a
-    differing non-NULL value. A switch-over is not a republication.
+    `source_vintage` provenance is NULL (as written before 052). After
+    `--to-cellules` every abandoned legacy row is changed at every level,
+    provenance columns included: an answer that still matches cannot be reading
+    the legacy tables, so provenance comes from `source_vintage` (completed on
+    switch-over), never from a per-row fallback. The return to legacy is covered
+    by `test_aedar_bloc_store_round_trips_to_legacy_byte_identically`.
     """
     with cellule_store_fixture(include_aedar=True) as fixture:
         plan = _aedar_plan(fixture.client)
         _assert_aedar_plan_covers_sweep(fixture.client, plan)
-        # production-shaped: source_vintage row written before 052, no provenance;
-        # tokens come from the published legacy rows (unaffected: legacy reads its
-        # own per-row copy), source_vintage NULLs are completed on switch-over.
+        # production-shaped: source_vintage written before 052, provenance NULL.
         fixture.publisher.execute(
             """UPDATE source_vintage
                  SET url=NULL, licence=NULL, attribution=NULL
@@ -821,55 +838,73 @@ def test_aedar_round_trip_from_pre052_vintage_byte_identical():
         avant = _aedar_raw_answers(fixture.client, plan)
         for label, (status, content) in avant.items():
             assert status == 200, (label, status, content[:500])
-        # live summary token from the published legacy row
-        assert b'"summary_content_version":' in b"".join(
-            content for _label, (_status, content) in avant.items())
 
         _run_fixture(fixture, "to-cellules")
         assert fixture.publisher.execute(
             "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
         ).fetchone() == ("cellule",)
         _assert_aedar_answers_match(fixture.client, plan, avant)
+
+        _make_aedar_legacy_rows_stale(fixture.publisher)
+        _assert_aedar_answers_match(fixture.client, plan, avant)
+
         vintage = fixture.publisher.execute(
             """SELECT url, licence, attribution FROM source_vintage
                WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
         ).fetchone()
         assert vintage is not None and all(value is not None for value in vintage), vintage
 
+
+def test_aedar_summary_token_becomes_canonical_once_and_stays():
+    """#1294 B: the one-time token change, stable across both switches.
+
+    Before the switch the stored legacy summary token is overwritten with a
+    different value, standing in for the old `serialize()`-based token. After
+    `--to-cellules` the served token is the canonical one
+    (`empreinte_resume_canonique` on the summary rows); `--to-legacy` keeps it.
+    """
+    with cellule_store_fixture(include_aedar=True) as fixture:
+        plan = _aedar_plan(fixture.client)
+        canonical = fixture.publisher.execute(
+            """SELECT content_version FROM table_publication
+               WHERE table_name='aedar_territory_summary'""").fetchone()[0]
+        assert canonical == AEDAR_FIXTURE_SUMMARY_TOKEN, canonical
+        old = "0" * 64
+        assert old != canonical
+        fixture.publisher.execute(
+            """UPDATE table_publication SET content_version=%s
+               WHERE table_name='aedar_territory_summary'""", (old,))
+        assert _summary_tokens(_aedar_raw_answers(fixture.client, plan)) == {old}
+
+        _run_fixture(fixture, "to-cellules")
+        assert _summary_tokens(_aedar_raw_answers(fixture.client, plan)) == {canonical}
+
         _run_fixture(fixture, "to-legacy")
-        assert fixture.publisher.execute(
-            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
-        ).fetchone() == ("legacy",)
-        _assert_aedar_answers_match(fixture.client, plan, avant)
+        assert _summary_tokens(_aedar_raw_answers(fixture.client, plan)) == {canonical}
 
 
 def test_aedar_vintage_provenance_conflict_refuses_with_zero_writes():
     """#1294 A: a differing non-NULL stored provenance refuses, with zero writes."""
     with cellule_store_fixture(include_aedar=True) as fixture:
-        before = fixture.publisher.execute(
-            """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
-        ).fetchone()
-        bloc_before = fixture.publisher.execute(
-            "SELECT count(*) FROM cellule_bloc").fetchone()[0]
         fixture.publisher.execute(
             """UPDATE source_vintage SET url='https://stored-different'
                WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'""")
-        stored = fixture.publisher.execute(
-            """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
-        ).fetchone()
-        import pytest as _pytest
-        with _pytest.raises(Exception):
+
+        def state():
+            return (
+                fixture.publisher.execute(
+                    """SELECT url, licence, attribution FROM source_vintage
+                       WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
+                ).fetchone(),
+                fixture.publisher.execute("SELECT count(*) FROM cellule_bloc").fetchone()[0],
+                fixture.publisher.execute(
+                    "SELECT count(*) FROM cellule_resource_descriptor").fetchone()[0],
+                fixture.publisher.execute(
+                    """SELECT storage, content_version FROM resource_publication
+                       WHERE resource_id='aedar'""").fetchone(),
+            )
+
+        conflicting = state()
+        with pytest.raises(AssertionError, match="refusing with zero writes"):
             _run_fixture(fixture, "to-cellules")
-        after = fixture.publisher.execute(
-            """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
-        ).fetchone()
-        assert after == stored, (after, stored)
-        assert fixture.publisher.execute(
-            "SELECT count(*) FROM cellule_bloc").fetchone()[0] == bloc_before
-        assert fixture.publisher.execute(
-            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
-        ).fetchone() == ("legacy",)
-        _ = before
+        assert state() == conflicting
