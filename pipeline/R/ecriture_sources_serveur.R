@@ -61,6 +61,11 @@ litteral_tableau_postgres <- function(x) {
   if (!is.null(vintages) && all(provenance %in% names(vintages)))
     colonnes_vintage <- c(colonnes_vintage, provenance)
   colonnes_valeur <- setdiff(colonnes_vintage, c("source_id", "vintage_id"))
+  # NULL->valeur + refus : UNIQUEMENT la provenance `url`/`licence`/`attribution`
+  # (ajoutes par 052). `version`, `reference_date`, `publication_date` sont
+  # partages par tous les producteurs via `conflict="nothing"` : laisses
+  # intactes, ni completees ni refusees.
+  provenance_cols <- intersect(provenance, colonnes_vintage)
   sql_source <- if (identical(conflict, "update"))
     "INSERT INTO source_dataset(source_id,name) VALUES($1,$2) ON CONFLICT(source_id) DO UPDATE SET name=EXCLUDED.name"
   else
@@ -68,8 +73,9 @@ litteral_tableau_postgres <- function(x) {
 
   # Pré-contrôle (zéro écriture) : un vintage existant portant une valeur
   # non-NULL qui diffère d'une valeur non-NULL apportée refuse.
-  if (identical(conflict, "nothing") && !is.null(vintages) && nrow(vintages)) {
-    select_cols <- paste0("s.", colonnes_valeur, collapse = ",")
+  if (identical(conflict, "nothing") && length(provenance_cols) &&
+      !is.null(vintages) && nrow(vintages)) {
+    select_cols <- paste0("s.", provenance_cols, collapse = ",")
     sql_existant <- paste0(
       "SELECT ", select_cols, " FROM source_vintage s ",
       "WHERE s.source_id=$1 AND s.vintage_id=$2")
@@ -80,7 +86,7 @@ litteral_tableau_postgres <- function(x) {
       existant <- DBI::dbGetQuery(con, sql_existant,
                                   params = list(source_id, vintage_id))
       if (!nrow(existant)) next
-      for (col in colonnes_valeur) {
+      for (col in provenance_cols) {
         apporte <- .valeur_vintage_chaine(v[[col]], col)
         if (is.na(apporte)) next
         stocke <- .valeur_vintage_chaine(existant[[col]][[1L]], col)
@@ -116,7 +122,7 @@ litteral_tableau_postgres <- function(x) {
     if (identical(conflict, "nothing")) {
       source_id <- as.character(v$source_id); vintage_id <- as.character(v$vintage_id)
       if (is.na(source_id) || is.na(vintage_id)) next
-      for (col in colonnes_valeur) {
+      for (col in provenance_cols) {
         apporte <- .valeur_vintage_chaine(v[[col]], col)
         if (is.na(apporte)) next
         sql_completer <- paste0(
