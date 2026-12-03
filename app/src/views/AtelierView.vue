@@ -206,6 +206,16 @@ const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((fi
 }))))
 const sourcesCahier = computed(() => cahierSources(cahierFigures(cahier.value), cohorts.value))
 
+/**
+ * Tant que la référence, le catalogue ou les valeurs ne sont pas retombés, la
+ * Figure montre un chargement : le message de vide n'apparaît qu'après.
+ */
+const figuresEnChargement = computed(() => figuresChargement.value || (
+  figuresLues.value.length > 0
+  && !figuresErreur.value && !referenceErreur.value && !catalogueErreur.value
+  && (reference.value === null || discovery.value === null)
+))
+
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {
   return [
@@ -1350,6 +1360,7 @@ onBeforeUnmount(() => {
                             :reference="reference ?? []"
                             :cohorts="cohorts"
                             :discovery="discovery ?? []"
+                            :loading="figuresEnChargement"
                             @update="mettreAJourFigure(bloc.id, $event)"
                             @remove="retirerFigure(bloc.id)"
                             @move="deplacerBlocDUnCran(pageCourante.id, bloc.id, $event)"

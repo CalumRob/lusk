@@ -9,7 +9,13 @@ import { Pencil } from 'lucide-vue-next'
 
 import AppIcon from '@/components/AppIcon.vue'
 
-const props = defineProps<{ modelValue: string; tag: 'h1' | 'h2' | 'h3' | 'span'; label: string }>()
+const props = defineProps<{
+  modelValue: string
+  tag: 'h1' | 'h2' | 'h3' | 'p' | 'span'
+  label: string
+  /** Texte montré quand la valeur est vide, avant toute saisie. */
+  placeholder?: string
+}>()
 const emit = defineEmits<{ commit: [value: string] }>()
 
 const edition = ref(false)
@@ -55,11 +61,11 @@ function annuler(): void {
       v-else
       type="button"
       class="atelier-editable__bouton atelier-titre-bouton"
-      :aria-label="`${label} : ${modelValue}. Modifier`"
+      :aria-label="`${label} : ${modelValue || placeholder || ''}. Modifier`"
       :title="`${label} — modifier`"
       @click="commencer"
     >
-      <span>{{ modelValue }}</span>
+      <slot><span>{{ modelValue || placeholder }}</span></slot>
       <AppIcon class="atelier-editable__crayon" :icone="Pencil" :taille="13" aria-hidden="true" />
     </button>
   </component>

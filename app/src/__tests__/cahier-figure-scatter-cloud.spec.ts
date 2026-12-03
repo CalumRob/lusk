@@ -60,6 +60,8 @@ interface MountOptions {
   domainKey?: unknown
   formatTick?: (value: number, digits: number) => string
   emptyText?: string
+  loading?: boolean
+  loadingText?: string
   yTitle?: string
 }
 
@@ -84,6 +86,8 @@ function mountCloud(options: MountOptions = {}) {
       regionId: 'region-test',
       plotLabel: 'Nuage de test',
       emptyText: options.emptyText ?? 'Vide',
+      loading: options.loading ?? false,
+      loadingText: options.loadingText ?? 'Chargement…',
       formatTick: options.formatTick,
     },
     slots: {
@@ -213,28 +217,39 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     wrapper.unmount()
   })
 
-  it('always renders the same five icon-only controls with French labels, and no visible group titles', () => {
-    const { wrapper } = mountCloud()
-    const row = wrapper.get('.cahier-scatter-tools')
-    expect(row.text()).toBe('')
-    expect(wrapper.findAll('.cahier-scatter-tools button').map((button) => button.attributes('aria-label'))).toEqual([
-      'Défiler vers la gauche', 'Dézoomer', 'Zoomer', 'Réinitialiser le zoom', 'Défiler vers la droite',
+  it('renders the zoom controls inside the plot area, plus any caller control', () => {
+    const wrapper = mount(CahierScatterCloud, {
+      props: {
+        points: POINTS,
+        title: '',
+        xTitle: '',
+        yTitle: '',
+        describe: () => ({ title: '', rows: [] }),
+        domainValues: [0, 30],
+        regionId: 'region-test',
+        plotLabel: 'Nuage de test',
+      },
+      slots: { controls: '<button class="test-settings" type="button">Réglages</button>' },
+    })
+    const row = wrapper.get('.cahier-scatter-plot .cahier-scatter-tools')
+    expect(row.find('.test-settings').exists()).toBe(true)
+    expect(row.findAll('button[aria-label]').map((button) => button.attributes('aria-label'))).toEqual([
+      'Dézoomer', 'Zoomer', 'Réinitialiser le zoom',
     ])
     wrapper.unmount()
   })
 
-  it('keeps every control slot across zoom and reset: unavailable things are disabled or hidden, never removed', async () => {
+  it('keeps every zoom control across zoom and reset: unavailable things are disabled, never removed', async () => {
     const { wrapper } = mountCloud()
-    const snapshot = () => wrapper.findAll('.cahier-scatter-tools button').map((button) => ({
+    const snapshot = () => wrapper.findAll('.cahier-scatter-tools button[aria-label]').map((button) => ({
       label: button.attributes('aria-label'),
       disabled: button.attributes('disabled') !== undefined,
-      hidden: button.classes('is-unavailable'),
     }))
     const rest = snapshot()
+    expect(rest).toHaveLength(3)
     expect(rest.find((slot) => slot.label === 'Dézoomer')!.disabled).toBe(true)
-    expect(rest.find((slot) => slot.label === 'Défiler vers la gauche')!.hidden).toBe(true)
     await wrapper.get('button[aria-label="Zoomer"]').trigger('click')
-    expect(snapshot()).toHaveLength(5)
+    expect(snapshot()).toHaveLength(3)
     expect(snapshot().find((slot) => slot.label === 'Dézoomer')!.disabled).toBe(false)
     await wrapper.get('button[aria-label="Réinitialiser le zoom"]').trigger('click')
     expect(snapshot()).toEqual(rest)
@@ -375,6 +390,15 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     const { wrapper } = mountCloud({ points: [], emptyText: 'Aucun point.' })
     expect(wrapper.text()).toContain('Aucun point.')
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('shows the loading text instead of the empty message until the caller settles', () => {
+    const { wrapper } = mountCloud({ points: [], loading: true, loadingText: 'Chargement des valeurs…', emptyText: 'Aucun point.' })
+    const state = wrapper.get('.cahier-scatter-empty')
+    expect(state.text()).toBe('Chargement des valeurs…')
+    expect(state.attributes('role')).toBe('status')
+    expect(wrapper.text()).not.toContain('Aucun point.')
     wrapper.unmount()
   })
 })

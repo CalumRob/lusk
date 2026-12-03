@@ -143,7 +143,48 @@ describe('Atelier — une Figure dans le Cahier', () => {
     expect(wrapper.get('.cahier-figure-legend').text()).toBe('Communes')
     expect(wrapper.get('.cahier-figure__sources').text()).toContain('INSEE — Recensement')
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(2)
-    expect(wrapper.get('.cahier-figure__nontracees-bouton').text()).toBe('2 territoires non tracés')
+    expect(wrapper.find('.cahier-figure__nontracees').exists()).toBe(false)
+    expect(wrapper.find('.cahier-scatter-plot .cahier-scatter-tools .cahier-figure__reglages-bouton').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('montre le chargement puis le vide seulement une fois les lectures retombées', async () => {
+    let resoudre!: (response: Response) => void
+    let corps: BatchBody | null = null
+    const fetchMock = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path === '/api/resources') return Promise.resolve(nativeCatalogueResponse())
+      if (path === '/api/resources/read-batch') {
+        corps = JSON.parse(String(init?.body)) as BatchBody
+        return new Promise<Response>((resolve) => { resoudre = resolve })
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${path}`))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await monter()
+
+    // Le tracé n'a encore rien reçu : aucun message de vide, seulement l'attente.
+    expect(wrapper.get('.cahier-scatter-empty').text()).toBe('Chargement des valeurs…')
+    expect(wrapper.text()).not.toContain('Aucun territoire ne porte les deux valeurs')
+
+    // Les lectures reviennent, vides : le message honnête apparaît alors.
+    const vide = new Response(JSON.stringify({
+      contract: 'semantic-read-batch-v2',
+      results: corps!.items.map((item) => ({
+        id: item.id,
+        resource: item.resource,
+        status: 'available',
+        data: item.resource === 'aedar_territorial_aggregate'
+          ? aedarCohort(item.resource, item.target.type as 'commune', [])
+          : observationCohort(item.resource, item.target.type as 'commune', []),
+      })),
+    }), { status: 200 })
+    resoudre(vide)
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    await flushPromises()
+
+    expect(wrapper.get('.cahier-scatter-empty').text()).toBe('Aucun territoire ne porte les deux valeurs.')
     wrapper.unmount()
   })
 

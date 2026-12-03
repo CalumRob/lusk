@@ -37,10 +37,18 @@ defineExpose({ rootElement })
   >
     <div v-if="$slots.plot" class="cahier-figure-frame__plot">
       <slot name="plot" />
-      <span v-if="props.xTitle" class="cahier-figure-axis-title cahier-figure-axis-title--x type-figure-label">
+      <slot v-if="$slots['x-title']" name="x-title" />
+      <span v-else-if="props.xTitle" class="cahier-figure-axis-title cahier-figure-axis-title--x type-figure-label">
         {{ props.xTitle }}
       </span>
-      <span v-if="props.yTitle" class="cahier-figure-axis-title cahier-figure-axis-title--y type-figure-label"
+      <slot
+        v-if="$slots['y-title']"
+        name="y-title"
+        :lines="props.yTitleLines ?? []"
+        :title-width="props.yTitleWidth"
+        :thickness="props.yTitleThickness"
+      />
+      <span v-else-if="props.yTitle" class="cahier-figure-axis-title cahier-figure-axis-title--y type-figure-label"
         :data-line-count="props.yTitleLines?.length"
         :data-title-width="props.yTitleWidth">
         <template v-if="props.yTitleLines?.length">
