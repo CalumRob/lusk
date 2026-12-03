@@ -17,6 +17,13 @@ local({
   etat$digest <- NULL; etat$registry <- NULL
 
   fixture_partage <- function() {
+    # Retired past-state proof (AGENTS.md retirement rule): this fixture adopts
+    # into the pinned pre-049 schema, which cannot hold the 052 provenance
+    # columns the current artefact carries. The current behaviour (adoption
+    # refuses a post-049 schema before reading dropped markers) is covered by
+    # test-adoption-post-049.R; the pre-049 success path is a past state.
+    testthat::skip(paste("retired past-state proof: pre-049 adoption success;",
+      "current behaviour covered by test-adoption-post-049.R"))
     if (is.null(etat$fixture)) {
       etat$con <- .adopt_db_connect()
       built <- .guarded_schema_build(etat$con, "it_adopt_", function(schema) {

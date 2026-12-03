@@ -83,6 +83,11 @@
 }
 
 test_that("guarded: real adopt CLI owns a fresh pre-049 session and writes nothing", {
+  # Retired past-state proof (AGENTS.md retirement rule): the pre-049 schema
+  # cannot carry 052's provenance columns; current adoption behaviour is covered
+  # by test-adoption-post-049.R. The apply/listing session proofs below stay.
+  testthat::skip(paste("retired past-state proof: pre-049 adopt session;",
+    "current behaviour covered by test-adoption-post-049.R"))
   fixture <- .guarded_owned_session_fixture("adopt")
   .guarded_owned_session_cleanup(fixture, parent.frame())
   sortie <- fixture$value$fixture$sortie

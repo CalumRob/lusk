@@ -16,6 +16,11 @@ local({
   }, add = TRUE)
 
   test_that("guarded: dual prix_m2 adopts, lists, plans and applies its dataset identity", {
+    # Retired past-state proof (AGENTS.md retirement rule): the pre-049 schema
+    # cannot carry 052's provenance columns; current adoption behaviour is
+    # covered by test-adoption-post-049.R.
+    testthat::skip(paste("retired past-state proof: pre-049 dual-shape adoption;",
+      "current behaviour covered by test-adoption-post-049.R"))
     etat$con <- .adopt_db_connect()
     bati <- .guarded_schema_build(etat$con, "it_adopt_dual_", function(schema) {
       fixture <- NULL

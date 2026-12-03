@@ -3,7 +3,8 @@
 # contre son Artefact de ressource puis écrit uniquement registre + reçus, dans
 # UNE transaction. Toute divergence refuse avant la première écriture.
 
-erreur_adoption <- function(refus, message, comparaisons = NULL) {  structure(list(message = message, call = NULL, refus = refus,
+erreur_adoption <- function(refus, message, comparaisons = NULL) {
+  structure(list(message = message, call = NULL, refus = refus,
                  comparaisons = comparaisons),
             class = c("erreur_adoption", "error", "condition"))
 }
@@ -39,20 +40,6 @@ verifier_lecteurs_adoption <- function(artefacts) {
 # Comparaison pure d'un jeu d'artefacts contre des lignes live déjà lues. Elle
 # est séparée de l'orchestration pour que tous les refus soient cumulés avant
 # tout write, au lieu de s'arrêter au premier indicateur fautif.
-.adoption_colonnes_du_schema <- function(attendu, live) {
-  if (!is.list(attendu) || !is.list(live)) return(attendu)
-  for (table in intersect(names(attendu), names(live))) {
-    a <- attendu[[table]]
-    b <- live[[table]]
-    if (is.data.frame(a) && is.data.frame(b)) {
-      garder <- intersect(names(a), names(b))
-      attendu[[table]] <- a[, garder, drop = FALSE]
-    }
-  }
-  attendu
-}
-
-
 comparer_adoption_artefacts <- function(artefacts, lectures, attestations = list(),
                                         reference = NULL, lignes_attendues = NULL) {
   resultats <- lapply(names(artefacts), function(id) {
@@ -68,12 +55,6 @@ comparer_adoption_artefacts <- function(artefacts, lectures, attestations = list
         handler$liaisons_globales(live, artefacts, attestations) else list()
       attendu <- if (is.null(lignes_attendues))
         handler$lignes_persistees(artefact) else lignes_attendues[[id]]
-      # A one-time adoption runs on a historical schema (pre-049 here). A built
-      # column a later migration added to a SHARED table cannot exist there; the
-      # live SELECT * is the schema's answer. Compare the artefact in exactly the
-      # columns that schema holds, never inventing one and never hiding one the
-      # current schema does hold.
-      attendu <- .adoption_colonnes_du_schema(attendu, live)
       comparaison <- comparer_lignes_persistees(attendu, live,
                                                 handler, ignorer)
       comparaison$motif <- if (comparaison$identique) NA_character_ else "divergence"
