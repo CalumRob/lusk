@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
  * La poignée de déplacement d'une liste (#1074, repris pour les Rangées et les
- * Blocs en #1273) : glisser à la souris, flèches haut et bas au clavier. Le
- * nom accessible porte la position et les bornes ; l'appelant garde le
- * libellé, donc la même poignée sert une Page, une Rangée ou un Bloc.
+ * Blocs en #1273). Le nom accessible porte le même cadre de position que
+ * l'annonce ; au clavier, haut et bas déplacent d'un cran, gauche et droite
+ * changent de colonne (Bloc), Alt+haut et bas changent de Rangée (Bloc).
+ * L'apparence est celle du bouton-icône partagé : la poignée n'ajoute que le
+ * curseur de glissement.
  */
 import { GripVertical } from 'lucide-vue-next'
 
@@ -12,20 +14,43 @@ import AppIcon from '@/components/AppIcon.vue'
 defineProps<{ label: string }>()
 const emit = defineEmits<{
   move: [delta: -1 | 1]
+  'move-colonne': [delta: -1 | 1]
+  'move-rangee': [delta: -1 | 1]
   dragstart: [event: DragEvent]
   dragend: []
 }>()
+
+function surTouche(event: KeyboardEvent): void {
+  if (event.key === 'ArrowUp' && event.altKey) {
+    event.preventDefault()
+    emit('move-rangee', -1)
+  } else if (event.key === 'ArrowDown' && event.altKey) {
+    event.preventDefault()
+    emit('move-rangee', 1)
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    emit('move-colonne', -1)
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    emit('move-colonne', 1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    emit('move', -1)
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    emit('move', 1)
+  }
+}
 </script>
 
 <template>
   <button
     type="button"
-    class="atelier-poignee"
+    class="atelier-icone atelier-poignee"
     draggable="true"
     :aria-label="label"
     :title="label"
-    @keydown.up.prevent="emit('move', -1)"
-    @keydown.down.prevent="emit('move', 1)"
+    @keydown="surTouche"
     @dragstart="emit('dragstart', $event)"
     @dragend="emit('dragend')"
   >
@@ -34,20 +59,6 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.atelier-poignee {
-  display: inline-grid;
-  place-items: center;
-  width: var(--atelier-icone-largeur, 32px);
-  height: var(--atelier-icone-hauteur, 32px);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: grab;
-  touch-action: none;
-}
+.atelier-poignee { cursor: grab; touch-action: none; }
 .atelier-poignee:active { cursor: grabbing; }
-.atelier-poignee:hover { background: color-mix(in srgb, currentColor 8%, transparent); color: var(--red); }
-.atelier-poignee:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>
