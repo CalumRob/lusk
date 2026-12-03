@@ -67,39 +67,38 @@ second writer.
 ## 4. Volume and timing
 
 One clean local run through `pipeline/scripts/measure-cellule-aedar-volume.R` on
-the local `lusk_it_volume` (conversion reused from `cellules-aedar-v3.rds`;
-store bytes and apply are measured on the same run). The probe reads the real
-#1217 artefact in place, writes the **legacy** layout with the producer's own
-writers, then the **Bloc** layout through the one writer, checks value identity
-against the artefact, and times the **API read functions** (Python assembly
-included) in both stores. PC timings are same-machine comparisons, not Pi
-latencies.
+the local `lusk_it_volume` (receipt `volume-1796279844-7532a3f4`; conversion
+reused from `cellules-aedar-v3.rds`). The probe reads the real #1217 artefact in
+place, writes the **legacy** layout with the producer's own writers, then the
+**Bloc** layout through the one writer, checks value identity against the
+artefact, and times the **API read functions** (Python assembly included) in
+both stores. PC timings are same-machine comparisons, not Pi latencies.
 
 | figure | legacy | Bloc |
 |---|---:|---:|
 | rows | 1,155,580 legacy rows | 299,248 Blocs + 2,594 packed groups |
 | store bytes | 1,160.5 MB | **397.8 MB** (2.92× smaller) |
-| `apply` (seconds) | 183.9 | **107.1** (0.58×) |
-| `apply` inside facts/status literals (s) | — | 56.2 |
-| `apply` inside the fact COPY (s) | — | 35.0 |
-| `apply` inside the blocs/source/group COPYs (s) | — | 6.9 |
-| one territory, SQL facts read p50/p95 (ms) | 11.5 / 12.0 | **5.5 / 6.0** |
+| `apply` (seconds) | 197.8 | **115.1** (0.58×) |
+| `apply` inside facts/status literals (s) | — | 60.7 |
+| `apply` inside the fact COPY (s) | — | 36.8 |
+| `apply` inside the blocs/source/group COPYs (s) | — | 7.7 |
+| one territory, SQL facts read p50/p95 (ms) | 12.5 / 15.8 | **6.5 / 7.4** |
 | one territory, SQL summary read p50/p95 (ms) | 0.5 / 1.0 | 0.5 / 1.0 |
-| **API** facts read p50/p95 (ms, assembly included) | 1.02 / 1.12 | 8.27 / 8.72 |
-| **API** summary read p50/p95 (ms, assembly included) | 1.09 / 1.12 | 2.91 / 3.17 |
+| **API** facts read p50/p95 (ms, assembly included) | 1.37 / 1.53 | 9.67 / 11.22 |
+| **API** summary read p50/p95 (ms, assembly included) | 1.46 / 1.53 | 3.18 / 3.52 |
 
-`apply` is now **faster** than the legacy apply on this PC (107.1 s vs 183.9 s),
+`apply` is now **faster** than the legacy apply on this PC (115.1 s vs 197.8 s),
 so ADR-0050's « apply no slower than today » is met. The two changes that got
 there: the array literals are formatted by jsonlite's C encoder in bounded
-chunks (56.2 s instead of 164 s for `sprintf` per value; the chunking keeps the
+chunks (60.7 s instead of ~164 s for `sprintf` per value; the chunking keeps the
 93 M-value buffer out of memory), and a republished version no longer
 re-formats them at all.
 
 **Read latency is over the ADR's +20 % line on this local measurement.** The
-server-side SQL is faster (facts 5.5 vs 11.5 ms), but the API's Python assembly
-costs 8.27 ms p50 against 1.02 ms for the legacy read. The breakdown of one cold
-Bloc read: marker/registry/reference 12.45 ms, descriptor parse (cached after
-first use) 1.28 ms, `position_rows` 4.11 ms, provenance 3.43 ms. A per-process
+server-side SQL is faster (facts 6.5 vs 12.5 ms), but the API's Python assembly
+costs 9.67 ms p50 against 1.37 ms for the legacy read. The breakdown of one cold
+Bloc read: marker/registry/reference 14.04 ms, descriptor parse (cached after
+first use) 1.32 ms, `position_rows` 4.82 ms, provenance 3.41 ms. A per-process
 descriptor cache (keyed by serving schema and content version, so a
 republished version misses) already removes the repeated 190 KB JSON parse;
 what remains is the extra round trips and row assembly. This is reported plainly
@@ -107,9 +106,9 @@ for the owner: the local ratio misses +20 %, while the sweep's end-to-end p95
 (which includes HTTP and JSON encoding) is the ADR's actual metric and was not
 measured here.
 
-The converter itself spends 577 s converting 92.8 M values into Blocs (one-off
-per version, outside the `apply` budget). It is the largest remaining cost of
-the switch-over and is recorded as follow-up work.
+The converter spends 577 s converting 92.8 M values into Blocs (one-off per
+version, outside the `apply` budget). It is the largest remaining cost of the
+switch-over and is recorded as follow-up work.
 
 **Follow-up:** remove the descriptor's per-target identity array from the hot
 read (a generic reference relation keyed by target) if the sweep's p95 confirms
