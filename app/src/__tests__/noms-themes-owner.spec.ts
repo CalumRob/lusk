@@ -43,6 +43,17 @@ function fichiersSource(directory: string): string[] {
   })
 }
 
+function tousFichiersSource(directory: string): string[] {
+  let entries: import('node:fs').Dirent[]
+  try { entries = readdirSync(directory, { withFileTypes: true }) }
+  catch { return [] }
+  return entries.flatMap((entry) => {
+    const path = resolve(directory, entry.name)
+    if (entry.isDirectory()) return tousFichiersSource(path)
+    return /\.(ts|vue|js|mjs)$/.test(entry.name) ? [path] : []
+  })
+}
+
 function sansCommentaires(src: string): string {
   return src
     .replace(/<!--[\s\S]*?-->/g, '')
@@ -77,6 +88,16 @@ describe('noms de thèmes — NOMS_THEMES est le seul propriétaire (#1292)', ()
       for (const litteral of litterauxChaines(src)) {
         if (NOMS_INTERDITS.has(litteral)) contrevenants.push(`${fichier}: ${litteral}`)
       }
+    }
+    expect(contrevenants).toEqual([])
+  })
+
+  it('« Économie/Emploi » a disparu des modules et tests de l’app (comments historiques exclus)', () => {
+    const contrevenants: string[] = []
+    for (const fichier of tousFichiersSource(srcRoot)) {
+      if (fichier.endsWith('noms-themes-owner.spec.ts')) continue // ce garde nomme le nom retiré
+      const src = sansCommentaires(readFileSync(fichier, 'utf8'))
+      if (src.includes('Économie/Emploi')) contrevenants.push(fichier)
     }
     expect(contrevenants).toEqual([])
   })
