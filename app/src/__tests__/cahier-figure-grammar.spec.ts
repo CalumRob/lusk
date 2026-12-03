@@ -57,7 +57,7 @@ const bpe = { sourceId: 'bpe', name: 'BPE — INSEE', vintageId: '2026-v1', vers
 const insee = { sourceId: 'insee-rp', name: 'INSEE — Recensement', vintageId: '2023', version: '2023' }
 
 function cohort(
-  cell: typeof xCell | typeof yCell,
+  cell: { resource: string; coordinates: Record<string, string> },
   rows: Array<[string, number | null, 'measured' | 'suppressed' | 'not_available']>,
   source: typeof bpe,
 ): AdmittedCohort {
@@ -84,9 +84,9 @@ const cohorts: AdmittedCohort[] = [
     ['29001', null, 'suppressed'],
   ], bpe),
   cohort(yCell, [
-    ['22001', 5.1, 'measured'],
-    ['22002', 6.2, 'measured'],
-    ['29001', 4.4, 'measured'],
+    ['22001', 0.051, 'measured'],
+    ['22002', 0.062, 'measured'],
+    ['29001', 0.044, 'measured'],
     ['29002', null, 'not_available'],
   ], insee),
 ]
@@ -141,7 +141,7 @@ describe('grammaire de Figure — points et non tracés', () => {
       discovery,
       cohorts: [
         cohort(xCell, [['22001', -5, 'measured'], ['22002', 3, 'measured']], bpe),
-        cohort(yCell, [['22001', -2, 'measured'], ['22002', 2, 'measured']], insee),
+        cohort(yCell, [['22001', -0.02, 'measured'], ['22002', 0.02, 'measured']], insee),
       ],
     })
 
@@ -179,7 +179,7 @@ describe('grammaire de Figure — titre et axes', () => {
     const model = compose()
     expect(model.titleGenerated).toBe(true)
     expect(model.title).toBe(
-      'Structure par âge · 65 à 79 ans · Femmes selon Accès aux équipements · Médecin généraliste · 15 min · Vélo LTS2 · Part',
+      'Structure par âge · 65 à 79 ans · Femmes selon accès aux équipements · Médecin généraliste · 15 min · Vélo LTS2 · Part',
     )
   })
 
@@ -207,6 +207,39 @@ describe('grammaire de Figure — titre et axes', () => {
     expect(edited.title).toBe('Mon titre')
     expect(edited.titleGenerated).toBe(false)
     expect(compose({ texts: { title: '' } }).titleGenerated).toBe(true)
+  })
+
+  it('nomme une valeur sans libellé lecteur et rend une part en pourcentage', () => {
+    const densiteCell = { resource: 'densite', coordinates: {} }
+    const dpeCell = { resource: 'distribution_dpe', coordinates: { detail: 'A' } }
+    const dpeDiscovery: FigureDiscoveryResource[] = [
+      {
+        resource_id: 'densite', label: 'Densité de population', unit: 'hab/km²',
+        cellule: { coordinates: [] },
+      },
+      {
+        resource_id: 'distribution_dpe', label: 'Distribution des étiquettes DPE (A à G)', unit: '%',
+        cellule: {
+          coordinates: [{ name: 'detail', values: [{ value: 'A', label: 'A', unit: '%' }] }],
+        },
+      },
+    ]
+    const model = composeFigure({
+      spec: { ...spec(), encodings: { x: densiteCell, y: dpeCell } },
+      reference: atelierReferenceFixture,
+      discovery: dpeDiscovery,
+      cohorts: [
+        cohort(densiteCell, [['22001', 100, 'measured'], ['22002', 200, 'measured']], bpe),
+        cohort(dpeCell, [['22001', 0.12, 'measured'], ['22002', 0.3, 'measured']], insee),
+      ],
+    })
+
+    expect(model.title).toBe(
+      'Distribution des étiquettes DPE (A à G) : A selon densité de population',
+    )
+    expect(model.axes.y!.defaultTitle).toBe('Distribution des étiquettes DPE (A à G) : A (%)')
+    expect(model.points[0]).toMatchObject({ x: 100, y: 12 })
+    expect(model.axes.y!.maximum).toBeGreaterThanOrEqual(30)
   })
 
   it('chaque élément partagé est montré par défaut et retirable séparément', () => {

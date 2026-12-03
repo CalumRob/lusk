@@ -92,7 +92,7 @@ function fakeApi() {
         const data = item.resource === 'aedar_territorial_aggregate'
           ? aedarCohort(item.resource, level, [['22001', 12], ['22002', 21], ['29001', 7]])
           : observationCohort(item.resource, level, [
-            ['22001', 5.1], ['22002', 6.2], ['29001', null], ['29002', null],
+            ['22001', 0.051], ['22002', 0.062], ['29001', null], ['29002', null],
           ])
         return { id: item.id, resource: item.resource, status: 'available', data }
       })
@@ -137,7 +137,9 @@ describe('Atelier — une Figure dans le Cahier', () => {
 
     expect(wrapper.find('.cahier-figure').exists()).toBe(true)
     expect(wrapper.get('.cahier-figure__titre-texte').text()).toContain('Structure par âge')
-    expect(wrapper.text()).toContain('65 à 79 ans · Femmes (%)')
+    const yTitle = wrapper.get('.cahier-figure-axis-title--y')
+    expect(yTitle.findAll('.cahier-figure-axis-title__line').map((line) => line.text()).join(' '))
+      .toContain('65 à 79 ans · Femmes (%)')
     expect(wrapper.get('.cahier-figure-legend').text()).toBe('Communes')
     expect(wrapper.get('.cahier-figure__sources').text()).toContain('INSEE — Recensement')
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(2)

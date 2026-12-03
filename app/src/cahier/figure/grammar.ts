@@ -11,7 +11,8 @@
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
-import { celluleTexte, celluleTitreAxe, celluleUnit } from '@/atelier/celluleLabels'
+import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
+import { valeurAffichage } from '@/payload/selectors'
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import type { Territoire } from '@/payload/types'
 
@@ -207,6 +208,17 @@ function axis(
   }
 }
 
+/** Starts a generated title's second clause in lower case, unless it is an acronym. */
+function minusculeInitiale(text: string): string {
+  if (!text) return text
+  const first = text.charAt(0)
+  const second = text.charAt(1)
+  if (second && second === second.toLocaleUpperCase('fr-FR') && second !== second.toLocaleLowerCase('fr-FR')) {
+    return text
+  }
+  return first.toLocaleLowerCase('fr-FR') + text.slice(1)
+}
+
 /**
  * Compose le modèle d'une Figure. Le Préréglage n'est pas lu : seuls les
  * `mark` et `encodings` décident du rendu, ce qui garde les Préréglages en
@@ -218,6 +230,10 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
+  const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
+  const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined
+  const xUnit = xCell ? celluleUnit(xResource, xCell) : null
+  const yUnit = yCell ? celluleUnit(yResource, yCell) : null
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
 
@@ -229,16 +245,16 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     let y: number | null = null
     if (xCell) {
       const resolved = resolve(xCell, level, territory, cohorts)
-      x = resolved.value
+      x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
       if (resolved.reason) {
-        reasons.push(`${celluleTexte(resourceOf(discovery, xCell.resource), xCell)} : ${resolved.reason}`)
+        reasons.push(`${celluleTexte(xResource, xCell)} : ${resolved.reason}`)
       }
     }
     if (yCell) {
       const resolved = resolve(yCell, level, territory, cohorts)
-      y = resolved.value
+      y = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
       if (resolved.reason) {
-        reasons.push(`${celluleTexte(resourceOf(discovery, yCell.resource), yCell)} : ${resolved.reason}`)
+        reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
       }
     }
     if (!reasons.length && x !== null && y !== null) {
@@ -252,10 +268,10 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   if (xCell) axes.x = axis('x', xCell, spec, discovery, points.map((point) => point.x))
   if (yCell) axes.y = axis('y', yCell, spec, discovery, points.map((point) => point.y))
 
-  const xText = xCell ? celluleTexte(resourceOf(discovery, xCell.resource), xCell) : null
-  const yText = yCell ? celluleTexte(resourceOf(discovery, yCell.resource), yCell) : null
+  const xText = xCell ? celluleTitreFigure(xResource, xCell) : null
+  const yText = yCell ? celluleTitreFigure(yResource, yCell) : null
   const generatedTitle = yText && xText
-    ? `${yText} selon ${xText}`
+    ? `${yText} selon ${minusculeInitiale(xText)}`
     : yText ?? xText ?? FIGURE_TITRE_VIDE
   const titleOverride = spec.texts.title
   const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)

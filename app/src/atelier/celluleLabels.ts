@@ -118,12 +118,43 @@ export function celluleTexte(
   return [label.resourceLabel, ...label.coordinateLabels].filter((part) => part.length > 0).join(' · ')
 }
 
+function isBareCoordinateLabel(label: string | undefined, value: string): boolean {
+  const normalize = (text: string): string =>
+    text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLocaleLowerCase('fr-FR')
+  return !label?.trim() || normalize(label) === normalize(value)
+}
+
+/**
+ * The reader title of a Cellule. When the producer only repeats the raw code
+ * as the value's label (DPE « A », a year « 2022 »), the code is not a reader
+ * label: name the indicator, then the coordinate — never a bare code after a
+ * dot. This is still built only from contract labels.
+ */
+export function celluleTitreFigure(
+  resource: DiscoveryResource | undefined,
+  cell: CelluleReference,
+): string {
+  const label = celluleLabel(resource, cell)
+  const bare = resource?.cellule?.coordinates.some((coordinate) => {
+    const bound = cell.coordinates[coordinate.name]
+    if (bound === undefined) return false
+    return isBareCoordinateLabel(
+      coordinate.values.find((value) => value.value === bound)?.label,
+      bound,
+    )
+  }) ?? false
+  if (bare && label.resourceLabel) {
+    return `${label.resourceLabel} : ${label.coordinateLabels.join(' · ')}`
+  }
+  return [label.resourceLabel, ...label.coordinateLabels].filter((part) => part.length > 0).join(' · ')
+}
+
 /** Le titre d'axe par défaut, unité comprise : « … (%) ». */
 export function celluleTitreAxe(
   resource: DiscoveryResource | undefined,
   cell: CelluleReference,
 ): string {
-  const texte = celluleTexte(resource, cell)
+  const texte = celluleTitreFigure(resource, cell)
   const unit = celluleUnit(resource, cell)
   return unit ? `${texte} (${unit})` : texte
 }

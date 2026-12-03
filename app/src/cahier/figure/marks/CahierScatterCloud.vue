@@ -14,6 +14,12 @@ import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import CahierActionButton from '@/fiche/prototype/CahierActionButton.vue'
+import { formaterNombreFR } from '@/payload/selectors'
+import {
+  CAHIER_AXIS_TITLE_LINE_HEIGHT,
+  rotatedAxisTitleRail,
+  wrapRotatedAxisTitle,
+} from '../cahierAxisTitle'
 import {
   nearestScatterPoint,
   scatterGeometry,
@@ -72,10 +78,7 @@ const props = withDefaults(defineProps<{
   focalText: null,
   domainKey: undefined,
   emptyText: '',
-  formatTick: (value: number, digits: number) => new Intl.NumberFormat('fr-FR', {
-    maximumFractionDigits: digits,
-    minimumFractionDigits: digits,
-  }).format(value),
+  formatTick: (value: number, digits: number) => formaterNombreFR(value, digits),
   domainStep: 5,
 })
 const emit = defineEmits<{ open: [key: string] }>()
@@ -108,9 +111,51 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-const geometry = computed(() => scatterGeometry(renderedWidth.value))
+const baseGeometry = computed(() => scatterGeometry(renderedWidth.value))
+const plotHeight = computed(() => baseGeometry.value.height - baseGeometry.value.margin.top - baseGeometry.value.margin.bottom)
+
+let titleContext: CanvasRenderingContext2D | null | undefined
+let titleTracking = 0
+let titleMeasuresTracking = false
+/** Measured in the figure-label font; a stable estimate where canvas is absent. */
+function measureAxisTitle(text: string): number {
+  if (titleContext === undefined) {
+    const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
+    titleContext = canvas?.getContext('2d') ?? null
+    if (titleContext && typeof getComputedStyle === 'function') {
+      const style = getComputedStyle(document.documentElement)
+      const family = style.getPropertyValue('--font-figure-label').trim() || 'sans-serif'
+      titleContext.font = `400 12px ${family}`
+      const tracking = style.getPropertyValue('--type-figure-label-tracking').trim()
+      const em = Number.parseFloat(tracking)
+      if (tracking.endsWith('em') && Number.isFinite(em)) titleTracking = em * 12
+      titleMeasuresTracking = 'letterSpacing' in titleContext
+      if (titleMeasuresTracking) {
+        (titleContext as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${titleTracking}px`
+      }
+    }
+  }
+  if (!titleContext) return text.length * 7.2
+  const measured = titleContext.measureText(text).width
+  return measured + (titleMeasuresTracking ? 0 : text.length * titleTracking)
+}
+
+const yTitleLayout = computed(() => wrapRotatedAxisTitle(
+  props.yTitle,
+  Math.max(1, plotHeight.value - 12),
+  measureAxisTitle,
+  CAHIER_AXIS_TITLE_LINE_HEIGHT,
+))
+
+const geometry = computed(() => {
+  const base = baseGeometry.value
+  const left = Math.max(base.margin.left, rotatedAxisTitleRail(yTitleLayout.value, base.margin.left))
+  return {
+    ...base,
+    margin: { ...base.margin, left: Math.min(left, base.width - base.margin.right - 40) },
+  }
+})
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
-const plotHeight = computed(() => geometry.value.height - geometry.value.margin.top - geometry.value.margin.bottom)
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
 const minimumX = computed(() => props.xMinimum ?? 0)
 const minimumY = computed(() => props.yMinimum ?? 0)
@@ -395,6 +440,9 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
     <CahierFigureFrame
       :x-title="xTitle"
       :y-title="yTitle"
+      :y-title-lines="yTitleLayout.lines"
+      :y-title-width="Math.round(yTitleLayout.titleWidth)"
+      :y-title-thickness="yTitleLayout.thickness"
       :geometry="geometry"
       size="standard"
     >

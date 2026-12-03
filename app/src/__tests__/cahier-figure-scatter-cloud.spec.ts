@@ -7,6 +7,7 @@ import {
   scatterTooltipAnchor,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import type { CahierScatterPoint } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { formaterNombreFR } from '@/payload/selectors'
 import {
   axisTicks,
   CAHIER_SCATTER_ZOOM_MAX,
@@ -59,6 +60,7 @@ interface MountOptions {
   domainKey?: unknown
   formatTick?: (value: number, digits: number) => string
   emptyText?: string
+  yTitle?: string
 }
 
 function mountCloud(options: MountOptions = {}) {
@@ -67,7 +69,7 @@ function mountCloud(options: MountOptions = {}) {
       points: options.points ?? POINTS,
       title: 'Titre',
       xTitle: 'X',
-      yTitle: 'Y',
+      yTitle: options.yTitle ?? 'Y',
       describe: (point: CahierScatterPoint) => ({
         title: `Point ${point.key}`,
         subtitle: 'Sous-titre',
@@ -180,6 +182,13 @@ describe('scatter geometry (shared)', () => {
   it('keeps the plot margins and steps the height down on narrow plots', () => {
     expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 38, right: 26, bottom: 58, left: 88 } })
     expect(scatterGeometry(760).height).toBe(340)
+  })
+
+  it('derives tick precision from the tick step, so labels stay distinct', () => {
+    const ticks = axisTicks(0, 0.3, 0.3)
+    const labels = ticks.map((tick) => formaterNombreFR(tick.value, tick.digits))
+    expect(labels).toEqual(['0', '0,075', '0,15', '0,225', '0,3'])
+    expect(new Set(labels).size).toBe(labels.length)
   })
 })
 
@@ -342,6 +351,23 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     })
     expect(xLabels(wrapper)).toEqual(['0', '25', '50', '75', '100'])
     expect(yLabels(wrapper)).toEqual(['0', '2.5', '5', '7.5', '10'])
+    wrapper.unmount()
+  })
+
+  it('wraps a long rotated y title inside the plot and reserves its rail', () => {
+    const yTitle = 'Distribution des étiquettes DPE (A à G) : A (%) — une très longue légende de variable qui doit se replier sans jamais être coupée en haut ni en bas du graphique'
+    const { wrapper } = mountCloud({ yTitle })
+    const title = wrapper.get('.cahier-figure-axis-title--y')
+    const lines = title.findAll('.cahier-figure-axis-title__line')
+
+    expect(lines.length).toBeGreaterThan(1)
+    expect(title.attributes('data-line-count')).toBe(String(lines.length))
+    expect(Number(title.attributes('data-title-width'))).toBeLessThanOrEqual(200)
+    expect(lines.every((line) => line.text().length > 0)).toBe(true)
+
+    const style = wrapper.get('.cahier-figure-frame').attributes('style') ?? ''
+    const left = Number(/--cahier-figure-grid-left:\s*([\d.]+)%/u.exec(style)?.[1])
+    expect(left).toBeGreaterThan(88 / 440 * 100)
     wrapper.unmount()
   })
 

@@ -267,10 +267,14 @@ describe('Cahier typography roles', () => {
     expect(cssRule(layoutCss, '.argument-copy')).toContain('margin: var(--cahier-grid-jump) 0 0')
   })
 
-  it('keeps a moderate gap between shared y-axis titles and tick labels', () => {
-    expect(cssRule(figureCss, '.cahier-figure-axis-title--y')).toContain(
-      'left: calc(var(--cahier-figure-axis-title-y-left) + 8px)',
+  it('wraps the shared y-axis title within the plot and keeps its gap from tick labels', () => {
+    const rule = cssRule(figureCss, '.cahier-figure-axis-title--y')
+    expect(rule).toContain(
+      'left: var(--cahier-figure-axis-title-y-center, calc(var(--cahier-figure-axis-title-y-left) + 8px))',
     )
+    expect(rule).toContain('width: var(--cahier-figure-plot-height)')
+    expect(rule).toContain('white-space: normal')
+    expect(cssRule(figureCss, '.cahier-figure-axis-title__line')).toContain('display: block')
   })
 
   it('lets the section 03 reading and plots use the full section draw area', () => {

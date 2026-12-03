@@ -66,22 +66,35 @@ export function wheelZoomFactor(deltaY: number, deltaMode: number): number {
   return Math.exp(-pixels * WHEEL_RATE)
 }
 
+/** Decimal places that represent a tick step exactly (0,075 → three; 2,5 → one). */
+export function digitsForTickStep(step: number): number {
+  if (!Number.isFinite(step) || step <= 0) return 0
+  let digits = 0
+  let scaled = step
+  while (digits < 6 && Math.abs(scaled - Math.round(scaled)) > 1e-9) {
+    scaled *= 10
+    digits += 1
+  }
+  return digits
+}
+
 /**
  * Ticks for the visible window. At full view the five ticks 0…maximum are kept;
  * once zoomed, round steps (1, 2, 2.5, 5 × 10ⁿ) cover [origin, origin+span].
  */
 export function axisTicks(origin: number, span: number, maximum: number): CahierScatterTick[] {
   if (span >= maximum) {
+    const digits = digitsForTickStep(maximum / 4)
     return Array.from({ length: 5 }, (_, index) => {
       const value = maximum * index / 4
-      return { value, digits: value % 1 ? 1 : 0 }
+      return { value, digits }
     })
   }
   const raw = span / 4
   const magnitude = 10 ** Math.floor(Math.log10(raw))
   const normalised = raw / magnitude
   const step = (normalised <= 1 ? 1 : normalised <= 2 ? 2 : normalised <= 2.5 ? 2.5 : normalised <= 5 ? 5 : 10) * magnitude
-  const digits = step < 1 ? 1 : 0
+  const digits = digitsForTickStep(step)
   const end = origin + span + step * 1e-9
   const ticks: CahierScatterTick[] = []
   for (let index = Math.ceil(origin / step - 1e-9); index * step <= end; index += 1) {

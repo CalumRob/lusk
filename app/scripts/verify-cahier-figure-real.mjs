@@ -32,10 +32,22 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 
 const WIDTHS = [1440, 390]
 const RUNS = 5
-const X_QUERY = 'densité'
-const X_RESULT = 'Densité de population'
-const Y_QUERY = 'distribution DPE A'
-const Y_RESULT = 'Distribution des étiquettes DPE'
+const PAIRS = {
+  /** The pair the spec names: AEDAR access × structure by age, communes. */
+  medecin: {
+    xQuery: 'médecin vélo 15',
+    xResult: 'Médecin généraliste',
+    yQuery: '65-79 femmes',
+    yResult: 'Structure par âge',
+  },
+  /** The DPE × densité example, kept as the second figure. */
+  dpe: {
+    xQuery: 'densité',
+    xResult: 'Densité de population',
+    yQuery: 'distribution DPE A',
+    yResult: 'Distribution des étiquettes DPE',
+  },
+}
 
 const server = await createServer({
   configFile: `${appRoot}/vite.config.ts`,
@@ -77,27 +89,38 @@ async function openBuilder(page) {
   await page.waitForSelector('.prereglage')
 }
 
-async function prepareCloud(page, open = true) {
+async function prepareCloud(page, pair = PAIRS.medecin, open = true) {
   if (open) await openBuilder(page)
   await page.locator('.prereglage').click()
-  await page.locator('#figure-x-q').fill(X_QUERY)
-  await page.locator('#figure-x-list .resultat').filter({ hasText: X_RESULT }).first().click()
-  await page.locator('#figure-y-q').fill(Y_QUERY)
-  await page.locator('#figure-y-list .resultat').filter({ hasText: Y_RESULT }).first().click()
+  await page.locator('#figure-x-q').fill(pair.xQuery)
+  await page.locator('#figure-x-list .resultat').filter({ hasText: pair.xResult }).first().click()
+  await page.locator('#figure-y-q').fill(pair.yQuery)
+  await page.locator('#figure-y-list .resultat').filter({ hasText: pair.yResult }).first().click()
   await page.waitForFunction(() => {
     const button = document.querySelector('.constructeur-figure__ajouter')
     return button instanceof HTMLButtonElement && !button.disabled
   })
 }
 
-async function submitFigure(page) {
+async function submitFigure(page, expectedFigures = null) {
   await page.locator('.constructeur-figure__ajouter').click()
-  await page.waitForSelector('.cahier-figure')
-  await page.waitForSelector('.cahier-figure .cahier-scatter-points circle')
+  if (expectedFigures === null) {
+    await page.waitForSelector('.cahier-figure')
+  } else {
+    await page.waitForFunction(
+      (count) => document.querySelectorAll('.cahier-figure').length === count,
+      expectedFigures,
+    )
+  }
+  await page.waitForFunction(() => {
+    const figures = document.querySelectorAll('.cahier-figure')
+    const last = figures[figures.length - 1]
+    return Boolean(last?.querySelector('.cahier-scatter-points circle'))
+  })
 }
 
-async function addFigure(page) {
-  await prepareCloud(page)
+async function addFigure(page, pair = PAIRS.medecin) {
+  await prepareCloud(page, pair)
   await submitFigure(page)
 }
 
@@ -122,6 +145,13 @@ async function selectEntry(page, label) {
   }, label)
 }
 
+async function elementShot(locator, name, width) {
+  const path = resolve(evidenceDir, `${name}-${width}.png`)
+  await locator.scrollIntoViewIfNeeded()
+  await locator.screenshot({ path })
+  receipt.captures.push({ name, width, path })
+}
+
 async function captureScenario(width) {
   const { page, failures } = await startPage()
   await page.setViewportSize({ width, height: 1000 })
@@ -129,16 +159,33 @@ async function captureScenario(width) {
   await openBuilder(page)
   await shot(page, 'prereglage', width)
 
-  await prepareCloud(page, false)
+  // 1. The named pair: « médecin vélo 15 » × « 65-79 femmes ».
+  await prepareCloud(page, PAIRS.medecin, false)
   await submitFigure(page)
-  await shot(page, 'nuage', width)
+  const premiere = page.locator('.cahier-figure').first()
+  await elementShot(premiere, 'nuage-medecin-65-79', width)
 
-  const nonTracees = page.locator('.cahier-figure__nontracees-bouton')
-  if (await nonTracees.count()) {
-    await nonTracees.first().click()
+  const nonTraceesPremiere = premiere.locator('.cahier-figure__nontracees-bouton')
+  const premiereNonTracees = await nonTraceesPremiere.count()
+  if (premiereNonTracees) {
+    await nonTraceesPremiere.click()
     await page.waitForTimeout(150)
   }
-  await shot(page, 'non-tracees', width)
+  await elementShot(premiere, 'non-tracees-medecin-65-79', width)
+
+  // 2. The DPE × densité example, as the second Figure on the same page.
+  await addFigure(page, PAIRS.dpe)
+  await page.waitForFunction(() => document.querySelectorAll('.cahier-figure').length === 2)
+  const seconde = page.locator('.cahier-figure').last()
+  await elementShot(seconde, 'nuage-dpe', width)
+
+  const nonTraceesSeconde = seconde.locator('.cahier-figure__nontracees-bouton')
+  const secondeNonTracees = await nonTraceesSeconde.count()
+  if (secondeNonTracees) {
+    await nonTraceesSeconde.click()
+    await page.waitForTimeout(150)
+  }
+  await elementShot(seconde, 'non-tracees-dpe', width)
 
   await selectEntry(page, 'Sources')
   await page.waitForSelector('.atelier-sources__liste')
@@ -146,10 +193,9 @@ async function captureScenario(width) {
 
   await selectEntry(page, 'page')
   await page.waitForSelector('.atelier-page')
-  await addFigure(page)
-  await page.waitForFunction(() => document.querySelectorAll('.cahier-figure').length === 2)
   await shot(page, 'deux-figures', width)
 
+  receipt.nonTracees = { medecin: premiereNonTracees, dpe: secondeNonTracees }
   assert.deepEqual(failures, [], `Les requêtes /api ont échoué : ${failures.join(', ')}`)
   await page.close()
 }

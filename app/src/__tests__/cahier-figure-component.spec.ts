@@ -85,7 +85,7 @@ function cohort(
 
 const cohorts: AdmittedCohort[] = [
   cohort(xCell, [['22001', 12, 'measured'], ['22002', 21, 'measured'], ['29001', null, 'suppressed']], bpe),
-  cohort(yCell, [['22001', 5.1, 'measured'], ['22002', 6.2, 'measured'], ['29001', 4.4, 'measured'], ['29002', null, 'not_available']], insee),
+  cohort(yCell, [['22001', 0.051, 'measured'], ['22002', 0.062, 'measured'], ['29001', 0.044, 'measured'], ['29002', null, 'not_available']], insee),
 ]
 
 function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
@@ -117,7 +117,9 @@ describe('Bloc Figure — parties communes', () => {
   it('montre le titre engendré, les axes avec unité, la légende et la ligne de Sources', () => {
     const wrapper = monte()
     expect(wrapper.get('.cahier-figure__titre-texte').text()).toContain('Structure par âge · 65 à 79 ans · Femmes selon')
-    expect(wrapper.text()).toContain('65 à 79 ans · Femmes (%)')
+    const yTitle = wrapper.get('.cahier-figure-axis-title--y')
+    expect(yTitle.findAll('.cahier-figure-axis-title__line').map((line) => line.text()).join(' '))
+      .toContain('65 à 79 ans · Femmes (%)')
     expect(wrapper.get('.cahier-figure-legend').text()).toBe('Communes')
     expect(wrapper.get('.cahier-figure__sources').text()).toContain('BPE — INSEE 2026')
     expect(wrapper.get('.cahier-figure__sources').text()).toContain('INSEE — Recensement 2023')
