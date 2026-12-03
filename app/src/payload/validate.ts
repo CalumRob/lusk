@@ -1634,7 +1634,9 @@ export function validerThemeMetadata(
   //  - 'navigateur' : la projection servie (public/data/theme_*.json) — story_keys
   //    absent accepté (repli sur le portefeuille du thème pour l'appartenance) et
   //    figure absente acceptée (présentation app-owned, ficheGrammar.ts).
-  //    Le reste (libellés, sources, source_records, pages, cadrages) reste requis.
+  //    Le reste (libellés d'indicateur et de sous-groupe, sources,
+  //    source_records, pages, cadrages) reste requis ; le libellé du thème
+  //    n'est pas requis — l'app ne le lit pas (NOMS_THEMES, #1292).
   const navigateur = contexte === 'navigateur'
   exiger(estObjet(brut), fichier, 0, 'le fichier theme_<theme>.json doit être un objet JSON, jamais un tableau')
   const meta = brut as LigneBrute
@@ -1653,7 +1655,7 @@ export function validerThemeMetadata(
   const indicator_keys = lireTableauChaines(meta, 'indicator_keys', fichier, 0)
   exiger(indicator_keys.length > 0, fichier, 0, '« indicator_keys » : la liste des clés d\u2019indicateurs est vide')
 
-  // 4. les story_keys — le registre des histoires, avec la règle
+  // 3. les story_keys — le registre des histoires, avec la règle
   //    d'herméticité (ADR-0020) : un thème ne peut lier que SES histoires.
   //    #408 : la liste peut être VIDE — Programmes et subventions porte des
   //    indicateurs catégoriels et numériques et AUCUNE lecture ; jamais une
@@ -1690,7 +1692,7 @@ export function validerThemeMetadata(
     }
   }
 
-  // 5. les sources de référence — la politique : chaque indicateur déclare la
+  // 4. les sources de référence — la politique : chaque indicateur déclare la
   //    source de son composant signature ; la carte déclare EXACTEMENT les
   //    indicateurs du registre (le « Reference source » de CONTEXT.md)
   const sourcesBrut = meta['sources']
@@ -1714,7 +1716,7 @@ export function validerThemeMetadata(
     `« sources » : la carte des sources doit déclarer EXACTEMENT les indicateurs du registre — sans source : ${manquantes.join(', ')} ; non déclarés : ${fantomes.join(', ')}`,
   )
 
-  // 5bis. les libellés d'indicateurs (issue #318) — la carte du vocabulaire
+  // 4bis. les libellés d'indicateurs (issue #318) — la carte du vocabulaire
   //      payload-owned : EXACTEMENT indicator_keys (la bijection, comme les
   //      sources), chaque valeur un libellé français non vide. C'est le seul
   //      vocabulaire que la fiche et la carte rendent — jamais une clé brute.
@@ -1730,7 +1732,7 @@ export function validerThemeMetadata(
     `« indicator_labels » : la carte des libellés doit déclarer EXACTEMENT les indicateurs du registre — sans libellé : ${sansLibelle.join(', ')} ; non déclarés : ${fantomesLibelle.join(', ')}`,
   )
 
-  // 5ter. les libellés de détail (issue #318) — la carte détail → libellé des
+  // 4ter. les libellés de détail (issue #318) — la carte détail → libellé des
   //      clés multi-détails : chaque clé déclarée appartient au registre
   //      indicator_keys, chaque libellé est une chaîne non vide. La COUVERTURE
   //      bidirectionnelle contre les faits publiés est la garde
@@ -1775,7 +1777,7 @@ export function validerThemeMetadata(
     detail_labels[cle] = details as Record<string, string>
   }
 
-  // 6. les sous-groupes — l'ordre de la fiche (le premier est le premier
+  // 5. les sous-groupes — l'ordre de la fiche (le premier est le premier
   //    rendu) ; chaque sous-groupe porte ses indicateurs et sa figure. La
   //    lecture est optionnelle : un slot indicateur-only reste silencieux,
   //    jamais une histoire inventée (#370).
@@ -1904,7 +1906,7 @@ export function validerThemeMetadata(
     }
   })
 
-  // 7. la bijection sous-groupes ↔ registres : chaque indicateur vit dans
+  // 6. la bijection sous-groupes ↔ registres : chaque indicateur vit dans
   //    EXACTEMENT un sous-groupe, chaque histoire est lue par EXACTEMENT un
   //    sous-groupe — rien d'orphelin, rien de partagé (l'identité (territoire ×
   //    groupe) unique du parent #308). L'exception des candidats de saillance

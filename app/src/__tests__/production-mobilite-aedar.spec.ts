@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { CONTROLE_COMPARAISON_KEY } from '@/fiche/comparisonContext'
 import type { ControleComparaison } from '@/fiche/comparisonContext'
+import { NOMS_THEMES } from '@/fiche/onglets'
 import { fetchAedarComparison } from '@/fiche/content/aedarComparisonClient'
 import { AEDAR_AGGREGATE_READING_KEYS, AEDAR_AGGREGATE_READING_MEASURES } from '@/fiche/content/aedarTimeRampFacts'
 import type { AedarComparisonResult } from '@/fiche/content/aedarComparisonClient'
@@ -893,7 +894,7 @@ describe('ProductionMobiliteAedar', () => {
     const firstPage = cahierPaginationFor(payload, content).entries[0]
     expect(firstPageHeading.find('.page-heading-index').text()).toContain(String(firstPage?.page).padStart(2, '0'))
     expect(firstPageHeading.find('h2').text()).toBe(content.units[0]?.label)
-    expect(firstPageHeading.find('.page-heading-theme').text()).toBe('Mobilité')
+    expect(firstPageHeading.find('.page-heading-theme').text()).toBe(NOMS_THEMES.mobilite)
     expect(firstPageHeading.find('.page-heading-context-separator').text()).toBe('·')
     expect(firstPageHeading.find('.page-heading-territory').text()).toBe(content.territory.name)
     expect(wrapper.find('.page-margin').exists()).toBe(false)

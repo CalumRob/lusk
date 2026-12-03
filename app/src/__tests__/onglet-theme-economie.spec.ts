@@ -52,7 +52,7 @@ async function monter(
 }
 
 describe('OngletTheme — the two app-owned subgroups (3 indicateurs)', () => {
-  it('renders the theme overline from metadata and subgroups in app order', async () => {
+  it('renders the theme overline from NOMS_THEMES and subgroups in app order', async () => {
     const wrapper = await monter('22001')
 
     expect(wrapper.find('.onglet-theme-overline').text()).toBe('Économie')
