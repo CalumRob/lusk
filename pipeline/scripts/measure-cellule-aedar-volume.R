@@ -139,17 +139,12 @@ legacy_bytes <- bytes(legacy_tables)
 cat(sprintf("AEDAR_LEGACY_APPLY seconds=%.1f bytes=%s\n", legacy$seconds, legacy_bytes))
 
 # The API timings read through the registry: declare the live legacy publication
-# exactly as `apply` would, then time the API's own read functions.
-DBI::dbExecute(con, paste0(
-  "INSERT INTO resource_publication(resource_id,shape,content_version,",
-  "reference_content_version,published_at,retired,storage) ",
-  "VALUES('aedar','aedar',$1,$2,now(),false,'legacy') ",
-  "ON CONFLICT(resource_id) DO UPDATE SET shape=EXCLUDED.shape, ",
-  "content_version=EXCLUDED.content_version, ",
-  "reference_content_version=EXCLUDED.reference_content_version, ",
-  "published_at=EXCLUDED.published_at, retired=false, storage='legacy'"),
-  params = list(contenu$comparison$aedar_content_version,
-                contenu$comparison$reference_content_version))
+# exactly as `apply` would (the one shared registry writer), then time the API's
+# own read functions.
+ecrire_registre_ressource(con, "aedar", "aedar",
+  contenu$comparison$aedar_content_version,
+  reference_content_version = contenu$comparison$reference_content_version,
+  retired = FALSE, storage = "legacy")
 
 api_reads <- function(mode) {
   script <- normalizePath(file.path("..", "api", "scripts",
