@@ -192,6 +192,7 @@ describe('DESIGN.md §3 — Typography', () => {
     expectToken('--text-page-heading', '400 clamp(1.35rem, 1rem + 1.556vw, 2.4rem)/1 var(--font-display-title)')
     expectToken('--text-page-heading-tracking', '-0.035em')
     expectToken('--text-cahier-section', '500 clamp(1.0313rem, 0.9333rem + 0.435vw, 1.325rem)/1 var(--font-narrative-lead)')
+    expectToken('--text-cahier-tension', '500 clamp(calc(1rem + 2px), calc(1.35vw + 2px), calc(1.25rem + 2px))/32px var(--font-section-title)')
 
     expectToken('--text-h2', "600 1.5rem/1.3 var(--font-section-title)")
     expectToken('--text-h2-tracking', '-0.01em')

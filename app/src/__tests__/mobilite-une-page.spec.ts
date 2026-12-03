@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
+import { SOURCES_LABEL } from '@/cahier/content'
 import { territoryFactsFor } from '@/fiche/content/territoryFacts'
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import { histoiresMobiliteFixture, indicateursMobiliteFixture, metadonneesThemesFixtures,
@@ -132,6 +133,17 @@ describe('Mobilité Cahier — one Page at a time (#1286)', () => {
     expect(heading.find('.page-heading-index').text()).toContain('02')
     expect(heading.find('.page-heading-index').text()).toContain('13')
     expect(heading.classes()).toContain('editorial-rule')
+  })
+
+  it('names the final part « Sources » in the Sommaire and on its page (#1288)', async () => {
+    const pagination = cahierPaginationFor(payload, productionContent(), true)
+    expect(pagination.entries.at(-1)?.label).toBe(SOURCES_LABEL)
+
+    const { wrapper } = await render('#p=sources')
+    const entries = wrapper.findAll('aside.cahier-spine .atelier-sommaire__entree')
+    expect(entries.at(-1)?.text()).toContain(SOURCES_LABEL)
+    expect(wrapper.get('#sources-title').text()).toBe(SOURCES_LABEL)
+    expect(wrapper.text()).not.toContain('Carnet des sources')
   })
 
   it('emits `chapitre-visible` for the selected Page only', async () => {
