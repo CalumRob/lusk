@@ -32,14 +32,8 @@ _DESCRIPTOR_CACHE_LIMIT = 16
 
 
 def _cellule_live_version(conn):
-    row = conn.execute(
-        """SELECT d.content_version FROM cellule_resource_descriptor d
-           JOIN resource_publication p
-             ON p.resource_id = d.descriptor->>'publication_resource_id'
-            AND NOT p.retired
-           WHERE d.resource_id=%s AND d.content_version=p.content_version""",
-        ("aedar",)).fetchone()
-    return row[0] if row else None
+    from api import cellule_store
+    return cellule_store.resource_publication_state(conn, "aedar")[1]
 
 
 def _cellule_descriptor(conn, content_version=None):
@@ -57,7 +51,7 @@ def _cellule_descriptor(conn, content_version=None):
         content_version = _cellule_live_version(conn)
     if content_version is None:
         return None
-    schema = conn.execute("SELECT current_schema()").fetchone()[0]
+    schema = cellule_store.current_schema(conn)
     key = (schema, content_version)
     if key in _DESCRIPTOR_CACHE:
         return _DESCRIPTOR_CACHE[key]
@@ -126,45 +120,56 @@ def _jsonb_ordered(value):
     return value
 
 
+def _cellule_status_name(code):
+    """The Statut de Cellule name for a stored smallint code."""
+    if code is None:
+        return None
+    index = int(code) - 1
+    from api.read_rows import CELLULE_STATUSES
+    return CELLULE_STATUSES[index] if 0 <= index < len(CELLULE_STATUSES) else None
+
+
 def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
                             limit=None, offset=0):
-    """Legacy `aedar_territorial_aggregate` columns, built from the Bloc store."""
+    """Legacy `aedar_territorial_aggregate` columns, built from the Bloc store.
+
+    One whole Bloc is fetched per (territory, TYPEQU) and its declared packed
+    axis is mapped to the response measures here: no per-position SQL rows and
+    no per-position Python objects.
+    """
     from api import cellule_store
     descriptor = _cellule_descriptor(conn)
     if descriptor is None:
         return []
     keys = ([f"typequ:{value}" for value in typequ] if typequ else None)
-    positions = cellule_store.position_rows(
+    blocs = cellule_store.bloc_rows(
         conn, "aedar", descriptor["content_version"], target_type=territory_type,
         target_ids=territory_ids, bloc_keys=keys)
     axis = descriptor.get("packed_axis") or []
     measures = [entry.get("measure") for entry in axis]
     attributes, identities = _cellule_references(descriptor)
     provenance = _cellule_provenance(conn)
-    grouped = {}
-    for target, target_type, bloc_key, measure, value, status, n_addresses, \
-            n_observed, coverage, n_typequ in positions:
-        key = (target, target_type, _cellule_bloc_value(bloc_key, descriptor))
-        record = grouped.get(key)
-        if record is None:
-            record = grouped[key] = {
-                "measures": {name: None for name in measures},
-                "n_addresses": n_addresses, "n_observed": n_observed,
-                "coverage_status": coverage}
-        record["measures"][measure] = value if status == "measured" else None
     rows = []
-    for (target, target_type, typequ_value), record in grouped.items():
+    for bloc in blocs:
+        typequ_value = _cellule_bloc_value(bloc.bloc_key, descriptor)
+        values = bloc.values or []
+        statuses = bloc.statuses or []
+        measures_map = {}
+        for index, measure in enumerate(measures):
+            status = _cellule_status_name(statuses[index]) if index < len(statuses) else None
+            value = values[index] if index < len(values) else None
+            measures_map[measure] = value if status == "measured" else None
         metadata = attributes.get(typequ_value) or {}
         rows.append((
-            target, target_type, typequ_value,
+            bloc.target_id, bloc.target_type, typequ_value,
             metadata.get("PUBLISHED_LIB_TYPEQU"), metadata.get("LIB_TYPEQU"),
             metadata.get("description"), metadata.get("domain_code"),
             metadata.get("domain_label"), metadata.get("subdomain_code"),
             metadata.get("subdomain_label"), metadata.get("GAMME"),
             metadata.get("gamme_status"), metadata.get("source_order"),
-            identities.get((target_type, target)),
-            record["n_addresses"], record["n_observed"], record["coverage_status"],
-            _jsonb_order(record["measures"]),
+            identities.get((bloc.target_type, bloc.target_id)),
+            bloc.n_addresses, bloc.n_observed, bloc.coverage_status,
+            _jsonb_order(measures_map),
             provenance[0], provenance[1], provenance[2], provenance[3],
             provenance[4], provenance[5], provenance[6]))
     rows.sort(key=lambda row: row[2])
@@ -187,22 +192,29 @@ def _cellule_summary_rows(conn, territory_type, territory_ids, measures):
     descriptor = _cellule_descriptor(conn, version)
     if descriptor is None:
         return []
-    positions = cellule_store.position_rows(
+    blocs = cellule_store.bloc_rows(
         conn, "aedar", version, target_type=territory_type, target_ids=territory_ids)
+    axis = descriptor.get("packed_axis") or []
+    axis_measures = [entry.get("measure") for entry in axis]
     wanted = set(measures)
     provenance = _cellule_provenance(conn)
     rows = []
-    for target, target_type, _bloc_key, measure, value, status, n_addresses, \
-            n_observed, coverage, n_typequ in positions:
-        if measure not in wanted:
-            continue
-        available = status == "measured"
-        rows.append((
-            target, measure, value if available else None,
-            "available" if available else "unavailable",
-            n_typequ if available else None, n_addresses, n_observed,
-            coverage, provenance[0], provenance[1], provenance[2], provenance[3],
-            provenance[4], provenance[5], provenance[6]))
+    for bloc in blocs:
+        values = bloc.values or []
+        statuses = bloc.statuses or []
+        for index, measure in enumerate(axis_measures):
+            if measure not in wanted:
+                continue
+            status = _cellule_status_name(statuses[index]) if index < len(statuses) else None
+            available = status == "measured"
+            value = values[index] if index < len(values) else None
+            rows.append((
+                bloc.target_id, measure, value if available else None,
+                "available" if available else "unavailable",
+                bloc.n_typequ if available else None, bloc.n_addresses,
+                bloc.n_observed, bloc.coverage_status,
+                provenance[0], provenance[1], provenance[2], provenance[3],
+                provenance[4], provenance[5], provenance[6]))
     rows.sort(key=lambda row: (row[0], row[1]))
     return rows
 

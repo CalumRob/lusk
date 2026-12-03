@@ -163,9 +163,25 @@ api_reads <- function(mode) {
   jsonlite::fromJSON(paste(sortie, collapse = "\n"), simplifyVector = FALSE)
 }
 legacy_api_reads <- api_reads("legacy")
-cat(sprintf("AEDAR_LEGACY_API_READ facts_p50=%.2f facts_p95=%.2f summary_p50=%.2f summary_p95=%.2f\n",
-            legacy_api_reads$facts_ms[[1L]], legacy_api_reads$facts_ms[[2L]],
-            legacy_api_reads$summary_ms[[1L]], legacy_api_reads$summary_ms[[2L]]))
+log_api <- function(label, x) {
+  cat(sprintf(paste0("AEDAR_%s_API facts total=%.2f/%.2f sql=%.2f/%.2f ",
+    "assembly=%.2f/%.2f trips=%.1f http=%.2f/%.2f ms\n"), label,
+    x$facts$total_ms[[1L]], x$facts$total_ms[[2L]],
+    x$facts$sql_ms[[1L]], x$facts$sql_ms[[2L]],
+    x$facts$assembly_ms[[1L]], x$facts$assembly_ms[[2L]],
+    x$facts$round_trips[[1L]],
+    if (!is.null(x$http_facts_ms)) x$http_facts_ms[[1L]] else NA_real_,
+    if (!is.null(x$http_facts_ms)) x$http_facts_ms[[2L]] else NA_real_))
+  cat(sprintf(paste0("AEDAR_%s_API summary total=%.2f/%.2f sql=%.2f/%.2f ",
+    "assembly=%.2f/%.2f trips=%.1f http=%.2f/%.2f ms\n"), label,
+    x$summary$total_ms[[1L]], x$summary$total_ms[[2L]],
+    x$summary$sql_ms[[1L]], x$summary$sql_ms[[2L]],
+    x$summary$assembly_ms[[1L]], x$summary$assembly_ms[[2L]],
+    x$summary$round_trips[[1L]],
+    if (!is.null(x$http_summary_ms)) x$http_summary_ms[[1L]] else NA_real_,
+    if (!is.null(x$http_summary_ms)) x$http_summary_ms[[2L]] else NA_real_))
+}
+log_api("LEGACY", legacy_api_reads)
 
 # --- Bloc layout, through the one writer ------------------------------------
 bloc <- elapsed(remplacer_cellules(
@@ -175,12 +191,11 @@ store_bytes <- bytes(store_tables)
 cat(sprintf("AEDAR_BLOC_APPLY seconds=%.1f bytes=%s\n", bloc$seconds, store_bytes))
 DBI::dbExecute(con, paste0("ANALYZE ", paste(store_tables, collapse = ", ")))
 bloc_api_reads <- api_reads("cellule")
-cat(sprintf("AEDAR_BLOC_API_READ facts_p50=%.2f facts_p95=%.2f summary_p50=%.2f summary_p95=%.2f\n",
-            bloc_api_reads$facts_ms[[1L]], bloc_api_reads$facts_ms[[2L]],
-            bloc_api_reads$summary_ms[[1L]], bloc_api_reads$summary_ms[[2L]]))
-cat(sprintf("AEDAR_BLOC_API_STEPS marker=%.2f descriptor=%.2f positions=%.2f provenance=%.2f\n",
+log_api("BLOC", bloc_api_reads)
+cat(sprintf("AEDAR_BLOC_API_STEPS marker=%.2f descriptor=%.2f descriptor_bytes=%s\n",
             bloc_api_reads$steps_ms$marker, bloc_api_reads$steps_ms$descriptor,
-            bloc_api_reads$steps_ms$positions, bloc_api_reads$steps_ms$provenance))
+            if (is.null(bloc_api_reads$descriptor_bytes)) "NA"
+            else bloc_api_reads$descriptor_bytes))
 
 # --- Value identity: store arrays vs the artefact ---------------------------
 verite <- contenu$faits$facts[contenu$faits$facts$territory_type == "commune" &

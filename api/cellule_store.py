@@ -91,8 +91,37 @@ def resource_storages(conn, resource_ids):
     return found
 
 
+def resource_publication_state(conn, resource_id):
+    """``(storage, content_version)`` once per request, from the registry."""
+    cache = _STORAGE_CACHE.get()
+    key = ("publication", str(resource_id))
+    if cache is not None and key in cache:
+        return cache[key]
+    row = conn.execute(
+        "SELECT p.resource_id," + _STORAGE_EXPRESSION + """,p.content_version
+           FROM resource_publication p
+          WHERE p.resource_id=ANY(%s) AND NOT p.retired""",
+        ([resource_id],)).fetchone()
+    value = (row[1], row[2]) if row else ("legacy", None)
+    if cache is not None:
+        cache[key] = value
+    return value
+
+
 def resource_storage(conn, resource_id):
-    return resource_storages(conn, [resource_id]).get(resource_id, "legacy")
+    return resource_publication_state(conn, resource_id)[0]
+
+
+def current_schema(conn):
+    """The connection's serving schema, once per request."""
+    cache = _STORAGE_CACHE.get()
+    key = ("schema",)
+    if cache is not None and key in cache:
+        return cache[key]
+    value = conn.execute("SELECT current_schema()").fetchone()[0]
+    if cache is not None:
+        cache[key] = value
+    return value
 
 
 def resource_state(conn, resource_id):
@@ -122,6 +151,19 @@ class PackedPositionRow(NamedTuple):
     measure: str
     value: float | None
     status: str | None
+    n_addresses: int | None
+    n_observed: int | None
+    coverage_status: str | None
+    n_typequ: int | None
+
+
+class PackedBlocRow(NamedTuple):
+    """One whole stored Bloc, arrays included (one row, no position expansion)."""
+    target_id: str
+    target_type: str
+    bloc_key: str
+    values: list | None
+    statuses: list | None
     n_addresses: int | None
     n_observed: int | None
     coverage_status: str | None
@@ -175,6 +217,33 @@ def declared_descriptor(conn, resource_id, content_version=None):
             "absence_rule", "descriptor", "publication_content_version",
             "reference_content_version")
     return dict(zip(keys, row))
+
+
+def bloc_rows(conn, resource_id, content_version, target_type=None, target_ids=None,
+              bloc_keys=None):
+    """Whole stored Blocs (arrays included), filtered before any expansion.
+
+    The generic fact/summary read needs one row per Bloc, not one row per
+    position: the reader maps the declared packed axis to the value/status
+    arrays itself. This is the cheapest projection of the store and keeps the
+    position expansion for the readers that genuinely address single positions.
+    """
+    clauses = ["resource_id=%s", "content_version=%s"]
+    params = [resource_id, content_version]
+    if target_type is not None:
+        clauses.append("target_type=%s")
+        params.append(target_type)
+    if target_ids is not None:
+        clauses.append("target_id=ANY(%s::text[])")
+        params.append(list(target_ids))
+    if bloc_keys is not None:
+        clauses.append("bloc_key=ANY(%s::text[])")
+        params.append(list(bloc_keys))
+    sql = ("""SELECT target_id,target_type,bloc_key,values,statuses,
+                     n_addresses,n_observed,coverage_status,n_typequ
+              FROM cellule_bloc WHERE """ + " AND ".join(clauses) + """
+              ORDER BY target_id,bloc_key""")
+    return [PackedBlocRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]
 
 
 def position_rows(conn, resource_id, content_version=None, target_type=None,
