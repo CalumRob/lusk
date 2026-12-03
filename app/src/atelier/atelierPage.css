@@ -375,10 +375,8 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 @media (max-width: 760px) {
   .atelier-wrap { padding: 0 var(--grid-margin-mobile) var(--space-16); }
-  /* Le sommaire passe avant la Page ; la Page suit. */
+  /* Le sommaire passe avant la Page ; la Page suit (ordre du DOM, partagé). */
   .atelier .cahier-main { display: contents; }
-  .atelier .mobile-index { order: 2; }
-  .atelier .cahier-pages { order: 3; }
   .atelier-page { padding: 0 var(--space-4) 40px; border: 0; box-shadow: none; }
 }
 

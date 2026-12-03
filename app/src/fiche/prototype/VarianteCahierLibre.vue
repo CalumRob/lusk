@@ -35,10 +35,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { SOMMAIRE_LABEL } from '@/cahier/content'
 import { CAHIER_SOURCES_ENTRY_ID, CAHIER_PAGE_ACCES_AUX_SERVICES, CAHIER_SECTION_PREFIX } from '@/cahier/keys'
 import { CAHIER_ANCRE_SOURCES, ancreDePage } from '@/cahier/pageFragment'
-import { construireSommaire } from '@/cahier/sommaire'
+import { construireSommaire, numeroPage } from '@/cahier/sommaire'
 import type { EntreeSommaire } from '@/cahier/sommaire'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
+import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
 import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import PassarelleExploration from '@/components/fiche/PassarelleExploration.vue'
@@ -199,6 +200,25 @@ const entreePrecedente = computed<EntreeSommaire | null>(() =>
 const entreeSuivante = computed<EntreeSommaire | null>(() =>
   props.pageUnique ? sommaire.value.suivante : null)
 
+/**
+ * The phone Sommaire's entries (#1286). One Page at a time names Pages (the id
+ * selects them); the continuous mount names spine anchors (the id is the scroll
+ * target), so the same shared component serves both without a second style.
+ */
+const entreesTelephone = computed<readonly EntreeSommaire[]>(() => {
+  if (props.pageUnique) return entreesSommaire.value
+  return props.pagination.entries.map((entry) => ({
+    id: entry.anchor,
+    numero: entry.page === null ? '—' : numeroPage(entry.page),
+    label: entry.label,
+    page: entry.page !== null,
+    premiere: false,
+    derniere: false,
+  }))
+})
+const selectionTelephone = computed(() =>
+  props.pageUnique ? entreeSelectionnee.value : activeFigure.value)
+
 /** The selected Page's own anchor (`chapitre-visible` keeps its contract). */
 const selectedAnchor = computed(() => {
   if (props.pageUnique && sourcesSelected.value) {
@@ -217,6 +237,18 @@ async function choisirPage(id: string, cible?: string | null): Promise<void> {
   await router.replace({ query: route.query, hash })
   await nextTick()
   defilerVers(ancre ?? entry.anchor)
+}
+
+/** Le sommaire téléphone d'un montage continu vise l'ancre du spine (#1286). */
+async function choisirDepuisTelephone(id: string): Promise<void> {
+  if (props.pageUnique) {
+    await choisirPage(id)
+    return
+  }
+  activeFigure.value = id
+  await router.replace({ query: route.query, hash: `#${id}` })
+  await nextTick()
+  defilerVers(id)
 }
 
 /** After render, scroll to the requested element or the Page heading. */
@@ -624,25 +656,13 @@ onBeforeUnmount(() => {
         </ol>
       </aside>
 
-      <details v-if="props.pageUnique" class="mobile-index">
-        <summary>{{ SOMMAIRE_LABEL }}</summary>
-        <SommairePages
-          :entrees="entreesSommaire"
-          :selection="entreeSelectionnee"
-          :label="SOMMAIRE_LABEL"
-          :gestionnaire="false"
-          @selectionner="choisirPage"
-        />
-      </details>
-      <details v-else class="mobile-index">
-        <summary>{{ SOMMAIRE_LABEL }}</summary>
-        <nav :aria-label="SOMMAIRE_LABEL">
-          <a v-for="entry in pagination.entries" :key="entry.key" :href="`#${entry.anchor}`">
-            <span class="spine-number">{{ entry.page === null ? '—' : String(entry.page).padStart(2, '0') }}</span>
-            <span>{{ entry.label }}</span>
-          </a>
-        </nav>
-      </details>
+      <SommaireTelephone
+        :entrees="entreesTelephone"
+        :selection="selectionTelephone"
+        :label="SOMMAIRE_LABEL"
+        :gestionnaire="false"
+        @selectionner="choisirDepuisTelephone"
+      />
 
       <main class="cahier-pages">
         <section

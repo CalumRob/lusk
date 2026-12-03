@@ -759,14 +759,34 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(mobile).toMatch(/\.atelier-sommaire__commandes\s*\{[^}]*margin-right:\s*var\(--space-4\)/su)
   })
 
-  it('garde le sommaire téléphone discret : ni bande, ni filet, aux marges des Pages', () => {
+  it('partage un seul sommaire téléphone léger : ni bande, ni filet, aux marges des Pages', () => {
     const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
-    expect(vue()).toContain('class="mobile-index mobile-index--quiet"')
-    const quiet = shell.slice(shell.indexOf('.mobile-index--quiet {'))
-    expect(quiet).toMatch(/\.mobile-index--quiet\s*\{[^}]*padding:\s*0 var\(--space-4\)/su)
-    expect(quiet).toMatch(/\.mobile-index--quiet\s*\{[^}]*border-bottom:\s*0/su)
-    expect(quiet).toMatch(/\.mobile-index--quiet\s*\{[^}]*background:\s*transparent/su)
-    expect(quiet).toMatch(/\.mobile-index--quiet nav\s*\{\s*padding:\s*0 0 18px/su)
+    const atelier = vue()
+    const production = readFileSync(
+      resolve(process.cwd(), 'src', 'fiche', 'prototype', 'VarianteCahierLibre.vue'), 'utf8')
+    // One shared primitive wraps <details> + the Sommaire list everywhere.
+    const telephone = readFileSync(resolve(process.cwd(), 'src', 'atelier', 'SommaireTelephone.vue'), 'utf8')
+    expect(telephone).toMatch(/<details class="mobile-index">/u)
+    expect(telephone).toContain('<SommairePages')
+    expect(telephone).toContain('label')
+    expect(atelier).toContain('<SommaireTelephone')
+    expect(production).toContain('<SommaireTelephone')
+    // No second phone Sommaire variant, and no paper band/filter.
+    expect(atelier).not.toContain('mobile-index--quiet')
+    expect(production).not.toContain('mobile-index--quiet')
+    expect(shell).not.toContain('mobile-index--quiet')
+    const mobile = shell.slice(shell.indexOf('@media (max-width: 760px)'))
+    expect(mobile).toMatch(/\.mobile-index\s*\{[^}]*padding:\s*0 var\(--space-4\)/su)
+    expect(mobile).toMatch(/\.mobile-index\s*\{[^}]*border-bottom:\s*0/su)
+    expect(mobile).toMatch(/\.mobile-index\s*\{[^}]*background:\s*transparent/su)
+    expect(mobile).toMatch(/\.mobile-index nav\s*\{[^}]*padding:\s*0 0 18px/su)
+  })
+
+  it('ne garde aucun ordre de sommaire propre à l’Atelier', () => {
+    const source = css()
+    expect(source).not.toMatch(/\.atelier \.mobile-index\s*\{[^}]*order/su)
+    expect(source).not.toMatch(/\.atelier \.cahier-pages\s*\{[^}]*order/su)
+    expect(source).toMatch(/\.atelier \.cahier-main\s*\{\s*display:\s*contents/su)
   })
 
   it('marque la Page courante sur le sommaire de bureau et le repli téléphone', () => {

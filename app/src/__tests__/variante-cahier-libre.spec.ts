@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import VarianteCahierLibreE from '@/fiche/prototype/VarianteCahierLibreE.vue'
 import CartographicBreakoutPrototype from '@/fiche/prototype/CartographicBreakoutPrototype.vue'
+import { SOMMAIRE_LABEL } from '@/cahier/content'
 import { cahierPaginationFor } from '@/fiche/prototype/cahierPagination'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import { territoryFactsFor } from '@/fiche/content/territoryFacts'
@@ -124,6 +125,20 @@ async function render(content: ThemeContent, presentation: 'ruled' | 'plain' = '
   await flushPromises()
   return wrapper
 }
+
+describe('sommaire téléphone partagé (#1286)', () => {
+  it('uses the light shared Sommaire in the continuous mount, with spine anchors', async () => {
+    const content = resolveMobiliteThemeContent(factsForTarget())
+    const wrapper = await render(content)
+    const details = wrapper.get('details.mobile-index')
+    expect(details.classes()).not.toContain('mobile-index--quiet')
+    expect(details.find('summary').text()).toBe(SOMMAIRE_LABEL)
+    // Continuous mode names the spine anchors, so the links still scroll.
+    expect(details.findAll('a')[0]!.attributes('href')).toBe('#figure-lecture')
+    expect(details.findAll('a')).toHaveLength(wrapper.props('pagination').entries.length)
+    wrapper.unmount()
+  })
+})
 
 describe('figures des unités Mobilité ajoutées', () => {
   it.each([['mean', 'Moyenne'], ['median', 'Médiane']] as const)(

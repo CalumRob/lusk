@@ -94,11 +94,13 @@
     padding: 0 0 64px;
   }
   .cahier-spine { display: none; }
+  /* Le repli téléphone est le même partout (#1286) : léger, sans bande ni
+     filet, aligné sur les marges des Pages. Il n'existe qu'une composition. */
   .mobile-index {
     display: block;
-    padding: 0 24px;
-    border-bottom: 1px solid var(--red-soft);
-    background: var(--paper);
+    padding: 0 var(--space-4);
+    border-bottom: 0;
+    background: transparent;
   }
   .mobile-index summary {
     padding: 17px 0;
@@ -109,7 +111,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .mobile-index nav { display: grid; gap: 2px; padding: 0 0 18px 18px; }
+  .mobile-index nav { display: grid; gap: 2px; padding: 0 0 18px; }
   .mobile-index a {
     display: flex;
     gap: 12px;
@@ -120,16 +122,9 @@
   }
   .mobile-index a[aria-current='page'] { color: var(--ink); }
   .mobile-index a[aria-current='page'] .spine-number { color: var(--red); }
-
-  /* The Atelier's quiet disclosure: no band, no rule, aligned with the Pages'
-     inline margins; production keeps its paper sommaire band. */
-  .mobile-index--quiet {
-    padding: 0 var(--space-4);
-    border-bottom: 0;
-    background: transparent;
-  }
-  .mobile-index--quiet nav { padding: 0 0 18px; }
-  .mobile-index--quiet .atelier-sommaire__commandes { margin-right: 0; }
+  /* Le repli est déjà aux marges des Pages ; les commandes du gestionnaire
+     ne rajoutent pas la marge de la liste. */
+  .mobile-index .atelier-sommaire__commandes { margin-right: 0; }
 }
 
 @media (max-width: 600px) {

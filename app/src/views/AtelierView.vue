@@ -32,6 +32,7 @@ import {
 } from '@/atelier'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
+import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
 import type { EntreeSommaire } from '@/cahier/sommaire'
 import { construireSommaire } from '@/cahier/sommaire'
 import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
@@ -571,19 +572,16 @@ onBeforeUnmount(() => {
         </section>
 
         <div class="cahier-reader">
-          <details class="mobile-index mobile-index--quiet">
-            <summary>{{ SOMMAIRE_LABEL }}</summary>
-            <SommairePages
-              :entrees="entreesSommaire"
-              :selection="pageSelectionnee"
-              :label="SOMMAIRE_LABEL"
-              @selectionner="choisirPage"
-              @monter="deplacerPage($event, -1)"
-              @descendre="deplacerPage($event, 1)"
-              @ajouter="ajouterPage"
-              @deplacer-vers="deplacerVers"
-            />
-          </details>
+          <SommaireTelephone
+            :entrees="entreesSommaire"
+            :selection="pageSelectionnee"
+            :label="SOMMAIRE_LABEL"
+            @selectionner="choisirPage"
+            @monter="deplacerPage($event, -1)"
+            @descendre="deplacerPage($event, 1)"
+            @ajouter="ajouterPage"
+            @deplacer-vers="deplacerVers"
+          />
 
           <aside class="cahier-spine">
             <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
