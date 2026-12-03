@@ -7,10 +7,9 @@
 import { computed, ref, watch } from 'vue'
 
 import {
-  FIGURE_AJOUTER_LA_FIGURE_LABEL, FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT, FIGURE_CHARGEMENT_TEXT,
-  FIGURE_ENCODING_LABELS, FIGURE_GRAMMAIRE_LABEL, FIGURE_MARQUE_LABEL, FIGURE_MARQUES_LABELS,
-  FIGURE_NIVEAU_LABEL, FIGURE_OUVRIR_GRAMMAIRE_LABEL, FIGURE_PREREGLAGES_LABEL,
-  FIGURE_RETENTER_LABEL, FIGURE_RETOUR_PREREGLAGES_LABEL,
+  FIGURE_AJOUTER_LA_FIGURE_LABEL, FIGURE_AUTRE_STYLE_LABEL, FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT,
+  FIGURE_CHARGEMENT_TEXT, FIGURE_CHOISIR_INDICATEURS_LABEL, FIGURE_ENCODING_LABELS,
+  FIGURE_NIVEAU_LABEL, FIGURE_RETENTER_LABEL,
 } from '@/cahier/figure/content'
 import { niveauAutorise, type FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from '@/cahier/figure/prereglages'
@@ -100,13 +99,11 @@ function ajouter(): void {
     </div>
 
     <template v-else-if="!prereglage">
-      <h3 class="constructeur-figure__titre">{{ FIGURE_PREREGLAGES_LABEL }}</h3>
-      <ul class="constructeur-figure__prereglages">
+      <ul class="constructeur-figure__styles">
         <li v-for="entree in props.prereglages" :key="entree.id">
           <button type="button" class="prereglage" @click="choisir(entree)">
             <span class="prereglage__label">{{ entree.label }}</span>
             <span class="prereglage__description">{{ entree.description }}</span>
-            <span class="prereglage__ouvrir">{{ FIGURE_OUVRIR_GRAMMAIRE_LABEL }}</span>
           </button>
         </li>
       </ul>
@@ -114,21 +111,13 @@ function ajouter(): void {
 
     <template v-else>
       <header class="constructeur-figure__entete">
-        <div>
-          <p class="constructeur-figure__kicker">{{ FIGURE_PREREGLAGES_LABEL }}</p>
-          <h3 class="constructeur-figure__titre">{{ prereglage.label }}</h3>
-        </div>
+        <h3 class="constructeur-figure__titre">{{ FIGURE_CHOISIR_INDICATEURS_LABEL }}</h3>
         <button type="button" class="constructeur-figure__retour" @click="retour">
-          {{ FIGURE_RETOUR_PREREGLAGES_LABEL }}
+          {{ FIGURE_AUTRE_STYLE_LABEL }}
         </button>
       </header>
 
-      <section class="constructeur-figure__grammaire" :aria-label="FIGURE_GRAMMAIRE_LABEL">
-        <h4 class="constructeur-figure__sous-titre">{{ FIGURE_GRAMMAIRE_LABEL }}</h4>
-        <p class="constructeur-figure__marque">
-          {{ FIGURE_MARQUE_LABEL }} : <strong>{{ FIGURE_MARQUES_LABELS[prereglage.mark] }}</strong>
-        </p>
-
+      <section class="constructeur-figure__indicateurs" :aria-label="FIGURE_CHOISIR_INDICATEURS_LABEL">
         <label class="constructeur-figure__niveau">
           <span>{{ FIGURE_NIVEAU_LABEL }}</span>
           <select v-model="level">
@@ -169,8 +158,7 @@ function ajouter(): void {
 .constructeur-figure__etat p { margin: 0 0 var(--space-2); }
 .constructeur-figure__retry { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--red); font: 500 0.875rem/1.4 var(--font-body); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .constructeur-figure__titre { margin: 0; font: var(--text-h3); letter-spacing: var(--text-h3-tracking); }
-.constructeur-figure__kicker { margin: 0 0 2px; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
-.constructeur-figure__prereglages { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.constructeur-figure__styles { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .prereglage {
   display: grid;
   gap: 2px;
@@ -187,12 +175,9 @@ function ajouter(): void {
 .prereglage:hover, .prereglage:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: 2px solid var(--red); outline-offset: 2px; }
 .prereglage__label { font: 600 1rem/1.3 var(--font-body); }
 .prereglage__description { color: var(--cahier-default); font: var(--type-figure-legend); }
-.prereglage__ouvrir { color: var(--red); font: 500 0.875rem/1.4 var(--font-body); }
 .constructeur-figure__entete { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-2); }
 .constructeur-figure__retour { padding: 0; border: 0; background: transparent; color: var(--red); font: 500 0.875rem/1.4 var(--font-body); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.constructeur-figure__grammaire { display: grid; gap: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
-.constructeur-figure__sous-titre { margin: 0; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
-.constructeur-figure__marque { margin: 0; font: var(--type-figure-legend); }
+.constructeur-figure__indicateurs { display: grid; gap: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
 .constructeur-figure__niveau { display: grid; gap: 2px; justify-items: start; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
 .constructeur-figure__niveau select { min-height: 2.25rem; padding: 0.3rem 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); border-radius: 0; background: transparent; color: var(--cahier-default); font: 500 0.9375rem/1.3 var(--font-body); }
 .constructeur-figure__encodages { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }

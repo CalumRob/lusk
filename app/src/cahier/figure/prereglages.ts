@@ -21,7 +21,7 @@ export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   {
     id: PREREGLAGE_NUAGE,
     label: 'Nuage de points',
-    description: 'Deux Cellules liées, un point par territoire.',
+    description: 'Comparer deux indicateurs : chaque territoire est un point.',
     mark: 'point',
     encodings: ['x', 'y'],
   },
