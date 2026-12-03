@@ -26,7 +26,7 @@ import { SemanticMemberError } from '@/payload/semanticResourceClient'
  * honest empty state when the territory (or its type) is unknown.
  */
 import { AlertCircle, SearchX } from 'lucide-vue-next'
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, toRaw, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
@@ -42,6 +42,8 @@ import { AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU } from '@/fiche/content/aedarAc
 import { AEDAR_CORE_MEASURE_KEYS, AEDAR_EXPLORER_DETAIL_MEASURE_KEYS } from '@/fiche/content/aedarTimeRampFacts'
 import type { AedarFetchResult, AedarSummaryFetchResult, AedarTerritoryType } from '@/fiche/content/aedarApiClient'
 import { cahierPaginationFor } from '@/fiche/prototype/cahierPagination'
+import { lireFragmentCahier } from '@/cahier/pageFragment'
+import { clePerimetreCahier } from '@/fiche/cahierScope'
 import {
   CONTROLE_COMPARAISON_KEY,
   PARAM_COMPARAISON,
@@ -174,10 +176,26 @@ function clearChapitreIntentTimer(): void {
   }
 }
 
-/** The existing IntersectionObserver owner reports the page it actually reads. */
+/** The rendered units, so an in-page anchor resolves to its Page/chapter (#1286). */
+const unitesMobilite = shallowRef<ThemeContent['units'] | undefined>(undefined)
+/** The Sources part is selected (`#p=sources`, `#figure-sources`, `#sources`). */
+const sourcesSelectionnee = computed(() => productionMobilite.value && lireFragmentCahier(route.hash).sources)
+
+/**
+ * The shell reports the Page it shows: the IntersectionObserver in continuous
+ * scroll, the selected Page in one-Page mode (#1286). Sources is not a chapter:
+ * selecting it clears the chapter state instead of keeping the previous one.
+ */
 function onChapitreVisible(anchor: string): void {
-  const key = chapitreDemandeDepuisAncre('mobilite', `#${anchor}`, contenuMobilite.value?.units)
-  if (!key) return
+  const key = chapitreDemandeDepuisAncre('mobilite', `#${anchor}`, unitesMobilite.value)
+  if (!key) {
+    if (lireFragmentCahier(`#${anchor}`).sources) {
+      chapitreVisible.value = null
+      chapitreIntent.value = null
+      clearChapitreIntentTimer()
+    }
+    return
+  }
   chapitreVisible.value = { key, generation: chapitreGeneration.value }
   const intent = chapitreIntent.value
   if (intent && !intent.landed && intent.chapter === key) {
@@ -227,8 +245,16 @@ onBeforeUnmount(() => {
   clearChapitreIntentTimer()
 })
 
-watch(() => route.hash, (hash) => {
-  const anchored = chapitreDemandeDepuisAncre('mobilite', hash)
+watch([() => route.hash, unitesMobilite], ([hash]) => {
+  // Sources is not a chapter: clear the previous Page's chapter explicitly
+  // (#1286) instead of leaving a stale `aedarActive`.
+  if (lireFragmentCahier(hash).sources) {
+    chapitreVisible.value = null
+    chapitreIntent.value = null
+    clearChapitreIntentTimer()
+    return
+  }
+  const anchored = chapitreDemandeDepuisAncre('mobilite', hash, unitesMobilite.value)
   if (anchored) armChapitreIntent(anchored)
   else {
     chapitreIntent.value = null
@@ -237,18 +263,23 @@ watch(() => route.hash, (hash) => {
 }, { immediate: true })
 
 const chapitreAffiche = computed(() => {
+  if (sourcesSelectionnee.value) return undefined
+  // #1286 / S1 — before the rendered units exist, an in-page anchor cannot
+  // resolve; never fall back to page 1 (and never fire AEDAR) while a section
+  // anchor may still select another Page.
+  if (!unitesMobilite.value) return undefined
   const intent = chapitreIntent.value
   if (intent && !intent.landed) return intent.chapter
   const visible = chapitreVisible.value
   if (visible && visible.generation === chapitreGeneration.value) return visible.key
-  const anchored = chapitreDemandeDepuisAncre('mobilite', route.hash)
+  const anchored = chapitreDemandeDepuisAncre('mobilite', route.hash, unitesMobilite.value)
   if (anchored) return anchored
   // #1012 — no SUPPORTED chapter anchor is an ordinary page entry for LOADING:
   // the spine's first chapter is admitted even when the URL carries an obsolete
   // inner-section fragment (`#section-aedar-access`, `#figure-sources`). That
   // fragment is ignored for admission only — the URL/history is never rewritten,
   // nothing is revealed and no section owner is resolved. The reader's actual
-  // chapter still takes over from the existing visibility owner once it lands.
+  // chapter still takes over from the visibility owner once it lands.
   return chapitresMobilite.value[0]?.key
 })
 const demandeAedar = computed(() => productionMobilite.value && chapitreAedar.value !== null &&
@@ -982,6 +1013,9 @@ function appliquerAcquisitionMobilite(acquired: AcquiredTheme<ThemeResponse>,
 
 /** Mobilité projects registered demands; navigation remains independently owned. */
 function chapitreDemandeMobilite(): string | undefined {
+  // Sources has no chapter: a comparison must not demand a Page the reader
+  // is not reading (#1286).
+  if (sourcesSelectionnee.value) return undefined
   return chargementCahier.requested.value
 }
 interface PerimetreCahier {
@@ -1004,19 +1038,36 @@ const perimetreCahier = computed<PerimetreCahier | null>(() => {
   }
   const next: PerimetreCahier = { type: typeRoute.value, code: idRoute.value, reference,
     selection: membresAcquisition.value, retry }
-  // #1286 — a Page change (`#p=…`) must not reset chapter state: scope is the
-  // territory/selection/publication identity, not which Page is open. Memoize
-  // on content so the SAME scope object is returned across Page navigations.
-  const key = JSON.stringify(next)
+  // #1286/#S7 — the memo keys on the actual scope inputs (theme, territory,
+  // comparison group, publication reference, retry), never the URL hash: a
+  // Page change keeps the SAME scope object (no chapter reset), while any real
+  // scope change builds a new one and resets the loading owner.
+  const key = clePerimetreCahier({
+    theme: selection.value,
+    type: typeRoute.value,
+    code: idRoute.value,
+    selection: membresAcquisition.value,
+    reference,
+    retry,
+  })
   if (key === lastPerimetreCahierKey && lastPerimetreCahier) return lastPerimetreCahier
   lastPerimetreCahierKey = key
   lastPerimetreCahier = next
   return next
 })
+/** Sources renders no chapter: the loading owner gets a null scope, so it reads nothing. */
+const perimetreChargement = computed(() => {
+  if (sourcesSelectionnee.value) return null
+  // #1286 / S1 — do not admit a chapter before the rendered units exist: a
+  // `#section-…` anchor on first load must select its Page BEFORE any read, not
+  // fall back to page 1 while the units are still loading.
+  if (!unitesMobilite.value) return null
+  return perimetreCahier.value
+})
 const chargementCahier = useCahierLoading({
   chapters: computed(() => chapitresMobilite.value.map((chapter) => ({ key: chapter.key, ...chapter.cahier }))),
   current: chapitreAffiche,
-  scope: perimetreCahier,
+  scope: perimetreChargement,
   scheduler: demandeScheduler,
   read: async (scope, chapter, priority) => {
     const demand = await demandeChapitreNiveau(scope.type, 'mobilite', chapter, scope.selection)
@@ -1149,6 +1200,9 @@ const contenuMobilite = computed<ThemeContent | null>(() => {
   const facts = { ...baseFacts, mobility: { ...baseFacts.mobility, selectedTrajectoryComparison: mobilityCurveComparison.value } }
   return resolveMobiliteThemeContent(facts, payloadPourRendu.value.themeMetadata?.mobilite)
 })
+// The anchor parser reads the rendered units once they exist (#1286); a route
+// watcher alone would ignore an in-page anchor on first load.
+watch(contenuMobilite, (content) => { unitesMobilite.value = content?.units }, { immediate: true })
 const paginationCahier = computed(() =>
   payloadPourRendu.value && contenuMobilite.value
     ? cahierPaginationFor(payloadPourRendu.value, contenuMobilite.value, mobiliteEditorialeActive.value)

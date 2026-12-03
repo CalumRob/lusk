@@ -98,7 +98,8 @@ describe('production Cahier PDF wiring (#1025)', () => {
     expect(composer.factoryCalls).toBe(0)
     // #1286 — one Page at a time: export actions cover the mounted Page's sections.
     expect(wrapper.findAll('.cahier-page').length).toBe(1)
-    expect(wrapper.findAll('.cahier-pdf-action').length).toBeGreaterThan(0)
+    // The Page-1 AEDAR surface carries five sections, each with its own export action.
+    expect(wrapper.findAll('.cahier-pdf-action')).toHaveLength(5)
     expect(wrapper.findAll('.cahier-pdf-action__reason')
       .some((reason) => reason.text() === GENERATEUR_EN_ATTENTE)).toBe(false)
     await flushPromises()
