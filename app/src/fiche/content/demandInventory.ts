@@ -1,6 +1,7 @@
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
 import type { Theme } from '@/payload/types'
 
+import { CAHIER_PAGE_URL_KEY } from '@/cahier/keys'
 import { sousGroupesFiche } from './ficheGrammar'
 
 /**
@@ -87,20 +88,44 @@ export function chapitreDemande(
 }
 
 /**
- * The chapter the route anchor asks for (`#figure-<subgroup>`), or undefined
- * when the URL carries no chapter anchor. The anchor is the existing page/scroll
- * signal of the Cahier spine; no new observer or route grammar is introduced.
+ * The chapter the route anchor asks for, or undefined when the URL carries no
+ * chapter anchor. One Page at a time (#1286): the canonical `#p=<page-key>`
+ * selection wins; a bare page anchor (`#<subgroup>`, `#figure-<subgroup>`, the
+ * special page-1 `figure-lecture`, `#figure-sources`) still names its chapter;
+ * an in-page anchor (`#section-<section>` or `#<section>`) resolves to the
+ * chapter whose Page renders that section when `units` is given. An obsolete
+ * inner-section fragment never invents a chapter (#1012): unresolved → undefined.
  */
-export function chapitreDemandeDepuisAncre(theme: Theme, hash: string | undefined): string | undefined {
-  const anchor = (hash ?? '').replace(/^#/, '')
-  if (!anchor) return undefined
-  return sousGroupesFiche(theme)
-    .find((subgroup) => anchor === subgroup.key || anchor === `figure-${subgroup.key}` ||
-      // #1008 — the spine's page-1 entry is the special `figure-lecture`
-      // anchor (cahierPagination), not `figure-acces-aux-services`. Without
-      // this mapping a scroll back to page 1 never reactivates AEDAR.
-      (subgroup.key === 'acces-aux-services' && anchor === 'figure-lecture'))
-    ?.key
+export function chapitreDemandeDepuisAncre(
+  theme: Theme,
+  hash: string | undefined,
+  units?: readonly { key: string; sections: readonly { key: string }[] }[],
+): string | undefined {
+  const raw = (hash ?? '').replace(/^#/, '')
+  if (!raw) return undefined
+  const chapters = sousGroupesFiche(theme)
+  const known = (key: string | null | undefined): string | undefined =>
+    key != null && chapters.some((subgroup) => subgroup.key === key) ? key : undefined
+  // Canonical one-Page-at-a-time selection `#p=<page-key>[&a=<anchor>]`.
+  const params = new URLSearchParams(raw)
+  const selected = params.get(CAHIER_PAGE_URL_KEY)
+  if (selected !== null) return known(selected)
+  const anchor = raw
+  // Bare page anchor: `#<subgroup>`, `#figure-<subgroup>`, page-1 `figure-lecture`.
+  const pageMatch = known(anchor) ??
+    (anchor.startsWith('figure-') ? known(anchor.slice('figure-'.length)) : undefined) ??
+    // #1008 — the spine's page-1 entry is the special `figure-lecture`
+    // anchor (cahierPagination), not `figure-acces-aux-services`. Without
+    // this mapping a scroll back to page 1 never reactivates AEDAR.
+    (anchor === 'figure-lecture' ? known('acces-aux-services') : undefined)
+  if (pageMatch) return pageMatch
+  // In-page anchor inside a Page: resolve to the chapter that renders it.
+  if (units) {
+    const sectionKey = anchor.startsWith('section-') ? anchor.slice('section-'.length) : anchor
+    const owner = units.find((unit) => unit.sections.some((section) => section.key === sectionKey))
+    if (owner) return known(owner.key)
+  }
+  return undefined
 }
 
 /**
