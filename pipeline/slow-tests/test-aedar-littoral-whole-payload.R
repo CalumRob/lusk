@@ -105,7 +105,7 @@ test_that("littoral builder pools C/NC address evidence, never commune summaries
   crosswalk <- data.frame(code_insee=c("c1","c2","c3"),littoral_code=c("C","C","NC"),
     littoral_label=c("Littoral","Littoral","Non littoral"),stringsAsFactors=FALSE)
   output_path <- file.path(dir,"littoral.parquet")
-  result <- build_aedar_littoral_aggregate(mode_paths,origins_path,crosswalk,
+  result <- build_aedar_preset_aggregate(mode_paths,origins_path,crosswalk,"littoral",
     "classe_littorale_communale",paste(rep("a",64),collapse=""),"test-vintage",output_path,
     verify_hashes=FALSE)
   expect_equal(nrow(result),2L*nrow(axis))
@@ -147,7 +147,7 @@ test_that("the built littoral artifact pools the fixture crosswalk's C/NC member
     nanoparquet::write_parquet(x, mode_paths[[mode]])
   }
   output_path <- file.path(dir, "littoral.parquet")
-  result <- build_aedar_littoral_aggregate(mode_paths, origins_path, cw,
+  result <- build_aedar_preset_aggregate(mode_paths, origins_path, cw, "littoral",
     ref$identity, ref$sha256, ref$vintage, output_path, verify_hashes = FALSE)
   expect_setequal(unique(result$littoral_code), c("C", "NC"))
   expect_setequal(unique(result[c("littoral_code", "littoral_label")])$littoral_label,

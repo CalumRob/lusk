@@ -11,7 +11,7 @@ if(length(args)>0L&&(length(args)!=2L||args[[1L]]!="--output"))
 
 raw_dir<-Sys.getenv("LUSK_AEDAR_RAW_DIR",unset=file.path("data","raw"))
 origins_path<-aedar_address_origin_path(raw_dir)
-output_path<-if(length(args)) args[[2L]] else Sys.getenv("LUSK_AEDAR_LITTORAL_OUTPUT",unset=file.path(raw_dir,"aedar_littoral_aggregate.parquet"))
+output_path<-if(length(args)) args[[2L]] else Sys.getenv("LUSK_AEDAR_LITTORAL_OUTPUT",unset=file.path("data","processed","aedar","aedar_littoral_aggregate.parquet"))
 resources<-AEDAR_SOURCE_RESOURCES[AEDAR_SOURCE_RESOURCES$kind=="address",,drop=FALSE]
 mode_paths<-stats::setNames(file.path(raw_dir,resources$filename),resources$mode)
 
@@ -30,7 +30,7 @@ if(tolower(normalizePath(output_path,winslash="/",mustWork=FALSE))%in%
    tolower(normalizePath(protected,winslash="/",mustWork=FALSE)))
   stop("AEDAR littoral output cannot overwrite a registered source or territorial aggregate",call.=FALSE)
 
-result<-build_aedar_littoral_aggregate(mode_paths,origins_path,crosswalk,
+result<-build_aedar_preset_aggregate(mode_paths,origins_path,crosswalk,"littoral",
   littoral_reference$identity,littoral_reference$sha256,littoral_reference$vintage,
   output_path,verify_hashes=TRUE)
 cat("Built AEDAR littoral aggregate:",nrow(result),"rows;",
