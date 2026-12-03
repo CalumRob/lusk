@@ -379,15 +379,41 @@ The migration is additive except for replacing the 051 group-statistic CHECK
 when absent, so replay is a no-op. It publishes nothing, switches nothing and
 has no down migration.
 
+### Operator flow
+
+052 is additive, so the API may be deployed **before or after** it. The legacy
+read path reads no 052 column, and the store path runs only for a resource whose
+registry row says `storage='cellule'` (today `densite` only, whose generic
+scalar/profile reads use only the 050/051 columns). No window and no deployment
+order are required.
+
+Apply 052 **before any `apply` of a resource whose vintages carry `url`,
+`licence` or `attribution`**. `.ecrire_sources_serveur()` names exactly the
+`source_vintage` columns the vintage frame carries: a frame holding all three
+(today the AEDAR projection in `pipeline/R/adaptateur_aedar.R`, whose Cellule
+converter declares them too) inserts into `source_vintage(url,licence,attribution)`,
+which a pre-052 schema lacks, so that `apply` fails and its transaction rolls
+back. The other producers' vintages (scalar, declared profile, ordered series,
+observed collections) carry only the five pre-052 columns, so their applies are
+unaffected.
+
+The `aedar` switch-over (`storage='cellule'` through `apply --to-cellules aedar`)
+is a later owner step: it is rehearsed on the owner's PC PostgreSQL and never on
+the Pi (owner rule since #1269). Its runbook is follow-up work, deliberately not
+written here.
+
 **Which 050/051 tests remain (050+ rule, #1265 review).** 050 was applied live;
-its guarded tests stay retired. 051 is the current store layout but is not yet
-applied live, so `test_cellule_bloc_migration_contract.py` (DB-free) and its
-guarded conversion proof in `test_cellule_store_http.py` stay. 052's DB-free
-contract is `test_cellule_evidence_migration_contract.py`; it also pins the SQL
-Statut de Cellule spelling to `api/read_rows.py` `CELLULE_STATUSES` so the one
-closed set has one spelling. Because 052 is additive, the 051 parity test now
-proves every 051 column/constraint survives in order rather than byte-equal
-blocks (the old equality could not survive a later additive migration).
+its guarded tests stay retired. 051 was applied live on 2026-12-02 (#1263); its
+tests are retired in a separate ticket, not this PR, so
+`test_cellule_bloc_migration_contract.py` (DB-free) and its guarded conversion
+proof in `test_cellule_store_http.py` still run here. 052's DB-free contract is
+`test_cellule_evidence_migration_contract.py`; it also pins the SQL Statut de
+Cellule spelling to `api/read_rows.py` `CELLULE_STATUSES` so the one closed set
+has one spelling. Because 052 is additive, the 051 parity test asserts exact
+declaration equality with the 051 schema **except the named 052 additions** (the
+evidence columns, the optional group `statuses`, and the replaced
+group-statistic constraint) — a byte-for-byte block comparison cannot survive a
+later additive migration.
 
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
