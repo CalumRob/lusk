@@ -169,21 +169,25 @@ api_reads <- function(mode) {
 legacy_api_reads <- api_reads("legacy")
 log_api <- function(label, x) {
   cat(sprintf(paste0("AEDAR_%s_API facts total=%.2f/%.2f sql=%.2f/%.2f ",
-    "assembly=%.2f/%.2f trips=%.1f http=%.2f/%.2f ms\n"), label,
+    "assembly=%.2f/%.2f trips=%.1f http=%.2f/%.2f warm_catalogue=%.2f/%.2f ms\n"), label,
     x$facts$total_ms[[1L]], x$facts$total_ms[[2L]],
     x$facts$sql_ms[[1L]], x$facts$sql_ms[[2L]],
     x$facts$assembly_ms[[1L]], x$facts$assembly_ms[[2L]],
     x$facts$round_trips[[1L]],
     if (!is.null(x$http_facts_ms)) x$http_facts_ms[[1L]] else NA_real_,
-    if (!is.null(x$http_facts_ms)) x$http_facts_ms[[2L]] else NA_real_))
+    if (!is.null(x$http_facts_ms)) x$http_facts_ms[[2L]] else NA_real_,
+    if (!is.null(x$http_facts_warm_catalogue_ms)) x$http_facts_warm_catalogue_ms[[1L]] else NA_real_,
+    if (!is.null(x$http_facts_warm_catalogue_ms)) x$http_facts_warm_catalogue_ms[[2L]] else NA_real_))
   cat(sprintf(paste0("AEDAR_%s_API summary total=%.2f/%.2f sql=%.2f/%.2f ",
-    "assembly=%.2f/%.2f trips=%.1f http=%.2f/%.2f ms\n"), label,
+    "assembly=%.2f/%.2f trips=%.1f http=%.2f/%.2f warm_catalogue=%.2f/%.2f ms\n"), label,
     x$summary$total_ms[[1L]], x$summary$total_ms[[2L]],
     x$summary$sql_ms[[1L]], x$summary$sql_ms[[2L]],
     x$summary$assembly_ms[[1L]], x$summary$assembly_ms[[2L]],
     x$summary$round_trips[[1L]],
     if (!is.null(x$http_summary_ms)) x$http_summary_ms[[1L]] else NA_real_,
-    if (!is.null(x$http_summary_ms)) x$http_summary_ms[[2L]] else NA_real_))
+    if (!is.null(x$http_summary_ms)) x$http_summary_ms[[2L]] else NA_real_,
+    if (!is.null(x$http_summary_warm_catalogue_ms)) x$http_summary_warm_catalogue_ms[[1L]] else NA_real_,
+    if (!is.null(x$http_summary_warm_catalogue_ms)) x$http_summary_warm_catalogue_ms[[2L]] else NA_real_))
 }
 log_api("LEGACY", legacy_api_reads)
 
@@ -196,8 +200,10 @@ cat(sprintf("AEDAR_BLOC_APPLY seconds=%.1f bytes=%s\n", bloc$seconds, store_byte
 DBI::dbExecute(con, paste0("ANALYZE ", paste(store_tables, collapse = ", ")))
 bloc_api_reads <- api_reads("cellule")
 log_api("BLOC", bloc_api_reads)
-cat(sprintf("AEDAR_BLOC_API_STEPS marker=%.2f descriptor=%.2f descriptor_bytes=%s\n",
+cat(sprintf(paste0("AEDAR_BLOC_API_STEPS marker=%.2f descriptor=%.2f ",
+                   "catalogue=%.2f warm=%.2f descriptor_bytes=%s\n"),
             bloc_api_reads$steps_ms$marker, bloc_api_reads$steps_ms$descriptor,
+            bloc_api_reads$steps_ms$catalogue, bloc_api_reads$steps_ms$catalogue_warm,
             if (is.null(bloc_api_reads$descriptor_bytes)) "NA"
             else bloc_api_reads$descriptor_bytes))
 

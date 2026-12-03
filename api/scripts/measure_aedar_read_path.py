@@ -27,7 +27,7 @@ from api.aedar_reads import (_aedar_aggregate_publication_marker,
                             _aedar_territorial_aggregate_snapshot,
                             _aedar_territory_summary_resource_snapshot,
                             _cellule_descriptor, _cellule_store_mode)
-from api.resource_catalogue import default_resource_grammar
+from api.resource_catalogue import default_resource_grammar, database_resource_catalogue
 
 SUMMARY_FIELDS = default_resource_grammar().semantic_by_id[
     "aedar_territory_summary"]["fields"]
@@ -184,6 +184,12 @@ def main():
         descriptor_started = time.perf_counter()
         descriptor = _cellule_descriptor(connection)
         descriptor_ms = (time.perf_counter() - descriptor_started) * 1000
+        catalogue_started = time.perf_counter()
+        catalogue = database_resource_catalogue(connection, default_resource_grammar())
+        catalogue_ms = (time.perf_counter() - catalogue_started) * 1000
+        catalogue_started = time.perf_counter()
+        database_resource_catalogue(connection, default_resource_grammar())
+        catalogue_warm_ms = (time.perf_counter() - catalogue_started) * 1000
 
         result = {
             "store": actual,
@@ -191,7 +197,9 @@ def main():
             "typequ": typequ,
             "facts": _time_parts(facts, connection),
             "summary": _time_parts(summary, connection),
-            "steps_ms": {"marker": marker_ms, "descriptor": descriptor_ms},
+            "steps_ms": {"marker": marker_ms, "descriptor": descriptor_ms,
+                         "catalogue": catalogue_ms,
+                         "catalogue_warm": catalogue_warm_ms},
         }
         if descriptor is not None:
             result["descriptor_bytes"] = len(json.dumps(descriptor["descriptor"]))
@@ -217,6 +225,22 @@ def main():
             result["http_summary_ms"] = _http_latency(
                 client, body_for("aedar_territory_summary", summary_coordinates,
                                  {"kind": "facts"}))
+            previous_catalogue = api_main.app.dependency_overrides.get(
+                api_main.get_resource_catalogue)
+            api_main.app.dependency_overrides[api_main.get_resource_catalogue] = \
+                lambda: catalogue
+            result["http_facts_warm_catalogue_ms"] = _http_latency(
+                client, body_for("aedar_territorial_aggregate", coordinates,
+                                 {"kind": "facts"}))
+            result["http_summary_warm_catalogue_ms"] = _http_latency(
+                client, body_for("aedar_territory_summary", summary_coordinates,
+                                 {"kind": "facts"}))
+            if previous_catalogue is None:
+                api_main.app.dependency_overrides.pop(
+                    api_main.get_resource_catalogue, None)
+            else:
+                api_main.app.dependency_overrides[api_main.get_resource_catalogue] = \
+                    previous_catalogue
     finally:
         if previous is None:
             api_main.app.dependency_overrides.pop(api_main.get_repository, None)
