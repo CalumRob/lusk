@@ -49,8 +49,10 @@
 }
 .cahier-spine a > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .cahier-spine a:hover,
-.cahier-spine a[aria-current='location'] { color: var(--ink); }
-.cahier-spine a[aria-current='location'] .spine-number { color: var(--red); }
+.cahier-spine a[aria-current='location'],
+.cahier-spine a[aria-current='page'] { color: var(--ink); }
+.cahier-spine a[aria-current='location'] .spine-number,
+.cahier-spine a[aria-current='page'] .spine-number { color: var(--red); }
 .spine-number { color: var(--cahier-theme-strong); font-variant-numeric: tabular-nums; }
 .mobile-index { display: none; }
 .cahier-pages { display: grid; gap: 96px; min-width: 0; }
@@ -73,6 +75,15 @@
   top: var(--cahier-sticky-top, 60px);
   z-index: var(--z-page-header, 99);
   background-color: var(--paper);
+}
+
+/* The production cahier keeps its page title below the card's top edge with
+   this shared top padding; the Atelier page uses the same rhythm (#1285). */
+.atelier-page > .page-heading {
+  padding-top: var(--space-3);
+}
+@media (min-width: 761px) {
+  .atelier-page > .page-heading { padding-top: var(--space-12); }
 }
 
 @media (max-width: 760px) {
@@ -107,6 +118,18 @@
     font-size: 14px;
     text-decoration: none;
   }
+  .mobile-index a[aria-current='page'] { color: var(--ink); }
+  .mobile-index a[aria-current='page'] .spine-number { color: var(--red); }
+
+  /* The Atelier's quiet disclosure: no band, no rule, aligned with the Pages'
+     inline margins; production keeps its paper sommaire band. */
+  .mobile-index--quiet {
+    padding: 0 var(--space-4);
+    border-bottom: 0;
+    background: transparent;
+  }
+  .mobile-index--quiet nav { padding: 0 0 18px; }
+  .mobile-index--quiet .atelier-sommaire__commandes { margin-right: 0; }
 }
 
 @media (max-width: 600px) {

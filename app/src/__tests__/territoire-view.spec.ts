@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import TerritoireView from '../views/TerritoireView.vue'
+import EnTeteEditorial from '../components/EnTeteEditorial.vue'
 import BlocProgrammes from '../components/fiche/BlocProgrammes.vue'
 import { contextesDepuisReference } from '../fiche/comparisonContext'
 import { chapitreDemande } from '../fiche/content/demandInventory'
@@ -1433,6 +1434,15 @@ describe('TerritoireView — modèle atomique par territoire', () => {
     await flushPromises()
     expect(router.currentRoute.value.query.theme).toBe('habitat')
     expect(charger).toHaveBeenCalledTimes(1)
+  })
+
+  it('rend son en-tête par le composant partagé avec l’Atelier', async () => {
+    const { wrapper } = await monter('/territoire/commune/29002')
+
+    expect(wrapper.findComponent(EnTeteEditorial).exists()).toBe(true)
+    // Une seule bande d'en-tête : aucune copie locale ne double le composant.
+    expect(wrapper.findAll('.fiche-en-tete-surface')).toHaveLength(1)
+    expect(wrapper.find('.fiche-en-tete-surface .theme-tabs').exists()).toBe(true)
   })
 
   it('rend l’identité et le contexte depuis la même réponse', async () => {

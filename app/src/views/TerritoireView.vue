@@ -25,16 +25,17 @@ import { SemanticMemberError } from '@/payload/semanticResourceClient'
  * button (ui-elements.md §Loading/empty/error — never a raw error string);
  * honest empty state when the territory (or its type) is unknown.
  */
-import { AlertCircle, ChevronRight, SearchX } from 'lucide-vue-next'
+import { AlertCircle, SearchX } from 'lucide-vue-next'
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, toRaw, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
+import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
+import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
+import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import BlocProgrammes from '@/components/fiche/BlocProgrammes.vue'
-import EchelleTerritoriale from '@/components/fiche/EchelleTerritoriale.vue'
 import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
 import OngletTheme from '@/components/fiche/OngletTheme.vue'
-import ThemeTabs from '@/components/ThemeTabs.vue'
 import ProductionMobilite from '@/fiche/mobilite/ProductionMobilite.vue'
 import { fetchAedarAggregates, fetchAedarTerritorySummary, invalidateAedarTerritorySummary } from '@/fiche/content/aedarApiClient'
 import { AEDAR_EQUIPMENT_EXPLORER_INITIAL_TYPEQU } from '@/fiche/content/aedarAccessSection'
@@ -694,6 +695,14 @@ const listeLien = computed(() =>
   territoire.value ? LIENS_LISTES[territoire.value.type] ?? null : null,
 )
 
+/** Le fil d'Ariane de la fiche, rendu par l'en-tête partagé (#1285). */
+const filAriane = computed<FilArianeEntree[]>(() => [
+  { label: ACCUEIL_LABEL, to: '/' },
+  listeLien.value
+    ? { label: listeLien.value.nom, to: listeLien.value.chemin, current: true }
+    : { label: 'Région', current: true },
+])
+
 /**
  * The territory endpoint is an all-theme contract. Tabs are therefore stable
  * and selectable immediately; the selected panel waits for the one atomic
@@ -1181,8 +1190,29 @@ watch(
     :class="[classesFond, { 'fiche--mobilite-editoriale': productionMobilite, 'presentation-editorial': mobiliteEditorialeActive }]"
     :aria-busy="chargementFiche ? 'true' : 'false'"
   >
-    <div class="fiche-en-tete-surface">
-      <div class="fiche-en-tete">
+    <!-- #860 (ruling 2026-11-03) — le contrôle de comparaison ne vit PAS dans
+         le chrome d'onglets : il est fourni au page-heading collant du Cahier
+         (voir provide CONTROLE_COMPARAISON_KEY) et la barre d'onglets garde son
+         comportement collant hérité. #1285 — l'en-tête complet (fil, identité,
+         puce, appartenance, onglets) est un seul composant partagé avec
+         l'Atelier ; les états de chargement, d'erreur et de territoire inconnu
+         fournissent son contenu par slot. -->
+    <EnTeteEditorial
+      v-if="identitePret && typeValide && !erreurFiche"
+      :fil="filAriane"
+      :titre="nomTerritoire"
+      :type-label="nomType"
+      :echelons="echelons"
+      :themes="ongletsFiche"
+      :selected="selection"
+      @select-theme="choisirOnglet"
+    />
+    <EnTeteEditorial
+      v-else
+      :themes="ongletsFiche"
+      :selected="selection"
+      @select-theme="choisirOnglet"
+    >
       <div
         v-if="!identitePret"
         class="fiche-chargement"
@@ -1200,46 +1230,12 @@ watch(
         <button type="button" class="bouton-reessayer" @click="rechargerFiche">Réessayer</button>
       </div>
 
-      <div v-else-if="!typeValide" class="etat-vide">
+      <div v-else class="etat-vide">
         <AppIcon :icone="SearchX" :taille="28" class="etat-icone" />
         <p class="etat-texte">Territoire introuvable.</p>
         <RouterLink class="etat-action" to="/communes">Explorer les fiches</RouterLink>
       </div>
-
-      <template v-else>
-        <nav class="fil-ariane" aria-label="Fil d’ariane">
-          <RouterLink to="/">Accueil</RouterLink>
-          <AppIcon :icone="ChevronRight" :taille="14" class="fil-ariane-separateur" />
-          <RouterLink
-            v-if="listeLien"
-            :to="listeLien.chemin"
-            aria-current="page"
-          >{{ listeLien.nom }}</RouterLink>
-          <span v-else aria-current="page">Région</span>
-        </nav>
-
-        <div class="fiche-identite">
-          <div class="fiche-titre">
-            <h1>{{ nomTerritoire }}</h1>
-          </div>
-          <div class="fiche-actions">
-            <span class="puce-type">{{ nomType }}</span>
-            <EchelleTerritoriale :echelons="echelons" />
-          </div>
-        </div>
-      </template>
-      </div>
-      <!-- #860 (ruling 2026-11-03) — le contrôle de comparaison ne vit PAS dans
-           le chrome d'onglets : il est fourni au page-heading collant du Cahier
-           (voir provide CONTROLE_COMPARAISON_KEY) et la barre d'onglets garde son
-           comportement collant hérité. -->
-      <ThemeTabs
-        :themes="ongletsFiche"
-        :selected="selection"
-        masquer-onglet-initial
-        @select="choisirOnglet"
-      />
-    </div>
+    </EnTeteEditorial>
 
     <template v-if="typeValide && !erreurFiche">
       <!-- #627/#868 : le thème actif échoue fermé — jamais de repli sur les
@@ -1369,80 +1365,6 @@ watch(
 /* #408 : le sixième thème — l'onglet premier et par défaut de la fiche. */
 .fiche--theme-programmes {
   background: var(--theme-programmes-wash);
-}
-
-.fiche-en-tete {
-  width: 100%;
-  max-width: var(--content-max-width);
-  margin-inline: auto;
-  padding: var(--space-8) var(--grid-margin-mobile) var(--space-6);
-}
-
-.fiche-en-tete-surface {
-  background: var(--surface-primary);
-}
-
-.fil-ariane {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-6);
-  font: var(--text-caption);
-  letter-spacing: var(--text-caption-tracking);
-  color: var(--text-tertiary);
-}
-
-.fil-ariane a {
-  color: var(--text-secondary);
-}
-
-.fil-ariane [aria-current='page'] {
-  color: var(--text-primary);
-}
-
-.fil-ariane-separateur {
-  color: var(--text-tertiary);
-}
-
-.fiche-identite {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  text-align: center;
-}
-
-.fiche-titre {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.fiche-titre h1 {
-  margin: 0;
-  font: var(--text-h1);
-  letter-spacing: var(--text-h1-tracking);
-}
-
-.fiche-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.puce-type {
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-full);
-  background: var(--surface-tertiary);
-  color: var(--text-secondary);
-  font: var(--text-caption);
-  letter-spacing: var(--text-caption-tracking);
-  text-transform: uppercase;
 }
 
 .fiche-chargement {

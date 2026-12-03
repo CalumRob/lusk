@@ -30,6 +30,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
+import { ACCUEIL_LABEL, FIL_ARIANE_LABEL } from '@/components/enTeteContent'
 import { lienFiche } from '@/fiche/contratExploration'
 import type { CleColonne, ConfigListe } from '@/listes/listes'
 import {
@@ -186,8 +187,8 @@ function choisirEpci(code: string): void {
       </div>
 
       <template v-else>
-        <nav class="fil-ariane" aria-label="Fil d’ariane">
-          <RouterLink to="/">Accueil</RouterLink>
+        <nav class="fil-ariane" :aria-label="FIL_ARIANE_LABEL">
+          <RouterLink to="/">{{ ACCUEIL_LABEL }}</RouterLink>
           <AppIcon :icone="ChevronRight" :taille="14" class="fil-ariane-separateur" />
           <span aria-current="page">{{ config.titre }}</span>
         </nav>

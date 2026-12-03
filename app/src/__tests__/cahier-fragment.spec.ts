@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_FRAGMENT_KEY, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment,
-  type Codec,
+  CAHIER_FRAGMENT_KEY, cahierFragmentPage, cahierFragmentToken, decodeCahierFragment,
+  encodeCahierFragment, withCahierPage, type Codec,
 } from '../cahier/fragment'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
@@ -84,5 +84,23 @@ describe('cahier — fragment d’URL', () => {
 
     expect(resultat.cahier.pages).toHaveLength(1)
     expect(resultat.notice).toMatch(/illisible|invalide/i)
+  })
+
+  it('porte la Page sélectionnée dans le même fragment, sans toucher au Cahier', async () => {
+    const hash = await encodeCahierFragment(cahier, codec)
+    const avecPage = withCahierPage(hash, 'page-2')
+
+    expect(cahierFragmentToken(avecPage)).toBe(cahierFragmentToken(hash))
+    expect(cahierFragmentPage(avecPage)).toBe('page-2')
+    expect(await decodeCahierFragment(avecPage, codec)).toEqual({ cahier })
+    // La sélection se retire sans perdre le Cahier.
+    expect(cahierFragmentPage(withCahierPage(avecPage, null))).toBeNull()
+    expect(cahierFragmentToken(withCahierPage(avecPage, null))).toBe(cahierFragmentToken(hash))
+  })
+
+  it('ne lit aucune Page hors d’un fragment de Cahier', () => {
+    expect(cahierFragmentPage('')).toBeNull()
+    expect(cahierFragmentPage('#p=page-1')).toBeNull()
+    expect(cahierFragmentPage('#autre=1&p=page-1')).toBeNull()
   })
 })

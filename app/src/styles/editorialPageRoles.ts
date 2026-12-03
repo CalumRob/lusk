@@ -27,6 +27,8 @@ export const EDITORIAL_PAGE_ROLES = {
   '--cahier-theme': 'var(--theme-mobilite-line)',
   '--cahier-theme-strong': 'var(--theme-mobilite-strong)',
   '--cahier-ground': 'var(--theme-mobilite-soft)',
+  /** The tinted band behind a Cahier page on screen — the fiche's wash. */
+  '--cahier-band': 'var(--theme-mobilite-wash)',
   '--cahier-theme-emphasis': 'var(--theme-mobilite)',
   '--cahier-region-emphasis': 'var(--brand-200)',
   '--cahier-mode-foot': 'var(--mode-transit)',
