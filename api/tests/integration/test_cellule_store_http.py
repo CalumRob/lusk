@@ -796,3 +796,80 @@ def test_aedar_bloc_store_round_trips_to_legacy_byte_identically():
                 "cellule_comparison_group", "cellule_comparison_territory",
                 "cellule_comparison_source", "cellule_resource_descriptor")}
         _assert_aedar_answers_match(fixture.client, plan, avant)
+
+
+def test_aedar_round_trip_from_pre052_vintage_byte_identical():
+    """#1294: production-shaped pre-052 legacy publication round-trips byte-identically.
+
+    A legacy publication whose `source_vintage` lacks provenance (written before
+    migration 052) and whose tokens come from the published legacy rows:
+    `--to-cellules` is byte-identical, provenance fields and
+    `summary_content_version` included, then `--to-legacy` is byte-identical
+    again. The vintage write completes NULL provenance, never overwrites a
+    differing non-NULL value. A switch-over is not a republication.
+    """
+    with cellule_store_fixture(include_aedar=True) as fixture:
+        plan = _aedar_plan(fixture.client)
+        _assert_aedar_plan_covers_sweep(fixture.client, plan)
+        # production-shaped: source_vintage row written before 052, no provenance;
+        # tokens come from the published legacy rows (unaffected: legacy reads its
+        # own per-row copy), source_vintage NULLs are completed on switch-over.
+        fixture.publisher.execute(
+            """UPDATE source_vintage
+                 SET url=NULL, licence=NULL, attribution=NULL
+                 WHERE source_id='aedar_bretagne'""")
+        avant = _aedar_raw_answers(fixture.client, plan)
+        for label, (status, content) in avant.items():
+            assert status == 200, (label, status, content[:500])
+        # live summary token from the published legacy row
+        assert b'"summary_content_version":' in b"".join(
+            content for _label, (_status, content) in avant.items())
+
+        _run_fixture(fixture, "to-cellules")
+        assert fixture.publisher.execute(
+            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
+        ).fetchone() == ("cellule",)
+        _assert_aedar_answers_match(fixture.client, plan, avant)
+        vintage = fixture.publisher.execute(
+            """SELECT url, licence, attribution FROM source_vintage
+               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+        ).fetchone()
+        assert vintage is not None and all(value is not None for value in vintage), vintage
+
+        _run_fixture(fixture, "to-legacy")
+        assert fixture.publisher.execute(
+            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
+        ).fetchone() == ("legacy",)
+        _assert_aedar_answers_match(fixture.client, plan, avant)
+
+
+def test_aedar_vintage_provenance_conflict_refuses_with_zero_writes():
+    """#1294 A: a differing non-NULL stored provenance refuses, with zero writes."""
+    with cellule_store_fixture(include_aedar=True) as fixture:
+        before = fixture.publisher.execute(
+            """SELECT url, licence, attribution FROM source_vintage
+               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+        ).fetchone()
+        bloc_before = fixture.publisher.execute(
+            "SELECT count(*) FROM cellule_bloc").fetchone()[0]
+        fixture.publisher.execute(
+            """UPDATE source_vintage SET url='https://stored-different'
+               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'""")
+        stored = fixture.publisher.execute(
+            """SELECT url, licence, attribution FROM source_vintage
+               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+        ).fetchone()
+        import pytest as _pytest
+        with _pytest.raises(Exception):
+            _run_fixture(fixture, "to-cellules")
+        after = fixture.publisher.execute(
+            """SELECT url, licence, attribution FROM source_vintage
+               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+        ).fetchone()
+        assert after == stored, (after, stored)
+        assert fixture.publisher.execute(
+            "SELECT count(*) FROM cellule_bloc").fetchone()[0] == bloc_before
+        assert fixture.publisher.execute(
+            "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
+        ).fetchone() == ("legacy",)
+        _ = before
