@@ -160,7 +160,11 @@ api_reads <- function(mode) {
     stdout = TRUE, stderr = TRUE)
   if (!is.null(attr(sortie, "status")) && attr(sortie, "status") != 0L)
     stop(paste(sortie, collapse = "\n"), call. = FALSE)
-  jsonlite::fromJSON(paste(sortie, collapse = "\n"), simplifyVector = FALSE)
+  lignes <- sortie[startsWith(trimws(sortie), "{")]
+  if (!length(lignes))
+    stop(paste("No JSON result from the read-path measurement:", paste(sortie, collapse = "\n")),
+         call. = FALSE)
+  jsonlite::fromJSON(lignes[[length(lignes)]], simplifyVector = FALSE)
 }
 legacy_api_reads <- api_reads("legacy")
 log_api <- function(label, x) {
