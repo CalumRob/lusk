@@ -78,6 +78,7 @@ export function cahierFigureStyle(geometry: CahierFigureGeometry): Record<string
     '--cahier-figure-grid-right': percent(margin.right, width),
     '--cahier-figure-grid-top': percent(margin.top, height),
     '--cahier-figure-grid-bottom': percent(margin.bottom, height),
+    '--cahier-figure-plot-height': `${height - margin.top - margin.bottom}px`,
     '--cahier-figure-axis-title-x-left': percent(
       margin.left + (width - margin.left - margin.right) / 2,
       width,

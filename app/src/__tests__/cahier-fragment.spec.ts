@@ -7,6 +7,7 @@ import {
   encodeCahierFragment, withCahierPage, type Codec,
 } from '../cahier/fragment'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
@@ -30,7 +31,8 @@ const cahier: Cahier = {
       rangees: [
         {
           id: 'rangee-1',
-          colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-1', markdown: '## Titre\nUn **mot** accentué.' }] }],
+          alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'bloc-1', markdown: '## Titre\nUn **mot** accentué.' }] }],
         },
       ],
     },
@@ -53,6 +55,35 @@ describe('cahier — fragment d’URL', () => {
     expect(await decodeCahierFragment(hash, codec)).toEqual({ cahier })
   })
 
+  it('fait un aller-retour d’une Figure, grammaire comprise', async () => {
+    const figure: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'prix_m2', coordinates: { year: '2022' } },
+        y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
+      },
+      display: { title: true, axisTitles: false, legend: true, sources: true },
+      texts: { title: 'Prix et âge' },
+    }
+    const avecFigure: Cahier = {
+      ...cahier,
+      pages: [{
+        id: 'page-1',
+        title: 'Figure',
+        rangees: [{
+          id: 'rangee-1',
+          alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'figure-1', figure }] }],
+        }],
+      }],
+    }
+
+    const hash = await encodeCahierFragment(avecFigure, codec)
+    expect(await decodeCahierFragment(hash, codec)).toEqual({ cahier: avecFigure })
+  })
+
   it('n’accepte pas un hash qui n’est pas un fragment de Cahier', () => {
     for (const hash of ['', '#', '#autre=1', '#c', '#c=']) {
       expect(cahierFragmentToken(hash)).toBeNull()
@@ -69,12 +100,36 @@ describe('cahier — fragment d’URL', () => {
   })
 
   it('ouvre un Cahier vide avec une notice sur une version inconnue', async () => {
-    const inconnu = new TextEncoder().encode(JSON.stringify({ ...cahier, schemaVersion: 2 }))
+    const inconnu = new TextEncoder().encode(JSON.stringify({ ...cahier, schemaVersion: 3 }))
     const token = Buffer.from(deflateRawSync(inconnu)).toString('base64url')
     const resultat = await decodeCahierFragment(`#c=${token}`, codec)
 
     expect(resultat.cahier.pages).toHaveLength(1)
     expect(resultat.notice).toMatch(/version/i)
+  })
+
+  it('migre un fragment écrit en version 1 vers la forme courante', async () => {
+    const ancien = new TextEncoder().encode(JSON.stringify({
+      schemaVersion: 1,
+      id: 'cahier-ancien',
+      title: 'Ancien',
+      pages: [{
+        id: 'page-1',
+        title: 'Page',
+        rangees: [{
+          id: 'rangee-1',
+          colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-1', markdown: 'Texte conservé' }] }],
+        }],
+      }],
+    }))
+    const token = Buffer.from(deflateRawSync(ancien)).toString('base64url')
+    const resultat = await decodeCahierFragment(`#c=${token}`, codec)
+
+    expect(resultat.notice).toBeUndefined()
+    expect(resultat.cahier.schemaVersion).toBe(CAHIER_SCHEMA_VERSION)
+    expect(resultat.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs).toEqual([
+      { kind: 'text', id: 'bloc-1', markdown: 'Texte conservé' },
+    ])
   })
 
   it('ne restaure jamais un Cahier à moitié : un Cahier invalide en ouvre un vide', async () => {

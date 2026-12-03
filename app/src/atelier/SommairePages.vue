@@ -15,6 +15,7 @@
 import { ChevronDown, ChevronUp } from 'lucide-vue-next'
 
 import IconButton from '@/atelier/IconButton.vue'
+import { useGlisserDeposer } from '@/atelier/deplacement'
 import type { EntreeSommaire } from '@/cahier/sommaire'
 import {
   AJOUTER_PAGE_LABEL, descendrePageLabel, monterPageLabel,
@@ -39,22 +40,16 @@ const emit = defineEmits<{
   (e: 'deplacer-vers', id: string, cibleId: string): void
 }>()
 
-/** La Page en cours de glissement, quand le navigateur en fournit une. */
-let glissee: string | null = null
+/** Le geste de glissement des Pages, partagé avec les Rangées et les Blocs. */
+const glisser = useGlisserDeposer()
 
 function commencerGlisser(id: string, event: Event): void {
-  glissee = id
-  const transfert = (event as DragEvent).dataTransfer
-  transfert?.setData('text/plain', id)
-  if (transfert) transfert.effectAllowed = 'move'
+  glisser.commencer(id, event)
 }
 
 function deposer(cibleId: string, event: Event): void {
-  event.preventDefault()
-  const transfert = (event as DragEvent).dataTransfer
-  const id = glissee ?? transfert?.getData('text/plain') ?? null
-  glissee = null
-  if (id && id !== cibleId) emit('deplacer-vers', id, cibleId)
+  const id = glisser.deposer(cibleId, event)
+  if (id) emit('deplacer-vers', id, cibleId)
 }
 </script>
 
@@ -68,6 +63,7 @@ function deposer(cibleId: string, event: Event): void {
         :data-sommaire-id="entree.id"
         :draggable="gestionnaire && entree.page ? 'true' : undefined"
         @dragstart="gestionnaire && entree.page && commencerGlisser(entree.id, $event)"
+        @dragend="glisser.terminer"
         @dragover.prevent
         @drop="gestionnaire && entree.page && deposer(entree.id, $event)"
       >

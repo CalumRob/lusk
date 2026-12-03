@@ -33,13 +33,13 @@ type Vintage = { id: string; source: string; version: string; date_reference: st
 // This is database-free and deliberately avoids a second copied resource registry.
 const catalogue = JSON.parse(execFileSync('python', ['-c',
   'from api.tests.resource_catalogue_fixtures import default_resource_catalogue; import json; print(json.dumps(default_resource_catalogue().discovery_payload()))',
-], { cwd: resolve(process.cwd(), '..'), encoding: 'utf8' })) as {
+], { cwd: resolve(process.cwd(), '..'), encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })) as {
   contract: string
   resources: Resource[]
 }
 const aedarMeasureKeys = JSON.parse(execFileSync('python', ['-c',
   'from api.aedar_models import AEDAR_MEASURE_KEYS; import json; print(json.dumps(sorted(AEDAR_MEASURE_KEYS)))',
-], { cwd: resolve(process.cwd(), '..'), encoding: 'utf8' })) as string[]
+], { cwd: resolve(process.cwd(), '..'), encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })) as string[]
 const aedarSemanticContract = JSON.parse(readFileSync(resolve(process.cwd(),
   '../pipeline/inst/extdata/semantic-resource-contracts.json'), 'utf8'))
 const aedarProducerSource = readFileSync(resolve(process.cwd(), '../pipeline/R/aedar_aggregates.R'), 'utf8')

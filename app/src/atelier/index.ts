@@ -27,6 +27,8 @@ export type {
 } from './join'
 
 export type {
-  AdmittedCohort, CelluleCoordinate, CelluleCoordinateValue, CelluleDeclaration, CelluleDemand,
-  CohortAvailability, CohortSource, CohortValue, DiscoveryResource,
+  AdmittedCohort, CelluleDemand, CohortAvailability, CohortSource, CohortValue, DiscoveryResource,
 } from './types'
+export type {
+  CelluleCoordinate, CelluleCoordinateValue, CelluleDeclaration,
+} from '@/payload/semanticResourceClient'

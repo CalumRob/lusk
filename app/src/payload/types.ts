@@ -41,6 +41,14 @@ export type Theme = (typeof THEMES_CANONIQUES)[number]
 
 export type TerritoireType = 'commune' | 'epci' | 'departement' | 'region'
 
+/** L'ensemble fermé des niveaux territoriaux, dans l'ordre de lecture. */
+export const TYPES_TERRITOIRE: readonly TerritoireType[] = [
+  'commune',
+  'epci',
+  'departement',
+  'region',
+]
+
 /**
  * The sex dimension of an indicator's rows (issue #390): « F » (femmes) or
  * « M » (hommes). Only the sex-split indicators (e.g. structure_age, the real
@@ -48,6 +56,12 @@ export type TerritoireType = 'commune' | 'epci' | 'departement' | 'region'
  * scalar / total rows).
  */
 export type Sexe = 'F' | 'M'
+
+/** Les libellés lecteur des deux codes sexe INSEE, partagés par l'Atelier et la fiche. */
+export const LIBELLES_SEXE: Readonly<Record<Sexe, string>> = {
+  F: 'Femmes',
+  M: 'Hommes',
+}
 
 /** The rank-in-context columns of the indicateurs table (ADR-0015, ADR-0021). */
 export type ColonneRang = 'rang_epci' | 'rang_dep' | 'rang_reg'

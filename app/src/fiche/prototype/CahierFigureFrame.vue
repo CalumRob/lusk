@@ -7,12 +7,23 @@ import type { CahierFigureGeometry } from '../cahierFigureGrammaire'
 const props = defineProps<{
   xTitle?: string
   yTitle?: string
+  /** Explicit wrapped lines for a rotated title; measured by the caller. */
+  yTitleLines?: readonly string[]
+  /** Longest wrapped line, in px. */
+  yTitleWidth?: number
+  /** Wrapped block thickness, in px. */
+  yTitleThickness?: number
   size?: 'compact' | 'standard' | 'wide'
   geometry?: CahierFigureGeometry
 }>()
 
 const rootElement = ref<HTMLElement | null>(null)
-const frameStyle = computed(() => cahierFigureStyle(props.geometry ?? CAHIER_FIGURE_GEOMETRY))
+const frameStyle = computed(() => ({
+  ...cahierFigureStyle(props.geometry ?? CAHIER_FIGURE_GEOMETRY),
+  ...(props.yTitleThickness ? {
+    '--cahier-figure-axis-title-y-center': `${8 + props.yTitleThickness / 2}px`,
+  } : {}),
+}))
 
 defineExpose({ rootElement })
 </script>
@@ -29,8 +40,17 @@ defineExpose({ rootElement })
       <span v-if="props.xTitle" class="cahier-figure-axis-title cahier-figure-axis-title--x type-figure-label">
         {{ props.xTitle }}
       </span>
-      <span v-if="props.yTitle" class="cahier-figure-axis-title cahier-figure-axis-title--y type-figure-label">
-        {{ props.yTitle }}
+      <span v-if="props.yTitle" class="cahier-figure-axis-title cahier-figure-axis-title--y type-figure-label"
+        :data-line-count="props.yTitleLines?.length"
+        :data-title-width="props.yTitleWidth">
+        <template v-if="props.yTitleLines?.length">
+          <span
+            v-for="(line, index) in props.yTitleLines"
+            :key="index"
+            class="cahier-figure-axis-title__line"
+          >{{ line }}</span>
+        </template>
+        <template v-else>{{ props.yTitle }}</template>
       </span>
     </div>
     <slot />

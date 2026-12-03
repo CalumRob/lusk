@@ -25,6 +25,30 @@ export interface SemanticResourceDeclaration {
   counts_available?: boolean
   /** Producer-owned facets and rank direction for AEDAR aggregate measures. */
   measure_facets?: Record<string, { facet: string; direction: 'high' | 'low'; ranked: boolean }>
+  /**
+   * The producer-declared addressing space of an addressable Cellule (#1075).
+   * The app reads it as-is: coordinates, values, labels, units, valid
+   * combinations and the default point. Unknown producer extras are kept.
+   */
+  cellule?: CelluleDeclaration | null
+}
+
+export interface CelluleCoordinateValue {
+  value: string
+  label: string
+  unit?: string | null
+}
+
+export interface CelluleCoordinate {
+  name: string
+  values: readonly CelluleCoordinateValue[]
+}
+
+/** The producer-declared addressing space of an addressable Cellule (#1075). */
+export interface CelluleDeclaration {
+  coordinates: readonly CelluleCoordinate[]
+  valid_combinations?: readonly Record<string, string>[]
+  default_point?: Record<string, string> | null
 }
 
 export interface SemanticTerritoryTarget {
@@ -108,10 +132,10 @@ export type SemanticPublicationReason = typeof SEMANTIC_PUBLICATION_REASONS[numb
  * family comes from the producer declaration, never from the failed lookup.
  */
 export function publicationFamilyForResource(
-  declaration: Pick<SemanticResourceDeclaration, 'shapes'> & { resource_kind?: unknown },
+  declaration: { shapes?: readonly string[]; resource_kind?: unknown },
 ): SemanticPublicationFamily {
   const kind = typeof declaration.resource_kind === 'string' ? declaration.resource_kind : ''
-  const shapes = new Set(declaration.shapes)
+  const shapes = new Set(declaration.shapes ?? [])
   if (kind.startsWith('aedar_') || shapes.has('aedar_source_grain') || shapes.has('aedar_territory_summary')) {
     return 'aedar'
   }
@@ -192,6 +216,30 @@ function strings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }
 
+/** The producer-declared Cellule addressing space, validated without dropping extras. */
+export function isCelluleDeclaration(value: unknown): value is CelluleDeclaration {
+  if (!isRecord(value) || !Array.isArray(value.coordinates)) return false
+  if (!value.coordinates.every((coordinate) => isRecord(coordinate) &&
+    typeof coordinate.name === 'string' && coordinate.name.length > 0 &&
+    Array.isArray(coordinate.values) &&
+    coordinate.values.every((item) => isRecord(item) &&
+      typeof item.value === 'string' && item.value.length > 0 &&
+      typeof item.label === 'string' && item.label.length > 0 &&
+      (item.unit === undefined || item.unit === null || typeof item.unit === 'string')))) {
+    return false
+  }
+  const stringRecord = (entry: unknown): boolean => isRecord(entry) &&
+    Object.values(entry).every((item) => typeof item === 'string')
+  if (value.valid_combinations !== undefined &&
+      (!Array.isArray(value.valid_combinations) || !value.valid_combinations.every(stringRecord))) {
+    return false
+  }
+  if (value.default_point !== undefined && value.default_point !== null && !stringRecord(value.default_point)) {
+    return false
+  }
+  return true
+}
+
 async function readJson(response: Response, path: string): Promise<unknown> {
   try { return await response.json() }
   catch { throw new PayloadError('validation', path, 'Réponse illisible de l’API sémantique.') }
@@ -241,8 +289,10 @@ export async function chargerCatalogueRessources(): Promise<SemanticResourceDecl
             typeof facet.ranked !== 'boolean'))) ||
         (candidate.axis_values !== undefined && (!Array.isArray(candidate.axis_values) || candidate.axis_values.some((entry) =>
           !Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || !strings(entry[1])))) ||
+        (candidate.cellule !== undefined && candidate.cellule !== null && !isCelluleDeclaration(candidate.cellule)) ||
         seen.has(candidate.resource_id)) {
-      throw new PayloadError('validation', path, 'Déclaration de ressource sémantique mal formée ou dupliquée.')
+      throw new PayloadError('validation', path,
+        `Déclaration de ressource sémantique mal formée ou dupliquée (${typeof candidate.resource_id === 'string' ? candidate.resource_id : 'sans identité'}).`)
     }
     seen.add(candidate.resource_id)
     return candidate as unknown as SemanticResourceDeclaration

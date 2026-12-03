@@ -20,7 +20,8 @@
     "test": "vitest run",
     "verify:cahier-pdf-production": "node scripts/verify-cahier-pdf-production.mjs",
     "verify:cahier-pdf-browser": "node scripts/verify-cahier-pdf-browser.mjs",
-    "verify:detector": "npx --yes impeccable@4.9.2 detect src"
+    "verify:detector": "npx --yes impeccable@4.9.2 detect src",
+    "verify:cahier-figure-real": "node scripts/verify-cahier-figure-real.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fira-code": "^5.3.0",

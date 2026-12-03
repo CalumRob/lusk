@@ -505,9 +505,16 @@ export function formaterNombreFR(x: number, decimalesMax: number): string {
  */
 export function formaterValeur(ligne: { value: number | null; unit: string | null }): string | null {
   if (ligne.value === null) return null
-  const estPourcent = ligne.unit === '%'
-  const brut = estPourcent ? ligne.value * 100 : ligne.value
-  return formaterNombreFR(brut, estPourcent ? 0 : 2)
+  const estPourcent = ligne.unit?.trim() === '%'
+  return formaterNombreFR(valeurAffichage(ligne.value, ligne.unit), estPourcent ? 0 : 2)
+}
+
+/**
+ * The reader-facing numeric value (#466): a payload unit « % » carries a
+ * fraction in [0,1], so the display value is ×100. Any other unit is raw.
+ */
+export function valeurAffichage(value: number, unit: string | null): number {
+  return unit?.trim() === '%' ? value * 100 : value
 }
 
 /**
