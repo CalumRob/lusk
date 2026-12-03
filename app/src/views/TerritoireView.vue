@@ -1197,8 +1197,13 @@ const contenuMobilite = computed<ThemeContent | null>(() => {
       toRaw(payloadPourRendu.value), idRoute.value, null, resolutionSelection.value?.contexte ?? undefined,
     )
   if (!baseFacts) return null
+  // #1305 — the declared source register comes from the validated theme
+  // catalogue. Without it the Cahier has no honest Sources page: fail loudly in
+  // the view (metadata error + retry) instead of rendering a silent second path.
+  const metadata = payloadPourRendu.value.themeMetadata?.mobilite
+  if (!metadata) return null
   const facts = { ...baseFacts, mobility: { ...baseFacts.mobility, selectedTrajectoryComparison: mobilityCurveComparison.value } }
-  return resolveMobiliteThemeContent(facts, payloadPourRendu.value.themeMetadata?.mobilite)
+  return resolveMobiliteThemeContent(facts, metadata)
 })
 // The anchor parser reads the rendered units once they exist (#1286); a route
 // watcher alone would ignore an in-page anchor on first load.
@@ -1382,6 +1387,17 @@ watch(
               :erreur-page="statutFaitsMobilite === 'error'"
               @chapitre-visible="onChapitreVisible"
               @chapitre-reessayer="reessayerChapitreMobilite" />
+            <!-- #1305 — the declared Sources page needs the validated theme
+                 catalogue. A missing/failed catalogue is a scoped error with its
+                 own retry, never a silent second source path. -->
+            <div v-else-if="productionMobilite && statutMetadataPourAffichage !== 'ready'"
+              class="etat-erreur" :role="statutMetadataPourAffichage === 'error' ? 'alert' : 'status'">
+              <p>{{ statutMetadataPourAffichage === 'error'
+                ? 'Le catalogue Mobilité n’est pas disponible.'
+                : 'Chargement du catalogue Mobilité…' }}</p>
+              <button v-if="statutMetadataPourAffichage === 'error'" type="button"
+                @click="retryExplicationTheme">Réessayer</button>
+            </div>
             <!-- #408 : le premier onglet (et le défaut) est le sixième thème —
                  sa présentation propre (badges à trois voix, ventilation
                  pliée) lit SA paire hermétique ; les autres thèmes passent

@@ -10,8 +10,10 @@ import TerritoireView from '@/views/TerritoireView.vue'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import { routes } from '@/router'
-import { registerFromFacts } from '@/fiche/content/themeContent'
-import type { ContentSource, ThemeContent } from '@/fiche/content/themeContent'
+import type {
+  ContentFact, ContentSource, MobiliteContentSection, ThemeContent,
+} from '@/fiche/content/themeContent'
+import type { FactProvenance } from '@/fiche/content/territoryFacts'
 import type { ThemeMetadata } from '@/payload/types'
 import { nativeBatchResponse, nativeCatalogueResponse, nativeReadFixture } from './helpers/semanticApiFixtures'
 
@@ -49,12 +51,16 @@ const SOURCES_ATTENDUES: readonly Pick<ContentSource, 'id' | 'source' | 'version
 
 function createFakeClient() {
   const posts: Array<{ resources: string[] }> = []
+  const state = { failTheme: null as string | null }
   const transport = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     const body = init?.body ? JSON.parse(String(init.body)) as { items?: Array<Record<string, any>> } : {}
     const items = body.items ?? []
     if (url === '/data/territoires.json') return new Response(lireDonnee('territoires.json'), { status: 200 })
-    if (url.startsWith('/data/theme_') && url.endsWith('.json')) return new Response(lireDonnee(url.slice('/data/'.length)), { status: 200 })
+    if (url.startsWith('/data/theme_') && url.endsWith('.json')) {
+      if (state.failTheme && url === `/data/theme_${state.failTheme}.json`) return new Response('', { status: 500 })
+      return new Response(lireDonnee(url.slice('/data/'.length)), { status: 200 })
+    }
     if (url === '/api/resources') return nativeCatalogueResponse()
     if (url === '/api/resources/read-batch') {
       posts.push({ resources: items.map((item) => String(item.resource)) })
@@ -62,7 +68,7 @@ function createFakeClient() {
     }
     return new Response('', { status: 404 })
   })
-  return { transport, posts }
+  return { transport, posts, state }
 }
 
 async function monter(chemin: string, transport: ReturnType<typeof createFakeClient>['transport']) {
@@ -105,6 +111,72 @@ function texteSource(source: ContentSource): string {
   const separator = source.source.indexOf(' — ')
   const shortSource = separator < 0 ? source.source : source.source.slice(0, separator)
   return `${shortSource} · ${source.version}`
+}
+
+/**
+ * The OLD loaded-facts path, kept only here as the equality oracle. It must not
+ * exist in production (#1305 review H1): the app reads declarations only.
+ */
+function sourceFromProvenance(
+  provenance: FactProvenance | null,
+  metadata: ThemeMetadata,
+): ContentSource | null {
+  if (!provenance?.sourceId) return null
+  const record = metadata.source_records?.[provenance.sourceId]
+  return {
+    id: provenance.sourceId,
+    source: record?.publisher ?? provenance.source,
+    version: provenance.version,
+    referenceDate: provenance.referenceDate,
+    publicationDate: provenance.publicationDate,
+  }
+}
+
+function registerFromFacts(
+  sections: readonly MobiliteContentSection[],
+  metadata: ThemeMetadata,
+): ContentSource[] {
+  const sources = new Map<string, ContentSource>()
+  const add = (value: ContentFact | null | undefined): void => {
+    if (!value?.fact) return
+    const source = sourceFromProvenance(value.fact.provenance, metadata)
+    if (source) sources.set([source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000'), source)
+  }
+  for (const section of sections) {
+    for (const indicator of section.indicators) add(indicator)
+    if (section.evidence?.kind === 'mobilite-networks') {
+      for (const category of section.evidence.figure.categories) {
+        add(category.value)
+        if (category.rawValue) add(category.rawValue)
+        for (const segment of category.segments) {
+          add(segment.value)
+          if (segment.rawValue) add(segment.rawValue)
+        }
+      }
+    }
+    if (section.evidence?.kind === 'mobilite-stationnement-ravitaillement') {
+      for (const column of section.evidence.columns) {
+        for (const category of column.bars.categories) {
+          add(category.value)
+          if (category.rawValue) add(category.rawValue)
+          for (const segment of category.segments) {
+            add(segment.value)
+            if (segment.rawValue) add(segment.rawValue)
+          }
+        }
+        add(column.ratio.value)
+      }
+    }
+    if (section.evidence?.kind === 'mobilite-share') add(section.evidence.value)
+    if (section.evidence?.kind === 'mobilite-raccordement') {
+      for (const fact of section.evidence.points) add(fact)
+      if (section.evidence.markerValue) add(section.evidence.markerValue)
+      if (section.evidence.comparison) {
+        for (const fact of section.evidence.comparison.points) add(fact)
+      }
+    }
+  }
+  return [...sources.values()]
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -156,6 +228,24 @@ describe('Mobilité Cahier — Sources declared, not loaded (#1305)', () => {
     expect(listes.map((entry) => entry.source)).toEqual(SOURCES_ATTENDUES.map((source) => source.source))
     expect(listes.map((entry) => entry.detail))
       .toEqual(SOURCES_ATTENDUES.map((source) => detailSource(source)))
+    wrapper.unmount()
+  }, 60000)
+
+  it('shows a scoped catalogue error (not a second source path) and retries it', async () => {
+    const { transport, state } = createFakeClient()
+    state.failTheme = 'mobilite'
+    const { wrapper } = await monter('/territoire/commune/35238?theme=mobilite#p=sources', transport)
+    await stabiliser()
+
+    const alerte = wrapper.get('[role="alert"]')
+    expect(alerte.text()).toContain('Le catalogue Mobilité n’est pas disponible.')
+    expect(wrapper.find('.sources-page').exists()).toBe(false)
+
+    state.failTheme = null
+    await alerte.get('button').trigger('click')
+    await attendre(wrapper, '.sources-page')
+    await stabiliser()
+    expect(wrapper.findAll('.sources-page .sources-list > div')).toHaveLength(SOURCES_ATTENDUES.length)
     wrapper.unmount()
   }, 60000)
 })

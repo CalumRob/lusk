@@ -11,6 +11,7 @@ import { fetchAedarDiversityLossMapLegend } from '@/fiche/content/aedarDiversity
 import type { AedarDiversityLossMapMetadata } from '@/fiche/content/aedarDiversityLossMaps'
 import type { AedarFetchResult, AedarSummaryFetchResult, AedarTerritoryType } from '@/fiche/content/aedarApiClient'
 import type { ContentSource, ThemeContent } from '@/fiche/content/themeContent'
+import { sourceIdentity } from '@/fiche/content/sourceRegister'
 import type { ChapitreDemandStatus } from '@/fiche/content/demandInventory'
 import type { CahierPagination } from '../prototype/cahierPagination'
 import type { CahierPdfGenerator } from '../prototype/cahierPdfExportController'
@@ -252,22 +253,13 @@ const transformed = computed(() => {
     : []
   const first = props.content.units[0]
   const units = [{ ...first, introduction, rundown: [], sections }, ...props.content.units.slice(1)]
-  // #1305 — the Sources page reads the DECLARED sources, never the loaded
-  // provenance: a Page whose values have not arrived still declares what it
-  // cites. AEDAR's own source record is served evidence and is added below
-  // only once its values are known.
-  const declaredSourceIds = new Set(units.flatMap((unit) => unit.sections
-    .flatMap((section) => (section.declaredSources ?? []).map((source) => source.id))))
-  const usedSourceIds = new Set(units.flatMap((unit) => unit.sections.flatMap((section) => section.provenance)))
-  const shownSourceIds = declaredSourceIds.size ? declaredSourceIds : usedSourceIds
-  const sourceIdentity = (source: ContentSource) => [source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000')
+  // #1305 — the register IS the declared list. Consume it as given; the only
+  // addition is AEDAR's own source, served as evidence (tracked in #1304 for a
+  // producer-side declared record).
   const sourceRegister = new Map(
-    props.content.sourceRegister
-      .filter((source) => shownSourceIds.has(source.id))
-      .map((source) => [sourceIdentity(source), source]),
+    props.content.sourceRegister.map((source) => [sourceIdentity(source), source]),
   )
   for (const source of [...(summary?.provenance.sources ?? []), ...(detail?.provenance.sources ?? [])]) {
-    if (!usedSourceIds.has(source.source_id)) continue
     const entry: ContentSource = {
       id: source.source_id,
       source: source.attribution || 'Source',

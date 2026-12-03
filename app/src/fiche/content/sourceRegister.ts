@@ -5,23 +5,57 @@
  * as it opens, without waiting for any Page's values. The declarations are the
  * producer's theme metadata (`sources` maps an indicator to its source id,
  * `source_records` owns the reader-facing record) and the indicator keys each
- * section declares. The served facts' provenance is used only to verify the
- * declared register (`registerFromFacts`, pinned by the Mobilité equality test),
- * never to build the list the reader sees.
+ * section declares.
+ *
+ * This module is the ONE place a declared source record becomes a reader-facing
+ * source: the fiche's `ContentSource` and the Atelier's `CohortSource` both come
+ * from `declaredSourceFrom`, so their wording cannot drift.
  */
-import type { SourceRecord, ThemeMetadata } from '@/payload/types'
-import type { FactProvenance } from './territoryFacts'
+import type { SourceRecord, SourceVintageRecord, ThemeMetadata } from '@/payload/types'
 import type { ContentSource } from './themeContent'
 
-/** The identity of one source observation: same record, same vintage, same dates. */
-export function sourceIdentity(source: ContentSource): string {
-  return [source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000')
+/**
+ * The canonical declared source. It is structurally the Atelier's
+ * `CohortSource` (the fiche adapts it to `ContentSource`), but this module stays
+ * outside the Atelier model so non-Atelier surfaces can import it (ADR-0046).
+ */
+export interface DeclaredSource {
+  sourceId: string
+  name: string
+  vintageId?: string
+  version?: string
+  referenceDate?: string
+  publicationDate?: string
+  url?: string
+  licence?: string
+}
+
+/**
+ * The identity of one source observation. One key for every consumer: two
+ * entries are the same source only when they name the same record, vintage and
+ * dates (a source with a new vintage is a new observation).
+ */
+export function sourceIdentity(source: {
+  sourceId?: string
+  id?: string
+  vintageId?: string | null
+  version?: string | null
+  referenceDate?: string | null
+  publicationDate?: string | null
+}): string {
+  return [
+    source.sourceId ?? source.id ?? '',
+    source.vintageId ?? '',
+    source.version ?? '',
+    source.referenceDate ?? '',
+    source.publicationDate ?? '',
+  ].join('\u0000')
 }
 
 /** Keep the first occurrence of every source observation, in declaration order. */
-export function uniqueSources(sources: readonly ContentSource[]): ContentSource[] {
+export function uniqueSources<T extends Parameters<typeof sourceIdentity>[0]>(sources: readonly T[]): T[] {
   const seen = new Set<string>()
-  const unique: ContentSource[] = []
+  const unique: T[] = []
   for (const source of sources) {
     const key = sourceIdentity(source)
     if (seen.has(key)) continue
@@ -31,58 +65,87 @@ export function uniqueSources(sources: readonly ContentSource[]): ContentSource[
   return unique
 }
 
-/** The display record of one declared source id, exactly as the loaded path showed it. */
-export function declaredSourceFrom(
-  sourceId: string,
-  metadata?: ThemeMetadata,
-): ContentSource | null {
+/** The reader-facing producer name: publisher, never an empty string. */
+export function sourceDisplayName(record: SourceRecord): string {
+  const publisher = record.publisher?.trim()
+  return publisher || record.dataset
+}
+
+function vintageTime(vintage: SourceVintageRecord): number {
+  const value = vintage.datePublication ?? vintage.dateReference
+  const time = value ? Date.parse(value) : Number.NaN
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY
+}
+
+/**
+ * The current vintage, selected from the contract's own fields: the latest
+ * reference/publication date. The order of `vintages` is not a contract, so it
+ * is never read as one; equal (or missing) dates keep declaration order.
+ */
+export function currentVintage(record: SourceRecord): SourceVintageRecord | null {
+  let current: SourceVintageRecord | null = null
+  for (const vintage of record.vintages ?? []) {
+    if (!current || vintageTime(vintage) > vintageTime(current)) current = vintage
+  }
+  return current
+}
+
+/**
+ * Resolve one declared source id through the theme's `source_records`. Returns
+ * null only when the theme does not declare that source at all (e.g. an AEDAR
+ * resource's source, owned by the AEDAR producer and served as evidence, #1304).
+ */
+export function declaredSourceFrom(sourceId: string, metadata?: ThemeMetadata): DeclaredSource | null {
   const record = metadata?.source_records?.[sourceId]
   if (!record) return null
-  const clock = firstVintage(record)
+  const vintage = currentVintage(record)
   return {
-    id: sourceId,
-    source: record.publisher ?? record.dataset,
-    version: clock?.version ?? record.vintage,
-    referenceDate: clock?.dateReference ?? null,
-    publicationDate: clock?.datePublication ?? null,
+    sourceId,
+    name: sourceDisplayName(record),
+    ...(vintage?.id ? { vintageId: vintage.id } : {}),
+    version: vintage?.version ?? record.vintage,
+    ...(vintage?.dateReference ? { referenceDate: vintage.dateReference } : {}),
+    ...(vintage?.datePublication ? { publicationDate: vintage.datePublication } : {}),
     ...(record.url ? { url: record.url } : {}),
     ...(record.licence ? { licence: record.licence } : {}),
   }
 }
 
-function firstVintage(record: SourceRecord) {
-  return record.vintages?.[0] ?? null
+/** The fiche's shape of the one declared source. */
+export function contentSourceOf(declared: DeclaredSource): ContentSource {
+  return {
+    id: declared.sourceId,
+    source: declared.name,
+    version: declared.version ?? declared.vintageId ?? '',
+    referenceDate: declared.referenceDate ?? null,
+    publicationDate: declared.publicationDate ?? null,
+    ...(declared.url ? { url: declared.url } : {}),
+    ...(declared.licence ? { licence: declared.licence } : {}),
+  }
 }
 
 /**
  * Resolve the declared sources of one section from the indicator keys it
  * declares, in the order the section shows them.
+ *
+ * A declared indicator whose source id is absent from `source_records` is a
+ * broken contract, never a silently shorter list: the caller fails loudly.
  */
 export function declaredSourcesFor(
   indicatorKeys: readonly string[],
-  metadata?: ThemeMetadata,
+  metadata: ThemeMetadata,
 ): ContentSource[] {
-  return uniqueSources(indicatorKeys.flatMap((key) => {
-    const sourceId = metadata?.sources?.[key]
-    if (!sourceId) return []
+  const seen = new Set<string>()
+  const resolved: DeclaredSource[] = []
+  for (const key of indicatorKeys) {
+    const sourceId = metadata.sources?.[key]
+    if (!sourceId) continue
     const source = declaredSourceFrom(sourceId, metadata)
-    return source ? [source] : []
-  }))
-}
-
-/** The loaded path (kept for the equality guard): fact provenance → source record. */
-export function sourceFromProvenance(
-  provenance: FactProvenance | null,
-  metadata?: ThemeMetadata,
-): ContentSource | null {
-  if (!provenance?.sourceId) return null
-  const record = metadata?.source_records?.[provenance.sourceId]
-  return {
-    id: provenance.sourceId,
-    source: record?.publisher ?? provenance.source,
-    version: provenance.version,
-    referenceDate: provenance.referenceDate,
-    publicationDate: provenance.publicationDate,
-    ...(record ? { url: record.url, licence: record.licence } : {}),
+    if (!source) throw new Error(`Source déclarée absente de source_records : ${sourceId} (${key})`)
+    const identity = sourceIdentity(source)
+    if (seen.has(identity)) continue
+    seen.add(identity)
+    resolved.push(source)
   }
+  return resolved.map(contentSourceOf)
 }

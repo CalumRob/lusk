@@ -10,7 +10,7 @@ import type { AedarTerritorySummary } from '@/fiche/content/aedarApiClient'
 import { resolveMobiliteThemeContent } from '@/fiche/content/themeContent'
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import { territoryFactsFor } from '@/fiche/content/territoryFacts'
-import { histoiresMobiliteFixture, indicateursMobiliteFixture, metadonneesThemesFixtures,
+import { histoiresMobiliteFixture, indicateursMobiliteFixture, metadonneesMobiliteRaccordementFixture,
   territoiresFixture, vintagesFixture } from '@/payload/fixtures'
 import type { Payload } from '@/payload/types'
 import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
@@ -25,12 +25,12 @@ import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 
 const payload: Payload = { territoires: territoiresFixture, indicateurs: indicateursMobiliteFixture,
   histoires: histoiresMobiliteFixture, runReport: null, vintages: vintagesFixture, programmes: null,
-  themeMetadata: { mobilite: metadonneesThemesFixtures.mobilite } }
+  themeMetadata: { mobilite: metadonneesMobiliteRaccordementFixture } }
 const source = { source_id: 'aedar_bretagne', vintage_id: 'test', source_url: 'https://example.test',
   licence: 'Licence Ouverte', attribution: 'AEDAR', reference_date: '2026-01-01', publication_date: '2026-09-30' }
 function contentFor(): ThemeContent {
   const facts = territoryFactsFor(payload, '22001')!
-  const content = resolveMobiliteThemeContent(facts)
+  const content = resolveMobiliteThemeContent(facts, metadonneesMobiliteRaccordementFixture)
   const summary: AedarTerritorySummary = {
     territory: { territory_type: 'commune', territory_id: '22001' },
     summaryContentVersion: 'summary', aedarContentVersion: 'facts', referenceContentVersion: 'reference',

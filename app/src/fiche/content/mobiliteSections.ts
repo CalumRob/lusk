@@ -533,7 +533,7 @@ function figureResourceNotes(
 
 export function buildMobiliteNetworksSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
+  metadata: ThemeMetadata,
 ): MobiliteNetworksSection {
   const networkModes = [
     { mode: 'walkTransit' as const, tone: 't' as const, density: 't_km_1000', raw: 't_longueur', axis: 'à pied' },
@@ -644,7 +644,7 @@ export function buildMobiliteNetworksSection(
   }
 }
 
-function stationnementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): MobilitePairedColumnEvidence {
+function stationnementColumn(facts: TerritoryFacts, metadata: ThemeMetadata): MobilitePairedColumnEvidence {
   const bikeSpaces = contentIndicatorFact(
     facts,
     'places_stationnement_velo_1000',
@@ -713,7 +713,7 @@ function stationnementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): M
   }
 }
 
-function ravitaillementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): MobilitePairedColumnEvidence {
+function ravitaillementColumn(facts: TerritoryFacts, metadata: ThemeMetadata): MobilitePairedColumnEvidence {
   const bornes = contentIndicatorFact(
     facts,
     'bornes_recharge_1000',
@@ -805,7 +805,7 @@ function ravitaillementColumn(facts: TerritoryFacts, metadata?: ThemeMetadata): 
 
 export function buildMobiliteStationnementRavitaillementSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
+  metadata: ThemeMetadata,
 ): MobiliteStationnementRavitaillementSection {
   const columns = [
     stationnementColumn(facts, metadata),
@@ -920,7 +920,7 @@ function trajectoryComparisonLabel(
 
 export function buildMobiliteShareSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
+  metadata: ThemeMetadata,
 ): MobiliteShareSection {
   const value = contentIndicatorFact(
     facts,
@@ -960,7 +960,7 @@ export function buildMobiliteShareSection(
 
 export function buildMobiliteRaccordementSection(
   facts: TerritoryFacts,
-  metadata?: ThemeMetadata,
+  metadata: ThemeMetadata,
 ): MobiliteRaccordementSection {
   const points = facts.mobility.indicators
     .filter((fact) => fact.key === 'raccordement_courbe')
