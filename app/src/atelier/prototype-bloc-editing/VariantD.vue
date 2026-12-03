@@ -6,7 +6,7 @@
  * séparateur de colonne ; en « Mise en page », la maquette de C avec des
  * poignées de cadre qui prennent ou libèrent une ligne ou une colonne.
  *
- * Modèle propre au prototype (`cadres.ts`) : un Encadré est un conteneur posé
+ * Modèle propre au prototype (`cadres.ts`) : un cadre est un conteneur posé
  * comme un Bloc, avec ses propres lignes et colonnes de Blocs, sur un niveau.
  */
 import { ArrowLeftRight, ArrowUpDown, Frame, GripVertical, Pencil, Plus, Trash2, X } from 'lucide-vue-next'
@@ -51,12 +51,12 @@ function genre(bloc: CahierBloc): string {
 }
 
 function nomElement(element: ElementPage): string {
-  return element.type === 'bloc' ? mots(element.bloc) : 'l’encadré'
+  return element.type === 'bloc' ? mots(element.bloc) : 'le cadre'
 }
 
 function nomCadre(cadre: CadreElement): string {
   const premier = cadre.lignes[0]?.cellules[0]?.blocs[0]
-  return premier ? `l’encadré « ${mots(premier, 18)} »` : 'l’encadré'
+  return premier ? `le cadre « ${mots(premier, 18)} »` : 'le cadre'
 }
 
 function dernierElement(colonne: ColonnePage): ElementPage | undefined {
@@ -339,7 +339,7 @@ function bordActif(cadreId: string, bord: BordCadre): boolean {
 function libelleBord(cadreId: string, bord: BordCadre): string {
   const actions = actionsBord(pageCadres.value, cadreId, bord)
   const premier = cadreParId(pageCadres.value, cadreId)?.lignes[0]?.cellules[0]?.blocs[0]
-  const nom = premier ? `Encadré « ${mots(premier, 18)} »` : 'Encadré'
+  const nom = premier ? `Cadre « ${mots(premier, 18)} »` : 'Cadre'
   const disponibles: string[] = []
   if (actions.agrandir) {
     disponibles.push(bord === 'haut'
@@ -641,7 +641,7 @@ onBeforeUnmount(() => {
                   </div>
                 </template>
 
-                <!-- Un Encadré, conteneur posé comme un Bloc. -->
+                <!-- Un cadre, conteneur posé comme un Bloc. -->
                 <div
                   v-else
                   class="proto-cadre"
@@ -652,7 +652,6 @@ onBeforeUnmount(() => {
                   }"
                 >
                   <div class="proto-cadre__entete">
-                    <p class="proto-cadre__label">Encadré</p>
                     <div class="proto-cadre__outils">
                       <template v-if="mode === 'maquette'">
                         <button
@@ -677,7 +676,7 @@ onBeforeUnmount(() => {
                         class="proto-handle proto-handle--cadre"
                         draggable="true"
                         :aria-label="`Déplacer ${nomCadre(element)}`"
-                        title="Déplacer l’encadré"
+                        title="Déplacer le cadre"
                         @dragstart="glisserElement(element.id, $event)"
                         @dragend="finirGlisser"
                       >
@@ -867,7 +866,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="proto-insert-cote proto-insert-cote--gauche"
                   :class="{ 'proto-insert-cote--visible': mode === 'maquette' }"
-                  :aria-label="`Insérer un Bloc à gauche de « ${element.type === 'bloc' ? mots(element.bloc) : 'cet encadré'} »`"
+                  :aria-label="`Insérer un Bloc à gauche de « ${element.type === 'bloc' ? mots(element.bloc) : 'ce cadre'} »`"
                   title="Insérer à gauche"
                   @click="ouvrirAjout({ type: 'gauche-element', elementId: element.id }, $event)"
                 >
@@ -878,7 +877,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="proto-insert-cote proto-insert-cote--droite"
                   :class="{ 'proto-insert-cote--visible': mode === 'maquette' }"
-                  :aria-label="`Insérer un Bloc à droite de « ${element.type === 'bloc' ? mots(element.bloc) : 'cet encadré'} »`"
+                  :aria-label="`Insérer un Bloc à droite de « ${element.type === 'bloc' ? mots(element.bloc) : 'ce cadre'} »`"
                   title="Insérer à droite"
                   @click="ouvrirAjout({ type: 'droite-element', elementId: element.id }, $event)"
                 >

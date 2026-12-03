@@ -2,7 +2,7 @@
  * PROTOTYPE — jetable, branche `prototype/atelier-bloc-editing`. Jamais fusionné.
  *
  * Le modèle de la variante D : une Page de lignes et de colonnes, dont chaque
- * colonne empile des Blocs et des Encadrés. Un Encadré est un conteneur posé
+ * colonne empile des Blocs et des cadres. Un cadre est un conteneur posé
  * comme un Bloc ; il contient ses propres lignes et colonnes de Blocs, sur un
  * seul niveau. Il grandit et rétrécit par ligne (prendre ou libérer le Bloc
  * voisin au-dessus/en dessous) et par colonne (s'étendre sur ou libérer la
@@ -832,7 +832,7 @@ function raccourci(identite: string): string {
 
 export function modeleCadres(page: PageCadres): string[] {
   const lignes = [
-    `Page « ${page.title} » — ${page.lignes.length} ligne(s), ${compterBlocs(page)} bloc(s), ${compterCadres(page)} encadré(s)`,
+    `Page « ${page.title} » — ${page.lignes.length} ligne(s), ${compterBlocs(page)} bloc(s), ${compterCadres(page)} cadre(s)`,
   ]
   page.lignes.forEach((ligne, ligneIndex) => {
     const poids = ligne.colonnes.map((colonne) => colonne.poids).join('/')
@@ -844,7 +844,7 @@ export function modeleCadres(page: PageCadres): string[] {
           return
         }
         const nbColonnes = nombreColonnesCadre(element)
-        lignes.push(`  c${colonneIndex + 1} · Encadré ${raccourci(element.id)} · ${element.lignes.length}×${nbColonnes}`)
+        lignes.push(`  c${colonneIndex + 1} · Cadre ${raccourci(element.id)} · ${element.lignes.length}×${nbColonnes}`)
         element.lignes.forEach((ligneCadre, indexLigne) => {
           ligneCadre.cellules.forEach((celluleCadre, indexCellule) => {
             const contenu = celluleCadre.blocs.length
