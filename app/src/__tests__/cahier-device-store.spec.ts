@@ -1,6 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest'
 
 import { CAHIER_SCHEMA_VERSION, emptyCahier, type Cahier } from '../cahier/cahier'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 import { DEVICE_STORE_KEY, createDeviceCahierStore } from '../cahier/deviceStore'
 
@@ -52,6 +53,40 @@ describe('cahier — stockage sur l’appareil', () => {
 
     expect(store.load('c1')).toEqual(habitat)
     expect(store.list()).toEqual([{ id: 'c1', title: 'Habitat', updatedAt: '2026-12-02T10:00:00.000Z' }])
+  })
+
+  it('enregistre puis relit une Figure avec ses textes et alignements (#1306)', () => {
+    const store = createDeviceCahierStore(new MemoireStorage(), () => '2026-12-02T10:00:00.000Z')
+    const figure: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'prix_m2', coordinates: { year: '2022' } },
+        y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
+      },
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      texts: { title: 'Titre', subtitle: 'Sous-titre', x: 'X', y: 'Y', legend: 'Légende' },
+      alignments: { title: 'centre', subtitle: 'gauche' },
+    }
+    const avecFigure: Cahier = {
+      schemaVersion: CAHIER_SCHEMA_VERSION,
+      id: 'c-figure',
+      title: 'Figure',
+      pages: [{
+        id: 'p1',
+        title: 'Page',
+        rangees: [{
+          id: 'r1',
+          alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b1', figure }] }],
+        }],
+      }],
+    }
+
+    store.save(avecFigure)
+
+    expect(store.load('c-figure')).toEqual(avecFigure)
   })
 
   it('met à jour un Cahier sans le dupliquer et fait remonter la date', () => {

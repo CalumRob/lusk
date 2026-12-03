@@ -12,7 +12,7 @@ import { celluleLabel } from '@/atelier/celluleLabels'
 import {
   FIGURE_AUCUNE_CELLULE_TEXT, FIGURE_AUTRE_CELLULE_LABEL, FIGURE_CELLULE_CHOISIE_LABEL,
   FIGURE_CHERCHER_CELLULE_LABEL, FIGURE_SANS_UNITE_TEXT,
-} from '@/cahier/figure/content'
+} from '@/cahier/content'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { searchCellules, type CelluleCandidate } from '@/cahier/figure/search'
 import type { FigureCell, FigureLevel } from '@/cahier/figure/types'

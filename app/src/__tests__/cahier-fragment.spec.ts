@@ -55,7 +55,7 @@ describe('cahier — fragment d’URL', () => {
     expect(await decodeCahierFragment(hash, codec)).toEqual({ cahier })
   })
 
-  it('fait un aller-retour d’une Figure, grammaire comprise', async () => {
+  it('fait un aller-retour d’une Figure, grammaire, sous-titre et alignements compris', async () => {
     const figure: CahierFigureSpec = {
       prereglage: 'nuage',
       mark: 'point',
@@ -64,8 +64,11 @@ describe('cahier — fragment d’URL', () => {
         x: { resource: 'prix_m2', coordinates: { year: '2022' } },
         y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
       },
-      display: { title: true, axisTitles: false, legend: true, sources: true },
-      texts: { title: 'Prix et âge' },
+      display: { title: true, subtitle: true, axisTitles: false, legend: true, sources: true },
+      texts: {
+        title: 'Prix et âge', subtitle: 'Une lecture', x: 'Prix', y: 'Âge', legend: 'Communes bretonnes',
+      },
+      alignments: { title: 'centre', subtitle: 'centre' },
     }
     const avecFigure: Cahier = {
       ...cahier,

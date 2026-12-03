@@ -8,7 +8,7 @@
  * destination; they map their rows to points and tooltip content through props.
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { ArrowLeft, ArrowRight, RotateCcw, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
@@ -69,6 +69,13 @@ const props = withDefaults(defineProps<{
   /** Accessible summary of the plot, composed by the caller. */
   plotLabel: string
   emptyText?: string
+  /** True while the caller's reads are still settling; never shows the empty message then. */
+  loading?: boolean
+  loadingText?: string
+  /** The read error; shown instead of the empty message, because the result is unknown. */
+  errorText?: string
+  /** Accessible name of the in-plot control group, owned by the caller's content. */
+  controlsLabel: string
   /** Formats one tick; the default is fr-FR with `digits` decimals. */
   formatTick?: (value: number, digits: number) => string
   /** Smallest nice-number step for the full-view maximum. */
@@ -78,6 +85,9 @@ const props = withDefaults(defineProps<{
   focalText: null,
   domainKey: undefined,
   emptyText: '',
+  loading: false,
+  loadingText: '',
+  errorText: '',
   formatTick: (value: number, digits: number) => formaterNombreFR(value, digits),
   domainStep: 5,
 })
@@ -229,11 +239,6 @@ function referenceLine(reference: CahierScatterReference) {
     ? { x1: x(reference.value), x2: x(reference.value), y1: margin.top, y2: height - margin.bottom }
     : { x1: margin.left, x2: width - margin.right, y1: y(reference.value), y2: y(reference.value) }
 }
-
-const canPanBack = computed(() => zoomed.value ? originX.value > 1e-9 : scrollLeft.value > 1)
-const canPanForward = computed(() => zoomed.value
-  ? originX.value < rangeX.value - spanX.value - 1e-9
-  : scrollLeft.value < maxScroll.value - 1)
 
 function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value))
@@ -406,34 +411,11 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
   <figure class="cahier-scatter-cloud">
     <figcaption v-if="title" class="cahier-figure-title">{{ title }}</figcaption>
     <slot name="header" />
-    <!-- Fixed five-slot row: every slot is always rendered, so nothing reflows when
-      pan arrows become usable, unavailable or hidden. Pan arrows are hidden with
-      visibility (space kept) when there is nothing to pan. -->
-    <div class="cahier-scatter-tools" role="group" aria-label="Zoom et défilement du graphique">
-      <CahierActionButton class="cahier-scatter-tool" :class="{ 'is-unavailable': !scrollable }"
-        aria-label="Défiler vers la gauche" title="Défiler vers la gauche" :aria-controls="regionId"
-        :disabled="!scrollable || !canPanBack" @click="pan(-1)">
-        <ArrowLeft />
-      </CahierActionButton>
-      <CahierActionButton class="cahier-scatter-tool" aria-label="Dézoomer" title="Dézoomer"
-        :disabled="!zoomed" @click="zoomOut">
-        <ZoomOut />
-      </CahierActionButton>
-      <CahierActionButton class="cahier-scatter-tool" aria-label="Zoomer" title="Zoomer"
-        :disabled="zoom >= CAHIER_SCATTER_ZOOM_MAX" @click="zoomIn">
-        <ZoomIn />
-      </CahierActionButton>
-      <CahierActionButton class="cahier-scatter-tool" aria-label="Réinitialiser le zoom" title="Réinitialiser le zoom"
-        :disabled="!zoomed" @click="resetZoom">
-        <RotateCcw />
-      </CahierActionButton>
-      <CahierActionButton class="cahier-scatter-tool" :class="{ 'is-unavailable': !scrollable }"
-        aria-label="Défiler vers la droite" title="Défiler vers la droite" :aria-controls="regionId"
-        :disabled="!scrollable || !canPanForward" @click="pan(1)">
-        <ArrowRight />
-      </CahierActionButton>
-    </div>
-    <p v-if="!points.length" class="cahier-scatter-empty">{{ emptyText }}</p>
+    <!-- « non tracés » n'est plus affiché ; le vide honnête attend la fin des lectures. -->
+    <p v-if="!points.length" class="cahier-scatter-empty"
+      :role="errorText ? 'alert' : loading ? 'status' : undefined">
+      {{ errorText || (loading ? loadingText : emptyText) }}
+    </p>
     <div :id="regionId" ref="scrollport" class="cahier-scatter-scroll" role="region" :tabindex="scrollable ? 0 : -1"
       :aria-label="scrollable ? 'Graphique défilant : flèches gauche et droite pour faire défiler' : 'Graphique'"
       @scroll.passive="syncScroll" @keydown.self="onScrollKeydown">
@@ -446,8 +428,28 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
       :geometry="geometry"
       size="standard"
     >
+      <template v-if="$slots['y-title']" #y-title="slotProps">
+        <slot name="y-title" v-bind="slotProps" />
+      </template>
       <template #plot>
         <div ref="plot" class="cahier-scatter-plot" :style="{ aspectRatio: `${geometry.width} / ${geometry.height}` }">
+          <!-- The figure's controls sit inside the plot, top right; the caller's
+               settings button shares the row and the figure fades the row out. -->
+          <div class="cahier-scatter-tools" role="group" :aria-label="controlsLabel">
+            <slot name="controls" />
+            <CahierActionButton class="cahier-scatter-tool" aria-label="Dézoomer" title="Dézoomer"
+              :disabled="!zoomed" @click="zoomOut">
+              <ZoomOut />
+            </CahierActionButton>
+            <CahierActionButton class="cahier-scatter-tool" aria-label="Zoomer" title="Zoomer"
+              :disabled="zoom >= CAHIER_SCATTER_ZOOM_MAX" @click="zoomIn">
+              <ZoomIn />
+            </CahierActionButton>
+            <CahierActionButton class="cahier-scatter-tool" aria-label="Réinitialiser le zoom" title="Réinitialiser le zoom"
+              :disabled="!zoomed" @click="resetZoom">
+              <RotateCcw />
+            </CahierActionButton>
+          </div>
           <svg
             class="cahier-scatter-svg"
             :class="{ 'is-zoomed': zoomed }"
@@ -520,13 +522,22 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 
 <style scoped>
 .cahier-scatter-cloud { min-width: 0; margin: 0; }
-.cahier-scatter-tools { display: flex; flex-wrap: nowrap; justify-content: center; align-items: center; gap: var(--space-1); margin-block: var(--space-2); }
+.cahier-scatter-tools {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  z-index: 2;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+}
 .cahier-scatter-tools .cahier-scatter-tool { display: inline-grid; place-items: center; flex: none; min-inline-size: var(--space-8); min-block-size: var(--space-8); padding: 0; }
 .cahier-scatter-tools .cahier-scatter-tool svg { inline-size: 1.25em; block-size: 1.25em; }
-.cahier-scatter-tools .cahier-scatter-tool.is-unavailable { visibility: hidden; }
 .cahier-scatter-scroll { overflow-x: auto; }
 .cahier-scatter-scroll > .cahier-figure-frame { min-inline-size: 0; width: 100%; }
 .cahier-scatter-empty { margin: 0; color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); overflow-wrap: anywhere; }
+.cahier-scatter-empty[role="alert"] { color: var(--red); }
 .cahier-scatter-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg.is-zoomed { cursor: grab; touch-action: none; }
