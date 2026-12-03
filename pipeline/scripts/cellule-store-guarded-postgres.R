@@ -33,9 +33,9 @@ stopifnot(length(args) %in% c(3L, 4L),
 schema <- args[[1L]]
 root <- args[[2L]]
 etape <- args[[3L]]
-# Which resources this step moves. The historical default keeps the 050/051
-# rehearsal on the scalar store; the AEDAR proof names `aedar` explicitly
-# because the 051 downgrade rehearsal describes a pre-052 scalar layout.
+# Which resources this step moves. The default keeps the scalar-store proof on
+# the scalars; the AEDAR proof names `aedar` explicitly. (Migration 050->051
+# rehearsal and downgrade proofs are retired; 051/052 are applied live.)
 cellules <- if (length(args) == 4L)
   strsplit(args[[4L]], ",", fixed = TRUE)[[1L]] else c("densite", "part_passoires")
 stopifnot(length(cellules) > 0L,

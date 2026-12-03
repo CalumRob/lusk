@@ -1,7 +1,14 @@
-"""Fast (DB-free) contract for migration 051 / schema.sql parity (#1262, ADR-0050).
+"""Fast (DB-free) contract for the Bloc layout / schema.sql parity (#1262, ADR-0050).
 
-050 is applied live, so the current store layout is the Bloc layout introduced by
-migration 051. This contract is retained until 051 is applied live (050+ rule).
+050 and 051 are applied live (051 on 2026-12-02, #1263), so the current store
+layout is the Bloc layout. Migration 051's past-state proofs are retired; what
+remains pins CURRENT behaviour on `api/schema.sql`, plus the named additions of
+live migration 052 (`ADDED_BY_052`).
+
+Retired (proofs about past states, no longer run): migration 051 owns its
+transaction and converts 050 in place; no scalar side table; conversion-source
+checks; replay-safe trigger re-creation; the guarded 050->051 conversion proof
+(`test_cellule_store_http.py`).
 """
 
 import re
@@ -40,20 +47,6 @@ def _block(text, table):
 
 def _normalised(body):
     return body.replace("CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ")
-
-
-def test_migration_051_owns_its_transaction_and_converts_050_in_place():
-    m = _m()
-    assert m.lstrip().startswith("BEGIN;")
-    assert m.rstrip().endswith("COMMIT;")
-    assert "WITHOUT --single-transaction" in m
-    # One layout only: the 050 facts become Blocs and their relations go.
-    assert "INSERT INTO cellule_bloc(" in m
-    assert "FROM cellule_fact f" in m
-    assert "DROP TABLE IF EXISTS cellule_fact_source, cellule_fact, cellule_dimension" in m
-    # No second (scalar) storage state and no scalar side table.
-    assert "cellule_fact" in m  # only as the converted source
-    assert "CREATE TABLE IF NOT EXISTS cellule_fact" not in m
 
 
 def test_the_bloc_row_carries_both_typed_value_arrays_and_the_closed_status_set():
