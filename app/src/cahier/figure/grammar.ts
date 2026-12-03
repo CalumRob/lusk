@@ -11,17 +11,17 @@
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
+import { celluleTexte, celluleTitreAxe, celluleUnit } from '@/atelier/celluleLabels'
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import type { Territoire } from '@/payload/types'
 
-import { celluleTexte, celluleTitreAxe, celluleUnit } from './cellule'
 import {
   FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
   FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from './content'
 import type { FigureDiscoveryResource } from './discovery'
-import type { FigureEncoding, FigureLevel, FigureMark, FigureSpec } from './types'
+import type { FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
 
 export interface FigureTerritory {
   id: string
@@ -31,7 +31,7 @@ export interface FigureTerritory {
 
 export interface FigureAxis {
   encoding: 'x' | 'y'
-  cell: FigureSpec['encodings']['x']
+  cell: CahierFigureSpec['encodings']['x']
   /** Le titre montré : la surcharge de l'auteur, ou le défaut. */
   title: string
   defaultTitle: string
@@ -85,7 +85,7 @@ export interface FigureModel {
 }
 
 export interface ComposeFigureInput {
-  spec: FigureSpec
+  spec: CahierFigureSpec
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
@@ -133,7 +133,7 @@ interface Resolution {
 }
 
 function resolve(
-  cell: NonNullable<FigureSpec['encodings']['x']>,
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
   level: FigureLevel,
   territory: Territoire,
   cohorts: ReadonlyMap<string, AdmittedCohort>,
@@ -155,7 +155,7 @@ function resolve(
 }
 
 function sourcesOfCells(
-  cells: readonly NonNullable<FigureSpec['encodings'][FigureEncoding]>[],
+  cells: readonly NonNullable<CahierFigureSpec['encodings'][FigureEncoding]>[],
   level: FigureLevel,
   cohorts: ReadonlyMap<string, AdmittedCohort>,
 ): CohortSource[] {
@@ -177,8 +177,8 @@ function sourcesOfCells(
 }
 
 /** Toutes les Cellules liées, dans un ordre stable, sans doublon. */
-export function cellulesLiees(spec: FigureSpec): NonNullable<FigureSpec['encodings']['x']>[] {
-  const cells: NonNullable<FigureSpec['encodings']['x']>[] = []
+export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+  const cells: NonNullable<CahierFigureSpec['encodings']['x']>[] = []
   const seen = new Set<string>()
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
     const cell = spec.encodings[encoding]
@@ -193,8 +193,8 @@ export function cellulesLiees(spec: FigureSpec): NonNullable<FigureSpec['encodin
 
 function axis(
   encoding: 'x' | 'y',
-  cell: NonNullable<FigureSpec['encodings']['x']>,
-  spec: FigureSpec,
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
+  spec: CahierFigureSpec,
   discovery: readonly FigureDiscoveryResource[],
   values: readonly number[],
 ): FigureAxis {
@@ -291,7 +291,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
 
 /** Les sources d'une Figure seule, pour la page Sources du Cahier. */
 export function figureSources(
-  spec: FigureSpec,
+  spec: CahierFigureSpec,
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
@@ -300,7 +300,7 @@ export function figureSources(
 
 /** L'union des sources des Figures d'un Cahier, dans l'ordre d'apparition. */
 export function cahierSources(
-  specs: readonly FigureSpec[],
+  specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {
   const seen = new Set<string>()

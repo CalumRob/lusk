@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
-import type { FigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { composeFigure, figureSources } from '../cahier/figure/grammar'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
@@ -91,7 +91,7 @@ const cohorts: AdmittedCohort[] = [
   ], insee),
 ]
 
-function spec(overrides: Partial<FigureSpec> = {}): FigureSpec {
+function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   return {
     ...figurePourPrereglage('nuage', 'commune')!,
     encodings: { x: xCell, y: yCell },
@@ -99,7 +99,7 @@ function spec(overrides: Partial<FigureSpec> = {}): FigureSpec {
   }
 }
 
-function compose(overrides: Partial<FigureSpec> = {}) {
+function compose(overrides: Partial<CahierFigureSpec> = {}) {
   return composeFigure({
     spec: spec(overrides),
     reference: atelierReferenceFixture,

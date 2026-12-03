@@ -13,7 +13,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { composeFigure } from '../cahier/figure/grammar'
 import { searchCellules } from '../cahier/figure/search'
-import type { FigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 import { nativeResources } from './helpers/semanticApiFixtures'
 
@@ -75,7 +75,7 @@ function cohort(cell: typeof xCell | typeof yCell, scale: number): AdmittedCohor
   }
 }
 
-const spec: FigureSpec = {
+const spec: CahierFigureSpec = {
   prereglage: 'nuage',
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },

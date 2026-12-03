@@ -10,9 +10,9 @@
  * `searchVocabulary`. Aucun libellé métier, aucun synonyme de fait ici.
  */
 
-import { celluleLabel } from './cellule'
+import { LIBELLES_SEXE } from '@/fiche/pyramideAge'
+import { celluleLabel } from '@/atelier/celluleLabels'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
-import { CELLULE_SEARCH_SYNONYMS } from './searchVocabulary'
 import type { FigureLevel } from './types'
 
 export interface CelluleCandidate {
@@ -48,11 +48,13 @@ function tokenHits(token: string, hay: readonly string[]): boolean {
   return hay.some((word) => (/^\d+$/u.test(token) ? word === token : word.startsWith(token)))
 }
 
-function valueWords(resource: FigureDiscoveryResource, value: string): string[] {
+function valueWords(resource: FigureDiscoveryResource, coordinateName: string, value: string): string[] {
   const coordinateValue = resource.cellule?.coordinates
-    .flatMap((coordinate) => coordinate.values)
+    .find((coordinate) => coordinate.name === coordinateName)?.values
     .find((candidate) => candidate.value === value)
-  return words(`${coordinateValue?.label ?? ''} ${value} ${CELLULE_SEARCH_SYNONYMS[value] ?? ''}`)
+  // The sex labels are the one INSEE convention owner's; scoped to `sex` only.
+  const sexe = coordinateName === 'sex' && (value === 'F' || value === 'M') ? LIBELLES_SEXE[value] : ''
+  return words(`${coordinateValue?.label ?? ''} ${value} ${sexe}`)
 }
 
 interface AxisChoice {
@@ -74,7 +76,7 @@ function axisChoices(
   for (const coordinate of resource.cellule?.coordinates ?? []) {
     let best: AxisChoice | null = null
     for (const value of coordinate.values) {
-      const hay = valueWords(resource, value.value)
+      const hay = valueWords(resource, coordinate.name, value.value)
       let score = 0
       for (const token of tokens) {
         if (hay.includes(token)) score += 2
@@ -85,7 +87,7 @@ function axisChoices(
     if (!best) continue
     choices.set(coordinate.name, best)
     for (const token of tokens) {
-      if (tokenHits(token, valueWords(resource, best.value))) consumed.add(token)
+      if (tokenHits(token, valueWords(resource, coordinate.name, best.value))) consumed.add(token)
     }
   }
   return choices
@@ -182,7 +184,7 @@ export function searchCellules(
       const label = celluleLabel(resource, { resource: resource.resource_id, coordinates })
       candidates.push({
         resource: resource.resource_id,
-        label: resource.label,
+        label: label.resourceLabel,
         coordinates,
         coordinateLabels: label.coordinateLabels,
         unit: label.unit,

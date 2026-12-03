@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import type { FigureCell, FigureSpec } from '../cahier/figure/types'
+import type { FigureCell, CahierFigureSpec } from '../cahier/figure/types'
 import { acquireFigureCohorts, planFigureReads } from '../cahier/figure/read'
 import { atelierDiscoveryFixture, observationCohort } from './helpers/atelierFixtures'
 
@@ -14,7 +14,7 @@ const aedar = {
 }
 const age = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
 
-function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell = age): FigureSpec {
+function figure(level: 'commune' | 'epci', x: FigureCell = aedar, y: FigureCell = age): CahierFigureSpec {
   return {
     prereglage: 'nuage',
     mark: 'point',

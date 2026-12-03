@@ -13,7 +13,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import CahierFigure from '@/cahier/figure/CahierFigure.vue'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { FigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
 class ResizeObserverMock {
@@ -88,7 +88,7 @@ const cohorts: AdmittedCohort[] = [
   cohort(yCell, [['22001', 5.1, 'measured'], ['22002', 6.2, 'measured'], ['29001', 4.4, 'measured'], ['29002', null, 'not_available']], insee),
 ]
 
-function spec(overrides: Partial<FigureSpec> = {}): FigureSpec {
+function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   return {
     prereglage: 'nuage',
     mark: 'point',
@@ -100,7 +100,7 @@ function spec(overrides: Partial<FigureSpec> = {}): FigureSpec {
   }
 }
 
-function monte(figure: FigureSpec = spec()) {
+function monte(figure: CahierFigureSpec = spec()) {
   return mount(CahierFigure, {
     props: {
       figure,

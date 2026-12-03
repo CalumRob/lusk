@@ -9,11 +9,13 @@
  */
 
 import type { TerritoireType } from '@/payload/types'
+import { TYPES_TERRITOIRE } from '@/payload/types'
 
 /** Le niveau des territoires d'une Figure : les lignes de cette tranche. */
 export type FigureLevel = TerritoireType
 
-export const FIGURE_LEVELS: readonly FigureLevel[] = ['commune', 'epci', 'departement', 'region']
+/** Les niveaux d'une Figure sont les niveaux territoriaux, un seul owner. */
+export const FIGURE_LEVELS = TYPES_TERRITOIRE
 
 /** L'ensemble fermé des marques (CONTEXT.md « Figure »). */
 export const FIGURE_MARKS = [
@@ -45,7 +47,8 @@ export interface FigureTexts {
   y?: string
 }
 
-export interface FigureSpec {
+/** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
+export interface CahierFigureSpec {
   /** Le Préréglage de départ, conservé comme donnée : la grammaire ne le lit pas. */
   prereglage: string
   mark: FigureMark

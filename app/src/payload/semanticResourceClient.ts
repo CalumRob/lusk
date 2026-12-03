@@ -39,9 +39,15 @@ export interface CelluleCoordinateValue {
   unit?: string | null
 }
 
+export interface CelluleCoordinate {
+  name: string
+  values: readonly CelluleCoordinateValue[]
+}
+
+/** The producer-declared addressing space of an addressable Cellule (#1075). */
 export interface CelluleDeclaration {
-  coordinates: Array<{ name: string; values: CelluleCoordinateValue[] }>
-  valid_combinations?: Array<Record<string, string>>
+  coordinates: readonly CelluleCoordinate[]
+  valid_combinations?: readonly Record<string, string>[]
   default_point?: Record<string, string> | null
 }
 
@@ -211,7 +217,7 @@ function strings(value: unknown): value is string[] {
 }
 
 /** The producer-declared Cellule addressing space, validated without dropping extras. */
-function isCelluleDeclaration(value: unknown): value is CelluleDeclaration {
+export function isCelluleDeclaration(value: unknown): value is CelluleDeclaration {
   if (!isRecord(value) || !Array.isArray(value.coordinates)) return false
   if (!value.coordinates.every((coordinate) => isRecord(coordinate) &&
     typeof coordinate.name === 'string' && coordinate.name.length > 0 &&

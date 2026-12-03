@@ -16,7 +16,7 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import {
   FIGURE_PREREGLAGES, figurePourPrereglage, prereglageParId, type FigurePrereglage,
 } from '@/cahier/figure/prereglages'
-import type { FigureCell, FigureLevel, FigureSpec } from '@/cahier/figure/types'
+import type { FigureCell, FigureLevel, CahierFigureSpec } from '@/cahier/figure/types'
 import { FIGURE_LEVELS } from '@/cahier/figure/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 
@@ -27,7 +27,7 @@ const props = defineProps<{
   loading: boolean
   error: string | null
 }>()
-const emit = defineEmits<{ save: [spec: FigureSpec]; retry: [] }>()
+const emit = defineEmits<{ save: [spec: CahierFigureSpec]; retry: [] }>()
 
 const prereglageId = ref<string | null>(null)
 const level = ref<FigureLevel>('commune')

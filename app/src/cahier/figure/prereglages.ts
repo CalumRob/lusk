@@ -4,7 +4,7 @@
  * grammaire ne change que les encodages, jamais un type de figure codé en dur.
  */
 
-import { displayedByDefault, type FigureEncoding, type FigureLevel, type FigureMark, type FigureSpec } from './types'
+import { displayedByDefault, type FigureEncoding, type FigureLevel, type FigureMark, type CahierFigureSpec } from './types'
 
 export interface FigurePrereglage {
   id: string
@@ -32,7 +32,7 @@ export function prereglageParId(id: string): FigurePrereglage | undefined {
 }
 
 /** Le spec de départ d'un Préréglage : rien n'est encore lié. */
-export function figurePourPrereglage(id: string, level: FigureLevel): FigureSpec | null {
+export function figurePourPrereglage(id: string, level: FigureLevel): CahierFigureSpec | null {
   const prereglage = prereglageParId(id)
   if (!prereglage) return null
   return {

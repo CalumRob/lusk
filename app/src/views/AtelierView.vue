@@ -54,7 +54,7 @@ import CahierFigure from '@/cahier/figure/CahierFigure.vue'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { acquireFigureCohorts } from '@/cahier/figure/read'
 import { sourceTexte } from '@/cahier/figure/sources'
-import type { FigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
 import {
   chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY,
@@ -173,7 +173,7 @@ const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
 
 /** Les Figures dont la Page ouverte a besoin, ou toutes pour la page Sources. */
-const figuresLues = computed<FigureSpec[]>(() => sourcesAffichees.value
+const figuresLues = computed<CahierFigureSpec[]>(() => sourcesAffichees.value
   ? cahierFigures(cahier.value)
   : pageFigures(pageCourante.value))
 const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((figure) => ({
@@ -434,13 +434,13 @@ function ouvrirConstructeur(): void {
   if (!discovery.value) void chargerCatalogue()
 }
 
-function enregistrerFigure(figure: FigureSpec): void {
+function enregistrerFigure(figure: CahierFigureSpec): void {
   const bloc: FigureBloc = { kind: 'figure', id: newCahierId('bloc'), figure }
   cahier.value = modifierBlocs(cahier.value, pageCourante.value.id, { operation: 'ajouter', bloc })
   constructeurOuvert.value = false
 }
 
-function mettreAJourFigure(blocId: string, figure: FigureSpec): void {
+function mettreAJourFigure(blocId: string, figure: CahierFigureSpec): void {
   cahier.value = modifierBlocs(cahier.value, pageCourante.value.id, {
     operation: 'remplacer',
     bloc: { kind: 'figure', id: blocId, figure },

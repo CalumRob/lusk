@@ -8,11 +8,11 @@
  */
 import { computed, ref } from 'vue'
 
+import { celluleLabel } from '@/atelier/celluleLabels'
 import {
   FIGURE_AUCUNE_CELLULE_TEXT, FIGURE_AUTRE_CELLULE_LABEL, FIGURE_CELLULE_CHOISIE_LABEL,
   FIGURE_CHERCHER_CELLULE_LABEL, FIGURE_SANS_UNITE_TEXT,
 } from '@/cahier/figure/content'
-import { celluleLabel } from '@/cahier/figure/cellule'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { searchCellules, type CelluleCandidate } from '@/cahier/figure/search'
 import type { FigureCell, FigureLevel } from '@/cahier/figure/types'
@@ -58,7 +58,7 @@ function move(event: KeyboardEvent): void {
     <template v-if="chosen && modelValue">
       <div class="cellule-choisie">
         <p class="cellule-choisie__kicker">{{ FIGURE_CELLULE_CHOISIE_LABEL }}</p>
-        <p class="cellule-choisie__titre">{{ chosen.resourceLabel }}</p>
+        <p v-if="chosen.resourceLabel" class="cellule-choisie__titre">{{ chosen.resourceLabel }}</p>
         <p v-if="chosen.coordinateLabels.length" class="cellule-choisie__adresse">
           {{ chosen.coordinateLabels.join(' · ') }}
         </p>
@@ -84,7 +84,7 @@ function move(event: KeyboardEvent): void {
           <button type="button" class="resultat" @click="pick(hit)" @keydown="move">
             <span class="resultat__rang">{{ String(index + 1).padStart(2, '0') }}</span>
             <span class="resultat__corps">
-              <span class="resultat__label">{{ hit.label }}</span>
+              <span v-if="hit.label" class="resultat__label">{{ hit.label }}</span>
               <span v-if="hit.coordinateLabels.length" class="resultat__adresse">
                 {{ hit.coordinateLabels.join(' · ') }}
               </span>

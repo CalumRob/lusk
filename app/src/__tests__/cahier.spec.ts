@@ -4,7 +4,7 @@ import {
   CAHIER_SCHEMA_VERSION, cahierFigures, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, pageBlocCount,
   parseCahier, type Cahier,
 } from '../cahier/cahier'
-import type { FigureSpec } from '../cahier/figure/types'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
@@ -22,7 +22,7 @@ function markdownBloc(bloc: { kind: string; markdown?: string } | undefined): st
   return bloc?.kind === 'text' ? bloc.markdown : undefined
 }
 
-const figureNuage = (): FigureSpec => ({
+const figureNuage = (): CahierFigureSpec => ({
   prereglage: 'nuage',
   mark: 'point',
   rows: { kind: 'level', level: 'commune' },

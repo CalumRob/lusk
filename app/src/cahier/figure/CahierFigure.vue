@@ -17,7 +17,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
-import type { FigureDisplay, FigureSpec } from './types'
+import type { FigureDisplay, CahierFigureSpec } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
   composeFigure, type FigureAxis, type FigureModel,
@@ -34,7 +34,7 @@ import type { Territoire } from '@/payload/types'
 import { SOURCES_LABEL } from '@/cahier/content'
 
 const props = withDefaults(defineProps<{
-  figure: FigureSpec
+  figure: CahierFigureSpec
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
 }>(), { editable: true })
 
 const emit = defineEmits<{
-  update: [figure: FigureSpec]
+  update: [figure: CahierFigureSpec]
   remove: []
 }>()
 
@@ -107,7 +107,7 @@ function basculer(key: keyof FigureDisplay): void {
   emit('update', { ...props.figure, display: { ...props.figure.display, [key]: !props.figure.display[key] } })
 }
 
-function ecrireTextes(texts: FigureSpec['texts']): void {
+function ecrireTextes(texts: CahierFigureSpec['texts']): void {
   emit('update', { ...props.figure, texts })
 }
 

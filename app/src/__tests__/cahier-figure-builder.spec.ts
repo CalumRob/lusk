@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 
 import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import type { FigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { atelierDiscoveryFixture } from './helpers/atelierFixtures'
 
 function monte(discovery: readonly FigureDiscoveryResource[] = atelierDiscoveryFixture) {
@@ -48,7 +48,7 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
     expect(ajouter.attributes('disabled')).toBeUndefined()
     await ajouter.trigger('click')
 
-    const figure = wrapper.emitted('save')![0]![0] as FigureSpec
+    const figure = wrapper.emitted('save')![0]![0] as CahierFigureSpec
     expect(figure.prereglage).toBe('nuage')
     expect(figure.mark).toBe('point')
     expect(figure.rows).toEqual({ kind: 'level', level: 'commune' })
@@ -71,7 +71,7 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
     await wrapper.findAll('#figure-y-list .resultat')[0]!.trigger('click')
     await wrapper.get('.constructeur-figure__ajouter').trigger('click')
 
-    const figure = wrapper.emitted('save')![0]![0] as FigureSpec
+    const figure = wrapper.emitted('save')![0]![0] as CahierFigureSpec
     expect(figure.rows.level).toBe('epci')
     wrapper.unmount()
   })

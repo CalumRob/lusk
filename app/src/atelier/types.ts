@@ -4,30 +4,16 @@
  */
 
 import type { CelluleStatus } from '@/payload/celluleStatus'
+import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
 import type { AtelierLevel, CellRef } from './state'
 
 /** Un niveau de lecture de cohorte : les trois niveaux de l'Atelier plus la région. */
 export type CelluleLevel = AtelierLevel | 'region'
 
-/** The producer-declared Cellule addressing block carried by discovery (#1075/#1076). */
-export interface CelluleCoordinateValue {
-  value: string
-  label: string
-  unit?: string | null
-}
-export interface CelluleCoordinate {
-  name: string
-  values: readonly CelluleCoordinateValue[]
-}
-export interface CelluleDeclaration {
-  coordinates: readonly CelluleCoordinate[]
-  valid_combinations?: readonly Record<string, string>[]
-  default_point?: Record<string, string> | null
-}
-
 /** Structural subset of a discovery resource the Atelier consumes. */
 export interface DiscoveryResource {
   resource_id: string
+  theme_id?: string
   label: string
   unit: string
   sources?: readonly string[]
@@ -43,6 +29,9 @@ export interface CohortSource {
   version?: string
   referenceDate?: string
   publicationDate?: string
+  url?: string
+  licence?: string
+  attribution?: string
 }
 
 export interface CohortValue {

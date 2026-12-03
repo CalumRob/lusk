@@ -19,7 +19,7 @@ import { isRecord } from '@/payload/semanticRows'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import {
-  FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark, type FigureSpec,
+  FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark, type CahierFigureSpec,
 } from './figure/types'
 
 export const CAHIER_SCHEMA_VERSION = 1 as const
@@ -35,7 +35,7 @@ export interface TextBloc {
 export interface FigureBloc {
   kind: 'figure'
   id: string
-  figure: FigureSpec
+  figure: CahierFigureSpec
 }
 
 /** Tous les Blocs de cette version. */
@@ -229,13 +229,13 @@ export function pageHasBlocs(page: CahierPage): boolean {
 }
 
 /** Les Figures d'une Page, dans l'ordre de lecture. */
-export function pageFigures(page: CahierPage): FigureSpec[] {
+export function pageFigures(page: CahierPage): CahierFigureSpec[] {
   return page.rangees.flatMap((rangee) => rangee.colonnes.flatMap((colonne) =>
     colonne.blocs.flatMap((bloc) => (bloc.kind === 'figure' ? [bloc.figure] : []))))
 }
 
 /** Les Figures d'un Cahier, toutes Pages confondues. */
-export function cahierFigures(cahier: Cahier): FigureSpec[] {
+export function cahierFigures(cahier: Cahier): CahierFigureSpec[] {
   return cahier.pages.flatMap(pageFigures)
 }
 

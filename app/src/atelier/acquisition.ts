@@ -100,7 +100,7 @@ function finite(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function normaliseSource(raw: unknown): CohortSource | null {
+export function normaliseSource(raw: unknown): CohortSource | null {
   if (!isRecord(raw) || typeof raw.source_id !== 'string' || !raw.source_id) return null
   return {
     sourceId: raw.source_id,
@@ -109,6 +109,9 @@ function normaliseSource(raw: unknown): CohortSource | null {
     ...(typeof raw.version === 'string' ? { version: raw.version } : {}),
     ...(typeof raw.reference_date === 'string' ? { referenceDate: raw.reference_date } : {}),
     ...(typeof raw.publication_date === 'string' ? { publicationDate: raw.publication_date } : {}),
+    ...(typeof raw.source_url === 'string' && raw.source_url ? { url: raw.source_url } : {}),
+    ...(typeof raw.licence === 'string' && raw.licence ? { licence: raw.licence } : {}),
+    ...(typeof raw.attribution === 'string' && raw.attribution ? { attribution: raw.attribution } : {}),
   }
 }
 

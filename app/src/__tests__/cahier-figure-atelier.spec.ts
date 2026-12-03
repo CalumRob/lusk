@@ -8,7 +8,7 @@ import { defineComponent, h, provide } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { FigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '@/cahier/cahier'
 import { createDeviceCahierStore } from '@/cahier/deviceStore'
 import { TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
@@ -33,7 +33,7 @@ type BatchBody = {
 
 const structureCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
 
-function figureSpec(): FigureSpec {
+function figureSpec(): CahierFigureSpec {
   return {
     prereglage: 'nuage',
     mark: 'point',
