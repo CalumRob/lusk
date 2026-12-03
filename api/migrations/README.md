@@ -269,13 +269,19 @@ comparison store is packed along the same axis. Keys follow the compact grammar
 to one Bloc of length 1, same provenance, same comparison) and drops the
 per-Cellule relations (`cellule_fact`, `cellule_fact_source`,
 `cellule_dimension`). `densite` is today the only resource in the store; every
-fact is left identical. 050's own guarded tests are retired (applied live); this
-one keeps its guard until it is applied live (050+ rule), including a proof on a
-schema holding `densite` in the 050 layout.
+fact is left identical. 050's own guarded tests are retired (applied live);
+**051 is applied live on 2026-12-02 (#1263)**, so its past-state proofs are
+retired: no guard replays 051 or converts a 050 schema, and no test checks the
+migration file's transaction ownership or conversion. What remains pins current
+behaviour on `api/schema.sql` (see "Which tests remain" below).
 
-### Operator flow
+### Operator flow (historical — 051 was applied live on 2026-12-02, #1263)
 
-`051` is destructive to the 050 store relations and **must be applied in a
+The following records how 051 was applied; it is not a runbook to re-run.
+Future rehearsals run on the owner's PC's local PostgreSQL, never on the Pi
+(see AGENTS.md, "Nothing heavy on the Pi").
+
+`051` was destructive to the 050 store relations and **was applied in a
 short window** with the API of the new release deployed immediately after it.
 The registry row for `densite` already says `storage='cellule'`; at 051's
 `COMMIT` the previous API loses `cellule_fact` and fails every `densite` read,
@@ -290,12 +296,10 @@ process-scoped:
 
 1. Take and restore-test a fresh `pg_dump -Fc`; record the database, schema,
    roles/grants, timestamp and backup location. This dump is the rollback.
-2. Rehearse on `lusk_rehearsal`: restore the dump there and apply 051 with the
-   command below, then compare the counts in step 4. The guarded conversion
-   proof `api/tests/integration/test_cellule_store_http.py` (test
-   `test_migration_051_converts_a_050_schema_to_identical_answers`) proves on
-   `lusk_it_contract` that a schema holding `densite` in the 050 layout answers
-   byte-identically after 051; it does not replace the `lusk_rehearsal` run.
+2. Rehearse on the owner's PC's local PostgreSQL, never on the Pi (owner rule
+   since #1269; see AGENTS.md, "Nothing heavy on the Pi"): restore the dump
+   into a local `lusk_it_*` database and apply 051 with the command below, then
+   compare the counts in step 4.
 3. Record the 050 counts **before** the window (run with the target schema
    first in `search_path`):
 
@@ -379,6 +383,11 @@ The migration is additive except for replacing the 051 group-statistic CHECK
 when absent, so replay is a no-op. It publishes nothing, switches nothing and
 has no down migration.
 
+**052 is applied live on 2026-12-03.** Its past-state proofs are retired
+(replaying 052 on a 051 schema, additivity of the migration file, replay-safe
+constraint creation, migration-file/schema agreement); current behaviour keeps
+its coverage on `api/schema.sql`. See "Which tests remain" below.
+
 ### Operator flow
 
 052 is additive, so the API may be deployed **before or after** it. The legacy
@@ -402,18 +411,30 @@ is a later owner step: it is rehearsed on the owner's PC PostgreSQL and never on
 the Pi (owner rule since #1269). Its runbook is follow-up work, deliberately not
 written here.
 
-**Which 050/051 tests remain (050+ rule, #1265 review).** 050 was applied live;
-its guarded tests stay retired. 051 was applied live on 2026-12-02 (#1263); its
-tests are retired in a separate ticket, not this PR, so
-`test_cellule_bloc_migration_contract.py` (DB-free) and its guarded conversion
-proof in `test_cellule_store_http.py` still run here. 052's DB-free contract is
-`test_cellule_evidence_migration_contract.py`; it also pins the SQL Statut de
-Cellule spelling to `api/read_rows.py` `CELLULE_STATUSES` so the one closed set
-has one spelling. Because 052 is additive, the 051 parity test asserts exact
-declaration equality with the 051 schema **except the named 052 additions** (the
-evidence columns, the optional group `statuses`, and the replaced
-group-statistic constraint) — a byte-for-byte block comparison cannot survive a
-later additive migration.
+**Which tests remain (050+ rule, retirement rule; 051 live 2026-12-02 #1263,
+052 live 2026-12-03).** 050, 051 and 052 are applied live; their past-state
+proofs are retired. Current behaviour keeps its coverage against
+`api/schema.sql`. Migration 051's DB-free contract is
+`api/tests/test_cellule_bloc_migration_contract.py`: the Bloc layout and SQL
+laws, provenance, the packed descriptor, the packed comparison store, the closed
+status set spelled once (`cellule_statut_nom`), reader/publisher grants, and
+exact declaration equality with `api/schema.sql` **except the named 052
+additions** (`ADDED_BY_052`: the evidence columns, the optional group `statuses`,
+and the replaced group-statistic constraint) — a byte-for-byte block comparison
+cannot survive a later additive migration. The guarded writer/reader contracts
+and the legacy-vs-Bloc identity proofs for `densite` and `aedar` in
+`api/tests/integration/test_cellule_store_http.py` stay. Migration 052's DB-free
+contract is `api/tests/test_cellule_evidence_migration_contract.py`: the generic
+evidence columns (nullable, non-negative, non-blank) and constraints under their
+names, the optional per-position group status, the vintage provenance
+(`source_vintage.url/licence/attribution`, `source_vintage_provenance`), and the
+SQL Statut de Cellule spelling pinned to `api/read_rows.py` `CELLULE_STATUSES`
+so the one closed set has one spelling. **Retired with this ticket** (no longer
+run): `test_migration_051_owns_its_transaction_and_converts_050_in_place`,
+`test_migration_052_owns_its_transaction_and_is_additive`, replaying 051/052 on
+a 050/051 schema, `test_migration_051_converts_a_050_schema_to_identical_answers`
+and its `_downgrade_store_to_050` fixture, the 052 `ADD COLUMN`/replay-safe
+proofs, and the migration-file/schema agreement proofs.
 
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
