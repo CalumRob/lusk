@@ -188,6 +188,63 @@ describe('Atelier — une Figure dans le Cahier', () => {
     wrapper.unmount()
   })
 
+  it('montre la même vérité de chargement sur la page Sources et sur la Figure', async () => {
+    let resoudre!: (response: Response) => void
+    let corps: BatchBody | null = null
+    const fetchMock = vi.fn((url: string | URL | Request, init?: RequestInit) => {
+      const path = String(url)
+      if (path === '/api/resources') return Promise.resolve(nativeCatalogueResponse())
+      if (path === '/api/resources/read-batch') {
+        corps = JSON.parse(String(init?.body)) as BatchBody
+        return new Promise<Response>((resolve) => { resoudre = resolve })
+      }
+      return Promise.reject(new Error(`Unexpected fetch ${path}`))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await monter()
+
+    expect(wrapper.get('.cahier-scatter-empty').text()).toBe('Chargement des valeurs…')
+    const entreeSources = wrapper.findAll('.cahier-spine a').find((lien) => lien.text().includes('Sources'))
+    await entreeSources!.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('.atelier-sources__vide').text()).toBe('Chargement des sources…')
+
+    resoudre(new Response(JSON.stringify({
+      contract: 'semantic-read-batch-v2',
+      results: corps!.items.map((item) => ({
+        id: item.id,
+        resource: item.resource,
+        status: 'available',
+        data: item.resource === 'aedar_territorial_aggregate'
+          ? aedarCohort(item.resource, item.target.type as 'commune', [])
+          : observationCohort(item.resource, item.target.type as 'commune', []),
+      })),
+    }), { status: 200 }))
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    await flushPromises()
+    expect(wrapper.get('.atelier-sources__vide').text()).toContain('Les sources apparaîtront')
+    wrapper.unmount()
+  })
+
+  it('montre l’erreur de lecture, jamais le message de vide', async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const path = String(url)
+      if (path === '/api/resources') return nativeCatalogueResponse()
+      if (path === '/api/resources/read-batch') return new Response('indisponible', { status: 503 })
+      throw new Error(`Unexpected fetch ${path}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await monter()
+
+    const etat = wrapper.get('.cahier-scatter-empty')
+    expect(etat.attributes('role')).toBe('alert')
+    expect(etat.text()).toContain('Les valeurs publiées sont indisponibles')
+    expect(wrapper.text()).not.toContain('Aucun territoire ne porte les deux valeurs')
+    wrapper.unmount()
+  })
+
   it('verse les sources de la Figure sur la page Sources du Cahier', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monter()

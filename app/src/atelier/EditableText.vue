@@ -15,8 +15,11 @@ const props = defineProps<{
   label: string
   /** Texte montré quand la valeur est vide, avant toute saisie. */
   placeholder?: string
+  /** Offre « Rétablir » pendant l'édition d'un texte modifié. */
+  resettable?: boolean
+  resetLabel?: string
 }>()
-const emit = defineEmits<{ commit: [value: string] }>()
+const emit = defineEmits<{ commit: [value: string]; reset: [] }>()
 
 const edition = ref(false)
 const brouillon = ref('')
@@ -42,21 +45,40 @@ function annuler(): void {
   annule = true
   edition.value = false
 }
+
+/** Rend le texte engendré : le parent efface sa surcharge, rien n'est validé. */
+function retablir(): void {
+  annule = true
+  edition.value = false
+  emit('reset')
+}
 </script>
 
 <template>
   <component :is="tag" class="atelier-editable">
-    <input
+    <span
       v-if="edition"
-      ref="champ"
-      v-model="brouillon"
-      class="atelier-editable__input atelier-titre-champ"
-      type="text"
-      :aria-label="label"
-      @keydown.enter.prevent="terminer"
-      @keydown.esc.prevent.stop="annuler"
-      @blur="terminer"
-    />
+      class="atelier-editable__edition"
+      :class="{ 'atelier-editable__edition--avec-retablir': props.resettable }"
+    >
+      <input
+        ref="champ"
+        v-model="brouillon"
+        class="atelier-editable__input atelier-titre-champ"
+        type="text"
+        :aria-label="label"
+        @keydown.enter.prevent="terminer"
+        @keydown.esc.prevent.stop="annuler"
+        @blur="terminer"
+      />
+      <button
+        v-if="props.resettable"
+        type="button"
+        class="atelier-editable__retablir"
+        @mousedown.prevent
+        @click="retablir"
+      >{{ props.resetLabel }}</button>
+    </span>
     <button
       v-else
       type="button"
@@ -92,6 +114,27 @@ function annuler(): void {
 .atelier-editable:hover .atelier-editable__crayon,
 .atelier-editable:focus-within .atelier-editable__crayon { opacity: 0.85; }
 @media (hover: none) { .atelier-editable__crayon { opacity: 0.4; } }
+.atelier-editable__edition {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.atelier-editable__edition .atelier-editable__input { flex: 1 1 auto; }
+.atelier-editable__edition--avec-retablir .atelier-editable__input { flex: 0 1 auto; width: auto; }
+.atelier-editable__retablir {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--red);
+  font: 500 0.8125rem/1.4 var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.atelier-editable__retablir:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
 .atelier-editable__input {
   box-sizing: border-box;
   width: 100%;

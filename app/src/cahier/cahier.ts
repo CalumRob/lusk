@@ -24,7 +24,8 @@ import { isRecord } from '@/payload/semanticRows'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import {
-  FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark, type CahierFigureSpec,
+  FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS,
+  type FigureLevel, type FigureMark, type CahierFigureSpec,
 } from './figure/types'
 
 export const CAHIER_SCHEMA_VERSION = 2 as const
@@ -197,9 +198,12 @@ function figureInvalidPath(value: unknown): string | null {
 
   const alignments = value.alignments
   if (alignments !== undefined) {
+    const alignementsValides = FIGURE_ALIGNMENTS as readonly string[]
     if (!isRecord(alignments) || !hasOnlyKeys(alignments, ['title', 'subtitle']) ||
-        !['title', 'subtitle'].every((key) =>
-          alignments[key] === undefined || alignments[key] === 'gauche' || alignments[key] === 'centre')) {
+        !['title', 'subtitle'].every((key) => {
+          const texte = alignments[key]
+          return texte === undefined || (typeof texte === 'string' && alignementsValides.includes(texte))
+        })) {
       return 'figure.alignments'
     }
   }

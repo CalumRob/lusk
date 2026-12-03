@@ -614,11 +614,7 @@ dialog.cahier-dialog.atelier-dialog-suppression {
   letter-spacing: var(--text-caption-tracking);
 }
 .atelier-sources__liste li { overflow-wrap: anywhere; }
-.atelier-figure-erreur {
-  margin: var(--space-3) 0 0;
-  color: var(--red);
-  font: var(--type-figure-legend);
-}
+.atelier-sources__vide[role="alert"] { color: var(--red); }
 
 /* ------------------------------------------- Markdown propre au lecteur */
 

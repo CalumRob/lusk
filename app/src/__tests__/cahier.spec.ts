@@ -5,6 +5,7 @@ import {
   parseCahier, type Cahier,
 } from '../cahier/cahier'
 import type { CahierFigureSpec } from '../cahier/figure/types'
+import { FIGURE_ALIGNMENTS } from '../cahier/figure/types'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
@@ -347,6 +348,21 @@ describe('cahier — modèle pur', () => {
         }],
       })
       expect(resultat.ok).toBe(true)
+    }
+  })
+
+  it('accepte exactement les alignements de FIGURE_ALIGNMENTS', () => {
+    for (const valeur of FIGURE_ALIGNMENTS) {
+      const resultat = parseCahier({
+        ...cahierDeuxPages(),
+        pages: [{
+          id: 'p', title: 'T',
+          rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+            { kind: 'figure', id: 'b', figure: { ...figureNuage(), alignments: { title: valeur, subtitle: valeur } } },
+          ] }] }],
+        }],
+      })
+      expect(resultat.ok, valeur).toBe(true)
     }
   })
 

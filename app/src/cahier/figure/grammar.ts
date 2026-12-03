@@ -20,9 +20,10 @@ import {
   FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
   FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
-} from './content'
+} from '../content'
 import type { FigureDiscoveryResource } from './discovery'
 import type { FigureAlignment, FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
+import { FIGURE_ALIGNEMENT_DEFAUT } from './types'
 
 export interface FigureTerritory {
   id: string
@@ -290,8 +291,8 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     titleVisible: spec.display.title,
     subtitle: subtitleTexte,
     subtitleVisible: spec.display.subtitle === true,
-    titleAlign: spec.alignments?.title ?? 'gauche',
-    subtitleAlign: spec.alignments?.subtitle ?? 'gauche',
+    titleAlign: spec.alignments?.title ?? FIGURE_ALIGNEMENT_DEFAUT,
+    subtitleAlign: spec.alignments?.subtitle ?? FIGURE_ALIGNEMENT_DEFAUT,
     axes,
     points,
     nonTracees: { count: nonTracees.length, rows: nonTracees },

@@ -33,7 +33,11 @@ export interface FigureCell {
 }
 
 /** L'alignement d'un texte de Figure : à gauche ou au centre. */
-export type FigureAlignment = 'gauche' | 'centre'
+export const FIGURE_ALIGNMENTS = ['gauche', 'centre'] as const
+export type FigureAlignment = (typeof FIGURE_ALIGNMENTS)[number]
+
+/** L'alignement appliqué quand l'auteur n'en a pas choisi. */
+export const FIGURE_ALIGNEMENT_DEFAUT: FigureAlignment = FIGURE_ALIGNMENTS[0]
 
 /** Les éléments partagés : présents par défaut, chacun retirable par l'auteur. */
 export interface FigureDisplay {
@@ -48,6 +52,7 @@ export interface FigureDisplay {
 /** Les textes de l'auteur ; absents, l'élément est généré depuis ses variables. */
 export interface FigureTexts {
   title?: string
+  /** Un sous-titre écrit reste caché tant que `display.subtitle` n'est pas vrai. */
   subtitle?: string
   x?: string
   y?: string

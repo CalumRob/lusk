@@ -10,7 +10,7 @@ import {
   FIGURE_AJOUTER_LA_FIGURE_LABEL, FIGURE_AUTRE_STYLE_LABEL, FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT,
   FIGURE_CHARGEMENT_TEXT, FIGURE_CHOISIR_INDICATEURS_LABEL, FIGURE_ENCODING_LABELS,
   FIGURE_NIVEAU_LABEL, FIGURE_RETENTER_LABEL,
-} from '@/cahier/figure/content'
+} from '@/cahier/content'
 import { niveauAutorise, type FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from '@/cahier/figure/prereglages'
 import type { FigureCell, FigureEncoding, FigureLevel, CahierFigureSpec } from '@/cahier/figure/types'

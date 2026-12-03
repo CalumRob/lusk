@@ -72,6 +72,10 @@ const props = withDefaults(defineProps<{
   /** True while the caller's reads are still settling; never shows the empty message then. */
   loading?: boolean
   loadingText?: string
+  /** The read error; shown instead of the empty message, because the result is unknown. */
+  errorText?: string
+  /** Accessible name of the in-plot control group, owned by the caller's content. */
+  controlsLabel: string
   /** Formats one tick; the default is fr-FR with `digits` decimals. */
   formatTick?: (value: number, digits: number) => string
   /** Smallest nice-number step for the full-view maximum. */
@@ -83,6 +87,7 @@ const props = withDefaults(defineProps<{
   emptyText: '',
   loading: false,
   loadingText: '',
+  errorText: '',
   formatTick: (value: number, digits: number) => formaterNombreFR(value, digits),
   domainStep: 5,
 })
@@ -407,8 +412,9 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
     <figcaption v-if="title" class="cahier-figure-title">{{ title }}</figcaption>
     <slot name="header" />
     <!-- « non tracés » n'est plus affiché ; le vide honnête attend la fin des lectures. -->
-    <p v-if="!points.length" class="cahier-scatter-empty" :role="loading ? 'status' : undefined">
-      {{ loading ? loadingText : emptyText }}
+    <p v-if="!points.length" class="cahier-scatter-empty"
+      :role="errorText ? 'alert' : loading ? 'status' : undefined">
+      {{ errorText || (loading ? loadingText : emptyText) }}
     </p>
     <div :id="regionId" ref="scrollport" class="cahier-scatter-scroll" role="region" :tabindex="scrollable ? 0 : -1"
       :aria-label="scrollable ? 'Graphique défilant : flèches gauche et droite pour faire défiler' : 'Graphique'"
@@ -429,7 +435,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
         <div ref="plot" class="cahier-scatter-plot" :style="{ aspectRatio: `${geometry.width} / ${geometry.height}` }">
           <!-- The figure's controls sit inside the plot, top right; the caller's
                settings button shares the row and the figure fades the row out. -->
-          <div class="cahier-scatter-tools" role="group" aria-label="Zoom du graphique">
+          <div class="cahier-scatter-tools" role="group" :aria-label="controlsLabel">
             <slot name="controls" />
             <CahierActionButton class="cahier-scatter-tool" aria-label="Dézoomer" title="Dézoomer"
               :disabled="!zoomed" @click="zoomOut">
@@ -531,6 +537,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 .cahier-scatter-scroll { overflow-x: auto; }
 .cahier-scatter-scroll > .cahier-figure-frame { min-inline-size: 0; width: 100%; }
 .cahier-scatter-empty { margin: 0; color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); overflow-wrap: anywhere; }
+.cahier-scatter-empty[role="alert"] { color: var(--red); }
 .cahier-scatter-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg.is-zoomed { cursor: grab; touch-action: none; }

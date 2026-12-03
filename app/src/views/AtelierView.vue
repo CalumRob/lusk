@@ -50,10 +50,6 @@ import {
   type Cahier, type CahierPage, type CahierRangee, type FigureBloc, type TextBloc,
 } from '@/cahier/cahier'
 import { cahierSources } from '@/cahier/figure/grammar'
-import {
-  FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
-  FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-} from '@/cahier/figure/content'
 import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
 import CahierFigure from '@/cahier/figure/CahierFigure.vue'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -69,7 +65,9 @@ import {
   AJOUTER_COLONNE_LABEL, AJOUTER_FIGURE_LABEL, AJOUTER_RANGEE_LABEL, AJOUTER_TEXTE_LABEL,
   ALIGNER_HAUT_RANGEE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
   CENTRER_RANGEE_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT,
-  ENCADRER_RANGEE_LABEL, FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
+  ENCADRER_RANGEE_LABEL, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
+  FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   INVERSER_COLONNES_LABEL, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT,
   NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, REPARTITION_LABEL,
   RETIRER_ENCADRE_LABEL, RETIRER_RANGEE_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL,
@@ -207,14 +205,16 @@ const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((fi
 const sourcesCahier = computed(() => cahierSources(cahierFigures(cahier.value), cohorts.value))
 
 /**
- * Tant que la référence, le catalogue ou les valeurs ne sont pas retombés, la
- * Figure montre un chargement : le message de vide n'apparaît qu'après.
+ * L'unique état de chargement des lectures : ses trois propriétaires (catalogue,
+ * référence, valeurs) en sont la source. La Figure et la page Sources lisent
+ * cette seule vérité, pour que leurs messages ne puissent jamais diverger.
  */
-const figuresEnChargement = computed(() => figuresChargement.value || (
-  figuresLues.value.length > 0
-  && !figuresErreur.value && !referenceErreur.value && !catalogueErreur.value
-  && (reference.value === null || discovery.value === null)
-))
+const lecturesEnChargement = computed(() =>
+  catalogueChargement.value || referenceChargement.value || figuresChargement.value)
+
+/** L'unique erreur des lectures, quelle qu'en soit l'étape fautive. */
+const erreurLectures = computed(() =>
+  figuresErreur.value ?? referenceErreur.value ?? catalogueErreur.value)
 
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {
@@ -461,6 +461,7 @@ async function lireFigures(): Promise<void> {
     cohorts.value = resultat
   } catch {
     if (sequence !== sequenceFigures || controleur.signal.aborted) return
+    cohorts.value = []
     figuresErreur.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
     if (sequence === sequenceFigures) figuresChargement.value = false
@@ -1360,7 +1361,8 @@ onBeforeUnmount(() => {
                             :reference="reference ?? []"
                             :cohorts="cohorts"
                             :discovery="discovery ?? []"
-                            :loading="figuresEnChargement"
+                            :loading="lecturesEnChargement"
+                            :erreur="erreurLectures"
                             @update="mettreAJourFigure(bloc.id, $event)"
                             @remove="retirerFigure(bloc.id)"
                             @move="deplacerBlocDUnCran(pageCourante.id, bloc.id, $event)"
@@ -1395,9 +1397,6 @@ onBeforeUnmount(() => {
 
                 <p v-if="!pageHasBlocs(pageCourante)" class="atelier-page__vide">
                   {{ EMPTY_PAGE_TEXT }}
-                </p>
-                <p v-if="figuresErreur || referenceErreur || catalogueErreur" class="atelier-figure-erreur" role="alert">
-                  {{ figuresErreur ?? referenceErreur ?? catalogueErreur }}
                 </p>
 
                 <div class="atelier-page__ajouts">
@@ -1439,8 +1438,12 @@ onBeforeUnmount(() => {
                     {{ SOURCES_LABEL }}
                   </h2>
                 </header>
-                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide">
-                  {{ figuresChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT }}
+                <p
+                  v-if="sourcesCahier.length === 0"
+                  class="atelier-sources__vide"
+                  :role="erreurLectures ? 'alert' : undefined"
+                >
+                  {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li

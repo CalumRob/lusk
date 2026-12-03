@@ -289,6 +289,47 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 
+  it('offre « Rétablir » pendant l’édition d’un titre d’axe modifié', async () => {
+    const wrapper = monte(spec({ texts: { x: 'Mon axe' } }))
+    const xTitre = () => wrapper.get('.cahier-figure__axe-titre-x')
+
+    await xTitre().get('.atelier-editable__bouton').trigger('click')
+    const retablir = xTitre().get('.atelier-editable__retablir')
+    expect(retablir.text()).toBe('Rétablir')
+    await retablir.trigger('click')
+
+    const update = wrapper.emitted('update')!.at(-1)![0] as { texts: Record<string, string> }
+    expect(update.texts.x).toBeUndefined()
+    expect(xTitre().find('input').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('n’offre « Rétablir » que sur un texte modifié', async () => {
+    const wrapper = monte()
+    await wrapper.get('.cahier-figure__axe-titre-x .atelier-editable__bouton').trigger('click')
+    expect(wrapper.find('.atelier-editable__retablir').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('rétablit aussi le libellé de la légende', async () => {
+    const wrapper = monte(spec({ texts: { legend: 'Communes littorales' } }))
+    const legende = () => wrapper.get('.cahier-figure-legend')
+
+    await legende().get('.atelier-editable__bouton').trigger('click')
+    await legende().get('.atelier-editable__retablir').trigger('click')
+    const update = wrapper.emitted('update')!.at(-1)![0] as { texts: Record<string, string> }
+    expect(update.texts.legend).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('nomme l’éditeur de légende autrement que la légende elle-même', async () => {
+    const wrapper = monte()
+    expect(wrapper.get('.cahier-figure-legend').attributes('aria-label')).toBe('Légende')
+    await wrapper.get('.cahier-figure-legend .atelier-editable__bouton').trigger('click')
+    expect(wrapper.get('.cahier-figure-legend input').attributes('aria-label')).toBe('Libellé de la légende')
+    wrapper.unmount()
+  })
+
   it('laisse les titres d’axes se replier, jamais se tronquer', () => {
     const source = figureSource()
     expect(source).toMatch(/\.cahier-figure-axis-title\)\s*\{\s*white-space:\s*normal/su)
@@ -310,6 +351,7 @@ describe('Bloc Figure — parties communes', () => {
   it('place les réglages et le zoom dans le coin supérieur droit du tracé', () => {
     const wrapper = monte()
     const tools = wrapper.get('.cahier-scatter-plot .cahier-scatter-tools')
+    expect(tools.attributes('aria-label')).toBe('Commandes de la figure')
     expect(tools.find('.cahier-figure__reglages-bouton').exists()).toBe(true)
     expect(tools.findAll('button[aria-label]').map((button) => button.attributes('aria-label'))).toEqual([
       'Dézoomer', 'Zoomer', 'Réinitialiser le zoom',
@@ -317,12 +359,47 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 
+  it('nomme le groupe de commandes pour la Figure entière, réglages compris', () => {
+    const wrapper = monte()
+    const tools = wrapper.get('.cahier-scatter-tools')
+    expect(tools.text()).toContain('Réglages')
+    expect(tools.attributes('aria-label')).toBe('Commandes de la figure')
+    wrapper.unmount()
+  })
+
+  it('laisse le champ du titre d’axe Y cliquable pendant l’édition', async () => {
+    const wrapper = monte(spec({ texts: { y: 'Mon axe' } }))
+    const yTitre = () => wrapper.get('.cahier-figure-axis-title--y')
+    await yTitre().get('.atelier-editable__bouton').trigger('click')
+    const champ = yTitre().get('input')
+    await champ.trigger('click')
+    expect(yTitre().find('input').exists()).toBe(true)
+
+    const source = figureSource()
+    expect(source).toMatch(/\.cahier-figure-axis-title--y \.atelier-editable__input\)\s*\{[^}]*pointer-events:\s*auto/su)
+    wrapper.unmount()
+  })
+
   it('efface les commandes tant que la Figure n’est pas survolée, et les garde au clavier et au toucher', () => {
     const source = figureSource()
-    expect(source).toMatch(/\.cahier-figure :deep\(\.cahier-scatter-tools\)\s*\{[^}]*opacity:\s*0/su)
+    expect(source).toMatch(/\.cahier-figure :deep\(\.cahier-scatter-tools\)\s*\{[^}]*opacity:\s*0[^}]*ease-out/su)
     expect(source).toMatch(/\.cahier-figure:hover :deep\(\.cahier-scatter-tools\)[^{]*\{[^}]*opacity:\s*1/su)
     expect(source).toMatch(/\.cahier-figure:focus-within :deep\(\.cahier-scatter-tools\)[^{]*\{[^}]*opacity:\s*1/su)
     expect(source).toMatch(/@media \(hover: none\)[\s\S]*?\.cahier-scatter-tools[^}]*opacity:\s*1/su)
+    expect(source).toMatch(/\.cahier-figure__alignement-bouton\s*\{[^}]*padding:\s*var\(--space-1\)\s+var\(--space-2\)/su)
+  })
+
+  it('montre l’erreur de lecture à la place du message de vide', () => {
+    const wrapper = monte(spec(), 'figure-test', {
+      cohorts: [],
+      loading: false,
+      erreur: 'Les valeurs publiées sont indisponibles : les figures ne peuvent pas être tracées.',
+    })
+    const etat = wrapper.get('.cahier-scatter-empty')
+    expect(etat.text()).toBe('Les valeurs publiées sont indisponibles : les figures ne peuvent pas être tracées.')
+    expect(etat.attributes('role')).toBe('alert')
+    expect(wrapper.text()).not.toContain('Aucun territoire ne porte les deux valeurs')
+    wrapper.unmount()
   })
 
   it('montre un chargement tant que les lectures ne sont pas retombées', () => {

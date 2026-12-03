@@ -62,6 +62,7 @@ interface MountOptions {
   emptyText?: string
   loading?: boolean
   loadingText?: string
+  errorText?: string
   yTitle?: string
 }
 
@@ -88,6 +89,8 @@ function mountCloud(options: MountOptions = {}) {
       emptyText: options.emptyText ?? 'Vide',
       loading: options.loading ?? false,
       loadingText: options.loadingText ?? 'Chargement…',
+      errorText: options.errorText ?? '',
+      controlsLabel: 'Commandes de test',
       formatTick: options.formatTick,
     },
     slots: {
@@ -228,10 +231,12 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
         domainValues: [0, 30],
         regionId: 'region-test',
         plotLabel: 'Nuage de test',
+        controlsLabel: 'Commandes de test',
       },
       slots: { controls: '<button class="test-settings" type="button">Réglages</button>' },
     })
     const row = wrapper.get('.cahier-scatter-plot .cahier-scatter-tools')
+    expect(row.attributes('aria-label')).toBe('Commandes de test')
     expect(row.find('.test-settings').exists()).toBe(true)
     expect(row.findAll('button[aria-label]').map((button) => button.attributes('aria-label'))).toEqual([
       'Dézoomer', 'Zoomer', 'Réinitialiser le zoom',
@@ -398,6 +403,15 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     const state = wrapper.get('.cahier-scatter-empty')
     expect(state.text()).toBe('Chargement des valeurs…')
     expect(state.attributes('role')).toBe('status')
+    expect(wrapper.text()).not.toContain('Aucun point.')
+    wrapper.unmount()
+  })
+
+  it('shows the read error instead of the empty message, because the result is unknown', () => {
+    const { wrapper } = mountCloud({ points: [], errorText: 'Valeurs indisponibles.', emptyText: 'Aucun point.' })
+    const state = wrapper.get('.cahier-scatter-empty')
+    expect(state.text()).toBe('Valeurs indisponibles.')
+    expect(state.attributes('role')).toBe('alert')
     expect(wrapper.text()).not.toContain('Aucun point.')
     wrapper.unmount()
   })

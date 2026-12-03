@@ -28,15 +28,15 @@ import {
 import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_ALIGNEMENT_SOUS_TITRE_LABEL, FIGURE_ALIGNEMENT_TITRE_LABEL, FIGURE_ALIGNER_GAUCHE_LABEL,
-  FIGURE_CENTRER_LABEL, FIGURE_ELEMENT_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
-  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
-  FIGURE_REGLAGES_BOUTON_LABEL, FIGURE_REGLAGES_LABEL, FIGURE_RETIRER_LABEL, FIGURE_SANS_SOURCE_TEXT,
-  FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL, FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL,
-  FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel, figureTitreAxeLabel,
-} from './content'
+  FIGURE_CENTRER_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_ELEMENT_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
+  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
+  FIGURE_REGLAGES_BOUTON_LABEL, FIGURE_REGLAGES_LABEL, FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
+  FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
+  FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL,
+  FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
+} from '../content'
 import { sourceEvidence } from './sources'
 import type { Territoire } from '@/payload/types'
-import { SOURCES_LABEL } from '@/cahier/content'
 
 const props = withDefaults(defineProps<{
   figure: CahierFigureSpec
@@ -50,10 +50,13 @@ const props = withDefaults(defineProps<{
   editable?: boolean
   /** Vrai tant que les lectures de la Figure ne sont pas retombées. */
   loading?: boolean
+  /** Le message d'erreur des lectures ; le vide n'est alors jamais montré. */
+  erreur?: string | null
 }>(), {
   position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
   editable: true,
   loading: false,
+  erreur: null,
 })
 
 const emit = defineEmits<{
@@ -124,31 +127,11 @@ function ecrireTextes(texts: CahierFigureSpec['texts']): void {
   emit('update', { ...props.figure, texts })
 }
 
-function definirTitre(value: string): void {
+/** L'unique écriture d'un texte : vide, la surcharge disparaît et le défaut revient. */
+function ecrireTexte(cle: keyof CahierFigureSpec['texts'], valeur: string): void {
   const texts = { ...props.figure.texts }
-  if (value) texts.title = value
-  else delete texts.title
-  ecrireTextes(texts)
-}
-
-function definirSousTitre(value: string): void {
-  const texts = { ...props.figure.texts }
-  if (value) texts.subtitle = value
-  else delete texts.subtitle
-  ecrireTextes(texts)
-}
-
-function definirTitreAxe(axe: 'x' | 'y', value: string): void {
-  const texts = { ...props.figure.texts }
-  if (value) texts[axe] = value
-  else delete texts[axe]
-  ecrireTextes(texts)
-}
-
-function definirLegende(_key: string, value: string): void {
-  const texts = { ...props.figure.texts }
-  if (value) texts.legend = value
-  else delete texts.legend
+  if (valeur) texts[cle] = valeur
+  else delete texts[cle]
   ecrireTextes(texts)
 }
 
@@ -175,7 +158,10 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
           :class="`is-${modele.titleAlign}`"
           :label="FIGURE_TITRE_LABEL"
           :model-value="modele.title"
-          @commit="definirTitre"
+          :resettable="!modele.titleGenerated"
+          :reset-label="FIGURE_RETABLIR_LABEL"
+          @commit="ecrireTexte('title', $event)"
+          @reset="ecrireTexte('title', '')"
         />
         <h3
           v-else-if="modele.titleVisible"
@@ -191,7 +177,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
           :label="FIGURE_SOUS_TITRE_LABEL"
           :placeholder="FIGURE_SOUS_TITRE_PLACEHOLDER"
           :model-value="modele.subtitle ?? ''"
-          @commit="definirSousTitre"
+          @commit="ecrireTexte('subtitle', $event)"
         />
         <p
           v-else-if="modele.subtitleVisible && modele.subtitle"
@@ -286,6 +272,8 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :empty-text="modele.emptyText ?? ''"
       :loading="props.loading"
       :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
+      :error-text="props.erreur ?? ''"
+      :controls-label="FIGURE_COMMANDES_LABEL"
     >
       <template v-if="props.editable" #controls>
         <button
@@ -309,7 +297,10 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
             tag="span"
             :label="figureTitreAxeLabel('y')"
             :model-value="titreAxe('y')!.title"
-            @commit="definirTitreAxe('y', $event)"
+            :resettable="!titreAxe('y')!.generated"
+            :reset-label="FIGURE_RETABLIR_LABEL"
+            @commit="ecrireTexte('y', $event)"
+            @reset="ecrireTexte('y', '')"
           >
             <span v-for="(ligne, index) in lines" :key="index" class="cahier-figure-axis-title__line">{{ ligne }}</span>
           </EditableText>
@@ -329,7 +320,10 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
         tag="span"
         :label="figureTitreAxeLabel('x')"
         :model-value="titreAxe('x')!.title"
-        @commit="definirTitreAxe('x', $event)"
+        :resettable="!titreAxe('x')!.generated"
+        :reset-label="FIGURE_RETABLIR_LABEL"
+        @commit="ecrireTexte('x', $event)"
+        @reset="ecrireTexte('x', '')"
       />
       <template v-else>{{ titreAxe('x')!.title }}</template>
     </div>
@@ -345,9 +339,12 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
           v-if="props.editable"
           tag="span"
           class="cahier-figure-legend-label"
-          :label="FIGURE_LEGENDE_LABEL"
+          :label="FIGURE_LEGENDE_LIBELLE_LABEL"
           :model-value="entry.label"
-          @commit="definirLegende(entry.key, $event)"
+          :resettable="Boolean(props.figure.texts.legend)"
+          :reset-label="FIGURE_RETABLIR_LABEL"
+          @commit="ecrireTexte('legend', $event)"
+          @reset="ecrireTexte('legend', '')"
         />
         <span v-else class="cahier-figure-legend-label">{{ entry.label }}</span>
       </template>
@@ -363,7 +360,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
           :source="sourceEvidence(source)"
         />
       </template>
-      <span v-else>{{ props.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT : FIGURE_SANS_SOURCE_TEXT }}</span>
+      <span v-else-if="!props.erreur">{{ props.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT : FIGURE_SANS_SOURCE_TEXT }}</span>
     </div>
   </figure>
 </template>
@@ -381,7 +378,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 
 /* Les commandes vivent dans le coin du tracé : effacées au repos, pleines au
    survol ou au focus clavier, toujours visibles au toucher. */
-.cahier-figure :deep(.cahier-scatter-tools) { opacity: 0; transition: opacity 120ms ease; }
+.cahier-figure :deep(.cahier-scatter-tools) { opacity: 0; transition: opacity 120ms ease-out; }
 .cahier-figure:hover :deep(.cahier-scatter-tools),
 .cahier-figure:focus-within :deep(.cahier-scatter-tools) { opacity: 1; }
 @media (hover: none) {
@@ -420,7 +417,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 .cahier-figure__alignement { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .cahier-figure__alignement-label { color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-figure__alignement-bouton {
-  padding: 0.2rem 0.5rem;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid color-mix(in srgb, var(--cahier-default) 24%, transparent);
   background: transparent;
   color: inherit;
@@ -437,6 +434,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 .cahier-figure :deep(.cahier-figure-axis-title--y .atelier-editable__input) {
   min-width: 0;
   width: 100%;
+  pointer-events: auto;
 }
 .cahier-figure__non-rendue { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .cahier-figure__axe-titre-x {

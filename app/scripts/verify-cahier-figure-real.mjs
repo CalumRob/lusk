@@ -11,7 +11,7 @@
  *
  * Captures at 1440 and 390:
  *   dialog-styles, dialog-indicateurs, nuage-repos, nuage-survole,
- *   nuage-sous-titre-centre, axe-en-edition, chargement.
+ *   nuage-sous-titre-centre, axe-en-edition, axe-retablir, chargement.
  *
  * Run from app/:
  *   CAHIER_FIGURE_EVIDENCE_DIR=/path/outside/the/repo npm run verify:cahier-figure-real
@@ -137,7 +137,13 @@ async function captureScenario(width) {
   await figure.locator('.cahier-figure__axe-titre-x .atelier-editable__bouton').click()
   await figure.locator('.cahier-figure__axe-titre-x input').fill('Part des adresses à 15 min à vélo')
   await shot(page, 'axe-en-edition', width, figure)
-  await figure.locator('.cahier-figure__axe-titre-x input').press('Escape')
+  await figure.locator('.cahier-figure__axe-titre-x input').press('Enter')
+
+  /* Le titre modifié rouvert : l'action « Rétablir » est alors visible. */
+  await figure.locator('.cahier-figure__axe-titre-x .atelier-editable__bouton').click()
+  await figure.locator('.cahier-figure__axe-titre-x .atelier-editable__retablir').waitFor()
+  await shot(page, 'axe-retablir', width, figure)
+  await figure.locator('.cahier-figure__axe-titre-x .atelier-editable__retablir').click()
 
   /* L'état de chargement : un second nuage dont la lecture est retardée par le
      réseau du navigateur (aucune interception de requête). */
