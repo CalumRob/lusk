@@ -817,7 +817,7 @@ def test_aedar_round_trip_from_pre052_vintage_byte_identical():
         fixture.publisher.execute(
             """UPDATE source_vintage
                  SET url=NULL, licence=NULL, attribution=NULL
-                 WHERE source_id='aedar_bretagne'""")
+                 WHERE source_id='aedar_fixture'""")
         avant = _aedar_raw_answers(fixture.client, plan)
         for label, (status, content) in avant.items():
             assert status == 200, (label, status, content[:500])
@@ -832,7 +832,7 @@ def test_aedar_round_trip_from_pre052_vintage_byte_identical():
         _assert_aedar_answers_match(fixture.client, plan, avant)
         vintage = fixture.publisher.execute(
             """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
         ).fetchone()
         assert vintage is not None and all(value is not None for value in vintage), vintage
 
@@ -848,23 +848,23 @@ def test_aedar_vintage_provenance_conflict_refuses_with_zero_writes():
     with cellule_store_fixture(include_aedar=True) as fixture:
         before = fixture.publisher.execute(
             """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
         ).fetchone()
         bloc_before = fixture.publisher.execute(
             "SELECT count(*) FROM cellule_bloc").fetchone()[0]
         fixture.publisher.execute(
             """UPDATE source_vintage SET url='https://stored-different'
-               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'""")
+               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'""")
         stored = fixture.publisher.execute(
             """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
         ).fetchone()
         import pytest as _pytest
         with _pytest.raises(Exception):
             _run_fixture(fixture, "to-cellules")
         after = fixture.publisher.execute(
             """SELECT url, licence, attribution FROM source_vintage
-               WHERE source_id='aedar_bretagne' AND vintage_id='2026-v1'"""
+               WHERE source_id='aedar_fixture' AND vintage_id='2026-v1'"""
         ).fetchone()
         assert after == stored, (after, stored)
         assert fixture.publisher.execute(
