@@ -201,6 +201,12 @@ describe('atelier — Page ouverte et en-tête partagé', () => {
     expect(entete.find('.fiche-titre h1').text()).toContain('Cahier sans titre')
     expect(entete.find('.atelier-partager').text()).toContain(PARTAGER_LABEL)
     expect(entete.find('.atelier-mes-cahiers-bouton').text()).toContain(MES_CAHIERS_LABEL)
+    // Les deux actions portent le rôle de lien de l'en-tête, pas le rouge du
+    // Cahier, et rien ne les sépare qu'un espacement.
+    expect(entete.find('.atelier-partager').classes()).toContain('entete-lien')
+    expect(entete.find('.atelier-mes-cahiers-bouton').classes()).toContain('entete-lien')
+    expect(entete.find('.atelier-lien-separateur').exists()).toBe(false)
+    expect(entete.find('.atelier-partager').classes()).not.toContain('atelier-lien')
     expect(entete.find('.puce-type').exists()).toBe(false)
     expect(entete.find('[role="tab"]').exists()).toBe(false)
     expect(wrapper.find('.atelier-running-head').exists()).toBe(false)
@@ -739,9 +745,10 @@ describe('atelier — structure visuelle du Cahier', () => {
 
   it('présente « Ajouter une page » sur le papier du Cahier, profond au survol et au focus', () => {
     const source = sommaireCss()
-    expect(source).toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--paper\);[^}]*color:\s*var\(--ink\)/su)
-    expect(source).not.toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--paper-deep\)/su)
-    expect(source).toMatch(/\.atelier-sommaire-ajouter:hover,\s*\.atelier-sommaire-ajouter:focus-visible\s*\{\s*background:\s*var\(--paper-deep\)/su)
+    expect(source).toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).not.toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper-deep\)/su)
+    expect(source).not.toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--paper\)/su)
+    expect(source).toMatch(/\.atelier-sommaire-ajouter:hover,\s*\.atelier-sommaire-ajouter:focus-visible\s*\{\s*background:\s*var\(--editorial-paper-deep\)/su)
     expect(source).toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*width:\s*100%/su)
   })
 

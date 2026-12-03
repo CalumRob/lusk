@@ -148,7 +148,7 @@ function deposer(cibleId: string, event: Event): void {
   padding: 0 var(--space-3);
   border: 1px dashed var(--red);
   border-radius: 0;
-  background: var(--paper);
+  background: var(--editorial-paper);
   color: var(--ink);
   font: var(--type-figure-label);
   cursor: pointer;
@@ -156,7 +156,7 @@ function deposer(cibleId: string, event: Event): void {
 
 .atelier-sommaire-ajouter:hover,
 .atelier-sommaire-ajouter:focus-visible {
-  background: var(--paper-deep);
+  background: var(--editorial-paper-deep);
 }
 
 .atelier-sommaire-ajouter:focus-visible {

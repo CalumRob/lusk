@@ -62,19 +62,9 @@
 .atelier-cahier-titre .atelier-editable__input { min-width: 0; max-width: 100%; }
 
 /* Deux commandes discrètes sous le titre, au centre comme les actions de la
-   fiche. */
-.atelier-lien {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--red);
-  font: var(--type-figure-label);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.atelier-lien:hover { text-decoration: underline; text-underline-offset: 0.18em; }
-.atelier-lien:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.atelier-lien-separateur { color: var(--text-tertiary); }
+   fiche. Leur style est celui des liens d'appartenance de la fiche, porté par
+   la classe partagée `entete-lien` (`EnTeteEditorial.vue`) : même police,
+   même couleur, même survol, jamais le rouge de marge du Cahier. */
 
 .atelier-notice {
   margin: var(--space-4) 0;

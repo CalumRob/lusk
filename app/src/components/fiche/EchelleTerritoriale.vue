@@ -33,12 +33,12 @@ const actuel = computed(() => props.echelons[0]?.territoire ?? null)
     <template v-for="(echelon, index) in echelons" :key="echelon.territoire">
       <span
         v-if="echelon.territoire === actuel"
-        class="echelle-territoriale-actuel"
+        class="echelle-territoriale-actuel entete-lien entete-lien--actuel"
         aria-current="page"
       >{{ echelon.nom }}</span>
       <RouterLink
         v-else
-        class="echelle-territoriale-lien"
+        class="echelle-territoriale-lien entete-lien"
         :to="lienFiche(echelon)"
       >{{ echelon.nom }}</RouterLink>
       <AppIcon
@@ -57,19 +57,11 @@ const actuel = computed(() => props.echelons[0]?.territoire ?? null)
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-  font: var(--text-body-sm);
 }
 
-.echelle-territoriale-lien {
-  color: var(--accent-primary);
-  font-weight: 500;
-}
-
-.echelle-territoriale-actuel {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
+/* Les liens et l'échelon courant portent la classe partagée `entete-lien`
+ * (`EnTeteEditorial.vue`) : la même typographie et le même survol que les
+ * actions de l'Atelier. Seul le séparateur reste propre à l'échelle. */
 .echelle-territoriale-separateur {
   color: var(--text-tertiary);
 }

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it } from 'vitest'
@@ -34,7 +37,7 @@ describe('EnTeteEditorial — parties facultatives', () => {
       fil,
       titre: 'Commune C',
       typeLabel: 'Commune',
-      echelons: [territoiresFixture[0]!],
+      echelons: [territoiresFixture[3]!, territoiresFixture[5]!],
       themes: ['mobilite'],
       selected: 'mobilite',
     })
@@ -45,6 +48,10 @@ describe('EnTeteEditorial — parties facultatives', () => {
     expect(wrapper.find('.fiche-titre h1').text()).toBe('Commune C')
     expect(wrapper.find('.puce-type').text()).toBe('Commune')
     expect(wrapper.find('.fiche-actions .echelle-territoriale').exists()).toBe(true)
+    // L'échelle et les actions de l'Atelier partagent le rôle de lien de l'en-tête.
+    expect(wrapper.find('.echelle-territoriale-lien').classes()).toContain('entete-lien')
+    expect(wrapper.find('.echelle-territoriale [aria-current="page"]').classes())
+      .toEqual(expect.arrayContaining(['entete-lien', 'entete-lien--actuel']))
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(1)
     expect(wrapper.find('.theme-tabs').exists()).toBe(true)
     // Un seul libellé par défaut, porté par ThemeTabs.
@@ -85,5 +92,30 @@ describe('EnTeteEditorial — parties facultatives', () => {
 
     await wrapper.findAll('[role="tab"]')[1]!.trigger('click')
     expect(wrapper.emitted('select-theme')?.[0]).toEqual(['demographie'])
+  })
+
+  it('porte le style de lien de l’en-tête une seule fois, pour l’échelle et l’Atelier', () => {
+    const lire = (chemin: string) =>
+      readFileSync(resolve(process.cwd(), 'src', chemin), 'utf8')
+    const entete = lire('components/EnTeteEditorial.vue')
+    const echelle = lire('components/fiche/EchelleTerritoriale.vue')
+    const atelier = lire('views/AtelierView.vue')
+    const atelierCss = lire('atelier/atelierPage.css')
+
+    expect(entete.match(/\.entete-lien\s*\{/gu)).toHaveLength(1)
+    expect(entete).toContain('font: var(--text-body-sm)')
+    expect(entete).toContain('color: var(--accent-primary)')
+    expect(entete).toContain('font-weight: 500')
+    expect(entete).toContain('color: var(--accent-hover)')
+
+    expect(echelle).toContain('entete-lien')
+    expect(echelle).not.toContain('font: var(--text-body-sm)')
+    expect(echelle).not.toContain('color: var(--accent-primary)')
+    expect(echelle).not.toContain('font-weight: 500')
+
+    expect(atelier).toContain('class="entete-lien atelier-partager"')
+    expect(atelier).toContain('class="entete-lien atelier-mes-cahiers-bouton"')
+    expect(atelier).not.toContain('atelier-lien')
+    expect(atelierCss).not.toContain('.atelier-lien')
   })
 })

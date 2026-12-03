@@ -166,3 +166,37 @@ defineEmits<{ (e: 'select-theme', slug: SlugOnglet): void }>()
   text-transform: uppercase;
 }
 </style>
+
+<style>
+/*
+ * Le rôle de lien de l'en-tête (#1285, retour propriétaire).
+ *
+ * La ligne d'appartenance de la fiche (`EchelleTerritoriale`) et les actions
+ * de l'Atelier (« Partager » · « Mes cahiers ») sont la même chrome de site :
+ * une seule classe porte leur police, leur couleur et leur survol. L'Atelier
+ * ne reprend donc jamais le rouge de marge du Cahier, et aucune valeur n'est
+ * recopiée d'un composant à l'autre.
+ */
+.entete-lien {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-primary);
+  font: var(--text-body-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.entete-lien:hover {
+  color: var(--accent-hover);
+}
+
+.entete-lien--actuel,
+.entete-lien--actuel:hover {
+  color: var(--text-primary);
+  font-weight: 600;
+  cursor: default;
+}
+</style>

@@ -548,11 +548,10 @@ onBeforeUnmount(() => {
         />
       </template>
       <template #actions>
-        <button type="button" class="atelier-lien atelier-partager" @click="partager">
+        <button type="button" class="entete-lien atelier-partager" @click="partager">
           <span aria-live="polite">{{ copie ? LIEN_COPIE_LABEL : PARTAGER_LABEL }}</span>
         </button>
-        <span class="atelier-lien-separateur" aria-hidden="true">·</span>
-        <button type="button" class="atelier-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
+        <button type="button" class="entete-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
           {{ MES_CAHIERS_LABEL }}
         </button>
       </template>
