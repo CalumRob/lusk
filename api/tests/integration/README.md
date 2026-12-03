@@ -460,7 +460,9 @@ in `AGENTS.md`.
 Volume and performance experiments never run on the Pi's server: `lusk_it_contract`,
 `lusk_rehearsal` and the serving `lusk` share one PostgreSQL, and a bulk transaction
 there restarted production (2026-12-01, #1219). They run on the owner's PC through
-`pipeline/scripts/run-volume.ps1`, the only entry point.
+`pipeline/scripts/run-volume.ps1`, the only entry point. Dump restore tests and
+rehearsals also run on the PC, never on the Pi: a `pg_restore` into `lusk_rehearsal`
+restarted the server again on 2026-12-02 (#1269); see `AGENTS.md`.
 
 The target is hard-coded and no parameter or environment variable can change it:
 PostgreSQL 18.1 on `127.0.0.1:5432`, database and role `lusk_it_volume` (not a
