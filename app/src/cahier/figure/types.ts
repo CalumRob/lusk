@@ -32,9 +32,14 @@ export interface FigureCell {
   coordinates: Record<string, string>
 }
 
+/** L'alignement d'un texte de Figure : à gauche ou au centre. */
+export type FigureAlignment = 'gauche' | 'centre'
+
 /** Les éléments partagés : présents par défaut, chacun retirable par l'auteur. */
 export interface FigureDisplay {
   title: boolean
+  /** Facultatif : les Figures enregistrées avant #1306 n'en portent pas. */
+  subtitle?: boolean
   axisTitles: boolean
   legend: boolean
   sources: boolean
@@ -43,8 +48,17 @@ export interface FigureDisplay {
 /** Les textes de l'auteur ; absents, l'élément est généré depuis ses variables. */
 export interface FigureTexts {
   title?: string
+  subtitle?: string
   x?: string
   y?: string
+  /** Le libellé de l'entrée de légende ; absent, il vient du niveau. */
+  legend?: string
+}
+
+/** Les alignements choisis par l'auteur ; absents, tout est à gauche. */
+export interface FigureAlignments {
+  title?: FigureAlignment
+  subtitle?: FigureAlignment
 }
 
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
@@ -61,9 +75,11 @@ export interface CahierFigureSpec {
   }
   display: FigureDisplay
   texts: FigureTexts
+  /** Facultatif : les Figures enregistrées avant #1306 n'en portent pas. */
+  alignments?: FigureAlignments
 }
 
-/** Toutes les valeurs d'affichage par défaut : chaque élément est montré. */
+/** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */
 export function displayedByDefault(): FigureDisplay {
-  return { title: true, axisTitles: true, legend: true, sources: true }
+  return { title: true, subtitle: false, axisTitles: true, legend: true, sources: true }
 }

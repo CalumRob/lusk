@@ -245,10 +245,13 @@ describe('grammaire de Figure — titre et axes', () => {
   it('chaque élément partagé est montré par défaut et retirable séparément', () => {
     const model = compose()
     expect(model.titleVisible).toBe(true)
+    expect(model.subtitleVisible).toBe(false)
     expect(model.axes.x!.visible).toBe(true)
     expect(model.axes.y!.visible).toBe(true)
     expect(model.legend.visible).toBe(true)
     expect(model.sources.visible).toBe(true)
+    expect(model.titleAlign).toBe('gauche')
+    expect(model.subtitleAlign).toBe('gauche')
 
     const sansTitre = compose({ display: { ...spec().display, title: false } })
     expect(sansTitre.titleVisible).toBe(false)
@@ -266,6 +269,26 @@ describe('grammaire de Figure — titre et axes', () => {
     const sansSources = compose({ display: { ...spec().display, sources: false } })
     expect(sansSources.sources.visible).toBe(false)
     expect(sansSources.sources.entries).not.toEqual([])
+  })
+
+  it('porte le sous-titre, ses alignements et la légende éditée (#1306)', () => {
+    const model = compose({
+      display: { ...spec().display, subtitle: true },
+      texts: { title: 'Mon titre', subtitle: 'Une précision', legend: 'Communes littorales' },
+      alignments: { title: 'centre', subtitle: 'centre' },
+    })
+
+    expect(model.subtitle).toBe('Une précision')
+    expect(model.subtitleVisible).toBe(true)
+    expect(model.titleAlign).toBe('centre')
+    expect(model.subtitleAlign).toBe('centre')
+    expect(model.legend.entries).toEqual([{ key: 'series', label: 'Communes littorales', marker: 'dot' }])
+  })
+
+  it('garde le sous-titre caché tant que le Cahier ne l’affiche pas, même écrit', () => {
+    const model = compose({ texts: { subtitle: 'Une précision' } })
+    expect(model.subtitle).toBe('Une précision')
+    expect(model.subtitleVisible).toBe(false)
   })
 })
 

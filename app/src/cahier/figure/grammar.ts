@@ -22,7 +22,7 @@ import {
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from './content'
 import type { FigureDiscoveryResource } from './discovery'
-import type { FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
+import type { FigureAlignment, FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
 
 export interface FigureTerritory {
   id: string
@@ -69,6 +69,10 @@ export interface FigureModel {
   title: string
   titleGenerated: boolean
   titleVisible: boolean
+  subtitle: string | null
+  subtitleVisible: boolean
+  titleAlign: FigureAlignment
+  subtitleAlign: FigureAlignment
   axes: { x?: FigureAxis; y?: FigureAxis }
   points: readonly FigurePoint[]
   nonTracees: { count: number; rows: readonly FigureNonTracee[] }
@@ -274,6 +278,8 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     ? `${yText} selon ${minusculeInitiale(xText)}`
     : yText ?? xText ?? FIGURE_TITRE_VIDE
   const titleOverride = spec.texts.title
+  const subtitleTexte = spec.texts.subtitle?.trim() || null
+  const legende = spec.texts.legend?.trim() || PLURIELS_NIVEAUX[level]
   const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)
 
   return {
@@ -282,12 +288,16 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     title: titleOverride || generatedTitle,
     titleGenerated: !titleOverride,
     titleVisible: spec.display.title,
+    subtitle: subtitleTexte,
+    subtitleVisible: spec.display.subtitle === true,
+    titleAlign: spec.alignments?.title ?? 'gauche',
+    subtitleAlign: spec.alignments?.subtitle ?? 'gauche',
     axes,
     points,
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
       visible: spec.display.legend,
-      entries: [{ key: 'series', label: PLURIELS_NIVEAUX[level], marker: 'dot' }],
+      entries: [{ key: 'series', label: legende, marker: 'dot' }],
     },
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,

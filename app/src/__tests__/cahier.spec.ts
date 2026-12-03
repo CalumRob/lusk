@@ -114,6 +114,45 @@ describe('cahier — modèle pur', () => {
     expect(cahierFigures(cahier)).toEqual([figure])
   })
 
+  it('fait un aller-retour des ajouts #1306 : sous-titre, légende et alignements', () => {
+    const figure: CahierFigureSpec = {
+      ...figureNuage(),
+      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+      texts: {
+        title: 'Un titre', subtitle: 'Une précision', x: 'Abscisses', y: 'Ordonnées', legend: 'Communes littorales',
+      },
+      alignments: { title: 'centre', subtitle: 'gauche' },
+    }
+    const cahier: Cahier = {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'page-1', title: 'T',
+        rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'f1', figure }] }] }],
+      }],
+    }
+
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu).toEqual({ ok: true, cahier })
+  })
+
+  it('relit une Figure enregistrée avant #1306, sans sous-titre ni alignements', () => {
+    const figure = figureNuage()
+    expect(figure.display).not.toHaveProperty('subtitle')
+    expect(figure).not.toHaveProperty('alignments')
+    const cahier: Cahier = {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'page-1', title: 'T',
+        rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'f1', figure }] }] }],
+      }],
+    }
+
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(cahierFigures(relu.cahier)).toEqual([figure])
+  })
+
   it('refuse une version inconnue par son nom', () => {
     const resultat = parseCahier({ ...cahierDeuxPages(), schemaVersion: 3 })
 
@@ -232,6 +271,36 @@ describe('cahier — modèle pur', () => {
         { kind: 'figure', id: 'b', figure: { ...figureNuage(), display: { ...figureNuage().display, chip: true } } },
       ] }] }] }],
     }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.display'],
+    ['un sous-titre d’affichage qui n’est pas un booléen', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), display: { ...figureNuage().display, subtitle: 'oui' } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.display'],
+    ['un alignement de texte inconnu', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), alignments: { title: 'bas' } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.alignments'],
+    ['un alignement de texte avec une clé inconnue', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), alignments: { couleur: 'centre' } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.alignments'],
+    ['un sous-titre qui n’est pas une chaîne', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), texts: { subtitle: 3 } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.texts'],
+    ['un libellé de légende qui n’est pas une chaîne', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), texts: { legend: 3 } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.texts'],
     ['une clé inconnue dans un Bloc', {
       ...cahierDeuxPages(),
       pages: [{
