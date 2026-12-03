@@ -31,6 +31,7 @@ API = ROOT / "api"
 MIGRATION = API / "migrations/049_retire_typed_readings.sql"
 MIGRATION_050 = API / "migrations/050_cellule_store.sql"
 MIGRATION_051 = API / "migrations/051_cellule_blocs.sql"
+MIGRATION_052 = API / "migrations/052_cellule_evidence.sql"
 SCHEMA = API / "schema.sql"
 PRE_049_COMMIT = "a0807c710569b65c64b1154f7ab0683b671551a5"
 TYPED_TABLES = {
@@ -284,12 +285,13 @@ def test_migration_049_preserves_adopted_resources_and_http_reads():
             assert len(after["scalar_resource_comparison_publication"]) == 2
             assert len(after["profile_resource_comparison_publication"]) == 2
 
-            # A fresh install also carries every later migration: apply 050 and
-            # 051 so the upgraded schema is compared with schema.sql at the same
-            # head. The 049 assertions above already ran, so the added columns
-            # cannot hide a 049 regression.
+            # A fresh install also carries every later migration: apply 050, 051
+            # and 052 so the upgraded schema is compared with schema.sql at the
+            # same head. The 049 assertions above already ran, so the added
+            # columns cannot hide a 049 regression.
             connection.execute(MIGRATION_050.read_text(encoding="utf-8"))
             connection.execute(MIGRATION_051.read_text(encoding="utf-8"))
+            connection.execute(MIGRATION_052.read_text(encoding="utf-8"))
             connection.execute(f'SET search_path TO "{fresh}"')
             connection.execute(SCHEMA.read_text(encoding="utf-8"))
             upgraded_contract = _schema_contract(

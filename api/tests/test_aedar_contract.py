@@ -2096,6 +2096,8 @@ def test_aedar_density_summary_read_fails_closed_for_missing_or_mismatched_ident
     class Connection:
         def __init__(self, rows): self.rows = rows
         def execute(self, query, params):
+            if "FROM resource_publication" in query:
+                return _AedarSelectedRows([], [])
             assert "FROM aedar_density_class_summary" in query
             assert params == ("cmp-v1", "D1", ["meanVolume"])
             return _AedarSelectedRows([], self.rows)

@@ -72,14 +72,21 @@ def resolve_territory_cohort(conn, target, *, work_budget):
                            members, reference_version)
 
 
+def _bounded_value(value, budget, message):
+    """The one bounded-work decision: negative budget or an over-budget count."""
+    if budget < 0:
+        raise HTTPException(413, "Resource request exceeds the bounded work limit")
+    if int(value) > budget:
+        raise HTTPException(413, message)
+    return int(value)
+
+
 def _bounded_count(conn, query, params, budget, message):
     if budget < 0:
         raise HTTPException(413, "Resource request exceeds the bounded work limit")
     count = int(conn.execute("SELECT count(*) FROM (" + query + " LIMIT %s) AS bounded_rows",
                              (*params, budget + 1)).fetchone()[0])
-    if count > budget:
-        raise HTTPException(413, message)
-    return count
+    return _bounded_value(count, budget, message)
 
 
 def _bounded_fact_summary(conn, query, params, budget, message):
@@ -899,25 +906,47 @@ def preflight_aedar_cohort(conn, item, resource, cohort, fields, work_budget, sn
     marker = _aedar_cohort_marker(conn, family, cohort)
     _aedar_pin(marker, family, snapshot_state)
     remaining = work_budget - len(cohort.members)
+    from api.aedar_reads import _cellule_store_mode
     if family == AEDAR_SUMMARY_FAMILY:
-        facts = _bounded_count(conn, """SELECT 1 FROM aedar_territory_summary
-            WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND measure=%s""",
-            (cohort.territory_type, cohort.territory_ids, measure), remaining,
-            "Cohort AEDAR summary facts exceed the bounded work limit")
+        message = "Cohort AEDAR summary facts exceed the bounded work limit"
+        if _cellule_store_mode(conn):
+            from api.aedar_reads import _aedar_cohort_summary_count
+            facts = _bounded_value(
+                _aedar_cohort_summary_count(conn, cohort.territory_type,
+                                            cohort.territory_ids),
+                remaining, message)
+        else:
+            facts = _bounded_count(conn, """SELECT 1 FROM aedar_territory_summary
+                WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND measure=%s""",
+                (cohort.territory_type, cohort.territory_ids, measure), remaining,
+                message)
     else:
         # Charge exactly the rows the read scans: every published row of this
         # typequ in the cohort. Rows with no value for the Cellule are absent
         # from the response, but they are still scanned and still charged.
-        facts = _bounded_count(conn, """SELECT 1 FROM aedar_territorial_aggregate
-            WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=ANY(%s::text[])""",
-            (cohort.territory_type, cohort.territory_ids, typequ), remaining,
-            "Cohort AEDAR per-cell facts exceed the bounded work limit")
+        message = "Cohort AEDAR per-cell facts exceed the bounded work limit"
+        if _cellule_store_mode(conn):
+            from api.aedar_reads import _aedar_cohort_fact_count
+            facts = _bounded_value(
+                _aedar_cohort_fact_count(conn, cohort.territory_type,
+                                         cohort.territory_ids, typequ),
+                remaining, message)
+        else:
+            facts = _bounded_count(conn, """SELECT 1 FROM aedar_territorial_aggregate
+                WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=ANY(%s::text[])""",
+                (cohort.territory_type, cohort.territory_ids, typequ), remaining,
+                message)
     return max(1, len(cohort.members) + facts + 1)
 
 
 def _aedar_summary_cohort_values(conn, cohort, measure):
     """Set-wise summary read; missing or suppressed territories are absent, never zero."""
-    cursor = conn.execute("""SELECT s.territory_id,s.measure,s.value,s.status,s.n_typequ,s.n_addresses,s.n_observed,
+    from api.aedar_reads import _aedar_summary_cohort_rows, _cellule_store_mode
+    if _cellule_store_mode(conn):
+        rows = _aedar_summary_cohort_rows(conn, cohort.territory_type,
+                                          cohort.territory_ids, measure)
+    else:
+        rows = conn.execute("""SELECT s.territory_id,s.measure,s.value,s.status,s.n_typequ,s.n_addresses,s.n_observed,
             s.coverage_status,s.source_id,s.vintage_id,s.source_url,s.licence,s.attribution,
             s.reference_date,s.publication_date,sd.name AS source_name,sv.version AS source_version
         FROM aedar_territory_summary s
@@ -925,11 +954,11 @@ def _aedar_summary_cohort_values(conn, cohort, measure):
         LEFT JOIN source_vintage sv ON sv.source_id=s.source_id AND sv.vintage_id=s.vintage_id
         WHERE s.territory_type=%s AND s.territory_id=ANY(%s::text[])
           AND s.measure=ANY(%s::text[]) ORDER BY s.territory_id""",
-        (cohort.territory_type, cohort.territory_ids, [measure]))
+        (cohort.territory_type, cohort.territory_ids, [measure])).fetchall()
     from api.aedar_reads import _aedar_summary_reading_valid
     values = []
     provenance = set()
-    for raw in cursor.fetchall():
+    for raw in rows:
         row = dict(zip(_AEDAR_SUMMARY_ROW_COLUMNS, raw))
         if not _aedar_summary_reading_valid(row["value"], row["status"], row["n_typequ"],
                 row["n_addresses"], row["n_observed"], row["coverage_status"]):
@@ -975,7 +1004,12 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
                          "coverage_status": row["coverage_status"], "statistic": "direct"})
             values.append(cell)
     else:
-        cursor = conn.execute("""SELECT a.territory_id,(a.measures->>%s)::double precision AS value,
+        from api.aedar_reads import _aedar_cohort_fact_rows, _cellule_store_mode
+        if _cellule_store_mode(conn):
+            rows = _aedar_cohort_fact_rows(conn, cohort.territory_type,
+                                           cohort.territory_ids, typequ, measure)
+        else:
+            rows = conn.execute("""SELECT a.territory_id,(a.measures->>%s)::double precision AS value,
                 a.n_addresses,a.n_observed,a.coverage_status,a.source_id,a.vintage_id,a.source_url,
                 a.licence,a.attribution,a.reference_date,a.publication_date,
                 sd.name AS source_name,sv.version AS source_version
@@ -984,10 +1018,13 @@ def read_aedar_cohort(conn, item, resource, cohort, fields, snapshot_state=None)
             LEFT JOIN source_vintage sv ON sv.source_id=a.source_id AND sv.vintage_id=a.vintage_id
             WHERE a.territory_type=%s AND a.territory_id=ANY(%s::text[]) AND a.typequ=ANY(%s::text[])
             ORDER BY a.territory_id""",
-            (measure, cohort.territory_type, cohort.territory_ids, typequ))
-        names = [column.name for column in cursor.description]
+            (measure, cohort.territory_type, cohort.territory_ids, typequ)).fetchall()
+        names = ["territory_id", "value", "n_addresses", "n_observed",
+                 "coverage_status", "source_id", "vintage_id", "source_url",
+                 "licence", "attribution", "reference_date", "publication_date",
+                 "source_name", "source_version"]
         provenance = set()
-        for raw in cursor.fetchall():
+        for raw in rows:
             row = dict(zip(names, raw))
             value = row["value"]
             if value is None or not isfinite(value):

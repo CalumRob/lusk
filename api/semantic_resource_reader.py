@@ -543,16 +543,33 @@ class SemanticResourceReader:
             # Published-descriptor domain check: 422 only once the publication
             # is available and the equipment value is not declared by it.
             if typequ:
-                known = {row[0] for row in conn.execute(
-                    "SELECT DISTINCT typequ FROM aedar_territorial_aggregate WHERE typequ=ANY(%s)",
-                    (typequ,)).fetchall()}
-                if known != set(typequ):
+                from api import cellule_store
+                from api.aedar_reads import _cellule_descriptor, _cellule_store_mode
+                if _cellule_store_mode(conn):
+                    store_descriptor = _cellule_descriptor(conn)
+                    known = cellule_store.bloc_keys_present(
+                        conn, "aedar", store_descriptor["content_version"],
+                        [f"typequ:{value}" for value in typequ])
+                    declared = {f"typequ:{value}" for value in typequ}
+                else:
+                    known = {row[0] for row in conn.execute(
+                        "SELECT DISTINCT typequ FROM aedar_territorial_aggregate WHERE typequ=ANY(%s)",
+                        (typequ,)).fetchall()}
+                    declared = set(typequ)
+                if known != declared:
                     raise HTTPException(422, "Coordinate value is not present in the published AEDAR descriptor")
             if item.intent.kind in {"fixed_comparison", "selected_comparison"}:
                 return work
             if item.intent.kind == "facts":
-                count = conn.execute("SELECT count(*) FROM aedar_territorial_aggregate WHERE territory_type=%s AND territory_id=%s AND (%s::text[] IS NULL OR typequ=ANY(%s))",
-                    (item.target.type, item.target.id, typequ, typequ)).fetchone()[0]
+                from api import cellule_store as _cellule
+                from api.aedar_reads import _cellule_descriptor as _descriptor, _cellule_store_mode as _store
+                if _store(conn):
+                    count = _cellule.bloc_count(
+                        conn, "aedar", _descriptor(conn)["content_version"],
+                        item.target.type, [item.target.id])
+                else:
+                    count = conn.execute("SELECT count(*) FROM aedar_territorial_aggregate WHERE territory_type=%s AND territory_id=%s AND (%s::text[] IS NULL OR typequ=ANY(%s))",
+                        (item.target.type, item.target.id, typequ, typequ)).fetchone()[0]
                 return min(count, 100)
         if item.intent.kind in {"fixed_comparison", "selected_comparison"}:
             selection = ([(member.type, member.id) for member in item.intent.members]

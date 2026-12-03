@@ -2428,7 +2428,9 @@ lignes_aedar_persistees <- function(artefact) {
       stringsAsFactors = FALSE),
       source_vintage = data.frame(source_id = source$source_id, vintage_id = source$vintage,
         version = source$vintage, reference_date = as.Date(source$reference_date),
-        publication_date = as.Date(source$publication_date), stringsAsFactors = FALSE)))
+        publication_date = as.Date(source$publication_date),
+        url = source$url, licence = source$licence, attribution = source$attribution,
+        stringsAsFactors = FALSE)))
 }
 
 read_aedar_aggregate_projection <- function(raw_dir=file.path("data","raw"))

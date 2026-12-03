@@ -75,6 +75,18 @@ remplacer_aedar <- function(con, ressource, rows = NULL, version = NULL,
     publish_aedar_aggregates(rows$projection, con, reference_version = reference,
                              reference_pairs = reference_rows,
                              version = comparison$aedar_content_version)
+    # La provenance publiée par les lectures (URL, licence, attribution) est un
+    # fait du VINTAGE partagé, pas une copie AEDAR par ligne (#1219).
+    source <- rows$projection$source
+    .ecrire_sources_serveur(con, NULL, data.frame(
+      source_id = as.character(source$source_id),
+      vintage_id = as.character(source$vintage),
+      version = as.character(source$vintage),
+      reference_date = as.Date(source$reference_date),
+      publication_date = as.Date(source$publication_date),
+      url = as.character(source$url), licence = as.character(source$licence),
+      attribution = as.character(source$attribution),
+      stringsAsFactors = FALSE), conflict = "update")
     ecrire_aedar_comparaison_rows(con, comparison, comparison$groups,
                                   comparison$density_rows, comparison$littoral_rows)
     ecrire_registre_ressource(con, ressource, "aedar", rows$version,

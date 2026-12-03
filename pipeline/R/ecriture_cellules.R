@@ -12,6 +12,19 @@
 # matrices, AVANT toute sérialisation (ADR-0050 amendement C). Le COPY reste
 # groupé : un littéral de tableau par Bloc, jamais un formatage par élément.
 
+# Chronométrage de l'écriture (LUSK_CELLULES_PROGRESS=1) : le relevé de volume
+# #1219 ventile le coût de `apply` entre formatage des littéraux et COPY.
+.progres_cellules <- local({
+  depart <- proc.time()[[3L]]
+  function(etape, ...) if (identical(Sys.getenv("LUSK_CELLULES_PROGRESS"), "1")) {
+    cat(sprintf("CELLULES_PROGRESS elapsed=%.3fs stage=%s %s\n",
+                proc.time()[[3L]] - depart, etape,
+                paste(..., collapse = " ")))
+    flush.console()
+    invisible(proc.time()[[3L]])
+  }
+})
+
 # Littéraux PostgreSQL construits en bloc depuis les listes du convertisseur.
 # Le formatage des éléments est fait UNE fois sur le vecteur aplati de tous les
 # Blocs ; seule la mise entre accolades reste par Bloc. Jamais un `sprintf` par
@@ -31,14 +44,32 @@
   sortie
 }
 
-.litteraux_nombres <- function(xs) .litteraux_groupes(xs, function(v)
-  ifelse(is.na(v), "NULL", sprintf("%.17g", as.numeric(v))))
+.litteraux_json <- function(xs, taille = 2048L) {
+  longueurs <- lengths(xs)
+  sortie <- rep(NA_character_, length(xs))
+  garnis <- which(longueurs > 0L)
+  if (!length(garnis)) return(sortie)
+  valeurs <- unname(unclass(xs))
+  # JSON's C formatter writes numbers, integers and booleans exactly (NA -> null),
+  # far faster than a sprintf per value. It is run in bounded chunks: one JSON
+  # buffer for all 93 M values would exceed the real artefact's memory budget.
+  # Only value types that cannot contain the "],[" separator use this path.
+  for (debut in seq.int(1L, length(garnis), by = taille)) {
+    bloc <- garnis[debut:min(debut + taille - 1L, length(garnis))]
+    texte <- as.character(jsonlite::toJSON(unname(valeurs[bloc]), digits = 17,
+                                           na = "null", auto_unbox = FALSE))
+    morceaux <- strsplit(substring(texte, 3L, nchar(texte) - 2L), "],[",
+                         fixed = TRUE)[[1L]]
+    sortie[bloc] <- paste0("{", morceaux, "}")
+  }
+  sortie
+}
 
-.litteraux_logiques <- function(xs) .litteraux_groupes(xs, function(v)
-  ifelse(is.na(v), "NULL", ifelse(as.logical(v), "true", "false")))
+.litteraux_nombres <- function(xs) .litteraux_json(xs)
 
-.litteraux_entiers <- function(xs) .litteraux_groupes(xs, function(v)
-  ifelse(is.na(v), "NULL", as.character(as.integer(v))))
+.litteraux_logiques <- function(xs) .litteraux_json(xs)
+
+.litteraux_entiers <- function(xs) .litteraux_json(xs)
 
 .litteraux_textes <- function(xs) .litteraux_groupes(xs, function(v)
   ifelse(is.na(v), "NULL",
@@ -53,32 +84,56 @@
 # L'invariant par élément. `valeurs`/`membres` sont des listes de vecteurs,
 # `etats` une liste de codes, `motifs` une liste (ou NULL). Une longueur nulle
 # n'est jamais un Bloc : chaque entrée doit avoir `axis_length` éléments.
+verifier_element_cellule <- function(element, statuts, axis_length, quoi = "Bloc") {
+  if (is.null(statuts))
+    stop(quoi, " statuses are required to check the value law", call. = FALSE)
+  if (anyNA(statuts) || any(!statuts %in% CELLULE_STATUT_CODES))
+    stop(quoi, " status is outside the Statut de Cellule set", call. = FALSE)
+  if (length(element) != axis_length || length(statuts) != axis_length)
+    stop(quoi, " values/statuses length differs from the declared axis", call. = FALSE)
+  if (is.numeric(element) && any(is.nan(element) | !is.finite(element) & !is.na(element)))
+    stop("A measured value must be finite", call. = FALSE)
+  mesure <- statuts == unname(CELLULE_STATUT_CODES[["measured"]])
+  if (any(is.na(element) != !mesure))
+    stop("A value must exist if and only if the Cellule is measured", call. = FALSE)
+  invisible(TRUE)
+}
+
+
 verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length) {
   n <- length(etats)
   if (length(valeurs) != n || length(membres) != n || length(motifs) != n)
     stop("Bloc layers must have the same number of rows", call. = FALSE)
   for (i in seq_len(n)) {
-    statuts <- etats[[i]]
-    if (anyNA(statuts) || any(!statuts %in% CELLULE_STATUT_CODES))
-      stop("Bloc status is outside the Statut de Cellule set", call. = FALSE)
     nombre <- valeurs[[i]]
     membre <- membres[[i]]
     if (is.null(nombre) == is.null(membre))
       stop("A Bloc carries exactly one typed value array", call. = FALSE)
     element <- if (!is.null(nombre)) nombre else membre
-    if (length(element) != axis_length[[i]] || length(statuts) != axis_length[[i]])
-      stop("Bloc values/statuses length differs from the declared axis", call. = FALSE)
-    if (is.null(membre) && any(is.nan(element) | !is.finite(element) & !is.na(element)))
-      stop("A measured value must be finite", call. = FALSE)
-    mesure <- statuts == unname(CELLULE_STATUT_CODES[["measured"]])
-    if (any(is.na(element) != !mesure))
-      stop("A value must exist if and only if the Cellule is measured", call. = FALSE)
+    verifier_element_cellule(element, etats[[i]], axis_length[[i]], "Bloc")
     if (!is.null(motifs[[i]])) {
-      if (length(motifs[[i]]) != length(statuts))
+      if (length(motifs[[i]]) != length(etats[[i]]))
         stop("Bloc reasons length differs from the declared axis", call. = FALSE)
       if (any(!is.na(motifs[[i]]) & !nzchar(trimws(motifs[[i]]))))
         stop("A Bloc reason must be non-blank", call. = FALSE)
     }
+  }
+  invisible(TRUE)
+}
+
+
+# The packed group statistic follows the same per-element law as a Bloc when it
+# publishes per-position statuses (ADR-0050 amendment C). Statuses stay optional
+# for a values-only generation; when present they are the read authority.
+verifier_groupes_cellules <- function(groupes) {
+  if (is.null(groupes$statuses) || !nrow(groupes)) return(invisible(TRUE))
+  if (length(groupes$statuses) != nrow(groupes))
+    stop("Group status layers must have the same number of rows", call. = FALSE)
+  for (i in seq_len(nrow(groupes))) {
+    if (is.null(groupes$statuses[[i]])) next
+    verifier_element_cellule(groupes$statistic_values[[i]],
+                             groupes$statuses[[i]],
+                             groupes$axis_length[[i]], "Group")
   }
   invisible(TRUE)
 }
@@ -101,9 +156,7 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 
 # Un COPY par table : les littéraux de tableau sont construits en bloc, une ligne
 # par Bloc (jamais un INSERT par élément).
-.ecrire_blocs <- function(con, blocs) {
-  verifier_blocs_cellules(blocs$values, blocs$values_boolean, blocs$statuses,
-                          blocs$reasons, blocs$axis_length)
+.lignes_blocs <- function(blocs) {
   lignes <- data.frame(
     resource_id = as.character(blocs$resource_id),
     content_version = as.character(blocs$content_version),
@@ -118,7 +171,21 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
     support_count = blocs$support_count,
     denominator_count = blocs$denominator_count,
     stringsAsFactors = FALSE)
+  # Les colonnes de preuve n'existent que pour une ressource qui les publie ;
+  # un `NULL` dans `data.frame()` n'est pas une colonne absente mais une
+  # colonne de longueur zéro (le scalaire n'en publie aucune).
+  for (colonne in c("n_addresses", "n_observed", "n_typequ", "coverage_status"))
+    if (!is.null(blocs[[colonne]])) lignes[[colonne]] <- blocs[[colonne]]
+  lignes
+}
+
+.ecrire_blocs <- function(con, blocs) {
+  verifier_blocs_cellules(blocs$values, blocs$values_boolean, blocs$statuses,
+                          blocs$reasons, blocs$axis_length)
+  lignes <- .lignes_blocs(blocs)
+  .progres_cellules("fact-literals", rows = nrow(lignes))
   DBI::dbWriteTable(con, "cellule_bloc", lignes, append = TRUE, row.names = FALSE)
+  .progres_cellules("fact-copy", rows = nrow(lignes))
   invisible(TRUE)
 }
 
@@ -132,9 +199,14 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 .ecrire_cellules_comparaison <- function(con, rows) {
   groupes <- rows$cellule_comparison_group
   if (nrow(groupes)) {
+    verifier_groupes_cellules(groupes)
     groupes$statistic_values <- .litteraux_nombres(groupes$statistic_values)
+    if ("statuses" %in% names(groupes))
+      groupes$statuses <- .litteraux_entiers(groupes$statuses)
+    .progres_cellules("group-literals", rows = nrow(groupes))
     DBI::dbWriteTable(con, "cellule_comparison_group", groupes, append = TRUE,
                       row.names = FALSE)
+    .progres_cellules("group-copy", rows = nrow(groupes))
   }
   territoires <- rows$cellule_comparison_territory
   if (nrow(territoires)) {
@@ -150,6 +222,7 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
   if (nrow(lignage))
     DBI::dbWriteTable(con, "cellule_comparison_source", lignage, append = TRUE,
                       row.names = FALSE)
+  .progres_cellules("comparison-copy-complete")
   invisible(TRUE)
 }
 
@@ -157,10 +230,24 @@ verifier_blocs_cellules <- function(valeurs, membres, etats, motifs, axis_length
 # de la version vivante et le retour de la ressource vers les tables de sa forme
 # (#1241) passent tous deux par ici. Aucun autre code n'écrit un DELETE sur ces
 # tables.
+#
+# Une ressource stockée peut porter plusieurs identifiants de lecture (ADR-0050
+# décision 9) : le sien et ceux de ses identités déclarées, rattachés par
+# `descriptor->>'publication_resource_id'`. Tous ses Blocs partent ensemble.
+.ressources_magasin <- function(con, ressource) {
+  lignes <- DBI::dbGetQuery(con, paste0(
+    "SELECT DISTINCT resource_id FROM cellule_resource_descriptor ",
+    "WHERE resource_id=$1 OR descriptor->>'publication_resource_id'=$1"),
+    params = list(as.character(ressource)))
+  sort(unique(c(as.character(ressource),
+                if (is.data.frame(lignes) && nrow(lignes)) as.character(lignes$resource_id))))
+}
+
 .supprimer_lignes_cellules <- function(con, ressource) {
-  for (table in CELLULE_TABLES)
-    DBI::dbExecute(con, paste0("DELETE FROM ", table, " WHERE resource_id=$1"),
-                   params = list(ressource))
+  for (identifiant in .ressources_magasin(con, ressource))
+    for (table in CELLULE_TABLES)
+      DBI::dbExecute(con, paste0("DELETE FROM ", table, " WHERE resource_id=$1"),
+                     params = list(identifiant))
   invisible(TRUE)
 }
 
@@ -192,22 +279,33 @@ remplacer_cellules <- function(con, ressource, rows = NULL, version = NULL,
     ecrire_registre_ressource(con, ressource, forme, version,
       reference_content_version = reference_content_version,
       retired = isTRUE(retire), storage = "cellule")
+    .progres_cellules("registry-pointer-written")
     .supprimer_lignes_cellules(con, ressource)
+    .progres_cellules("previous-rows-deleted")
     if (isTRUE(retire))
       return(invisible(list(ressource = ressource, operation = "retire")))
     if (!is.list(rows) || !all(CELLULE_TABLES %in% names(rows)))
       stop("Cellule rows are incomplete", call. = FALSE)
+    identifiants <- character()
     for (table in CELLULE_TABLES) {
       lignes <- rows[[table]]
       if (!is.data.frame(lignes) || !nrow(lignes)) next
       if (!"resource_id" %in% names(lignes) ||
-          !all(as.character(lignes$resource_id) == ressource))
-        stop("Cellule rows do not match the requested resource", call. = FALSE)
+          anyNA(lignes$resource_id) || any(!nzchar(as.character(lignes$resource_id))))
+        stop("Cellule rows must name their stored resource", call. = FALSE)
+      identifiants <- c(identifiants, as.character(lignes$resource_id))
     }
+    # Une ressource stockée peut publier plusieurs identifiants de lecture ; elle
+    # doit toujours être l'un d'eux (jamais un magasin orphelin de son registre).
+    if (!ressource %in% identifiants)
+      stop("Cellule rows do not match the requested resource", call. = FALSE)
     .ecrire_sources_serveur(con, rows$sources, rows$vintages, conflict = "nothing")
+    .progres_cellules("sources-written")
     .ecrire_cellules_descripteur(con, rows$cellule_resource_descriptor)
+    .progres_cellules("descriptor-written")
     .ecrire_blocs(con, rows$cellule_bloc)
     .ecrire_cellules_blocs(con, rows)
+    .progres_cellules("bloc-sources-written")
     .ecrire_cellules_comparaison(con, rows)
     invisible(list(ressource = ressource, operation = "apply", version = version))
   })

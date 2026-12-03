@@ -31,14 +31,22 @@ litteral_tableau_postgres <- function(x) {
 .ecrire_sources_serveur <- function(con, datasets, vintages,
                                     conflict = c("nothing", "update")) {
   conflict <- match.arg(conflict)
+  provenance <- c("url", "licence", "attribution")
+  colonnes_vintage <- c("source_id", "vintage_id", "version", "reference_date",
+                        "publication_date")
+  if (!is.null(vintages) && all(provenance %in% names(vintages)))
+    colonnes_vintage <- c(colonnes_vintage, provenance)
   sql_source <- if (identical(conflict, "update"))
     "INSERT INTO source_dataset(source_id,name) VALUES($1,$2) ON CONFLICT(source_id) DO UPDATE SET name=EXCLUDED.name"
   else
     "INSERT INTO source_dataset(source_id,name) VALUES($1,$2) ON CONFLICT(source_id) DO NOTHING"
-  sql_vintage <- if (identical(conflict, "update"))
-    "INSERT INTO source_vintage(source_id,vintage_id,version,reference_date,publication_date) VALUES($1,$2,$3,$4,$5) ON CONFLICT(source_id,vintage_id) DO UPDATE SET version=EXCLUDED.version,reference_date=EXCLUDED.reference_date,publication_date=EXCLUDED.publication_date"
-  else
-    "INSERT INTO source_vintage(source_id,vintage_id,version,reference_date,publication_date) VALUES($1,$2,$3,$4,$5) ON CONFLICT(source_id,vintage_id) DO NOTHING"
+  sql_vintage <- paste0(
+    "INSERT INTO source_vintage(", paste(colonnes_vintage, collapse = ","), ") VALUES(",
+    in_params(colonnes_vintage),
+    ") ON CONFLICT(source_id,vintage_id) DO ",
+    if (identical(conflict, "update")) paste0("UPDATE SET ",
+      paste(paste0(colonnes_vintage[-c(1L, 2L)], "=EXCLUDED.",
+                   colonnes_vintage[-c(1L, 2L)]), collapse = ",")) else "NOTHING")
   if (!is.null(datasets)) for (i in seq_len(nrow(datasets))) {
     d <- datasets[i, , drop = FALSE]
     DBI::dbExecute(con, sql_source,
@@ -47,8 +55,7 @@ litteral_tableau_postgres <- function(x) {
   if (!is.null(vintages)) for (i in seq_len(nrow(vintages))) {
     v <- vintages[i, , drop = FALSE]
     DBI::dbExecute(con, sql_vintage,
-                   params = unname(as.list(v[c("source_id", "vintage_id", "version",
-                                                 "reference_date", "publication_date")])))
+                   params = unname(as.list(v[colonnes_vintage])))
   }
   invisible(TRUE)
 }

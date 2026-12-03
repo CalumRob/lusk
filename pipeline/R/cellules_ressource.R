@@ -257,9 +257,446 @@ convertir_scalaire_cellules <- function(artefact) {
     sources = rows$sources, vintages = rows$vintages)
 }
 
+# --- AEDAR ------------------------------------------------------------------
+# `aedar` est la première ressource à axe EMPAQUETÉ réel (ADR-0050 amendement
+# A–G, #1219). Le convertisseur est le SEUL endroit qui connaît AEDAR : il
+# déclare l'axe (horizon × mode × statistique, 312 positions), le second
+# identifiant de lecture (les 40 résumés par territoire), les colonnes de
+# preuve et la provenance du vintage. Aucun autre code ne connaît AEDAR.
+#
+# Une cible est un territoire ; l'équipement (TYPEQU) est une COORDONNÉE, donc
+# une partie de la clé de Bloc et jamais un statut. Un Bloc = (territoire,
+# TYPEQU), ses 312 valeurs/états sont les mesures déclarées de la version.
+
+# L'axe packé des faits : horizon (extérieur), mode, statistique — exactement
+# l'ordre de `AEDAR_AGGREGATE_MEASURES`, vérifié position par position.
+axe_aedar_faits <- function(measures = AEDAR_AGGREGATE_MEASURES) {
+  horizons <- c(5L, 10L, 15L, 20L)
+  modes <- c("walk", "transit", "transit_gain", "bike_lts2", "bike_lts4", "car")
+  statistiques <- c("share", "min", "max", paste0("decile", 1:9), "mean")
+  grille <- expand.grid(statistic = statistiques, mode = modes, horizon = horizons,
+                        stringsAsFactors = FALSE)
+  attendu <- paste0("count_", grille$horizon, "_", grille$mode, "_", grille$statistic)
+  if (!identical(as.character(measures), attendu))
+    stop("AEDAR measures are not the declared horizon x mode x statistic axis",
+         call. = FALSE)
+  lapply(seq_len(nrow(grille)), function(i) list(
+    horizon = as.character(grille$horizon[[i]]), mode = as.character(grille$mode[[i]]),
+    statistic = as.character(grille$statistic[[i]]), measure = attendu[[i]]))
+}
+
+# L'axe packé des résumés : la même grammaire producteur que les lectures
+# déclarées (mode, horizon, kind), dans l'ordre du constructeur des lignes.
+axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
+  modes <- c("walk", "transit", "bike_lts2", "bike_lts4", "car")
+  horizons <- c(5L, 10L, 15L, 20L)
+  kinds <- c("diversity", "volume")
+  grille <- expand.grid(mode = modes, horizon = horizons, kind = kinds,
+                        stringsAsFactors = FALSE)
+  attendu <- ifelse(
+    grille$mode == "car" & grille$horizon == 15L,
+    ifelse(grille$kind == "diversity", "meanDiversity", "meanVolume"),
+    paste0(grille$mode, grille$horizon,
+           ifelse(grille$kind == "diversity", "Diversity", "Volume")))
+  if (!identical(as.character(bindings$measure), attendu))
+    stop("AEDAR summary readings are not the declared mode x horizon x kind axis",
+         call. = FALSE)
+  lapply(seq_len(nrow(grille)), function(i) list(
+    horizon = as.character(grille$horizon[[i]]), mode = as.character(grille$mode[[i]]),
+    kind = as.character(grille$kind[[i]]), measure = attendu[[i]]))
+}
+
+.axe_json <- function(axe) jsonlite::toJSON(axe, auto_unbox = TRUE, null = "null")
+
+# Les statuts d'une matrice de valeurs : mesurée ssi la valeur existe, sinon
+# « non disponible » (l'artefact AEDAR ne porte aucun statut par mesure).
+.stats_mesure_ou_absent <- function(valeurs) {
+  ifelse(is.na(valeurs), unname(CELLULE_STATUT_CODES[["not_available"]]),
+         unname(CELLULE_STATUT_CODES[["measured"]]))
+}
+
+# Une matrice (lignes × axe) -> une liste de vecteurs, une entrée par ligne.
+.lignes_matrice <- function(matrice) {
+  storage.mode(matrice) <- "double"
+  lapply(seq_len(nrow(matrice)), function(i) unname(matrice[i, ]))
+}
+
+# Les groupes comparés sont packés sur le même axe : une ligne par groupe et
+# par TYPEQU, `statistic_values` et `statuses` dans l'ordre de l'axe (un groupe
+# peut publier une position absente au milieu de positions mesurées).
+.paquet_groupes_aedar <- function(groupes, axe, cle_de_typequ, mesures, resultat) {
+  if (!is.data.frame(groupes) || !nrow(groupes)) return(resultat)
+  cles <- paste(groupes$comparison_context, groupes$group_id,
+                groupes$territory_type, groupes$typequ, sep = "\r")
+  ordre <- unique(cles)
+  valeurs <- split(groupes$value, factor(cles, levels = ordre))
+  listes <- split(groupes$measure, factor(cles, levels = ordre))
+  for (i in seq_along(ordre)) {
+    if (!identical(as.character(listes[[i]]), as.character(mesures)))
+      stop("AEDAR comparison group does not carry the declared packed axis",
+           call. = FALSE)
+  }
+  premiere <- groupes[match(ordre, cles), , drop = FALSE]
+  resultat$cellule_comparison_group <- data.frame(
+    resource_id = rep(premiere$resource_id[[1L]], length(ordre)),
+    content_version = rep(premiere$content_version[[1L]], length(ordre)),
+    bloc_key = vapply(premiere$typequ, cle_de_typequ, character(1)),
+    comparison_context = as.character(premiere$comparison_context),
+    group_id = as.character(premiere$group_id),
+    cohort_type = as.character(premiere$territory_type),
+    statistic = as.character(premiere$statistic),
+    statistic_values = I(lapply(valeurs, as.numeric)),
+    statuses = I(lapply(valeurs, .stats_mesure_ou_absent)),
+    member_count = rep(1L, length(ordre)),
+    eligible_count = rep(1L, length(ordre)),
+    missing_count = rep(0L, length(ordre)),
+    lineage_source_count = rep(0L, length(ordre)),
+    axis_length = rep(length(axe), length(ordre)),
+    n_addresses = as.numeric(premiere$n_addresses),
+    n_observed = as.numeric(premiere$n_observed),
+    n_typequ = premiere$n_typequ,
+    coverage_status = as.character(premiere$coverage_status),
+    stringsAsFactors = FALSE)
+  resultat
+}
+
+convertir_aedar_cellules <- function(artefact) {
+  if (!identical(as.character(artefact$forme), "aedar") || !is.list(artefact$contenu))
+    stop("The AEDAR Cellule converter requires an aedar Artefact de ressource",
+         call. = FALSE)
+  # Un artefact SANS comparaison liée n'est pas publiable (l'adaptateur de la
+  # forme le refuse aussi) : il ne porte aucun Bloc, et `apply --to-cellules`
+  # refuse alors avec `cellules_absentes` au lieu d'écrire un magasin incomplet.
+  comparaison_brute <- artefact$contenu$comparison
+  if (!is.list(comparaison_brute) || !is.data.frame(comparaison_brute$groups) ||
+      is.null(comparaison_brute$reference_content_version))
+    return(NULL)
+  id <- as.character(artefact$ressource)
+  version <- as.character(artefact$version)
+  valider_identite_ressource(id)
+  if (!identical(id, "aedar"))
+    stop("AEDAR is a single resource named aedar", call. = FALSE)
+  if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(version))
+    stop("The Cellule converter requires a published resource version", call. = FALSE)
+
+  # La projection canonique de la forme : une seule construction des faits.
+  rows <- projeter_artefact_aedar(artefact)
+  faits <- rows$projection$facts
+  source <- rows$projection$source
+  mesures <- as.character(rows$projection$measures %||% AEDAR_AGGREGATE_MEASURES)
+  axe <- axe_aedar_faits(mesures)
+  longueur <- length(axe)
+
+  if (!is.data.frame(faits) || !nrow(faits) ||
+      !all(c("territory_id", "territory_type", "TYPEQU") %in% names(faits)) ||
+      !all(mesures %in% names(faits)))
+    stop("AEDAR facts are missing their declared grain or measures", call. = FALSE)
+  if (anyNA(faits[c("territory_id", "territory_type", "TYPEQU")]))
+    stop("AEDAR facts have an incomplete target coordinate", call. = FALSE)
+
+  matrice <- as.matrix(faits[mesures])
+  storage.mode(matrice) <- "double"
+  valeurs <- .lignes_matrice(matrice)
+
+  # La provenance d'un Bloc est partagée par ses Cellules (amendement D) : ici
+  # un seul ensemble source/vintage pour toute la ressource.
+  provenance <- data.frame(
+    source_id = rep(as.character(source$source_id), nrow(faits)),
+    vintage_id = rep(as.character(source$vintage), nrow(faits)),
+    stringsAsFactors = FALSE)
+  exiger_provenance_unique(data.frame(
+    target_id = as.character(faits$territory_id),
+    cellule_key = paste0("typequ:", faits$TYPEQU),
+    bloc_key = paste0("typequ:", faits$TYPEQU),
+    source_id = provenance$source_id, vintage_id = provenance$vintage_id,
+    stringsAsFactors = FALSE))
+
+  blocs <- data.frame(
+    resource_id = rep(id, nrow(faits)),
+    content_version = rep(version, nrow(faits)),
+    bloc_key = paste0("typequ:", as.character(faits$TYPEQU)),
+    target_id = as.character(faits$territory_id),
+    target_type = as.character(faits$territory_type),
+    axis_length = rep(as.integer(longueur), nrow(faits)),
+    values = I(valeurs),
+    values_boolean = I(rep(list(NULL), nrow(faits))),
+    statuses = I(lapply(valeurs, .stats_mesure_ou_absent)),
+    reasons = I(rep(list(NULL), nrow(faits))),
+    support_count = rep(NA_real_, nrow(faits)),
+    denominator_count = rep(NA_real_, nrow(faits)),
+    n_addresses = as.numeric(faits$n_addresses),
+    n_observed = as.numeric(faits$n_observed),
+    n_typequ = rep(NA_integer_, nrow(faits)),
+    coverage_status = as.character(faits$coverage_status),
+    stringsAsFactors = FALSE)
+
+  resultat <- list(
+    faits = list(
+      cellule_bloc = blocs,
+      cellule_bloc_source = data.frame(
+        resource_id = rep(id, nrow(faits)),
+        content_version = rep(version, nrow(faits)),
+        target_id = as.character(faits$territory_id),
+        bloc_key = blocs$bloc_key,
+        source_id = provenance$source_id,
+        vintage_id = provenance$vintage_id,
+        stringsAsFactors = FALSE)),
+    resume = NULL)
+
+  # --- Le second identifiant de lecture : les 40 résumés par territoire -----
+  # Une ligne par territoire (ADR-0050 décision 9 : un identifiant de lecture =
+  # une ressource stockée). La version est l'empreinte du résumé, celle que la
+  # publication historique écrit dans `table_publication`.
+  resume_faits <- project_aedar_territory_summary(faits, source)
+  resume_version <- paste(as.character(openssl::sha256(serialize(resume_faits, NULL))),
+                          collapse = "")
+  axe_resume <- axe_aedar_resume()
+  mesures_resume <- as.character(aedar_aggregate_reading_bindings()$measure)
+  cles_territoire <- paste(resume_faits$territory_type, resume_faits$territory_id, sep = "\r")
+  ordre <- unique(cles_territoire)
+  par_territoire <- split(seq_len(nrow(resume_faits)), factor(cles_territoire, levels = ordre))
+  for (indices in par_territoire)
+    if (!identical(as.character(resume_faits$measure[indices]), mesures_resume))
+      stop("AEDAR territory summary does not carry the declared packed axis",
+           call. = FALSE)
+  valeurs_resume <- lapply(par_territoire, function(indices)
+    as.numeric(resume_faits$value[indices]))
+  premiere <- resume_faits[vapply(par_territoire, `[[`, integer(1), 1L), , drop = FALSE]
+  n_typequ <- vapply(par_territoire, function(indices) {
+    valeurs <- unique(resume_faits$n_typequ[indices])
+    valeurs <- valeurs[!is.na(valeurs)]
+    if (!length(valeurs)) return(NA_integer_)
+    if (length(valeurs) != 1L) stop("AEDAR summary TYPEQU count is not uniform", call. = FALSE)
+    as.integer(valeurs[[1L]])
+  }, integer(1))
+  blocs_resume <- data.frame(
+    resource_id = rep(id, length(ordre)),
+    content_version = rep(resume_version, length(ordre)),
+    bloc_key = rep("0", length(ordre)),
+    target_id = as.character(premiere$territory_id),
+    target_type = as.character(premiere$territory_type),
+    axis_length = rep(as.integer(length(axe_resume)), length(ordre)),
+    values = I(valeurs_resume),
+    values_boolean = I(rep(list(NULL), length(ordre))),
+    statuses = I(lapply(valeurs_resume, .stats_mesure_ou_absent)),
+    reasons = I(rep(list(NULL), length(ordre))),
+    support_count = rep(NA_real_, length(ordre)),
+    denominator_count = rep(NA_real_, length(ordre)),
+    n_addresses = as.numeric(premiere$n_addresses),
+    n_observed = as.numeric(premiere$n_observed),
+    n_typequ = n_typequ,
+    coverage_status = as.character(premiere$coverage_status),
+    stringsAsFactors = FALSE)
+
+  # Les références fixes publiées (classes de densité, littoral) sont des
+  # statistiques de groupe packées sur l'axe des 40 lectures.
+  groupes_resume <- list()
+  for (reference in list(rows$comparison$density_rows, rows$comparison$littoral_rows)) {
+    if (is.null(reference) || !nrow(reference)) next
+    contexte <- if (identical(reference, rows$comparison$density_rows))
+      "density_class" else "littoral"
+    ordre_groupe <- unique(as.character(reference$group_id))
+    valeurs <- split(reference$value, factor(as.character(reference$group_id),
+                                             levels = ordre_groupe))
+    for (i in seq_along(ordre_groupe))
+      if (!identical(as.character(reference$measure[reference$group_id == ordre_groupe[[i]]]),
+                     mesures_resume))
+        stop("AEDAR reference group does not carry the declared packed axis",
+             call. = FALSE)
+    premiere_groupe <- reference[match(ordre_groupe, as.character(reference$group_id)), ,
+                                 drop = FALSE]
+    groupes_resume[[length(groupes_resume) + 1L]] <- data.frame(
+      resource_id = rep(id, length(ordre_groupe)),
+      content_version = rep(resume_version, length(ordre_groupe)),
+      bloc_key = rep("0", length(ordre_groupe)),
+      comparison_context = rep(contexte, length(ordre_groupe)),
+      group_id = ordre_groupe,
+      cohort_type = rep("commune", length(ordre_groupe)),
+      statistic = rep("pooled", length(ordre_groupe)),
+      statistic_values = I(lapply(valeurs, as.numeric)),
+      statuses = I(rep(list(rep(unname(CELLULE_STATUT_CODES[["measured"]]),
+                                length(axe_resume))), length(ordre_groupe))),
+      member_count = rep(1L, length(ordre_groupe)),
+      eligible_count = rep(1L, length(ordre_groupe)),
+      missing_count = rep(0L, length(ordre_groupe)),
+      lineage_source_count = rep(0L, length(ordre_groupe)),
+      axis_length = rep(as.integer(length(axe_resume)), length(ordre_groupe)),
+      n_addresses = as.numeric(premiere_groupe$n_addresses),
+      n_observed = as.numeric(premiere_groupe$n_observed),
+      n_typequ = as.integer(premiere_groupe$n_typequ),
+      coverage_status = as.character(premiere_groupe$coverage_status),
+      stringsAsFactors = FALSE)
+  }
+  groupes_resume <- if (length(groupes_resume)) do.call(rbind, groupes_resume) else
+    .cellules_vide(
+      c("resource_id", "content_version", "bloc_key", "comparison_context",
+        "group_id", "cohort_type", "statistic", "statistic_values", "statuses",
+        "member_count", "eligible_count", "missing_count", "lineage_source_count",
+        "axis_length", "n_addresses", "n_observed", "n_typequ", "coverage_status"),
+      c(rep("character", 7L), "liste", "liste", rep("integer", 5L), "numeric",
+        "numeric", "integer", "character"))
+
+  resultat$resume <- list(
+    cellule_bloc = blocs_resume,
+    cellule_bloc_source = data.frame(
+      resource_id = rep(id, length(ordre)),
+      content_version = rep(resume_version, length(ordre)),
+      target_id = as.character(premiere$territory_id),
+      bloc_key = rep("0", length(ordre)),
+      source_id = rep(as.character(source$source_id), length(ordre)),
+      vintage_id = rep(as.character(source$vintage), length(ordre)),
+      stringsAsFactors = FALSE),
+    cellule_comparison_group = groupes_resume)
+
+  # Les groupes de la comparaison publiée (faits) : même axe, même clé de Bloc.
+  resultat$faits <- .paquet_groupes_aedar(
+    transform(rows$comparison$groups,
+      resource_id = id, content_version = version,
+      n_typequ = NA_integer_),
+    axe, function(typequ) paste0("typequ:", as.character(typequ)), mesures,
+    resultat$faits)
+
+  descripteur <- function(contenu_version, longueur, axe, principale) data.frame(
+    resource_id = id, content_version = contenu_version,
+    absence_rule = "missing",
+    descriptor = as.character({
+      lu <- jsonlite::fromJSON(descripteur_cellules({
+        ligne <- rows$projection$descriptor
+        if (is.data.frame(ligne)) as.list(ligne[1L, , drop = FALSE]) else ligne
+      }), simplifyVector = FALSE)
+      # L'identité de publication relie les versions de lecture stockées à la
+      # seule ligne de registre (`resource_publication`).
+      lu$publication_resource_id <- id
+      # Les métadonnées TYPEQU sont une référence de la ressource, pas une
+      # Cellule : le descripteur de la version les porte, et le lecteur générique
+      # les joint sans table AEDAR.
+      if (principale && is.data.frame(rows$projection$typequ_metadata))
+        lu$typequ_metadata <- {
+          metadonnees <- rows$projection$typequ_metadata
+          # Le libellé publié de la ligne de fait (distinct du libellé de la
+          # hiérarchie officielle) voyage avec la référence TYPEQU.
+          publie <- vapply(as.character(metadonnees$TYPEQU), function(code) {
+            valeurs <- unique(as.character(faits$LIB_TYPEQU[faits$TYPEQU == code]))
+            if (length(valeurs) != 1L)
+              stop("AEDAR TYPEQU published label is not uniform", call. = FALSE)
+            valeurs[[1L]]
+          }, character(1))
+          metadonnees$PUBLISHED_LIB_TYPEQU <- unname(publie)
+          jsonlite::fromJSON(jsonlite::toJSON(
+            metadonnees, dataframe = "rows", na = "null",
+            digits = 17), simplifyVector = FALSE)
+        }
+      # La grammaire de la clé de Bloc et les clés de la référence de cible :
+      # le lecteur générique sait où trouver la coordonnée non packée et son
+      # attribut, sans connaître la ressource.
+      if (principale) lu$bloc_reference <- list(
+        coordinate_separator = ":", packed_separator = ".",
+        coordinate = "typequ", attribute_source = "typequ_metadata",
+        attribute_key = "TYPEQU")
+      if (principale) lu$target_reference <- list(
+        type_key = "territory_type", id_key = "territory_id",
+        attribute_source = "target_metadata")
+      # L'identité d'une cible est une référence de la ressource : le
+      # descripteur la porte telle que la forme l'écrivait, jamais une
+      # reconstruction côté lecture.
+      if (principale) {
+        identites <- lapply(AEDAR_AGGREGATE_LEVELS, function(niveau) {
+          x <- faits[faits$territory_type == niveau, , drop = FALSE]
+          if (!nrow(x)) return(NULL)
+          x <- x[!duplicated(x$territory_id), , drop = FALSE]
+          colonnes <- setdiff(AEDAR_AGGREGATE_LEVEL_COLUMNS[[niveau]],
+                              c("TYPEQU", "LIB_TYPEQU", "n_addresses",
+                                "n_observed", "coverage_status"))
+          data.frame(territory_type = niveau,
+                     territory_id = as.character(x$territory_id),
+                     identity = as.character(serialize_aedar_json_rows(
+                       as.data.frame(x[colonnes], stringsAsFactors = FALSE))),
+                     stringsAsFactors = FALSE)
+        })
+        lu$target_metadata <- jsonlite::fromJSON(jsonlite::toJSON(
+          do.call(rbind, Filter(Negate(is.null), identites)), dataframe = "rows",
+          na = "null", digits = 17), simplifyVector = FALSE)
+      }
+      # Les jetons de publication de la version voyagent avec le descripteur :
+      # le lecteur générique les rend sans reconstruire une table AEDAR.
+      nombre_publie <- function(section, cle) {
+        valeur <- section[[cle]]
+        if (is.null(valeur) || !length(valeur)) NA_integer_ else as.integer(valeur)
+      }
+      if (principale) lu$publication <- list(
+        content_version = as.character(rows$comparison$aedar_content_version),
+        comparison_content_version = as.character(rows$comparison$content_version),
+        aedar_content_version = as.character(rows$comparison$aedar_content_version),
+        source_snapshot_id = as.character(rows$comparison$source_snapshot_id),
+        input_content_version = as.character(rows$comparison$input_content_version),
+        input_identity = as.character(rows$comparison$input_identity),
+        publication_mode = as.character(rows$comparison$publication_mode),
+        group_row_count = as.integer(rows$comparison$group_row_count),
+        territory_row_count = as.integer(rows$comparison$territory_row_count),
+        row_count = as.integer(nrow(faits)),
+        summary_content_version = resume_version,
+        summary_row_count = as.integer(nrow(resume_faits)),
+        summary_measure_count = as.integer(length(axe_resume)),
+        density_class_count = nombre_publie(
+          rows$comparison$density_class_summaries, "class_count"),
+        density_measure_count = nombre_publie(
+          rows$comparison$density_class_summaries, "measure_count"),
+        density_row_count = nombre_publie(
+          rows$comparison$density_class_summaries, "row_count"),
+        density_typequ_count = nombre_publie(
+          rows$comparison$density_class_summaries, "typequ_count"),
+        littoral_status_count = nombre_publie(
+          rows$comparison$littoral_summaries, "status_count"),
+        littoral_measure_count = nombre_publie(
+          rows$comparison$littoral_summaries, "measure_count"),
+        littoral_row_count = nombre_publie(
+          rows$comparison$littoral_summaries, "row_count"))
+      jsonlite::toJSON(lu, auto_unbox = TRUE, null = "null", digits = 17)
+    }),
+    axis_length = as.integer(longueur),
+    packed_axis = as.character(.axe_json(axe)),
+    filterable_measures = "{}",
+    stringsAsFactors = FALSE)
+
+  # La provenance publiée par les lectures (URL, licence, attribution) est un
+  # fait du VINTAGE, pas une copie AEDAR dans le descripteur.
+  vintages <- data.frame(
+    source_id = as.character(source$source_id),
+    vintage_id = as.character(source$vintage),
+    version = as.character(source$vintage),
+    reference_date = as.Date(source$reference_date),
+    publication_date = as.Date(source$publication_date),
+    url = as.character(source$url),
+    licence = as.character(source$licence),
+    attribution = as.character(source$attribution),
+    stringsAsFactors = FALSE)
+
+  list(
+    cellule_bloc = rbind(resultat$faits$cellule_bloc, resultat$resume$cellule_bloc),
+    cellule_bloc_source = rbind(resultat$faits$cellule_bloc_source,
+                                resultat$resume$cellule_bloc_source),
+    cellule_comparison_group = rbind(resultat$faits$cellule_comparison_group,
+                                     resultat$resume$cellule_comparison_group),
+    cellule_comparison_territory = .cellules_vide(
+      c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
+        "cohort_type", "territory_id", "values", "statuses", "ranks", "tie_counts",
+        "rank_sizes", "axis_length"),
+      c(rep("character", 7L), rep("liste", 5L), "integer")),
+    cellule_comparison_source = .cellules_vide(
+      c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
+        "cohort_type", "source_id", "vintage_id")),
+    cellule_resource_descriptor = rbind(
+      descripteur(version, longueur, axe, TRUE),
+      descripteur(resume_version, length(axe_resume), axe_resume, FALSE)),
+    sources = data.frame(source_id = as.character(source$source_id),
+                         name = as.character(source$name), stringsAsFactors = FALSE),
+    vintages = vintages)
+}
+
 # Une entrée par forme, quand sa conversion existe. Ajouter une ressource à ce
 # magasin = ajouter son convertisseur ici ; rien d'autre ne change.
-CONVERTISSEURS_CELLULES <- list(scalar = convertir_scalaire_cellules)
+CONVERTISSEURS_CELLULES <- list(scalar = convertir_scalaire_cellules,
+                                aedar = convertir_aedar_cellules)
 
 # Les Blocs d'un artefact, ou NULL quand la forme n'a pas encore de convertisseur
 # (les ressources restent alors dans leurs tables de forme).

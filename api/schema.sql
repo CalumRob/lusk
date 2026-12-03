@@ -67,7 +67,14 @@ CREATE TABLE source_vintage (
     version text NOT NULL,
     reference_date date,
     publication_date date,
-    PRIMARY KEY (source_id, vintage_id)
+    url text,
+    licence text,
+    attribution text,
+    PRIMARY KEY (source_id, vintage_id),
+    CONSTRAINT source_vintage_provenance CHECK (
+      (url IS NULL OR length(trim(url)) > 0)
+      AND (licence IS NULL OR length(trim(licence)) > 0)
+      AND (attribution IS NULL OR length(trim(attribution)) > 0))
 );
 CREATE TABLE profile_descriptor_source (
     indicator_id text NOT NULL REFERENCES profile_descriptor(indicator_id) ON DELETE CASCADE,
@@ -1429,6 +1436,10 @@ CREATE TABLE cellule_bloc (
     reasons text[],
     support_count bigint CHECK (support_count IS NULL OR support_count >= 0),
     denominator_count bigint CHECK (denominator_count IS NULL OR denominator_count >= 0),
+    n_addresses bigint,
+    n_observed bigint,
+    n_typequ integer,
+    coverage_status text,
     PRIMARY KEY (resource_id, content_version, target_id, bloc_key),
     FOREIGN KEY (resource_id, content_version, axis_length)
       REFERENCES cellule_resource_descriptor(resource_id, content_version, axis_length),
@@ -1446,7 +1457,12 @@ CREATE TABLE cellule_bloc (
     CONSTRAINT cellule_bloc_motifs CHECK (
       cellule_motifs_valides(reasons, axis_length)),
     CHECK (denominator_count IS NULL OR support_count IS NULL
-        OR denominator_count >= support_count)
+        OR denominator_count >= support_count),
+    CONSTRAINT cellule_bloc_evidence CHECK (
+      (n_addresses IS NULL OR n_addresses >= 0)
+      AND (n_observed IS NULL OR n_observed >= 0)
+      AND (n_typequ IS NULL OR n_typequ >= 0)
+      AND (coverage_status IS NULL OR length(trim(coverage_status)) > 0))
 );
 CREATE TABLE cellule_bloc_source (
     resource_id text NOT NULL,
@@ -1501,6 +1517,11 @@ CREATE TABLE cellule_comparison_group (
     missing_count integer NOT NULL CHECK (missing_count >= 0),
     lineage_source_count integer NOT NULL CHECK (lineage_source_count >= 0),
     axis_length smallint NOT NULL CHECK (axis_length >= 1),
+    n_addresses bigint,
+    n_observed bigint,
+    n_typequ integer,
+    coverage_status text,
+    statuses smallint[],
     PRIMARY KEY (resource_id, content_version, comparison_context, group_id,
                  cohort_type, bloc_key),
     FOREIGN KEY (resource_id, content_version, axis_length)
@@ -1508,7 +1529,18 @@ CREATE TABLE cellule_comparison_group (
     CHECK (member_count = eligible_count + missing_count),
     CONSTRAINT cellule_comparison_group_statistiques CHECK (
       cardinality(statistic_values) = axis_length
-      AND cellule_statistiques_valides(statistic_values, eligible_count))
+      AND ((statuses IS NULL
+            AND cellule_statistiques_valides(statistic_values, eligible_count))
+        OR (statuses IS NOT NULL
+            AND cardinality(statuses) = axis_length
+            AND array_position(statuses, NULL) IS NULL
+            AND statuses <@ ARRAY[1,2,3,4,5]::smallint[]
+            AND cellule_nombres_iff_mesure(statistic_values, statuses)))),
+    CONSTRAINT cellule_comparison_group_evidence CHECK (
+      (n_addresses IS NULL OR n_addresses >= 0)
+      AND (n_observed IS NULL OR n_observed >= 0)
+      AND (n_typequ IS NULL OR n_typequ >= 0)
+      AND (coverage_status IS NULL OR length(trim(coverage_status)) > 0))
 );
 CREATE TABLE cellule_comparison_territory (
     resource_id text NOT NULL,

@@ -145,15 +145,100 @@ def test_reader_can_select_but_not_mutate_the_bloc_store():
     assert "TO lusk_publisher" in publisher
 
 
+def _declarations(body):
+    """Split one CREATE TABLE block into its top-level declarations, normalised.
+
+    Comma splitting happens only at parenthesis depth zero, so a multi-line
+    constraint or CHECK stays one declaration. Comparing declarations (not raw
+    lines) lets the contract name exactly what a later migration added.
+    """
+    start = body.index("(") + 1
+    end = body.rindex(")")
+    text = body[start:end]
+    parts, current, depth, quoted = [], [], 0, False
+    for char in text:
+        if char == "'":
+            quoted = not quoted
+        if not quoted:
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            elif char == "," and depth == 0:
+                parts.append(" ".join("".join(current).split()))
+                current = []
+                continue
+        current.append(char)
+    if "".join(current).strip():
+        parts.append(" ".join("".join(current).split()))
+    return parts
+
+
+_NEW_GROUP_LAW = (
+    "CONSTRAINT cellule_comparison_group_statistiques CHECK ( "
+    "cardinality(statistic_values) = axis_length AND ((statuses IS NULL AND "
+    "cellule_statistiques_valides(statistic_values, eligible_count)) OR "
+    "(statuses IS NOT NULL AND cardinality(statuses) = axis_length AND "
+    "array_position(statuses, NULL) IS NULL AND "
+    "statuses <@ ARRAY[1,2,3,4,5]::smallint[] AND "
+    "cellule_nombres_iff_mesure(statistic_values, statuses))))")
+
+_OLD_GROUP_LAW = (
+    "CONSTRAINT cellule_comparison_group_statistiques CHECK ( "
+    "cardinality(statistic_values) = axis_length AND "
+    "cellule_statistiques_valides(statistic_values, eligible_count))")
+
+_EVIDENCE_COLUMNS = (
+    "n_addresses bigint", "n_observed bigint", "n_typequ integer",
+    "coverage_status text")
+
+_EVIDENCE_CONSTRAINT = (
+    "CONSTRAINT %s CHECK ( (n_addresses IS NULL OR n_addresses >= 0) AND "
+    "(n_observed IS NULL OR n_observed >= 0) AND "
+    "(n_typequ IS NULL OR n_typequ >= 0) AND "
+    "(coverage_status IS NULL OR length(trim(coverage_status)) > 0))")
+
+# What migration 052 adds to each 051 table, named explicitly. A table absent
+# from this map must match 051 exactly. `cellule_comparison_group` also has 051's
+# own group-statistic law replaced (asserted below), which is the one rewrite.
+ADDED_BY_052 = {
+    "cellule_bloc": list(_EVIDENCE_COLUMNS) + [
+        _EVIDENCE_CONSTRAINT % "cellule_bloc_evidence"],
+    "cellule_comparison_group": list(_EVIDENCE_COLUMNS) + [
+        "statuses smallint[]",
+        _EVIDENCE_CONSTRAINT % "cellule_comparison_group_evidence",
+        _NEW_GROUP_LAW],
+}
+REPLACED_BY_052 = {"cellule_comparison_group": [_OLD_GROUP_LAW]}
+
+
 @pytest.mark.parametrize("table", ["cellule_bloc", "cellule_bloc_source",
                                    "cellule_comparison_group",
                                    "cellule_comparison_territory",
                                    "cellule_comparison_source"])
-def test_fresh_schema_matches_migration_051(table):
-    schema = SCHEMA.read_text(encoding="utf-8")
-    assert (f"CREATE TABLE {table}" in schema), table
-    assert (_normalised(_block(_m(), table))
-            == _normalised(_block(schema, table))), f"schema.sql drift for {table}"
+def test_fresh_schema_is_migration_051_plus_the_named_052_additions(table):
+    """The fresh schema is 051 verbatim, plus only the 052 additions named here.
+
+    052 adds evidence columns/constraints (and the optional group `statuses`) and
+    replaces 051's `cellule_comparison_group_statistiques` law with the one that
+    accepts an optional per-position status; it removes no other 051 column,
+    constraint or key. Equality is exact, in declaration order.
+    """
+    migration = _declarations(_normalised(_block(_m(), table)))
+    schema = _declarations(_normalised(_block(SCHEMA.read_text(encoding="utf-8"), table)))
+    for declaration in ADDED_BY_052.get(table, ()):
+        assert declaration in schema, f"052 addition missing from {table}: {declaration}"
+        schema.remove(declaration)
+    for declaration in REPLACED_BY_052.get(table, ()):
+        assert declaration in migration, f"051 declaration missing from {table}: {declaration}"
+        migration.remove(declaration)
+    assert schema == migration, f"{table}: fresh schema is not 051 plus the 052 additions"
+    if table == "cellule_comparison_group":
+        constraint = next(item for item in _declarations(
+            _normalised(_block(SCHEMA.read_text(encoding="utf-8"), table)))
+            if item.startswith("CONSTRAINT cellule_comparison_group_statistiques"))
+        assert "statuses IS NULL" in constraint and "statuses IS NOT NULL" in constraint
+        assert "cellule_nombres_iff_mesure(statistic_values, statuses)" in constraint
 
 
 def test_fresh_schema_carries_the_descriptor_declaration_and_no_050_tables():

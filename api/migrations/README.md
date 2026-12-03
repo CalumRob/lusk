@@ -352,6 +352,69 @@ layout with the typed reason `migration_051_absente` before any write. Nothing
 switches automatically: a resource moves into the store only through
 `apply --to-cellules`, and returns through `apply --to-legacy` (#1241).
 
+## Migration 052 (#1219) - generic evidence and vintage provenance (additive)
+
+`052_cellule_evidence.sql` adds the two things the AEDAR reads publish and the
+051 store had nowhere to put, as **generic columns** (no AEDAR table, no shape
+branch):
+
+- `cellule_bloc` and `cellule_comparison_group` declare `n_addresses`,
+  `n_observed`, `n_typequ` and `coverage_status` — nullable, with non-negative
+  and non-blank checks; a resource that publishes none keeps `NULL`, never a
+  fabricated zero.
+- `cellule_comparison_group` declares an optional per-position `statuses`
+  array: a producer can publish an absent position inside an otherwise
+  measured group. The 051 value-only law becomes the `statuses IS NULL`
+  branch; the new branch pairs each value with its position status through the
+  same `cellule_nombres_iff_mesure` law.
+- `source_vintage` declares `url`, `licence` and `attribution` — the vintage
+  provenance the reads publish (the #1219 provenance defect: the artefact
+  carried these values and the legacy AEDAR tables copied them per row).
+
+**052 md5: `539DB2B85CFDA8AF4B8612C619BBE456`**
+(`api/migrations/052_cellule_evidence.sql`).
+
+The migration is additive except for replacing the 051 group-statistic CHECK
+(a constraint, never a table, column or row); each constraint is created only
+when absent, so replay is a no-op. It publishes nothing, switches nothing and
+has no down migration.
+
+### Operator flow
+
+052 is additive, so the API may be deployed **before or after** it. The legacy
+read path reads no 052 column, and the store path runs only for a resource whose
+registry row says `storage='cellule'` (today `densite` only, whose generic
+scalar/profile reads use only the 050/051 columns). No window and no deployment
+order are required.
+
+Apply 052 **before any `apply` of a resource whose vintages carry `url`,
+`licence` or `attribution`**. `.ecrire_sources_serveur()` names exactly the
+`source_vintage` columns the vintage frame carries: a frame holding all three
+(today the AEDAR projection in `pipeline/R/adaptateur_aedar.R`, whose Cellule
+converter declares them too) inserts into `source_vintage(url,licence,attribution)`,
+which a pre-052 schema lacks, so that `apply` fails and its transaction rolls
+back. The other producers' vintages (scalar, declared profile, ordered series,
+observed collections) carry only the five pre-052 columns, so their applies are
+unaffected.
+
+The `aedar` switch-over (`storage='cellule'` through `apply --to-cellules aedar`)
+is a later owner step: it is rehearsed on the owner's PC PostgreSQL and never on
+the Pi (owner rule since #1269). Its runbook is follow-up work, deliberately not
+written here.
+
+**Which 050/051 tests remain (050+ rule, #1265 review).** 050 was applied live;
+its guarded tests stay retired. 051 was applied live on 2026-12-02 (#1263); its
+tests are retired in a separate ticket, not this PR, so
+`test_cellule_bloc_migration_contract.py` (DB-free) and its guarded conversion
+proof in `test_cellule_store_http.py` still run here. 052's DB-free contract is
+`test_cellule_evidence_migration_contract.py`; it also pins the SQL Statut de
+Cellule spelling to `api/read_rows.py` `CELLULE_STATUSES` so the one closed set
+has one spelling. Because 052 is additive, the 051 parity test asserts exact
+declaration equality with the 051 schema **except the named 052 additions** (the
+evidence columns, the optional group `statuses`, and the replaced
+group-statistic constraint) — a byte-for-byte block comparison cannot survive a
+later additive migration.
+
 ## Migration 045 (#1043) — AEDAR littoral sibling summaries (additive)
 
 `045_aedar_littoral_summary.sql` extends the AEDAR reference-only publication
