@@ -36,6 +36,9 @@ import {
 import BlockHandle from '@/atelier/BlockHandle.vue'
 import { useGlisserDeposer } from '@/atelier/deplacement'
 import PaginationPages from '@/atelier/PaginationPages.vue'
+import PrototypeSwitcher from '@/atelier/prototype-bloc-editing/PrototypeSwitcher.vue'
+import PrototypeVariant from '@/atelier/prototype-bloc-editing/PrototypeVariant.vue'
+import { varianteDepuis, type PrototypeVariante } from '@/atelier/prototype-bloc-editing/variants'
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
 import type { EntreeSommaire } from '@/cahier/sommaire'
@@ -144,6 +147,18 @@ const boutonAnnuler = ref<HTMLButtonElement | null>(null)
 const pageSelectionnee = ref('')
 /** L'annonce polie du dernier déplacement (Page, Rangée ou Bloc). */
 const annonce = ref('')
+
+/** PROTOTYPE — `?variant=A|B|C` monte les variantes d'édition des Blocs ; sans
+ * le paramètre, `/atelier` reste exactement inchangé. */
+const prototypeVariant = computed<PrototypeVariante | null>(() => varianteDepuis(route.query.variant))
+
+function changerPrototypeVariante(variant: PrototypeVariante): void {
+  void router.replace({
+    path: route.path,
+    query: { ...route.query, variant },
+    hash: route.hash,
+  })
+}
 
 /* ------------------------------------------------- Figures (#1272) */
 const constructeurOuvert = ref(false)
@@ -923,7 +938,9 @@ async function ecrireFragment(): Promise<void> {
     const hash = withCahierPage(
       await encodeCahierFragment(cahier.value), pageSelectionnee.value || null)
     // Le fragment, jamais la requête : un ancien `?c=` disparaît au passage.
-    if (route.hash !== hash) await router.replace({ path: route.path, hash })
+    // PROTOTYPE — `?variant=` doit survivre à l'écriture du fragment.
+    const query = prototypeVariant.value ? route.query : undefined
+    if (route.hash !== hash) await router.replace({ path: route.path, query, hash })
   } catch {
     // Un fragment impossible ne doit jamais empêcher l'enregistrement local.
   }
@@ -1193,6 +1210,8 @@ onBeforeUnmount(() => {
                   </div>
                 </header>
 
+                <PrototypeVariant v-if="prototypeVariant" :variant="prototypeVariant" />
+                <template v-else>
                 <div class="atelier-rangees" :class="{ 'atelier-rangees--glisse': blocGlisse }">
                   <div
                     v-for="(rangee, rangeeIndex) in pageCourante.rangees"
@@ -1406,6 +1425,7 @@ onBeforeUnmount(() => {
                     <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_RANGEE_LABEL }}
                   </button>
                 </div>
+                </template>
 
                 <PaginationPages
                   :precedente="entreePrecedente"
@@ -1454,6 +1474,12 @@ onBeforeUnmount(() => {
 
     <!-- L'annonce du dernier déplacement, sur toutes les surfaces du Cahier. -->
     <p class="atelier-annonce" role="status" aria-live="polite">{{ annonce }}</p>
+
+    <PrototypeSwitcher
+      v-if="prototypeVariant"
+      :variant="prototypeVariant"
+      @change="changerPrototypeVariante"
+    />
 
     <CahierDialog
       v-if="constructeurOuvert"
