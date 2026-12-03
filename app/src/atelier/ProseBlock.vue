@@ -9,14 +9,11 @@
  * ordinaire.
  */
 import { nextTick, ref } from 'vue'
-import { Check, ChevronDown, ChevronUp, CircleHelp, Columns2, Pencil, Trash2, X } from 'lucide-vue-next'
+import { Check, CircleHelp, Pencil, X } from 'lucide-vue-next'
 
-import {
-  DESCENDRE_BLOC_LABEL, MONTER_BLOC_LABEL, PLACER_A_COTE_LABEL, poigneeDeplacementLabel,
-  type PositionDeplacement,
-} from '@/cahier/content'
+import type { PositionDeplacement } from '@/cahier/content'
 
-import BlockHandle from './BlockHandle.vue'
+import BlocActions from './BlocActions.vue'
 import IconButton from './IconButton.vue'
 import { ProseMarkdown } from './markdown'
 
@@ -96,37 +93,19 @@ function annuler(): void {
     </template>
     <template v-else>
       <ProseMarkdown :source="text" :anchor-prefix="anchorPrefix" />
-      <div class="atelier-bloc__actions">
-        <BlockHandle
-          :label="poigneeDeplacementLabel(position)"
-          @move="emit('move', $event)"
-          @move-colonne="emit('move-colonne', $event)"
-          @move-rangee="emit('move-rangee', $event)"
-          @dragstart="emit('dragstart', $event)"
-          @dragend="emit('dragend')"
-        />
-        <IconButton
-          class="atelier-touch-only"
-          :icon="ChevronUp"
-          :label="MONTER_BLOC_LABEL"
-          :disabled="position.position === 1"
-          @click="emit('move', -1)"
-        />
-        <IconButton
-          class="atelier-touch-only"
-          :icon="ChevronDown"
-          :label="DESCENDRE_BLOC_LABEL"
-          :disabled="position.position === position.total"
-          @click="emit('move', 1)"
-        />
-        <IconButton
-          :icon="Columns2"
-          :label="PLACER_A_COTE_LABEL"
-          @click="emit('placer-a-cote')"
-        />
+      <BlocActions
+        :position="position"
+        remove-label="Retirer le texte"
+        @remove="emit('remove')"
+        @move="emit('move', $event)"
+        @move-colonne="emit('move-colonne', $event)"
+        @move-rangee="emit('move-rangee', $event)"
+        @placer-a-cote="emit('placer-a-cote')"
+        @dragstart="emit('dragstart', $event)"
+        @dragend="emit('dragend')"
+      >
         <IconButton :icon="Pencil" label="Modifier le texte" @click="editer" />
-        <IconButton :icon="Trash2" label="Retirer le texte" @click="emit('remove')" />
-      </div>
+      </BlocActions>
     </template>
   </div>
 </template>

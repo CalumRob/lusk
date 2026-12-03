@@ -15,7 +15,9 @@ import {
 } from '@/payload/semanticResourceClient'
 
 import { cellKey, type AtelierState, type Binding, type CellRef, type FigureSpec } from './state'
-import type { AdmittedCohort, CelluleDemand, CohortSource, CohortValue, DiscoveryResource } from './types'
+import type {
+  AdmittedCohort, CelluleDemand, CelluleLevel, CohortSource, CohortValue, DiscoveryResource,
+} from './types'
 import { readCelluleStatus } from '@/payload/celluleStatus'
 
 type Raw = Record<string, unknown>
@@ -43,29 +45,45 @@ function cellRefsOf(figure: FigureSpec): CellRef[] {
 /**
  * One whole-level cohort per distinct Cellule at each level. Batching and
  * coalescing are the client's; we simply hand it a deduplicated demand.
+ * Shared by every reader that binds published Cellules (legacy page, Figure).
  */
-export function planCelluleDemand(state: AtelierState): CelluleDemand[] {
+export interface CelluleRefRead {
+  cell: CellRef
+  level: CelluleLevel
+}
+
+export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand[] {
   const demand = new Map<string, CelluleDemand>()
-  for (const block of state.blocks) {
-    if (block.kind !== 'figure') continue
-    const level = block.figure.level
-    for (const cell of cellRefsOf(block.figure)) {
-      const key = `${cellKey(cell)}|${level}`
-      if (demand.has(key)) continue
-      demand.set(key, {
-        key,
-        cell,
-        level,
-        item: {
-          resource: cell.resource,
-          target: { kind: 'territory_cohort', type: level },
-          coordinates: Object.fromEntries(Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]])),
-          intent: { kind: 'facts' },
-        },
-      })
-    }
+  for (const { cell, level } of reads) {
+    const key = `${cellKey(cell)}|${level}`
+    if (demand.has(key)) continue
+    const coordinates = Object.fromEntries(
+      Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]]),
+    )
+    demand.set(key, {
+      key,
+      cell,
+      level,
+      item: {
+        resource: cell.resource,
+        target: { kind: 'territory_cohort', type: level },
+        // A Cellule with no declared coordinate is read unaddressed; sending
+        // `{}` is refused by the API (422), so the axis map is omitted.
+        ...(Object.keys(coordinates).length ? { coordinates } : {}),
+        intent: { kind: 'facts' },
+      },
+    })
   }
   return [...demand.values()]
+}
+
+export function planCelluleDemand(state: AtelierState): CelluleDemand[] {
+  const reads: CelluleRefRead[] = []
+  for (const block of state.blocks) {
+    if (block.kind !== 'figure') continue
+    for (const cell of cellRefsOf(block.figure)) reads.push({ cell, level: block.figure.level })
+  }
+  return planCelluleRefs(reads)
 }
 
 /** A stable namespace for the client's publication-identity cache. */
@@ -87,7 +105,7 @@ function finite(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
-function normaliseSource(raw: unknown): CohortSource | null {
+export function normaliseSource(raw: unknown): CohortSource | null {
   if (!isRecord(raw) || typeof raw.source_id !== 'string' || !raw.source_id) return null
   return {
     sourceId: raw.source_id,
@@ -96,6 +114,9 @@ function normaliseSource(raw: unknown): CohortSource | null {
     ...(typeof raw.version === 'string' ? { version: raw.version } : {}),
     ...(typeof raw.reference_date === 'string' ? { referenceDate: raw.reference_date } : {}),
     ...(typeof raw.publication_date === 'string' ? { publicationDate: raw.publication_date } : {}),
+    ...(typeof raw.source_url === 'string' && raw.source_url ? { url: raw.source_url } : {}),
+    ...(typeof raw.licence === 'string' && raw.licence ? { licence: raw.licence } : {}),
+    ...(typeof raw.attribution === 'string' && raw.attribution ? { attribution: raw.attribution } : {}),
   }
 }
 
@@ -171,8 +192,11 @@ export interface AcquisitionOptions {
 }
 
 /** Acquire every needed Cellule once, through the one shared semantic client. */
-export async function acquireCellules(state: AtelierState, options: AcquisitionOptions = {}): Promise<AdmittedCohort[]> {
-  const demand = planCelluleDemand(state)
+export async function acquireCelluleRefs(
+  reads: readonly CelluleRefRead[],
+  options: AcquisitionOptions = {},
+): Promise<AdmittedCohort[]> {
+  const demand = planCelluleRefs(reads)
   if (!demand.length) return []
   const outcomes = await readSemanticOutcomes(
     demand.map((entry) => entry.item),
@@ -184,4 +208,14 @@ export async function acquireCellules(state: AtelierState, options: AcquisitionO
     },
   )
   return demand.map((entry, index) => toCohort(entry, outcomes[index]!))
+}
+
+/** Acquire every needed Cellule of a legacy page once. */
+export async function acquireCellules(state: AtelierState, options: AcquisitionOptions = {}): Promise<AdmittedCohort[]> {
+  const reads: CelluleRefRead[] = []
+  for (const block of state.blocks) {
+    if (block.kind !== 'figure') continue
+    for (const cell of cellRefsOf(block.figure)) reads.push({ cell, level: block.figure.level })
+  }
+  return acquireCelluleRefs(reads, options)
 }

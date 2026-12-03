@@ -19,15 +19,11 @@ import { computed, inject, ref, watch } from 'vue'
 import type { InjectionKey, Ref } from 'vue'
 
 import type { Territoire, TerritoireType } from './types'
+import { TYPES_TERRITOIRE } from './types'
 import { TRANSPORT_DEADLINE_MS, withTransportDeadline } from './transportDeadline'
 import { PayloadError, validerTerritoires } from './validate'
 
-export const TYPES_TERRITOIRE: readonly TerritoireType[] = [
-  'commune',
-  'epci',
-  'departement',
-  'region',
-]
+export { TYPES_TERRITOIRE }
 
 /** The minimal Response surface the reference charger needs (fetch() satisfies it). */
 export interface ReponseFetchReference {

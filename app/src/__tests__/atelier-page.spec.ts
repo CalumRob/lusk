@@ -89,6 +89,11 @@ function pageDuHash(hash: string): string | null {
   return new URLSearchParams(hash.replace(/^#/, '')).get('p')
 }
 
+/** Un Cahier de texte seulement : le Bloc lu porte un Markdown. */
+function markdownBloc(bloc: { kind: string; markdown?: string } | undefined): string | undefined {
+  return bloc?.kind === 'text' ? bloc.markdown : undefined
+}
+
 async function ajouterPage(wrapper: ReturnType<typeof mount>): Promise<void> {
   await wrapper.find('.cahier-spine .atelier-sommaire-ajouter').trigger('click')
   await flushPromises()
@@ -216,11 +221,11 @@ describe('atelier — Page ouverte et en-tête partagé', () => {
     // La numérotation ne vit que dans le sommaire.
     expect(premiere.find('.page-heading-index').exists()).toBe(false)
     expect(premiere.find('button.atelier-ajouter-texte').text()).toContain('Ajouter un texte')
-    // #1272 : la figure n'est pas encore offerte, donc pas de bouton du tout.
-    expect(CAHIER_FIGURES_ENABLED).toBe(false)
-    expect(premiere.find('button.atelier-ajouter-figure').exists()).toBe(false)
+    // #1272 : la figure est offerte depuis le constructeur.
+    expect(CAHIER_FIGURES_ENABLED).toBe(true)
+    expect(premiere.find('button.atelier-ajouter-figure').exists()).toBe(true)
     expect(premiere.find('.atelier-page__vide').text()).toBe(EMPTY_PAGE_TEXT)
-    expect(EMPTY_PAGE_TEXT).toBe('Cette page est vide : ajoutez un texte.')
+    expect(EMPTY_PAGE_TEXT).toBe('Cette page est vide : ajoutez un texte ou une figure.')
   })
 
   it('ne montre pas la page Sources ni son entrée tant qu’aucune figure n’existe', async () => {
@@ -269,7 +274,7 @@ describe('atelier — textes et ancres', () => {
     await section.find('button[aria-label="Enregistrer le texte"]').trigger('click')
 
     expect(page(wrapper).find('.atelier-md').exists()).toBe(false)
-    expect(page(wrapper).find('button.atelier-ajouter-figure').exists()).toBe(false)
+    expect(page(wrapper).find('button.atelier-ajouter-figure').exists()).toBe(true)
     expect(page(wrapper).find('.atelier-page__vide').text()).toBe(EMPTY_PAGE_TEXT)
   })
 })
@@ -575,7 +580,7 @@ describe('atelier — travail gardé sur l’appareil', () => {
     const summaries = createDeviceCahierStore(window.localStorage).list()
     expect(summaries).toHaveLength(1)
     const enregistre = createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
-    expect(enregistre?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Texte gardé')
+    expect(markdownBloc(enregistre?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0])).toBe('Texte gardé')
 
     await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
     expect(wrapper.find('.atelier-mes-cahiers').text()).toContain(summaries[0]!.title)
@@ -591,7 +596,7 @@ describe('atelier — travail gardé sur l’appareil', () => {
     const summaries = createDeviceCahierStore(window.localStorage).list()
     expect(summaries).toHaveLength(1)
     const enregistre = createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
-    expect(enregistre?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Dernier mot')
+    expect(markdownBloc(enregistre?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0])).toBe('Dernier mot')
     expect(router.currentRoute.value.hash.startsWith('#c=')).toBe(true)
     expect(pageDuHash(router.currentRoute.value.hash)).not.toBeNull()
   })
@@ -606,8 +611,8 @@ describe('atelier — travail gardé sur l’appareil', () => {
 
     const summaries = createDeviceCahierStore(window.localStorage).list()
     expect(summaries).toHaveLength(1)
-    expect(createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
-      ?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Onglet masqué')
+    expect(markdownBloc(createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
+      ?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!)).toBe('Onglet masqué')
   })
 
   it('vide le différé au démontage', async () => {
@@ -620,8 +625,8 @@ describe('atelier — travail gardé sur l’appareil', () => {
 
     const summaries = createDeviceCahierStore(window.localStorage).list()
     expect(summaries).toHaveLength(1)
-    expect(createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
-      ?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Avant démontage')
+    expect(markdownBloc(createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
+      ?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!)).toBe('Avant démontage')
   })
 })
 
@@ -640,7 +645,7 @@ describe('atelier — partage, fragment et ancien lien', () => {
     expect(url.hash.startsWith('#c=')).toBe(true)
     expect(pageDuHash(url.hash)).toBe('page-deux')
     const restaure = await decodeCahierFragment(url.hash, codec)
-    expect(restaure.cahier.pages[1]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Second')
+    expect(markdownBloc(restaure.cahier.pages[1]!.rangees[0]!.colonnes[0]!.blocs[0]!)).toBe('Second')
   })
 
   it('reflète le Cahier dans le fragment, jamais dans la requête, et restaure un rechargement', async () => {
@@ -1282,7 +1287,9 @@ describe('atelier — structure visuelle du Cahier', () => {
 
   it('partage un seul flux de confirmation pour les Pages et les Cahiers', () => {
     const source = vue()
-    expect((source.match(/<CahierDialog/gu) ?? [])).toHaveLength(1)
+    // Le constructeur de figure a son propre dialogue, jamais une seconde
+    // confirmation de suppression.
+    expect((source.match(/atelier-dialog-suppression/gu) ?? [])).toHaveLength(1)
     expect((source.match(/function confirmerSuppression/gu) ?? [])).toHaveLength(1)
     expect(source).toContain('demanderSuppressionPage')
     expect(source).toContain('demanderSuppressionCahier')

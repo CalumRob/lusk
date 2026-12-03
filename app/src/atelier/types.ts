@@ -4,32 +4,21 @@
  */
 
 import type { CelluleStatus } from '@/payload/celluleStatus'
+import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
 import type { AtelierLevel, CellRef } from './state'
 
-/** The producer-declared Cellule addressing block carried by discovery (#1075/#1076). */
-export interface CelluleCoordinateValue {
-  value: string
-  label: string
-  unit: string | null
-}
-export interface CelluleCoordinate {
-  name: string
-  values: CelluleCoordinateValue[]
-}
-export interface CelluleDeclaration {
-  coordinates: CelluleCoordinate[]
-  valid_combinations?: Array<Record<string, string>>
-  default_point?: Record<string, string>
-}
+/** Un niveau de lecture de cohorte : les trois niveaux de l'Atelier plus la région. */
+export type CelluleLevel = AtelierLevel | 'region'
 
 /** Structural subset of a discovery resource the Atelier consumes. */
 export interface DiscoveryResource {
   resource_id: string
+  theme_id?: string
   label: string
   unit: string
-  sources: string[]
-  shapes: string[]
-  cellule?: CelluleDeclaration
+  sources?: readonly string[]
+  shapes?: readonly string[]
+  cellule?: CelluleDeclaration | null
 }
 
 /** One dataset actually used by an observation, keyed by producer identity. */
@@ -40,6 +29,9 @@ export interface CohortSource {
   version?: string
   referenceDate?: string
   publicationDate?: string
+  url?: string
+  licence?: string
+  attribution?: string
 }
 
 export interface CohortValue {
@@ -67,7 +59,7 @@ export type CohortAvailability =
 export interface AdmittedCohort {
   key: string
   cell: CellRef
-  level: AtelierLevel
+  level: CelluleLevel
   availability: CohortAvailability
   values: CohortValue[]
 }
@@ -76,11 +68,12 @@ export interface AdmittedCohort {
 export interface CelluleDemand {
   key: string
   cell: CellRef
-  level: AtelierLevel
+  level: CelluleLevel
   item: {
     resource: string
-    target: { kind: 'territory_cohort'; type: AtelierLevel }
-    coordinates: Record<string, string[]>
+    target: { kind: 'territory_cohort'; type: CelluleLevel }
+    /** Omitted when the Cellule declares no coordinate (the API refuses `{}`). */
+    coordinates?: Record<string, string[]>
     intent: { kind: 'facts' }
   }
 }

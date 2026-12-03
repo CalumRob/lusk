@@ -96,8 +96,17 @@
 
 .cahier-figure-axis-title--y {
   top: var(--cahier-figure-axis-title-y-top);
-  left: calc(var(--cahier-figure-axis-title-y-left) + 8px);
+  left: var(--cahier-figure-axis-title-y-center, calc(var(--cahier-figure-axis-title-y-left) + 8px));
+  width: var(--cahier-figure-plot-height);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
   transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.cahier-figure-axis-title__line {
+  display: block;
+  white-space: nowrap;
 }
 
 .cahier-figure-legend {

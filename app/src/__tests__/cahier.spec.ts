@@ -1,9 +1,10 @@
 ﻿import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, pageBlocCount,
+  CAHIER_SCHEMA_VERSION, cahierFigures, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, pageBlocCount,
   parseCahier, type Cahier,
 } from '../cahier/cahier'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
@@ -16,6 +17,23 @@ import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
  * immuable d'un Bloc.
  */
 const texte = (id: string, markdown: string) => ({ kind: 'text' as const, id, markdown })
+
+/** Un Cahier de texte seulement : le Bloc lu porte un Markdown. */
+function markdownBloc(bloc: { kind: string; markdown?: string } | undefined): string | undefined {
+  return bloc?.kind === 'text' ? bloc.markdown : undefined
+}
+
+const figureNuage = (): CahierFigureSpec => ({
+  prereglage: 'nuage',
+  mark: 'point',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: {
+    x: { resource: 'prix_m2', coordinates: { year: '2022' } },
+    y: { resource: 'prix_m2', coordinates: { year: '2021' } },
+  },
+  display: { title: true, axisTitles: true, legend: true, sources: true },
+  texts: {},
+})
 
 function cahierDeuxPages(): Cahier {
   return {
@@ -75,6 +93,25 @@ describe('cahier — modèle pur', () => {
 
     expect(relu).toEqual({ ok: true, cahier })
     expect((relu as { ok: true; cahier: Cahier }).cahier).toEqual(cahier)
+  })
+
+  it('fait un aller-retour d’une Figure : grammaire, Cellules, éléments affichés et textes', () => {
+    const figure = {
+      ...figureNuage(),
+      texts: { title: 'Un titre', x: 'Abscisses' },
+      display: { title: true, axisTitles: false, legend: true, sources: false },
+    }
+    const cahier: Cahier = {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'page-1', title: 'T',
+        rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'f1', figure }] }] }],
+      }],
+    }
+
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu).toEqual({ ok: true, cahier })
+    expect(cahierFigures(cahier)).toEqual([figure])
   })
 
   it('refuse une version inconnue par son nom', () => {
@@ -159,7 +196,7 @@ describe('cahier — modèle pur', () => {
         id: 'p', title: 'T',
         rangees: [{
           id: 'r', alignement: 'haut',
-          colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b', markdown: '' }] }],
+          colonnes: [{ poids: 1, blocs: [{ kind: 'video', id: 'b' }] }],
         }],
       }],
     }, 'pages[0].rangees[0].colonnes[0].blocs[0].kind'],
@@ -173,6 +210,28 @@ describe('cahier — modèle pur', () => {
         }],
       }],
     }, 'pages[0].rangees[0].colonnes[0].blocs[0].markdown'],
+    ['une Figure sans grammaire', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b' }] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure'],
+    ['une Figure dont la marque est inconnue', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), mark: 'sankey' } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.mark'],
+    ['une Figure dont un encodage n’est pas une Cellule', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), encodings: { x: { resource: 'prix_m2', coordinates: { year: 2022 } } } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.encodings.x'],
+    ['une Figure qui cache un élément avec une clé inconnue', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 1, blocs: [
+        { kind: 'figure', id: 'b', figure: { ...figureNuage(), display: { ...figureNuage().display, chip: true } } },
+      ] }] }] }],
+    }, 'pages[0].rangees[0].colonnes[0].blocs[0].figure.display'],
     ['une clé inconnue dans un Bloc', {
       ...cahierDeuxPages(),
       pages: [{
@@ -298,8 +357,24 @@ describe('cahier — migration des Cahiers enregistrés en version 1', () => {
       colonnes: [{ poids: 1, blocs: [texte('b1', 'Un texte conservé')] }],
     })
     // Le contenu du lecteur est intact, pas seulement la forme.
-    expect(resultat.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown)
-      .toBe('Un texte conservé')
+    const bloc = resultat.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]
+    expect(bloc?.kind === 'text' ? bloc.markdown : undefined).toBe('Un texte conservé')
+  })
+
+  it('migre une Page de version 1 puis garde une Figure ajoutée à sa colonne', () => {
+    const resultat = parseCahier(v1())
+    if (!resultat.ok) throw new Error(resultat.rejection)
+    const figure = figureNuage()
+    const avecFigure = modifierBlocs(resultat.cahier, 'p1', {
+      operation: 'ajouter',
+      bloc: { kind: 'figure', id: 'f1', figure },
+    })
+
+    const relu = parseCahier(JSON.parse(JSON.stringify(avecFigure)))
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs).toHaveLength(2)
+    expect(cahierFigures(relu.cahier)).toEqual([figure])
   })
 
   it('refuse une forme que la version 1 n’a jamais écrite (Blocs à même la Rangée)', () => {
@@ -372,7 +447,7 @@ describe('cahier — édition immuable des Blocs', () => {
     expect(page.rangees[0].colonnes[0].largeur).toBe(2)
     expect(page.rangees[0].colonnes[0].blocs).toEqual([texte('b1', 'Après'), texte('b2', 'Autre')])
     // La mise à jour est immuable : le Cahier reçu n'a pas bougé.
-    expect(base.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Avant')
+    expect(markdownBloc(base.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0])).toBe('Avant')
   })
 
   it('retire un Bloc puis élague les colonnes et Rangées devenues vides', () => {

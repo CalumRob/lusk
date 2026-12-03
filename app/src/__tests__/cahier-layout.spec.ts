@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierColonne, type CahierPage, type CahierRangee,
+  CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierBloc, type CahierColonne,
+  type CahierPage, type CahierRangee,
 } from '../cahier/cahier'
 import {
   RATIOS_COLONNES, ajouterColonne, basculerEncadre, blocsEnLecture, bornesEncadre,
@@ -21,6 +22,20 @@ import {
  * recopié dans la vue. Un Bloc déplacé garde son identité et son contenu.
  */
 const texte = (id: string, markdown = id) => ({ kind: 'text' as const, id, markdown })
+
+/** Un Bloc figure : la mise en page ne lit que son identité, jamais sa grammaire. */
+const figure = (id: string): CahierBloc => ({
+  kind: 'figure',
+  id,
+  figure: {
+    prereglage: 'nuage',
+    mark: 'point',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: { x: { resource: 'prix', coordinates: { year: '2022' } } },
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+  },
+})
 
 function colonne(poids: number, blocs: CahierColonne['blocs'] = []): CahierColonne {
   return { poids, blocs }
@@ -280,6 +295,19 @@ describe('Déplacements de Blocs', () => {
     expect(apres.rangees[0]!.colonnes[0]!.blocs.map((b) => b.id)).toEqual(['b2', 'b1'])
     expect(apres.rangees[0]!.colonnes[0]!.blocs[1]).toEqual(texte('b1', 'Un'))
     expect(positionBloc(apres, 'b1')).toBe(2)
+  })
+
+  it('déplace une Figure d’une colonne à l’autre sans perdre sa grammaire', () => {
+    const avant = page(rangee('r1', [1, 1], [[figure('f1')], [texte('b1', 'Un')]]))
+
+    const apres = deplacerBloc(avant, 'f1', {
+      type: 'colonne', rangeeId: 'r1', colonneIndex: 1, index: 1,
+    })
+
+    expect(apres.rangees[0]!.colonnes).toHaveLength(1)
+    expect(apres.rangees[0]!.colonnes[0]!.blocs.map((b) => b.id)).toEqual(['b1', 'f1'])
+    expect(apres.rangees[0]!.colonnes[0]!.blocs[1]).toEqual(figure('f1'))
+    expect(accepte(apres)).toBeUndefined()
   })
 
   it('dépose un Bloc sur un autre : après en descendant, avant en montant', () => {

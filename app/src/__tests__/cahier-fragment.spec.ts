@@ -7,6 +7,7 @@ import {
   encodeCahierFragment, withCahierPage, type Codec,
 } from '../cahier/fragment'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
+import type { CahierFigureSpec } from '../cahier/figure/types'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
@@ -52,6 +53,35 @@ describe('cahier — fragment d’URL', () => {
   it('fait un aller-retour exact', async () => {
     const hash = await encodeCahierFragment(cahier, codec)
     expect(await decodeCahierFragment(hash, codec)).toEqual({ cahier })
+  })
+
+  it('fait un aller-retour d’une Figure, grammaire comprise', async () => {
+    const figure: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'prix_m2', coordinates: { year: '2022' } },
+        y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
+      },
+      display: { title: true, axisTitles: false, legend: true, sources: true },
+      texts: { title: 'Prix et âge' },
+    }
+    const avecFigure: Cahier = {
+      ...cahier,
+      pages: [{
+        id: 'page-1',
+        title: 'Figure',
+        rangees: [{
+          id: 'rangee-1',
+          alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'figure-1', figure }] }],
+        }],
+      }],
+    }
+
+    const hash = await encodeCahierFragment(avecFigure, codec)
+    expect(await decodeCahierFragment(hash, codec)).toEqual({ cahier: avecFigure })
   })
 
   it('n’accepte pas un hash qui n’est pas un fragment de Cahier', () => {

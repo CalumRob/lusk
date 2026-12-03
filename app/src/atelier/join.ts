@@ -11,6 +11,7 @@
 import type { Territoire } from '@/payload/types'
 
 import { celluleStatusReason } from '@/payload/celluleStatus'
+import { celluleTexte, celluleTitreAxe, resourceForCell } from './celluleLabels'
 import { ATTRIBUTE_LABELS } from './content/atelierContent'
 import { cellKey, type AtelierLevel, type AtelierState, type AttributeBinding, type Binding, type CellRef, type FigureSpec } from './state'
 import type { AdmittedCohort, CohortSource, DiscoveryResource } from './types'
@@ -83,46 +84,19 @@ function boundRefs(figure: FigureSpec): CellRef[] {
   return bindings.flatMap(refsOf)
 }
 
-function resourceFor(cell: CellRef, discovery: readonly DiscoveryResource[]): DiscoveryResource | undefined {
-  return discovery.find((resource) => resource.resource_id === cell.resource)
-}
-
-function coordinateLabels(cell: CellRef, discovery: readonly DiscoveryResource[]): string[] {
-  const resource = resourceFor(cell, discovery)
-  if (!resource) return []
-  return (resource.cellule?.coordinates ?? []).map((coordinate) => {
-    const bound = cell.coordinates[coordinate.name]
-    return coordinate.values.find((value) => value.value === bound)?.label ?? bound
-  }).filter((label): label is string => typeof label === 'string' && label.length > 0)
-}
-
-function unitOf(cell: CellRef, discovery: readonly DiscoveryResource[]): string | null {
-  const resource = resourceFor(cell, discovery)
-  if (!resource) return null
-  for (const coordinate of resource.cellule?.coordinates ?? []) {
-    const bound = cell.coordinates[coordinate.name]
-    const declared = coordinate.values.find((value) => value.value === bound)
-    if (declared?.unit) return declared.unit
-  }
-  return resource.unit || null
-}
-
 function bindingLabel(binding: Binding | AttributeBinding | undefined, discovery: readonly DiscoveryResource[]): string {
   if (!binding) return '…'
   if ('attribute' in binding) return ATTRIBUTE_LABELS[binding.attribute]
   if ('formula' in binding) return binding.formula.expression.trim() || '…'
-  const resource = resourceFor(binding.cell, discovery)
-  if (!resource) return '…'
-  return [resource.label, ...coordinateLabels(binding.cell, discovery)].join(' · ')
+  if (!resourceForCell(discovery, binding.cell.resource)) return '…'
+  return celluleTexte(resourceForCell(discovery, binding.cell.resource), binding.cell)
 }
 
 function defaultAxisTitle(binding: Binding | undefined, discovery: readonly DiscoveryResource[]): string | undefined {
   if (!binding) return undefined
-  const label = bindingLabel(binding, discovery)
-  if (label === '…') return undefined
-  if ('formula' in binding) return label // A Formule makes no unit claim (ADR-0046).
-  const unit = unitOf(binding.cell, discovery)
-  return unit ? `${label} (${unit})` : label
+  if ('formula' in binding) return binding.formula.expression.trim() || '…' // A Formule makes no unit claim (ADR-0046).
+  if (!resourceForCell(discovery, binding.cell.resource)) return undefined
+  return celluleTitreAxe(resourceForCell(discovery, binding.cell.resource), binding.cell)
 }
 
 function attributeValue(attribute: AttributeBinding['attribute'], territory: Territoire): string | null {

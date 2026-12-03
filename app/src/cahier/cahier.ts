@@ -13,6 +13,9 @@
  * La version 1 (Pages de Blocs de texte à une colonne) est migrée à la
  * lecture : un Cahier enregistré sur un appareil garde son contenu.
  *
+ * Depuis #1272, un Bloc peut être une Figure : la grammaire de `./figure`
+ * possède sa forme, ce module ne fait que la valider et la ranger.
+ *
  * La page Sources ne fait pas partie du Cahier : elle est rendue après lui et
  * ne peut donc pas être retirée.
  */
@@ -20,6 +23,9 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
+import {
+  FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark, type CahierFigureSpec,
+} from './figure/types'
 
 export const CAHIER_SCHEMA_VERSION = 2 as const
 
@@ -48,8 +54,15 @@ export interface TextBloc {
   markdown: string
 }
 
-/** Tous les Blocs de cette version. La grammaire Figure arrive en #1272. */
-export type CahierBloc = TextBloc
+/** Un Bloc Figure : une Figure décrite par la grammaire, jamais un type codé. */
+export interface FigureBloc {
+  kind: 'figure'
+  id: string
+  figure: CahierFigureSpec
+}
+
+/** Tous les Blocs de cette version. */
+export type CahierBloc = TextBloc | FigureBloc
 
 export interface CahierColonne {
   /** Poids relatif, entier : l'un des ratios de `RATIOS_COLONNES`. */
@@ -139,6 +152,48 @@ const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[])
 const invalid = (detail: string): CahierValidation => ({ ok: false, rejection: 'invalid', detail })
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+
+const isFigureCell = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['resource', 'coordinates'])) return false
+  if (typeof value.resource !== 'string' || value.resource.length === 0) return false
+  if (!isRecord(value.coordinates)) return false
+  return Object.values(value.coordinates).every((entry) => typeof entry === 'string')
+}
+
+/** Le chemin fautif d'une Figure, ou null : jamais de démi-Figure acceptée. */
+function figureInvalidPath(value: unknown): string | null {
+  if (!isRecord(value)) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts'])) return 'figure'
+  if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
+  if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
+
+  const rows = value.rows
+  if (!isRecord(rows) || !hasOnlyKeys(rows, ['kind', 'level']) || rows.kind !== 'level' ||
+      typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) {
+    return 'figure.rows'
+  }
+
+  const encodings = value.encodings
+  if (!isRecord(encodings) || !hasOnlyKeys(encodings, ['x', 'y', 'size', 'colour'])) return 'figure.encodings'
+  for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
+    const cell = encodings[encoding]
+    if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
+  }
+
+  const display = value.display
+  if (!isRecord(display) ||
+      !hasOnlyKeys(display, ['title', 'axisTitles', 'legend', 'sources']) ||
+      !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean')) {
+    return 'figure.display'
+  }
+
+  const texts = value.texts
+  if (!isRecord(texts) || !hasOnlyKeys(texts, ['title', 'x', 'y']) ||
+      !['title', 'x', 'y'].every((key) => texts[key] === undefined || typeof texts[key] === 'string')) {
+    return 'figure.texts'
+  }
+  return null
+}
 
 /**
  * La version 1 rangeait des Blocs de texte sous une colonne sans largeur. La
@@ -246,12 +301,22 @@ export function parseCahier(valeur: unknown): CahierValidation {
 
         for (const [blocIndex, rawBloc] of rawColonne.blocs.entries()) {
           const blocPath = `${colonnePath}.blocs[${blocIndex}]`
-          if (!isRecord(rawBloc) || !hasOnlyKeys(rawBloc, ['kind', 'id', 'markdown'])) return invalid(blocPath)
-          if (rawBloc.kind !== 'text') return invalid(`${blocPath}.kind`)
+          if (!isRecord(rawBloc)) return invalid(blocPath)
+          if (rawBloc.kind === 'text') {
+            if (!hasOnlyKeys(rawBloc, ['kind', 'id', 'markdown'])) return invalid(blocPath)
+          } else if (rawBloc.kind === 'figure') {
+            if (!hasOnlyKeys(rawBloc, ['kind', 'id', 'figure'])) return invalid(blocPath)
+            const cheminFigure = figureInvalidPath(rawBloc.figure)
+            if (cheminFigure) return invalid(`${blocPath}.${cheminFigure}`)
+          } else {
+            return invalid(`${blocPath}.kind`)
+          }
           if (!isId(rawBloc.id)) return invalid(`${blocPath}.id`)
           if (blocIds.has(rawBloc.id)) return invalid(`${blocPath}.id`)
           blocIds.add(rawBloc.id)
-          if (typeof rawBloc.markdown !== 'string') return invalid(`${blocPath}.markdown`)
+          if (rawBloc.kind === 'text' && typeof rawBloc.markdown !== 'string') {
+            return invalid(`${blocPath}.markdown`)
+          }
         }
       }
 
@@ -264,6 +329,17 @@ export function parseCahier(valeur: unknown): CahierValidation {
 
 export function pageHasBlocs(page: CahierPage): boolean {
   return page.rangees.some((rangee) => rangee.colonnes.some((colonne) => colonne.blocs.length > 0))
+}
+
+/** Les Figures d'une Page, dans l'ordre de lecture. */
+export function pageFigures(page: CahierPage): CahierFigureSpec[] {
+  return page.rangees.flatMap((rangee) => rangee.colonnes.flatMap((colonne) =>
+    colonne.blocs.flatMap((bloc) => (bloc.kind === 'figure' ? [bloc.figure] : []))))
+}
+
+/** Les Figures d'un Cahier, toutes Pages confondues. */
+export function cahierFigures(cahier: Cahier): CahierFigureSpec[] {
+  return cahier.pages.flatMap(pageFigures)
 }
 
 /** Le nombre de Blocs d'une Page, pour la confirmation de suppression. */

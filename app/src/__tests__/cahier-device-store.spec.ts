@@ -143,7 +143,8 @@ describe('cahier — stockage sur l’appareil', () => {
     expect(charge?.schemaVersion).toBe(CAHIER_SCHEMA_VERSION)
     expect(charge?.pages[0]!.rangees[0]!.alignement).toBe('haut')
     expect(charge?.pages[0]!.rangees[0]!.colonnes[0]!.poids).toBe(1)
-    expect(charge?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Gardé')
+    const bloc = charge?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]
+    expect(bloc?.kind === 'text' ? bloc.markdown : undefined).toBe('Gardé')
   })
 
   it('écrit un Cahier valide sous la clé du store', () => {
