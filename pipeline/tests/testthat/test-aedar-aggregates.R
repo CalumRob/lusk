@@ -498,7 +498,7 @@ test_that("AEDAR operator uses canonical aggregate and bounded comparison manife
   expect_match(script,"projection <- read_aedar_canonical\\(canonical_dir\\)")
   expect_match(script,"publish_aedar_aggregates\\(projection,con\\)")
   expect_match(script,"read_aedar_comparison_canonical\\(canonical_dir,verify_parts=FALSE\\)")
-  expect_match(script,"read_aedar_density_aggregate\\(density_path,density_reference\\)")
+  expect_match(script,"read_aedar_publication_presets\\(density_path,littoral_path,")
   expect_match(script,"LUSK_AEDAR_DENSITY_AGGREGATE")
   expect_false(grepl("read_aedar_comparison_inputs",script,fixed=TRUE))
   expect_match(script,"project_aedar_comparison_publication\\(")

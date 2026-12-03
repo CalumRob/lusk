@@ -29,8 +29,16 @@ if (args[[1]]=="--publish") {
   write_aedar_canonical(projection,canonical_dir)
   # Publish always consumes the materialized/validated Parquet representation.
   projection <- read_aedar_canonical(canonical_dir)
+  # Both presets are processed data under data/processed/aedar/. A missing file
+  # fails loudly before any database work and is never silently treated as a
+  # pre-extension generation (that silence is how the loss of the littoral
+  # artifact went unnoticed).
   density_reference <- read_aedar_density_reference(file.path(raw_dir,MANIFEST_CLASSES_DENSITE[["fichier"]][[1L]]))
-  density_source <- read_aedar_density_aggregate(density_path,density_reference)
+  littoral_reference <- read_aedar_littoral_reference(file.path(raw_dir,MANIFEST_CLASSES_LITTORAL[["fichier"]][[1L]]))
+  presets <- read_aedar_publication_presets(density_path,littoral_path,
+    density_reference,littoral_reference)
+  density_source <- presets$density_source
+  littoral_source <- presets$littoral_source
   reference_connection <- do.call(DBI::dbConnect,c(list(drv=RPostgres::Postgres()),configuration_service_postgres()))
   reference <- tryCatch(DBI::dbWithTransaction(reference_connection, {
     DBI::dbExecute(reference_connection,"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -39,13 +47,6 @@ if (args[[1]]=="--publish") {
     if(nrow(version)!=1L) stop("AEDAR comparison requires one published territory-reference version",call.=FALSE)
     list(version=version$content_version[[1L]],facts=facts)
   }),finally=DBI::dbDisconnect(reference_connection))
-  # The littoral fixed context is produced only from the already-pooled C/NC
-  # artifact against the SAME published classification. The pooled preset is
-  # processed data under data/processed/aedar/: a missing file fails loudly and
-  # is never silently treated as a pre-extension generation (that silence is
-  # how the loss of the littoral artifact went unnoticed).
-  littoral_reference <- read_aedar_littoral_reference(file.path(raw_dir,MANIFEST_CLASSES_LITTORAL[["fichier"]][[1L]]))
-  littoral_source <- read_aedar_littoral_aggregate(littoral_path,littoral_reference)
   comparison_projection <- project_aedar_comparison_publication(projection,density_source,
     reference$facts,reference_content_version=reference$version,directory=canonical_dir,
     littoral_source=littoral_source)

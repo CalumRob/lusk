@@ -456,20 +456,31 @@ AEDAR_ADDRESS_SOURCE_COLUMNS <- stats::setNames(lapply(AEDAR_ADDRESS_SOURCE_MODE
     denominators,suffixes,transit_gain) {
   if(!nrow(hist)) return(NULL)
   stat_columns<-paste0(measure_stem,"_",suffixes)
-  key<-paste(hist[[group_column]],hist$TYPEQU,sep="\r")
-  value<-as.numeric(hist$value); weight<-as.numeric(hist$n)
-  ord<-order(key,value)
-  key<-key[ord]; value<-value[ord]; weight<-weight[ord]
-  blocks<-rle(key)
-  ends<-cumsum(blocks$lengths); starts<-ends-blocks$lengths+1L
-  key_names<-blocks$values
+  key_all<-paste(hist[[group_column]],hist$TYPEQU,sep="\r")
+  key_names<-unique(key_all)
+  key_index<-match(key_all,key_names)
   n<-as.numeric(denominators[key_names])
   valid<-!is.na(n)&n>0
-  n_safe<-ifelse(valid,n,1)
+  empty_stats<-matrix(NA_real_,nrow=length(key_names),ncol=length(stat_columns),
+    dimnames=list(NULL,stat_columns))
+  # Uncovered groups (n == 0) are excluded from the shared cumulative curve:
+  # their implicit zero weight would be negative and shift every later key's
+  # quantile ranks. They receive NA statistics, exactly like the former
+  # per-key loop. Only valid keys enter the weighted order statistic below.
+  active<-valid[key_index]
+  if(!any(active)) return(list(key=key_names,stats=empty_stats))
+  value<-as.numeric(hist$value)[active]; weight<-as.numeric(hist$n)[active]
+  key_active<-key_all[active]
+  ord<-order(key_active,value)
+  key_active<-key_active[ord]; value<-value[ord]; weight<-weight[ord]
+  blocks<-rle(key_active)
+  ends<-cumsum(blocks$lengths); starts<-ends-blocks$lengths+1L
+  active_keys<-blocks$values
+  n_active<-as.numeric(denominators[active_keys])
   cumulative_weight<-cumsum(weight)
   previous_end<-c(0,cumulative_weight[ends[-length(ends)]])
   observed<-cumulative_weight[ends]-previous_end
-  zeros<-n_safe-observed
+  zeros<-n_active-observed
   cumulative_value_weight<-cumsum(value*weight)
   value_weight_sum<-cumulative_value_weight[ends]-
     c(0,cumulative_value_weight[ends[-length(ends)]])
@@ -482,7 +493,7 @@ AEDAR_ADDRESS_SOURCE_COLUMNS <- stats::setNames(lapply(AEDAR_ADDRESS_SOURCE_MODE
   min_value<-value[starts]; max_value<-value[ends]
   # Rebuild the weighted order statistic including the implicit zeros, then
   # read every type-7 quantile from one global cumulative curve.
-  all_key<-c(key,key_names); all_value<-c(value,rep(0,length(key_names)))
+  all_key<-c(key_active,active_keys); all_value<-c(value,rep(0,length(active_keys)))
   all_weight<-c(weight,zeros)
   ord2<-order(all_key,all_value)
   all_key<-all_key[ord2]; all_value<-all_value[ord2]; all_weight<-all_weight[ord2]
@@ -490,25 +501,25 @@ AEDAR_ADDRESS_SOURCE_COLUMNS <- stats::setNames(lapply(AEDAR_ADDRESS_SOURCE_MODE
   cumulative_all<-cumsum(all_weight)
   offset<-c(0,cumulative_all[ends2[-length(ends2)]])
   probs<-seq(.1,.9,.1)
-  h<-1+outer(n_safe-1,probs)
+  h<-1+outer(n_active-1,probs)
   lo<-floor(h); fraction<-h-lo
-  hi<-lo+ifelse(fraction>0&lo<n_safe,1,0)
+  hi<-lo+ifelse(fraction>0&lo<n_active,1,0)
   rank_lo<-offset+lo; rank_hi<-offset+hi
   at_lo<-matrix(all_value[findInterval(as.vector(rank_lo)-0.5,cumulative_all)+1L],
-    nrow=length(key_names),ncol=length(probs))
+    nrow=length(active_keys),ncol=length(probs))
   at_hi<-matrix(all_value[findInterval(as.vector(rank_hi)-0.5,cumulative_all)+1L],
-    nrow=length(key_names),ncol=length(probs))
+    nrow=length(active_keys),ncol=length(probs))
   quantiles<-at_lo+fraction*(at_hi-at_lo)
   colnames(quantiles)<-paste0("decile",1:9)
   stats<-cbind(
-    share=if(transit_gain) nonzero_sum/n_safe else positive_sum/n_safe,
+    share=if(transit_gain) nonzero_sum/n_active else positive_sum/n_active,
     min=ifelse(zeros>0,0,min_value),
     max=ifelse(zeros>0,pmax(0,max_value),max_value),
     quantiles,
-    mean=value_weight_sum/n_safe)
+    mean=value_weight_sum/n_active)
   colnames(stats)<-stat_columns
-  stats[!valid,]<-NA_real_
-  list(key=key_names,stats=stats)
+  empty_stats[match(active_keys,key_names),]<-stats
+  list(key=key_names,stats=empty_stats)
 }
 
 # Build one AEDAR preset pooled aggregate directly from the address-grain
@@ -594,9 +605,10 @@ build_aedar_preset_aggregate <- function(mode_paths,origins_path,crosswalk,prese
   denominators<-stats::setNames(as.numeric(out$n_addresses),out_key)
   typequ_batches<-split(axis$TYPEQU,ceiling(seq_along(axis$TYPEQU)/typequ_batch_size))
   # The registry guard is bounded (235 distinct values), never a row-level scan.
+  mode_datasets<-stats::setNames(lapply(AEDAR_ADDRESS_SOURCE_MODES,function(mode)
+    arrow::open_dataset(mode_paths[[mode]],format="parquet")),AEDAR_ADDRESS_SOURCE_MODES)
   for(mode in AEDAR_ADDRESS_SOURCE_MODES) {
-    dataset<-arrow::open_dataset(mode_paths[[mode]],format="parquet")
-    types<-dataset |> dplyr::select(TYPEQU) |> dplyr::distinct() |> dplyr::collect()
+    types<-mode_datasets[[mode]] |> dplyr::select(TYPEQU) |> dplyr::distinct() |> dplyr::collect()
     if(anyNA(types$TYPEQU)||any(!as.character(types$TYPEQU)%in%axis$TYPEQU))
       stop(paste("AEDAR source mode has TYPEQU outside the pinned registry:",mode),call.=FALSE)
   }
@@ -607,30 +619,42 @@ build_aedar_preset_aggregate <- function(mode_paths,origins_path,crosswalk,prese
   for(batch_index in seq_along(typequ_batches)) {
     typequ_batch<-typequ_batches[[batch_index]]
     for(mode in AEDAR_ADDRESS_SOURCE_MODES) {
-      dataset<-arrow::open_dataset(mode_paths[[mode]],format="parquet")
-      duplicates<-dataset |>
+      columns<-AEDAR_ADDRESS_SOURCE_COLUMNS[[mode]]
+      # ONE bounded scan per (mode, batch): every count-column histogram and
+      # the duplicate check are computed from the same collected batch, so the
+      # number of source scans no longer multiplies by the count columns.
+      batch_data<-mode_datasets[[mode]] |>
         dplyr::filter(.data$TYPEQU%in%typequ_batch) |>
-        dplyr::group_by(code_insee,cle_interop_adr,TYPEQU) |>
-        dplyr::summarise(n=dplyr::n(),.groups="drop") |>
-        dplyr::filter(.data$n>1L) |>
-        dplyr::summarise(n=dplyr::n(),.groups="drop") |>
+        dplyr::select(code_insee,cle_interop_adr,TYPEQU,dplyr::all_of(columns)) |>
         dplyr::collect()
-      if(nrow(duplicates)&&duplicates$n[[1L]]>0L)
-        stop(paste("AEDAR source mode has duplicate address/TYPEQU keys:",mode),call.=FALSE)
-      for(source_column in AEDAR_ADDRESS_SOURCE_COLUMNS[[mode]]) {
+      batch_data<-as.data.frame(batch_data,stringsAsFactors=FALSE)
+      if(nrow(batch_data)) {
+        if(anyNA(batch_data[c("code_insee","cle_interop_adr","TYPEQU")])||
+           anyDuplicated(batch_data[c("code_insee","cle_interop_adr","TYPEQU")]))
+          stop(paste("AEDAR source mode has duplicate address/TYPEQU keys:",mode),call.=FALSE)
+        group_index<-match(batch_data$code_insee,group_join$code_insee)
+        if(anyNA(group_index)||any(!as.character(batch_data$TYPEQU)%in%axis$TYPEQU))
+          stop("Address mode contains unknown preset or TYPEQU keys",call.=FALSE)
+        batch_data$.group_code<-group_join$.group_code[group_index]
+      } else {
+        batch_data$.group_code<-character()
+      }
+      for(source_column in columns) {
         stem<-sub("_p1$","",source_column)
         metric<-sub(paste0("_",mode,"$"),"",stem)
         measure_stem<-paste0(metric,"_",mode)
-        value_hist<-dataset |>
-          dplyr::filter(.data$TYPEQU%in%typequ_batch) |>
-          dplyr::select(code_insee,cle_interop_adr,TYPEQU,value=dplyr::all_of(source_column)) |>
-          dplyr::filter(!is.na(.data$value)) |>
-          dplyr::left_join(dplyr::select(group_join,code_insee,.group_code),by="code_insee") |>
-          dplyr::group_by(.group_code,TYPEQU,value) |>
-          dplyr::summarise(n=dplyr::n(),.groups="drop") |>
-          dplyr::collect()
-        if(anyNA(value_hist$.group_code)||any(!value_hist$TYPEQU%in%axis$TYPEQU))
-          stop("Address mode contains unknown preset or TYPEQU keys",call.=FALSE)
+        values<-batch_data[[source_column]]
+        keep<-!is.na(values)
+        if(any(keep)) {
+          value_hist<-as.data.frame(dplyr::count(data.frame(
+            .group_code=batch_data$.group_code[keep],
+            TYPEQU=batch_data$TYPEQU[keep],
+            value=values[keep],stringsAsFactors=FALSE),
+            .group_code,TYPEQU,value,name="n"))
+        } else {
+          value_hist<-data.frame(.group_code=character(),TYPEQU=character(),
+            value=numeric(),n=integer(),stringsAsFactors=FALSE)
+        }
         statistics<-.aedar_preset_histogram_statistics(value_hist,".group_code",
           measure_stem,denominators,suffixes,transit_gain=mode=="transit_gain")
         if(!is.null(statistics)) {
@@ -955,6 +979,92 @@ read_aedar_littoral_reference <- function(path=file.path("data","raw",MANIFEST_C
   list(crosswalk=served,
     identity=manifest[["id"]][[1L]],sha256=tolower(actual_hash),
     vintage=manifest[["vintage"]][[1L]],path=normalizePath(path,winslash="/",mustWork=TRUE))
+}
+
+# ONE setup for every AEDAR preset caller. It ties the preset to its pinned
+# reference and to the output provenance prefix (density_class -> "density"),
+# so the build scripts and the acceptance script cannot drift apart.
+aedar_preset_inputs <- function(preset,raw_dir=file.path("data","raw")) {
+  if(!is.character(preset)||length(preset)!=1L||is.na(preset)||!nzchar(preset))
+    stop("AEDAR preset inputs require a preset name",call.=FALSE)
+  resources<-AEDAR_SOURCE_RESOURCES[AEDAR_SOURCE_RESOURCES$kind=="address",,drop=FALSE]
+  mode_paths<-stats::setNames(file.path(raw_dir,resources$filename),resources$mode)
+  origins_path<-aedar_address_origin_path(raw_dir)
+  if(identical(preset,"density_class")) {
+    reference<-read_aedar_density_reference(file.path(raw_dir,MANIFEST_CLASSES_DENSITE[["fichier"]][[1L]]))
+    reference_prefix<-"density"
+  } else if(identical(preset,"littoral")) {
+    reference<-read_aedar_littoral_reference(file.path(raw_dir,MANIFEST_CLASSES_LITTORAL[["fichier"]][[1L]]))
+    reference_prefix<-"littoral"
+  } else {
+    stop("Unknown AEDAR preset: ",preset,call.=FALSE)
+  }
+  list(mode_paths=mode_paths,origins_path=origins_path,crosswalk=reference$crosswalk,
+    reference_identity=reference$identity,reference_sha256=reference$sha256,
+    reference_vintage=reference$vintage,reference_path=reference$path,
+    reference_prefix=reference_prefix)
+}
+
+# Load both pooled publication presets from their processed artifacts. Missing
+# files fail loudly before any reference work, naming the artifact.
+read_aedar_publication_presets <- function(density_path,littoral_path,
+    density_reference,littoral_reference) {
+  missing<-c(density_path,littoral_path)[!file.exists(c(density_path,littoral_path))]
+  if(length(missing))
+    stop("AEDAR preset artifact is missing: ",paste(missing,collapse=", "),call.=FALSE)
+  list(density_source=read_aedar_density_aggregate(density_path,density_reference),
+    littoral_source=read_aedar_littoral_aggregate(littoral_path,littoral_reference))
+}
+
+# Cell-by-cell comparison between a rebuilt littoral preset and a live
+# artefact comparison list. Returns the matched cell count and the maximum
+# numeric differences; the caller decides how to report and exit.
+compare_aedar_littoral_comparison <- function(rebuilt,comparison) {
+  groups<-comparison$groups
+  required<-c("comparison_context","group_id","measure","value","n_addresses",
+    "n_observed","coverage_status")
+  if(!is.data.frame(groups)||!all(required%in%names(groups)))
+    stop("Live artefact groups are missing required comparison columns",call.=FALSE)
+  typequ_column<-if("typequ"%in%names(groups)) "typequ" else
+    if("TYPEQU"%in%names(groups)) "TYPEQU" else
+      stop("Live artefact groups have no typequ column",call.=FALSE)
+  live<-groups[as.character(groups$comparison_context)=="littoral",,drop=FALSE]
+  measures<-AEDAR_AGGREGATE_MEASURES
+  rebuilt_long<-do.call(rbind,lapply(measures,function(measure) data.frame(
+    group_id=as.character(rebuilt$littoral_code),
+    typequ=as.character(rebuilt$TYPEQU),
+    measure=measure,
+    value=as.numeric(rebuilt[[measure]]),
+    n_addresses=as.numeric(rebuilt$n_addresses),
+    n_observed=as.numeric(rebuilt$n_observed),
+    coverage_status=as.character(rebuilt$coverage_status),
+    stringsAsFactors=FALSE)))
+  live_key<-paste(live$group_id,live[[typequ_column]],live$measure,sep="\r")
+  rebuilt_key<-paste(rebuilt_long$group_id,rebuilt_long$typequ,
+    rebuilt_long$measure,sep="\r")
+  if(anyDuplicated(live_key)||anyDuplicated(rebuilt_key))
+    stop("Littoral live comparison has duplicate cells",call.=FALSE)
+  if(nrow(live)!=nrow(rebuilt_long)||!setequal(live_key,rebuilt_key))
+    return(list(matched=sum(live_key%in%rebuilt_key),total=nrow(live),
+      max_value=NA_real_,max_addresses=NA_real_,max_observed=NA_real_,
+      identical=FALSE,keys_match=FALSE))
+  rebuilt_cells<-rebuilt_long[match(live_key,rebuilt_key),,drop=FALSE]
+  same_numeric<-function(left,right) (is.na(left)&is.na(right))|
+    (!is.na(left)&!is.na(right)&as.numeric(left)==as.numeric(right))
+  identical_cells<-same_numeric(live$value,rebuilt_cells$value)&
+    same_numeric(live$n_addresses,rebuilt_cells$n_addresses)&
+    same_numeric(live$n_observed,rebuilt_cells$n_observed)&
+    as.character(live$coverage_status)==rebuilt_cells$coverage_status
+  maximum_difference<-function(left,right) {
+    difference<-abs(as.numeric(left)-as.numeric(right))
+    difference[is.na(difference)]<-0
+    if(length(difference)) max(difference) else 0
+  }
+  list(matched=sum(identical_cells),total=nrow(live),
+    max_value=maximum_difference(live$value,rebuilt_cells$value),
+    max_addresses=maximum_difference(live$n_addresses,rebuilt_cells$n_addresses),
+    max_observed=maximum_difference(live$n_observed,rebuilt_cells$n_observed),
+    identical=all(identical_cells),keys_match=TRUE)
 }
 
 validate_aedar_littoral_membership <- function(littoral_source,territory_reference) {

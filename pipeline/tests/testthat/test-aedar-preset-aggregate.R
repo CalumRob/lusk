@@ -125,34 +125,122 @@ test_that("batch size 1 and the unbounded batch give identical preset output", {
   skip_if_not_installed("arrow")
   f <- aedar_preset_fixture()
   on.exit(unlink(f$dir, recursive = TRUE), add = TRUE)
-  walk_measures <- grep("_walk_", AEDAR_AGGREGATE_MEASURES, value = TRUE)
+  compared_measures <- grep("_(walk|transit_gain)_", AEDAR_AGGREGATE_MEASURES,
+    value = TRUE)
   testthat::local_mocked_bindings(
     read_aedar_typequ_registry = aedar_fixture_axis,
-    AEDAR_ADDRESS_SOURCE_MODES = "walk",
-    AEDAR_ADDRESS_SOURCE_COLUMNS = list(walk = c("count_5_walk",
-      "count_10_walk", "count_15_walk", "count_20_walk")),
-    AEDAR_AGGREGATE_MEASURES = walk_measures)
+    AEDAR_ADDRESS_SOURCE_MODES = c("walk", "transit_gain"),
+    AEDAR_ADDRESS_SOURCE_COLUMNS = list(
+      walk = c("count_5_walk", "count_10_walk", "count_15_walk", "count_20_walk"),
+      transit_gain = c("count_5_transit_gain_p1", "count_10_transit_gain_p1",
+        "count_15_transit_gain_p1", "count_20_transit_gain_p1")),
+    AEDAR_AGGREGATE_MEASURES = compared_measures)
+  modes <- c("walk", "transit_gain")
   one <- build_density_fixture(f, file.path(f$dir, "batch-1.parquet"), 1L,
-    f$mode_paths["walk"])
+    f$mode_paths[modes])
   all <- build_density_fixture(f, file.path(f$dir, "batch-all.parquet"), 1000L,
-    f$mode_paths["walk"])
+    f$mode_paths[modes])
   expect_identical(one, all)
   expect_equal(nrow(one), 3L * nrow(aedar_fixture_axis()))
   expect_setequal(unique(one$TYPEQU), aedar_fixture_axis()$TYPEQU)
 })
 
-test_that("a missing preset artifact fails loudly and is not a pre-extension generation", {
-  missing_density <- tempfile(fileext = ".parquet")
-  expect_error(read_aedar_density_aggregate(missing_density,
-    list(crosswalk = data.frame())), "missing or empty")
-  missing_littoral <- tempfile(fileext = ".parquet")
-  expect_error(read_aedar_littoral_aggregate(missing_littoral,
-    list(crosswalk = data.frame())), "missing or empty")
+test_that("an uncovered group never enters the shared preset quantile curve", {
+  hist <- data.frame(
+    .group_code = c("covered1", "covered1", "covered2", "uncovered"),
+    TYPEQU = rep("A104", 4L),
+    value = c(1, 3, 5, 9),
+    n = c(1, 2, 3, 4), stringsAsFactors = FALSE)
+  denominators <- c("covered1\rA104" = 4, "covered2\rA104" = 6,
+    "uncovered\rA104" = 0)
+  suffixes <- c("share", "min", "max", paste0("decile", 1:9), "mean")
+  legacy_stats <- function(hist, denominators, keys) {
+    out <- matrix(NA_real_, nrow = length(keys), ncol = 13L,
+      dimnames = list(keys, paste0("m_", suffixes)))
+    probs <- seq(.1, .9, .1)
+    for (key in keys) {
+      rows <- paste(hist$.group_code, hist$TYPEQU, sep = "\r") == key
+      n <- denominators[[key]]
+      if (!n) next
+      vals <- as.numeric(hist$value[rows]); weights <- as.numeric(hist$n[rows])
+      zeros <- n - sum(weights); allv <- c(0, vals); allw <- c(zeros, weights)
+      ord <- order(allv); allv <- allv[ord]; cumulative <- cumsum(allw[ord])
+      at <- function(rank) allv[which(cumulative >= rank)[[1L]]]
+      quant <- vapply(probs, function(p) {
+        h <- 1 + (n - 1) * p; lo <- floor(h); fraction <- h - lo
+        a <- at(lo)
+        if (!fraction || lo == n) a else a + fraction * (at(lo + 1L) - a)
+      }, numeric(1))
+      out[key, ] <- c(sum(weights * (vals > 0)) / n,
+        if (zeros > 0) 0 else min(vals),
+        if (zeros > 0) max(c(0, vals)) else max(vals),
+        quant, sum(vals * weights) / n)
+    }
+    out
+  }
+  full <- .aedar_preset_histogram_statistics(hist, ".group_code", "m",
+    denominators, suffixes, FALSE)
+  reduced <- .aedar_preset_histogram_statistics(
+    hist[hist$.group_code != "uncovered", , drop = FALSE], ".group_code", "m",
+    denominators, suffixes, FALSE)
+  covered <- c("covered1\rA104", "covered2\rA104")
+  expect_true(all(is.na(full$stats[match("uncovered\rA104", full$key), ])))
+  expect_equal(full$stats[match(covered, full$key), , drop = FALSE],
+    reduced$stats[match(covered, reduced$key), , drop = FALSE], tolerance = 0)
+  legacy <- legacy_stats(hist, denominators, covered)
+  rownames(legacy) <- NULL
+  expect_equal(full$stats[match(covered, full$key), , drop = FALSE],
+    legacy, tolerance = 0)
+})
 
-  script <- paste(readLines(testthat::test_path("..", "..", "scripts",
-    "publish-aedar-aggregates.R"), warn = FALSE), collapse = "\n")
-  expect_false(grepl("if(file.exists(littoral_path))", script, fixed = TRUE))
-  expect_match(script, "read_aedar_littoral_aggregate\\(littoral_path,littoral_reference\\)")
-  expect_match(script, "file.path\\(canonical_dir,\"aedar_littoral_aggregate.parquet\"\\)")
-  expect_match(script, "file.path\\(canonical_dir,\"aedar_density_aggregate.parquet\"\\)")
+test_that("the publication preset loader fails loudly when a preset is missing", {
+  reference <- list(crosswalk = data.frame())
+  present_density <- tempfile("aedar_density_aggregate_", fileext = ".parquet")
+  missing_littoral <- tempfile("aedar_littoral_aggregate_", fileext = ".parquet")
+  present_littoral <- tempfile("aedar_littoral_aggregate_", fileext = ".parquet")
+  missing_density <- tempfile("aedar_density_aggregate_", fileext = ".parquet")
+  file.create(present_density, present_littoral)
+  on.exit(unlink(c(present_density, present_littoral)), add = TRUE)
+
+  expect_error(
+    read_aedar_publication_presets(present_density, missing_littoral,
+      reference, reference),
+    "aedar_littoral_aggregate_.*parquet")
+  expect_error(
+    read_aedar_publication_presets(missing_density, present_littoral,
+      reference, reference),
+    "aedar_density_aggregate_.*parquet")
+})
+
+test_that("the live littoral comparison accepts identical cells and rejects drift", {
+  measures <- c("measure_one", "measure_two")
+  rebuilt <- data.frame(littoral_code = "C", TYPEQU = "A104",
+    n_addresses = 2L, n_observed = 1L, coverage_status = "covered",
+    measure_one = 1.5, measure_two = 2, stringsAsFactors = FALSE)
+  comparison <- list(groups = data.frame(comparison_context = "littoral",
+    group_id = "C", typequ = "A104", measure = measures,
+    value = c(1.5, 2), n_addresses = 2L, n_observed = 1L,
+    coverage_status = "covered", stringsAsFactors = FALSE))
+  testthat::local_mocked_bindings(AEDAR_AGGREGATE_MEASURES = measures)
+
+  identical <- compare_aedar_littoral_comparison(rebuilt, comparison)
+  expect_true(identical$identical)
+  expect_true(identical$keys_match)
+  expect_equal(identical$matched, 2L)
+  expect_equal(identical$total, 2L)
+
+  comparison$groups$value[[1L]] <- 1.6
+  drifted <- compare_aedar_littoral_comparison(rebuilt, comparison)
+  expect_false(drifted$identical)
+  expect_equal(drifted$matched, 1L)
+  expect_equal(drifted$max_value, 0.1, tolerance = 1e-12)
+
+  extra <- comparison$groups[1L, , drop = FALSE]
+  extra$typequ <- "A105"
+  comparison$groups <- rbind(comparison$groups, extra)
+  missing_key <- compare_aedar_littoral_comparison(rebuilt, comparison)
+  expect_false(missing_key$identical)
+  expect_false(missing_key$keys_match)
+  expect_equal(missing_key$matched, 2L)
+  expect_equal(missing_key$total, 3L)
 })
