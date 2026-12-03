@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -265,6 +265,16 @@ describe('Cahier typography roles', () => {
     expect(cssRule(layoutCss, '.argument-copy')).toContain('text-align: justify')
     expect(cssRule(layoutCss, '.argument-copy')).toContain('color: var(--cahier-default)')
     expect(cssRule(layoutCss, '.argument-copy')).toContain('margin: var(--cahier-grid-jump) 0 0')
+  })
+
+  it('ships no Marelle typeface (#1288)', () => {
+    expect(varianteCahierLibreSource).not.toMatch(/@font-face[\s\S]*?Marelle/u)
+    expect(cssRule(varianteCahierLibreSource, '.argument-side h4'))
+      .toContain('font-family: var(--font-section-title)')
+    expect(existsSync(join(process.cwd(), 'public', 'fonts', 'Marelle-Regular.woff2'))).toBe(false)
+    const offenders = cahierStyleFiles(join(process.cwd(), 'src'))
+      .filter((path) => /font-family:\s*'Marelle'/u.test(readFileSync(path, 'utf8')))
+    expect(offenders).toEqual([])
   })
 
   it('keeps a moderate gap between shared y-axis titles and tick labels', () => {

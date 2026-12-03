@@ -32,7 +32,7 @@ import { SlidersHorizontal } from 'lucide-vue-next'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { SOMMAIRE_LABEL } from '@/cahier/content'
+import { SOMMAIRE_LABEL, SOURCES_LABEL } from '@/cahier/content'
 import { CAHIER_SOURCES_ENTRY_ID, CAHIER_PAGE_ACCES_AUX_SERVICES, CAHIER_SECTION_PREFIX } from '@/cahier/keys'
 import { CAHIER_ANCRE_SOURCES, ancreDePage } from '@/cahier/pageFragment'
 import { construireSommaire, numeroPage } from '@/cahier/sommaire'
@@ -851,7 +851,7 @@ onBeforeUnmount(() => {
                 {{ String(pageEntryFor(currentUnit.key)?.page ?? pagination.currentPage).padStart(2, '0') }}<small>/{{ String(pagination.totalPages).padStart(2, '0') }}</small>
               </div>
               <div v-if="sourceLabels.length > 0" class="margin-sources">
-                <span class="margin-label">Sources</span>
+                <span class="margin-label">{{ SOURCES_LABEL }}</span>
                 <RouterLink v-for="source in sourceLabels" :key="source" to="/sources">{{ source }}</RouterLink>
               </div>
             </aside>
@@ -874,7 +874,7 @@ onBeforeUnmount(() => {
           aria-labelledby="sources-title"
         >
           <div v-if="props.layoutVariant !== 'indexed-sections'" class="page-margin" aria-hidden="true"><div class="page-number"><span>fin</span> ·</div></div>
-          <header class="page-heading"><h2 class="editorial-page-title" id="sources-title">Carnet des sources</h2></header>
+          <header class="page-heading"><h2 class="editorial-page-title" id="sources-title">{{ SOURCES_LABEL }}</h2></header>
           <dl class="sources-list">
             <div v-for="source in content.sourceRegister" :key="source.id">
               <dt><RouterLink to="/sources">{{ source.source }}</RouterLink></dt>
@@ -914,13 +914,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-@font-face {
-  font-family: 'Marelle';
-  src: url('/fonts/Marelle-Regular.woff2') format('woff2');
-  font-display: swap;
-  font-weight: 400;
-}
-
 .cahier {
   --z-page-header: calc(var(--z-sticky) - 1);
   /* ThemeTabs is bounded to .fiche-en-tete-surface; only AppHeader stays pinned over the reading surface. */
@@ -1084,7 +1077,7 @@ onBeforeUnmount(() => {
 .figure-spread--flip :deep(.evidence-side) { order: 1; }
 :deep(.argument-side), :deep(.evidence-side) { min-width: 0; }
 :deep(.argument-side) { --mode-scalar-width: 160px; }
-.argument-side h4 { margin: 0; color: var(--cahier-theme-emphasis); font-family: 'Marelle', var(--font-section-title); font-size: clamp(calc(1rem + 2px), calc(1.35vw + 2px), calc(1.25rem + 2px)); font-weight: 500; line-height: var(--cahier-grid-jump); }
+.argument-side h4 { margin: 0; color: var(--cahier-theme-emphasis); font-family: var(--font-section-title); font-size: clamp(calc(1rem + 2px), calc(1.35vw + 2px), calc(1.25rem + 2px)); font-weight: 500; line-height: var(--cahier-grid-jump); }
 .cahier-section-state, .evidence-placeholder { color: var(--cahier-default); font-size: 14px; line-height: 1.5; }
 .cahier-section-state { margin: 0; padding: 20px 0; }
 .cahier-chapitre-erreur {

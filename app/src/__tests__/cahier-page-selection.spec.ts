@@ -14,7 +14,7 @@ const pagination: CahierPagination = {
     { key: 'acces-aux-services', label: 'Accès aux services', page: 1, anchor: 'figure-lecture' },
     { key: 'partage-de-lespace-public', label: 'Partage de l’espace public', page: 2, anchor: 'figure-partage-de-lespace-public' },
     { key: 'offre-transports-commun', label: 'Offre de transports en commun', page: 3, anchor: 'figure-offre-transports-commun' },
-    { key: 'sources', label: 'Carnet des sources', page: null, anchor: 'figure-sources' },
+    { key: 'sources', label: 'Sources', page: null, anchor: 'figure-sources' },
   ],
 }
 
