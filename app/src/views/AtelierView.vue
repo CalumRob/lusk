@@ -1199,6 +1199,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="atelier-format__choix"
                   :disabled="!peutAnnulerE"
+                  aria-label="Annuler"
                   title="Annuler (Ctrl+Z)"
                   @click="actionsModeE.annuler()"
                 >
@@ -1208,6 +1209,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="atelier-format__choix"
                   :disabled="!peutRetablirE"
+                  aria-label="Rétablir"
                   title="Rétablir (Ctrl+Maj+Z)"
                   @click="actionsModeE.retablir()"
                 >
