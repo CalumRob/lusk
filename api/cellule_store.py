@@ -300,7 +300,7 @@ def position_rows(conn, resource_id, content_version=None, target_type=None,
 
 def group_position_rows(conn, resource_id, content_version=None,
                         comparison_context=None, group_id=None,
-                        cohort_type=None, measures=None):
+                        cohort_type=None, measures=None, bloc_keys=None):
     """One row per packed group position, with evidence and the reading key.
 
     The group filter runs before the lateral position expansion, as in
@@ -316,6 +316,13 @@ def group_position_rows(conn, resource_id, content_version=None,
         if value is not None:
             inner.append(f"{column}=%s")
             params.append(value)
+    # Bloc filter runs inside the inner subquery, BEFORE the lateral position
+    # expansion (same contract as `position_rows`). A comparison group holds one
+    # Bloc per TYPEQU; without it every Bloc of the group is expanded (a real
+    # group is ~236 Blocs x 312 positions = 73,360 rows to return one value).
+    if bloc_keys is not None:
+        inner.append("bloc_key=ANY(%s::text[])")
+        params.append(list(bloc_keys))
     content_condition = "" if content_version is not None else \
         "g.content_version=d.content_version"
     # `measures` -> wanted packed-axis positions (generic measure->position);

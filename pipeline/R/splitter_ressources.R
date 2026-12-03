@@ -613,10 +613,28 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
     resultat <- data.frame(ressource = character(), forme = character(),
       version = character(), statut = character(), stringsAsFactors = FALSE)
     attr(resultat, "inventaire_attendu") <- attendues
+    verifier_inventaire_traite(attendues, resultat)
     return(resultat)
   }
   resultat <- do.call(rbind, lignes)
   rownames(resultat) <- NULL
   attr(resultat, "inventaire_attendu") <- attendues
+  verifier_inventaire_traite(attendues, resultat)
   resultat
+}
+
+# Une SORTIE déclare un inventaire fermé (#1205) ; `split` doit le traiter
+# ENTIÈREMENT. Une ressource attendue mais non traitée est une erreur nommée,
+# jamais un succès silencieux (une sortie verte qui a perdu une ressource).
+verifier_inventaire_traite <- function(attendues, resultat) {
+  if (is.null(attendues) || !nrow(attendues)) return(invisible(TRUE))
+  traitees <- if (is.null(resultat) || !nrow(resultat))
+    character() else unique(as.character(resultat$ressource))
+  manquantes <- setdiff(unique(as.character(attendues$ressource)), traitees)
+  if (length(manquantes))
+    stop("split: la sortie attend la ou les ressources ",
+         paste(sort(manquantes), collapse = ", "),
+         " mais elles n'ont pas été traitées - refus, aucun drop silencieux.",
+         call. = FALSE)
+  invisible(TRUE)
 }

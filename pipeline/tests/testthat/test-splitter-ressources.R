@@ -222,3 +222,15 @@ test_that("aucune connexion à la base de service n'est introduite dans ce slice
     expect_false(grepl("dbConnect|DBI::|RPostgres", code), info = basename(fichier))
   }
 })
+
+test_that("une ressource attendue mais non traitee fait echouer le split, en la nommant", {
+  attendues <- data.frame(ressource = c("densite", "aedar"),
+                          forme = c("scalar", "aedar"), stringsAsFactors = FALSE)
+  traitees <- data.frame(ressource = "densite", forme = "scalar",
+                         stringsAsFactors = FALSE)
+  expect_error(verifier_inventaire_traite(attendues, traitees),
+               "aedar", fixed = TRUE)
+  expect_silent(verifier_inventaire_traite(attendues, attendues))
+  expect_silent(verifier_inventaire_traite(
+    data.frame(ressource = character(), forme = character()), traitees))
+})
