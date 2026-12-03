@@ -11,6 +11,7 @@ import type {
   TerritoryIdentity,
 } from './territoryFacts'
 import type { ThemeMetadata } from '@/payload/types'
+import { declaredSourcesFor } from './sourceRegister'
 import type {
   ContentFact,
   ContentIndicator,
@@ -63,6 +64,25 @@ const DETAIL_LABELS: Readonly<Record<string, string>> = {
   'offre_cyclable:protege_km_1000': 'Protégé',
   'offre_cyclable:partage_km_1000': 'Partagé',
 }
+
+/**
+ * #1305 — the indicator keys each Page section declares, in show order. They
+ * drive both its loaded indicators and its declared sources, so the Sources
+ * page can list them before any value arrives.
+ */
+const NETWORKS_INDICATOR_KEYS = ['reseaux_par_habitant', 'offre_cyclable', 'reseaux'] as const
+const STATIONNEMENT_RAVITAILLEMENT_INDICATOR_KEYS = [
+  'places_stationnement_velo_1000',
+  'places_stationnement_voiture_1000',
+  'stationnement_velo_par_voiture',
+  'bornes_recharge',
+  'bornes_recharge_1000',
+  'stations_service',
+  'stations_service_1000',
+  'bornes_ev_par_station_service',
+] as const
+const SHARE_INDICATOR_KEYS = ['offre_tc'] as const
+const RACCORDEMENT_INDICATOR_KEYS = ['raccordement_courbe', 'raccordement_tc'] as const
 
 function text(value: string): TextSegment {
   return { kind: 'text', value }
@@ -614,9 +634,10 @@ export function buildMobiliteNetworksSection(
     key: 'reseaux',
     label: 'Réseaux',
     availability: availabilityFor(allFacts),
-    indicators: indicatorsFor(facts, ['reseaux_par_habitant', 'offre_cyclable', 'reseaux']),
+    indicators: indicatorsFor(facts, NETWORKS_INDICATOR_KEYS),
     evidence,
     provenance: sourceIdsFor(allFacts),
+    declaredSources: declaredSourcesFor(NETWORKS_INDICATOR_KEYS, metadata),
     // The AEDAR section contract deliberately carries no Marelle (`lecture`).
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
@@ -800,18 +821,10 @@ export function buildMobiliteStationnementRavitaillementSection(
     key: 'stationnement-ravitaillement',
     label: 'Se garer et se ravitailler',
     availability: availabilityFor(allFacts),
-    indicators: indicatorsFor(facts, [
-      'places_stationnement_velo_1000',
-      'places_stationnement_voiture_1000',
-      'stationnement_velo_par_voiture',
-      'bornes_recharge',
-      'bornes_recharge_1000',
-      'stations_service',
-      'stations_service_1000',
-      'bornes_ev_par_station_service',
-    ]),
+    indicators: indicatorsFor(facts, STATIONNEMENT_RAVITAILLEMENT_INDICATOR_KEYS),
     evidence: hasAny ? { kind: 'mobilite-stationnement-ravitaillement', columns } : null,
     provenance: sourceIdsFor(allFacts),
+    declaredSources: declaredSourcesFor(STATIONNEMENT_RAVITAILLEMENT_INDICATOR_KEYS, metadata),
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }
@@ -936,9 +949,10 @@ export function buildMobiliteShareSection(
     key: 'couverture-du-territoire',
     label: 'Couverture du territoire',
     availability: availabilityFor(allFacts),
-    indicators: indicatorsFor(facts, ['offre_tc']),
+    indicators: indicatorsFor(facts, SHARE_INDICATOR_KEYS),
     evidence,
     provenance: sourceIdsFor(allFacts),
+    declaredSources: declaredSourcesFor(SHARE_INDICATOR_KEYS, metadata),
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }
@@ -1000,9 +1014,10 @@ export function buildMobiliteRaccordementSection(
     key: 'visiter-la-bretagne',
     label: 'Visiter la Bretagne',
     availability: availabilityFor(allFacts),
-    indicators: indicatorsFor(facts, ['raccordement_courbe', 'raccordement_tc']),
+    indicators: indicatorsFor(facts, RACCORDEMENT_INDICATOR_KEYS),
     evidence,
     provenance: sourceIdsFor(allFacts),
+    declaredSources: declaredSourcesFor(RACCORDEMENT_INDICATOR_KEYS, metadata),
     lecture: null,
     explorationTargets: targetsFor(allFacts, facts.territory),
   }

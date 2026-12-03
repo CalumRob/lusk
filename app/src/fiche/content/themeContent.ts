@@ -17,6 +17,7 @@ import {
   buildMobiliteStationnementRavitaillementSection,
   buildPartageSubtitle,
 } from './mobiliteSections'
+import { sourceFromProvenance, uniqueSources } from './sourceRegister'
 
 export interface ContentSource {
   id: string
@@ -402,6 +403,12 @@ interface ContentSectionBase<Key extends string, Evidence> {
   indicators: readonly ContentIndicator[]
   evidence: Evidence | null
   provenance: readonly string[]
+  /**
+   * #1305 — the sources this section DECLARES (indicator keys → theme
+   * `sources`/`source_records`), independent of whether its values have loaded.
+   * The Cahier's Sources page reads this, never the served provenance.
+   */
+  declaredSources?: readonly ContentSource[]
   lecture: Lecture | null
   explorationTargets: readonly ExplorationTarget[]
 }
@@ -480,30 +487,19 @@ export interface ThemeContent {
 export type SingleUnitThemeContent = Omit<ThemeContent, 'units'> & {
   units: readonly [ContentUnit]
 }
-/** Public labels for this grammar's published indicators and content metrics. */
-function sourceFrom(provenance: FactProvenance | null, metadata?: ThemeMetadata): ContentSource | null {
-  if (!provenance?.sourceId) return null
-  const record = metadata?.source_records?.[provenance.sourceId]
-  return {
-    id: provenance.sourceId,
-    // The producer record owns the public producer name, URL and licence; the
-    // fact provenance owns the millésime when no record is published.
-    source: record?.publisher ?? provenance.source,
-    version: provenance.version,
-    referenceDate: provenance.referenceDate,
-    publicationDate: provenance.publicationDate,
-    ...(record ? { url: record.url, licence: record.licence } : {}),
-  }
-}
-
-function registerFor(sections: readonly MobiliteContentSection[], metadata?: ThemeMetadata): ContentSource[] {
+/**
+ * #1305 — the loaded path, kept only to verify the declared register (the
+ * Mobilité equality test). It is never what the Sources page reads.
+ */
+export function registerFromFacts(
+  sections: readonly MobiliteContentSection[],
+  metadata?: ThemeMetadata,
+): ContentSource[] {
   const sources = new Map<string, ContentSource>()
-  const sourceKey = (source: ContentSource): string =>
-    [source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000')
   const add = (value: ContentFact | null | undefined): void => {
     if (!value?.fact) return
-    const source = sourceFrom(value.fact.provenance, metadata)
-    if (source && !sources.has(sourceKey(source))) sources.set(sourceKey(source), source)
+    const source = sourceFromProvenance(value.fact.provenance, metadata)
+    if (source) sources.set(`${source.id}\u0000${source.version}\u0000${source.referenceDate}\u0000${source.publicationDate}`, source)
   }
 
   for (const section of sections) {
@@ -543,6 +539,11 @@ function registerFor(sections: readonly MobiliteContentSection[], metadata?: The
     }
   }
   return [...sources.values()]
+}
+
+/** The declared register of a Cahier: each section's declared sources, in page order. */
+export function declaredSourceRegister(sections: readonly MobiliteContentSection[]): ContentSource[] {
+  return uniqueSources(sections.flatMap((section) => section.declaredSources ?? []))
 }
 
 export function text(value: string): TextSegment {
@@ -652,11 +653,17 @@ export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata?: Th
     sections: sharingSections,
   }
 
+  const units: readonly ContentUnit[] = [accessUnit, sharingUnit, transitUnit]
+  const sections = units.flatMap((unit) => unit.sections)
+  const declared = declaredSourceRegister(sections)
   return {
     theme: 'mobilite',
     territory: facts.territory,
     introduction: accessUnit.introduction,
-    units: [accessUnit, sharingUnit, transitUnit],
-    sourceRegister: registerFor([...accessSections, ...sharingSections, ...transitSections], metadata),
+    units,
+    // #1305 — the Sources page reads the declarations, never the loaded facts.
+    // A mount without metadata (prototype seams, older fixtures) keeps the
+    // loaded provenance as its only available declaration.
+    sourceRegister: declared.length ? declared : registerFromFacts(sections, metadata),
   }
 }

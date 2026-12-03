@@ -252,11 +252,18 @@ const transformed = computed(() => {
     : []
   const first = props.content.units[0]
   const units = [{ ...first, introduction, rundown: [], sections }, ...props.content.units.slice(1)]
+  // #1305 — the Sources page reads the DECLARED sources, never the loaded
+  // provenance: a Page whose values have not arrived still declares what it
+  // cites. AEDAR's own source record is served evidence and is added below
+  // only once its values are known.
+  const declaredSourceIds = new Set(units.flatMap((unit) => unit.sections
+    .flatMap((section) => (section.declaredSources ?? []).map((source) => source.id))))
   const usedSourceIds = new Set(units.flatMap((unit) => unit.sections.flatMap((section) => section.provenance)))
+  const shownSourceIds = declaredSourceIds.size ? declaredSourceIds : usedSourceIds
   const sourceIdentity = (source: ContentSource) => [source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000')
   const sourceRegister = new Map(
     props.content.sourceRegister
-      .filter((source) => usedSourceIds.has(source.id))
+      .filter((source) => shownSourceIds.has(source.id))
       .map((source) => [sourceIdentity(source), source]),
   )
   for (const source of [...(summary?.provenance.sources ?? []), ...(detail?.provenance.sources ?? [])]) {
