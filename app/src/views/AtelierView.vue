@@ -24,7 +24,7 @@
  * lui-même est pur : il vient de `@/cahier/cahier`, pas d'ici.
  */
 import { Trash2 } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -35,13 +35,31 @@ import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
 import type { EntreeSommaire } from '@/cahier/sommaire'
 import { construireSommaire } from '@/cahier/sommaire'
+import type { AdmittedCohort } from '@/atelier/types'
 import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import {
-  cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageBlocCount, pageHasBlocs,
-  type Cahier, type CahierPage, type TextBloc,
+  cahierFigures, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId,
+  pageBlocCount, pageFigures, pageHasBlocs,
+  type Cahier, type CahierPage, type FigureBloc, type TextBloc,
 } from '@/cahier/cahier'
+import { cahierSources } from '@/cahier/figure/grammar'
+import {
+  FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
+  FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+} from '@/cahier/figure/content'
+import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
+import CahierFigure from '@/cahier/figure/CahierFigure.vue'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { acquireFigureCohorts } from '@/cahier/figure/read'
+import { sourceTexte } from '@/cahier/figure/sources'
+import type { FigureSpec } from '@/cahier/figure/types'
+import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
+import {
+  chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY,
+} from '@/payload/territoryReference'
+import type { Territoire } from '@/payload/types'
 import {
   AJOUTER_FIGURE_LABEL, AJOUTER_TEXTE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
   DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL,
@@ -84,6 +102,7 @@ interface DemandeSuppression {
 const route = useRoute()
 const router = useRouter()
 const store = createDeviceCahierStore()
+const chargerReferenceInjete = inject(TERRITORY_REFERENCE_CHARGER_KEY, chargerReferenceTerritoires)
 
 /** Le fil d'Ariane de l'en-tête partagé (#1285). */
 const filAriane: FilArianeEntree[] = [
@@ -101,6 +120,20 @@ const suppression = ref<DemandeSuppression | null>(null)
 const boutonAnnuler = ref<HTMLButtonElement | null>(null)
 /** L'identité de la Page affichée, ou `sources` pour la partie finale. */
 const pageSelectionnee = ref('')
+
+/* ------------------------------------------------- Figures (#1272) */
+const constructeurOuvert = ref(false)
+const discovery = ref<readonly FigureDiscoveryResource[] | null>(null)
+const catalogueChargement = ref(false)
+const catalogueErreur = ref<string | null>(null)
+const reference = ref<readonly Territoire[] | null>(null)
+const referenceChargement = ref(false)
+const referenceErreur = ref<string | null>(null)
+const cohorts = ref<AdmittedCohort[]>([])
+const figuresChargement = ref(false)
+const figuresErreur = ref<string | null>(null)
+let sequenceFigures = 0
+let controleurFigures: AbortController | null = null
 
 let declencheurSuppression: HTMLElement | null = null
 let minuteur: ReturnType<typeof setTimeout> | undefined
@@ -138,6 +171,16 @@ const sourcesAffichees = computed(() =>
   montreSources.value && pageSelectionnee.value === CAHIER_SOURCES_ENTRY_ID)
 const entreePrecedente = computed(() => sommaire.value.precedente)
 const entreeSuivante = computed(() => sommaire.value.suivante)
+
+/** Les Figures dont la Page ouverte a besoin, ou toutes pour la page Sources. */
+const figuresLues = computed<FigureSpec[]>(() => sourcesAffichees.value
+  ? cahierFigures(cahier.value)
+  : pageFigures(pageCourante.value))
+const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((figure) => ({
+  level: figure.rows.level,
+  encodings: figure.encodings,
+}))))
+const sourcesCahier = computed(() => cahierSources(cahierFigures(cahier.value), cohorts.value))
 
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {
@@ -309,6 +352,110 @@ function retirerBloc(pageId: string, blocId: string): void {
   cahier.value = modifierBlocs(cahier.value, pageId, { operation: 'retirer', blocId })
   if (nouveauBloc.value === blocId) nouveauBloc.value = null
 }
+
+/* ------------------------------------------------- Figures (#1272) */
+
+async function chargerCatalogue(): Promise<void> {
+  if (catalogueChargement.value) return
+  catalogueChargement.value = true
+  catalogueErreur.value = null
+  try {
+    discovery.value = await chargerCatalogueRessources()
+  } catch {
+    catalogueErreur.value = FIGURE_RECHERCHE_INDISPONIBLE_TEXT
+  } finally {
+    catalogueChargement.value = false
+  }
+}
+
+async function chargerLaReference(): Promise<void> {
+  if (referenceChargement.value) return
+  referenceChargement.value = true
+  referenceErreur.value = null
+  try {
+    reference.value = await chargerReferenceInjete()
+  } catch {
+    referenceErreur.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT
+  } finally {
+    referenceChargement.value = false
+  }
+}
+
+/**
+ * Les Figures passent par le client partagé : une seule demande dédupliquée
+ * pour la Page affichée (ou tout le Cahier sur la page Sources). Changer de
+ * Page annule l'attente précédente ; le client garde son propre cache.
+ */
+async function lireFigures(): Promise<void> {
+  const specs = figuresLues.value
+  if (!specs.length) {
+    controleurFigures?.abort()
+    controleurFigures = null
+    cohorts.value = []
+    figuresErreur.value = null
+    figuresChargement.value = false
+    return
+  }
+  if (!reference.value || !discovery.value) return
+  controleurFigures?.abort()
+  const controleur = new AbortController()
+  controleurFigures = controleur
+  const sequence = ++sequenceFigures
+  figuresChargement.value = true
+  figuresErreur.value = null
+  try {
+    const resultat = await acquireFigureCohorts(specs, {
+      discovery: discovery.value,
+      signal: controleur.signal,
+    })
+    if (sequence !== sequenceFigures) return
+    cohorts.value = resultat
+  } catch {
+    if (sequence !== sequenceFigures || controleur.signal.aborted) return
+    figuresErreur.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
+  } finally {
+    if (sequence === sequenceFigures) figuresChargement.value = false
+  }
+}
+
+/** Prépare ce qu'une Figure exige, sans lire le Pi pour un Cahier de textes. */
+async function assurerDonneesFigures(): Promise<void> {
+  if (!figuresLues.value.length) {
+    await lireFigures()
+    return
+  }
+  if (!reference.value) await chargerLaReference()
+  if (!discovery.value) await chargerCatalogue()
+  await lireFigures()
+}
+
+function ouvrirConstructeur(): void {
+  constructeurOuvert.value = true
+  if (!discovery.value) void chargerCatalogue()
+}
+
+function enregistrerFigure(figure: FigureSpec): void {
+  const bloc: FigureBloc = { kind: 'figure', id: newCahierId('bloc'), figure }
+  cahier.value = modifierBlocs(cahier.value, pageCourante.value.id, { operation: 'ajouter', bloc })
+  constructeurOuvert.value = false
+}
+
+function mettreAJourFigure(blocId: string, figure: FigureSpec): void {
+  cahier.value = modifierBlocs(cahier.value, pageCourante.value.id, {
+    operation: 'remplacer',
+    bloc: { kind: 'figure', id: blocId, figure },
+  })
+}
+
+function retirerFigure(blocId: string): void {
+  retirerBloc(pageCourante.value.id, blocId)
+}
+
+watch(signatureFigures, () => { void assurerDonneesFigures() })
+
+watch(montreSources, (visible) => {
+  if (!visible) cohorts.value = []
+})
 
 /* -------------------------------------------------------- Mes cahiers */
 
@@ -499,6 +646,7 @@ onMounted(async () => {
   restauree = true
   rafraichirMesCahiers()
   await ecrireFragment()
+  void assurerDonneesFigures()
   window.addEventListener('pagehide', surPagehide)
   document.addEventListener('visibilitychange', surVisibilite)
 })
@@ -506,6 +654,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', surPagehide)
   document.removeEventListener('visibilitychange', surVisibilite)
+  controleurFigures?.abort()
   clearTimeout(minuteur)
   clearTimeout(minuteurCopie)
   // Le store est écrit de façon synchrone ; le fragment suit dans la mesure où
@@ -629,22 +778,35 @@ onBeforeUnmount(() => {
                 <div class="atelier-rangees">
                   <div v-for="rangee in pageCourante.rangees" :key="rangee.id" class="atelier-rangee">
                     <div v-for="(colonne, colonneIndex) in rangee.colonnes" :key="colonneIndex" class="atelier-colonne">
-                      <ProseBlock
-                        v-for="bloc in colonne.blocs"
-                        :key="bloc.id"
-                        :uid="bloc.id"
-                        :text="bloc.markdown"
-                        :anchor-prefix="bloc.id"
-                        :start-editing="nouveauBloc === bloc.id"
-                        @save="enregistrerTexte(pageCourante.id, bloc.id, $event)"
-                        @remove="retirerBloc(pageCourante.id, bloc.id)"
-                      />
+                      <template v-for="bloc in colonne.blocs" :key="bloc.id">
+                        <ProseBlock
+                          v-if="bloc.kind === 'text'"
+                          :uid="bloc.id"
+                          :text="bloc.markdown"
+                          :anchor-prefix="bloc.id"
+                          :start-editing="nouveauBloc === bloc.id"
+                          @save="enregistrerTexte(pageCourante.id, bloc.id, $event)"
+                          @remove="retirerBloc(pageCourante.id, bloc.id)"
+                        />
+                        <CahierFigure
+                          v-else-if="bloc.kind === 'figure'"
+                          :figure="bloc.figure"
+                          :reference="reference ?? []"
+                          :cohorts="cohorts"
+                          :discovery="discovery ?? []"
+                          @update="mettreAJourFigure(bloc.id, $event)"
+                          @remove="retirerFigure(bloc.id)"
+                        />
+                      </template>
                     </div>
                   </div>
                 </div>
 
                 <p v-if="!pageHasBlocs(pageCourante)" class="atelier-page__vide">
                   {{ EMPTY_PAGE_TEXT }}
+                </p>
+                <p v-if="figuresErreur || referenceErreur || catalogueErreur" class="atelier-figure-erreur" role="alert">
+                  {{ figuresErreur ?? referenceErreur ?? catalogueErreur }}
                 </p>
 
                 <div class="atelier-page__ajouts">
@@ -653,6 +815,7 @@ onBeforeUnmount(() => {
                     type="button"
                     class="atelier-ajouter atelier-ajouter-figure"
                     :title="AJOUTER_FIGURE_LABEL"
+                    @click="ouvrirConstructeur"
                   >
                     <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_FIGURE_LABEL }}
                   </button>
@@ -682,9 +845,17 @@ onBeforeUnmount(() => {
                     {{ SOURCES_LABEL }}
                   </h2>
                 </header>
-                <p class="atelier-sources__vide">
-                  {{ SOURCES_VIDE_TEXT }}
+                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide">
+                  {{ figuresChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT }}
                 </p>
+                <ul v-else class="atelier-sources__liste">
+                  <li
+                    v-for="(source, index) in sourcesCahier"
+                    :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`"
+                  >
+                    {{ sourceTexte(source) }}
+                  </li>
+                </ul>
 
                 <PaginationPages
                   :precedente="entreePrecedente"
@@ -697,6 +868,23 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <CahierDialog
+      v-if="constructeurOuvert"
+      class="atelier-dialog-figure"
+      :open="constructeurOuvert"
+      :title="AJOUTER_FIGURE_LABEL"
+      labelled-by="atelier-figure-titre"
+      @close="constructeurOuvert = false"
+    >
+      <FigureBuilder
+        :discovery="discovery ?? []"
+        :loading="catalogueChargement"
+        :error="catalogueErreur ?? referenceErreur"
+        @retry="chargerCatalogue"
+        @save="enregistrerFigure"
+      />
+    </CahierDialog>
 
     <CahierDialog
       class="atelier-dialog-suppression"

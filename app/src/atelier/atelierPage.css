@@ -296,6 +296,21 @@ dialog.cahier-dialog.atelier-dialog-suppression {
   width: min(92vw, 34rem);
   max-width: 34rem;
 }
+/* « Ajouter une figure » prend l'écran sur un téléphone (#1081). */
+@media (max-width: 520px) {
+  dialog.cahier-dialog.atelier-dialog-figure {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+  }
+  .atelier-dialog-figure .cahier-dialog__content {
+    height: 100dvh;
+    max-height: none;
+  }
+}
 .atelier-dialog__detail {
   margin: 0;
   color: var(--muted);
@@ -335,6 +350,22 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 .atelier-sources__vide {
   margin: var(--space-4) 0 0;
   color: var(--muted);
+  font: var(--type-figure-legend);
+}
+.atelier-sources__liste {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--cahier-default);
+  font: 500 var(--text-source-stamp-size)/1.5 var(--font-metadata);
+  letter-spacing: var(--text-caption-tracking);
+}
+.atelier-sources__liste li { overflow-wrap: anywhere; }
+.atelier-figure-erreur {
+  margin: var(--space-3) 0 0;
+  color: var(--red);
   font: var(--type-figure-legend);
 }
 

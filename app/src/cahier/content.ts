@@ -76,11 +76,10 @@ export const PAGE_PRECEDENTE_LABEL = 'Page précédente'
 export const PAGE_SUIVANTE_LABEL = 'Page suivante'
 
 /**
- * Les figures ne sont pas encore offertes (#1272). Ce seul drapeau commande
- * la présence de « Ajouter une figure » et la mention de l'état vide : #1272
- * le passe à true et rien d'autre ne bouge.
+ * Les figures sont offertes depuis #1272 : « Ajouter une figure » ouvre les
+ * Préréglages, et l'état vide les nomme. Le drapeau reste le seul commutateur.
  */
-export const CAHIER_FIGURES_ENABLED = false
+export const CAHIER_FIGURES_ENABLED = true
 
 /** L'état vide dit exactement ce que cette tranche permet. */
 export const EMPTY_PAGE_TEXT = CAHIER_FIGURES_ENABLED
