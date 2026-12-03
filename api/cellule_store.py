@@ -72,7 +72,7 @@ def resource_storages(conn, resource_ids):
     found = {}
     missing = []
     for resource_id in ids:
-        key = (id(conn), resource_id)
+        key = resource_id
         if cache is not None and key in cache:
             found[resource_id] = cache[key]
         else:
@@ -87,7 +87,7 @@ def resource_storages(conn, resource_ids):
             value = "cellule" if loaded.get(resource_id) == "cellule" else "legacy"
             found[resource_id] = value
             if cache is not None:
-                cache[(id(conn), resource_id)] = value
+                cache[resource_id] = value
     return found
 
 
