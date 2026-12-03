@@ -4,6 +4,7 @@ import json
 
 from fastapi import HTTPException
 
+from api import cellule_store
 from api.publication_outcomes import PublicationUnavailable
 from api.resource_catalogue import validate_resource_item
 
@@ -114,9 +115,11 @@ def _read_snapshot(pool, items, catalogue, preflight, read, *, batch, outcomes=F
 
 
 def execute_single(pool, item, catalogue, preflight, read):
-    return _read_snapshot(pool, [item], catalogue, preflight, read, batch=False)
+    with cellule_store.request_scope():
+        return _read_snapshot(pool, [item], catalogue, preflight, read, batch=False)
 
 
 def execute_batch(pool, request, catalogue, preflight, read, *, outcomes=False, admit=None):
-    return _read_snapshot(pool, request.items, catalogue, preflight, read,
-                          batch=True, outcomes=outcomes, admit=admit)
+    with cellule_store.request_scope():
+        return _read_snapshot(pool, request.items, catalogue, preflight, read,
+                              batch=True, outcomes=outcomes, admit=admit)

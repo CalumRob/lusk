@@ -42,6 +42,9 @@ contenu <- list(
 
 artefact <- list(ressource = manifest$ressource, version = manifest$version,
                  forme = manifest$forme, contenu = contenu)
+# The identity territory the read-path timings use (a real commune in the artefact).
+territoire <- contenu$faits$facts$territory_id[
+  contenu$faits$facts$territory_type == "commune"][[1L]]
 
 conversion_cache <- Sys.getenv("LUSK_AEDAR_CELLULES_RDS", unset = "")
 if (nzchar(conversion_cache) && file.exists(conversion_cache)) {
@@ -95,13 +98,20 @@ store_tables <- c("cellule_bloc", "cellule_bloc_source",
 projection <- projeter_artefact_aedar(artefact)$projection
 pairs <- unique(contenu$faits$facts[c("territory_type", "territory_id")])
 # La référence territoriale est un pré-requis de la publication historique : la
-# comparaison est liée à sa version. Le schéma de volume est vide, on déclare
-# donc ce marqueur (aucune ligne de territoire n'est publiée ici).
+# comparaison est liée à sa version et les lectures vérifient le territoire. Le
+# schéma de volume est vide ; on publie donc la référence minimale de l'artefact
+# (identité des territoires), sans aucune valeur de lecture.
+reference_rows <- unique(contenu$faits$facts[c("territory_type", "territory_id")])
+DBI::dbWriteTable(con, "territory_reference", data.frame(
+  territory_id = as.character(reference_rows$territory_id),
+  territory_type = as.character(reference_rows$territory_type),
+  name = as.character(reference_rows$territory_id), stringsAsFactors = FALSE),
+  append = TRUE, row.names = FALSE)
 DBI::dbExecute(con, paste0(
   "INSERT INTO table_publication(table_name,content_version,row_count,published_at) ",
-  "VALUES('territory_reference',$1,0,now()) ON CONFLICT(table_name) DO UPDATE ",
+  "VALUES('territory_reference',$1,$2,now()) ON CONFLICT(table_name) DO UPDATE ",
   "SET content_version=EXCLUDED.content_version,row_count=EXCLUDED.row_count"),
-  params = list(contenu$comparison$reference_content_version))
+  params = list(contenu$comparison$reference_content_version, nrow(reference_rows)))
 
 legacy <- elapsed({
   publie <- publish_aedar_aggregates(
@@ -128,6 +138,40 @@ legacy <- elapsed({
 legacy_bytes <- bytes(legacy_tables)
 cat(sprintf("AEDAR_LEGACY_APPLY seconds=%.1f bytes=%s\n", legacy$seconds, legacy_bytes))
 
+# The API timings read through the registry: declare the live legacy publication
+# exactly as `apply` would, then time the API's own read functions.
+DBI::dbExecute(con, paste0(
+  "INSERT INTO resource_publication(resource_id,shape,content_version,",
+  "reference_content_version,published_at,retired,storage) ",
+  "VALUES('aedar','aedar',$1,$2,now(),false,'legacy') ",
+  "ON CONFLICT(resource_id) DO UPDATE SET shape=EXCLUDED.shape, ",
+  "content_version=EXCLUDED.content_version, ",
+  "reference_content_version=EXCLUDED.reference_content_version, ",
+  "published_at=EXCLUDED.published_at, retired=false, storage='legacy'"),
+  params = list(contenu$comparison$aedar_content_version,
+                contenu$comparison$reference_content_version))
+
+api_reads <- function(mode) {
+  script <- normalizePath(file.path("..", "api", "scripts",
+                                    "measure_aedar_read_path.py"), mustWork = TRUE)
+  racine <- normalizePath("..")
+  previous <- Sys.getenv("PYTHONPATH", unset = NA_character_)
+  Sys.setenv(PYTHONPATH = racine)
+  on.exit(if (is.na(previous)) Sys.unsetenv("PYTHONPATH")
+          else Sys.setenv(PYTHONPATH = previous), add = TRUE)
+  sortie <- system2("python",
+    args = c(shQuote(script), shQuote(dsn), shQuote(schema),
+             shQuote(territoire), mode),
+    stdout = TRUE, stderr = TRUE)
+  if (!is.null(attr(sortie, "status")) && attr(sortie, "status") != 0L)
+    stop(paste(sortie, collapse = "\n"), call. = FALSE)
+  jsonlite::fromJSON(paste(sortie, collapse = "\n"), simplifyVector = FALSE)
+}
+legacy_api_reads <- api_reads("legacy")
+cat(sprintf("AEDAR_LEGACY_API_READ facts_p50=%.2f facts_p95=%.2f summary_p50=%.2f summary_p95=%.2f\n",
+            legacy_api_reads$facts_ms[[1L]], legacy_api_reads$facts_ms[[2L]],
+            legacy_api_reads$summary_ms[[1L]], legacy_api_reads$summary_ms[[2L]]))
+
 # --- Bloc layout, through the one writer ------------------------------------
 bloc <- elapsed(remplacer_cellules(
   con, "aedar", cellules, artefact$version, forme = "aedar",
@@ -135,9 +179,15 @@ bloc <- elapsed(remplacer_cellules(
 store_bytes <- bytes(store_tables)
 cat(sprintf("AEDAR_BLOC_APPLY seconds=%.1f bytes=%s\n", bloc$seconds, store_bytes))
 DBI::dbExecute(con, paste0("ANALYZE ", paste(store_tables, collapse = ", ")))
+bloc_api_reads <- api_reads("cellule")
+cat(sprintf("AEDAR_BLOC_API_READ facts_p50=%.2f facts_p95=%.2f summary_p50=%.2f summary_p95=%.2f\n",
+            bloc_api_reads$facts_ms[[1L]], bloc_api_reads$facts_ms[[2L]],
+            bloc_api_reads$summary_ms[[1L]], bloc_api_reads$summary_ms[[2L]]))
+cat(sprintf("AEDAR_BLOC_API_STEPS marker=%.2f descriptor=%.2f positions=%.2f provenance=%.2f\n",
+            bloc_api_reads$steps_ms$marker, bloc_api_reads$steps_ms$descriptor,
+            bloc_api_reads$steps_ms$positions, bloc_api_reads$steps_ms$provenance))
 
 # --- Value identity: store arrays vs the artefact ---------------------------
-territoire <- "22001"
 verite <- contenu$faits$facts[contenu$faits$facts$territory_type == "commune" &
                                 contenu$faits$facts$territory_id == territoire, ]
 verite <- verite[order(verite$TYPEQU), ]
@@ -230,6 +280,8 @@ resultat <- list(
   read_one_territory_ms = list(
     store_bloc = lecture_store_bloc, store_summary = lecture_store_resume,
     legacy_facts = lecture_legacy, legacy_summary = lecture_legacy_resume),
+  api_read_one_territory_ms = list(legacy = legacy_api_reads,
+                                   bloc = bloc_api_reads),
   server_execution_ms = list(store_bloc = srv_store, store_summary = srv_store_resume,
                              legacy_facts = srv_legacy, legacy_summary = srv_legacy_resume),
   identity_territory = territoire)

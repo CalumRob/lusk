@@ -544,8 +544,7 @@ class SemanticResourceReader:
             # is available and the equipment value is not declared by it.
             if typequ:
                 from api import cellule_store
-                from api.aedar_reads import (aedar_publication_resource_id,
-                                             _cellule_descriptor, _cellule_store_mode)
+                from api.aedar_reads import _cellule_descriptor, _cellule_store_mode
                 if _cellule_store_mode(conn):
                     store_descriptor = _cellule_descriptor(conn)
                     known = {

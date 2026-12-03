@@ -87,9 +87,9 @@ test_that("l'écrivain refuse un motif blanc, jamais un motif absent", {
 })
 
 test_that("l'écrivain construit des littéraux de tableau en bloc", {
-  expect_identical(.litteral_nombres(c(0.5, NA)), "{0.5,NULL}")
-  expect_identical(.litteral_entiers(c(1L, NA)), "{1,NULL}")
-  expect_identical(.litteral_logiques(c(TRUE, NA, FALSE)), "{true,NULL,false}")
+  expect_identical(.litteral_nombres(c(0.5, NA)), "{0.5,null}")
+  expect_identical(.litteral_entiers(c(1L, NA)), "{1,null}")
+  expect_identical(.litteral_logiques(c(TRUE, NA, FALSE)), "{true,null,false}")
   expect_identical(.litteral_textes(c(NA, 'secret "stat"')), '{NULL,"secret \\"stat\\""}')
   expect_true(is.na(.litteral_nombres(NULL)))
   # La forme vectorisée (un seul formatage pour tous les Blocs) rend exactement
@@ -132,7 +132,8 @@ test_that("les colonnes de preuve ne sont écrites que si la ressource les publi
   expect_identical(avec$coverage_status, c("covered", "covered"))
 })
 
-test_that("l'écrivain refuse de paquer des Cellules de provenance différente", {  provenance <- data.frame(
+test_that("l'écrivain refuse de paquer des Cellules de provenance différente", {
+  provenance <- data.frame(
     target_id = c("c1", "c1", "c2", "c2"),
     cellule_key = c("0", "0", "0", "0"),
     bloc_key = c("0", "0", "0", "0"),
@@ -146,4 +147,46 @@ test_that("l'écrivain refuse de paquer des Cellules de provenance différente",
     bloc_key = c("0", "0"), source_id = c("a", "b"),
     vintage_id = c("2020", "2020"), stringsAsFactors = FALSE)
   expect_error(exiger_provenance_unique(melange), "different provenance")
+})
+
+.groupe_ok <- function(n = 2L, longueur = 3L) {
+  data.frame(
+    statistic_values = I(replicate(n, rep(0.5, longueur), simplify = FALSE)),
+    statuses = I(replicate(n, rep(1L, longueur), simplify = FALSE)),
+    axis_length = rep(longueur, n),
+    stringsAsFactors = FALSE)
+}
+
+test_that("l'écrivain applique la loi par élément aux statuts de groupe", {
+  expect_true(verifier_groupes_cellules(.groupe_ok()))
+  # Une position absente dans un groupe mesuré reste valide.
+  partiel <- .groupe_ok()
+  partiel$statistic_values[[1L]][2L] <- NA_real_
+  partiel$statuses[[1L]][2L] <- unname(CELLULE_STATUT_CODES[["not_available"]])
+  expect_true(verifier_groupes_cellules(partiel))
+  # Un groupe sans statuts garde le contrat 051 (valeurs seules) : rien à vérifier.
+  sans <- .groupe_ok()
+  sans$statuses <- I(rep(list(NULL), nrow(sans)))
+  expect_true(verifier_groupes_cellules(sans))
+})
+
+test_that("l'écrivain refuse un statut de groupe mal formé", {
+  longueur <- .groupe_ok()
+  longueur$statuses[[1L]] <- longueur$statuses[[1L]][-1L]
+  expect_error(verifier_groupes_cellules(longueur), "declared axis")
+  valeur_sur_absent <- .groupe_ok()
+  valeur_sur_absent$statistic_values[[1L]][1L] <- NA_real_
+  expect_error(verifier_groupes_cellules(valeur_sur_absent),
+               "value must exist if and only if")
+  absent_avec_valeur <- .groupe_ok()
+  absent_avec_valeur$statuses[[1L]][1L] <-
+    unname(CELLULE_STATUT_CODES[["not_available"]])
+  expect_error(verifier_groupes_cellules(absent_avec_valeur),
+               "value must exist if and only if")
+  hors_jeu <- .groupe_ok()
+  hors_jeu$statuses[[1L]][1L] <- 9L
+  expect_error(verifier_groupes_cellules(hors_jeu), "Statut de Cellule set")
+  non_fini <- .groupe_ok()
+  non_fini$statistic_values[[1L]][1L] <- Inf
+  expect_error(verifier_groupes_cellules(non_fini), "must be finite")
 })

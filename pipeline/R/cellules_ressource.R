@@ -619,6 +619,10 @@ convertir_aedar_cellules <- function(artefact) {
       }
       # Les jetons de publication de la version voyagent avec le descripteur :
       # le lecteur générique les rend sans reconstruire une table AEDAR.
+      nombre_publie <- function(section, cle) {
+        valeur <- section[[cle]]
+        if (is.null(valeur) || !length(valeur)) NA_integer_ else as.integer(valeur)
+      }
       if (principale) lu$publication <- list(
         content_version = as.character(rows$comparison$aedar_content_version),
         comparison_content_version = as.character(rows$comparison$content_version),
@@ -632,7 +636,21 @@ convertir_aedar_cellules <- function(artefact) {
         row_count = as.integer(nrow(faits)),
         summary_content_version = resume_version,
         summary_row_count = as.integer(nrow(resume_faits)),
-        summary_measure_count = as.integer(length(axe_resume)))
+        summary_measure_count = as.integer(length(axe_resume)),
+        density_class_count = nombre_publie(
+          rows$comparison$density_class_summaries, "class_count"),
+        density_measure_count = nombre_publie(
+          rows$comparison$density_class_summaries, "measure_count"),
+        density_row_count = nombre_publie(
+          rows$comparison$density_class_summaries, "row_count"),
+        density_typequ_count = nombre_publie(
+          rows$comparison$density_class_summaries, "typequ_count"),
+        littoral_status_count = nombre_publie(
+          rows$comparison$littoral_summaries, "status_count"),
+        littoral_measure_count = nombre_publie(
+          rows$comparison$littoral_summaries, "measure_count"),
+        littoral_row_count = nombre_publie(
+          rows$comparison$littoral_summaries, "row_count"))
       jsonlite::toJSON(lu, auto_unbox = TRUE, null = "null", digits = 17)
     }),
     axis_length = as.integer(longueur),

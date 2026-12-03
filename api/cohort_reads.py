@@ -72,14 +72,21 @@ def resolve_territory_cohort(conn, target, *, work_budget):
                            members, reference_version)
 
 
+def _bounded_value(value, budget, message):
+    """The one bounded-work decision: negative budget or an over-budget count."""
+    if budget < 0:
+        raise HTTPException(413, "Resource request exceeds the bounded work limit")
+    if int(value) > budget:
+        raise HTTPException(413, message)
+    return int(value)
+
+
 def _bounded_count(conn, query, params, budget, message):
     if budget < 0:
         raise HTTPException(413, "Resource request exceeds the bounded work limit")
     count = int(conn.execute("SELECT count(*) FROM (" + query + " LIMIT %s) AS bounded_rows",
                              (*params, budget + 1)).fetchone()[0])
-    if count > budget:
-        raise HTTPException(413, message)
-    return count
+    return _bounded_value(count, budget, message)
 
 
 def _bounded_fact_summary(conn, query, params, budget, message):
@@ -901,32 +908,34 @@ def preflight_aedar_cohort(conn, item, resource, cohort, fields, work_budget, sn
     remaining = work_budget - len(cohort.members)
     from api.aedar_reads import _cellule_store_mode
     if family == AEDAR_SUMMARY_FAMILY:
+        message = "Cohort AEDAR summary facts exceed the bounded work limit"
         if _cellule_store_mode(conn):
             from api.aedar_reads import _aedar_cohort_summary_count
-            facts = _aedar_cohort_summary_count(conn, cohort.territory_type,
-                                                cohort.territory_ids)
-            if facts > remaining:
-                raise HTTPException(413, "Cohort AEDAR summary facts exceed the bounded work limit")
+            facts = _bounded_value(
+                _aedar_cohort_summary_count(conn, cohort.territory_type,
+                                            cohort.territory_ids),
+                remaining, message)
         else:
             facts = _bounded_count(conn, """SELECT 1 FROM aedar_territory_summary
                 WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND measure=%s""",
                 (cohort.territory_type, cohort.territory_ids, measure), remaining,
-                "Cohort AEDAR summary facts exceed the bounded work limit")
+                message)
     else:
         # Charge exactly the rows the read scans: every published row of this
         # typequ in the cohort. Rows with no value for the Cellule are absent
         # from the response, but they are still scanned and still charged.
+        message = "Cohort AEDAR per-cell facts exceed the bounded work limit"
         if _cellule_store_mode(conn):
             from api.aedar_reads import _aedar_cohort_fact_count
-            facts = _aedar_cohort_fact_count(conn, cohort.territory_type,
-                                             cohort.territory_ids, typequ)
-            if facts > remaining:
-                raise HTTPException(413, "Cohort AEDAR per-cell facts exceed the bounded work limit")
+            facts = _bounded_value(
+                _aedar_cohort_fact_count(conn, cohort.territory_type,
+                                         cohort.territory_ids, typequ),
+                remaining, message)
         else:
             facts = _bounded_count(conn, """SELECT 1 FROM aedar_territorial_aggregate
                 WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=ANY(%s::text[])""",
                 (cohort.territory_type, cohort.territory_ids, typequ), remaining,
-                "Cohort AEDAR per-cell facts exceed the bounded work limit")
+                message)
     return max(1, len(cohort.members) + facts + 1)
 
 

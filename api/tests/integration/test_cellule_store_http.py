@@ -97,12 +97,12 @@ def _r_environment(publish_dsn):
     return environment
 
 
-def _run_fixture(fixture, step, resources=None):
+def _run_fixture(fixture, step):
     """Run ONE `apply` step of the pipeline fixture; return its published version."""
     command = ["Rscript", str(FIXTURE_SCRIPT), fixture.schema,
                str(fixture.artefacts), step]
-    if resources is not None:
-        command.append(resources)
+    if fixture.cellules is not None:
+        command.append(fixture.cellules)
     completed = subprocess.run(
         command,
         cwd=ROOT / "pipeline",
@@ -142,7 +142,7 @@ class _Pool:
 
 
 @contextmanager
-def cellule_store_fixture():
+def cellule_store_fixture(*, include_aedar=False):
     config = _guarded_configuration()
     psycopg = pytest.importorskip("psycopg")
     from fastapi.testclient import TestClient
@@ -178,7 +178,8 @@ def cellule_store_fixture():
 
         fixture = SimpleNamespace(publisher=publisher, client=None, version=None,
                                  checked=checked, schema=schema, artefacts=artefacts,
-                                 config=config)
+                                 config=config,
+                                 cellules="aedar" if include_aedar else None)
         fixture.version = _run_fixture(fixture, "prepare")
 
         reader_role = urlsplit(config["LUSK_TEST_READ_DSN"]).username
@@ -678,74 +679,150 @@ def test_migration_051_converts_a_050_schema_to_identical_answers():
 
 AEDAR_AGGREGATE = "aedar_territorial_aggregate"
 AEDAR_SUMMARY = "aedar_territory_summary"
+AEDAR_RESOURCES = {AEDAR_AGGREGATE, AEDAR_SUMMARY}
 
 
-def _aedar_item(resource, coordinates, intent, level="commune", territory="c1",
-                target_kind="territory", **scope):
-    target = {"kind": target_kind, "type": level}
-    if target_kind == "territory":
-        target["id"] = territory
-    target.update(scope)
-    return {"resource": resource, "target": target,
-            "coordinates": coordinates, "intent": intent}
+def _aedar_targets():
+    """The four sweep levels, with a C and an NC focal commune."""
+    return {
+        "commune:C": {"kind": "territory", "type": "commune", "id": "c1",
+                      "name": "Commune c1", "selection": "littoral:C",
+                      "search_id": "id:c1", "classification_evidence": {}},
+        "commune:NC": {"kind": "territory", "type": "commune", "id": "c3",
+                       "name": "Commune c3", "selection": "littoral:NC",
+                       "search_id": "id:c3", "classification_evidence": {}},
+        "epci": {"kind": "territory", "type": "epci", "id": "e1",
+                 "name": "EPCI e1", "selection": "first_api_search_candidate",
+                 "search_id": "id:e1"},
+        "departement": {"kind": "territory", "type": "departement", "id": "d1",
+                        "name": "Departement d1",
+                        "selection": "first_api_search_candidate",
+                        "search_id": "id:d1"},
+        "region": {"kind": "territory", "type": "region", "id": "r1",
+                   "name": "Region r1", "selection": "first_api_search_candidate",
+                   "search_id": "id:r1"},
+    }
 
 
-def _aedar_requests(typequ, summary):
-    """Every intent the sweep uses for AEDAR, on one small declared Cellule.
+def _aedar_plan(client):
+    """The sweep planner's own read plan for both AEDAR resources.
 
-    Per-cell readings address one measure (horizon/mode/statistic); summary
-    readings address one of the 40 readings (horizon/mode/kind).
+    Deriving the plan from `api/scripts/http_sweep.py` (rather than a hand list)
+    keeps this proof tied to what the sweep actually issues: every advertised
+    level, intent and context, the C and NC focal communes, and the planner's
+    multi-member selections. Each planned fixed comparison is also expanded to
+    every context the API advertises for its level, so no fixed context escapes
+    the proof while the planner still supplies targets, coordinates and members.
     """
-    cell = {"typequ": [typequ], "horizon": ["5"], "mode": ["walk"],
-            "statistic": ["mean"]}
-    aggregate = {"horizon": ["5"], "mode": ["walk"], "kind": ["volume"]}
-    contexts = {"density_class": ("commune", "c1"), "littoral": ("commune", "c1"),
-                "epci": ("commune", "c1"), "bretagne": ("commune", "c1"),
-                "same_level": ("epci", "e1")}
-    selected_member = [{"type": "commune", "id": "c2"}]
-    requests = [
-        ("agg-facts", _aedar_item(AEDAR_AGGREGATE, cell, {"kind": "facts"})),
-        ("agg-facts-all", _aedar_item(AEDAR_AGGREGATE, {"typequ": [typequ]},
-                                      {"kind": "facts"})),
-        ("summary-facts", _aedar_item(AEDAR_SUMMARY, aggregate, {"kind": "facts"})),
-        ("summary-facts-all", _aedar_item(AEDAR_SUMMARY, None, {"kind": "facts"})),
-    ]
-    for context, (level, territory) in contexts.items():
-        requests.append((f"agg-fixed-{context}", _aedar_item(
-            AEDAR_AGGREGATE, cell, {"kind": "fixed_comparison", "context": context},
-            level=level, territory=territory)))
-        requests.append((f"summary-fixed-{context}", _aedar_item(
-            AEDAR_SUMMARY, aggregate,
-            {"kind": "fixed_comparison", "context": context},
-            level=level, territory=territory)))
-    requests.append(("agg-selected", _aedar_item(
-        AEDAR_AGGREGATE, cell,
-        {"kind": "selected_comparison", "members": selected_member})))
-    requests.append(("summary-selected", _aedar_item(
-        AEDAR_SUMMARY, aggregate,
-        {"kind": "selected_comparison", "members": selected_member})))
-    requests.append(("agg-cohort", _aedar_item(
-        AEDAR_AGGREGATE, cell, {"kind": "facts"}, target_kind="territory_cohort")))
-    requests.append(("summary-cohort", _aedar_item(
-        AEDAR_SUMMARY, aggregate, {"kind": "facts"}, target_kind="territory_cohort")))
-    return requests
+    from api.scripts.http_sweep import _coordinates, _item, _members, _plan_reads
+    discovery = client.get("/api/resources")
+    assert discovery.status_code == 200, discovery.text
+    resources = [resource for resource in discovery.json()["resources"]
+                 if resource["resource_id"] in AEDAR_RESOURCES]
+    assert {resource["resource_id"] for resource in resources} == AEDAR_RESOURCES
+    by_id = {resource["resource_id"]: resource for resource in resources}
+    candidates = [{"type": territory_type, "id": territory_id,
+                   "name": territory_id, "search_id": f"id:{territory_id}"}
+                  for territory_id, territory_type, _epci, _density in REFERENCE_ROWS]
+    targets = _aedar_targets()
+    plan = _plan_reads(resources, candidates, targets)
+    assert plan, "the sweep planner produced no AEDAR read"
+    # Discovery advertises fixed/facts for AEDAR, while the reader also serves
+    # the sweep's selected_comparison intent. Issue it for every level through
+    # the sweep's own item/member builders so the proof covers all three intents.
+    for resource in resources:
+        if "selected_comparison" in resource["intents"]:
+            continue
+        for level in resource["allowed_levels"]:
+            focals = ([targets["commune:C"], targets["commune:NC"]]
+                      if level == "commune" else [targets[level]])
+            for target in focals:
+                item = _item(
+                    resource, target, {"kind": "selected_comparison"},
+                    f"selected-{resource['resource_id']}-{level}-{target['id']}",
+                    level=level, members=_members(target, candidates))
+                item["coordinates"] = _coordinates(resource)
+                plan.append(item)
+    expanded = []
+    for item in plan:
+        expanded.append(item)
+        if item["intent"]["kind"] != "fixed_comparison":
+            continue
+        resource = by_id[item["resource"]]
+        by_level = resource.get("context_values_by_level") or {}
+        contexts = by_level.get(item["target"]["type"]) or []
+        for context in contexts:
+            if context == item["intent"]["context"]:
+                continue
+            expanded.append({**item, "id": f'{item["id"]}-{context}',
+                             "intent": {**item["intent"], "context": context}})
+    return [(item["id"], {key: value for key, value in item.items()
+                          if key not in {"id", "level"}})
+            for item in expanded]
 
 
-def _aedar_answers(client, typequ, summary):
+def _assert_aedar_plan_covers_sweep(client, plan):
+    """The plan really covers every advertised level, context and intent."""
+    discovery = client.get("/api/resources").json()["resources"]
+    resources = [resource for resource in discovery
+                 if resource["resource_id"] in AEDAR_RESOURCES]
+    payloads = [payload for _label, payload in plan]
+    for resource in resources:
+        resource_id = resource["resource_id"]
+        for level in resource["allowed_levels"]:
+            mine = [payload for payload in payloads
+                    if payload["resource"] == resource_id
+                    and payload["target"]["type"] == level]
+            assert any(payload["intent"]["kind"] == "facts" for payload in mine), (
+                resource_id, level, "facts")
+            assert any(payload["intent"]["kind"] == "selected_comparison"
+                       for payload in mine), (resource_id, level, "selected")
+            contexts = (resource.get("context_values_by_level") or {}).get(level) or []
+            for context in contexts:
+                assert any(payload["intent"]["kind"] == "fixed_comparison"
+                           and payload["intent"].get("context") == context
+                           for payload in mine), (resource_id, level, context)
+    commune_facts = {payload["target"]["id"] for payload in payloads
+                     if payload["target"]["type"] == "commune"
+                     and payload["intent"]["kind"] == "facts"}
+    assert {"c1", "c3"} <= commune_facts, commune_facts
+    multi = [payload for payload in payloads
+             if payload["intent"]["kind"] == "selected_comparison"
+             and payload["resource"] == AEDAR_AGGREGATE
+             and payload["target"]["type"] == "commune"]
+    assert multi and all(len(payload["intent"]["members"]) == 3 for payload in multi)
+
+
+def _aedar_raw_answers(client, plan):
+    """Status + raw bytes for every planned read, plus a raw batch envelope."""
     answers = {}
-    for label, payload in _aedar_requests(typequ, summary):
+    for label, payload in plan:
         response = client.post("/api/resources/read", json=payload)
-        answers[label] = (response.status_code, response.json())
+        answers[label] = (response.status_code, response.content)
     batch = client.post("/api/resources/read-batch", json={"items": [
-        {**_aedar_item(AEDAR_AGGREGATE, {"typequ": [typequ],
-                                         "horizon": ["5"], "mode": ["walk"],
-                                         "statistic": ["mean"]}, {"kind": "facts"}),
-         "id": "a"},
-        {**_aedar_item(AEDAR_SUMMARY, {"horizon": ["5"], "mode": ["walk"],
-                                       "kind": ["volume"]}, {"kind": "facts"}),
-         "id": "b"}]})
-    answers["batch"] = (batch.status_code, batch.json())
+        {**payload, "id": label} for label, payload in plan[:4]]})
+    answers["batch"] = (batch.status_code, batch.content)
     return answers
+
+
+def _bytes_difference(left, right):
+    if left == right:
+        return None
+    index = next((position for position, (a, b) in enumerate(zip(left, right))
+                  if a != b), min(len(left), len(right)))
+    return (f"byte {index}: {left[max(0, index - 60):index + 60]!r} != "
+            f"{right[max(0, index - 60):index + 60]!r}")
+
+
+def _assert_aedar_answers_match(client, plan, expected):
+    answers = _aedar_raw_answers(client, plan)
+    for label, (status, content) in answers.items():
+        assert status == 200, (label, status, content[:500])
+    for label in expected:
+        got = answers[label]
+        assert got[0] == expected[label][0], label
+        difference = _bytes_difference(got[1], expected[label][1])
+        assert difference is None, (label, difference)
 
 
 def _aedar_cellule_rows(publisher, schema):
@@ -757,83 +834,79 @@ def _aedar_cellule_rows(publisher, schema):
     ).fetchone()[0] for table in tables}
 
 
-def _aedar_shape(publisher):
-    typequ = publisher.execute(
-        "SELECT DISTINCT typequ FROM aedar_territorial_aggregate ORDER BY typequ LIMIT 1"
-    ).fetchone()[0]
-    return typequ
+def _make_aedar_legacy_rows_stale(publisher):
+    """Change every abandoned legacy row, at every level and table.
 
-
-def _aedar_answers_are_identical(client, expected, typequ):
-    answers = _aedar_answers(client, typequ, None)
-    for label, answer in answers.items():
-        assert answer[0] == 200, (label, answer)
-    for label in expected:
-        difference = _diff(answers[label], expected[label])
-        assert difference is None, (label, difference)
+    A read that still answers identically cannot be reading these tables.
+    """
+    publisher.execute(
+        """UPDATE aedar_territorial_aggregate
+             SET measures=(SELECT jsonb_object_agg(key,
+                   CASE WHEN value='null'::jsonb THEN value
+                        ELSE '0.999'::jsonb END)
+                           FROM jsonb_each(measures)),
+                 source_url='https://stale'""")
+    publisher.execute(
+        """UPDATE aedar_territory_summary
+             SET value=99, source_url='https://stale'""")
+    publisher.execute(
+        """UPDATE aedar_comparison_group
+             SET value=99, n_addresses=1, n_observed=0""")
+    publisher.execute("UPDATE aedar_density_class_summary SET value=99")
+    publisher.execute("UPDATE aedar_littoral_summary SET value=99")
 
 
 def test_aedar_bloc_store_answers_every_sweep_intent_identically():
     """#1219: both AEDAR read identities answer byte-identically from the Bloc.
 
     The same artefact is published by the pipeline's own `apply`; the Bloc store
-    must answer every focal/fixed/selected/cohort intent, all levels and both
-    read identities, exactly as the legacy tables do. The abandoned legacy rows
-    are then made observably stale: answers that still match prove the read path
-    is the Bloc, not a surviving legacy table.
+    must answer the sweep planner's whole AEDAR plan — every advertised level,
+    fact/fixed/selected intent and context, the C and NC focal communes, both
+    read identities and the multi-member selections — with the same bytes as the
+    legacy tables. The abandoned legacy rows are then changed at every level:
+    answers that still match prove the read path is the Bloc, not a surviving
+    legacy table.
     """
-    with cellule_store_fixture() as fixture:
-        typequ = _aedar_shape(fixture.publisher)
-        avant = _aedar_answers(fixture.client, typequ, None)
-        for label, answer in avant.items():
-            assert answer[0] == 200, (label, answer)
+    with cellule_store_fixture(include_aedar=True) as fixture:
+        plan = _aedar_plan(fixture.client)
+        _assert_aedar_plan_covers_sweep(fixture.client, plan)
+        avant = _aedar_raw_answers(fixture.client, plan)
+        for label, (status, content) in avant.items():
+            assert status == 200, (label, status, content[:500])
 
-        _run_fixture(fixture, "to-cellules", resources="aedar")
+        _run_fixture(fixture, "to-cellules")
         assert fixture.publisher.execute(
             "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
         ).fetchone() == ("cellule",)
-        _aedar_answers_are_identical(fixture.client, avant, typequ)
+        _assert_aedar_answers_match(fixture.client, plan, avant)
 
-        # The abandoned rows must be observably NOT the artefact's facts.
-        fixture.publisher.execute(
-            """UPDATE aedar_territorial_aggregate
-                 SET measures=jsonb_set(measures,'{count_5_walk_mean}','0.999'),
-                     source_url='https://stale'
-               WHERE territory_type='commune' AND territory_id='c1'""")
-        fixture.publisher.execute(
-            """UPDATE aedar_territory_summary SET value=99,
-                 source_url='https://stale' WHERE territory_id='c1'""")
-        fixture.publisher.execute(
-            """UPDATE aedar_comparison_group SET value=99, n_addresses=1,
-                 n_observed=0""")
-        fixture.publisher.execute(
-            """UPDATE aedar_density_class_summary SET value=99""")
-        fixture.publisher.execute(
-            """UPDATE aedar_littoral_summary SET value=99""")
-        _aedar_answers_are_identical(fixture.client, avant, typequ)
+        _make_aedar_legacy_rows_stale(fixture.publisher)
+        _assert_aedar_answers_match(fixture.client, plan, avant)
 
 
 def test_aedar_bloc_store_round_trips_to_legacy_byte_identically():
-    """#1219: `--to-legacy` returns the same answers and leaves no Bloc rows.
+    """#1219: `--to-legacy` returns the same bytes and leaves no Bloc rows.
 
-    `apply` is idempotent on an unchanged content version, so the return is
-    proven from a fresh publication (not on top of the deliberately staled
-    rows above): the legacy tables are rebuilt by the shape writer and every
-    sweep intent must answer exactly as it did before the switch-over.
+    `apply` always calls the shape writer; its unchanged-version fast path leaves
+    identical fact rows untouched, so the return is proven from a fresh
+    publication rather than after deliberately corrupting rows. The legacy
+    tables must answer the planner's whole plan exactly as before the
+    switch-over, and no Bloc row may survive.
     """
-    with cellule_store_fixture() as fixture:
-        typequ = _aedar_shape(fixture.publisher)
-        avant = _aedar_answers(fixture.client, typequ, None)
-        for label, answer in avant.items():
-            assert answer[0] == 200, (label, answer)
+    with cellule_store_fixture(include_aedar=True) as fixture:
+        plan = _aedar_plan(fixture.client)
+        _assert_aedar_plan_covers_sweep(fixture.client, plan)
+        avant = _aedar_raw_answers(fixture.client, plan)
+        for label, (status, content) in avant.items():
+            assert status == 200, (label, status, content[:500])
 
-        _run_fixture(fixture, "to-cellules", resources="aedar")
+        _run_fixture(fixture, "to-cellules")
         assert fixture.publisher.execute(
             "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
         ).fetchone() == ("cellule",)
-        _aedar_answers_are_identical(fixture.client, avant, typequ)
+        _assert_aedar_answers_match(fixture.client, plan, avant)
 
-        _run_fixture(fixture, "to-legacy", resources="aedar")
+        _run_fixture(fixture, "to-legacy")
         assert fixture.publisher.execute(
             "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
         ).fetchone() == ("legacy",)
@@ -842,5 +915,4 @@ def test_aedar_bloc_store_round_trips_to_legacy_byte_identically():
                 "cellule_bloc", "cellule_bloc_source",
                 "cellule_comparison_group", "cellule_comparison_territory",
                 "cellule_comparison_source", "cellule_resource_descriptor")}
-        _aedar_answers_are_identical(fixture.client, avant, typequ)
-
+        _assert_aedar_answers_match(fixture.client, plan, avant)

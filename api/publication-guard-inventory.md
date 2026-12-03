@@ -139,6 +139,9 @@ Boundary notes for reviewers:
 | `fatal` | `aedar_reads.py` | `_aedar_territory_summary_snapshot` | `—` | AEDAR territory summary provenance is inconsistent |
 | `fatal` | `aedar_reads.py` | `_cellule_aggregate_marker` | `—` | AEDAR territorial publication is unavailable or incompatible |
 | `fatal` | `aedar_reads.py` | `_cellule_comparison_marker` | `—` | AEDAR comparison publication is unavailable or stale |
+| `fatal` | `aedar_reads.py` | `_cellule_comparison_marker` | `—` | AEDAR littoral publication is incomplete |
+| `fatal` | `aedar_reads.py` | `_cellule_comparison_marker` | `—` | AEDAR littoral publication is incomplete |
+| `fatal` | `aedar_reads.py` | `_cellule_comparison_marker` | `—` | AEDAR littoral publication is incomplete |
 | `fatal` | `aedar_reads.py` | `_cellule_marker_publication` | `—` | AEDAR Bloc publication is unavailable |
 | `fatal` | `aedar_reads.py` | `_cellule_provenance` | `—` | AEDAR store has no published provenance |
 | `fatal` | `aedar_reads.py` | `_cellule_summary_marker` | `—` | AEDAR territory summary publication is unavailable or stale |

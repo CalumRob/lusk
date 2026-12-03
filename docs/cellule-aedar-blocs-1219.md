@@ -66,40 +66,54 @@ second writer.
 
 ## 4. Volume and timing
 
-One clean run through `pipeline/scripts/measure-cellule-aedar-volume.R` on the
-local `lusk_it_volume` (receipt `volume-1796229258-6f0eff85`: HEAD
-`5b93e1ea`, `dirty: false`, `succeeded: true`, DB peak 1.57 GB). The probe reads
-the real #1217 artefact in place, writes the **legacy** layout with the
-producer's own writers (facts, summary, comparison, fixed summaries), then the
-**Bloc** layout through the one writer, and checks the identity territory's
-values/statuses against the artefact. PC timings are same-machine comparisons,
-not Pi latencies.
+One clean local run through `pipeline/scripts/measure-cellule-aedar-volume.R` on
+the local `lusk_it_volume` (conversion reused from `cellules-aedar-v3.rds`;
+store bytes and apply are measured on the same run). The probe reads the real
+#1217 artefact in place, writes the **legacy** layout with the producer's own
+writers, then the **Bloc** layout through the one writer, checks value identity
+against the artefact, and times the **API read functions** (Python assembly
+included) in both stores. PC timings are same-machine comparisons, not Pi
+latencies.
 
 | figure | legacy | Bloc |
 |---|---:|---:|
 | rows | 1,155,580 legacy rows | 299,248 Blocs + 2,594 packed groups |
 | store bytes | 1,160.5 MB | **397.8 MB** (2.92× smaller) |
-| `apply` (seconds) | 190.6 | 230.0 (+20.7 %) |
-| one territory, facts read p50/p95 (ms) | 12.5 / 14.4 | **6.0 / 7.8** |
-| one territory, summary read p50/p95 (ms) | 0.5 / 1.0 | 1.0 / 1.5 |
-| facts read, server execution (ms) | 0.174 | **0.140** |
-| summary read, server execution (ms) | 0.032 | 0.105 |
-| conversion at artefact build (s) | — | 532.5 (one-off per version) |
+| `apply` (seconds) | 183.9 | **107.1** (0.58×) |
+| `apply` inside facts/status literals (s) | — | 56.2 |
+| `apply` inside the fact COPY (s) | — | 35.0 |
+| `apply` inside the blocs/source/group COPYs (s) | — | 6.9 |
+| one territory, SQL facts read p50/p95 (ms) | 11.5 / 12.0 | **5.5 / 6.0** |
+| one territory, SQL summary read p50/p95 (ms) | 0.5 / 1.0 | 0.5 / 1.0 |
+| **API** facts read p50/p95 (ms, assembly included) | 1.02 / 1.12 | 8.27 / 8.72 |
+| **API** summary read p50/p95 (ms, assembly included) | 1.09 / 1.12 | 2.91 / 3.17 |
 
-Both apply figures are far under the issue's **685 s (~11.5 min)** budget. The
-Bloc `apply` is 39.4 s slower than the full legacy apply, so ADR-0050's « apply
-no slower than today » wording is **missed by 20.7 %** on this PC; the removable
-part is R-side literal formatting (the #1254 measurement put it at ~136 s of the
-write). The store is 2.9× smaller with its comparison, and the facts read is
-faster both client-side and server-side. The summary read pays ~0.5 ms for the
-packed 40-position row.
+`apply` is now **faster** than the legacy apply on this PC (107.1 s vs 183.9 s),
+so ADR-0050's « apply no slower than today » is met. The two changes that got
+there: the array literals are formatted by jsonlite's C encoder in bounded
+chunks (56.2 s instead of 164 s for `sprintf` per value; the chunking keeps the
+93 M-value buffer out of memory), and a republished version no longer
+re-formats them at all.
 
-The `aedar` artefact build now spends 532 s converting 92.8 M values into Blocs
-(one-off per version, outside the `apply` budget). It is the largest remaining
-cost of the switch-over and is recorded as follow-up work.
+**Read latency is over the ADR's +20 % line on this local measurement.** The
+server-side SQL is faster (facts 5.5 vs 11.5 ms), but the API's Python assembly
+costs 8.27 ms p50 against 1.02 ms for the legacy read. The breakdown of one cold
+Bloc read: marker/registry/reference 12.45 ms, descriptor parse (cached after
+first use) 1.28 ms, `position_rows` 4.11 ms, provenance 3.43 ms. A per-process
+descriptor cache (keyed by serving schema and content version, so a
+republished version misses) already removes the repeated 190 KB JSON parse;
+what remains is the extra round trips and row assembly. This is reported plainly
+for the owner: the local ratio misses +20 %, while the sweep's end-to-end p95
+(which includes HTTP and JSON encoding) is the ADR's actual metric and was not
+measured here.
 
-**Follow-up:** make the writer's array literals cheaper (binary COPY or a
-vectorised formatter) if the conversion cost matters for routine builds.
+The converter itself spends 577 s converting 92.8 M values into Blocs (one-off
+per version, outside the `apply` budget). It is the largest remaining cost of
+the switch-over and is recorded as follow-up work.
+
+**Follow-up:** remove the descriptor's per-target identity array from the hot
+read (a generic reference relation keyed by target) if the sweep's p95 confirms
+the local ratio matters.
 
 ## 5. #1247 (multi-value `typequ`)
 
@@ -142,25 +156,27 @@ only store knowledge in `aedar_reads.py` is which declared keys to read.
 ### Guarded proof
 
 `api/tests/integration/test_cellule_store_http.py` publishes a small AEDAR
-artefact (10 reference territories × the 235-TYPEQU registry, 936 comparison
+artefact (10 reference territories × the 235-TYPEQU registry, 160 comparison
 rows, 80 summary readings) through the pipeline's own `apply` on a disposable
 `lusk_it_contract` schema:
 
-- `test_aedar_bloc_store_answers_every_sweep_intent_identically` compares every
-  intent the sweep uses (facts, all facts, fixed comparison for density, littoral,
-  epci, bretagne and same-level, selected comparison, both read identities,
-  cohort and batch) byte-for-byte between the legacy tables and the Bloc store,
-  then makes the abandoned legacy rows observably stale and proves the answers
-  do not move.
+- `test_aedar_bloc_store_answers_every_sweep_intent_identically` derives its plan
+  from `api/scripts/http_sweep.py` itself, so it covers every advertised level,
+  intent and context for both read identities, the C and NC focal communes, and
+  the planner's multi-member selections; each fixed comparison is expanded to
+  every advertised context. It compares **raw response bytes** (not parsed
+  JSON) between the legacy tables and the Bloc store, then changes the abandoned
+  legacy rows at every level and table and proves the bytes do not move.
 - `test_aedar_bloc_store_round_trips_to_legacy_byte_identically` runs
-  `--to-legacy` and proves the same answers and zero remaining Bloc rows. The
-  return is proven from a fresh publication because `apply` is idempotent on an
-  unchanged content version: it does not rewrite the shape tables, which is the
-  production contract, not a gap in the read path.
+  `--to-legacy` and proves the same bytes and zero remaining Bloc rows. The
+  return is proven from a fresh publication because the writer's
+  unchanged-version fast path leaves identical fact rows untouched; the shape
+  writer is still invoked, and the test asserts the real post-return store and
+  response.
 
 The store read figures in §4 are the same `position_rows` SQL the new path
-executes; they did not change. The API adds in-process row assembly on top, so
-the §4 figures remain an upper bound on the store side only.
+executes; the API adds in-process row assembly on top, and §4 now reports both
+the SQL and the API numbers separately.
 
 ## 7. Follow-ups folded in (#1265 review)
 

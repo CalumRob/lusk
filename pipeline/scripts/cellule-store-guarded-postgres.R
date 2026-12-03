@@ -99,8 +99,11 @@ tryCatch({
   # --- AEDAR: one small complete artefact (10 reference territories x the 235
   # TYPEQU registry), built exactly as the producer's canonical shapes. Its
   # packed axis (312) and its 40 summary readings are what the guarded proof
-  # compares between the legacy tables and the Bloc store.
-  aedar <- (function() {
+  # compares between the legacy tables and the Bloc store. Opt-in: only a step
+  # that names `aedar` builds it, so the historical 3-argument callers are
+  # unchanged.
+  construire_aedar <- "aedar" %in% cellules
+  aedar <- if (!construire_aedar) NULL else (function() {
     axe <- read_aedar_typequ_registry()
     metadata <- make_aedar_test_typequ_metadata()
     source <- utils::modifyList(aedar_littoral_test_source(),
@@ -200,7 +203,8 @@ tryCatch({
     c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture"),
     function(id) list(sha256 = paste0("sha256-", id), acquired_at = "2026-01-01")),
     c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture"))
-  ressources <- c("densite", "part_passoires", profile$ressource, "aedar")
+  ressources <- c("densite", "part_passoires", profile$ressource)
+  if (construire_aedar) ressources <- c(ressources, "aedar")
 
   if (identical(etape, "prepare")) {
     apply_publication(ressources, root = root, registre = lock, con = con)
@@ -217,7 +221,8 @@ tryCatch({
   attendu <- switch(etape, prepare = "legacy", `to-cellules` = "cellule",
                     `to-legacy` = "legacy")
   versions <- stats::setNames(list(densite$version, part_passoires$version,
-    profile$version, aedar$version), ressources)
+    profile$version), c("densite", "part_passoires", profile$ressource))
+  if (construire_aedar) versions <- c(versions, list(aedar = aedar$version))
   for (id in ressources) {
     ligne <- match(id, stored$resource_id)
     expected <- if (id %in% profile$ressource || !(id %in% cellules)) "legacy" else attendu
