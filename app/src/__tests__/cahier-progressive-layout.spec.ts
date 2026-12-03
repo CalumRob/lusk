@@ -25,7 +25,7 @@ afterEach(() => vi.unstubAllGlobals())
 it('keeps honest source and requested comparison roles mounted before focal facts arrive', async () => {
   vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
   const facts = territoryFactsFor(payload, '22001')!
-  const content = resolveMobiliteThemeContent(facts, payload.themeMetadata?.mobilite)
+  const content = resolveMobiliteThemeContent(facts, metadonneesThemesFixtures.mobilite)
   const control = ref<ControleComparaison>({ focal: territoiresFixture[0]!, territoires: territoiresFixture,
     selection: { etat: 'defaut' }, libelleActif: 'EPCI de référence', presetDefaut: 'epci', presets: [], choisir: () => {} })
   const router = createRouter({ history: createMemoryHistory(), routes })

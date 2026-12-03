@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest'
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
+import type { ThemeMetadata } from '@/payload/types'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
-import { composeFigure, figureSources } from '../cahier/figure/grammar'
+import { cahierSources, composeFigure, figureSources } from '../cahier/figure/grammar'
+import { sourceTexte } from '../cahier/figure/sources'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
 import { atelierReferenceFixture } from './helpers/atelierFixtures'
 
@@ -315,5 +317,52 @@ describe('grammaire de Figure — légende et sources', () => {
     expect(model.points).toEqual([])
     expect(model.emptyText).not.toBeNull()
     expect(model.nonTracees.count).toBe(4)
+  })
+
+  it('garde le libellé et l’ordre des sources déclarées quand les valeurs arrivent (#1305)', () => {
+    const declaredDiscovery: FigureDiscoveryResource[] = [
+      { resource_id: 'structure_age', theme_id: 'demographie', label: 'Structure', unit: '%', sources: ['age_detail'] },
+      { resource_id: 'densite', theme_id: 'demographie', label: 'Densité', unit: 'hab/km²', sources: ['serie_historique'] },
+    ]
+    const declaredMetadata = {
+      demographie: {
+        theme: 'demographie', label: 'Démographie', subgroups: [], indicator_keys: [],
+        sources: { structure_age: 'age_detail', densite: 'serie_historique' },
+        indicator_labels: {}, detail_labels: {}, param_labels: {},
+        source_records: {
+          age_detail: {
+            dataset: 'INSEE — Recensement', publisher: 'INSEE', url: 'https://www.insee.fr',
+            licence: 'Licence Ouverte', vintage: '2023', freshness: '',
+            vintages: [{ id: 'age_detail', version: '2023', dateReference: '2023-01-01', datePublication: '2026-06-30' }],
+          },
+          serie_historique: {
+            dataset: 'IGN — Série historique', publisher: 'IGN', url: '', licence: '',
+            vintage: '2022', freshness: '',
+            vintages: [{ id: 'serie_historique', version: '2022', dateReference: '2022-01-01', datePublication: '2025-06-30' }],
+          },
+        },
+      } as unknown as ThemeMetadata,
+    }
+    const declaredSpec: CahierFigureSpec = {
+      ...spec(),
+      encodings: {
+        x: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
+        y: { resource: 'densite', coordinates: { annee: '2022' } },
+      },
+    }
+    const declaredOnly = cahierSources([declaredSpec], [], declaredDiscovery, declaredMetadata)
+    const served = [
+      cohort({ resource: 'densite', coordinates: { annee: '2022' } },
+        [['22001', 5, 'measured']],
+        { sourceId: 'serie_historique', name: 'IGN — Série historique', vintageId: 'v2', version: '2022' } as typeof bpe),
+      cohort({ resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } },
+        [['22001', 0.1, 'measured']],
+        { sourceId: 'age_detail', name: 'INSEE — Recensement', vintageId: 'v1', version: '2023' } as typeof bpe),
+    ]
+    const withValues = cahierSources([declaredSpec], served, declaredDiscovery, declaredMetadata)
+
+    expect(declaredOnly.map(sourceTexte)).toEqual(['INSEE (2023)', 'IGN (2022)'])
+    expect(withValues.map(sourceTexte)).toEqual(declaredOnly.map(sourceTexte))
+    expect(withValues.map((source) => source.sourceId)).toEqual(declaredOnly.map((source) => source.sourceId))
   })
 })

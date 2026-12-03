@@ -14,7 +14,8 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
 import { valeurAffichage } from '@/payload/selectors'
 import { celluleStatusReason } from '@/payload/celluleStatus'
-import type { Territoire } from '@/payload/types'
+import type { ThemeMetadata, Territoire } from '@/payload/types'
+import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
 
 import {
   FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
@@ -314,19 +315,55 @@ export function figureSources(
   return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
 }
 
-/** L'union des sources des Figures d'un Cahier, dans l'ordre d'apparition. */
+/**
+ * #1305 — les sources DÉCLARÉES d'une Figure : les sources que chacun de ses
+ * Blocs de Cellules déclare dans la découverte producteur, résolues par le
+ * même résolveur que la fiche. Elles existent avant toute valeur.
+ */
+export function declaredFigureSources(
+  spec: CahierFigureSpec,
+  discovery: readonly FigureDiscoveryResource[],
+  metadata: Readonly<Record<string, ThemeMetadata | undefined>>,
+): CohortSource[] {
+  const resources = new Map(discovery.map((resource) => [resource.resource_id, resource]))
+  const sources: CohortSource[] = []
+  for (const cell of cellulesLiees(spec)) {
+    const resource = resources.get(cell.resource)
+    if (!resource) continue
+    const themeMetadata = resource.theme_id ? metadata[resource.theme_id] : undefined
+    for (const sourceId of resource.sources ?? []) {
+      const declared = declaredSourceFrom(sourceId, themeMetadata)
+      if (declared) sources.push(declared)
+    }
+  }
+  return uniqueSources(sources)
+}
+
+/**
+ * L'union des sources des Figures d'un Cahier, dans l'ordre des DÉCLARATIONS :
+ * une source déclarée garde sa place et son libellé quand ses valeurs arrivent ;
+ * une source servie qui n'est déclarée nulle part (AEDAR) vient après.
+ */
 export function cahierSources(
   specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
+  discovery: readonly FigureDiscoveryResource[],
+  metadata: Readonly<Record<string, ThemeMetadata | undefined>>,
 ): CohortSource[] {
   const seen = new Set<string>()
   const sources: CohortSource[] = []
+  const add = (source: CohortSource): void => {
+    const key = sourceIdentity(source)
+    if (seen.has(key)) return
+    seen.add(key)
+    sources.push(source)
+  }
   for (const spec of specs) {
+    const declared = declaredFigureSources(spec, discovery, metadata)
+    const declaredIds = new Set(declared.map((source) => source.sourceId))
+    for (const source of declared) add(source)
     for (const source of figureSources(spec, cohorts)) {
-      const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      sources.push(source)
+      if (!declaredIds.has(source.sourceId)) add(source)
     }
   }
   return sources

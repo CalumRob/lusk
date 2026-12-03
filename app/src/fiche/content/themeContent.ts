@@ -17,6 +17,7 @@ import {
   buildMobiliteStationnementRavitaillementSection,
   buildPartageSubtitle,
 } from './mobiliteSections'
+import { uniqueSources } from './sourceRegister'
 
 export interface ContentSource {
   id: string
@@ -406,28 +407,37 @@ interface ContentSectionBase<Key extends string, Evidence> {
   explorationTargets: readonly ExplorationTarget[]
 }
 
+interface MobiliteSectionBase<Key extends string, Evidence> extends ContentSectionBase<Key, Evidence> {
+  declaredSources: readonly ContentSource[]
+}
+
+/** The declared sources of any section, empty when the section declares none (AEDAR). */
+export function declaredSourcesOf(section: ContentSection): readonly ContentSource[] {
+  return 'declaredSources' in section ? section.declaredSources : []
+}
+
 export interface AedarAccessSection extends ContentSectionBase<'aedar-access', AedarAccessEvidence> { label: string }
 export interface AedarCarAccessOverviewSection extends ContentSectionBase<'aedar-car-overview', AedarCarAccessOverviewEvidence> { label: string }
 export interface AedarDiversityLossSection extends ContentSectionBase<'aedar-diversity-loss', AedarDiversityLossEvidence> { label: string }
 export interface AedarEquipmentProfileSection extends ContentSectionBase<'aedar-equipment-profile', AedarEquipmentProfileEvidence> { label: string }
 export interface AedarEquipmentExplorerSection extends ContentSectionBase<'aedar-equipment-explorer', AedarEquipmentExplorerEvidence> { label: string }
 export interface MobiliteNetworksSection
-  extends ContentSectionBase<'reseaux', MobiliteNetworksEvidence> {
+  extends MobiliteSectionBase<'reseaux', MobiliteNetworksEvidence> {
   label: 'Réseaux'
 }
 
 export interface MobiliteStationnementRavitaillementSection
-  extends ContentSectionBase<'stationnement-ravitaillement', MobiliteStationnementRavitaillementEvidence> {
+  extends MobiliteSectionBase<'stationnement-ravitaillement', MobiliteStationnementRavitaillementEvidence> {
   label: 'Se garer et se ravitailler'
 }
 
 export interface MobiliteShareSection
-  extends ContentSectionBase<'couverture-du-territoire', MobiliteShareEvidence> {
+  extends MobiliteSectionBase<'couverture-du-territoire', MobiliteShareEvidence> {
   label: 'Couverture du territoire'
 }
 
 export interface MobiliteRaccordementSection
-  extends ContentSectionBase<'visiter-la-bretagne', MobiliteRaccordementEvidence> {
+  extends MobiliteSectionBase<'visiter-la-bretagne', MobiliteRaccordementEvidence> {
   label: 'Visiter la Bretagne'
 }
 
@@ -480,69 +490,9 @@ export interface ThemeContent {
 export type SingleUnitThemeContent = Omit<ThemeContent, 'units'> & {
   units: readonly [ContentUnit]
 }
-/** Public labels for this grammar's published indicators and content metrics. */
-function sourceFrom(provenance: FactProvenance | null, metadata?: ThemeMetadata): ContentSource | null {
-  if (!provenance?.sourceId) return null
-  const record = metadata?.source_records?.[provenance.sourceId]
-  return {
-    id: provenance.sourceId,
-    // The producer record owns the public producer name, URL and licence; the
-    // fact provenance owns the millésime when no record is published.
-    source: record?.publisher ?? provenance.source,
-    version: provenance.version,
-    referenceDate: provenance.referenceDate,
-    publicationDate: provenance.publicationDate,
-    ...(record ? { url: record.url, licence: record.licence } : {}),
-  }
-}
-
-function registerFor(sections: readonly MobiliteContentSection[], metadata?: ThemeMetadata): ContentSource[] {
-  const sources = new Map<string, ContentSource>()
-  const sourceKey = (source: ContentSource): string =>
-    [source.id, source.version, source.referenceDate, source.publicationDate].join('\u0000')
-  const add = (value: ContentFact | null | undefined): void => {
-    if (!value?.fact) return
-    const source = sourceFrom(value.fact.provenance, metadata)
-    if (source && !sources.has(sourceKey(source))) sources.set(sourceKey(source), source)
-  }
-
-  for (const section of sections) {
-    for (const indicator of section.indicators) add(indicator)
-    if (section.evidence?.kind === 'mobilite-networks') {
-      for (const category of section.evidence.figure.categories) {
-        add(category.value)
-        if (category.rawValue) add(category.rawValue)
-        for (const segment of category.segments) {
-          add(segment.value)
-          if (segment.rawValue) add(segment.rawValue)
-        }
-      }
-    }
-    if (section.evidence?.kind === 'mobilite-stationnement-ravitaillement') {
-      for (const column of section.evidence.columns) {
-        for (const category of column.bars.categories) {
-          add(category.value)
-          if (category.rawValue) add(category.rawValue)
-          for (const segment of category.segments) {
-          add(segment.value)
-          if (segment.rawValue) add(segment.rawValue)
-        }
-        }
-        add(column.ratio.value)
-      }
-    }
-    if (section.evidence?.kind === 'mobilite-share') {
-      add(section.evidence.value)
-    }
-    if (section.evidence?.kind === 'mobilite-raccordement') {
-      for (const fact of section.evidence.points) add(fact)
-      if (section.evidence.markerValue) add(section.evidence.markerValue)
-      if (section.evidence.comparison) {
-        for (const fact of section.evidence.comparison.points) add(fact)
-      }
-    }
-  }
-  return [...sources.values()]
+/** The declared register of a Cahier: each section's declared sources, in page order. */
+export function declaredSourceRegister(sections: readonly ContentSection[]): ContentSource[] {
+  return uniqueSources(sections.flatMap((section) => declaredSourcesOf(section)))
 }
 
 export function text(value: string): TextSegment {
@@ -613,7 +563,7 @@ export function territoryTypeLabel(territory: TerritoryIdentity): string {
   const connector = /^[aeiouyàâäéèêëîïôöùûü]/iu.test(name) ? 'd’' : 'de '
   return `${designation} ${connector}${name}`
 }
-export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata?: ThemeMetadata): ThemeContent {
+export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata: ThemeMetadata): ThemeContent {
   // #627 legacy accessibility retirement: the acces-aux-services unit keeps
   // only its structural identity (the pagination/AEDAR binding). The production
   // AEDAR evidence owns the surface and replaces this unit's content as soon as
@@ -652,11 +602,13 @@ export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata?: Th
     sections: sharingSections,
   }
 
+  const units: readonly ContentUnit[] = [accessUnit, sharingUnit, transitUnit]
   return {
     theme: 'mobilite',
     territory: facts.territory,
     introduction: accessUnit.introduction,
-    units: [accessUnit, sharingUnit, transitUnit],
-    sourceRegister: registerFor([...accessSections, ...sharingSections, ...transitSections], metadata),
+    units,
+    // #1305 — the Sources page reads the declarations, never the loaded facts.
+    sourceRegister: declaredSourceRegister(units.flatMap((unit) => unit.sections)),
   }
 }

@@ -1552,6 +1552,57 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
       places_stationnement_velo_1000: 'stationnement-velo',
       offre_cyclable: 'osm_reseaux',
     },
+    source_records: {
+      rp_logement_princ: {
+        dataset: 'INSEE — Recensement de la population, logements (LOG T12)',
+        publisher: 'INSEE', url: 'https://www.insee.fr', licence: 'Licence Ouverte 2.0',
+        vintage: '2023', freshness: '29 juillet 2026',
+        vintages: [{ id: 'rp_logement_princ', label: 'Millésime 2023', version: '2023',
+          licence: 'Licence Ouverte 2.0', dateReference: '2023-01-01', datePublication: '2026-07-29' }],
+      },
+      amenagements_cyclables: {
+        dataset: 'Geovelo — Aménagements cyclables France Métropolitaine',
+        publisher: 'Geovelo', url: 'https://www.data.gouv.fr', licence: 'ODbL',
+        vintage: '2026-08', freshness: '7 août 2026',
+        vintages: [{ id: 'amenagements_cyclables', label: 'Snapshot 2026-08', version: '2026-08',
+          licence: 'ODbL', dateReference: '2026-08-07', datePublication: '2026-08-07' }],
+      },
+      osm_reseaux: {
+        dataset: 'OpenStreetMap — réseaux routier/cyclable/piéton (extrait Geofabrik Bretagne)',
+        publisher: 'OpenStreetMap', url: 'https://download.geofabrik.de', licence: 'ODbL',
+        vintage: '2026-08', freshness: '6 août 2026',
+        vintages: [{ id: 'osm_reseaux', label: 'Extrait 2026-08', version: '2026-08',
+          licence: 'ODbL', dateReference: '2026-08-05', datePublication: '2026-08-06' }],
+      },
+      ocsge_reseaux_routiers: {
+        dataset: 'IGN — OCS GE v2.0, réseaux routiers',
+        publisher: 'IGN', url: 'https://geoservices.ign.fr', licence: 'Licence Ouverte 2.0',
+        vintage: '2023-2025', freshness: '3 juillet 2026',
+        vintages: [{ id: 'ocsge_reseaux_routiers', label: 'Millésime 2023-2025', version: '2023-2025',
+          licence: 'Licence Ouverte 2.0', dateReference: '2023-01-01', datePublication: '2026-07-03' }],
+      },
+      korrigo: {
+        dataset: 'Bretagne Mobilité — Korrigo',
+        publisher: 'Bretagne Mobilité', url: 'https://data.bretagne.bzh', licence: 'ODbL',
+        vintage: '2026-02', freshness: '3 février 2026',
+        vintages: [{ id: 'korrigo', label: 'Snapshot 2026-02', version: '2026-02',
+          licence: 'ODbL', dateReference: '2026-02-03', datePublication: '2026-02-03' }],
+      },
+      'bornes-recharges': {
+        dataset: 'Etalab — Bornes de recharge pour véhicules électriques',
+        publisher: 'Etalab', url: 'https://data.bretagne.bzh', licence: 'Licence Ouverte 2.0',
+        vintage: '2026-07', freshness: '4 août 2026',
+        vintages: [{ id: 'bornes-recharges', label: 'Snapshot 2026-07', version: '2026-07',
+          licence: 'Licence Ouverte 2.0', dateReference: '2026-07-28', datePublication: '2026-08-04' }],
+      },
+      'stationnement-velo': {
+        dataset: 'Ecolab — Stationnement vélo',
+        publisher: 'Ecolab', url: 'https://www.data.gouv.fr', licence: 'ODbL',
+        vintage: '2022-2025', freshness: '3 février 2026',
+        vintages: [{ id: 'stationnement-velo', label: 'Snapshot 2022-2025', version: '2022-2025',
+          licence: 'ODbL', dateReference: '2025-01-01', datePublication: '2026-02-03' }],
+      },
+    },
     indicator_labels: {
       voitures_menage: 'Voitures par ménage',
       reseaux: 'Réseaux à pied / vélo / voiture',
@@ -1772,6 +1823,18 @@ export const metadonneesMobiliteRaccordementFixture: ThemeMetadata = (() => {
     raccordement_tc: 'raccordement_gtfs_national',
     raccordement_courbe: 'raccordement_gtfs_national',
     raccordement_reference: 'raccordement_gtfs_national',
+  }
+  base.source_records = {
+    ...(base.source_records ?? {}),
+    raccordement_gtfs_national: {
+      dataset: RACCORDEMENT_GTFS_FIXTURE_SOURCE,
+      publisher: 'Lusk',
+      url: 'https://github.com/CalumRob/lusk',
+      licence: RACCORDEMENT_GTFS_FIXTURE_VINTAGE.licence,
+      vintage: RACCORDEMENT_GTFS_FIXTURE_VINTAGE.version,
+      freshness: RACCORDEMENT_GTFS_FIXTURE_VINTAGE.datePublication,
+      vintages: [{ ...RACCORDEMENT_GTFS_FIXTURE_VINTAGE }],
+    },
   }
   base.indicator_labels = {
     ...base.indicator_labels,

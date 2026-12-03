@@ -48,8 +48,11 @@ import {
 } from '@/fiche/comparisonContext'
 import type {
   ContentSection,
+  ContentSource,
   ExplorationTarget,
 } from '@/fiche/content/themeContent'
+import { declaredSourcesOf } from '@/fiche/content/themeContent'
+import { uniqueSources } from '@/fiche/content/sourceRegister'
 import {
   routePourCibleExploration,
   routePourSectionExploration,
@@ -572,8 +575,22 @@ function sourceLabel(source: { source: string; version: string }): string {
   return `${shortSource} · ${source.version}`
 }
 
-const sourceLabels = computed(() => props.content.sourceRegister.map(sourceLabel))
-
+/**
+ * #1305 — one Page's margin lists that Page's own sources: its declared
+ * sources first (available before values), then any served source the page
+ * shows that is not declared (AEDAR).
+ */
+function sourcesForUnit(currentUnit: CahierPresentationContent['units'][number]): ContentSource[] {
+  const declared = uniqueSources(currentUnit.sections.flatMap((section) => declaredSourcesOf(section)))
+  const declaredIds = new Set(declared.map((source) => source.id))
+  const provenance = new Set(currentUnit.sections.flatMap((section) => section.provenance))
+  const served = props.content.sourceRegister.filter((source) =>
+    provenance.has(source.id) && !declaredIds.has(source.id))
+  return [...declared, ...served]
+}
+function sourceLabelsForUnit(currentUnit: CahierPresentationContent['units'][number]): string[] {
+  return sourcesForUnit(currentUnit).map(sourceLabel)
+}
 useCahierBaselineGrid(rootRef, () => props.presentation !== 'plain')
 
 onMounted(() => {
@@ -850,9 +867,9 @@ onBeforeUnmount(() => {
                 <span>page</span>
                 {{ String(pageEntryFor(currentUnit.key)?.page ?? pagination.currentPage).padStart(2, '0') }}<small>/{{ String(pagination.totalPages).padStart(2, '0') }}</small>
               </div>
-              <div v-if="sourceLabels.length > 0" class="margin-sources">
+              <div v-if="sourceLabelsForUnit(currentUnit).length > 0" class="margin-sources">
                 <span class="margin-label">{{ SOURCES_LABEL }}</span>
-                <RouterLink v-for="source in sourceLabels" :key="source" to="/sources">{{ source }}</RouterLink>
+                <RouterLink v-for="source in sourceLabelsForUnit(currentUnit)" :key="source" to="/sources">{{ source }}</RouterLink>
               </div>
             </aside>
           </div>

@@ -359,7 +359,7 @@ const payload: Payload = {
 function baseContent(): ThemeContent {
   const facts = territoryFactsFor(payload, '22001')
   if (!facts) throw new Error('Test target should exist')
-  return resolveMobiliteThemeContent(facts, payload.themeMetadata?.mobilite)
+  return resolveMobiliteThemeContent(facts, metadonneesThemesFixtures.mobilite)
 }
 
 function contentWithAedarAccess(): ThemeContent {
@@ -848,17 +848,7 @@ describe('ProductionMobiliteAedar', () => {
   })
 
   it('renders production loss maps and metadata-driven legend', async () => {
-    const base = baseContent()
-    const content = {
-      ...base,
-      sourceRegister: [...base.sourceRegister, {
-        id: 'unused-source',
-        source: 'Source non présente sur cette page',
-        version: 'unused-v1',
-        referenceDate: null,
-        publicationDate: null,
-      }],
-    } as ThemeContent
+    const content = baseContent()
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push({ path: '/territoire/commune/22001' })
     await router.isReady()
@@ -963,7 +953,6 @@ describe('ProductionMobiliteAedar', () => {
     await flushPromises()
     const sourcesPage = wrapper.get('.sources-page .sources-list').text()
     expect(sourcesPage).toContain('AEDAR')
-    expect(sourcesPage).not.toContain('Source non présente sur cette page')
   })
 
   it('renders both mean scalars with named EPCI comparisons through the shared figure primitives', async () => {

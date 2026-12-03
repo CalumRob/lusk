@@ -47,6 +47,7 @@ export const AJOUTER_FIGURE_LABEL = 'Ajouter une figure'
 
 /** L'état vide de la partie Sources. */
 export const SOURCES_VIDE_TEXT = 'Les sources apparaîtront ici dès qu’une figure sera ajoutée.'
+export const FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT = 'Les sources déclarées de ce cahier ne sont pas disponibles.'
 
 /** Nommer la Page visée rend chaque commande utilisable hors contexte visuel. */
 export function monterPageLabel(titre: string): string {

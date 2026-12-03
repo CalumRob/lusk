@@ -49,7 +49,7 @@ import {
   pageBlocCount, pageFigures, pageHasBlocs, rangeeInitiale,
   type Cahier, type CahierPage, type CahierRangee, type FigureBloc, type TextBloc,
 } from '@/cahier/cahier'
-import { cahierSources } from '@/cahier/figure/grammar'
+import { cahierSources, cellulesLiees } from '@/cahier/figure/grammar'
 import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
 import CahierFigure from '@/cahier/figure/CahierFigure.vue'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -57,10 +57,11 @@ import { acquireFigureCohorts } from '@/cahier/figure/read'
 import { sourceTexte } from '@/cahier/figure/sources'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
+import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import {
   chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY,
 } from '@/payload/territoryReference'
-import type { Territoire } from '@/payload/types'
+import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 import {
   AJOUTER_COLONNE_LABEL, AJOUTER_FIGURE_LABEL, AJOUTER_RANGEE_LABEL, AJOUTER_TEXTE_LABEL,
   ALIGNER_HAUT_RANGEE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
@@ -71,7 +72,7 @@ import {
   INVERSER_COLONNES_LABEL, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT,
   NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, REPARTITION_LABEL,
   RETIRER_ENCADRE_LABEL, RETIRER_RANGEE_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL,
-  SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
+  SOURCES_VIDE_TEXT, FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT, SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
   TROIS_COLONNES_MAX_TEXT, AUCUNE_COLONNE_TEXT, AUCUNE_RANGEE_TEXT,
   annonceDeplacement, annonceExtremite, descendreRangeeLabel, detailSuppressionCahier,
   detailSuppressionPage, libelleRepartition, menuRangeeLabel, monterRangeeLabel,
@@ -148,6 +149,66 @@ const constructeurOuvert = ref(false)
 const discovery = ref<readonly FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
+/**
+ * #1305 — les `source_records` des thèmes lus, pour résoudre les sources
+ * DÉCLARÉES d'une Figure avant ses valeurs. Fichiers statiques ; aucune
+ * lecture de Cellules.
+ */
+const chargerThemeMetadata = inject(THEME_METADATA_CHARGER_KEY, chargerMetadonneesTheme)
+const metadonneesThemes = ref<Record<string, ThemeMetadata>>({})
+const metadonneesThemesErreur = ref<Theme[]>([])
+const metadonneesThemesChargement = ref(false)
+const retryMetadonneesThemes = ref(0)
+const metadonneesThemesEnCours = new Set<Theme>()
+
+/** Les thèmes dont les Figures du Cahier lisent au moins une Cellule. */
+function themesDesFigures(resources: readonly FigureDiscoveryResource[]): Theme[] {
+  const resourcesById = new Map(resources.map((resource) => [resource.resource_id, resource]))
+  const themes = new Set<Theme>()
+  for (const spec of cahierFigures(cahier.value)) {
+    for (const cell of cellulesLiees(spec)) {
+      const theme = resourcesById.get(cell.resource)?.theme_id
+      if (typeof theme === 'string' && theme.length > 0) themes.add(theme as Theme)
+    }
+  }
+  return [...themes]
+}
+
+async function chargerMetadonneesDesThemes(themes: readonly Theme[]): Promise<void> {
+  const manquants = themes.filter((theme) =>
+    !metadonneesThemes.value[theme] && !metadonneesThemesEnCours.has(theme))
+  if (!manquants.length) return
+  metadonneesThemesChargement.value = true
+  await Promise.all(manquants.map(async (theme) => {
+    metadonneesThemesEnCours.add(theme)
+    try {
+      const metadata = await chargerThemeMetadata(theme)
+      metadonneesThemes.value = { ...metadonneesThemes.value, [theme]: metadata }
+      metadonneesThemesErreur.value = metadonneesThemesErreur.value.filter((item) => item !== theme)
+    } catch {
+      if (!metadonneesThemesErreur.value.includes(theme)) {
+        metadonneesThemesErreur.value = [...metadonneesThemesErreur.value, theme]
+      }
+    } finally {
+      metadonneesThemesEnCours.delete(theme)
+    }
+  }))
+  metadonneesThemesChargement.value = false
+}
+
+watch([discovery, cahier, retryMetadonneesThemes], () => {
+  if (!discovery.value) return
+  void chargerMetadonneesDesThemes(themesDesFigures(discovery.value))
+}, { immediate: true })
+
+const sourcesMetadonneesEnEchec = computed(() => metadonneesThemesErreur.value.length > 0)
+/** The metadata failure is the only read failure: it owns the Sources message and its retry. */
+const erreurSourcesMetadonnees = computed(() => sourcesMetadonneesEnEchec.value &&
+  !figuresErreur.value && !referenceErreur.value && !catalogueErreur.value)
+function retrySourcesMetadonnees(): void {
+  metadonneesThemesErreur.value = []
+  retryMetadonneesThemes.value += 1
+}
 const reference = ref<readonly Territoire[] | null>(null)
 const referenceChargement = ref(false)
 const referenceErreur = ref<string | null>(null)
@@ -202,7 +263,8 @@ const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((fi
   level: figure.rows.level,
   encodings: figure.encodings,
 }))))
-const sourcesCahier = computed(() => cahierSources(cahierFigures(cahier.value), cohorts.value))
+const sourcesCahier = computed(() => cahierSources(
+  cahierFigures(cahier.value), cohorts.value, discovery.value ?? [], metadonneesThemes.value))
 
 /**
  * L'unique état de chargement des lectures : ses trois propriétaires (catalogue,
@@ -210,11 +272,13 @@ const sourcesCahier = computed(() => cahierSources(cahierFigures(cahier.value), 
  * cette seule vérité, pour que leurs messages ne puissent jamais diverger.
  */
 const lecturesEnChargement = computed(() =>
-  catalogueChargement.value || referenceChargement.value || figuresChargement.value)
+  catalogueChargement.value || referenceChargement.value || figuresChargement.value ||
+  metadonneesThemesChargement.value)
 
 /** L'unique erreur des lectures, quelle qu'en soit l'étape fautive. */
 const erreurLectures = computed(() =>
-  figuresErreur.value ?? referenceErreur.value ?? catalogueErreur.value)
+  figuresErreur.value ?? referenceErreur.value ?? catalogueErreur.value ??
+  (erreurSourcesMetadonnees.value ? FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT : null))
 
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {
@@ -1444,6 +1508,11 @@ onBeforeUnmount(() => {
                   :role="erreurLectures ? 'alert' : undefined"
                 >
                   {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
+                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">Réessayer</button>
+                </p>
+                <p v-if="sourcesCahier.length > 0 && erreurSourcesMetadonnees" class="atelier-figure-erreur" role="alert">
+                  {{ erreurLectures }}
+                  <button type="button" @click="retrySourcesMetadonnees">Réessayer</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li

@@ -197,7 +197,7 @@ describe('SQL Mobilité response to Variant E facts', () => {
     expect(facts.mobility.indicators.filter((fact) => fact.key === 'reseaux')).toHaveLength(3)
     expect(facts.mobility.indicators.filter((fact) => fact.key === 'reseaux_par_habitant')).toHaveLength(3)
     expect(facts.mobility.indicators.filter((fact) => fact.key === 'offre_cyclable')).toHaveLength(5)
-    const content = resolveMobiliteThemeContent(facts)
+    const content = resolveMobiliteThemeContent(facts, metadonneesMobiliteRaccordementFixture)
     const sharing = content.units.find((unit) => unit.key === 'partage-de-lespace-public')!
     const networks = sharing.sections.find((section) => section.key === 'reseaux')!
     expect(networks.evidence?.kind).toBe('mobilite-networks')
@@ -220,7 +220,7 @@ describe('SQL Mobilité response to Variant E facts', () => {
     bike.value = null
     bike.status = 'not_available'
     const incompleteFacts = mobilityFacts(incomplete, '53', regionPayload)
-    const incompleteContent = resolveMobiliteThemeContent(incompleteFacts)
+    const incompleteContent = resolveMobiliteThemeContent(incompleteFacts, metadonneesMobiliteRaccordementFixture)
     const incompleteSharing = incompleteContent.units.find((unit) => unit.key === 'partage-de-lespace-public')!
     const unavailableParking = incompleteSharing.sections.find((section) => section.key === 'stationnement-ravitaillement')!
     if (unavailableParking.evidence?.kind !== 'mobilite-stationnement-ravitaillement') throw new Error('Regional parking section missing')

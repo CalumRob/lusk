@@ -25,7 +25,7 @@ const payload: Payload = { territoires: territoiresFixture, indicateurs: indicat
 
 function productionContent(): ThemeContent {
   const facts = territoryFactsFor(payload, '22001')!
-  return resolveMobiliteThemeContent(facts, payload.themeMetadata?.mobilite)
+  return resolveMobiliteThemeContent(facts, metadonneesThemesFixtures.mobilite)
 }
 
 async function render(hash = '', content = productionContent()) {
