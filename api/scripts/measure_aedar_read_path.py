@@ -241,6 +241,46 @@ def main():
             else:
                 api_main.app.dependency_overrides[api_main.get_resource_catalogue] = \
                     previous_catalogue
+
+            # One request through a timed reader to split preflight from read.
+            class _TimedReader:
+                def __init__(self, reader):
+                    self._reader = reader
+                    self.preflight_ms = None
+                    self.read_ms = None
+
+                def preflight(self, *args, **kwargs):
+                    started = time.perf_counter()
+                    try:
+                        return self._reader.preflight(*args, **kwargs)
+                    finally:
+                        self.preflight_ms = (time.perf_counter() - started) * 1000
+
+                def read(self, *args, **kwargs):
+                    started = time.perf_counter()
+                    try:
+                        return self._reader.read(*args, **kwargs)
+                    finally:
+                        self.read_ms = (time.perf_counter() - started) * 1000
+
+                def __getattr__(self, name):
+                    return getattr(self._reader, name)
+
+            timed = _TimedReader(api_main.get_semantic_resource_reader())
+            previous_reader = api_main.app.dependency_overrides.get(
+                api_main.get_semantic_resource_reader)
+            api_main.app.dependency_overrides[
+                api_main.get_semantic_resource_reader] = lambda: timed
+            client.post("/api/resources/read", json=body_for(
+                "aedar_territorial_aggregate", coordinates, {"kind": "facts"}))
+            result["http_steps_ms"] = {"preflight": timed.preflight_ms,
+                                       "read": timed.read_ms}
+            if previous_reader is None:
+                api_main.app.dependency_overrides.pop(
+                    api_main.get_semantic_resource_reader, None)
+            else:
+                api_main.app.dependency_overrides[
+                    api_main.get_semantic_resource_reader] = previous_reader
     finally:
         if previous is None:
             api_main.app.dependency_overrides.pop(api_main.get_repository, None)

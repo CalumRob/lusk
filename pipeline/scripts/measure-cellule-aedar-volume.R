@@ -201,11 +201,15 @@ DBI::dbExecute(con, paste0("ANALYZE ", paste(store_tables, collapse = ", ")))
 bloc_api_reads <- api_reads("cellule")
 log_api("BLOC", bloc_api_reads)
 cat(sprintf(paste0("AEDAR_BLOC_API_STEPS marker=%.2f descriptor=%.2f ",
-                   "catalogue=%.2f warm=%.2f descriptor_bytes=%s\n"),
+                   "catalogue=%.2f warm=%.2f descriptor_bytes=%s http_preflight=%.2f http_read=%.2f\n"),
             bloc_api_reads$steps_ms$marker, bloc_api_reads$steps_ms$descriptor,
             bloc_api_reads$steps_ms$catalogue, bloc_api_reads$steps_ms$catalogue_warm,
             if (is.null(bloc_api_reads$descriptor_bytes)) "NA"
-            else bloc_api_reads$descriptor_bytes))
+            else bloc_api_reads$descriptor_bytes,
+            if (is.null(bloc_api_reads$http_steps_ms)) NA_real_
+            else bloc_api_reads$http_steps_ms$preflight,
+            if (is.null(bloc_api_reads$http_steps_ms)) NA_real_
+            else bloc_api_reads$http_steps_ms$read))
 
 # --- Value identity: store arrays vs the artefact ---------------------------
 verite <- contenu$faits$facts[contenu$faits$facts$territory_type == "commune" &
