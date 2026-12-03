@@ -21,36 +21,59 @@ poignée locale) ; la barre flottante est masquée dans un build de production.
 
 Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifiés.
 
-- Une Page est une grille de 6 colonnes. Chaque Bloc est un rectangle
-  `(colonne, portée, ligne, portée de lignes)` ; les lignes sont implicites et
-  prennent la hauteur de leur contenu. Un nouveau Bloc fait 6 colonnes et prend
-  une nouvelle ligne au bas de la Page (ou à la frontière d'insertion choisie).
-- **Déplacer** : glisser une tuile en Mise en page ; l'aperçu s'aligne sur les
-  cellules et devient rouge quand la place est refusée. Aux flèches, la tuile
-  focalisée se déplace d'une colonne ou d'une ligne.
-- **Redimensionner** : poignées gauche/droite (portée de colonnes, 1–6) et
-  poignée bas (portée de lignes). Maj+flèches fait la même chose au clavier. Un
-  libellé vivant annonce « 3 colonnes sur 6 ».
-- **Encadrer** : sélectionner un ou plusieurs Blocs (clic, Maj/Ctrl pour
-  plusieurs) puis « Encadrer » crée le plus petit cadre qui les couvre. On peut
-  aussi dessiner un cadre dans le vide ; ses quatre bords se redimensionnent et
-  les Blocs qui entrent ou sortent sont annoncés visuellement. « Retirer le
-  cadre » supprime le cadre, jamais ses Blocs.
-- **Règles des cadres** : un Bloc est entièrement dans un cadre ou entièrement
-  en dehors ; les cadres ne se chevauchent jamais ; un seul niveau. Un cadre
-  vide est permis. Un cadre sans libellé : sa bordure est la seule marque.
+- **Deux modes parents.** **Aperçu** montre la Page finie, sans poignée, `+`,
+  guide ni barre d'outils. **Modifier** ouvre deux sous-modes : **Rédiger** et
+  **Mise en page**. Le commutateur parent reste en haut de la Page ; le
+  sous-mode n'apparaît qu'en Modifier.
+- Une Page est une grille de 6 colonnes. Chaque Bloc et chaque cadre est un
+  rectangle `(colonne, portée, ligne, portée de lignes)` ; les lignes sont
+  implicites et prennent la hauteur de leur contenu.
+- **Ajouter en Mise en page** : toucher/cliquer une cellule vide ouvre Texte,
+  Figure, Encadrer ici. Un texte ou une figure remplit la portée libre de la
+  cellule jusqu'au prochain Bloc ou au bord ; `Encadrer ici` crée un cadre sur
+  cette portée. Glisser dans le vide dessine un rectangle ; au relâchement, le
+  même menu propose un Bloc exactement sur ce rectangle ou un cadre. Un `+` de
+  6 colonnes reste après la dernière ligne. Au clavier, Tab entre dans la
+  grille, les flèches changent de cellule (occupée ou non), Entrée ouvre le menu.
+- **Déplacer / redimensionner** : glisser une tuile, ses poignées gauche/droite
+  et bas ; l'aperçu s'aligne sur les cellules et devient rouge quand la place
+  est refusée. Aux flèches, la tuile focalisée se déplace ; Maj+flèches la
+  redimensionne. Un libellé vivant annonce « 3 colonnes sur 6 ».
+- **Doigt** : tous les gestes passent par Pointer Events (pas de glisser HTML5).
+  Un appui bref sélectionne ; un appui maintenu (~330 ms) commence le
+  déplacement, pour laisser le défilement possible. Les poignées ont une cible
+  d'au moins 44 px. La grille de 6 colonnes reste pleine largeur au téléphone ;
+  les tuiles montrent une icône, leur genre et les deux premiers mots.
+- **Sélection** : un tap sélectionne ; « Sélection multiple » dans le bandeau
+  ajoute/retire des Blocs (plus de Maj pour la sélection). « Encadrer » crée le
+  plus petit cadre couvrant la sélection.
+- **Cadres** : fond teinté `--cahier-encadre-fond` et filet
+  `--cahier-encadre-bordure`, sans libellé. La poignée de cadre le déplace sans
+  ses Blocs ; les quatre bords le redimensionnent, avec aperçu des Blocs qui
+  entrent ou sortent. « Retirer le cadre » supprime le cadre, jamais ses Blocs.
+  Un Bloc est entièrement dans un cadre ou entièrement en dehors ; les cadres ne
+  se chevauchent jamais ; un seul niveau ; un cadre vide est permis.
 - **Chevauchements** : un déplacement ne réorganise que les Blocs qu'il
   chevauche, sur leur ligne, en les poussant vers la droite puis vers le bas. Les
   autres lignes ne bougent pas. Sans place, le geste est refusé avec une raison.
   Un Bloc peut quitter son cadre ; le cadre reste alors vide.
-- **Rédiger** : le contenu est posé sur la même grille, cadres compris, sans
-  libellé ni séparateur de colonnes. Une poignée au survol/focus permet de
-  glisser un Bloc ; les `+` entre les lignes insèrent un Texte ou une Figure de
-  6 colonnes.
-- **Téléphone** : sous 760 px, tout s'empile dans l'ordre de lecture (ligne puis
-  colonne) et chaque cadre reste autour de ses Blocs.
+- **Supprimer** : icône corbeille nommée dans les deux sous-modes ; en Mise en
+  page, Suppr/Retour arrière supprime les Blocs sélectionnés, jamais pendant
+  qu'un champ de texte est actif. Un Bloc supprimé dans un cadre laisse le cadre.
+- **Historique** : une pile de copies de Page pour chaque changement (déplacer,
+  redimensionner, ajouter, supprimer, encadrer, retirer un cadre, déplacer ou
+  redimensionner un cadre, une édition de texte par enregistrement). Annuler /
+  Rétablir sont dans le bandeau de Mise en page et dans la barre de Rédiger ;
+  Ctrl/Cmd+Z, Ctrl/Cmd+Maj+Z et Ctrl+Y, sauf dans un champ de saisie ou un
+  contenteditable.
+- **Rédiger** : contenu sur la même grille, cadres compris, sans guide ni
+  séparateur vertical ; les `+` entre les lignes insèrent un Texte ou une Figure
+  de 6 colonnes. Une poignée au survol/focus déplace un Bloc sur la grille.
+- **Téléphone** : Rédiger s'empile dans l'ordre de lecture (ligne puis colonne),
+  chaque Bloc garde ses actions et sa poignée de déplacement ; chaque cadre reste
+  autour de ses Blocs. Aperçu s'empile sans aucune action.
 - Le panneau **Modèle** affiche `(col, span, ligne, lignes)` de chaque Bloc et
-  de chaque cadre après chaque geste.
+  de chaque cadre après chaque geste ; il est masqué en Aperçu.
 
 ## Variante D
 
@@ -62,7 +85,8 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
   visible au survol seulement.
 - **Cadre conteneur** (`cadres.ts`) : posé comme un Bloc, pleine largeur ou dans
   une colonne, avec ses propres lignes/colonnes de Blocs, un seul niveau. Pas de
-  libellé « Encadré » : la bordure suffit. Le rembourrage intérieur vaut
+  libellé « Encadré » : le fond `--cahier-encadre-fond` et le filet
+  `--cahier-encadre-bordure` suffisent. Le rembourrage intérieur vaut
   `--space-3`, identique en haut, en bas et sur les côtés. En Mise en page,
   quatre poignées de bord :
   - haut/bas : glisser vers l'extérieur prend le Bloc voisin, vers l'intérieur

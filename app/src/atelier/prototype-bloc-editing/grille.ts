@@ -220,6 +220,12 @@ function cloner(page: PageGrille): PageGrille {
   }
 }
 
+/** Une copie de Page pour l'historique ; les contenus de Bloc sont immuables
+ * dans le prototype (une édition remplace l'objet). */
+export function copierPageGrille(page: PageGrille): PageGrille {
+  return cloner(page)
+}
+
 function refus(raison: string): ResultatGrille {
   return { ok: false, raison }
 }
@@ -419,6 +425,61 @@ export function remplacerBlocGrille(page: PageGrille, bloc: CahierBloc): PageGri
 
 export function retirerBlocGrille(page: PageGrille, blocId: string): PageGrille {
   return { ...page, blocs: page.blocs.filter((bloc) => bloc.id !== blocId) }
+}
+
+/** Le Bloc qui occupe une cellule, ou null. */
+export function blocEnCellule(page: PageGrille, col: number, row: number): BlocGrille | null {
+  return page.blocs.find((bloc) => {
+    const rect = rectDe(bloc)
+    return col >= rect.col && col <= finColonne(rect)
+      && row >= rect.row && row <= finLigne(rect)
+  }) ?? null
+}
+
+/** La portée libre sur une ligne à partir de `col`, arrêtée au prochain Bloc,
+ * au bord de la grille, ou au bord du cadre qui contient la cellule. */
+export function porteeLibre(page: PageGrille, col: number, row: number): number {
+  if (blocEnCellule(page, col, row)) return 0
+  const cadre = page.cadres.find((candidat) => {
+    const rect = rectDeCadre(candidat)
+    return col >= rect.col && col <= finColonne(rect)
+      && row >= rect.row && row <= finLigne(rect)
+  }) ?? null
+  const limite = cadre ? finColonne(rectDeCadre(cadre)) : COLONNES_GRILLE
+  let portee = 1
+  while (col + portee <= limite) {
+    const suivante = col + portee
+    if (blocEnCellule(page, suivante, row)) break
+    if (!cadre) {
+      const cadreSuivant = page.cadres.find((candidat) => {
+        const rect = rectDeCadre(candidat)
+        return suivante >= rect.col && suivante <= finColonne(rect)
+          && row >= rect.row && row <= finLigne(rect)
+      })
+      if (cadreSuivant) break
+    }
+    portee += 1
+  }
+  return portee
+}
+
+/** Ajoute un Bloc exactement dans un rectangle libre. Refuse un chevauchement
+ * ou un cadre coupé ; ne pousse rien. */
+export function ajouterBlocGrille(
+  page: PageGrille,
+  contenu: CahierBloc,
+  rect: RectGrille,
+): ResultatGrille {
+  if (!bornesValides(rect)) return refus('La place demandée sort de la grille de 6 colonnes.')
+  if (page.blocs.some((bloc) => chevauche(rect, rectDe(bloc)))) {
+    return refus('Cette zone contient déjà un Bloc : choisissez une place libre.')
+  }
+  if (cadreCoupeRect(page, rect)) {
+    return refus('Un Bloc doit être entièrement dans un cadre ou entièrement en dehors.')
+  }
+  const copie = cloner(page)
+  copie.blocs.push({ id: contenu.id, bloc: contenu, ...rect })
+  return { ok: true, page: copie }
 }
 
 /** Insère un Bloc de 6 colonnes à une frontière de ligne (1 = avant la

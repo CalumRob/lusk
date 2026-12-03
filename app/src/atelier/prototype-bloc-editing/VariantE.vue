@@ -3,30 +3,33 @@
  * PROTOTYPE — jetable, branche `prototype/atelier-bloc-editing`. Jamais fusionné.
  *
  * Variante E — une Page sur une grille de 6 colonnes. Chaque Bloc et chaque
- * cadre est un rectangle indépendant ; les lignes sont implicites. Les gestes
- * de mise en page (déplacer, redimensionner, encadrer, dessiner un cadre)
- * refusent une place impossible avec une raison, au lieu de réorganiser les
- * autres lignes.
+ * cadre est un rectangle indépendant ; les lignes sont implicites. Deux modes
+ * parents : Aperçu (page finie) et Modifier (Rédiger / Mise en page). Tous les
+ * gestes de la grille passent par Pointer Events, y compris au doigt.
  */
-import { ArrowLeftRight, ArrowUpDown, GripVertical, Pencil, Plus, Trash2, X } from 'lucide-vue-next'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  ArrowLeftRight, ArrowUpDown, GripVertical, Image as ImageIcon, Pencil, Plus, Redo2, Trash2,
+  Type as TypeIcon, Undo2, X,
+} from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import IconButton from '@/atelier/IconButton.vue'
 import type { CahierBloc } from '@/cahier/cahier'
 
 import BlocContenu from './BlocContenu.vue'
 import {
-  COLONNES_GRILLE, blocsDansCadre, blocsDansRect, cadreDeBloc, creerCadrePourSelection,
-  dessinerCadre, deplacerBlocGrille, deplacerCadreGrille, finColonne, finLigne, insererBlocGrille,
-  modeleGrille, nbLignes, nouveauBlocFigure, nouveauBlocTexte, pageGrille, reinitialiserPageGrille,
-  redimensionnerBlocGrille, redimensionnerCadreGrille, remplacerBlocGrille, retirerBlocGrille,
-  retirerCadreGrille, rectDe, rectDeCadre, unitesLecture,
+  COLONNES_GRILLE, ajouterBlocGrille, blocEnCellule, blocsDansCadre, blocsDansRect, cadreDeBloc,
+  copierPageGrille, creerCadrePourSelection, creerPageGrille, deplacerBlocGrille, deplacerCadreGrille,
+  dessinerCadre, finColonne, finLigne, insererBlocGrille, modeleGrille, nbLignes, nouveauBlocFigure,
+  nouveauBlocTexte, pageGrille, porteeLibre, redimensionnerBlocGrille, redimensionnerCadreGrille,
+  remplacerBlocGrille, retirerCadreGrille, rectDe, rectDeCadre, unitesLecture,
   type BlocGrille, type CadreGrille, type PageGrille, type RectGrille, type ResultatGrille,
 } from './grille'
 import { premiersMots } from './operations'
 import PrototypeStatePanel from './PrototypeStatePanel.vue'
 
-type ModeE = 'rediger' | 'maquette'
+type ModeParent = 'apercu' | 'modifier'
+type SousMode = 'rediger' | 'maquette'
 type BordBloc = 'gauche' | 'droite' | 'bas'
 type BordCadre = 'gauche' | 'droite' | 'haut' | 'bas'
 
@@ -42,7 +45,24 @@ type Interaction =
     }
   | { type: 'redimensionner-bloc'; id: string; bord: BordBloc; rectInitial: RectGrille }
   | { type: 'redimensionner-cadre'; id: string; bord: BordCadre; rectInitial: RectGrille }
-  | { type: 'dessiner-cadre'; startX: number; startY: number; startCol: number; startRow: number }
+  | {
+      type: 'deplacer-cadre'
+      id: string
+      startX: number
+      startY: number
+      offsetCol: number
+      offsetRow: number
+      rectInitial: RectGrille
+    }
+  | { type: 'dessiner-rectangle'; startX: number; startY: number; startCol: number; startRow: number }
+
+type Appui =
+  | { type: 'bloc'; blocId: string; startX: number; startY: number }
+  | { type: 'grille'; startX: number; startY: number; col: number; row: number }
+
+type MenuAjout =
+  | { type: 'frontiere'; frontiere: number; x: number; y: number }
+  | { type: 'rect'; rect: RectGrille; x: number; y: number }
 
 interface Fantome {
   rect: RectGrille
@@ -52,20 +72,42 @@ interface Fantome {
   cadre: boolean
 }
 
-const mode = ref<ModeE>('rediger')
+const DELAI_APPUI = 330
+const SEUIL_MOUVEMENT = 8
+const MAX_HISTORIQUE = 50
+
+const modeParent = ref<ModeParent>('modifier')
+const sousMode = ref<SousMode>('rediger')
+const edition = computed(() => modeParent.value === 'modifier')
+const maquette = computed(() => edition.value && sousMode.value === 'maquette')
+const rediger = computed(() => edition.value && sousMode.value === 'rediger')
+const apercu = computed(() => modeParent.value === 'apercu')
+
 const editionId = ref<string | null>(null)
 const selection = ref<string[]>([])
+const selectionMultiple = ref(false)
 const cadreSelectionne = ref<string | null>(null)
 const message = ref<string | undefined>()
 const fantome = ref<Fantome | null>(null)
 const interaction = ref<Interaction | null>(null)
-const ajout = ref<{ frontiere: number; x: number; y: number } | null>(null)
+const menu = ref<MenuAjout | null>(null)
 const grilleRef = ref<HTMLElement | null>(null)
+const curseurRef = ref<HTMLElement | null>(null)
+const celluleFocus = ref({ col: 1, row: 1 })
+const curseurVisible = ref(false)
+
+const passe = ref<PageGrille[]>([])
+const futur = ref<PageGrille[]>([])
+const peutAnnuler = computed(() => passe.value.length > 0)
+const peutRetablir = computed(() => futur.value.length > 0)
+
+let appui: Appui | null = null
+let minuterie: ReturnType<typeof setTimeout> | null = null
 
 const lignesAffichees = computed(() => {
   const base = nbLignes(pageGrille.value)
   const finFantome = fantome.value ? finLigne(fantome.value.rect) : 0
-  return Math.max(base, finFantome, mode.value === 'maquette' ? base + 1 : base, 1)
+  return Math.max(base, finFantome, maquette.value ? base + 1 : base, 1)
 })
 
 const unites = computed(() => unitesLecture(pageGrille.value))
@@ -93,7 +135,7 @@ const blocsEntrants = computed<BlocGrille[]>(() => {
   if (!actif?.cadre) return []
   const cible = blocsDansRect(pageGrille.value, actif.rect)
   const geste = interaction.value
-  if (geste?.type !== 'redimensionner-cadre') return cible
+  if (geste?.type !== 'redimensionner-cadre' && geste?.type !== 'deplacer-cadre') return cible
   const source = pageGrille.value.cadres.find((courant) => courant.id === geste.id)
   if (!source) return cible
   const anciens = new Set(blocsDansCadre(pageGrille.value, source).map((bloc) => bloc.id))
@@ -103,15 +145,33 @@ const blocsEntrants = computed<BlocGrille[]>(() => {
 const blocsSortants = computed<BlocGrille[]>(() => {
   const actif = fantome.value
   const geste = interaction.value
-  if (!actif?.cadre || geste?.type !== 'redimensionner-cadre') return []
+  if (!actif?.cadre) return []
+  if (geste?.type !== 'redimensionner-cadre' && geste?.type !== 'deplacer-cadre') return []
   const source = pageGrille.value.cadres.find((courant) => courant.id === geste.id)
   if (!source) return []
   const cible = new Set(blocsDansRect(pageGrille.value, actif.rect).map((bloc) => bloc.id))
   return blocsDansCadre(pageGrille.value, source).filter((bloc) => !cible.has(bloc.id))
 })
 
+const etiquetteCurseur = computed(() => {
+  const { col, row } = celluleFocus.value
+  const bloc = blocEnCellule(pageGrille.value, col, row)
+  const contenu = bloc ? `Bloc ${genre(bloc.bloc)}` : 'cellule vide'
+  return `Cellule colonne ${col}, ligne ${row}, ${contenu}. Flèches pour changer de cellule, Entrée pour ${bloc ? 'sélectionner le Bloc' : 'ajouter un Bloc'}.`
+})
+
 function mots(bloc: CahierBloc, max = 30): string {
   return premiersMots(bloc, max)
+}
+
+function premiersMotsCourts(bloc: CahierBloc): string {
+  if (bloc.kind !== 'text') return 'Figure'
+  const texte = bloc.markdown
+    .replace(/[#>*_`~-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!texte) return 'Texte vide'
+  return texte.split(' ').slice(0, 2).join(' ')
 }
 
 function genre(bloc: CahierBloc): string {
@@ -147,8 +207,8 @@ function estSortant(blocId: string): boolean {
 
 function etiquetteBloc(bloc: BlocGrille): string {
   const rect = rectDe(bloc)
-  if (mode.value === 'maquette') {
-    return `Bloc ${genre(bloc.bloc)} « ${mots(bloc.bloc, 24)} ». Colonnes ${rect.col} à ${finColonne(rect)}, lignes ${rect.row} à ${finLigne(rect)}. Flèches pour déplacer, Maj+flèches pour redimensionner.`
+  if (maquette.value) {
+    return `Bloc ${genre(bloc.bloc)} « ${mots(bloc.bloc, 24)} ». Colonnes ${rect.col} à ${finColonne(rect)}, lignes ${rect.row} à ${finLigne(rect)}. Flèches pour déplacer, Maj+flèches pour redimensionner, Suppr pour supprimer.`
   }
   return `Bloc ${genre(bloc.bloc)} « ${mots(bloc.bloc, 24)} »`
 }
@@ -166,12 +226,13 @@ function titrePoigneeBloc(bord: BordBloc): string {
       : 'Agrandir ou réduire le Bloc vers le bas'
 }
 
-/* ------------------------------------------------------------- grille */
+/* --------------------------------------------------------------- grille */
 
 function celluleSousPoint(event: { clientX: number; clientY: number }): { col: number; row: number } {
   const grille = grilleRef.value
   if (!grille) return { col: 1, row: 1 }
   const rect = grille.getBoundingClientRect()
+  if (rect.width <= 0) return { col: 1, row: 1 }
   const largeur = rect.width / COLONNES_GRILLE
   const col = Math.max(1, Math.min(COLONNES_GRILLE,
     Math.floor((event.clientX - rect.left) / largeur) + 1))
@@ -187,14 +248,6 @@ function celluleSousPoint(event: { clientX: number; clientY: number }): { col: n
   return { col, row: Math.max(1, row) }
 }
 
-function cadreAuPoint(col: number, row: number): CadreGrille | null {
-  return pageGrille.value.cadres.find((cadre) => {
-    const rect = rectDeCadre(cadre)
-    return col >= rect.col && col <= finColonne(rect)
-      && row >= rect.row && row <= finLigne(rect)
-  }) ?? null
-}
-
 function poserFantome(resultat: ResultatGrille, rect: RectGrille, cadre: boolean): void {
   if (resultat.ok) {
     fantome.value = { rect, valide: true, page: resultat.page, cadre }
@@ -203,9 +256,51 @@ function poserFantome(resultat: ResultatGrille, rect: RectGrille, cadre: boolean
   }
 }
 
+function memesRect(a: RectGrille, b: RectGrille): boolean {
+  return a.col === b.col && a.span === b.span && a.row === b.row && a.rowSpan === b.rowSpan
+}
+
+/* -------------------------------------------------------------- historique */
+
+function viderTransitoire(): void {
+  editionId.value = null
+  selection.value = []
+  cadreSelectionne.value = null
+  message.value = undefined
+  menu.value = null
+  annulerInteraction()
+  annulerAppui()
+  fantome.value = null
+}
+
+function commitPage(page: PageGrille): void {
+  passe.value.push(copierPageGrille(pageGrille.value))
+  if (passe.value.length > MAX_HISTORIQUE) passe.value.shift()
+  futur.value = []
+  pageGrille.value = page
+}
+
+function annuler(): void {
+  if (!edition.value) return
+  const precedent = passe.value.pop()
+  if (!precedent) return
+  futur.value.push(copierPageGrille(pageGrille.value))
+  pageGrille.value = precedent
+  viderTransitoire()
+}
+
+function retablir(): void {
+  if (!edition.value) return
+  const suivant = futur.value.pop()
+  if (!suivant) return
+  passe.value.push(copierPageGrille(pageGrille.value))
+  pageGrille.value = suivant
+  viderTransitoire()
+}
+
 function appliquer(resultat: ResultatGrille): void {
   if (resultat.ok) {
-    pageGrille.value = resultat.page
+    commitPage(resultat.page)
     message.value = undefined
   } else {
     message.value = resultat.raison
@@ -214,31 +309,97 @@ function appliquer(resultat: ResultatGrille): void {
 
 /* ------------------------------------------------------------ sélection */
 
-function pointerDownBloc(event: PointerEvent, bloc: BlocGrille): void {
-  if (mode.value !== 'maquette' || event.button !== 0) return
-  event.stopPropagation()
-  event.preventDefault()
-  ;(event.currentTarget as HTMLElement).focus()
-  message.value = undefined
-  cadreSelectionne.value = null
-  const deja = selection.value.includes(bloc.id)
-  if (event.shiftKey || event.ctrlKey || event.metaKey) {
+function selectionnerBloc(blocId: string, multiple = selectionMultiple.value): void {
+  const deja = selection.value.includes(blocId)
+  if (multiple) {
     selection.value = deja
-      ? selection.value.filter((id) => id !== bloc.id)
-      : [...selection.value, bloc.id]
-  } else if (!deja) {
-    selection.value = [bloc.id]
+      ? selection.value.filter((id) => id !== blocId)
+      : [...selection.value, blocId]
+  } else {
+    selection.value = [blocId]
   }
-  const point = celluleSousPoint(event)
+  cadreSelectionne.value = null
+}
+
+function preparerSelectionGeste(blocId: string): void {
+  if (!selection.value.includes(blocId)) {
+    selection.value = selectionMultiple.value ? [...selection.value, blocId] : [blocId]
+  }
+  cadreSelectionne.value = null
+}
+
+/* -------------------------------------------------------------- pointeur */
+
+function estPetitEcran(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches
+}
+
+function demarrerMinuterie(action: () => void): void {
+  annulerMinuterie()
+  minuterie = setTimeout(() => {
+    minuterie = null
+    action()
+  }, DELAI_APPUI)
+}
+
+function annulerMinuterie(): void {
+  if (minuterie !== null) {
+    clearTimeout(minuterie)
+    minuterie = null
+  }
+}
+
+function annulerAppui(): void {
+  annulerMinuterie()
+  appui = null
+}
+
+function demarrerDeplacement(bloc: BlocGrille, clientX: number, clientY: number): void {
+  const point = celluleSousPoint({ clientX, clientY })
   interaction.value = {
     type: 'deplacer-bloc',
     id: bloc.id,
-    startX: event.clientX,
-    startY: event.clientY,
+    startX: clientX,
+    startY: clientY,
     offsetCol: Math.max(0, Math.min(bloc.span - 1, point.col - bloc.col)),
     offsetRow: Math.max(0, Math.min(bloc.rowSpan - 1, point.row - bloc.row)),
     rectInitial: rectDe(bloc),
   }
+}
+
+function demarrerRectangle(col: number, row: number, startX: number, startY: number): void {
+  interaction.value = {
+    type: 'dessiner-rectangle',
+    startX,
+    startY,
+    startCol: col,
+    startRow: row,
+  }
+}
+
+function pointerDownBloc(event: PointerEvent, bloc: BlocGrille): void {
+  if (!maquette.value || event.button !== 0) return
+  event.stopPropagation()
+  event.preventDefault()
+  ;(event.currentTarget as HTMLElement).focus({ preventScroll: true })
+  message.value = undefined
+  menu.value = null
+  if (event.pointerType === 'touch') {
+    appui = { type: 'bloc', blocId: bloc.id, startX: event.clientX, startY: event.clientY }
+    demarrerMinuterie(() => {
+      const attente = appui
+      if (!attente || attente.type !== 'bloc') return
+      appui = null
+      const courant = pageGrille.value.blocs.find((candidat) => candidat.id === attente.blocId)
+      if (!courant) return
+      preparerSelectionGeste(courant.id)
+      demarrerDeplacement(courant, attente.startX, attente.startY)
+    })
+    ecouterPointeur()
+    return
+  }
+  selectionnerBloc(bloc.id)
+  demarrerDeplacement(bloc, event.clientX, event.clientY)
   ecouterPointeur()
 }
 
@@ -247,6 +408,20 @@ function pointerDownPrise(event: PointerEvent, bloc: BlocGrille): void {
   event.stopPropagation()
   event.preventDefault()
   message.value = undefined
+  menu.value = null
+  if (estPetitEcran()) {
+    modeParent.value = 'modifier'
+    sousMode.value = 'maquette'
+    editionId.value = null
+    selection.value = [bloc.id]
+    selectionMultiple.value = false
+    cadreSelectionne.value = null
+    celluleFocus.value = { col: bloc.col, row: bloc.row }
+    message.value = 'Déplacez le Bloc sur la grille.'
+    return
+  }
+  selection.value = [bloc.id]
+  cadreSelectionne.value = null
   interaction.value = {
     type: 'deplacer-bloc',
     id: bloc.id,
@@ -262,7 +437,9 @@ function pointerDownPrise(event: PointerEvent, bloc: BlocGrille): void {
 function pointerDownPoigneeBloc(event: PointerEvent, bloc: BlocGrille, bord: BordBloc): void {
   if (event.button !== 0) return
   event.stopPropagation()
+  event.preventDefault()
   message.value = undefined
+  menu.value = null
   selection.value = [bloc.id]
   cadreSelectionne.value = null
   interaction.value = {
@@ -277,7 +454,9 @@ function pointerDownPoigneeBloc(event: PointerEvent, bloc: BlocGrille, bord: Bor
 function pointerDownPoigneeCadre(event: PointerEvent, cadre: CadreGrille, bord: BordCadre): void {
   if (event.button !== 0) return
   event.stopPropagation()
+  event.preventDefault()
   message.value = undefined
+  menu.value = null
   cadreSelectionne.value = cadre.id
   selection.value = []
   interaction.value = {
@@ -289,53 +468,118 @@ function pointerDownPoigneeCadre(event: PointerEvent, cadre: CadreGrille, bord: 
   ecouterPointeur()
 }
 
-function pointerDownGrille(event: PointerEvent): void {
-  if (mode.value !== 'maquette' || event.button !== 0 || interaction.value) return
+function pointerDownCadre(event: PointerEvent, cadre: CadreGrille): void {
+  if (event.button !== 0) return
+  event.stopPropagation()
+  event.preventDefault()
+  message.value = undefined
+  menu.value = null
+  cadreSelectionne.value = cadre.id
+  selection.value = []
+  const rect = rectDeCadre(cadre)
   const point = celluleSousPoint(event)
-  const cadre = cadreAuPoint(point.col, point.row)
-  if (cadre) {
-    cadreSelectionne.value = cadre.id
-    selection.value = []
-    message.value = undefined
+  interaction.value = {
+    type: 'deplacer-cadre',
+    id: cadre.id,
+    startX: event.clientX,
+    startY: event.clientY,
+    offsetCol: Math.max(0, Math.min(rect.span - 1, point.col - rect.col)),
+    offsetRow: Math.max(0, Math.min(rect.rowSpan - 1, point.row - rect.row)),
+    rectInitial: rect,
+  }
+  ecouterPointeur()
+}
+
+function pointerDownGrille(event: PointerEvent): void {
+  if (!maquette.value || event.button !== 0 || interaction.value) return
+  const point = celluleSousPoint(event)
+  celluleFocus.value = point
+  const bloc = blocEnCellule(pageGrille.value, point.col, point.row)
+  if (bloc) {
+    if (event.pointerType === 'touch') {
+      appui = { type: 'bloc', blocId: bloc.id, startX: event.clientX, startY: event.clientY }
+      demarrerMinuterie(() => {
+        const attente = appui
+        if (!attente || attente.type !== 'bloc') return
+        appui = null
+        const courant = pageGrille.value.blocs.find((candidat) => candidat.id === attente.blocId)
+        if (!courant) return
+        preparerSelectionGeste(courant.id)
+        demarrerDeplacement(courant, attente.startX, attente.startY)
+      })
+      ecouterPointeur()
+    } else {
+      selectionnerBloc(bloc.id)
+    }
     return
   }
   event.preventDefault()
   selection.value = []
   cadreSelectionne.value = null
   message.value = undefined
-  interaction.value = {
-    type: 'dessiner-cadre',
-    startX: event.clientX,
-    startY: event.clientY,
-    startCol: point.col,
-    startRow: point.row,
+  menu.value = null
+  if (event.pointerType === 'touch') {
+    appui = { type: 'grille', startX: event.clientX, startY: event.clientY, col: point.col, row: point.row }
+    demarrerMinuterie(() => {
+      const attente = appui
+      if (!attente || attente.type !== 'grille') return
+      appui = null
+      demarrerRectangle(attente.col, attente.row, attente.startX, attente.startY)
+    })
+    ecouterPointeur()
+  } else {
+    demarrerRectangle(point.col, point.row, event.clientX, event.clientY)
+    ecouterPointeur()
   }
-  ecouterPointeur()
 }
-
-/* ------------------------------------------------------------- pointeur */
 
 function ecouterPointeur(): void {
   window.addEventListener('pointermove', pointerMove)
   window.addEventListener('pointerup', pointerUp, { once: true })
-  window.addEventListener('pointercancel', pointerUp, { once: true })
+  window.addEventListener('pointercancel', pointerCancel, { once: true })
 }
 
 function retirerEcoute(): void {
   window.removeEventListener('pointermove', pointerMove)
   window.removeEventListener('pointerup', pointerUp)
-  window.removeEventListener('pointercancel', pointerUp)
+  window.removeEventListener('pointercancel', pointerCancel)
 }
 
 function pointerMove(event: PointerEvent): void {
+  if (appui) {
+    const distance = Math.hypot(event.clientX - appui.startX, event.clientY - appui.startY)
+    if (distance > SEUIL_MOUVEMENT) {
+      annulerAppui()
+      retirerEcoute()
+    }
+    return
+  }
   const actif = interaction.value
   if (!actif) return
+  if (actif.type === 'dessiner-rectangle') {
+    event.preventDefault()
+    const point = celluleSousPoint(event)
+    const colMin = Math.min(actif.startCol, point.col)
+    const colMax = Math.max(actif.startCol, point.col)
+    const rowMin = Math.min(actif.startRow, point.row)
+    const rowMax = Math.max(actif.startRow, point.row)
+    fantome.value = {
+      rect: { col: colMin, span: colMax - colMin + 1, row: rowMin, rowSpan: rowMax - rowMin + 1 },
+      valide: true,
+      cadre: false,
+    }
+    return
+  }
   const point = celluleSousPoint(event)
   if (actif.type === 'deplacer-bloc') {
     const col = Math.max(1, Math.min(COLONNES_GRILLE - actif.rectInitial.span + 1,
       point.col - actif.offsetCol))
     const row = Math.max(1, point.row - actif.offsetRow)
     const rect = { ...actif.rectInitial, col, row }
+    if (memesRect(rect, actif.rectInitial)) {
+      fantome.value = null
+      return
+    }
     poserFantome(deplacerBlocGrille(pageGrille.value, actif.id, col, row), rect, false)
     return
   }
@@ -351,65 +595,89 @@ function pointerMove(event: PointerEvent): void {
     } else {
       rect.rowSpan = Math.max(1, point.row - rect.row + 1)
     }
+    if (memesRect(rect, actif.rectInitial)) {
+      fantome.value = null
+      return
+    }
     poserFantome(redimensionnerBlocGrille(pageGrille.value, actif.id, rect), rect, false)
     return
   }
-  if (actif.type === 'redimensionner-cadre') {
-    const rect = { ...actif.rectInitial }
-    if (actif.bord === 'droite') {
-      rect.span = Math.max(1, Math.min(COLONNES_GRILLE - rect.col + 1,
-        point.col - rect.col + 1))
-    } else if (actif.bord === 'gauche') {
-      const droite = finColonne(actif.rectInitial)
-      rect.col = Math.max(1, Math.min(droite, point.col))
-      rect.span = droite - rect.col + 1
-    } else if (actif.bord === 'bas') {
-      rect.rowSpan = Math.max(1, point.row - rect.row + 1)
-    } else {
-      const bas = finLigne(actif.rectInitial)
-      rect.row = Math.max(1, Math.min(bas, point.row))
-      rect.rowSpan = bas - rect.row + 1
+  if (actif.type === 'deplacer-cadre') {
+    const col = Math.max(1, Math.min(COLONNES_GRILLE - actif.rectInitial.span + 1,
+      point.col - actif.offsetCol))
+    const row = Math.max(1, point.row - actif.offsetRow)
+    const rect = { ...actif.rectInitial, col, row }
+    if (memesRect(rect, actif.rectInitial)) {
+      fantome.value = null
+      return
     }
-    poserFantome(redimensionnerCadreGrille(pageGrille.value, actif.id, rect), rect, true)
+    poserFantome(deplacerCadreGrille(pageGrille.value, actif.id, col, row), rect, true)
     return
   }
-  const colMin = Math.min(actif.startCol, point.col)
-  const colMax = Math.max(actif.startCol, point.col)
-  const rowMin = Math.min(actif.startRow, point.row)
-  const rowMax = Math.max(actif.startRow, point.row)
-  const rect: RectGrille = {
-    col: colMin,
-    span: colMax - colMin + 1,
-    row: rowMin,
-    rowSpan: rowMax - rowMin + 1,
+  const rect = { ...actif.rectInitial }
+  if (actif.bord === 'droite') {
+    rect.span = Math.max(1, Math.min(COLONNES_GRILLE - rect.col + 1,
+      point.col - rect.col + 1))
+  } else if (actif.bord === 'gauche') {
+    const droite = finColonne(actif.rectInitial)
+    rect.col = Math.max(1, Math.min(droite, point.col))
+    rect.span = droite - rect.col + 1
+  } else if (actif.bord === 'bas') {
+    rect.rowSpan = Math.max(1, point.row - rect.row + 1)
+  } else {
+    const bas = finLigne(actif.rectInitial)
+    rect.row = Math.max(1, Math.min(bas, point.row))
+    rect.rowSpan = bas - rect.row + 1
   }
-  poserFantome(dessinerCadre(pageGrille.value, rect), rect, true)
+  if (memesRect(rect, actif.rectInitial)) {
+    fantome.value = null
+    return
+  }
+  poserFantome(redimensionnerCadreGrille(pageGrille.value, actif.id, rect), rect, true)
 }
 
 function pointerUp(event: PointerEvent): void {
+  const attente = appui
   const actif = interaction.value
-  const apercu = fantome.value
-  if (apercu?.valide && apercu.page) {
-    if (actif?.type === 'dessiner-cadre') {
-      const distance = Math.hypot(event.clientX - actif.startX, event.clientY - actif.startY)
-      if (distance < 6) {
-        retirerEcoute()
-        interaction.value = null
-        fantome.value = null
-        return
-      }
+  const apercuLocal = fantome.value
+  appui = null
+  annulerMinuterie()
+  if (!actif) {
+    if (attente?.type === 'bloc') {
+      const bloc = pageGrille.value.blocs.find((candidat) => candidat.id === attente.blocId)
+      if (bloc) selectionnerBloc(bloc.id)
+    } else if (attente?.type === 'grille') {
+      clicCellule({ col: attente.col, row: attente.row }, event)
     }
-    const avant = pageGrille.value.cadres.map((cadre) => cadre.id)
-    pageGrille.value = apercu.page
-    if (actif?.type === 'dessiner-cadre') {
-      const nouveau = pageGrille.value.cadres.find((cadre) => !avant.includes(cadre.id))
-      cadreSelectionne.value = nouveau?.id ?? null
-      selection.value = []
-    }
-    message.value = undefined
-  } else if (apercu?.raison) {
-    message.value = apercu.raison
+    retirerEcoute()
+    return
   }
+  if (actif.type === 'dessiner-rectangle') {
+    const distance = Math.hypot(event.clientX - actif.startX, event.clientY - actif.startY)
+    const rect = distance < 6
+      ? rectPourCellule(actif.startCol, actif.startRow)
+      : apercuLocal?.rect ?? rectPourCellule(actif.startCol, actif.startRow)
+    if (rect) {
+      ouvrirMenuRect(rect, positionDepuisPoint(event.clientX, event.clientY))
+    }
+    retirerEcoute()
+    interaction.value = null
+    fantome.value = null
+    return
+  }
+  if (apercuLocal?.valide && apercuLocal.page) {
+    commitPage(apercuLocal.page)
+    message.value = undefined
+  } else if (apercuLocal?.raison) {
+    message.value = apercuLocal.raison
+  }
+  retirerEcoute()
+  interaction.value = null
+  fantome.value = null
+}
+
+function pointerCancel(): void {
+  annulerAppui()
   retirerEcoute()
   interaction.value = null
   fantome.value = null
@@ -421,10 +689,76 @@ function annulerInteraction(): void {
   fantome.value = null
 }
 
+/* ------------------------------------------------------------- cellules */
+
+function rectPourCellule(col: number, row: number): RectGrille | null {
+  const span = porteeLibre(pageGrille.value, col, row)
+  if (span < 1) return null
+  return { col, span, row, rowSpan: 1 }
+}
+
+function positionDepuisPoint(clientX: number, clientY: number): { x: number; y: number } {
+  return {
+    x: Math.max(8, Math.min(clientX, window.innerWidth - 236)),
+    y: Math.max(8, Math.min(clientY + 8, window.innerHeight - 60)),
+  }
+}
+
+function positionDepuisElement(element: HTMLElement | null): { x: number; y: number } {
+  if (!element) return { x: 8, y: 80 }
+  const rect = element.getBoundingClientRect()
+  return {
+    x: Math.max(8, Math.min(rect.left, window.innerWidth - 236)),
+    y: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 60)),
+  }
+}
+
+function ouvrirMenuRect(rect: RectGrille, position: { x: number; y: number }): void {
+  menu.value = { type: 'rect', rect, ...position }
+  message.value = undefined
+}
+
+function ouvrirMenuCellule(col: number, row: number, position: { x: number; y: number }): void {
+  const rect = rectPourCellule(col, row)
+  if (!rect) {
+    const bloc = blocEnCellule(pageGrille.value, col, row)
+    if (bloc) selectionnerBloc(bloc.id)
+    return
+  }
+  ouvrirMenuRect(rect, position)
+}
+
+function clicCellule(point: { col: number; row: number }, event: PointerEvent | MouseEvent): void {
+  const position = positionDepuisPoint(event.clientX, event.clientY)
+  ouvrirMenuCellule(point.col, point.row, position)
+}
+
+function ouvrirMenuPourCurseur(): void {
+  const { col, row } = celluleFocus.value
+  const bloc = blocEnCellule(pageGrille.value, col, row)
+  if (bloc) {
+    selectionnerBloc(bloc.id)
+    return
+  }
+  ouvrirMenuCellule(col, row, positionDepuisElement(curseurRef.value))
+  if (menu.value) {
+    void nextTick(() => {
+      document.querySelector<HTMLElement>('.proto-menu--flottant .proto-bouton')?.focus()
+    })
+  }
+}
+
+function ouvrirMenuFin(event: MouseEvent): void {
+  ouvrirMenuRect(
+    { col: 1, span: 6, row: nbLignes(pageGrille.value) + 1, rowSpan: 1 },
+    positionDepuisElement(event.currentTarget as HTMLElement),
+  )
+}
+
 /* --------------------------------------------------------------- clavier */
 
 function toucheBloc(event: KeyboardEvent, bloc: BlocGrille): void {
-  if (mode.value !== 'maquette') return
+  if (!maquette.value) return
   if (event.key === 'Escape') {
     annulerInteraction()
     selection.value = []
@@ -498,16 +832,40 @@ function toucheCadre(event: KeyboardEvent, cadre: CadreGrille): void {
   appliquer(deplacerCadreGrille(pageGrille.value, cadre.id, col, row))
 }
 
+function toucheCurseur(event: KeyboardEvent): void {
+  if (!maquette.value) return
+  if (event.key.startsWith('Arrow')) {
+    event.preventDefault()
+    const maxRow = Math.max(1, lignesAffichees.value)
+    const col = Math.max(1, Math.min(COLONNES_GRILLE, celluleFocus.value.col
+      + (event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0)))
+    const row = Math.max(1, Math.min(maxRow, celluleFocus.value.row
+      + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0)))
+    celluleFocus.value = { col, row }
+    return
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    ouvrirMenuPourCurseur()
+  }
+}
+
 /* -------------------------------------------------------------- actions */
 
-function changerMode(nouveau: ModeE): void {
-  mode.value = nouveau
-  editionId.value = null
-  selection.value = []
-  cadreSelectionne.value = null
-  message.value = undefined
-  ajout.value = null
-  annulerInteraction()
+function changerModeParent(parent: ModeParent): void {
+  if (parent === modeParent.value) return
+  viderTransitoire()
+  modeParent.value = parent
+}
+
+function changerSousMode(nouveau: SousMode): void {
+  if (nouveau === sousMode.value) return
+  viderTransitoire()
+  sousMode.value = nouveau
+}
+
+function terminer(): void {
+  changerSousMode('rediger')
 }
 
 function encadrerSelection(): void {
@@ -516,14 +874,14 @@ function encadrerSelection(): void {
     message.value = resultat.raison
     return
   }
-  pageGrille.value = resultat.page
+  commitPage(resultat.page)
   selection.value = []
   message.value = undefined
 }
 
 function retirerCadre(): void {
   if (!cadreSelectionne.value) return
-  pageGrille.value = retirerCadreGrille(pageGrille.value, cadreSelectionne.value)
+  commitPage(retirerCadreGrille(pageGrille.value, cadreSelectionne.value))
   cadreSelectionne.value = null
   message.value = undefined
 }
@@ -533,23 +891,37 @@ function enregistrer(bloc: CahierBloc): void {
     supprimer(bloc)
     return
   }
-  pageGrille.value = remplacerBlocGrille(pageGrille.value, bloc)
+  const actuel = pageGrille.value.blocs.find((courant) => courant.id === bloc.id)
+  if (actuel?.bloc.kind === 'text' && bloc.kind === 'text'
+    && actuel.bloc.markdown === bloc.markdown) {
+    editionId.value = null
+    return
+  }
+  commitPage(remplacerBlocGrille(pageGrille.value, bloc))
   editionId.value = null
+}
+
+function supprimerBlocs(ids: readonly string[]): void {
+  if (ids.length === 0) return
+  const blocs = pageGrille.value.blocs.filter((bloc) => !ids.includes(bloc.id))
+  if (blocs.length === pageGrille.value.blocs.length) return
+  commitPage({ ...pageGrille.value, blocs })
+  selection.value = selection.value.filter((id) => !ids.includes(id))
+  if (editionId.value && ids.includes(editionId.value)) editionId.value = null
+  message.value = undefined
 }
 
 function supprimer(bloc: CahierBloc): void {
-  pageGrille.value = retirerBlocGrille(pageGrille.value, bloc.id)
-  if (editionId.value === bloc.id) editionId.value = null
+  supprimerBlocs([bloc.id])
+}
+
+function supprimerSelection(): void {
+  supprimerBlocs(selection.value)
 }
 
 function reinitialiser(): void {
-  reinitialiserPageGrille()
-  editionId.value = null
-  selection.value = []
-  cadreSelectionne.value = null
-  message.value = undefined
-  ajout.value = null
-  annulerInteraction()
+  commitPage(creerPageGrille())
+  viderTransitoire()
 }
 
 /* ------------------------------------------------------------ insertion */
@@ -569,119 +941,250 @@ function ouvrirAjout(frontiere: number, event: MouseEvent): void {
     message.value = 'Cette ligne traverse déjà un Bloc ou un cadre.'
     return
   }
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  ajout.value = {
-    frontiere,
-    x: Math.max(8, Math.min(rect.left, window.innerWidth - 236)),
-    y: Math.min(rect.bottom + 4, window.innerHeight - 60),
-  }
+  const position = positionDepuisElement(event.currentTarget as HTMLElement)
+  menu.value = { type: 'frontiere', frontiere, ...position }
 }
 
 function ajouter(kind: 'text' | 'figure'): void {
-  const cible = ajout.value
+  const cible = menu.value
   if (!cible) return
   const contenu = kind === 'text' ? nouveauBlocTexte() : nouveauBlocFigure()
-  const resultat = insererBlocGrille(pageGrille.value, contenu, cible.frontiere)
+  const resultat = cible.type === 'frontiere'
+    ? insererBlocGrille(pageGrille.value, contenu, cible.frontiere)
+    : ajouterBlocGrille(pageGrille.value, contenu, cible.rect)
   if (!resultat.ok) {
     message.value = resultat.raison
-    ajout.value = null
+    menu.value = null
     return
   }
-  pageGrille.value = resultat.page
-  ajout.value = null
+  commitPage(resultat.page)
+  if (maquette.value) selection.value = [contenu.id]
+  menu.value = null
   message.value = undefined
-  if (kind === 'text' && mode.value === 'rediger') editionId.value = contenu.id
+  if (kind === 'text' && rediger.value) editionId.value = contenu.id
 }
 
-/* -------------------------------------------------------------- clavier global */
+function encadrerIci(): void {
+  const cible = menu.value
+  if (!cible || cible.type !== 'rect') return
+  const avant = pageGrille.value.cadres.map((cadre) => cadre.id)
+  const resultat = dessinerCadre(pageGrille.value, cible.rect)
+  if (!resultat.ok) {
+    message.value = resultat.raison
+    menu.value = null
+    return
+  }
+  commitPage(resultat.page)
+  const nouveau = resultat.page.cadres.find((cadre) => !avant.includes(cadre.id))
+  cadreSelectionne.value = nouveau?.id ?? null
+  selection.value = []
+  menu.value = null
+  message.value = undefined
+}
+
+/* ------------------------------------------------------- clavier global */
+
+function estChampDeSaisie(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null
+  if (!element) return false
+  if (element.isContentEditable) return true
+  const tag = element.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
 
 function surToucheGlobale(event: KeyboardEvent): void {
-  if (event.key !== 'Escape') return
-  annulerInteraction()
-  selection.value = []
-  cadreSelectionne.value = null
-  ajout.value = null
-  message.value = undefined
+  if (estChampDeSaisie(event.target)) return
+  const commande = event.ctrlKey || event.metaKey
+  if (commande && (event.key === 'z' || event.key === 'Z')) {
+    if (!edition.value) return
+    event.preventDefault()
+    if (event.shiftKey) retablir()
+    else annuler()
+    return
+  }
+  if (commande && (event.key === 'y' || event.key === 'Y')) {
+    if (!edition.value) return
+    event.preventDefault()
+    retablir()
+    return
+  }
+  if (event.key === 'Escape') {
+    annulerInteraction()
+    selection.value = []
+    cadreSelectionne.value = null
+    menu.value = null
+    message.value = undefined
+    return
+  }
+  if (edition.value && maquette.value && selection.value.length
+    && (event.key === 'Delete' || event.key === 'Backspace')) {
+    event.preventDefault()
+    supprimerSelection()
+  }
+}
+
+function surContextMenu(event: MouseEvent): void {
+  if (maquette.value) event.preventDefault()
 }
 
 onMounted(() => window.addEventListener('keydown', surToucheGlobale, true))
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', surToucheGlobale, true)
   annulerInteraction()
+  annulerAppui()
 })
 </script>
 
 <template>
   <div class="proto proto-e">
-    <div class="proto-d__mode">
-      <span class="proto-d__mode-label">Mode</span>
-      <div class="proto-d__pill" role="group" aria-label="Mode d’édition">
+    <div class="proto-e__modes">
+      <div class="proto-d__mode">
+        <span class="proto-d__mode-label">Mode</span>
+        <div class="proto-d__pill" role="group" aria-label="Mode d’affichage">
+          <button
+            type="button"
+            class="proto-d__pill-bouton"
+            :aria-pressed="apercu"
+            @click="changerModeParent('apercu')"
+          >
+            Aperçu
+          </button>
+          <button
+            type="button"
+            class="proto-d__pill-bouton"
+            :aria-pressed="edition"
+            @click="changerModeParent('modifier')"
+          >
+            Modifier
+          </button>
+        </div>
+      </div>
+      <div v-if="edition" class="proto-d__pill proto-e__sous-mode" role="group" aria-label="Mode d’édition">
         <button
           type="button"
           class="proto-d__pill-bouton"
-          :aria-pressed="mode === 'rediger'"
-          @click="changerMode('rediger')"
+          :aria-pressed="rediger"
+          @click="changerSousMode('rediger')"
         >
           Rédiger
         </button>
         <button
           type="button"
           class="proto-d__pill-bouton"
-          :aria-pressed="mode === 'maquette'"
-          @click="changerMode('maquette')"
+          :aria-pressed="maquette"
+          @click="changerSousMode('maquette')"
         >
           Mise en page
         </button>
       </div>
     </div>
 
-    <div v-if="mode === 'maquette'" class="proto-d__band">
-      <p>Mise en page — faites glisser les blocs et les cadres.</p>
-      <button type="button" class="proto-bouton" @click="changerMode('rediger')">Terminer</button>
-    </div>
-    <p v-else class="proto-hint">
-      Glissez un Bloc par sa poignée. Les « + » ajoutent une ligne de 6 colonnes.
-      <strong>Mise en page</strong> ouvre la grille de 6 colonnes.
-    </p>
+    <template v-if="edition">
+      <div v-if="maquette" class="proto-d__band">
+        <p>Mise en page — faites glisser les blocs, cliquez une cellule vide pour ajouter.</p>
+        <div class="proto-e__historique" role="group" aria-label="Historique">
+          <button
+            type="button"
+            class="proto-bouton"
+            :disabled="!peutAnnuler"
+            title="Annuler (Ctrl+Z)"
+            @click="annuler"
+          >
+            <Undo2 :size="14" aria-hidden="true" /> Annuler
+          </button>
+          <button
+            type="button"
+            class="proto-bouton"
+            :disabled="!peutRetablir"
+            title="Rétablir (Ctrl+Maj+Z)"
+            @click="retablir"
+          >
+            <Redo2 :size="14" aria-hidden="true" /> Rétablir
+          </button>
+        </div>
+        <button type="button" class="proto-bouton" @click="terminer">Terminer</button>
+      </div>
+      <div v-else class="proto-e__barre-rediger">
+        <p class="proto-hint">
+          Glissez un Bloc par sa poignée. Les « + » ajoutent une ligne de 6 colonnes.
+          <strong>Mise en page</strong> ouvre la grille de 6 colonnes.
+        </p>
+        <div class="proto-e__historique" role="group" aria-label="Historique">
+          <button
+            type="button"
+            class="proto-bouton"
+            :disabled="!peutAnnuler"
+            title="Annuler (Ctrl+Z)"
+            @click="annuler"
+          >
+            <Undo2 :size="14" aria-hidden="true" /> Annuler
+          </button>
+          <button
+            type="button"
+            class="proto-bouton"
+            :disabled="!peutRetablir"
+            title="Rétablir (Ctrl+Maj+Z)"
+            @click="retablir"
+          >
+            <Redo2 :size="14" aria-hidden="true" /> Rétablir
+          </button>
+        </div>
+      </div>
 
-    <div v-if="mode === 'maquette'" class="proto-e__outils">
-      <span v-if="selection.length" class="proto-e__selection">
-        {{ selection.length }} Bloc{{ selection.length > 1 ? 's' : '' }} sélectionné{{ selection.length > 1 ? 's' : '' }}
-      </span>
-      <button
-        v-if="selection.length"
-        type="button"
-        class="proto-bouton"
-        :disabled="!selectionEncadrable"
-        :title="selectionEncadrable
-          ? 'Créer le plus petit cadre couvrant les Blocs sélectionnés'
-          : 'Un Bloc déjà encadré ne peut pas entrer dans un autre cadre.'"
-        @click="encadrerSelection"
-      >
-        Encadrer
-      </button>
-      <button
-        v-if="cadreSelectionne"
-        type="button"
-        class="proto-bouton proto-bouton--danger"
-        @click="retirerCadre"
-      >
-        Retirer le cadre
-      </button>
-      <span v-if="raisonAffichee" class="proto-e__message" role="status">{{ raisonAffichee }}</span>
-      <span v-else-if="!selection.length && !cadreSelectionne" class="proto-e__message">
-        Cliquez un Bloc pour le sélectionner, ou dessinez un cadre dans le vide.
-      </span>
-    </div>
+      <div v-if="maquette" class="proto-e__outils">
+        <button
+          type="button"
+          class="proto-bouton"
+          :aria-pressed="selectionMultiple"
+          title="Sélectionner plusieurs Blocs en tapant dessus"
+          @click="selectionMultiple = !selectionMultiple"
+        >
+          Sélection multiple
+        </button>
+        <span v-if="selection.length" class="proto-e__selection">
+          {{ selection.length }} Bloc{{ selection.length > 1 ? 's' : '' }} sélectionné{{ selection.length > 1 ? 's' : '' }}
+        </span>
+        <button
+          v-if="selection.length"
+          type="button"
+          class="proto-bouton"
+          :disabled="!selectionEncadrable"
+          :title="selectionEncadrable
+            ? 'Créer le plus petit cadre couvrant les Blocs sélectionnés'
+            : 'Un Bloc déjà encadré ne peut pas entrer dans un autre cadre.'"
+          @click="encadrerSelection"
+        >
+          Encadrer
+        </button>
+        <button
+          v-if="cadreSelectionne"
+          type="button"
+          class="proto-bouton proto-bouton--danger"
+          @click="retirerCadre"
+        >
+          Retirer le cadre
+        </button>
+        <span v-if="raisonAffichee" class="proto-e__message" role="status">{{ raisonAffichee }}</span>
+        <span v-else-if="!selection.length && !cadreSelectionne" class="proto-e__message">
+          Touchez une cellule vide pour ajouter, un Bloc pour le sélectionner.
+        </span>
+      </div>
+    </template>
 
     <!-- Grille de 6 colonnes ; les lignes sont implicites. -->
     <div
       ref="grilleRef"
       class="proto-e__grille"
-      :class="{ 'proto-e__grille--maquette': mode === 'maquette' }"
-      @pointerdown="pointerDownGrille"
+      :class="{
+        'proto-e__grille--maquette': maquette,
+        'proto-e__grille--rediger': rediger,
+        'proto-e__grille--apercu': apercu,
+        'proto-e__grille--geste': interaction !== null,
+      }"
+      @pointerdown="maquette ? pointerDownGrille($event) : undefined"
+      @contextmenu="surContextMenu"
     >
-      <template v-if="mode === 'maquette'">
+      <template v-if="maquette">
         <div
           v-for="n in 5"
           :key="`guide-col-${n}`"
@@ -695,12 +1198,12 @@ onBeforeUnmount(() => {
         v-for="n in lignesAffichees"
         :key="`guide-ligne-${n}`"
         class="proto-e__guide-ligne"
-        :class="{ 'proto-e__guide-ligne--maquette': mode === 'maquette' }"
+        :class="{ 'proto-e__guide-ligne--maquette': maquette }"
         :style="{ gridRow: `${n} / span 1`, gridColumn: '1 / -1' }"
         data-guide-ligne
       >
         <button
-          v-if="mode === 'rediger' && frontiereValide(n)"
+          v-if="rediger && frontiereValide(n)"
           type="button"
           class="proto-e__insertion"
           :aria-label="`Insérer un Bloc avant la ligne ${n}`"
@@ -712,19 +1215,42 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
+      <button
+        v-if="maquette"
+        ref="curseurRef"
+        type="button"
+        class="proto-e__curseur"
+        :class="{ 'proto-e__curseur--visible': curseurVisible }"
+        :style="styleRect({ col: celluleFocus.col, span: 1, row: celluleFocus.row, rowSpan: 1 })"
+        :aria-label="etiquetteCurseur"
+        @focus="curseurVisible = true"
+        @blur="curseurVisible = false"
+        @keydown="toucheCurseur"
+      />
+
       <!-- Les cadres sont dessinés derrière les Blocs ; aucun libellé. -->
       <div
         v-for="cadre in pageGrille.cadres"
         :key="cadre.id"
         class="proto-e__cadre"
         :class="{
-          'proto-e__cadre--maquette': mode === 'maquette',
+          'proto-e__cadre--maquette': maquette,
           'proto-e__cadre--selectionne': cadreSelectionne === cadre.id,
         }"
         :style="styleCadre(cadre)"
         :data-cadre="cadre.id"
       >
-        <template v-if="mode === 'maquette'">
+        <template v-if="maquette">
+          <button
+            type="button"
+            class="proto-e__prise-cadre"
+            :aria-label="`Déplacer le cadre — colonnes ${cadre.col} à ${finColonne(rectDeCadre(cadre))}, lignes ${cadre.row} à ${finLigne(rectDeCadre(cadre))}`"
+            :title="`Déplacer le cadre (sans ses Blocs)`"
+            @pointerdown="pointerDownCadre($event, cadre)"
+            @keydown="toucheCadre($event, cadre)"
+          >
+            <GripVertical :size="14" aria-hidden="true" />
+          </button>
           <button
             type="button"
             class="proto-e__poignee-cadre proto-e__poignee-cadre--haut"
@@ -778,27 +1304,44 @@ onBeforeUnmount(() => {
         :key="bloc.id"
         class="proto-e__tuile"
         :class="{
-          'proto-e__tuile--maquette': mode === 'maquette',
-          'proto-e__tuile--rediger': mode === 'rediger',
+          'proto-e__tuile--maquette': maquette,
+          'proto-e__tuile--rediger': rediger,
+          'proto-e__tuile--apercu': apercu,
           'proto-e__tuile--selectionnee': estSelectionne(bloc.id),
           'proto-e__tuile--entrant': estEntrant(bloc.id),
           'proto-e__tuile--sortant': estSortant(bloc.id),
         }"
         :style="styleBloc(bloc)"
-        :tabindex="mode === 'maquette' ? 0 : -1"
+        :tabindex="maquette ? 0 : -1"
         role="group"
         :aria-label="etiquetteBloc(bloc)"
         data-fleches-locales
-        @pointerdown="pointerDownBloc($event, bloc)"
-        @keydown="toucheBloc($event, bloc)"
+        @pointerdown="maquette ? pointerDownBloc($event, bloc) : undefined"
+        @keydown="maquette ? toucheBloc($event, bloc) : undefined"
+        @contextmenu="surContextMenu"
       >
-        <template v-if="mode === 'maquette'">
+        <template v-if="maquette">
           <div class="proto-e__tuile-entete">
             <span class="proto-e__grip" aria-hidden="true"><GripVertical :size="14" /></span>
+            <span class="proto-e__tuile-icone" aria-hidden="true">
+              <TypeIcon v-if="bloc.bloc.kind === 'text'" :size="12" />
+              <ImageIcon v-else :size="12" />
+            </span>
             <span class="proto-e__genre">{{ genre(bloc.bloc) }}</span>
             <span class="proto-e__portee">{{ bloc.span }} / 6</span>
           </div>
-          <p class="proto-e__tuile-mots">{{ premiersMots(bloc.bloc, 64) }}</p>
+          <p class="proto-e__tuile-mots proto-e__tuile-mots--long">{{ premiersMots(bloc.bloc, 64) }}</p>
+          <p class="proto-e__tuile-mots proto-e__tuile-mots--court">{{ premiersMotsCourts(bloc.bloc) }}</p>
+          <button
+            type="button"
+            class="proto-e__supprimer"
+            :aria-label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+            :title="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+            @pointerdown.stop
+            @click.stop="supprimer(bloc.bloc)"
+          >
+            <Trash2 :size="14" aria-hidden="true" />
+          </button>
           <button
             type="button"
             class="proto-e__poignee-tuile proto-e__poignee-tuile--gauche"
@@ -828,7 +1371,7 @@ onBeforeUnmount(() => {
           </button>
         </template>
 
-        <template v-else>
+        <template v-else-if="rediger">
           <button
             type="button"
             class="proto-handle proto-e__prise"
@@ -858,6 +1401,8 @@ onBeforeUnmount(() => {
             />
           </div>
         </template>
+
+        <BlocContenu v-else :bloc="bloc.bloc" />
       </article>
 
       <div
@@ -872,11 +1417,22 @@ onBeforeUnmount(() => {
       >
         <span class="proto-e__fantome-label">{{ fantomeLabel }}</span>
       </div>
+
+      <button
+        v-if="maquette"
+        type="button"
+        class="proto-e__ajout-fin"
+        :style="{ gridColumn: '1 / -1', gridRow: `${nbLignes(pageGrille) + 1} / span 1` }"
+        :aria-label="`Ajouter un Bloc après la ligne ${nbLignes(pageGrille)}`"
+        title="Ajouter un Bloc de 6 colonnes à la fin"
+        @click="ouvrirMenuFin"
+      >
+        <Plus :size="14" aria-hidden="true" /> Ajouter un Bloc
+      </button>
     </div>
 
-    <div class="proto-e__bas">
+    <div v-if="rediger" class="proto-e__bas">
       <button
-        v-if="mode === 'rediger'"
         type="button"
         class="proto-bouton"
         @click="ouvrirAjout(nbLignes(pageGrille) + 1, $event)"
@@ -885,58 +1441,116 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <!-- Repli téléphone : lecture empilée, cadres autour de leurs Blocs. -->
-    <div class="proto-e__mobile">
+    <!-- Téléphone : lecture empilée ; en Rédiger, les actions restent visibles. -->
+    <div v-if="!maquette" class="proto-e__mobile" :class="{ 'proto-e__mobile--apercu': apercu }">
       <template v-for="unite in unites" :key="unite.type === 'cadre' ? unite.cadre.id : unite.bloc.id">
         <div v-if="unite.type === 'cadre'" class="proto-e__mobile-cadre">
           <template v-for="bloc in unite.blocs" :key="bloc.id">
-            <div v-if="mode === 'maquette'" class="proto-e__mobile-tuile">
-              <span class="proto-e__genre">{{ genre(bloc.bloc) }}</span>
-              <p>{{ premiersMots(bloc.bloc, 90) }}</p>
+            <div v-if="rediger" class="proto-e__mobile-bloc">
+              <button
+                type="button"
+                class="proto-handle proto-e__prise proto-e__prise--mobile"
+                :aria-label="`Déplacer « ${mots(bloc.bloc, 24)} »`"
+                :title="`Déplacer « ${mots(bloc.bloc, 24)} »`"
+                @pointerdown="pointerDownPrise($event, bloc)"
+              >
+                <GripVertical :size="16" aria-hidden="true" />
+              </button>
+              <BlocContenu
+                :bloc="bloc.bloc"
+                :editing="editionId === bloc.bloc.id"
+                @enregistrer="enregistrer"
+                @annuler="editionId = null"
+              />
+              <div class="proto-actions proto-actions--toujours">
+                <IconButton
+                  v-if="bloc.bloc.kind === 'text'"
+                  :icon="Pencil"
+                  :label="`Modifier « ${mots(bloc.bloc, 24)} »`"
+                  @click="editionId = editionId === bloc.bloc.id ? null : bloc.bloc.id"
+                />
+                <IconButton
+                  :icon="Trash2"
+                  :label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                  @click="supprimer(bloc.bloc)"
+                />
+              </div>
             </div>
             <div v-else class="proto-e__mobile-bloc">
               <BlocContenu :bloc="bloc.bloc" />
             </div>
           </template>
-          <p v-if="unite.blocs.length === 0" class="proto-vide">Cadre vide.</p>
+          <p v-if="rediger && unite.blocs.length === 0" class="proto-vide">Cadre vide.</p>
         </div>
         <div v-else class="proto-e__mobile-suite">
-          <div v-if="mode === 'maquette'" class="proto-e__mobile-tuile">
-            <span class="proto-e__genre">{{ genre(unite.bloc.bloc) }}</span>
-            <p>{{ premiersMots(unite.bloc.bloc, 90) }}</p>
+          <div v-if="rediger" class="proto-e__mobile-bloc">
+            <button
+              type="button"
+              class="proto-handle proto-e__prise proto-e__prise--mobile"
+              :aria-label="`Déplacer « ${mots(unite.bloc.bloc, 24)} »`"
+              :title="`Déplacer « ${mots(unite.bloc.bloc, 24)} »`"
+              @pointerdown="pointerDownPrise($event, unite.bloc)"
+            >
+              <GripVertical :size="16" aria-hidden="true" />
+            </button>
+            <BlocContenu
+              :bloc="unite.bloc.bloc"
+              :editing="editionId === unite.bloc.bloc.id"
+              @enregistrer="enregistrer"
+              @annuler="editionId = null"
+            />
+            <div class="proto-actions proto-actions--toujours">
+              <IconButton
+                v-if="unite.bloc.bloc.kind === 'text'"
+                :icon="Pencil"
+                :label="`Modifier « ${mots(unite.bloc.bloc, 24)} »`"
+                @click="editionId = editionId === unite.bloc.bloc.id ? null : unite.bloc.bloc.id"
+              />
+              <IconButton
+                :icon="Trash2"
+                :label="`Supprimer « ${mots(unite.bloc.bloc, 24)} »`"
+                @click="supprimer(unite.bloc.bloc)"
+              />
+            </div>
           </div>
           <div v-else class="proto-e__mobile-bloc">
             <BlocContenu :bloc="unite.bloc.bloc" />
           </div>
         </div>
       </template>
-      <p v-if="mode === 'maquette'" class="proto-e__mobile-note">
-        Mise en page sur ordinateur ; sur téléphone, la Page se lit empilée.
-      </p>
     </div>
 
     <button
-      v-if="ajout"
+      v-if="menu"
       type="button"
       class="proto-menu__fond"
       aria-label="Fermer le menu d’ajout"
-      @click="ajout = null"
+      @click="menu = null"
     />
     <div
-      v-if="ajout"
+      v-if="menu"
       class="proto-menu proto-menu--flottant"
       role="group"
       aria-label="Ajouter un Bloc"
-      :style="{ left: `${ajout.x}px`, top: `${ajout.y}px` }"
+      :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
     >
-      <span class="proto-menu__titre">Ajouter</span>
+      <span class="proto-menu__titre">{{ menu.type === 'rect' ? 'Ajouter' : 'Insérer' }}</span>
       <button type="button" class="proto-bouton" @click="ajouter('text')">Texte</button>
       <button type="button" class="proto-bouton" @click="ajouter('figure')">Figure</button>
-      <button type="button" class="proto-bouton proto-bouton--icone" aria-label="Fermer" title="Fermer" @click="ajout = null">
+      <button
+        v-if="menu.type === 'rect'"
+        type="button"
+        class="proto-bouton"
+        title="Créer un cadre exactement sur cette zone"
+        @click="encadrerIci"
+      >
+        Encadrer ici
+      </button>
+      <button type="button" class="proto-bouton proto-bouton--icone" aria-label="Fermer" title="Fermer" @click="menu = null">
         <X :size="14" aria-hidden="true" />
       </button>
     </div>
 
-    <PrototypeStatePanel :model="modeleGrille(pageGrille)" @reinitialiser="reinitialiser" />
+    <PrototypeStatePanel v-if="edition" :model="modeleGrille(pageGrille)" @reinitialiser="reinitialiser" />
   </div>
 </template>
