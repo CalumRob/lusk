@@ -77,21 +77,31 @@ def _cellule_bloc_value(bloc_key, descriptor):
     return bloc_key.split(separator, 1)[1] if separator in bloc_key else bloc_key
 
 
-def _cellule_references(descriptor):
-    """The declared TYPEQU attributes and per-target identity, keyed for a join."""
+def _cellule_references(descriptor, targets=None):
+    """The declared TYPEQU attributes and the requested per-target identity.
+
+    ``targets`` is an iterable of ``(territory_type, territory_id)`` pairs. A
+    descriptor can declare one identity per territory (hundreds on the real
+    artefact); parsing only the requested ones keeps a one-territory read from
+    decoding the whole identity map on every call.
+    """
     declared = descriptor.get("descriptor") or {}
     bloc = declared.get("bloc_reference") or {}
     typequ_key = bloc.get("attribute_key", "TYPEQU")
     attributes = {str(row.get(typequ_key)): row
                   for row in declared.get("typequ_metadata") or ()
                   if row.get(typequ_key) is not None}
-    targets = {}
+    wanted = None if targets is None else {tuple(item) for item in targets}
+    targets_map = {}
     for row in declared.get("target_metadata") or ():
+        key = (row.get("territory_type"), row.get("territory_id"))
+        if wanted is not None and key not in wanted:
+            continue
         identity = row.get("identity")
         if isinstance(identity, str):
             identity = json.loads(identity)
-        targets[(row.get("territory_type"), row.get("territory_id"))] = _jsonb_ordered(identity)
-    return attributes, targets
+        targets_map[key] = _jsonb_ordered(identity)
+    return attributes, targets_map
 
 
 def _cellule_provenance(conn):
@@ -147,7 +157,8 @@ def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
         target_ids=territory_ids, bloc_keys=keys)
     axis = descriptor.get("packed_axis") or []
     measures = [entry.get("measure") for entry in axis]
-    attributes, identities = _cellule_references(descriptor)
+    attributes, identities = _cellule_references(
+        descriptor, [(territory_type, target) for target in territory_ids])
     provenance = _cellule_provenance(conn)
     rows = []
     for bloc in blocs:
@@ -310,7 +321,7 @@ def _cellule_selected_rows(conn, territory_type, territory_ids, typequ,
     descriptor = _cellule_descriptor(conn)
     if descriptor is None:
         return []
-    attributes, _identities = _cellule_references(descriptor)
+    attributes, _identities = _cellule_references(descriptor, ())
     provenance = _cellule_provenance(conn)
     positions = cellule_store.position_rows(
         conn, "aedar", descriptor["content_version"], target_type=territory_type,
