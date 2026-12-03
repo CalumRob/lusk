@@ -245,7 +245,8 @@
 /* --------------------------------------------------------- Rangées, Blocs */
 
 /* Le Format est un choix de présentation du Cahier, pas un thème. Un seul
-   contrôle segmenté : libellé puis trois choix sur la même ligne de base. */
+   contrôle segmenté : trois segments de même hauteur et de même bordure,
+   l'actif ne se distinguant que par le fond et la couleur du texte. */
 .atelier-format {
   display: flex;
   flex-wrap: wrap;
@@ -261,18 +262,20 @@
   letter-spacing: var(--text-overline-tracking, 0.08em);
   text-transform: uppercase;
 }
-.atelier-format__groupe { display: inline-flex; flex-wrap: nowrap; }
+.atelier-format__groupe { display: inline-flex; align-items: stretch; }
 .atelier-format__choix {
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: 32px;
   min-height: 32px;
   margin-left: -1px;
   padding: 0 var(--space-3);
   border: 1px solid var(--editorial-page-border-color);
   border-radius: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--muted);
   font: var(--type-figure-label);
   line-height: 1;
   cursor: pointer;
@@ -281,14 +284,16 @@
 .atelier-format__choix:hover:not(:disabled) { background: var(--editorial-paper-deep); }
 .atelier-format__choix:focus-visible { position: relative; outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .atelier-format__choix--actif {
-  border-color: var(--ink);
   background: var(--editorial-paper);
+  color: var(--ink);
 }
 .atelier-format__choix:disabled { color: var(--muted); cursor: default; }
+.atelier-format__texte { display: inline-block; line-height: 1; }
 .atelier-format__bientot {
   color: var(--muted);
-  font: var(--type-figure-legend);
-  font-style: italic;
+  font: inherit;
+  font-style: normal;
+  line-height: 1;
 }
 
 .atelier-rangees { display: grid; gap: 0; }
@@ -312,32 +317,46 @@
   background: color-mix(in srgb, var(--editorial-paper-deep) 45%, transparent);
 }
 .atelier-rangee--encadre-debut {
-  padding-top: var(--space-4);
   margin-top: var(--space-2);
   border-top: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
 }
 .atelier-rangee--encadre-fin {
-  padding-bottom: var(--space-4);
   margin-bottom: var(--space-2);
   border-bottom: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
 }
+/* Le pas intérieur de l'Encadré est le même en haut et en bas ; les règles
+   `:first-child`/`:last-child` de la Rangée ne doivent pas l'annuler, et le
+   dernier paragraphe ne garde pas sa marge sous le filet. */
+.atelier-rangee.atelier-rangee--encadre-debut { padding-top: var(--space-4); }
+.atelier-rangee.atelier-rangee--encadre-fin { padding-bottom: var(--space-4); }
+/* Le premier Bloc ne pousse pas son texte contre le haut du cadre, et le
+   dernier ne laisse pas sa marge sous le filet : le pas est celui du cadre. */
+.atelier-rangee--encadre-debut .atelier-bloc:first-child .cahier-prose.atelier-md { margin-top: 0; }
+.atelier-rangee--encadre-fin .atelier-bloc:last-child .cahier-prose > :last-child {
+  margin-bottom: 0;
+}
 
-/* Les commandes d'une Rangée sont un seul menu : révélé au survol ou au focus
-   sur ordinateur, sans réserver de hauteur ; replié derrière « ⋯ » au
-   toucher, où il reprend sa place dans le flux. */
+/* Les commandes d'une Rangée vivent dans sa gouttière gauche, à la première
+   ligne : la poignée et « ⋯ » restent visibles, le panneau s'ouvre au survol
+   ou au focus de cette gouttière seulement. Survoler un Bloc ne révèle donc
+   jamais les commandes de la Rangée. Au toucher, le ⋯ ouvre le panneau dans
+   le flux. */
 .atelier-rangee__menu {
   position: absolute;
   top: 0;
-  right: 0;
+  left: calc(-1 * var(--space-10));
   z-index: 4;
-  width: max-content;
-  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: var(--atelier-icone-largeur);
 }
 .atelier-rangee__menu-bouton {
-  display: none;
+  display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--atelier-icone-largeur);
+  height: var(--atelier-icone-hauteur);
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -348,18 +367,27 @@
 .atelier-rangee__menu-bouton:hover { color: var(--red); }
 .atelier-rangee__menu-bouton:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .atelier-rangee__commandes {
+  position: absolute;
+  top: 0;
+  left: calc(100% + var(--space-2));
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 0;
-  padding-left: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--editorial-page-border-color);
   background: var(--editorial-paper);
   color: var(--muted);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 120ms ease-out;
 }
-.atelier-rangee:hover .atelier-rangee__commandes,
-.atelier-rangee:focus-within .atelier-rangee__commandes { opacity: 1; }
+.atelier-rangee__menu:hover .atelier-rangee__commandes,
+.atelier-rangee__menu:focus-within .atelier-rangee__commandes,
+.atelier-rangee__commandes--ouvert {
+  opacity: 1;
+  pointer-events: auto;
+}
 .atelier-rangee__commande--active { color: var(--red); }
 .atelier-rangee__repartition {
   min-height: 26px;
@@ -593,12 +621,41 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 @media (max-width: 760px), (hover: none) {
   .atelier-page__actions { position: static; opacity: 0.55; }
-  .atelier-bloc__actions { position: static; display: flex; justify-content: flex-end; opacity: 0.55; }
+  /* Au toucher, les actions d'un Bloc ne font plus de bande : une ligne
+     discrète sous le Bloc, alignée à droite, avec des cibles de 44 px. */
+  .atelier-bloc__actions {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--space-1);
+    padding-left: 0;
+    background: none;
+    opacity: 1;
+  }
+  .atelier-bloc__actions .atelier-icone {
+    width: 44px;
+    height: 44px;
+    color: var(--muted);
+  }
   .atelier-touch-only { display: inline-grid; }
-  /* Au toucher, les commandes de Rangée vivent derrière un seul « ⋯ ». */
-  .atelier-rangee__menu { position: static; margin-bottom: var(--space-1); }
+  /* Au toucher, la gouttière reprend sa place et le ⋯ ouvre le panneau. */
+  .atelier-rangee__menu {
+    position: static;
+    flex-direction: row;
+    width: auto;
+    margin-bottom: var(--space-1);
+  }
   .atelier-rangee__menu-bouton { display: inline-grid; }
-  .atelier-rangee__commandes { display: none; opacity: 1; flex-wrap: wrap; }
+  .atelier-rangee__commandes {
+    position: static;
+    display: none;
+    flex-wrap: wrap;
+    opacity: 1;
+    pointer-events: auto;
+    border: 0;
+    padding: 0;
+    background: none;
+  }
   .atelier-rangee__menu--ouvert .atelier-rangee__commandes { display: flex; }
 }
 

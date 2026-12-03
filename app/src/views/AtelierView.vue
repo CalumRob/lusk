@@ -565,6 +565,7 @@ const depotBloc = ref<DepotBloc | null>(null)
 const depotBord = ref<{ rangeeId: string; colonneIndex: number; cote: 'gauche' | 'droite' } | null>(null)
 const rangeeSurvolee = ref<string | null>(null)
 const menuRangee = ref<string | null>(null)
+const menuSurvole = ref<string | null>(null)
 
 function commencerGlisserBloc(blocId: string, event: Event): void {
   glisserRangee.terminer()
@@ -957,8 +958,7 @@ onBeforeUnmount(() => {
               :aria-pressed="format.disponible"
               :disabled="!format.disponible"
             >
-              {{ format.label }}<span v-if="!format.disponible" class="atelier-format__bientot">{{ FORMAT_BIENTOT_LABEL }}</span>
-            </button>
+              <span class="atelier-format__texte">{{ format.label }}</span><span v-if="!format.disponible" class="atelier-format__bientot">{{ FORMAT_BIENTOT_LABEL }}</span>            </button>
           </div>
         </div>
 
@@ -1064,7 +1064,15 @@ onBeforeUnmount(() => {
                     <div
                       class="atelier-rangee__menu"
                       :class="{ 'atelier-rangee__menu--ouvert': menuRangee === rangee.id }"
+                      @mouseenter="menuSurvole = rangee.id"
+                      @mouseleave="menuSurvole = null"
                     >
+                      <BlockHandle
+                        :label="poigneeDeplacementLabel(positionDeRangee(pageCourante, rangee.id))"
+                        @move="deplacerRangeeDUnCran(pageCourante.id, rangee.id, $event)"
+                        @dragstart="commencerGlisserRangee(rangee.id, $event)"
+                        @dragend="finirGlisser"
+                      />
                       <button
                         type="button"
                         class="atelier-rangee__menu-bouton"
@@ -1076,13 +1084,11 @@ onBeforeUnmount(() => {
                       >
                         <AppIcon :icone="MoreHorizontal" :taille="16" aria-hidden="true" />
                       </button>
-                      <div :id="`commandes-${rangee.id}`" class="atelier-rangee__commandes">
-                        <BlockHandle
-                          :label="poigneeDeplacementLabel(positionDeRangee(pageCourante, rangee.id))"
-                          @move="deplacerRangeeDUnCran(pageCourante.id, rangee.id, $event)"
-                          @dragstart="commencerGlisserRangee(rangee.id, $event)"
-                          @dragend="finirGlisser"
-                        />
+                      <div
+                        :id="`commandes-${rangee.id}`"
+                        class="atelier-rangee__commandes"
+                        :class="{ 'atelier-rangee__commandes--ouvert': menuRangee === rangee.id || menuSurvole === rangee.id }"
+                      >
                         <IconButton
                           :icon="ChevronUp"
                           :label="monterRangeeLabel(positionRangee(pageCourante, rangee.id) ?? rangeeIndex + 1)"

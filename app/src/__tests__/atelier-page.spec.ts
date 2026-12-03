@@ -961,6 +961,29 @@ describe('atelier — Rangées, colonnes, Encadrés et déplacements', () => {
     expect(bouton.attributes('aria-expanded')).toBe('true')
   })
 
+  it('ne révèle pas les commandes de Rangée au survol d’un Bloc', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Un texte')
+
+    const row = rangees(wrapper)[0]!
+    const menu = row.find('.atelier-rangee__menu')
+    const commandes = row.find('.atelier-rangee__commandes')
+    expect(commandes.classes()).not.toContain('atelier-rangee__commandes--ouvert')
+
+    // La poignée de Rangée vit dans la gouttière, pas dans le panneau.
+    expect(menu.find('button[aria-label^="Déplacer la rangée"]').exists()).toBe(true)
+    expect(commandes.find('button[aria-label^="Déplacer la rangée"]').exists()).toBe(false)
+
+    await blocs(wrapper)[0]!.trigger('mouseenter')
+    expect(commandes.classes()).not.toContain('atelier-rangee__commandes--ouvert')
+
+    await menu.trigger('mouseenter')
+    expect(commandes.classes()).toContain('atelier-rangee__commandes--ouvert')
+    await menu.trigger('mouseleave')
+    expect(commandes.classes()).not.toContain('atelier-rangee__commandes--ouvert')
+  })
+
+
   it('dépose une Rangée sur un bord de colonne sans l’avaler', async () => {
     const { wrapper } = await monter()
     await ajouterTexte(wrapper, 'A')
@@ -1030,22 +1053,33 @@ describe('atelier — Rangées, colonnes, Encadrés et déplacements', () => {
     expect(source).toMatch(/\.atelier-bloc__actions\s*\{[^}]*right:\s*0[^}]*opacity:\s*0/su)
     expect(source).not.toContain('right: -52px')
     expect(source).toMatch(/\.atelier-bloc:hover > \.atelier-bloc__actions,[\s\S]*?\.atelier-bloc:focus-within > \.atelier-bloc__actions[^{]*\{[^}]*opacity:\s*1/su)
-    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0\.55/su)
+    // Au toucher, pas de bande : icônes discrètes, 44 px, sous le Bloc.
+    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-bloc__actions\s*\{[^}]*background:\s*none/su)
+    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-bloc__actions \.atelier-icone\s*\{[^}]*width:\s*44px[^}]*height:\s*44px[^}]*color:\s*var\(--muted\)/su)
     expect(source).toMatch(/\.atelier-touch-only\s*\{\s*display:\s*none/su)
     expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-touch-only\s*\{\s*display:\s*inline-grid/su)
-    // Les commandes de Rangée sont révélées au survol/focus, repliées au toucher.
-    expect(source).toMatch(/\.atelier-rangee:hover \.atelier-rangee__commandes,[\s\S]*?\.atelier-rangee:focus-within \.atelier-rangee__commandes[^{]*\{[^}]*opacity:\s*1/su)
-    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-rangee__commandes\s*\{\s*display:\s*none/su)
+    // Les commandes de Rangée s'ouvrent depuis leur gouttière seulement.
+    expect(source).toMatch(/\.atelier-rangee__menu:hover \.atelier-rangee__commandes,[\s\S]*?\.atelier-rangee__menu:focus-within \.atelier-rangee__commandes[^{]*\{[^}]*opacity:\s*1/su)
+    expect(source).not.toMatch(/\.atelier-rangee:hover \.atelier-rangee__commandes/su)
+    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-rangee__commandes\s*\{[^}]*display:\s*none/su)
     expect(source).toMatch(/\.atelier-rangee__menu--ouvert \.atelier-rangee__commandes\s*\{\s*display:\s*flex/su)
     expect(source).toMatch(/\.atelier-format__choix:focus-visible\s*\{[^}]*outline:\s*2px solid/su)
     // L'Encadré n'est qu'un cadre : pas de titre ni de contenu dans le modèle,
     // et le pas intérieur est symétrique en haut et en bas.
     expect(source).toMatch(/\.atelier-rangee--encadree\s*\{[^}]*border-inline:\s*1px solid/su)
-    expect(source).toMatch(/\.atelier-rangee--encadre-debut\s*\{[^}]*padding-top:\s*var\(--space-4\)[^}]*border-top:\s*1px solid/su)
-    expect(source).toMatch(/\.atelier-rangee--encadre-fin\s*\{[^}]*padding-bottom:\s*var\(--space-4\)[^}]*border-bottom:\s*1px solid/su)
+    expect(source).toMatch(/\.atelier-rangee--encadre-debut\s*\{[^}]*border-top:\s*1px solid/su)
+    expect(source).toMatch(/\.atelier-rangee\.atelier-rangee--encadre-debut\s*\{[^}]*padding-top:\s*var\(--space-4\)/su)
+    expect(source).toMatch(/\.atelier-rangee--encadre-fin\s*\{[^}]*border-bottom:\s*1px solid/su)
+    expect(source).toMatch(/\.atelier-rangee\.atelier-rangee--encadre-fin\s*\{[^}]*padding-bottom:\s*var\(--space-4\)/su)
+    expect(source).toMatch(/\.atelier-rangee--encadre-fin \.atelier-bloc:last-child \.cahier-prose > :last-child\s*\{\s*margin-bottom:\s*0/su)
+    expect(source).toMatch(/\.atelier-rangee--encadre-debut \.atelier-bloc:first-child \.cahier-prose\.atelier-md\s*\{\s*margin-top:\s*0/su)
     // Le Format est un seul contrôle segmenté, aligné, jamais collé au bord.
     expect(source).toMatch(/\.atelier-format__choix\s*\{[^}]*border:\s*1px solid/su)
-    expect(source).toMatch(/\.atelier-format__choix\s*\{[^}]*min-height:\s*32px/su)
+    expect(source).toMatch(/\.atelier-format__choix\s*\{[^}]*height:\s*32px/su)
+    expect(source).toMatch(/\.atelier-format__choix--actif\s*\{[^}]*background:\s*var\(--editorial-paper\)[^}]*color:\s*var\(--ink\)/su)
+    expect(source).not.toMatch(/\.atelier-format__choix--actif\s*\{[^}]*border-color/su)
+    expect(source).toMatch(/\.atelier-format__texte\s*\{\s*display:\s*inline-block/su)
+    expect(source).toMatch(/\.atelier-format__bientot\s*\{[^}]*font-style:\s*normal/su)
     expect(source).toMatch(/\.atelier-format\s*\{[^}]*width:\s*max-content/su)
     expect(source).toMatch(/\.atelier-format\s*\{[^}]*max-width:\s*100%/su)
     expect(mobile).toMatch(/\.atelier-format\s*\{[^}]*margin-bottom/su)
@@ -1195,12 +1229,14 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(source).toMatch(/\.atelier-page__vide\s*\{[^}]*color:\s*var\(--muted\)/su)
   })
 
-  it('rend les actions de Bloc visibles et dans le flux au toucher', () => {
+  it('rend les actions de Bloc visibles, sans bande et à 44 px, au toucher', () => {
     const source = css()
     const toucher = source.slice(source.indexOf('@media (max-width: 760px), (hover: none)'))
     expect(toucher).toContain('.atelier-bloc__actions')
     expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*position:\s*static/su)
-    expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0\.55/su)
+    expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*background:\s*none/su)
+    expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*opacity:\s*1/su)
+    expect(toucher).toMatch(/\.atelier-bloc__actions \.atelier-icone\s*\{[^}]*width:\s*44px[^}]*height:\s*44px/su)
   })
 
   it('met les boutons d’ajout au papier normal, profond au survol/focus, et centre leur rangée', () => {
