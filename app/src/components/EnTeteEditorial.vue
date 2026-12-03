@@ -25,21 +25,21 @@ import { ChevronRight } from 'lucide-vue-next'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ThemeTabs from '@/components/ThemeTabs.vue'
+import { FIL_ARIANE_LABEL } from '@/components/enTeteContent'
 import EchelleTerritoriale from '@/components/fiche/EchelleTerritoriale.vue'
 import type { SlugOnglet } from '@/fiche/onglets'
 import type { Territoire, Theme } from '@/payload/types'
 
-withDefaults(defineProps<{
+defineProps<{
   fil?: readonly FilArianeEntree[]
   titre?: string
   typeLabel?: string
   echelons?: readonly Territoire[]
   themes?: readonly Theme[]
   selected?: SlugOnglet
+  /** Facultatif : sans valeur, `ThemeTabs` garde son unique libellé par défaut. */
   ariaThemeLabel?: string
-}>(), {
-  ariaThemeLabel: 'Thèmes de la fiche',
-})
+}>()
 
 defineEmits<{ (e: 'select-theme', slug: SlugOnglet): void }>()
 </script>
@@ -48,7 +48,7 @@ defineEmits<{ (e: 'select-theme', slug: SlugOnglet): void }>()
   <div class="fiche-en-tete-surface">
     <div class="fiche-en-tete">
       <slot>
-        <nav v-if="fil?.length" class="fil-ariane" aria-label="Fil d’ariane">
+        <nav v-if="fil?.length" class="fil-ariane" :aria-label="FIL_ARIANE_LABEL">
           <template v-for="(entree, index) in fil" :key="`${entree.label}-${index}`">
             <RouterLink
               v-if="entree.to"

@@ -32,6 +32,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
+import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import BlocProgrammes from '@/components/fiche/BlocProgrammes.vue'
 import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
 import OngletTheme from '@/components/fiche/OngletTheme.vue'
@@ -696,7 +697,7 @@ const listeLien = computed(() =>
 
 /** Le fil d'Ariane de la fiche, rendu par l'en-tête partagé (#1285). */
 const filAriane = computed<FilArianeEntree[]>(() => [
-  { label: 'Accueil', to: '/' },
+  { label: ACCUEIL_LABEL, to: '/' },
   listeLien.value
     ? { label: listeLien.value.nom, to: listeLien.value.chemin, current: true }
     : { label: 'Région', current: true },

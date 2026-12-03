@@ -77,6 +77,15 @@
   background-color: var(--paper);
 }
 
+/* The production cahier keeps its page title below the card's top edge with
+   this shared top padding; the Atelier page uses the same rhythm (#1285). */
+.atelier-page > .page-heading {
+  padding-top: var(--space-3);
+}
+@media (min-width: 761px) {
+  .atelier-page > .page-heading { padding-top: var(--space-12); }
+}
+
 @media (max-width: 760px) {
   .cahier-reader {
     width: calc(100% + 2 * var(--grid-margin-mobile));
@@ -111,6 +120,16 @@
   }
   .mobile-index a[aria-current='page'] { color: var(--ink); }
   .mobile-index a[aria-current='page'] .spine-number { color: var(--red); }
+
+  /* The Atelier's quiet disclosure: no band, no rule, aligned with the Pages'
+     inline margins; production keeps its paper sommaire band. */
+  .mobile-index--quiet {
+    padding: 0 var(--space-4);
+    border-bottom: 0;
+    background: transparent;
+  }
+  .mobile-index--quiet nav { padding: 0 0 18px; }
+  .mobile-index--quiet .atelier-sommaire__commandes { margin-right: 0; }
 }
 
 @media (max-width: 600px) {

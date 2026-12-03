@@ -14,3 +14,11 @@ export const CAHIER_URL_KEY = 'c'
  * change donc pas le lien partagé. `sources` désigne la partie Sources.
  */
 export const CAHIER_PAGE_URL_KEY = 'p'
+
+/**
+ * L'entrée Sommaire de la partie Sources (#1285).
+ *
+ * Ce n'est pas une Page du Cahier ; c'est une sélection possible du même
+ * sommaire, portée par `p=` et par l'ancre `#sources`.
+ */
+export const CAHIER_SOURCES_ENTRY_ID = 'sources'

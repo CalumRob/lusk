@@ -39,6 +39,7 @@ describe('EnTeteEditorial — parties facultatives', () => {
       selected: 'mobilite',
     })
 
+    expect(wrapper.find('.fil-ariane').attributes('aria-label')).toBe('Fil d’ariane')
     expect(wrapper.find('.fil-ariane').text()).toContain('Accueil')
     expect(wrapper.find('.fil-ariane').text()).toContain('Les communes')
     expect(wrapper.find('.fiche-titre h1').text()).toBe('Commune C')
@@ -46,6 +47,8 @@ describe('EnTeteEditorial — parties facultatives', () => {
     expect(wrapper.find('.fiche-actions .echelle-territoriale').exists()).toBe(true)
     expect(wrapper.findAll('[role="tab"]')).toHaveLength(1)
     expect(wrapper.find('.theme-tabs').exists()).toBe(true)
+    // Un seul libellé par défaut, porté par ThemeTabs.
+    expect(wrapper.find('[role="tablist"]').attributes('aria-label')).toBe('Thèmes de la fiche')
   })
 
   it('n’ajoute aucune partie que l’appelant ne fournit pas', async () => {

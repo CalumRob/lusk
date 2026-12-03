@@ -11,10 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
 import {
-  ACCUEIL_LABEL, AJOUTER_PAGE_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE,
+  AJOUTER_PAGE_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE,
   EMPTY_PAGE_TEXT, MES_CAHIERS_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL,
   detailSuppressionCahier, titreSuppressionCahier, titreSuppressionPage,
 } from '../cahier/content'
+import { ACCUEIL_LABEL } from '../components/enTeteContent'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { decodeCahierFragment, encodeCahierFragment, withCahierPage } from '../cahier/fragment'
 import { routes } from '../router'
@@ -178,7 +179,10 @@ describe('atelier — Page ouverte et en-tête partagé', () => {
     expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE])
     const liens = wrapper.findAll('.cahier-spine a')
     expect(liens).toHaveLength(1)
-    expect(liens[0]!.attributes('href')).toBe(`#page-${page(wrapper).attributes('data-page')}`)
+    // L'ancre est l'identité de la Page (`page-…`), jamais un second préfixe.
+    expect(liens[0]!.attributes('href')).toBe(`#${page(wrapper).attributes('data-page')}`)
+    expect(page(wrapper).attributes('id')).toBe(page(wrapper).attributes('data-page'))
+    expect(liens[0]!.attributes('href')).not.toContain('page-page-')
     expect(liens[0]!.find('.spine-number').text()).toBe('01')
     // La Page affichée est explicite dans le fragment, jamais dans la requête.
     expect(router.currentRoute.value.query).toEqual({})
@@ -276,6 +280,16 @@ describe('atelier — Pages', () => {
     expect(pageDuHash(router.currentRoute.value.hash))
       .toBe(sommaireEntrees(wrapper)[1]!.attributes('data-sommaire-id'))
     expect(document.activeElement).toBe(nouvelle.find('.atelier-titre-bouton').element)
+
+    // La Page courante est marquée comme la production, sur les deux sommaire.
+    const [premiereEntree, secondeEntree] = sommaireEntrees(wrapper)
+    expect(premiereEntree!.find('a').attributes('aria-current')).toBeUndefined()
+    expect(secondeEntree!.find('a').attributes('aria-current')).toBe('page')
+    expect(wrapper.findAll('.mobile-index a')[1]!.attributes('aria-current')).toBe('page')
+
+    // Les commandes de déplacement sont attachées à l'entrée qu'elles déplacent.
+    expect(premiereEntree!.find('.atelier-sommaire__deplacer').exists()).toBe(false)
+    expect(secondeEntree!.findAll('.atelier-sommaire__deplacer button')).toHaveLength(2)
 
     // La Page ouverte est la dernière : elle n'a qu'un voisin, vers l'arrière.
     expect(nouvelle.find('.atelier-page__pagination-lien').text()).toContain(DEFAULT_PAGE_TITLE)
@@ -696,9 +710,24 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(source).toContain(':fil="filAriane"')
   })
 
-  it('donne à la bande du Cahier la teinte de la fiche de production', () => {
-    expect(css()).toMatch(/\.atelier-corps\s*\{[^}]*background:\s*var\(--theme-mobilite-wash\)/su)
+  it('donne à la bande du Cahier un rôle éditorial, pas un thème nommé', () => {
+    expect(css()).toMatch(/\.atelier-corps\s*\{[^}]*background:\s*var\(--cahier-band\)/su)
+    expect(css()).not.toContain('var(--theme-mobilite-wash)')
+    const roles = readFileSync(resolve(process.cwd(), 'src', 'styles', 'editorialPageRoles.ts'), 'utf8')
+    expect(roles).toMatch(/['"]--cahier-band['"]\s*:\s*['"]var\(--theme-mobilite-wash\)['"]/u)
     expect(css()).toMatch(/\.atelier\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1/su)
+    // La marge partagée du pied de page est couverte par la même bande.
+    expect(css()).toMatch(/\.atelier::after\s*\{[^}]*top:\s*100%;[^}]*height:\s*var\(--space-16\);[^}]*background:\s*var\(--cahier-band\)/su)
+  })
+
+  it('garde le rôle `cahier` sur la racine de l’Atelier', () => {
+    expect(vue()).toContain('class="atelier editorial-page cahier presentation-editorial cahier--sans-grille"')
+  })
+
+  it('donne à la Page le pas supérieur de la coquille partagée', () => {
+    const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
+    expect(shell).toMatch(/@media \(min-width: 761px\)\s*\{\s*\.atelier-page > \.page-heading\s*\{\s*padding-top:\s*var\(--space-12\)/su)
+    expect(css()).not.toMatch(/\.atelier-page > \.page-heading\s*\{[^}]*padding:\s*var\(--space-3\)/su)
   })
 
   it('met le gestionnaire des Pages dans le sommaire, dans les deux présentations', () => {
@@ -723,12 +752,55 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(mobile).toMatch(/\.atelier-sommaire__commandes\s*\{[^}]*margin-right:\s*var\(--space-4\)/su)
   })
 
+  it('garde le sommaire téléphone discret : ni bande, ni filet, aux marges des Pages', () => {
+    const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
+    expect(vue()).toContain('class="mobile-index mobile-index--quiet"')
+    const quiet = shell.slice(shell.indexOf('.mobile-index--quiet {'))
+    expect(quiet).toMatch(/\.mobile-index--quiet\s*\{[^}]*padding:\s*0 var\(--space-4\)/su)
+    expect(quiet).toMatch(/\.mobile-index--quiet\s*\{[^}]*border-bottom:\s*0/su)
+    expect(quiet).toMatch(/\.mobile-index--quiet\s*\{[^}]*background:\s*transparent/su)
+    expect(quiet).toMatch(/\.mobile-index--quiet nav\s*\{\s*padding:\s*0 0 18px/su)
+  })
+
+  it('marque la Page courante sur le sommaire de bureau et le repli téléphone', () => {
+    const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
+    expect(shell).toMatch(/\.cahier-spine a\[aria-current='page'\][^{]*\{[^}]*color:\s*var\(--ink\)/su)
+    expect(shell).toMatch(/\.cahier-spine a\[aria-current='page'\] \.spine-number\s*\{[^}]*color:\s*var\(--red\)/su)
+    expect(shell).toMatch(/\.mobile-index a\[aria-current='page'\]\s*\{[^}]*color:\s*var\(--ink\)/su)
+    expect(shell).toMatch(/\.mobile-index a\[aria-current='page'\] \.spine-number\s*\{[^}]*color:\s*var\(--red\)/su)
+  })
+
+  it('garde les libellés stables dans la couche contenu, jamais dans la vue', () => {
+    const source = vue()
+    const template = source.slice(source.indexOf('<template>'))
+    for (const literal of [
+      'Navigation entre les pages', 'Ajouter un texte', 'Ajouter une figure',
+      'Aucun cahier sur cet appareil', 'Les sources apparaîtront ici',
+      'Accueil', 'Fil d’ariane', 'Thèmes de la fiche',
+    ]) {
+      expect(template).not.toContain(literal)
+    }
+    expect(source).toContain('AJOUTER_TEXTE_LABEL')
+    expect(source).toContain('AJOUTER_FIGURE_LABEL')
+    expect(source).toContain('MES_CAHIERS_VIDE_TEXT')
+    expect(source).toContain('SOURCES_VIDE_TEXT')
+    expect(source).toContain('supprimerCahierLabel(entree.title)')
+    expect(source).toContain('CAHIER_SOURCES_ENTRY_ID')
+    expect(source).toContain('ACCUEIL_LABEL')
+  })
+
   it('termine la Page par une pagination nommée, sans chevaucher les actions', () => {
     const source = css()
     expect(source).toMatch(/\.atelier-page__pagination\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/su)
     expect(source).toMatch(/\.atelier-page__pagination-lien--suivant\s*\{\s*text-align:\s*right/su)
-    expect(vue()).toContain('pagePrecedenteLabel(entreePrecedente.label)')
-    expect(vue()).toContain('pageSuivanteLabel(entreeSuivante.label)')
+    // Une seule composition pour la Page et les Sources.
+    const pagination = readFileSync(resolve(process.cwd(), 'src', 'atelier', 'PaginationPages.vue'), 'utf8')
+    expect(pagination.match(/<nav/gu)).toHaveLength(1)
+    expect(pagination).toContain('NAVIGATION_PAGES_LABEL')
+    expect(pagination).toContain('pagePrecedenteLabel(precedente.label)')
+    expect(pagination).toContain('pageSuivanteLabel(suivante.label)')
+    expect(vue()).toContain('<PaginationPages')
+    expect(vue()).not.toContain('class="atelier-page__pagination"')
   })
 
   it('n’impose plus de grande hauteur fixe et rend l’état vide en texte discret', () => {

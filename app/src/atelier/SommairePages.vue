@@ -1,8 +1,8 @@
 <script lang="ts">
 /** Une entrée du sommaire : une Page du Cahier, ou la partie Sources. */
 export interface EntreeSommaire {
+  /** L'identité stable de la Page (`page-…`) ou `sources` ; sert aussi d'ancre. */
   id: string
-  ancre: string
   numero: string
   label: string
   /** Seules les Pages se réordonnent ; les Sources restent en fin de Cahier. */
@@ -17,21 +17,20 @@ export interface EntreeSommaire {
  * Le sommaire du Cahier et son gestionnaire de Pages (#1285).
  *
  * Une seule entrée est affichée à la fois dans le Cahier ; le sommaire les
- * liste toutes et choisit celle qui est ouverte. Les Pages se réordonnent ici
- * — au clavier par Monter/Descendre, au doigt par les mêmes boutons, à la
- * souris par glisser-déposer — et « Ajouter une page » vit sous la liste.
- * L'Atelier emploie le même composant dans la colonne de bureau et dans le
- * repli téléphone : aucune commande n'existe en deux exemplaires.
+ * liste toutes et choisit celle qui est ouverte. Les commandes de déplacement
+ * vivent sur l'entrée sélectionnée qu'elles déplacent, jamais dans un bloc
+ * détaché : on voit quelle Page bouge, au clavier comme au doigt. L'entrée
+ * courante porte `aria-current="page"`, le même repère sur ordinateur et au
+ * téléphone. « Ajouter une page » vit sous la liste, sur le papier du Cahier.
  */
 import { ChevronDown, ChevronUp } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
 
 import IconButton from '@/atelier/IconButton.vue'
 import {
   AJOUTER_PAGE_LABEL, descendrePageLabel, monterPageLabel,
 } from '@/cahier/content'
 
-const props = defineProps<{
+defineProps<{
   entrees: readonly EntreeSommaire[]
   selection: string
   label: string
@@ -39,20 +38,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'selectionner', id: string): void
-  (e: 'monter'): void
-  (e: 'descendre'): void
+  (e: 'monter', id: string): void
+  (e: 'descendre', id: string): void
   (e: 'ajouter'): void
   (e: 'deplacer-vers', id: string, cibleId: string): void
 }>()
 
-const entreeSelectionnee = computed(() =>
-  props.entrees.find((entree) => entree.id === props.selection) ?? null)
-
 /** La Page en cours de glissement, quand le navigateur en fournit une. */
-const glissee = ref<string | null>(null)
+let glissee: string | null = null
 
 function commencerGlisser(id: string, event: Event): void {
-  glissee.value = id
+  glissee = id
   const transfert = (event as DragEvent).dataTransfer
   transfert?.setData('text/plain', id)
   if (transfert) transfert.effectAllowed = 'move'
@@ -61,8 +57,8 @@ function commencerGlisser(id: string, event: Event): void {
 function deposer(cibleId: string, event: Event): void {
   event.preventDefault()
   const transfert = (event as DragEvent).dataTransfer
-  const id = glissee.value ?? transfert?.getData('text/plain') ?? null
-  glissee.value = null
+  const id = glissee ?? transfert?.getData('text/plain') ?? null
+  glissee = null
   if (id && id !== cibleId) emit('deplacer-vers', id, cibleId)
 }
 </script>
@@ -81,31 +77,36 @@ function deposer(cibleId: string, event: Event): void {
         @drop="entree.page && deposer(entree.id, $event)"
       >
         <a
-          :href="`#${entree.ancre}`"
+          :href="`#${entree.id}`"
           :aria-current="entree.id === selection ? 'page' : undefined"
           @click.prevent="emit('selectionner', entree.id)"
         >
           <span class="spine-number">{{ entree.numero }}</span>
           <span>{{ entree.label }}</span>
         </a>
+
+        <!-- Les commandes appartiennent à l'entrée qu'elles déplacent. -->
+        <div
+          v-if="entree.id === selection && entree.page"
+          class="atelier-sommaire__deplacer"
+        >
+          <IconButton
+            :icon="ChevronUp"
+            :label="monterPageLabel(entree.label)"
+            :disabled="entree.premiere"
+            @click="emit('monter', entree.id)"
+          />
+          <IconButton
+            :icon="ChevronDown"
+            :label="descendrePageLabel(entree.label)"
+            :disabled="entree.derniere"
+            @click="emit('descendre', entree.id)"
+          />
+        </div>
       </li>
     </ol>
 
     <div class="atelier-sommaire__commandes">
-      <div v-if="entreeSelectionnee?.page" class="atelier-sommaire__deplacer">
-        <IconButton
-          :icon="ChevronUp"
-          :label="monterPageLabel(entreeSelectionnee.label)"
-          :disabled="entreeSelectionnee.premiere"
-          @click="emit('monter')"
-        />
-        <IconButton
-          :icon="ChevronDown"
-          :label="descendrePageLabel(entreeSelectionnee.label)"
-          :disabled="entreeSelectionnee.derniere"
-          @click="emit('descendre')"
-        />
-      </div>
       <button type="button" class="atelier-sommaire-ajouter" @click="emit('ajouter')">
         <span class="atelier-sommaire-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_PAGE_LABEL }}
       </button>
@@ -123,15 +124,16 @@ function deposer(cibleId: string, event: Event): void {
   min-width: 0;
 }
 
-.atelier-sommaire__commandes {
-  display: grid;
-  gap: var(--space-2);
-}
-
 .atelier-sommaire__deplacer {
   display: flex;
   justify-content: flex-end;
   gap: 2px;
+  padding: var(--space-1) 0 var(--space-1) var(--space-4);
+}
+
+.atelier-sommaire__commandes {
+  display: grid;
+  gap: var(--space-2);
 }
 
 /* Le bouton d'ajout suit le papier du Cahier : normal au repos, profond au

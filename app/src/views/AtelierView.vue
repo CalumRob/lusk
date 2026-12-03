@@ -30,25 +30,29 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   LINK_PARAM, decodeAtelierLink, type ProseBlock as ProseBlockState,
 } from '@/atelier'
+import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
 import type { EntreeSommaire } from '@/atelier/SommairePages.vue'
 import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
+import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import {
   cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageBlocCount, pageHasBlocs,
   type Cahier, type CahierPage, type TextBloc,
 } from '@/cahier/cahier'
 import {
-  ACCUEIL_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
-  EMPTY_PAGE_TEXT, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL,
-  SOURCES_LABEL, SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
-  detailSuppressionCahier, detailSuppressionPage, pagePrecedenteLabel, pageSuivanteLabel, retirerPageLabel,
+  AJOUTER_FIGURE_LABEL, AJOUTER_TEXTE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
+  DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL,
+  MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT,
+  SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
+  detailSuppressionCahier, detailSuppressionPage, retirerPageLabel, supprimerCahierLabel,
   titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import {
   cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage,
 } from '@/cahier/fragment'
+import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import AppIcon from '@/components/AppIcon.vue'
 // #1093 — le module TS est l'unique propriétaire des règles de couleur ; la
@@ -114,7 +118,6 @@ const entreesSommaire = computed<EntreeSommaire[]>(() => {
   const courantes = pages.value
   const entrees: EntreeSommaire[] = courantes.map((page, index) => ({
     id: page.id,
-    ancre: `page-${page.id}`,
     numero: numeroPage(index + 1),
     label: page.title || DEFAULT_PAGE_TITLE,
     page: true,
@@ -123,8 +126,7 @@ const entreesSommaire = computed<EntreeSommaire[]>(() => {
   }))
   if (montreSources.value) {
     entrees.push({
-      id: 'sources',
-      ancre: 'sources',
+      id: CAHIER_SOURCES_ENTRY_ID,
       numero: numeroPage(courantes.length + 1),
       label: SOURCES_LABEL,
       page: false,
@@ -139,7 +141,8 @@ const entreeSelectionnee = computed(() =>
   entreesSommaire.value.find((entree) => entree.id === pageSelectionnee.value) ?? entreesSommaire.value[0]!)
 const pageCourante = computed(() =>
   pages.value.find((page) => page.id === pageSelectionnee.value) ?? pages.value[0]!)
-const sourcesAffichees = computed(() => montreSources.value && pageSelectionnee.value === 'sources')
+const sourcesAffichees = computed(() =>
+  montreSources.value && pageSelectionnee.value === CAHIER_SOURCES_ENTRY_ID)
 const indexSelection = computed(() =>
   entreesSommaire.value.findIndex((entree) => entree.id === entreeSelectionnee.value.id))
 const entreePrecedente = computed(() =>
@@ -157,7 +160,7 @@ function numeroPage(numero: number): string {
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {
   return [
     ...candidate.pages.map((page) => page.id),
-    ...(cahierMontreSources(candidate) ? ['sources'] : []),
+    ...(cahierMontreSources(candidate) ? [CAHIER_SOURCES_ENTRY_ID] : []),
   ]
 }
 
@@ -189,7 +192,7 @@ function chargerCahier(nouveau: Cahier, page?: string | null): void {
 
 /** Le focus suit le changement de Page : la tête de la Page ouverte, jamais le sommaire. */
 function focusPage(id: string): void {
-  if (id === 'sources') {
+  if (id === CAHIER_SOURCES_ENTRY_ID) {
     document.getElementById('atelier-sources-titre')?.focus()
     return
   }
@@ -530,7 +533,7 @@ onBeforeUnmount(() => {
 
 <template>
   <article
-    class="atelier editorial-page presentation-editorial cahier--sans-grille"
+    class="atelier editorial-page cahier presentation-editorial cahier--sans-grille"
     :style="EDITORIAL_PAGE_ROLES"
   >
     <EnTeteEditorial :fil="filAriane">
@@ -567,7 +570,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <p v-if="mesCahiers.length === 0" class="atelier-mes-cahiers__vide">
-            Aucun cahier sur cet appareil pour l’instant.
+            {{ MES_CAHIERS_VIDE_TEXT }}
           </p>
           <ul v-else>
             <li v-for="entree in mesCahiers" :key="entree.id">
@@ -577,7 +580,7 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="atelier-supprimer-cahier"
-                :aria-label="`Supprimer ${entree.title}`"
+                :aria-label="supprimerCahierLabel(entree.title)"
                 @click="demanderSuppressionCahier(entree)"
               >
                 <AppIcon :icone="Trash2" :taille="14" aria-hidden="true" />
@@ -587,15 +590,15 @@ onBeforeUnmount(() => {
         </section>
 
         <div class="cahier-reader">
-          <details class="mobile-index">
+          <details class="mobile-index mobile-index--quiet">
             <summary>{{ SOMMAIRE_LABEL }}</summary>
             <SommairePages
               :entrees="entreesSommaire"
               :selection="pageSelectionnee"
               :label="SOMMAIRE_LABEL"
               @selectionner="choisirPage"
-              @monter="deplacerPage(entreeSelectionnee.id, -1)"
-              @descendre="deplacerPage(entreeSelectionnee.id, 1)"
+              @monter="deplacerPage($event, -1)"
+              @descendre="deplacerPage($event, 1)"
               @ajouter="ajouterPage"
               @deplacer-vers="deplacerVers"
             />
@@ -608,8 +611,8 @@ onBeforeUnmount(() => {
               :selection="pageSelectionnee"
               :label="SOMMAIRE_LABEL"
               @selectionner="choisirPage"
-              @monter="deplacerPage(entreeSelectionnee.id, -1)"
-              @descendre="deplacerPage(entreeSelectionnee.id, 1)"
+              @monter="deplacerPage($event, -1)"
+              @descendre="deplacerPage($event, 1)"
               @ajouter="ajouterPage"
               @deplacer-vers="deplacerVers"
             />
@@ -620,7 +623,7 @@ onBeforeUnmount(() => {
               <section
                 v-if="!sourcesAffichees"
                 :key="pageCourante.id"
-                :id="`page-${pageCourante.id}`"
+                :id="pageCourante.id"
                 :data-page="pageCourante.id"
                 class="atelier-page editorial-sheet"
                 :aria-labelledby="`page-titre-${pageCourante.id}`"
@@ -670,40 +673,20 @@ onBeforeUnmount(() => {
                     v-if="CAHIER_FIGURES_ENABLED"
                     type="button"
                     class="atelier-ajouter atelier-ajouter-figure"
-                    title="Ajouter une figure"
+                    :title="AJOUTER_FIGURE_LABEL"
                   >
-                    <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter une figure
+                    <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_FIGURE_LABEL }}
                   </button>
                   <button type="button" class="atelier-ajouter atelier-ajouter-texte" @click="ajouterTexte(pageCourante.id)">
-                    <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter un texte
+                    <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_TEXTE_LABEL }}
                   </button>
                 </div>
 
-                <nav
-                  v-if="entreePrecedente || entreeSuivante"
-                  class="atelier-page__pagination"
-                  aria-label="Navigation entre les pages"
-                >
-                  <button
-                    v-if="entreePrecedente"
-                    type="button"
-                    class="atelier-page__pagination-lien"
-                    :aria-label="pagePrecedenteLabel(entreePrecedente.label)"
-                    @click="choisirPage(entreePrecedente.id)"
-                  >
-                    <span aria-hidden="true">←</span> {{ entreePrecedente.label }}
-                  </button>
-                  <span v-else />
-                  <button
-                    v-if="entreeSuivante"
-                    type="button"
-                    class="atelier-page__pagination-lien atelier-page__pagination-lien--suivant"
-                    :aria-label="pageSuivanteLabel(entreeSuivante.label)"
-                    @click="choisirPage(entreeSuivante.id)"
-                  >
-                    {{ entreeSuivante.label }} <span aria-hidden="true">→</span>
-                  </button>
-                </nav>
+                <PaginationPages
+                  :precedente="entreePrecedente"
+                  :suivante="entreeSuivante"
+                  @selectionner="choisirPage"
+                />
               </section>
 
               <!-- Les Sources n'existent qu'une fois une Figure ou une Image
@@ -711,7 +694,7 @@ onBeforeUnmount(() => {
                    être retirées. #1272 ajoute le type de Bloc. -->
               <section
                 v-if="sourcesAffichees"
-                id="sources"
+                :id="CAHIER_SOURCES_ENTRY_ID"
                 class="atelier-page atelier-sources editorial-sheet"
                 aria-labelledby="atelier-sources-titre"
               >
@@ -721,34 +704,14 @@ onBeforeUnmount(() => {
                   </h2>
                 </header>
                 <p class="atelier-sources__vide">
-                  Les sources apparaîtront ici dès qu’une figure sera ajoutée.
+                  {{ SOURCES_VIDE_TEXT }}
                 </p>
 
-                <nav
-                  v-if="entreePrecedente || entreeSuivante"
-                  class="atelier-page__pagination"
-                  aria-label="Navigation entre les pages"
-                >
-                  <button
-                    v-if="entreePrecedente"
-                    type="button"
-                    class="atelier-page__pagination-lien"
-                    :aria-label="pagePrecedenteLabel(entreePrecedente.label)"
-                    @click="choisirPage(entreePrecedente.id)"
-                  >
-                    <span aria-hidden="true">←</span> {{ entreePrecedente.label }}
-                  </button>
-                  <span v-else />
-                  <button
-                    v-if="entreeSuivante"
-                    type="button"
-                    class="atelier-page__pagination-lien atelier-page__pagination-lien--suivant"
-                    :aria-label="pageSuivanteLabel(entreeSuivante.label)"
-                    @click="choisirPage(entreeSuivante.id)"
-                  >
-                    {{ entreeSuivante.label }} <span aria-hidden="true">→</span>
-                  </button>
-                </nav>
+                <PaginationPages
+                  :precedente="entreePrecedente"
+                  :suivante="entreeSuivante"
+                  @selectionner="choisirPage"
+                />
               </section>
             </div>
           </div>

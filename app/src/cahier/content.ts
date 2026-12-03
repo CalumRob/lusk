@@ -14,14 +14,15 @@ export const SOMMAIRE_LABEL = 'Sommaire'
 
 /* ------------------------------------------------------- Atelier (#1285) */
 
-/** Le fil d'Ariane de l'Atelier : la racine du site, puis l'éditeur. */
-export const ACCUEIL_LABEL = 'Accueil'
+/** Le code du fil d'Ariane de l'Atelier : l'éditeur. « Accueil » est un
+ *  libellé du site, porté par l'en-tête partagé (`components/enTeteContent`). */
 export const ATELIER_LABEL = 'Atelier'
 
 /** Les deux commandes du bandeau, sous le titre du Cahier. */
 export const PARTAGER_LABEL = 'Partager'
 export const LIEN_COPIE_LABEL = 'Lien copié'
 export const MES_CAHIERS_LABEL = 'Mes cahiers'
+export const MES_CAHIERS_VIDE_TEXT = 'Aucun cahier sur cet appareil pour l’instant.'
 
 /** Les libellés d'édition du Cahier et de ses Pages. */
 export const TITRE_CAHIER_LABEL = 'Titre du cahier'
@@ -29,21 +30,36 @@ export const TITRE_PAGE_LABEL = 'Titre de la page'
 
 /** Les commandes du sommaire, seul gestionnaire des Pages. */
 export const AJOUTER_PAGE_LABEL = 'Ajouter une page'
+export const MONTER_PAGE_LABEL = 'Monter la page'
+export const DESCENDRE_PAGE_LABEL = 'Descendre la page'
 export const RETIRER_PAGE_LABEL = 'Retirer la page'
 export const SOURCES_LABEL = 'Sources'
 export const NOUVEAU_CAHIER_LABEL = 'Nouveau cahier'
+export const NAVIGATION_PAGES_LABEL = 'Navigation entre les pages'
+
+/** Les commandes d'insertion d'une Page. */
+export const AJOUTER_TEXTE_LABEL = 'Ajouter un texte'
+export const AJOUTER_FIGURE_LABEL = 'Ajouter une figure'
+
+/** L'état vide de la partie Sources. */
+export const SOURCES_VIDE_TEXT = 'Les sources apparaîtront ici dès qu’une figure sera ajoutée.'
 
 /** Nommer la Page visée rend chaque commande utilisable hors contexte visuel. */
 export function monterPageLabel(titre: string): string {
-  return `Monter la page « ${titre} »`
+  return `${MONTER_PAGE_LABEL} « ${titre} »`
 }
 
 export function descendrePageLabel(titre: string): string {
-  return `Descendre la page « ${titre} »`
+  return `${DESCENDRE_PAGE_LABEL} « ${titre} »`
 }
 
 export function retirerPageLabel(titre: string): string {
-  return `Retirer la page « ${titre} »`
+  return `${RETIRER_PAGE_LABEL} « ${titre} »`
+}
+
+/** La commande de suppression d'un Cahier de « Mes cahiers », nommée. */
+export function supprimerCahierLabel(titre: string): string {
+  return `Supprimer ${titre}`
 }
 
 /** Les deux extrémités d'une Page, nommées par le titre qu'elles ouvrent. */
