@@ -22,7 +22,7 @@ export const NOMS_THEMES: Record<Theme, string> = {
   mobilite: 'Mobilité',
   demographie: 'Démographie',
   habitat: 'Habitat',
-  economie: 'Économie/Emploi',
+  economie: 'Économie',
   milieux: 'Milieux',
   programmes: 'Programmes et subventions',
 }

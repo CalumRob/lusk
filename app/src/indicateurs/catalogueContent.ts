@@ -19,7 +19,6 @@ export interface SousGroupeCatalogueContent {
 
 export interface ThemeCatalogueContent {
   readonly theme: Theme
-  readonly label: string
   readonly sousGroupes: readonly SousGroupeCatalogueContent[]
 }
 
@@ -31,7 +30,6 @@ export interface ThemeCatalogueContent {
 export const CONTENU_CATALOGUE_INDICATEURS = [
   {
     theme: 'mobilite',
-    label: 'Mobilité',
     sousGroupes: [
       {
         key: 'partage-de-lespace-public',
@@ -71,7 +69,6 @@ export const CONTENU_CATALOGUE_INDICATEURS = [
   },
   {
     theme: 'demographie',
-    label: 'Démographie',
     sousGroupes: [
       {
         key: 'etat-de-la-population',
@@ -93,7 +90,6 @@ export const CONTENU_CATALOGUE_INDICATEURS = [
   },
   {
     theme: 'habitat',
-    label: 'Habitat',
     sousGroupes: [
       {
         key: 'composition-du-parc',
@@ -124,7 +120,6 @@ export const CONTENU_CATALOGUE_INDICATEURS = [
   },
   {
     theme: 'economie',
-    label: 'Économie/Emploi',
     sousGroupes: [
       {
         key: 'sante-et-taille',
@@ -145,7 +140,6 @@ export const CONTENU_CATALOGUE_INDICATEURS = [
   },
   {
     theme: 'milieux',
-    label: 'Milieux',
     sousGroupes: [
       {
         key: 'artificialisation',
@@ -159,7 +153,6 @@ export const CONTENU_CATALOGUE_INDICATEURS = [
   },
   {
     theme: 'programmes',
-    label: 'Programmes et subventions',
     sousGroupes: [
       {
         key: 'subventions',

@@ -13,6 +13,8 @@ import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClie
 import { LIBELLES_INDICATEURS_APP } from '@/fiche/content/libellesAffichage'
 import type { EntreeRechercheIndicateur } from '@/search/recherche'
 
+import { NOMS_THEMES } from '@/fiche/onglets'
+
 import { CONTENU_CATALOGUE_INDICATEURS } from './catalogueContent'
 import { presentationPageDepuisRessource } from './pagePresentation'
 
@@ -123,7 +125,7 @@ function declarationForPage(
 export function groupesCatalogue(resources: readonly SemanticResourceDeclaration[]): GroupeThemeCatalogue[] {
   return CONTENU_CATALOGUE_INDICATEURS.map((groupe) => ({
     theme: groupe.theme,
-    label: groupe.label,
+    label: NOMS_THEMES[groupe.theme],
     sousGroupes: groupe.sousGroupes.map((sousGroupe) => ({
       key: sousGroupe.key,
       label: sousGroupe.label,

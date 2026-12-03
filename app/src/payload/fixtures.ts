@@ -1189,7 +1189,6 @@ export function chargerAvec(payload: Payload): (fichier: Fichier) => Promise<unk
 export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
   demographie: {
     theme: 'demographie',
-    label: 'Démographie',
     subgroups: [
       {
         key: 'trajectoire-demographique',
@@ -1271,7 +1270,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
   },
   habitat: {
     theme: 'habitat',
-    label: 'Habitat',
     subgroups: [
       {
         key: 'etat-energetique-du-parc',
@@ -1375,7 +1373,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
   },
   economie: {
     theme: 'economie',
-    label: 'Économie/Emploi',
     subgroups: [
       {
         key: 'sante-et-taille',
@@ -1431,7 +1428,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
   },
   milieux: {
     theme: 'milieux',
-    label: 'Milieux',
     subgroups: [
       {
         key: 'artificialisation',
@@ -1517,7 +1513,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
   },
   mobilite: {
     theme: 'mobilite',
-    label: 'Mobilité',
     subgroups: [
       {
         key: 'acces-aux-services',
@@ -1595,7 +1590,6 @@ export const metadonneesThemesFixtures: Record<Theme, ThemeMetadata> = {
   },
   programmes: {
     theme: 'programmes',
-    label: 'Programmes et subventions',
     subgroups: [
       {
         key: 'couverture',

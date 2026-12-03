@@ -70,6 +70,8 @@ import type {
 } from './cahierExportCapture'
 import { provideCahierExportVenue } from './cahierExportVenue'
 import { useCahierBaselineGrid } from './useCahierBaselineGrid'
+import { NOMS_THEMES } from '@/fiche/onglets'
+
 import { supportsStagedNativeRender, useCahierNativeRender } from './cahierNativeRenderContext'
 import type { CahierPresentationContent } from './cahierNativeRenderContext'
 
@@ -139,6 +141,8 @@ const pageElements = new Map<string, HTMLElement>()
 const pageVisibility = new Map<string, boolean>()
 let emittedChapitre: string | null = null
 
+// The theme's display name is app-owned content (NOMS_THEMES), never a copy.
+const nomTheme = computed(() => NOMS_THEMES[props.content.theme])
 const units = computed(() => props.showAllUnits ? props.content.units : props.content.units.slice(0, 1))
 const unit = computed(() => units.value[0] ?? null)
 const aedarSection = provideAedarSectionContext(computed(() => props.content),
@@ -232,7 +236,6 @@ function captureInput(
       nativeRender: {
         content: {
           theme: props.content.theme,
-          label: props.content.label,
           territory: props.content.territory,
           introduction: [],
           sourceRegister: [],
@@ -567,7 +570,7 @@ onBeforeUnmount(() => {
                     </button>
                   </span>
                   <span class="page-heading-context-title">
-                    <span class="page-heading-theme">{{ props.content.label }}</span>
+                    <span class="page-heading-theme">{{ nomTheme }}</span>
                     <span class="page-heading-context-separator" aria-hidden="true">·</span>
                     <span class="page-heading-territory" :title="props.content.territory.name">{{ props.content.territory.name }}</span>
                   </span>

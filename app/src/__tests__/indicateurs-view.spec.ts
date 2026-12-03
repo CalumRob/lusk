@@ -61,7 +61,7 @@ describe('IndicateursView — le catalogue groupé', () => {
       'Mobilité',
       'Démographie',
       'Habitat',
-      'Économie/Emploi',
+      'Économie',
       'Milieux',
       'Programmes et subventions',
     ])
