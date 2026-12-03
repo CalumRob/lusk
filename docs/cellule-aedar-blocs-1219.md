@@ -67,52 +67,68 @@ second writer.
 ## 4. Volume and timing
 
 One clean local run through `pipeline/scripts/measure-cellule-aedar-volume.R` on
-the local `lusk_it_volume` (receipt `volume-1796279844-7532a3f4`; conversion
+the local `lusk_it_volume` (receipt `volume-1796283367-35fc9b67`; conversion
 reused from `cellules-aedar-v3.rds`). The probe reads the real #1217 artefact in
 place, writes the **legacy** layout with the producer's own writers, then the
 **Bloc** layout through the one writer, checks value identity against the
-artefact, and times the **API read functions** (Python assembly included) in
-both stores. PC timings are same-machine comparisons, not Pi latencies.
+artefact, and times the **API's own read functions** and the public HTTP route
+through FastAPI's TestClient, all against the same schema. PC timings are
+same-machine comparisons, not Pi latencies.
+
+All read figures below use the **same intent** on the same territory (`22001`)
+and the same one-TYPEQU facts coordinate / full summary. An earlier run's
+"SQL-only" facts figure read all 235 TYPEQU rows of the territory (12.5 ms) and
+was **not** comparable to the API intent (one TYPEQU, 1 ms); it is replaced by
+the like-for-like measurements below.
 
 | figure | legacy | Bloc |
 |---|---:|---:|
 | rows | 1,155,580 legacy rows | 299,248 Blocs + 2,594 packed groups |
 | store bytes | 1,160.5 MB | **397.8 MB** (2.92× smaller) |
-| `apply` (seconds) | 197.8 | **115.1** (0.58×) |
-| `apply` inside facts/status literals (s) | — | 60.7 |
-| `apply` inside the fact COPY (s) | — | 36.8 |
-| `apply` inside the blocs/source/group COPYs (s) | — | 7.7 |
-| one territory, SQL facts read p50/p95 (ms) | 12.5 / 15.8 | **6.5 / 7.4** |
-| one territory, SQL summary read p50/p95 (ms) | 0.5 / 1.0 | 0.5 / 1.0 |
-| **API** facts read p50/p95 (ms, assembly included) | 1.37 / 1.53 | 9.67 / 11.22 |
-| **API** summary read p50/p95 (ms, assembly included) | 1.46 / 1.53 | 3.18 / 3.52 |
+| `apply` (seconds) | 186.3 | **109.0** (0.58×) |
+| — facts/status literals (s) | — | 54.7 |
+| — fact COPY (s) | — | 35.3 |
+| — blocs/source/group COPYs (s) | — | 9.6 |
+| — transaction overhead/validation (s) | — | 9.4 |
+| API facts, round trips | 6 | 6 |
+| API facts, SQL+fetch p50/p95 (ms) | 1.00 / 1.14 | 0.94 / 0.99 |
+| API facts, Python assembly p50/p95 (ms) | 0.15 / 0.17 | 0.42 / 0.46 |
+| **API facts total p50/p95 (ms)** | **1.15 / 1.31** | **1.35 / 1.42** |
+| API summary, round trips | 6 | 6 |
+| API summary, SQL+fetch p50/p95 (ms) | 1.03 / 1.07 | 0.83 / 0.84 |
+| API summary, Python assembly p50/p95 (ms) | 0.18 / 0.19 | 0.20 / 0.21 |
+| **API summary total p50/p95 (ms)** | **1.21 / 1.26** | **1.03 / 1.05** |
+| HTTP facts p50/p95 (ms, TestClient) | 107.6 / 112.6 | 87.6 / 151.1 |
+| HTTP summary p50/p95 (ms, TestClient) | 70.7 / 106.2 | 72.3 / 109.0 |
 
-`apply` is now **faster** than the legacy apply on this PC (115.1 s vs 197.8 s),
-so ADR-0050's « apply no slower than today » is met. The two changes that got
-there: the array literals are formatted by jsonlite's C encoder in bounded
-chunks (60.7 s instead of ~164 s for `sprintf` per value; the chunking keeps the
-93 M-value buffer out of memory), and a republished version no longer
-re-formats them at all.
+`apply` is **faster** than the legacy apply (109.0 s vs 186.3 s), so ADR-0050's
+« apply no slower than today » is met. The two changes that got there: the array
+literals are formatted by jsonlite's C encoder in bounded chunks (54.7 s instead
+of ~164 s for `sprintf` per value; the chunking keeps the 93 M-value buffer out
+of memory), and a republished version no longer re-formats them at all.
 
-**Read latency is over the ADR's +20 % line on this local measurement.** The
-server-side SQL is faster (facts 6.5 vs 12.5 ms), but the API's Python assembly
-costs 9.67 ms p50 against 1.37 ms for the legacy read. The breakdown of one cold
-Bloc read: marker/registry/reference 14.04 ms, descriptor parse (cached after
-first use) 1.32 ms, `position_rows` 4.82 ms, provenance 3.41 ms. A per-process
-descriptor cache (keyed by serving schema and content version, so a
-republished version misses) already removes the repeated 190 KB JSON parse;
-what remains is the extra round trips and row assembly. This is reported plainly
-for the owner: the local ratio misses +20 %, while the sweep's end-to-end p95
-(which includes HTTP and JSON encoding) is the ADR's actual metric and was not
-measured here.
+**Read latency now meets the ADR's +20 % line on the like-for-like API intent**:
+facts total is +17 % at p50 and +8 % at p95; summary is 15 %/17 % **faster**.
+Both paths do 6 round trips. The read path was closed by:
+
+- one whole Bloc row per (territory, TYPEQU) instead of one row per packed
+  position, so facts/summary fetch one row and map the declared axis in Python;
+- checking only the **requested** Bloc keys in preflight (the old domain check
+  scanned all 299 k stored keys: 74 ms → 17 ms per HTTP request);
+- decoding only the **requested** target identity (the 487 KB descriptor declares
+  1,268 identities; parsing all of them cost ~4 ms per read, now ~0.4 ms);
+- one registry/schema decision per request, with the content version reused from
+  the same row.
+
+The HTTP numbers are the public route through FastAPI's `TestClient` (in-process,
+no network). Their absolute level (~70–150 ms) is dominated by the per-request
+catalogue dependency and the harness; the facts p95 varies run to run (this run
+151 ms, a previous one 107 ms against a legacy 114 ms). The ADR metric is the
+sweep's real end-to-end p95; this harness is the closest local proxy and the
+owner should judge the remaining HTTP spread.
 
 The converter spends 577 s converting 92.8 M values into Blocs (one-off per
-version, outside the `apply` budget). It is the largest remaining cost of the
-switch-over and is recorded as follow-up work.
-
-**Follow-up:** remove the descriptor's per-target identity array from the hot
-read (a generic reference relation keyed by target) if the sweep's p95 confirms
-the local ratio matters.
+version, outside the `apply` budget); it remains follow-up work.
 
 ## 5. #1247 (multi-value `typequ`)
 
