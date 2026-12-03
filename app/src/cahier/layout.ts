@@ -3,61 +3,46 @@
  * colonnes, alignement, Encadrés et déplacements de Rangées et de Blocs.
  *
  * Module pur : il ne connaît ni Vue ni le DOM. Il réutilise l'unique
- * déplacement de liste (`deplacement.ts`, code du #1074) pour les Rangées et
- * les Blocs, comme les Pages. Toute opération qui ne change rien renvoie la
- * Page reçue, afin que la vue puisse annoncer « déjà en première position »
- * sans comparer des copies.
+ * déplacement de liste (`deplacement.ts`, code du #1074) pour les Pages, les
+ * Rangées et les Blocs. Toute opération qui ne change rien renvoie la Page
+ * reçue, afin que la vue puisse annoncer l'extrémité atteinte sans comparer
+ * des copies.
+ *
+ * Une colonne vidée par le déplacement lui-même est retirée et les largeurs
+ * survivantes sont ramenées au ratio égal de leur nouveau nombre ; une colonne
+ * ou une Rangée encore vide que le lecteur vient d'ajouter n'est jamais
+ * supprimée.
  */
 
 import {
-  MAX_COLONNES, RATIOS_COLONNES, newCahierId, ratioSensible,
-  type AlignementRangee, type CahierBloc, type CahierPage, type CahierRangee,
+  ALIGNEMENT_PAR_DEFAUT, MAX_COLONNES, RATIOS_COLONNES, newCahierId, ratioSensible,
+  type AlignementRangee, type CahierBloc, type CahierColonne, type CahierPage, type CahierRangee,
 } from './cahier'
-import { deplacerElement, deplacerElementParDelta } from './deplacement'
+import { deplacerElement, deplacerElementParDelta, deplacerSurElement } from './deplacement'
 
 export { MAX_COLONNES, RATIOS_COLONNES }
-
-/**
- * Ramène des largeurs désirées (parts quelconques) sur le ratio sensible le
- * plus proche pour ce nombre de colonnes. Une seule colonne reste entière.
- */
-export function poidsArrondis(demande: readonly number[]): number[] {
-  const ratios = RATIOS_COLONNES[demande.length]
-  if (!ratios) return demande.map(() => 1)
-  const parts = demande.map((valeur) => (Number.isFinite(valeur) && valeur > 0 ? valeur : 0))
-  const total = parts.reduce((somme, part) => somme + part, 0)
-  if (total <= 0) return [...ratios[0]!]
-  const part = parts.map((valeur) => valeur / total)
-  let meilleur = ratios[0]!
-  let distance = Number.POSITIVE_INFINITY
-  for (const ratio of ratios) {
-    const somme = ratio.reduce((totalRatio, valeur) => totalRatio + valeur, 0)
-    const ecart = ratio.reduce((acc, valeur, index) => acc + Math.abs(valeur / somme - part[index]!), 0)
-    if (ecart < distance) {
-      distance = ecart
-      meilleur = ratio
-    }
-  }
-  return [...meilleur]
-}
 
 /** Une Rangée neuve : une colonne vide, ou le ratio égal du nombre demandé. */
 export function nouvelleRangee(nbColonnes = 1): CahierRangee {
   const ratio = (RATIOS_COLONNES[nbColonnes] ?? RATIOS_COLONNES[1]!)[0]!
   return {
     id: newCahierId('rangee'),
-    alignement: 'haut',
+    alignement: ALIGNEMENT_PAR_DEFAUT,
     colonnes: ratio.map((poids) => ({ poids, blocs: [] })),
   }
+}
+
+/** Les largeurs égales du nombre de colonnes : toujours un ratio sensible. */
+function poidsEgaux(nbColonnes: number): readonly number[] {
+  return RATIOS_COLONNES[nbColonnes]?.[0] ?? [1]
 }
 
 /** Ajoute une colonne vide à droite, en repartant sur des largeurs égales. */
 export function ajouterColonne(rangee: CahierRangee): CahierRangee | null {
   if (rangee.colonnes.length >= MAX_COLONNES) return null
-  const ratio = RATIOS_COLONNES[rangee.colonnes.length + 1]![0]!
+  const ratio = poidsEgaux(rangee.colonnes.length + 1)
   return {
     ...rangee,
-    id: rangee.id,
     colonnes: [
       ...rangee.colonnes.map((colonne, index) => ({ ...colonne, poids: ratio[index]! })),
       { poids: ratio[ratio.length - 1]!, blocs: [] },
@@ -71,12 +56,10 @@ export function inverserColonnes(rangee: CahierRangee): CahierRangee {
   return { ...rangee, colonnes: [...rangee.colonnes].reverse() }
 }
 
-/** Change la répartition des largeurs sans toucher aux Blocs, en ramenant
- * toute demande sur un ratio sensible de la même largeur. */
-export function changerRepartition(rangee: CahierRangee, demande: readonly number[]): CahierRangee {
-  if (demande.length !== rangee.colonnes.length) return rangee
-  const poids = poidsArrondis(demande)
-  if (!ratioSensible(poids)) return rangee
+/** Change la répartition des largeurs vers un autre ratio sensible de la même
+ * largeur. Le sélecteur n'offre que ces ratios ; aucun autre n'est accepté. */
+export function changerRepartition(rangee: CahierRangee, poids: readonly number[]): CahierRangee {
+  if (poids.length !== rangee.colonnes.length || !ratioSensible(poids)) return rangee
   if (rangee.colonnes.every((colonne, index) => colonne.poids === poids[index])) return rangee
   return {
     ...rangee,
@@ -93,30 +76,32 @@ export function changerAlignement(rangee: CahierRangee, alignement: AlignementRa
 /* ------------------------------------------------------------- Encadrés */
 
 /**
- * Une identité d'Encadré ne décrit qu'une suite contiguë : si un déplacement
- * sépare deux tronçons qui la partagent, le second reçoit une nouvelle
- * identité. L'Encadré ne porte que son identité, jamais un titre ou un contenu.
+ * Une identité d'Encadré ne décrit qu'une suite contiguë : chaque tronçon
+ * ultérieur qui réutilise une identité déjà vue reçoit une identité neuve,
+ * pour tout le tronçon à la fois. `e,e,-,e,e` donne donc deux cadres, jamais
+ * trois. L'Encadré ne porte que son identité.
  */
-function normaliserEncadres(rangees: readonly CahierRangee[]): CahierRangee[] {
+export function normaliserEncadres(rangees: readonly CahierRangee[]): CahierRangee[] {
   const vus = new Set<string>()
-  let precedent: string | undefined
-  return rangees.map((rangee) => {
-    const encadre = rangee.encadre
-    if (!encadre) {
-      precedent = undefined
-      return rangee
+  const resultat: CahierRangee[] = []
+  for (let debut = 0; debut < rangees.length;) {
+    const identite = rangees[debut]!.encadre
+    if (!identite) {
+      resultat.push(rangees[debut]!)
+      debut += 1
+      continue
     }
-    if (encadre === precedent) return rangee
-    if (vus.has(encadre)) {
-      const neuve = newCahierId('encadre')
-      vus.add(neuve)
-      precedent = neuve
-      return { ...rangee, encadre: neuve }
+    let fin = debut
+    while (fin + 1 < rangees.length && rangees[fin + 1]!.encadre === identite) fin += 1
+    const resolue = vus.has(identite) ? newCahierId('encadre') : identite
+    vus.add(resolue)
+    for (let index = debut; index <= fin; index += 1) {
+      const rangee = rangees[index]!
+      resultat.push(rangee.encadre === resolue ? rangee : { ...rangee, encadre: resolue })
     }
-    vus.add(encadre)
-    precedent = encadre
-    return rangee
-  })
+    debut = fin + 1
+  }
+  return resultat
 }
 
 function sansEncadre(rangee: CahierRangee): CahierRangee {
@@ -124,6 +109,22 @@ function sansEncadre(rangee: CahierRangee): CahierRangee {
   const copie = { ...rangee }
   delete copie.encadre
   return copie
+}
+
+/** Les bornes d'Encadré d'une Rangée : identité, ouverture et fermeture. */
+export interface BornesEncadre {
+  id: string | null
+  debut: boolean
+  fin: boolean
+}
+
+export function bornesEncadre(page: CahierPage, index: number): BornesEncadre {
+  const id = page.rangees[index]?.encadre ?? null
+  return {
+    id,
+    debut: id !== null && page.rangees[index - 1]?.encadre !== id,
+    fin: id !== null && page.rangees[index + 1]?.encadre !== id,
+  }
 }
 
 /**
@@ -149,7 +150,8 @@ export function basculerEncadre(page: CahierPage, rangeeId: string): CahierPage 
 
 /* ----------------------------------------------------------- Rangées */
 
-function remplacerRangee(page: CahierPage, index: number, rangee: CahierRangee): CahierPage {
+/** Remplace une Rangée par son index dans la Page. */
+export function remplacerRangee(page: CahierPage, index: number, rangee: CahierRangee): CahierPage {
   return { ...page, rangees: page.rangees.map((courante, courant) => courant === index ? rangee : courante) }
 }
 
@@ -158,6 +160,17 @@ export function deplacerRangeeVers(page: CahierPage, rangeeId: string, avantInde
   const index = page.rangees.findIndex((rangee) => rangee.id === rangeeId)
   if (index < 0) return page
   const rangees = deplacerElement(page.rangees, index, avantIndex)
+  if (rangees === page.rangees) return page
+  return { ...page, rangees: normaliserEncadres(rangees) }
+}
+
+/** Dépose une Rangée sur une autre : la convention unique de dépôt sur un
+ * élément (après en descendant, avant en montant). */
+export function deplacerRangeeSur(page: CahierPage, rangeeId: string, cibleId: string): CahierPage {
+  const depuis = page.rangees.findIndex((rangee) => rangee.id === rangeeId)
+  const cible = page.rangees.findIndex((rangee) => rangee.id === cibleId)
+  if (depuis < 0 || cible < 0) return page
+  const rangees = deplacerSurElement(page.rangees, depuis, cible)
   if (rangees === page.rangees) return page
   return { ...page, rangees: normaliserEncadres(rangees) }
 }
@@ -197,13 +210,22 @@ export function positionBloc(page: CahierPage, blocId: string): number | null {
   return index < 0 ? null : index + 1
 }
 
-interface LocalisationBloc {
+export interface LocalisationBloc {
   rangeeIndex: number
   colonneIndex: number
   blocIndex: number
 }
 
-function localiserBloc(page: CahierPage, blocId: string): LocalisationBloc | null {
+/** La position d'un Bloc dans sa Rangée et sa colonne, jamais une position
+ * globale : l'annonce et le nom de la poignée partagent ce cadre. */
+export interface PositionBloc {
+  position: number
+  total: number
+  colonne: { position: number; total: number }
+  rangee: { position: number; total: number }
+}
+
+export function localiserBloc(page: CahierPage, blocId: string): LocalisationBloc | null {
   for (const [rangeeIndex, rangee] of page.rangees.entries()) {
     for (const [colonneIndex, colonne] of rangee.colonnes.entries()) {
       const blocIndex = colonne.blocs.findIndex((bloc) => bloc.id === blocId)
@@ -213,13 +235,33 @@ function localiserBloc(page: CahierPage, blocId: string): LocalisationBloc | nul
   return null
 }
 
+export function positionBlocDetaillee(page: CahierPage, blocId: string): PositionBloc | null {
+  const localisation = localiserBloc(page, blocId)
+  if (!localisation) return null
+  const rangee = page.rangees[localisation.rangeeIndex]!
+  const colonne = rangee.colonnes[localisation.colonneIndex]!
+  return {
+    position: localisation.blocIndex + 1,
+    total: colonne.blocs.length,
+    colonne: { position: localisation.colonneIndex + 1, total: rangee.colonnes.length },
+    rangee: { position: localisation.rangeeIndex + 1, total: page.rangees.length },
+  }
+}
+
+/** L'emplacement courant d'un Bloc, nommé une fois pour les destinations. */
+export interface EmplacementBloc {
+  rangeeId: string
+  colonneIndex: number
+  index: number
+}
+
 /**
  * Où lâcher un Bloc : dans une colonne existante, à un rang précis, ou à côté
  * d'une colonne, ce qui crée une colonne (une Rangée n'en porte jamais plus de
  * trois).
  */
 export type DestinationBloc =
-  | { type: 'colonne'; rangeeId: string; colonneIndex: number; index: number }
+  | ({ type: 'colonne' } & EmplacementBloc)
   | { type: 'colonne-voisine'; rangeeId: string; colonneIndex: number; cote: 'gauche' | 'droite' }
 
 function clonerPourEdition(page: CahierPage): CahierPage {
@@ -232,16 +274,31 @@ function clonerPourEdition(page: CahierPage): CahierPage {
   }
 }
 
-function elaguer(page: CahierPage): CahierPage {
-  return {
-    ...page,
-    rangees: page.rangees
-      .map((rangee) => ({
-        ...rangee,
-        colonnes: rangee.colonnes.filter((colonne) => colonne.blocs.length > 0),
-      }))
-      .filter((rangee) => rangee.colonnes.length > 0),
+/**
+ * Retire la colonne que le déplacement vient de vider, jamais une autre. Si
+ * la Rangée n'a plus de colonne, elle disparaît avec elle ; les largeurs
+ * survivantes repartent sur le ratio égal de leur nouveau nombre.
+ */
+function elaguerColonneVidee(
+  page: CahierPage,
+  rangeeId: string,
+  colonneVidee: CahierColonne,
+): CahierPage {
+  if (colonneVidee.blocs.length > 0) return page
+  const rangeeIndex = page.rangees.findIndex((rangee) => rangee.id === rangeeId)
+  if (rangeeIndex < 0) return page
+  const rangee = page.rangees[rangeeIndex]!
+  const colonneIndex = rangee.colonnes.indexOf(colonneVidee)
+  if (colonneIndex < 0) return page
+  const colonnes = rangee.colonnes.filter((_, index) => index !== colonneIndex)
+  if (colonnes.length === 0) {
+    return { ...page, rangees: page.rangees.filter((_, index) => index !== rangeeIndex) }
   }
+  const ratio = poidsEgaux(colonnes.length)
+  return remplacerRangee(page, rangeeIndex, {
+    ...rangee,
+    colonnes: colonnes.map((colonne, index) => ({ ...colonne, poids: ratio[index]! })),
+  })
 }
 
 export function deplacerBloc(page: CahierPage, blocId: string, destination: DestinationBloc): CahierPage {
@@ -253,12 +310,8 @@ export function deplacerBloc(page: CahierPage, blocId: string, destination: Dest
 
   if (destination.type === 'colonne') {
     const cible = page.rangees.find((rangee) => rangee.id === destination.rangeeId)
-    if (!cible || !cible.colonnes[destination.colonneIndex]) return page
-    if (destination.index < 0 || destination.index > cible.colonnes[destination.colonneIndex]!.blocs.length
-      + (sourceRangee.id === cible.id && source.colonneIndex === destination.colonneIndex ? 1 : 0)) {
-      return page
-    }
-
+    const cibleColonne = cible?.colonnes[destination.colonneIndex]
+    if (!cible || !cibleColonne) return page
     if (sourceRangee.id === cible.id && source.colonneIndex === destination.colonneIndex) {
       const blocs = deplacerElement(sourceColonne.blocs, source.blocIndex, destination.index)
       if (blocs === sourceColonne.blocs) return page
@@ -268,15 +321,16 @@ export function deplacerBloc(page: CahierPage, blocId: string, destination: Dest
           index === source.colonneIndex ? { ...colonne, blocs: [...blocs] } : colonne),
       })
     }
+    if (destination.index < 0 || destination.index > cibleColonne.blocs.length) return page
 
     const copie = clonerPourEdition(page)
-    copie.rangees[source.rangeeIndex]!.colonnes[source.colonneIndex]!.blocs.splice(source.blocIndex, 1)
-    const cibleCopie = copie.rangees.find((rangee) => rangee.id === destination.rangeeId)
-    if (!cibleCopie) return page
-    const colonneCopie = cibleCopie.colonnes[destination.colonneIndex]
-    if (!colonneCopie) return page
-    colonneCopie.blocs.splice(Math.min(destination.index, colonneCopie.blocs.length), 0, bloc)
-    return elaguer(copie)
+    const sourceColonneCopie = copie.rangees[source.rangeeIndex]!.colonnes[source.colonneIndex]!
+    sourceColonneCopie.blocs.splice(source.blocIndex, 1)
+    const cibleCopie = copie.rangees.find((rangee) => rangee.id === destination.rangeeId)!
+    const cibleColonneCopie = cibleCopie.colonnes[destination.colonneIndex]!
+    cibleColonneCopie.blocs.splice(
+      Math.min(destination.index, cibleColonneCopie.blocs.length), 0, bloc)
+    return elaguerColonneVidee(copie, sourceRangee.id, sourceColonneCopie)
   }
 
   const cible = page.rangees.find((rangee) => rangee.id === destination.rangeeId)
@@ -284,17 +338,45 @@ export function deplacerBloc(page: CahierPage, blocId: string, destination: Dest
   if (cible.colonnes.length >= MAX_COLONNES) return page
 
   const copie = clonerPourEdition(page)
-  copie.rangees[source.rangeeIndex]!.colonnes[source.colonneIndex]!.blocs.splice(source.blocIndex, 1)
-  const cibleCopie = copie.rangees.find((rangee) => rangee.id === destination.rangeeId)
-  if (!cibleCopie) return page
-  const ratio = RATIOS_COLONNES[cibleCopie.colonnes.length + 1]![0]!
-  const colonnes = cibleCopie.colonnes.map((colonne, index) => ({ ...colonne, poids: ratio[index]! }))
+  const sourceColonneCopie = copie.rangees[source.rangeeIndex]!.colonnes[source.colonneIndex]!
+  sourceColonneCopie.blocs.splice(source.blocIndex, 1)
+  const cibleCopie = copie.rangees.find((rangee) => rangee.id === destination.rangeeId)!
+  const ratio = poidsEgaux(cibleCopie.colonnes.length + 1)
+  const colonnes = [...cibleCopie.colonnes]
+  colonnes.forEach((colonne, index) => { colonne.poids = ratio[index]! })
   const position = destination.colonneIndex + (destination.cote === 'droite' ? 1 : 0)
   colonnes.splice(position, 0, { poids: ratio[position]!, blocs: [bloc] })
-  const rangee = { ...cibleCopie, colonnes }
-  const indexCible = copie.rangees.findIndex((courante) => courante.id === rangee.id)
-  copie.rangees[indexCible] = rangee
-  return elaguer(copie)
+  const indexCible = copie.rangees.findIndex((rangee) => rangee.id === cibleCopie.id)
+  copie.rangees[indexCible] = { ...cibleCopie, colonnes }
+  return elaguerColonneVidee(copie, sourceRangee.id, sourceColonneCopie)
+}
+
+/** Dépose un Bloc sur un autre : après en descendant, avant en montant ; dans
+ * une autre colonne, avant le Bloc visé. */
+export function deplacerBlocSurBloc(
+  page: CahierPage,
+  blocId: string,
+  rangeeId: string,
+  colonneIndex: number,
+  cibleIndex: number,
+): CahierPage {
+  const source = localiserBloc(page, blocId)
+  const cible = page.rangees.find((rangee) => rangee.id === rangeeId)
+  if (!source || !cible?.colonnes[colonneIndex]) return page
+  if (source.rangeeIndex === page.rangees.indexOf(cible)
+    && source.colonneIndex === colonneIndex) {
+    const colonne = cible.colonnes[colonneIndex]!
+    const blocs = deplacerSurElement(colonne.blocs, source.blocIndex, cibleIndex)
+    if (blocs === colonne.blocs) return page
+    return remplacerRangee(page, source.rangeeIndex, {
+      ...cible,
+      colonnes: cible.colonnes.map((courante, index) =>
+        index === colonneIndex ? { ...courante, blocs: [...blocs] } : courante),
+    })
+  }
+  return deplacerBloc(page, blocId, {
+    type: 'colonne', rangeeId, colonneIndex, index: cibleIndex,
+  })
 }
 
 /** Monte ou descend un Bloc dans sa colonne, d'un cran. */
@@ -303,12 +385,65 @@ export function deplacerBlocDelta(page: CahierPage, blocId: string, delta: -1 | 
   if (!source) return page
   const rangee = page.rangees[source.rangeeIndex]!
   const colonne = rangee.colonnes[source.colonneIndex]!
-  const cible = source.blocIndex + delta
-  if (cible < 0 || cible >= colonne.blocs.length) return page
+  const blocs = deplacerElementParDelta(colonne.blocs, source.blocIndex, delta)
+  if (blocs === colonne.blocs) return page
+  return remplacerRangee(page, source.rangeeIndex, {
+    ...rangee,
+    colonnes: rangee.colonnes.map((courante, index) =>
+      index === source.colonneIndex ? { ...courante, blocs: [...blocs] } : courante),
+  })
+}
+
+/** Déplace un Bloc vers la colonne voisine, en l'ajoutant à sa fin. */
+export function deplacerBlocVersColonne(
+  page: CahierPage,
+  blocId: string,
+  delta: -1 | 1,
+): CahierPage {
+  const source = localiserBloc(page, blocId)
+  if (!source) return page
+  const rangee = page.rangees[source.rangeeIndex]!
+  const cible = source.colonneIndex + delta
+  const colonne = rangee.colonnes[cible]
+  if (!colonne) return page
   return deplacerBloc(page, blocId, {
     type: 'colonne',
     rangeeId: rangee.id,
+    colonneIndex: cible,
+    index: colonne.blocs.length,
+  })
+}
+
+/** Déplace un Bloc vers la Rangée voisine, dans la colonne la plus proche. */
+export function deplacerBlocVersRangee(
+  page: CahierPage,
+  blocId: string,
+  delta: -1 | 1,
+): CahierPage {
+  const source = localiserBloc(page, blocId)
+  if (!source) return page
+  const cible = page.rangees[source.rangeeIndex + delta]
+  if (!cible) return page
+  const colonneIndex = Math.min(source.colonneIndex, cible.colonnes.length - 1)
+  const colonne = cible.colonnes[colonneIndex]
+  if (!colonne) return page
+  return deplacerBloc(page, blocId, {
+    type: 'colonne',
+    rangeeId: cible.id,
+    colonneIndex,
+    index: colonne.blocs.length,
+  })
+}
+
+/** Crée une colonne voisine à celle du Bloc et l'y place. */
+export function placerBlocACote(page: CahierPage, blocId: string, cote: 'gauche' | 'droite' = 'droite'): CahierPage {
+  const source = localiserBloc(page, blocId)
+  if (!source) return page
+  const rangee = page.rangees[source.rangeeIndex]!
+  return deplacerBloc(page, blocId, {
+    type: 'colonne-voisine',
+    rangeeId: rangee.id,
     colonneIndex: source.colonneIndex,
-    index: delta < 0 ? cible : cible + 1,
+    cote,
   })
 }

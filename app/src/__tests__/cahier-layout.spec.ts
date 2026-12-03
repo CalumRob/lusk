@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, type CahierColonne, type CahierPage, type CahierRangee,
+  CAHIER_SCHEMA_VERSION, parseCahier, type Cahier, type CahierColonne, type CahierPage, type CahierRangee,
 } from '../cahier/cahier'
 import {
-  RATIOS_COLONNES, ajouterColonne, basculerEncadre, blocsEnLecture, changerAlignement,
-  changerRepartition, deplacerBloc, deplacerBlocDelta, deplacerRangee, deplacerRangeeVers,
-  inverserColonnes, poidsArrondis, positionBloc, positionRangee, retirerRangee,
+  RATIOS_COLONNES, ajouterColonne, basculerEncadre, blocsEnLecture, bornesEncadre,
+  changerAlignement, changerRepartition, deplacerBloc, deplacerBlocDelta, deplacerBlocSurBloc,
+  deplacerBlocVersColonne, deplacerBlocVersRangee, deplacerRangee, deplacerRangeeSur,
+  deplacerRangeeVers, inverserColonnes, localiserBloc, normaliserEncadres, placerBlocACote,
+  positionBloc, positionBlocDetaillee, positionRangee, remplacerRangee, retirerRangee,
 } from '../cahier/layout'
 
 /**
@@ -42,17 +44,62 @@ function page(...rangees: CahierRangee[]): CahierPage {
   return { id: `page-${rangees.length}`, title: 'Page', rangees }
 }
 
-describe('Rangées — largeurs relatives et répartition', () => {
-  it('ramène une demande de largeurs sur les ratios attendus pour le nombre de colonnes', () => {
-    expect(poidsArrondis([0.2, 0.8])).toEqual([1, 2])
-    expect(poidsArrondis([0.7, 0.3])).toEqual([2, 1])
-    expect(poidsArrondis([0.5, 0.5])).toEqual([1, 1])
-    expect(poidsArrondis([0.34, 0.33, 0.33])).toEqual([1, 1, 1])
-    expect(poidsArrondis([0.25, 0.5, 0.25])).toEqual([1, 2, 1])
-    expect(poidsArrondis([0.5, 0.25, 0.25])).toEqual([2, 1, 1])
-    expect(poidsArrondis([1])).toEqual([1])
-  })
+function cahier(page: CahierPage): Cahier {
+  return { schemaVersion: CAHIER_SCHEMA_VERSION, id: 'cahier-test', title: 'Test', pages: [page] }
+}
 
+function accepte(page: CahierPage): void {
+  const resultat = parseCahier(JSON.parse(JSON.stringify(cahier(page))))
+  expect(resultat.ok, resultat.ok ? '' : `${resultat.rejection}: ${resultat.detail}`).toBe(true)
+}
+
+function toutesLesOperations(pageInitiale: CahierPage): CahierPage[] {
+  const resultats: CahierPage[] = []
+  for (const [index, rangee] of pageInitiale.rangees.entries()) {
+    resultats.push(remplacerRangee(pageInitiale, index, changerAlignement(rangee, 'centre')))
+    resultats.push(remplacerRangee(pageInitiale, index, inverserColonnes(rangee)))
+    resultats.push(basculerEncadre(pageInitiale, rangee.id))
+    const ajoutee = ajouterColonne(rangee)
+    if (ajoutee) resultats.push(remplacerRangee(pageInitiale, index, ajoutee))
+    for (const ratio of RATIOS_COLONNES[rangee.colonnes.length] ?? []) {
+      resultats.push(remplacerRangee(pageInitiale, index, changerRepartition(rangee, ratio)))
+    }
+    for (const [colonneIndex, colonne] of rangee.colonnes.entries()) {
+      for (const bloc of colonne.blocs) {
+        resultats.push(deplacerBlocDelta(pageInitiale, bloc.id, 1))
+        resultats.push(deplacerBlocVersColonne(pageInitiale, bloc.id, 1))
+        resultats.push(deplacerBlocVersColonne(pageInitiale, bloc.id, -1))
+        resultats.push(deplacerBlocVersRangee(pageInitiale, bloc.id, 1))
+        resultats.push(deplacerBlocVersRangee(pageInitiale, bloc.id, -1))
+        resultats.push(placerBlocACote(pageInitiale, bloc.id, 'droite'))
+        resultats.push(placerBlocACote(pageInitiale, bloc.id, 'gauche'))
+        for (const [cibleIndex, cible] of rangee.colonnes.entries()) {
+          resultats.push(deplacerBloc(pageInitiale, bloc.id, {
+            type: 'colonne', rangeeId: rangee.id, colonneIndex: cibleIndex, index: cible.blocs.length,
+          }))
+          if (cible.blocs[0]) {
+            resultats.push(deplacerBlocSurBloc(
+              pageInitiale, bloc.id, rangee.id, cibleIndex, 0))
+          }
+        }
+      }
+      if (colonne.blocs[0]) {
+        resultats.push(deplacerBloc(pageInitiale, colonne.blocs[0].id, {
+          type: 'colonne-voisine', rangeeId: rangee.id, colonneIndex, cote: 'droite',
+        }))
+      }
+    }
+  }
+  if (pageInitiale.rangees.length > 1) {
+    const premiere = pageInitiale.rangees[0]!
+    resultats.push(deplacerRangee(pageInitiale, premiere.id, 1))
+    resultats.push(deplacerRangeeSur(pageInitiale, premiere.id, pageInitiale.rangees[1]!.id))
+    resultats.push(retirerRangee(pageInitiale, premiere.id))
+  }
+  return resultats
+}
+
+describe('Rangées — largeurs relatives et répartition', () => {
   it('ne propose que des ratios sensibles, et seulement pour une à trois colonnes', () => {
     expect(RATIOS_COLONNES[1]).toEqual([[1]])
     expect(RATIOS_COLONNES[2]).toEqual([[1, 1], [2, 1], [1, 2]])
@@ -80,16 +127,13 @@ describe('Rangées — largeurs relatives et répartition', () => {
     expect(apres.colonnes.map((c) => c.poids)).toEqual([1, 2])
   })
 
-  it('change la répartition vers un ratio sensible de la même largeur', () => {
+  it('change la répartition seulement vers un ratio sensible de la même largeur', () => {
     const avant = rangee('r', [1, 1], [[texte('a')], [texte('b')]])
     const apres = changerRepartition(avant, [2, 1])
 
     expect(apres.colonnes.map((c) => c.poids)).toEqual([2, 1])
     expect(apres.colonnes[0]!.blocs).toEqual([texte('a')])
-    // Une demande quelconque est ramenée au ratio sensible le plus proche.
-    expect(changerRepartition(avant, [3, 1]).colonnes.map((c) => c.poids)).toEqual([2, 1])
-    expect(changerRepartition(avant, [0.3, 0.7]).colonnes.map((c) => c.poids)).toEqual([1, 2])
-    // Un nombre de colonnes différent ne s'applique pas.
+    expect(changerRepartition(avant, [3, 1])).toBe(avant)
     expect(changerRepartition(avant, [1, 1, 1])).toBe(avant)
   })
 
@@ -142,6 +186,30 @@ describe('Encadrés — des Rangées contiguës, rien de plus', () => {
     expect(ids(scinde)[2]).toEqual(expect.any(String))
     expect(ids(scinde)[2]).not.toBe(ids(scinde)[0])
   })
+
+  it('rend deux cadres pour e,e,-,e,e, jamais trois', () => {
+    const normalise = normaliserEncadres([
+      rangee('r1', [1], [], 'e'),
+      rangee('r2', [1], [], 'e'),
+      rangee('r3', [1]),
+      rangee('r4', [1], [], 'e'),
+      rangee('r5', [1], [], 'e'),
+    ])
+    expect(normalise.map((r) => r.encadre ?? null))
+      .toEqual(['e', 'e', null, expect.any(String), normalise[3]!.encadre])
+    expect(normalise[3]!.encadre).not.toBe('e')
+    expect(normalise[4]!.encadre).toBe(normalise[3]!.encadre)
+  })
+
+  it('lit les bornes d’un Encadré, y compris sur une Rangée seule', () => {
+    const p = page(
+      rangee('r1', [1]), rangee('r2', [1], [], 'e'), rangee('r3', [1], [], 'e'), rangee('r4', [1]),
+    )
+    expect(bornesEncadre(p, 0)).toEqual({ id: null, debut: false, fin: false })
+    expect(bornesEncadre(p, 1)).toEqual({ id: 'e', debut: true, fin: false })
+    expect(bornesEncadre(p, 2)).toEqual({ id: 'e', debut: false, fin: true })
+    expect(bornesEncadre(p, 3)).toEqual({ id: null, debut: false, fin: false })
+  })
 })
 
 describe('Déplacements de Rangées', () => {
@@ -158,6 +226,14 @@ describe('Déplacements de Rangées', () => {
     expect(positionRangee(apres, 'r1')).toBe(2)
   })
 
+  it('dépose une Rangée sur une autre, dans le sens du geste', () => {
+    const avant = page(rangee('r1', [1]), rangee('r2', [1]), rangee('r3', [1]))
+    expect(deplacerRangeeSur(avant, 'r1', 'r2').rangees.map((r) => r.id))
+      .toEqual(['r2', 'r1', 'r3'])
+    expect(deplacerRangeeSur(avant, 'r3', 'r2').rangees.map((r) => r.id))
+      .toEqual(['r1', 'r3', 'r2'])
+  })
+
   it('déplace d’un cran avec le même mécanisme, et ne bouge pas hors des bornes', () => {
     const avant = page(rangee('r1', [1]), rangee('r2', [1]))
 
@@ -171,7 +247,6 @@ describe('Déplacements de Rangées', () => {
     p = basculerEncadre(p, 'r1')
     p = basculerEncadre(p, 'r2')
 
-    // La Rangée encadrée passe après la Rangée libre : l'Encadré se coupe.
     const apres = deplacerRangeeVers(p, 'r2', 3)
     expect(apres.rangees.map((r) => r.id)).toEqual(['r1', 'r3', 'r2'])
     expect(apres.rangees[0]!.encadre).toEqual(expect.any(String))
@@ -205,6 +280,14 @@ describe('Déplacements de Blocs', () => {
     expect(apres.rangees[0]!.colonnes[0]!.blocs.map((b) => b.id)).toEqual(['b2', 'b1'])
     expect(apres.rangees[0]!.colonnes[0]!.blocs[1]).toEqual(texte('b1', 'Un'))
     expect(positionBloc(apres, 'b1')).toBe(2)
+  })
+
+  it('dépose un Bloc sur un autre : après en descendant, avant en montant', () => {
+    const avant = page(rangee('r1', [1], [[texte('a'), texte('b'), texte('c')]]))
+    expect(deplacerBlocSurBloc(avant, 'a', 'r1', 0, 2).rangees[0]!.colonnes[0]!.blocs.map((b) => b.id))
+      .toEqual(['b', 'c', 'a'])
+    expect(deplacerBlocSurBloc(avant, 'c', 'r1', 0, 0).rangees[0]!.colonnes[0]!.blocs.map((b) => b.id))
+      .toEqual(['c', 'a', 'b'])
   })
 
   it('déplace un Bloc d’une colonne à l’autre et élague la colonne vidée', () => {
@@ -269,7 +352,34 @@ describe('Déplacements de Blocs', () => {
     expect(deplacerBlocDelta(avant, 'b2', 1)).toBe(avant)
   })
 
-  it('lit les Blocs dans l’ordre de lecture des colonnes', () => {
+  it('change un Bloc de colonne et de Rangée au clavier', () => {
+    const avant = page(
+      rangee('r1', [1, 1], [[texte('b1')], [texte('b2')]]),
+      rangee('r2', [1], [[texte('b3')]]),
+    )
+
+    const versColonne = deplacerBlocVersColonne(avant, 'b1', 1)
+    expect(versColonne.rangees[0]!.colonnes).toHaveLength(1)
+    expect(versColonne.rangees[0]!.colonnes[0]!.blocs.map((b) => b.id)).toEqual(['b2', 'b1'])
+
+    const versRangee = deplacerBlocVersRangee(avant, 'b1', 1)
+    expect(versRangee.rangees.map((r) => r.id)).toEqual(['r1', 'r2'])
+    expect(versRangee.rangees[0]!.colonnes[0]!.blocs.map((b) => b.id)).toEqual(['b2'])
+    expect(versRangee.rangees[1]!.colonnes[0]!.blocs.map((b) => b.id)).toEqual(['b3', 'b1'])
+
+    expect(deplacerBlocVersColonne(avant, 'b2', 1)).toBe(avant)
+    expect(deplacerBlocVersRangee(avant, 'b3', 1)).toBe(avant)
+  })
+
+  it('place un Bloc à côté par la même opération que le dépôt', () => {
+    const avant = page(rangee('r1', [1], [[texte('b1'), texte('b2')]]))
+    const apres = placerBlocACote(avant, 'b2')
+
+    expect(apres.rangees[0]!.colonnes).toHaveLength(2)
+    expect(apres.rangees[0]!.colonnes[1]!.blocs.map((b) => b.id)).toEqual(['b2'])
+  })
+
+  it('lit les Blocs dans l’ordre de lecture et situe chacun dans sa colonne et sa Rangée', () => {
     const p = page(
       rangee('r1', [1, 1], [[texte('b1')], [texte('b2')]]),
       rangee('r2', [1], [[texte('b3')]]),
@@ -279,6 +389,13 @@ describe('Déplacements de Blocs', () => {
     expect(positionBloc(p, 'b2')).toBe(2)
     expect(positionBloc(p, 'b3')).toBe(3)
     expect(positionBloc(p, 'absent')).toBeNull()
+    expect(positionBlocDetaillee(p, 'b2')).toEqual({
+      position: 1,
+      total: 1,
+      colonne: { position: 2, total: 2 },
+      rangee: { position: 1, total: 2 },
+    })
+    expect(localiserBloc(p, 'b3')).toEqual({ rangeeIndex: 1, colonneIndex: 0, blocIndex: 0 })
   })
 
   it('refuse une destination qui n’existe pas et laisse la Page intacte', () => {
@@ -296,8 +413,63 @@ describe('Déplacements de Blocs', () => {
   })
 })
 
-describe('Cahier — version de schéma portée par la mise en page', () => {
-  it('fait de la version 2 la forme écrite', () => {
-    expect(CAHIER_SCHEMA_VERSION).toBe(2)
+describe('Invariant de forme — aucune opération ne casse le Cahier', () => {
+  const jeux: CahierPage[] = []
+  for (const ratio of [RATIOS_COLONNES[1]![0]!, ...RATIOS_COLONNES[2]!, ...RATIOS_COLONNES[3]!]) {
+    jeux.push(page(rangee('r1', ratio, ratio.map((_, index) => [texte(`b${index}`)]))))
+    jeux.push(page(
+      rangee('r1', ratio, ratio.map((_, index) => [texte(`b${index}`)])),
+      rangee('r2', ratio, ratio.map((_, index) => [texte(`c${index}`)])),
+    ))
+  }
+
+  it('produit toujours un Cahier accepté par parseCahier, pour chaque ratio et chaque opération', () => {
+    for (const jeu of jeux) {
+      accepte(jeu)
+      for (const resultat of toutesLesOperations(jeu)) accepte(resultat)
+    }
+  })
+
+  it('re-normalise la largeur d’une Rangée dont la colonne étroite est vidée', () => {
+    const avant = page(rangee('r1', [2, 1], [[texte('b1')], [texte('b2')]]))
+    const apres = deplacerBloc(avant, 'b2', {
+      type: 'colonne', rangeeId: 'r1', colonneIndex: 0, index: 1,
+    })
+
+    expect(apres.rangees[0]!.colonnes.map((c) => c.poids)).toEqual([1])
+    accepte(apres)
+  })
+})
+
+describe('Élagage — seulement ce que le déplacement a vidé', () => {
+  it('garde une colonne vide ajoutée à la main', () => {
+    const avant = page(
+      rangee('r1', [1, 1], [[texte('b1')], []]),
+      rangee('r2', [1], [[texte('b2')]]),
+    )
+    const apres = deplacerBloc(avant, 'b1', {
+      type: 'colonne', rangeeId: 'r2', colonneIndex: 0, index: 1,
+    })
+
+    // La Rangée source n'avait plus qu'une colonne vide ajoutée à la main :
+    // elle survit, et la Rangée aussi.
+    const source = apres.rangees.find((r) => r.id === 'r1')
+    expect(source?.colonnes).toHaveLength(1)
+    expect(source?.colonnes[0]!.blocs).toEqual([])
+    accepte(apres)
+  })
+
+  it('garde une Rangée vide ajoutée à la main', () => {
+    const avant = page(
+      rangee('r1', [1], [[texte('b1')]]),
+      rangee('r2', [1], [[]]),
+      rangee('r3', [1]),
+    )
+    const apres = deplacerBloc(avant, 'b1', {
+      type: 'colonne', rangeeId: 'r2', colonneIndex: 0, index: 0,
+    })
+
+    expect(apres.rangees.map((r) => r.id)).toEqual(['r2', 'r3'])
+    accepte(apres)
   })
 })

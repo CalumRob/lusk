@@ -130,35 +130,79 @@ export const REPARTITION_LABEL = 'Répartition des colonnes'
 export const RETIRER_RANGEE_LABEL = 'Retirer la rangée'
 export const MONTER_BLOC_LABEL = 'Monter le bloc'
 export const DESCENDRE_BLOC_LABEL = 'Descendre le bloc'
+export const PLACER_A_COTE_LABEL = 'Placer le bloc dans une colonne à côté'
+export const MENU_RANGEE_LABEL = 'Commandes de la rangée'
 export const TROIS_COLONNES_MAX_TEXT = 'Une rangée porte trois colonnes au plus.'
+export const AUCUNE_COLONNE_TEXT = 'Aucune colonne voisine dans cette direction.'
+export const AUCUNE_RANGEE_TEXT = 'Aucune rangée voisine dans cette direction.'
 
-export type LibelleDeplacement = 'Bloc' | 'Rangée' | 'Page'
+export type NomDeplacement = 'Bloc' | 'Rangée' | 'Page'
 
-/** Le nom accessible d'une poignée de glissement, position et bornes comprises. */
-export function poigneeRangeeLabel(position: number, total: number): string {
-  return `Déplacer la rangée, position ${position} sur ${total} : glisser, ou flèches haut et bas`
+/**
+ * Le cadre d'une position de déplacement. Un Bloc se situe dans sa colonne et
+ * sa Rangée ; l'annonce et le nom de la poignée lisent exactement le même
+ * cadre, jamais l'un le rang global et l'autre le rang local.
+ */
+export interface PositionDeplacement {
+  nom: NomDeplacement
+  position: number
+  total: number
+  colonne?: { position: number; total: number }
+  rangee?: { position: number; total: number }
 }
 
-export function poigneeBlocLabel(position: number, total: number): string {
-  return `Déplacer le bloc, position ${position} sur ${total} : glisser, ou flèches haut et bas`
+function positionSansNom(position: PositionDeplacement): string {
+  const morceaux = [`${position.position} sur ${position.total}`]
+  if (position.colonne) {
+    morceaux.push(`colonne ${position.colonne.position} sur ${position.colonne.total}`)
+  }
+  if (position.rangee) {
+    morceaux.push(`rangée ${position.rangee.position} sur ${position.rangee.total}`)
+  }
+  return morceaux.join(', ')
+}
+
+/** « Bloc 2 sur 3, colonne 1 sur 2, rangée 3 sur 4 ». */
+export function libellePositionDeplacement(position: PositionDeplacement): string {
+  return `${position.nom} ${positionSansNom(position)}`
 }
 
 /**
- * L'annonce d'un déplacement réussi, la même pour une Page, une Rangée ou un
- * Bloc : c'est l'opération qui est partagée, pas seulement le geste.
+ * L'unique nom accessible d'une poignée de déplacement, Bloc ou Rangée : il
+ * reprend le cadre exact de l'annonce, puis le geste et les flèches.
  */
-export function annonceDeplacement(
-  libelle: LibelleDeplacement,
-  position: number,
-  total: number,
-): string {
-  const accord = libelle === 'Bloc' ? 'déplacé' : 'déplacée'
-  return `${libelle} ${accord} en position ${position} sur ${total}`
+export function poigneeDeplacementLabel(position: PositionDeplacement): string {
+  const article = position.nom === 'Bloc' ? 'le bloc' : position.nom === 'Rangée' ? 'la rangée' : 'la page'
+  const clavier = position.nom === 'Bloc'
+    ? 'flèches haut et bas dans la colonne, gauche et droite entre colonnes, Alt+haut et bas entre rangées'
+    : 'flèches haut et bas'
+  return `Déplacer ${article} — ${libellePositionDeplacement(position)}. Glisser, ou ${clavier}.`
 }
 
-/** L'annonce d'un déplacement impossible à une extrémité. */
-export function annonceExtremite(libelle: LibelleDeplacement, premiere: boolean): string {
-  return `${libelle} déjà en ${premiere ? 'première' : 'dernière'} position`
+/** L'annonce d'un déplacement réussi, dans le même cadre que la poignée. */
+export function annonceDeplacement(position: PositionDeplacement): string {
+  const accord = position.nom === 'Bloc' ? 'déplacé' : 'déplacée'
+  return `${position.nom} ${accord} : ${positionSansNom(position)}`
+}
+
+/** L'annonce d'un déplacement impossible à une extrémité ; pour un Bloc,
+ * la limite est sa colonne. */
+export function annonceExtremite(position: PositionDeplacement, premiere: boolean): string {
+  const ou = position.colonne ? ' dans sa colonne' : ''
+  return `${position.nom} déjà en ${premiere ? 'première' : 'dernière'} position${ou}`
+}
+
+/** Les commandes d'une Rangée, nommées avec sa position. */
+export function monterRangeeLabel(position: number): string {
+  return `${MONTER_RANGEE_LABEL} (${position})`
+}
+
+export function descendreRangeeLabel(position: number): string {
+  return `${DESCENDRE_RANGEE_LABEL} (${position})`
+}
+
+export function menuRangeeLabel(position: number): string {
+  return `${MENU_RANGEE_LABEL} (${position})`
 }
 
 /** La part de chaque colonne, en pourcentage, pour le choix de répartition. */

@@ -302,10 +302,10 @@ describe('cahier — migration des Cahiers enregistrés en version 1', () => {
       .toBe('Un texte conservé')
   })
 
-  it('enveloppe les Blocs d’une Rangée v1 sans colonne dans une colonne unique', () => {
+  it('refuse une forme que la version 1 n’a jamais écrite (Blocs à même la Rangée)', () => {
     const resultat = parseCahier({
       schemaVersion: 1,
-      id: 'c-encore-plus-ancien',
+      id: 'c-forme-inconnue',
       title: 'Ancien',
       pages: [{
         id: 'p1',
@@ -314,11 +314,9 @@ describe('cahier — migration des Cahiers enregistrés en version 1', () => {
       }],
     })
 
-    expect(resultat.ok).toBe(true)
-    if (!resultat.ok) return
-    expect(resultat.cahier.pages[0]!.rangees[0]!.colonnes).toEqual([
-      { poids: 1, blocs: [texte('b1', 'Sans colonne')] },
-    ])
+    expect(resultat.ok).toBe(false)
+    if (resultat.ok) return
+    expect(resultat.detail).toContain('pages[0].rangees[0].colonnes')
   })
 
   it('migre chaque Cahier de l’appareil à la lecture, sans réécrire le contenu invalide', () => {

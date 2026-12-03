@@ -59,6 +59,21 @@ export interface CahierColonne {
 
 export type AlignementRangee = 'haut' | 'centre'
 
+export const ALIGNEMENT_PAR_DEFAUT: AlignementRangee = 'haut'
+
+/** Une colonne neuve : une largeur relative et une pile de Blocs. */
+export function colonneInitiale(blocs: CahierBloc[] = [], poids = 1): CahierColonne {
+  return { poids, blocs }
+}
+
+/** Une Rangée neuve dans sa forme par défaut : une colonne, alignée en haut. */
+export function rangeeInitiale(
+  blocs: CahierBloc[] = [],
+  id: string = newCahierId('rangee'),
+): CahierRangee {
+  return { id, alignement: ALIGNEMENT_PAR_DEFAUT, colonnes: [colonneInitiale(blocs)] }
+}
+
 /** Une Rangée : une à trois colonnes empilant des Blocs. */
 export interface CahierRangee {
   id: string
@@ -126,10 +141,9 @@ const invalid = (detail: string): CahierValidation => ({ ok: false, rejection: '
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0
 
 /**
- * La version 1 rangeait des Blocs de texte directement sous une Rangée ou sous
- * une colonne sans largeur. La migration ne devine rien : elle ajoute le poids
- * et l'alignement par défaut, et enveloppe l'ancienne suite de Blocs dans une
- * colonne unique. La validation commune refuse ensuite tout le reste.
+ * La version 1 rangeait des Blocs de texte sous une colonne sans largeur. La
+ * migration ne devine rien : elle ajoute le poids et l'alignement par défaut.
+ * La validation commune refuse ensuite tout le reste.
  */
 function migrerDepuisV1(value: Record<string, unknown>): Record<string, unknown> {
   if (!Array.isArray(value.pages)) return value
@@ -139,14 +153,12 @@ function migrerDepuisV1(value: Record<string, unknown>): Record<string, unknown>
       if (!isRecord(rawRangee)) return rawRangee
       const colonnes = Array.isArray(rawRangee.colonnes)
         ? rawRangee.colonnes.map((rawColonne) => (isRecord(rawColonne)
-          ? { poids: 1, blocs: rawColonne.blocs }
+          ? colonneInitiale(rawColonne.blocs as CahierBloc[])
           : rawColonne))
-        : Array.isArray(rawRangee.blocs)
-          ? [{ poids: 1, blocs: rawRangee.blocs }]
-          : rawRangee.colonnes
+        : rawRangee.colonnes
       return {
         id: rawRangee.id,
-        alignement: 'haut',
+        alignement: ALIGNEMENT_PAR_DEFAUT,
         colonnes,
         ...(typeof rawRangee.encadre === 'string' ? { encadre: rawRangee.encadre } : {}),
       }
@@ -305,17 +317,13 @@ function modifierPage(page: CahierPage, modification: ModificationBlocs): Cahier
     if (page.rangees.length === 0) {
       return {
         ...page,
-        rangees: [{
-          id: newCahierId('rangee'),
-          alignement: 'haut',
-          colonnes: [{ poids: 1, blocs: [modification.bloc] }],
-        }],
+        rangees: [rangeeInitiale([modification.bloc])],
       }
     }
     const rangees = page.rangees.map((rangee, index) => {
       if (index !== page.rangees.length - 1) return rangee
       const colonnes = [...rangee.colonnes]
-      const derniere = colonnes[colonnes.length - 1] ?? { poids: 1, blocs: [] }
+      const derniere = colonnes[colonnes.length - 1] ?? colonneInitiale()
       colonnes[colonnes.length - 1] = { ...derniere, blocs: [...derniere.blocs, modification.bloc] }
       return { ...rangee, colonnes }
     })

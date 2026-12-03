@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
-import { annonceDeplacement, annonceExtremite, libelleRepartition } from '../cahier/content'
-import { deplacerElement, deplacerElementParDelta } from '../cahier/deplacement'
+import {
+  annonceDeplacement, annonceExtremite, libellePositionDeplacement, libelleRepartition,
+  poigneeDeplacementLabel,
+} from '../cahier/content'
+import {
+  coteSurElement, deplacerElement, deplacerElementParDelta, deplacerSurElement,
+} from '../cahier/deplacement'
 
 /**
  * Le déplacement partagé (#1074, réutilisé en #1273) : Pages, Rangées et Blocs
- * passent tous par ce seul retrait/réinsertion, et l'annonce porte la même
- * position que le résultat. La liste reçue n'est jamais mutée.
+ * passent tous par ce seul retrait/réinsertion, et l'annonce porte le même
+ * cadre de position que la poignée. La liste reçue n'est jamais mutée.
  */
 describe('déplacement — une seule opération de liste', () => {
   const liste = () => ['a', 'b', 'c', 'd']
@@ -33,18 +38,44 @@ describe('déplacement — une seule opération de liste', () => {
     expect(deplacerElementParDelta(avant, 0, -1)).toBe(avant)
     expect(deplacerElementParDelta(avant, 3, 1)).toBe(avant)
   })
+
+  it('dépose sur un élément : après en descendant, avant en montant', () => {
+    const avant = ['a', 'b', 'c', 'd']
+    expect(deplacerSurElement(avant, 0, 2)).toEqual(['b', 'c', 'a', 'd'])
+    expect(deplacerSurElement(avant, 3, 1)).toEqual(['a', 'd', 'b', 'c'])
+    expect(deplacerSurElement(avant, 1, 1)).toBe(avant)
+    expect(coteSurElement(0, 2)).toBe('apres')
+    expect(coteSurElement(3, 1)).toBe('avant')
+  })
 })
 
 describe('déplacement — une seule annonce, quel que soit l’élément', () => {
-  it('accorde le participe et nomme la position sur le total', () => {
-    expect(annonceDeplacement('Page', 2, 3)).toBe('Page déplacée en position 2 sur 3')
-    expect(annonceDeplacement('Rangée', 1, 2)).toBe('Rangée déplacée en position 1 sur 2')
-    expect(annonceDeplacement('Bloc', 3, 4)).toBe('Bloc déplacé en position 3 sur 4')
+  const bloc = {
+    nom: 'Bloc' as const,
+    position: 2,
+    total: 3,
+    colonne: { position: 1, total: 2 },
+    rangee: { position: 3, total: 4 },
+  }
+
+  it('nomme la position dans le cadre de la colonne et de la Rangée', () => {
+    expect(libellePositionDeplacement(bloc)).toBe('Bloc 2 sur 3, colonne 1 sur 2, rangée 3 sur 4')
+    expect(poigneeDeplacementLabel(bloc)).toContain('Bloc 2 sur 3, colonne 1 sur 2, rangée 3 sur 4')
+    expect(poigneeDeplacementLabel(bloc)).toContain('gauche et droite entre colonnes')
+    expect(annonceDeplacement(bloc)).toBe('Bloc déplacé : 2 sur 3, colonne 1 sur 2, rangée 3 sur 4')
   })
 
-  it('annonce l’extrémité atteinte', () => {
-    expect(annonceExtremite('Bloc', true)).toBe('Bloc déjà en première position')
-    expect(annonceExtremite('Rangée', false)).toBe('Rangée déjà en dernière position')
+  it('accorde le participe pour une Page ou une Rangée', () => {
+    expect(annonceDeplacement({ nom: 'Page', position: 2, total: 3 }))
+      .toBe('Page déplacée : 2 sur 3')
+    expect(annonceDeplacement({ nom: 'Rangée', position: 1, total: 2 }))
+      .toBe('Rangée déplacée : 1 sur 2')
+  })
+
+  it('annonce l’extrémité atteinte, et précise la colonne pour un Bloc', () => {
+    expect(annonceExtremite(bloc, true)).toBe('Bloc déjà en première position dans sa colonne')
+    expect(annonceExtremite({ nom: 'Rangée', position: 1, total: 2 }, false))
+      .toBe('Rangée déjà en dernière position')
   })
 
   it('décrit une répartition en parts du total', () => {
