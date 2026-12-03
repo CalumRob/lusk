@@ -49,7 +49,7 @@ import {
   pageBlocCount, pageFigures, pageHasBlocs, rangeeInitiale,
   type Cahier, type CahierPage, type CahierRangee, type FigureBloc, type TextBloc,
 } from '@/cahier/cahier'
-import { cahierSources } from '@/cahier/figure/grammar'
+import { cahierSources, cellulesLiees } from '@/cahier/figure/grammar'
 import {
   FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
   FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
@@ -61,10 +61,11 @@ import { acquireFigureCohorts } from '@/cahier/figure/read'
 import { sourceTexte } from '@/cahier/figure/sources'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
+import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import {
   chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY,
 } from '@/payload/territoryReference'
-import type { Territoire } from '@/payload/types'
+import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 import {
   AJOUTER_COLONNE_LABEL, AJOUTER_FIGURE_LABEL, AJOUTER_RANGEE_LABEL, AJOUTER_TEXTE_LABEL,
   ALIGNER_HAUT_RANGEE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
@@ -150,6 +151,30 @@ const constructeurOuvert = ref(false)
 const discovery = ref<readonly FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
+/**
+ * #1305 — les `source_records` des thèmes lus, pour résoudre les sources
+ * DÉCLARÉES d'une Figure avant ses valeurs. Fichiers statiques ; aucune
+ * lecture de Cellules.
+ */
+const chargerThemeMetadata = inject(THEME_METADATA_CHARGER_KEY, chargerMetadonneesTheme)
+const metadonneesThemes = ref<Record<string, ThemeMetadata>>({})
+watch([discovery, cahier], ([resources]) => {
+  if (!resources) return
+  const resourcesById = new Map(resources.map((resource) => [resource.resource_id, resource]))
+  const themes = new Set<Theme>()
+  for (const spec of cahierFigures(cahier.value)) {
+    for (const cell of cellulesLiees(spec)) {
+      const theme = resourcesById.get(cell.resource)?.theme_id
+      if (typeof theme === 'string' && theme.length > 0) themes.add(theme as Theme)
+    }
+  }
+  for (const theme of themes) {
+    if (metadonneesThemes.value[theme]) continue
+    void chargerThemeMetadata(theme)
+      .then((metadata) => { metadonneesThemes.value = { ...metadonneesThemes.value, [theme]: metadata } })
+      .catch(() => undefined)
+  }
+}, { immediate: true })
 const reference = ref<readonly Territoire[] | null>(null)
 const referenceChargement = ref(false)
 const referenceErreur = ref<string | null>(null)
@@ -204,7 +229,8 @@ const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((fi
   level: figure.rows.level,
   encodings: figure.encodings,
 }))))
-const sourcesCahier = computed(() => cahierSources(cahierFigures(cahier.value), cohorts.value))
+const sourcesCahier = computed(() => cahierSources(
+  cahierFigures(cahier.value), cohorts.value, discovery.value ?? [], metadonneesThemes.value))
 
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {

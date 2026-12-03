@@ -4,6 +4,8 @@
  * sources sur la page Sources du Cahier.
  */
 import { flushPromises, mount } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { defineComponent, h, provide } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '@/cahier/cahier'
 import { createDeviceCahierStore } from '@/cahier/deviceStore'
+import { THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
+import type { ThemeMetadata } from '@/payload/types'
 import { TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
@@ -110,6 +114,8 @@ async function monter(cahier: Cahier = cahierAvecFigure()) {
   const Hote = defineComponent({
     setup() {
       provide(TERRITORY_REFERENCE_CHARGER_KEY, async () => atelierReferenceFixture)
+      provide(THEME_METADATA_CHARGER_KEY, async (theme: string) =>
+        JSON.parse(readFileSync(resolve(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8')) as ThemeMetadata)
       return () => h(AtelierView)
     },
   })
@@ -159,6 +165,26 @@ describe('Atelier — une Figure dans le Cahier', () => {
     const liste = wrapper.get('.atelier-sources__liste')
     expect(liste.text()).toContain('INSEE — Recensement (2023)')
     expect(liste.text()).toContain('Accès aux équipements depuis les adresses résidentielles — Bretagne')
+    wrapper.unmount()
+  })
+
+  it('montre les sources DÉCLARÉES d’une Figure avant l’arrivée de ses valeurs', async () => {
+    // The Cellule read never settles: only the declarations can feed the list.
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const path = String(url)
+      if (path === '/api/resources') return nativeCatalogueResponse()
+      if (path === '/api/resources/read-batch') return new Promise<Response>(() => {})
+      throw new Error(`Unexpected fetch ${path}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = await monter()
+
+    const entreeSources = wrapper.findAll('.cahier-spine a').find((lien) => lien.text().includes('Sources'))
+    await entreeSources!.trigger('click')
+    await flushPromises()
+
+    const liste = wrapper.get('.atelier-sources__liste')
+    expect(liste.text()).toContain('INSEE (2023)')
     wrapper.unmount()
   })
 
