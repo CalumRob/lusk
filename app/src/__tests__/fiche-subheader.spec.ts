@@ -22,7 +22,9 @@ function extraireStyleScoped(chemin: string): string {
 }
 
 const cssThemeTabs = extraireStyleScoped('components/ThemeTabs.vue')
-const cssTerritoire = extraireStyleScoped('views/TerritoireView.vue')
+// #1285 — l'en-tête de la fiche (bande, fil, identité, puce, actions) vit
+// désormais dans le composant partagé avec l'Atelier.
+const cssTerritoire = extraireStyleScoped('components/EnTeteEditorial.vue')
 const cssAppHeader = extraireStyleScoped('components/AppHeader.vue')
 
 function regle(css: string, selecteur: string): string {

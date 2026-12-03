@@ -10,12 +10,12 @@
  * margin-line reflow (inline styles cannot carry media queries). The rules
  * below were moved verbatim out of VarianteCahierLibre.vue's `<style scoped>`.
  *
- * Header decision: the Cahier heading (sticky, page counter, comparison
- * control, theme·territory context) and the Atelier heading (editable title,
- * « Partager », no counter) are two genuinely different interfaces. By the
- * deletion test a single component whose whole interface were optional slots
- * would be two headers in one costume, so they are two compositions over this
- * one shared type/layout layer, not one slot-only header component.
+ * Header decision (#1285, owner 2026-12-03): the site page header — the
+ * territory fiche's breadcrumb, title, type chip, belonging line and theme
+ * tabs — is ONE shared component (`EnTeteEditorial.vue`) used by the fiche and
+ * the Atelier; the Atelier supplies only its breadcrumb, its editable title and
+ * its action line. The sticky Cahier Page heading (counter, comparison control,
+ * theme·territory context) remains a separate composition, as it was.
  */
 
 /* Page surface. The colour roles it consumes come from the TS owner. */
