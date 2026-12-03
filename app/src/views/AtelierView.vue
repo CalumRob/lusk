@@ -32,7 +32,8 @@ import {
 } from '@/atelier'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
-import type { EntreeSommaire } from '@/atelier/SommairePages.vue'
+import type { EntreeSommaire } from '@/cahier/sommaire'
+import { construireSommaire } from '@/cahier/sommaire'
 import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
@@ -114,47 +115,28 @@ const montreSources = computed(() => cahierMontreSources(cahier.value))
 const titreSuppression = computed(() => suppression.value?.titre ?? '')
 const detailSuppression = computed(() => suppression.value?.detail ?? null)
 
-const entreesSommaire = computed<EntreeSommaire[]>(() => {
-  const courantes = pages.value
-  const entrees: EntreeSommaire[] = courantes.map((page, index) => ({
+/** The Sommaire, its selection and neighbours: the one shared composition (#1286). */
+const sommaire = computed(() => construireSommaire([
+  ...pages.value.map((page, index) => ({
     id: page.id,
-    numero: numeroPage(index + 1),
     label: page.title || DEFAULT_PAGE_TITLE,
+    numero: index + 1,
     page: true,
-    premiere: index === 0,
-    derniere: index === courantes.length - 1,
-  }))
-  if (montreSources.value) {
-    entrees.push({
-      id: CAHIER_SOURCES_ENTRY_ID,
-      numero: numeroPage(courantes.length + 1),
-      label: SOURCES_LABEL,
-      page: false,
-      premiere: false,
-      derniere: false,
-    })
-  }
-  return entrees
-})
-
-const entreeSelectionnee = computed(() =>
-  entreesSommaire.value.find((entree) => entree.id === pageSelectionnee.value) ?? entreesSommaire.value[0]!)
+  })),
+  ...(montreSources.value ? [{
+    id: CAHIER_SOURCES_ENTRY_ID,
+    label: SOURCES_LABEL,
+    numero: pages.value.length + 1,
+    page: false,
+  }] : []),
+], pageSelectionnee.value))
+const entreesSommaire = computed<readonly EntreeSommaire[]>(() => sommaire.value.entrees)
 const pageCourante = computed(() =>
   pages.value.find((page) => page.id === pageSelectionnee.value) ?? pages.value[0]!)
 const sourcesAffichees = computed(() =>
   montreSources.value && pageSelectionnee.value === CAHIER_SOURCES_ENTRY_ID)
-const indexSelection = computed(() =>
-  entreesSommaire.value.findIndex((entree) => entree.id === entreeSelectionnee.value.id))
-const entreePrecedente = computed(() =>
-  indexSelection.value > 0 ? entreesSommaire.value[indexSelection.value - 1]! : null)
-const entreeSuivante = computed(() =>
-  indexSelection.value >= 0 && indexSelection.value < entreesSommaire.value.length - 1
-    ? entreesSommaire.value[indexSelection.value + 1]!
-    : null)
-
-function numeroPage(numero: number): string {
-  return String(numero).padStart(2, '0')
-}
+const entreePrecedente = computed(() => sommaire.value.precedente)
+const entreeSuivante = computed(() => sommaire.value.suivante)
 
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {

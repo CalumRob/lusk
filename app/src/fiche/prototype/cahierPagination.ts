@@ -2,7 +2,12 @@ import { THEMES_CANONIQUES } from '@/payload/types'
 import type { Payload, Theme } from '@/payload/types'
 
 import { sousGroupesFiche } from '@/fiche/content/ficheGrammar'
-import { CAHIER_PAGE_URL_KEY, CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
+import {
+  CAHIER_ANCHOR_URL_KEY, CAHIER_PAGE_URL_KEY, CAHIER_SECTION_PREFIX, CAHIER_SOURCES_ENTRY_ID,
+} from '@/cahier/keys'
+import {
+  CAHIER_ANCRE_SOURCES, ancreDePage, lireFragmentCahier, pageDAncre,
+} from '@/cahier/pageFragment'
 
 /** One navigable entry in the Cahier's continuous spine. */
 export interface CahierPaginationEntry {
@@ -23,10 +28,6 @@ export interface CahierPagination {
 export interface CahierPaginationContent {
   theme: Theme
   units: readonly { key: string; label: string }[]
-}
-
-function anchorFor(key: string): string {
-  return key === 'acces-aux-services' ? 'figure-lecture' : `figure-${key}`
 }
 
 /**
@@ -70,23 +71,20 @@ export function cahierPaginationFor(
     key: unit.key,
     label: unit.label,
     page: currentPage + index,
-    anchor: anchorFor(unit.key),
+    anchor: ancreDePage(unit.key),
   }))
 
   entries.push({
-    key: 'sources',
+    key: CAHIER_SOURCES_ENTRY_ID,
     label: 'Carnet des sources',
     page: null,
-    anchor: 'figure-sources',
+    anchor: CAHIER_ANCRE_SOURCES,
   })
 
   return { currentPage, totalPages, entries }
 }
 
 /* -------------------------------------- Une Page à la fois (#1286) */
-
-/** Clé du fragment pour la cible à atteindre dans la Page affichée. */
-export const CAHIER_ANCHOR_URL_KEY = 'a'
 
 /** The rendered content of one Cahier Page (what selection resolves against). */
 export interface CahierPageUnit {
@@ -101,26 +99,19 @@ export interface CahierPageSelection {
   cible?: string
 }
 
-function estPageSources(key: string): boolean {
-  return key === CAHIER_SOURCES_ENTRY_ID
-}
-
-function paginationEntryFor(pagination: CahierPagination, key: string): CahierPaginationEntry | undefined {
-  return pagination.entries.find((entry) => entry.key === key)
-}
-
 /** Le premier Page (jamais la partie Sources) quand rien n'est sélectionné. */
 export function premierePageKey(pagination: CahierPagination, units: readonly CahierPageUnit[]): string {
-  const first = pagination.entries.find((entry) => !estPageSources(entry.key))?.key
+  const first = pagination.entries.find((entry) => entry.key !== CAHIER_SOURCES_ENTRY_ID)?.key
   return first ?? units[0]?.key ?? pagination.entries[0]?.key ?? ''
 }
 
 /**
  * One Page at a time (#1286): resolve a URL hash to the selected Page.
  *
- * Canonical `#p=<page-key>[&a=<anchor-id>]` wins; `p=sources` selects the
- * Sources part. Without it, a bare in-page anchor names its target: a Page
- * anchor (`#<subgroup>`, `#figure-<subgroup>`, page-1 `figure-lecture`,
+ * A thin projection of `lireFragmentCahier`: canonical
+ * `#p=<page-key>[&a=<anchor-id>]` wins; `p=sources` selects the Sources part.
+ * Without it, a bare in-page anchor names its target: a Page anchor
+ * (`#<subgroup>`, `#figure-<subgroup>`, page-1 `figure-lecture`,
  * `#figure-sources`, `#sources`) selects that Page; `#section-<section>` (or a
  * bare section key) selects the Page whose content renders that section and
  * keeps the anchor as scroll target. Anything unresolvable falls back to the
@@ -131,49 +122,50 @@ export function resoudreSelectionPage(
   pagination: CahierPagination,
   units: readonly CahierPageUnit[],
 ): CahierPageSelection {
-  const raw = (hash ?? '').replace(/^#/, '')
+  const lu = lireFragmentCahier(hash)
   const fallback = premierePageKey(pagination, units)
-  if (!raw) return { key: fallback }
 
-  const isKnown = (key: string | null | undefined): key is string =>
-    key != null && (estPageSources(key) || paginationEntryFor(pagination, key) !== undefined)
-
-  // In-page scroll target for a section rendered inside one Page.
-  const pagePourSection = (sectionKey: string): CahierPageSelection | null => {
+  const entreePour = (key: string): CahierPaginationEntry | undefined =>
+    pagination.entries.find((entry) => entry.key === key)
+  const sectionPour = (sectionKey: string, cible: string | null): CahierPageSelection | null => {
     const owner = units.find((unit) => unit.sections.some((section) => section.key === sectionKey))
-    if (!owner || !isKnown(owner.key)) return null
-    return { key: owner.key, cible: `section-${sectionKey}` }
+    if (!owner || (owner.key !== CAHIER_SOURCES_ENTRY_ID && !entreePour(owner.key))) return null
+    return { key: owner.key, cible: cible ?? `${CAHIER_SECTION_PREFIX}${sectionKey}` }
   }
-  // Bare Page anchor (`#X`, `#figure-X`, `#figure-lecture`, `#figure-sources`, `#sources`).
-  const pagePourAncre = (anchor: string): CahierPageSelection | null => {
-    if (anchor === 'figure-sources' || estPageSources(anchor)) {
-      return { key: CAHIER_SOURCES_ENTRY_ID, cible: paginationEntryFor(pagination, CAHIER_SOURCES_ENTRY_ID)?.anchor }
+  const sourcesPour = (cible: string | null): CahierPageSelection => ({
+    key: CAHIER_SOURCES_ENTRY_ID,
+    cible: cible ?? entreePour(CAHIER_SOURCES_ENTRY_ID)?.anchor,
+  })
+
+  if (lu.page !== null) {
+    // Canonical `#p=sources` without `&a=` names only the part; a bare
+    // `#figure-sources` also carries its scroll target.
+    if (lu.page === CAHIER_SOURCES_ENTRY_ID) {
+      return lu.cible ? { key: CAHIER_SOURCES_ENTRY_ID, cible: lu.cible } : { key: CAHIER_SOURCES_ENTRY_ID }
     }
-    let key = anchor
-    if (anchor === 'figure-lecture') key = 'acces-aux-services'
-    else if (anchor.startsWith('figure-')) key = anchor.slice('figure-'.length)
-    if (isKnown(key)) {
-      return { key, cible: paginationEntryFor(pagination, key)?.anchor }
-    }
-    return null
+    if (entreePour(lu.page)) return { key: lu.page, cible: lu.cible ?? undefined }
+    // `p` may itself name an anchor or a section (canonicalised on write).
+    const page = pageDAncre(lu.page)
+    if (entreePour(page)) return { key: page, cible: lu.cible ?? entreePour(page)?.anchor }
+    const sectionKey = lu.page.startsWith(CAHIER_SECTION_PREFIX)
+      ? lu.page.slice(CAHIER_SECTION_PREFIX.length)
+      : lu.page
+    // An unknown `#p=` falls back to the first Page and drops `a=`: scrolling to
+    // a target that does not exist in the rendered Page would scroll to nothing.
+    return sectionPour(sectionKey, lu.cible) ?? { key: fallback }
   }
 
-  // Canonical hash-param form `#p=…[&a=…]`.
-  if (raw.includes('=')) {
-    const params = new URLSearchParams(raw)
-    const p = params.get(CAHIER_PAGE_URL_KEY)
-    const a = params.get(CAHIER_ANCHOR_URL_KEY) ?? undefined
-    if (p !== null) {
-      if (estPageSources(p) || paginationEntryFor(pagination, p) !== undefined) return { key: p, cible: a }
-      // `p` itself may name an anchor/section; resolve then canonicalize.
-      return pagePourAncre(p) ?? pagePourSection(p.startsWith('section-') ? p.slice('section-'.length) : p)
-        ?? { key: fallback, cible: a }
-    }
-  }
+  if (lu.sources) return sourcesPour(lu.cible)
 
-  const anchor = raw
-  const section = anchor.startsWith('section-') ? anchor.slice('section-'.length) : anchor
-  return pagePourAncre(anchor) ?? pagePourSection(section) ?? { key: fallback }
+  if (lu.pageAncre) {
+    const entree = entreePour(lu.pageAncre)
+    if (entree) return { key: lu.pageAncre, cible: entree.anchor }
+  }
+  if (lu.sectionAncre) {
+    const selection = sectionPour(lu.sectionAncre, lu.cible)
+    if (selection) return selection
+  }
+  return { key: fallback }
 }
 
 /** The canonical `#p=…` fragment for a selection (round-trips `resoudreSelectionPage`). */

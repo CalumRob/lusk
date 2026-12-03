@@ -33,10 +33,12 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import { useRoute, useRouter } from 'vue-router'
 
 import { SOMMAIRE_LABEL } from '@/cahier/content'
+import { CAHIER_SOURCES_ENTRY_ID, CAHIER_PAGE_ACCES_AUX_SERVICES, CAHIER_SECTION_PREFIX } from '@/cahier/keys'
+import { CAHIER_ANCRE_SOURCES, ancreDePage } from '@/cahier/pageFragment'
+import { construireSommaire } from '@/cahier/sommaire'
+import type { EntreeSommaire } from '@/cahier/sommaire'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
-import type { EntreeSommaire } from '@/atelier/SommairePages.vue'
-import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import PassarelleExploration from '@/components/fiche/PassarelleExploration.vue'
@@ -159,7 +161,6 @@ const nomTheme = computed(() => NOMS_THEMES[props.content.theme])
 
 /* ----------------------- Une Page à la fois (#1286) ----------------------- */
 
-const CAHIER_SOURCES_KEY = CAHIER_SOURCES_ENTRY_ID
 const allUnits = computed(() => props.content.units)
 
 /** The selected Page key (`CahierPaginationEntry.key`) or `sources`. */
@@ -167,7 +168,7 @@ const selectionPage = computed<string>(() => {
   if (!props.pageUnique) return allUnits.value[0]?.key ?? ''
   return resoudreSelectionPage(route.hash, props.pagination, allUnits.value).key
 })
-const sourcesSelected = computed(() => props.pageUnique && selectionPage.value === CAHIER_SOURCES_KEY)
+const sourcesSelected = computed(() => props.pageUnique && selectionPage.value === CAHIER_SOURCES_ENTRY_ID)
 
 const units = computed(() => {
   if (props.pageUnique) {
@@ -181,28 +182,27 @@ const unit = computed(() => units.value[0] ?? null)
 /** Sources rendered: always in continuous scroll; in page-unique mode only when selected. */
 const montrerSources = computed(() => !props.pageUnique || sourcesSelected.value)
 
-/** Every sommaire entry (Pages + Sources), shared with the Atelier list (#1285). */
-const entreesSommaire = computed<EntreeSommaire[]>(() => props.pagination.entries.map((entry, index) => ({
-  id: entry.key,
-  numero: entry.page === null ? '—' : String(entry.page).padStart(2, '0'),
-  label: entry.label,
-  page: entry.page !== null,
-  premiere: index === 0,
-  derniere: index === props.pagination.entries.length - 1,
-})))
-const entreeSelectionnee = computed(() =>
-  props.pagination.entries.find((entry) => entry.key === selectionPage.value)?.key ?? props.pagination.entries[0]?.key ?? '')
-const indexSelection = computed(() => props.pagination.entries.findIndex((entry) => entry.key === entreeSelectionnee.value))
+/** Every sommaire entry (Pages + Sources), composed once with the Atelier (#1286). */
+const sommaire = computed(() => construireSommaire(
+  props.pagination.entries.map((entry) => ({
+    id: entry.key,
+    label: entry.label,
+    numero: entry.page,
+    page: entry.page !== null,
+  })),
+  selectionPage.value,
+))
+const entreesSommaire = computed<readonly EntreeSommaire[]>(() => sommaire.value.entrees)
+const entreeSelectionnee = computed(() => sommaire.value.selection?.id ?? '')
 const entreePrecedente = computed<EntreeSommaire | null>(() =>
-  props.pageUnique && indexSelection.value > 0 ? entreesSommaire.value[indexSelection.value - 1]! : null)
+  props.pageUnique ? sommaire.value.precedente : null)
 const entreeSuivante = computed<EntreeSommaire | null>(() =>
-  props.pageUnique && indexSelection.value >= 0 && indexSelection.value < entreesSommaire.value.length - 1
-    ? entreesSommaire.value[indexSelection.value + 1]! : null)
+  props.pageUnique ? sommaire.value.suivante : null)
 
 /** The selected Page's own anchor (`chapitre-visible` keeps its contract). */
 const selectedAnchor = computed(() => {
   if (props.pageUnique && sourcesSelected.value) {
-    return props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_KEY)?.anchor ?? 'figure-sources'
+    return props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_ENTRY_ID)?.anchor ?? CAHIER_ANCRE_SOURCES
   }
   return pageAnchorFor(unit.value?.key ?? '') 
 })
@@ -236,8 +236,8 @@ async function faireDefilerFragment(hash: string): Promise<void> {
   if (!props.pageUnique) return
   const selection = resoudreSelectionPage(hash, props.pagination, allUnits.value)
   const hadExplicitTarget = selection.cible != null
-  const pageAnchor = selection.key === CAHIER_SOURCES_KEY
-    ? props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_KEY)?.anchor
+  const pageAnchor = selection.key === CAHIER_SOURCES_ENTRY_ID
+    ? props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_ENTRY_ID)?.anchor
     : pageAnchorFor(selection.key)
   await nextTick()
   defilerVers(selection.cible ?? (hadExplicitTarget ? null : pageAnchor) ?? null)
@@ -399,7 +399,7 @@ const pageEntry = computed(
   () => props.pagination.entries.find((entry) => entry.key === unit.value?.key) ?? null,
 )
 const sourceEntry = computed(
-  () => props.pagination.entries.find((entry) => entry.key === 'sources') ?? null,
+  () => props.pagination.entries.find((entry) => entry.key === CAHIER_SOURCES_ENTRY_ID) ?? null,
 )
 
 function pageEntryFor(key: string) {
@@ -407,7 +407,7 @@ function pageEntryFor(key: string) {
 }
 
 function pageAnchorFor(key: string): string {
-  return pageEntryFor(key)?.anchor ?? `figure-${key}`
+  return pageEntryFor(key)?.anchor ?? ancreDePage(key)
 }
 
 function formatDate(value: string | null): string | null {
@@ -438,14 +438,10 @@ function sectionExploration(section: ContentSection) {
     return {
       path: route.path,
       query: route.query,
-      hash: `#${sourceEntry.value?.anchor ?? 'figure-sources'}`,
+      hash: `#${sourceEntry.value?.anchor ?? CAHIER_ANCRE_SOURCES}`,
     }
   }
   return null
-}
-
-function anchorForEntry(key: string): string {
-  return props.pagination.entries.find((entry) => entry.key === key)?.anchor ?? `figure-${key}`
 }
 
 function sectionIsLoading(unitKey: string): boolean {
@@ -550,7 +546,7 @@ useCahierBaselineGrid(rootRef, () => props.presentation !== 'plain')
 
 onMounted(() => {
   if (props.pageUnique) return
-  activeFigure.value = pageEntry.value?.anchor ?? anchorForEntry('acces-aux-services')
+  activeFigure.value = pageEntry.value?.anchor ?? pageAnchorFor(CAHIER_PAGE_ACCES_AUX_SERVICES)
   if (!rootRef.value || !('IntersectionObserver' in window)) return
   const figures = [...rootRef.value.querySelectorAll<HTMLElement>('[data-figure]')]
   for (const figure of figures) {
@@ -763,8 +759,8 @@ onBeforeUnmount(() => {
 
               <section
                 :class="[rendererFor(section, props.aedarAccessEnabled === true).classes, { 'figure-spread--flip': rendererFor(section, props.aedarAccessEnabled === true).flip && (nativeRender?.sectionIndex ?? sectionIndex) % 2 === 1 }]"
-                :id="`section-${section.key}`"
-                :data-figure="`section-${section.key}`"
+                :id="`${CAHIER_SECTION_PREFIX}${section.key}`"
+                :data-figure="`${CAHIER_SECTION_PREFIX}${section.key}`"
                 :data-cahier-export-layout="rendererFor(section, props.aedarAccessEnabled === true).exportLayout"
               >
                 <div
@@ -852,9 +848,9 @@ onBeforeUnmount(() => {
 
         <section
           v-if="montrerSources"
-          :id="sourceEntry?.anchor ?? 'figure-sources'"
+          :id="sourceEntry?.anchor ?? CAHIER_ANCRE_SOURCES"
           class="sources-page editorial-sheet"
-          :data-figure="sourceEntry?.anchor ?? 'figure-sources'"
+          :data-figure="sourceEntry?.anchor ?? CAHIER_ANCRE_SOURCES"
           aria-labelledby="sources-title"
         >
           <div v-if="props.layoutVariant !== 'indexed-sections'" class="page-margin" aria-hidden="true"><div class="page-number"><span>fin</span> ·</div></div>
