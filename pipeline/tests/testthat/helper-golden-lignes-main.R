@@ -19,6 +19,10 @@
 #      Marker tables (*_publication, resource_publication*) are not resource rows.
 #   4. dput(). The only post-processing is representational: PostgreSQL array
 #      literals were re-spelled `{a,b}` ({"a","b"} is the same array).
+# #1219 added `url`, `licence` and `attribution` to AEDAR's `source_vintage`: a
+# provenance fact the pre-refactor writer never sent. Those three literals are the
+# fixture artefact's own values (`project_aedar_aggregates()`'s `source`, i.e. the
+# artefact's `contenu$provenance`), pinned so the current rows stay exact.
 # AEDAR is dense over the whole TYPEQU registry (2350 aggregate rows and 293280
 # comparison-group rows), too large to inline: tables over 200 rows are pinned by
 # row count, sorted column set, two literal head rows and a SHA-256 of the canonical
@@ -408,7 +412,8 @@ NA_integer_, NA_integer_, NA_integer_, NA_integer_)), row.names = c(NA,
         name = "Acc\u00e8s aux \u00e9quipements depuis les adresses r\u00e9sidentielles \u2014 Bretagne"), class = "data.frame", row.names = c(NA, 
     -1L)), source_vintage = structure(list(source_id = "aedar_bretagne", 
         vintage_id = "2026-v1", version = "2026-v1", reference_date = NA, 
-        publication_date = structure(20726, class = "Date")), class = "data.frame", row.names = c(NA, 
+        publication_date = structure(20726, class = "Date"), url = "https://www.data.gouv.fr/datasets/acces-aux-equipements-depuis-les-adresses-residentielles-bretagne", 
+        licence = "ODbL", attribution = "\u00a9 OpenStreetMap contributors; donn\u00e9es AEDAR \u2014 licence ODbL"), class = "data.frame", row.names = c(NA, 
     -1L)), aedar_density_class_summary = structure(list(group_id = c("A", 
     "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", 
     "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", 
