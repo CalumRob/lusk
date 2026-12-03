@@ -30,8 +30,18 @@ experiment, or open a bulk transaction there. Volume measurements run on a Postg
 point: `pipeline/scripts/run-volume.ps1` (`-SelfCheck`, or `-Script <a .R/.py file under pipeline/, api/ or
 E:\Temp\opencode\volume-probe\> [-ScriptArgs ...]` — an experiment is a file, never a command string). It
 is hard-wired to the local `lusk_it_volume` database, one `vol_*` schema dropped in a `finally`, and
-it deletes no files; receipts go to `E:\Temp\opencode\volume-receipts`. Production-sized `apply`
-rehearsals on `lusk_rehearsal` stay owner-run, in a window.
+it deletes no files; receipts go to `E:\Temp\opencode\volume-receipts`.
+
+**Nothing heavy on the Pi at all, owner operations included (owner, 2026-12-02, #1269).** The Pi has
+3.8 GB of RAM shared with ~15 containers. On 2026-12-02 a `pg_restore` of the live dump into
+`lusk_rehearsal` made the shared server restart every process and cut production for ~3.5 min.
+Dump restore tests and rehearsals (restore, migrations, `apply`/switch-over rehearsals, before/after
+sweeps and body diffs) therefore run on the owner's PC's local PostgreSQL 18: copy the dump to the
+PC, restore it into a local `lusk_it_*` database (e.g. `lusk_it_backup_check`, via
+`scripts/backup-live.ps1 -RestoreTest`), and point the local APIs at it. Only what the live run
+strictly needs touches the Pi: `pg_dump` (a read, streamed to the PC by `scripts/backup-live.ps1`),
+the migration or `apply` itself, the API rebuild, and one health sweep with `--concurrency 1`. No
+`pg_restore`, no rehearsal database and no comparison sweeps run on the Pi.
 
 **Two passfiles on the owner's PC (since 2026-11-25).** The libpq default
 `%APPDATA%\PostgreSQL\pgpass.conf` holds **only** test entries (`lusk_it_*`: the two
