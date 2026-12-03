@@ -71,6 +71,10 @@ export function pageSuivanteLabel(titre: string): string {
   return `Page suivante : ${titre}`
 }
 
+/** Le libellé discret au-dessus du titre, sur chaque lien de navigation de Page. */
+export const PAGE_PRECEDENTE_LABEL = 'Page précédente'
+export const PAGE_SUIVANTE_LABEL = 'Page suivante'
+
 /**
  * Les figures ne sont pas encore offertes (#1272). Ce seul drapeau commande
  * la présence de « Ajouter une figure » et la mention de l'état vide : #1272

@@ -87,7 +87,7 @@ describe('Mobilité Cahier — one Page at a time (#1286)', () => {
 
   it('previous/next at the bottom of each Page select the neighbouring Page', async () => {
     const { wrapper, router } = await render('#p=partage-de-lespace-public')
-    const nav = wrapper.get('.atelier-page__pagination')
+    const nav = wrapper.get('.cahier-pagination')
     const prev = nav.findAll('button')[0]!
     expect(prev.attributes('aria-label')).toContain('Page précédente')
     expect(nav.text()).toContain('transports en commun')
@@ -98,7 +98,7 @@ describe('Mobilité Cahier — one Page at a time (#1286)', () => {
     expect(wrapper.get('.cahier-page').attributes('id')).toBe('figure-lecture')
 
     // next from page 1 -> page 2
-    await wrapper.findAll('.atelier-page__pagination button').at(-1)!.trigger('click')
+    await wrapper.findAll('.cahier-pagination button').at(-1)!.trigger('click')
     await nextTick(); await flushPromises()
     expect(router.currentRoute.value.hash).toBe('#p=partage-de-lespace-public')
   })
