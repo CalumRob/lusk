@@ -28,7 +28,8 @@ import {
 } from '@/cahier/cahier'
 import {
   ANNULER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT,
-  SOMMAIRE_LABEL, SUPPRIMER_LABEL, detailSuppressionPage, titreSuppressionPage,
+  SOMMAIRE_LABEL, SUPPRIMER_LABEL, detailSuppressionCahier, detailSuppressionPage,
+  titreSuppressionCahier, titreSuppressionPage,
 } from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { cahierFragmentToken, decodeCahierFragment, encodeCahierFragment } from '@/cahier/fragment'
@@ -56,6 +57,14 @@ interface EntreeSommaire {
   label: string
 }
 
+interface DemandeSuppression {
+  cible: 'page' | 'cahier'
+  titre: string
+  detail: string | null
+  pageId?: string
+  cahierId?: string
+}
+
 const route = useRoute()
 const router = useRouter()
 const store = createDeviceCahierStore()
@@ -66,7 +75,7 @@ const mesCahiers = ref<CahierSummary[]>([])
 const panneauOuvert = ref(false)
 const nouveauBloc = ref<string | null>(null)
 const copie = ref(false)
-const pageASupprimer = ref<CahierPage | null>(null)
+const suppression = ref<DemandeSuppression | null>(null)
 const boutonAnnuler = ref<HTMLButtonElement | null>(null)
 const ajoutPage = ref<HTMLButtonElement | null>(null)
 
@@ -81,10 +90,8 @@ let cahierPropre = true
 
 const pages = computed(() => cahier.value.pages)
 const montreSources = computed(() => cahierMontreSources(cahier.value))
-const titreSuppression = computed(() =>
-  pageASupprimer.value ? titreSuppressionPage(pageASupprimer.value.title || DEFAULT_PAGE_TITLE) : '')
-const detailSuppression = computed(() =>
-  pageASupprimer.value ? detailSuppressionPage(pageBlocCount(pageASupprimer.value)) : null)
+const titreSuppression = computed(() => suppression.value?.titre ?? '')
+const detailSuppression = computed(() => suppression.value?.detail ?? null)
 
 const entreesSommaire = computed<EntreeSommaire[]>(() => {
   const entrees: EntreeSommaire[] = pages.value.map((page, index) => ({
@@ -143,28 +150,54 @@ function retirerPage(pageId: string): void {
   definirPages(cahier.value.pages.filter((page) => page.id !== pageId))
 }
 
-function demanderSuppression(page: CahierPage): void {
+function demanderSuppressionPage(page: CahierPage): void {
   declencheurSuppression = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  pageASupprimer.value = page
+  suppression.value = {
+    cible: 'page',
+    pageId: page.id,
+    titre: titreSuppressionPage(page.title || DEFAULT_PAGE_TITLE),
+    detail: detailSuppressionPage(pageBlocCount(page)),
+  }
+}
+
+function demanderSuppressionCahier(entree: CahierSummary): void {
+  const cible = entree.id === cahier.value.id ? cahier.value : store.load(entree.id)
+  if (!cible) {
+    notice.value = 'Ce cahier est introuvable sur cet appareil.'
+    rafraichirMesCahiers()
+    return
+  }
+  declencheurSuppression = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  suppression.value = {
+    cible: 'cahier',
+    cahierId: entree.id,
+    titre: titreSuppressionCahier(cible.title),
+    detail: detailSuppressionCahier(cible.pages.length),
+  }
 }
 
 function annulerSuppression(): void {
   const declencheur = declencheurSuppression
   declencheurSuppression = null
-  pageASupprimer.value = null
+  suppression.value = null
   void nextTick(() => declencheur?.focus())
 }
 
 function confirmerSuppression(): void {
-  const page = pageASupprimer.value
+  const demande = suppression.value
   declencheurSuppression = null
-  pageASupprimer.value = null
-  if (page) retirerPage(page.id)
-  void nextTick(() => ajoutPage.value?.focus())
+  suppression.value = null
+  if (!demande) return
+  if (demande.cible === 'page' && demande.pageId) {
+    retirerPage(demande.pageId)
+    void nextTick(() => ajoutPage.value?.focus())
+  } else if (demande.cible === 'cahier' && demande.cahierId) {
+    void supprimerCahier(demande.cahierId)
+  }
 }
 
-watch(pageASupprimer, async (page) => {
-  if (!page) return
+watch(suppression, async (demande) => {
+  if (!demande) return
   await nextTick()
   boutonAnnuler.value?.focus()
 })
@@ -243,6 +276,7 @@ async function supprimerCahier(id: string): Promise<void> {
   chargerCahier((suivant ? store.load(suivant.id) : null) ?? emptyCahier())
   nouveauBloc.value = null
   await ecrireFragment()
+  void nextTick(() => ajoutPage.value?.focus())
 }
 
 /* ----------------------------------------- travail local et fragment */
@@ -406,7 +440,7 @@ onBeforeUnmount(() => {
               type="button"
               class="atelier-supprimer-cahier"
               :aria-label="`Supprimer ${entree.title}`"
-              @click="supprimerCahier(entree.id)"
+              @click="demanderSuppressionCahier(entree)"
             >
               <AppIcon :icone="Trash2" :taille="14" aria-hidden="true" />
             </button>
@@ -492,7 +526,7 @@ onBeforeUnmount(() => {
                   :icon="Trash2"
                   label="Retirer la page"
                   :disabled="pages.length === 1"
-                  @click="demanderSuppression(page)"
+                  @click="demanderSuppressionPage(page)"
                 />
               </div>
             </header>
@@ -559,7 +593,7 @@ onBeforeUnmount(() => {
 
       <CahierDialog
         class="atelier-dialog-suppression"
-        :open="pageASupprimer !== null"
+        :open="suppression !== null"
         :title="titreSuppression"
         labelled-by="atelier-supprimer-page-titre"
         @close="annulerSuppression"

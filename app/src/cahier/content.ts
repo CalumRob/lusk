@@ -37,5 +37,16 @@ export function detailSuppressionPage(nombreBlocs: number): string | null {
     : `Cette page contient ${nombreBlocs} blocs.`
 }
 
+/** La confirmation de suppression d'un Cahier de l'appareil. */
+export function titreSuppressionCahier(titre: string): string {
+  return `Supprimer le cahier « ${titre} » ?`
+}
+
+export function detailSuppressionCahier(nombrePages: number): string {
+  return nombrePages === 1
+    ? 'Ce cahier contient 1 page.'
+    : `Ce cahier contient ${nombrePages} pages.`
+}
+
 export const SUPPRIMER_LABEL = 'Supprimer'
 export const ANNULER_LABEL = 'Annuler'

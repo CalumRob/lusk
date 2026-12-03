@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
 import {
-  CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL, titreSuppressionPage,
+  CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL,
+  detailSuppressionCahier, titreSuppressionCahier, titreSuppressionPage,
 } from '../cahier/content'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
@@ -290,6 +291,29 @@ describe('atelier — Pages', () => {
     expect(page(wrapper).find('.atelier-page__actions').exists()).toBe(true)
   })
 
+  it('demande la même confirmation pour un Cahier, avec son compte de Pages', async () => {
+    amorcerDeuxCahiers()
+    const { wrapper } = await monter('/atelier', { attachTo: document.body })
+    await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
+
+    const ligne = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Récent'))!
+    const declencheur = ligne.find('button.atelier-supprimer-cahier')
+    ;(declencheur.element as HTMLElement).focus()
+    await declencheur.trigger('click')
+    await nextTick()
+    await flushPromises()
+
+    expect(wrapper.find('.cahier-dialog__title').text()).toBe(titreSuppressionCahier('Récent'))
+    expect(wrapper.find('.atelier-dialog__detail').text()).toBe(detailSuppressionCahier(1))
+    expect(document.activeElement).toBe(wrapper.find('.atelier-dialog__annuler').element)
+
+    await wrapper.get('dialog').trigger('cancel')
+    await nextTick()
+    await flushPromises()
+    expect(document.activeElement).toBe(declencheur.element)
+    expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(2)
+  })
+
   it('ne montre pas de compte de Blocs pour une Page vide', async () => {
     const { wrapper } = await monter('/atelier', { attachTo: document.body })
     await wrapper.find('button.atelier-ajouter-page').trigger('click')
@@ -354,6 +378,9 @@ describe('atelier — ouverture et suppression', () => {
     await wrapper.find('button.atelier-mes-cahiers-bouton').trigger('click')
     const ligne = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Récent'))!
     await ligne.find('button.atelier-supprimer-cahier').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.cahier-dialog__title').text()).toContain('Supprimer le cahier')
+    await wrapper.find('.atelier-dialog__supprimer').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('.atelier-md').text()).toBe('Texte ancien')
@@ -365,6 +392,8 @@ describe('atelier — ouverture et suppression', () => {
     }
     const derniere = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Ancien'))!
     await derniere.find('button.atelier-supprimer-cahier').trigger('click')
+    await nextTick()
+    await wrapper.find('.atelier-dialog__supprimer').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('.atelier-md').exists()).toBe(false)
@@ -387,6 +416,8 @@ describe('atelier — ouverture et suppression', () => {
     })
     const ligne = wrapper.findAll('.atelier-mes-cahiers li').find((item) => item.text().includes('Récent'))!
     await ligne.find('button.atelier-supprimer-cahier').trigger('click')
+    await nextTick()
+    await wrapper.find('.atelier-dialog__supprimer').trigger('click')
     await flushPromises()
     setItem.mockRestore()
 
@@ -562,15 +593,18 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*width:\s*100%;[^}]*border:\s*1px dashed var\(--red\)/su)
     expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper\);[^}]*color:\s*var\(--ink\)/su)
     expect(source).not.toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper-deep\)/su)
+    expect(source).toMatch(/\.atelier-page-ajout:hover,\s*\.atelier-page-ajout:focus-visible\s*\{\s*background:\s*var\(--editorial-paper-deep\)/su)
     expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*justify-content:\s*center/su)
     // Au téléphone, le placeholder suit la marge intérieure des Pages.
     const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
     expect(mobile).toMatch(/\.atelier-page-ajout\s*\{[^}]*margin-inline:\s*var\(--space-4\)/su)
   })
 
-  it('donne aux boutons d’ajout la papier profond et centre leur rangée', () => {
+  it('met les boutons d’ajout au papier normal, profond au survol/focus, et centre leur rangée', () => {
     const source = css()
-    expect(source).toMatch(/\.atelier-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper-deep\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).toMatch(/\.atelier-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).not.toMatch(/\.atelier-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper-deep\)/su)
+    expect(source).toMatch(/\.atelier-ajouter:hover,\s*\.atelier-ajouter:focus-visible\s*\{\s*background:\s*var\(--editorial-paper-deep\)/su)
     expect(source).toMatch(/\.atelier-ajouter:disabled\s*\{[^}]*opacity:\s*0\.45/su)
     expect(source).toMatch(/\.atelier-page__ajouts\s*\{[^}]*justify-content:\s*center/su)
     expect(source).toMatch(/\.atelier-page__vide\s*\{[^}]*text-align:\s*center/su)
@@ -605,6 +639,14 @@ describe('atelier — structure visuelle du Cahier', () => {
   it('tient l’en-tête de Page sous le header du site, avec un fond papier', () => {
     const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
     expect(shell).toMatch(/\.atelier-page > \.page-heading\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--cahier-sticky-top,\s*60px\);[^}]*z-index:\s*var\(--z-page-header,\s*99\);[^}]*background-color:\s*var\(--paper\)/su)
+  })
+
+  it('partage un seul flux de confirmation pour les Pages et les Cahiers', () => {
+    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    expect((view.match(/<CahierDialog/gu) ?? [])).toHaveLength(1)
+    expect((view.match(/function confirmerSuppression/gu) ?? [])).toHaveLength(1)
+    expect(view).toContain('demanderSuppressionPage')
+    expect(view).toContain('demanderSuppressionCahier')
   })
 
   it('partage la coquille Web avec le Cahier de production', () => {
