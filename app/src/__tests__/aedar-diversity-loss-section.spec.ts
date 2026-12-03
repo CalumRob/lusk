@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -166,5 +168,13 @@ describe('AEDAR diversity-loss map section', () => {
       expect(section.evidence.legend).toBeNull()
       expect(section.evidence.metadataState).toBe(status)
     }
+  })
+  // Owner round 1 (#1286): on narrow widths, stack each row - two maps on one
+  // line, then their explanation full width below, then the next pair.
+  it('empile au format téléphone : deux cartes, puis leur explication pleine largeur', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src', 'fiche', 'prototype', 'AedarDiversityLossMapsCahier.vue'), 'utf8')
+    const narrow = source.slice(source.indexOf('@container (max-width: 560px)'))
+    expect(narrow).toMatch(/\.aedar-diversity-loss__comparison-row\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/su)
+    expect(narrow).toMatch(/\.aedar-diversity-loss__comparison-copy\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/su)
   })
 })

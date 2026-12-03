@@ -298,8 +298,8 @@ describe('atelier — Pages', () => {
     expect(secondeEntree!.findAll('.atelier-sommaire__deplacer button')).toHaveLength(2)
 
     // La Page ouverte est la dernière : elle n'a qu'un voisin, vers l'arrière.
-    expect(nouvelle.find('.atelier-page__pagination-lien').text()).toContain(DEFAULT_PAGE_TITLE)
-    expect(nouvelle.find('.atelier-page__pagination-lien--suivant').exists()).toBe(false)
+    expect(nouvelle.find('.cahier-pagination__lien').text()).toContain(DEFAULT_PAGE_TITLE)
+    expect(nouvelle.find('.cahier-pagination__lien--suivante').exists()).toBe(false)
   })
 
   it('titre la Page ouverte en ligne et la reprend au sommaire', async () => {
@@ -413,17 +413,17 @@ describe('atelier — Pages', () => {
     const { wrapper } = await monter(`/atelier${withCahierPage(hash, 'page-un')}`)
 
     expect(page(wrapper).attributes('data-page')).toBe('page-un')
-    expect(page(wrapper).find('.atelier-page__pagination-lien--suivant').attributes('aria-label'))
+    expect(page(wrapper).find('.cahier-pagination__lien--suivante').attributes('aria-label'))
       .toBe('Page suivante : Méthode')
-    expect(page(wrapper).find('.atelier-page__pagination-lien').exists()).toBe(true)
+    expect(page(wrapper).find('.cahier-pagination__lien').exists()).toBe(true)
 
-    await page(wrapper).find('.atelier-page__pagination-lien--suivant').trigger('click')
+    await page(wrapper).find('.cahier-pagination__lien--suivante').trigger('click')
     await flushPromises()
     expect(page(wrapper).attributes('data-page')).toBe('page-deux')
-    expect(page(wrapper).find('.atelier-page__pagination-lien').attributes('aria-label'))
+    expect(page(wrapper).find('.cahier-pagination__lien').attributes('aria-label'))
       .toBe('Page précédente : Introduction')
 
-    await page(wrapper).find('.atelier-page__pagination-lien').trigger('click')
+    await page(wrapper).find('.cahier-pagination__lien').trigger('click')
     await flushPromises()
     expect(page(wrapper).attributes('data-page')).toBe('page-un')
   })
@@ -797,17 +797,16 @@ describe('atelier — structure visuelle du Cahier', () => {
   })
 
   it('termine la Page par une pagination nommée, sans chevaucher les actions', () => {
-    const source = css()
-    expect(source).toMatch(/\.atelier-page__pagination\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/su)
-    expect(source).toMatch(/\.atelier-page__pagination-lien--suivant\s*\{\s*text-align:\s*right/su)
-    // Une seule composition pour la Page et les Sources.
+    // Une seule composition pour la Page et les Sources ; la composante possède ses styles.
     const pagination = readFileSync(resolve(process.cwd(), 'src', 'atelier', 'PaginationPages.vue'), 'utf8')
+    expect(pagination).toMatch(/\.cahier-pagination\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/su)
+    expect(pagination).toMatch(/\.cahier-pagination__lien--suivante\s*\{\s*text-align:\s*right/su)
     expect(pagination.match(/<nav/gu)).toHaveLength(1)
     expect(pagination).toContain('NAVIGATION_PAGES_LABEL')
     expect(pagination).toContain('pagePrecedenteLabel(precedente.label)')
     expect(pagination).toContain('pageSuivanteLabel(suivante.label)')
     expect(vue()).toContain('<PaginationPages')
-    expect(vue()).not.toContain('class="atelier-page__pagination"')
+    expect(vue()).not.toContain('class="cahier-pagination"')
   })
 
   it('n’impose plus de grande hauteur fixe et rend l’état vide en texte discret', () => {
