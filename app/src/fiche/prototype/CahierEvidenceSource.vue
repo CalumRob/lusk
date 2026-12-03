@@ -8,7 +8,8 @@ defineProps<{ source: AedarEvidenceSource | null; pending?: boolean }>()
 <template>
   <p v-if="source || pending" class="cahier-evidence-source" :class="{ 'cahier-evidence-source--pending': pending && !source }" :aria-hidden="!source || undefined">
     <template v-if="source">
-    <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }}</a>
+    <a v-if="source.url" :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }}</a>
+    <span v-else>{{ source.label }}</span>
     {{ source.version }}
     <span v-if="source.credit"> · {{ source.credit }}</span>
     </template>

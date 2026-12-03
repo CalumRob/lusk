@@ -57,6 +57,12 @@ export const TYPES_TERRITOIRE: readonly TerritoireType[] = [
  */
 export type Sexe = 'F' | 'M'
 
+/** Les libellés lecteur des deux codes sexe INSEE, partagés par l'Atelier et la fiche. */
+export const LIBELLES_SEXE: Readonly<Record<Sexe, string>> = {
+  F: 'Femmes',
+  M: 'Hommes',
+}
+
 /** The rank-in-context columns of the indicateurs table (ADR-0015, ADR-0021). */
 export type ColonneRang = 'rang_epci' | 'rang_dep' | 'rang_reg'
 

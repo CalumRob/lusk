@@ -4,57 +4,86 @@
  * grammaire ouverte sur ses encodages. Le Préréglage n'est qu'une donnée : le
  * constructeur pose la marque et demande les Cellules qu'il déclare.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
-  FIGURE_AJOUTER_LA_FIGURE_LABEL, FIGURE_CHARGEMENT_TEXT, FIGURE_GRAMMAIRE_LABEL,
-  FIGURE_MARQUE_LABEL, FIGURE_MARQUES_LABELS, FIGURE_NIVEAU_LABEL, FIGURE_OUVRIR_GRAMMAIRE_LABEL,
-  FIGURE_PREREGLAGES_LABEL, FIGURE_RETENTER_LABEL,
-  FIGURE_RETOUR_PREREGLAGES_LABEL, FIGURE_X_LABEL, FIGURE_Y_LABEL,
+  FIGURE_AJOUTER_LA_FIGURE_LABEL, FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT, FIGURE_CHARGEMENT_TEXT,
+  FIGURE_ENCODING_LABELS, FIGURE_GRAMMAIRE_LABEL, FIGURE_MARQUE_LABEL, FIGURE_MARQUES_LABELS,
+  FIGURE_NIVEAU_LABEL, FIGURE_OUVRIR_GRAMMAIRE_LABEL, FIGURE_PREREGLAGES_LABEL,
+  FIGURE_RETENTER_LABEL, FIGURE_RETOUR_PREREGLAGES_LABEL,
 } from '@/cahier/figure/content'
-import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
-import {
-  FIGURE_PREREGLAGES, figurePourPrereglage, prereglageParId, type FigurePrereglage,
-} from '@/cahier/figure/prereglages'
-import type { FigureCell, FigureLevel, CahierFigureSpec } from '@/cahier/figure/types'
-import { FIGURE_LEVELS } from '@/cahier/figure/types'
+import { niveauAutorise, type FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { FIGURE_PREREGLAGES, type FigurePrereglage } from '@/cahier/figure/prereglages'
+import type { FigureCell, FigureEncoding, FigureLevel, CahierFigureSpec } from '@/cahier/figure/types'
+import { FIGURE_LEVELS, displayedByDefault } from '@/cahier/figure/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 
 import CelluleSearch from './CelluleSearch.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   loading: boolean
   error: string | null
-}>()
+  /** Les Préréglages offerts ; une donnée, jamais un type codé dans la vue. */
+  prereglages?: readonly FigurePrereglage[]
+}>(), { prereglages: () => FIGURE_PREREGLAGES })
 const emit = defineEmits<{ save: [spec: CahierFigureSpec]; retry: [] }>()
 
 const prereglageId = ref<string | null>(null)
 const level = ref<FigureLevel>('commune')
-const x = ref<FigureCell | null>(null)
-const y = ref<FigureCell | null>(null)
+const cellules = ref<Partial<Record<FigureEncoding, FigureCell | null>>>({})
+const messageNiveau = ref<string | null>(null)
 
 const prereglage = computed<FigurePrereglage | null>(() =>
-  prereglageId.value ? prereglageParId(prereglageId.value) ?? null : null)
-const pret = computed(() => x.value !== null && y.value !== null)
+  prereglageId.value
+    ? props.prereglages.find((entree) => entree.id === prereglageId.value) ?? null
+    : null)
+
+function celluleValide(cell: FigureCell | null | undefined): boolean {
+  if (!cell) return false
+  const resource = props.discovery.find((candidate) => candidate.resource_id === cell.resource)
+  return resource ? niveauAutorise(resource, level.value) : false
+}
+
+const pret = computed(() => prereglage.value !== null &&
+  prereglage.value.encodings.every((encoding) => celluleValide(cellules.value[encoding])))
+
+watch(level, () => {
+  let retiree = false
+  for (const encoding of prereglage.value?.encodings ?? []) {
+    const cell = cellules.value[encoding]
+    if (cell && !celluleValide(cell)) {
+      cellules.value = { ...cellules.value, [encoding]: null }
+      retiree = true
+    }
+  }
+  messageNiveau.value = retiree ? FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT : null
+})
 
 function choisir(prereglageChoisi: FigurePrereglage): void {
   prereglageId.value = prereglageChoisi.id
-  x.value = null
-  y.value = null
+  cellules.value = {}
+  messageNiveau.value = null
 }
 
 function retour(): void {
   prereglageId.value = null
-  x.value = null
-  y.value = null
+  cellules.value = {}
+  messageNiveau.value = null
 }
 
 function ajouter(): void {
-  if (!prereglage.value || !x.value || !y.value) return
-  const base = figurePourPrereglage(prereglage.value.id, level.value)
-  if (!base) return
-  emit('save', { ...base, encodings: { x: x.value, y: y.value } })
+  if (!prereglage.value || !pret.value) return
+  emit('save', {
+    prereglage: prereglage.value.id,
+    mark: prereglage.value.mark,
+    rows: { kind: 'level', level: level.value },
+    encodings: Object.fromEntries(prereglage.value.encodings.map((encoding) => [
+      encoding, cellules.value[encoding]!,
+    ])),
+    display: displayedByDefault(),
+    texts: {},
+  })
 }
 </script>
 
@@ -73,7 +102,7 @@ function ajouter(): void {
     <template v-else-if="!prereglage">
       <h3 class="constructeur-figure__titre">{{ FIGURE_PREREGLAGES_LABEL }}</h3>
       <ul class="constructeur-figure__prereglages">
-        <li v-for="entree in FIGURE_PREREGLAGES" :key="entree.id">
+        <li v-for="entree in props.prereglages" :key="entree.id">
           <button type="button" class="prereglage" @click="choisir(entree)">
             <span class="prereglage__label">{{ entree.label }}</span>
             <span class="prereglage__description">{{ entree.description }}</span>
@@ -109,20 +138,18 @@ function ajouter(): void {
           </select>
         </label>
 
+        <p v-if="messageNiveau" class="constructeur-figure__message">{{ messageNiveau }}</p>
+
         <div class="constructeur-figure__encodages">
           <CelluleSearch
-            v-model="x"
-            uid="figure-x"
+            v-for="encoding in prereglage.encodings"
+            :key="encoding"
+            :model-value="cellules[encoding] ?? null"
+            :uid="`figure-${encoding}`"
             :discovery="props.discovery"
             :level="level"
-            :label="FIGURE_X_LABEL"
-          />
-          <CelluleSearch
-            v-model="y"
-            uid="figure-y"
-            :discovery="props.discovery"
-            :level="level"
-            :label="FIGURE_Y_LABEL"
+            :label="FIGURE_ENCODING_LABELS[encoding]"
+            @update:model-value="cellules[encoding] = $event"
           />
         </div>
       </section>
@@ -169,6 +196,7 @@ function ajouter(): void {
 .constructeur-figure__niveau { display: grid; gap: 2px; justify-items: start; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
 .constructeur-figure__niveau select { min-height: 2.25rem; padding: 0.3rem 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); border-radius: 0; background: transparent; color: var(--cahier-default); font: 500 0.9375rem/1.3 var(--font-body); }
 .constructeur-figure__encodages { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.constructeur-figure__message { margin: 0; color: var(--red); font: var(--type-figure-legend); }
 .constructeur-figure__pied { display: flex; justify-content: flex-end; padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
 .constructeur-figure__ajouter { min-height: 2.5rem; padding: 0.4rem 0.9rem; border: 1px solid var(--red); border-radius: 0; background: transparent; color: var(--red); font: 600 0.9375rem/1.3 var(--font-body); cursor: pointer; }
 .constructeur-figure__ajouter:hover:not(:disabled) { background: var(--red); color: var(--paper); }

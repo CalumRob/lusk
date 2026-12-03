@@ -57,6 +57,9 @@ export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand
   for (const { cell, level } of reads) {
     const key = `${cellKey(cell)}|${level}`
     if (demand.has(key)) continue
+    const coordinates = Object.fromEntries(
+      Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]]),
+    )
     demand.set(key, {
       key,
       cell,
@@ -64,7 +67,9 @@ export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand
       item: {
         resource: cell.resource,
         target: { kind: 'territory_cohort', type: level },
-        coordinates: Object.fromEntries(Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]])),
+        // A Cellule with no declared coordinate is read unaddressed; sending
+        // `{}` is refused by the API (422), so the axis map is omitted.
+        ...(Object.keys(coordinates).length ? { coordinates } : {}),
         intent: { kind: 'facts' },
       },
     })

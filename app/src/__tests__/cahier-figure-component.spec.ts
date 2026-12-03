@@ -100,10 +100,11 @@ function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
   }
 }
 
-function monte(figure: CahierFigureSpec = spec()) {
+function monte(figure: CahierFigureSpec = spec(), uid = 'figure-test') {
   return mount(CahierFigure, {
     props: {
       figure,
+      uid,
       reference: atelierReferenceFixture,
       cohorts,
       discovery,
@@ -118,8 +119,8 @@ describe('Bloc Figure — parties communes', () => {
     expect(wrapper.get('.cahier-figure__titre-texte').text()).toContain('Structure par âge · 65 à 79 ans · Femmes selon')
     expect(wrapper.text()).toContain('65 à 79 ans · Femmes (%)')
     expect(wrapper.get('.cahier-figure-legend').text()).toBe('Communes')
-    expect(wrapper.get('.cahier-figure__sources').text()).toContain('BPE — INSEE (2026)')
-    expect(wrapper.get('.cahier-figure__sources').text()).toContain('INSEE — Recensement (2023)')
+    expect(wrapper.get('.cahier-figure__sources').text()).toContain('BPE — INSEE 2026')
+    expect(wrapper.get('.cahier-figure__sources').text()).toContain('INSEE — Recensement 2023')
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(2)
     wrapper.unmount()
   })
@@ -151,17 +152,18 @@ describe('Bloc Figure — parties communes', () => {
 
   it('retire et remet chaque partie commune depuis ses réglages', async () => {
     const wrapper = monte()
-    const boutons = wrapper.findAll('.cahier-figure__reglage')
-    expect(boutons.map((bouton) => bouton.attributes('aria-pressed'))).toEqual([
-      'true', 'true', 'true', 'true', undefined,
+    await wrapper.get('.cahier-figure__reglages-bouton').trigger('click')
+    const cases = wrapper.findAll('.cahier-figure__reglage input')
+    expect(cases.map((caze) => (caze.element as HTMLInputElement).checked)).toEqual([
+      true, true, true, true,
     ])
-    await boutons[0]!.trigger('click')
+    await cases[0]!.trigger('change')
     expect(wrapper.emitted('update')![0]![0]).toMatchObject({ display: { title: false } })
-    await boutons[1]!.trigger('click')
+    await cases[1]!.trigger('change')
     expect(wrapper.emitted('update')![1]![0]).toMatchObject({ display: { axisTitles: false } })
-    await boutons[2]!.trigger('click')
+    await cases[2]!.trigger('change')
     expect(wrapper.emitted('update')![2]![0]).toMatchObject({ display: { legend: false } })
-    await boutons[3]!.trigger('click')
+    await cases[3]!.trigger('change')
     expect(wrapper.emitted('update')![3]![0]).toMatchObject({ display: { sources: false } })
     wrapper.unmount()
   })
@@ -182,8 +184,9 @@ describe('Bloc Figure — parties communes', () => {
 
   it('édite un titre d’axe et le réinitialise', async () => {
     const wrapper = monte()
-    await wrapper.get('.cahier-figure__reglages button:last-child').trigger('click')
-    const champX = wrapper.get('#cahier-figure-axe-x')
+    await wrapper.get('.cahier-figure__reglages-bouton').trigger('click')
+    await wrapper.get('.cahier-figure__reglage-lien').trigger('click')
+    const champX = wrapper.get('#figure-test-axe-x')
     expect((champX.element as HTMLInputElement).value).toContain('Accès aux équipements')
     await champX.setValue('Part des adresses')
     await champX.trigger('keydown', { key: 'Enter' })
@@ -207,10 +210,30 @@ describe('Bloc Figure — parties communes', () => {
     expect(source).not.toContain('text-overflow: ellipsis')
   })
 
+  it('donne des identifiants DOM uniques à deux Figures de la même page', async () => {
+    const a = monte(spec(), 'figure-a')
+    const b = monte(spec(), 'figure-b')
+
+    expect(a.get('.cahier-scatter-scroll').attributes('id')).toBe('figure-a-nuage')
+    expect(b.get('.cahier-scatter-scroll').attributes('id')).toBe('figure-b-nuage')
+
+    for (const wrapper of [a, b]) {
+      await wrapper.get('.cahier-figure__reglages-bouton').trigger('click')
+      await wrapper.get('.cahier-figure__reglage-lien').trigger('click')
+    }
+    const ids = [...a.findAll('input'), ...b.findAll('input')]
+      .map((input) => input.attributes('id'))
+      .filter((id): id is string => Boolean(id))
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids).toContain('figure-a-axe-x')
+    expect(ids).toContain('figure-b-axe-x')
+    a.unmount()
+    b.unmount()
+  })
+
   it('nomme la commande de retrait et émet le Bloc à retirer', async () => {
     const wrapper = monte()
-    const retirer = wrapper.get('.cahier-figure__retirer')
-    expect(retirer.attributes('aria-label')).toBe('Retirer la figure')
+    const retirer = wrapper.get('button[aria-label="Retirer la figure"]')
     await retirer.trigger('click')
     expect(wrapper.emitted('remove')).toHaveLength(1)
     wrapper.unmount()

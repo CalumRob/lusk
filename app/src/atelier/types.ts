@@ -72,7 +72,8 @@ export interface CelluleDemand {
   item: {
     resource: string
     target: { kind: 'territory_cohort'; type: CelluleLevel }
-    coordinates: Record<string, string[]>
+    /** Omitted when the Cellule declares no coordinate (the API refuses `{}`). */
+    coordinates?: Record<string, string[]>
     intent: { kind: 'facts' }
   }
 }

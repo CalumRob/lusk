@@ -125,6 +125,10 @@
   /* Le repli est déjà aux marges des Pages ; les commandes du gestionnaire
      ne rajoutent pas la marge de la liste. */
   .mobile-index .atelier-sommaire__commandes { margin-right: 0; }
+  /* Les Rangées empilent leurs colonnes dans l'ordre de lecture ; le ratio
+     enregistré reste dans le Cahier et ne s'applique qu'au Format Web. */
+  .cahier .atelier-rangee__colonnes { grid-template-columns: 1fr; }
+  .cahier .atelier-rangee__colonnes--centre { align-items: start; }
 }
 
 @media (max-width: 600px) {

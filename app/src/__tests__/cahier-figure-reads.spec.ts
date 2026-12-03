@@ -77,4 +77,11 @@ describe('lectures de Figure — client partagé et déduplication', () => {
     await acquireFigureCohorts([figure('commune')], options)
     expect(appels).toHaveLength(1)
   })
+
+  it('omet les coordonnées d’une Cellule sans axe, jamais un objet vide', () => {
+    const [demand] = planFigureReads([
+      figure('commune', { resource: 'densite', coordinates: {} }, age),
+    ])
+    expect(demand!.item.coordinates).toBeUndefined()
+  })
 })

@@ -127,17 +127,43 @@ describe('grammaire de Figure — points et non tracés', () => {
     expect(parTerritoire['29002']!.join(' ')).toContain('65 à 79 ans')
   })
 
-  it('garde toutes les lignes du niveau, tracées ou non', () => {
-    const model = compose()
-    expect(model.rows.map((row) => row.territory.id)).toEqual(['22001', '22002', '29001', '29002'])
-    expect(model.rows.find((row) => row.territory.id === '29001')!.x).toBeNull()
-  })
-
   it('ne borne les axes que des valeurs réellement tracées, zéro compris', () => {
     const model = compose()
     expect(model.axes.x!.minimum).toBe(0)
     expect(model.axes.x!.maximum).toBeGreaterThanOrEqual(21)
     expect(model.axes.y!.maximum).toBeGreaterThanOrEqual(6.2)
+  })
+
+  it('englobe le zéro quand une valeur tracée est négative', () => {
+    const model = composeFigure({
+      spec: spec(),
+      reference: atelierReferenceFixture,
+      discovery,
+      cohorts: [
+        cohort(xCell, [['22001', -5, 'measured'], ['22002', 3, 'measured']], bpe),
+        cohort(yCell, [['22001', -2, 'measured'], ['22002', 2, 'measured']], insee),
+      ],
+    })
+
+    expect(model.axes.x!.minimum).toBeLessThanOrEqual(-5)
+    expect(model.axes.x!.maximum).toBeGreaterThanOrEqual(3)
+    expect(model.axes.y!.minimum).toBeLessThanOrEqual(-2)
+    expect(model.axes.y!.maximum).toBeGreaterThanOrEqual(2)
+  })
+
+  it('ne produit jamais un domaine vide quand toutes les valeurs sont nulles', () => {
+    const model = composeFigure({
+      spec: spec(),
+      reference: atelierReferenceFixture,
+      discovery,
+      cohorts: [
+        cohort(xCell, [['22001', 0, 'measured'], ['22002', 0, 'measured']], bpe),
+        cohort(yCell, [['22001', 0, 'measured'], ['22002', 0, 'measured']], insee),
+      ],
+    })
+
+    expect(model.axes.x!.maximum).toBeGreaterThan(model.axes.x!.minimum)
+    expect(model.axes.y!.maximum).toBeGreaterThan(model.axes.y!.minimum)
   })
 
   it('le préréglage est une donnée : le renommer ne change pas le rendu', () => {

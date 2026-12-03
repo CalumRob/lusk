@@ -9,12 +9,13 @@
  * de `composeFigure` porte les valeurs publiées et l'absence honnête.
  */
 import { computed, ref } from 'vue'
-import { Trash2 } from 'lucide-vue-next'
 
-import type { AdmittedCohort } from '@/atelier/types'
+import BlocActions from '@/atelier/BlocActions.vue'
 import EditableText from '@/atelier/EditableText.vue'
-import AppIcon from '@/components/AppIcon.vue'
+import type { AdmittedCohort } from '@/atelier/types'
+import { NOMS_TYPES } from '@/fiche/onglets'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
 import type { FigureDisplay, CahierFigureSpec } from './types'
@@ -22,14 +23,15 @@ import type { FigureDiscoveryResource } from './discovery'
 import {
   composeFigure, type FigureAxis, type FigureModel,
 } from './grammar'
+import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_ELEMENT_AXES_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL,
   FIGURE_MARQUE_NON_RENDUE_TEXT, FIGURE_MODIFIER_AXES_LABEL, FIGURE_NON_TRACEES_TITRE,
-  FIGURE_REGLAGES_LABEL, FIGURE_REINITIALISER_AXE_LABEL, FIGURE_REINITIALISER_AXES_LABEL,
-  FIGURE_RETIRER_LABEL, FIGURE_SANS_SOURCE_TEXT, FIGURE_TITRE_LABEL,
+  FIGURE_REGLAGES_BOUTON_LABEL, FIGURE_REGLAGES_LABEL, FIGURE_REINITIALISER_AXE_LABEL,
+  FIGURE_REINITIALISER_AXES_LABEL, FIGURE_RETIRER_LABEL, FIGURE_SANS_SOURCE_TEXT, FIGURE_TITRE_LABEL,
   FIGURE_X_LABEL, FIGURE_Y_LABEL, figureNonTraceesLabel, figurePlotLabel, figureTitreAxeLabel,
 } from './content'
-import { sourcesTexte } from './sources'
+import { sourceEvidence } from './sources'
 import type { Territoire } from '@/payload/types'
 import { SOURCES_LABEL } from '@/cahier/content'
 
@@ -38,12 +40,25 @@ const props = withDefaults(defineProps<{
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
+  /** L'identité du Bloc, pour des ids DOM uniques entre plusieurs Figures. */
+  uid: string
+  /** Position dans la colonne, la Rangée et la Page, pour la poignée. */
+  position?: PositionDeplacement
   editable?: boolean
-}>(), { editable: true })
+}>(), {
+  position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
+  editable: true,
+})
 
 const emit = defineEmits<{
   update: [figure: CahierFigureSpec]
   remove: []
+  move: [delta: -1 | 1]
+  'move-colonne': [delta: -1 | 1]
+  'move-rangee': [delta: -1 | 1]
+  'placer-a-cote': []
+  dragstart: [event: DragEvent]
+  dragend: []
 }>()
 
 const modele = computed<FigureModel>(() => composeFigure({
@@ -55,8 +70,12 @@ const modele = computed<FigureModel>(() => composeFigure({
 
 const listeNonTracees = ref(false)
 const editionAxes = ref(false)
+const reglagesOuverts = ref(false)
 const brouillonX = ref('')
 const brouillonY = ref('')
+const axeXId = computed(() => `${props.uid}-axe-x`)
+const axeYId = computed(() => `${props.uid}-axe-y`)
+const regionId = computed(() => `${props.uid}-nuage`)
 
 const territoires = computed(() => new Map(modele.value.points.map((point) => [point.key, point.territory])))
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -74,18 +93,11 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
   fill: 'var(--cahier-theme-strong)',
 })))
 
-const PLURIELS_LECTURE = {
-  commune: 'Commune',
-  epci: 'EPCI',
-  departement: 'Département',
-  region: 'Région',
-} as const
-
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire = territoires.value.get(point.key)
   return {
     title: territoire?.nom ?? point.key,
-    subtitle: PLURIELS_LECTURE[modele.value.level],
+    subtitle: NOMS_TYPES[modele.value.level],
     rows: [
       { label: FIGURE_X_LABEL, value: valeur(point.x, modele.value.axes.x?.unit ?? null), tone: 'neutral' },
       { label: FIGURE_Y_LABEL, value: valeur(point.y, modele.value.axes.y?.unit ?? null), tone: 'neutral' },
@@ -169,40 +181,53 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
         />
         <h3 v-else-if="modele.titleVisible" class="cahier-figure__titre-texte">{{ modele.title }}</h3>
       </div>
-      <button
-        v-if="props.editable"
-        type="button"
-        class="cahier-figure__retirer"
-        :aria-label="FIGURE_RETIRER_LABEL"
-        :title="FIGURE_RETIRER_LABEL"
-        @click="emit('remove')"
-      >
-        <AppIcon :icone="Trash2" :taille="15" aria-hidden="true" />
-      </button>
     </div>
 
-    <div v-if="props.editable" class="cahier-figure__reglages" :aria-label="FIGURE_REGLAGES_LABEL">
-      <span class="cahier-figure__reglages-titre">{{ FIGURE_REGLAGES_LABEL }}</span>
+    <BlocActions
+      v-if="props.editable"
+      :position="props.position"
+      :remove-label="FIGURE_RETIRER_LABEL"
+      @remove="emit('remove')"
+      @move="emit('move', $event)"
+      @move-colonne="emit('move-colonne', $event)"
+      @move-rangee="emit('move-rangee', $event)"
+      @placer-a-cote="emit('placer-a-cote')"
+      @dragstart="emit('dragstart', $event)"
+      @dragend="emit('dragend')"
+    >
       <button
-        v-for="element in elements"
-        :key="element.key"
         type="button"
-        class="cahier-figure__reglage"
-        :aria-pressed="element.visible()"
-        @click="basculer(element.key)"
+        class="cahier-figure__reglages-bouton"
+        :aria-expanded="reglagesOuverts"
+        @click="reglagesOuverts = !reglagesOuverts"
       >
-        {{ element.label }}
+        {{ FIGURE_REGLAGES_BOUTON_LABEL }}
       </button>
-      <button type="button" class="cahier-figure__reglage" :aria-expanded="editionAxes" @click="ouvrirAxes">
+    </BlocActions>
+
+    <div
+      v-if="props.editable && reglagesOuverts"
+      class="cahier-figure__reglages"
+      :aria-label="FIGURE_REGLAGES_LABEL"
+    >
+      <label v-for="element in elements" :key="element.key" class="cahier-figure__reglage">
+        <input
+          type="checkbox"
+          :checked="element.visible()"
+          @change="basculer(element.key)"
+        />
+        {{ element.label }}
+      </label>
+      <button type="button" class="cahier-figure__reglage-lien" :aria-expanded="editionAxes" @click="ouvrirAxes">
         {{ FIGURE_MODIFIER_AXES_LABEL }}
       </button>
     </div>
 
     <div v-if="props.editable && editionAxes" class="cahier-figure__axes">
       <div class="cahier-figure__axe">
-        <label class="cahier-figure__axe-label" for="cahier-figure-axe-x">{{ figureTitreAxeLabel('x') }}</label>
+        <label class="cahier-figure__axe-label" :for="axeXId">{{ figureTitreAxeLabel('x') }}</label>
         <input
-          id="cahier-figure-axe-x"
+          :id="axeXId"
           v-model="brouillonX"
           class="cahier-figure__axe-champ"
           type="text"
@@ -214,9 +239,9 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
         </button>
       </div>
       <div class="cahier-figure__axe">
-        <label class="cahier-figure__axe-label" for="cahier-figure-axe-y">{{ figureTitreAxeLabel('y') }}</label>
+        <label class="cahier-figure__axe-label" :for="axeYId">{{ figureTitreAxeLabel('y') }}</label>
         <input
-          id="cahier-figure-axe-y"
+          :id="axeYId"
           v-model="brouillonY"
           class="cahier-figure__axe-champ"
           type="text"
@@ -241,10 +266,12 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :y-title="titreAxe('y')?.visible ? titreAxe('y')!.title : ''"
       :describe="describe"
       :domain-values="[]"
+      :x-minimum="titreAxe('x')?.minimum"
       :x-maximum="titreAxe('x')?.maximum"
+      :y-minimum="titreAxe('y')?.minimum"
       :y-maximum="titreAxe('y')?.maximum"
       :domain-key="domainKey"
-      region-id="cahier-figure-nuage"
+      :region-id="regionId"
       :plot-label="plotLabel"
       :empty-text="modele.emptyText ?? ''"
     />
@@ -282,12 +309,18 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       </div>
     </div>
 
-    <p v-if="modele.sources.visible" class="cahier-evidence-source cahier-figure__sources">
+    <div v-if="modele.sources.visible" class="cahier-figure__sources">
+      <span class="cahier-figure__sources-label">{{ SOURCES_LABEL }} :</span>
       <template v-if="modele.sources.entries.length">
-        {{ SOURCES_LABEL }} : {{ sourcesTexte(modele.sources.entries) }}
+        <CahierEvidenceSource
+          v-for="source in modele.sources.entries"
+          :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}`"
+          class="cahier-figure__source"
+          :source="sourceEvidence(source)"
+        />
       </template>
-      <template v-else>{{ FIGURE_SANS_SOURCE_TEXT }}</template>
-    </p>
+      <span v-else>{{ FIGURE_SANS_SOURCE_TEXT }}</span>
+    </div>
   </figure>
 </template>
 
@@ -296,43 +329,45 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 .cahier-figure__barre { display: flex; align-items: start; justify-content: space-between; gap: var(--space-2); }
 .cahier-figure__titre { min-width: 0; }
 .cahier-figure :deep(.cahier-figure__titre-texte) { margin: 0; font: var(--type-figure-title); letter-spacing: normal; overflow-wrap: anywhere; }
-.cahier-figure__retirer {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
+.cahier-figure__reglages-bouton {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--red);
-  opacity: 0;
+  color: var(--text-secondary);
+  font: var(--type-figure-legend);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
   cursor: pointer;
 }
-.cahier-figure:hover .cahier-figure__retirer,
-.cahier-figure:focus-within .cahier-figure__retirer { opacity: 1; }
+.cahier-figure__reglages-bouton:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .cahier-figure__reglages {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
-  opacity: 0;
-  transition: opacity 120ms ease;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--red-soft);
 }
-.cahier-figure:hover .cahier-figure__reglages,
-.cahier-figure:focus-within .cahier-figure__reglages { opacity: 1; }
-.cahier-figure__reglages-titre { color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-figure__reglage {
-  padding: 0.15rem 0.45rem;
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent);
-  border-radius: 0;
-  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   color: var(--cahier-default);
   font: var(--type-figure-legend);
   cursor: pointer;
 }
-.cahier-figure__reglage[aria-pressed="true"] { border-color: var(--red); color: var(--red); }
-.cahier-figure__reglage:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.cahier-figure__reglage input { accent-color: var(--red); }
+.cahier-figure__reglage-lien {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: var(--type-figure-legend);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .cahier-figure__axes { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--red-soft); }
 .cahier-figure__axe { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
 .cahier-figure__axe-label { grid-column: 1 / -1; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
@@ -360,9 +395,12 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 .cahier-figure__nontracees-titre { margin: 0 0 var(--space-1); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-figure__nontracees-liste ul { display: grid; gap: 0.2rem; margin: 0; padding: 0; list-style: none; color: var(--cahier-default); font: var(--type-figure-legend); }
 .cahier-figure__nontracees-liste li { overflow-wrap: anywhere; }
-.cahier-figure__sources { margin: 0; }
+.cahier-figure__sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.3rem; margin: 0; }
+.cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); }
+.cahier-figure :deep(.cahier-figure__source) { display: inline; margin: 0; }
+.cahier-figure :deep(.cahier-figure__source + .cahier-figure__source::before) { content: ' · '; }
 @media (hover: none) {
-  .cahier-figure__retirer, .cahier-figure__reglages { opacity: 1; }
+  .cahier-figure__reglages-bouton { color: var(--red); }
 }
 </style>
 <style>

@@ -24,11 +24,7 @@ export const ORDRE_AGE = ['<15', '15-24', '25-39', '40-54', '55-64', '65-79', '8
 
 export type TrancheAge = (typeof ORDRE_AGE)[number]
 
-/** La convention INSEE du contrat : « F » = femmes, « M » = hommes. */
-export const LIBELLES_SEXE: Readonly<Record<'F' | 'M', string>> = {
-  F: 'Femmes',
-  M: 'Hommes',
-}
+/** La convention INSEE du contrat : « F » = femmes, « M » = hommes (libellés partagés). */
 
 /**
  * Vrai UNIQUEMENT pour la forme sexuée complète qui justifie un vrai pyramid

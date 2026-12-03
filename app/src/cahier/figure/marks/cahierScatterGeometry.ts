@@ -1,15 +1,13 @@
 /**
  * Cahier scatter cloud — pure, domain-neutral geometry and point types.
  *
- * Kept outside the SFC so the tooltip clamp/flip and the nearest-point touch rule are
- * testable without a browser; the component only converts client coordinates.
+ * The frame geometry and its margins are the shared Cahier figure geometry, so
+ * the cloud cannot drift from the frame it is drawn in.
  */
 
-export interface CahierScatterGeometry {
-  readonly width: number
-  readonly height: number
-  readonly margin: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number }
-}
+import { CAHIER_FIGURE_GEOMETRY, type CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
+
+export type CahierScatterGeometry = CahierFigureGeometry
 
 /** One plotted point. `fill` and `ring` are CSS colours chosen by the caller. */
 export interface CahierScatterPoint {
@@ -42,8 +40,6 @@ export interface CahierScatterTooltipAnchor {
   readonly above: boolean
 }
 
-export const CAHIER_SCATTER_MARGIN = { top: 26, right: 18, bottom: 55, left: 60 } as const
-
 const TOOLTIP_MAX_WIDTH = 220
 const TOOLTIP_EDGE_GAP = 12
 const TOOLTIP_POINT_GAP = 10
@@ -53,7 +49,7 @@ export function scatterGeometry(renderedWidth: number): CahierScatterGeometry {
   return {
     width: renderedWidth,
     height: renderedWidth < 500 ? 300 : 340,
-    margin: { ...CAHIER_SCATTER_MARGIN },
+    margin: CAHIER_FIGURE_GEOMETRY.margin,
   }
 }
 

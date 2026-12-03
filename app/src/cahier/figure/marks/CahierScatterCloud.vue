@@ -51,8 +51,10 @@ const props = withDefaults(defineProps<{
   focalText?: string | null
   /** Values the full-view domain must contain. */
   domainValues: readonly number[]
-  /** Optional separate full-view maxima; by default both axes use `domainValues`. */
+  /** Optional separate full-view maxima and minima; by default both axes start at 0. */
+  xMinimum?: number
   xMaximum?: number
+  yMinimum?: number
   yMaximum?: number
   /** A change resets zoom and the inspected point (for example, a different view). */
   domainKey?: unknown
@@ -110,17 +112,23 @@ const geometry = computed(() => scatterGeometry(renderedWidth.value))
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
 const plotHeight = computed(() => geometry.value.height - geometry.value.margin.top - geometry.value.margin.bottom)
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
+const minimumX = computed(() => props.xMinimum ?? 0)
+const minimumY = computed(() => props.yMinimum ?? 0)
 const maximumX = computed(() => props.xMaximum ?? scatterMaximum(props.domainValues, props.domainStep, props.domainStep))
 const maximumY = computed(() => props.yMaximum ?? scatterMaximum(props.domainValues, props.domainStep, props.domainStep))
-const spanX = computed(() => visibleSpan(maximumX.value, zoom.value))
-const spanY = computed(() => visibleSpan(maximumY.value, zoom.value))
-watch(() => [props.domainKey, maximumX.value, maximumY.value], () => {
+const rangeX = computed(() => maximumX.value - minimumX.value > 0 ? maximumX.value - minimumX.value : 1)
+const rangeY = computed(() => maximumY.value - minimumY.value > 0 ? maximumY.value - minimumY.value : 1)
+const spanX = computed(() => visibleSpan(rangeX.value, zoom.value))
+const spanY = computed(() => visibleSpan(rangeY.value, zoom.value))
+watch(() => [props.domainKey, minimumX.value, maximumX.value, minimumY.value, maximumY.value], () => {
   selectedKey.value = pinnedKey.value = null
   resetZoom()
   scrollport.value?.scrollTo({ left: 0 })
 })
-const x = (value: number) => geometry.value.margin.left + (value - originX.value) / spanX.value * plotWidth.value
-const y = (value: number) => geometry.value.height - geometry.value.margin.bottom - (value - originY.value) / spanY.value * plotHeight.value
+const x = (value: number) => geometry.value.margin.left +
+  ((value - minimumX.value) - originX.value) / spanX.value * plotWidth.value
+const y = (value: number) => geometry.value.height - geometry.value.margin.bottom -
+  ((value - minimumY.value) - originY.value) / spanY.value * plotHeight.value
 const plotted = computed(() => props.points.map((point) => {
   const px = x(point.x)
   const py = y(point.y)
@@ -128,10 +136,16 @@ const plotted = computed(() => props.points.map((point) => {
     && py >= geometry.value.margin.top && py <= geometry.value.height - geometry.value.margin.bottom
   return { point, x: px, y: py, inside }
 }))
-const xTicks = computed(() => axisTicks(originX.value, spanX.value, maximumX.value)
-  .map((tick) => ({ key: tick.value, position: x(tick.value), label: props.formatTick(tick.value, tick.digits) })))
-const yTicks = computed(() => axisTicks(originY.value, spanY.value, maximumY.value)
-  .map((tick) => ({ key: tick.value, position: y(tick.value), label: props.formatTick(tick.value, tick.digits) })))
+const xTicks = computed(() => axisTicks(originX.value, spanX.value, rangeX.value)
+  .map((tick) => {
+    const value = minimumX.value + tick.value
+    return { key: value, position: x(value), label: props.formatTick(value, tick.digits) }
+  }))
+const yTicks = computed(() => axisTicks(originY.value, spanY.value, rangeY.value)
+  .map((tick) => {
+    const value = minimumY.value + tick.value
+    return { key: value, position: y(value), label: props.formatTick(value, tick.digits) }
+  }))
 
 const activePlot = computed(() => plotted.value.find((plot) => plot.point.key === selectedKey.value) ?? null)
 const active = computed(() => activePlot.value?.point ?? null)
@@ -173,7 +187,7 @@ function referenceLine(reference: CahierScatterReference) {
 
 const canPanBack = computed(() => zoomed.value ? originX.value > 1e-9 : scrollLeft.value > 1)
 const canPanForward = computed(() => zoomed.value
-  ? originX.value < maximumX.value - spanX.value - 1e-9
+  ? originX.value < rangeX.value - spanX.value - 1e-9
   : scrollLeft.value < maxScroll.value - 1)
 
 function clampUnit(value: number): number {
@@ -204,8 +218,8 @@ function pointAtPointer(event: PointerEvent): P | null {
 function setZoom(next: number, fx = 0.5, fy = 0.5): boolean {
   const target = clampScatterZoom(next)
   if (target === zoom.value) return false
-  originX.value = zoomOrigin(originX.value, maximumX.value, zoom.value, target, fx)
-  originY.value = zoomOrigin(originY.value, maximumY.value, zoom.value, target, fy)
+  originX.value = zoomOrigin(originX.value, rangeX.value, zoom.value, target, fx)
+  originY.value = zoomOrigin(originY.value, rangeY.value, zoom.value, target, fy)
   zoom.value = target
   return true
 }
@@ -219,8 +233,8 @@ function resetZoom(): void {
 /** Shift the zoomed window by pixels of the plot (positive x: content moves right). */
 function panBy(pixelsX: number, pixelsY: number): void {
   if (!zoomed.value) return
-  originX.value = panOrigin(originX.value, maximumX.value, spanX.value, pixelsX, plotWidth.value)
-  originY.value = panOrigin(originY.value, maximumY.value, spanY.value, pixelsY, plotHeight.value, true)
+  originX.value = panOrigin(originX.value, rangeX.value, spanX.value, pixelsX, plotWidth.value)
+  originY.value = panOrigin(originY.value, rangeY.value, spanY.value, pixelsY, plotHeight.value, true)
 }
 function onWheel(event: WheelEvent): void {
   const pinch = event.ctrlKey || event.metaKey
@@ -374,7 +388,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
         <ArrowRight />
       </CahierActionButton>
     </div>
-    <p v-if="!points.length" class="cahier-evidence-source">{{ emptyText }}</p>
+    <p v-if="!points.length" class="cahier-scatter-empty">{{ emptyText }}</p>
     <div :id="regionId" ref="scrollport" class="cahier-scatter-scroll" role="region" :tabindex="scrollable ? 0 : -1"
       :aria-label="scrollable ? 'Graphique défilant : flèches gauche et droite pour faire défiler' : 'Graphique'"
       @scroll.passive="syncScroll" @keydown.self="onScrollKeydown">
@@ -463,7 +477,8 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 .cahier-scatter-tools .cahier-scatter-tool svg { inline-size: 1.25em; block-size: 1.25em; }
 .cahier-scatter-tools .cahier-scatter-tool.is-unavailable { visibility: hidden; }
 .cahier-scatter-scroll { overflow-x: auto; }
-.cahier-scatter-scroll > .cahier-figure-frame { min-inline-size: 440px; }
+.cahier-scatter-scroll > .cahier-figure-frame { min-inline-size: 0; width: 100%; }
+.cahier-scatter-empty { margin: 0; color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); overflow-wrap: anywhere; }
 .cahier-scatter-plot { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg { display: block; width: 100%; height: 100%; overflow: visible; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
 .cahier-scatter-svg.is-zoomed { cursor: grab; touch-action: none; }

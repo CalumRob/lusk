@@ -61,7 +61,7 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
     wrapper.unmount()
   })
 
-  it('change de niveau et garde les deux Cellules', async () => {
+  it('change de niveau et garde les deux Cellules quand les deux ressources y sont publiées', async () => {
     const wrapper = monte()
     await wrapper.get('.prereglage').trigger('click')
     await wrapper.get('.constructeur-figure__niveau select').setValue('epci')
@@ -73,6 +73,56 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
 
     const figure = wrapper.emitted('save')![0]![0] as CahierFigureSpec
     expect(figure.rows.level).toBe('epci')
+    wrapper.unmount()
+  })
+
+  it('retire une Cellule que le nouveau niveau ne publie pas, et le dit', async () => {
+    const discovery = atelierDiscoveryFixture.map((resource) =>
+      resource.resource_id === 'structure_age'
+        ? { ...resource, allowed_levels: ['commune'] }
+        : resource)
+    const wrapper = monte(discovery)
+    await wrapper.get('.prereglage').trigger('click')
+    await wrapper.get('#figure-x-q').setValue('médecin vélo 15')
+    await wrapper.findAll('#figure-x-list .resultat')[0]!.trigger('click')
+    await wrapper.get('#figure-y-q').setValue('65-79 femmes')
+    await wrapper.findAll('#figure-y-list .resultat')[0]!.trigger('click')
+
+    await wrapper.get('.constructeur-figure__niveau select').setValue('epci')
+
+    expect(wrapper.get('.constructeur-figure__message').text()).toContain('pas publiée à ce niveau')
+    expect(wrapper.find('#figure-y-q').exists()).toBe(true)
+    expect(wrapper.get('.constructeur-figure__ajouter').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('suit les encodages déclarés par le Préréglage, pas seulement x et y', async () => {
+    const prereglage = {
+      id: 'taille',
+      label: 'Nuage proportionnel',
+      description: 'Deux Cellules et une taille.',
+      mark: 'point' as const,
+      encodings: ['x', 'size'] as const,
+    }
+    const wrapper = mount(FigureBuilder, {
+      props: { discovery: atelierDiscoveryFixture, loading: false, error: null, prereglages: [prereglage] },
+    })
+    await wrapper.get('.prereglage').trigger('click')
+    expect(wrapper.find('#figure-x-q').exists()).toBe(true)
+    expect(wrapper.find('#figure-size-q').exists()).toBe(true)
+    expect(wrapper.find('#figure-y-q').exists()).toBe(false)
+
+    await wrapper.get('#figure-x-q').setValue('médecin vélo 15')
+    await wrapper.findAll('#figure-x-list .resultat')[0]!.trigger('click')
+    await wrapper.get('#figure-size-q').setValue('densité')
+    await wrapper.findAll('#figure-size-list .resultat')[0]!.trigger('click')
+    await wrapper.get('.constructeur-figure__ajouter').trigger('click')
+
+    const figure = wrapper.emitted('save')![0]![0] as CahierFigureSpec
+    expect(figure.prereglage).toBe('taille')
+    expect(figure.encodings.x).toBeDefined()
+    expect(figure.encodings.size).toBeDefined()
+    expect(figure.encodings.y).toBeUndefined()
     wrapper.unmount()
   })
 

@@ -54,7 +54,28 @@ function cahierAvecFigure(): Cahier {
       title: 'Une page',
       rangees: [{
         id: 'rangee-1',
-        colonnes: [{ blocs: [{ kind: 'figure', id: 'figure-1', figure: figureSpec() }] }],
+        alignement: 'haut',
+        colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'figure-1', figure: figureSpec() }] }],
+      }],
+    }],
+  }
+}
+
+function cahierDeuxColonnes(): Cahier {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'cahier-colonnes',
+    title: 'Cahier colonnes',
+    pages: [{
+      id: 'page-figure',
+      title: 'Une page',
+      rangees: [{
+        id: 'rangee-1',
+        alignement: 'haut',
+        colonnes: [
+          { poids: 1, blocs: [{ kind: 'text', id: 'texte-1', markdown: 'Un' }] },
+          { poids: 1, blocs: [{ kind: 'text', id: 'texte-2', markdown: 'Deux' }] },
+        ],
       }],
     }],
   }
@@ -81,8 +102,8 @@ function fakeApi() {
   })
 }
 
-async function monter() {
-  createDeviceCahierStore(window.localStorage).save(cahierAvecFigure())
+async function monter(cahier: Cahier = cahierAvecFigure()) {
+  createDeviceCahierStore(window.localStorage).save(cahier)
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push('/atelier')
   await router.isReady()
@@ -116,7 +137,7 @@ describe('Atelier — une Figure dans le Cahier', () => {
 
     expect(wrapper.find('.cahier-figure').exists()).toBe(true)
     expect(wrapper.get('.cahier-figure__titre-texte').text()).toContain('Structure par âge')
-    expect(wrapper.text()).toContain('65 à 79 ans · F (%)')
+    expect(wrapper.text()).toContain('65 à 79 ans · Femmes (%)')
     expect(wrapper.get('.cahier-figure-legend').text()).toBe('Communes')
     expect(wrapper.get('.cahier-figure__sources').text()).toContain('INSEE — Recensement')
     expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(2)
@@ -136,6 +157,29 @@ describe('Atelier — une Figure dans le Cahier', () => {
     const liste = wrapper.get('.atelier-sources__liste')
     expect(liste.text()).toContain('INSEE — Recensement (2023)')
     expect(liste.text()).toContain('Accès aux équipements depuis les adresses résidentielles — Bretagne')
+    wrapper.unmount()
+  })
+
+  it('ajoute un texte puis une figure dans la dernière colonne, avec les mêmes actions de Bloc', async () => {
+    vi.stubGlobal('fetch', fakeApi())
+    const wrapper = await monter(cahierDeuxColonnes())
+
+    await wrapper.get('.atelier-ajouter-texte').trigger('click')
+    await wrapper.get('.atelier-ajouter-figure').trigger('click')
+    await flushPromises()
+    await wrapper.get('.prereglage').trigger('click')
+    await wrapper.get('#figure-x-q').setValue('médecin vélo 15')
+    await wrapper.findAll('#figure-x-list .resultat')[0]!.trigger('click')
+    await wrapper.get('#figure-y-q').setValue('65-79 femmes')
+    await wrapper.findAll('#figure-y-list .resultat')[0]!.trigger('click')
+    await wrapper.get('.constructeur-figure__ajouter').trigger('click')
+    await flushPromises()
+
+    const colonnes = wrapper.findAll('.atelier-page .atelier-colonne')
+    expect(colonnes).toHaveLength(2)
+    expect(colonnes[0]!.findAll('.cahier-figure')).toHaveLength(0)
+    expect(colonnes[1]!.findAll('.cahier-figure')).toHaveLength(1)
+    expect(colonnes[1]!.findAll('.cahier-figure .atelier-bloc__actions')).toHaveLength(1)
     wrapper.unmount()
   })
 

@@ -56,13 +56,6 @@ export interface FigureNonTracee {
   reasons: readonly string[]
 }
 
-export interface FigureRow {
-  territory: FigureTerritory
-  x: number | null
-  y: number | null
-  reasons: readonly string[]
-}
-
 export interface FigureLegendEntry {
   key: string
   label: string
@@ -78,7 +71,6 @@ export interface FigureModel {
   axes: { x?: FigureAxis; y?: FigureAxis }
   points: readonly FigurePoint[]
   nonTracees: { count: number; rows: readonly FigureNonTracee[] }
-  rows: readonly FigureRow[]
   legend: { visible: boolean; entries: readonly FigureLegendEntry[] }
   sources: { visible: boolean; entries: readonly CohortSource[] }
   emptyText: string | null
@@ -226,7 +218,6 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
-  const rows: FigureRow[] = []
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
 
@@ -250,7 +241,6 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
         reasons.push(`${celluleTexte(resourceOf(discovery, yCell.resource), yCell)} : ${resolved.reason}`)
       }
     }
-    rows.push({ territory: identity, x, y, reasons })
     if (!reasons.length && x !== null && y !== null) {
       points.push({ key: territory.territoire, territory: identity, x, y })
     } else {
@@ -279,7 +269,6 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     axes,
     points,
     nonTracees: { count: nonTracees.length, rows: nonTracees },
-    rows,
     legend: {
       visible: spec.display.legend,
       entries: [{ key: 'series', label: PLURIELS_NIVEAUX[level], marker: 'dot' }],

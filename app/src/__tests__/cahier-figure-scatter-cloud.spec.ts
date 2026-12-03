@@ -178,7 +178,7 @@ describe('scatter geometry (shared)', () => {
   })
 
   it('keeps the plot margins and steps the height down on narrow plots', () => {
-    expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 26, right: 18, bottom: 55, left: 60 } })
+    expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 38, right: 26, bottom: 58, left: 88 } })
     expect(scatterGeometry(760).height).toBe(340)
   })
 })

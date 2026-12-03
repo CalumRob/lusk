@@ -1,18 +1,23 @@
 /**
- * Le Cahier (ADR-0051, #1271) — Pages → Rangées → Blocs.
+ * Le Cahier (ADR-0051, #1271, #1273) — Pages → Rangées → Blocs.
  *
  * Module pur : aucun Vue, aucune I/O, aucune valeur dérivée. Il possède la
  * forme que toutes les tranches suivantes étendent (figures, Sélecteurs,
- * Images, Encadrés, Formats) et sert au stockage sur l'appareil, au fragment
- * d'URL et, plus tard, aux fichiers du dépôt. Une version inconnue est
- * refusée par son nom ; un Cahier invalide nomme le champ fautif, jamais un
- * demi-Cahier.
+ * Images, Formats) et sert au stockage sur l'appareil, au fragment d'URL et,
+ * plus tard, aux fichiers du dépôt. Une version inconnue est refusée par son
+ * nom ; un Cahier invalide nomme le champ fautif, jamais un demi-Cahier.
  *
- * Une Rangée porte une à trois colonnes (le passage à plusieurs colonnes est
- * #1273) ; cette tranche n'en crée qu'une. La page Sources ne fait pas partie
- * du Cahier : elle est rendue après lui et ne peut donc pas être retirée.
+ * Une Rangée porte une à trois colonnes de largeurs relatives sensibles
+ * (`RATIOS_COLONNES`), alignées en haut ou centrées ; un Encadré n'est qu'une
+ * identité partagée par des Rangées contiguës, sans titre ni contenu propre.
+ * La version 1 (Pages de Blocs de texte à une colonne) est migrée à la
+ * lecture : un Cahier enregistré sur un appareil garde son contenu.
+ *
  * Depuis #1272, un Bloc peut être une Figure : la grammaire de `./figure`
  * possède sa forme, ce module ne fait que la valider et la ranger.
+ *
+ * La page Sources ne fait pas partie du Cahier : elle est rendue après lui et
+ * ne peut donc pas être retirée.
  */
 
 import { isRecord } from '@/payload/semanticRows'
@@ -22,7 +27,25 @@ import {
   FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark, type CahierFigureSpec,
 } from './figure/types'
 
-export const CAHIER_SCHEMA_VERSION = 1 as const
+export const CAHIER_SCHEMA_VERSION = 2 as const
+
+export const MAX_COLONNES = 3
+
+/**
+ * Les seules largeurs relatives offertes pour une Rangée : des ratios
+ * entiers sensibles, jamais une mesure arbitraire. Une à trois colonnes.
+ */
+export const RATIOS_COLONNES: Readonly<Record<number, readonly (readonly number[])[]>> = {
+  1: [[1]],
+  2: [[1, 1], [2, 1], [1, 2]],
+  3: [[1, 1, 1], [2, 1, 1], [1, 2, 1], [1, 1, 2]],
+}
+
+export function ratioSensible(poids: readonly number[]): boolean {
+  if (poids.some((part) => !Number.isInteger(part) || part < 1)) return false
+  return (RATIOS_COLONNES[poids.length] ?? []).some((ratio) =>
+    ratio.every((part, index) => part === poids[index]))
+}
 
 /** Un Bloc de texte : le sous-ensemble Markdown sûr de l'Atelier. */
 export interface TextBloc {
@@ -42,13 +65,39 @@ export interface FigureBloc {
 export type CahierBloc = TextBloc | FigureBloc
 
 export interface CahierColonne {
+  /** Poids relatif, entier : l'un des ratios de `RATIOS_COLONNES`. */
+  poids: number
   blocs: CahierBloc[]
+}
+
+export type AlignementRangee = 'haut' | 'centre'
+
+export const ALIGNEMENT_PAR_DEFAUT: AlignementRangee = 'haut'
+
+/** Une colonne neuve : une largeur relative et une pile de Blocs. */
+export function colonneInitiale(blocs: CahierBloc[] = [], poids = 1): CahierColonne {
+  return { poids, blocs }
+}
+
+/** Une Rangée neuve dans sa forme par défaut : une colonne, alignée en haut. */
+export function rangeeInitiale(
+  blocs: CahierBloc[] = [],
+  id: string = newCahierId('rangee'),
+): CahierRangee {
+  return { id, alignement: ALIGNEMENT_PAR_DEFAUT, colonnes: [colonneInitiale(blocs)] }
 }
 
 /** Une Rangée : une à trois colonnes empilant des Blocs. */
 export interface CahierRangee {
   id: string
+  alignement: AlignementRangee
   colonnes: CahierColonne[]
+  /**
+   * L'identité de l'Encadré quand la Rangée est dans un. L'Encadré ne porte
+   * rien d'autre : des Rangées contiguës qui partagent cette identité sont
+   * cadrées ensemble. Absent hors Encadré.
+   */
+  encadre?: string
 }
 
 export interface CahierPage {
@@ -70,10 +119,8 @@ export type CahierValidation =
   | { ok: true; cahier: Cahier }
   | { ok: false; rejection: CahierRejection; detail: string }
 
-const MAX_COLONNES = 3
-
 /** Identité opaque d'une entité du Cahier ; le préfixe la rend lisible. */
-export function newCahierId(prefix: 'cahier' | 'page' | 'rangee' | 'bloc'): string {
+export function newCahierId(prefix: 'cahier' | 'page' | 'rangee' | 'colonne' | 'bloc' | 'encadre'): string {
   return `${prefix}-${crypto.randomUUID()}`
 }
 
@@ -149,20 +196,51 @@ function figureInvalidPath(value: unknown): string | null {
 }
 
 /**
+ * La version 1 rangeait des Blocs de texte sous une colonne sans largeur. La
+ * migration ne devine rien : elle ajoute le poids et l'alignement par défaut.
+ * La validation commune refuse ensuite tout le reste.
+ */
+function migrerDepuisV1(value: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(value.pages)) return value
+  const pages = value.pages.map((rawPage) => {
+    if (!isRecord(rawPage) || !Array.isArray(rawPage.rangees)) return rawPage
+    const rangees = rawPage.rangees.map((rawRangee) => {
+      if (!isRecord(rawRangee)) return rawRangee
+      const colonnes = Array.isArray(rawRangee.colonnes)
+        ? rawRangee.colonnes.map((rawColonne) => (isRecord(rawColonne)
+          ? colonneInitiale(rawColonne.blocs as CahierBloc[])
+          : rawColonne))
+        : rawRangee.colonnes
+      return {
+        id: rawRangee.id,
+        alignement: ALIGNEMENT_PAR_DEFAUT,
+        colonnes,
+        ...(typeof rawRangee.encadre === 'string' ? { encadre: rawRangee.encadre } : {}),
+      }
+    })
+    return { ...rawPage, rangees }
+  })
+  return { ...value, schemaVersion: CAHIER_SCHEMA_VERSION, pages }
+}
+
+/**
  * Valide un Cahier venu de l'appareil, d'un fragment ou d'un fichier.
  *
- * - Une version différente de `CAHIER_SCHEMA_VERSION` est refusée en tant que
- *   `unknown-version` (le champ `schemaVersion` est nommé).
+ * - La version 1 est migrée vers la forme courante avant validation ; toute
+ *   autre version différente de `CAHIER_SCHEMA_VERSION` est refusée en tant
+ *   que `unknown-version` (le champ `schemaVersion` est nommé).
  * - Toute autre erreur est `invalid` et `detail` porte le chemin du champ
  *   fautif (`pages[0].rangees[0].colonnes[0].blocs[0].markdown`, …).
  * - Les identifiants sont uniques par famille (une Page, une Rangée, un Bloc).
+ * - Une identité d'Encadré ne désigne qu'une suite contiguë de Rangées.
  */
-export function parseCahier(value: unknown): CahierValidation {
-  if (!isRecord(value)) return invalid('cahier')
-  if (!('schemaVersion' in value)) return invalid('schemaVersion')
-  if (value.schemaVersion !== CAHIER_SCHEMA_VERSION) {
+export function parseCahier(valeur: unknown): CahierValidation {
+  if (!isRecord(valeur)) return invalid('cahier')
+  if (!('schemaVersion' in valeur)) return invalid('schemaVersion')
+  if (valeur.schemaVersion !== CAHIER_SCHEMA_VERSION && valeur.schemaVersion !== 1) {
     return { ok: false, rejection: 'unknown-version', detail: 'schemaVersion' }
   }
+  const value = valeur.schemaVersion === 1 ? migrerDepuisV1(valeur) : valeur
   if (!hasOnlyKeys(value, ['schemaVersion', 'id', 'title', 'pages'])) return invalid('cahier')
   if (!isId(value.id)) return invalid('id')
   if (typeof value.title !== 'string') return invalid('title')
@@ -182,20 +260,43 @@ export function parseCahier(value: unknown): CahierValidation {
     if (typeof rawPage.title !== 'string') return invalid(`${pagePath}.title`)
     if (!Array.isArray(rawPage.rangees)) return invalid(`${pagePath}.rangees`)
 
+    const encadresVus = new Set<string>()
+    let encadrePrecedent: string | undefined
+
     for (const [rangeeIndex, rawRangee] of rawPage.rangees.entries()) {
       const rangeePath = `${pagePath}.rangees[${rangeeIndex}]`
-      if (!isRecord(rawRangee) || !hasOnlyKeys(rawRangee, ['id', 'colonnes'])) return invalid(rangeePath)
+      if (!isRecord(rawRangee) || !hasOnlyKeys(rawRangee, ['id', 'alignement', 'colonnes', 'encadre'])) {
+        return invalid(rangeePath)
+      }
       if (!isId(rawRangee.id)) return invalid(`${rangeePath}.id`)
       if (rangeeIds.has(rawRangee.id)) return invalid(`${rangeePath}.id`)
       rangeeIds.add(rawRangee.id)
+      if (rawRangee.alignement !== 'haut' && rawRangee.alignement !== 'centre') {
+        return invalid(`${rangeePath}.alignement`)
+      }
+      if (rawRangee.encadre !== undefined) {
+        if (!isId(rawRangee.encadre)) return invalid(`${rangeePath}.encadre`)
+        if (rawRangee.encadre !== encadrePrecedent) {
+          if (encadresVus.has(rawRangee.encadre)) return invalid(`${rangeePath}.encadre`)
+          encadresVus.add(rawRangee.encadre)
+        }
+        encadrePrecedent = rawRangee.encadre
+      } else {
+        encadrePrecedent = undefined
+      }
       if (!Array.isArray(rawRangee.colonnes)) return invalid(`${rangeePath}.colonnes`)
       if (rawRangee.colonnes.length === 0 || rawRangee.colonnes.length > MAX_COLONNES) {
         return invalid(`${rangeePath}.colonnes`)
       }
+      const poidsColonnes: number[] = []
 
       for (const [colonneIndex, rawColonne] of rawRangee.colonnes.entries()) {
         const colonnePath = `${rangeePath}.colonnes[${colonneIndex}]`
-        if (!isRecord(rawColonne) || !hasOnlyKeys(rawColonne, ['blocs'])) return invalid(colonnePath)
+        if (!isRecord(rawColonne) || !hasOnlyKeys(rawColonne, ['poids', 'blocs'])) return invalid(colonnePath)
+        if (!Number.isInteger(rawColonne.poids) || (rawColonne.poids as number) < 1) {
+          return invalid(`${colonnePath}.poids`)
+        }
+        poidsColonnes.push(rawColonne.poids as number)
         if (!Array.isArray(rawColonne.blocs)) return invalid(`${colonnePath}.blocs`)
 
         for (const [blocIndex, rawBloc] of rawColonne.blocs.entries()) {
@@ -218,6 +319,8 @@ export function parseCahier(value: unknown): CahierValidation {
           }
         }
       }
+
+      if (!ratioSensible(poidsColonnes)) return invalid(`${rangeePath}.colonnes`)
     }
   }
 
@@ -267,10 +370,10 @@ export function cahierMontreSources(cahier: Cahier): boolean {
  * L'unique mise à jour immuable d'une Page → Rangée → Colonne → Bloc.
  *
  * Chaque niveau est recopié avec `...` : un champ futur (largeur de colonne,
- * alignement de Rangée, métadonnées de Page) survit à l'édition d'un Bloc.
- * Ajouter place le Bloc dans la dernière colonne de la dernière Rangée (ou
- * crée la Rangée) ; remplacer et retirer travaillent par identifiant et
- * élaguent les conteneurs devenus vides.
+ * alignement de Rangée, Encadré) survit à l'édition d'un Bloc. Ajouter place
+ * le Bloc dans la dernière colonne de la dernière Rangée (ou crée la Rangée) ;
+ * remplacer et retirer travaillent par identifiant et élaguent les conteneurs
+ * devenus vides.
  */
 export type ModificationBlocs =
   | { operation: 'ajouter'; bloc: CahierBloc }
@@ -290,13 +393,13 @@ function modifierPage(page: CahierPage, modification: ModificationBlocs): Cahier
     if (page.rangees.length === 0) {
       return {
         ...page,
-        rangees: [{ id: newCahierId('rangee'), colonnes: [{ blocs: [modification.bloc] }] }],
+        rangees: [rangeeInitiale([modification.bloc])],
       }
     }
     const rangees = page.rangees.map((rangee, index) => {
       if (index !== page.rangees.length - 1) return rangee
       const colonnes = [...rangee.colonnes]
-      const derniere = colonnes[colonnes.length - 1] ?? { blocs: [] }
+      const derniere = colonnes[colonnes.length - 1] ?? colonneInitiale()
       colonnes[colonnes.length - 1] = { ...derniere, blocs: [...derniere.blocs, modification.bloc] }
       return { ...rangee, colonnes }
     })

@@ -7,10 +7,10 @@
  *
  * Le classement lit la découverte producteur — intitulés de ressource, de
  * coordonnée et de valeur — et n'ajoute que le vocabulaire app-owned de
- * `searchVocabulary`. Aucun libellé métier, aucun synonyme de fait ici.
+ * `celluleLabels`. Aucun libellé métier, aucun synonyme de fait ici.
  */
 
-import { LIBELLES_SEXE } from '@/fiche/pyramideAge'
+import { LIBELLES_SEXE } from '@/payload/types'
 import { celluleLabel } from '@/atelier/celluleLabels'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import type { FigureLevel } from './types'
@@ -32,6 +32,15 @@ export interface SearchOptions {
   level?: FigureLevel
   limit?: number
 }
+
+/** Poids de classement, nommés : un changement se lit ici, pas dans une formule. */
+const SCORE_RESOURCE_HIT = 3
+const SCORE_VALUE_WHOLE_WORD = 2
+const SCORE_VALUE_PREFIX = 1
+const SCORE_AXIS_CHOSEN = 2
+const SCORE_TOKEN_CONSUMED = 2
+const SCORE_TOKEN_UNMATCHED = -4
+const SCORE_DEFAULT_POINT_AXIS = 2
 
 const fold = (text: string): string =>
   text
@@ -79,8 +88,8 @@ function axisChoices(
       const hay = valueWords(resource, coordinate.name, value.value)
       let score = 0
       for (const token of tokens) {
-        if (hay.includes(token)) score += 2
-        else if (tokenHits(token, hay)) score += 1
+        if (hay.includes(token)) score += SCORE_VALUE_WHOLE_WORD
+        else if (tokenHits(token, hay)) score += SCORE_VALUE_PREFIX
       }
       if (score > 0 && (!best || score > best.score)) best = { value: value.value, score }
     }
@@ -136,7 +145,7 @@ function defaultScore(
   if (!point) return 0
   let score = 0
   for (const [axis, value] of Object.entries(point)) {
-    if (combination[axis] === value) score += 2
+    if (combination[axis] === value) score += SCORE_DEFAULT_POINT_AXIS
   }
   return score
 }
@@ -164,12 +173,13 @@ export function searchCellules(
     let score = 0
     for (const token of tokens) {
       if (!tokenHits(token, labelWords)) continue
-      score += 3
+      score += SCORE_RESOURCE_HIT
       consumed.add(token)
     }
     const choices = axisChoices(resource, tokens, consumed)
     if (!consumed.size) continue
-    score += choices.size * 2 + consumed.size * 2 - (tokens.length - consumed.size) * 4
+    score += choices.size * SCORE_AXIS_CHOSEN + consumed.size * SCORE_TOKEN_CONSUMED +
+      (tokens.length - consumed.size) * SCORE_TOKEN_UNMATCHED
     if (score <= 0) continue
 
     const constrained = new Set(declaredCombinations(resource).flatMap((entry) => Object.keys(entry)))

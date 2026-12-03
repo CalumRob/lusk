@@ -29,7 +29,11 @@ const cahier = (id: string, title: string): Cahier => ({
     {
       id: `${id}-page`,
       title: 'Page',
-      rangees: [{ id: `${id}-rangee`, colonnes: [{ blocs: [{ kind: 'text', id: `${id}-bloc`, markdown: 'Texte' }] }] }],
+      rangees: [{
+        id: `${id}-rangee`,
+        alignement: 'haut',
+        colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: `${id}-bloc`, markdown: 'Texte' }] }],
+      }],
     },
   ],
 })
@@ -113,6 +117,34 @@ describe('cahier — stockage sur l’appareil', () => {
     const store = createDeviceCahierStore(storage, () => '2026-12-02T10:00:00.000Z')
 
     expect(store.list()).toEqual([])
+  })
+
+  it('relit un Cahier enregistré en version 1 sous sa forme courante', () => {
+    const storage = new MemoireStorage()
+    storage.setItem(DEVICE_STORE_KEY, JSON.stringify({
+      schemaVersion: 1,
+      entries: [{
+        updatedAt: '2026-12-02T10:00:00.000Z',
+        cahier: {
+          schemaVersion: 1,
+          id: 'c-ancien',
+          title: 'Ancien',
+          pages: [{
+            id: 'p1',
+            title: 'Page',
+            rangees: [{ id: 'r1', colonnes: [{ blocs: [{ kind: 'text', id: 'b1', markdown: 'Gardé' }] }] }],
+          }],
+        },
+      }],
+    }))
+    const store = createDeviceCahierStore(storage, () => '2026-12-02T12:00:00.000Z')
+
+    const charge = store.load('c-ancien')
+    expect(charge?.schemaVersion).toBe(CAHIER_SCHEMA_VERSION)
+    expect(charge?.pages[0]!.rangees[0]!.alignement).toBe('haut')
+    expect(charge?.pages[0]!.rangees[0]!.colonnes[0]!.poids).toBe(1)
+    const bloc = charge?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]
+    expect(bloc?.kind === 'text' ? bloc.markdown : undefined).toBe('Gardé')
   })
 
   it('écrit un Cahier valide sous la clé du store', () => {

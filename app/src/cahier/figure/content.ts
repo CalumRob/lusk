@@ -41,6 +41,17 @@ export const FIGURE_MARQUES_LABELS = {
   map: 'Carte',
 } as const
 
+/** Le libellé de chaque encodage demandé par un Préréglage. */
+export const FIGURE_ENCODING_LABELS = {
+  x: 'Axe des abscisses',
+  y: 'Axe des ordonnées',
+  size: 'Taille',
+  colour: 'Couleur',
+} as const
+
+export const FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT =
+  'Cette cellule n’est pas publiée à ce niveau : elle a été retirée.'
+
 /** La description accessible du nuage, sans valeur métier. */
 export function figurePlotLabel(nombrePoints: number, titre: string): string {
   const points = nombrePoints === 1 ? '1 point' : `${nombrePoints} points`
@@ -77,6 +88,7 @@ export const FIGURE_SOURCES_LABEL = 'Sources de la figure'
 export const FIGURE_ELEMENT_TITRE_LABEL = 'Titre'
 export const FIGURE_ELEMENT_AXES_LABEL = 'Titres d’axes'
 export const FIGURE_REGLAGES_LABEL = 'Réglages de la figure'
+export const FIGURE_REGLAGES_BOUTON_LABEL = 'Réglages'
 export const FIGURE_REINITIALISER_TITRE_LABEL = 'Réinitialiser le titre'
 export const FIGURE_REINITIALISER_AXE_LABEL = 'Réinitialiser'
 export const FIGURE_REINITIALISER_AXES_LABEL = 'Réinitialiser les titres d’axes'
