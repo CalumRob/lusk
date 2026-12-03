@@ -2,6 +2,7 @@ import { computed, inject, provide, ref, unref } from 'vue'
 import type { InjectionKey, MaybeRef, Ref } from 'vue'
 import { comparaisonTerritorialeEligible } from '@/fiche/comparisonContext'
 import type { AedarRampMode, ContentSection } from '@/fiche/content/themeContent'
+import type { AedarCarMapLegend } from '@/fiche/content/aedarCarMapLegend'
 import type { CahierPresentationContent } from './cahierNativeRenderContext'
 import { useCahierNativeRender } from './cahierNativeRenderContext'
 import type { AedarEquipmentHorizon } from '@/fiche/content/aedarEquipmentBuckets'
@@ -22,6 +23,22 @@ export interface AedarSectionContext {
 }
 const AEDAR_SECTION_CONTEXT: InjectionKey<AedarSectionContext> = Symbol('Cahier AEDAR sections')
 
+/**
+ * Settled car-map legends, owned by one Cahier mount (#1286/S6).
+ *
+ * One Page at a time unmounts page 1's section when another Page is opened; a
+ * per-mount cache keeps `…-car-inline.json` settled across that remount (like
+ * the loss legends), while a direct component mount without this owner simply
+ * does not cache. Kept per mount, never module-global, so nothing leaks between
+ * shells or tests.
+ */
+const CAHIER_CAR_MAP_LEGENDS: InjectionKey<Map<string, AedarCarMapLegend>> = Symbol('Cahier car map legends')
+
+/** The per-mount settled car legends, or null outside a Cahier shell. */
+export function useCarMapLegendCache(): Map<string, AedarCarMapLegend> | null {
+  return inject(CAHIER_CAR_MAP_LEGENDS, null)
+}
+
 export function provideAedarSectionContext(
   content: MaybeRef<CahierPresentationContent>,
   chapterActive: Readonly<Ref<boolean>>,
@@ -40,6 +57,7 @@ export function provideAedarSectionContext(
     comparison,
   }
   provide(AEDAR_SECTION_CONTEXT, context)
+  provide(CAHIER_CAR_MAP_LEGENDS, new Map<string, AedarCarMapLegend>())
   return context
 }
 

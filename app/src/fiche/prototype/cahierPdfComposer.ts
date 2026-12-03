@@ -16,6 +16,7 @@ import type { jsPDF } from 'jspdf'
 
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { CAHIER_EXPORT_PUBLIC_URL } from './cahierExportUrls'
+import { CAHIER_SECTION_PREFIX } from '@/cahier/keys'
 
 import { MARQUE_LUSK_ERMINE, MARQUE_LUSK_LOCKUP, REMPLISSAGES_MARQUE_LUSK, sommetErmineEm } from '@/components/luskBrandMark'
 
@@ -1504,7 +1505,7 @@ async function composerDocument(request: CahierExportRequest, options: OptionsCo
   const documentPdf = construirePages(request, mesure, nativeBodies)
   const urlAccueil = options.urlAccueil ?? CAHIER_EXPORT_PUBLIC_URL
   const urlPublique = options.urlPublique
-    ?? urlParDefaut(capture, `section-${capture.identity.sectionKey}`)
+    ?? urlParDefaut(capture, `${CAHIER_SECTION_PREFIX}${capture.identity.sectionKey}`)
   const total = documentPdf.pages.length
   try {
   for (let index = 0; index < documentPdf.pages.length; index += 1) {

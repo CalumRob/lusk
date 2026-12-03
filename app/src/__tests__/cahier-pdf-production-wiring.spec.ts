@@ -96,7 +96,10 @@ describe('production Cahier PDF wiring (#1025)', () => {
     const generator = shell().props('pdfGenerator') as (...args: unknown[]) => Promise<unknown>
     expect(typeof generator).toBe('function')
     expect(composer.factoryCalls).toBe(0)
-    expect(wrapper.findAll('.cahier-pdf-action')).toHaveLength(9)
+    // #1286 — one Page at a time: export actions cover the mounted Page's sections.
+    expect(wrapper.findAll('.cahier-page').length).toBe(1)
+    // The Page-1 AEDAR surface carries five sections, each with its own export action.
+    expect(wrapper.findAll('.cahier-pdf-action')).toHaveLength(5)
     expect(wrapper.findAll('.cahier-pdf-action__reason')
       .some((reason) => reason.text() === GENERATEUR_EN_ATTENTE)).toBe(false)
     await flushPromises()

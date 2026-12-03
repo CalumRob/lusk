@@ -288,30 +288,7 @@
 .atelier-ajouter:disabled:focus-visible { background: var(--editorial-paper); }
 .atelier-ajouter__plus { font: 400 1.25rem/1 var(--font-figure-label); }
 
-/* Chaque Page se termine par ses deux voisines ; la première et la dernière
-   n'en ont qu'une. Les boutons restent au clavier et nomment leur destination. */
-.atelier-page__pagination {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-3);
-  margin-top: var(--space-8);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--red-soft);
-}
-.atelier-page__pagination-lien {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: var(--type-figure-label);
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.atelier-page__pagination-lien:hover { color: var(--red); }
-.atelier-page__pagination-lien:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.atelier-page__pagination-lien--suivant { text-align: right; }
-.atelier-page__pagination-lien--suivant:only-child { grid-column: 2; }
+/* La pagination entre Pages est possédée par `PaginationPages.vue`. */
 
 /* ------------------------------------------ confirmation de suppression */
 
@@ -398,12 +375,9 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 @media (max-width: 760px) {
   .atelier-wrap { padding: 0 var(--grid-margin-mobile) var(--space-16); }
-  /* Le sommaire passe avant la Page ; la Page suit. */
+  /* Le sommaire passe avant la Page ; la Page suit (ordre du DOM, partagé). */
   .atelier .cahier-main { display: contents; }
-  .atelier .mobile-index { order: 2; }
-  .atelier .cahier-pages { order: 3; }
   .atelier-page { padding: 0 var(--space-4) 40px; border: 0; box-shadow: none; }
-  .atelier-page__pagination { margin-top: var(--space-6); }
 }
 
 @media (prefers-reduced-motion: reduce) {

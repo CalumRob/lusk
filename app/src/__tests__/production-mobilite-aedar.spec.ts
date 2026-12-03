@@ -901,9 +901,8 @@ describe('ProductionMobiliteAedar', () => {
     expect(wrapper.find('.margin-sources').exists()).toBe(false)
     expect(wrapper.findAll('.concept-group-heading > span')).toHaveLength(0)
     expect(wrapper.findAll('.map-section-number')).toHaveLength(0)
-    const sourcesPage = wrapper.get('.sources-page .sources-list').text()
-    expect(sourcesPage).toContain('AEDAR')
-    expect(sourcesPage).not.toContain('Source non présente sur cette page')
+    // #1286 — one Page at a time: the Sources part renders only when selected.
+    expect(wrapper.find('.sources-page').exists()).toBe(false)
 
     const lossSection = wrapper.get('[data-section="aedar-diversity-loss"]')
     expect(lossSection.findAll('.aedar-diversity-loss-map')).toHaveLength(4)
@@ -958,6 +957,13 @@ describe('ProductionMobiliteAedar', () => {
     ])
     expect(lossSection.text()).toContain('Échelle locale')
     expect(lossSection.text()).not.toContain('hexagones estompés')
+
+    // #1286 — the Sources part is its own Page, shown when selected.
+    await router.push({ path: '/territoire/commune/22001', hash: '#p=sources' })
+    await flushPromises()
+    const sourcesPage = wrapper.get('.sources-page .sources-list').text()
+    expect(sourcesPage).toContain('AEDAR')
+    expect(sourcesPage).not.toContain('Source non présente sur cette page')
   })
 
   it('renders both mean scalars with named EPCI comparisons through the shared figure primitives', async () => {

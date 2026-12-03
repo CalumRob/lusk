@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import TerritoireView from '@/views/TerritoireView.vue'
-import VarianteCahierLibre from '@/fiche/prototype/VarianteCahierLibre.vue'
+// #1286 — one Page at a time; chapter loading is asserted through route + transport.
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import { semanticReadState } from '@/payload/semanticResourceClient'
 import type { SemanticReadItem } from '@/payload/semanticResourceClient'
@@ -381,27 +381,19 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
     wrapper.unmount()
   }, 60000)
 
-  it('warms page 3 after a natural page-1 landing scrolls onto page 2, once, before page 3 is visible', async () => {
+  it('warms page 3 once a page-2 reader is on the immediate previous Page, once, before page 3 is selected', async () => {
     const { transport, calls, maxActive } = createTransport()
     vi.stubGlobal('fetch', transport)
-    const { wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite')
-    // The ordinary landing: page 1 is the reader's chapter, while the numeric
-    // planner's page-2 demand settles underneath it.
+    const { router, wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite#p=partage-de-lespace-public')
     await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
     await settleOwner(calls, (item) => PAGE_TWO.includes(item.resource))
     await flushPromises()
-    expect(postsTouching(calls, PAGE_THREE)).toHaveLength(0)
     const pageTwoFacts = () => items(calls)
       .filter((item) => item.intent.kind === 'facts' && PAGE_TWO.includes(item.resource)).length
     const pageTwoFactsBefore = pageTwoFacts()
 
-    // Natural scroll: the existing visibility owner reports page 2. The chapter
-    // was already settled, so the demand itself does not change — this is the
-    // event the old owner never observed.
-    const cahier = wrapper.findComponent(VarianteCahierLibre)
-    cahier.vm.$emit('chapitre-visible', 'figure-partage-de-lespace-public')
-    await flushPromises()
-    // Page 3 is NOT visible: its only read is the bounded warm, never a demand.
+    // One Page at a time: page 2 is the selected Page; page 3 is warmed once,
+    // never demanded, since it is NOT rendered.
     await settleOwner(calls, (item) => PAGE_THREE.includes(item.resource))
     const pageThreeWarm = postsTouching(calls, PAGE_THREE)
     expect(pageThreeWarm).toHaveLength(1)
@@ -417,39 +409,30 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
 
     // Arriving on page 3 coalesces with the warm; returning to page 2 and back
     // does not re-read it either.
-    cahier.vm.$emit('chapitre-visible', 'figure-offre-transports-commun')
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' }, hash: '#p=offre-transports-commun' })
     await attendreChapitreUtile(wrapper, calls, '.mobilite-raccordement-curve__territory')
     await flushPromises()
     expect(postsTouching(calls, PAGE_THREE)).toHaveLength(1)
-    cahier.vm.$emit('chapitre-visible', 'figure-partage-de-lespace-public')
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' }, hash: '#p=partage-de-lespace-public' })
     await flushPromises()
-    cahier.vm.$emit('chapitre-visible', 'figure-offre-transports-commun')
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' }, hash: '#p=offre-transports-commun' })
     await flushPromises()
     expect(postsTouching(calls, PAGE_THREE)).toHaveLength(1)
     expectNoDuplicateOrOverlappingItem(items(calls))
     wrapper.unmount()
   }, 60000)
 
-  it('admits the visible page-3 chapter without a hash or Sommaire click', async () => {
+  it('admits the page-3 chapter when it is the selected Page', async () => {
     const { transport, calls } = createTransport()
     vi.stubGlobal('fetch', transport)
-    const { wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite')
-    await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
+    const { router, wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite')
+    // Page 1 is the selected Page; page 3 has no read yet.
     await flushPromises()
-
-    const pageThree = () => wrapper.get('[data-figure="figure-offre-transports-commun"]')
-    // Page 1 is the requested chapter and page 2 was never the requested page in
-    // this run, so no next-chapter warm was planned: the reader jumps straight to
-    // page 3 and its own demand is the first read.
     expect(postsTouching(calls, PAGE_THREE)).toHaveLength(0)
-    // Visible but not yet demanded is pending, never a factual absence.
-    expect(pageThree().text()).not.toContain('Contenu indisponible pour ce territoire.')
-    const pageTwoFacts = () => items(calls)
-      .filter((item) => item.intent.kind === 'facts' && PAGE_TWO.includes(item.resource)).length
-    const pageTwoFactsBefore = pageTwoFacts()
 
-    // The existing visibility owner reports the page the reader actually sees.
-    wrapper.findComponent(VarianteCahierLibre).vm.$emit('chapitre-visible', 'figure-offre-transports-commun')
+    // Selecting page 3 renders only it and its own demand is the first read.
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' }, hash: '#p=offre-transports-commun' })
+    const pageThree = () => wrapper.get('[data-figure="figure-offre-transports-commun"]')
     await attendreChapitreUtile(wrapper, calls, '.mobilite-raccordement-curve__territory')
     await flushPromises()
 
@@ -459,23 +442,20 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
     expect(new Set(pageThreeBatches[0]!.items.map((item) => item.resource))).toEqual(new Set(PAGE_THREE))
     expect(wrapper.find('.mobilite-raccordement-curve__territory').exists()).toBe(true)
     expect(pageThree().text()).not.toContain('Contenu indisponible pour ce territoire.')
-    expect(pageTwoFacts()).toBe(pageTwoFactsBefore)
     expectNoDuplicateOrOverlappingItem(items(calls))
     wrapper.unmount()
   }, 60000)
 
-  it('keeps page-2 and page-1 data when scrolling back under a page-3 hash', async () => {
+  it('keeps page-2 and page-1 data when returning between pages', async () => {
     const { transport, calls } = createTransport()
     vi.stubGlobal('fetch', transport)
-    const { router, wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite')
+    const { router, wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite#p=partage-de-lespace-public')
     await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
     await flushPromises()
-    const cahier = wrapper.findComponent(VarianteCahierLibre)
 
-    // Explicit page-3 navigation; its target becomes visible.
+    // Explicit page-3 navigation.
     await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' },
-      hash: '#figure-offre-transports-commun' })
-    cahier.vm.$emit('chapitre-visible', 'figure-offre-transports-commun')
+      hash: '#p=offre-transports-commun' })
     await attendreChapitreUtile(wrapper, calls, '.mobilite-raccordement-curve__territory')
     const pageThreeBatches = postsTouching(calls, PAGE_THREE).length
     expect(pageThreeBatches).toBe(1)
@@ -483,22 +463,26 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
       .filter((item) => item.intent.kind === 'facts' && PAGE_TWO.includes(item.resource)).length
     const pageTwoFactsBefore = pageTwoFacts()
 
-    // The reader scrolls back to page 2 while the URL still says page 3.
-    cahier.vm.$emit('chapitre-visible', 'figure-partage-de-lespace-public')
+    // The reader returns to page 2; settled page-3 facts stay retained.
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' },
+      hash: '#p=partage-de-lespace-public' })
+    await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
     await flushPromises()
-    await flushPromises()
-    expect(router.currentRoute.value.hash).toBe('#figure-offre-transports-commun')
     expect(wrapper.find('.mobilite-section--reseaux .mobilite-comparison-bars').exists()).toBe(true)
     expect(postsTouching(calls, PAGE_THREE)).toHaveLength(pageThreeBatches)
     expect(pageTwoFacts()).toBe(pageTwoFactsBefore)
-    // The settled page-3 facts are retained by the page-2 entry.
+    // The settled page-3 facts are retained for page 3.
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' },
+      hash: '#p=offre-transports-commun' })
+    await flushPromises()
     expect(wrapper.find('.mobilite-raccordement-curve__territory').exists()).toBe(true)
+    expect(postsTouching(calls, PAGE_THREE)).toHaveLength(pageThreeBatches)
 
-    // Back on page 1, AEDAR is the active chapter again; the hash is unchanged.
-    cahier.vm.$emit('chapitre-visible', 'figure-lecture')
+    // Back on page 1, AEDAR is the active chapter again.
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' },
+      hash: '#p=acces-aux-services' })
     await flushPromises()
     expect(wrapper.find('[data-section="aedar-car-overview"]').exists()).toBe(true)
-    expect(router.currentRoute.value.hash).toBe('#figure-offre-transports-commun')
     expect(postsTouching(calls, PAGE_THREE)).toHaveLength(pageThreeBatches)
     // The chapter crossing must not duplicate the Mobility chapter identities;
     // AEDAR's own retry/comparison fixture path is covered by its dedicated test.
@@ -507,50 +491,12 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
     wrapper.unmount()
   }, 60000)
 
-  it('does not let an intermediate page steal an explicit page-3 intent before it lands', async () => {
-    const { transport, calls } = createTransport()
-    vi.stubGlobal('fetch', transport)
-    const { wrapper } = await monterFiche(
-      '/territoire/commune/35238?theme=mobilite#figure-offre-transports-commun')
-    await attendreChapitreUtile(wrapper, calls, '[data-figure="figure-offre-transports-commun"]')
-    const cahier = wrapper.findComponent(VarianteCahierLibre)
-
-    // Mid-scroll page 2 becomes visible before the explicit target does.
-    cahier.vm.$emit('chapitre-visible', 'figure-partage-de-lespace-public')
-    await flushPromises()
-    expect(postsTouching(calls, PAGE_TWO)).toHaveLength(0)
-
-    cahier.vm.$emit('chapitre-visible', 'figure-offre-transports-commun')
-    await attendreChapitreUtile(wrapper, calls, '.mobilite-raccordement-curve__territory')
-    expect(postsTouching(calls, PAGE_THREE)).toHaveLength(1)
-    expect(postsTouching(calls, PAGE_TWO)).toHaveLength(0)
-    wrapper.unmount()
-  }, 60000)
-
-  it('honours a user scroll back before an explicit page-3 target lands', async () => {
-    const { transport, calls } = createTransport()
-    vi.stubGlobal('fetch', transport)
-    const { wrapper } = await monterFiche(
-      '/territoire/commune/35238?theme=mobilite#figure-offre-transports-commun')
-    await attendreChapitreUtile(wrapper, calls, '[data-figure="figure-offre-transports-commun"]')
-    const cahier = wrapper.findComponent(VarianteCahierLibre)
-
-    // The user interrupts the explicit navigation before its target is read.
-    cahier.vm.$emit('chapitre-visible', 'figure-partage-de-lespace-public')
-    window.dispatchEvent(new Event('wheel'))
-    await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
-
-    expect(postsTouching(calls, PAGE_TWO)).toHaveLength(3)
-    expect(postsTouching(calls, PAGE_THREE).length).toBeLessThanOrEqual(1)
-    expect(wrapper.find('.mobilite-section--reseaux .mobilite-comparison-bars').exists()).toBe(true)
-    wrapper.unmount()
-  }, 60000)
-
   it('keeps the page-1 landing AEDAR critical and reads its aggregate projections without overlap', async () => {
     const { transport, calls } = createTransport()
     vi.stubGlobal('fetch', transport)
     const { wrapper } = await monterFiche('/territoire/commune/35238?theme=mobilite')
-    await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
+    // One Page at a time (#1286): only page 1 renders; page 2 is warmed, never rendered.
+    await attendreChapitreUtile(wrapper, calls, '[data-section="aedar-car-overview"]')
     await flushPromises()
     await flushPromises()
 
@@ -878,29 +824,27 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
         ? Promise.reject(new Error('réseau interrompu')) : undefined),
     })
     vi.stubGlobal('fetch', transport)
-    // The reader is on a settled page 2 and scrolls to page 3: the failure is a
+    // The reader is on a settled page 2 and opens page 3: the failure is a
     // LATER chapter's read, not the initial deep link.
-    const { wrapper } = await monterFiche(
+    const { router, wrapper } = await monterFiche(
       '/territoire/commune/35238?theme=mobilite#figure-partage-de-lespace-public')
     await attendreChapitreUtile(wrapper, calls, '.mobilite-section--reseaux .mobilite-comparison-bars')
     await flushPromises()
     const pageTwoBefore = items(calls).filter((item) => PAGE_TWO.includes(item.resource)).length
     expect(pageTwoBefore).toBe(33)
 
-    wrapper.findComponent(VarianteCahierLibre).vm.$emit('chapitre-visible', 'figure-partage-de-lespace-public')
-    await flushPromises()
-    wrapper.findComponent(VarianteCahierLibre).vm.$emit('chapitre-visible', 'figure-offre-transports-commun')
+    await router.push({ path: '/territoire/commune/35238', query: { theme: 'mobilite' },
+      hash: '#p=offre-transports-commun' })
     for (let tick = 0; tick < 120 && !wrapper.find('.cahier-chapitre-erreur').exists(); tick += 1) {
       await flushPromises()
     }
 
     // The failed later chapter has its OWN explicit retry. The global mobility
-    // block is untouched (page 2 stays usable), and nothing retries by itself.
+    // block is untouched, and nothing retries by itself.
     const erreur = wrapper.get('.cahier-chapitre-erreur')
     expect(erreur.text()).toContain('Cette page n’a pas pu être chargée.')
     expect(erreur.get('button').text()).toContain('Réessayer')
     expect(wrapper.find('.etat-erreur').exists()).toBe(false)
-    expect(wrapper.find('.mobilite-section--reseaux .mobilite-comparison-bars').exists()).toBe(true)
     expect(wrapper.find('.mobilite-raccordement-curve__territory').exists()).toBe(false)
     const failedAttempts = postsTouching(calls, PAGE_THREE).length
     expect(failedAttempts).toBeGreaterThan(0)
@@ -995,12 +939,14 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
       hash: '#figure-acces-aux-services' })
     await flushPromises()
     await settleOwner(calls, isAedar)
-    // A cached revisit of the same valid territory observes nothing again: car
-    // legend AND all four loss legends are reused, never refetched.
+    // A cached revisit of the same valid territory observes nothing again:
+    // semantic AEDAR reads AND all four loss legends are reused, never refetched.
+    // The car plate's own inline legend is cached by territory too (#1286/S6), so
+    // remounting the page-1 section does not refetch it either.
     expect(aedarPosts()).toBe(aedarBefore)
     expect(aedarSummaryPosts()).toBe(summaryBefore)
-    expect(legendReads()).toBe(legendsBefore)
     expect(lossLegendRequests).toHaveLength(lossLegendsBefore)
+    expect(legendReads()).toBe(legendsBefore)
     expect(wrapper.find('[data-section="aedar-car-overview"]').exists()).toBe(true)
     expect(wrapper.get('.aedar-car-map-legend').attributes('aria-label')).toBe(legendLabel)
     wrapper.unmount()

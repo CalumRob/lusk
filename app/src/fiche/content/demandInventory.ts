@@ -1,6 +1,8 @@
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
 import type { Theme } from '@/payload/types'
 
+import { CAHIER_SECTION_PREFIX, CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
+import { lireFragmentCahier, pageDAncre } from '@/cahier/pageFragment'
 import { sousGroupesFiche } from './ficheGrammar'
 
 /**
@@ -87,20 +89,52 @@ export function chapitreDemande(
 }
 
 /**
- * The chapter the route anchor asks for (`#figure-<subgroup>`), or undefined
- * when the URL carries no chapter anchor. The anchor is the existing page/scroll
- * signal of the Cahier spine; no new observer or route grammar is introduced.
+ * The chapter the route anchor asks for, or undefined when the URL carries no
+ * chapter anchor. One Page at a time (#1286): a thin projection of the same
+ * `lireFragmentCahier` as `resoudreSelectionPage`, so both agree. The canonical
+ * `#p=<page-key>` selection wins; a bare page anchor (`#<subgroup>`,
+ * `#figure-<subgroup>`, the special page-1 `figure-lecture`, `#figure-sources`)
+ * still names its chapter; an in-page anchor (`#section-<section>` or
+ * `#<section>`) resolves to the chapter whose Page renders that section when
+ * `units` is given. An unknown `#p=` falls back to the first Page, like the Page
+ * selection; `p=sources`/`#figure-sources` demands no chapter. An obsolete
+ * inner-section fragment never invents a chapter (#1012).
  */
-export function chapitreDemandeDepuisAncre(theme: Theme, hash: string | undefined): string | undefined {
-  const anchor = (hash ?? '').replace(/^#/, '')
-  if (!anchor) return undefined
-  return sousGroupesFiche(theme)
-    .find((subgroup) => anchor === subgroup.key || anchor === `figure-${subgroup.key}` ||
-      // #1008 — the spine's page-1 entry is the special `figure-lecture`
-      // anchor (cahierPagination), not `figure-acces-aux-services`. Without
-      // this mapping a scroll back to page 1 never reactivates AEDAR.
-      (subgroup.key === 'acces-aux-services' && anchor === 'figure-lecture'))
-    ?.key
+export function chapitreDemandeDepuisAncre(
+  theme: Theme,
+  hash: string | undefined,
+  units?: readonly { key: string; sections: readonly { key: string }[] }[],
+): string | undefined {
+  const lu = lireFragmentCahier(hash)
+  const chapters = sousGroupesFiche(theme)
+  const known = (key: string | null | undefined): string | undefined =>
+    key != null && chapters.some((subgroup) => subgroup.key === key) ? key : undefined
+  const sectionOwner = (sectionKey: string): string | undefined => {
+    if (!units) return undefined
+    const owner = units.find((unit) => unit.sections.some((section) => section.key === sectionKey))
+    return known(owner?.key)
+  }
+
+  if (lu.page !== null) {
+    if (lu.page === CAHIER_SOURCES_ENTRY_ID) return undefined
+    const direct = known(lu.page)
+    if (direct) return direct
+    const fromAnchor = known(pageDAncre(lu.page))
+    if (fromAnchor) return fromAnchor
+    const sectionKey = lu.page.startsWith(CAHIER_SECTION_PREFIX)
+      ? lu.page.slice(CAHIER_SECTION_PREFIX.length)
+      : lu.page
+    // The Page selection falls back to the first Page; the demand follows it.
+    return sectionOwner(sectionKey) ?? known(chapters[0]?.key)
+  }
+
+  if (lu.sources) return undefined
+  if (lu.pageAncre) {
+    const direct = known(lu.pageAncre)
+    if (direct) return direct
+  }
+  if (lu.sectionAncre) return sectionOwner(lu.sectionAncre)
+  return undefined
 }
 
 /**

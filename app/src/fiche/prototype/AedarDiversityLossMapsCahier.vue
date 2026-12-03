@@ -232,7 +232,12 @@ function mapStateLabel(map: AedarDiversityLossMapEvidence): string {
   .aedar-diversity-loss__layout { --aedar-loss-columns: minmax(0, 1fr); }
   .aedar-diversity-loss-map { width: min(100%, 420px); }
   .aedar-diversity-loss__legend { grid-column: 1; }
-  .aedar-diversity-loss__comparison-copy { grid-column: auto; }
+  /* Owner round 1 (#1286): on narrow widths stack each row — the two maps
+     (with their mode chips) on one line, then their explanation full width
+     below, then the next pair. Two maps stay side by side; prose never shares
+     a track with a map. Desktop layout unchanged. */
+  .aedar-diversity-loss__comparison-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aedar-diversity-loss__comparison-copy { grid-column: 1 / -1; max-width: none; }
 }
 @media (max-width: 760px) { .aedar-diversity-loss-map-label { margin-inline: auto; } }
 </style>
