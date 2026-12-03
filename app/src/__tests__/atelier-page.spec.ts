@@ -11,22 +11,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
 import {
-  CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL,
+  ACCUEIL_LABEL, AJOUTER_PAGE_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE,
+  EMPTY_PAGE_TEXT, MES_CAHIERS_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL,
   detailSuppressionCahier, titreSuppressionCahier, titreSuppressionPage,
 } from '../cahier/content'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
-import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
+import { decodeCahierFragment, encodeCahierFragment, withCahierPage } from '../cahier/fragment'
 import { routes } from '../router'
 import AtelierView from '../views/AtelierView.vue'
 
 /**
- * L'Atelier (#1271) édite un Cahier : Pages → Rangées → Blocs de texte.
+ * L'Atelier (#1271, #1285) édite un Cahier : Pages → Rangées → Blocs de texte.
  *
- * Testé au ras de ce que lit le lecteur : une Page vide, des Pages ajoutées,
- * titrées, réordonnées et retirées, des textes Markdown dont les titres sont
- * des ancres, la page Sources toujours présente, le travail gardé sur
- * l'appareil et le fragment d'URL qui restaure un rechargement. L'ancien
- * `?c=` ouvre avec une notice et ne reste jamais dans la requête.
+ * Testé au ras de ce que lit le lecteur : une seule Page affichée à la fois,
+ * choisie dans le sommaire et explicite dans le fragment d'URL ; le sommaire
+ * porte le réordonnancement et « Ajouter une page » ; chaque Page se termine
+ * par ses voisines ; l'en-tête est celui des pages de Territoire (fil, titre
+ * éditable, Partager · Mes cahiers) ; le travail reste gardé sur l'appareil.
  */
 const codec: Codec = {
   async deflate(bytes) { return new Uint8Array(deflateRawSync(bytes)) },
@@ -75,8 +76,26 @@ function page(wrapper: ReturnType<typeof mount>, index = 0) {
   return wrapper.findAll('[data-page]')[index]!
 }
 
+function sommaireEntrees(wrapper: ReturnType<typeof mount>) {
+  return wrapper.findAll('.cahier-spine .atelier-sommaire__entree')
+}
+
 function sommaireLabels(wrapper: ReturnType<typeof mount>): string[] {
   return wrapper.findAll('.cahier-spine a').map((lien) => lien.findAll('span')[1]!.text())
+}
+
+function pageDuHash(hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('p')
+}
+
+async function ajouterPage(wrapper: ReturnType<typeof mount>): Promise<void> {
+  await wrapper.find('.cahier-spine .atelier-sommaire-ajouter').trigger('click')
+  await flushPromises()
+}
+
+async function choisirPage(wrapper: ReturnType<typeof mount>, index: number): Promise<void> {
+  await wrapper.findAll('.cahier-spine .atelier-sommaire__entree a')[index]!.trigger('click')
+  await flushPromises()
 }
 
 async function ajouterTexte(wrapper: ReturnType<typeof mount>, texte: string, index = 0): Promise<void> {
@@ -99,6 +118,26 @@ function cahierAvecTexte(id: string, titre: string, texte: string): Cahier {
         colonnes: [{ blocs: [{ kind: 'text', id: `${id}-bloc`, markdown: texte }] }],
       }],
     }],
+  }
+}
+
+function cahierDeuxPages(): Cahier {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'c-deux',
+    title: 'Deux pages',
+    pages: [
+      {
+        id: 'page-un',
+        title: 'Introduction',
+        rangees: [{ id: 'rangee-un', colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-un', markdown: 'Premier' }] }] }],
+      },
+      {
+        id: 'page-deux',
+        title: 'Méthode',
+        rangees: [{ id: 'rangee-deux', colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-deux', markdown: 'Second' }] }] }],
+      },
+    ],
   }
 }
 
@@ -131,9 +170,9 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-describe('atelier — page blanche du Cahier', () => {
-  it('ouvre exactement une Page, son entrée au sommaire et la ligne courante', async () => {
-    const { wrapper } = await monter()
+describe('atelier — Page ouverte et en-tête partagé', () => {
+  it('ouvre exactement une Page, son entrée au sommaire et l’en-tête des pages de Territoire', async () => {
+    const { router, wrapper } = await monter()
 
     expect(wrapper.findAll('[data-page]')).toHaveLength(1)
     expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE])
@@ -141,18 +180,26 @@ describe('atelier — page blanche du Cahier', () => {
     expect(liens).toHaveLength(1)
     expect(liens[0]!.attributes('href')).toBe(`#page-${page(wrapper).attributes('data-page')}`)
     expect(liens[0]!.find('.spine-number').text()).toBe('01')
+    // La Page affichée est explicite dans le fragment, jamais dans la requête.
+    expect(router.currentRoute.value.query).toEqual({})
+    expect(pageDuHash(router.currentRoute.value.hash)).toBe(page(wrapper).attributes('data-page'))
 
     // Le sommaire téléphone est le même, sous un « details » repliable.
     expect(wrapper.find('.spine-title').text()).toBe(SOMMAIRE_LABEL)
     expect(wrapper.find('details.mobile-index summary').text()).toBe(SOMMAIRE_LABEL)
     expect(wrapper.findAll('.mobile-index a')).toHaveLength(1)
 
-    // La ligne courante : titre-kicker éditable à gauche, liens à droite.
-    const ligne = wrapper.find('.atelier-running-head')
-    expect(ligne.find('.atelier-running-head__titre').text()).toContain('Cahier sans titre')
-    expect(ligne.find('.atelier-partager').text()).toContain('Partager')
-    expect(ligne.find('.atelier-mes-cahiers-bouton').text()).toContain('Mes cahiers')
-    expect(ligne.find('.atelier-ajouter-page').exists()).toBe(false)
+    // L'en-tête partagé : fil, titre éditable, actions centrées ; ni puce ni onglets.
+    const entete = wrapper.find('.fiche-en-tete-surface')
+    expect(entete.exists()).toBe(true)
+    expect(entete.find('.fil-ariane').text()).toContain(ACCUEIL_LABEL)
+    expect(entete.find('.fil-ariane').text()).toContain(ATELIER_LABEL)
+    expect(entete.find('.fiche-titre h1').text()).toContain('Cahier sans titre')
+    expect(entete.find('.atelier-partager').text()).toContain(PARTAGER_LABEL)
+    expect(entete.find('.atelier-mes-cahiers-bouton').text()).toContain(MES_CAHIERS_LABEL)
+    expect(entete.find('.puce-type').exists()).toBe(false)
+    expect(entete.find('[role="tab"]').exists()).toBe(false)
+    expect(wrapper.find('.atelier-running-head').exists()).toBe(false)
 
     const premiere = page(wrapper)
     // La numérotation ne vit que dans le sommaire.
@@ -172,12 +219,14 @@ describe('atelier — page blanche du Cahier', () => {
     expect(wrapper.find('.mobile-index').text()).not.toContain('Sources')
   })
 
-  it('emploie le même titre de Page par défaut pour la première et « Ajouter une page »', async () => {
+  it('garde « Ajouter une page » sous le sommaire, jamais après la Page', async () => {
     const { wrapper } = await monter()
-    await wrapper.find('button.atelier-ajouter-page').trigger('click')
-
-    const titres = wrapper.findAll('[data-page] .atelier-page-titre').map((titre) => titre.text())
-    expect(titres).toEqual([DEFAULT_PAGE_TITLE, DEFAULT_PAGE_TITLE])
+    const ajout = wrapper.find('.cahier-spine .atelier-sommaire-ajouter')
+    expect(ajout.exists()).toBe(true)
+    expect(ajout.text()).toContain(AJOUTER_PAGE_LABEL)
+    expect(wrapper.find('.cahier-pages button.atelier-ajouter-page').exists()).toBe(false)
+    // Le repli téléphone porte la même commande.
+    expect(wrapper.find('.mobile-index .atelier-sommaire-ajouter').exists()).toBe(true)
   })
 })
 
@@ -215,52 +264,74 @@ describe('atelier — textes et ancres', () => {
 })
 
 describe('atelier — Pages', () => {
-  it('ajoute, titre, réordonne et retire des Pages', async () => {
-    const { wrapper } = await monter()
-    await wrapper.find('button.atelier-ajouter-page').trigger('click')
-    expect(wrapper.findAll('[data-page]')).toHaveLength(2)
+  it('ajoute une Page depuis le sommaire, la sélectionne et déplace le focus sur son titre', async () => {
+    const { router, wrapper } = await monter('/atelier', { attachTo: document.body })
+    await ajouterPage(wrapper)
+
     expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE, DEFAULT_PAGE_TITLE])
-
-    // Titre inline de la deuxième Page, repris au sommaire.
-    const deuxieme = page(wrapper, 1)
-    await deuxieme.find('.atelier-page-titre .atelier-titre-bouton').trigger('click')
-    await deuxieme.find('.atelier-page-titre .atelier-titre-champ').setValue('Méthode')
-    await deuxieme.find('.atelier-page-titre .atelier-titre-champ').trigger('keydown.enter')
-    expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE, 'Méthode'])
-
-    const [premierId, secondId] = wrapper.findAll('[data-page]').map((section) => section.attributes('data-page'))
-    await page(wrapper, 1).find('button[aria-label="Monter la page"]').trigger('click')
-    expect(wrapper.findAll('[data-page]').map((section) => section.attributes('data-page'))).toEqual([secondId, premierId])
-    expect(sommaireLabels(wrapper)).toEqual(['Méthode', DEFAULT_PAGE_TITLE])
-    expect(page(wrapper, 1).find('.page-heading-index').exists()).toBe(false)
-
-    await page(wrapper, 0).find('button[aria-label="Retirer la page"]').trigger('click')
-    await nextTick()
-    expect(wrapper.find('.cahier-dialog__title').text()).toContain('Supprimer la page')
-    await wrapper.find('.atelier-dialog__supprimer').trigger('click')
-    await nextTick()
+    // Une seule Page est dans le DOM : la nouvelle.
     expect(wrapper.findAll('[data-page]')).toHaveLength(1)
-    expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE])
-    expect(page(wrapper).find('button[aria-label="Retirer la page"]').attributes('disabled')).toBeDefined()
+    const nouvelle = page(wrapper)
+    expect(nouvelle.attributes('data-page')).toBe(sommaireEntrees(wrapper)[1]!.attributes('data-sommaire-id'))
+    expect(pageDuHash(router.currentRoute.value.hash))
+      .toBe(sommaireEntrees(wrapper)[1]!.attributes('data-sommaire-id'))
+    expect(document.activeElement).toBe(nouvelle.find('.atelier-titre-bouton').element)
+
+    // La Page ouverte est la dernière : elle n'a qu'un voisin, vers l'arrière.
+    expect(nouvelle.find('.atelier-page__pagination-lien').text()).toContain(DEFAULT_PAGE_TITLE)
+    expect(nouvelle.find('.atelier-page__pagination-lien--suivant').exists()).toBe(false)
   })
 
-  it('place « Ajouter une page » après la dernière Page, jamais dans la ligne courante', async () => {
+  it('titre la Page ouverte en ligne et la reprend au sommaire', async () => {
     const { wrapper } = await monter()
-    const ligne = wrapper.find('.atelier-running-head')
-    expect(ligne.find('button.atelier-ajouter-page').exists()).toBe(false)
+    const section = page(wrapper)
+    await section.find('.atelier-page-titre .atelier-titre-bouton').trigger('click')
+    await section.find('.atelier-page-titre .atelier-titre-champ').setValue('Méthode')
+    await section.find('.atelier-page-titre .atelier-titre-champ').trigger('keydown.enter')
 
-    const ajout = wrapper.find('.cahier-pages > button.atelier-ajouter-page')
-    expect(ajout.exists()).toBe(true)
-    expect(ajout.text()).toContain('Ajouter une page')
-    expect(wrapper.find('.cahier-pages').element.lastElementChild).toBe(ajout.element)
+    expect(sommaireLabels(wrapper)).toEqual(['Méthode'])
+    expect(page(wrapper).find('.atelier-page-titre').text()).toBe('Méthode')
+  })
+
+  it('réordonne la Page sélectionnée avec Monter et Descendre, dans le sommaire', async () => {
+    const { wrapper } = await monter()
+    await ajouterPage(wrapper)
+    const [premierId, secondId] = sommaireEntrees(wrapper).map((entree) => entree.attributes('data-sommaire-id'))
+
+    await wrapper.find('.cahier-spine button[aria-label^="Monter la page"]').trigger('click')
+    expect(sommaireEntrees(wrapper).map((entree) => entree.attributes('data-sommaire-id')))
+      .toEqual([secondId, premierId])
+    // La Page sélectionnée reste la même après le déplacement.
+    expect(page(wrapper).attributes('data-page')).toBe(secondId)
+    expect(wrapper.find('.cahier-spine button[aria-label^="Monter la page"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.find('.cahier-spine button[aria-label^="Descendre la page"]').trigger('click')
+    expect(sommaireEntrees(wrapper).map((entree) => entree.attributes('data-sommaire-id')))
+      .toEqual([premierId, secondId])
+  })
+
+  it('réordonne une Page par glisser-déposer dans le sommaire', async () => {
+    const { wrapper } = await monter()
+    await ajouterPage(wrapper)
+    const [premier, second] = sommaireEntrees(wrapper)
+    const premierId = premier!.attributes('data-sommaire-id')
+    const secondId = second!.attributes('data-sommaire-id')
+
+    await second!.trigger('dragstart')
+    await premier!.trigger('drop')
+
+    expect(sommaireEntrees(wrapper).map((entree) => entree.attributes('data-sommaire-id')))
+      .toEqual([secondId, premierId])
+    expect(page(wrapper).attributes('data-page')).toBe(secondId)
   })
 
   it('demande confirmation, nomme la Page et son compte de Blocs, puis rend le focus au déclencheur', async () => {
     const { wrapper } = await monter('/atelier', { attachTo: document.body })
     await ajouterTexte(wrapper, 'Un texte')
-    await wrapper.find('button.atelier-ajouter-page').trigger('click')
+    await ajouterPage(wrapper)
+    await choisirPage(wrapper, 0)
 
-    const declencheur = page(wrapper).find('button[aria-label="Retirer la page"]')
+    const declencheur = page(wrapper).find('button[aria-label^="Retirer la page"]')
     ;(declencheur.element as HTMLElement).focus()
     await declencheur.trigger('click')
     await nextTick()
@@ -275,8 +346,34 @@ describe('atelier — Pages', () => {
     await nextTick()
     await flushPromises()
     expect(wrapper.get('dialog').attributes('open')).toBeUndefined()
-    expect(wrapper.findAll('[data-page]')).toHaveLength(2)
+    expect(sommaireEntrees(wrapper)).toHaveLength(2)
     expect(document.activeElement).toBe(declencheur.element)
+  })
+
+  it('retire la Page ouverte et ouvre sa voisine', async () => {
+    const { wrapper } = await monter('/atelier', { attachTo: document.body })
+    await ajouterPage(wrapper)
+    const [premierId] = sommaireEntrees(wrapper).map((entree) => entree.attributes('data-sommaire-id'))
+
+    await page(wrapper).find('button[aria-label^="Retirer la page"]').trigger('click')
+    await nextTick()
+    await wrapper.find('.atelier-dialog__supprimer').trigger('click')
+    await flushPromises()
+
+    expect(sommaireEntrees(wrapper)).toHaveLength(1)
+    expect(page(wrapper).attributes('data-page')).toBe(premierId)
+    expect(document.activeElement).toBe(page(wrapper).find('.atelier-titre-bouton').element)
+  })
+
+  it('ne montre pas de compte de Blocs pour une Page vide', async () => {
+    const { wrapper } = await monter('/atelier', { attachTo: document.body })
+    await ajouterPage(wrapper)
+    await page(wrapper).find('button[aria-label^="Retirer la page"]').trigger('click')
+    await nextTick()
+    await flushPromises()
+
+    expect(wrapper.find('.cahier-dialog__title').text()).toContain('Supprimer la page')
+    expect(wrapper.find('.atelier-dialog__detail').exists()).toBe(false)
   })
 
   it('rend un titre de Page de 200 caractères sans espace sans sortir de l’en-tête', async () => {
@@ -289,6 +386,38 @@ describe('atelier — Pages', () => {
 
     expect(wrapper.find('.atelier-page-titre').text()).toBe(long)
     expect(page(wrapper).find('.atelier-page__actions').exists()).toBe(true)
+  })
+
+  it('termine chaque Page par les Pages voisines, nommées et au clavier', async () => {
+    const hash = await encodeCahierFragment(cahierDeuxPages(), codec)
+    const { wrapper } = await monter(`/atelier${withCahierPage(hash, 'page-un')}`)
+
+    expect(page(wrapper).attributes('data-page')).toBe('page-un')
+    expect(page(wrapper).find('.atelier-page__pagination-lien--suivant').attributes('aria-label'))
+      .toBe('Page suivante : Méthode')
+    expect(page(wrapper).find('.atelier-page__pagination-lien').exists()).toBe(true)
+
+    await page(wrapper).find('.atelier-page__pagination-lien--suivant').trigger('click')
+    await flushPromises()
+    expect(page(wrapper).attributes('data-page')).toBe('page-deux')
+    expect(page(wrapper).find('.atelier-page__pagination-lien').attributes('aria-label'))
+      .toBe('Page précédente : Introduction')
+
+    await page(wrapper).find('.atelier-page__pagination-lien').trigger('click')
+    await flushPromises()
+    expect(page(wrapper).attributes('data-page')).toBe('page-un')
+  })
+
+  it('rouvre la Page portée par le fragment, et la garde au fil du choix', async () => {
+    const hash = await encodeCahierFragment(cahierDeuxPages(), codec)
+    const { router, wrapper } = await monter(`/atelier${withCahierPage(hash, 'page-deux')}`)
+
+    expect(page(wrapper).attributes('data-page')).toBe('page-deux')
+    expect(page(wrapper).find('.atelier-md').text()).toBe('Second')
+
+    await choisirPage(wrapper, 0)
+    expect(pageDuHash(router.currentRoute.value.hash)).toBe('page-un')
+    expect(page(wrapper).find('.atelier-md').text()).toBe('Premier')
   })
 
   it('demande la même confirmation pour un Cahier, avec son compte de Pages', async () => {
@@ -313,17 +442,6 @@ describe('atelier — Pages', () => {
     expect(document.activeElement).toBe(declencheur.element)
     expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(2)
   })
-
-  it('ne montre pas de compte de Blocs pour une Page vide', async () => {
-    const { wrapper } = await monter('/atelier', { attachTo: document.body })
-    await wrapper.find('button.atelier-ajouter-page').trigger('click')
-    await page(wrapper, 1).find('button[aria-label="Retirer la page"]').trigger('click')
-    await nextTick()
-    await flushPromises()
-
-    expect(wrapper.find('.cahier-dialog__title').text()).toContain('Supprimer la page')
-    expect(wrapper.find('.atelier-dialog__detail').exists()).toBe(false)
-  })
 })
 
 describe('atelier — ouverture et suppression', () => {
@@ -332,7 +450,7 @@ describe('atelier — ouverture et suppression', () => {
 
     const { wrapper } = await monter()
 
-    expect(wrapper.find('.atelier-running-head__titre').text()).toContain('Récent')
+    expect(wrapper.find('.atelier-cahier-titre').text()).toContain('Récent')
     expect(wrapper.find('.atelier-md').text()).toBe('Texte récent')
   })
 
@@ -343,7 +461,7 @@ describe('atelier — ouverture et suppression', () => {
 
     const { wrapper } = await monter(`/atelier${hash}`)
 
-    expect(wrapper.find('.atelier-running-head__titre').text()).toContain('Partagé')
+    expect(wrapper.find('.atelier-cahier-titre').text()).toContain('Partagé')
     expect(wrapper.find('.atelier-md').text()).toBe('Texte partagé')
   })
 
@@ -355,7 +473,7 @@ describe('atelier — ouverture et suppression', () => {
     await wrapper.find('button.atelier-nouveau-cahier').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.atelier-running-head__titre').text()).toContain('Cahier sans titre')
+    expect(wrapper.find('.atelier-cahier-titre').text()).toContain('Cahier sans titre')
     expect(wrapper.find('.atelier-md').exists()).toBe(false)
     expect(createDeviceCahierStore(window.localStorage).list()).toHaveLength(2)
 
@@ -454,6 +572,7 @@ describe('atelier — travail gardé sur l’appareil', () => {
     const enregistre = createDeviceCahierStore(window.localStorage).load(summaries[0]!.id)
     expect(enregistre?.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Dernier mot')
     expect(router.currentRoute.value.hash.startsWith('#c=')).toBe(true)
+    expect(pageDuHash(router.currentRoute.value.hash)).not.toBeNull()
   })
 
   it('vide le différé quand la page devient cachée', async () => {
@@ -486,9 +605,9 @@ describe('atelier — travail gardé sur l’appareil', () => {
 })
 
 describe('atelier — partage, fragment et ancien lien', () => {
-  it('« Partager » copie le lien `/atelier#c=…`, jamais la requête', async () => {
-    const { wrapper } = await monter()
-    await ajouterTexte(wrapper, 'Texte partagé')
+  it('« Partager » copie le lien `/atelier#c=…` de la Page affichée, jamais la requête', async () => {
+    const hash = await encodeCahierFragment(cahierDeuxPages(), codec)
+    const { wrapper } = await monter(`/atelier${withCahierPage(hash, 'page-deux')}`)
 
     await wrapper.find('button.atelier-partager').trigger('click')
     await flushPromises()
@@ -498,8 +617,9 @@ describe('atelier — partage, fragment et ancien lien', () => {
     expect(url.pathname).toBe('/atelier')
     expect(url.search).toBe('')
     expect(url.hash.startsWith('#c=')).toBe(true)
+    expect(pageDuHash(url.hash)).toBe('page-deux')
     const restaure = await decodeCahierFragment(url.hash, codec)
-    expect(restaure.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Texte partagé')
+    expect(restaure.cahier.pages[1]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown).toBe('Second')
   })
 
   it('reflète le Cahier dans le fragment, jamais dans la requête, et restaure un rechargement', async () => {
@@ -511,6 +631,7 @@ describe('atelier — partage, fragment et ancien lien', () => {
     expect(router.currentRoute.value.query).toEqual({})
     const hash = router.currentRoute.value.hash
     expect(hash.startsWith('#c=')).toBe(true)
+    expect(pageDuHash(hash)).toBe(page(wrapper).attributes('data-page'))
 
     // Le fragment suffit : l'appareil est vidé avant le rechargement.
     montees.splice(0).forEach((montee) => montee.unmount())
@@ -555,6 +676,60 @@ describe('atelier — partage, fragment et ancien lien', () => {
 
 describe('atelier — structure visuelle du Cahier', () => {
   const css = () => readFileSync(resolve(process.cwd(), 'src', 'atelier', 'atelierPage.css'), 'utf8')
+  const vue = () => readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+  const sommaireCss = () => readFileSync(resolve(process.cwd(), 'src', 'atelier', 'SommairePages.vue'), 'utf8')
+
+  it('rend une seule Page et aucune ligne courante', () => {
+    const source = vue()
+    expect(source).not.toContain('atelier-running-head')
+    expect(source).toContain('v-if="!sourcesAffichees"')
+    expect(source).toContain('pageCourante')
+    expect(source).not.toMatch(/v-for="\(page, index\) in pages"/u)
+  })
+
+  it('prend l’en-tête des pages de Territoire, jamais une copie', () => {
+    const source = vue()
+    expect(source).toContain("import EnTeteEditorial from '@/components/EnTeteEditorial.vue'")
+    expect(source).toContain('<EnTeteEditorial :fil="filAriane">')
+    expect(source).not.toContain('class="fil-ariane"')
+    expect(source).not.toContain('class="fiche-en-tete-surface"')
+    expect(source).toContain(':fil="filAriane"')
+  })
+
+  it('donne à la bande du Cahier la teinte de la fiche de production', () => {
+    expect(css()).toMatch(/\.atelier-corps\s*\{[^}]*background:\s*var\(--theme-mobilite-wash\)/su)
+    expect(css()).toMatch(/\.atelier\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1/su)
+  })
+
+  it('met le gestionnaire des Pages dans le sommaire, dans les deux présentations', () => {
+    const source = vue()
+    expect((source.match(/@ajouter="ajouterPage"/gu) ?? [])).toHaveLength(2)
+    expect(source).not.toContain('atelier-ajouter-page')
+    expect(source).toContain('<SommairePages')
+  })
+
+  it('présente « Ajouter une page » sur le papier du Cahier, profond au survol et au focus', () => {
+    const source = sommaireCss()
+    expect(source).toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--paper\);[^}]*color:\s*var\(--ink\)/su)
+    expect(source).not.toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*background:\s*var\(--paper-deep\)/su)
+    expect(source).toMatch(/\.atelier-sommaire-ajouter:hover,\s*\.atelier-sommaire-ajouter:focus-visible\s*\{\s*background:\s*var\(--paper-deep\)/su)
+    expect(source).toMatch(/\.atelier-sommaire-ajouter\s*\{[^}]*width:\s*100%/su)
+  })
+
+  it('remet à zéro le numéro natif de la liste dans le repli téléphone', () => {
+    const source = sommaireCss()
+    const mobile = source.slice(source.indexOf('@media (max-width: 760px)'))
+    expect(mobile).toMatch(/\.atelier-sommaire ol\s*\{[^}]*list-style:\s*none/su)
+    expect(mobile).toMatch(/\.atelier-sommaire__commandes\s*\{[^}]*margin-right:\s*var\(--space-4\)/su)
+  })
+
+  it('termine la Page par une pagination nommée, sans chevaucher les actions', () => {
+    const source = css()
+    expect(source).toMatch(/\.atelier-page__pagination\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*1fr\)/su)
+    expect(source).toMatch(/\.atelier-page__pagination-lien--suivant\s*\{\s*text-align:\s*right/su)
+    expect(vue()).toContain('pagePrecedenteLabel(entreePrecedente.label)')
+    expect(vue()).toContain('pageSuivanteLabel(entreeSuivante.label)')
+  })
 
   it('n’impose plus de grande hauteur fixe et rend l’état vide en texte discret', () => {
     const source = css()
@@ -572,34 +747,6 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0\.55/su)
   })
 
-  it('garde la ligne courante aux marges des Pages et partage le sommaire téléphone de production', () => {
-    const source = css()
-    const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
-    expect(mobile).toMatch(/\.atelier-running-head\s*\{[^}]*padding-inline:\s*var\(--space-4\)/su)
-
-    const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
-    expect(shell).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.mobile-index\s*\{[^}]*padding:\s*0 24px/su)
-    expect(shell).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.mobile-index\s*\{[^}]*background:\s*var\(--paper\)/su)
-  })
-
-  it('garde titre à gauche et liens à droite, avec repli seulement si nécessaire', () => {
-    const source = css()
-    expect(source).toMatch(/\.atelier-running-head\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*space-between/su)
-    expect(source).toMatch(/\.atelier-running-head__liens\s*\{[^}]*margin-left:\s*auto/su)
-  })
-
-  it('présente « Ajouter une page » en placeholder pleine largeur, contour rouge pointillé', () => {
-    const source = css()
-    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*width:\s*100%;[^}]*border:\s*1px dashed var\(--red\)/su)
-    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper\);[^}]*color:\s*var\(--ink\)/su)
-    expect(source).not.toMatch(/\.atelier-page-ajout\s*\{[^}]*background:\s*var\(--editorial-paper-deep\)/su)
-    expect(source).toMatch(/\.atelier-page-ajout:hover,\s*\.atelier-page-ajout:focus-visible\s*\{\s*background:\s*var\(--editorial-paper-deep\)/su)
-    expect(source).toMatch(/\.atelier-page-ajout\s*\{[^}]*justify-content:\s*center/su)
-    // Au téléphone, le placeholder suit la marge intérieure des Pages.
-    const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
-    expect(mobile).toMatch(/\.atelier-page-ajout\s*\{[^}]*margin-inline:\s*var\(--space-4\)/su)
-  })
-
   it('met les boutons d’ajout au papier normal, profond au survol/focus, et centre leur rangée', () => {
     const source = css()
     expect(source).toMatch(/\.atelier-ajouter\s*\{[^}]*background:\s*var\(--editorial-paper\);[^}]*color:\s*var\(--ink\)/su)
@@ -611,21 +758,21 @@ describe('atelier — structure visuelle du Cahier', () => {
   })
 
   it('partage le libellé du sommaire avec le Cahier de production', () => {
-    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    const source = vue()
     const production = readFileSync(
       resolve(process.cwd(), 'src', 'fiche', 'prototype', 'VarianteCahierLibre.vue'), 'utf8')
-    for (const source of [view, production]) {
-      expect(source).toContain("from '@/cahier/content'")
-      expect(source).toContain('SOMMAIRE_LABEL')
-      expect(source).not.toContain('Sommaire du cahier')
+    for (const fichier of [source, production]) {
+      expect(fichier).toContain("from '@/cahier/content'")
+      expect(fichier).toContain('SOMMAIRE_LABEL')
+      expect(fichier).not.toContain('Sommaire du cahier')
     }
   })
 
   it('tire la présence des figures et l’état vide d’un seul drapeau de contenu', () => {
-    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
-    expect(view).toContain('v-if="CAHIER_FIGURES_ENABLED"')
-    expect(view).toContain('{{ EMPTY_PAGE_TEXT }}')
-    expect(view).not.toContain('Cette page est vide')
+    const source = vue()
+    expect(source).toContain('v-if="CAHIER_FIGURES_ENABLED"')
+    expect(source).toContain('{{ EMPTY_PAGE_TEXT }}')
+    expect(source).not.toContain('Cette page est vide')
   })
 
   it('réduit la taille d’un cran sans toucher au rôle de titre de production et le laisse se replier', () => {
@@ -642,30 +789,30 @@ describe('atelier — structure visuelle du Cahier', () => {
   })
 
   it('partage un seul flux de confirmation pour les Pages et les Cahiers', () => {
-    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
-    expect((view.match(/<CahierDialog/gu) ?? [])).toHaveLength(1)
-    expect((view.match(/function confirmerSuppression/gu) ?? [])).toHaveLength(1)
-    expect(view).toContain('demanderSuppressionPage')
-    expect(view).toContain('demanderSuppressionCahier')
+    const source = vue()
+    expect((source.match(/<CahierDialog/gu) ?? [])).toHaveLength(1)
+    expect((source.match(/function confirmerSuppression/gu) ?? [])).toHaveLength(1)
+    expect(source).toContain('demanderSuppressionPage')
+    expect(source).toContain('demanderSuppressionCahier')
   })
 
   it('partage la coquille Web avec le Cahier de production', () => {
-    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    const source = vue()
     const production = readFileSync(
       resolve(process.cwd(), 'src', 'fiche', 'prototype', 'VarianteCahierLibre.vue'), 'utf8')
-    expect(view).toContain("import '@/styles/cahierShell.css'")
+    expect(source).toContain("import '@/styles/cahierShell.css'")
     expect(production).toContain("import '@/styles/cahierShell.css'")
   })
 
   it('ne garde aucun index de Page dans l’en-tête de l’Atelier', () => {
     const source = css()
     expect(source).not.toContain('page-heading-index')
-    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    const view = vue()
     expect(view).not.toContain('page-heading-index')
     expect(view).not.toContain('page-heading-sr-only')
   })
 
-  it('garde les actions de Page sur la ligne du titre au téléphone', () => {
+  it('garde l’action de Page sur la ligne du titre au téléphone', () => {
     const source = css()
     const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
     // Pas de seconde rangée réservée aux actions, et la grille à trois colonnes
@@ -680,13 +827,8 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(source).toMatch(/\.atelier-page\s*\{[^}]*border-top-color:\s*transparent/su)
     expect(source).toMatch(/\.atelier-page > \.page-heading\s*\{[^}]*border-bottom:\s*1px solid var\(--red-soft\)/su)
 
-    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
     // Une Page + la page Sources : les deux portent le filet de production.
-    expect(view.match(/class="page-heading editorial-rule"/gu)).toHaveLength(2)
-  })
-
-  it('laisse respirer la ligne courante au-dessus de la première Page', () => {
-    expect(css()).toMatch(/\.atelier-running-head\s*\{[^}]*margin:\s*0\s+0\s+var\(--space-6\)/su)
+    expect(vue().match(/class="page-heading editorial-rule"/gu)).toHaveLength(2)
   })
 })
 
@@ -694,7 +836,7 @@ describe('atelier — ordre de chargement', () => {
   it('ne tire le code ni de la fiche ni d’une surface de valeurs dérivées', () => {
     const source = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
     expect(source).not.toMatch(/from\s+['"]@\/(indicateurs|carte)\b/)
-    // Seul le dialogue partagé, sans fait, est autorisé depuis la fiche.
+    // Seuls le dialogue partagé, sans fait, et l'en-tête partagé sont autorisés.
     const ficheImports = [...source.matchAll(/from\s+['"]@\/fiche\/([^'"]+)['"]/gu)].map((m) => m[1])
     expect(ficheImports).toEqual(['prototype/CahierDialog.vue'])
   })

@@ -12,6 +12,49 @@ export const DEFAULT_PAGE_TITLE = 'Page sans titre'
 /** The one label of the Cahier sommaire, Atelier and production alike. */
 export const SOMMAIRE_LABEL = 'Sommaire'
 
+/* ------------------------------------------------------- Atelier (#1285) */
+
+/** Le fil d'Ariane de l'Atelier : la racine du site, puis l'éditeur. */
+export const ACCUEIL_LABEL = 'Accueil'
+export const ATELIER_LABEL = 'Atelier'
+
+/** Les deux commandes du bandeau, sous le titre du Cahier. */
+export const PARTAGER_LABEL = 'Partager'
+export const LIEN_COPIE_LABEL = 'Lien copié'
+export const MES_CAHIERS_LABEL = 'Mes cahiers'
+
+/** Les libellés d'édition du Cahier et de ses Pages. */
+export const TITRE_CAHIER_LABEL = 'Titre du cahier'
+export const TITRE_PAGE_LABEL = 'Titre de la page'
+
+/** Les commandes du sommaire, seul gestionnaire des Pages. */
+export const AJOUTER_PAGE_LABEL = 'Ajouter une page'
+export const RETIRER_PAGE_LABEL = 'Retirer la page'
+export const SOURCES_LABEL = 'Sources'
+export const NOUVEAU_CAHIER_LABEL = 'Nouveau cahier'
+
+/** Nommer la Page visée rend chaque commande utilisable hors contexte visuel. */
+export function monterPageLabel(titre: string): string {
+  return `Monter la page « ${titre} »`
+}
+
+export function descendrePageLabel(titre: string): string {
+  return `Descendre la page « ${titre} »`
+}
+
+export function retirerPageLabel(titre: string): string {
+  return `Retirer la page « ${titre} »`
+}
+
+/** Les deux extrémités d'une Page, nommées par le titre qu'elles ouvrent. */
+export function pagePrecedenteLabel(titre: string): string {
+  return `Page précédente : ${titre}`
+}
+
+export function pageSuivanteLabel(titre: string): string {
+  return `Page suivante : ${titre}`
+}
+
 /**
  * Les figures ne sont pas encore offertes (#1272). Ce seul drapeau commande
  * la présence de « Ajouter une figure » et la mention de l'état vide : #1272

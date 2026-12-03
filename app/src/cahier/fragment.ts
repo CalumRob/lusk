@@ -10,7 +10,7 @@
 
 import { emptyCahier, parseCahier, type Cahier } from './cahier'
 import { defaultCodec, fromBase64Url, toBase64Url, type Codec } from './codec'
-import { CAHIER_URL_KEY } from './keys'
+import { CAHIER_PAGE_URL_KEY, CAHIER_URL_KEY } from './keys'
 
 export type { Codec }
 
@@ -35,6 +35,27 @@ export function cahierFragmentToken(hash: string): string | null {
 export async function encodeCahierFragment(cahier: Cahier, codec: Codec = defaultCodec()): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(cahier))
   return `#${CAHIER_FRAGMENT_KEY}=${toBase64Url(await codec.deflate(json))}`
+}
+
+/**
+ * La Page sélectionnée portée par le même fragment que le Cahier (#1285).
+ *
+ * Elle est l'identité stable de la Page (`page-…`, ou `sources`), jamais son
+ * rang : réordonner ne périme pas un lien partagé. Un hash sans Cahier ne
+ * désigne aucune Page.
+ */
+export function cahierFragmentPage(hash: string): string | null {
+  if (!cahierFragmentToken(hash)) return null
+  const page = new URLSearchParams(hash.replace(/^#/, '')).get(CAHIER_PAGE_URL_KEY)
+  return page ? page : null
+}
+
+/** Compose la Page sélectionnée dans le fragment du Cahier, ou l'en retire. */
+export function withCahierPage(hash: string, pageId: string | null): string {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  if (pageId) params.set(CAHIER_PAGE_URL_KEY, pageId)
+  else params.delete(CAHIER_PAGE_URL_KEY)
+  return `#${params.toString()}`
 }
 
 export async function decodeCahierFragment(

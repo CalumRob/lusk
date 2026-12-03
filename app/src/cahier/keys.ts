@@ -6,3 +6,11 @@
  * constante au lieu de répéter `'c'`.
  */
 export const CAHIER_URL_KEY = 'c'
+
+/**
+ * La Page affichée, à côté du Cahier dans le même fragment (#1285).
+ *
+ * Elle suit l'identité stable de la Page, jamais son rang : réordonner ne
+ * change donc pas le lien partagé. `sources` désigne la partie Sources.
+ */
+export const CAHIER_PAGE_URL_KEY = 'p'
