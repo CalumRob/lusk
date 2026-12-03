@@ -30,11 +30,16 @@ import {
   AJOUTER_PAGE_LABEL, descendrePageLabel, monterPageLabel,
 } from '@/cahier/content'
 
-defineProps<{
+withDefaults(defineProps<{
   entrees: readonly EntreeSommaire[]
   selection: string
   label: string
-}>()
+  /**
+   * Page manager (#1285): reordering + « Ajouter une page ». A read-only Cahier
+   * (production Mobilité, #1286) lists and selects Pages only.
+   */
+  gestionnaire?: boolean
+}>(), { gestionnaire: true })
 
 const emit = defineEmits<{
   (e: 'selectionner', id: string): void
@@ -71,10 +76,10 @@ function deposer(cibleId: string, event: Event): void {
         :key="entree.id"
         class="atelier-sommaire__entree"
         :data-sommaire-id="entree.id"
-        :draggable="entree.page ? 'true' : undefined"
-        @dragstart="entree.page && commencerGlisser(entree.id, $event)"
+        :draggable="gestionnaire && entree.page ? 'true' : undefined"
+        @dragstart="gestionnaire && entree.page && commencerGlisser(entree.id, $event)"
         @dragover.prevent
-        @drop="entree.page && deposer(entree.id, $event)"
+        @drop="gestionnaire && entree.page && deposer(entree.id, $event)"
       >
         <a
           :href="`#${entree.id}`"
@@ -87,7 +92,7 @@ function deposer(cibleId: string, event: Event): void {
 
         <!-- Les commandes appartiennent à l'entrée qu'elles déplacent. -->
         <div
-          v-if="entree.id === selection && entree.page"
+          v-if="gestionnaire && entree.id === selection && entree.page"
           class="atelier-sommaire__deplacer"
         >
           <IconButton
@@ -106,7 +111,7 @@ function deposer(cibleId: string, event: Event): void {
       </li>
     </ol>
 
-    <div class="atelier-sommaire__commandes">
+    <div v-if="gestionnaire" class="atelier-sommaire__commandes">
       <button type="button" class="atelier-sommaire-ajouter" @click="emit('ajouter')">
         <span class="atelier-sommaire-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_PAGE_LABEL }}
       </button>
