@@ -547,15 +547,16 @@ class SemanticResourceReader:
                 from api.aedar_reads import _cellule_descriptor, _cellule_store_mode
                 if _cellule_store_mode(conn):
                     store_descriptor = _cellule_descriptor(conn)
-                    known = {
-                        key.split(":", 1)[1]
-                        for key in cellule_store.distinct_bloc_keys(
-                            conn, "aedar", store_descriptor["content_version"])}
+                    known = cellule_store.bloc_keys_present(
+                        conn, "aedar", store_descriptor["content_version"],
+                        [f"typequ:{value}" for value in typequ])
+                    declared = {f"typequ:{value}" for value in typequ}
                 else:
                     known = {row[0] for row in conn.execute(
                         "SELECT DISTINCT typequ FROM aedar_territorial_aggregate WHERE typequ=ANY(%s)",
                         (typequ,)).fetchall()}
-                if not set(typequ) <= known:
+                    declared = set(typequ)
+                if known != declared:
                     raise HTTPException(422, "Coordinate value is not present in the published AEDAR descriptor")
             if item.intent.kind in {"fixed_comparison", "selected_comparison"}:
                 return work

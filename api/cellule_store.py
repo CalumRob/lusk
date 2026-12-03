@@ -397,6 +397,18 @@ def distinct_bloc_keys(conn, resource_id, content_version):
         (resource_id, content_version)).fetchall()]
 
 
+def bloc_keys_present(conn, resource_id, content_version, bloc_keys):
+    """The requested Bloc keys that exist, without scanning every stored key."""
+    keys = sorted({str(key) for key in bloc_keys})
+    if not keys:
+        return set()
+    return {row[0] for row in conn.execute(
+        """SELECT bloc_key FROM cellule_bloc
+           WHERE resource_id=%s AND content_version=%s
+             AND bloc_key=ANY(%s::text[])""",
+        (resource_id, content_version, keys)).fetchall()}
+
+
 
 
 def cellule_resource_ids(conn, shape="scalar"):
