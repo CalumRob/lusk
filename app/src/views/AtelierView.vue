@@ -23,13 +23,18 @@
  * est importé avec une notice, jamais réécrit dans la requête. Le Cahier
  * lui-même est pur : il vient de `@/cahier/cahier`, pas d'ici.
  */
-import { Trash2 } from 'lucide-vue-next'
+import {
+  AlignCenterVertical, AlignStartVertical, ArrowLeftRight, ChevronDown, ChevronUp,
+  Frame, MoreHorizontal, Plus, Trash2,
+} from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
   LINK_PARAM, decodeAtelierLink, type ProseBlock as ProseBlockState,
 } from '@/atelier'
+import BlockHandle from '@/atelier/BlockHandle.vue'
+import { useGlisserDeposer } from '@/atelier/deplacement'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
@@ -40,17 +45,34 @@ import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import {
   cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageBlocCount, pageHasBlocs,
-  type Cahier, type CahierPage, type TextBloc,
+  rangeeInitiale, type Cahier, type CahierPage, type CahierRangee, type TextBloc,
 } from '@/cahier/cahier'
 import {
-  AJOUTER_FIGURE_LABEL, AJOUTER_TEXTE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
-  DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL,
-  MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT,
-  SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
-  detailSuppressionCahier, detailSuppressionPage, retirerPageLabel, supprimerCahierLabel,
-  titreSuppressionCahier, titreSuppressionPage,
+  AJOUTER_COLONNE_LABEL, AJOUTER_FIGURE_LABEL, AJOUTER_RANGEE_LABEL, AJOUTER_TEXTE_LABEL,
+  ALIGNER_HAUT_RANGEE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
+  CENTRER_RANGEE_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT,
+  ENCADRER_RANGEE_LABEL, FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
+  INVERSER_COLONNES_LABEL, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT,
+  NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, REPARTITION_LABEL,
+  RETIRER_ENCADRE_LABEL, RETIRER_RANGEE_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL,
+  SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, TITRE_CAHIER_LABEL, TITRE_PAGE_LABEL,
+  TROIS_COLONNES_MAX_TEXT, AUCUNE_COLONNE_TEXT, AUCUNE_RANGEE_TEXT,
+  annonceDeplacement, annonceExtremite, descendreRangeeLabel, detailSuppressionCahier,
+  detailSuppressionPage, libelleRepartition, menuRangeeLabel, monterRangeeLabel,
+  poigneeDeplacementLabel, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier,
+  titreSuppressionPage, type PositionDeplacement,
 } from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
+import { deplacerElementParDelta, deplacerSurElement, coteSurElement } from '@/cahier/deplacement'
+import {
+  MAX_COLONNES, RATIOS_COLONNES, ajouterColonne as ajouterColonneDansRangee, basculerEncadre,
+  bornesEncadre, changerAlignement, changerRepartition, deplacerBloc,
+  deplacerBlocDelta, deplacerBlocSurBloc, deplacerBlocVersColonne, deplacerBlocVersRangee,
+  deplacerRangee as deplacerRangeeDansPage, deplacerRangeeSur, inverserColonnes,
+  localiserBloc, nouvelleRangee, placerBlocACote, positionBlocDetaillee, positionRangee,
+  remplacerRangee, retirerRangee as retirerRangeeDePage,
+  type DestinationBloc, type EmplacementBloc,
+} from '@/cahier/layout'
 import {
   cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage,
 } from '@/cahier/fragment'
@@ -101,6 +123,8 @@ const suppression = ref<DemandeSuppression | null>(null)
 const boutonAnnuler = ref<HTMLButtonElement | null>(null)
 /** L'identité de la Page affichée, ou `sources` pour la partie finale. */
 const pageSelectionnee = ref('')
+/** L'annonce polie du dernier déplacement (Page, Rangée ou Bloc). */
+const annonce = ref('')
 
 let declencheurSuppression: HTMLElement | null = null
 let minuteur: ReturnType<typeof setTimeout> | undefined
@@ -185,6 +209,12 @@ function focusPage(id: string): void {
 
 /* --------------------------------------------------------------- Pages */
 
+/** Annonce un déplacement, en repartant de zéro pour qu'un même texte soit relu. */
+function annoncer(message: string): void {
+  annonce.value = ''
+  void nextTick(() => { annonce.value = message })
+}
+
 async function choisirPage(id: string): Promise<void> {
   if (!entreesSommaire.value.some((entree) => entree.id === id)) return
   pageSelectionnee.value = id
@@ -204,26 +234,35 @@ function titrerPage(pageId: string, titre: string): void {
     page.id === pageId ? { ...page, title: titre.trim() || DEFAULT_PAGE_TITLE } : page))
 }
 
+function positionDePage(pageId: string, pages: readonly CahierPage[] = cahier.value.pages): PositionDeplacement {
+  return {
+    nom: 'Page',
+    position: pages.findIndex((page) => page.id === pageId) + 1,
+    total: pages.length,
+  }
+}
+
 function deplacerPage(pageId: string, delta: -1 | 1): void {
   const index = cahier.value.pages.findIndex((page) => page.id === pageId)
-  const cible = index + delta
-  if (index < 0 || cible < 0 || cible >= cahier.value.pages.length) return
-  const suivantes = [...cahier.value.pages]
-  const [deplacee] = suivantes.splice(index, 1)
-  suivantes.splice(cible, 0, deplacee!)
-  definirPages(suivantes)
+  const suivantes = deplacerElementParDelta(cahier.value.pages, index, delta)
+  if (suivantes === cahier.value.pages) {
+    annoncer(annonceExtremite(positionDePage(pageId), delta < 0))
+    return
+  }
+  definirPages([...suivantes])
+  annoncer(annonceDeplacement(positionDePage(pageId, suivantes)))
   void ecrireFragment()
 }
 
-/** Dépose la Page glissée à la place de la Page cible, sans changer la sélection. */
+/** Dépose la Page glissée sur la Page cible, sans changer la sélection. */
 function deplacerVers(pageId: string, cibleId: string): void {
   const depuis = cahier.value.pages.findIndex((page) => page.id === pageId)
-  const vers = cahier.value.pages.findIndex((page) => page.id === cibleId)
-  if (depuis < 0 || vers < 0 || depuis === vers) return
-  const suivantes = [...cahier.value.pages]
-  const [deplacee] = suivantes.splice(depuis, 1)
-  suivantes.splice(vers, 0, deplacee!)
-  definirPages(suivantes)
+  const cible = cahier.value.pages.findIndex((page) => page.id === cibleId)
+  if (depuis < 0 || cible < 0) return
+  const suivantes = deplacerSurElement(cahier.value.pages, depuis, cible)
+  if (suivantes === cahier.value.pages) return
+  definirPages([...suivantes])
+  annoncer(annonceDeplacement(positionDePage(pageId, suivantes)))
   void ecrireFragment()
 }
 
@@ -310,6 +349,368 @@ function retirerBloc(pageId: string, blocId: string): void {
   if (nouveauBloc.value === blocId) nouveauBloc.value = null
 }
 
+/* --------------------------------------------- Rangées et colonnes (#1273) */
+
+function pageParId(pageId: string): CahierPage | undefined {
+  return cahier.value.pages.find((page) => page.id === pageId)
+}
+
+function remplacerPage(page: CahierPage): void {
+  cahier.value = {
+    ...cahier.value,
+    pages: cahier.value.pages.map((courante) => courante.id === page.id ? page : courante),
+  }
+}
+
+function positionDeRangee(page: CahierPage, rangeeId: string): PositionDeplacement {
+  return { nom: 'Rangée', position: positionRangee(page, rangeeId) ?? 1, total: page.rangees.length }
+}
+
+function positionDeBloc(page: CahierPage, blocId: string): PositionDeplacement | null {
+  const detail = positionBlocDetaillee(page, blocId)
+  return detail ? { nom: 'Bloc', ...detail } : null
+}
+
+function positionBlocAffichee(
+  page: CahierPage,
+  blocId: string,
+  repli: number,
+  total: number,
+): PositionDeplacement {
+  return positionDeBloc(page, blocId) ?? { nom: 'Bloc', position: repli, total }
+}
+
+function modifierRangee(
+  pageId: string,
+  rangeeId: string,
+  transformation: (rangee: CahierRangee) => CahierRangee,
+): void {
+  const page = pageParId(pageId)
+  const index = page?.rangees.findIndex((courante) => courante.id === rangeeId) ?? -1
+  if (!page || index < 0) return
+  const rangee = page.rangees[index]!
+  const modifiee = transformation(rangee)
+  if (modifiee === rangee) return
+  remplacerPage(remplacerRangee(page, index, modifiee))
+}
+
+function ajouterRangeeOuverte(pageId: string): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  remplacerPage({ ...page, rangees: [...page.rangees, nouvelleRangee()] })
+}
+
+function ajouterColonneOuverte(pageId: string, rangeeId: string): void {
+  const page = pageParId(pageId)
+  const rangee = page?.rangees.find((courante) => courante.id === rangeeId)
+  if (!page || !rangee) return
+  const modifiee = ajouterColonneDansRangee(rangee)
+  if (!modifiee) {
+    annoncer(TROIS_COLONNES_MAX_TEXT)
+    return
+  }
+  const index = page.rangees.findIndex((courante) => courante.id === rangeeId)
+  remplacerPage(remplacerRangee(page, index, modifiee))
+}
+
+function inverserRangee(pageId: string, rangeeId: string): void {
+  modifierRangee(pageId, rangeeId, inverserColonnes)
+}
+
+function alignerRangee(pageId: string, rangeeId: string): void {
+  modifierRangee(pageId, rangeeId, (rangee) =>
+    changerAlignement(rangee, rangee.alignement === 'centre' ? 'haut' : 'centre'))
+}
+
+function repartirRangee(pageId: string, rangeeId: string, event: Event): void {
+  const poids = (event.target as HTMLSelectElement).value.split(' ').map(Number)
+  modifierRangee(pageId, rangeeId, (rangee) => changerRepartition(rangee, poids))
+}
+
+function encadrerRangee(pageId: string, rangeeId: string): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  remplacerPage(basculerEncadre(page, rangeeId))
+}
+
+function retirerRangeeOuverte(pageId: string, rangeeId: string): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const modifiee = retirerRangeeDePage(page, rangeeId)
+  if (modifiee !== page) remplacerPage(modifiee)
+}
+
+function poidsRangee(rangee: CahierRangee): number[] {
+  return rangee.colonnes.map((colonne) => colonne.poids)
+}
+
+function ratiosRangee(rangee: CahierRangee): readonly (readonly number[])[] {
+  return RATIOS_COLONNES[rangee.colonnes.length] ?? []
+}
+
+function styleRangee(rangee: CahierRangee): Record<string, string> {
+  return { '--poids-colonnes': rangee.colonnes.map((colonne) => `${colonne.poids}fr`).join(' ') }
+}
+
+function estEncadreDebut(page: CahierPage, index: number): boolean {
+  return bornesEncadre(page, index).debut
+}
+
+function estEncadreFin(page: CahierPage, index: number): boolean {
+  return bornesEncadre(page, index).fin
+}
+
+function basculerMenuRangee(rangeeId: string): void {
+  menuRangee.value = menuRangee.value === rangeeId ? null : rangeeId
+}
+
+/* ------------------------------------------------- déplacements de Blocs */
+
+function annoncerBloc(page: CahierPage, blocId: string): void {
+  const position = positionDeBloc(page, blocId)
+  if (position) annoncer(annonceDeplacement(position))
+}
+
+function deplacerBlocVers(pageId: string, blocId: string, destination: DestinationBloc): boolean {
+  const page = pageParId(pageId)
+  if (!page) return false
+  const modifiee = deplacerBloc(page, blocId, destination)
+  if (modifiee === page) return false
+  remplacerPage(modifiee)
+  annoncerBloc(modifiee, blocId)
+  return true
+}
+
+function deplacerBlocDUnCran(pageId: string, blocId: string, delta: -1 | 1): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const position = positionDeBloc(page, blocId)
+  const modifiee = deplacerBlocDelta(page, blocId, delta)
+  if (modifiee === page) {
+    if (position) annoncer(annonceExtremite(position, delta < 0))
+    return
+  }
+  remplacerPage(modifiee)
+  annoncerBloc(modifiee, blocId)
+}
+
+function deplacerBlocDeColonne(pageId: string, blocId: string, delta: -1 | 1): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const modifiee = deplacerBlocVersColonne(page, blocId, delta)
+  if (modifiee === page) {
+    annoncer(AUCUNE_COLONNE_TEXT)
+    return
+  }
+  remplacerPage(modifiee)
+  annoncerBloc(modifiee, blocId)
+}
+
+function deplacerBlocDeRangee(pageId: string, blocId: string, delta: -1 | 1): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const modifiee = deplacerBlocVersRangee(page, blocId, delta)
+  if (modifiee === page) {
+    annoncer(AUCUNE_RANGEE_TEXT)
+    return
+  }
+  remplacerPage(modifiee)
+  annoncerBloc(modifiee, blocId)
+}
+
+function placerBlocCote(pageId: string, blocId: string): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const modifiee = placerBlocACote(page, blocId)
+  if (modifiee === page) {
+    annoncer(TROIS_COLONNES_MAX_TEXT)
+    return
+  }
+  remplacerPage(modifiee)
+  annoncerBloc(modifiee, blocId)
+}
+
+function deplacerRangeeDUnCran(pageId: string, rangeeId: string, delta: -1 | 1): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const modifiee = deplacerRangeeDansPage(page, rangeeId, delta)
+  if (modifiee === page) {
+    annoncer(annonceExtremite(positionDeRangee(page, rangeeId), delta < 0))
+    return
+  }
+  remplacerPage(modifiee)
+  annoncer(annonceDeplacement(positionDeRangee(modifiee, rangeeId)))
+}
+
+function deplacerRangeeSurOuverte(pageId: string, rangeeId: string, cibleId: string): void {
+  const page = pageParId(pageId)
+  if (!page) return
+  const modifiee = deplacerRangeeSur(page, rangeeId, cibleId)
+  if (modifiee === page) return
+  remplacerPage(modifiee)
+  annoncer(annonceDeplacement(positionDeRangee(modifiee, rangeeId)))
+}
+
+/* ------------------------------------------------------- glisser-déposer */
+
+interface DepotBloc extends EmplacementBloc {
+  cote: 'avant' | 'apres'
+}
+
+const glisserBloc = useGlisserDeposer()
+const glisserRangee = useGlisserDeposer()
+const blocGlisse = computed(() => glisserBloc.glissee.value)
+const rangeeGlissee = computed(() => glisserRangee.glissee.value)
+const depotBloc = ref<DepotBloc | null>(null)
+const depotBord = ref<{ rangeeId: string; colonneIndex: number; cote: 'gauche' | 'droite' } | null>(null)
+const rangeeSurvolee = ref<string | null>(null)
+const menuRangee = ref<string | null>(null)
+const menuSurvole = ref<string | null>(null)
+
+function commencerGlisserBloc(blocId: string, event: Event): void {
+  glisserRangee.terminer()
+  rangeeSurvolee.value = null
+  glisserBloc.commencer(blocId, event)
+}
+
+function commencerGlisserRangee(rangeeId: string, event: Event): void {
+  glisserBloc.terminer()
+  depotBloc.value = null
+  depotBord.value = null
+  glisserRangee.commencer(rangeeId, event)
+}
+
+function survolerBloc(rangeeId: string, colonneIndex: number, index: number): void {
+  const blocId = blocGlisse.value
+  if (!blocId) return
+  const source = localiserBloc(pageCourante.value, blocId)
+  const memeColonne = source !== null
+    && pageCourante.value.rangees[source.rangeeIndex]?.id === rangeeId
+    && source.colonneIndex === colonneIndex
+  depotBloc.value = {
+    rangeeId,
+    colonneIndex,
+    index,
+    cote: memeColonne ? coteSurElement(source.blocIndex, index) : 'avant',
+  }
+  depotBord.value = null
+}
+
+function survolerColonne(rangeeId: string, colonneIndex: number, total: number): void {
+  if (!blocGlisse.value) return
+  depotBloc.value = { rangeeId, colonneIndex, index: total, cote: 'avant' }
+  depotBord.value = null
+}
+
+function survolerBord(
+  event: Event,
+  rangeeId: string,
+  colonneIndex: number,
+  cote: 'gauche' | 'droite',
+): void {
+  if (!blocGlisse.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  depotBord.value = { rangeeId, colonneIndex, cote }
+}
+
+function survolerRangee(rangeeId: string): void {
+  if (rangeeGlissee.value) rangeeSurvolee.value = rangeeId
+}
+
+function coteDepot(rangeeId: string, colonneIndex: number, index: number): 'avant' | 'apres' | null {
+  const depot = depotBloc.value
+  if (!depot) return null
+  if (depot.rangeeId !== rangeeId || depot.colonneIndex !== colonneIndex || depot.index !== index) {
+    return null
+  }
+  return depot.cote
+}
+
+function estDepotFin(rangeeId: string, colonneIndex: number, total: number): boolean {
+  const depot = depotBloc.value
+  return Boolean(depot) && depot!.rangeeId === rangeeId
+    && depot!.colonneIndex === colonneIndex && depot!.index === total && depot!.cote === 'avant'
+}
+
+function bordActif(rangeeId: string, colonneIndex: number, cote: 'gauche' | 'droite'): boolean {
+  const depot = depotBord.value
+  return Boolean(depot) && depot!.rangeeId === rangeeId
+    && depot!.colonneIndex === colonneIndex && depot!.cote === cote
+}
+
+function finirGlisser(): void {
+  glisserBloc.terminer()
+  glisserRangee.terminer()
+  depotBloc.value = null
+  depotBord.value = null
+  rangeeSurvolee.value = null
+}
+
+function deposerSurBloc(
+  rangeeId: string,
+  colonneIndex: number,
+  index: number,
+  event: Event,
+): void {
+  event.preventDefault()
+  if (rangeeGlissee.value) {
+    deposerSurRangee(rangeeId, event)
+    return
+  }
+  const blocId = glisserBloc.glissee.value
+  if (!blocId) return
+  finirGlisser()
+  const page = pageCourante.value
+  const modifiee = deplacerBlocSurBloc(page, blocId, rangeeId, colonneIndex, index)
+  if (modifiee === page) return
+  remplacerPage(modifiee)
+  annoncerBloc(modifiee, blocId)
+}
+
+function deposerDansColonne(rangeeId: string, colonneIndex: number, event: Event): void {
+  event.preventDefault()
+  if (rangeeGlissee.value) {
+    deposerSurRangee(rangeeId, event)
+    return
+  }
+  const blocId = glisserBloc.glissee.value
+  if (!blocId) return
+  const rangee = pageCourante.value.rangees.find((courante) => courante.id === rangeeId)
+  const index = rangee?.colonnes[colonneIndex]?.blocs.length ?? 0
+  finirGlisser()
+  deplacerBlocVers(pageCourante.value.id, blocId, {
+    type: 'colonne', rangeeId, colonneIndex, index,
+  })
+}
+
+function deposerABord(
+  rangeeId: string,
+  colonneIndex: number,
+  cote: 'gauche' | 'droite',
+  event: Event,
+): void {
+  if (!blocGlisse.value) return
+  event.preventDefault()
+  event.stopPropagation()
+  const blocId = glisserBloc.glissee.value
+  if (!blocId) return
+  finirGlisser()
+  const deplace = deplacerBlocVers(pageCourante.value.id, blocId, {
+    type: 'colonne-voisine', rangeeId, colonneIndex, cote,
+  })
+  if (!deplace) annoncer(TROIS_COLONNES_MAX_TEXT)
+}
+
+function deposerSurRangee(cibleId: string, event: Event): void {
+  event.preventDefault()
+  const rangeeId = glisserRangee.glissee.value
+  if (!rangeeId) return
+  const pageId = pageCourante.value.id
+  finirGlisser()
+  if (rangeeId === cibleId) return
+  deplacerRangeeSurOuverte(pageId, rangeeId, cibleId)
+}
 /* -------------------------------------------------------- Mes cahiers */
 
 function rafraichirMesCahiers(): void {
@@ -459,10 +860,9 @@ async function importerAncienLien(encode: string): Promise<{ cahier: Cahier; not
   const titre = decode.state.title.trim() || DEFAULT_CAHIER_TITLE
   const page = emptyPage(newCahierId('page'), titre)
   if (prose.length > 0) {
-    page.rangees = [{
-      id: newCahierId('rangee'),
-      colonnes: [{ blocs: prose.map((bloc) => ({ kind: 'text', id: bloc.id, markdown: bloc.markdown })) }],
-    }]
+    page.rangees = [rangeeInitiale(
+      prose.map((bloc) => ({ kind: 'text', id: bloc.id, markdown: bloc.markdown })),
+    )]
   }
   const figures = decode.state.blocks.length - prose.length
   return {
@@ -543,6 +943,24 @@ onBeforeUnmount(() => {
     <div class="atelier-corps">
       <div class="atelier-wrap">
         <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
+
+        <!-- Le Format de rendu : Web aujourd'hui, A4 et Diapositives à venir. -->
+        <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
+          <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
+          <div class="atelier-format__groupe">
+            <button
+              v-for="format in FORMATS"
+              :key="format.id"
+              type="button"
+              class="atelier-format__choix"
+              :class="{ 'atelier-format__choix--actif': format.disponible }"
+              :data-format="format.id"
+              :aria-pressed="format.disponible"
+              :disabled="!format.disponible"
+            >
+              <span class="atelier-format__texte">{{ format.label }}</span><span v-if="!format.disponible" class="atelier-format__bientot">{{ FORMAT_BIENTOT_LABEL }}</span>            </button>
+          </div>
+        </div>
 
         <section v-if="panneauOuvert" class="atelier-mes-cahiers" aria-labelledby="atelier-mes-cahiers-titre">
           <div class="atelier-mes-cahiers__entete">
@@ -626,19 +1044,173 @@ onBeforeUnmount(() => {
                   </div>
                 </header>
 
-                <div class="atelier-rangees">
-                  <div v-for="rangee in pageCourante.rangees" :key="rangee.id" class="atelier-rangee">
-                    <div v-for="(colonne, colonneIndex) in rangee.colonnes" :key="colonneIndex" class="atelier-colonne">
-                      <ProseBlock
-                        v-for="bloc in colonne.blocs"
-                        :key="bloc.id"
-                        :uid="bloc.id"
-                        :text="bloc.markdown"
-                        :anchor-prefix="bloc.id"
-                        :start-editing="nouveauBloc === bloc.id"
-                        @save="enregistrerTexte(pageCourante.id, bloc.id, $event)"
-                        @remove="retirerBloc(pageCourante.id, bloc.id)"
+                <div class="atelier-rangees" :class="{ 'atelier-rangees--glisse': blocGlisse }">
+                  <div
+                    v-for="(rangee, rangeeIndex) in pageCourante.rangees"
+                    :key="rangee.id"
+                    class="atelier-rangee"
+                    :class="{
+                      'atelier-rangee--encadree': rangee.encadre,
+                      'atelier-rangee--encadre-debut': estEncadreDebut(pageCourante, rangeeIndex),
+                      'atelier-rangee--encadre-fin': estEncadreFin(pageCourante, rangeeIndex),
+                      'atelier-rangee--survolee': rangeeSurvolee === rangee.id,
+                    }"
+                    :style="styleRangee(rangee)"
+                    :data-rangee="rangee.id"
+                    :data-poids="poidsRangee(rangee).join(' ')"
+                    @dragover.prevent="survolerRangee(rangee.id)"
+                    @drop="deposerSurRangee(rangee.id, $event)"
+                  >
+                    <div
+                      class="atelier-rangee__menu"
+                      :class="{ 'atelier-rangee__menu--ouvert': menuRangee === rangee.id }"
+                      @mouseenter="menuSurvole = rangee.id"
+                      @mouseleave="menuSurvole = null"
+                    >
+                      <BlockHandle
+                        :label="poigneeDeplacementLabel(positionDeRangee(pageCourante, rangee.id))"
+                        @move="deplacerRangeeDUnCran(pageCourante.id, rangee.id, $event)"
+                        @dragstart="commencerGlisserRangee(rangee.id, $event)"
+                        @dragend="finirGlisser"
                       />
+                      <button
+                        type="button"
+                        class="atelier-rangee__menu-bouton"
+                        :aria-label="menuRangeeLabel(positionRangee(pageCourante, rangee.id) ?? rangeeIndex + 1)"
+                        :title="menuRangeeLabel(positionRangee(pageCourante, rangee.id) ?? rangeeIndex + 1)"
+                        :aria-expanded="menuRangee === rangee.id"
+                        :aria-controls="`commandes-${rangee.id}`"
+                        @click="basculerMenuRangee(rangee.id)"
+                      >
+                        <AppIcon :icone="MoreHorizontal" :taille="16" aria-hidden="true" />
+                      </button>
+                      <div
+                        :id="`commandes-${rangee.id}`"
+                        class="atelier-rangee__commandes"
+                        :class="{ 'atelier-rangee__commandes--ouvert': menuRangee === rangee.id || menuSurvole === rangee.id }"
+                      >
+                        <IconButton
+                          :icon="ChevronUp"
+                          :label="monterRangeeLabel(positionRangee(pageCourante, rangee.id) ?? rangeeIndex + 1)"
+                          :disabled="rangeeIndex === 0"
+                          @click="deplacerRangeeDUnCran(pageCourante.id, rangee.id, -1)"
+                        />
+                        <IconButton
+                          :icon="ChevronDown"
+                          :label="descendreRangeeLabel(positionRangee(pageCourante, rangee.id) ?? rangeeIndex + 1)"
+                          :disabled="rangeeIndex === pageCourante.rangees.length - 1"
+                          @click="deplacerRangeeDUnCran(pageCourante.id, rangee.id, 1)"
+                        />
+                        <IconButton
+                          :icon="Frame"
+                          :label="rangee.encadre ? RETIRER_ENCADRE_LABEL : ENCADRER_RANGEE_LABEL"
+                          :class="{ 'atelier-rangee__commande--active': rangee.encadre }"
+                          @click="encadrerRangee(pageCourante.id, rangee.id)"
+                        />
+                        <IconButton
+                          :icon="rangee.alignement === 'centre' ? AlignStartVertical : AlignCenterVertical"
+                          :label="rangee.alignement === 'centre' ? ALIGNER_HAUT_RANGEE_LABEL : CENTRER_RANGEE_LABEL"
+                          @click="alignerRangee(pageCourante.id, rangee.id)"
+                        />
+                        <IconButton
+                          v-if="rangee.colonnes.length < MAX_COLONNES"
+                          :icon="Plus"
+                          :label="AJOUTER_COLONNE_LABEL"
+                          @click="ajouterColonneOuverte(pageCourante.id, rangee.id)"
+                        />
+                        <IconButton
+                          v-if="rangee.colonnes.length > 1"
+                          :icon="ArrowLeftRight"
+                          :label="INVERSER_COLONNES_LABEL"
+                          @click="inverserRangee(pageCourante.id, rangee.id)"
+                        />
+                        <select
+                          v-if="rangee.colonnes.length > 1"
+                          class="atelier-rangee__repartition"
+                          :aria-label="REPARTITION_LABEL"
+                          :title="REPARTITION_LABEL"
+                          :value="poidsRangee(rangee).join(' ')"
+                          @change="repartirRangee(pageCourante.id, rangee.id, $event)"
+                        >
+                          <option
+                            v-for="ratio in ratiosRangee(rangee)"
+                            :key="ratio.join('-')"
+                            :value="ratio.join(' ')"
+                          >
+                            {{ libelleRepartition(ratio) }}
+                          </option>
+                        </select>
+                        <IconButton
+                          :icon="Trash2"
+                          :label="RETIRER_RANGEE_LABEL"
+                          @click="retirerRangeeOuverte(pageCourante.id, rangee.id)"
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      class="atelier-rangee__colonnes"
+                      :class="{ 'atelier-rangee__colonnes--centre': rangee.alignement === 'centre' }"
+                    >
+                      <div
+                        v-for="(colonne, colonneIndex) in rangee.colonnes"
+                        :key="colonneIndex"
+                        class="atelier-colonne"
+                        :data-colonne="colonneIndex"
+                        @dragover.self.prevent="survolerColonne(rangee.id, colonneIndex, colonne.blocs.length)"
+                        @drop.stop="deposerDansColonne(rangee.id, colonneIndex, $event)"
+                      >
+                        <div
+                          class="atelier-colonne__bord atelier-colonne__bord--gauche"
+                          :class="{ 'atelier-colonne__bord--actif': bordActif(rangee.id, colonneIndex, 'gauche') }"
+                          @dragover="survolerBord($event, rangee.id, colonneIndex, 'gauche')"
+                          @drop="deposerABord(rangee.id, colonneIndex, 'gauche', $event)"
+                        />
+                        <div
+                          v-for="(bloc, blocIndex) in colonne.blocs"
+                          :key="bloc.id"
+                          class="atelier-bloc-zone"
+                          :class="{
+                            'atelier-bloc-zone--depot-avant': coteDepot(rangee.id, colonneIndex, blocIndex) === 'avant',
+                            'atelier-bloc-zone--depot-apres': coteDepot(rangee.id, colonneIndex, blocIndex) === 'apres',
+                          }"
+                          @dragover.prevent="survolerBloc(rangee.id, colonneIndex, blocIndex)"
+                          @drop.stop="deposerSurBloc(rangee.id, colonneIndex, blocIndex, $event)"
+                        >
+                          <ProseBlock
+                            :uid="bloc.id"
+                            :text="bloc.markdown"
+                            :anchor-prefix="bloc.id"
+                            :start-editing="nouveauBloc === bloc.id"
+                            :position="positionBlocAffichee(pageCourante, bloc.id, blocIndex + 1, colonne.blocs.length)"
+                            @save="enregistrerTexte(pageCourante.id, bloc.id, $event)"
+                            @remove="retirerBloc(pageCourante.id, bloc.id)"
+                            @move="deplacerBlocDUnCran(pageCourante.id, bloc.id, $event)"
+                            @move-colonne="deplacerBlocDeColonne(pageCourante.id, bloc.id, $event)"
+                            @move-rangee="deplacerBlocDeRangee(pageCourante.id, bloc.id, $event)"
+                            @placer-a-cote="placerBlocCote(pageCourante.id, bloc.id)"
+                            @dragstart="commencerGlisserBloc(bloc.id, $event)"
+                            @dragend="finirGlisser"
+                          />
+                        </div>
+                        <div
+                          v-if="colonne.blocs.length === 0"
+                          class="atelier-colonne__vide"
+                          aria-hidden="true"
+                          @dragover.prevent="survolerColonne(rangee.id, colonneIndex, 0)"
+                        />
+                        <div
+                          class="atelier-colonne__fin"
+                          :class="{ 'atelier-colonne__fin--actif': estDepotFin(rangee.id, colonneIndex, colonne.blocs.length) }"
+                          aria-hidden="true"
+                        />
+                        <div
+                          class="atelier-colonne__bord atelier-colonne__bord--droite"
+                          :class="{ 'atelier-colonne__bord--actif': bordActif(rangee.id, colonneIndex, 'droite') }"
+                          @dragover="survolerBord($event, rangee.id, colonneIndex, 'droite')"
+                          @drop="deposerABord(rangee.id, colonneIndex, 'droite', $event)"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -658,6 +1230,9 @@ onBeforeUnmount(() => {
                   </button>
                   <button type="button" class="atelier-ajouter atelier-ajouter-texte" @click="ajouterTexte(pageCourante.id)">
                     <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_TEXTE_LABEL }}
+                  </button>
+                  <button type="button" class="atelier-ajouter atelier-ajouter-rangee" @click="ajouterRangeeOuverte(pageCourante.id)">
+                    <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_RANGEE_LABEL }}
                   </button>
                 </div>
 
@@ -697,6 +1272,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <!-- L'annonce du dernier déplacement, sur toutes les surfaces du Cahier. -->
+    <p class="atelier-annonce" role="status" aria-live="polite">{{ annonce }}</p>
 
     <CahierDialog
       class="atelier-dialog-suppression"

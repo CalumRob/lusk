@@ -30,7 +30,8 @@ const cahier: Cahier = {
       rangees: [
         {
           id: 'rangee-1',
-          colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-1', markdown: '## Titre\nUn **mot** accentué.' }] }],
+          alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'bloc-1', markdown: '## Titre\nUn **mot** accentué.' }] }],
         },
       ],
     },
@@ -69,12 +70,36 @@ describe('cahier — fragment d’URL', () => {
   })
 
   it('ouvre un Cahier vide avec une notice sur une version inconnue', async () => {
-    const inconnu = new TextEncoder().encode(JSON.stringify({ ...cahier, schemaVersion: 2 }))
+    const inconnu = new TextEncoder().encode(JSON.stringify({ ...cahier, schemaVersion: 3 }))
     const token = Buffer.from(deflateRawSync(inconnu)).toString('base64url')
     const resultat = await decodeCahierFragment(`#c=${token}`, codec)
 
     expect(resultat.cahier.pages).toHaveLength(1)
     expect(resultat.notice).toMatch(/version/i)
+  })
+
+  it('migre un fragment écrit en version 1 vers la forme courante', async () => {
+    const ancien = new TextEncoder().encode(JSON.stringify({
+      schemaVersion: 1,
+      id: 'cahier-ancien',
+      title: 'Ancien',
+      pages: [{
+        id: 'page-1',
+        title: 'Page',
+        rangees: [{
+          id: 'rangee-1',
+          colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-1', markdown: 'Texte conservé' }] }],
+        }],
+      }],
+    }))
+    const token = Buffer.from(deflateRawSync(ancien)).toString('base64url')
+    const resultat = await decodeCahierFragment(`#c=${token}`, codec)
+
+    expect(resultat.notice).toBeUndefined()
+    expect(resultat.cahier.schemaVersion).toBe(CAHIER_SCHEMA_VERSION)
+    expect(resultat.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs).toEqual([
+      { kind: 'text', id: 'bloc-1', markdown: 'Texte conservé' },
+    ])
   })
 
   it('ne restaure jamais un Cahier à moitié : un Cahier invalide en ouvre un vide', async () => {

@@ -7,12 +7,13 @@ import {
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
 /**
- * Le Cahier (ADR-0051, #1271) : Pages → Rangées → Blocs.
+ * Le Cahier (ADR-0051, #1271/#1273) : Pages → Rangées → Blocs.
  *
  * Le module est pur (aucun Vue, aucune I/O). Ce test fixe son bord public :
  * une forme vide qui contient déjà une Page, un aller-retour JSON sans perte,
- * un refus nommé de tout Cahier invalide ou d'une version inconnue, et
- * l'unique mise à jour immuable d'un Bloc.
+ * un refus nommé de tout Cahier invalide ou d'une version inconnue, la
+ * migration des Cahiers enregistrés en version 1, et l'unique mise à jour
+ * immuable d'un Bloc.
  */
 const texte = (id: string, markdown: string) => ({ kind: 'text' as const, id, markdown })
 
@@ -25,22 +26,23 @@ function cahierDeuxPages(): Cahier {
       {
         id: 'page-1',
         title: 'Introduction',
-        rangees: [
-          { id: 'rangee-1', colonnes: [{ blocs: [texte('bloc-1', '## Un titre\nUn **mot**.')] }] },
-        ],
+        rangees: [{
+          id: 'rangee-1',
+          alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [texte('bloc-1', '## Un titre\nUn **mot**.')] }],
+        }],
       },
       {
         id: 'page-2',
         title: 'Données',
-        rangees: [
-          {
-            id: 'rangee-2',
-            colonnes: [
-              { blocs: [texte('bloc-2', 'Une colonne')] },
-              { blocs: [texte('bloc-3', 'Une autre colonne')] },
-            ],
-          },
-        ],
+        rangees: [{
+          id: 'rangee-2',
+          alignement: 'haut',
+          colonnes: [
+            { poids: 1, blocs: [texte('bloc-2', 'Une colonne')] },
+            { poids: 1, blocs: [texte('bloc-3', 'Une autre colonne')] },
+          ],
+        }],
       },
     ],
   }
@@ -51,7 +53,7 @@ describe('cahier — modèle pur', () => {
     const cahier = emptyCahier('cahier-vide')
 
     expect(cahier).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'cahier-vide',
       title: DEFAULT_CAHIER_TITLE,
       pages: [{ id: expect.any(String), title: expect.any(String), rangees: [] }],
@@ -66,8 +68,9 @@ describe('cahier — modèle pur', () => {
     })
   })
 
-  it('fait un aller-retour JSON sans perte, Rangées et colonnes comprises', () => {
+  it('fait un aller-retour JSON sans perte, Rangées, Encadrés et colonnes compris', () => {
     const cahier = cahierDeuxPages()
+    cahier.pages[1]!.rangees[0]!.encadre = 'encadre-1'
     const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
 
     expect(relu).toEqual({ ok: true, cahier })
@@ -75,7 +78,7 @@ describe('cahier — modèle pur', () => {
   })
 
   it('refuse une version inconnue par son nom', () => {
-    const resultat = parseCahier({ ...cahierDeuxPages(), schemaVersion: 2 })
+    const resultat = parseCahier({ ...cahierDeuxPages(), schemaVersion: 3 })
 
     expect(resultat.ok).toBe(false)
     if (resultat.ok) return
@@ -92,30 +95,103 @@ describe('cahier — modèle pur', () => {
     }, 'pages[0].title'],
     ['une Rangée sans colonne', {
       ...cahierDeuxPages(),
-      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', colonnes: [] }] }],
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', alignement: 'haut', colonnes: [] }] }],
     }, 'pages[0].rangees[0].colonnes'],
     ['une Rangée à quatre colonnes', {
       ...cahierDeuxPages(),
       pages: [{
         id: 'p', title: 'T',
-        rangees: [{ id: 'r', colonnes: Array.from({ length: 4 }, (_, index) => ({ blocs: [texte(`b${index}`, 'x')] })) }],
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: Array.from({ length: 4 }, (_, index) => ({ poids: 1, blocs: [texte(`b${index}`, 'x')] })),
+        }],
       }],
     }, 'pages[0].rangees[0].colonnes'],
+    ['une Rangée sans alignement', {
+      ...cahierDeuxPages(),
+      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', colonnes: [{ poids: 1, blocs: [texte('b', 'x')] }] }] }],
+    }, 'pages[0].rangees[0].alignement'],
+    ['un alignement inconnu', {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{ id: 'r', alignement: 'bas', colonnes: [{ poids: 1, blocs: [texte('b', 'x')] }] }],
+      }],
+    }, 'pages[0].rangees[0].alignement'],
+    ['des largeurs hors des ratios sensibles', {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{ poids: 3, blocs: [texte('b1', 'x')] }, { poids: 1, blocs: [texte('b2', 'y')] }],
+        }],
+      }],
+    }, 'pages[0].rangees[0].colonnes'],
+    ['un poids de colonne qui n’est pas un entier', {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{ id: 'r', alignement: 'haut', colonnes: [{ poids: 0.5, blocs: [texte('b', 'x')] }] }],
+      }],
+    }, 'pages[0].rangees[0].colonnes[0].poids'],
+    ['deux Encadrés non contigus qui partagent une identité', {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [
+          { id: 'r1', alignement: 'haut', encadre: 'e', colonnes: [{ poids: 1, blocs: [texte('b1', 'x')] }] },
+          { id: 'r2', alignement: 'haut', colonnes: [{ poids: 1, blocs: [texte('b2', 'x')] }] },
+          { id: 'r3', alignement: 'haut', encadre: 'e', colonnes: [{ poids: 1, blocs: [texte('b3', 'x')] }] },
+        ],
+      }],
+    }, 'pages[0].rangees[2].encadre'],
+    ['un Encadré sans identité', {
+      ...cahierDeuxPages(),
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{ id: 'r', alignement: 'haut', encadre: '', colonnes: [{ poids: 1, blocs: [texte('b', 'x')] }] }],
+      }],
+    }, 'pages[0].rangees[0].encadre'],
     ['un Bloc de type inconnu', {
       ...cahierDeuxPages(),
-      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', colonnes: [{ blocs: [{ kind: 'figure', id: 'b', markdown: '' }] }] }] }],
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b', markdown: '' }] }],
+        }],
+      }],
     }, 'pages[0].rangees[0].colonnes[0].blocs[0].kind'],
     ['un Markdown qui n’est pas une chaîne', {
       ...cahierDeuxPages(),
-      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', colonnes: [{ blocs: [{ kind: 'text', id: 'b', markdown: 3 }] }] }] }],
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'b', markdown: 3 }] }],
+        }],
+      }],
     }, 'pages[0].rangees[0].colonnes[0].blocs[0].markdown'],
     ['une clé inconnue dans un Bloc', {
       ...cahierDeuxPages(),
-      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', colonnes: [{ blocs: [{ ...texte('b', 'x'), surprise: 1 }] }] }] }],
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ ...texte('b', 'x'), surprise: 1 }] }],
+        }],
+      }],
     }, 'pages[0].rangees[0].colonnes[0].blocs[0]'],
     ['deux Blocs du même id', {
       ...cahierDeuxPages(),
-      pages: [{ id: 'p', title: 'T', rangees: [{ id: 'r', colonnes: [{ blocs: [texte('b', 'x'), texte('b', 'y')] }] }] }],
+      pages: [{
+        id: 'p', title: 'T',
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [texte('b', 'x'), texte('b', 'y')] }],
+        }],
+      }],
     }, 'blocs[1].id'],
     ['deux Pages du même id', {
       ...cahierDeuxPages(),
@@ -128,6 +204,22 @@ describe('cahier — modèle pur', () => {
     if (resultat.ok) return
     expect(resultat.rejection).toBe('invalid')
     expect(resultat.detail).toContain(champ)
+  })
+
+  it('accepte les trois largeurs sensibles d’une Rangée à trois colonnes', () => {
+    for (const poids of [[1, 1, 1], [2, 1, 1], [1, 2, 1], [1, 1, 2]]) {
+      const resultat = parseCahier({
+        ...cahierDeuxPages(),
+        pages: [{
+          id: 'p', title: 'T',
+          rangees: [{
+            id: 'r', alignement: 'centre',
+            colonnes: poids.map((part, index) => ({ poids: part, blocs: [texte(`b${index}`, 'x')] })),
+          }],
+        }],
+      })
+      expect(resultat.ok).toBe(true)
+    }
   })
 
   it('compte les Blocs d’une Page pour la confirmation de suppression', () => {
@@ -147,14 +239,23 @@ describe('cahier — modèle pur', () => {
       ...cahierDeuxPages(),
       pages: [{
         id: 'page-1', title: 'T',
-        rangees: [{ id: 'r', colonnes: [{ blocs: [{ kind: 'figure', id: 'f1' }] }] }],
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'f1' }] }],
+        }],
       }],
     } as unknown as Cahier
     const avecImage = {
       ...cahierDeuxPages(),
       pages: [{
         id: 'page-1', title: 'T',
-        rangees: [{ id: 'r', colonnes: [{ blocs: [{ kind: 'text', id: 'b', markdown: 'x' }, { kind: 'image', id: 'i1' }] }] }],
+        rangees: [{
+          id: 'r', alignement: 'haut',
+          colonnes: [{
+            poids: 1,
+            blocs: [{ kind: 'text', id: 'b', markdown: 'x' }, { kind: 'image', id: 'i1' }],
+          }],
+        }],
       }],
     } as unknown as Cahier
 
@@ -171,6 +272,62 @@ describe('cahier — modèle pur', () => {
   })
 })
 
+describe('cahier — migration des Cahiers enregistrés en version 1', () => {
+  const v1 = () => ({
+    schemaVersion: 1,
+    id: 'c-ancien',
+    title: 'Ancien',
+    pages: [{
+      id: 'p1',
+      title: 'Page',
+      rangees: [{
+        id: 'r1',
+        colonnes: [{ blocs: [texte('b1', 'Un texte conservé')] }],
+      }],
+    }],
+  })
+
+  it('relit une Page de Blocs de texte et lui donne la forme courante', () => {
+    const resultat = parseCahier(v1())
+    expect(resultat.ok).toBe(true)
+    if (!resultat.ok) return
+    expect(resultat.cahier.schemaVersion).toBe(2)
+    expect(resultat.cahier.pages[0]!.rangees[0]).toEqual({
+      id: 'r1',
+      alignement: 'haut',
+      colonnes: [{ poids: 1, blocs: [texte('b1', 'Un texte conservé')] }],
+    })
+    // Le contenu du lecteur est intact, pas seulement la forme.
+    expect(resultat.cahier.pages[0]!.rangees[0]!.colonnes[0]!.blocs[0]!.markdown)
+      .toBe('Un texte conservé')
+  })
+
+  it('refuse une forme que la version 1 n’a jamais écrite (Blocs à même la Rangée)', () => {
+    const resultat = parseCahier({
+      schemaVersion: 1,
+      id: 'c-forme-inconnue',
+      title: 'Ancien',
+      pages: [{
+        id: 'p1',
+        title: 'Page',
+        rangees: [{ id: 'r1', blocs: [texte('b1', 'Sans colonne')] }],
+      }],
+    })
+
+    expect(resultat.ok).toBe(false)
+    if (resultat.ok) return
+    expect(resultat.detail).toContain('pages[0].rangees[0].colonnes')
+  })
+
+  it('migre chaque Cahier de l’appareil à la lecture, sans réécrire le contenu invalide', () => {
+    const casse = {
+      ...v1(),
+      pages: [{ id: 'p1', title: 'Page', rangees: [{ id: 'r1', colonnes: [] }] }],
+    }
+    expect(parseCahier(casse).ok).toBe(false)
+  })
+})
+
 describe('cahier — édition immuable des Blocs', () => {
   function cahierAvecExtras(): Cahier {
     return {
@@ -182,7 +339,8 @@ describe('cahier — édition immuable des Blocs', () => {
         rangees: [{
           id: 'rangee-1',
           alignement: 'centre',
-          colonnes: [{ blocs: [texte('b1', 'Avant'), texte('b2', 'Autre')], largeur: 2 }],
+          encadre: 'e1',
+          colonnes: [{ poids: 1, blocs: [texte('b1', 'Avant'), texte('b2', 'Autre')], largeur: 2 }],
         }],
       }],
     } as unknown as Cahier
@@ -197,9 +355,11 @@ describe('cahier — édition immuable des Blocs', () => {
     const rangee = modifie.pages[0]!.rangees[0]!
     expect(rangee.colonnes[0]!.blocs).toEqual([texte('b1', 'Texte')])
     expect(rangee.id).toEqual(expect.any(String))
+    expect(rangee.alignement).toBe('haut')
+    expect(rangee.colonnes[0]!.poids).toBe(1)
   })
 
-  it('remplace un Bloc sans perdre les champs de Page, Rangée ou colonne', () => {
+  it('remplace un Bloc sans perdre les champs de Page, Rangée, Encadré ou colonne', () => {
     const base = cahierAvecExtras()
 
     const modifie = modifierBlocs(base, 'page-1', { operation: 'remplacer', bloc: texte('b1', 'Après') })
@@ -207,6 +367,8 @@ describe('cahier — édition immuable des Blocs', () => {
     const page = modifie.pages[0] as unknown as Record<string, any>
     expect(page.entete).toEqual({ note: 'à garder' })
     expect(page.rangees[0].alignement).toBe('centre')
+    expect(page.rangees[0].encadre).toBe('e1')
+    expect(page.rangees[0].colonnes[0].poids).toBe(1)
     expect(page.rangees[0].colonnes[0].largeur).toBe(2)
     expect(page.rangees[0].colonnes[0].blocs).toEqual([texte('b1', 'Après'), texte('b2', 'Autre')])
     // La mise à jour est immuable : le Cahier reçu n'a pas bougé.
@@ -219,7 +381,7 @@ describe('cahier — édition immuable des Blocs', () => {
     const sansPremier = modifierBlocs(base, 'page-1', { operation: 'retirer', blocId: 'b1' })
     const page = sansPremier.pages[0] as unknown as Record<string, any>
     expect(page.rangees[0].colonnes[0].blocs).toEqual([texte('b2', 'Autre')])
-    expect(page.rangees[0].colonnes[0].largeur).toBe(2)
+    expect(page.rangees[0].colonnes[0].poids).toBe(1)
 
     const vide = modifierBlocs(sansPremier, 'page-1', { operation: 'retirer', blocId: 'b2' })
     expect(vide.pages[0]!.rangees).toEqual([])

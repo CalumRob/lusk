@@ -1,13 +1,22 @@
 <script setup lang="ts">
 /**
- * Bloc de texte du lecteur — porté du prototype (0657b2fe), sans la poignée
- * de réordonnancement : le déplacement est #1082 et n'est pas à demi-construit
- * ici. Les blocs restent en ordre d'insertion. Le rendu passe par ProseMarkdown
- * (VNodes sûrs) ; la saisie est un textarea ordinaire.
+ * Bloc de texte du lecteur — porté du prototype (0657b2fe). La poignée de
+ * réordonnancement, les flèches clavier et les commandes de touch sont le
+ * même code que la Rangée et la Page (#1074, partagé en #1273) : le Bloc ne
+ * porte pas sa propre implémentation de déplacement. Les actions restent
+ * visibles au survol ou au focus seulement (ligne compacte au toucher).
+ * Le rendu passe par ProseMarkdown (VNodes sûrs) ; la saisie est un textarea
+ * ordinaire.
  */
 import { nextTick, ref } from 'vue'
-import { Check, CircleHelp, Pencil, Trash2, X } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronUp, CircleHelp, Columns2, Pencil, Trash2, X } from 'lucide-vue-next'
 
+import {
+  DESCENDRE_BLOC_LABEL, MONTER_BLOC_LABEL, PLACER_A_COTE_LABEL, poigneeDeplacementLabel,
+  type PositionDeplacement,
+} from '@/cahier/content'
+
+import BlockHandle from './BlockHandle.vue'
 import IconButton from './IconButton.vue'
 import { ProseMarkdown } from './markdown'
 
@@ -17,11 +26,23 @@ const props = withDefaults(defineProps<{
   startEditing?: boolean
   /** Préfixe des ancres de titres ; le Bloc de texte devient ainsi adressable. */
   anchorPrefix?: string
+  /** Position dans la colonne, la Rangée et la Page, pour la poignée. */
+  position?: PositionDeplacement
 }>(), {
   startEditing: false,
   anchorPrefix: undefined,
+  position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
 })
-const emit = defineEmits<{ save: [text: string]; remove: [] }>()
+const emit = defineEmits<{
+  save: [text: string]
+  remove: []
+  move: [delta: -1 | 1]
+  'move-colonne': [delta: -1 | 1]
+  'move-rangee': [delta: -1 | 1]
+  'placer-a-cote': []
+  dragstart: [event: DragEvent]
+  dragend: []
+}>()
 
 const INDICE = 'Markdown : ## titre, ### sous-titre, **gras**, *italique*, - puces, 1. numéros. Pas de liens.'
 
@@ -76,6 +97,33 @@ function annuler(): void {
     <template v-else>
       <ProseMarkdown :source="text" :anchor-prefix="anchorPrefix" />
       <div class="atelier-bloc__actions">
+        <BlockHandle
+          :label="poigneeDeplacementLabel(position)"
+          @move="emit('move', $event)"
+          @move-colonne="emit('move-colonne', $event)"
+          @move-rangee="emit('move-rangee', $event)"
+          @dragstart="emit('dragstart', $event)"
+          @dragend="emit('dragend')"
+        />
+        <IconButton
+          class="atelier-touch-only"
+          :icon="ChevronUp"
+          :label="MONTER_BLOC_LABEL"
+          :disabled="position.position === 1"
+          @click="emit('move', -1)"
+        />
+        <IconButton
+          class="atelier-touch-only"
+          :icon="ChevronDown"
+          :label="DESCENDRE_BLOC_LABEL"
+          :disabled="position.position === position.total"
+          @click="emit('move', 1)"
+        />
+        <IconButton
+          :icon="Columns2"
+          :label="PLACER_A_COTE_LABEL"
+          @click="emit('placer-a-cote')"
+        />
         <IconButton :icon="Pencil" label="Modifier le texte" @click="editer" />
         <IconButton :icon="Trash2" label="Retirer le texte" @click="emit('remove')" />
       </div>
