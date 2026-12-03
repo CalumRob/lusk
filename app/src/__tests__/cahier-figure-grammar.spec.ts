@@ -1,0 +1,237 @@
+/**
+ * La grammaire de Figure (#1272) : rows × mark × encodings.
+ *
+ * Testée depuis ses entrées seulement : un Cahier de test, la référence des
+ * territoires et des cohortes admises (aucun réseau, aucun Vue). Les attendus
+ * vérifient l'honnêteté — jamais un zéro pour une absence — et que le
+ * Préréglage reste une donnée : changer son nom ne change pas le rendu.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { FigureSpec } from '../cahier/figure/types'
+import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
+import { composeFigure, figureSources } from '../cahier/figure/grammar'
+import { figurePourPrereglage } from '../cahier/figure/prereglages'
+import { atelierReferenceFixture } from './helpers/atelierFixtures'
+
+const xCell = {
+  resource: 'aedar_territorial_aggregate',
+  coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2', statistic: 'share' },
+}
+const yCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
+
+const discovery: FigureDiscoveryResource[] = [
+  {
+    resource_id: 'aedar_territorial_aggregate',
+    label: 'Accès aux équipements',
+    unit: '',
+    allowed_levels: ['commune', 'epci', 'departement', 'region'],
+    cellule: {
+      coordinates: [
+        { name: 'typequ', values: [{ value: 'D265', label: 'Médecin généraliste' }] },
+        { name: 'horizon', values: [{ value: '15', label: '15 min', unit: 'minutes' }] },
+        { name: 'mode', values: [{ value: 'bike_lts2', label: 'Vélo LTS2' }] },
+        { name: 'statistic', values: [{ value: 'share', label: 'Part' }] },
+      ],
+      valid_combinations: [{ typequ: 'D265', horizon: '15', mode: 'bike_lts2', statistic: 'share' }],
+    },
+  },
+  {
+    resource_id: 'structure_age',
+    label: 'Structure par âge',
+    unit: '%',
+    allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [
+        { name: 'detail', values: [{ value: '65-79', label: '65 à 79 ans', unit: '%' }] },
+        { name: 'sex', values: [{ value: 'F', label: 'Femmes' }] },
+      ],
+      valid_combinations: [{ detail: '65-79', sex: 'F' }],
+    },
+  },
+]
+
+const bpe = { sourceId: 'bpe', name: 'BPE — INSEE', vintageId: '2026-v1', version: '2026' }
+const insee = { sourceId: 'insee-rp', name: 'INSEE — Recensement', vintageId: '2023', version: '2023' }
+
+function cohort(
+  cell: typeof xCell | typeof yCell,
+  rows: Array<[string, number | null, 'measured' | 'suppressed' | 'not_available']>,
+  source: typeof bpe,
+): AdmittedCohort {
+  return {
+    key: `${cellKey(cell)}|commune`,
+    cell,
+    level: 'commune',
+    availability: { status: 'available' },
+    values: rows.map(([territory, value, status]) => ({
+      territory,
+      type: 'commune',
+      nom: territory,
+      value,
+      status,
+      sources: [source],
+    })),
+  }
+}
+
+const cohorts: AdmittedCohort[] = [
+  cohort(xCell, [
+    ['22001', 0, 'measured'],
+    ['22002', 21, 'measured'],
+    ['29001', null, 'suppressed'],
+  ], bpe),
+  cohort(yCell, [
+    ['22001', 5.1, 'measured'],
+    ['22002', 6.2, 'measured'],
+    ['29001', 4.4, 'measured'],
+    ['29002', null, 'not_available'],
+  ], insee),
+]
+
+function spec(overrides: Partial<FigureSpec> = {}): FigureSpec {
+  return {
+    ...figurePourPrereglage('nuage', 'commune')!,
+    encodings: { x: xCell, y: yCell },
+    ...overrides,
+  }
+}
+
+function compose(overrides: Partial<FigureSpec> = {}) {
+  return composeFigure({
+    spec: spec(overrides),
+    reference: atelierReferenceFixture,
+    cohorts,
+    discovery,
+  })
+}
+
+describe('grammaire de Figure — points et non tracés', () => {
+  it('trace chaque commune qui porte les deux valeurs, zéro mesuré compris', () => {
+    const model = compose()
+    expect(model.points.map((point) => point.key)).toEqual(['22001', '22002'])
+    expect(model.points[0]).toMatchObject({ x: 0, y: 5.1, territory: { nom: 'Commune A' } })
+    expect(model.emptyText).toBeNull()
+  })
+
+  it('compte une valeur absente ou masquée « non tracée », jamais zéro', () => {
+    const model = compose()
+    expect(model.nonTracees.count).toBe(2)
+    expect(model.points.some((point) => point.key === '29001' || point.key === '29002')).toBe(false)
+    const parTerritoire = Object.fromEntries(model.nonTracees.rows.map((row) => [row.territory.id, row.reasons]))
+    expect(parTerritoire['29001']!.join(' ')).toContain('Valeur masquée')
+    expect(parTerritoire['29001']!.join(' ')).toContain('Médecin généraliste')
+    expect(parTerritoire['29002']!.join(' ')).toContain('Valeur non disponible')
+    expect(parTerritoire['29002']!.join(' ')).toContain('65 à 79 ans')
+  })
+
+  it('garde toutes les lignes du niveau, tracées ou non', () => {
+    const model = compose()
+    expect(model.rows.map((row) => row.territory.id)).toEqual(['22001', '22002', '29001', '29002'])
+    expect(model.rows.find((row) => row.territory.id === '29001')!.x).toBeNull()
+  })
+
+  it('ne borne les axes que des valeurs réellement tracées, zéro compris', () => {
+    const model = compose()
+    expect(model.axes.x!.minimum).toBe(0)
+    expect(model.axes.x!.maximum).toBeGreaterThanOrEqual(21)
+    expect(model.axes.y!.maximum).toBeGreaterThanOrEqual(6.2)
+  })
+
+  it('le préréglage est une donnée : le renommer ne change pas le rendu', () => {
+    const nuage = compose()
+    const autre = compose({ prereglage: 'autre-nom' })
+    expect(autre.points).toEqual(nuage.points)
+    expect(autre.title).toBe(nuage.title)
+  })
+})
+
+describe('grammaire de Figure — titre et axes', () => {
+  it('engendre le titre depuis ses variables, sans unité', () => {
+    const model = compose()
+    expect(model.titleGenerated).toBe(true)
+    expect(model.title).toBe(
+      'Structure par âge · 65 à 79 ans · Femmes selon Accès aux équipements · Médecin généraliste · 15 min · Vélo LTS2 · Part',
+    )
+  })
+
+  it('porte l’unité déclarée dans le titre d’axe par défaut', () => {
+    const model = compose()
+    expect(model.axes.y!.defaultTitle).toBe('Structure par âge · 65 à 79 ans · Femmes (%)')
+    expect(model.axes.y!.title).toBe(model.axes.y!.defaultTitle)
+    // L’AEDAR ne déclare pas d’unité de fait : aucun « minutes » volé au temps.
+    expect(model.axes.x!.defaultTitle).not.toContain('minutes')
+  })
+
+  it('un titre d’axe édité remplace le défaut, et le vider le réinitialise', () => {
+    const edited = compose({ texts: { x: 'Mon axe', y: 'Mon autre axe' } })
+    expect(edited.axes.x!.title).toBe('Mon axe')
+    expect(edited.axes.x!.generated).toBe(false)
+    expect(edited.axes.x!.defaultTitle).toBe('Accès aux équipements · Médecin généraliste · 15 min · Vélo LTS2 · Part')
+
+    const reset = compose({ texts: {} })
+    expect(reset.axes.x!.title).toBe(reset.axes.x!.defaultTitle)
+    expect(reset.axes.x!.generated).toBe(true)
+  })
+
+  it('un titre de figure édité remplace le titre engendré, et le vider le réinitialise', () => {
+    const edited = compose({ texts: { title: 'Mon titre' } })
+    expect(edited.title).toBe('Mon titre')
+    expect(edited.titleGenerated).toBe(false)
+    expect(compose({ texts: { title: '' } }).titleGenerated).toBe(true)
+  })
+
+  it('chaque élément partagé est montré par défaut et retirable séparément', () => {
+    const model = compose()
+    expect(model.titleVisible).toBe(true)
+    expect(model.axes.x!.visible).toBe(true)
+    expect(model.axes.y!.visible).toBe(true)
+    expect(model.legend.visible).toBe(true)
+    expect(model.sources.visible).toBe(true)
+
+    const sansTitre = compose({ display: { ...spec().display, title: false } })
+    expect(sansTitre.titleVisible).toBe(false)
+    expect(sansTitre.axes.x!.visible).toBe(true)
+    expect(sansTitre.legend.visible).toBe(true)
+
+    const sansAxes = compose({ display: { ...spec().display, axisTitles: false } })
+    expect(sansAxes.axes.x!.visible).toBe(false)
+    expect(sansAxes.axes.y!.visible).toBe(false)
+
+    const sansLegende = compose({ display: { ...spec().display, legend: false } })
+    expect(sansLegende.legend.visible).toBe(false)
+    expect(sansLegende.legend.entries.length).toBeGreaterThan(0)
+
+    const sansSources = compose({ display: { ...spec().display, sources: false } })
+    expect(sansSources.sources.visible).toBe(false)
+    expect(sansSources.sources.entries).not.toEqual([])
+  })
+})
+
+describe('grammaire de Figure — légende et sources', () => {
+  it('nomme la légende par le niveau, en français', () => {
+    expect(compose().legend.entries).toEqual([{ key: 'series', label: 'Communes', marker: 'dot' }])
+  })
+
+  it('cite les sources des Cellules liées, une fois chacune', () => {
+    const model = compose()
+    expect(model.sources.entries.map((source) => source.sourceId).sort()).toEqual(['bpe', 'insee-rp'])
+    expect(figureSources(spec(), cohorts).map((source) => source.name).sort()).toEqual([
+      'BPE — INSEE', 'INSEE — Recensement',
+    ])
+  })
+
+  it('rend un message honnête quand aucun territoire ne porte les deux valeurs', () => {
+    const model = composeFigure({
+      spec: spec(),
+      reference: atelierReferenceFixture,
+      cohorts: [cohort(xCell, [['22001', null, 'suppressed']], bpe), cohort(yCell, [['22001', null, 'suppressed']], insee)],
+      discovery,
+    })
+    expect(model.points).toEqual([])
+    expect(model.emptyText).not.toBeNull()
+    expect(model.nonTracees.count).toBe(4)
+  })
+})

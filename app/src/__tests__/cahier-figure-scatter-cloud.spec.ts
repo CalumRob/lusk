@@ -1,0 +1,354 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import {
+  nearestScatterPoint,
+  scatterGeometry,
+  scatterTooltipAnchor,
+} from '@/cahier/figure/marks/cahierScatterGeometry'
+import type { CahierScatterPoint } from '@/cahier/figure/marks/cahierScatterGeometry'
+import {
+  axisTicks,
+  CAHIER_SCATTER_ZOOM_MAX,
+  CAHIER_SCATTER_ZOOM_MIN,
+  clampScatterZoom,
+  panOrigin,
+  scatterMaximum,
+  visibleSpan,
+  wheelZoomFactor,
+  zoomOrigin,
+} from '@/cahier/figure/marks/cahierScatterViewport'
+
+class ResizeObserverMock {
+  observe() { /* no-op */ }
+  unobserve() { /* no-op */ }
+  disconnect() { /* no-op */ }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', ResizeObserverMock)
+})
+
+/** Pointer-like event: jsdom and happy-dom have no reliable PointerEvent, so coordinates are attached. */
+function pointer(type: string, clientX: number, clientY: number): Event {
+  return Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+    clientX, clientY, pointerId: 1, pointerType: 'mouse', button: 0,
+  })
+}
+
+/** happy-dom's WheelEvent drops `ctrlKey` from its init dictionary; attach it to the instance. */
+function wheel(deltaY: number, ctrlKey = false): WheelEvent {
+  const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'ctrlKey', { value: ctrlKey })
+  return event
+}
+
+const POINTS: readonly CahierScatterPoint[] = [
+  { key: 'a', x: 10, y: 10, isFocal: true, fill: 'var(--red)' },
+  { key: 'b', x: 20, y: 15, isFocal: false, fill: 'var(--blue)', ring: 'var(--green)' },
+  { key: 'c', x: 5, y: 30, isFocal: false, fill: 'var(--blue)', solid: true },
+]
+
+interface MountOptions {
+  points?: readonly CahierScatterPoint[]
+  references?: readonly { axis: 'x' | 'y'; value: number }[]
+  focalText?: string | null
+  domainValues?: readonly number[]
+  xMaximum?: number
+  yMaximum?: number
+  domainKey?: unknown
+  formatTick?: (value: number, digits: number) => string
+  emptyText?: string
+}
+
+function mountCloud(options: MountOptions = {}) {
+  const wrapper = mount(CahierScatterCloud, {
+    props: {
+      points: options.points ?? POINTS,
+      title: 'Titre',
+      xTitle: 'X',
+      yTitle: 'Y',
+      describe: (point: CahierScatterPoint) => ({
+        title: `Point ${point.key}`,
+        subtitle: 'Sous-titre',
+        rows: [{ label: 'Abscisse', value: String(point.x), tone: 'neutral' as const }],
+      }),
+      references: options.references ?? [],
+      focalText: options.focalText ?? null,
+      domainValues: options.domainValues ?? [0, 30],
+      xMaximum: options.xMaximum,
+      yMaximum: options.yMaximum,
+      domainKey: options.domainKey,
+      regionId: 'region-test',
+      plotLabel: 'Nuage de test',
+      emptyText: options.emptyText ?? 'Vide',
+      formatTick: options.formatTick,
+    },
+    slots: {
+      header: '<p class="test-header">En-tête</p>',
+      footer: '<p class="test-footer">Pied</p>',
+    },
+  })
+  const svg = wrapper.get('.cahier-scatter-svg')
+  // Scale 1: client pixels equal SVG user units (viewBox 440 × 300 at the default width).
+  vi.spyOn(svg.element, 'getBoundingClientRect').mockReturnValue({
+    left: 0, top: 0, width: 440, height: 300, right: 440, bottom: 300, x: 0, y: 0, toJSON: () => ({}),
+  } as DOMRect)
+  return { wrapper, svg }
+}
+
+function xLabels(wrapper: { findAll: (selector: string) => { text: () => string }[] }): string[] {
+  return wrapper.findAll('.cahier-figure-tick-label--x').map((label) => label.text())
+}
+
+function yLabels(wrapper: { findAll: (selector: string) => { text: () => string }[] }): string[] {
+  return wrapper.findAll('.cahier-figure-tick-label--y').map((label) => label.text())
+}
+
+function circleAt(wrapper: { findAll: (selector: string) => { element: Element }[] }, index: number) {
+  const element = wrapper.findAll('.cahier-scatter-points circle')[index]!.element as SVGCircleElement
+  return { x: Number(element.getAttribute('cx')), y: Number(element.getAttribute('cy')) }
+}
+
+describe('scatter viewport math (shared)', () => {
+  it('clamps zoom, snapping the full view back to exactly 1', () => {
+    expect(clampScatterZoom(0.2)).toBe(CAHIER_SCATTER_ZOOM_MIN)
+    expect(clampScatterZoom(99)).toBe(CAHIER_SCATTER_ZOOM_MAX)
+    expect(clampScatterZoom(1.5 * (1 / 1.5))).toBe(CAHIER_SCATTER_ZOOM_MIN)
+    expect(clampScatterZoom(Number.NaN)).toBe(CAHIER_SCATTER_ZOOM_MIN)
+  })
+
+  it('keeps the data value under the anchor fixed while zooming, and never leaves [0, maximum]', () => {
+    const origin = 10
+    const maximum = 40
+    const anchor = 0.25
+    const before = origin + anchor * visibleSpan(maximum, 1)
+    const after = zoomOrigin(origin, maximum, 1, 4, anchor) + anchor * visibleSpan(maximum, 4)
+    expect(after).toBeCloseTo(before, 9)
+    expect(zoomOrigin(35, 40, 4, 1, 0.9)).toBe(0)
+    expect(zoomOrigin(0, 40, 4, 2, 0)).toBe(0)
+  })
+
+  it('takes wheel delta sign for direction and normalises line and page modes', () => {
+    expect(wheelZoomFactor(-100, 0)).toBeGreaterThan(1)
+    expect(wheelZoomFactor(100, 0)).toBeLessThan(1)
+    expect(wheelZoomFactor(3, 1)).toBeCloseTo(wheelZoomFactor(48, 0), 9)
+  })
+
+  it('keeps five full-view ticks and narrows round ticks inside the zoomed window', () => {
+    expect(axisTicks(0, 20, 20).map((tick) => tick.value)).toEqual([0, 5, 10, 15, 20])
+    const values = axisTicks(5, 5, 20).map((tick) => tick.value)
+    expect(values.length).toBeGreaterThanOrEqual(3)
+    expect(values.every((value) => value >= 5 && value <= 10)).toBe(true)
+    expect(values).not.toEqual([0, 5, 10, 15, 20])
+  })
+
+  it('pans by drag in the expected direction, with the y axis inverted', () => {
+    expect(panOrigin(10, 40, 10, 50, 100)).toBe(5)
+    expect(panOrigin(10, 40, 10, 50, 100, true)).toBe(15)
+    expect(panOrigin(0, 40, 10, 50, 100)).toBe(0)
+  })
+
+  it('rounds the full-view maximum up to the step with a floor, and takes both as parameters', () => {
+    expect(scatterMaximum([0, 12, 7])).toBe(15)
+    expect(scatterMaximum([0, 2])).toBe(5)
+    expect(scatterMaximum([0, 23], 10, 10)).toBe(30)
+  })
+})
+
+describe('scatter geometry (shared)', () => {
+  const points = [{ x: 10, y: 10 }, { x: 100, y: 50 }, { x: 190, y: 90 }]
+
+  it('selects the nearest point inside the touch tolerance only', () => {
+    expect(nearestScatterPoint(points, 14, 12, 10)).toEqual(points[0])
+    expect(nearestScatterPoint(points, 150, 12, 10)).toBeNull()
+  })
+
+  it('clamps the tooltip horizontally and flips it vertically near the edges', () => {
+    const left = scatterTooltipAnchor({ x: 0, y: 50 }, { width: 760, height: 340 }, 760)
+    const right = scatterTooltipAnchor({ x: 760, y: 250 }, { width: 760, height: 340 }, 760)
+    expect(parseFloat(left.x)).toBeGreaterThan(0)
+    expect(parseFloat(right.x)).toBeLessThan(100)
+    expect(left.above).toBe(false)
+    expect(right.above).toBe(true)
+    expect(right.y).toContain('- 10px')
+    expect(scatterTooltipAnchor({ x: 40, y: 40 }, { width: 760, height: 340 }, 0).x).toBe('50.000%')
+    const scrolled = scatterTooltipAnchor({ x: 440, y: 100 }, { width: 440, height: 300 }, 300, 140)
+    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(318, 2)
+  })
+
+  it('keeps the plot margins and steps the height down on narrow plots', () => {
+    expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 26, right: 18, bottom: 55, left: 60 } })
+    expect(scatterGeometry(760).height).toBe(340)
+  })
+})
+
+describe('CahierScatterCloud (shared, domain-neutral)', () => {
+  it('draws one circle per point with the caller fill, ring and solid flags, and no Habitat wording', () => {
+    const { wrapper } = mountCloud()
+    const circles = wrapper.findAll('.cahier-scatter-points circle')
+    expect(circles).toHaveLength(3)
+    expect(circles[0]!.attributes('fill')).toBe('var(--red)')
+    expect(circles[1]!.attributes('style')).toContain('stroke: var(--green)')
+    expect(circles[1]!.classes()).toContain('is-ringed')
+    expect(circles[2]!.classes()).toContain('is-solid')
+    expect(wrapper.text()).not.toMatch(/SRU|Habitat|HLM/u)
+    wrapper.unmount()
+  })
+
+  it('renders the caller header and footer slots around the plot', () => {
+    const { wrapper } = mountCloud()
+    expect(wrapper.find('figure > .test-header').exists()).toBe(true)
+    expect(wrapper.find('figure > .test-footer').exists()).toBe(true)
+    expect(wrapper.get('figcaption').text()).toBe('Titre')
+    wrapper.unmount()
+  })
+
+  it('always renders the same five icon-only controls with French labels, and no visible group titles', () => {
+    const { wrapper } = mountCloud()
+    const row = wrapper.get('.cahier-scatter-tools')
+    expect(row.text()).toBe('')
+    expect(wrapper.findAll('.cahier-scatter-tools button').map((button) => button.attributes('aria-label'))).toEqual([
+      'Défiler vers la gauche', 'Dézoomer', 'Zoomer', 'Réinitialiser le zoom', 'Défiler vers la droite',
+    ])
+    wrapper.unmount()
+  })
+
+  it('keeps every control slot across zoom and reset: unavailable things are disabled or hidden, never removed', async () => {
+    const { wrapper } = mountCloud()
+    const snapshot = () => wrapper.findAll('.cahier-scatter-tools button').map((button) => ({
+      label: button.attributes('aria-label'),
+      disabled: button.attributes('disabled') !== undefined,
+      hidden: button.classes('is-unavailable'),
+    }))
+    const rest = snapshot()
+    expect(rest.find((slot) => slot.label === 'Dézoomer')!.disabled).toBe(true)
+    expect(rest.find((slot) => slot.label === 'Défiler vers la gauche')!.hidden).toBe(true)
+    await wrapper.get('button[aria-label="Zoomer"]').trigger('click')
+    expect(snapshot()).toHaveLength(5)
+    expect(snapshot().find((slot) => slot.label === 'Dézoomer')!.disabled).toBe(false)
+    await wrapper.get('button[aria-label="Réinitialiser le zoom"]').trigger('click')
+    expect(snapshot()).toEqual(rest)
+    wrapper.unmount()
+  })
+
+  it('ctrl+wheel zooms around the cursor, changes the visible axis and prevents the browser zoom', async () => {
+    const { wrapper, svg } = mountCloud({ domainValues: [0, 40] })
+    const before = xLabels(wrapper)
+    const event = wheel(-200, true)
+    svg.element.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    await wrapper.vm.$nextTick()
+    expect(xLabels(wrapper)).not.toEqual(before)
+    expect(wrapper.get('.cahier-scatter-svg').classes()).toContain('is-zoomed')
+    wrapper.unmount()
+  })
+
+  it('plain wheel leaves page scroll alone at zoom 1 and zooms over the plot once zoomed', async () => {
+    const { wrapper, svg } = mountCloud()
+    const plain = wheel(-200)
+    svg.element.dispatchEvent(plain)
+    expect(plain.defaultPrevented).toBe(false)
+    expect(wrapper.get('.cahier-scatter-svg').classes()).not.toContain('is-zoomed')
+    svg.element.dispatchEvent(wheel(-200, true))
+    await wrapper.vm.$nextTick()
+    const zoomed = wheel(-200)
+    svg.element.dispatchEvent(zoomed)
+    expect(zoomed.defaultPrevented).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('emits open with the clicked point key, and a drag past the tolerance does not', async () => {
+    const { wrapper, svg } = mountCloud()
+    const b = circleAt(wrapper, 1)
+    svg.element.dispatchEvent(pointer('pointerdown', b.x, b.y))
+    svg.element.dispatchEvent(pointer('pointerup', b.x, b.y))
+    expect(wrapper.emitted('open')).toEqual([['b']])
+
+    const a = circleAt(wrapper, 0)
+    svg.element.dispatchEvent(pointer('pointerdown', a.x, a.y))
+    svg.element.dispatchEvent(pointer('pointermove', a.x + 30, a.y))
+    svg.element.dispatchEvent(pointer('pointerup', a.x + 30, a.y))
+    expect(wrapper.emitted('open')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('Enter emits open for the inspected point, which focus selects first', async () => {
+    const { wrapper, svg } = mountCloud()
+    await svg.trigger('focus')
+    await svg.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('open')).toEqual([['a']])
+    wrapper.unmount()
+  })
+
+  it('describes the inspected point through the caller callback in the shared tooltip', async () => {
+    const { wrapper, svg } = mountCloud()
+    const b = circleAt(wrapper, 1)
+    svg.element.dispatchEvent(pointer('pointermove', b.x, b.y))
+    await wrapper.vm.$nextTick()
+    const tooltip = wrapper.get('[role="tooltip"]')
+    expect(tooltip.text()).toContain('Point b')
+    expect(tooltip.text()).toContain('Sous-titre')
+    expect(tooltip.text()).toContain('Abscisse')
+    expect(tooltip.attributes('style')).toContain('pointer-events: none')
+    wrapper.unmount()
+  })
+
+  it('draws reference lines at the given values: x vertical, y horizontal', () => {
+    const { wrapper } = mountCloud({ references: [{ axis: 'x', value: 10 }, { axis: 'y', value: 12 }] })
+    const lines = wrapper.findAll('.cahier-scatter-references line')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]!.attributes('x1')).toBe(lines[0]!.attributes('x2'))
+    expect(lines[1]!.attributes('y1')).toBe(lines[1]!.attributes('y2'))
+    wrapper.unmount()
+  })
+
+  it('draws no reference group when no references are given', () => {
+    const { wrapper } = mountCloud()
+    expect(wrapper.find('.cahier-scatter-references').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('draws the focal text beside the first focal point only when text is given', () => {
+    const { wrapper } = mountCloud({ focalText: 'Repère' })
+    expect(wrapper.get('.cahier-scatter-focal-label').text()).toBe('Repère')
+    wrapper.unmount()
+    const none = mountCloud()
+    expect(none.wrapper.find('.cahier-scatter-focal-label').exists()).toBe(false)
+    none.wrapper.unmount()
+  })
+
+  it('resets zoom and the inspected point when the domain key changes', async () => {
+    const { wrapper } = mountCloud({ domainKey: 'one' })
+    await wrapper.get('button[aria-label="Zoomer"]').trigger('click')
+    expect(wrapper.get('.cahier-scatter-svg').classes()).toContain('is-zoomed')
+    await wrapper.setProps({ domainKey: 'two' })
+    expect(wrapper.get('.cahier-scatter-svg').classes()).not.toContain('is-zoomed')
+    wrapper.unmount()
+  })
+
+  it('formats ticks with the caller formatter and builds the full-view ticks from the domain values', () => {
+    const { wrapper } = mountCloud({ domainValues: [0, 40], formatTick: (value) => `${value} u` })
+    expect(xLabels(wrapper)).toEqual(['0 u', '10 u', '20 u', '30 u', '40 u'])
+    wrapper.unmount()
+  })
+
+  it('accepts separate x and y maxima (two variables of different scale)', () => {
+    const { wrapper } = mountCloud({
+      domainValues: [0, 30],
+      xMaximum: 100,
+      yMaximum: 10,
+      formatTick: (value) => String(value),
+    })
+    expect(xLabels(wrapper)).toEqual(['0', '25', '50', '75', '100'])
+    expect(yLabels(wrapper)).toEqual(['0', '2.5', '5', '7.5', '10'])
+    wrapper.unmount()
+  })
+
+  it('shows the empty text and draws no points when there is nothing to plot', () => {
+    const { wrapper } = mountCloud({ points: [], emptyText: 'Aucun point.' })
+    expect(wrapper.text()).toContain('Aucun point.')
+    expect(wrapper.findAll('.cahier-scatter-points circle')).toHaveLength(0)
+    wrapper.unmount()
+  })
+})

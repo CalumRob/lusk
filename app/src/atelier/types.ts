@@ -6,20 +6,23 @@
 import type { CelluleStatus } from '@/payload/celluleStatus'
 import type { AtelierLevel, CellRef } from './state'
 
+/** Un niveau de lecture de cohorte : les trois niveaux de l'Atelier plus la région. */
+export type CelluleLevel = AtelierLevel | 'region'
+
 /** The producer-declared Cellule addressing block carried by discovery (#1075/#1076). */
 export interface CelluleCoordinateValue {
   value: string
   label: string
-  unit: string | null
+  unit?: string | null
 }
 export interface CelluleCoordinate {
   name: string
-  values: CelluleCoordinateValue[]
+  values: readonly CelluleCoordinateValue[]
 }
 export interface CelluleDeclaration {
-  coordinates: CelluleCoordinate[]
-  valid_combinations?: Array<Record<string, string>>
-  default_point?: Record<string, string>
+  coordinates: readonly CelluleCoordinate[]
+  valid_combinations?: readonly Record<string, string>[]
+  default_point?: Record<string, string> | null
 }
 
 /** Structural subset of a discovery resource the Atelier consumes. */
@@ -27,9 +30,9 @@ export interface DiscoveryResource {
   resource_id: string
   label: string
   unit: string
-  sources: string[]
-  shapes: string[]
-  cellule?: CelluleDeclaration
+  sources?: readonly string[]
+  shapes?: readonly string[]
+  cellule?: CelluleDeclaration | null
 }
 
 /** One dataset actually used by an observation, keyed by producer identity. */
@@ -67,7 +70,7 @@ export type CohortAvailability =
 export interface AdmittedCohort {
   key: string
   cell: CellRef
-  level: AtelierLevel
+  level: CelluleLevel
   availability: CohortAvailability
   values: CohortValue[]
 }
@@ -76,10 +79,10 @@ export interface AdmittedCohort {
 export interface CelluleDemand {
   key: string
   cell: CellRef
-  level: AtelierLevel
+  level: CelluleLevel
   item: {
     resource: string
-    target: { kind: 'territory_cohort'; type: AtelierLevel }
+    target: { kind: 'territory_cohort'; type: CelluleLevel }
     coordinates: Record<string, string[]>
     intent: { kind: 'facts' }
   }

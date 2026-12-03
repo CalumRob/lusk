@@ -1,0 +1,35 @@
+/**
+ * Les lectures d'une Figure passent par le client sémantique partagé et son
+ * ordonnanceur (#1270 « Binding resolver », #1272). Ce module ne possède que
+ * la demande : une Cellule liée une fois par niveau, quelle que soit la
+ * Figure ou l'encodage qui la nomme. L'acquisition, le regroupement en lots,
+ * les délais et le cache de publication restent au client partagé.
+ */
+
+import {
+  acquireCelluleRefs, planCelluleRefs, type AcquisitionOptions, type CelluleRefRead,
+} from '@/atelier/acquisition'
+import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
+
+import { cellulesLiees } from './grammar'
+import type { FigureSpec } from './types'
+
+export type { AcquisitionOptions }
+
+/** Les lectures exactes d'une Figure, sans doublon interne. */
+export function figureReads(spec: FigureSpec): CelluleRefRead[] {
+  return cellulesLiees(spec).map((cell) => ({ cell, level: spec.rows.level }))
+}
+
+/** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */
+export function planFigureReads(specs: readonly FigureSpec[]): CelluleDemand[] {
+  return planCelluleRefs(specs.flatMap(figureReads))
+}
+
+/** Acquiert les cohortes de toutes les Figures en une demande dédupliquée. */
+export async function acquireFigureCohorts(
+  specs: readonly FigureSpec[],
+  options: AcquisitionOptions = {},
+): Promise<AdmittedCohort[]> {
+  return acquireCelluleRefs(specs.flatMap(figureReads), options)
+}
