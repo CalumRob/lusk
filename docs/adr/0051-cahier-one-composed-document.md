@@ -28,8 +28,8 @@ author territory pages themselves rather than code them.
 ## Decision
 
 1. **One document model, the Cahier.** A Cahier is Pages → Rangées (one to three columns of
-   stacked Blocs, optional Encadrés over consecutive Rangées) → Blocs (Figure, text, Sélecteur,
-   Image). There are no sections. Every surface that presents published data — a reader's work,
+   stacked Blocs) → Blocs (Figure, text, Sélecteur, Image); an Encadré is a frame placed like a
+   Bloc that holds Blocs of its own (amended 2026-12-03, see below). There are no sections. Every surface that presents published data — a reader's work,
    a territory page, an owner publication — is a Cahier.
 2. **The Atelier is the one editor**, public, for every Cahier. Owner and readers use the same
    editor; only saving into the repository is owner-only, and exists only on the dev server.
@@ -103,3 +103,19 @@ line, arc, bar and number marks.
   whose place on the site is undecided. Old `/indicateurs/...` URLs then need a destination.
 - Open: Comment lire, text-editor richness, when generated readings are removed, backward
   compatibility of saved Cahiers when published data changes.
+
+## Amendment 2026-12-03 — layout editing (owner, after the #1273 live check)
+
+- **The Rangée is not reader-facing.** It stays in the model because Formats lay out by it, but
+  the Atelier never names it nor gives it controls: readers handle Blocs only (placing a Bloc
+  beside another creates columns; emptying a column removes it).
+- **The Encadré is a container, not a span of Rangées.** It is placed like a Bloc — full width or
+  inside a column — and holds Blocs of its own, laid out in Rangées like a Page. It grows and
+  shrinks in both directions: by row (taking in or releasing the neighbouring Bloc above or below)
+  and by column (spreading over or releasing the neighbouring column). One level only: no Encadré
+  inside an Encadré. « Encadrer » always starts a new frame; joining a neighbouring frame is an
+  explicit action. Considered: a rectangle on a fixed page grid (freest, suits A4/Diapositives, but
+  replaces the rows-and-columns model) and frames by whole lines only (cannot frame a column).
+- The editing gestures are being chosen through a throwaway prototype
+  (branch `prototype/atelier-bloc-editing`); the owner leans to a separate layout mode with quick
+  moves in writing mode.
