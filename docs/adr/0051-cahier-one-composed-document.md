@@ -62,6 +62,15 @@ author territory pages themselves rather than code them.
     PostgreSQL involvement; per-IP rate limiting, « Signaler » reports stored and emailed to the
     owner, owner-only removal, kept indefinitely without an advertised retention.
 
+**Amendment (owner, 2026-12-03).** Decision 6 gains the **arc** mark (the concentric-ring donut of
+the HLM prototype, #1039). Decision 7: a figure's view switch is a Sélecteur scoped to that one
+figure, not a new interaction; **figure navigation** (hover, tooltip, keyboard inspection, zoom and
+pan of a cloud) is a reading aid inside one figure — it changes neither data nor other figures,
+exists in the *Web* Format only, and print Formats show the figure unzoomed. The HLM prototype's
+domain-neutral primitives (`CahierScatterCloud`, `CahierLineChart`, `CahierDonutChart`, its bars and
+paired scalars, branch `prototype/1039-hlm-cahier-section-v3`) are the starting point for the point,
+line, arc, bar and number marks.
+
 ## Considered options
 
 - *Keep the three paths, share styles only* — rejected: coherence would keep depending on discipline,
