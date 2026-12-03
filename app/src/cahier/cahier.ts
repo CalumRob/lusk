@@ -164,6 +164,14 @@ export function pageHasBlocs(page: CahierPage): boolean {
   return page.rangees.some((rangee) => rangee.colonnes.some((colonne) => colonne.blocs.length > 0))
 }
 
+/** Le nombre de Blocs d'une Page, pour la confirmation de suppression. */
+export function pageBlocCount(page: CahierPage): number {
+  return page.rangees.reduce(
+    (total, rangee) => total + rangee.colonnes.reduce((n, colonne) => n + colonne.blocs.length, 0),
+    0,
+  )
+}
+
 /** Les Blocs qui portent des Cellules, donc une provenance à citer. */
 const BLOCS_AVEC_SOURCES = new Set(['figure', 'image'])
 

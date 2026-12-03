@@ -1,8 +1,8 @@
 ﻿import { describe, expect, it } from 'vitest'
 
 import {
-  CAHIER_SCHEMA_VERSION, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, parseCahier,
-  type Cahier,
+  CAHIER_SCHEMA_VERSION, cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, pageBlocCount,
+  parseCahier, type Cahier,
 } from '../cahier/cahier'
 import { DEFAULT_CAHIER_TITLE } from '../cahier/content'
 
@@ -128,6 +128,13 @@ describe('cahier — modèle pur', () => {
     if (resultat.ok) return
     expect(resultat.rejection).toBe('invalid')
     expect(resultat.detail).toContain(champ)
+  })
+
+  it('compte les Blocs d’une Page pour la confirmation de suppression', () => {
+    const cahier = cahierDeuxPages()
+    expect(pageBlocCount(cahier.pages[0]!)).toBe(1)
+    expect(pageBlocCount(cahier.pages[1]!)).toBe(2)
+    expect(pageBlocCount(emptyPage('vide', 'Vide'))).toBe(0)
   })
 
   it('ne montre aucune Source pour un Cahier de textes seulement', () => {

@@ -39,7 +39,7 @@ function resolve(clamp: Clamp, viewportWidth: number): number {
 
 const documentedEndpoints = [
   ['--text-display', 36, 48],
-  ['--text-h1', 28, 32],
+  ['--text-h1-size', 28, 32],
   ['--text-page-heading', 21.6, 38.4],
   ['--text-cahier-section', 16.5, 21.2],
 ] as const

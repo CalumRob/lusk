@@ -23,3 +23,19 @@ export const CAHIER_FIGURES_ENABLED = false
 export const EMPTY_PAGE_TEXT = CAHIER_FIGURES_ENABLED
   ? 'Cette page est vide : ajoutez un texte ou une figure.'
   : 'Cette page est vide : ajoutez un texte.'
+
+/** La confirmation de suppression d'une Page, nommée par son titre. */
+export function titreSuppressionPage(titre: string): string {
+  return `Supprimer la page « ${titre} » ?`
+}
+
+/** Le compte de Blocs seulement quand il y en a. */
+export function detailSuppressionPage(nombreBlocs: number): string | null {
+  if (nombreBlocs <= 0) return null
+  return nombreBlocs === 1
+    ? 'Cette page contient 1 bloc.'
+    : `Cette page contient ${nombreBlocs} blocs.`
+}
+
+export const SUPPRIMER_LABEL = 'Supprimer'
+export const ANNULER_LABEL = 'Annuler'

@@ -448,7 +448,9 @@ describe('shared editorial page shell', () => {
     expect(varianteCahierLibreSource).toContain('page-heading-index')
     expect(varianteCahierLibreSource).toContain('page-heading-comparaison')
     expect(atelierViewSource).toContain('atelier-partager')
-    expect(atelierViewSource).toContain('page-heading-index')
+    // L'Atelier ne reprend pas l'index de Page de production : la numérotation
+    // vit dans le sommaire seulement.
+    expect(atelierViewSource).not.toContain('page-heading-index')
     expect(atelierViewSource).not.toContain('page-heading-comparaison')
     expect(atelierViewSource).not.toContain('page-heading-context')
   })

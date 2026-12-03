@@ -23,14 +23,16 @@ import {
   LINK_PARAM, decodeAtelierLink, type ProseBlock as ProseBlockState,
 } from '@/atelier'
 import {
-  cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageHasBlocs,
+  cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageBlocCount, pageHasBlocs,
   type Cahier, type CahierPage, type TextBloc,
 } from '@/cahier/cahier'
 import {
-  CAHIER_FIGURES_ENABLED, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL,
+  ANNULER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT,
+  SOMMAIRE_LABEL, SUPPRIMER_LABEL, detailSuppressionPage, titreSuppressionPage,
 } from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { cahierFragmentToken, decodeCahierFragment, encodeCahierFragment } from '@/cahier/fragment'
+import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import AppIcon from '@/components/AppIcon.vue'
 // #1093 — le module TS est l'unique propriétaire des règles de couleur ; la
 // coquille CSS ne fait que les consommer. Même carte liée que le Cahier.
@@ -39,6 +41,9 @@ import { EDITORIAL_PAGE_ROLES } from '@/styles/editorialPageRoles'
 import '@/fiche/prototype/cahierLayout.css'
 // #1093 — la coquille éditoriale a un seul propriétaire, partagé avec le Cahier.
 import '@/styles/editorialPage.css'
+// #1271 — le spine + la grille de Pages + le sommaire ont un seul propriétaire,
+// partagé avec le Cahier de production.
+import '@/styles/cahierShell.css'
 
 import EditableText from '../atelier/EditableText.vue'
 import IconButton from '../atelier/IconButton.vue'
@@ -61,7 +66,11 @@ const mesCahiers = ref<CahierSummary[]>([])
 const panneauOuvert = ref(false)
 const nouveauBloc = ref<string | null>(null)
 const copie = ref(false)
+const pageASupprimer = ref<CahierPage | null>(null)
+const boutonAnnuler = ref<HTMLButtonElement | null>(null)
+const ajoutPage = ref<HTMLButtonElement | null>(null)
 
+let declencheurSuppression: HTMLElement | null = null
 let minuteur: ReturnType<typeof setTimeout> | undefined
 let minuteurCopie: ReturnType<typeof setTimeout> | undefined
 let restauree = false
@@ -72,6 +81,10 @@ let cahierPropre = true
 
 const pages = computed(() => cahier.value.pages)
 const montreSources = computed(() => cahierMontreSources(cahier.value))
+const titreSuppression = computed(() =>
+  pageASupprimer.value ? titreSuppressionPage(pageASupprimer.value.title || DEFAULT_PAGE_TITLE) : '')
+const detailSuppression = computed(() =>
+  pageASupprimer.value ? detailSuppressionPage(pageBlocCount(pageASupprimer.value)) : null)
 
 const entreesSommaire = computed<EntreeSommaire[]>(() => {
   const entrees: EntreeSommaire[] = pages.value.map((page, index) => ({
@@ -129,6 +142,32 @@ function retirerPage(pageId: string): void {
   if (cahier.value.pages.length <= 1) return
   definirPages(cahier.value.pages.filter((page) => page.id !== pageId))
 }
+
+function demanderSuppression(page: CahierPage): void {
+  declencheurSuppression = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  pageASupprimer.value = page
+}
+
+function annulerSuppression(): void {
+  const declencheur = declencheurSuppression
+  declencheurSuppression = null
+  pageASupprimer.value = null
+  void nextTick(() => declencheur?.focus())
+}
+
+function confirmerSuppression(): void {
+  const page = pageASupprimer.value
+  declencheurSuppression = null
+  pageASupprimer.value = null
+  if (page) retirerPage(page.id)
+  void nextTick(() => ajoutPage.value?.focus())
+}
+
+watch(pageASupprimer, async (page) => {
+  if (!page) return
+  await nextTick()
+  boutonAnnuler.value?.focus()
+})
 
 /* --------------------------------------------------------------- Blocs */
 
@@ -376,25 +415,6 @@ onBeforeUnmount(() => {
       </section>
 
       <div class="cahier-reader">
-        <div class="atelier-running-head">
-          <EditableText
-            id="atelier-titre"
-            class="atelier-running-head__titre"
-            tag="span"
-            label="Titre du cahier"
-            :model-value="cahier.title"
-            @commit="changerTitreCahier"
-          />
-          <div class="atelier-running-head__liens">
-            <button type="button" class="atelier-lien atelier-partager" @click="partager">
-              <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
-            </button>
-            <button type="button" class="atelier-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
-              Mes cahiers
-            </button>
-          </div>
-        </div>
-
         <details class="mobile-index">
           <summary>{{ SOMMAIRE_LABEL }}</summary>
           <nav :aria-label="SOMMAIRE_LABEL">
@@ -418,6 +438,25 @@ onBeforeUnmount(() => {
         </aside>
 
         <div class="cahier-main">
+          <div class="atelier-running-head">
+            <EditableText
+              id="atelier-titre"
+              class="atelier-running-head__titre"
+              tag="span"
+              label="Titre du cahier"
+              :model-value="cahier.title"
+              @commit="changerTitreCahier"
+            />
+            <div class="atelier-running-head__liens">
+              <button type="button" class="atelier-lien atelier-partager" @click="partager">
+                <span aria-live="polite">{{ copie ? 'Lien copié' : 'Partager' }}</span>
+              </button>
+              <button type="button" class="atelier-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">
+                Mes cahiers
+              </button>
+            </div>
+          </div>
+
           <div class="cahier-pages">
             <section
               v-for="(page, index) in pages"
@@ -428,11 +467,6 @@ onBeforeUnmount(() => {
               :aria-labelledby="`page-titre-${page.id}`"
             >
             <header class="page-heading editorial-rule">
-              <span class="page-heading-index">
-                <span class="page-heading-sr-only">Page </span>
-                <span>{{ numeroPage(index + 1) }}</span>
-                <small>/{{ numeroPage(pages.length) }}</small>
-              </span>
               <EditableText
                 :id="`page-titre-${page.id}`"
                 class="atelier-page-titre editorial-page-title"
@@ -458,7 +492,7 @@ onBeforeUnmount(() => {
                   :icon="Trash2"
                   label="Retirer la page"
                   :disabled="pages.length === 1"
-                  @click="retirerPage(page.id)"
+                  @click="demanderSuppression(page)"
                 />
               </div>
             </header>
@@ -499,7 +533,7 @@ onBeforeUnmount(() => {
             </div>
             </section>
 
-            <button type="button" class="atelier-ajouter-page atelier-page-ajout" @click="ajouterPage">
+            <button ref="ajoutPage" type="button" class="atelier-ajouter-page atelier-page-ajout" @click="ajouterPage">
               <span aria-hidden="true">+</span> Ajouter une page
             </button>
 
@@ -522,6 +556,29 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+
+      <CahierDialog
+        class="atelier-dialog-suppression"
+        :open="pageASupprimer !== null"
+        :title="titreSuppression"
+        labelled-by="atelier-supprimer-page-titre"
+        @close="annulerSuppression"
+      >
+        <p v-if="detailSuppression" class="atelier-dialog__detail">{{ detailSuppression }}</p>
+        <div class="atelier-dialog__actions">
+          <button
+            ref="boutonAnnuler"
+            type="button"
+            class="atelier-dialog__annuler"
+            @click="annulerSuppression"
+          >
+            {{ ANNULER_LABEL }}
+          </button>
+          <button type="button" class="atelier-dialog__supprimer" @click="confirmerSuppression">
+            {{ SUPPRIMER_LABEL }}
+          </button>
+        </div>
+      </CahierDialog>
     </div>
   </article>
 </template>

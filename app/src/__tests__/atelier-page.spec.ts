@@ -4,13 +4,14 @@ import { TransformStream } from 'node:stream/web'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 
 import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
 import {
-  CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL,
+  CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL, titreSuppressionPage,
 } from '../cahier/content'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
@@ -54,11 +55,14 @@ class DecompressionStreamMemoire {
 const montees: Array<ReturnType<typeof mount>> = []
 const ecrirePressePapier = vi.fn(async (_texte: string) => {})
 
-async function monter(chemin = '/atelier') {
+async function monter(chemin = '/atelier', options: { attachTo?: HTMLElement } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(chemin)
   await router.isReady()
-  const wrapper = mount(AtelierView, { global: { plugins: [router] } })
+  const wrapper = mount(AtelierView, {
+    global: { plugins: [router] },
+    ...(options.attachTo ? { attachTo: options.attachTo } : {}),
+  })
   // Le codec de la vue est un flux en mémoire : flushPromises suffit, aucune
   // avance de timer ne peut cacher une restauration.
   await flushPromises()
@@ -150,8 +154,8 @@ describe('atelier — page blanche du Cahier', () => {
     expect(ligne.find('.atelier-ajouter-page').exists()).toBe(false)
 
     const premiere = page(wrapper)
-    expect(premiere.find('.page-heading-index').text()).toContain('01')
-    expect(premiere.find('.page-heading-index').text()).toContain('/01')
+    // La numérotation ne vit que dans le sommaire.
+    expect(premiere.find('.page-heading-index').exists()).toBe(false)
     expect(premiere.find('button.atelier-ajouter-texte').text()).toContain('Ajouter un texte')
     // #1272 : la figure n'est pas encore offerte, donc pas de bouton du tout.
     expect(CAHIER_FIGURES_ENABLED).toBe(false)
@@ -227,9 +231,13 @@ describe('atelier — Pages', () => {
     await page(wrapper, 1).find('button[aria-label="Monter la page"]').trigger('click')
     expect(wrapper.findAll('[data-page]').map((section) => section.attributes('data-page'))).toEqual([secondId, premierId])
     expect(sommaireLabels(wrapper)).toEqual(['Méthode', DEFAULT_PAGE_TITLE])
-    expect(page(wrapper, 1).find('.page-heading-index').text()).toContain('/02')
+    expect(page(wrapper, 1).find('.page-heading-index').exists()).toBe(false)
 
     await page(wrapper, 0).find('button[aria-label="Retirer la page"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.cahier-dialog__title').text()).toContain('Supprimer la page')
+    await wrapper.find('.atelier-dialog__supprimer').trigger('click')
+    await nextTick()
     expect(wrapper.findAll('[data-page]')).toHaveLength(1)
     expect(sommaireLabels(wrapper)).toEqual([DEFAULT_PAGE_TITLE])
     expect(page(wrapper).find('button[aria-label="Retirer la page"]').attributes('disabled')).toBeDefined()
@@ -244,6 +252,53 @@ describe('atelier — Pages', () => {
     expect(ajout.exists()).toBe(true)
     expect(ajout.text()).toContain('Ajouter une page')
     expect(wrapper.find('.cahier-pages').element.lastElementChild).toBe(ajout.element)
+  })
+
+  it('demande confirmation, nomme la Page et son compte de Blocs, puis rend le focus au déclencheur', async () => {
+    const { wrapper } = await monter('/atelier', { attachTo: document.body })
+    await ajouterTexte(wrapper, 'Un texte')
+    await wrapper.find('button.atelier-ajouter-page').trigger('click')
+
+    const declencheur = page(wrapper).find('button[aria-label="Retirer la page"]')
+    ;(declencheur.element as HTMLElement).focus()
+    await declencheur.trigger('click')
+    await nextTick()
+    await flushPromises()
+
+    expect(wrapper.get('dialog').attributes('open')).toBeDefined()
+    expect(wrapper.find('.cahier-dialog__title').text()).toBe(titreSuppressionPage(DEFAULT_PAGE_TITLE))
+    expect(wrapper.find('.atelier-dialog__detail').text()).toBe('Cette page contient 1 bloc.')
+    expect(document.activeElement).toBe(wrapper.find('.atelier-dialog__annuler').element)
+
+    await wrapper.get('dialog').trigger('cancel')
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.get('dialog').attributes('open')).toBeUndefined()
+    expect(wrapper.findAll('[data-page]')).toHaveLength(2)
+    expect(document.activeElement).toBe(declencheur.element)
+  })
+
+  it('rend un titre de Page de 200 caractères sans espace sans sortir de l’en-tête', async () => {
+    const long = 'x'.repeat(200)
+    const cahier = cahierAvecTexte('c-long', 'Cahier', 'Texte')
+    cahier.pages[0]!.title = long
+    const hash = await encodeCahierFragment(cahier, codec)
+
+    const { wrapper } = await monter(`/atelier${hash}`)
+
+    expect(wrapper.find('.atelier-page-titre').text()).toBe(long)
+    expect(page(wrapper).find('.atelier-page__actions').exists()).toBe(true)
+  })
+
+  it('ne montre pas de compte de Blocs pour une Page vide', async () => {
+    const { wrapper } = await monter('/atelier', { attachTo: document.body })
+    await wrapper.find('button.atelier-ajouter-page').trigger('click')
+    await page(wrapper, 1).find('button[aria-label="Retirer la page"]').trigger('click')
+    await nextTick()
+    await flushPromises()
+
+    expect(wrapper.find('.cahier-dialog__title').text()).toContain('Supprimer la page')
+    expect(wrapper.find('.atelier-dialog__detail').exists()).toBe(false)
   })
 })
 
@@ -486,14 +541,14 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(toucher).toMatch(/\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0\.55/su)
   })
 
-  it('donne au téléphone le même retrait que les pages à la ligne courante et au sommaire', () => {
+  it('garde la ligne courante aux marges des Pages et partage le sommaire téléphone de production', () => {
     const source = css()
     const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
     expect(mobile).toMatch(/\.atelier-running-head\s*\{[^}]*padding-inline:\s*var\(--space-4\)/su)
-    expect(mobile).toMatch(/\.atelier \.mobile-index\s*\{[^}]*padding:\s*0\s+var\(--space-4\)/su)
-    // Divulgation discrète : aucune bande ni filet pleine largeur.
-    expect(mobile).toMatch(/\.atelier \.mobile-index\s*\{[^}]*background:\s*transparent/su)
-    expect(mobile).not.toMatch(/\.atelier \.mobile-index\s*\{[^}]*border-bottom/su)
+
+    const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
+    expect(shell).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.mobile-index\s*\{[^}]*padding:\s*0 24px/su)
+    expect(shell).toMatch(/@media \(max-width: 760px\)[\s\S]*?\.mobile-index\s*\{[^}]*background:\s*var\(--paper\)/su)
   })
 
   it('garde titre à gauche et liens à droite, avec repli seulement si nécessaire', () => {
@@ -539,6 +594,35 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(view).not.toContain('Cette page est vide')
   })
 
+  it('réduit la taille d’un cran sans toucher au rôle de titre de production et le laisse se replier', () => {
+    const source = css()
+    expect(source).toMatch(/\.atelier-page-titre\s*\{[^}]*overflow-wrap:\s*anywhere/su)
+    expect(source).not.toMatch(/\.atelier-page-titre\s*\{[^}]*font:\s*var\(--text-h1\)/su)
+    expect(source).toMatch(/@media \(min-width: 761px\)\s*\{\s*\.atelier-page-titre\s*\{\s*font-size:\s*var\(--text-h1-size\)/su)
+    expect(source).toMatch(/\.atelier-page-titre \.atelier-editable__input\s*\{[^}]*min-width:\s*0/su)
+  })
+
+  it('tient l’en-tête de Page sous le header du site, avec un fond papier', () => {
+    const shell = readFileSync(resolve(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf8')
+    expect(shell).toMatch(/\.atelier-page > \.page-heading\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--cahier-sticky-top,\s*60px\);[^}]*z-index:\s*var\(--z-page-header,\s*99\);[^}]*background-color:\s*var\(--paper\)/su)
+  })
+
+  it('partage la coquille Web avec le Cahier de production', () => {
+    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    const production = readFileSync(
+      resolve(process.cwd(), 'src', 'fiche', 'prototype', 'VarianteCahierLibre.vue'), 'utf8')
+    expect(view).toContain("import '@/styles/cahierShell.css'")
+    expect(production).toContain("import '@/styles/cahierShell.css'")
+  })
+
+  it('ne garde aucun index de Page dans l’en-tête de l’Atelier', () => {
+    const source = css()
+    expect(source).not.toContain('page-heading-index')
+    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    expect(view).not.toContain('page-heading-index')
+    expect(view).not.toContain('page-heading-sr-only')
+  })
+
   it('garde les actions de Page sur la ligne du titre au téléphone', () => {
     const source = css()
     const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
@@ -546,7 +630,7 @@ describe('atelier — structure visuelle du Cahier', () => {
     // de production reste la seule définition.
     expect(mobile).not.toMatch(/\.atelier-page__actions\s*\{[^}]*grid-column/su)
     expect(mobile).not.toMatch(/\.atelier-page:not\(\.atelier-sources\) > \.page-heading\s*\{[^}]*grid-template-columns/su)
-    expect(source).toMatch(/\.atelier-page:not\(\.atelier-sources\) > \.page-heading\s*\{[^}]*grid-template-columns:\s*36px minmax\(0,\s*1fr\) auto/su)
+    expect(source).toMatch(/\.atelier-page:not\(\.atelier-sources\) > \.page-heading\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\) auto/su)
   })
 
   it('donne à chaque en-tête de Page le même filet rouge, sans bord gris de feuille', () => {
@@ -567,6 +651,9 @@ describe('atelier — structure visuelle du Cahier', () => {
 describe('atelier — ordre de chargement', () => {
   it('ne tire le code ni de la fiche ni d’une surface de valeurs dérivées', () => {
     const source = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
-    expect(source).not.toMatch(/from\s+['"]@\/(fiche|indicateurs|carte)\b/)
+    expect(source).not.toMatch(/from\s+['"]@\/(indicateurs|carte)\b/)
+    // Seul le dialogue partagé, sans fait, est autorisé depuis la fiche.
+    const ficheImports = [...source.matchAll(/from\s+['"]@\/fiche\/([^'"]+)['"]/gu)].map((m) => m[1])
+    expect(ficheImports).toEqual(['prototype/CahierDialog.vue'])
   })
 })
