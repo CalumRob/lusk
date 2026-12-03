@@ -1,317 +1,142 @@
-# Lusk Design System
+# Lusk Design System (v2)
 
-The human-owned source of visual decisions for Lusk. Read it when changing presentation; implementation and surface adoption are tracked separately and are not implied by a rule being documented here. This document preserves the inherited system while recording the approved Variant E foundation and the boundaries between adopted, provisional, and pending work.
+The human-owned source of visual decisions for Lusk. This rewrite puts the **Cahier** at the centre (ADR-0051): Lusk's design system is the design system of one composed document. Every rule states **what to do, why, and which file owns the exact values** — values are not copied here except where an owner decision pins them, because copied CSS drifts at every commit. Read before changing presentation; implementation/adoption is tracked separately. Undecided items are marked **TBD (owner)**, never invented.
 
-**Sources and status:** inherited palette, components, and constraints below remain historical/current guidance where compatible with present product contracts. The approved Variant E identity is the rollout direction: gray-green paper, red margin/index accents, and reading-led presentation. Its shared foundation is implemented on the existing E Mobilité and limited production territory/indicator surfaces; that is not site-wide completion or final visual validation. See [Variant E foundation inventory](docs/variant-e-foundations.md), #511 (design evidence), #528 (territory rebuild), #636 (typography), #637 (foundations), and pending adoption #638–#640.
+**Reference.** Built on the production Mobilité cahier (`app/src/fiche/prototype/VarianteCahierLibre.vue`, rendered `presentation="plain" layout-variant="indexed-sections"`) and the Atelier (`app/src/views/AtelierView.vue`, shared `app/src/styles/cahierShell.css` + `editorialPage.css` + `editorialPageRoles.ts`). Verify rules against the rendered page at desktop 1440 and phone 390. Vocabulary: CONTEXT.md (« Cahier » … « Image », « Contexte de comparaison »); model: ADR-0051; honesty: ADR-0046/0048/0050. `CONTEXT.md` uses French product terms; UI strings are French.
 
-### Adoption and ownership
+**Rules for everything below.** *State mechanically checkable rules as rules* so `/code-review` can cite them. **Colours come from tokens, never literals**; layout geometry lives in the owning stylesheet; wording lives in the app's content/config layer, never in renderers; domain facts come from the producer/API contract, never hardcoded; nothing undecided is filled in. **Conformance:** `npm --prefix app run verify:detector` reports exactly the known 11 findings, `npm test` once before handoff (§7).
 
-- **Adopted direction:** paper ground, red margin/index accents, reading-led sections. Shared semantic values belong in the token layer and reusable presentation scope; surface renderers consume those roles rather than copy arbitrary literals.
-- **Implemented, not universally reviewed:** existing E Mobilité and the limited production territory subgroup/normal indicator routes consume shared foundations. Do not infer all six themes, every indicator family/view, or all site chrome are visually adopted.
-- **Pending:** remaining territory themes and indicator views/family treatments proceed through #638–#640. Catalogue, header, sources, and other surfaces need scoped adoption/review; shared tokens alone do not complete them.
-- **Provisional/specialized:** exact spread widths and pagination, future readings, hand-drawn extreme-rank outlines, and map-specific experimental treatments remain composition-specific observations, not universal requirements.
-- **Seams:** the site-wide header is independently tunable; its typography role is not interchangeable with generic UI or theme-tab roles. Shared editorial styles do not merge territory content semantics with indicator exploration semantics.
+---
 
-### Shared editorial paper (owner-approved 2026-11-16)
+## 1. Identity — paper, ink, red margin/index
 
-The shared Cahier/editorial paper roles in `app/src/styles/tokens.css` use the owner-approved warm pair:
+A calm **editorial paper**, not a mint/teal dashboard. Warm paper ground; near-black ink; **red is a margin and an index**, never decoration or data or status. A sheet carries a thin **red margin rule** and a faint red-ruled background; a **red rule under every header** is the only structural rule; section indices, spine numbers, list markers and quiet-control hover use the red; a soft-red hairline separates. A reading page is a paper sheet on a tinted ground (theme wash); **never a white bordered/shadowed card** (§8).
 
-| Token | Approved value |
-|---|---|
-| `--editorial-paper` | `#f5f2eb` |
-| `--editorial-paper-deep` | `#e6e1d7` |
+**Rules.**
+- **Colours come from tokens, never literals.** No hex/`rgb()`/named colour in components; `color-mix` over tokens; a new colour needs a token first; one hue is never the sole carrier of meaning. *Owner `app/src/styles/tokens.css`.*
+- **Shared Cahier paper.** The normal paper is **`--editorial-paper` `#f5f2eb`** and hover/focus/alt panel **`--editorial-paper-deep` `#e6e1d7`** — the only owner-pinned colour values in this document; everything else (ink, muted, red, radii, shadows) is named in `tokens.css`, not copied. *Why: shared warm pair so screen, Atelier and PDF match.*
+- **One colour owner.** `--paper/--paper-deep/--ink/--muted/--red/--red-soft`, `--cahier-*`, PDF palette all come from **`EDITORIAL_PAGE_ROLES`** (`app/src/styles/editorialPageRoles.ts`); the Cahier and Atelier bind it; never redeclare. Page chrome (`--editorial-page-border-color`, `--editorial-page-shadow-color`) is ink-derived `color-mix`, not literals. *Owner `editorialPage.css`.*
+- **Theme is the only colour variation.** Cross-theme chrome stays neutral + red; per-theme colour lives in `--theme-X-*` and figure roles. One `--theme-X` anchor per thème; `wash/soft/line/strong` derived (OKLab `color-mix`); changing a theme is one hex; anchors provisional; runtime metadata + ADR-0024 authoritative, never a hardcoded table. *Owner `tokens.css`.*
+- **No card shell** (§8). *Single owner `tokens.css`.*
+- **Filigrane (ermine watermark).** Kept and documented. **Decorative only, never data.** It renders *outside* the Cahier content (quiet, behind content, fixed draw, no motion, low opacity, theme-anchored accent). **Rule: it appears on every page except the landing page** (ticket to follow). *Owner `app/src/components/fiche/FiligraneFiche.vue`; theme accents `editorialPageRoles.ts`.*
 
-These are site-wide shared values: the existing Cahier/Mobilité surfaces and the homepage mini-pages consume the same tokens. Ink, red margin/index, brand and theme colours are unchanged. This records colour approval only; surface adoption and review status above remain unchanged. The owner accepts the provisional homepage “Figure à venir” text at approximately 3.98:1 (muted on paper-deep) while those entries remain placeholders. This is a narrow acceptance for provisional placeholder text, not a site-wide accessibility waiver: real content must meet the normal contrast rules.
+---
 
-Shared page chrome uses ink-derived roles rather than copied literals: `--editorial-page-border-color` (`color-mix` of `--editorial-ink` at 15%) and `--editorial-page-shadow-color` (ink at 10%). Cahier pages and the homepage mini-pages consume both; each composition keeps its own border width, shadow offsets, blur and spread.
+## 2. Formats
 
-The detailed identity is a rollout foundation, not a claim that every listed value or prototype detail is already applied everywhere. Content, figure meaning, metadata, comparisons, URLs, interactions, and provenance remain governed by their product/data contracts.
+One Cahier renders in three **Formats** (CONTEXT « Format »; ADR-0051 §8), switchable at any time (incl. while building); per-Format overrides are local; **content flows Rangée by Rangée, never clipped; a Rangée is never cut; a Rangée too tall is flagged in the editor, never silently clipped; a splittable Bloc continues « suite », otherwise overflows visibly.** One authored **Page** is the unit; physical **Feuille/Diapositive** is distinct from Page. All geometry (breakpoints, margins, grid, reflow) is owned by the stylesheets, not repeated here. *Owner `app/src/styles/cahierShell.css`, `editorialPage.css`.*
 
-## 1. Atmosphere & Identity
+**Web — built (the current Cahier).** Shared shell `cahierShell.css`, used by production + Atelier. **Spine at the left edge; page fills to a ceiling so a reading page uses the screen** (not a fixed narrow column; no horizontal overflow; phone collapses the spine to a disclosure and stacks). Breakpoints and responsive/container-query reflow live in `cahierShell.css`. **One Page at a time** (per #1285/#1286): only the selected Page is rendered; chosen from the Sommaire; selection explicit in the URL; reload/« Partager »/link reopen it; each Page ends « ← previous » / « next → »; **Sources is the final Page**. **Sticky Page header** (title + red rule, sticks under the site header; top offset `var(--cahier-sticky-top, var(--header-height))`, owner in `cahierShell.css`) (§3). Cahier area under the shared header takes a tinted band; **Atelier has no chip and no tabs.** *Owner `cahierShell.css`.*
 
-The statements in this section describe the inherited mint/teal system, not the adopted rollout identity. Variant E's adopted direction is the paper/red-margin reading-led presentation described above. Existing legacy color roles may remain where current contracts require them; do not infer the old atmosphere is the new default.
+**A4 — not built yet (TBD geometry).** Fixed Feuilles; each Page starts a new Feuille; same Rangée rules; manual per-Format breaks; flagged overflow; « suite »/visible overflow; Sélecteur → caption of current value; Vue des données optional annex, off; **Sources last**; composed in browser; per-Format overrides local. **Feuille size/margins/grid/reflow/breaks/annex: TBD (owner).** *Today's per-section PDF export is replaced by the A4 Format when it ships; until then it is **legacy, not part of the design system*** (§6, §8).
 
-A living territorial report. Calm mint-and-teal surfaces, quiet density for data, and an editorial serif voice for the story each fiche tells. The signature is the **collision of two typefaces**: Manrope's tool voice and Newsreader's report voice, on the mint/teal ground. The one moment a visitor remembers: the fiche d'identité's **serif one-liner** — the sentence the data wrote about their commune, in a voice that says "a human report," not "a stats page."
+**Diapositives — not built yet (TBD geometry).** Fixed 16:9 Diapositives; each Page starts a new Diapositive; same rules as A4; Sélecteur → caption; annex off; **Sources last Diapositive**; browser-composed PDF, **no second renderer / no PPTX**; per-Format overrides local. Geometry **TBD (owner)**.
 
-Each theme has its own pale color voice — teal, indigo, terracotta, amber — carried by the theme subheader: the tab you're on wears the theme in its text and underline, and the page itself takes a whisper of it.
+---
 
-Personas: the chargé d'études (wants credible numbers fast), the élu (wants the story), the data-manager peer (wants to know it's reproducible), and the person behind it (wants the product to be the pitch).
+## 3. Page anatomy
 
-## 2. Color
+A Cahier is **Pages → Rangées → Blocs**; **no sections**. **A Page has its own title** (entry in the Sommaire + anchor, identical in every Format); **a heading inside a Page is a text Bloc**. A Page's title is not itself a Bloc. Anchors/slugs shared; one accent-stripping `slugifierAncre`. Defaults « Cahier sans titre » / « Page sans titre » (`app/src/cahier/content.ts`).
 
-Light-only for v1 (dark mode is accepted debt — Section 8). Extracted from the current palette, tightened into a real ramp.
+**Shared page header (one component, territory + Atelier; per #1285).** A single shared header, optional parts, **never a copy**; shared type/layout from `editorialPage.css`. Why: territory pages and the Atelier are the same shell. Parts (all optional): **breadcrumb** (« Fil d'ariane »; Atelier « Accueil › Atelier »); **title centred in territory-name style**, h1 on territory pages, Atelier editable-inline Cahier title with « Cahier sans titre » fallback; **type chip** (territory type); **belonging line** « Échelle territoriale »; **theme tabs** (six thèmes). **Atelier: no chip, no tabs; belonging empty until a Cahier has a territory;** plus « Partager » · « Mes cahiers » under the title. Belonging line is not « Contexte de comparaison ». **Comparison group is named once in the header comparison control; figures say only « Groupe comparé ».** *Owner `TerritoireView.vue`, `AtelierView.vue`, `editorialPage.css`.*
 
-### Palette
+**Page header (sticky).** Every Page opens with its own header, which sticks under the site header while the Page scrolls. It carries, in order: the **Page title** (left); on a Cahier with a territory, the **Comparaison control** — the one place the comparison group is named and changed — and the **context line** « Thème · Territoire » (right); in the Atelier, the Page's own actions (delete), quiet until hover/focus, visible on touch. **No page number** (numbers live in the Sommaire). A **red rule** closes the header. A long title wraps; the header never overlaps its controls. *Why: the reader always knows which Page and which comparison they are reading, without scrolling back.* *Owner `cahierShell.css` (sticky behaviour), `editorialPage.css` (title and rule).* *(Production Mobilité still shows its page index in this header until #1286.)*
 
-| Role | Token | Light | Usage |
-|------|-------|-------|-------|
-| Surface/page | `--surface-secondary` | `#F8FBFB` | Page background (mint-tinted white) |
-| Surface/primary | `--surface-primary` | `#FFFFFF` | Cards, header |
-| Surface/tertiary | `--surface-tertiary` | `#F0F6F5` | Alt panels, table headers, hover fills |
-| Surface/elevated | `--surface-elevated` | `#FFFFFF` | Modals, popovers, drawer (with border + shadow) |
-| Text/primary | `--text-primary` | `#2D3748` | Headlines, body |
-| Text/secondary | `--text-secondary` | `#718096` | Captions, hints, muted |
-| Text/tertiary | `--text-tertiary` | `#A0AEC0` | Disabled, placeholders |
-| Border/default | `--border-default` | `#E2E8F0` | Dividers, card outlines |
-| Border/subtle | `--border-subtle` | `#EDF1F1` | Soft separations |
+**Sommaire « Sommaire ».** One label (`SOMMAIRE_LABEL`). **Indexes appear only in the Sommaire, never in a Page header.** Ordered Pages + **Sources last** (when shown; Sources not removable; numbering here only). It **selects a Page**; reorder + « Ajouter une page » live here (drag, keyboard, « Monter »/« Descendre »; add sits under the list; adding selects it); **deleting a Page keeps confirmation**; phone uses a disclosure carrying the same controls; no horizontal overflow. *Owner `cahierShell.css`, `app/src/cahier/content.ts`.*
 
-### Brand ramp (tightened)
+**Rangées.** The layout unit inside a Page: **1–3 columns of relative widths**, each a **stack of Blocs**; **alignment (top/centred) and column side are set by hand**; **phone stacks in reading order**; movable by drag/keyboard/« Monter »/« Descendre »; **never cut**; a Modèle may override a Rangée per Format. *Blocs: Figure · text · Sélecteur · Image.* **Encadré** frames one or more consecutive Rangées; **purely visual; no title, sources, export, or availability of its own; not a section, not a card.** *Owner `app/src/cahier/cahier.ts`.*
 
-| Step | Token | Value |
-|------|-------|-------|
-| 50 | `--brand-50` | `#F0F6F5` |
-| 100 | `--brand-100` | `#CCE3DE` (the mint — original requested color) |
-| 200 | `--brand-200` | `#83ACA7` |
-| 300 | `--brand-300` | `#6B918C` |
-| **500** | `--brand-500` | `#57726F` (**the anchor**) |
-| 600 | `--brand-600` | `#4A615E` (hover, primary button) |
-| 700 | `--brand-700` | `#3E5350` (replaces the old `--brand-dark` dup) |
-| 900 | `--brand-900` | `#2B3A38` |
+**Vertical rhythm.** A 4px base; spacing/rhythm tokens owned by `tokens.css` + `cahierLayout.css`; not copied here. No baseline-grid requirement. Asymmetric spacing intentional. **No ~200px height rule.** *Owner `tokens.css`, `app/src/fiche/prototype/cahierLayout.css`.*
 
-> Values marked with a step are **provisional**. The identity steps are fixed (extracted): `--brand-50` `#F0F6F5`, `--brand-100` `#CCE3DE`, `--brand-200` `#83ACA7`, `--brand-500` `#57726F` (the anchor). The intermediate steps **derive** from the anchor the same way the theme ramps do — change the anchor, the ramp follows:
->
-> - `--brand-300: color-mix(in oklab, var(--brand-500) 60%, #FFFFFF)`
-> - `--brand-600: color-mix(in oklab, var(--brand-500) 85%, #0C1B19)`
-> - `--brand-700: color-mix(in oklab, var(--brand-500) 62%, #0C1B19)`
-> - `--brand-900: color-mix(in oklab, var(--brand-500) 35%, #0C1B19)`
->
-> The old `--brand-dark` (= `--brand-primary`) duplicate is resolved: there is now one ramp.
+---
 
-### Interactive
+## 4. Text
 
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--accent-primary` | `var(--brand-500)` | Links, active states, focus |
-| `--accent-hover` | `var(--brand-600)` | Hover states |
-| `--focus-ring` | `2px solid var(--brand-500)` | Visible focus (improved from the weak mint ring) |
+**French is the product language.** **Reader text is the reader's, never presented as Lusk's.** **No HTML.** Reader text renders **no link except Mention de source**; reader/shared rendering is inert (no `v-html`, no injected `<a>/<img>/<script>`, no arbitrary upload); owner-published Modèles/Cahiers (repo, reviewed) may also carry ordinary links; Mention de source carries the producer-declared link. **Text is static; numbers are bound; generated data-adaptive readings retire** (§8).
 
-### Theme colors — one anchor per theme, ramp derived (PROVISIONAL anchors)
+**Type roles & families.** **Semantic roles, independently tunable; assignments owned by `tokens.css`, never copied into renderers; no max family count.** Self-hosted variable Fontsource. Families: **Manrope**, **Newsreader**, **Mozilla Headline**, **Mozilla Text**, **Fira Code** (+ system mono); **no Marelle**; wordmark independent; **global header independently tunable**; no emoji. Exact role→family/size/weight/tracking mapping lives in `tokens.css`. *Key roles:* page title `--text-page-heading`; h1 territory; h2 Page; Cahier section; h3; body (+lead/sm); caption/overline; source stamp; numeric `tabular-nums`; figure roles `--type-figure-*`. **Body text never below 14 px; 11 px is the floor for source stamps, axis ticks and figure labels** (owner; `--text-cahier-min-size`, `--text-source-stamp-size`, `--type-figure-tick-size`). **All numeric data uses `tabular-nums`.** *Owner `app/src/styles/tokens.css`.*
 
-Each theme defines **one anchor color** (`--theme-X`). The four roles are **derived programmatically** from it — adjusting a theme later is a **one-hex change**, never four. The **general theme** (no theme selected) is the **brand ramp** — there is no fifth color system.
+**Heading levels.** h1 territory name; **h2 Page title**; Sources h2; inside a text Bloc **`##`→h2, `###`→h3**; production section headings h3. **A Page title is a real title, not a Markdown `##`; a heading inside a Page is a text Bloc.** Red rule only on Page header, not in-text headings. Anchors + slug. *Owner `app/src/atelier/markdown.ts`, `editorialPage.css`.*
 
-Derivation recipe (CSS `color-mix`, OKLCH space — perceptually even; the mix percentages are the tuning knobs, validated in the showcase):
+**Markdown subset** (text Blocs; `app/src/atelier/markdown.ts`; no HTML; unknown syntax literal). **Paragraphs · `##`/`###` · `**bold**`→strong · `*italic*`→em · `- ` bullets · `1. ` numbers** (red tabular marker); **inline `[a](b)` links, bare URLs, HTML and unknown syntax remain literal text** in reader contexts. **Plus two inline nodes: inline number + Mention de source.** Renderer emits **no `<a>`, `<img>`, `<script>`, `v-html`** for readers. *Owner `app/src/atelier/markdown.ts`.* (Production owner-Cahier prose is pre-structured `CahierProse`, not reader-Markdown; reader Markdown never injects markup.)
 
-| Role | Recipe | Usage |
-|------|--------|-------|
-| `--theme-X-wash` | `color-mix(in oklab, var(--theme-X) 8%, var(--surface-secondary))` | page bg whisper |
-| `--theme-X-soft` | `color-mix(in oklab, var(--theme-X) 16%, var(--surface-primary))` | fills, chips, hover |
-| `--theme-X-line` | `var(--theme-X)` | underline, icons, legend |
-| `--theme-X-strong` | `color-mix(in oklab, var(--theme-X) 62%, #0C1B19)` | text, selected (darkened for contrast) |
+**Inline number.** A text Bloc may embed a **published Cellule**, **optionally with its rank in the comparison group**. **Rank has one visible form, from `formatServedRank`.** Example **« 12 % (3e/43) »**. Same number/unit/formatting as figures; `tabular-nums`. **Honest absence, never blank/zero:** absent → **« non disponible » or its Statut de Cellule** (non disponible · secret statistique · non prise en charge · non publiée + optional reason); **Règle d'absence** *manquante* (default, never zero/false) vs *non*; a Cellule no longer published is shown as such, never dropped/replaced; Modèle wording identical for every territory. *Owner `app/src/fiche/figureGrammaire.ts`, CONTEXT « Cellule »/« Statut de Cellule »/« Règle d'absence ».*
 
-| Theme | Anchor (`--theme-X`) |
-|-------|----------------------|
-| **Mobilité** | `#6BA3B5` (teal) |
-| **Démographie** | `#8E85C4` (indigo) |
-| **Habitat** | `#C98F6E` (terracotta) |
-| **Économie** | `#D9A441` (amber — or/ambre, la valeur/économie, hors du vert-bleu de marque; décision #214) |
+**Mention de source.** A citation inside a text Bloc of **one or more sources used on the page**; sources formatting + producer-declared link; references source identity; **resolves version, date, link at render**; source no longer on page → **flagged in editor**; in a reader's Cahier / Lien de partage it is **the only link text may render**; owner-published Modèles/Cahiers may also carry ordinary links. Not a footnote popover. Source-stamp styling = `CahierEvidenceSource`. *Owner CONTEXT « Mention de source »; `app/src/fiche/prototype/CahierEvidenceSource.vue`.*
 
-**Historical four-theme guidance:** the anchors, general-theme/Aperçu behavior, and surface list in this subsection document the inherited implementation, not the current canonical theme contract. Product themes/defaults have evolved (see ADR-0024 and `CONTEXT.md`); treat runtime metadata and route contracts as authoritative. Do not assume the legacy Aperçu/default behavior remains current.
+---
 
-**Where theme colors apply** — on every page that carries the ThemeTabs subheader (fiche, carte, à-propos):
-- the **tab**: selected = `-strong` text + `-line` underline; hover = `-soft`
-- the **page**: a whisper of `-wash` in the background
-- **UI elements**: theme block headers, chips, KPI accents, map layer + legend, focus ring within the theme, the story overline
-- the **cross-theme elements** (KPI strip, header, footer) stay on the brand ramp — the general theme — everywhere.
-
-> Mobilité keeps its **mode colors** (below) as the semantic layer *within* the theme: the theme marks the tab and the page, the mode colors mark the metric (t/b/c).
-
-### Modes (semantic — preserved from the original)
-
-| Token | Value | Meaning |
-|-------|-------|---------|
-| `--mode-transit` | `#448FA6` | Walk + transit |
-| `--mode-bike` | `#2E6171` | Bike |
-| `--mode-car` | `#A94562` | Car |
-| `--gradient-modes` | `linear-gradient(90deg, #448FA6, #2E6171, #A94562)` | Mode legend gradient |
-| `--gradient-main` | `linear-gradient(90deg, #448FA6, #2E6171)` | Brand gradient accents |
-
-### Status
-
-| Token | Value |
-|-------|-------|
-| `--status-success` | `#2EA043` |
-| `--status-warning` | `#D97706` |
-| `--status-error` | `#CB2431` |
-| `--status-info` | `var(--brand-500)` |
-
-### Rules
-
-- Accent (brand) is used ONLY for interactive elements and brand identity. Never decorative.
-- The one sanctioned decorative use of the brand is the **filigrane** — the fiche watermark (Section 7): the locked ermine at `--filigrane-opacity`, its accents in the active theme's anchor. Everything else stays under the "never decorative" rule.
-- Never introduce a color not in this table. Extend the table first.
-- Theme ramps derive from **one anchor per theme** (`color-mix`) — never hardcode a derived role; adjust the anchor.
-- Status colors never carry meaning alone — always pair with an icon or label (color-blind safe).
-- Map choropleths: never rely on a single hue ramp alone — see Section 8 debt.
-
-## 3. Typography
-
-The inherited two-family description below is historical, not a current restriction: approved semantic roles now use multiple self-hosted families, independently assigned by role. Current mappings are owned by `app/src/styles/tokens.css`; do not copy family choices into individual renderers.
-
-| Stack | Token |
-|-------|-------|
-| Legacy sans stack | `--font-sans` (Manrope fallback stack; inherited compatibility role) |
-| Serif / wordmark | `--font-serif` / `--font-wordmark` (Newsreader) |
-| Additional stacks | Mozilla Headline, Mozilla Text, and Fira Code are assigned through semantic role tokens; see current token source. |
-
-### Scale
-
-| Level | Token | Size | Family/Weight | LH | Tracking | Usage |
-|-------|-------|------|---------------|----|----------|-------|
-| Story/Display | `--text-display` | `clamp(2.25rem, 4vw, 3rem)` | Newsreader 600 | 1.15 | -0.01em | Hero claim, fiche one-liner |
-| H1 | `--text-h1` | `clamp(1.75rem, 3vw, 2rem)` | Manrope 700 | 1.2 | -0.015em | Page titles |
-| H2 | `--text-h2` | `1.5rem` | Manrope 600 | 1.3 | -0.01em | Section headers |
-| H3 | `--text-h3` | `1.1875rem` | Manrope 600 | 1.4 | 0 | Card titles, theme block titles |
-| Body/lg | `--text-body-lg` | `1.125rem` | Manrope 400 | 1.6 | 0 | Lead paragraphs |
-| Body | `--text-body` | `1rem` | Manrope 400 | 1.6 | 0 | Default text |
-| Body/sm | `--text-body-sm` | `0.875rem` | Manrope 400 | 1.5 | 0 | Secondary info |
-| Caption | `--text-caption` | `0.75rem` | Manrope 500 | 1.4 | 0.02em | Labels, metadata, vintage stamps |
-| Overline | `--text-overline` | `0.6875rem` | Manrope 600 | 1.3 | 0.08em | Section labels, uppercase |
-| Numeric | `--text-numeric` | matches body sizes | Manrope 600, **tabular-nums** | — | — | KPI figures, indicator values |
-
-### Rules
-
-- Typography follows semantic roles, not a maximum-family count or a blanket chrome-family rule. Current approved assignments include display/subsection titles in Mozilla Headline; body, narrative, UI, global header, theme tabs, and figure labels in Mozilla Text; body emphasis, metadata, figure values and comparisons in Fira Code; and the wordmark in Newsreader. Roles remain independently tunable; the global header has its own role. The token file is authoritative for exact current assignments.
-- Body text never below 14px.
-- All numeric data uses `font-variant-numeric: tabular-nums` — digits never jitter.
-- Headings that would wrap to 4+ lines are too large — use `clamp()`.
-
-## 4. Spacing & Layout
-
-Base unit **4px**. Full scale:
-
-`--space-1: 4px` · `--space-2: 8px` · `--space-3: 12px` · `--space-4: 16px` · `--space-5: 20px` · `--space-6: 24px` · `--space-8: 32px` · `--space-10: 40px` · `--space-12: 48px` · `--space-16: 64px` · `--space-20: 80px` · `--space-24: 96px`
-
-### Grid & shell
-
-- Page content max width: **1200px**. Header/full-bleed max: **1400px**.
-- 12-column grid, 24px gutter, 16px margin at mobile.
-- Breakpoints: sm 640 · md 768 · lg 1024 · xl 1280.
-- `--header-height: 60px` (single source of truth, kept).
-
-### Radii / shadows / z-index
-
-| Token | Value |
-|-------|-------|
-| `--radius-sm` 6px (fixes the undefined `--radius-sm` bug in ACI_app) · `--radius-md` 8px · `--radius-lg` 12px · `--radius-full` 999px |
-| `--shadow-subtle` `0 1px 2px rgba(0,0,0,0.04)` · `--shadow-default` `0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03)` · `--shadow-prominent` `0 8px 24px rgba(0,0,0,0.12)` |
-| `--z-sticky` 100 · `--z-header` 1000 · `--z-drawer` 1100 · `--z-overlay` 1200 · `--z-popover` 1300 · `--z-toast` 1400 |
-
-### Rules
-
-- Tokenize design intent (spacing, widths, gutters). Keep browser mechanics raw (`clamp()`, `auto`, `%`, intrinsic sizing).
-- Asymmetric spacing is intentional — document why when used.
-
-## 5. Components
-
-Primitives extracted from the two apps (used 2+ times or shared across both). Full inventory with states: `docs/design/ui-elements.md`. Summary of the core set:
-
-| Primitive | Notes |
-|-----------|-------|
-| **AppHeader** | Inherited component description; exact navigation, links, and behavior follow current product/navigation contracts. Typography has an independent `--font-global-header` role; do not assume the legacy nav/contact details are current. |
-| **ThemeTabs** | Inherited component description. Current theme membership, labels, order, and URL defaults come from current product contracts (see ADR-0024 and `CONTEXT.md`); legacy Aperçu/four-theme behavior here is not a current rule. |
-| **AppCard** | Default / hoverable / accent variants. Border + `--shadow-default`. Radius `--radius-lg`. |
-| **Buttons** | Base (surface + border), Primary (`--brand-600`, hover 700), Ghost. Full states. See ui-elements. |
-| **AppIcon** | lucide-vue-next wrapper — sized, colored via tokens. No emojis anywhere. |
-| **GlobalSearchBar** | Tabbed search (Entités / Données / Aléatoire) — ported, with result actions (voir la page, comparer, explorer). |
-| **FootnoteMarker + AppFootnotePopover** | The scholarly credibility system: footnote markers in text, popover on hover/click. Distinctive — kept. |
-| **FigureLightbox** | Editorial figures (from ACI_app) — for methodology and story visuals. |
-| **TransportModeIcon + mode colors** | t/b/c mode chips (transit/bike/car). Semantic colors preserved. |
-| **MapExplorer / MapSidebar / MapLegend** | Full-bleed map shell, sidebar with search/layers, legend. |
-| **KPI / IndicatorFigure** | The fiche number: `--text-numeric`, value + label + rank-in-context chip + vintage stamp. |
-| **ThemeBlock** | One theme's tab content (fiche): overline (theme `-strong`) → **one story angle** (serif one-liner + chart + "how to read" + Méthodes link — the fiche's signature moment, first in the block since #71) → standard indicator grid. Full theme ramp in play. |
-| **Table** | Data lists (communes/EPCIs/départements, équipements) — sortable, department filter, mobile → cards. |
-| **EntityCarousel** | Landing "aléatoire" carousel — ported. |
-| **Badge / Chip** | Status, rank-in-context, mode chips. Radius `--radius-full`. |
+## 5. Figures
 
-## 6. Motion & Interaction
+**One small closed grammar; Lusk's own components; never a general charting engine.** A **Figure** Bloc is **rows × mark × encodings** (CONTEXT « Figure »; ADR-0051 §6):
 
-| Type | Duration | Easing | Usage |
-|------|----------|-------|-------|
-| Micro | 100–150ms | ease-out | Button press, hover fills, icon states |
-| Standard | 200–300ms | ease-in-out | Panel open, tab switch, drawer |
-| Emphasis | 400–600ms | `cubic-bezier(0.16, 1, 0.3, 1)` | Page transition, carousel, hero entry, bottom sheet |
-| Scroll-driven | tied to scroll | linear | (rare — IntersectionObserver only, never scroll listeners) |
+- **Rows**: territories of a **population** (level + **Filtre de population**; Catégories + Appartenances; excluded hidden or greyed context; reader value-thresholds) **or** coordinates of one Cellule for the territory, **optionally with its comparison group**. One comparison group (« Contexte de comparaison » / « Groupe comparé »; level-native default; reader can change; Sélection de comparaison carried; named once; never repeated in figure labels). Selected territory highlighted in every figure that contains it; other-level territories = labelled overlay marks with own published facts.
+- **Mark**: **point · bar · line · area · arc · cell · number · map**. A new look is a new Préréglage, a new mark otherwise. Marks are built from the shared, domain-neutral Cahier primitives (cloud, line, donut, bars, paired scalars — first proven in the HLM prototype, #1039), never re-drawn per theme. *Why: one renderer per mark, so every figure looks and behaves the same.*
+- **Encodings**: **x · y · size · colour · facet**, bound to a **Cellule**, a **Sélecteur**, a **Formule** (reader-only; browser-computed; labelled by expression; marked computed; **no direction, no rank**; missing input/÷0 → not plotted, counted, never zero; mixed-unit warns; never on a public page / published Modèle), or **colour → Catégorie/Appartenance**. **Published Modèles bind published Cellules only. Figures show published ranks/references; never compute them. The app never derives facts** (pipeline → API → render); **Formules never feed a published page** (ADR-0046). No hardcoded label (payload-owned; no raw key); app-owned stable editorial wording only. *Owner `app/src/fiche/cahierFigureGrammaire.ts`, `app/src/fiche/figureGrammaire.ts`.*
 
-### Rules
+**Préréglages are the visual vocabulary.** A **Préréglage de figure** is a named starting configuration **offered first**, openable into the grammar; **data over the grammar**; no per-theme branch; **not a closed hand-coded catalogue**; exact first set **TBD (owner)**. Families below are today's legacy rendering, **not** a closed model. *Owner the builder + `cahierFigureGrammaire.ts`.*
 
-- Only animate `transform` and `opacity`. Never layout properties.
-- Every interactive element has hover + active + focus states.
-- **Slop animation is forbidden**: motion only where it signals interaction or state. A hover that changes nothing is a defect.
-- Respect `prefers-reduced-motion` — disable non-essential animation (the drawer becomes instant; the carousel stops auto-advancing).
+**Shared elements — on by default, each removable by author.** **title · axis titles (with unit) · legend · sources line**; absence counted **« non tracées »**; sources `CahierEvidenceSource`. Axes honest (no domain extension, anti-overlap, tabular ticks); tooltip on hover/focus; responsive reflow. Frame/widths/geometry owned by `CahierFigureFrame` + `cahierFigure.css`; **no fixed-height cap, no ~200px rule** (§8); print uses same tokens. *Owner `app/src/fiche/prototype/CahierFigure*.vue`, `cahierFigure.css`, `cahierFigureGrammaire.ts`.*
 
-## 7. Depth & Surface
+**Sources & provenance (floor).** Figure **sources line under figure by default, removable**; producer label + version + credit/licence + producer link; `pending` keeps line; **no fake label/date/link; no `url` → stamp without link, not dropped**; Mention de source. **Every Cahier with ≥1 Figure/Image ends with an unremovable « Sources » Page** (last Feuille/Diapositive in print) listing sources of Cellules **actually shown**; empty/text-only none; **« Sources »** (not « Carnet des sources »); provenance always has a floor; nothing silently dropped; **Statut de Cellule / vintage kept.** *Owner `app/src/fiche/prototype/CahierEvidenceSource.vue`, `app/src/cahier/content.ts`, CONTEXT « Sources (d'un Cahier) »; ADR-0005/0051.*
 
-Strategy: **mixed** (extracted from the apps) — borders for structure, soft shadows for elevation, tonal-shift (`--surface-tertiary`) for hierarchy, backdrop-blur for chrome.
+**Colour.** **Tokens, never literals; single owners; not pure hue-only.** Theme anchors + `wash/soft/line/strong` (OKLab); Cahier/figure roles; text-safe `color-mix` inks; **no theme-independent hardcoded hue.** **Categorical** (theme roles; transport semantic foot/bike/car, never colour alone; shared-cycle; Catégorie/Appartenance; legend marks) vs **continuous** (numeric colour uses **OKLab ramps derived from theme anchor**; sequential `wash→strong`; diverging coral↔neutral-zero↔anchor; **never single-hue alone**; carry non-colour alternative). Specifics + ramp owners in `tokens.css`, `app/src/carte/couleurs.ts`. *(Continuous-colour binding in the grammar: TBD (owner) where not shipped.)* **Absence never a fabricated hue; greyed context; inaccessible hatched.**
 
-- Structure: `--border-default` on cards/rows; `--border-subtle` for soft separations.
-- Elevation: `--shadow-subtle` (rest) → `--shadow-default` (cards, dropdowns) → `--shadow-prominent` (modals, drawer).
-- Chrome: the header and mobile backdrop use `rgba(255,255,255,0.8)` + `backdrop-filter: blur(12px)` (with `@supports` guard), kept from the originals.
-- The mint ground does the emotional work: `--surface-tertiary` panels against `#F8FBFB` is the calm the product is named for.
-- **Hero band (landing)**: `--surface-hero` — `radial-gradient(46rem 32rem at 82% -6%, color-mix(in oklab, var(--brand-100) 55%, transparent), transparent 70%), var(--surface-secondary)`. The hero's branded ground (mock/brand/iterations/v8.html): the mint washes in from the top-right and fades, the page surface does the rest. The carousel zone below stays on the plain `--surface-secondary` page ground — the band edge (with a `--border-subtle` bottom border) is the vertical separation between the two landing zones.
-- **Filigrane (fiche watermark)**: the fiche d'identité's quiet brand signature — the locked ermine drawn *behind* the tab content, two-tone: the ink body and tail tip stay `#1B1B19`, the accent parts (tail root, ear, eye) take the active theme's anchor (`--theme-X-line`; Aperçu = `--brand-500`, the canonical lockup colors washed). Whole-mark opacity `--filigrane-opacity` (0.08). Width re-draws randomly per tab switch within `--filigrane-largeur-min` → `--filigrane-largeur-max`, position within the fiche content area; the draw is fixed for the lifetime of a mount (tab switch = remount = new draw; a re-render never moves it). This is the theme's signature on the ground — §1's "the page takes a whisper of it" given a shape — kept calm by its opacity, by painting behind content, and by the draw-once contract (no motion, §6). Decorative in the strict sense, but sanctioned brand identity (§2 carve-out), never data.
+**DPE carve-out.** **DPE figures render official A→G colours** (nouvelle échelle 2021, ADEME; `ORDRE_DPE`; `couleurDpe`, single source; no invented colour; readable ink on light classes; partial A–G correct), **never theme palette**; the fiche speaks the language of the DPE label on the door; **one sanctioned palette override**; **property of its Préréglage** (not a ninth family); recorded so palette tightening never silently recolours DPE. *Owner `app/src/fiche/couleursDpe.ts`.*
 
-## 8. Accessibility Constraints & Accepted Debt
+**Absence states (honest; never zero; never silently dropped).** Unplotted/missing/suppressed/Formule-failure/not-published counted **« non tracées »**; absence ≠ zero; honest silent state first-class; `pending`/`loading`/`error` retryable « Réessayer »; no spinner on non-active chapter; no fake marker/rank; **Image honest when absent.** Production wording owner `app/src/fiche/prototype/VarianteCahierLibre.vue`, `app/src/fiche/content/comparisonWording.ts`.
 
-### Constraints
+**Rank & « Groupe comparé » (carried; producer-served; never computed).** *Owner `app/src/fiche/figureGrammaire.ts`, `app/src/fiche/prototype/CahierRank.vue`, `CahierComparisonValue.vue`, `app/src/fiche/content/comparisonWording.ts`.*
+- **Rank has ONE visible form, from the existing `formatServedRank`** (`app/src/fiche/figureGrammaire.ts`): `1er/41`, `3e/43`, and `=2e/41` for ties; the inline number uses the same form (« 12 % (3e/43) »). No other rank rendering. *Why: one implementation, no drift; group size always shown.*
+- **Producer-computed, direction-aware, 1 = best, group size always shown, published only** (no app-derived; no legacy rank columns; invalid/singleton → no chip; read still succeeds; `RANK_DISPLAY_MIN_SIZE=2`, **no « 1er/1 »**); direction metadata from producer/Méthodes, not judgment colour; **« 1er est toujours bon »**. No visible direction glyph; full sentence in `title` + `aria-label` (direction words allowed there); one formatter for visible + aria.
+- **Tie `=`.** Served `rank_ties` part of rank; shared position `=1er/41`/`=2e/41`; `=` only when ties>1; untied `1er/41`; never derived app-side; visible keeps `=`, **aria spells « (ex æquo) »**.
+- **Extreme-rank outline is a rule, no longer provisional.** A hand-drawn outline on **extreme ranks (first/last 5 %**, `max(1, ceil(5% size))`, shared eligibility `estRangExtreme`, never on absent/suppressed/`1/1`)**; decoration only, no layout shift; same on tooltip. `app/src/fiche/prototype/cahierRankCircle.css`.
+- **« Groupe comparé »** (`GROUPE_COMPARE_LABEL`; neutral, not red, **not `--brand-200`**). Compared reading on a **new line after the reference value**; **value + rank `--brand-200`, bold, tabular**; rank not hidden; reference scope + statistic + members in **accessible name only**; visible only « Groupe comparé » + value; loading/error honest (`Réessayer`, `role=tooltip`, Escape); pending line kept. **Comparison semantics = CONTEXT « Contexte de comparaison »** (default level-native; Sélection de comparaison; explicit empty ≠ default; no focal injection; one group named once in header; published only). Accepted contrast exception §7.
+- **Rank is position, not judgment; never re-enters as colour.** (v1 scalar accent is **not** a Cahier rule; §7.)
 
-- **WCAG 2.2 AA**: contrast floor 4.5:1 body / 3:1 large text; visible focus on every interactive element (`--focus-ring`); full keyboard reachability (drawer: focus trap + Escape; popovers: dismissible; carousel: keyboard controls).
-- `prefers-reduced-motion` respected (Section 6).
-- Color never the sole carrier of meaning (status pairs with icons/labels; choropleths carry non-color encoding or an accessible alternative).
-- French is the product language (per `docs/principles.md`); the i18n infrastructure from ACI_app is ported, but v1 ships French.
+---
 
-### Accepted Debt
+## 6. Interaction
 
-| Item | Where | Why accepted | Owner / Exit |
-|------|-------|--------------|--------------|
-| No dark mode | whole system | v1 is light-only; the mint identity is a light-surface design; dark mode would need a full second ramp | revisit after v1 |
-| Theme anchors + derivation mix % | Section 2 | one hex per theme, ramp derives — anchors provisional, validated in the showcase | user validation in primitive showcase |
-| Brand ramp steps 300/600/700/900 unverified | Section 2 | provisional values; anchor + 100/200 fixed | visual QA in primitive showcase |
-| Google Fonts in the two legacy apps | `E:\Website\Dashboard`, `E:\ACI_app` | legacy; Lusk starts clean with Fontsource | no exit planned (legacy) |
-| Map choropleth single-hue ramps (existing pattern) | MapExplorer | legacy pattern; accessibility alternative pending | revisit with map work |
-| Comparison numeric reference and associated rank text in light mint (`--brand-200`, `#83ACA7`) | Cahier comparison numeric value and its associated rank text only | Owner-approved visual exception (2026-11-06); approximately 2.49:1 against white, below 4.5:1 and not WCAG AA compliant. The neutral comparison label and all other text/controls remain outside the exception. | Revisit if the owner changes this decision or accessibility remediation is undertaken |
+**Interaction is closed** (ADR-0051 §7): **territory · comparison group · Sélecteur · optional Vue des données. Nothing else** for a reader; Atelier editing is separate chrome. **Figure navigation** — hover, tooltip, keyboard inspection, zoom and pan of a cloud — is a reading aid inside one figure, not an interaction: it changes neither the data nor any other figure, exists on the Web only, and print shows the figure unzoomed. A figure's **view switch** (e.g. counts vs shares) is a Sélecteur scoped to that figure. French strings; wording in content/config; **no literal colours; no emoji.** Comparison group changed in header control, not per-figure. *Owner `app/src/cahier/content.ts`, `app/src/atelier/content/atelierContent.ts`.*
 
-## 9. The Figure Grammar (inherited production contract; under review)
+**Sélecteur.** A Bloc letting the reader choose **one value of a producer-declared coordinate axis** (equipment type, year, mode, travel time…) with a **default**; bound figures follow; **searchable & grouped on large grouped axes**; same Bloc in Modèles & reader Cahiers; **A4/Diapositives → caption of current value**; **not** a Filtre de population; **not** a general control; producer-declared; no reader-invented axis. With territory + comparison group + Vue des données = whole interaction. *Owner `app/src/fiche/prototype/CahierTravelTimeLabel.vue`, `AedarTravelTimeSelector.vue`, `AedarEquipmentExplorerCahier.vue`.*
 
-This section records the inherited production contract, not a newly validated or permanently closed product rule. `CONTEXT.md` describes the figure-family model as under review; current product descriptors and ADRs own shipped semantics. The E figure label/legend/value grammar is a shared presentation candidate, while family-specific marks and meanings remain local. Do not treat the eight-family list as universally adopted across territory and indicator surfaces.
+**Vue des données.** Optional **« Voir les données »** table of a Figure's rows, **per-Figure author-enabled**; **Web → modal**; **A4/Diapositives → optional annex at end, off by default**; exact rows incl. honest absence + « non tracées »; **not mandatory CSV**; published-rank columns compatibility retained. *(Contract ADR-0051/#1270; production per-figure tables partial.)*
 
-### The eight families
+**Dialogs — `CahierDialog`.** Native `<dialog>`, `showModal`, `aria-modal`, `aria-labelledby`, no `v-html`; **title left, ✕ top-right** (`Fermer la fenêtre`, transparent, hover red); **Escape cancels; backdrop click closes; native inert; `close` once**; **page-scroll lock** (`overflow-x: clip`, never a scroll container, restored); lazy-open. **Focus:** focus into dialog; **« Annuler » focused on open**; focus trap; **focus returns to trigger**; `focus-visible` outline; `Escape`. **Destructive confirmation:** one shared flow + one dialog; title names target (« Supprimer la page « X » ? » / « Supprimer le cahier « X » ? »); detail count; **« Annuler » + « Supprimer »**; **destructive button `--red` + paper, hover darker; secondary neutral**; same for Page & Cahier deletion. *Owner `app/src/fiche/prototype/CahierDialog.vue`, `app/src/atelier/atelierPage.css`.*
 
-| Family | Reads | Renders | On the fiche |
-|--------|-------|---------|--------------|
-| **Scalar** | one value | the number + rank chip | the default grid card — most indicators |
-| **Composition** | parts of a whole | non-stacked bars to 100 % | mix_logements, voitures 0/1/2+, statut, type (mode-colored where the parts are modes) |
-| **Trajectory** | an evolution | line / state-pair | conso_enaf_annuel (with the EPCI/région mean), artif_par_habitant M2→M3 |
-| **Distribution** | a spread | compact two-medians histogram | the div_loss readings, the vélo reading |
-| **Relationship/cloud** | two forces | same-scale peer cloud (ADR-0011) | the soldes, the Milieux quadrant |
-| **List** | a ranking | top-5 list | the Économie lecture |
-| **Pyramid** | men/women by age | horizontal-bands pyramid | structure_age (#199) |
-| **Comparison bars** | a value vs references | vertical non-stacked bars + EPCI/région médiane | the iso_* deprivation figure, artif M2→M3 |
+**Buttons.** **Rest = normal Cahier paper `--editorial-paper`; hover + `focus-visible` = deep paper `--editorial-paper-deep`.** `border-radius:0` Cahier buttons; `focus-visible`; `prefers-reduced-motion`; disabled dimmed + no hover; opacity transition only, never layout. Add controls (« Ajouter une page » `+`, paper→deep, dashed-red, styled with Sommaire) same rule. **Quiet icon actions** transparent + `aria-label`. **Not** brand-green primary; **not** solid red except destructive; **not** mint/teal. *Owner `app/src/atelier/atelierPage.css`.* (Today's per-section **PDF export is legacy**, not part of the design system; replaced by **A4** when it ships — §2, §8.)
 
-### The card shell
+**Boundary — Atelier editing chrome vs Cahier content.** **Content first; reader has no editing chrome;** a reader's Cahier renders identically minus chrome; **reader text never Lusk; readers can't add links.** **Editing chrome is separate, never inside content semantics.** Bloc actions (edit/duplicate/remove/move; « Monter »/« Descendre »; drag; keyboard) and Page actions **on hover/focus only**; **`opacity` toggle + `focus-within`; no layout shift; not rendered for readers;** « Ajouter … » are chrome, not Blocs. **Touch / no-hover / narrow: actions visible & in-flow** (opacity ~.55); **no hover-only affordance; keyboard parity;** editing doesn't break sticky. Persistence/editing state is not visual content; confirmations + notices (`role=status`); device-local « Mes cahiers »; shared **Lien de partage** (`/atelier/<code>`, immutable snapshot, no account); « Ouvrir dans l'Atelier ». *Owner `app/src/atelier/atelierPage.css`, `app/src/atelier/`.*
 
-Every grid figure shares the same card shell — the app never invents its parts:
+**Motion (minimal; no slop).** Only `transform`/`opacity`; short ease-out micro + `prefers-reduced-motion` (production collapses animation, no spinner, instant); scroll `IntersectionObserver` only, never scroll listeners; **no slop;** hover changes something or isn't there; no layout animation; sticky unaffected. *Owner `base.css`.*
 
-- **Payload-owned label** — the label comes from the theme metadata, never hardcoded in the app (ADR-0020). No raw key ever renders.
-- **Rank chip « Xᵉ / Y »** — the producer-computed direction-aware ordinal (ADR-0015/0021), group size always shown, with no visible direction arrow. For comparisons, rank appears on a new line after the reference value; the value and rank use existing `--brand-200`, while « Groupe comparé » remains neutral. Owner decision 2026-11-06 supersedes the visible-glyph presentation rule, not ranking semantics. Accessible names remain complete and may retain direction text.
-  - **Tie marker (owner decision 2026-11-11, #958):** a producer-served shared position renders as `=1er/41`, `=2e/41` — the `=` prefix appears only when the served tie count is greater than one; an untied rank stays `1er/41`. The visible text is always the `=` form; accessible names spell it out (« 1er/41 (ex æquo) »). One app formatter produces both (text and aria), so the tooltip, the page rank chips and the AEDAR scalar ranks cannot drift.
-  - **Singleton suppression:** a rank needs a comparison population of at least two. A served `1/1` (only the focal publishes the measure) is valid evidence but renders no chip at all — never « 1er/1 ». The read itself still succeeds; the threshold is display-only.
-- **Vintage stamp** — source identity + version + date (§3 caption style): the freshness promise on every card (ADR-0005).
+---
 
-### The scalar accent
+## 7. Accessibility constraints & accepted debt
 
-Scalar cards carry a **quiet theme-ramp edge accent keyed on rank position** — a left edge in the theme's `-strong` tone: **strong in the top third of the rank, faint in the middle third, none in the bottom third**. It is direction-safe by construction: the rank is already direction-corrected (« 1er est toujours bon », ADR-0015), so the accent reads *position*, never *judgment*. It is **never a status color** — the §2 status tokens stay reserved for real states, and the accent never says good/bad, only where the territory sits.
+**Constraints (carried from v1; mechanically checkable).** **WCAG 2.2 AA**: contrast **4.5:1 body / 3:1 large** on paper; **no colour as sole carrier** (icon + label; `=` + aria; word + status; DPE + letter; inaccessible + hatch; Formule + "computed"; complete `aria`); **visible focus on every interactive element `:focus-visible`, `focus-ring`, `outline-offset`, never `outline:none` without replacement**; **full keyboard reachability; logical order; `aria-current`; roles; complete `aria-label` (scope in accessible name); `aria-pressed`; `aria-expanded`; `aria-live`; `role=note/status/tooltip`; `aria-modal`;** focus rules §6; `Escape`. **`prefers-reduced-motion`.** **Touch/no-hover visible in-flow actions; no hover-only; adequate targets.** **No horizontal overflow at 390px; `overflow-x: clip`; wrapping; no 4+-line headings; no ~200px cap.** **No `v-html`; reader text inert; no injected markup.** **French** product language + accessible strings; CONTEXT terms. **No emoji;** lucide `aria-hidden` + real label. **Light-only; no dark mode.** *Type floor §4.* Owner `app/src/styles/base.css`, `tokens.css`.
 
-### The compactness rule
+**Accepted debt (carried; #511).**
+- **Detector baseline:** `npm --prefix app run verify:detector` reports **exactly 11 findings** (same file/rule/line); engine pinned `npx --yes impeccable@4.9.2 detect app/src`; raw 0 = wrong engine; `.vue` parsed; regex pass + orchestrator rendered scan; **not waived; any new finding blocks.** **Known debt for #511** (DESIGN.md v2 campaign); not "clean". `npm test` once before handoff.
+- **No dark mode.** Light-only on paper. (Legacy tokens for non-Cahier surfaces.)
+- **Theme anchors + mix %** provisional; derived `color-mix`; runtime metadata authoritative.
+- **Comparison contrast exception:** comparison **value + rank `--brand-200`** below 4.5:1, owner-approved; **not site-wide; « Groupe comparé » neutral**; text-safe `--color-figure-*` accessible variant (§5).
+- **Map:** choropleth non-colour alternative pending; `/carte` repair prerequisite for the **map mark**; **TBD**.
+- **Homepage placeholder** « Figure à venir » provisional narrow acceptance; **not Cahier.**
+- **Non-Cahier legacy** (mint/teal, `.carte-figure`, 200px, Marelle, card, generated readings on legacy themes) unaffected by v2; **not Cahier rules** (§8).
 
-**No figure exceeds ~200 px tall.** Reading figures sit **compact beside the prose** — the serif one-liner in the report voice with its figure at its side; **only the prose is full-width**. The fiche clarifies, it never dominates: a figure taller than the prose it explains is a defect. The full-width slab is retired.
+*Single owners: `app/src/styles/tokens.css`, `editorialPageRoles.ts`, `editorialPage.css`, `cahierShell.css`, `cahierLayout.css`, `cahierFigure.css`, `cahierFigureGrammaire.ts`, `app/src/fiche/figureGrammaire.ts`, `app/src/carte/couleurs.ts`, `couleursDpe.ts`, `app/src/cahier/content.ts`, `app/src/atelier/content/atelierContent.ts`; CONTEXT.md; ADR-0051/0046/0023(retired parts); no hardcoded domain facts; no duplicated wording.*
 
-### The DPE carve-out
+---
 
-**distribution_dpe renders in the official A→G colours**, never the theme's palette: the fiche speaks the same visual language as the DPE label on the door (US 7, #367). This is the **one sanctioned palette override** — every other figure stays on the theme ramp (§2), and the carve-out is recorded here so a future palette tightening never silently re-colors the DPE.
+## 8. Retired (do not reintroduce)
 
-### Rules
-
-- The family is payload-declared — the app switches, it never chooses.
-- Reading values (div_loss, tot_loss, the soldes rates, the top-5 LQ…) are **indicators of their subgroup like any other**: they render in their family's figure style, they keep the shell (except the clouds, which replace the chip).
-- A subgroup may declare **no reading** — the honest silent state is a first-class contract, never a placeholder.
-- Never introduce a ninth family by hand — extend the grammar, then the renderer.
+- **Mint/teal atmosphere.** No mint/teal page identity; paper + ink + red margin. (Legacy tokens for non-Cahier surfaces only.)
+- **Eight figure families as a model** + card shell per family. Replaced by **one grammar + Préréglages**; DPE = Préréglage property. (Legacy non-Cahier renderers unaffected.)
+- **Card shell.** No bordered/shadowed/filled figure, section, Bloc, or **Encadré-as-card**; Page = paper; Encadré = hairline. (Legacy `.carte-figure` non-Cahier only.)
+- **~200 px compactness rule.** No figure-height cap; figures size to content; **Rangée never cut.** (Legacy token lingers; not v2.)
+- **Marelle typeface.** No Marelle role; no shipped Marelle asset in the design system (cleanup ticket removes leftovers). (Legacy instance only.)
+- **Marelle / Lecture / Page-rundown generated-reading presentation.** No generated data-adaptive wording; **text static + bound inline numbers + Mentions;** a **Page has its own title; a heading inside a Page is a text Bloc**; no generated reading/rundown. (`CahierFigureLecture` disclosure is not generated reading; legacy themes unaffected.)
+- **Today's per-section PDF export** as design-system chrome: replaced by the **A4 Format**; **legacy until then.** *(Production leftovers — « Carnet des sources » label, shipped Marelle — go to a cleanup ticket; the rule here is **« Sources »; no Marelle**.)*
