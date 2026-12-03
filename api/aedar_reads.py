@@ -256,7 +256,7 @@ def _cellule_comparison_group_row(conn, context, group_id, cohort_type, typequ,
     wanted = f"typequ:{typequ}"
     for row in cellule_store.group_position_rows(
             conn, "aedar", descriptor["content_version"], context, group_id,
-            cohort_type):
+            cohort_type, measures=[measure]):
         if row.bloc_key == wanted and row.measure == measure:
             return _CelluleComparisonRow(
                 value=row.value, n_addresses=row.n_addresses,
@@ -276,7 +276,7 @@ def _cellule_reference_summary_rows(conn, context, group_id, measures):
     if not version:
         return []
     rows = cellule_store.group_position_rows(
-        conn, "aedar", version, context, group_id, "commune")
+        conn, "aedar", version, context, group_id, "commune", measures=measures)
     wanted = set(measures)
     ordered = []
     for row in rows:
@@ -322,7 +322,8 @@ def _cellule_selected_rows(conn, territory_type, territory_ids, typequ,
     positions = cellule_store.position_rows(
         conn, "aedar", descriptor["content_version"], target_type=territory_type,
         target_ids=territory_ids,
-        bloc_keys=[f"typequ:{value}" for value in typequ] if typequ else None)
+        bloc_keys=[f"typequ:{value}" for value in typequ] if typequ else None,
+        measures=measures)
     wanted = set(measures)
     grouped = {}
     for target, target_type, bloc_key, measure, value, status, n_addresses, \
