@@ -12,7 +12,7 @@ import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
 import {
   AJOUTER_PAGE_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE,
-  EMPTY_PAGE_TEXT, MES_CAHIERS_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL,
+  EMPTY_PAGE_TEXT, FORMAT_BIENTOT_LABEL, FORMAT_LABEL, MES_CAHIERS_LABEL, PARTAGER_LABEL, SOMMAIRE_LABEL,
   detailSuppressionCahier, titreSuppressionCahier, titreSuppressionPage,
 } from '../cahier/content'
 import { ACCUEIL_LABEL } from '../components/enTeteContent'
@@ -116,7 +116,8 @@ function cahierAvecTexte(id: string, titre: string, texte: string): Cahier {
       title: 'Chapitre',
       rangees: [{
         id: `${id}-rangee`,
-        colonnes: [{ blocs: [{ kind: 'text', id: `${id}-bloc`, markdown: texte }] }],
+        alignement: 'haut',
+        colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: `${id}-bloc`, markdown: texte }] }],
       }],
     }],
   }
@@ -131,12 +132,12 @@ function cahierDeuxPages(): Cahier {
       {
         id: 'page-un',
         title: 'Introduction',
-        rangees: [{ id: 'rangee-un', colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-un', markdown: 'Premier' }] }] }],
+        rangees: [{ id: 'rangee-un', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'bloc-un', markdown: 'Premier' }] }] }],
       },
       {
         id: 'page-deux',
         title: 'Méthode',
-        rangees: [{ id: 'rangee-deux', colonnes: [{ blocs: [{ kind: 'text', id: 'bloc-deux', markdown: 'Second' }] }] }],
+        rangees: [{ id: 'rangee-deux', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'bloc-deux', markdown: 'Second' }] }] }],
       },
     ],
   }
@@ -691,6 +692,185 @@ describe('atelier — partage, fragment et ancien lien', () => {
     expect(wrapper.text()).toContain('[Cliquer](javascript:alert(1))')
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.find('a[href^="javascript"]').exists()).toBe(false)
+  })
+})
+
+describe('atelier — Rangées, colonnes, Encadrés et déplacements', () => {
+  function rangees(wrapper: ReturnType<typeof mount>) {
+    return page(wrapper).findAll('.atelier-rangee')
+  }
+
+  function blocs(wrapper: ReturnType<typeof mount>) {
+    return page(wrapper).findAll('.atelier-bloc')
+  }
+
+  async function ajouterRangee(wrapper: ReturnType<typeof mount>): Promise<void> {
+    await page(wrapper).find('.atelier-ajouter-rangee').trigger('click')
+    await nextTick()
+  }
+
+  it('ajoute une Rangée, des colonnes et choisit une répartition sensible', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Une colonne')
+
+    expect(rangees(wrapper)[0]!.findAll('.atelier-colonne')).toHaveLength(1)
+
+    await rangees(wrapper)[0]!.find('button[aria-label="Ajouter une colonne"]').trigger('click')
+    await nextTick()
+    let rangee = rangees(wrapper)[0]!
+    expect(rangee.findAll('.atelier-colonne')).toHaveLength(2)
+    expect(rangee.attributes('data-poids')).toBe('1 1')
+    expect(rangee.find('select').findAll('option').map((option) => option.text()))
+      .toEqual(['50 % · 50 %', '67 % · 33 %', '33 % · 67 %'])
+
+    await rangee.find('select').setValue('2 1')
+    await nextTick()
+    rangee = rangees(wrapper)[0]!
+    expect(rangee.attributes('data-poids')).toBe('2 1')
+
+    await rangee.find('button[aria-label="Inverser les colonnes"]').trigger('click')
+    await nextTick()
+    expect(rangees(wrapper)[0]!.attributes('data-poids')).toBe('1 2')
+    // Le texte déjà placé n'a pas bougé.
+    expect(rangees(wrapper)[0]!.text()).toContain('Une colonne')
+
+    // Trois colonnes au plus : le bouton d'ajout disparaît au troisième.
+    await rangees(wrapper)[0]!.find('button[aria-label="Ajouter une colonne"]').trigger('click')
+    await nextTick()
+    expect(rangees(wrapper)[0]!.findAll('.atelier-colonne')).toHaveLength(3)
+    expect(rangees(wrapper)[0]!.find('button[aria-label="Ajouter une colonne"]').exists()).toBe(false)
+  })
+
+  it('ajoute une Rangée et bascule son alignement', async () => {
+    const { wrapper } = await monter()
+    await ajouterRangee(wrapper)
+    await ajouterRangee(wrapper)
+
+    expect(rangees(wrapper)).toHaveLength(2)
+    await rangees(wrapper)[1]!.find('button[aria-label="Centrer la rangée"]').trigger('click')
+    await nextTick()
+    expect(rangees(wrapper)[1]!.find('.atelier-rangee__colonnes').classes())
+      .toContain('atelier-rangee__colonnes--centre')
+
+    await rangees(wrapper)[1]!.find('button[aria-label="Aligner la rangée en haut"]').trigger('click')
+    await nextTick()
+    expect(rangees(wrapper)[1]!.find('.atelier-rangee__colonnes').classes())
+      .not.toContain('atelier-rangee__colonnes--centre')
+  })
+
+  it('encadre deux Rangées contiguës et marque le cadre de la première à la dernière', async () => {
+    const { wrapper } = await monter()
+    await ajouterRangee(wrapper)
+    await ajouterRangee(wrapper)
+    await ajouterRangee(wrapper)
+
+    await rangees(wrapper)[0]!.find('button[aria-label="Encadrer la rangée"]').trigger('click')
+    await nextTick()
+    await rangees(wrapper)[1]!.find('button[aria-label="Encadrer la rangée"]').trigger('click')
+    await nextTick()
+
+    const [premiere, seconde, hors] = rangees(wrapper)
+    expect(premiere!.classes()).toContain('atelier-rangee--encadree')
+    expect(premiere!.classes()).toContain('atelier-rangee--encadre-debut')
+    expect(premiere!.classes()).not.toContain('atelier-rangee--encadre-fin')
+    expect(seconde!.classes()).toContain('atelier-rangee--encadree')
+    expect(seconde!.classes()).toContain('atelier-rangee--encadre-fin')
+    expect(hors!.classes()).not.toContain('atelier-rangee--encadree')
+
+    // La commande nomme maintenant le retrait de l'Encadré.
+    await rangees(wrapper)[0]!.find('button[aria-label="Retirer l’encadré de la rangée"]').trigger('click')
+    await nextTick()
+    expect(rangees(wrapper)[0]!.classes()).not.toContain('atelier-rangee--encadree')
+  })
+
+  it('déplace un Bloc avec Monter/Descendre et annonce sa nouvelle position', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Premier')
+    await ajouterTexte(wrapper, 'Second')
+
+    expect(blocs(wrapper).map((bloc) => bloc.text())).toEqual(['Premier', 'Second'])
+    await blocs(wrapper)[0]!.find('button[aria-label="Descendre le bloc"]').trigger('click')
+    await nextTick()
+    await nextTick()
+
+    expect(blocs(wrapper).map((bloc) => bloc.text())).toEqual(['Second', 'Premier'])
+    expect(wrapper.find('.atelier-annonce').text()).toBe('Bloc déplacé en position 2 sur 2')
+  })
+
+  it('déplace une Rangée avec Monter/Descendre et par glisser-déposer', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Première')
+    await ajouterRangee(wrapper)
+    await ajouterTexte(wrapper, 'Seconde')
+
+    const [premierId, secondId] = rangees(wrapper).map((rangee) => rangee.attributes('data-rangee'))
+    await rangees(wrapper)[1]!.find('button[aria-label^="Monter la rangée"]').trigger('click')
+    await nextTick()
+    await nextTick()
+
+    expect(rangees(wrapper).map((rangee) => rangee.attributes('data-rangee')))
+      .toEqual([secondId, premierId])
+    expect(wrapper.find('.atelier-annonce').text()).toBe('Rangée déplacée en position 1 sur 2')
+
+    // Le geste de glissement fait le même déplacement.
+    await rangees(wrapper)[0]!.find('button[aria-label^="Déplacer la rangée"]').trigger('dragstart')
+    await rangees(wrapper)[1]!.trigger('drop')
+    await nextTick()
+    expect(rangees(wrapper).map((rangee) => rangee.attributes('data-rangee')))
+      .toEqual([premierId, secondId])
+  })
+
+  it('crée une colonne en déposant un Bloc à côté, sans perdre son texte', async () => {
+    const { wrapper } = await monter()
+    await ajouterTexte(wrapper, 'Gauche')
+    await ajouterTexte(wrapper, 'Déplacé')
+
+    await blocs(wrapper)[1]!.find('button[aria-label^="Déplacer le bloc"]').trigger('dragstart')
+    await rangees(wrapper)[0]!.findAll('.atelier-colonne__bord--droite')[0]!.trigger('drop')
+    await nextTick()
+    await nextTick()
+
+    const colonnes = rangees(wrapper)[0]!.findAll('.atelier-colonne')
+    expect(colonnes).toHaveLength(2)
+    expect(colonnes[0]!.text()).toContain('Gauche')
+    expect(colonnes[1]!.text()).toContain('Déplacé')
+    expect(wrapper.find('.atelier-annonce').text()).toMatch(/^Bloc déplacé en position \d+ sur 2$/u)
+  })
+
+  it('offre le Format Web, et A4 et Diapositives marqués comme à venir', async () => {
+    const { wrapper } = await monter()
+    const format = wrapper.find('.atelier-format')
+
+    expect(format.attributes('aria-label')).toBe(FORMAT_LABEL)
+    const choix = format.findAll('button')
+    expect(choix.map((bouton) => bouton.attributes('data-format')))
+      .toEqual(['web', 'a4', 'diapositives'])
+    expect(choix[0]!.attributes('aria-pressed')).toBe('true')
+    expect(choix[0]!.attributes('disabled')).toBeUndefined()
+    expect(choix[1]!.attributes('disabled')).toBeDefined()
+    expect(choix[2]!.attributes('disabled')).toBeDefined()
+    expect(choix[2]!.text()).toContain('Diapositives')
+    expect(choix[2]!.text()).toContain(FORMAT_BIENTOT_LABEL)
+  })
+
+  it('tient la mise en page : colonnes empilées au téléphone, actions au survol ou au focus', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src', 'atelier', 'atelierPage.css'), 'utf8')
+    const mobile = source.slice(source.indexOf('@media (max-width: 760px) {'))
+
+    // Une Rangée à plusieurs colonnes se lit en une colonne sur téléphone.
+    expect(mobile).toMatch(/\.atelier-rangee__colonnes\s*\{\s*grid-template-columns:\s*1fr;?\s*\}/su)
+    // Les actions d'un Bloc restent cachées hors survol/focus, compactes au
+    // toucher, et chaque commande a un anneau de focus visible.
+    expect(source).toMatch(/\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0/su)
+    expect(source).toMatch(/\.atelier-bloc:hover > \.atelier-bloc__actions,[\s\S]*?\.atelier-bloc:focus-within > \.atelier-bloc__actions[^{]*\{[^}]*opacity:\s*1/su)
+    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-bloc__actions\s*\{[^}]*opacity:\s*0\.55/su)
+    expect(source).toMatch(/\.atelier-touch-only\s*\{\s*display:\s*none/su)
+    expect(source).toMatch(/@media \(max-width: 760px\), \(hover: none\)[\s\S]*?\.atelier-touch-only\s*\{\s*display:\s*inline-grid/su)
+    expect(source).toMatch(/\.atelier-format__choix:focus-visible\s*\{[^}]*outline:\s*2px solid/su)
+    // L'Encadré n'est qu'un cadre : pas de titre ni de contenu dans le modèle.
+    expect(source).toMatch(/\.atelier-rangee--encadree\s*\{[^}]*border-inline:\s*1px solid/su)
+    expect(source).toMatch(/\.atelier-rangee--encadre-debut\s*\{[^}]*border-top:\s*1px solid/su)
+    expect(source).toMatch(/\.atelier-rangee--encadre-fin\s*\{[^}]*border-bottom:\s*1px solid/su)
   })
 })
 

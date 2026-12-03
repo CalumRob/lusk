@@ -223,9 +223,138 @@
 
 /* --------------------------------------------------------- Rangées, Blocs */
 
-.atelier-rangees { display: grid; gap: var(--space-6); }
-.atelier-rangee { min-width: 0; }
-.atelier-colonne { display: grid; gap: var(--space-4); min-width: 0; }
+/* Le Format est un choix de présentation du Cahier, pas un thème. */
+.atelier-format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+  font: var(--type-figure-label);
+}
+.atelier-format__label {
+  margin-right: var(--space-2);
+  letter-spacing: var(--text-overline-tracking, 0.08em);
+  text-transform: uppercase;
+}
+.atelier-format__choix {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: var(--type-figure-label);
+  cursor: pointer;
+}
+.atelier-format__choix:hover:not(:disabled) { background: var(--editorial-paper-deep); }
+.atelier-format__choix:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-format__choix--actif {
+  border-color: var(--editorial-page-border-color);
+  background: var(--editorial-paper);
+}
+.atelier-format__choix:disabled { color: var(--muted); cursor: default; }
+.atelier-format__bientot {
+  color: var(--muted);
+  font: var(--type-figure-legend);
+  font-style: italic;
+}
+
+.atelier-rangees { display: grid; gap: 0; }
+.atelier-rangee {
+  position: relative;
+  min-width: 0;
+  /* La Rangée cadre ses colonnes ; le cadre de l'Encadré est distinct. Le
+     pas vertical vit dans la Rangée pour que deux Rangées encadrées se
+     touchent et dessinent un seul cadre continu. */
+  padding: var(--space-4) 0;
+}
+.atelier-rangee:first-child { padding-top: 0; }
+.atelier-rangee:last-child { padding-bottom: 0; }
+
+/* Le cadre d'Encadré ne porte rien : ni titre, ni source. Les Rangées
+   contiguës partagent une identité et dessinent un seul cadre. */
+.atelier-rangee--encadree {
+  padding-inline: var(--space-4);
+  border-inline: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+  background: color-mix(in srgb, var(--editorial-paper-deep) 45%, transparent);
+}
+.atelier-rangee--encadre-debut {
+  margin-top: var(--space-2);
+  border-top: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.atelier-rangee--encadre-fin {
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.atelier-rangee__commandes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  min-height: 28px;
+  margin-bottom: var(--space-1);
+  color: var(--muted);
+}
+.atelier-rangee__commande--active { color: var(--red); }
+.atelier-rangee__repartition {
+  min-height: 26px;
+  margin-inline: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--editorial-page-border-color);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: var(--type-figure-legend);
+}
+.atelier-rangee__repartition:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+
+.atelier-rangee__colonnes {
+  display: grid;
+  grid-template-columns: var(--poids-colonnes, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.atelier-rangee__colonnes--centre { align-items: center; }
+.atelier-colonne { position: relative; display: grid; gap: var(--space-4); min-width: 0; }
+
+/* Les bords de colonne ne s'offrent qu'au glissement d'un Bloc. */
+.atelier-colonne__bord {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  z-index: 2;
+  border-radius: 0;
+  pointer-events: none;
+}
+.atelier-colonne__bord--gauche { left: calc(-1 * var(--space-3)); }
+.atelier-colonne__bord--droite { right: calc(-1 * var(--space-3)); }
+.atelier-rangees--glisse .atelier-colonne__bord { pointer-events: auto; }
+.atelier-rangees--glisse .atelier-colonne__bord:hover,
+.atelier-colonne__bord--actif {
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  outline: 1px dashed var(--red);
+}
+
+.atelier-bloc-zone { position: relative; min-width: 0; }
+.atelier-bloc-zone--depot::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: -6px;
+  height: 2px;
+  background: var(--red);
+  pointer-events: none;
+  z-index: 3;
+}
+.atelier-bloc--glisse { opacity: 0.4; }
+.atelier-rangee--survolee { outline: 1px dashed var(--red); outline-offset: 4px; }
 
 .atelier-bloc { position: relative; min-width: 0; }
 .atelier-bloc__actions {
@@ -242,6 +371,21 @@
 .atelier-bloc:focus-within > .atelier-bloc__actions,
 .atelier-bloc__actions--visibles { opacity: 1; }
 .atelier-bloc__actions--visibles { position: static; display: flex; justify-content: flex-end; }
+
+.atelier-touch-only { display: none; }
+
+/* L'annonce est lue, jamais vue. */
+.atelier-annonce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 .atelier-libelle {
   display: block;
@@ -371,6 +515,7 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 @media (max-width: 760px), (hover: none) {
   .atelier-page__actions { position: static; opacity: 0.55; }
   .atelier-bloc__actions { position: static; display: flex; justify-content: flex-end; opacity: 0.55; }
+  .atelier-touch-only { display: inline-grid; }
 }
 
 @media (max-width: 760px) {
@@ -378,6 +523,13 @@ dialog.cahier-dialog.atelier-dialog-suppression {
   /* Le sommaire passe avant la Page ; la Page suit (ordre du DOM, partagé). */
   .atelier .cahier-main { display: contents; }
   .atelier-page { padding: 0 var(--space-4) 40px; border: 0; box-shadow: none; }
+  /* Une Rangée empile ses colonnes dans l'ordre de lecture ; le ratio
+     enregistré reste dans le Cahier, il ne s'applique qu'au Format Web. */
+  .atelier-rangee__colonnes { grid-template-columns: 1fr; }
+  .atelier-rangee__colonnes--centre { align-items: start; }
+  .atelier-rangee--encadree { padding-inline: var(--space-3); }
+  .atelier-rangee__commandes { gap: 2px; }
+  .atelier-format { margin-bottom: var(--space-3); }
 }
 
 @media (prefers-reduced-motion: reduce) {

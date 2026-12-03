@@ -113,3 +113,75 @@ export function detailSuppressionCahier(nombrePages: number): string {
 
 export const SUPPRIMER_LABEL = 'Supprimer'
 export const ANNULER_LABEL = 'Annuler'
+
+/* ------------------------------------- Rangées, colonnes et Blocs (#1273) */
+
+/** Les commandes de composition d'une Page : Rangées, colonnes, Blocs. */
+export const AJOUTER_RANGEE_LABEL = 'Ajouter une rangée'
+export const MONTER_RANGEE_LABEL = 'Monter la rangée'
+export const DESCENDRE_RANGEE_LABEL = 'Descendre la rangée'
+export const ENCADRER_RANGEE_LABEL = 'Encadrer la rangée'
+export const RETIRER_ENCADRE_LABEL = 'Retirer l’encadré de la rangée'
+export const CENTRER_RANGEE_LABEL = 'Centrer la rangée'
+export const ALIGNER_HAUT_RANGEE_LABEL = 'Aligner la rangée en haut'
+export const INVERSER_COLONNES_LABEL = 'Inverser les colonnes'
+export const AJOUTER_COLONNE_LABEL = 'Ajouter une colonne'
+export const REPARTITION_LABEL = 'Répartition des colonnes'
+export const RETIRER_RANGEE_LABEL = 'Retirer la rangée'
+export const MONTER_BLOC_LABEL = 'Monter le bloc'
+export const DESCENDRE_BLOC_LABEL = 'Descendre le bloc'
+export const TROIS_COLONNES_MAX_TEXT = 'Une rangée porte trois colonnes au plus.'
+
+export type LibelleDeplacement = 'Bloc' | 'Rangée' | 'Page'
+
+/** Le nom accessible d'une poignée de glissement, position et bornes comprises. */
+export function poigneeRangeeLabel(position: number, total: number): string {
+  return `Déplacer la rangée, position ${position} sur ${total} : glisser, ou flèches haut et bas`
+}
+
+export function poigneeBlocLabel(position: number, total: number): string {
+  return `Déplacer le bloc, position ${position} sur ${total} : glisser, ou flèches haut et bas`
+}
+
+/**
+ * L'annonce d'un déplacement réussi, la même pour une Page, une Rangée ou un
+ * Bloc : c'est l'opération qui est partagée, pas seulement le geste.
+ */
+export function annonceDeplacement(
+  libelle: LibelleDeplacement,
+  position: number,
+  total: number,
+): string {
+  const accord = libelle === 'Bloc' ? 'déplacé' : 'déplacée'
+  return `${libelle} ${accord} en position ${position} sur ${total}`
+}
+
+/** L'annonce d'un déplacement impossible à une extrémité. */
+export function annonceExtremite(libelle: LibelleDeplacement, premiere: boolean): string {
+  return `${libelle} déjà en ${premiere ? 'première' : 'dernière'} position`
+}
+
+/** La part de chaque colonne, en pourcentage, pour le choix de répartition. */
+export function libelleRepartition(poids: readonly number[]): string {
+  const total = poids.reduce((somme, part) => somme + part, 0)
+  return poids.map((part) => `${Math.round((part / total) * 100)} %`).join(' · ')
+}
+
+/* -------------------------------------------------------------- Format */
+
+/** Le Format de rendu : Web aujourd'hui, A4 et Diapositives à venir. */
+export const FORMAT_LABEL = 'Format'
+export const FORMAT_BIENTOT_LABEL = 'bientôt'
+
+export interface ChoixFormat {
+  id: 'web' | 'a4' | 'diapositives'
+  label: string
+  disponible: boolean
+}
+
+export const FORMATS: readonly ChoixFormat[] = [
+  { id: 'web', label: 'Web', disponible: true },
+  { id: 'a4', label: 'A4', disponible: false },
+  { id: 'diapositives', label: 'Diapositives', disponible: false },
+]
+
