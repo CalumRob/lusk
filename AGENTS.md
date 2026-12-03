@@ -123,6 +123,10 @@ Layers, cheapest first:
    green detector is not evidence that the rendered page matches the reference; the recorded
    before/after receipts are. For a ticket that must leave a surface pixel-identical, capture both
    before and after against the same fixture and report any difference that cannot be justified.
+   **Owner live check (owner, 2026-12-03).** Territory pages, `/carte` and the **Atelier** are merged
+   only after the owner has used the change live (a dev server on the PR branch). Screenshots are the
+   orchestrator's pre-check, not a sign-off: an Atelier PR whose screenshots looked right was merged
+   with clumsy interactions and developer vocabulary in reader-facing text.
 
 Intent usage policy — *enforce-in-docs, method-as-skills*: intent skills are invoked at milestones
 by the orchestrator, never standing. `fortify` = edge-state inventory → issue generator;
