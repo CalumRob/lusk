@@ -130,13 +130,9 @@ def _jsonb_ordered(value):
     return value
 
 
-def _cellule_status_name(code):
-    """The Statut de Cellule name for a stored smallint code."""
-    if code is None:
-        return None
-    index = int(code) - 1
-    from api.read_rows import CELLULE_STATUSES
-    return CELLULE_STATUSES[index] if 0 <= index < len(CELLULE_STATUSES) else None
+# `cellule_statut_nom(1)` is 'measured'; the reader maps the code directly so a
+# one-territory read does not re-derive the name per packed position.
+_CELLULE_MEASURED_CODE = 1
 
 
 def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
@@ -167,9 +163,9 @@ def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
         statuses = bloc.statuses or []
         measures_map = {}
         for index, measure in enumerate(measures):
-            status = _cellule_status_name(statuses[index]) if index < len(statuses) else None
             value = values[index] if index < len(values) else None
-            measures_map[measure] = value if status == "measured" else None
+            code = statuses[index] if index < len(statuses) else None
+            measures_map[measure] = value if code == _CELLULE_MEASURED_CODE else None
         metadata = attributes.get(typequ_value) or {}
         rows.append((
             bloc.target_id, bloc.target_type, typequ_value,
@@ -216,8 +212,8 @@ def _cellule_summary_rows(conn, territory_type, territory_ids, measures):
         for index, measure in enumerate(axis_measures):
             if measure not in wanted:
                 continue
-            status = _cellule_status_name(statuses[index]) if index < len(statuses) else None
-            available = status == "measured"
+            code = statuses[index] if index < len(statuses) else None
+            available = code == _CELLULE_MEASURED_CODE
             value = values[index] if index < len(values) else None
             rows.append((
                 bloc.target_id, measure, value if available else None,

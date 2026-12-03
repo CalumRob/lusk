@@ -33,8 +33,8 @@ SUMMARY_FIELDS = default_resource_grammar().semantic_by_id[
     "aedar_territory_summary"]["fields"]
 REPETITIONS = 20
 ROUNDS = 25
-HTTP_REPETITIONS = 5
-HTTP_ROUNDS = 15
+HTTP_REPETITIONS = 3
+HTTP_ROUNDS = 40
 
 
 def _percentiles(values):
