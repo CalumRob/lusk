@@ -50,10 +50,6 @@ import {
   type Cahier, type CahierPage, type CahierRangee, type FigureBloc, type TextBloc,
 } from '@/cahier/cahier'
 import { cahierSources, cellulesLiees } from '@/cahier/figure/grammar'
-import {
-  FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
-  FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
-} from '@/cahier/figure/content'
 import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
 import CahierFigure from '@/cahier/figure/CahierFigure.vue'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
@@ -70,7 +66,9 @@ import {
   AJOUTER_COLONNE_LABEL, AJOUTER_FIGURE_LABEL, AJOUTER_RANGEE_LABEL, AJOUTER_TEXTE_LABEL,
   ALIGNER_HAUT_RANGEE_LABEL, ANNULER_LABEL, ATELIER_LABEL, CAHIER_FIGURES_ENABLED,
   CENTRER_RANGEE_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT,
-  ENCADRER_RANGEE_LABEL, FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
+  ENCADRER_RANGEE_LABEL, FIGURE_REFERENCE_INDISPONIBLE_TEXT, FIGURE_RECHERCHE_INDISPONIBLE_TEXT,
+  FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   INVERSER_COLONNES_LABEL, LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT,
   NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL, REPARTITION_LABEL,
   RETIRER_ENCADRE_LABEL, RETIRER_RANGEE_LABEL, SOMMAIRE_LABEL, SOURCES_LABEL,
@@ -204,6 +202,9 @@ watch([discovery, cahier, retryMetadonneesThemes], () => {
 }, { immediate: true })
 
 const sourcesMetadonneesEnEchec = computed(() => metadonneesThemesErreur.value.length > 0)
+/** The metadata failure is the only read failure: it owns the Sources message and its retry. */
+const erreurSourcesMetadonnees = computed(() => sourcesMetadonneesEnEchec.value &&
+  !figuresErreur.value && !referenceErreur.value && !catalogueErreur.value)
 function retrySourcesMetadonnees(): void {
   metadonneesThemesErreur.value = []
   retryMetadonneesThemes.value += 1
@@ -264,6 +265,20 @@ const signatureFigures = computed(() => JSON.stringify(figuresLues.value.map((fi
 }))))
 const sourcesCahier = computed(() => cahierSources(
   cahierFigures(cahier.value), cohorts.value, discovery.value ?? [], metadonneesThemes.value))
+
+/**
+ * L'unique état de chargement des lectures : ses trois propriétaires (catalogue,
+ * référence, valeurs) en sont la source. La Figure et la page Sources lisent
+ * cette seule vérité, pour que leurs messages ne puissent jamais diverger.
+ */
+const lecturesEnChargement = computed(() =>
+  catalogueChargement.value || referenceChargement.value || figuresChargement.value ||
+  metadonneesThemesChargement.value)
+
+/** L'unique erreur des lectures, quelle qu'en soit l'étape fautive. */
+const erreurLectures = computed(() =>
+  figuresErreur.value ?? referenceErreur.value ?? catalogueErreur.value ??
+  (erreurSourcesMetadonnees.value ? FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT : null))
 
 /** Les identités sélectionnables du Cahier courant, Pages puis Sources. */
 function idsSelectionnables(candidate: Cahier = cahier.value): string[] {
@@ -510,6 +525,7 @@ async function lireFigures(): Promise<void> {
     cohorts.value = resultat
   } catch {
     if (sequence !== sequenceFigures || controleur.signal.aborted) return
+    cohorts.value = []
     figuresErreur.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
     if (sequence === sequenceFigures) figuresChargement.value = false
@@ -1409,6 +1425,8 @@ onBeforeUnmount(() => {
                             :reference="reference ?? []"
                             :cohorts="cohorts"
                             :discovery="discovery ?? []"
+                            :loading="lecturesEnChargement"
+                            :erreur="erreurLectures"
                             @update="mettreAJourFigure(bloc.id, $event)"
                             @remove="retirerFigure(bloc.id)"
                             @move="deplacerBlocDUnCran(pageCourante.id, bloc.id, $event)"
@@ -1443,9 +1461,6 @@ onBeforeUnmount(() => {
 
                 <p v-if="!pageHasBlocs(pageCourante)" class="atelier-page__vide">
                   {{ EMPTY_PAGE_TEXT }}
-                </p>
-                <p v-if="figuresErreur || referenceErreur || catalogueErreur" class="atelier-figure-erreur" role="alert">
-                  {{ figuresErreur ?? referenceErreur ?? catalogueErreur }}
                 </p>
 
                 <div class="atelier-page__ajouts">
@@ -1487,12 +1502,17 @@ onBeforeUnmount(() => {
                     {{ SOURCES_LABEL }}
                   </h2>
                 </header>
-                <p v-if="sourcesMetadonneesEnEchec" class="atelier-figure-erreur" role="alert">
-                  {{ FIGURE_SOURCES_METADONNEES_INDISPONIBLES_TEXT }}
-                  <button type="button" @click="retrySourcesMetadonnees">Réessayer</button>
+                <p
+                  v-if="sourcesCahier.length === 0"
+                  class="atelier-sources__vide"
+                  :role="erreurLectures ? 'alert' : undefined"
+                >
+                  {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
+                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">Réessayer</button>
                 </p>
-                <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide">
-                  {{ figuresChargement || metadonneesThemesChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT }}
+                <p v-if="sourcesCahier.length > 0 && erreurSourcesMetadonnees" class="atelier-figure-erreur" role="alert">
+                  {{ erreurLectures }}
+                  <button type="button" @click="retrySourcesMetadonnees">Réessayer</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li

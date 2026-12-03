@@ -24,7 +24,8 @@ import { isRecord } from '@/payload/semanticRows'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import {
-  FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark, type CahierFigureSpec,
+  FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS,
+  type FigureLevel, type FigureMark, type CahierFigureSpec,
 } from './figure/types'
 
 export const CAHIER_SCHEMA_VERSION = 2 as const
@@ -163,7 +164,7 @@ const isFigureCell = (value: unknown): boolean => {
 /** Le chemin fautif d'une Figure, ou null : jamais de démi-Figure acceptée. */
 function figureInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
 
@@ -182,15 +183,29 @@ function figureInvalidPath(value: unknown): string | null {
 
   const display = value.display
   if (!isRecord(display) ||
-      !hasOnlyKeys(display, ['title', 'axisTitles', 'legend', 'sources']) ||
-      !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean')) {
+      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources']) ||
+      !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean') ||
+      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean')) {
     return 'figure.display'
   }
 
   const texts = value.texts
-  if (!isRecord(texts) || !hasOnlyKeys(texts, ['title', 'x', 'y']) ||
-      !['title', 'x', 'y'].every((key) => texts[key] === undefined || typeof texts[key] === 'string')) {
+  if (!isRecord(texts) || !hasOnlyKeys(texts, ['title', 'subtitle', 'x', 'y', 'legend']) ||
+      !['title', 'subtitle', 'x', 'y', 'legend'].every((key) =>
+        texts[key] === undefined || typeof texts[key] === 'string')) {
     return 'figure.texts'
+  }
+
+  const alignments = value.alignments
+  if (alignments !== undefined) {
+    const alignementsValides = FIGURE_ALIGNMENTS as readonly string[]
+    if (!isRecord(alignments) || !hasOnlyKeys(alignments, ['title', 'subtitle']) ||
+        !['title', 'subtitle'].every((key) => {
+          const texte = alignments[key]
+          return texte === undefined || (typeof texte === 'string' && alignementsValides.includes(texte))
+        })) {
+      return 'figure.alignments'
+    }
   }
   return null
 }

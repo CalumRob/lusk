@@ -57,7 +57,7 @@ function chipStyle(key: string): Record<string, string> | undefined {
         <span class="cahier-figure-legend-label">{{ entry.label }}</span>
         <strong v-if="props.counts && entry.key in props.counts" class="cahier-figure-legend-count">{{ props.counts[entry.key] }}</strong>
       </button>
-      <template v-else><CahierFigureLegendMark :entry="entry" :icons="props.icons" :mark-color="props.markColors?.[entry.key]" /><span class="cahier-figure-legend-label">{{ entry.label }}</span><strong v-if="props.counts && entry.key in props.counts" class="cahier-figure-legend-count">{{ props.counts[entry.key] }}</strong></template>
+      <template v-else><CahierFigureLegendMark :entry="entry" :icons="props.icons" :mark-color="props.markColors?.[entry.key]" /><slot name="label" :entry="entry"><span class="cahier-figure-legend-label">{{ entry.label }}</span></slot><strong v-if="props.counts && entry.key in props.counts" class="cahier-figure-legend-count">{{ props.counts[entry.key] }}</strong></template>
     </li>
   </ul>
 </template>

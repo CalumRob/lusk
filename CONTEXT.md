@@ -255,7 +255,7 @@ The unit of layout within a Cahier page: one to three columns of relative widths
 _Avoid_: section (retired), grille, ligne (storage)
 
 **Encadré** (owner, 2026-12-02):
-A visual frame around one or more consecutive Rangées. Purely visual separation: it carries no title, sources, export or availability of its own.
+A visual frame placed like a Bloc — full width or inside a column — holding Blocs of its own (container model, owner 2026-12-03, ADR-0051 amendment; formerly a frame over consecutive Rangées). It grows and shrinks by row and by column; one level only (no Encadré in an Encadré). Purely visual separation: it carries no title, sources, export or availability of its own.
 _Avoid_: section, carte, card
 
 **Format** (owner, 2026-12-02):

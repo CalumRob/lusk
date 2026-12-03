@@ -1,7 +1,7 @@
 /**
- * « Ajouter une figure » (#1272) : les Préréglages d'abord, puis la grammaire
- * ouverte ; deux recherches donnent deux Cellules entièrement adressées et
- * l'ajout est un Préréglage en données, pas un type codé.
+ * « Ajouter une figure » (#1272, #1306) : les styles de figure d'abord, puis
+ * le choix des indicateurs ; deux recherches donnent deux indicateurs
+ * entièrement adressés et l'ajout est un style en données, pas un type codé.
  */
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -17,21 +17,23 @@ function monte(discovery: readonly FigureDiscoveryResource[] = atelierDiscoveryF
   })
 }
 
-describe('constructeur de figure — Préréglages puis grammaire', () => {
-  it('offre le nuage en Préréglage, avec sa marque et ses encodages', () => {
+describe('constructeur de figure — styles puis indicateurs', () => {
+  it('offre chaque style en carte, sans titre interne ni lien vers la grammaire', () => {
     const wrapper = monte()
-    expect(wrapper.text()).toContain('Préréglages')
+    expect(wrapper.text()).not.toContain('Préréglages')
+    expect(wrapper.text()).not.toContain('grammaire')
     expect(wrapper.get('.prereglage__label').text()).toBe('Nuage de points')
-    expect(wrapper.text()).toContain('Ouvrir la grammaire')
+    expect(wrapper.get('.prereglage__description').text())
+      .toBe('Comparer deux indicateurs : chaque territoire est un point.')
     wrapper.unmount()
   })
 
-  it('ouvre la grammaire, choisit deux Cellules et ajoute une Figure', async () => {
+  it('ouvre le choix des indicateurs et ajoute une Figure', async () => {
     const wrapper = monte()
     await wrapper.get('.prereglage').trigger('click')
 
-    expect(wrapper.text()).toContain('Grammaire de la figure')
-    expect(wrapper.text()).toContain('Marque')
+    expect(wrapper.text()).toContain('Choisir les indicateurs')
+    expect(wrapper.text()).not.toContain('Marque')
     expect(wrapper.get('.constructeur-figure__ajouter').attributes('disabled')).toBeDefined()
 
     const x = wrapper.get('#figure-x-q')
@@ -57,7 +59,7 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
       coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2' },
     })
     expect(figure.encodings.y).toEqual({ resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } })
-    expect(figure.display).toEqual({ title: true, axisTitles: true, legend: true, sources: true })
+    expect(figure.display).toEqual({ title: true, subtitle: false, axisTitles: true, legend: true, sources: true })
     wrapper.unmount()
   })
 
@@ -90,7 +92,7 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
 
     await wrapper.get('.constructeur-figure__niveau select').setValue('epci')
 
-    expect(wrapper.get('.constructeur-figure__message').text()).toContain('pas publiée à ce niveau')
+    expect(wrapper.get('.constructeur-figure__message').text()).toContain('n’est pas publié à ce niveau')
     expect(wrapper.find('#figure-y-q').exists()).toBe(true)
     expect(wrapper.get('.constructeur-figure__ajouter').attributes('disabled')).toBeDefined()
     wrapper.unmount()
@@ -126,13 +128,13 @@ describe('constructeur de figure — Préréglages puis grammaire', () => {
     wrapper.unmount()
   })
 
-  it('revient aux Préréglages sans garder le brouillon', async () => {
+  it('revient au choix du style sans garder le brouillon', async () => {
     const wrapper = monte()
     await wrapper.get('.prereglage').trigger('click')
     await wrapper.get('#figure-x-q').setValue('médecin vélo 15')
     await wrapper.findAll('#figure-x-list .resultat')[0]!.trigger('click')
+    expect(wrapper.get('.constructeur-figure__retour').text()).toBe('Choisir un autre style de figure')
     await wrapper.get('.constructeur-figure__retour').trigger('click')
-    expect(wrapper.text()).toContain('Préréglages')
     expect(wrapper.find('.prereglage').exists()).toBe(true)
     wrapper.unmount()
   })
