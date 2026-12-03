@@ -43,6 +43,7 @@ import {
 } from '@/fiche/sousGroupes'
 import type { FigureLecture, LigneLQ } from '@/fiche/sousGroupes'
 import { libelleDetail, libelleIndicateur } from '@/fiche/libelles'
+import { NOMS_THEMES } from '@/fiche/onglets'
 import { handoffExploration, passarellesLecture } from '@/fiche/explorationHandoff'
 import type { PassarelleLecture } from '@/fiche/explorationHandoff'
 import {
@@ -476,7 +477,7 @@ export function matiereTheme(
 
   return {
     theme,
-    nomTheme: metadata.label,
+    nomTheme: NOMS_THEMES[theme],
     nomTerritoire: ref.nom,
     groupes,
     preuves: registrePreuves(payload, metadata, groupes),

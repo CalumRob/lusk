@@ -762,7 +762,6 @@ export interface SousGroupeMetadata {
  */
 export interface ThemeMetadata {
   theme: Theme
-  label: string
   subgroups: SousGroupeMetadata[]
   indicator_keys: string[]
   /**

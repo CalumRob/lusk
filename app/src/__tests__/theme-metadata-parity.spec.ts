@@ -35,6 +35,9 @@ describe('métadonnées de thème — autorité canonique et snapshot public', (
       const snapshot = lire(publicDir, theme) as Record<string, unknown>
       const presentation = { ...canonical }
       for (const champ of horsNavigateur) delete presentation[champ]
+      // le libellé du thème n'est pas rendu par l'app (NOMS_THEMES, #1292) ; le
+      // snapshot public généré suit la prochaine publication — pas de parité sur `label`
+      delete presentation.label
       // #868 : la figure de présentation des sous-groupes est app-owned — non servie
       if (Array.isArray(presentation.subgroups)) {
         presentation.subgroups = presentation.subgroups.map((g: Record<string, unknown>) => {
@@ -48,7 +51,9 @@ describe('métadonnées de thème — autorité canonique et snapshot public', (
       for (const groupe of (snapshot.subgroups ?? []) as Array<Record<string, unknown>>) {
         expect(groupe, `${theme} subgroup figure not served`).not.toHaveProperty('figure')
       }
-      expect(snapshot, theme).toEqual(presentation)
+      const snapshotSansLabel = { ...snapshot }
+      delete snapshotSansLabel.label
+      expect(snapshotSansLabel, theme).toEqual(presentation)
     }
   })
 

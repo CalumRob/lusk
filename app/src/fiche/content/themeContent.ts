@@ -470,7 +470,6 @@ export type ContentUnit = MobiliteContentUnit
 
 export interface ThemeContent {
   theme: 'mobilite'
-  label: 'Mobilité'
   territory: TerritoryIdentity
   introduction: readonly TextBlock[]
   units: readonly ContentUnit[]
@@ -655,7 +654,6 @@ export function resolveMobiliteThemeContent(facts: TerritoryFacts, metadata?: Th
 
   return {
     theme: 'mobilite',
-    label: 'Mobilité',
     territory: facts.territory,
     introduction: accessUnit.introduction,
     units: [accessUnit, sharingUnit, transitUnit],

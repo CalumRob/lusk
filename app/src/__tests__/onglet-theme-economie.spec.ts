@@ -55,7 +55,7 @@ describe('OngletTheme — the two app-owned subgroups (3 indicateurs)', () => {
   it('renders the theme overline from metadata and subgroups in app order', async () => {
     const wrapper = await monter('22001')
 
-    expect(wrapper.find('.onglet-theme-overline').text()).toBe('Économie/Emploi')
+    expect(wrapper.find('.onglet-theme-overline').text()).toBe('Économie')
     const titres = wrapper.findAll('.sous-groupe-titre').map((t) => t.text())
     expect(titres).toEqual(['Santé et taille du tissu productif', 'La structure verte'])
   })

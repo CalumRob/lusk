@@ -59,7 +59,7 @@ const payloadSixThemes: Payload = {
 const LIBELLES_PAR_THEME: Array<[Theme, string]> = [
   ['demographie', 'Démographie'],
   ['habitat', 'Habitat'],
-  ['economie', 'Économie/Emploi'],
+  ['economie', 'Économie'],
   ['milieux', 'Milieux'],
   ['programmes', 'Programmes et subventions'],
 ]

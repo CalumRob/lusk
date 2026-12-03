@@ -893,7 +893,7 @@ describe('ProductionMobiliteAedar', () => {
     const firstPage = cahierPaginationFor(payload, content).entries[0]
     expect(firstPageHeading.find('.page-heading-index').text()).toContain(String(firstPage?.page).padStart(2, '0'))
     expect(firstPageHeading.find('h2').text()).toBe(content.units[0]?.label)
-    expect(firstPageHeading.find('.page-heading-theme').text()).toBe(content.label)
+    expect(firstPageHeading.find('.page-heading-theme').text()).toBe('Mobilité')
     expect(firstPageHeading.find('.page-heading-context-separator').text()).toBe('·')
     expect(firstPageHeading.find('.page-heading-territory').text()).toBe(content.territory.name)
     expect(wrapper.find('.page-margin').exists()).toBe(false)

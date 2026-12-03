@@ -55,7 +55,7 @@ import {
 import type { CoucheProgramme } from '@/carte/programmesCouches'
 import { echelleValeurs } from '@/carte/seuils'
 import { groupesCouchesCarte } from '@/fiche/content/ficheGrammar'
-import { idOnglet, idPanneau } from '@/fiche/onglets'
+import { idOnglet, idPanneau, NOMS_THEMES } from '@/fiche/onglets'
 import type { SlugOnglet } from '@/fiche/onglets'
 import { NIVEAUX_MASQUE } from '@/geo/types'
 import type { NiveauMasque } from '@/geo/types'
@@ -662,7 +662,7 @@ const classesFond = computed(() =>
       <ThemeTabs
         :themes="themes"
         :selected="selectionOnglet"
-        libelle-premier="Programmes et subventions"
+        :libelle-premier="NOMS_THEMES.programmes"
         premier-slug="programmes"
         @select="choisirOnglet"
       />

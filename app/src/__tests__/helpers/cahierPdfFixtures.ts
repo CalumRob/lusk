@@ -270,7 +270,6 @@ export function capturePdfFixture(
     nativeRender: {
       content: {
         theme: fixture.content.theme,
-        label: fixture.content.label,
         territory: fixture.content.territory,
         introduction: [],
         sourceRegister: [],

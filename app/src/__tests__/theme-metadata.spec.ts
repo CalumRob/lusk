@@ -187,7 +187,6 @@ describe('validerThemeMetadata — rejette la dérive, fort', () => {
     // inventée pour remplir le registre.
     const meta = validerThemeMetadata(metadonneesThemesFixtures.programmes, 'theme_programmes.json')
     expect(meta.theme).toBe('programmes')
-    expect(meta.label).toBe('Programmes et subventions')
     expect(meta.story_keys).toEqual([])
     expect(meta.subgroups.map((g) => g.key)).toEqual(['couverture', 'subventions'])
     for (const groupe of meta.subgroups) {

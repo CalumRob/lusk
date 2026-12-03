@@ -801,7 +801,7 @@ describe('CarteView — la carte avec fond publié', () => {
       'Mobilité',
       'Démographie',
       'Habitat',
-      'Économie/Emploi',
+      'Économie',
       'Milieux',
     ])
   })
@@ -1175,7 +1175,7 @@ describe('CarteView — la carte neutre d’abord (T7, #303 — le wait-set de l
       'Mobilité',
       'Démographie',
       'Habitat',
-      'Économie/Emploi',
+      'Économie',
       'Milieux',
     ])
     expect(demandes.filter((f) => f.startsWith('indicateurs_') || f.startsWith('histoires_'))).toEqual([])
@@ -1344,7 +1344,7 @@ describe('CarteView — #901 : onglets + admission ?theme= depuis le REGISTRE TH
     'Mobilité',
     'Démographie',
     'Habitat',
-    'Économie/Emploi',
+    'Économie',
     'Milieux',
   ]
   const fichiersNumeriques = (demandes: string[]) =>

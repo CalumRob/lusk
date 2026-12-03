@@ -1649,11 +1649,7 @@ export function validerThemeMetadata(
     `thème inconnu « ${theme} » — attendu l'un de ${THEMES_CANONIQUES.join(' | ')}`,
   )
 
-  // 2. le label du thème
-  const label = lireChaine(meta, 'label', fichier, 0)
-  exiger(label.length > 0, fichier, 0, 'le label du thème est absent ou vide')
-
-  // 3. les clés d'indicateurs — le registre du thème
+  // 2. les clés d'indicateurs — le registre du thème
   const indicator_keys = lireTableauChaines(meta, 'indicator_keys', fichier, 0)
   exiger(indicator_keys.length > 0, fichier, 0, '« indicator_keys » : la liste des clés d\u2019indicateurs est vide')
 
@@ -2253,7 +2249,6 @@ export function validerThemeMetadata(
 
   return {
     theme,
-    label,
     subgroups,
     indicator_keys,
     story_keys,

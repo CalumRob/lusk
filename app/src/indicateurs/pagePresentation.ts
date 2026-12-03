@@ -1,5 +1,6 @@
 import { CONTENU_CATALOGUE_INDICATEURS } from './catalogueContent'
 import { LIBELLES_INDICATEURS_APP } from '@/fiche/content/libellesAffichage'
+import { NOMS_THEMES } from '@/fiche/onglets'
 import { orderedSeriesAdapterFor } from '@/payload/orderedSeriesAdapter'
 import type { SemanticResourceDeclaration } from '@/payload/semanticResourceClient'
 import type { IndicatorPageMetadata, Theme } from '@/payload/types'
@@ -48,7 +49,7 @@ export function presentationPageIndicateur(
     if (!page) continue
     return {
       theme,
-      themeLabel: themeContent.label,
+      themeLabel: NOMS_THEMES[themeContent.theme],
       resourceKey: page.resourceKey,
       // The short app-owned wording wins only where it is already curated as
       // fact-free. Thresholds, years, category bands and scopes stay with the
