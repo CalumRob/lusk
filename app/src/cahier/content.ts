@@ -11,3 +11,15 @@ export const DEFAULT_PAGE_TITLE = 'Page sans titre'
 
 /** The one label of the Cahier sommaire, Atelier and production alike. */
 export const SOMMAIRE_LABEL = 'Sommaire'
+
+/**
+ * Les figures ne sont pas encore offertes (#1272). Ce seul drapeau commande
+ * la présence de « Ajouter une figure » et la mention de l'état vide : #1272
+ * le passe à true et rien d'autre ne bouge.
+ */
+export const CAHIER_FIGURES_ENABLED = false
+
+/** L'état vide dit exactement ce que cette tranche permet. */
+export const EMPTY_PAGE_TEXT = CAHIER_FIGURES_ENABLED
+  ? 'Cette page est vide : ajoutez un texte ou une figure.'
+  : 'Cette page est vide : ajoutez un texte.'

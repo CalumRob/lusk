@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { encodeAtelierLink, type AtelierState, type Codec } from '../atelier'
 import { CAHIER_SCHEMA_VERSION, type Cahier } from '../cahier/cahier'
-import { DEFAULT_PAGE_TITLE, SOMMAIRE_LABEL } from '../cahier/content'
+import {
+  CAHIER_FIGURES_ENABLED, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL,
+} from '../cahier/content'
 import { createDeviceCahierStore } from '../cahier/deviceStore'
 import { decodeCahierFragment, encodeCahierFragment } from '../cahier/fragment'
 import { routes } from '../router'
@@ -151,8 +153,11 @@ describe('atelier — page blanche du Cahier', () => {
     expect(premiere.find('.page-heading-index').text()).toContain('01')
     expect(premiere.find('.page-heading-index').text()).toContain('/01')
     expect(premiere.find('button.atelier-ajouter-texte').text()).toContain('Ajouter un texte')
-    // #1272 : la figure est visible mais pas encore offerte.
-    expect(premiere.find('button.atelier-ajouter-figure').attributes('disabled')).toBeDefined()
+    // #1272 : la figure n'est pas encore offerte, donc pas de bouton du tout.
+    expect(CAHIER_FIGURES_ENABLED).toBe(false)
+    expect(premiere.find('button.atelier-ajouter-figure').exists()).toBe(false)
+    expect(premiere.find('.atelier-page__vide').text()).toBe(EMPTY_PAGE_TEXT)
+    expect(EMPTY_PAGE_TEXT).toBe('Cette page est vide : ajoutez un texte.')
   })
 
   it('ne montre pas la page Sources ni son entrée tant qu’aucune figure n’existe', async () => {
@@ -199,7 +204,8 @@ describe('atelier — textes et ancres', () => {
     await section.find('button[aria-label="Enregistrer le texte"]').trigger('click')
 
     expect(page(wrapper).find('.atelier-md').exists()).toBe(false)
-    expect(page(wrapper).find('button.atelier-ajouter-figure').attributes('disabled')).toBeDefined()
+    expect(page(wrapper).find('button.atelier-ajouter-figure').exists()).toBe(false)
+    expect(page(wrapper).find('.atelier-page__vide').text()).toBe(EMPTY_PAGE_TEXT)
   })
 })
 
@@ -524,6 +530,13 @@ describe('atelier — structure visuelle du Cahier', () => {
       expect(source).toContain('SOMMAIRE_LABEL')
       expect(source).not.toContain('Sommaire du cahier')
     }
+  })
+
+  it('tire la présence des figures et l’état vide d’un seul drapeau de contenu', () => {
+    const view = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    expect(view).toContain('v-if="CAHIER_FIGURES_ENABLED"')
+    expect(view).toContain('{{ EMPTY_PAGE_TEXT }}')
+    expect(view).not.toContain('Cette page est vide')
   })
 
   it('garde les actions de Page sur la ligne du titre au téléphone', () => {

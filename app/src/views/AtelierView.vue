@@ -6,8 +6,8 @@
  * Les Pages s'ajoutent, se titrent, se réordonnent et se retirent ; chaque
  * Page a son ancre et sa ligne au sommaire ; les titres d'un Bloc de texte
  * sont eux aussi des ancres. La page Sources ferme toujours le Cahier et
- * n'a pas de bouton de retrait. « Ajouter une figure » est visible mais
- * attend la grammaire de figures (#1272).
+ * n'a pas de bouton de retrait. « Ajouter une figure » reste absent tant que
+ * le drapeau de contenu ne l'active pas (#1272).
  *
  * Un `/atelier` nu ouvre le Cahier le plus récemment modifié de l'appareil ;
  * un fragment `#c=` gagne toujours. Le travail est gardé sur l'appareil
@@ -26,7 +26,9 @@ import {
   cahierMontreSources, emptyCahier, emptyPage, modifierBlocs, newCahierId, pageHasBlocs,
   type Cahier, type CahierPage, type TextBloc,
 } from '@/cahier/cahier'
-import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, SOMMAIRE_LABEL } from '@/cahier/content'
+import {
+  CAHIER_FIGURES_ENABLED, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, EMPTY_PAGE_TEXT, SOMMAIRE_LABEL,
+} from '@/cahier/content'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { cahierFragmentToken, decodeCahierFragment, encodeCahierFragment } from '@/cahier/fragment'
 import AppIcon from '@/components/AppIcon.vue'
@@ -479,15 +481,15 @@ onBeforeUnmount(() => {
             </div>
 
             <p v-if="!pageHasBlocs(page)" class="atelier-page__vide">
-              Cette page est vide : ajoutez un texte ou une figure.
+              {{ EMPTY_PAGE_TEXT }}
             </p>
 
             <div class="atelier-page__ajouts">
               <button
+                v-if="CAHIER_FIGURES_ENABLED"
                 type="button"
                 class="atelier-ajouter atelier-ajouter-figure"
-                disabled
-                title="Disponible avec l’éditeur de figures"
+                title="Ajouter une figure"
               >
                 <span class="atelier-ajouter__plus" aria-hidden="true">+</span>Ajouter une figure
               </button>
