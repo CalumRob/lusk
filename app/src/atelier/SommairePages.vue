@@ -1,17 +1,3 @@
-<script lang="ts">
-/** Une entrée du sommaire : une Page du Cahier, ou la partie Sources. */
-export interface EntreeSommaire {
-  /** L'identité stable de la Page (`page-…`) ou `sources` ; sert aussi d'ancre. */
-  id: string
-  numero: string
-  label: string
-  /** Seules les Pages se réordonnent ; les Sources restent en fin de Cahier. */
-  page: boolean
-  premiere: boolean
-  derniere: boolean
-}
-</script>
-
 <script setup lang="ts">
 /**
  * Le sommaire du Cahier et son gestionnaire de Pages (#1285).
@@ -22,10 +8,14 @@ export interface EntreeSommaire {
  * détaché : on voit quelle Page bouge, au clavier comme au doigt. L'entrée
  * courante porte `aria-current="page"`, le même repère sur ordinateur et au
  * téléphone. « Ajouter une page » vit sous la liste, sur le papier du Cahier.
+ *
+ * Le type d'entrée et sa composition (`EntreeSommaire`, `construireSommaire`)
+ * vivent dans `@/cahier/sommaire`, partagés avec le Cahier de production (#1286).
  */
 import { ChevronDown, ChevronUp } from 'lucide-vue-next'
 
 import IconButton from '@/atelier/IconButton.vue'
+import type { EntreeSommaire } from '@/cahier/sommaire'
 import {
   AJOUTER_PAGE_LABEL, descendrePageLabel, monterPageLabel,
 } from '@/cahier/content'
