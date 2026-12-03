@@ -75,9 +75,11 @@ function onNativeClose() {
     @click="(event) => { if (event.target === event.currentTarget) close() }"
   >
     <div class="cahier-dialog__content">
-      <h2 class="cahier-dialog__title" :id="props.labelledBy">{{ props.title }}</h2>
       <header class="cahier-dialog__header">
-        <slot name="toolbar" />
+        <div class="cahier-dialog__heading">
+          <h2 class="cahier-dialog__title" :id="props.labelledBy">{{ props.title }}</h2>
+          <slot name="toolbar" />
+        </div>
         <button class="cahier-dialog__close" type="button" aria-label="Fermer la fenêtre" @click="close">×</button>
       </header>
       <slot />
@@ -110,12 +112,12 @@ function onNativeClose() {
   text-align: left;
   background-image: linear-gradient(to right, transparent 0, transparent calc(var(--dialog-margin-width) - 1px), color-mix(in oklab, var(--red, #a44f51) 58%, transparent) calc(var(--dialog-margin-width) - 1px), color-mix(in oklab, var(--red, #a44f51) 58%, transparent) var(--dialog-margin-width), transparent var(--dialog-margin-width));
 }
-.cahier-dialog__header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-3); }
+.cahier-dialog__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.cahier-dialog__heading { display: grid; flex: 1 1 auto; gap: var(--space-2); min-width: 0; }
 .cahier-dialog__kicker { margin: 0 0 var(--space-2); color: var(--text-secondary); font: var(--type-figure-label); }
 .cahier-dialog__title { margin: 0; color: var(--cahier-default, var(--text-primary)); font: var(--text-h3); letter-spacing: var(--text-h3-tracking); }
 .cahier-dialog__close { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: 400 22px/1 var(--font-figure-label); cursor: pointer; }
 .cahier-dialog__close:hover { color: var(--red, var(--cahier-default)); border-color: currentColor; }
 .cahier-dialog button:focus-visible, .cahier-dialog input:focus-visible { outline: 2px solid var(--red, var(--accent-primary)); outline-offset: 2px; }
-@media (max-width: 760px) { .cahier-dialog__close { order: 2; margin-left: auto; } }
-@media (max-width: 520px) { .cahier-dialog { max-height: 94dvh; } .cahier-dialog__content { max-height: 94dvh; } .cahier-dialog__header { align-items: end; } }
+@media (max-width: 520px) { .cahier-dialog { max-height: 94dvh; } .cahier-dialog__content { max-height: 94dvh; } }
 </style>

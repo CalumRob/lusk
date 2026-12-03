@@ -14,8 +14,10 @@ import { ProseMarkdown } from '../atelier/markdown'
  * HTML, syntaxe inconnue — reste du texte littéral : le texte vient d'un lien
  * partagé, donc jamais d'injection HTML, jamais de nœud fabriqué à la main.
  */
-function rendre(source: string) {
-  const Hote = defineComponent({ render: () => h('div', { class: 'hote' }, h(ProseMarkdown, { source })) })
+function rendre(source: string, anchorPrefix?: string) {
+  const Hote = defineComponent({
+    render: () => h('div', { class: 'hote' }, h(ProseMarkdown, { source, anchorPrefix })),
+  })
   return mount(Hote)
 }
 
@@ -43,6 +45,20 @@ describe('atelier — rendu du texte (sous-ensemble Markdown)', () => {
     expect(hote.find('strong').text()).toBe('mot gras')
     expect(hote.find('em').exists()).toBe(true)
     expect(hote.text()).toContain('Un mot gras et un mot italique')
+  })
+
+  it('donne un id stable à chaque titre pour qu’un titre soit une ancre', () => {
+    const hote = rendre('## Un titre\n### Un titre\n## Économie', 'bloc-1')
+    expect(hote.findAll('h2, h3').map((titre) => titre.attributes('id'))).toEqual([
+      'bloc-1-un-titre',
+      'bloc-1-un-titre-2',
+      'bloc-1-economie',
+    ])
+  })
+
+  it('ne pose aucun id sans préfixe d’ancre', () => {
+    const hote = rendre('## Un titre')
+    expect(hote.find('h2').attributes('id')).toBeUndefined()
   })
 
   it('rend les listes à puces et numérotées', () => {

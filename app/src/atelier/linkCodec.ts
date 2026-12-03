@@ -8,19 +8,17 @@
  * notice — it never throws and never half-restores a page.
  */
 
+import { defaultCodec, fromBase64Url, toBase64Url, type Codec } from '../cahier/codec'
+import { CAHIER_URL_KEY } from '../cahier/keys'
 import { emptyAtelierState, isValidAtelierState, STATE_VERSION, type AtelierState } from './state'
 
-/** Query parameter the link lives in; the router/view owns the sync. */
-export const LINK_PARAM = 'c'
+/** Query parameter the legacy link lives in; the router/view owns the sync. */
+export const LINK_PARAM = CAHIER_URL_KEY
 
-/**
- * Compression seam. Injected by tests (and any host without Web Streams); the
- * default uses the platform's deflate-raw CompressionStream/DecompressionStream.
- */
-export interface Codec {
-  deflate(bytes: Uint8Array): Promise<Uint8Array>
-  inflate(bytes: Uint8Array): Promise<Uint8Array>
-}
+// Le transport de compression appartient au codec partagé (#1271) : l'ancien
+// lien `?c=` et le fragment du Cahier emploient le même, sans recopie.
+export { defaultCodec }
+export type { Codec }
 
 export interface DecodedAtelierLink {
   state: AtelierState
@@ -29,33 +27,6 @@ export interface DecodedAtelierLink {
 
 const INVALID_NOTICE = 'Ce lien Atelier est illisible : une page vide a été ouverte.'
 const VERSION_NOTICE = 'Ce lien Atelier provient d’une version inconnue : une page vide a été ouverte.'
-
-function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const source = new Blob([bytes as BlobPart]).stream()
-    .pipeThrough(stream as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)
-  return new Response(source).arrayBuffer().then((buffer) => new Uint8Array(buffer))
-}
-
-export function defaultCodec(): Codec {
-  return {
-    deflate: (bytes) => pipe(bytes, new CompressionStream('deflate-raw')),
-    inflate: (bytes) => pipe(bytes, new DecompressionStream('deflate-raw')),
-  }
-}
-
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = ''
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function fromBase64Url(text: string): Uint8Array {
-  const padded = text.replace(/-/g, '+').replace(/_/g, '/')
-  const binary = atob(padded)
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0))
-}
 
 export async function encodeAtelierLink(state: AtelierState, codec: Codec = defaultCodec()): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(state))

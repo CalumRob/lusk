@@ -59,6 +59,28 @@ describe('CahierDialog scroll lock', () => {
     wrapper.unmount()
   })
 
+  it('place le titre à gauche et la fermeture en haut à droite', async () => {
+    const wrapper = mount(CahierDialog, {
+      props: { open: true, title: 'Détail', labelledBy: 'dialog-title' },
+      slots: {
+        toolbar: '<p class="dialog-toolbar">Contexte</p>',
+        default: '<div class="dialog-body">Contenu</div>',
+      },
+    })
+    await nextTick()
+
+    const header = wrapper.get('.cahier-dialog__header')
+    expect(wrapper.get('.cahier-dialog__content').element.firstElementChild).toBe(header.element)
+    const heading = header.get('.cahier-dialog__heading')
+    expect(heading.get('.cahier-dialog__title').text()).toBe('Détail')
+    expect(heading.get('.dialog-toolbar').text()).toBe('Contexte')
+    expect(header.find('.cahier-dialog__close').exists()).toBe(true)
+    expect(header.element.lastElementChild).toBe(header.get('.cahier-dialog__close').element)
+    expect(wrapper.get('.dialog-body').text()).toBe('Contenu')
+
+    wrapper.unmount()
+  })
+
   it('opens a lazily created dialog that mounts already open', async () => {
     const wrapper = mount(CahierDialog, {
       props: { open: true, title: 'Détail', labelledBy: 'dialog-title' },

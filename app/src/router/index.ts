@@ -109,8 +109,9 @@ export const routes = [
     meta: { title: 'Indicateur' },
   },
   {
-    // L'Atelier (#1080) — page publique d'exploration du lecteur. Son état
-    // vit entièrement dans le lien `?c=` ; la route n'a donc aucun paramètre.
+    // L'Atelier (#1080, #1271) — page publique qui édite un Cahier. Le travail
+    // en cours vit sur l'appareil et se reflète dans le fragment (`#c=…`), jamais
+    // dans la requête ; la route n'a donc aucun paramètre.
     path: '/atelier',
     name: 'atelier',
     component: AtelierView,

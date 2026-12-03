@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Le registre Méthodes des indicateurs et des Stories (issue #129, CONTEXT.md →
  * Méthodes, docs/themes/README.md §The Méthodes contract). Un registre typé :
  * par thème construit (demographie · habitat · economie), la documentation
@@ -33,7 +33,7 @@
   * publication dans la payload (les décisions sont verrouillées, #367).
  */
 
-import { slugifierAncre } from '@/methodes/ancres'
+import { slugifierAncre } from '@/ancres'
 import { datasetDeSource } from '@/methodes/sources'
 import type { Theme } from '@/payload/types'
 

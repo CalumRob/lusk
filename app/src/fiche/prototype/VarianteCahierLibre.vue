@@ -18,6 +18,7 @@ export function rendererFor(
 // #1093 — the shared editorial page shell (paper, heading type, rule, prose
 // ground). Imported here and by the Atelier so neither owns a local copy.
 import '@/styles/editorialPage.css'
+import '@/styles/cahierShell.css'
 import { EDITORIAL_PAGE_ROLES } from '@/styles/editorialPageRoles'
 /**
  * [PROTOTYPE #511 — JETABLE] Variante D — « Cahier libre ».
@@ -31,6 +32,7 @@ import { SlidersHorizontal } from 'lucide-vue-next'
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
+import { SOMMAIRE_LABEL } from '@/cahier/content'
 import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import PassarelleExploration from '@/components/fiche/PassarelleExploration.vue'
@@ -490,8 +492,8 @@ onBeforeUnmount(() => {
     :style="EDITORIAL_PAGE_ROLES"
   >
       <div class="cahier-reader">
-      <aside class="cahier-spine" aria-label="Sommaire du cahier">
-        <p class="spine-title">Sommaire</p>
+      <aside class="cahier-spine" :aria-label="SOMMAIRE_LABEL">
+        <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
         <ol>
           <li v-for="entry in pagination.entries" :key="entry.key">
             <a
@@ -506,8 +508,8 @@ onBeforeUnmount(() => {
       </aside>
 
       <details class="mobile-index">
-        <summary>Sommaire du cahier</summary>
-        <nav aria-label="Sommaire du cahier">
+        <summary>{{ SOMMAIRE_LABEL }}</summary>
+        <nav :aria-label="SOMMAIRE_LABEL">
           <a v-for="entry in pagination.entries" :key="entry.key" :href="`#${entry.anchor}`">
             <span class="spine-number">{{ entry.page === null ? '—' : String(entry.page).padStart(2, '0') }}</span>
             <span>{{ entry.label }}</span>
@@ -795,17 +797,6 @@ onBeforeUnmount(() => {
 /* #1093 — the paper ground (colour + ruling) is owned by .editorial-sheet in
    the shared layer; the sans-grille and indexed overrides below still apply. */
 
-.cahier-reader { display: grid; grid-template-columns: minmax(160px, 210px) minmax(0, 1fr); gap: clamp(28px, 4vw, 68px); max-width: 1640px; margin: 0 auto; padding: 0 0 64px; }
-.cahier-spine { position: sticky; top: 24px; align-self: start; padding-top: 4px; }
-.spine-title, .margin-label { margin: 0; color: var(--cahier-theme-strong); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.cahier-spine ol { display: grid; gap: 6px; margin: 18px 0 0; padding: 0; list-style: none; }
-.cahier-spine a { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 7px 0; color: var(--muted); font-size: 13px; line-height: 1.3; text-decoration: none; }
-.cahier-spine a > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.cahier-spine a:hover, .cahier-spine a[aria-current='location'] { color: var(--ink); }
-.cahier-spine a[aria-current='location'] .spine-number { color: var(--red); }
-.spine-number { color: var(--cahier-theme-strong); font-variant-numeric: tabular-nums; }
-.mobile-index { display: none; }
-.cahier-pages { display: grid; gap: 96px; min-width: 0; }
 .cahier-page, .sources-page { container: cahier-page / inline-size; position: relative; min-width: 0; --page-left-inset: var(--cahier-page-left-inset, 148px); --page-right-inset: var(--cahier-page-right-inset, 64px); padding: 48px var(--page-right-inset) 56px var(--page-left-inset); border: 1px solid var(--editorial-page-border-color); box-shadow: 0 14px 30px var(--editorial-page-shadow-color); scroll-margin-top: 28px; }
 .cahier--sans-grille .cahier-page,
 .cahier--sans-grille .sources-page { scroll-margin-top: var(--cahier-sticky-top); }
@@ -814,7 +805,7 @@ onBeforeUnmount(() => {
 @media (min-width: 761px) {
   .cahier--sans-grille .cahier-page { padding-top: 0; }
   .page-layout--sticky { display: grid; grid-template-columns: minmax(0, 1fr) var(--page-right-inset); margin-right: calc(0px - var(--page-right-inset)); }
-  .page-layout--sticky .page-heading { position: sticky; top: var(--cahier-sticky-top); z-index: var(--z-page-header); padding-top: var(--space-12); background-color: var(--paper); }
+  .page-layout--sticky .page-heading { padding-top: var(--space-12); }
   .page-layout--sticky > .page-margin { position: sticky; top: var(--cahier-sticky-top); grid-column: 2; grid-row: 1; align-self: start; width: 72px; margin-right: 18px; margin-left: auto; padding-top: var(--space-12); right: auto; left: auto; }
 }
 .page-number { display: grid; gap: 3px; color: var(--red); font-family: var(--font-ui); font-size: 29px; line-height: .9; }
@@ -842,16 +833,12 @@ onBeforeUnmount(() => {
 .cahier--indexed-sections .sources-page { background-image: none; --page-left-inset: var(--cahier-page-left-inset, 64px); }
 .cahier--indexed-sections .page-layout--sticky { display: grid; grid-template-columns: minmax(0, 1fr); margin-right: 0; }
 .cahier--indexed-sections .page-layout--sticky .page-heading {
-  position: sticky;
-  top: var(--cahier-sticky-top);
-  z-index: var(--z-page-header);
   display: grid;
   grid-template-columns: var(--cahier-indexed-heading-index-column) minmax(0, 1fr) auto;
   align-items: baseline;
   column-gap: var(--cahier-indexed-heading-column-gap);
   margin-bottom: var(--cahier-indexed-heading-margin-block-end);
   padding: var(--cahier-indexed-heading-padding-block-start) 0 var(--cahier-indexed-heading-padding-block-end);
-  background-color: var(--paper);
 }
 .cahier--indexed-sections .page-heading-index { color: var(--red); font: 500 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; }
 .cahier--indexed-sections .page-heading-index small { margin-left: 3px; color: var(--muted); font: var(--text-overline); letter-spacing: var(--text-overline-tracking); }
@@ -1071,23 +1058,12 @@ onBeforeUnmount(() => {
   /* #1093 — the mobile --margin-line reflow lives with the shared aliases. */
   .cahier-page,
   .sources-page { border: 0; box-shadow: none; }
-  .cahier-reader {
-    width: calc(100% + 2 * var(--grid-margin-mobile));
-    margin-inline: calc(0px - var(--grid-margin-mobile));
-    grid-template-columns: 1fr;
-    padding: 0 0 64px;
-  }
   .cahier-page,
   .sources-page {
     --page-left-inset: var(--space-4);
     --page-right-inset: var(--space-4);
     padding-inline: var(--space-4);
   }
-  .cahier-spine { display: none; }
-  .mobile-index { display: block; padding: 0 24px; border-bottom: 1px solid var(--red-soft); background: var(--paper); }
-  .mobile-index summary { padding: 17px 0; color: var(--cahier-theme-strong); cursor: pointer; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .mobile-index nav { display: grid; gap: 2px; padding: 0 0 18px 18px; }
-  .mobile-index a { display: flex; gap: 12px; padding: 8px 0; color: var(--muted); font-size: 14px; text-decoration: none; }
   .page-margin { position: static; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; width: auto; margin: 0 0 var(--space-5); text-align: left; }
   .margin-sources { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 6px 12px; }
   .margin-sources .margin-label { flex-basis: 100%; text-align: right; }
@@ -1097,8 +1073,6 @@ onBeforeUnmount(() => {
   .cahier--sans-grille { --cahier-page-left-inset: 18px; --cahier-page-right-inset: 96px; }
   .cahier--indexed-sections { --cahier-page-right-inset: var(--cahier-page-left-inset); }
   .cahier-home-link { display: none; }
-  .cahier-reader { padding: 0 0 88px; }
-  .cahier-pages { gap: 64px; }
   .cahier-page, .sources-page { --page-left-inset: var(--space-4); --page-right-inset: var(--space-4); padding: 36px var(--space-4) 40px; }
   .cahier--indexed-sections {
     --cahier-indexed-heading-index-column: 36px;

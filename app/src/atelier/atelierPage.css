@@ -1,18 +1,18 @@
-/* L'Atelier (#1080) — coquille de page, en-tête composé, blocs et emplacement
- * vide. Porté du prototype `prototype/atelier-cell-picker` (0657b2fe), réduit
- * à ce ticket : ni figures, ni modale, ni réordonnancement.
+/* L'Atelier (#1271) — coquille du Cahier : en-tête, sommaire, Pages,
+ * Rangées, Blocs de texte, page Sources et « Mes cahiers ».
  *
  * #1093 — le sol de page (papier + texture), les alias d'encre, le type de
  * titre et le filet rouge viennent de `src/styles/editorialPage.css`, importé
  * par la vue et par le Cahier. Le style de prose (`.cahier-prose`,
  * `.argument-copy`) vient de cahierLayout.css. Rien n'est recopié ici.
  *
- * Décision d'en-tête (test de suppression) : le `.page-heading` du Cahier
- * (compteur, comparaison, contexte theme·territoire, collant) et l'en-tête de
- * l'Atelier (titre éditable, « Partager », pas de compteur) n'ont pas la même
- * interface. Un composant unique dont toute l'interface serait des slots
- * optionnels serait deux en-têtes déguisés : ce sont donc deux compositions
- * locales sur une seule couche de type et de filet partagée. */
+ * Le sommaire et l'en-tête de Page reprennent les classes du Cahier de
+ * production (`cahier-spine`, `mobile-index`, `page-heading`) parce que leurs
+ * styles sont scopés dans `VarianteCahierLibre.vue` et ne s'importent pas :
+ * les règles ci-dessous en sont le miroir, sous `.atelier`, avec les mêmes
+ * jetons. L'index de Page de production n'est volontairement pas repris :
+ * la numérotation ne vit que dans le sommaire de l'Atelier.
+ */
 
 .atelier {
   --cahier-grid-jump: 24px;
@@ -21,65 +21,55 @@
 }
 
 .atelier-wrap {
+  box-sizing: border-box;
   width: 100%;
-  max-width: 1180px;
+  /* Le même conteneur de route que la fiche de production : 1640 px, 16 px
+     de marge intérieure. Le reader partagé centre ensuite spine et Pages. */
+  max-width: 1640px;
   margin: 0 auto;
-  padding: var(--space-8) var(--space-6) var(--space-24);
+  padding: var(--space-8) var(--grid-margin-mobile) var(--space-24);
 }
 
-.atelier-page {
-  position: relative;
-  min-width: 0;
-  min-height: min(70vh, 720px);
-  padding: 0 64px 56px;
-  border: 1px solid var(--editorial-page-border-color);
-  box-shadow: 0 14px 30px var(--editorial-page-shadow-color);
-  /* La production indexed-sections (Mobilité, la référence) supprime le réglage
-     de la feuille : la page reste un papier crème uni. Même choix ici. */
-  background-image: none;
-}
+/* ---------------------------------------------------------- en-tête courant */
 
-/* En-tête composé pour l'Atelier : pas de compteur de page, un titre éditable
-   et « Partager » à droite. La place de l'action PDF est réservée plus bas. */
-.atelier-entete {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--space-6);
-  margin-bottom: calc(var(--space-6) + var(--space-1));
-  padding: var(--space-4) 0 14px;
-  background-color: var(--paper);
-}
-
-/* Le type de titre vient de .editorial-page-title (couche partagée). */
-.atelier-titre {
-  text-align: left;
-}
-
-.atelier-entete__actions {
+/* Une seule ligne de texte au-dessus de la première Page, sans bande ni grand
+   titre. À droite, deux liens discrets ; sur un écran étroit ils passent sous
+   le titre seulement s'ils ne tiennent pas. */
+.atelier-running-head {
   display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-6);
 }
-
-.atelier-action {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 28px;
-  padding: 0 var(--space-2);
+.atelier-running-head__titre {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.atelier-running-head__liens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin-left: auto;
+}
+.atelier-lien {
+  padding: 0;
   border: 0;
-  border-radius: 0;
   background: transparent;
   color: var(--red);
   font: var(--type-figure-label);
   white-space: nowrap;
   cursor: pointer;
 }
-.atelier-action:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.atelier-action:active { background: color-mix(in srgb, currentColor 14%, transparent); }
-.atelier-action:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-lien:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+.atelier-lien:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 
 .atelier-notice {
   margin: var(--space-4) 0;
@@ -87,13 +77,158 @@
   font: var(--type-figure-legend);
 }
 
-/* ------------------------------------------------------------- blocs */
+/* ---------------------------------------------------------- mes cahiers */
 
-.atelier-blocs {
-  display: grid;
-  gap: 0;
-  padding-bottom: 18px;
+.atelier-mes-cahiers {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  background: var(--paper-deep);
 }
+.atelier-mes-cahiers__entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.atelier-mes-cahiers__titre {
+  margin: 0;
+  color: var(--ink);
+  font: var(--text-cahier-section);
+  letter-spacing: 0;
+  text-align: left;
+}
+.atelier-nouveau-cahier {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--cahier-default);
+  font: var(--type-figure-label);
+  cursor: pointer;
+}
+.atelier-nouveau-cahier:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.atelier-nouveau-cahier:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-mes-cahiers__vide {
+  margin: 0;
+  color: var(--muted);
+  font: var(--type-figure-legend);
+}
+.atelier-mes-cahiers ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.atelier-mes-cahiers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--editorial-page-border-color);
+}
+.atelier-ouvrir-cahier {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: var(--type-figure-label);
+  text-align: left;
+  cursor: pointer;
+}
+.atelier-ouvrir-cahier:hover { color: var(--red); }
+.atelier-ouvrir-cahier:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-supprimer-cahier {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.atelier-supprimer-cahier:hover { color: var(--red); }
+.atelier-supprimer-cahier:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+
+/* Le spine, la grille de Pages et le sommaire viennent de `cahierShell.css`,
+   partagés avec le Cahier de production. L'Atelier n'ajoute que sa colonne
+   principale (ligne courante + Pages). */
+.atelier .cahier-main { min-width: 0; }
+
+/* ----------------------------------------------------------------- Pages */
+
+.atelier-page {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 64px 48px;
+  border: 1px solid var(--editorial-page-border-color);
+  /* Le bord supérieur gris de la feuille se lisait comme un second filet sous
+     celui du Cahier. Le filet rouge de l'en-tête est la seule règle de Page,
+     comme sur la production et comme sur téléphone. */
+  border-top-color: transparent;
+  box-shadow: 0 14px 30px var(--editorial-page-shadow-color);
+  scroll-margin-top: var(--space-6);
+  /* La production indexed-sections (Mobilité, la référence) supprime le
+     réglage de la feuille : la page reste un papier crème uni. Même choix ici. */
+  background-image: none;
+}
+
+.atelier-page > .page-heading {
+  /* Le filet rouge de production, explicite à chaque Page (Sources incluse),
+     quel que soit l'état d'édition ou la position. */
+  border-bottom: 1px solid var(--red-soft);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) 0 10px;
+}
+/* Titre et actions sur la même rangée ; la Page Sources n'a pas d'actions. */
+.atelier-page:not(.atelier-sources) > .page-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+.atelier-page-titre {
+  margin: 0;
+  min-width: 0;
+  color: var(--ink);
+  /* La graisse, l'interlettrage et la hauteur de ligne restent celles de
+     `.editorial-page-title` (production) ; seule la taille descend d'un cran
+     sur ordinateur, via le pas partagé de l'échelle. */
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 761px) {
+  .atelier-page-titre { font-size: var(--text-h1-size); }
+}
+/* Un titre de 200 caractères sans espace ne déborde jamais la carte ; l'éditeur
+   en ligne garde la largeur de sa colonne au lieu de forcer 16rem. */
+.atelier-page-titre .atelier-editable__bouton { overflow-wrap: anywhere; }
+.atelier-page-titre .atelier-editable__input { min-width: 0; }
+.atelier-page__actions {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.atelier-page:hover > .page-heading > .atelier-page__actions,
+.atelier-page:focus-within > .page-heading > .atelier-page__actions { opacity: 1; }
+
+/* --------------------------------------------------------- Rangées, Blocs */
+
+.atelier-rangees { display: grid; gap: var(--space-6); }
+.atelier-rangee { min-width: 0; }
+.atelier-colonne { display: grid; gap: var(--space-4); min-width: 0; }
 
 .atelier-bloc { position: relative; min-width: 0; }
 .atelier-bloc__actions {
@@ -111,25 +246,6 @@
 .atelier-bloc__actions--visibles { opacity: 1; }
 .atelier-bloc__actions--visibles { position: static; display: flex; justify-content: flex-end; }
 
-@media (max-width: 760px), (hover: none) {
-  .atelier-bloc__actions { position: static; display: flex; justify-content: flex-end; opacity: 0.55; }
-}
-
-.atelier-insertion {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 24px;
-  opacity: 0;
-  transition: opacity 120ms ease-out;
-}
-.atelier-insertion:hover,
-.atelier-insertion:focus-within { opacity: 1; }
-/* Le bouton-icône porte son propre style scopé : on règle sa densité via les
-   propriétés héritées qu'il expose, pas en franchissant cette frontière. */
-.atelier-insertion { --atelier-icone-largeur: 28px; --atelier-icone-hauteur: 24px; }
-@media (max-width: 760px), (hover: none) { .atelier-insertion { opacity: 0.45; } }
-
 .atelier-libelle {
   display: block;
   margin: 0 0 2px;
@@ -137,6 +253,110 @@
   font: var(--text-overline);
   letter-spacing: var(--text-overline-tracking, 0.08em);
   text-transform: uppercase;
+}
+
+.atelier-page__vide {
+  margin: var(--space-5) 0 0;
+  color: var(--muted);
+  font: var(--type-figure-legend);
+  letter-spacing: normal;
+  text-align: center;
+}
+
+.atelier-page__ajouts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+.atelier-ajouter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+  border-radius: 0;
+  background: var(--editorial-paper);
+  color: var(--ink);
+  font: 600 var(--type-figure-lecture-size, 0.8125rem)/1 var(--font-ui);
+  cursor: pointer;
+}
+.atelier-ajouter:hover,
+.atelier-ajouter:focus-visible { background: var(--editorial-paper-deep); }
+.atelier-ajouter:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-ajouter:disabled { opacity: 0.45; cursor: default; }
+.atelier-ajouter:disabled:hover,
+.atelier-ajouter:disabled:focus-visible { background: var(--editorial-paper); }
+.atelier-ajouter__plus { font: 400 1.25rem/1 var(--font-figure-label); }
+
+/* La Page suivante s'ajoute après la dernière Page, jamais dans l'en-tête. */
+.atelier-page-ajout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-3);
+  border: 1px dashed var(--red);
+  border-radius: 0;
+  background: var(--editorial-paper);
+  color: var(--ink);
+  font: var(--type-figure-label);
+  cursor: pointer;
+}
+.atelier-page-ajout:hover,
+.atelier-page-ajout:focus-visible { background: var(--editorial-paper-deep); }
+.atelier-page-ajout:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.atelier-page-ajout > span { margin-right: var(--space-2); font: 400 1.25rem/1 var(--font-figure-label); }
+
+/* ------------------------------------------ confirmation de suppression */
+
+dialog.cahier-dialog.atelier-dialog-suppression {
+  width: min(92vw, 34rem);
+  max-width: 34rem;
+}
+.atelier-dialog__detail {
+  margin: 0;
+  color: var(--muted);
+  font: var(--type-figure-legend);
+}
+.atelier-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.atelier-dialog__annuler,
+.atelier-dialog__supprimer {
+  min-height: 36px;
+  padding: 0 var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: var(--type-figure-label);
+  cursor: pointer;
+}
+.atelier-dialog__annuler:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.atelier-dialog__supprimer {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--paper);
+}
+.atelier-dialog__supprimer:hover { background: color-mix(in srgb, var(--red) 88%, var(--ink)); }
+.atelier-dialog__annuler:focus-visible,
+.atelier-dialog__supprimer:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+
+/* --------------------------------------------------------------- Sources */
+
+.atelier-sources { padding-bottom: var(--space-8); }
+.atelier-sources__vide {
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+  font: var(--type-figure-legend);
 }
 
 /* ------------------------------------------- Markdown propre au lecteur */
@@ -167,48 +387,27 @@
 .atelier-md strong { font-family: var(--font-body-emphasis); font-weight: 600; }
 .atelier-md em { font-style: italic; }
 
-/* ------------------------------------------------- emplacement vide */
+/* ------------------------------------------------------ touch / narrow */
 
-.atelier-emplace {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-  padding: var(--space-8) var(--space-6);
-  background: var(--paper-deep);
-  text-align: center;
+@media (max-width: 760px), (hover: none) {
+  .atelier-page__actions { position: static; opacity: 0.55; }
+  .atelier-bloc__actions { position: static; display: flex; justify-content: flex-end; opacity: 0.55; }
 }
-.atelier-emplace p {
-  margin: 0;
-  color: var(--cahier-default);
-  font: var(--type-figure-label);
-  letter-spacing: var(--type-figure-label-tracking);
-}
-.atelier-emplace__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
-.atelier-ajouter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 36px;
-  padding: 0 var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent);
-  border-radius: 0;
-  background: transparent;
-  color: var(--cahier-default);
-  font: 600 var(--type-figure-lecture-size, 0.8125rem)/1 var(--font-ui);
-  cursor: pointer;
-}
-.atelier-ajouter:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.atelier-ajouter:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
-.atelier-ajouter__plus { font: 400 1.25rem/1 var(--font-figure-label); }
 
-/* ---------------------------------------------------------------- narrow */
 @media (max-width: 760px) {
-  .atelier-wrap { padding: 0 0 var(--space-16); }
+  .atelier-wrap { padding: 0 var(--grid-margin-mobile) var(--space-16); }
+  .atelier-running-head {
+    order: 1;
+    padding-inline: var(--space-4);
+    gap: var(--space-1) var(--space-3);
+    margin-bottom: var(--space-2);
+  }
+  /* La ligne courante passe avant le sommaire ; les Pages suivent. */
+  .atelier .cahier-main { display: contents; }
+  .atelier .mobile-index { order: 2; }
+  .atelier .cahier-pages { order: 3; }
   .atelier-page { padding: 0 var(--space-4) 40px; border: 0; box-shadow: none; }
-  .atelier-entete { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-1); }
-  .atelier-titre { grid-column: 1 / -1; grid-row: 1; }
-  .atelier-entete__actions { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; justify-content: space-between; }
+  .atelier-page-ajout { width: auto; margin-inline: var(--space-4); }
 }
 
 @media (prefers-reduced-motion: reduce) {

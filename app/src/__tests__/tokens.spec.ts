@@ -185,7 +185,8 @@ describe('DESIGN.md §3 — Typography', () => {
     expectToken('--text-display', "600 clamp(2.25rem, 2rem + 1.111vw, 3rem)/1.15 var(--font-display-title)")
     expectToken('--text-display-tracking', '-0.01em')
 
-    expectToken('--text-h1', "700 clamp(1.75rem, 1.6667rem + 0.370vw, 2rem)/1.2 var(--font-display-title)")
+    expectToken('--text-h1-size', 'clamp(1.75rem, 1.6667rem + 0.370vw, 2rem)')
+    expectToken('--text-h1', '700 var(--text-h1-size)/1.2 var(--font-display-title)')
     expectToken('--text-h1-tracking', '-0.015em')
 
     expectToken('--text-page-heading', '400 clamp(1.35rem, 1rem + 1.556vw, 2.4rem)/1 var(--font-display-title)')

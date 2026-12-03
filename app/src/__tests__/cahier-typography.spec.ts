@@ -429,25 +429,30 @@ describe('shared editorial page shell', () => {
     expect(cahierHeading).toContain('text-align: center')
     expect(varianteCahierLibreSource).toMatch(/class="cahier-baseline-anchor editorial-page-title"/u)
     // The Atelier imports the same type instead of copying the declarations.
-    const atelierTitle = cssRule(atelierPageCssSource, '.atelier-titre')
+    const atelierTitle = cssRule(atelierPageCssSource, '.atelier-page-titre')
     expect(atelierTitle).not.toContain('font: var(--text-page-heading)')
     expect(atelierTitle).not.toContain('letter-spacing: var(--text-page-heading-tracking)')
-    expect(atelierViewSource).toContain('class="atelier-titre editorial-page-title"')
+    expect(atelierViewSource).toContain('class="atelier-page-titre editorial-page-title"')
   })
 
   it('owns the thin red rule once; each header keeps its own real interface', () => {
     expect(cssRule(sharedEditorialPageSource, '.editorial-rule')).toContain('border-bottom: 1px solid var(--red-soft)')
     expect(cssRule(varianteCahierLibreSource, '.page-layout--sticky .page-heading')).not.toContain('border-bottom')
-    expect(atelierPageCssSource).not.toMatch(/\.atelier-entete\s*\{[^}]*border-bottom/u)
     expect(varianteCahierLibreSource).toContain('class="page-heading editorial-rule"')
-    expect(atelierViewSource).toContain('class="atelier-entete editorial-rule"')
-    // Deletion test applied structurally: different interfaces, so two
-    // compositions over the shared type/rule layer — not a slot-only header.
+    // Le Cahier n'a plus de bande d'en-tête : une ligne courante, puis les Pages.
+    expect(atelierViewSource).not.toContain('atelier-entete')
+    expect(atelierViewSource).toContain('class="page-heading editorial-rule"')
+    // L'Atelier réutilise l'index et le filet du page-heading de production
+    // (#1283), mais garde sa propre interface : partage, pas de contrôles de
+    // comparaison ni de contexte thème↔territoire.
     expect(varianteCahierLibreSource).toContain('page-heading-index')
     expect(varianteCahierLibreSource).toContain('page-heading-comparaison')
     expect(atelierViewSource).toContain('atelier-partager')
+    // L'Atelier ne reprend pas l'index de Page de production : la numérotation
+    // vit dans le sommaire seulement.
     expect(atelierViewSource).not.toContain('page-heading-index')
     expect(atelierViewSource).not.toContain('page-heading-comparaison')
+    expect(atelierViewSource).not.toContain('page-heading-context')
   })
 
   it('keeps the Atelier sheet on the clean ground of the production cahier', () => {

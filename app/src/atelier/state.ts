@@ -1,10 +1,11 @@
 /**
- * Atelier page state — the decision recorded in #1074/#1079, not a working demo.
+ * LEGACY ONLY (#1271) — the old `?c=` import adapter, not an editing model.
  *
- * Pure TypeScript: no Vue, no DOM, no network, no derived value. A `CellRef`
- * names a published Cellule by its producer identity and coordinates, never by
- * a label. A `Formule` binding travels through a link as the reader's own
- * expression; its evaluation belongs to #1085 and is deliberately absent here.
+ * The Atelier now edits a Cahier (`@/cahier/cahier`). This module survives
+ * only so a reader's old `?c=` link can be read and imported once, with a
+ * quiet notice; no new field or behaviour may be added here. A `CellRef`
+ * names a published Cellule by its producer identity and coordinates, never
+ * by a label.
  */
 
 export type AtelierLevel = 'commune' | 'epci' | 'departement'

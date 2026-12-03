@@ -12,6 +12,8 @@
  */
 import { defineComponent, h, type VNodeChild } from 'vue'
 
+import { slugifierAncre } from '@/ancres'
+
 /** Ferme un `*` simple : ni `**`, ni précédé d'une espace (évite `a * b`). */
 function fermeSimple(src: string, depuis: number): number {
   for (let k = depuis; k < src.length; k++) {
@@ -58,9 +60,10 @@ const TITRE = /^(#{2,3}) (.+)$/
 const PUCE = /^- (.*)$/
 const NUMERO = /^\d+\. (.*)$/
 
-function rendreMarkdown(source: string): VNodeChild[] {
+function rendreMarkdown(source: string, anchorPrefix?: string): VNodeChild[] {
   const lignes = source.replace(/\r/g, '').split('\n')
   const sortie: VNodeChild[] = []
+  const ancres = new Map<string, number>()
   let i = 0
   while (i < lignes.length) {
     const ligne = lignes[i]!
@@ -71,7 +74,14 @@ function rendreMarkdown(source: string): VNodeChild[] {
     const titre = TITRE.exec(ligne)
     if (titre) {
       const niveau = titre[1]!.length === 2 ? 'h2' : 'h3'
-      sortie.push(h(niveau, { class: niveau === 'h2' ? 'atelier-md-h2' : 'atelier-md-h3' }, enLigne(titre[2]!.trim())))
+      const props: Record<string, string> = { class: niveau === 'h2' ? 'atelier-md-h2' : 'atelier-md-h3' }
+      if (anchorPrefix) {
+        const base = slugifierAncre(anchorPrefix, titre[2]!.trim())
+        const rang = (ancres.get(base) ?? 0) + 1
+        ancres.set(base, rang)
+        props.id = rang > 1 ? `${base}-${rang}` : base
+      }
+      sortie.push(h(niveau, props, enLigne(titre[2]!.trim())))
       i++
       continue
     }
@@ -99,6 +109,14 @@ function rendreMarkdown(source: string): VNodeChild[] {
 /** Composant de lecture — le même nœud `div` que le prototype, avec les classes de production. */
 export const ProseMarkdown = defineComponent({
   name: 'ProseMarkdown',
-  props: { source: { type: String, required: true } },
-  setup: (props) => () => h('div', { class: 'cahier-prose argument-copy atelier-md' }, rendreMarkdown(props.source)),
+  props: {
+    source: { type: String, required: true },
+    /** Préfixe des ancres de titres ; absent, aucun id n'est posé. */
+    anchorPrefix: { type: String, default: undefined },
+  },
+  setup: (props) => () => h(
+    'div',
+    { class: 'cahier-prose argument-copy atelier-md' },
+    rendreMarkdown(props.source, props.anchorPrefix),
+  ),
 })

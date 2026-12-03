@@ -282,8 +282,8 @@ _Avoid_: export CSV (one use of it), tableau annexe obligatoire
 A Bloc that lets the reader choose one value of a producer-declared coordinate axis (an equipment type, a year, a mode, a travel time…), with a default; Figures may bind a coordinate to it and follow the choice. The same Bloc in Modèles and reader Cahiers; in *A4* and *Diapositives* it renders as a caption of its current value. With the territory, the comparison group and the Vue des données, it is the whole of a Cahier's interaction.
 _Avoid_: filtre (taken by Filtre de population), contrôle, explorateur
 
-**Sources (d'un Cahier)** (owner, 2026-12-02):
-The final, unremovable part of every Cahier — its last Feuille or Diapositive in print Formats — listing the sources of the Cellules actually shown. A Figure's own sources show under it by default (removable). Distinct from the site's top-level **Sources** page, which its entries may link to.
+**Sources (d'un Cahier)** (owner, 2026-12-02 ; visibilité 2026-12-02):
+The final, unremovable part of every Cahier that shows at least one Figure or Image — its last Feuille or Diapositive in print Formats — listing the sources of the Cellules actually shown. An empty or text-only Cahier has none. A Figure's own sources show under it by default (removable). Distinct from the site's top-level **Sources** page, which its entries may link to.
 _Avoid_: Carnet des sources (the former name), bibliographie
 
 **Mention de source** (owner, 2026-12-02):

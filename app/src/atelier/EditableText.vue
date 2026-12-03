@@ -9,7 +9,7 @@ import { Pencil } from 'lucide-vue-next'
 
 import AppIcon from '@/components/AppIcon.vue'
 
-const props = defineProps<{ modelValue: string; tag: 'h1' | 'h3' | 'span'; label: string }>()
+const props = defineProps<{ modelValue: string; tag: 'h1' | 'h2' | 'h3' | 'span'; label: string }>()
 const emit = defineEmits<{ commit: [value: string] }>()
 
 const edition = ref(false)

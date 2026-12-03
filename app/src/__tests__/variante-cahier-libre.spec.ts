@@ -33,6 +33,7 @@ const cahierEvidenceSourceStyles = readFileSync(
 const tokensStyles = readFileSync(join(process.cwd(), 'src', 'styles', 'tokens.css'), 'utf-8')
 // #1093 — the page surface and page-heading type now live in one shared layer.
 const sharedPageStyles = readFileSync(join(process.cwd(), 'src', 'styles', 'editorialPage.css'), 'utf-8')
+const cahierShellStyles = readFileSync(join(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf-8')
 
 function regleCss(css: string, selector: string): string {
   const match = css.match(new RegExp(`${selector}\\s*\\{([\\s\\S]*?)\\}`))
@@ -317,8 +318,8 @@ describe('Variante E — partage de l’espace public', () => {
       /\.cahier--sans-grille \.cahier-page,\s*\.cahier--sans-grille \.sources-page\s*\{([^}]*)\}/g,
     )]
     expect(anchorRules.some((rule) => rule[1]?.includes('scroll-margin-top: var(--cahier-sticky-top);'))).toBe(true)
-    expect(regleCss(varianteCahierLibreStyles, '\\.page-layout--sticky \\.page-heading')).toContain(
-      'top: var(--cahier-sticky-top);',
+    expect(regleCss(cahierShellStyles, '\\.page-layout--sticky \\.page-heading')).toContain(
+      'top: var(--cahier-sticky-top, 60px);',
     )
     expect(regleCss(varianteCahierLibreStyles, '\\.page-layout--sticky > \\.page-margin')).toContain(
       'top: var(--cahier-sticky-top);',
