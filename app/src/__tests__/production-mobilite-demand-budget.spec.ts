@@ -941,11 +941,12 @@ describe('Mobilite page 2 — critical demand and request budget', () => {
     await settleOwner(calls, isAedar)
     // A cached revisit of the same valid territory observes nothing again:
     // semantic AEDAR reads AND all four loss legends are reused, never refetched.
-    // (The car plate's own inline legend is re-read by its remounted section;
-    // chapter data is not re-read.)
+    // The car plate's own inline legend is cached by territory too (#1286/S6), so
+    // remounting the page-1 section does not refetch it either.
     expect(aedarPosts()).toBe(aedarBefore)
     expect(aedarSummaryPosts()).toBe(summaryBefore)
     expect(lossLegendRequests).toHaveLength(lossLegendsBefore)
+    expect(legendReads()).toBe(legendsBefore)
     expect(wrapper.find('[data-section="aedar-car-overview"]').exists()).toBe(true)
     expect(wrapper.get('.aedar-car-map-legend').attributes('aria-label')).toBe(legendLabel)
     wrapper.unmount()

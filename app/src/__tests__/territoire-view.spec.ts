@@ -330,19 +330,37 @@ describe('TerritoireView — modèle atomique par territoire', () => {
           ({ id: item.id, resource: item.resource, status: 'available', data: asReadEnvelope(captured[index]!.data) })) }))
       }))
       const { router, wrapper } = await monter(
-        `/territoire/${type}/${id}?theme=mobilite#figure-partage-de-lespace-public`, chargerReferenceReelle)
-      await flushPromises()
-      await flushPromises()
-      await router.replace({ hash: '#figure-offre-transports-commun', query: { theme: 'mobilite' } })
-      await flushPromises()
-      await flushPromises()
-      // #1286 — one Page at a time: rendered checks follow the selected Page.
+        `/territoire/${type}/${id}?theme=mobilite#p=offre-transports-commun`, chargerReferenceReelle)
+      // The Page renders only after the units and the chapter read exist (#1286).
+      for (let tick = 0; tick < 120; tick += 1) {
+        await flushPromises()
+        if (wrapper.find('.mobilite-share-track').exists()) break
+      }
+      const expectedCoverage = type === 'commune' ? '84,2' : type === 'epci' ? '44,5' : '56,5'
+      // Page 3 shows the served coverage and its comparison.
+      expect(wrapper.get('.mobilite-share-track').text()).toContain(expectedCoverage)
       expect(wrapper.find('.mobilite-raccordement-curve__comparison').exists()).toBe(true)
-      await router.replace({ hash: '#figure-offre-transports-commun', query: { theme: 'mobilite', comparaison: '' } })
-      await flushPromises()
-      await flushPromises()
-      // Comparison can be cleared while page 3 stays selected.
+      // Page 2 keeps its served comparison bars.
+      await router.replace({ hash: '#p=partage-de-lespace-public', query: { theme: 'mobilite' } })
+      for (let tick = 0; tick < 120; tick += 1) {
+        await flushPromises()
+        if (wrapper.find('.mobilite-comparison-bars [data-comparison]').exists()) break
+      }
+      expect(wrapper.findAll('.mobilite-comparison-bars [data-comparison]').length).toBeGreaterThan(0)
+      // Clearing the comparison removes it from the Pages that show it.
+      await router.replace({ hash: '#p=offre-transports-commun', query: { theme: 'mobilite', comparaison: '' } })
+      for (let tick = 0; tick < 120; tick += 1) {
+        await flushPromises()
+        if (wrapper.find('.mobilite-share-track').exists()) break
+      }
       expect(wrapper.find('.mobilite-raccordement-curve__comparison').exists()).toBe(false)
+      expect(wrapper.get('.mobilite-share-track').text().toLowerCase()).not.toContain('groupe comparé')
+      await router.replace({ hash: '#p=partage-de-lespace-public', query: { theme: 'mobilite', comparaison: '' } })
+      for (let tick = 0; tick < 120; tick += 1) {
+        await flushPromises()
+        if (wrapper.find('.mobilite-comparison-bars').exists()) break
+      }
+      expect(wrapper.findAll('.mobilite-comparison-bars [data-comparison]')).toHaveLength(0)
       wrapper.unmount()
     })
 
@@ -2355,7 +2373,7 @@ describe('TerritoireView — #860 (ruling 2026-11-03) : le bouton « Comparaison
     await flushPromises()
     expect(wrapper.find('.constructeur-comparaison dialog[open]').exists()).toBe(false)
     expect(iconTriggers[0]!.attributes('aria-expanded')).toBe('false')
-    expect(focusIconTrigger).toHaveBeenCalled()
+    expect(focusIconTrigger).toHaveBeenCalledOnce()
     wrapper.unmount()
   }, 20_000)
 

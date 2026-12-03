@@ -17,6 +17,7 @@ import CahierMapPanel from './CahierMapPanel.vue'
 import CahierProse from './CahierProse.vue'
 import { useCahierExportPublication } from './cahierExportVenue'
 import { useCahierNativeRender } from './cahierNativeRenderContext'
+import { useCarMapLegendCache } from './aedarSectionContext'
 
 const props = withDefaults(defineProps<{
   territory: Pick<TerritoryIdentity, 'type' | 'code' | 'name'>
@@ -37,6 +38,8 @@ const availableSlots: readonly { key: 'car' | 'bike-lts2' | 'transit'; label: st
 ]
 const slots = computed(() => availableSlots.filter((slot) => !props.modeKeys || props.modeKeys.includes(slot.key)))
 const nativeRender = useCahierNativeRender()
+/** Settled car legends survive this section remounting in one-Page mode (#1286/S6). */
+const legendesCar = useCarMapLegendCache()
 const loadedCarMapCodes = ref(new Set<string>())
 const unavailableCarMapCodes = ref(new Set<string>())
 const mapGallery = ref<InstanceType<typeof CahierMapGallery> | null>(null)
@@ -76,12 +79,24 @@ watch(
       legendStatus.value = 'loading'
     }
     if (props.active === false) return
+    const cached = legendesCar?.get(identity)
+    if (cached) {
+      acquiredLegend.value = cached
+      legendStatus.value = 'ready'
+      legendIdentity = identity
+      return
+    }
     if (legendIdentity === identity && acquiredLegend.value) { legendStatus.value = 'ready'; return }
     acquiredLegend.value = null
     legendStatus.value = 'loading'
     try {
       const legend = await fetchAedarCarMapLegend(props.territory)
-      if (current) { acquiredLegend.value = legend; legendStatus.value = 'ready'; legendIdentity = identity }
+      if (current) {
+        acquiredLegend.value = legend
+        legendStatus.value = 'ready'
+        legendIdentity = identity
+        legendesCar?.set(identity, legend)
+      }
     } catch {
       if (current) legendStatus.value = 'unavailable'
     }
