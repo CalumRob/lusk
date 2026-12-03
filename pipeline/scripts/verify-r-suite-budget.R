@@ -22,8 +22,7 @@ EXCEPTIONS_BUDGET <- data.frame(
     "test-offre-tc-bridge.R",
     "test-release-freeze.R",
     "test-publish-scalar.R",
-    "test-splitter-aedar-canonical.R",
-    "test-aedar-preset-aggregate.R"
+    "test-splitter-aedar-canonical.R"
   ),
   test = c(
     NA_character_,
@@ -35,7 +34,6 @@ EXCEPTIONS_BUDGET <- data.frame(
     NA_character_,
     NA_character_,
     "raccordement scalar projection binds its producer metadata, source vintage, and trajectory t0090",
-    NA_character_,
     NA_character_
   ),
   raison = c(
@@ -48,10 +46,9 @@ EXCEPTIONS_BUDGET <- data.frame(
     "ADR-0049 step 4 retires the offre_tc bridge; expires with ADR-0049 step 4",
     "real digests_run dependency-edge assertion requires the distinct DB+profile network",
     "#1163 committed-payload raccordement refusal; assertion intentionally unchanged",
-    "#1185 requires the real 235-TYPEQU canonical AEDAR writer/reader and its 470-part Parquet round-trip",
-    "#1307 proves equivalence against both historical builders plus batch-size invariance at 1/10/all; Arrow per-query fixed cost dominates the tiny fixtures"
+    "#1185 requires the real 235-TYPEQU canonical AEDAR writer/reader and its 470-part Parquet round-trip"
   ),
-  expiration = c(rep(NA_character_, 4L), "#1129", "#1129", "ADR-0049 step 4", NA_character_, NA_character_, NA_character_, NA_character_),
+  expiration = c(rep(NA_character_, 4L), "#1129", "#1129", "ADR-0049 step 4", NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE
 )
 

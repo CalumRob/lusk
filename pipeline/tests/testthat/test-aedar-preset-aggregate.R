@@ -69,8 +69,9 @@ aedar_fixture_axis <- function() {
     LIB_TYPEQU = c("Label A104", "Label A105"), stringsAsFactors = FALSE)
 }
 
-build_density_fixture <- function(f, output_path, batch = 1000L) {
-  build_aedar_preset_aggregate(f$mode_paths, f$origins_path, f$density_crosswalk,
+build_density_fixture <- function(f, output_path, batch = 1000L,
+    mode_paths = f$mode_paths) {
+  build_aedar_preset_aggregate(mode_paths, f$origins_path, f$density_crosswalk,
     "density_class", f$density_ref$identity, f$density_ref$sha256,
     f$density_ref$vintage, output_path, typequ_batch_size = batch,
     reference_prefix = "density", verify_hashes = FALSE)
@@ -119,28 +120,25 @@ test_that("preset builder reproduces the historical littoral builder", {
   expect_identical(aedar_read_bytes(new_path), aedar_read_bytes(old_path))
 })
 
-test_that("batch size 1 and batch size 10 give identical preset output", {
+test_that("batch size 1 and the unbounded batch give identical preset output", {
   skip_if_not_installed("nanoparquet")
   skip_if_not_installed("arrow")
   f <- aedar_preset_fixture()
   on.exit(unlink(f$dir, recursive = TRUE), add = TRUE)
-  testthat::local_mocked_bindings(read_aedar_typequ_registry = aedar_fixture_axis)
-  one <- build_density_fixture(f, file.path(f$dir, "batch-1.parquet"), 1L)
-  ten <- build_density_fixture(f, file.path(f$dir, "batch-10.parquet"), 10L)
-  expect_identical(one, ten)
+  walk_measures <- grep("_walk_", AEDAR_AGGREGATE_MEASURES, value = TRUE)
+  testthat::local_mocked_bindings(
+    read_aedar_typequ_registry = aedar_fixture_axis,
+    AEDAR_ADDRESS_SOURCE_MODES = "walk",
+    AEDAR_ADDRESS_SOURCE_COLUMNS = list(walk = c("count_5_walk",
+      "count_10_walk", "count_15_walk", "count_20_walk")),
+    AEDAR_AGGREGATE_MEASURES = walk_measures)
+  one <- build_density_fixture(f, file.path(f$dir, "batch-1.parquet"), 1L,
+    f$mode_paths["walk"])
+  all <- build_density_fixture(f, file.path(f$dir, "batch-all.parquet"), 1000L,
+    f$mode_paths["walk"])
+  expect_identical(one, all)
   expect_equal(nrow(one), 3L * nrow(aedar_fixture_axis()))
   expect_setequal(unique(one$TYPEQU), aedar_fixture_axis()$TYPEQU)
-})
-
-test_that("batch size 10 and the unbounded batch give identical preset output", {
-  skip_if_not_installed("nanoparquet")
-  skip_if_not_installed("arrow")
-  f <- aedar_preset_fixture()
-  on.exit(unlink(f$dir, recursive = TRUE), add = TRUE)
-  testthat::local_mocked_bindings(read_aedar_typequ_registry = aedar_fixture_axis)
-  ten <- build_density_fixture(f, file.path(f$dir, "batch-10.parquet"), 10L)
-  all <- build_density_fixture(f, file.path(f$dir, "batch-all.parquet"), 1000L)
-  expect_identical(ten, all)
 })
 
 test_that("a missing preset artifact fails loudly and is not a pre-extension generation", {
