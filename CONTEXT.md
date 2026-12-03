@@ -251,7 +251,7 @@ The short link (`/atelier/<code>`) to an immutable snapshot of a reader's Cahier
 _Avoid_: URL d'état (the former long link), sauvegarde (the device-local work in progress), compte
 
 **Rangée** (owner, 2026-12-02):
-The unit of layout within a Cahier page: one to three columns of relative widths, each column a stack of Blocs. Each Format reflows Rangées by its own rules; a Modèle may override a specific Rangée in one Format. Side alternation and alignment are set by hand.
+The unit of layout within a Cahier page: one to three columns of relative widths, each column a stack of Blocs. Each Format reflows Rangées by its own rules; a Modèle may override a specific Rangée in one Format. Side alternation and alignment are set by hand. **Not a reader-facing concept (owner, 2026-12-03):** the Atelier never names a Rangée nor gives it its own controls — the reader handles Blocs only (placing a Bloc beside another creates the columns, emptying a column removes it); the Rangée stays in the model because Formats lay out by it.
 _Avoid_: section (retired), grille, ligne (storage)
 
 **Encadré** (owner, 2026-12-02):
