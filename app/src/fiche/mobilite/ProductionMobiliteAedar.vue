@@ -299,6 +299,7 @@ const transformed = computed(() => {
     show-all-units
     presentation="plain"
     layout-variant="indexed-sections"
+    page-unique
     network-figure-variant="traces"
     aedar-access-enabled
     :aedar-chapter-active="props.aedarActive !== false"

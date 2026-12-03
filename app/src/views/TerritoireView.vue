@@ -176,7 +176,7 @@ function clearChapitreIntentTimer(): void {
 
 /** The existing IntersectionObserver owner reports the page it actually reads. */
 function onChapitreVisible(anchor: string): void {
-  const key = chapitreDemandeDepuisAncre('mobilite', `#${anchor}`)
+  const key = chapitreDemandeDepuisAncre('mobilite', `#${anchor}`, contenuMobilite.value?.units)
   if (!key) return
   chapitreVisible.value = { key, generation: chapitreGeneration.value }
   const intent = chapitreIntent.value
@@ -984,13 +984,34 @@ function appliquerAcquisitionMobilite(acquired: AcquiredTheme<ThemeResponse>,
 function chapitreDemandeMobilite(): string | undefined {
   return chargementCahier.requested.value
 }
-const perimetreCahier = computed(() => {
+interface PerimetreCahier {
+  type: string
+  code: string
+  reference: unknown
+  selection: readonly ThemeSelectionMember[] | null | undefined
+  retry: number
+}
+let lastPerimetreCahierKey: string | null = null
+let lastPerimetreCahier: PerimetreCahier | null = null
+const perimetreCahier = computed<PerimetreCahier | null>(() => {
   // Reference object + exact selection are part of the fence, not just route text.
   const reference = referenceTerritoire.reference.value
   const retry = retryFaitsMobilite.value
-  if (!productionMobilite.value || !typeValide.value || !reference) return null
-  return { type: typeRoute.value, code: idRoute.value, reference,
+  if (!productionMobilite.value || !typeValide.value || !reference) {
+    lastPerimetreCahierKey = null
+    lastPerimetreCahier = null
+    return null
+  }
+  const next: PerimetreCahier = { type: typeRoute.value, code: idRoute.value, reference,
     selection: membresAcquisition.value, retry }
+  // #1286 — a Page change (`#p=…`) must not reset chapter state: scope is the
+  // territory/selection/publication identity, not which Page is open. Memoize
+  // on content so the SAME scope object is returned across Page navigations.
+  const key = JSON.stringify(next)
+  if (key === lastPerimetreCahierKey && lastPerimetreCahier) return lastPerimetreCahier
+  lastPerimetreCahierKey = key
+  lastPerimetreCahier = next
+  return next
 })
 const chargementCahier = useCahierLoading({
   chapters: computed(() => chapitresMobilite.value.map((chapter) => ({ key: chapter.key, ...chapter.cahier }))),
