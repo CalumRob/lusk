@@ -65,7 +65,7 @@ import {
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { deplacerElementParDelta, deplacerSurElement, coteSurElement } from '@/cahier/deplacement'
 import {
-  RATIOS_COLONNES, ajouterColonne as ajouterColonneDansRangee, basculerEncadre,
+  MAX_COLONNES, RATIOS_COLONNES, ajouterColonne as ajouterColonneDansRangee, basculerEncadre,
   bornesEncadre, changerAlignement, changerRepartition, deplacerBloc,
   deplacerBlocDelta, deplacerBlocSurBloc, deplacerBlocVersColonne, deplacerBlocVersRangee,
   deplacerRangee as deplacerRangeeDansPage, deplacerRangeeSur, inverserColonnes,
@@ -1107,7 +1107,7 @@ onBeforeUnmount(() => {
                           @click="alignerRangee(pageCourante.id, rangee.id)"
                         />
                         <IconButton
-                          v-if="rangee.colonnes.length < 3"
+                          v-if="rangee.colonnes.length < MAX_COLONNES"
                           :icon="Plus"
                           :label="AJOUTER_COLONNE_LABEL"
                           @click="ajouterColonneOuverte(pageCourante.id, rangee.id)"
