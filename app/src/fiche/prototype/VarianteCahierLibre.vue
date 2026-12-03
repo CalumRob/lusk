@@ -1077,7 +1077,7 @@ onBeforeUnmount(() => {
 .figure-spread--flip :deep(.evidence-side) { order: 1; }
 :deep(.argument-side), :deep(.evidence-side) { min-width: 0; }
 :deep(.argument-side) { --mode-scalar-width: 160px; }
-.argument-side h4 { margin: 0; color: var(--cahier-theme-emphasis); font-family: var(--font-section-title); font-size: clamp(calc(1rem + 2px), calc(1.35vw + 2px), calc(1.25rem + 2px)); font-weight: 500; line-height: var(--cahier-grid-jump); }
+.argument-side h4 { margin: 0; color: var(--cahier-theme-emphasis); font: var(--text-cahier-tension); }
 .cahier-section-state, .evidence-placeholder { color: var(--cahier-default); font-size: 14px; line-height: 1.5; }
 .cahier-section-state { margin: 0; padding: 20px 0; }
 .cahier-chapitre-erreur {

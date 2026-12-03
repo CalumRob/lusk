@@ -6,6 +6,7 @@ import { chapitreDemandeDepuisAncre } from '@/fiche/content/demandInventory'
 import { sousGroupesFiche } from '@/fiche/content/ficheGrammar'
 import { CAHIER_ANCRE_SOURCES, lireFragmentCahier } from '@/cahier/pageFragment'
 import { CAHIER_PAGE_ACCES_AUX_SERVICES } from '@/cahier/keys'
+import { SOURCES_LABEL } from '@/cahier/content'
 
 const pagination: CahierPagination = {
   currentPage: 1,
@@ -14,7 +15,7 @@ const pagination: CahierPagination = {
     { key: 'acces-aux-services', label: 'Accès aux services', page: 1, anchor: 'figure-lecture' },
     { key: 'partage-de-lespace-public', label: 'Partage de l’espace public', page: 2, anchor: 'figure-partage-de-lespace-public' },
     { key: 'offre-transports-commun', label: 'Offre de transports en commun', page: 3, anchor: 'figure-offre-transports-commun' },
-    { key: 'sources', label: 'Sources', page: null, anchor: 'figure-sources' },
+    { key: 'sources', label: SOURCES_LABEL, page: null, anchor: 'figure-sources' },
   ],
 }
 

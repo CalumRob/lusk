@@ -96,6 +96,38 @@ function cahierStyleFiles(directory: string): string[] {
   })
 }
 
+/**
+ * Production text sources under a directory: CSS, Vue and TS, but not the
+ * test fixtures, whose samples and expected literals are not shipped type.
+ */
+function textSources(directory: string): { path: string; source: string }[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name)
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : textSources(path)
+    return /\.(?:css|vue|ts)$/u.test(entry.name)
+      ? [{ path, source: readFileSync(path, 'utf8') }]
+      : []
+  })
+}
+
+/**
+ * Every font declaration or @font-face block that names Marelle as a family.
+ * Concept vocabulary (`cahier-marelle-anchor`, `lecture.marelle`) is not a
+ * font declaration and never matches.
+ */
+function marelleFontOffences(source: string): string[] {
+  const offences: string[] = []
+  for (const block of source.matchAll(/@font-face\s*\{([^}]*)\}/gu)) {
+    if (/\bfont-family\s*:\s*[^;}]*Marelle\b/iu.test(block[1]!)) {
+      offences.push(`@font-face {${block[1]!.trim()}}`)
+    }
+  }
+  for (const declaration of source.matchAll(/\bfont(?:-family)?\s*:\s*[^;{}]*/gu)) {
+    if (/Marelle\b/iu.test(declaration[0])) offences.push(declaration[0].trim())
+  }
+  return offences
+}
+
 function cssRule(source: string, selector: string): string {
   return source.match(new RegExp(`(?:^|\\n)${selector.replaceAll('.', '\\.') }\\s*\\{([^}]*)\\}`))?.[1] ?? ''
 }
@@ -267,14 +299,46 @@ describe('Cahier typography roles', () => {
     expect(cssRule(layoutCss, '.argument-copy')).toContain('margin: var(--cahier-grid-jump) 0 0')
   })
 
+  it('binds the argument tension title to the token role (#1288)', () => {
+    const tension = cssRule(varianteCahierLibreSource, '.argument-side h4')
+    expect(tension).toContain('font: var(--text-cahier-tension)')
+    expect(tension).not.toMatch(/\bfont-(?:family|size|weight)|(?:^|;)\s*line-height\s*:/u)
+    expect(tokensSource).toContain(
+      '--text-cahier-tension: 500 clamp(calc(1rem + 2px), calc(1.35vw + 2px), calc(1.25rem + 2px))/32px var(--font-section-title)',
+    )
+  })
+
   it('ships no Marelle typeface (#1288)', () => {
-    expect(varianteCahierLibreSource).not.toMatch(/@font-face[\s\S]*?Marelle/u)
-    expect(cssRule(varianteCahierLibreSource, '.argument-side h4'))
-      .toContain('font-family: var(--font-section-title)')
     expect(existsSync(join(process.cwd(), 'public', 'fonts', 'Marelle-Regular.woff2'))).toBe(false)
-    const offenders = cahierStyleFiles(join(process.cwd(), 'src'))
-      .filter((path) => /font-family:\s*'Marelle'/u.test(readFileSync(path, 'utf8')))
+    const offenders = [join(process.cwd(), 'src'), join(process.cwd(), 'public')]
+      .flatMap((root) => textSources(root))
+      .flatMap(({ path, source }) => marelleFontOffences(source).map((offence) => `${relative(process.cwd(), path)}: ${offence}`))
     expect(offenders).toEqual([])
+  })
+
+  it('recognises Marelle in every font declaration form (#1288)', () => {
+    const flagged = [
+      "font-family: 'Marelle';",
+      'font-family: "Marelle";',
+      'font-family: Marelle;',
+      "font: 500 1rem/1.2 'Marelle', sans-serif;",
+      '@font-face { font-family: Marelle; src: url(/fonts/Marelle-Regular.woff2); }',
+      '@font-face{font-family:"Marelle";src:url(/fonts/Marelle-Regular.woff2)}',
+      'const style = "font-family: Marelle"',
+    ]
+    for (const sample of flagged) {
+      expect(marelleFontOffences(sample), sample).not.toEqual([])
+    }
+    const allowed = [
+      'font-family: var(--font-section-title);',
+      'font: var(--text-cahier-tension);',
+      '.cahier-marelle-anchor { color: var(--red); }',
+      'const marelle = lecture.marelle',
+      '@font-face { font-family: Manrope; src: url(x); }',
+    ]
+    for (const sample of allowed) {
+      expect(marelleFontOffences(sample), sample).toEqual([])
+    }
   })
 
   it('keeps a moderate gap between shared y-axis titles and tick labels', () => {

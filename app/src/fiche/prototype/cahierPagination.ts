@@ -1,7 +1,6 @@
 import { THEMES_CANONIQUES } from '@/payload/types'
 import type { Payload, Theme } from '@/payload/types'
 
-import { sousGroupesFiche } from '@/fiche/content/ficheGrammar'
 import { SOURCES_LABEL } from '@/cahier/content'
 import {
   CAHIER_ANCHOR_URL_KEY, CAHIER_PAGE_URL_KEY, CAHIER_SECTION_PREFIX, CAHIER_SOURCES_ENTRY_ID,
@@ -9,6 +8,7 @@ import {
 import {
   CAHIER_ANCRE_SOURCES, ancreDePage, lireFragmentCahier, pageDAncre,
 } from '@/cahier/pageFragment'
+import { sousGroupesFiche } from '@/fiche/content/ficheGrammar'
 
 /** One navigable entry in the Cahier's continuous spine. */
 export interface CahierPaginationEntry {
