@@ -796,6 +796,25 @@ def _aedar_requested_rank_fields(fields, aggregate):
         return set(_AEDAR_AGGREGATE_RANK_FIELDS) if aggregate else set()
     return set(selected) & _AEDAR_AGGREGATE_RANK_FIELDS
 
+def _aedar_peer_rank(values, focal_id, direction):
+    """Direction-aware flat ordinal of one focal among eligible peer values.
+
+    Ranks are competition ranks (`1, 1, 3`): ties share the focal's rank and
+    the next rank skips. Only eligible peers are in `values` — an unavailable
+    peer is excluded, never converted to zero or ranked. An ineligible focal is
+    not ranked at all. The production request-time rank reads are computed in
+    SQL by `_aedar_peer_rank_sql` (one shared implementation, one row back);
+    this pure reference form is kept for callers that already hold member
+    values and as the rank law's documented contract.
+    """
+    focal_value = values.get(focal_id)
+    if focal_value is None:
+        return None, None, None
+    better = sum(1 for value in values.values()
+                 if (value > focal_value if direction == "high" else value < focal_value))
+    return (better + 1, len(values),
+            sum(1 for value in values.values() if value == focal_value))
+
 def _aedar_cell_value_published(value):
     """Whether the producer published a comparable value for one per-cell cell.
 
