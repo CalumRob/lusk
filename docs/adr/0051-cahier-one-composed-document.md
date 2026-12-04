@@ -10,7 +10,8 @@
   Figure textuelle) as the territory page's text model. ADR-0024's Pages d'indicateur are expected
   to be let go (direction, not decided — see Consequences).
 - **Related:** ADR-0005, ADR-0046, ADR-0048, ADR-0049, ADR-0050; CONTEXT.md « Cahier », « Atelier »,
-  « Modèle », « Page », « Feuille / Diapositive », « Rangée », « Encadré », « Format », « Bloc »,
+  « Modèle », « Page », « Feuille / Diapositive », « Tableau », « Couleur prédéfinie », « Format »,
+  « Texte d'un Cahier » (Rangée, Encadré and Bloc retired 2026-12-05),
   « Figure », « Préréglage de figure », « Vue des données », « Sélecteur », « Image »,
   « Sources (d'un Cahier) », « Mention de source », « Lien de partage ».
 
@@ -29,7 +30,8 @@ author territory pages themselves rather than code them.
 
 1. **One document model, the Cahier.** A Cahier is Pages → Rangées (one to three columns of
    stacked Blocs) → Blocs (Figure, text, Sélecteur, Image); an Encadré is a frame placed like a
-   Bloc that holds Blocs of its own (amended 2026-12-03, see below). There are no sections. Every surface that presents published data — a reader's work,
+   Bloc that holds Blocs of its own (amended 2026-12-03, see below; **structure superseded
+   2026-12-05: a Page is one document, see the last amendment**). There are no sections. Every surface that presents published data — a reader's work,
    a territory page, an owner publication — is a Cahier.
 2. **The Atelier is the one editor**, public, for every Cahier. Owner and readers use the same
    editor; only saving into the repository is owner-only, and exists only on the dev server.
@@ -118,4 +120,37 @@ line, arc, bar and number marks.
   replaces the rows-and-columns model) and frames by whole lines only (cannot frame a column).
 - The editing gestures are being chosen through a throwaway prototype
   (branch `prototype/atelier-bloc-editing`); the owner leans to a separate layout mode with quick
-  moves in writing mode.
+  moves in writing mode. *(Superseded by the 2026-12-05 amendment below.)*
+
+## Amendment 2026-12-05 — a Page is one document (owner, after prototype variant F)
+
+Six hand-built prototype variants (A–E: a 6-column grid of Blocs, framed rectangles, separate
+« Rédiger » / « Mise en page » modes) kept producing spacing and text-entry defects that could only
+be fixed with more custom code. The owner judged the grid and the mode split to be artifacts of
+building everything by hand, and asked for an existing editor instead.
+
+- **A Page is one continuous document**, written like a word-processor page: paragraphs, two
+  heading levels under the Page title, lists, Tableaux, and Figures, Images and Sélecteurs inserted
+  at the cursor. This supersedes decision 1's « Pages → Rangées → Blocs » and the 2026-12-03
+  amendment: **Bloc, Rangée and Encadré retire** as Cahier concepts.
+- **Side by side is a Tableau; a frame is a cell.** Cells hold text, Figures and Images (no nested
+  Tableau), carry author-set fill, borders, padding and vertical alignment, merge and split, and
+  resize by dragging. A new Tableau is bordered; a borderless one is a column layout. A Tableau never
+  exceeds its page's width and never scrolls inside itself; on a phone it keeps its columns.
+- **Two modes: « Aperçu » and « Modifier »**, laid out identically. Every action is in one toolbox
+  (under the Sommaire on desktop, a one-row bar at the bottom of the screen on a phone) and applies
+  to the selection; nothing is drawn on the content — no handles, outlines or per-element buttons.
+- **Text formatting** is bold, italic, underline, highlight, colour, size and alignment. Colour
+  pickers offer the **Couleurs prédéfinies** — the colour tokens the app already declares for
+  content, referenced from their source — plus a custom colour.
+- **The editor is Tiptap** (ProseMirror, `@tiptap/vue-3` and its MIT extensions, including the
+  table extension built on `prosemirror-tables`); no paid extension. It is loaded only on the
+  Atelier route; the prototype measured about +120 kB gzip on that chunk, to be measured again in
+  the real ticket.
+- Considered: keeping the Bloc model on Tiptap with a drag handle and column nodes (variant F, first
+  round) — rejected by the owner as still reconciling Blocs; Gridstack for layout — not needed once
+  layout is a Tableau; floats and a dedicated Encadré node — more special cases than cells.
+- **Open, next decision:** the Cahier's storage format (Tiptap's document JSON as the Cahier
+  format, or a translation to and from the current codec), with it the conversion of saved Cahiers
+  and Modèles, how A4 and Diapositives cut a Page (flow unit, an element taller than a unit), and
+  how part of a Modèle declares the levels it applies to now that Blocs are gone.
