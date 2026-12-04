@@ -940,3 +940,68 @@ def test_aedar_vintage_provenance_conflict_refuses_with_zero_writes():
         with pytest.raises(AssertionError, match="refusing with zero writes"):
             _run_fixture(fixture, "to-cellules")
         assert state() == conflicting
+
+
+M053 = ROOT / "api" / "migrations" / "053_cellule_group_territories.sql"
+
+_BLOC_COLS = ("resource_id,content_version,target_type,target_id,bloc_key,"
+              "values,statuses,n_addresses,n_observed,n_typequ,coverage_status,"
+              "support_count,denominator_count")
+_SRC_COLS = ("resource_id,content_version,target_type,target_id,bloc_key,"
+             "source_id,vintage_id")
+
+
+def _bloc_rows(fixture, table):
+    return fixture.publisher.execute(
+        f'SELECT {_BLOC_COLS if table == "cellule_bloc" else _SRC_COLS} '
+        f'FROM "{fixture.schema}"."{table}" WHERE resource_id=%s '
+        f'ORDER BY target_type,target_id,bloc_key', ("densite",)).fetchall()
+
+
+def test_migration_053_applied_on_densite_keeps_every_row_and_answers():
+    """#1300: `target_type` is part of the key; 053 applied on a `densite` Bloc
+    schema preserves every row and answers byte-identically (and replays)."""
+    with cellule_store_fixture() as fixture:
+        _run_fixture(fixture, "to-cellules")
+        avant = _read_answers(fixture.client)
+        blocs_before = _bloc_rows(fixture, "cellule_bloc")
+        src_before = _bloc_rows(fixture, "cellule_bloc_source")
+        assert blocs_before, "densite must hold Blocs before re-applying 053"
+
+        fixture.publisher.execute(M053.read_text(encoding="utf-8"))
+
+        assert _bloc_rows(fixture, "cellule_bloc") == blocs_before
+        assert _bloc_rows(fixture, "cellule_bloc_source") == src_before
+        assert _read_answers(fixture.client) == avant
+
+
+def test_the_same_target_id_under_two_target_types_now_coexists():
+    """#1300: `target_type` is part of the Bloc key, so a group code equal to a
+    territory id in one version no longer collides."""
+    with cellule_store_fixture() as fixture:
+        _run_fixture(fixture, "to-cellules")
+        version = fixture.publisher.execute(
+            "SELECT content_version FROM resource_publication WHERE resource_id='densite'"
+        ).fetchone()[0]
+        # a commune target id, reused under another target type in the same version
+        commune_id = fixture.publisher.execute(
+            "SELECT target_id FROM cellule_bloc WHERE resource_id='densite' "
+            "AND content_version=%s AND target_type='commune' LIMIT 1", (version,)).fetchone()[0]
+        with fixture.publisher.transaction():
+            fixture.publisher.execute(
+                """INSERT INTO cellule_bloc(resource_id,content_version,target_type,target_id,
+                       bloc_key,axis_length,values,statuses)
+                   VALUES('densite',%s,'region',%s,'0',1,ARRAY[42.0],ARRAY[1])""",
+                (version, commune_id))
+            fixture.publisher.execute(
+                """INSERT INTO cellule_bloc_source(resource_id,content_version,target_type,target_id,
+                       bloc_key,source_id,vintage_id)
+                   SELECT 'densite',%s,'region',%s,'0',source_id,vintage_id FROM cellule_bloc_source
+                    WHERE resource_id='densite' AND content_version=%s LIMIT 1""",
+                (version, commune_id, version))
+        rows = fixture.publisher.execute(
+            """SELECT target_type FROM cellule_bloc
+               WHERE resource_id='densite' AND content_version=%s AND target_id=%s
+                 AND bloc_key='0' ORDER BY target_type""",
+            (version, commune_id)).fetchall()
+        assert rows == [("commune",), ("region",)]

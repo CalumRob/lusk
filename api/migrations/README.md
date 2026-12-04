@@ -1612,3 +1612,38 @@ Select-String -Path api/scripts/http_sweep.py -Pattern 'resource_id\s*=\s*"[^"]+
 `apply` of an adopted resource replaces its comparison marker normally, and an `apply`
 of a scalar cascades to its dependent profile so the scalar marker and the profile
 binding move together.
+
+
+## Migration 053 (#1300) — `target_type` is part of the Bloc key
+
+`053_cellule_group_territories.sql`:
+
+- widens `cellule_bloc.target_type` from the 051 closed administrative set to
+  **non-blank**. A preset pooled aggregate is a Bloc of a *group territory*
+  whose type is the resource's declared comparison context (`density_class`,
+  `littoral`, any future preset), and a group code can no longer collide with an
+  administrative territory id in one version. The store does not interpret the
+  value; the version's descriptor and the reader do.
+- makes `target_type` part of `cellule_bloc`'s key:
+  `(resource_id, content_version, target_type, target_id, bloc_key)`.
+- adds `cellule_bloc_source.target_type`, **backfilled from `cellule_bloc` in
+  the same transaction** (a source row with no matching Bloc target type
+  refuses, then `SET NOT NULL`), and recreates `cellule_bloc_source`'s key
+  `(resource_id, content_version, target_type, target_id, bloc_key, source_id,
+  vintage_id)` and its provenance FK on the widened key. The deferred provenance
+  trigger matches on the `(target_type, target_id)` pair.
+- one `BEGIN`/`COMMIT`, `ADD COLUMN IF NOT EXISTS`, `DROP CONSTRAINT IF
+  EXISTS`, constraint re-creation guards, `CREATE OR REPLACE FUNCTION`:
+  replayable. Existing rows are preserved; `densite` (the only live resource in
+  the store today) round-trips byte-identically.
+
+**Operator flow / order.** Apply this migration first, before deploying the API
+build that reads `cellule_bloc_source.target_type` and matches Blocs on
+`(target_type, target_id)`. The change is additive on the existing data, so the
+previous API keeps working on the migrated schema, but the new API cannot run on
+a schema without 053. Order with the converter is separate: apply 053 before the
+`aedar` switch (`apply --to-cellules aedar`). **Rollback:** `apply --to-legacy`
+for the affected resource does not roll back DDL; rolling back the schema is a
+reverse migration, not provided. `apply` analyzes the rewritten tables itself.
+
+**md5 (LF).** `4b48f1be738288014ea833a77bdb5d75`

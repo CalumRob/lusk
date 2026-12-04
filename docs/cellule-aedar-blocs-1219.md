@@ -152,15 +152,14 @@ queries returned, and every caller keeps one implementation:
    descriptor pinned by the live registry row, or the exact summary version.
 2. `position_rows(...)` — `cellule_bloc` × `unnest(values,statuses)` ×
    `jsonb_array_elements(packed_axis)`, ordered by `(target, bloc, position)`,
-   yielding `(target, type, bloc_key, measure, value, status, evidence)`.
-3. `group_position_rows(...)` — the same for `cellule_comparison_group`, with
-   group evidence (`statistic`, counts, `n_typequ`, coverage).
-4. `provenance_rows(...)` — Bloc provenance joined to `source_dataset` /
+   yielding `(target, type, bloc_key, measure, value, status, evidence)`. Matching
+   is on the `(target_type, target_id)` pair.
+3. `provenance_rows(...)` — Bloc provenance joined to `source_dataset` /
    `source_vintage` (URL, licence, attribution, dates).
-5. `comparison_counts`, `bloc_count`, `distinct_bloc_keys`,
-   `law_rows` — marker counts, cohort work bounds, the published-descriptor
-   domain check, and the aggregate law (sum/min/max/uniformity in SQL, so float
-   accumulation is the store's).
+4. `bloc_count` (with `packed=True` for packed-position/`n_typequ` counts),
+   `distinct_bloc_keys`, `law_rows` — marker counts, cohort work bounds, the
+   published-descriptor domain check, and the aggregate law (sum/min/max/
+   uniformity in SQL, so float accumulation is the store's).
 6. The AEDAR readers build their legacy row shapes from those projections
    (facts, summary, fixed and selected comparison, aggregate law, cohort
    per-cell and summary counts); `api/cohort_reads.py` and the reader preflight
@@ -212,13 +211,28 @@ group territory** — `target_type` is the declared comparison context
 change) and `target_id` the group code (`6`, `C`, ...) — and read by the same
 territory Bloc reader as `epci`/`bretagne`:
 
-- facts: `_cellule_focal_row` (the reader `_aedar_direct_reference` uses), with
-  the producer's `pooled` statistic;
+- facts: `_cellule_direct_reference` (the one reader `_aedar_direct_reference`
+  and the presets share), statistic derived from the target type, stored
+  Statut de Cellule read;
 - summary: `_cellule_summary_rows` (the reader territory summaries use).
 
 The comparison-group reader (`cellule_store.group_position_rows`) and its
 counter (`comparison_counts`) are deleted: no preset name remains in
 `cellule_store.py`, and no preset reaches `cellule_comparison_group`.
+
+**A preset is a group whose `statistic == "pooled"`, not a hard-coded list.**
+The converter selects preset facts on `comparison$groups$statistic == "pooled"`
+(a producer declaration, `aedar_aggregates.R`) and keeps every other group
+(e.g. `same_level` medians) in `cellule_comparison_group`. The summary presets
+are keyed off the artefact's named 40-reading slots; today those are
+`density_rows` (context `density_class`) and `littoral_rows` (context
+`littoral`). **A future preset needs:** pooled `statistic == "pooled"` groups for
+its `<context>` in `comparison$groups`, and a 40-reading summary table for it in
+the artefact (the `<context>`-keyed slot, passed to `.paquet_presets_resume_aedar`
+under `<context>`), with summary slot source `<context>_rows`; it also needs a
+reader that names `<context>` as the target type. No new preset name is needed in
+`cellule_store.py`. A declared pooled preset whose summary is missing **fails
+loudly** (`comparaison_aedar_pour_artefact` and the converter).
 
 `same_level` is left as a comparison group on purpose. Its statistic is the
 **median** over all EPCI/département territories of the region, which is a

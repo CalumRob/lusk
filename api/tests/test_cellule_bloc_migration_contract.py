@@ -11,6 +11,7 @@ checks; replay-safe trigger re-creation; the guarded 050->051 conversion proof
 (`test_cellule_store_http.py`).
 """
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -205,15 +206,36 @@ ADDED_BY_052 = {
 REPLACED_BY_052 = {"cellule_comparison_group": [_OLD_GROUP_LAW]}
 
 # What migration 053 (#1300) replaces on 051: the closed target-type set is
-# widened to a non-blank target type, so a preset's group territory (its
-# declared comparison context) is a first-class Bloc target. The migration
-# re-creates the constraint under the same name the fresh schema auto-generates.
+# widened to a non-blank target type (a preset's group territory is a
+# first-class Bloc target), `target_type` becomes part of the Bloc key, and
+# provenance names its (target_type, target_id). The migration re-creates the
+# constraints under the same names the fresh schema uses.
 OLD_TARGET_TYPE = ("target_type text NOT NULL CHECK (target_type IN "
                    "('commune','epci','departement','region','reference'))")
 NEW_TARGET_TYPE = ("target_type text NOT NULL CHECK "
                    "(length(trim(target_type)) > 0)")
-REPLACED_BY_053 = {"cellule_bloc": [OLD_TARGET_TYPE]}
-ADDED_BY_053 = {"cellule_bloc": [NEW_TARGET_TYPE]}
+_OLD_BLOC_KEY = "PRIMARY KEY (resource_id, content_version, target_id, bloc_key)"
+_NEW_BLOC_KEY = ("PRIMARY KEY (resource_id, content_version, target_type, "
+                 "target_id, bloc_key)")
+_OLD_SOURCE_KEY = ("PRIMARY KEY (resource_id, content_version, target_id, "
+                   "bloc_key, source_id, vintage_id)")
+_NEW_SOURCE_KEY = ("PRIMARY KEY (resource_id, content_version, target_type, "
+                   "target_id, bloc_key, source_id, vintage_id)")
+_OLD_SOURCE_FK = ("FOREIGN KEY (resource_id, content_version, target_id, "
+                  "bloc_key) REFERENCES cellule_bloc(resource_id, content_version, "
+                  "target_id, bloc_key) ON DELETE CASCADE")
+_NEW_SOURCE_FK = ("FOREIGN KEY (resource_id, content_version, target_type, "
+                  "target_id, bloc_key) REFERENCES cellule_bloc(resource_id, "
+                  "content_version, target_type, target_id, bloc_key) ON DELETE CASCADE")
+REPLACED_BY_053 = {
+    "cellule_bloc": [OLD_TARGET_TYPE, _OLD_BLOC_KEY],
+    "cellule_bloc_source": [_OLD_SOURCE_KEY, _OLD_SOURCE_FK],
+}
+ADDED_BY_053 = {
+    "cellule_bloc": [NEW_TARGET_TYPE, _NEW_BLOC_KEY],
+    "cellule_bloc_source": ["target_type text NOT NULL", _NEW_SOURCE_KEY,
+                            _NEW_SOURCE_FK],
+}
 
 
 @pytest.mark.parametrize("table", ["cellule_bloc", "cellule_bloc_source",
@@ -262,3 +284,48 @@ def test_fresh_schema_carries_the_descriptor_declaration_and_no_050_tables():
     assert "cellule_axe_valide(packed_axis, axis_length)" in body
     for old in ("cellule_dimension", "cellule_fact ", "cellule_fact_source"):
         assert re.search(r"CREATE TABLE " + re.escape(old.strip()) + r"\b", schema) is None
+
+
+M053 = ROOT / "api/migrations/053_cellule_group_territories.sql"
+M053_README = ROOT / "api/migrations/README.md"
+
+
+def test_migration_053_is_transactional_replayable_and_key_change():
+    """DB-free contract on the 053 file itself (#1300)."""
+    m = M053.read_text(encoding="utf-8")
+    code = "\n".join(line for line in m.splitlines()
+                     if not line.lstrip().startswith("--"))
+    assert "BEGIN;" in m and "COMMIT;" in m, "053 owns its transaction"
+    # replayable
+    assert "ADD COLUMN IF NOT EXISTS target_type" in m
+    assert "DROP CONSTRAINT IF EXISTS cellule_bloc_source_pkey" in m
+    assert "DROP CONSTRAINT IF EXISTS cellule_bloc_pkey" in m
+    assert "CREATE OR REPLACE FUNCTION assert_cellule_bloc_has_source" in m
+    # widened non-blank target type; no closed administrative list left
+    assert "length(trim(target_type)) > 0" in m
+    assert "target_type IN (" not in code
+    # target_type is part of the key, for both tables
+    flat = " ".join(m.split())
+    assert _NEW_BLOC_KEY in flat
+    assert _NEW_SOURCE_KEY in flat
+    assert _NEW_SOURCE_FK in flat
+    # `cellule_bloc_source.target_type` backfilled from cellule_bloc, then NOT NULL
+    assert "ADD COLUMN IF NOT EXISTS target_type" in m
+    assert "SET target_type = b.target_type" in m
+    assert "SET NOT NULL" in m
+    assert "FROM cellule_bloc AS b" in m
+    # provenance foreign key recreated on the widened key
+    assert "DROP CONSTRAINT %I" in m
+    assert "ON DELETE CASCADE" in m
+    # provenance trigger matches on the (target_type, target_id) pair
+    assert "f.target_type=cle.target_type" in m
+    assert "s.target_type=cle.target_type" in m
+    # no `pg_advisory`/transaction-level trickery, no preset name inside the store
+    assert "density_class" not in code and "littoral" not in code
+
+
+def test_migration_053_readme_and_md5():
+    readme = M053_README.read_text(encoding="utf-8")
+    assert "## Migration 053" in readme
+    digest = hashlib.md5(M053.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    assert digest in readme, f"053 md5 (LF) missing from README: {digest}"

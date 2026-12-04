@@ -97,11 +97,9 @@ def test_a_preset_per_cell_reference_is_read_from_the_territory_bloc(monkeypatch
     monkeypatch.setattr(aedar_reads, "_cellule_descriptor",
                         lambda _conn, _version=None: _summary_descriptor())
     monkeypatch.setattr(cellule_store, "position_rows", position_rows)
-    monkeypatch.setattr(cellule_store, "provenance_rows",
-                        lambda *_args, **_kwargs: [_PROVENANCE])
 
-    row = aedar_reads._cellule_group_reference(
-        Boom(), "density_class", "6", "A104", "a", "pooled")
+    row = aedar_reads._cellule_direct_reference(
+        Boom(), "a", "density_class", "6", "A104")
 
     assert captured["target_type"] == "density_class"
     assert captured["target_ids"] == ["6"]
@@ -110,6 +108,7 @@ def test_a_preset_per_cell_reference_is_read_from_the_territory_bloc(monkeypatch
     assert row.statistic == "pooled"
     assert (row.n_addresses, row.n_observed, row.coverage_status) == (
         100, 200, "covered")
+    # The stored Statut de Cellule is the read authority.
     assert row.status == "measured"
 
 
@@ -120,7 +119,7 @@ def test_the_preset_comparison_group_reader_is_gone():
     assert not hasattr(cellule_store, "comparison_counts")
 
 
-def test_bloc_packed_counts_counts_group_territory_blocs():
+def test_bloc_count_packed_counts_group_territory_blocs():
     queries = []
 
     class Capture:
@@ -128,8 +127,8 @@ def test_bloc_packed_counts_counts_group_territory_blocs():
             queries.append((" ".join(query.split()), params))
             return type("Result", (), {"fetchone": lambda self: (2, 80, 235)})()
 
-    assert cellule_store.bloc_packed_counts(
-        Capture(), "aedar", "sum-v1", "density_class") == (2, 80, 235)
+    assert cellule_store.bloc_count(
+        Capture(), "aedar", "sum-v1", "density_class", packed=True) == (2, 80, 235)
     query, params = queries[-1]
     assert "FROM cellule_bloc" in query
     assert "target_type=%s" in query

@@ -2195,6 +2195,19 @@ comparaison_aedar_pour_artefact <- function(directory, reference) {
   if (!is.null(desc) && isTRUE(desc$row_count > 0L))
     littoral <- as.data.frame(nanoparquet::read_parquet(
       file.path(manifest$directory, desc$path)), stringsAsFactors = FALSE)
+  # A declared pooled preset whose summaries are missing fails loudly, never a
+  # silently-NULL / "pre-extension generation" (#1300).
+  pooled <- !is.na(groups$statistic) & as.character(groups$statistic) == "pooled"
+  pooled_contexts <- unique(as.character(groups$comparison_context[pooled]))
+  if ("density_class" %in% pooled_contexts) {
+    if (is.null(manifest$density_class_summaries) ||
+        !isTRUE(manifest$density_class_summaries$row_count > 0L) || !nrow(density))
+      stop("AEDAR density_class preset is declared but its summary publication is missing", call. = FALSE)
+  }
+  if ("littoral" %in% pooled_contexts) {
+    if (is.null(desc) || !isTRUE(desc$row_count > 0L) || is.null(littoral) || !nrow(littoral))
+      stop("AEDAR littoral preset is declared but its summary publication is missing", call. = FALSE)
+  }
   list(content_version = manifest$content_version,
     aedar_content_version = manifest$aedar_content_version,
     reference_content_version = manifest$reference_content_version,

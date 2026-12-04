@@ -1443,7 +1443,7 @@ CREATE TABLE cellule_bloc (
     n_observed bigint,
     n_typequ integer,
     coverage_status text,
-    PRIMARY KEY (resource_id, content_version, target_id, bloc_key),
+    PRIMARY KEY (resource_id, content_version, target_type, target_id, bloc_key),
     FOREIGN KEY (resource_id, content_version, axis_length)
       REFERENCES cellule_resource_descriptor(resource_id, content_version, axis_length),
     CONSTRAINT cellule_bloc_valeur CHECK (
@@ -1470,13 +1470,14 @@ CREATE TABLE cellule_bloc (
 CREATE TABLE cellule_bloc_source (
     resource_id text NOT NULL,
     content_version text NOT NULL,
+    target_type text NOT NULL,
     target_id text NOT NULL,
     bloc_key text NOT NULL,
     source_id text NOT NULL,
     vintage_id text NOT NULL,
-    PRIMARY KEY (resource_id, content_version, target_id, bloc_key, source_id, vintage_id),
-    FOREIGN KEY (resource_id, content_version, target_id, bloc_key)
-      REFERENCES cellule_bloc(resource_id, content_version, target_id, bloc_key)
+    PRIMARY KEY (resource_id, content_version, target_type, target_id, bloc_key, source_id, vintage_id),
+    FOREIGN KEY (resource_id, content_version, target_type, target_id, bloc_key)
+      REFERENCES cellule_bloc(resource_id, content_version, target_type, target_id, bloc_key)
       ON DELETE CASCADE,
     FOREIGN KEY (source_id, vintage_id) REFERENCES source_vintage(source_id, vintage_id)
 );
@@ -1491,10 +1492,10 @@ BEGIN
  END IF;
  IF EXISTS (SELECT 1 FROM cellule_bloc f WHERE
    f.resource_id=cle.resource_id AND f.content_version=cle.content_version
-   AND f.target_id=cle.target_id AND f.bloc_key=cle.bloc_key)
+   AND f.target_type=cle.target_type AND f.target_id=cle.target_id AND f.bloc_key=cle.bloc_key)
    AND NOT EXISTS (SELECT 1 FROM cellule_bloc_source s WHERE
      s.resource_id=cle.resource_id AND s.content_version=cle.content_version
-     AND s.target_id=cle.target_id AND s.bloc_key=cle.bloc_key) THEN
+     AND s.target_type=cle.target_type AND s.target_id=cle.target_id AND s.bloc_key=cle.bloc_key) THEN
    RAISE EXCEPTION 'cellule bloc lacks a source-vintage association';
  END IF;
  RETURN NULL;

@@ -63,6 +63,17 @@
              publication_date = "2026-09-30", stringsAsFactors = FALSE)
 }
 
+.aedar_littoral_reference <- function(group_id = "NC") {
+  bindings <- aedar_aggregate_reading_bindings()
+  data.frame(group_id = group_id, measure = bindings$measure,
+             value = 1, status = "available", n_typequ = 235L,
+             n_addresses = 1000L, n_observed = 2000L, coverage_status = "covered",
+             source_id = "aedar_bretagne", vintage = "2026-v1",
+             source_url = "https://example.test/aedar", licence = "ODbL",
+             attribution = "(c) contributeurs", reference_date = NA_character_,
+             publication_date = "2026-09-30", stringsAsFactors = FALSE)
+}
+
 .aedar_metadata <- function(typequ = sprintf("T%03d", 1:235)) {
   data.frame(TYPEQU = typequ, LIB_TYPEQU = paste0("Équipement ", typequ),
              description = paste0("Description ", typequ), domain_code = "A",
@@ -82,7 +93,7 @@
     publication_mode = "reference_only", group_row_count = nrow(groupes),
     territory_row_count = 0L,
     groups = groupes, density_rows = .aedar_reference(),
-    littoral_rows = NULL)
+    littoral_rows = .aedar_littoral_reference())
   contenu <- list(
     faits = list(facts = faits, typequ_metadata = .aedar_metadata(),
                  measures = AEDAR_AGGREGATE_MEASURES),
@@ -127,7 +138,7 @@ test_that("le convertisseur AEDAR construit un Bloc par (territoire, TYPEQU)", {
   expect_equal(territoriaux$n_observed, rep(8, 470L))
   expect_identical(territoriaux$coverage_status, rep("covered", 470L))
   # Un Bloc = une provenance ; la ressource n'a qu'un vintage.
-  expect_equal(nrow(cellules$cellule_bloc_source), 482L)
+  expect_equal(nrow(cellules$cellule_bloc_source), 483L)
   expect_true(all(cellules$cellule_bloc_source$source_id == "aedar_bretagne"))
 })
 
@@ -152,16 +163,16 @@ test_that("un preset est un Bloc d'un territoire de groupe, pas un groupe compar
 test_that("les 40 résumés sont une seconde version de lecture du même magasin", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
   resume <- cellules$cellule_bloc[cellules$cellule_bloc$axis_length == 40L, ]
-  # 2 résumés territoriaux + 2 Blocs de résumé preset (density_rows, littoral NULL).
-  expect_equal(nrow(resume), 4L)
-  expect_equal(resume$resource_id, rep("aedar", 4L))
+  # 2 résumés territoriaux + 3 Blocs de résumé preset (density 1/6, littoral NC).
+  expect_equal(nrow(resume), 5L)
+  expect_equal(resume$resource_id, rep("aedar", 5L))
   expect_true(all(resume$content_version != "artefact-v1"))
   expect_true(all(vapply(resume$values, length, integer(1)) == 40L))
-  expect_equal(resume$n_typequ, rep(235L, 4L))
+  expect_equal(resume$n_typequ, rep(235L, 5L))
   presets <- resume[resume$target_type != "commune", ]
-  expect_equal(nrow(presets), 2L)
-  expect_equal(unique(presets$target_type), "density_class")
-  expect_setequal(presets$target_id, c("1", "6"))
+  expect_equal(nrow(presets), 3L)
+  expect_setequal(unique(presets$target_type), c("density_class", "littoral"))
+  expect_setequal(presets$target_id, c("1", "6", "NC"))
   descripteur <- cellules$cellule_resource_descriptor
   # Un seul identifiant stocké, deux versions de lecture (le résumé a sa
   # propre empreinte de contenu, comme la publication historique).
@@ -217,4 +228,40 @@ test_that("un Bloc de preset partiellement absent porte un statut par position",
                    unname(CELLULE_STATUT_CODES[["not_available"]]))
   expect_true(all(presets$statuses[[1L]][-1L] ==
                   unname(CELLULE_STATUT_CODES[["measured"]])))
+})
+
+
+test_that("un preset poolé déclaré sans résumé échoue fort", {
+  artefact <- .aedar_artefact()
+  artefact$contenu$comparison$littoral_rows <- NULL
+  # un preset `littoral` poolé est déclaré, sans slot de résumé
+  expect_error(convertir_aedar_cellules(artefact), "summary|littoral|preset",
+               ignore.case = TRUE)
+})
+
+test_that("un groupe same_level reste un groupe comparé, un preset non", {
+  artefact <- .aedar_artefact()
+  n <- length(AEDAR_AGGREGATE_MEASURES)
+  same_level <- data.frame(
+    comparison_context = "same_level", group_id = "53",
+    territory_type = "epci", typequ = "A104",
+    measure = AEDAR_AGGREGATE_MEASURES, statistic = "median", value = 0.4,
+    n_addresses = NA_real_, n_observed = NA_real_, coverage_status = NA_character_,
+    stringsAsFactors = FALSE)
+  artefact$contenu$comparison$groups <-
+    rbind(artefact$contenu$comparison$groups, same_level)
+  cellules <- convertir_aedar_cellules(artefact)
+  groupes <- cellules$cellule_comparison_group
+  # same_level est une médiane différente, restée dans `cellule_comparison_group`
+  expect_equal(nrow(groupes), 1L)
+  expect_identical(groupes$comparison_context, "same_level")
+  expect_identical(groupes$cohort_type, "epci")
+  expect_identical(groupes$group_id, "53")
+  expect_identical(groupes$statistic, "median")
+  expect_false(any(groupes$comparison_context %in% c("density_class", "littoral")))
+  # les presets poolés sont des Blocs de territoire de groupe
+  blocs <- cellules$cellule_bloc
+  expect_true(any(blocs$target_type == "density_class"))
+  expect_true(any(blocs$target_type == "littoral"))
+  expect_false(any(groupes$group_id == "1" & groupes$comparison_context == "density_class"))
 })
