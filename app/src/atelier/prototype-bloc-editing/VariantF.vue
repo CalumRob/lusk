@@ -7,9 +7,9 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import type { Editor, JSONContent } from '@tiptap/core'
+import type { Editor } from '@tiptap/core'
 
-import PrototypeStatePanel from './PrototypeStatePanel.vue'
+
 import ProtoFToolbar, { type EtatBarreF } from './ProtoFToolbar.vue'
 import { brancherActionsModeE, modeParentE, peutAnnulerE, peutRetablirE } from './modeE'
 import { extensionsF, pageDemoF, dansTableau, type PaddingCell, type VAlignCell } from './modeleF'
@@ -83,7 +83,7 @@ function insererFigure(): void { chaine()?.insertContent({ type: 'figure' }).run
 function figureDelete(): void { chaine()?.deleteSelection().run() }
 function figureLargeur(l: string): void { chaine()?.updateAttributes('figure', { largeur: l }).run() }
 
-function insererTable(rows: number, cols: number, withHeaderRow: boolean): void { if (ed()?.isActive('table')) return; chaine()?.insertTable({ rows, cols, withHeaderRow }).run() } // pas de table imbriquée
+function insererTable(rows: number, cols: number): void { if (ed()?.isActive('table')) return; chaine()?.insertTable({ rows, cols, withHeaderRow: false }).run() } // pas de table imbriquée ; pas de cellule d'en-tête (les th ne viennent que du collage)
 function addRowBefore(): void { chaine()?.addRowBefore().run() }
 function addRowAfter(): void { chaine()?.addRowAfter().run() }
 function deleteRow(): void { chaine()?.deleteRow().run() }
@@ -92,18 +92,13 @@ function addColumnAfter(): void { chaine()?.addColumnAfter().run() }
 function deleteColumn(): void { chaine()?.deleteColumn().run() }
 function mergeCells(): void { chaine()?.mergeCells().run() }
 function splitCell(): void { chaine()?.splitCell().run() }
+function scinderColonnes(): void { chaine()?.scinderColonnes().run() }
+function scinderLignes(): void { chaine()?.scinderLignes().run() }
 function deleteTable(): void { chaine()?.deleteTable().run() }
-function toggleHeaderRow(): void { chaine()?.toggleHeaderRow().run() }
-function setCell(name: string, value: unknown): void { chaine()?.setCellAttribute(name, value).run() }
-function cadreCell(): void {
-  const c = ed(); if (!c) return
-  const chain = c.chain().focus()
-  chain.setCellAttribute('background', 'var(--cahier-encadre-fond)').setCellAttribute('borderColor', 'var(--cahier-encadre-bordure)').setCellAttribute('borderWidth', 1)
-  chain.setCellAttribute('borderTop', true).setCellAttribute('borderRight', true).setCellAttribute('borderBottom', true).setCellAttribute('borderLeft', true).setCellAttribute('padding', 'normal').run()
-}
+function setCell(name: string, value: unknown): void { const c = ed(); if (!c) return; c.chain().focus().setCellAttribute(name, value).run() }
 function retirerCell(): void { const c = ed(); if (!c) return; const chain = c.chain().focus(); chain.setCellAttribute('background', null).setCellAttribute('borderTop', false).setCellAttribute('borderRight', false).setCellAttribute('borderBottom', false).setCellAttribute('borderLeft', false).run() }
 
-function reinitialiser(): void { const doc = pageDemoF(); sauverPage(pid.value, doc); editor.value?.commands.setContent(doc, { emitUpdate: true }) }
+
 
 function surToucheGlobale(event: KeyboardEvent): void {
   if (modeParentE.value !== 'modifier') return
@@ -121,7 +116,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { brancherActionsModeE({ annuler: () => {}, retablir: () => {} }); window.removeEventListener('keydown', surToucheGlobale, true) })
 
-function modelF(): string[] { const doc = editor.value?.getJSON() ?? docsF[pid.value] ?? { type: 'doc' }; const lignes: string[] = []; const compter = (n: JSONContent, p = 0): void => { lignes.push(`${'  '.repeat(p)}${n.type}`); n.content?.forEach((c) => compter(c, p + 1)) }; compter(doc); return lignes }
 </script>
 
 <template>
@@ -135,14 +129,13 @@ function modelF(): string[] { const doc = editor.value?.getJSON() ?? docsF[pid.v
           @undo="annuler" @redo="retablir"
           @add-row-before="addRowBefore" @add-row-after="addRowAfter" @delete-row="deleteRow"
           @add-column-before="addColumnBefore" @add-column-after="addColumnAfter" @delete-column="deleteColumn"
-          @merge-cells="mergeCells" @split-cell="splitCell" @toggle-header-row="toggleHeaderRow" @delete-table="deleteTable" @set-cell="setCell"
-          @cadre-cell="cadreCell" @retirer-cell="retirerCell" @figure-largeur="figureLargeur" @figure-delete="figureDelete" />
+          @merge-cells="mergeCells" @split-cell="splitCell" @scinder-colonnes="scinderColonnes" @scinder-lignes="scinderLignes" @delete-table="deleteTable" @set-cell="setCell" @retirer-cell="retirerCell" @figure-largeur="figureLargeur" @figure-delete="figureDelete" />
       </Teleport>
     </div>
 
     <div class="proto-f__page">
       <EditorContent v-if="editor" :editor="editor" />
-      <PrototypeStatePanel v-if="modifier" :model="modelF()" @reinitialiser="reinitialiser" />
+
     </div>
   </div>
 </template>

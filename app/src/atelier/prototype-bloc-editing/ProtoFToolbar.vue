@@ -9,7 +9,7 @@ import { computed, ref } from 'vue'
 import {
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, AlignJustify, List, ListOrdered,
   Undo2, Redo2, Image as ImageIcon, Table as TableIcon, Highlighter, Baseline, PaintBucket, Square,
-  Rows3, Columns3, Combine, Split, Trash2, Frame, Minus, Plus,
+  Rows3, Columns3, Combine, Split, Trash2, Minus, Plus,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 
@@ -26,11 +26,11 @@ const props = defineProps<{ editor: Editor | null; etat: EtatBarreF }>()
 const emit = defineEmits<{
   style: [s: string]; bold: []; italic: []; underline: []; bullet: []; ordered: []
   color: [c: string]; uncolor: []; size: [s: string]; unsize: []; align: [a: string]
-  highlight: [c: string]; unhighlight: []; figure: []; table: [rows: number, cols: number, header: boolean]
+  highlight: [c: string]; unhighlight: []; figure: []; table: [rows: number, cols: number]
   undo: []; redo: []
   addRowBefore: []; addRowAfter: []; deleteRow: []; addColumnBefore: []; addColumnAfter: []; deleteColumn: []
-  mergeCells: []; splitCell: []; toggleHeaderRow: []; deleteTable: []; setCell: [name: string, value: unknown]
-  cadreCell: []; retirerCell: []; figureLargeur: [l: string]; figureDelete: []
+  mergeCells: []; splitCell: []; scinderColonnes: []; scinderLignes: []; deleteTable: []; setCell: [name: string, value: unknown]
+  retirerCell: []; figureLargeur: [l: string]; figureDelete: []
 }>()
 
 const ouvert = ref('')
@@ -54,11 +54,11 @@ function stepSize(dir: number): void {
 }
 
 /* ---- table picker ---- */
-const tr = ref(2); const tc = ref(2); const th = ref(false)
+const tr = ref(2); const tc = ref(2)
 </script>
 
 <template>
-  <div class="proto-f__barre" role="toolbar" aria-label="Mise en forme">
+  <div class="proto-f__barre" role="toolbar" aria-label="Mise en forme" @mousedown.stop.prevent @keydown.escape="ouvert = ''">
     <div class="proto-f__groupe">
       <label class="proto-f__sr" for="f-style">Style</label>
       <select id="f-style" class="proto-f__select proto-f__select--compact" title="Style" aria-label="Style"
@@ -115,8 +115,7 @@ const tr = ref(2); const tc = ref(2); const th = ref(false)
         <div v-if="ouvert === 'table'" class="proto-menu proto-menu--flottant proto-f__popover proto-f__table-picker" role="dialog" aria-label="Insérer un tableau" @mousedown.stop>
           <div class="proto-menu__titre">Lignes × colonnes</div>
           <div class="proto-f__picker-row"><input type="number" min="1" max="10" v-model.number="tr" aria-label="Lignes" /> × <input type="number" min="1" max="10" v-model.number="tc" aria-label="Colonnes" /></div>
-          <label><input type="checkbox" v-model="th" /> ligne d'en-tête</label>
-          <button type="button" class="proto-e-act" @click="emit('table', tr, tc, th); ouvert = ''">Insérer</button>
+          <button type="button" class="proto-e-act" @click="emit('table', tr, tc); ouvert = ''">Insérer</button>
         </div>
       </div>
     </div>
@@ -126,7 +125,7 @@ const tr = ref(2); const tc = ref(2); const th = ref(false)
     </div>
   </div>
 
-  <div v-if="etat.figureSelectionnee" class="proto-f__contextuelle" role="toolbar" aria-label="Figure">
+  <div v-if="etat.figureSelectionnee" class="proto-f__contextuelle" role="toolbar" aria-label="Figure" @mousedown.stop.prevent>
     <span class="proto-f__ctx-titre">Figure</span>
     <label>Largeur
       <select class="proto-f__select" aria-label="Largeur" @change="emit('figureLargeur', ($event.target as HTMLSelectElement).value)">
@@ -136,7 +135,7 @@ const tr = ref(2); const tc = ref(2); const th = ref(false)
     <button type="button" class="proto-e-act proto-e-act--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @click="emit('figureDelete')"><Trash2 :size="13" aria-hidden="true" /></button>
   </div>
 
-  <div v-if="etat.inTable" class="proto-f__contextuelle proto-f__tableau" role="toolbar" aria-label="Tableau">
+  <div v-if="etat.inTable" class="proto-f__contextuelle proto-f__tableau" role="toolbar" aria-label="Tableau" @mousedown.stop.prevent>
     <span class="proto-f__ctx-titre">Tableau</span>
     <div class="proto-f__groupe">
       <button type="button" class="proto-e-act" title="Ajouter une ligne avant" aria-label="Ajouter une ligne avant" @click="emit('addRowBefore')"><Rows3 :size="13" aria-hidden="true" />↑</button>
@@ -148,8 +147,9 @@ const tr = ref(2); const tc = ref(2); const th = ref(false)
     </div>
     <div class="proto-f__groupe">
       <button type="button" class="proto-e-act" title="Fusionner les cellules" aria-label="Fusionner les cellules" @click="emit('mergeCells')"><Combine :size="13" aria-hidden="true" /></button>
-      <button type="button" class="proto-e-act" title="Scinder la cellule" aria-label="Scinder la cellule" @click="emit('splitCell')"><Split :size="13" aria-hidden="true" /></button>
-      <button type="button" class="proto-e-act" title="Ligne d'en-tête" aria-label="Ligne d'en-tête" @click="emit('toggleHeaderRow')"><Baseline :size="13" aria-hidden="true" /></button>
+      <button type="button" class="proto-e-act" title="Scinder en deux colonnes" aria-label="Scinder en deux colonnes" @click="emit('scinderColonnes')"><Split :size="13" aria-hidden="true" />↔</button>
+      <button type="button" class="proto-e-act" title="Scinder en deux lignes" aria-label="Scinder en deux lignes" @click="emit('scinderLignes')"><Split :size="13" aria-hidden="true" />↕</button>
+      <button type="button" class="proto-e-act" title="Annuler la fusion" aria-label="Annuler la fusion" @click="emit('splitCell')"><Combine :size="13" aria-hidden="true" /></button>
       <button type="button" class="proto-e-act proto-e-act--danger" title="Supprimer le tableau" aria-label="Supprimer le tableau" @click="emit('deleteTable')"><Trash2 :size="13" aria-hidden="true" /></button>
     </div>
     <div class="proto-f__groupe proto-f__cellstyle">
@@ -177,7 +177,6 @@ const tr = ref(2); const tc = ref(2); const th = ref(false)
       </label>
     </div>
     <div class="proto-f__groupe">
-      <button type="button" class="proto-e-act" title="Cadre : remplissage + bordure (tokens Cahier)" aria-label="Cadre" @click="emit('cadreCell')"><Frame :size="13" aria-hidden="true" /></button>
       <button type="button" class="proto-e-act" title="Retirer le style de cellule" aria-label="Retirer le style" @click="emit('retirerCell')">Retirer</button>
     </div>
   </div>

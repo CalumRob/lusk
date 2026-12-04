@@ -10,13 +10,16 @@
  * encadrée = une cellule de tableau à remplir/bordure. **Pas de table dans
  * une table**. Modèle canonique = JSON Tiptap.
  */
-import { Node, getSchema, type JSONContent } from '@tiptap/core'
+import { Extension, Node, getSchema, type JSONContent } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
+import { TableMap, splitCell as pmSplitCell, addColumn, addRow } from 'prosemirror-tables'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 import { TextStyle, Color, FontSize } from '@tiptap/extension-text-style'
 import TextAlign from '@tiptap/extension-text-align'
 import Highlight from '@tiptap/extension-highlight'
-import Underline from '@tiptap/extension-underline'
+
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table'
 
 import FigureNodeView from './FigureNodeView.vue'
@@ -149,6 +152,15 @@ export const FigureF = Node.create({
   addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
 })
 
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    commandesF: {
+      scinderColonnes: () => ReturnType
+      scinderLignes: () => ReturnType
+      scinderFusion: () => ReturnType
+    }
+  }
+}
 /* ------------------------------------------------------------- table */
 
 
@@ -180,22 +192,83 @@ export const TableF = Table.extend({
     return { ...this.parent?.() }
   },
   renderHTML({ node, HTMLAttributes }) {
-    // `role=presentation` pour une table de mise en page (sans en-tête, sans
-    // cellule remplie/bordée) ; une table avec ligne d'en-tête reste une table
-    // de données. Pas de cellule d'en-tête dans une table de mise en page.
+    // `role=presentation` si la table ne contient aucune cellule d'en-tête (th) ;
+    // une table avec th reste une table de données. Rôle sémantique UNIQUEMENT :
+    // rendu identique (grille + défilement), aucune classification
+    // mise-en-page/données. Les th ne sont créées que par le collage.
     let hasHeader = false
-    let decorated = false
+
     node.forEach((row) => row.forEach((cell) => {
       if (cell.type.name === 'tableHeader') hasHeader = true
       
       
     }))
     const attrs: Record<string, unknown> = { ...HTMLAttributes }
-    if (!hasHeader && !decorated) attrs.role = 'presentation'
+    if (!hasHeader) attrs.role = 'presentation'
     return ['table', attrs, 0]
   },
 })
 
+export const CommandesF = Extension.create({
+  name: 'commandesF',
+  addCommands() {
+    return {
+      /** Scinder en deux colonnes : insère une colonne vide, ajuste colspan + colwidth. */
+      scinderColonnes:
+        () =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          const info = cibleCellule(state)
+          if (!info) return false
+          const { table, tableStart, cellPos, rect, cell } = info
+          const map = TableMap.get(table)
+          if (!dispatch) return true
+          addColumn(tr, { map, tableStart, table, left: 0, right: map.width, top: 0, bottom: map.height }, rect.right)
+          const cw = cell.attrs.colwidth as number[] | null
+          if (cw && cw.length) { const half = cw.reduce((s, w) => s + w, 0) / 2; tr.setNodeAttribute(tr.mapping.map(cellPos), 'colwidth', [half, half]) }
+          dispatch(tr)
+          return true
+        },
+      /** Scinder en deux lignes : insère une ligne vide, ajuste rowspan. */
+      scinderLignes:
+        () =>
+        ({ state, tr, dispatch }: CommandProps) => {
+          const info = cibleCellule(state)
+          if (!info) return false
+          const { table, tableStart, rect } = info
+          const map = TableMap.get(table)
+          if (!dispatch) return true
+          addRow(tr, { map, tableStart, table, left: 0, right: map.width, top: 0, bottom: map.height }, rect.bottom)
+          dispatch(tr)
+          return true
+        },
+      /** Annuler la fusion (prosemirror-tables `splitCell`). */
+      scinderFusion:
+        () =>
+        ({ state, dispatch }: CommandProps) => pmSplitCell(state, dispatch),
+    }
+  },
+})
+
+interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }
+
+/** Cellule + table sous le curseur. */
+function cibleCellule(state: EditorState): { table: ReturnType<ResolvedPos['node']>; tableStart: number; cell: ReturnType<ResolvedPos['node']>; cellPos: number; rect: { left: number; right: number; top: number; bottom: number } } | null {
+  const $pos = state.selection.$from
+  let tableDepth = -1; let cellDepth = -1
+  for (let d = $pos.depth; d >= 1; d -= 1) {
+    const n = $pos.node(d).type.name
+    if ((n === 'tableCell' || n === 'tableHeader') && cellDepth < 0) cellDepth = d
+    if (n === 'table') { tableDepth = d; break }
+  }
+  if (tableDepth < 0 || cellDepth < 0) return null
+  const table = $pos.node(tableDepth)
+  const tableStart = $pos.start(tableDepth)
+  const cell = $pos.node(cellDepth)
+  const cellPos = $pos.before(cellDepth)
+  const map = TableMap.get(table)
+  const rect = map.findCell(cellPos - tableStart)
+  return { table, tableStart, cell, cellPos, rect }
+}
 /* --------------------------------------------------------------- schéma */
 
 export const DocFSimple = Node.create({
@@ -219,12 +292,13 @@ export function extensionsF(): unknown[] {
     FontSize,
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'], defaultAlignment: 'left' }),
     Highlight.configure({ multicolor: true }),
-    Underline,
+
     // tables (MIT @tiptap/extension-table / prosemirror-tables)
     TableF.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
     TableRow,
     TableCellF,
     TableHeaderF,
+    CommandesF,
     SlashF,
   ]
 }
@@ -244,7 +318,7 @@ function p(texte?: string, attrs?: Record<string, unknown>): JSONContent {
 function titre(texte: string, level: 2 | 3 = 2): JSONContent { return { type: 'heading', attrs: { level }, content: [{ type: 'text', text: texte }] } }
 function gras(texte: string): JSONContent { return { type: 'text', text: texte, marks: [{ type: 'bold' }] } }
 function cellule(contenu: JSONContent[], attrs: Record<string, unknown> = {}): JSONContent { return { type: 'tableCell', attrs, content: contenu } }
-function entete(texte: string): JSONContent { return { type: 'tableHeader', attrs: {}, content: [p(texte)] } }
+function entete(texte: string): JSONContent { return { type: 'tableCell', attrs: { borderTop: true, borderRight: true, borderBottom: true, borderLeft: true, borderWidth: 1 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: texte, marks: [{ type: 'bold' }] }] }] } }
 function ligne(cells: JSONContent[]): JSONContent { return { type: 'tableRow', content: cells } }
 
 /** La Page de démonstration du prototype F (un document Tiptap unique, tables). */
@@ -284,7 +358,7 @@ export function pageDemoF(): JSONContent {
           cellule([p('Un texte libre à côté de la cellule encadrée.')]),
         ])],
       },
-      // petite vraie table de données avec ligne d'en-tête
+      // petite table de données bordée ; première ligne en gras (formatage texte), pas de th
       {
         type: 'table', content: [
           ligne([entete('Territoire'), entete('Indicateur')]),
