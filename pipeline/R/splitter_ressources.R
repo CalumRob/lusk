@@ -568,6 +568,20 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
   if (is.null(digests)) digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
   if (!is.list(projections)) stop("Sortie projections must be a named list by shape", call. = FALSE)
   attendues <- inventaire_ressources_projections(projections)
+  # L'inventaire attendu est connu AVANT toute écriture : vérifier qu'il sera
+  # entièrement traité ici, en nommant toute ressource attendue absente, avant
+  # `ecrire_artefact_ressource`. Aucune écriture si la vérification échoue.
+  planifiees <- character()
+  for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
+    famille <- projections[[forme]]
+    if (is.null(famille)) next
+    handler <- REGISTRE_FORMES_RESSOURCE[[forme]]
+    for (nom in names(famille))
+      planifiees <- c(planifiees, as.character(
+        identites_publication_ressource(handler, famille[[nom]], nom)$publication))
+  }
+  verifier_inventaire_traite(attendues,
+    data.frame(ressource = planifiees, stringsAsFactors = FALSE))
 
   lignes <- list()
   for (forme in names(REGISTRE_FORMES_RESSOURCE)) {
@@ -619,4 +633,20 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
   rownames(resultat) <- NULL
   attr(resultat, "inventaire_attendu") <- attendues
   resultat
+}
+
+# Une SORTIE déclare un inventaire fermé (#1205) ; `split` doit le traiter
+# ENTIÈREMENT. Une ressource attendue mais non traitée est une erreur nommée,
+# jamais un succès silencieux (une sortie verte qui a perdu une ressource).
+verifier_inventaire_traite <- function(attendues, resultat) {
+  if (is.null(attendues) || !nrow(attendues)) return(invisible(TRUE))
+  traitees <- if (is.null(resultat) || !nrow(resultat))
+    character() else unique(as.character(resultat$ressource))
+  manquantes <- setdiff(unique(as.character(attendues$ressource)), traitees)
+  if (length(manquantes))
+    stop("split: la sortie attend la ou les ressources ",
+         paste(sort(manquantes), collapse = ", "),
+         " mais elles n'ont pas été traitées - refus, aucun drop silencieux.",
+         call. = FALSE)
+  invisible(TRUE)
 }

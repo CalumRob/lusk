@@ -256,7 +256,7 @@ def _cellule_comparison_group_row(conn, context, group_id, cohort_type, typequ,
     wanted = f"typequ:{typequ}"
     for row in cellule_store.group_position_rows(
             conn, "aedar", descriptor["content_version"], context, group_id,
-            cohort_type):
+            cohort_type, bloc_keys=[wanted]):
         if row.bloc_key == wanted and row.measure == measure:
             return _CelluleComparisonRow(
                 value=row.value, n_addresses=row.n_addresses,

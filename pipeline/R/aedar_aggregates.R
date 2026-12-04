@@ -2506,6 +2506,52 @@ read_aedar_aggregate_projection <- function(raw_dir=file.path("data","raw"))
     projection
   }
 
+# UNE empreinte canonique du résumé (#1294 B). `serialize()` dépend de la
+# session R, du locale et des marques d'encodage de chaînes (cf.
+# pipeline/slow-tests/test-adoption-aedar-golden-rows.R) : le jeton n'était pas
+# reproductible entre deux sessions. `empreinte_resume_canonique` produit une
+# forme canonique INDÉPENDANTE de la session : lignes triées par clé
+# (territory_type,territory_id,measure), colonnes dans un ordre DÉCLARÉ, chaînes
+# UTF-8, NA/NULL écrit explicitement, nombres au format exactement réversible
+# (jsonlite `digits = 17`, la même précision que l'écrivain), puis sha256. Une
+# seule fonction, utilisée par le chemin historique (`publish_aedar_aggregates`,
+# `summary_version`) ET le magasin de Cellules (`convertir_aedar_cellules`,
+# `resume_version`) : les deux produisent le même jeton par construction. Les
+# autres jetons `openssl::sha256(serialize(...))` (aedar_aggregates.R lignes
+# ~582, ~686, ~866, ~936, ~1271) sont INCHANGÉS ici (suivi ultérieur).
+SUMMARY_TOKEN_COLUMNS <- c(
+  "territory_type", "territory_id", "measure", "value", "status", "n_typequ",
+  "n_addresses", "n_observed", "coverage_status", "source_id", "vintage",
+  "source_url", "licence", "attribution", "reference_date", "publication_date")
+
+empreinte_resume_canonique <- function(summary_facts) {
+  df <- as.data.frame(summary_facts, stringsAsFactors = FALSE)
+  manquantes <- setdiff(SUMMARY_TOKEN_COLUMNS, names(df))
+  if (length(manquantes))
+    stop("AEDAR summary token is missing declared columns: ",
+         paste(manquantes, collapse = ","), call. = FALSE)
+  df <- df[SUMMARY_TOKEN_COLUMNS]
+  for (colonne in names(df)) {
+    if (is.character(df[[colonne]])) df[[colonne]] <- enc2utf8(df[[colonne]])
+    if (inherits(df[[colonne]], "Date")) df[[colonne]] <- format(df[[colonne]], "%Y-%m-%d")
+  }
+  # Les clés de tri sont coerccées en caractères : un facteur ne doit pas faire
+  # dépendre le jeton de l'ordre de ses niveaux.
+  cle_territoire_type <- as.character(df$territory_type)
+  cle_territory_id <- as.character(df$territory_id)
+  cle_measure <- as.character(df$measure)
+  df$territory_type <- cle_territoire_type
+  df$territory_id <- cle_territory_id
+  df$measure <- cle_measure
+  ordre <- order(cle_territoire_type, cle_territory_id, cle_measure,
+                 method = "radix")
+  df <- df[ordre, , drop = FALSE]
+  rownames(df) <- NULL
+  json <- jsonlite::toJSON(df, dataframe = "rows", na = "null", null = "null",
+                           auto_unbox = TRUE, digits = 17, pretty = FALSE)
+  paste(as.character(openssl::sha256(enc2utf8(as.character(json)))), collapse = "")
+}
+
 # ADR-0049 step 2 (#1139): `reference_version` / `reference_pairs` may be
 # injected by the aedar shape adapter from the artefact's bound reference. The
 # adapter never reads the live territory_reference for its comparison; the
@@ -2543,7 +2589,7 @@ publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
   version <- if (is.null(version)) aedar_aggregate_content_version(projection) else
     as.character(version)[[1L]]
   summary_facts <- project_aedar_territory_summary(facts,projection$source)
-  summary_version <- paste(as.character(openssl::sha256(serialize(summary_facts,NULL))),collapse="")
+  summary_version <- empreinte_resume_canonique(summary_facts)
   published_columns <- c("territory_type","territory_id","typequ","typequ_label","typequ_hierarchy_label",
     "typequ_description","typequ_domain_code","typequ_domain_label","typequ_subdomain_code","typequ_subdomain_label",
     "typequ_gamme","typequ_gamme_status","typequ_source_order","identity","n_addresses","n_observed",

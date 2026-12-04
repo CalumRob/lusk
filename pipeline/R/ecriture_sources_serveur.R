@@ -26,8 +26,30 @@ litteral_tableau_postgres <- function(x) {
   as.character(DBI::dbQuoteString(con, as.character(x)))
 }
 
-# `conflict = "nothing"` (adaptateur scalaire) préserve toute ligne existante ;
-# `conflict = "update"` (profil, publishers historiques) rafraîchit le libellé.
+# Une valeur de provenance absente (`NA`) n'est PAS une valeur : elle ne
+# complète rien et ne peut jamais refuser une valeur portée par l'artefact.
+# `enc2utf8` des deux côtés de la comparaison : une simple marque d'encodage ne
+# doit pas faire refuser une ré-application légitime. Une chaîne vide reste une
+# valeur (seul `NA` est NULL).
+.valeur_provenance <- function(x) {
+  if (length(x) != 1L || is.na(x)) return(NA_character_)
+  enc2utf8(as.character(x))
+}
+
+# `conflict = "nothing"` (adaptateur scalaire, magasin de Cellules) préserve
+# toute ligne existante ; `conflict = "update"` (profil, publishers historiques)
+# rafraîchit le libellé.
+#
+# Sous `conflict = "nothing"`, UNIQUEMENT la provenance du vintage (`url`,
+# `licence`, `attribution`, les colonnes ajoutées par 052) est complétée ou
+# refusée : une colonne NULL stockée est COMPLÉTÉE quand l'artefact la porte
+# (NULL -> valeur) ; une valeur non-NULL stockée qui DIFFÈRE d'une valeur
+# non-NULL apportée refuse la publication, AVANT toute écriture (zéro écriture :
+# la transaction de l'appelant annule tout). `version`, `reference_date` et
+# `publication_date` sont partagés par tous les producteurs et restent
+# intacts (ni complétés ni refusés). `conflict = "update"` garde son contrat
+# historique. Une seule passe sur vintages × colonnes décide refus et
+# complétions ; les écritures suivent.
 .ecrire_sources_serveur <- function(con, datasets, vintages,
                                     conflict = c("nothing", "update")) {
   conflict <- match.arg(conflict)
@@ -36,17 +58,53 @@ litteral_tableau_postgres <- function(x) {
                         "publication_date")
   if (!is.null(vintages) && all(provenance %in% names(vintages)))
     colonnes_vintage <- c(colonnes_vintage, provenance)
+  colonnes_valeur <- setdiff(colonnes_vintage, c("source_id", "vintage_id"))
+  provenance_cols <- intersect(provenance, colonnes_vintage)
   sql_source <- if (identical(conflict, "update"))
     "INSERT INTO source_dataset(source_id,name) VALUES($1,$2) ON CONFLICT(source_id) DO UPDATE SET name=EXCLUDED.name"
   else
     "INSERT INTO source_dataset(source_id,name) VALUES($1,$2) ON CONFLICT(source_id) DO NOTHING"
-  sql_vintage <- paste0(
+  sql_vintage <- if (identical(conflict, "nothing"))
+    paste0(
+      "INSERT INTO source_vintage(", paste(colonnes_vintage, collapse = ","), ") VALUES(",
+      in_params(colonnes_vintage), ") ON CONFLICT(source_id,vintage_id) DO NOTHING")
+  else paste0(
     "INSERT INTO source_vintage(", paste(colonnes_vintage, collapse = ","), ") VALUES(",
-    in_params(colonnes_vintage),
-    ") ON CONFLICT(source_id,vintage_id) DO ",
-    if (identical(conflict, "update")) paste0("UPDATE SET ",
-      paste(paste0(colonnes_vintage[-c(1L, 2L)], "=EXCLUDED.",
-                   colonnes_vintage[-c(1L, 2L)]), collapse = ",")) else "NOTHING")
+    in_params(colonnes_vintage), ") ON CONFLICT(source_id,vintage_id) DO UPDATE SET ",
+    paste(paste0(colonnes_valeur, "=EXCLUDED.", colonnes_valeur), collapse = ","))
+
+  # Une passe sur vintages × colonnes de provenance : refus si une valeur
+  # non-NULL stockée diffère d'une valeur non-NULL apportée (avant toute
+  # écriture), sinon complétion décidée pour une colonne stockée NULL.
+  completions <- list()
+  if (identical(conflict, "nothing") && length(provenance_cols) &&
+      !is.null(vintages) && nrow(vintages)) {
+    sql_existant <- paste0(
+      "SELECT ", paste0("s.", provenance_cols, collapse = ","),
+      " FROM source_vintage s WHERE s.source_id=$1 AND s.vintage_id=$2")
+    for (i in seq_len(nrow(vintages))) {
+      v <- vintages[i, , drop = FALSE]
+      source_id <- as.character(v$source_id); vintage_id <- as.character(v$vintage_id)
+      if (is.na(source_id) || is.na(vintage_id)) next
+      existant <- DBI::dbGetQuery(con, sql_existant,
+                                  params = list(source_id, vintage_id))
+      if (!nrow(existant)) next
+      for (col in provenance_cols) {
+        apporte <- .valeur_provenance(v[[col]])
+        if (is.na(apporte)) next
+        stocke <- .valeur_provenance(existant[[col]][[1L]])
+        if (!is.na(stocke) && !identical(stocke, apporte))
+          stop("source_vintage ", source_id, "/", vintage_id, ": ", col,
+               " stored as '", stocke, "' differs from artefact '", apporte,
+               "'; refusing with zero writes", call. = FALSE)
+        if (is.na(stocke))
+          completions[[length(completions) + 1L]] <-
+            list(source_id = source_id, vintage_id = vintage_id,
+                 col = col, val = apporte)
+      }
+    }
+  }
+
   if (!is.null(datasets)) for (i in seq_len(nrow(datasets))) {
     d <- datasets[i, , drop = FALSE]
     DBI::dbExecute(con, sql_source,
@@ -57,5 +115,10 @@ litteral_tableau_postgres <- function(x) {
     DBI::dbExecute(con, sql_vintage,
                    params = unname(as.list(v[colonnes_vintage])))
   }
+  for (completion in completions)
+    DBI::dbExecute(con, paste0(
+      "UPDATE source_vintage SET ", completion$col, "=$1 ",
+      "WHERE source_id=$2 AND vintage_id=$3 AND ", completion$col, " IS NULL"),
+      params = list(completion$val, completion$source_id, completion$vintage_id))
   invisible(TRUE)
 }

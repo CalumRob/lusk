@@ -448,8 +448,7 @@ convertir_aedar_cellules <- function(artefact) {
   # une ressource stockée). La version est l'empreinte du résumé, celle que la
   # publication historique écrit dans `table_publication`.
   resume_faits <- project_aedar_territory_summary(faits, source)
-  resume_version <- paste(as.character(openssl::sha256(serialize(resume_faits, NULL))),
-                          collapse = "")
+  resume_version <- empreinte_resume_canonique(resume_faits)
   axe_resume <- axe_aedar_resume()
   mesures_resume <- as.character(aedar_aggregate_reading_bindings()$measure)
   cles_territoire <- paste(resume_faits$territory_type, resume_faits$territory_id, sep = "\r")

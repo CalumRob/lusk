@@ -274,6 +274,7 @@ def position_rows(conn, resource_id, content_version=None, target_type=None,
         params.append(list(bloc_keys))
     content_condition = "" if content_version is not None else \
         "f.content_version=d.content_version"
+    where = ("WHERE " + content_condition) if content_condition else ""
     sql = ("""SELECT f.target_id,f.target_type,f.bloc_key,ax.entry->>'measure',
                      e.value,cellule_statut_nom(e.code),f.n_addresses,f.n_observed,
                      f.coverage_status,f.n_typequ
@@ -285,14 +286,14 @@ def position_rows(conn, resource_id, content_version=None, target_type=None,
               JOIN resource_publication p
                 ON p.resource_id = d.descriptor->>'publication_resource_id'
                AND NOT p.retired
-              """ + (("WHERE " + content_condition) if content_condition else "") + """
+              """ + where + """
               ORDER BY f.target_id,f.bloc_key,e.position""")
     return [PackedPositionRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]
 
 
 def group_position_rows(conn, resource_id, content_version=None,
                         comparison_context=None, group_id=None,
-                        cohort_type=None):
+                        cohort_type=None, bloc_keys=None):
     """One row per packed group position, with evidence and the reading key.
 
     The group filter runs before the lateral position expansion, as in
@@ -308,8 +309,16 @@ def group_position_rows(conn, resource_id, content_version=None,
         if value is not None:
             inner.append(f"{column}=%s")
             params.append(value)
+    # Bloc filter runs inside the inner subquery, BEFORE the lateral position
+    # expansion (same contract as `position_rows`). A comparison group holds one
+    # Bloc per TYPEQU; without it every Bloc of the group is expanded (a real
+    # group is ~236 Blocs x 312 positions = 73,360 rows to return one value).
+    if bloc_keys is not None:
+        inner.append("bloc_key=ANY(%s::text[])")
+        params.append(list(bloc_keys))
     content_condition = "" if content_version is not None else \
         "g.content_version=d.content_version"
+    where = ("WHERE " + content_condition) if content_condition else ""
     sql = ("""SELECT g.comparison_context,g.group_id,g.cohort_type,g.bloc_key,
                      ax.entry->>'measure',e.value,
                      CASE WHEN g.statuses IS NULL
@@ -336,7 +345,7 @@ def group_position_rows(conn, resource_id, content_version=None,
               JOIN resource_publication p
                 ON p.resource_id = d.descriptor->>'publication_resource_id'
                AND NOT p.retired
-              """ + (("WHERE " + content_condition) if content_condition else "") + """
+              """ + where + """
               ORDER BY g.comparison_context,g.group_id,g.cohort_type,g.bloc_key,
                        e.position""")
     return [PackedGroupRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]

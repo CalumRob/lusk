@@ -222,3 +222,21 @@ test_that("aucune connexion à la base de service n'est introduite dans ce slice
     expect_false(grepl("dbConnect|DBI::|RPostgres", code), info = basename(fichier))
   }
 })
+
+test_that("splitter_sortie refuse une ressource attendue non traitee, en la nommant", {
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  projections <- artefacts_fixture_all_projections()
+  reference <- artefacts_fixture_reference()
+  digests <- artefacts_fixture_all_digests()
+  reelles <- inventaire_ressources_projections(projections)
+  # Simule une sortie qui declare une ressource que le splitter ne traite pas.
+  local_mocked_bindings(
+    inventaire_ressources_projections = function(projections)
+      rbind(reelles, data.frame(ressource = "ressource_fantome",
+        forme = "scalar", stringsAsFactors = FALSE)))
+  expect_error(
+    splitter_sortie(tempfile("sortie-"), root = root, projections = projections,
+      reference = reference, digests = digests),
+    "ressource_fantome", fixed = TRUE)
+})
