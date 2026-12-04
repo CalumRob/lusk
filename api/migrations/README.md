@@ -1637,13 +1637,18 @@ binding move together.
   replayable. Existing rows are preserved; `densite` (the only live resource in
   the store today) round-trips byte-identically.
 
-**Operator flow / order.** Apply this migration first, before deploying the API
-build that reads `cellule_bloc_source.target_type` and matches Blocs on
-`(target_type, target_id)`. The change is additive on the existing data, so the
-previous API keeps working on the migrated schema, but the new API cannot run on
-a schema without 053. Order with the converter is separate: apply 053 before the
-`aedar` switch (`apply --to-cellules aedar`). **Rollback:** `apply --to-legacy`
-for the affected resource does not roll back DDL; rolling back the schema is a
-reverse migration, not provided. `apply` analyzes the rewritten tables itself.
+**Operator flow / order.** `053` → deploy the merged-main API → run
+`apply --to-cellules <resource>` from the merged-main pipeline. Apply this
+migration first, before deploying the API build that reads
+`cellule_bloc_source.target_type` and matches Blocs on `(target_type, target_id)`.
+The DDL change is additive for existing data and the **previous API readers keep
+working** on the migrated schema, but the new API cannot run without 053.
+**`apply --to-legacy` keeps working.** **`apply --to-cellules` MUST use the new
+code:** `cellule_bloc_source.target_type` is NOT NULL with no default, so the
+previous R writer (`ecriture_cellules.R`, which inserts `cellule_bloc_source`
+without `target_type`) fails; it is not safe for a `--to-cellules` switch.
+Do not combine old `apply --to-cellules` with the migrated schema. **Rollback:**
+`apply --to-legacy` does not roll back DDL; a schema rollback is a reverse
+migration, not provided. `apply` analyzes the rewritten tables itself.
 
-**md5 (LF).** `4b48f1be738288014ea833a77bdb5d75`
+**md5 (LF).** `8483cc4069ee4196546069d8d0b7dd10`

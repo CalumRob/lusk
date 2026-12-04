@@ -738,8 +738,13 @@ def comparison_input_counts(conn, resource_id, content_version, territory_ids):
     ids = list(territory_ids)
     facts = bloc_count(conn, resource_id, content_version, target_ids=ids)
     provenance = conn.execute(
-        """SELECT count(*) FROM cellule_bloc_source WHERE resource_id=%s
-             AND content_version=%s AND target_id=ANY(%s::text[])""",
+        """SELECT count(*) FROM cellule_bloc_source s
+           JOIN cellule_bloc f ON f.resource_id=s.resource_id
+             AND f.content_version=s.content_version
+             AND f.target_type=s.target_type AND f.target_id=s.target_id
+             AND f.bloc_key=s.bloc_key
+           WHERE s.resource_id=%s AND s.content_version=%s
+             AND s.target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     return int(facts), int(provenance)
 

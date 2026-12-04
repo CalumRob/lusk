@@ -950,6 +950,42 @@ _BLOC_COLS = ("resource_id,content_version,target_type,target_id,bloc_key,"
 _SRC_COLS = ("resource_id,content_version,target_type,target_id,bloc_key,"
              "source_id,vintage_id")
 
+# Test-only 053 -> 052 restoration of the disposable `densite` schema. Build
+# with the real writer on 053, then restore the 052 shape so the test exercises
+# the actual backfill and deferred provenance triggers, not a 053 replay alone.
+_DOWNGRADE_053_TO_052 = """
+ALTER TABLE cellule_bloc_source DROP CONSTRAINT cellule_bloc_source_bloc_fkey;
+ALTER TABLE cellule_bloc_source DROP CONSTRAINT cellule_bloc_source_pkey;
+ALTER TABLE cellule_bloc_source DROP COLUMN target_type;
+ALTER TABLE cellule_bloc DROP CONSTRAINT cellule_bloc_pkey;
+ALTER TABLE cellule_bloc ADD CONSTRAINT cellule_bloc_pkey
+    PRIMARY KEY (resource_id, content_version, target_id, bloc_key);
+ALTER TABLE cellule_bloc_source ADD CONSTRAINT cellule_bloc_source_pkey
+    PRIMARY KEY (resource_id, content_version, target_id, bloc_key, source_id, vintage_id);
+ALTER TABLE cellule_bloc_source ADD CONSTRAINT cellule_bloc_source_bloc_fkey
+    FOREIGN KEY (resource_id, content_version, target_id, bloc_key)
+    REFERENCES cellule_bloc(resource_id, content_version, target_id, bloc_key)
+    ON DELETE CASCADE;
+ALTER TABLE cellule_bloc DROP CONSTRAINT cellule_bloc_target_type_check;
+ALTER TABLE cellule_bloc ADD CONSTRAINT cellule_bloc_target_type_check
+    CHECK (target_type IN ('commune','epci','departement','region','reference'));
+CREATE OR REPLACE FUNCTION assert_cellule_bloc_has_source() RETURNS trigger
+LANGUAGE plpgsql AS $m052_source$
+DECLARE cle record;
+BEGIN
+ IF TG_OP = 'DELETE' THEN cle := OLD; ELSE cle := NEW; END IF;
+ IF EXISTS (SELECT 1 FROM cellule_bloc f WHERE
+   f.resource_id=cle.resource_id AND f.content_version=cle.content_version
+   AND f.target_id=cle.target_id AND f.bloc_key=cle.bloc_key)
+   AND NOT EXISTS (SELECT 1 FROM cellule_bloc_source s WHERE
+     s.resource_id=cle.resource_id AND s.content_version=cle.content_version
+     AND s.target_id=cle.target_id AND s.bloc_key=cle.bloc_key) THEN
+   RAISE EXCEPTION 'cellule bloc lacks a source-vintage association';
+ END IF;
+ RETURN NULL;
+END $m052_source$;
+"""
+
 
 def _bloc_rows(fixture, table):
     return fixture.publisher.execute(
@@ -959,16 +995,23 @@ def _bloc_rows(fixture, table):
 
 
 def test_migration_053_applied_on_densite_keeps_every_row_and_answers():
-    """#1300: `target_type` is part of the key; 053 applied on a `densite` Bloc
-    schema preserves every row and answers byte-identically (and replays)."""
+    """#1300: one-session 053 over real-writer `densite` on 052 keeps every row
+    and answers byte-identically; deferred provenance is safe, and replays."""
     with cellule_store_fixture() as fixture:
         _run_fixture(fixture, "to-cellules")
         avant = _read_answers(fixture.client)
         blocs_before = _bloc_rows(fixture, "cellule_bloc")
         src_before = _bloc_rows(fixture, "cellule_bloc_source")
-        assert blocs_before, "densite must hold Blocs before re-applying 053"
+        assert blocs_before, "densite must hold Blocs before applying 053"
+        assert src_before, "densite must hold real-writer provenance before applying 053"
 
-        fixture.publisher.execute(M053.read_text(encoding="utf-8"))
+        # Restore 052 without removing data, then apply the exact 053 FILE in
+        # one session; do not split statements or wrap it in autocommit pieces.
+        fixture.publisher.execute(_DOWNGRADE_053_TO_052)
+        migration = M053.read_text(encoding="utf-8")
+        fixture.publisher.execute(migration)
+        # Replayable: the fixed-point second application is a structural no-op.
+        fixture.publisher.execute(migration)
 
         assert _bloc_rows(fixture, "cellule_bloc") == blocs_before
         assert _bloc_rows(fixture, "cellule_bloc_source") == src_before
@@ -976,8 +1019,11 @@ def test_migration_053_applied_on_densite_keeps_every_row_and_answers():
 
 
 def test_the_same_target_id_under_two_target_types_now_coexists():
-    """#1300: `target_type` is part of the Bloc key, so a group code equal to a
-    territory id in one version no longer collides."""
+    """#1300: `target_type` is part of the Bloc key; provenance cannot leak
+    between two types sharing a target id, and no provenance row is duplicated."""
+    from api import cellule_store
+    from api.aedar_reads import _STORE_LAW_SOURCE
+
     with cellule_store_fixture() as fixture:
         _run_fixture(fixture, "to-cellules")
         version = fixture.publisher.execute(
@@ -986,22 +1032,47 @@ def test_the_same_target_id_under_two_target_types_now_coexists():
         # a commune target id, reused under another target type in the same version
         commune_id = fixture.publisher.execute(
             "SELECT target_id FROM cellule_bloc WHERE resource_id='densite' "
-            "AND content_version=%s AND target_type='commune' LIMIT 1", (version,)).fetchone()[0]
+            "AND content_version=%s AND target_type='commune' AND bloc_key='0' LIMIT 1",
+            (version,)).fetchone()[0]
+        original_source = fixture.publisher.execute(
+            """SELECT source_id,vintage_id FROM cellule_bloc_source
+               WHERE resource_id='densite' AND content_version=%s
+                 AND target_type='commune' AND target_id=%s AND bloc_key='0' LIMIT 1""",
+            (version, commune_id)).fetchone()
+        assert original_source is not None
         with fixture.publisher.transaction():
             fixture.publisher.execute(
                 """INSERT INTO cellule_bloc(resource_id,content_version,target_type,target_id,
                        bloc_key,axis_length,values,statuses)
                    VALUES('densite',%s,'region',%s,'0',1,ARRAY[42.0],ARRAY[1])""",
                 (version, commune_id))
+            fixture.publisher.execute("INSERT INTO source_dataset(source_id,name) VALUES('src_region','region')")
+            fixture.publisher.execute(
+                """INSERT INTO source_vintage(source_id,vintage_id,version)
+                   VALUES('src_region','region-vintage','region-vintage')""")
             fixture.publisher.execute(
                 """INSERT INTO cellule_bloc_source(resource_id,content_version,target_type,target_id,
                        bloc_key,source_id,vintage_id)
-                   SELECT 'densite',%s,'region',%s,'0',source_id,vintage_id FROM cellule_bloc_source
-                    WHERE resource_id='densite' AND content_version=%s LIMIT 1""",
-                (version, commune_id, version))
+                   VALUES('densite',%s,'region',%s,'0','src_region','region-vintage')""",
+                (version, commune_id))
         rows = fixture.publisher.execute(
             """SELECT target_type FROM cellule_bloc
                WHERE resource_id='densite' AND content_version=%s AND target_id=%s
                  AND bloc_key='0' ORDER BY target_type""",
             (version, commune_id)).fetchall()
         assert rows == [("commune",), ("region",)]
+
+        # `_STORE_LAW_SOURCE`: no source row from the other type may be joined.
+        # Remove only the final measure filter to inspect every packed reading.
+        source_sql = _STORE_LAW_SOURCE.rsplit("WHERE", 1)[0]
+        for target_type, expected_source in (
+                ("commune", original_source), ("region", ("src_region", "region-vintage"))):
+            provenance = fixture.publisher.execute(
+                "WITH p AS (" + source_sql + ") SELECT source_id,vintage_id FROM p",
+                ("densite", version, target_type, [commune_id])).fetchall()
+            assert provenance == [expected_source]
+
+        # `comparison_input_counts`: two facts, exactly one own provenance each.
+        facts, lineage = cellule_store.comparison_input_counts(
+            fixture.publisher, "densite", version, [commune_id])
+        assert (facts, lineage) == (2, 2)

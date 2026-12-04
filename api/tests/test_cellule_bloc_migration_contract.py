@@ -314,6 +314,10 @@ def test_migration_053_is_transactional_replayable_and_key_change():
     assert "SET target_type = b.target_type" in m
     assert "SET NOT NULL" in m
     assert "FROM cellule_bloc AS b" in m
+    # deferred provenance events are flushed before any later ALTER TABLE
+    assert "SET CONSTRAINTS ALL IMMEDIATE" in m
+    assert code.index("SET target_type = b.target_type") < code.index("SET CONSTRAINTS ALL IMMEDIATE")
+    assert code.index("SET CONSTRAINTS ALL IMMEDIATE") < code.index("SET NOT NULL")
     # provenance foreign key recreated on the widened key
     assert "DROP CONSTRAINT %I" in m
     assert "ON DELETE CASCADE" in m

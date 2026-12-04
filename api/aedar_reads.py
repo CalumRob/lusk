@@ -1097,6 +1097,7 @@ _STORE_LAW_SOURCE = """SELECT f.target_id,ax.entry->>'measure' AS measure,e.valu
     WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position
   JOIN cellule_bloc_source fs ON fs.resource_id=f.resource_id
     AND fs.content_version=f.content_version
+    AND fs.target_type=f.target_type
     AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key
   JOIN source_vintage sv ON sv.source_id=fs.source_id
     AND sv.vintage_id=fs.vintage_id

@@ -226,13 +226,43 @@ The converter selects preset facts on `comparison$groups$statistic == "pooled"`
 (e.g. `same_level` medians) in `cellule_comparison_group`. The summary presets
 are keyed off the artefact's named 40-reading slots; today those are
 `density_rows` (context `density_class`) and `littoral_rows` (context
-`littoral`). **A future preset needs:** pooled `statistic == "pooled"` groups for
-its `<context>` in `comparison$groups`, and a 40-reading summary table for it in
-the artefact (the `<context>`-keyed slot, passed to `.paquet_presets_resume_aedar`
-under `<context>`), with summary slot source `<context>_rows`; it also needs a
-reader that names `<context>` as the target type. No new preset name is needed in
-`cellule_store.py`. A declared pooled preset whose summary is missing **fails
-loudly** (`comparaison_aedar_pour_artefact` and the converter).
+`littoral`). **A future preset needs today; there is no generic `<context>_rows` discovery.**
+Pooled facts are already generic, but named summary slots are not:
+
+1. **Producer** (`pipeline/R/aedar_aggregates.R`): emit pooled
+   `statistic == "pooled"` `comparison$groups` with `comparison_context=<context>`;
+   produce a real 40-reading summary table with the same columns/status/provenance
+   as today's summaries; write it in `ecrire_aedar_comparaison_rows`; expose it
+   as an explicitly named slot in `comparaison_aedar_pour_artefact`.
+   Currently `density_class` uses `density_rows` + `density_class_summaries`
+   and `littoral` uses `littoral_rows` + `littoral_summaries`; neither
+   `<context>_rows` nor `<context>_summaries` is inferred.
+2. **Converter** (`pipeline/R/cellules_ressource.R`): add an explicit
+   `if (!is.null(rows$comparison$<named_slot>)) references_resume[[\"<context>\"]] <- rows$comparison$<named_slot>`
+   beside `references_resume$density_class <- rows$comparison$density_rows`
+   and `references_resume$littoral <- rows$comparison$littoral_rows`.
+   `.paquet_presets_resume_aedar` reads `references_resume`; pooled facts use
+   generic `es_pooled` / `contextes_pooled`. The
+   `for (contexte_pooled in contextes_pooled)` check then fails loudly if no
+   summary was inserted.
+3. **Missing-summary check** (`pipeline/R/aedar_aggregates.R`
+   `comparaison_aedar_pour_artefact`): `pooled_contexts` is computed, but the
+   loud checks currently name only `density_class` and `littoral`; add the
+   future context's manifest-descriptor + returned-summary check. Converter
+   still checks again independently.
+4. **API** (`api/aedar_reads.py`): add `<context>` branches in
+   `_aedar_comparison_snapshot`, `_aedar_prepare_fixed_aggregate_batch`, and
+   `_aedar_fixed_aggregate_snapshot`, resolving `group_id`, target type and
+   provenance; call `_cellule_direct_reference(reference_type=<context>)` /
+   `_cellule_direct_reference(reference_type=<context>)` (pooled; `_aedar_direct_reference`
+   is the `direct` variant) and `_cellule_reference_summary_rows(context=<context>)`.
+   Add producer-specific
+   summary validation and include `<context>` in the existing
+   `context not in ("density_class", "littoral")` conditions where required.
+   **No preset name or schema change is needed in `cellule_store.py`.**
+
+A declared pooled preset whose summary is missing **fails loudly**
+(`comparaison_aedar_pour_artefact` and the converter).
 
 `same_level` is left as a comparison group on purpose. Its statistic is the
 **median** over all EPCI/département territories of the region, which is a

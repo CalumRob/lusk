@@ -53,6 +53,13 @@ UPDATE cellule_bloc_source AS s
    AND s.bloc_key = b.bloc_key
    AND s.target_type IS NULL;
 
+-- The provenance triggers are DEFERRABLE INITIALLY DEFERRED. Flush the events
+-- queued by this backfill before any later ALTER TABLE in this transaction;
+-- PostgreSQL rejects `SET NOT NULL` while trigger events are pending. ALL keeps
+-- the guard correct if any earlier statement in the caller queued events too.
+-- SET CONSTRAINTS is transaction-local; COMMIT still checks all later events.
+SET CONSTRAINTS ALL IMMEDIATE;
+
 DO $m053_no_orphan$
 DECLARE orphan bigint;
 BEGIN
