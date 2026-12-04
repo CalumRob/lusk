@@ -37,7 +37,7 @@ export const routes = [
     path: '/',
     name: 'accueil',
     component: AccueilView,
-    meta: { title: 'Accueil' },
+    meta: { title: 'Accueil', filigrane: false },
   },
   {
     // ⚠️ ÉPARGNÉE par ruling produit (2026-08-26, ticket #410) : la route
