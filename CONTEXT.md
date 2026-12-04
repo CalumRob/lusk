@@ -243,7 +243,7 @@ The authored chapter of a Cahier: a title, an entry in the sommaire and an ancho
 _Avoid_: feuille, diapositive, écran
 
 **Feuille / Diapositive** (owner, 2026-12-02):
-The fixed-size physical unit of the *A4* and *Diapositives* Formats. Each Page starts a new one; content then flows in document order — paragraph, heading, list item, Figure, Image, Tableau row — with the author's manual breaks per Format on top. Nothing is ever silently clipped; how an element too tall for one unit (a Tableau row, a Figure) is cut or flagged is decided with the Cahier's storage format (ADR-0051 amendment 2026-12-05, open).
+The fixed-size physical unit of the *A4* and *Diapositives* Formats. Each Page starts a new one; content then flows in document order — paragraph, heading, list item, Figure, Image, Tableau row — with the author's manual breaks per Format on top. Nothing is ever silently clipped; how an element too tall for one unit (a Tableau row, a Figure) is cut or flagged is decided with the A4 ticket (ADR-0052 decision 5).
 _Avoid_: page (the authored chapter)
 
 **Lien de partage** (owner, 2026-12-02):

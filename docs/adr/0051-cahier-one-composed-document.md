@@ -150,7 +150,8 @@ building everything by hand, and asked for an existing editor instead.
 - Considered: keeping the Bloc model on Tiptap with a drag handle and column nodes (variant F, first
   round) — rejected by the owner as still reconciling Blocs; Gridstack for layout — not needed once
   layout is a Tableau; floats and a dedicated Encadré node — more special cases than cells.
-- **Open, next decision:** the Cahier's storage format (Tiptap's document JSON as the Cahier
+- **Storage settled by ADR-0052** (the editor's document JSON is the Cahier format). Formerly open:
+  the Cahier's storage format (Tiptap's document JSON as the Cahier
   format, or a translation to and from the current codec), with it the conversion of saved Cahiers
   and Modèles, how A4 and Diapositives cut a Page (flow unit, an element taller than a unit), and
   how part of a Modèle declares the levels it applies to now that Blocs are gone.
