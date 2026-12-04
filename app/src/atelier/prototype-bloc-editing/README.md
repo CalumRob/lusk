@@ -28,6 +28,15 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
   « Rédiger / Mise en page » et Annuler / Rétablir en Modifier. Le corps de la
   Page ne porte plus ni pastille de mode ni bandeau « Terminer » ; le sous-mode
   suffit à revenir à Rédiger.
+- **Vocabulaire des commandes** : une seule famille d'**onglets d'action**
+  (`proto-e-act` : hauteur 24 px, type 10 px, icône 12 px, retrait `0 6px`,
+  filet, fond et couleurs uniques) et une seule famille de **poignées**
+  (`proto-e-handle` : carré 18 px, même filet, même fond). Les actions d'un Bloc
+  forment un groupe (`proto-e-actgroupe`) posé sur son bord supérieur, aligné à
+  droite ; l'onglet d'un cadre est posé sur son bord supérieur, aligné à gauche.
+  Les deux groupes restent à plus de 44 px l'un de l'autre ; quand les bords
+  coïncident, le Bloc est à droite et le cadre à gauche. Les poignées (déplacer,
+  redimensionner) ne sont pas des actions : elles gardent leur carré, sans texte.
 - **Aperçu** garde le titre de Page et le Sommaire, mais cache le crayon et la
   corbeille du titre, « Ajouter une page » et les flèches de déplacement du
   Sommaire, tous les contrôles de Bloc/cadre, les `+`, les guides et le panneau
@@ -39,9 +48,10 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
   Figure, Encadrer ici. Un texte ou une figure remplit la portée libre de la
   cellule jusqu'au prochain Bloc ou au bord ; `Encadrer ici` crée un cadre sur
   cette portée. Glisser dans le vide dessine un rectangle ; au relâchement, le
-  même menu propose un Bloc exactement sur ce rectangle ou un cadre. Un `+` de
-  6 colonnes reste après la dernière ligne. Au clavier, Tab entre dans la
-  grille, les flèches changent de cellule (occupée ou non), Entrée ouvre le menu.
+  même menu propose un Bloc exactement sur ce rectangle ou un cadre. Le `+` de
+  la gouttière et le bouton « Ajouter un Bloc » après la dernière ligne utilisent
+  les mêmes tokens que les onglets. Au clavier, Tab entre dans la grille, les
+  flèches changent de cellule (occupée ou non), Entrée ouvre le menu.
 - **Déplacer / redimensionner** : glisser une tuile, ses poignées gauche/droite
   et bas ; l'aperçu s'aligne sur les cellules et devient rouge quand la place
   est refusée. Aux flèches, la tuile focalisée se déplace ; Maj+flèches la
@@ -56,17 +66,19 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
   plus petit cadre couvrant la sélection.
 - **Cadres** : fond teinté `--cahier-encadre-fond` et filet
   `--cahier-encadre-bordure` (filet intérieur `inset 0 0 0 1px`, sans bordure de
-  mise en page), sans libellé. La poignée de cadre le déplace sans ses Blocs ;
-  les quatre bords le redimensionnent, avec aperçu des Blocs qui entrent ou
-  sortent. Cliquer le bord ou la marge intérieure sélectionne le cadre.
-- **Retirer un cadre** : un petit onglet texte « Retirer le cadre » avec l'icône
-  de cadre, posé sur le bord supérieur du cadre, aligné à gauche. Il apparaît au
-  survol, au focus ou à la sélection du cadre, en Mise en page comme en Rédiger.
-  Ce n'est pas une corbeille et il n'est pas dans un coin : la corbeille ne
-  supprime que des Blocs. Survoler l'onglet épaissit le filet du cadre sans
-  toucher aux Blocs ; survoler une corbeille de Bloc met ce Bloc en retrait.
-  Suppr/Retour arrière fait la même chose quand le cadre est sélectionné. Il
-  retire le cadre, jamais ses Blocs, et passe par l'historique.
+  mise en page), sans libellé. La poignée carrée du bas droit déplace le cadre
+  sans ses Blocs ; les quatre bords le redimensionnent, avec aperçu des Blocs qui
+  entrent ou sortent. Cliquer le bord ou la marge intérieure sélectionne le
+  cadre.
+- **Retirer un cadre** : un onglet texte « Retirer le cadre » avec l'icône de
+  cadre, posé sur le bord supérieur du cadre, aligné à gauche. Il apparaît au
+  survol, au focus ou à la sélection du cadre, en Mise en page comme en Rédiger,
+  et aussi quand un de ses Blocs est survolé. Ce n'est pas une corbeille et il
+  n'est pas dans un coin : la corbeille ne supprime que des Blocs. Survoler
+  l'onglet épaissit le filet du cadre sans toucher aux Blocs. Suppr/Retour
+  arrière fait la même chose quand le cadre est sélectionné. Il retire le cadre,
+  jamais ses Blocs, et passe par l'historique. C'est le seul bouton de retrait
+  du cadre : le bandeau de Mise en page ne le duplique plus.
 - **Marges et gouttières** : un seul écart `--proto-e-gap` (12 px) entre les
   lignes et entre les colonnes de la grille. Un cadre n'a ni bordure de mise en
   page ni marge extérieure ; son filet est un `box-shadow` intérieur. Ses Blocs
@@ -85,14 +97,18 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
   chevauche, sur leur ligne, en les poussant vers la droite puis vers le bas. Les
   autres lignes ne bougent pas. Sans place, le geste est refusé avec une raison.
   Un Bloc peut quitter son cadre ; le cadre reste alors vide.
-- **Supprimer** : chaque Bloc porte une corbeille nommée dans son propre coin
-  supérieur droit, à l'intérieur du Bloc, visible au survol, au focus ou quand le
-  Bloc est actif. Survoler la corbeille met le Bloc en retrait et l'entoure de
-  rouge ; le Bloc garde sa place. En Mise en page, Suppr/Retour arrière supprime
-  les Blocs sélectionnés, jamais pendant qu'un champ de texte est actif. Un Bloc
+- **Actions d'un Bloc** : un seul groupe d'onglets sur le bord supérieur du
+  Bloc, aligné à droite : « Encadrer » (icône de cadre) et « Supprimer »
+  (corbeille). « Encadrer » crée un cadre exactement sur le rectangle du Bloc,
+  en Rédiger comme en Mise en page, et passe par l'historique ; il est désactivé
+  si le Bloc est déjà dans un cadre. « Supprimer » retire le Bloc. Le groupe
+  apparaît au survol, au focus ou quand le Bloc est actif. Survoler le groupe met
+  le contenu du Bloc en retrait et l'entoure de rouge, sans toucher aux onglets ;
+  le Bloc garde sa place. En Mise en page, Suppr/Retour arrière supprime les
+  Blocs sélectionnés, jamais pendant qu'un champ de texte est actif. Un Bloc
   supprimé dans un cadre laisse le cadre. Quand c'est le cadre qui est
   sélectionné, Suppr/Retour arrière supprime le cadre seul. L'onglet du cadre et
-  la corbeille d'un Bloc restent à plus de 44 px l'un de l'autre.
+  le groupe du Bloc restent à plus de 44 px l'un de l'autre.
 - **Historique** : une pile de copies de Page pour chaque changement (déplacer,
   redimensionner, ajouter, supprimer, encadrer, retirer un cadre, déplacer ou
   redimensionner un cadre, une édition de texte par enregistrement). Annuler /
@@ -100,27 +116,33 @@ Modèle jetable dans `grille.ts` : ni `cahier.ts` ni `layout.ts` ne sont modifi�
   Modifier seulement ; Ctrl/Cmd+Z, Ctrl/Cmd+Maj+Z et Ctrl+Y, sauf dans un champ
   de saisie ou un contenteditable.
 - **Rédiger** : contenu sur la même grille, cadres compris, sans guide ni
-  séparateur vertical. Le `+` n'existe que dans la gouttière de 12 px : invisible
-  au repos, il apparaît au survol ou au focus de la gouttière, occupe toute la
-  hauteur de l'interligne et ne recouvre ni un Bloc ni un bord de cadre. Il
-  insère un Texte ou une Figure de 6 colonnes. Une poignée au survol/focus
-  déplace un Bloc ; poignée, corbeille, `+` et contours de survol sont des
-  overlays absolus qui n'ajoutent aucun espace.
+  séparateur vertical. Le `+` vit dans la gouttière de 12 px : invisible au repos,
+  il apparaît au survol ou au focus, à gauche de la gouttière, et ne recouvre ni
+  un Bloc ni un bord de cadre. Il insère un Texte ou une Figure de 6 colonnes.
+  Le texte s'édite directement : un clic dans un Bloc Texte, ou Entrée sur le
+  Bloc focalisé, ouvre la zone de saisie (le crayon n'est plus une action à
+  part). Le groupe d'onglets et sa poignée sont des overlays absolus qui
+  n'ajoutent aucun espace.
 - **Téléphone** : Rédiger s'empile dans l'ordre de lecture (ligne puis colonne),
-  chaque cadre reste autour de ses Blocs. Les actions d'un Bloc (poignée,
-  crayon, corbeille) n'apparaissent qu'après un appui sur le Bloc, en overlay,
-  pour laisser le texte propre ; un second appui les referme. Aperçu s'empile
-  sans aucune action. Le retrait de cadre se fait dans la grille (Rédiger ou
-  Mise en page), pas dans la pile de lecture.
+  chaque cadre reste autour de ses Blocs. Un premier appui sur un Bloc révèle son
+  groupe d'onglets et sa poignée, en overlay ; un second appui ouvre l'édition du
+  texte. Aperçu s'empile sans aucune action. Dans la grille miniature de Mise en
+  page, les onglets gardent la même hauteur et le même filet mais perdent leur
+  libellé (icône seule, avec `title`/`aria-label`) pour tenir dans les cellules.
+  Le retrait de cadre se fait dans la grille (Rédiger ou Mise en page), pas dans
+  la pile de lecture.
 - **Identité Aperçu / Rédiger** : Aperçu est la Page finie. Rédiger pose
   exactement les mêmes cadres, les mêmes retraits, les mêmes gouttières et les
   mêmes Blocs (positions, largeurs, retours à la ligne) ; seul le chrome
   d'édition en overlay s'ajoute. **Mise en page** ajoute ses guides et ses
   poignées, mais ne change ni les retraits des cadres ni les gouttières. Preuve
-  du tour 6 : même Page capturée en Aperçu et en Rédiger à 1440 et 390 px, avec
-  `getBoundingClientRect` de chaque Bloc et de chaque cadre comparé (0 écart),
-  plus un contrôle temporaire de bascule de mode (Rédiger → Aperçu → Rédiger)
-  qui a été exécuté, rapporté puis supprimé.
+  des tours 6 et 7 : même Page capturée en Aperçu et en Rédiger à 1440 et 390 px,
+  avec `getBoundingClientRect` de chaque Bloc et de chaque cadre comparé (0
+  écart), plus un contrôle temporaire de bascule de mode (Rédiger → Aperçu →
+  Rédiger) qui a été exécuté, rapporté puis supprimé. Le tour 7 a aussi mesuré la
+  distance entre l'onglet de cadre et chaque groupe d'onglets de Bloc (mini
+  45,3 px, donc > 44 px) et l'absence de recouvrement du `+` avec un Bloc, un
+  cadre ou un groupe.
 - Le panneau **Modèle** affiche `(col, span, ligne, lignes)` de chaque Bloc et
   de chaque cadre après chaque geste ; il est masqué en Aperçu.
 

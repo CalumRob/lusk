@@ -52,7 +52,7 @@ function enregistrer(): void {
         rows="4"
         @keydown.esc.prevent.stop="emit('annuler')"
       />
-      <div class="proto-edition-actions">
+      <div class="proto-edition-actions" @click.stop>
         <button type="button" class="proto-bouton proto-bouton--icone" aria-label="Enregistrer le texte" title="Enregistrer le texte" @click="enregistrer">
           <Check :size="16" aria-hidden="true" />
         </button>

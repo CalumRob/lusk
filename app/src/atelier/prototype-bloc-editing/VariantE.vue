@@ -8,12 +8,11 @@
  * gestes de la grille passent par Pointer Events, y compris au doigt.
  */
 import {
-  ArrowLeftRight, ArrowUpDown, Frame, GripVertical, Image as ImageIcon, Pencil, Plus, Trash2,
+  ArrowLeftRight, ArrowUpDown, Frame, GripVertical, Image as ImageIcon, Plus, Trash2,
   Type as TypeIcon, X,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 
-import IconButton from '@/atelier/IconButton.vue'
 import type { CahierBloc } from '@/cahier/cahier'
 
 import BlocContenu from './BlocContenu.vue'
@@ -84,6 +83,7 @@ const apercu = computed(() => modeParentE.value === 'apercu')
 
 const editionId = ref<string | null>(null)
 const blocMobileSelectionne = ref<string | null>(null)
+const cadreSurvol = ref<string | null>(null)
 const selection = ref<string[]>([])
 const selectionMultiple = ref(false)
 const cadreSelectionne = ref<string | null>(null)
@@ -345,8 +345,26 @@ function selectionnerCadre(event: PointerEvent, cadre: CadreGrille): void {
   message.value = undefined
 }
 
-function basculerBlocMobile(blocId: string): void {
-  blocMobileSelectionne.value = blocMobileSelectionne.value === blocId ? null : blocId
+function survolerBloc(bloc: BlocGrille): void {
+  if (!edition.value) return
+  cadreSurvol.value = cadreDeBloc(pageGrille.value, bloc)?.id ?? null
+}
+
+function quitterBloc(): void {
+  cadreSurvol.value = null
+}
+
+function ouvrirEdition(bloc: BlocGrille): void {
+  if (!rediger.value || bloc.bloc.kind !== 'text') return
+  editionId.value = bloc.bloc.id
+}
+
+function toucherBlocMobile(bloc: BlocGrille): void {
+  if (blocMobileSelectionne.value === bloc.id) {
+    ouvrirEdition(bloc)
+    return
+  }
+  blocMobileSelectionne.value = bloc.id
 }
 
 function classeCadreBloc(bloc: BlocGrille): Record<string, boolean> {
@@ -898,6 +916,17 @@ function encadrerSelection(): void {
   message.value = undefined
 }
 
+function encadrerBloc(bloc: BlocGrille): void {
+  const resultat = creerCadrePourSelection(pageGrille.value, [bloc.id])
+  if (!resultat.ok) {
+    message.value = resultat.raison
+    return
+  }
+  commitPage(resultat.page)
+  selection.value = []
+  message.value = undefined
+}
+
 function retirerCadre(id = cadreSelectionne.value): void {
   if (!id) return
   commitPage(retirerCadreGrille(pageGrille.value, id))
@@ -1053,6 +1082,19 @@ function surToucheGlobale(event: KeyboardEvent): void {
   }
 }
 
+function toucheBlocOuEdition(event: KeyboardEvent, bloc: BlocGrille): void {
+  if (maquette.value) {
+    toucheBloc(event, bloc)
+    return
+  }
+  if (!rediger.value) return
+  if (event.key === 'Enter' || event.key === ' ') {
+    if (bloc.bloc.kind !== 'text') return
+    event.preventDefault()
+    ouvrirEdition(bloc)
+  }
+}
+
 function surContextMenu(event: MouseEvent): void {
   if (maquette.value) event.preventDefault()
 }
@@ -1074,12 +1116,12 @@ onBeforeUnmount(() => {
     <div v-if="maquette" class="proto-e__outils">
         <button
           type="button"
-          class="proto-bouton"
+          class="proto-e-act"
           :aria-pressed="selectionMultiple"
           title="Sélectionner plusieurs Blocs en tapant dessus"
           @click="selectionMultiple = !selectionMultiple"
         >
-          Sélection multiple
+          <span>Sélection multiple</span>
         </button>
         <span v-if="selection.length" class="proto-e__selection">
           {{ selection.length }} Bloc{{ selection.length > 1 ? 's' : '' }} sélectionné{{ selection.length > 1 ? 's' : '' }}
@@ -1087,22 +1129,14 @@ onBeforeUnmount(() => {
         <button
           v-if="selection.length"
           type="button"
-          class="proto-bouton"
+          class="proto-e-act"
           :disabled="!selectionEncadrable"
           :title="selectionEncadrable
             ? 'Créer le plus petit cadre couvrant les Blocs sélectionnés'
             : 'Un Bloc déjà encadré ne peut pas entrer dans un autre cadre.'"
           @click="encadrerSelection"
         >
-          Encadrer
-        </button>
-        <button
-          v-if="cadreSelectionne"
-          type="button"
-          class="proto-bouton proto-bouton--danger"
-          @click="retirerCadre()"
-        >
-          Retirer le cadre
+          <Frame :size="12" aria-hidden="true" /> <span>Encadrer</span>
         </button>
         <span v-if="raisonAffichee" class="proto-e__message" role="status">{{ raisonAffichee }}</span>
         <span v-else-if="!selection.length && !cadreSelectionne" class="proto-e__message">
@@ -1142,7 +1176,7 @@ onBeforeUnmount(() => {
         data-guide-ligne
       >
         <button
-          v-if="rediger && frontiereValide(n) && !frontiereSurCadre(n)"
+          v-if="(rediger || maquette) && frontiereValide(n) && !frontiereSurCadre(n)"
           type="button"
           class="proto-e__insertion"
           :aria-label="`Insérer un Bloc avant la ligne ${n}`"
@@ -1174,6 +1208,7 @@ onBeforeUnmount(() => {
         class="proto-e__cadre"
         :class="{
           'proto-e__cadre--maquette': maquette,
+          'proto-e__cadre--survol': cadreSurvol === cadre.id,
           'proto-e__cadre--selectionne': cadreSelectionne === cadre.id,
         }"
         :style="styleCadre(cadre)"
@@ -1202,7 +1237,7 @@ onBeforeUnmount(() => {
           />
           <button
             type="button"
-            class="proto-e__retirer-cadre"
+            class="proto-e-act proto-e-act--danger proto-e__retirer-cadre"
             aria-label="Retirer le cadre"
             title="Retirer le cadre"
             @pointerdown.stop
@@ -1215,7 +1250,7 @@ onBeforeUnmount(() => {
         <template v-if="maquette">
           <button
             type="button"
-            class="proto-e__prise-cadre"
+            class="proto-e-handle proto-e__prise-cadre"
             :aria-label="`Déplacer le cadre — colonnes ${cadre.col} à ${finColonne(rectDeCadre(cadre))}, lignes ${cadre.row} à ${finLigne(rectDeCadre(cadre))}`"
             :title="`Déplacer le cadre (sans ses Blocs)`"
             @pointerdown="pointerDownCadre($event, cadre)"
@@ -1225,7 +1260,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="proto-e__poignee-cadre proto-e__poignee-cadre--haut"
+            class="proto-e-handle proto-e__poignee-cadre proto-e__poignee-cadre--haut"
             :aria-label="etiquetteCadre(cadre, 'haut')"
             :title="etiquetteCadre(cadre, 'haut')"
             data-fleches-locales
@@ -1236,7 +1271,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="proto-e__poignee-cadre proto-e__poignee-cadre--bas"
+            class="proto-e-handle proto-e__poignee-cadre proto-e__poignee-cadre--bas"
             :aria-label="etiquetteCadre(cadre, 'bas')"
             :title="etiquetteCadre(cadre, 'bas')"
             data-fleches-locales
@@ -1247,7 +1282,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="proto-e__poignee-cadre proto-e__poignee-cadre--gauche"
+            class="proto-e-handle proto-e__poignee-cadre proto-e__poignee-cadre--gauche"
             :aria-label="etiquetteCadre(cadre, 'gauche')"
             :title="etiquetteCadre(cadre, 'gauche')"
             data-fleches-locales
@@ -1258,7 +1293,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="proto-e__poignee-cadre proto-e__poignee-cadre--droite"
+            class="proto-e-handle proto-e__poignee-cadre proto-e__poignee-cadre--droite"
             :aria-label="etiquetteCadre(cadre, 'droite')"
             :title="etiquetteCadre(cadre, 'droite')"
             data-fleches-locales
@@ -1284,18 +1319,20 @@ onBeforeUnmount(() => {
           'proto-e__tuile--sortant': estSortant(bloc.id),
         }]"
         :style="styleBloc(bloc)"
-        :tabindex="maquette ? 0 : -1"
+        :tabindex="apercu ? -1 : 0"
         :data-bloc-id="bloc.id"
         role="group"
         :aria-label="etiquetteBloc(bloc)"
         data-fleches-locales
+        @pointerenter="survolerBloc(bloc)"
+        @pointerleave="quitterBloc()"
         @pointerdown="maquette ? pointerDownBloc($event, bloc) : undefined"
-        @keydown="maquette ? toucheBloc($event, bloc) : undefined"
+        @keydown="toucheBlocOuEdition($event, bloc)"
+        @click="rediger ? ouvrirEdition(bloc) : undefined"
         @contextmenu="surContextMenu"
       >
         <template v-if="maquette">
           <div class="proto-e__tuile-entete">
-            <span class="proto-e__grip" aria-hidden="true"><GripVertical :size="14" /></span>
             <span class="proto-e__tuile-icone" aria-hidden="true">
               <TypeIcon v-if="bloc.bloc.kind === 'text'" :size="12" />
               <ImageIcon v-else :size="12" />
@@ -1305,19 +1342,48 @@ onBeforeUnmount(() => {
           </div>
           <p class="proto-e__tuile-mots proto-e__tuile-mots--long">{{ premiersMots(bloc.bloc, 64) }}</p>
           <p class="proto-e__tuile-mots proto-e__tuile-mots--court">{{ premiersMotsCourts(bloc.bloc) }}</p>
+
+          <div class="proto-e__chrome-bloc">
+            <button
+              type="button"
+              class="proto-e-handle proto-e__prise"
+              :aria-label="`Déplacer « ${mots(bloc.bloc, 24)} »`"
+              :title="`Déplacer « ${mots(bloc.bloc, 24)} »`"
+              @pointerdown.stop="pointerDownBloc($event, bloc)"
+              @click.stop
+            >
+              <GripVertical :size="12" aria-hidden="true" />
+            </button>
+            <div class="proto-e-actgroupe proto-e__actions-bloc" @pointerdown.stop>
+              <button
+                type="button"
+                class="proto-e-act"
+                :aria-label="cadreDeBloc(pageGrille, bloc)
+                  ? 'Ce Bloc est déjà dans un cadre.'
+                  : `Encadrer « ${mots(bloc.bloc, 24)} »`"
+                :disabled="!!cadreDeBloc(pageGrille, bloc)"
+                :title="cadreDeBloc(pageGrille, bloc)
+                  ? 'Ce Bloc est déjà dans un cadre.'
+                  : `Encadrer « ${mots(bloc.bloc, 24)} »`"
+                @click.stop="encadrerBloc(bloc)"
+              >
+                <Frame :size="12" aria-hidden="true" /> <span>Encadrer</span>
+              </button>
+              <button
+                type="button"
+                class="proto-e-act proto-e-act--danger"
+                :aria-label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                :title="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                @click.stop="supprimer(bloc.bloc)"
+              >
+                <Trash2 :size="12" aria-hidden="true" /> <span>Supprimer</span>
+              </button>
+            </div>
+          </div>
+
           <button
             type="button"
-            class="proto-e__supprimer"
-            :aria-label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
-            :title="`Supprimer « ${mots(bloc.bloc, 24)} »`"
-            @pointerdown.stop
-            @click.stop="supprimer(bloc.bloc)"
-          >
-            <Trash2 :size="14" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            class="proto-e__poignee-tuile proto-e__poignee-tuile--gauche"
+            class="proto-e-handle proto-e__poignee-tuile proto-e__poignee-tuile--gauche"
             :aria-label="titrePoigneeBloc('gauche')"
             :title="titrePoigneeBloc('gauche')"
             @pointerdown.stop="pointerDownPoigneeBloc($event, bloc, 'gauche')"
@@ -1326,7 +1392,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="proto-e__poignee-tuile proto-e__poignee-tuile--droite"
+            class="proto-e-handle proto-e__poignee-tuile proto-e__poignee-tuile--droite"
             :aria-label="titrePoigneeBloc('droite')"
             :title="titrePoigneeBloc('droite')"
             @pointerdown.stop="pointerDownPoigneeBloc($event, bloc, 'droite')"
@@ -1335,7 +1401,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="proto-e__poignee-tuile proto-e__poignee-tuile--bas"
+            class="proto-e-handle proto-e__poignee-tuile proto-e__poignee-tuile--bas"
             :aria-label="titrePoigneeBloc('bas')"
             :title="titrePoigneeBloc('bas')"
             @pointerdown.stop="pointerDownPoigneeBloc($event, bloc, 'bas')"
@@ -1345,33 +1411,48 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="rediger">
-          <button
-            type="button"
-            class="proto-handle proto-e__prise"
-            :aria-label="`Déplacer « ${mots(bloc.bloc, 24)} »`"
-            :title="`Déplacer « ${mots(bloc.bloc, 24)} »`"
-            @pointerdown="pointerDownPrise($event, bloc)"
-          >
-            <GripVertical :size="16" aria-hidden="true" />
-          </button>
           <BlocContenu
             :bloc="bloc.bloc"
             :editing="editionId === bloc.bloc.id"
             @enregistrer="enregistrer"
             @annuler="editionId = null"
           />
-          <div class="proto-actions">
-            <IconButton
-              v-if="bloc.bloc.kind === 'text'"
-              :icon="Pencil"
-              :label="`Modifier « ${mots(bloc.bloc, 24)} »`"
-              @click="editionId = editionId === bloc.bloc.id ? null : bloc.bloc.id"
-            />
-            <IconButton
-              :icon="Trash2"
-              :label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
-              @click="supprimer(bloc.bloc)"
-            />
+          <div class="proto-e__chrome-bloc">
+            <button
+              type="button"
+              class="proto-e-handle proto-e__prise"
+              :aria-label="`Déplacer « ${mots(bloc.bloc, 24)} »`"
+              :title="`Déplacer « ${mots(bloc.bloc, 24)} »`"
+              @pointerdown="pointerDownPrise($event, bloc)"
+              @click.stop
+            >
+              <GripVertical :size="12" aria-hidden="true" />
+            </button>
+            <div class="proto-e-actgroupe proto-e__actions-bloc" @pointerdown.stop>
+              <button
+                type="button"
+                class="proto-e-act"
+                :aria-label="cadreDeBloc(pageGrille, bloc)
+                  ? 'Ce Bloc est déjà dans un cadre.'
+                  : `Encadrer « ${mots(bloc.bloc, 24)} »`"
+                :disabled="!!cadreDeBloc(pageGrille, bloc)"
+                :title="cadreDeBloc(pageGrille, bloc)
+                  ? 'Ce Bloc est déjà dans un cadre.'
+                  : `Encadrer « ${mots(bloc.bloc, 24)} »`"
+                @click.stop="encadrerBloc(bloc)"
+              >
+                <Frame :size="12" aria-hidden="true" /> <span>Encadrer</span>
+              </button>
+              <button
+                type="button"
+                class="proto-e-act proto-e-act--danger"
+                :aria-label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                :title="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                @click.stop="supprimer(bloc.bloc)"
+              >
+                <Trash2 :size="12" aria-hidden="true" /> <span>Supprimer</span>
+              </button>
+            </div>
           </div>
         </template>
 
@@ -1400,7 +1481,7 @@ onBeforeUnmount(() => {
         title="Ajouter un Bloc de 6 colonnes à la fin"
         @click="ouvrirMenuFin"
       >
-        <Plus :size="14" aria-hidden="true" /> Ajouter un Bloc
+        <Plus :size="14" aria-hidden="true" /> <span>Ajouter un Bloc</span>
       </button>
     </div>
 
@@ -1409,15 +1490,16 @@ onBeforeUnmount(() => {
       <template v-for="unite in unites" :key="unite.type === 'cadre' ? unite.cadre.id : unite.bloc.id">
         <div v-if="unite.type === 'cadre'" class="proto-e__mobile-cadre" :data-cadre="unite.cadre.id">
           <template v-for="bloc in unite.blocs" :key="bloc.id">
-            <div v-if="rediger" class="proto-e__mobile-bloc" :class="{ 'proto-e__mobile-bloc--actif': blocMobileSelectionne === bloc.id }" :data-bloc-id="bloc.id" @pointerdown.stop="basculerBlocMobile(bloc.id)">
+            <div v-if="rediger" class="proto-e__mobile-bloc" :class="{ 'proto-e__mobile-bloc--actif': blocMobileSelectionne === bloc.id }" :data-bloc-id="bloc.id" @pointerdown.stop="toucherBlocMobile(bloc)">
               <button
                 type="button"
-                class="proto-handle proto-e__prise proto-e__prise--mobile"
+                class="proto-e-handle proto-e__prise proto-e__prise--mobile"
                 :aria-label="`Déplacer « ${mots(bloc.bloc, 24)} »`"
                 :title="`Déplacer « ${mots(bloc.bloc, 24)} »`"
                 @pointerdown.stop="pointerDownPrise($event, bloc)"
+                @click.stop
               >
-                <GripVertical :size="16" aria-hidden="true" />
+                <GripVertical :size="12" aria-hidden="true" />
               </button>
               <BlocContenu
                 :bloc="bloc.bloc"
@@ -1425,18 +1507,30 @@ onBeforeUnmount(() => {
                 @enregistrer="enregistrer"
                 @annuler="editionId = null"
               />
-              <div class="proto-actions proto-actions--toujours" @pointerdown.stop>
-                <IconButton
-                  v-if="bloc.bloc.kind === 'text'"
-                  :icon="Pencil"
-                  :label="`Modifier « ${mots(bloc.bloc, 24)} »`"
-                  @click="editionId = editionId === bloc.bloc.id ? null : bloc.bloc.id"
-                />
-                <IconButton
-                  :icon="Trash2"
-                  :label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
-                  @click="supprimer(bloc.bloc)"
-                />
+              <div class="proto-e-actgroupe proto-e__actions-bloc" @pointerdown.stop>
+                <button
+                  type="button"
+                  class="proto-e-act"
+                  :aria-label="cadreDeBloc(pageGrille, bloc)
+                    ? 'Ce Bloc est déjà dans un cadre.'
+                    : `Encadrer « ${mots(bloc.bloc, 24)} »`"
+                  :disabled="!!cadreDeBloc(pageGrille, bloc)"
+                  :title="cadreDeBloc(pageGrille, bloc)
+                    ? 'Ce Bloc est déjà dans un cadre.'
+                    : `Encadrer « ${mots(bloc.bloc, 24)} »`"
+                  @click.stop="encadrerBloc(bloc)"
+                >
+                  <Frame :size="12" aria-hidden="true" /> <span>Encadrer</span>
+                </button>
+                <button
+                  type="button"
+                  class="proto-e-act proto-e-act--danger"
+                  :aria-label="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                  :title="`Supprimer « ${mots(bloc.bloc, 24)} »`"
+                  @click.stop="supprimer(bloc.bloc)"
+                >
+                  <Trash2 :size="12" aria-hidden="true" /> <span>Supprimer</span>
+                </button>
               </div>
             </div>
             <div v-else class="proto-e__mobile-bloc" :data-bloc-id="bloc.id">
@@ -1446,15 +1540,16 @@ onBeforeUnmount(() => {
           <p v-if="rediger && unite.blocs.length === 0" class="proto-vide">Cadre vide.</p>
         </div>
         <div v-else class="proto-e__mobile-suite">
-          <div v-if="rediger" class="proto-e__mobile-bloc" :class="{ 'proto-e__mobile-bloc--actif': blocMobileSelectionne === unite.bloc.id }" :data-bloc-id="unite.bloc.id" @pointerdown.stop="basculerBlocMobile(unite.bloc.id)">
+          <div v-if="rediger" class="proto-e__mobile-bloc" :class="{ 'proto-e__mobile-bloc--actif': blocMobileSelectionne === unite.bloc.id }" :data-bloc-id="unite.bloc.id" @pointerdown.stop="toucherBlocMobile(unite.bloc)">
             <button
               type="button"
-              class="proto-handle proto-e__prise proto-e__prise--mobile"
+              class="proto-e-handle proto-e__prise proto-e__prise--mobile"
               :aria-label="`Déplacer « ${mots(unite.bloc.bloc, 24)} »`"
               :title="`Déplacer « ${mots(unite.bloc.bloc, 24)} »`"
               @pointerdown.stop="pointerDownPrise($event, unite.bloc)"
+              @click.stop
             >
-              <GripVertical :size="16" aria-hidden="true" />
+              <GripVertical :size="12" aria-hidden="true" />
             </button>
             <BlocContenu
               :bloc="unite.bloc.bloc"
@@ -1462,18 +1557,30 @@ onBeforeUnmount(() => {
               @enregistrer="enregistrer"
               @annuler="editionId = null"
             />
-            <div class="proto-actions proto-actions--toujours" @pointerdown.stop>
-              <IconButton
-                v-if="unite.bloc.bloc.kind === 'text'"
-                :icon="Pencil"
-                :label="`Modifier « ${mots(unite.bloc.bloc, 24)} »`"
-                @click="editionId = editionId === unite.bloc.bloc.id ? null : unite.bloc.bloc.id"
-              />
-              <IconButton
-                :icon="Trash2"
-                :label="`Supprimer « ${mots(unite.bloc.bloc, 24)} »`"
-                @click="supprimer(unite.bloc.bloc)"
-              />
+            <div class="proto-e-actgroupe proto-e__actions-bloc" @pointerdown.stop>
+              <button
+                type="button"
+                class="proto-e-act"
+                :aria-label="cadreDeBloc(pageGrille, unite.bloc)
+                  ? 'Ce Bloc est déjà dans un cadre.'
+                  : `Encadrer « ${mots(unite.bloc.bloc, 24)} »`"
+                :disabled="!!cadreDeBloc(pageGrille, unite.bloc)"
+                :title="cadreDeBloc(pageGrille, unite.bloc)
+                  ? 'Ce Bloc est déjà dans un cadre.'
+                  : `Encadrer « ${mots(unite.bloc.bloc, 24)} »`"
+                @click.stop="encadrerBloc(unite.bloc)"
+              >
+                <Frame :size="12" aria-hidden="true" /> <span>Encadrer</span>
+              </button>
+              <button
+                type="button"
+                class="proto-e-act proto-e-act--danger"
+                :aria-label="`Supprimer « ${mots(unite.bloc.bloc, 24)} »`"
+                :title="`Supprimer « ${mots(unite.bloc.bloc, 24)} »`"
+                @click.stop="supprimer(unite.bloc.bloc)"
+              >
+                <Trash2 :size="12" aria-hidden="true" /> <span>Supprimer</span>
+              </button>
             </div>
           </div>
           <div v-else class="proto-e__mobile-bloc" :data-bloc-id="unite.bloc.id">
@@ -1486,10 +1593,10 @@ onBeforeUnmount(() => {
     <div v-if="rediger" class="proto-e__bas">
       <button
         type="button"
-        class="proto-bouton"
+        class="proto-e-act"
         @click="ouvrirAjout(nbLignes(pageGrille) + 1, $event)"
       >
-        <Plus :size="14" aria-hidden="true" /> Ajouter un Bloc à la fin
+        <Plus :size="14" aria-hidden="true" /> <span>Ajouter un Bloc à la fin</span>
       </button>
     </div>
 
@@ -1508,18 +1615,18 @@ onBeforeUnmount(() => {
       :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
     >
       <span class="proto-menu__titre">{{ menu.type === 'rect' ? 'Ajouter' : 'Insérer' }}</span>
-      <button type="button" class="proto-bouton" @click="ajouter('text')">Texte</button>
-      <button type="button" class="proto-bouton" @click="ajouter('figure')">Figure</button>
+      <button type="button" class="proto-e-act" @click="ajouter('text')">Texte</button>
+      <button type="button" class="proto-e-act" @click="ajouter('figure')">Figure</button>
       <button
         v-if="menu.type === 'rect'"
         type="button"
-        class="proto-bouton"
+        class="proto-e-act"
         title="Créer un cadre exactement sur cette zone"
         @click="encadrerIci"
       >
-        Encadrer ici
+        <Frame :size="12" aria-hidden="true" /> <span>Encadrer ici</span>
       </button>
-      <button type="button" class="proto-bouton proto-bouton--icone" aria-label="Fermer" title="Fermer" @click="menu = null">
+      <button type="button" class="proto-e-act" aria-label="Fermer" title="Fermer" @click="menu = null">
         <X :size="14" aria-hidden="true" />
       </button>
     </div>
