@@ -796,25 +796,6 @@ def _aedar_requested_rank_fields(fields, aggregate):
         return set(_AEDAR_AGGREGATE_RANK_FIELDS) if aggregate else set()
     return set(selected) & _AEDAR_AGGREGATE_RANK_FIELDS
 
-def _aedar_peer_rank(values, focal_id, direction):
-    """Direction-aware flat ordinal of one focal among eligible peer values.
-
-    Ranks are competition ranks (`1, 1, 3`): ties share the focal's rank and
-    the next rank skips. Only eligible peers are in `values` — an unavailable
-    peer is excluded, never converted to zero or ranked. An ineligible focal is
-    not ranked at all. The production request-time rank reads are computed in
-    SQL by `_aedar_peer_rank_sql` (one shared implementation, one row back);
-    this pure reference form is kept for callers that already hold member
-    values and as the rank law's documented contract.
-    """
-    focal_value = values.get(focal_id)
-    if focal_value is None:
-        return None, None, None
-    better = sum(1 for value in values.values()
-                 if (value > focal_value if direction == "high" else value < focal_value))
-    return (better + 1, len(values),
-            sum(1 for value in values.values() if value == focal_value))
-
 def _aedar_cell_value_published(value):
     """Whether the producer published a comparable value for one per-cell cell.
 
@@ -1729,6 +1710,8 @@ def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id
     """
     registry_size = aedar_typequ_registry_size()
     ids = list(member_ids)
+    if summary_version is None and _cellule_store_mode(conn):
+        summary_version = _cellule_summary_version(_cellule_descriptor(conn))
     if summary_version is not None:
         member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
         # resolve the reading's packed position ONCE from the summary version's
@@ -1848,10 +1831,8 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
         # values are read set-wise in SQL, one row back. Peers not satisfying
         # the compatibility law are ineligible (never zeroed or ranked).
         peer_ids = sorted(set(peer_records) | {territory_id})
-        summary_version = _cellule_summary_version(_cellule_descriptor(conn)) if _cellule_store_mode(conn) else None
         rank, rank_size, rank_ties = _aedar_summary_peer_rank(
-            conn, territory_type, peer_ids, measure, territory_id, direction,
-            summary_version=summary_version)
+            conn, territory_type, peer_ids, measure, territory_id, direction)
     result = {
         "comparison_context": context,
         "group_id": group_id,

@@ -183,6 +183,12 @@ def test_fixed_aggregate_reads_peer_population_only_when_rank_is_requested(
             readings[(territory_id, "meanDiversity")] = reading
         return {"content_version": "summary-v1", "records": readings}
     monkeypatch.setattr(aedar_reads, "_aedar_territory_summary_snapshot", summary_snapshot)
+    # Rank seam (#1314): shared SQL rank returns one row; here patched at the
+    # `_aedar_summary_peer_rank` seam (same member values -> same rank/size/ties
+    # (2,3,2) / nulls when focal unavailable). Rank law proven on real
+    # PostgreSQL in the guarded `_aedar_peer_rank_sql` tests.
+    monkeypatch.setattr(aedar_reads, "_aedar_summary_peer_rank",
+                        lambda *_a, **_k: ((2, 3, 2) if focal_available else (None, None, None)))
     marker = ("comparison-v1", "2026-v1", "aedar-v1", "reference-v1", "input-v1", {}, None, None, None)
     facet = {"direction": "high"}
 
@@ -942,6 +948,38 @@ class _AedarSelectedConnection:
         self.state = state
         self.queries = []
 
+
+    def _shared_rank_summary(self, params):
+        """One summary rank row `(rank, rank_size, rank_ties, n_invalid, n_provenance, n_members)`."""
+        from api.aedar_reads import _aedar_cell_value_published, _aedar_summary_reading_valid
+        _registry, _registry2, ttype, ids, measure, direction, focal, _focal2 = params
+        summaries = self.state.get("summaries", {})
+        comparable = {}
+        n_invalid = 0
+        n_members = 0
+        for code in ids:
+            summary = summaries.get((ttype, code, measure))
+            if summary is None:
+                continue
+            n_members += 1
+            value = summary.get("value")
+            valid = _aedar_summary_reading_valid(
+                value, summary.get("status"), summary.get("n_typequ"),
+                summary.get("n_addresses"), summary.get("n_observed"),
+                summary.get("coverage_status"))
+            if not valid:
+                n_invalid += 1
+                continue
+            if summary.get("status") == "available" and _aedar_cell_value_published(value):
+                comparable[code] = value
+        focal_value = comparable.get(focal)
+        if focal_value is None:
+            return (None, None, None, n_invalid, 1 if n_members else 0, n_members)
+        better = sum(1 for v in comparable.values()
+                     if (v > focal_value if direction == "high" else v < focal_value))
+        ties = sum(1 for v in comparable.values() if v == focal_value)
+        return (better + 1, len(comparable), ties, n_invalid, 1 if n_members else 0, n_members)
+
     def _shared_rank(self, params):
         """One rank row `(rank, rank_size, rank_ties, n_invalid, n_provenance, n_members)`."""
         from api.aedar_reads import _aedar_cell_value_published
@@ -1201,6 +1239,15 @@ class _AedarSelectedConnection:
             return _AedarSelectedRows(["typequ", "typequ_label", "source_id", "vintage_id", "source_url",
                 "licence", "attribution", "reference_date", "publication_date", "n_addresses",
                 "n_observed", "coverage_status", "measures"], rows)
+        if "members AS" in s and "n_members" in s and "n_provenance" in s \
+                and "aedar_territory_summary" in s:
+            # Shared summary rank query (#1314): one rank row over summary
+            # members. This double reproduces `_aedar_summary_reading_valid` +
+            # rank over fixture summaries; rank-law + 503 counts are proven on
+            # real PostgreSQL in the guarded `_aedar_peer_rank_sql` tests.
+            return _AedarSelectedRows(
+                ["rank", "rank_size", "rank_ties", "n_invalid", "n_provenance", "n_members"],
+                [self._shared_rank_summary(params)])
         if "members AS" in s and "n_members" in s and "n_provenance" in s:
             # Shared request-time rank query (#1314): the member source feeds
             # one rank row; this double reproduces the SQL rank over the
@@ -1830,15 +1877,6 @@ def test_aedar_fixed_per_cell_without_rank_fields_keeps_the_reference_shape():
     assert "group_value" not in rank_only and "value" not in rank_only
     assert rank_only["typequ"] == "A104"
 
-
-def test_aedar_peer_rank_is_direction_aware_with_shared_ties():
-    values = {"a": 5.0, "b": 8.0, "c": 8.0, "d": 1.0}
-    assert aedar_reads._aedar_peer_rank(values, "a", "high") == (3, 4, 1)
-    assert aedar_reads._aedar_peer_rank(values, "a", "low") == (2, 4, 1)
-    assert aedar_reads._aedar_peer_rank(values, "b", "high") == (1, 4, 2)
-    # An ineligible focal is never ranked, and the helper never invents a zero.
-    assert aedar_reads._aedar_peer_rank({"a": 5.0}, "b", "high") == (None, None, None)
-    assert aedar_reads._aedar_peer_rank({"a": 5.0, "b": 5.0}, "a", "high") == (1, 2, 2)
 
 
 def test_aedar_fixed_per_cell_rank_fields_are_admitted_and_served_over_http(monkeypatch):
