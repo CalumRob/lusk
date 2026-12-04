@@ -9,8 +9,8 @@ if (length(args)!=1L || !args[[1]] %in% c("--check","--publish","--full-vintage"
 sortie <- Sys.getenv("LUSK_SORTIE", unset = "")
 canonical_dir <- Sys.getenv("LUSK_AEDAR_CANONICAL_DIR",file.path("data","processed","aedar"))
 raw_dir <- Sys.getenv("LUSK_AEDAR_RAW_DIR",file.path("data","raw"))
-density_path <- Sys.getenv("LUSK_AEDAR_DENSITY_AGGREGATE",file.path(raw_dir,"aedar_density_aggregate.parquet"))
-littoral_path <- Sys.getenv("LUSK_AEDAR_LITTORAL_AGGREGATE",file.path(raw_dir,"aedar_littoral_aggregate.parquet"))
+density_path <- Sys.getenv("LUSK_AEDAR_DENSITY_AGGREGATE",file.path(canonical_dir,"aedar_density_aggregate.parquet"))
+littoral_path <- Sys.getenv("LUSK_AEDAR_LITTORAL_AGGREGATE",file.path(canonical_dir,"aedar_littoral_aggregate.parquet"))
 # Operator sequence: --check acquires, validates, and atomically materializes the
 # canonical facts, source Parquets, and TYPEQU metadata. --publish reads only
 # those artifacts, so a
@@ -29,8 +29,16 @@ if (args[[1]]=="--publish") {
   write_aedar_canonical(projection,canonical_dir)
   # Publish always consumes the materialized/validated Parquet representation.
   projection <- read_aedar_canonical(canonical_dir)
+  # Both presets are processed data under data/processed/aedar/. A missing file
+  # fails loudly before any database work and is never silently treated as a
+  # pre-extension generation (that silence is how the loss of the littoral
+  # artifact went unnoticed).
   density_reference <- read_aedar_density_reference(file.path(raw_dir,MANIFEST_CLASSES_DENSITE[["fichier"]][[1L]]))
-  density_source <- read_aedar_density_aggregate(density_path,density_reference)
+  littoral_reference <- read_aedar_littoral_reference(file.path(raw_dir,MANIFEST_CLASSES_LITTORAL[["fichier"]][[1L]]))
+  presets <- read_aedar_publication_presets(density_path,littoral_path,
+    density_reference,littoral_reference)
+  density_source <- presets$density_source
+  littoral_source <- presets$littoral_source
   reference_connection <- do.call(DBI::dbConnect,c(list(drv=RPostgres::Postgres()),configuration_service_postgres()))
   reference <- tryCatch(DBI::dbWithTransaction(reference_connection, {
     DBI::dbExecute(reference_connection,"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -39,15 +47,6 @@ if (args[[1]]=="--publish") {
     if(nrow(version)!=1L) stop("AEDAR comparison requires one published territory-reference version",call.=FALSE)
     list(version=version$content_version[[1L]],facts=facts)
   }),finally=DBI::dbDisconnect(reference_connection))
-  # The littoral fixed context is produced only from the already-pooled C/NC
-  # artifact against the SAME published classification. A missing artifact is a
-  # valid pre-extension generation (zero littoral groups/summaries), never an
-  # implicit NC or a fallback to another group.
-  littoral_source <- NULL
-  if(file.exists(littoral_path)) {
-    littoral_reference <- read_aedar_littoral_reference(file.path(raw_dir,MANIFEST_CLASSES_LITTORAL[["fichier"]][[1L]]))
-    littoral_source <- read_aedar_littoral_aggregate(littoral_path,littoral_reference)
-  }
   comparison_projection <- project_aedar_comparison_publication(projection,density_source,
     reference$facts,reference_content_version=reference$version,directory=canonical_dir,
     littoral_source=littoral_source)

@@ -206,9 +206,9 @@ test_that("density-only Parquet builder pools addresses and publishes the comple
     density_class_label=c("Pooled","Pooled","Negative","Empty"),stringsAsFactors=FALSE)
   output_path <- file.path(dir,"density.parquet")
   local_mocked_bindings(project_aedar_aggregates=function(...) stop("territorial aggregate projection must not run"))
-  result <- build_aedar_density_aggregate(mode_paths,origins_path,crosswalk,
+  result <- build_aedar_preset_aggregate(mode_paths,origins_path,crosswalk,"density_class",
     "classe_densite_communale",paste(rep("a",64),collapse=""),"test-vintage",output_path,
-    verify_hashes=FALSE)
+    reference_prefix="density",verify_hashes=FALSE)
   expect_true(file.exists(output_path))
   expect_equal(nrow(result),3L*nrow(axis))
   expect_true(all(AEDAR_AGGREGATE_MEASURES%in%names(result)))

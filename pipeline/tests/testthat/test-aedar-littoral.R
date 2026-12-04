@@ -27,12 +27,14 @@ test_that("both AEDAR pool builders resolve the registered address-origin spine 
   expect_equal(aedar_address_origin_path(dir),override)
   Sys.unsetenv("LUSK_AEDAR_ADDRESS_ORIGINS")
   expect_error(aedar_address_origin_path(tempfile("empty-")),AEDAR_ADDRESS_ORIGIN_FILE)
-  # Both builders use that ONE seam, so their precedence cannot drift.
+  # Both builders use that ONE setup seam, so their precedence cannot drift.
   pipeline_root <- testthat::test_path("..","..")
   for(script in c("build-aedar-density-aggregate.R","build-aedar-littoral-aggregate.R")) {
     text <- paste(readLines(file.path(pipeline_root,"scripts",script),warn=FALSE),collapse="\n")
-    expect_match(text,"origins_path<-aedar_address_origin_path\\(raw_dir\\)")
+    expect_match(text,"aedar_preset_inputs\\(")
   }
+  source <- paste(readLines(file.path(pipeline_root,"R","aedar_aggregates.R"),warn=FALSE),collapse="\n")
+  expect_match(source,"origins_path<-aedar_address_origin_path\\(raw_dir\\)")
 })
 
 test_that("littoral summary projects the pooled law from already-pooled facts", {
