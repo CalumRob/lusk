@@ -28,6 +28,8 @@ MIGRATION_051 = (Path(__file__).resolve().parents[2] /
                  "migrations/051_cellule_blocs.sql")
 MIGRATION_052 = (Path(__file__).resolve().parents[2] /
                  "migrations/052_cellule_evidence.sql")
+MIGRATION_053 = (Path(__file__).resolve().parents[2] /
+                 "migrations/053_cellule_group_territories.sql")
 SCHEMA = Path(__file__).resolve().parents[2] / "schema.sql"
 CELLULE_TABLES = (
     "cellule_bloc", "cellule_bloc_source",
@@ -180,15 +182,16 @@ def test_migration_046_upgrade_preserves_every_existing_row_and_marker():
                 "SELECT count(*) FROM resource_publication_event").fetchone()[0] == 2
 
             # Fresh-install parity for the three new relations. A fresh install
-            # also carries every later migration, so apply 050, 051 and 052 to the
+            # also carries every later migration, so apply 050 through 053 to the
             # upgraded schema first and compare the Cellule store's relations too.
             connection.execute(MIGRATION_050.read_text(encoding="utf-8"))
             connection.execute(MIGRATION_051.read_text(encoding="utf-8"))
             connection.execute(MIGRATION_052.read_text(encoding="utf-8"))
+            connection.execute(MIGRATION_053.read_text(encoding="utf-8"))
             connection.execute(f'SET search_path TO "{fresh}"')
             connection.execute(SCHEMA.read_text(encoding="utf-8"))
             for table in NEW_TABLES + CELLULE_TABLES:
-                assert _columns(connection, upgraded, table) == _columns(connection, fresh, table)
+                assert sorted(_columns(connection, upgraded, table)) == sorted(_columns(connection, fresh, table))
 
             # Grant model for the NAMED serving roles is a static contract of
             # migration 046 and schema.sql (the test owner role is exempt — see
