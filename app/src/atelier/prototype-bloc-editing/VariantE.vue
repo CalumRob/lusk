@@ -8,7 +8,7 @@
  * gestes de la grille passent par Pointer Events, y compris au doigt.
  */
 import {
-  ArrowLeftRight, ArrowUpDown, GripVertical, Image as ImageIcon, Pencil, Plus, Trash2,
+  ArrowLeftRight, ArrowUpDown, Frame, GripVertical, Image as ImageIcon, Pencil, Plus, Trash2,
   Type as TypeIcon, X,
 } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
@@ -83,6 +83,7 @@ const rediger = computed(() => edition.value && sousModeE.value === 'rediger')
 const apercu = computed(() => modeParentE.value === 'apercu')
 
 const editionId = ref<string | null>(null)
+const blocMobileSelectionne = ref<string | null>(null)
 const selection = ref<string[]>([])
 const selectionMultiple = ref(false)
 const cadreSelectionne = ref<string | null>(null)
@@ -270,6 +271,7 @@ function memesRect(a: RectGrille, b: RectGrille): boolean {
 
 function viderTransitoire(): void {
   editionId.value = null
+  blocMobileSelectionne.value = null
   selection.value = []
   cadreSelectionne.value = null
   message.value = undefined
@@ -341,6 +343,10 @@ function selectionnerCadre(event: PointerEvent, cadre: CadreGrille): void {
   selection.value = []
   menu.value = null
   message.value = undefined
+}
+
+function basculerBlocMobile(blocId: string): void {
+  blocMobileSelectionne.value = blocMobileSelectionne.value === blocId ? null : blocId
 }
 
 function classeCadreBloc(bloc: BlocGrille): Record<string, boolean> {
@@ -949,6 +955,11 @@ function frontiereValide(frontiere: number): boolean {
   return !traverseBloc && !traverseCadre
 }
 
+function frontiereSurCadre(frontiere: number): boolean {
+  return pageGrille.value.cadres.some((cadre) =>
+    frontiere === cadre.row || frontiere === cadre.row + cadre.rowSpan)
+}
+
 function ouvrirAjout(frontiere: number, event: MouseEvent): void {
   if (!frontiereValide(frontiere)) {
     message.value = 'Cette ligne traverse déjà un Bloc ou un cadre.'
@@ -1060,11 +1071,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="proto proto-e">
-    <p v-if="rediger" class="proto-hint">
-      Glissez un Bloc par sa poignée. Les « + » ajoutent une ligne de 6 colonnes.
-      <strong>Mise en page</strong> ouvre la grille de 6 colonnes.
-    </p>
-
     <div v-if="maquette" class="proto-e__outils">
         <button
           type="button"
@@ -1136,7 +1142,7 @@ onBeforeUnmount(() => {
         data-guide-ligne
       >
         <button
-          v-if="rediger && frontiereValide(n)"
+          v-if="rediger && frontiereValide(n) && !frontiereSurCadre(n)"
           type="button"
           class="proto-e__insertion"
           :aria-label="`Insérer un Bloc avant la ligne ${n}`"
@@ -1202,7 +1208,8 @@ onBeforeUnmount(() => {
             @pointerdown.stop
             @click.stop="retirerCadre(cadre.id)"
           >
-            <Trash2 :size="14" aria-hidden="true" />
+            <Frame :size="13" aria-hidden="true" />
+            <span>Retirer le cadre</span>
           </button>
         </template>
         <template v-if="maquette">
@@ -1397,28 +1404,18 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="rediger" class="proto-e__bas">
-      <button
-        type="button"
-        class="proto-bouton"
-        @click="ouvrirAjout(nbLignes(pageGrille) + 1, $event)"
-      >
-        <Plus :size="14" aria-hidden="true" /> Ajouter un Bloc à la fin
-      </button>
-    </div>
-
-    <!-- Téléphone : lecture empilée ; en Rédiger, les actions restent visibles. -->
+    <!-- Téléphone : lecture empilée ; en Rédiger, les actions apparaissent au toucher. -->
     <div v-if="!maquette" class="proto-e__mobile" :class="{ 'proto-e__mobile--apercu': apercu }">
       <template v-for="unite in unites" :key="unite.type === 'cadre' ? unite.cadre.id : unite.bloc.id">
         <div v-if="unite.type === 'cadre'" class="proto-e__mobile-cadre" :data-cadre="unite.cadre.id">
           <template v-for="bloc in unite.blocs" :key="bloc.id">
-            <div v-if="rediger" class="proto-e__mobile-bloc" :data-bloc-id="bloc.id">
+            <div v-if="rediger" class="proto-e__mobile-bloc" :class="{ 'proto-e__mobile-bloc--actif': blocMobileSelectionne === bloc.id }" :data-bloc-id="bloc.id" @pointerdown.stop="basculerBlocMobile(bloc.id)">
               <button
                 type="button"
                 class="proto-handle proto-e__prise proto-e__prise--mobile"
                 :aria-label="`Déplacer « ${mots(bloc.bloc, 24)} »`"
                 :title="`Déplacer « ${mots(bloc.bloc, 24)} »`"
-                @pointerdown="pointerDownPrise($event, bloc)"
+                @pointerdown.stop="pointerDownPrise($event, bloc)"
               >
                 <GripVertical :size="16" aria-hidden="true" />
               </button>
@@ -1428,7 +1425,7 @@ onBeforeUnmount(() => {
                 @enregistrer="enregistrer"
                 @annuler="editionId = null"
               />
-              <div class="proto-actions proto-actions--toujours">
+              <div class="proto-actions proto-actions--toujours" @pointerdown.stop>
                 <IconButton
                   v-if="bloc.bloc.kind === 'text'"
                   :icon="Pencil"
@@ -1449,13 +1446,13 @@ onBeforeUnmount(() => {
           <p v-if="rediger && unite.blocs.length === 0" class="proto-vide">Cadre vide.</p>
         </div>
         <div v-else class="proto-e__mobile-suite">
-          <div v-if="rediger" class="proto-e__mobile-bloc" :data-bloc-id="unite.bloc.id">
+          <div v-if="rediger" class="proto-e__mobile-bloc" :class="{ 'proto-e__mobile-bloc--actif': blocMobileSelectionne === unite.bloc.id }" :data-bloc-id="unite.bloc.id" @pointerdown.stop="basculerBlocMobile(unite.bloc.id)">
             <button
               type="button"
               class="proto-handle proto-e__prise proto-e__prise--mobile"
               :aria-label="`Déplacer « ${mots(unite.bloc.bloc, 24)} »`"
               :title="`Déplacer « ${mots(unite.bloc.bloc, 24)} »`"
-              @pointerdown="pointerDownPrise($event, unite.bloc)"
+              @pointerdown.stop="pointerDownPrise($event, unite.bloc)"
             >
               <GripVertical :size="16" aria-hidden="true" />
             </button>
@@ -1465,7 +1462,7 @@ onBeforeUnmount(() => {
               @enregistrer="enregistrer"
               @annuler="editionId = null"
             />
-            <div class="proto-actions proto-actions--toujours">
+            <div class="proto-actions proto-actions--toujours" @pointerdown.stop>
               <IconButton
                 v-if="unite.bloc.bloc.kind === 'text'"
                 :icon="Pencil"
@@ -1484,6 +1481,16 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </template>
+    </div>
+
+    <div v-if="rediger" class="proto-e__bas">
+      <button
+        type="button"
+        class="proto-bouton"
+        @click="ouvrirAjout(nbLignes(pageGrille) + 1, $event)"
+      >
+        <Plus :size="14" aria-hidden="true" /> Ajouter un Bloc à la fin
+      </button>
     </div>
 
     <button

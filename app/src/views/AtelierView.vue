@@ -1295,7 +1295,7 @@ onBeforeUnmount(() => {
                     :readonly="apercuProtoE"
                     @commit="titrerPage(pageCourante.id, $event)"
                   />
-                  <div v-if="!apercuProtoE" class="atelier-page__actions">
+                  <div class="atelier-page__actions" :class="{ 'atelier-page__actions--masque': apercuProtoE }">
                     <IconButton
                       :icon="Trash2"
                       :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)"

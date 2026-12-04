@@ -241,6 +241,7 @@
 }
 .atelier-page:hover > .page-heading > .atelier-page__actions,
 .atelier-page:focus-within > .page-heading > .atelier-page__actions { opacity: 1; }
+.atelier-page__actions--masque { visibility: hidden; pointer-events: none; }
 
 /* --------------------------------------------------------- Rangées, Blocs */
 
