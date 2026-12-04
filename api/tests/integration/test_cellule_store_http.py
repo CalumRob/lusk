@@ -954,7 +954,14 @@ _SRC_COLS = ("resource_id,content_version,target_type,target_id,bloc_key,"
 # with the real writer on 053, then restore the 052 shape so the test exercises
 # the actual backfill and deferred provenance triggers, not a 053 replay alone.
 _DOWNGRADE_053_TO_052 = """
-ALTER TABLE cellule_bloc_source DROP CONSTRAINT cellule_bloc_source_bloc_fkey;
+DO $m052_drop_fks$
+DECLARE fk record;
+BEGIN
+  FOR fk IN SELECT conname FROM pg_constraint
+     WHERE contype='f' AND conrelid='cellule_bloc_source'::regclass
+       AND confrelid='cellule_bloc'::regclass
+  LOOP EXECUTE format('ALTER TABLE cellule_bloc_source DROP CONSTRAINT %I', fk.conname); END LOOP;
+END $m052_drop_fks$;
 ALTER TABLE cellule_bloc_source DROP CONSTRAINT cellule_bloc_source_pkey;
 ALTER TABLE cellule_bloc_source DROP COLUMN target_type;
 ALTER TABLE cellule_bloc DROP CONSTRAINT cellule_bloc_pkey;
