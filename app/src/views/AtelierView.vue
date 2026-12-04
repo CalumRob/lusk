@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * L'Atelier (#1271, #1285) — l'unique éditeur public d'un Cahier (ADR-0051).
  *
@@ -1273,6 +1273,7 @@ onBeforeUnmount(() => {
               @ajouter="ajouterPage"
               @deplacer-vers="deplacerVers"
             />
+            <div v-if="prototypeVariant === 'F'" id="proto-f-toolbar-slot" class="proto-f-toolbar-slot"></div>
           </aside>
 
           <div class="cahier-main">
@@ -1305,7 +1306,7 @@ onBeforeUnmount(() => {
                   </div>
                 </header>
 
-                <PrototypeVariant v-if="prototypeVariant" :variant="prototypeVariant" />
+                <PrototypeVariant v-if="prototypeVariant" :variant="prototypeVariant" :page-id="pageSelectionnee" />
                 <template v-else>
                 <div class="atelier-rangees" :class="{ 'atelier-rangees--glisse': blocGlisse }">
                   <div

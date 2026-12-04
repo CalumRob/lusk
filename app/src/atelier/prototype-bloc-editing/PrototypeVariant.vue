@@ -15,11 +15,11 @@ import VariantE from './VariantE.vue'
 import VariantF from './VariantF.vue'
 import './prototype.css'
 
-defineProps<{ variant: PrototypeVariante }>()
+defineProps<{ variant: PrototypeVariante; pageId?: string }>()
 </script>
 
 <template>
-  <VariantF v-if="variant === 'F'" />
+  <VariantF v-if="variant === 'F'" :page-id="pageId" />
   <VariantE v-else-if="variant === 'E'" />
   <VariantD v-else-if="variant === 'D'" />
   <VariantA v-else-if="variant === 'A'" />

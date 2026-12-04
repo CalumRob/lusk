@@ -28,9 +28,9 @@
 }
 .proto-f__barre {
   position: sticky;
-  top: 0;
+  top: var(--cahier-sticky-top, var(--header-height));
   min-height: 48px;
-  margin-bottom: -48px;
+
   border-inline: 0;
 }
 /* barre contextuelle : hors flux, ne décale rien, au-dessus du contenu réservé */
@@ -51,7 +51,7 @@
 .proto-f__picker-row { display: flex; align-items: center; gap: var(--space-1); }
 .proto-f__picker-row input { width: 56px; }
 
-.proto-f__page { display: block; padding-top: 96px; }
+.proto-f__page { display: block; }
 
 /* ---- prose Tiptap : flux normal, même rendu Modifier / Aperçu ---- */
 .proto-f .ProseMirror { position: relative; display: block; min-width: 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: var(--cahier-font-size, 1rem); line-height: var(--cahier-line-height, 1.55); color: inherit; }
@@ -95,14 +95,14 @@
 /* prosemirror-tables : sélection + poignée de redimensionnement, rien sur le contenu au repos */
 .proto-f .ProseMirror .selectedCell { position: relative; }
 .proto-f .ProseMirror .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent-primary) 14%, transparent); pointer-events: none; }
-.proto-f .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background-color: var(--accent-primary, #b3261e); pointer-events: none; cursor: col-resize; }
+.proto-f .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: var(--cahier-sticky-top, var(--header-height)); bottom: -2px; width: 4px; background-color: var(--accent-primary, #b3261e); pointer-events: none; cursor: col-resize; }
 .proto-f .ProseMirror.resize-cursor { cursor: col-resize; }
 .proto-f .ProseMirror .ProseMirror-tableGrip { display: none; }
 
 /* ---- téléphone 390 ---- */
 @media (max-width: 760px) {
   /* une barre horizontale défilable au-dessus du clavier */
-  .proto-f__barre { position: sticky; top: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
+  .proto-f__barre { position: fixed; bottom: 0; left: 0; right: 0; top: auto; z-index: 60; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
   .proto-f__barre .proto-f__groupe { flex-wrap: nowrap; }
   .proto-f__contextuelle { overflow-x: auto; flex-wrap: nowrap; }
   .proto-f .proto-f-figure[data-largeur='moitie'], .proto-f .proto-f-figure[data-largeur='tiers'] { width: 100%; }

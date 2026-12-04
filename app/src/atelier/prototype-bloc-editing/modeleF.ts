@@ -16,6 +16,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { TextStyle, Color, FontSize } from '@tiptap/extension-text-style'
 import TextAlign from '@tiptap/extension-text-align'
 import Highlight from '@tiptap/extension-highlight'
+import Underline from '@tiptap/extension-underline'
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table'
 
 import FigureNodeView from './FigureNodeView.vue'
@@ -41,6 +42,10 @@ export const PALETTE_COULEURS: readonly EntreePalette[] = [
   { label: 'Économie', value: 'var(--theme-economie)' },
   { label: 'Milieux', value: 'var(--theme-milieux)' },
   { label: 'Programmes', value: 'var(--theme-programmes)' },
+  { label: 'Mobilité — transit', value: 'var(--mode-transit)' },
+  { label: 'Mobilité — vélo', value: 'var(--mode-bike)' },
+  { label: 'Mobilité — voiture', value: 'var(--mode-car)' },
+  { label: 'Cycle partagé', value: 'var(--cahier-cycle-shared)' },
 ]
 /** Palette de surligneur (multicolore), sur tokens. */
 export const PALETTE_SURLIGNEUR: readonly EntreePalette[] = [
@@ -154,11 +159,10 @@ export const TableF = Table.extend({
     const cellMinWidth = this.options.cellMinWidth ?? 25
     const appliquerRole = (view: TableView, node: any): void => {
       let hasHeader = false
-      let decorated = false
       node.forEach((row: any) => row.forEach((cell: any) => {
         if (cell.type.name === 'tableHeader') hasHeader = true
-        const a = cell.attrs
-        if (a.background || a.borderTop || a.borderRight || a.borderBottom || a.borderLeft) { decorated = true }
+        
+
       }))
       const tableEl = (view as any).table as HTMLElement
       if (!hasHeader) tableEl.setAttribute('role', 'presentation')
@@ -183,8 +187,8 @@ export const TableF = Table.extend({
     let decorated = false
     node.forEach((row) => row.forEach((cell) => {
       if (cell.type.name === 'tableHeader') hasHeader = true
-      const a = cell.attrs
-      if (a.background || a.borderTop || a.borderRight || a.borderBottom || a.borderLeft) decorated = true
+      
+      
     }))
     const attrs: Record<string, unknown> = { ...HTMLAttributes }
     if (!hasHeader && !decorated) attrs.role = 'presentation'
@@ -204,7 +208,7 @@ export function extensionsF(): unknown[] {
   return [
     StarterKit.configure({
       document: false, blockquote: false, code: false, codeBlock: false, strike: false,
-      underline: false, link: false, horizontalRule: false, trailingNode: false,
+ link: false, horizontalRule: false, trailingNode: false,
       heading: { levels: [...NIVEAUX_TITRE] },
     }),
     DocFSimple,
@@ -215,6 +219,7 @@ export function extensionsF(): unknown[] {
     FontSize,
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'], defaultAlignment: 'left' }),
     Highlight.configure({ multicolor: true }),
+    Underline,
     // tables (MIT @tiptap/extension-table / prosemirror-tables)
     TableF.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
     TableRow,
