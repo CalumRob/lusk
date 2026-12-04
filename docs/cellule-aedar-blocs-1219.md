@@ -17,10 +17,13 @@ is the only code that knows AEDAR. For the real #1217 artefact it produces:
 
 | stored resource | Blocs | axis | content |
 |---|---:|---:|---|
-| `aedar` (facts version) | 297,980 | 312 | one Bloc per (territory, TYPEQU); horizon × mode × statistic |
-| `aedar` (summary version) | 1,268 | 40 | one Bloc per territory; mode × horizon × kind |
-| comparison groups (facts version) | 2,585 | 312 | density-class, littoral and same-level references |
-| comparison groups (summary version) | 9 | 40 | the fixed density-class and littoral references |
+| `aedar` (facts version) | 300,095 | 312 | one Bloc per (territory, TYPEQU); horizon × mode × statistic |
+| `aedar` (summary version) | 1,277 | 40 | one Bloc per territory; mode × horizon × kind |
+| comparison groups (facts version) | 470 | 312 | the `same_level` references only (see § 3) |
+| comparison groups (summary version) | 0 | 40 | none: the presets are group-territory Blocs (see § 3) |
+
+The 2,115 preset fact Blocs and 9 preset summary Blocs are the density-class
+and littoral group territories (§ 3), not comparison-group rows.
 
 The summary is a **second version of the same stored resource**, keyed by its
 own content hash (the hash the legacy publication already used), not a second
@@ -149,15 +152,14 @@ queries returned, and every caller keeps one implementation:
    descriptor pinned by the live registry row, or the exact summary version.
 2. `position_rows(...)` — `cellule_bloc` × `unnest(values,statuses)` ×
    `jsonb_array_elements(packed_axis)`, ordered by `(target, bloc, position)`,
-   yielding `(target, type, bloc_key, measure, value, status, evidence)`.
-3. `group_position_rows(...)` — the same for `cellule_comparison_group`, with
-   group evidence (`statistic`, counts, `n_typequ`, coverage).
-4. `provenance_rows(...)` — Bloc provenance joined to `source_dataset` /
+   yielding `(target, type, bloc_key, measure, value, status, evidence)`. Matching
+   is on the `(target_type, target_id)` pair.
+3. `provenance_rows(...)` — Bloc provenance joined to `source_dataset` /
    `source_vintage` (URL, licence, attribution, dates).
-5. `comparison_counts`, `bloc_count`, `distinct_bloc_keys`,
-   `law_rows` — marker counts, cohort work bounds, the published-descriptor
-   domain check, and the aggregate law (sum/min/max/uniformity in SQL, so float
-   accumulation is the store's).
+4. `bloc_count` (with `packed=True` for packed-position/`n_typequ` counts),
+   `distinct_bloc_keys`, `law_rows` — marker counts, cohort work bounds, the
+   published-descriptor domain check, and the aggregate law (sum/min/max/
+   uniformity in SQL, so float accumulation is the store's).
 6. The AEDAR readers build their legacy row shapes from those projections
    (facts, summary, fixed and selected comparison, aggregate law, cohort
    per-cell and summary counts); `api/cohort_reads.py` and the reader preflight
@@ -198,3 +200,81 @@ the SQL and the API numbers separately.
 - `test_cellule_evidence_migration_contract.py` pins `cellule_statut_nom` to
   `api/read_rows.py` `CELLULE_STATUSES`.
 - `api/migrations/README.md` states which 050/051 contracts remain after 052.
+
+## 8. Presets are group territories (#1300)
+
+A density-class or littoral preset is the same kind of fact as an EPCI
+aggregate: one pooled row per (group, TYPEQU) with the same 312 measures and
+evidence, plus its 40-reading summary. It is therefore stored as **Blocs of the
+group territory** — `target_type` is the declared comparison context
+(`density_class`, `littoral`; any future preset is added without a schema
+change) and `target_id` the group code (`6`, `C`, ...) — and read by the same
+territory Bloc reader as `epci`/`bretagne`:
+
+- facts: `_cellule_direct_reference` (the one reader `_aedar_direct_reference`
+  and the presets share), statistic derived from the target type, stored
+  Statut de Cellule read;
+- summary: `_cellule_summary_rows` (the reader territory summaries use).
+
+The comparison-group reader (`cellule_store.group_position_rows`) and its
+counter (`comparison_counts`) are deleted: no preset name remains in
+`cellule_store.py`, and no preset reaches `cellule_comparison_group`.
+
+**A preset is a group whose `statistic == "pooled"`, not a hard-coded list.**
+The converter selects preset facts on `comparison$groups$statistic == "pooled"`
+(a producer declaration, `aedar_aggregates.R`) and keeps every other group
+(e.g. `same_level` medians) in `cellule_comparison_group`. The summary presets
+are keyed off the artefact's named 40-reading slots; today those are
+`density_rows` (context `density_class`) and `littoral_rows` (context
+`littoral`). **A future preset needs today; there is no generic `<context>_rows` discovery.**
+Pooled facts are already generic, but named summary slots are not:
+
+1. **Producer** (`pipeline/R/aedar_aggregates.R`): emit pooled
+   `statistic == "pooled"` `comparison$groups` with `comparison_context=<context>`;
+   produce a real 40-reading summary table with the same columns/status/provenance
+   as today's summaries; write it in `ecrire_aedar_comparaison_rows`; expose it
+   as an explicitly named slot in `comparaison_aedar_pour_artefact`.
+   Currently `density_class` uses `density_rows` + `density_class_summaries`
+   and `littoral` uses `littoral_rows` + `littoral_summaries`; neither
+   `<context>_rows` nor `<context>_summaries` is inferred.
+2. **Converter** (`pipeline/R/cellules_ressource.R`): add an explicit
+   `if (!is.null(rows$comparison$<named_slot>)) references_resume[[\"<context>\"]] <- rows$comparison$<named_slot>`
+   beside `references_resume$density_class <- rows$comparison$density_rows`
+   and `references_resume$littoral <- rows$comparison$littoral_rows`.
+   `.paquet_presets_resume_aedar` reads `references_resume`; pooled facts use
+   generic `es_pooled` / `contextes_pooled`. The
+   `for (contexte_pooled in contextes_pooled)` check then fails loudly if no
+   summary was inserted.
+3. **Missing-summary check** (`pipeline/R/aedar_aggregates.R`
+   `comparaison_aedar_pour_artefact`): `pooled_contexts` is computed, but the
+   loud checks currently name only `density_class` and `littoral`; add the
+   future context's manifest-descriptor + returned-summary check. Converter
+   still checks again independently.
+4. **API** (`api/aedar_reads.py`): add `<context>` branches in
+   `_aedar_comparison_snapshot`, `_aedar_prepare_fixed_aggregate_batch`, and
+   `_aedar_fixed_aggregate_snapshot`, resolving `group_id`, target type and
+   provenance; call `_cellule_direct_reference(reference_type=<context>)` /
+   `_cellule_direct_reference(reference_type=<context>)` (pooled; `_aedar_direct_reference`
+   is the `direct` variant) and `_cellule_reference_summary_rows(context=<context>)`.
+   Add producer-specific
+   summary validation and include `<context>` in the existing
+   `context not in ("density_class", "littoral")` conditions where required.
+   **No preset name or schema change is needed in `cellule_store.py`.**
+
+A declared pooled preset whose summary is missing **fails loudly**
+(`comparaison_aedar_pour_artefact` and the converter).
+
+`same_level` is left as a comparison group on purpose. Its statistic is the
+**median** over all EPCI/département territories of the region, which is a
+different statistic from the Région's own direct aggregate; since #768/#859 the
+API already serves that Région Bloc for `same_level`, so the median rows are
+written but never read. They are not a preset pooled aggregate.
+
+**ANALYZE after a switch (decision).** `apply` analyzes the tables its own
+transaction rewrote before returning (`analyser_tables_ecrites`, using
+`pg_stat_xact_user_tables`, so no shape or resource table name is hard-coded).
+This is the enforceable place: the operator cannot forget it, and the #1294
+first-sweep timeout came from stale statistics immediately after a switch-over.
+`ANALYZE` sees the transaction's own uncommitted rows, and only the rewritten
+tables are touched, so the Pi's shared PostgreSQL is not asked to analyze the
+whole database.

@@ -1612,3 +1612,43 @@ Select-String -Path api/scripts/http_sweep.py -Pattern 'resource_id\s*=\s*"[^"]+
 `apply` of an adopted resource replaces its comparison marker normally, and an `apply`
 of a scalar cascades to its dependent profile so the scalar marker and the profile
 binding move together.
+
+
+## Migration 053 (#1300) — `target_type` is part of the Bloc key
+
+`053_cellule_group_territories.sql`:
+
+- widens `cellule_bloc.target_type` from the 051 closed administrative set to
+  **non-blank**. A preset pooled aggregate is a Bloc of a *group territory*
+  whose type is the resource's declared comparison context (`density_class`,
+  `littoral`, any future preset), and a group code can no longer collide with an
+  administrative territory id in one version. The store does not interpret the
+  value; the version's descriptor and the reader do.
+- makes `target_type` part of `cellule_bloc`'s key:
+  `(resource_id, content_version, target_type, target_id, bloc_key)`.
+- adds `cellule_bloc_source.target_type`, **backfilled from `cellule_bloc` in
+  the same transaction** (a source row with no matching Bloc target type
+  refuses, then `SET NOT NULL`), and recreates `cellule_bloc_source`'s key
+  `(resource_id, content_version, target_type, target_id, bloc_key, source_id,
+  vintage_id)` and its provenance FK on the widened key. The deferred provenance
+  trigger matches on the `(target_type, target_id)` pair.
+- one `BEGIN`/`COMMIT`, `ADD COLUMN IF NOT EXISTS`, `DROP CONSTRAINT IF
+  EXISTS`, constraint re-creation guards, `CREATE OR REPLACE FUNCTION`:
+  replayable. Existing rows are preserved; `densite` (the only live resource in
+  the store today) round-trips byte-identically.
+
+**Operator flow / order.** `053` → deploy the merged-main API → run
+`apply --to-cellules <resource>` from the merged-main pipeline. Apply this
+migration first, before deploying the API build that reads
+`cellule_bloc_source.target_type` and matches Blocs on `(target_type, target_id)`.
+The DDL change is additive for existing data and the **previous API readers keep
+working** on the migrated schema, but the new API cannot run without 053.
+**`apply --to-legacy` keeps working.** **`apply --to-cellules` MUST use the new
+code:** `cellule_bloc_source.target_type` is NOT NULL with no default, so the
+previous R writer (`ecriture_cellules.R`, which inserts `cellule_bloc_source`
+without `target_type`) fails; it is not safe for a `--to-cellules` switch.
+Do not combine old `apply --to-cellules` with the migrated schema. **Rollback:**
+`apply --to-legacy` does not roll back DDL; a schema rollback is a reverse
+migration, not provided. `apply` analyzes the rewritten tables itself.
+
+**md5 (LF).** `8483cc4069ee4196546069d8d0b7dd10`

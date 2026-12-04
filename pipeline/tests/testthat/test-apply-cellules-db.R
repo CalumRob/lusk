@@ -392,8 +392,8 @@ test_that("guarded: the store enforces the per-element law of a Bloc", {
     DBI::dbExecute(con, paste0(ins("c10", "values_boolean,statuses"),
       "ARRAY[true]::boolean[],ARRAY[1]::smallint[] )"), params = list(version))
     DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_bloc_source(resource_id,content_version,target_id,bloc_key,",
-      "source_id,vintage_id) VALUES('densite',$1,'c10','0','src_densite','2020')"),
+      "INSERT INTO cellule_bloc_source(resource_id,content_version,target_type,target_id,bloc_key,",
+      "source_id,vintage_id) VALUES('densite',$1,'commune','c10','0','src_densite','2020')"),
       params = list(version))
   }))
   expect_true(suppressWarnings(DBI::dbGetQuery(con, paste0(
@@ -423,8 +423,8 @@ test_that("guarded: the store enforces the per-element law of a Bloc", {
       "ARRAY[NULL]::double precision[],ARRAY[2]::smallint[],",
       "ARRAY['secret statistique']::text[] )"), params = list(version))
     DBI::dbExecute(con, paste0(
-      "INSERT INTO cellule_bloc_source(resource_id,content_version,target_id,bloc_key,",
-      "source_id,vintage_id) VALUES('densite',$1,'c9','0','src_densite','2020')"),
+      "INSERT INTO cellule_bloc_source(resource_id,content_version,target_type,target_id,bloc_key,",
+      "source_id,vintage_id) VALUES('densite',$1,'commune','c9','0','src_densite','2020')"),
       params = list(version))
   })
   motif <- suppressWarnings(DBI::dbGetQuery(con, paste0(

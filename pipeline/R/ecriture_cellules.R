@@ -190,8 +190,17 @@ verifier_groupes_cellules <- function(groupes) {
 }
 
 .ecrire_cellules_blocs <- function(con, rows) {
-  if (!nrow(rows$cellule_bloc_source)) return(invisible(TRUE))
-  DBI::dbWriteTable(con, "cellule_bloc_source", rows$cellule_bloc_source,
+  sources <- rows$cellule_bloc_source
+  if (!nrow(sources)) return(invisible(TRUE))
+  # `cellule_bloc_source` references the Bloc on (resource_id, content_version,
+  # target_type, target_id, bloc_key): the one writer COPYs `target_type`.
+  requis <- c("resource_id", "content_version", "target_type", "target_id",
+              "bloc_key", "source_id", "vintage_id")
+  if (!all(requis %in% names(sources)) ||
+      anyNA(sources$target_type) || any(!nzchar(as.character(sources$target_type))))
+    stop("cellule_bloc_source requires a non-blank target_type", call. = FALSE)
+  sources <- sources[requis]
+  DBI::dbWriteTable(con, "cellule_bloc_source", sources,
                     append = TRUE, row.names = FALSE)
   invisible(TRUE)
 }

@@ -645,6 +645,20 @@ def _plan_reads(resources, candidates, targets):
                         resource, target, intent, f"read-{len(plan) + 1:04d}", level=level,
                         members=_members(target, candidates),
                     ))
+                # A commune's per-target fixed context resolves to `littoral`
+                # (the target was selected as C/NC), so the density-class
+                # context would never be exercised. Add it explicitly: it is a
+                # preset read the switch-over must prove like every other.
+                if level == "commune" and "fixed_comparison" in resource["intents"]:
+                    contexts = _contexts_for_level(resource, level)
+                    if ("density_class" in contexts
+                            and _fixed_context(resource, target) != "density_class"):
+                        plan.append(_item(
+                            resource, target,
+                            {"kind": "fixed_comparison", "context": "density_class"},
+                            f"read-{len(plan) + 1:04d}", level=level,
+                            members=_members(target, candidates),
+                        ))
     return plan
 
 
