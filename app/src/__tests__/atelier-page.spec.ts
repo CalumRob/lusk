@@ -89,6 +89,11 @@ function pageDuHash(hash: string): string | null {
   return new URLSearchParams(hash.replace(/^#/, '')).get('p')
 }
 
+/** Ce que le lecteur voit, espaces compris : la mise en page ne les compte pas. */
+function texteVisible(element: { text(): string }): string {
+  return element.text().replace(/\s/gu, '')
+}
+
 /** Un Cahier de texte seulement : le Bloc lu porte un Markdown. */
 function markdownBloc(bloc: { kind: string; markdown?: string } | undefined): string | undefined {
   return bloc?.kind === 'text' ? bloc.markdown : undefined
@@ -421,6 +426,9 @@ describe('atelier — Pages', () => {
     expect(page(wrapper).attributes('data-page')).toBe('page-un')
     expect(page(wrapper).find('.cahier-pagination__lien--suivante').attributes('aria-label'))
       .toBe('Page suivante : Méthode')
+    // Le lien ne rend que la destination et son sens : aucun sur-libellé (#1311).
+    expect(texteVisible(page(wrapper).find('.cahier-pagination__lien--suivante')))
+      .toBe('Méthode→')
     expect(page(wrapper).find('.cahier-pagination__lien').exists()).toBe(true)
 
     await page(wrapper).find('.cahier-pagination__lien--suivante').trigger('click')
@@ -428,6 +436,8 @@ describe('atelier — Pages', () => {
     expect(page(wrapper).attributes('data-page')).toBe('page-deux')
     expect(page(wrapper).find('.cahier-pagination__lien').attributes('aria-label'))
       .toBe('Page précédente : Introduction')
+    expect(texteVisible(page(wrapper).find('.cahier-pagination__lien')))
+      .toBe('←Introduction')
 
     await page(wrapper).find('.cahier-pagination__lien').trigger('click')
     await flushPromises()
@@ -1222,6 +1232,10 @@ describe('atelier — structure visuelle du Cahier', () => {
     expect(pagination).toContain('NAVIGATION_PAGES_LABEL')
     expect(pagination).toContain('pagePrecedenteLabel(precedente.label)')
     expect(pagination).toContain('pageSuivanteLabel(suivante.label)')
+    // Seuls la destination et son sens se lisent ; le nom accessible dit le sens (#1311).
+    expect(pagination).not.toContain('cahier-pagination__libelle')
+    expect(pagination).not.toContain('PAGE_PRECEDENTE_LABEL')
+    expect(pagination).not.toContain('PAGE_SUIVANTE_LABEL')
     expect(vue()).toContain('<PaginationPages')
     expect(vue()).not.toContain('class="cahier-pagination"')
   })

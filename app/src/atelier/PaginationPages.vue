@@ -4,18 +4,17 @@
  *
  * Une seule composition pour la Page ouverte et la partie Sources : les deux
  * bouts nomment la destination qu'ils ouvrent et restent des boutons, donc
- * utilisables au clavier. Un libellé discret (« Page précédente » /
- * « Page suivante ») précède le titre ; précédent à gauche, suivant à droite,
- * séparés du contenu par un filet fin. Même composition partout (Atelier +
- * Cahier de production) : la composante possède ses styles, aucune classe
- * `atelier-*` ni boîte. Registre de lien tranquille de l'en-tête partagé
- * (`entete-lien` : `--accent-primary` / `--accent-hover`), et tokens du Cahier.
- * Les libellés viennent de `@/cahier/content`.
+ * utilisables au clavier. Le lien ne porte que le titre de la destination et
+ * sa flèche (#1311) ; c'est le nom accessible qui dit « Page précédente » ou
+ * « Page suivante ». Précédent à gauche, suivant à droite, séparés du contenu
+ * par un filet fin. Même composition partout (Atelier + Cahier de production) :
+ * la composante possède ses styles, aucune classe `atelier-*` ni boîte. Registre
+ * de lien tranquille de l'en-tête partagé (`entete-lien` : `--accent-primary` /
+ * `--accent-hover`), et tokens du Cahier. Les libellés viennent de
+ * `@/cahier/content`.
  */
 import type { EntreeSommaire } from '@/cahier/sommaire'
-import {
-  NAVIGATION_PAGES_LABEL, PAGE_PRECEDENTE_LABEL, PAGE_SUIVANTE_LABEL, pagePrecedenteLabel, pageSuivanteLabel,
-} from '@/cahier/content'
+import { NAVIGATION_PAGES_LABEL, pagePrecedenteLabel, pageSuivanteLabel } from '@/cahier/content'
 
 defineProps<{
   precedente?: EntreeSommaire | null
@@ -38,7 +37,6 @@ defineEmits<{ (e: 'selectionner', id: string): void }>()
       :aria-label="pagePrecedenteLabel(precedente.label)"
       @click="$emit('selectionner', precedente.id)"
     >
-      <span class="cahier-pagination__libelle" aria-hidden="true">{{ PAGE_PRECEDENTE_LABEL }}</span>
       <span class="cahier-pagination__titre">
         <span class="cahier-pagination__sens" aria-hidden="true">←</span>
         <span>{{ precedente.label }}</span>
@@ -52,7 +50,6 @@ defineEmits<{ (e: 'selectionner', id: string): void }>()
       :aria-label="pageSuivanteLabel(suivante.label)"
       @click="$emit('selectionner', suivante.id)"
     >
-      <span class="cahier-pagination__libelle" aria-hidden="true">{{ PAGE_SUIVANTE_LABEL }}</span>
       <span class="cahier-pagination__titre">
         <span>{{ suivante.label }}</span>
         <span class="cahier-pagination__sens" aria-hidden="true">→</span>
@@ -76,7 +73,6 @@ defineEmits<{ (e: 'selectionner', id: string): void }>()
 .cahier-pagination__lien {
   display: grid;
   align-content: start;
-  gap: var(--space-1, 4px);
   min-width: 0;
   min-height: 44px;
   padding: var(--space-2, 8px) 0;
@@ -101,21 +97,12 @@ defineEmits<{ (e: 'selectionner', id: string): void }>()
 .cahier-pagination__lien--suivante:only-child { grid-column: 2; }
 .cahier-pagination__vide { min-width: 0; }
 
-.cahier-pagination__libelle {
-  color: var(--muted);
-  font: var(--text-overline);
-  letter-spacing: var(--text-overline-tracking);
-  text-transform: uppercase;
-}
-
 .cahier-pagination__titre {
   display: flex;
   align-items: baseline;
   gap: var(--space-1, 4px);
   color: inherit;
 }
-
-.cahier-pagination__lien:hover .cahier-pagination__libelle { color: var(--accent-hover); }
 
 .cahier-pagination__sens { color: var(--muted); }
 
