@@ -92,6 +92,8 @@ describe('Mobilité Cahier — one Page at a time (#1286)', () => {
     const prev = nav.findAll('button')[0]!
     expect(prev.attributes('aria-label')).toContain('Page précédente')
     expect(nav.text()).toContain('transports en commun')
+    // La production ne rend que la destination et son sens, comme l'Atelier (#1311).
+    expect(nav.text()).not.toMatch(/Page (?:précédente|suivante)/u)
 
     await prev.trigger('click')
     await nextTick(); await flushPromises()

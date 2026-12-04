@@ -67,7 +67,11 @@ export function supprimerCahierLabel(titre: string): string {
   return `Supprimer ${titre}`
 }
 
-/** Les deux extrémités d'une Page, nommées par le titre qu'elles ouvrent. */
+/**
+ * Les deux extrémités d'une Page, nommées par le titre qu'elles ouvrent.
+ * Ce nom accessible est le seul endroit qui dit le sens (#1311) : le lien
+ * visible ne porte que la destination et sa flèche.
+ */
 export function pagePrecedenteLabel(titre: string): string {
   return `Page précédente : ${titre}`
 }
@@ -75,10 +79,6 @@ export function pagePrecedenteLabel(titre: string): string {
 export function pageSuivanteLabel(titre: string): string {
   return `Page suivante : ${titre}`
 }
-
-/** Le libellé discret au-dessus du titre, sur chaque lien de navigation de Page. */
-export const PAGE_PRECEDENTE_LABEL = 'Page précédente'
-export const PAGE_SUIVANTE_LABEL = 'Page suivante'
 
 /**
  * Les figures sont offertes depuis #1272 : « Ajouter une figure » ouvre les
