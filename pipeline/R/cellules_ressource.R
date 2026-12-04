@@ -360,6 +360,120 @@ axe_aedar_resume <- function(bindings = aedar_aggregate_reading_bindings()) {
   resultat
 }
 
+# Un preset (classe de densité, statut littoral, et tout futur groupe) est un
+# TERRITOIRE DE GROUPE : son agrégat poolé est le même grain qu'un agrégat
+# territorial (une ligne par groupe × TYPEQU, les 312 mesures et les preuves), il
+# est donc stocké comme les Blocs de CE territoire et lu par le MÊME lecteur de
+# Blocs territoriaux (ADR-0050, #1300). La colonne `target_type` porte le
+# contexte déclaré ; `target_id` porte le code du groupe.
+.paquet_presets_aedar <- function(groupes, axe, mesures, version, id, source) {
+  if (!is.data.frame(groupes) || !nrow(groupes)) return(NULL)
+  if (any(as.character(groupes$statistic) != "pooled"))
+    stop("AEDAR preset reference is not a pooled group statistic", call. = FALSE)
+  cles <- paste(groupes$comparison_context, groupes$group_id, groupes$typequ,
+                sep = "\r")
+  ordre <- unique(cles)
+  valeurs <- split(groupes$value, factor(cles, levels = ordre))
+  listes <- split(groupes$measure, factor(cles, levels = ordre))
+  for (i in seq_along(ordre))
+    if (!identical(as.character(listes[[i]]), as.character(mesures)))
+      stop("AEDAR preset group does not carry the declared packed axis",
+           call. = FALSE)
+  premiere <- groupes[match(ordre, cles), , drop = FALSE]
+  blocs <- data.frame(
+    resource_id = rep(id, length(ordre)),
+    content_version = rep(version, length(ordre)),
+    bloc_key = paste0("typequ:", as.character(premiere$typequ)),
+    target_id = as.character(premiere$group_id),
+    target_type = as.character(premiere$comparison_context),
+    axis_length = rep(as.integer(length(axe)), length(ordre)),
+    values = I(lapply(valeurs, as.numeric)),
+    values_boolean = I(rep(list(NULL), length(ordre))),
+    statuses = I(lapply(valeurs, .stats_mesure_ou_absent)),
+    reasons = I(rep(list(NULL), length(ordre))),
+    support_count = rep(NA_real_, length(ordre)),
+    denominator_count = rep(NA_real_, length(ordre)),
+    n_addresses = as.numeric(premiere$n_addresses),
+    n_observed = as.numeric(premiere$n_observed),
+    n_typequ = rep(NA_integer_, length(ordre)),
+    coverage_status = as.character(premiere$coverage_status),
+    stringsAsFactors = FALSE)
+  list(
+    cellule_bloc = blocs,
+    cellule_bloc_source = data.frame(
+      resource_id = rep(id, length(ordre)),
+      content_version = rep(version, length(ordre)),
+      target_id = blocs$target_id,
+      bloc_key = blocs$bloc_key,
+      source_id = rep(as.character(source$source_id), length(ordre)),
+      vintage_id = rep(as.character(source$vintage), length(ordre)),
+      stringsAsFactors = FALSE))
+}
+
+# Les 40 lectures d'un preset suivent la même règle : une version de lecture
+# (l'empreinte canonique du résumé) porte les Blocs de résumé des territoires de
+# groupe, sur le même axe que les résumés territoriaux.
+.paquet_presets_resume_aedar <- function(references, axe, mesures, version, id,
+                                         source) {
+  blocs <- list(); provenances <- list()
+  for (contexte in names(references)) {
+    reference <- references[[contexte]]
+    if (is.null(reference) || !nrow(reference)) next
+    ordre <- unique(as.character(reference$group_id))
+    for (groupe in ordre) {
+      lignes <- reference[as.character(reference$group_id) == groupe, ,
+                          drop = FALSE]
+      if (!identical(as.character(lignes$measure), as.character(mesures)))
+        stop("AEDAR preset summary does not carry the declared packed axis",
+             call. = FALSE)
+      valeurs <- as.numeric(lignes$value)
+      unique_or_na <- function(x, type) {
+        x <- unique(x[!is.na(x)])
+        if (length(x) > 1L)
+          stop("AEDAR preset summary evidence is not uniform", call. = FALSE)
+        if (!length(x)) type(1L)[NA_integer_] else x[[1L]]
+      }
+      blocs[[length(blocs) + 1L]] <- data.frame(
+        resource_id = id, content_version = version, bloc_key = "0",
+        target_id = as.character(groupe), target_type = contexte,
+        axis_length = as.integer(length(axe)),
+        values = I(list(valeurs)),
+        values_boolean = I(list(NULL)),
+        statuses = I(list(.stats_mesure_ou_absent(valeurs))),
+        reasons = I(list(NULL)),
+        support_count = NA_real_, denominator_count = NA_real_,
+        n_addresses = as.numeric(unique_or_na(lignes$n_addresses, numeric)),
+        n_observed = as.numeric(unique_or_na(lignes$n_observed, numeric)),
+        n_typequ = as.integer(unique_or_na(lignes$n_typequ, integer)),
+        coverage_status = as.character(unique_or_na(lignes$coverage_status,
+                                                    character)),
+        stringsAsFactors = FALSE)
+      provenances[[length(provenances) + 1L]] <- data.frame(
+        resource_id = id, content_version = version,
+        target_id = as.character(groupe), bloc_key = "0",
+        source_id = as.character(source$source_id),
+        vintage_id = as.character(source$vintage),
+        stringsAsFactors = FALSE)
+    }
+  }
+  if (!length(blocs)) return(NULL)
+  list(cellule_bloc = do.call(rbind, blocs),
+       cellule_bloc_source = do.call(rbind, provenances))
+}
+
+# Les groupes de comparaison non-presets (same_level : médianes des territoires
+# de même niveau, déjà non lues par l'API depuis #768/#859). Un preset n'en fait
+# plus partie : il est un Bloc de territoire de groupe.
+groupes_comparaison_aedar_vides <- function() {
+  .cellules_vide(
+    c("resource_id", "content_version", "bloc_key", "comparison_context",
+      "group_id", "cohort_type", "statistic", "statistic_values", "statuses",
+      "member_count", "eligible_count", "missing_count", "lineage_source_count",
+      "axis_length", "n_addresses", "n_observed", "n_typequ", "coverage_status"),
+    c(rep("character", 7L), "liste", "liste", rep("integer", 5L), "numeric",
+      "numeric", "integer", "character"))
+}
+
 convertir_aedar_cellules <- function(artefact) {
   if (!identical(as.character(artefact$forme), "aedar") || !is.list(artefact$contenu))
     stop("The AEDAR Cellule converter requires an aedar Artefact de ressource",
@@ -430,17 +544,33 @@ convertir_aedar_cellules <- function(artefact) {
     coverage_status = as.character(faits$coverage_status),
     stringsAsFactors = FALSE)
 
+  # Un preset est un territoire de groupe : son agrégat poolé (une ligne par
+  # groupe × TYPEQU, les mêmes 312 mesures et preuves qu'un EPCI) est stocké
+  # comme les Blocs de CE territoire, sur la version des faits.
+  presets_faits <- .paquet_presets_aedar(
+    if (is.data.frame(rows$comparison$groups))
+      rows$comparison$groups[
+        as.character(rows$comparison$groups$comparison_context) %in%
+          c("density_class", "littoral"), , drop = FALSE] else NULL,
+    axe, mesures, version, id, source)
+  faits_sources <- data.frame(
+    resource_id = rep(id, nrow(faits)),
+    content_version = rep(version, nrow(faits)),
+    target_id = as.character(faits$territory_id),
+    bloc_key = blocs$bloc_key,
+    source_id = provenance$source_id,
+    vintage_id = provenance$vintage_id,
+    stringsAsFactors = FALSE)
+
   resultat <- list(
     faits = list(
-      cellule_bloc = blocs,
-      cellule_bloc_source = data.frame(
-        resource_id = rep(id, nrow(faits)),
-        content_version = rep(version, nrow(faits)),
-        target_id = as.character(faits$territory_id),
-        bloc_key = blocs$bloc_key,
-        source_id = provenance$source_id,
-        vintage_id = provenance$vintage_id,
-        stringsAsFactors = FALSE)),
+      cellule_bloc = if (is.null(presets_faits)) blocs else
+        rbind(blocs, presets_faits$cellule_bloc),
+      cellule_bloc_source = if (is.null(presets_faits)) faits_sources else
+        rbind(faits_sources, presets_faits$cellule_bloc_source),
+      # Les presets ne sont plus des groupes de comparaison : la table ne garde
+      # que les groupes non-presets (same_level), déjà non lus par l'API.
+      cellule_comparison_group = groupes_comparaison_aedar_vides()),
     resume = NULL)
 
   # --- Le second identifiant de lecture : les 40 résumés par territoire -----
@@ -487,73 +617,43 @@ convertir_aedar_cellules <- function(artefact) {
     coverage_status = as.character(premiere$coverage_status),
     stringsAsFactors = FALSE)
 
-  # Les références fixes publiées (classes de densité, littoral) sont des
-  # statistiques de groupe packées sur l'axe des 40 lectures.
-  groupes_resume <- list()
-  for (reference in list(rows$comparison$density_rows, rows$comparison$littoral_rows)) {
-    if (is.null(reference) || !nrow(reference)) next
-    contexte <- if (identical(reference, rows$comparison$density_rows))
-      "density_class" else "littoral"
-    ordre_groupe <- unique(as.character(reference$group_id))
-    valeurs <- split(reference$value, factor(as.character(reference$group_id),
-                                             levels = ordre_groupe))
-    for (i in seq_along(ordre_groupe))
-      if (!identical(as.character(reference$measure[reference$group_id == ordre_groupe[[i]]]),
-                     mesures_resume))
-        stop("AEDAR reference group does not carry the declared packed axis",
-             call. = FALSE)
-    premiere_groupe <- reference[match(ordre_groupe, as.character(reference$group_id)), ,
-                                 drop = FALSE]
-    groupes_resume[[length(groupes_resume) + 1L]] <- data.frame(
-      resource_id = rep(id, length(ordre_groupe)),
-      content_version = rep(resume_version, length(ordre_groupe)),
-      bloc_key = rep("0", length(ordre_groupe)),
-      comparison_context = rep(contexte, length(ordre_groupe)),
-      group_id = ordre_groupe,
-      cohort_type = rep("commune", length(ordre_groupe)),
-      statistic = rep("pooled", length(ordre_groupe)),
-      statistic_values = I(lapply(valeurs, as.numeric)),
-      statuses = I(rep(list(rep(unname(CELLULE_STATUT_CODES[["measured"]]),
-                                length(axe_resume))), length(ordre_groupe))),
-      member_count = rep(1L, length(ordre_groupe)),
-      eligible_count = rep(1L, length(ordre_groupe)),
-      missing_count = rep(0L, length(ordre_groupe)),
-      lineage_source_count = rep(0L, length(ordre_groupe)),
-      axis_length = rep(as.integer(length(axe_resume)), length(ordre_groupe)),
-      n_addresses = as.numeric(premiere_groupe$n_addresses),
-      n_observed = as.numeric(premiere_groupe$n_observed),
-      n_typequ = as.integer(premiere_groupe$n_typequ),
-      coverage_status = as.character(premiere_groupe$coverage_status),
-      stringsAsFactors = FALSE)
-  }
-  groupes_resume <- if (length(groupes_resume)) do.call(rbind, groupes_resume) else
-    .cellules_vide(
-      c("resource_id", "content_version", "bloc_key", "comparison_context",
-        "group_id", "cohort_type", "statistic", "statistic_values", "statuses",
-        "member_count", "eligible_count", "missing_count", "lineage_source_count",
-        "axis_length", "n_addresses", "n_observed", "n_typequ", "coverage_status"),
-      c(rep("character", 7L), "liste", "liste", rep("integer", 5L), "numeric",
-        "numeric", "integer", "character"))
+  # Les références fixes publiées (classes de densité, littoral) sont les Blocs
+  # de résumé de leurs territoires de groupe, sur le même axe que les résumés
+  # territoriaux.
+  presets_resume <- .paquet_presets_resume_aedar(
+    list(density_class = rows$comparison$density_rows,
+         littoral = rows$comparison$littoral_rows),
+    axe_resume, mesures_resume, resume_version, id, source)
+
+  resume_sources <- data.frame(
+    resource_id = rep(id, length(ordre)),
+    content_version = rep(resume_version, length(ordre)),
+    target_id = as.character(premiere$territory_id),
+    bloc_key = rep("0", length(ordre)),
+    source_id = rep(as.character(source$source_id), length(ordre)),
+    vintage_id = rep(as.character(source$vintage), length(ordre)),
+    stringsAsFactors = FALSE)
 
   resultat$resume <- list(
-    cellule_bloc = blocs_resume,
-    cellule_bloc_source = data.frame(
-      resource_id = rep(id, length(ordre)),
-      content_version = rep(resume_version, length(ordre)),
-      target_id = as.character(premiere$territory_id),
-      bloc_key = rep("0", length(ordre)),
-      source_id = rep(as.character(source$source_id), length(ordre)),
-      vintage_id = rep(as.character(source$vintage), length(ordre)),
-      stringsAsFactors = FALSE),
-    cellule_comparison_group = groupes_resume)
+    cellule_bloc = if (is.null(presets_resume)) blocs_resume else
+      rbind(blocs_resume, presets_resume$cellule_bloc),
+    cellule_bloc_source = if (is.null(presets_resume)) resume_sources else
+      rbind(resume_sources, presets_resume$cellule_bloc_source))
 
   # Les groupes de la comparaison publiée (faits) : même axe, même clé de Bloc.
-  resultat$faits <- .paquet_groupes_aedar(
-    transform(rows$comparison$groups,
-      resource_id = id, content_version = version,
-      n_typequ = NA_integer_),
-    axe, function(typequ) paste0("typequ:", as.character(typequ)), mesures,
-    resultat$faits)
+  # Un preset n'en fait plus partie : il est un Bloc de territoire de groupe,
+  # jamais une ligne de `cellule_comparison_group`.
+  groupes_faits <- if (is.data.frame(rows$comparison$groups))
+    rows$comparison$groups[
+      !as.character(rows$comparison$groups$comparison_context) %in%
+        c("density_class", "littoral"), , drop = FALSE] else NULL
+  if (is.data.frame(groupes_faits) && nrow(groupes_faits))
+    resultat$faits <- .paquet_groupes_aedar(
+      transform(groupes_faits,
+        resource_id = id, content_version = version,
+        n_typequ = NA_integer_),
+      axe, function(typequ) paste0("typequ:", as.character(typequ)), mesures,
+      resultat$faits)
 
   descripteur <- function(contenu_version, longueur, axe, principale) data.frame(
     resource_id = id, content_version = contenu_version,
@@ -674,8 +774,7 @@ convertir_aedar_cellules <- function(artefact) {
     cellule_bloc = rbind(resultat$faits$cellule_bloc, resultat$resume$cellule_bloc),
     cellule_bloc_source = rbind(resultat$faits$cellule_bloc_source,
                                 resultat$resume$cellule_bloc_source),
-    cellule_comparison_group = rbind(resultat$faits$cellule_comparison_group,
-                                     resultat$resume$cellule_comparison_group),
+    cellule_comparison_group = resultat$faits$cellule_comparison_group,
     cellule_comparison_territory = .cellules_vide(
       c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
         "cohort_type", "territory_id", "values", "statuses", "ranks", "tie_counts",

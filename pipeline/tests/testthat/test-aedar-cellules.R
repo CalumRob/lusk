@@ -110,46 +110,58 @@ test_that("le convertisseur AEDAR déclare l'axe horizon x mode x statistique", 
 test_that("le convertisseur AEDAR construit un Bloc par (territoire, TYPEQU)", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
   blocs <- cellules$cellule_bloc[cellules$cellule_bloc$axis_length == 312L, ]
-  # 2 territoires × 235 TYPEQU ; l'équipement est une coordonnée, pas un statut.
-  expect_equal(nrow(blocs), 470L)
-  expect_true(all(grepl("^typequ:T[0-9]{3}$", blocs$bloc_key)))
-  expect_equal(blocs$axis_length, rep(312L, 470L))
-  expect_true(all(vapply(blocs$values, length, integer(1)) == 312L))
+  # 2 territoires × 235 TYPEQU + 8 Blocs d'agrégat preset (2 contextes × 2
+  # groupes × 2 TYPEQU) ; l'équipement est une coordonnée, pas un statut.
+  expect_equal(nrow(blocs), 478L)
+  territoriaux <- blocs[blocs$target_type == "commune", ]
+  expect_equal(nrow(territoriaux), 470L)
+  expect_true(all(grepl("^typequ:T[0-9]{3}$", territoriaux$bloc_key)))
+  expect_equal(territoriaux$axis_length, rep(312L, 470L))
+  expect_true(all(vapply(territoriaux$values, length, integer(1)) == 312L))
   # Valeur ssi mesurée ; l'absence de l'artefact est « non disponible ».
-  expect_identical(blocs$statuses[[1L]][3L],
+  expect_identical(territoriaux$statuses[[1L]][3L],
                    unname(CELLULE_STATUT_CODES[["not_available"]]))
-  expect_true(is.na(blocs$values[[1L]][3L]))
+  expect_true(is.na(territoriaux$values[[1L]][3L]))
   # Les preuves publiées par les lectures sont des colonnes du magasin.
-  expect_equal(blocs$n_addresses, rep(10, 470L))
-  expect_equal(blocs$n_observed, rep(8, 470L))
-  expect_identical(blocs$coverage_status, rep("covered", 470L))
+  expect_equal(territoriaux$n_addresses, rep(10, 470L))
+  expect_equal(territoriaux$n_observed, rep(8, 470L))
+  expect_identical(territoriaux$coverage_status, rep("covered", 470L))
   # Un Bloc = une provenance ; la ressource n'a qu'un vintage.
-  expect_equal(nrow(cellules$cellule_bloc_source), 472L)
+  expect_equal(nrow(cellules$cellule_bloc_source), 482L)
   expect_true(all(cellules$cellule_bloc_source$source_id == "aedar_bretagne"))
 })
 
-test_that("la comparaison est packée sur le même axe avec ses preuves", {
+test_that("un preset est un Bloc d'un territoire de groupe, pas un groupe comparé", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
-  groupes <- cellules$cellule_comparison_group
-  faits <- groupes[groupes$axis_length == 312L, ]
-  # 2 contextes × 2 groupes × 2 TYPEQU = 8 lignes de 312 positions.
-  expect_equal(nrow(faits), 8L)
-  expect_true(all(vapply(faits$statistic_values, length, integer(1)) == 312L))
-  expect_equal(faits$n_addresses, rep(100, 8L))
-  expect_equal(faits$n_observed, rep(120, 8L))
-  expect_identical(faits$coverage_status, rep("covered", 8L))
-  expect_true(all(faits$eligible_count == 1L))
-  expect_setequal(faits$bloc_key, c("typequ:A104", "typequ:A105"))
+  blocs <- cellules$cellule_bloc[cellules$cellule_bloc$axis_length == 312L, ]
+  presets <- blocs[blocs$target_type != "commune", ]
+  # 2 contextes (density_class, littoral) × 2 groupes (1, NC) × 2 TYPEQU.
+  expect_equal(nrow(presets), 8L)
+  expect_setequal(unique(presets$target_type), c("density_class", "littoral"))
+  expect_setequal(unique(presets$target_id), c("1", "NC"))
+  expect_true(all(grepl("^typequ:A10[45]$", presets$bloc_key)))
+  expect_true(all(vapply(presets$values, length, integer(1)) == 312L))
+  expect_true(all(presets$n_addresses == 100))
+  expect_true(all(presets$n_observed == 120))
+  expect_identical(unique(presets$coverage_status), "covered")
+  # Aucun preset ne reste un groupe de comparaison.
+  expect_equal(nrow(cellules$cellule_comparison_group), 0L)
 })
+
 
 test_that("les 40 résumés sont une seconde version de lecture du même magasin", {
   cellules <- convertir_aedar_cellules(.aedar_artefact())
   resume <- cellules$cellule_bloc[cellules$cellule_bloc$axis_length == 40L, ]
-  expect_equal(nrow(resume), 2L)
-  expect_equal(resume$resource_id, rep("aedar", 2L))
+  # 2 résumés territoriaux + 2 Blocs de résumé preset (density_rows, littoral NULL).
+  expect_equal(nrow(resume), 4L)
+  expect_equal(resume$resource_id, rep("aedar", 4L))
   expect_true(all(resume$content_version != "artefact-v1"))
   expect_true(all(vapply(resume$values, length, integer(1)) == 40L))
-  expect_equal(resume$n_typequ, c(235L, 235L))
+  expect_equal(resume$n_typequ, rep(235L, 4L))
+  presets <- resume[resume$target_type != "commune", ]
+  expect_equal(nrow(presets), 2L)
+  expect_equal(unique(presets$target_type), "density_class")
+  expect_setequal(presets$target_id, c("1", "6"))
   descripteur <- cellules$cellule_resource_descriptor
   # Un seul identifiant stocké, deux versions de lecture (le résumé a sa
   # propre empreinte de contenu, comme la publication historique).
@@ -177,13 +189,6 @@ test_that("les 40 résumés sont une seconde version de lecture du même magasin
   expect_identical(lu$publication$publication_mode[[1L]], "reference_only")
   expect_equal(lu$publication$summary_measure_count[[1L]], 40L)
   expect_match(lu$publication$summary_content_version[[1L]], "^[0-9a-f]{64}$")
-  # Les références fixes (classes de densité) sont des statistiques de groupe
-  # packées sur l'axe des 40 lectures.
-  reference <- cellules$cellule_comparison_group[
-    cellules$cellule_comparison_group$axis_length == 40L, ]
-  expect_equal(nrow(reference), 2L)
-  expect_equal(reference$resource_id, rep("aedar", 2L))
-  expect_equal(reference$n_typequ, c(235L, 235L))
 })
 
 test_that("la provenance publiée vit au vintage, jamais dans le descripteur", {
@@ -201,14 +206,15 @@ test_that("la provenance publiée vit au vintage, jamais dans le descripteur", {
   expect_identical(heritage$source_vintage$attribution, "© contributeurs")
 })
 
-test_that("un groupe partiellement absent porte un statut par position", {
+test_that("un Bloc de preset partiellement absent porte un statut par position", {
   artefact <- .aedar_artefact()
   artefact$contenu$comparison$groups$value[1L] <- NA_real_
   cellules <- convertir_aedar_cellules(artefact)
-  groupe <- cellules$cellule_comparison_group[1L, ]
-  expect_true(is.na(groupe$statistic_values[[1L]][1L]))
-  expect_identical(groupe$statuses[[1L]][1L],
+  presets <- cellules$cellule_bloc[cellules$cellule_bloc$target_type != "commune" &
+                                     cellules$cellule_bloc$axis_length == 312L, ]
+  expect_true(is.na(presets$values[[1L]][1L]))
+  expect_identical(presets$statuses[[1L]][1L],
                    unname(CELLULE_STATUT_CODES[["not_available"]]))
-  expect_true(all(groupe$statuses[[1L]][-1L] ==
+  expect_true(all(presets$statuses[[1L]][-1L] ==
                   unname(CELLULE_STATUT_CODES[["measured"]])))
 })

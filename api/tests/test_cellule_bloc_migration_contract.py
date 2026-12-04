@@ -204,28 +204,46 @@ ADDED_BY_052 = {
 }
 REPLACED_BY_052 = {"cellule_comparison_group": [_OLD_GROUP_LAW]}
 
+# What migration 053 (#1300) replaces on 051: the closed target-type set is
+# widened to a non-blank target type, so a preset's group territory (its
+# declared comparison context) is a first-class Bloc target. The migration
+# re-creates the constraint under the same name the fresh schema auto-generates.
+OLD_TARGET_TYPE = ("target_type text NOT NULL CHECK (target_type IN "
+                   "('commune','epci','departement','region','reference'))")
+NEW_TARGET_TYPE = ("target_type text NOT NULL CHECK "
+                   "(length(trim(target_type)) > 0)")
+REPLACED_BY_053 = {"cellule_bloc": [OLD_TARGET_TYPE]}
+ADDED_BY_053 = {"cellule_bloc": [NEW_TARGET_TYPE]}
+
 
 @pytest.mark.parametrize("table", ["cellule_bloc", "cellule_bloc_source",
                                    "cellule_comparison_group",
                                    "cellule_comparison_territory",
                                    "cellule_comparison_source"])
-def test_fresh_schema_is_migration_051_plus_the_named_052_additions(table):
-    """The fresh schema is 051 verbatim, plus only the 052 additions named here.
+def test_fresh_schema_is_migration_051_plus_the_named_051_to_053_additions(table):
+    """The fresh schema is 051 verbatim, plus only the additions named here.
 
     052 adds evidence columns/constraints (and the optional group `statuses`) and
     replaces 051's `cellule_comparison_group_statistiques` law with the one that
-    accepts an optional per-position status; it removes no other 051 column,
-    constraint or key. Equality is exact, in declaration order.
+    accepts an optional per-position status; 053 replaces 051's closed Bloc
+    target-type set with the non-blank target type (#1300). It removes no other
+    051 column, constraint or key. Equality is exact, in declaration order.
     """
     migration = _declarations(_normalised(_block(_m(), table)))
     schema = _declarations(_normalised(_block(SCHEMA.read_text(encoding="utf-8"), table)))
     for declaration in ADDED_BY_052.get(table, ()):
         assert declaration in schema, f"052 addition missing from {table}: {declaration}"
         schema.remove(declaration)
+    for declaration in ADDED_BY_053.get(table, ()):
+        assert declaration in schema, f"053 addition missing from {table}: {declaration}"
+        schema.remove(declaration)
     for declaration in REPLACED_BY_052.get(table, ()):
         assert declaration in migration, f"051 declaration missing from {table}: {declaration}"
         migration.remove(declaration)
-    assert schema == migration, f"{table}: fresh schema is not 051 plus the 052 additions"
+    for declaration in REPLACED_BY_053.get(table, ()):
+        assert declaration in migration, f"051 declaration missing from {table}: {declaration}"
+        migration.remove(declaration)
+    assert schema == migration, f"{table}: fresh schema is not 051 plus the named additions"
     if table == "cellule_comparison_group":
         constraint = next(item for item in _declarations(
             _normalised(_block(SCHEMA.read_text(encoding="utf-8"), table)))

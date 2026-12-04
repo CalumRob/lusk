@@ -170,26 +170,6 @@ class PackedBlocRow(NamedTuple):
     n_typequ: int | None
 
 
-class PackedGroupRow(NamedTuple):
-    """One packed comparison-group position, with evidence and reading key."""
-    comparison_context: str
-    group_id: str
-    cohort_type: str
-    bloc_key: str
-    measure: str
-    value: float | None
-    status: str | None
-    statistic: str
-    member_count: int
-    eligible_count: int
-    missing_count: int
-    lineage_source_count: int
-    n_addresses: int | None
-    n_observed: int | None
-    n_typequ: int | None
-    coverage_status: str | None
-
-
 def declared_descriptor(conn, resource_id, content_version=None):
     """The descriptor a live publication pins, or the one at ``content_version``.
 
@@ -291,66 +271,6 @@ def position_rows(conn, resource_id, content_version=None, target_type=None,
     return [PackedPositionRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]
 
 
-def group_position_rows(conn, resource_id, content_version=None,
-                        comparison_context=None, group_id=None,
-                        cohort_type=None, bloc_keys=None):
-    """One row per packed group position, with evidence and the reading key.
-
-    The group filter runs before the lateral position expansion, as in
-    `position_rows`: the packed arrays are expanded only for the groups read.
-    """
-    inner = ["resource_id=%s"]
-    params = [resource_id]
-    if content_version is not None:
-        inner.append("content_version=%s")
-        params.append(content_version)
-    for column, value in (("comparison_context", comparison_context),
-                          ("group_id", group_id), ("cohort_type", cohort_type)):
-        if value is not None:
-            inner.append(f"{column}=%s")
-            params.append(value)
-    # Bloc filter runs inside the inner subquery, BEFORE the lateral position
-    # expansion (same contract as `position_rows`). A comparison group holds one
-    # Bloc per TYPEQU; without it every Bloc of the group is expanded (a real
-    # group is ~236 Blocs x 312 positions = 73,360 rows to return one value).
-    if bloc_keys is not None:
-        inner.append("bloc_key=ANY(%s::text[])")
-        params.append(list(bloc_keys))
-    content_condition = "" if content_version is not None else \
-        "g.content_version=d.content_version"
-    where = ("WHERE " + content_condition) if content_condition else ""
-    sql = ("""SELECT g.comparison_context,g.group_id,g.cohort_type,g.bloc_key,
-                     ax.entry->>'measure',e.value,
-                     CASE WHEN g.statuses IS NULL
-                       THEN CASE WHEN e.value IS NULL
-                                  THEN cellule_statut_nom(3::smallint)
-                                  ELSE cellule_statut_nom(1::smallint) END
-                       ELSE cellule_statut_nom(e.code) END AS status,
-                     g.statistic,g.member_count,g.eligible_count,g.missing_count,
-                     g.lineage_source_count,g.n_addresses,g.n_observed,g.n_typequ,
-                     g.coverage_status
-              FROM (SELECT * FROM cellule_comparison_group WHERE """
-              + " AND ".join(inner) + """) g
-              JOIN cellule_resource_descriptor d
-                ON d.resource_id=g.resource_id
-               """ + ("AND d.content_version=g.content_version\n" if content_version is not None else "") + """
-              JOIN LATERAL unnest(g.statistic_values,
-                     COALESCE(g.statuses, ARRAY(
-                       SELECT CASE WHEN value IS NULL THEN 3::smallint
-                                   ELSE 1::smallint END
-                         FROM unnest(g.statistic_values) AS value)))
-                WITH ORDINALITY AS e(value, code, position) ON TRUE
-              JOIN LATERAL jsonb_array_elements(d.packed_axis)
-                WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position
-              JOIN resource_publication p
-                ON p.resource_id = d.descriptor->>'publication_resource_id'
-               AND NOT p.retired
-              """ + where + """
-              ORDER BY g.comparison_context,g.group_id,g.cohort_type,g.bloc_key,
-                       e.position""")
-    return [PackedGroupRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]
-
-
 def provenance_rows(conn, resource_id):
     """One representative published vintage for a resource.
 
@@ -371,14 +291,20 @@ def provenance_rows(conn, resource_id):
            LIMIT 1""", (resource_id,)).fetchall()
 
 
-def comparison_counts(conn, resource_id, content_version, comparison_context):
-    """``(groups, packed_positions, max_n_typequ)`` for one context."""
+def bloc_packed_counts(conn, resource_id, content_version, target_type):
+    """``(blocs, packed_positions, max_n_typequ)`` for one target type.
+
+    The count of stored Blocs of a target type and the total number of packed
+    positions they hold, for the readers that validate a published count (a
+    group territory publishes one Bloc of the version's axis per group). This is
+    the Bloc-store counterpart of counting comparison-group rows; it names no
+    resource and no context.
+    """
     return tuple(conn.execute(
-        """SELECT count(*),sum(cardinality(statistic_values))::bigint,max(n_typequ)
-           FROM cellule_comparison_group
-           WHERE resource_id=%s AND content_version=%s
-             AND comparison_context=%s""",
-        (resource_id, content_version, comparison_context)).fetchone())
+        """SELECT count(*),COALESCE(sum(axis_length),0)::bigint,max(n_typequ)
+           FROM cellule_bloc
+           WHERE resource_id=%s AND content_version=%s AND target_type=%s""",
+        (resource_id, content_version, target_type)).fetchone())
 
 
 def bloc_count(conn, resource_id, content_version, target_type=None, target_ids=None,

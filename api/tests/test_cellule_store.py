@@ -432,21 +432,6 @@ class _SqlCapture:
         return Result(rows=[])
 
 
-def test_group_position_rows_filters_blocs_before_the_lateral_expansion():
-    """#1294 C: a comparison group holds one Bloc per TYPEQU; the Bloc filter
-    must run inside the inner subquery BEFORE `JOIN LATERAL unnest`, never
-    after (the same performance contract as `position_rows`). Expanding all
-    ~236 Blocs x 312 positions to return one value is the read-path trap."""
-    connection = _SqlCapture()
-    cellule_store.group_position_rows(
-        connection, "aedar", content_version="v", comparison_context="littoral",
-        group_id="C", cohort_type="commune", bloc_keys=["typequ:A104"])
-    sql = connection.queries[-1][0]
-    assert "bloc_key=ANY" in sql
-    assert sql.index("bloc_key=ANY") < sql.index("LATERAL unnest")
-    assert connection.queries[-1][1][-1] == ["typequ:A104"]
-
-
 def test_position_rows_filters_blocs_before_the_lateral_expansion():
     connection = _SqlCapture()
     cellule_store.position_rows(

@@ -1422,13 +1422,16 @@ CREATE TABLE cellule_resource_descriptor (
     CONSTRAINT cellule_resource_descriptor_axe_longueur
       UNIQUE (resource_id, content_version, axis_length)
 );
+-- cellule_bloc: a Bloc's target type is an administrative level or a declared
+-- group territory (density class and littoral status and any future one). The
+-- store needs it non-blank; the version's descriptor and the reader give it
+-- meaning (#1300).
 CREATE TABLE cellule_bloc (
     resource_id text NOT NULL,
     content_version text NOT NULL,
     bloc_key text NOT NULL CHECK (bloc_key ~ '^[A-Za-z0-9_.:-]{1,64}$'),
     target_id text NOT NULL CHECK (length(target_id) > 0),
-    target_type text NOT NULL CHECK (target_type IN
-      ('commune','epci','departement','region','reference')),
+    target_type text NOT NULL CHECK (length(trim(target_type)) > 0),
     axis_length smallint NOT NULL CHECK (axis_length >= 1),
     values double precision[],
     values_boolean boolean[],

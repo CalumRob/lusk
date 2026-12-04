@@ -239,6 +239,28 @@ lister_registre_publication <- function(lock = NULL, registre = NULL, con = NULL
     })
 }
 
+# Statistiques après un basculement de magasin (#1300, défaut #1294) : la
+# première lecture qui suit `--to-cellules` était ~2x plus lente sans `ANALYZE`,
+# et un balayage a expiré jusqu'à ce qu'autovacuum passe. `apply` analyse donc,
+# avant de rendre la main, EXACTEMENT les tables que SA transaction vient
+# d'écrire : `pg_stat_xact_user_tables` est une vue par backend qui porte les
+# compteurs de la transaction courante, la seule liste dont `apply` dispose sans
+# connaître les tables d'une forme ni d'une ressource. `ANALYZE` voit les lignes
+# non encore validées de sa propre transaction.
+analyser_tables_ecrites <- function(con) {
+  tables <- DBI::dbGetQuery(con, paste0(
+    "SELECT schemaname,relname FROM pg_stat_xact_user_tables ",
+    "WHERE schemaname=current_schema() ",
+    "AND (n_tup_ins > 0 OR n_tup_upd > 0 OR n_tup_del > 0) ",
+    "ORDER BY schemaname,relname"))
+  for (i in seq_len(nrow(tables))) {
+    nom <- paste0(DBI::dbQuoteIdentifier(con, tables$schemaname[[i]]), ".",
+                  DBI::dbQuoteIdentifier(con, tables$relname[[i]]))
+    DBI::dbExecute(con, paste0("ANALYZE ", nom))
+  }
+  invisible(nrow(tables))
+}
+
 # Orchestration. `con` peut être injecté (tests) ; sinon la SEULE ouverture de
 # connexion de service du nouveau chemin a lieu dans le seam partagé ci-dessus.
 apply_publication <- function(ids, confirm_definition = character(), retire = FALSE,
@@ -403,6 +425,9 @@ apply_publication <- function(ids, confirm_definition = character(), retire = FA
         lineage_digests = artefact$digests_lignage, commit_sha = commit_sha,
         recorded_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%OS3Z", tz = "UTC"))
     }
+    # Un basculement remplace le magasin d'une ressource entière : ses tables
+    # doivent avoir des statistiques fraîches avant la première lecture.
+    if (length(to_cellules) || length(to_legacy)) analyser_tables_ecrites(con)
   })
 
   # Copie locale APRÈS LE COMMIT (jamais dans la transaction).

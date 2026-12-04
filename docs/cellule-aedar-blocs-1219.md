@@ -17,10 +17,13 @@ is the only code that knows AEDAR. For the real #1217 artefact it produces:
 
 | stored resource | Blocs | axis | content |
 |---|---:|---:|---|
-| `aedar` (facts version) | 297,980 | 312 | one Bloc per (territory, TYPEQU); horizon × mode × statistic |
-| `aedar` (summary version) | 1,268 | 40 | one Bloc per territory; mode × horizon × kind |
-| comparison groups (facts version) | 2,585 | 312 | density-class, littoral and same-level references |
-| comparison groups (summary version) | 9 | 40 | the fixed density-class and littoral references |
+| `aedar` (facts version) | 300,095 | 312 | one Bloc per (territory, TYPEQU); horizon × mode × statistic |
+| `aedar` (summary version) | 1,277 | 40 | one Bloc per territory; mode × horizon × kind |
+| comparison groups (facts version) | 470 | 312 | the `same_level` references only (see § 3) |
+| comparison groups (summary version) | 0 | 40 | none: the presets are group-territory Blocs (see § 3) |
+
+The 2,115 preset fact Blocs and 9 preset summary Blocs are the density-class
+and littoral group territories (§ 3), not comparison-group rows.
 
 The summary is a **second version of the same stored resource**, keyed by its
 own content hash (the hash the legacy publication already used), not a second
@@ -198,3 +201,36 @@ the SQL and the API numbers separately.
 - `test_cellule_evidence_migration_contract.py` pins `cellule_statut_nom` to
   `api/read_rows.py` `CELLULE_STATUSES`.
 - `api/migrations/README.md` states which 050/051 contracts remain after 052.
+
+## 8. Presets are group territories (#1300)
+
+A density-class or littoral preset is the same kind of fact as an EPCI
+aggregate: one pooled row per (group, TYPEQU) with the same 312 measures and
+evidence, plus its 40-reading summary. It is therefore stored as **Blocs of the
+group territory** — `target_type` is the declared comparison context
+(`density_class`, `littoral`; any future preset is added without a schema
+change) and `target_id` the group code (`6`, `C`, ...) — and read by the same
+territory Bloc reader as `epci`/`bretagne`:
+
+- facts: `_cellule_focal_row` (the reader `_aedar_direct_reference` uses), with
+  the producer's `pooled` statistic;
+- summary: `_cellule_summary_rows` (the reader territory summaries use).
+
+The comparison-group reader (`cellule_store.group_position_rows`) and its
+counter (`comparison_counts`) are deleted: no preset name remains in
+`cellule_store.py`, and no preset reaches `cellule_comparison_group`.
+
+`same_level` is left as a comparison group on purpose. Its statistic is the
+**median** over all EPCI/département territories of the region, which is a
+different statistic from the Région's own direct aggregate; since #768/#859 the
+API already serves that Région Bloc for `same_level`, so the median rows are
+written but never read. They are not a preset pooled aggregate.
+
+**ANALYZE after a switch (decision).** `apply` analyzes the tables its own
+transaction rewrote before returning (`analyser_tables_ecrites`, using
+`pg_stat_xact_user_tables`, so no shape or resource table name is hard-coded).
+This is the enforceable place: the operator cannot forget it, and the #1294
+first-sweep timeout came from stale statistics immediately after a switch-over.
+`ANALYZE` sees the transaction's own uncommitted rows, and only the rewritten
+tables are touched, so the Pi's shared PostgreSQL is not asked to analyze the
+whole database.

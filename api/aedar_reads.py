@@ -246,28 +246,33 @@ def _legacy_comparison_row(row):
         status="measured" if row[0] is not None else None)
 
 
-def _cellule_comparison_group_row(conn, context, group_id, cohort_type, typequ,
-                                  measure):
-    """Legacy `aedar_comparison_group` row shape: value/evidence/statistic."""
-    from api import cellule_store
-    descriptor = _cellule_descriptor(conn)
-    if descriptor is None:
+def _cellule_group_reference(conn, context, group_id, typequ, measure, statistic):
+    """A fixed reference read from a group territory's own Bloc.
+
+    A preset pooled aggregate (density class, littoral status) is a group
+    territory stored as Blocs, exactly like an EPCI or région aggregate. It is
+    read through the same territory Bloc reader (`_cellule_focal_row`, which
+    serves `_aedar_direct_reference`), never through the comparison-group store.
+    The only difference is the published statistic name (`pooled`), which the
+    legacy contract carries on the reference row.
+    """
+    focal = _cellule_focal_row(conn, context, group_id, typequ, measure)
+    if focal is None:
         return None
-    wanted = f"typequ:{typequ}"
-    for row in cellule_store.group_position_rows(
-            conn, "aedar", descriptor["content_version"], context, group_id,
-            cohort_type, bloc_keys=[wanted]):
-        if row.bloc_key == wanted and row.measure == measure:
-            return _CelluleComparisonRow(
-                value=row.value, n_addresses=row.n_addresses,
-                n_observed=row.n_observed, coverage_status=row.coverage_status,
-                statistic=row.statistic, status=row.status)
-    return None
+    value = focal[8]
+    return _CelluleComparisonRow(
+        value=value, n_addresses=focal[9], n_observed=focal[10],
+        coverage_status=focal[11], statistic=statistic,
+        status="measured" if value is not None else None)
 
 
 def _cellule_reference_summary_rows(conn, context, group_id, measures):
-    """Fixed density-class/littoral reference rows from the summary version."""
-    from api import cellule_store
+    """Fixed density-class/littoral summary rows from the group territory Bloc.
+
+    The pooled 40-reading aggregate is stored as one summary Bloc of the group
+    territory and read by the same summary Bloc reader as an EPCI/région; the
+    publication clocks the legacy row carries come from the version descriptor.
+    """
     facts = _cellule_descriptor(conn)
     if facts is None:
         return []
@@ -275,18 +280,12 @@ def _cellule_reference_summary_rows(conn, context, group_id, measures):
     version = publication.get("summary_content_version")
     if not version:
         return []
-    rows = cellule_store.group_position_rows(
-        conn, "aedar", version, context, group_id, "commune")
-    wanted = set(measures)
+    rows = _cellule_summary_rows(conn, context, [group_id], measures)
     ordered = []
     for row in rows:
-        if row.measure not in wanted:
-            continue
-        available = row.status == "measured"
+        measure, value, status, n_typequ = row[1], row[2], row[3], row[4]
         ordered.append((
-            row.measure, row.value, "available" if available else "unavailable",
-            row.n_typequ if available else None, row.n_addresses, row.n_observed,
-            row.coverage_status,
+            measure, value, status, n_typequ, row[5], row[6], row[7],
             publication.get("aedar_content_version"),
             facts.get("reference_content_version"),
             publication.get("input_content_version")))
@@ -492,9 +491,9 @@ def _cellule_comparison_marker(conn):
     if summary is None or not publication.get("group_row_count"):
         publication_unavailable("aedar", "AEDAR comparison publication is unavailable or stale")
     measure_count = summary["axis_length"]
-    density_groups, density_rows_actual, _ = cellule_store.comparison_counts(
+    density_groups, density_rows_actual, _ = cellule_store.bloc_packed_counts(
         conn, "aedar", version, "density_class")
-    littoral_groups, littoral_rows_actual, _ = cellule_store.comparison_counts(
+    littoral_groups, littoral_rows_actual, _ = cellule_store.bloc_packed_counts(
         conn, "aedar", version, "littoral")
     declared = publication
     density_row_count = declared.get("density_row_count")
@@ -1459,8 +1458,8 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
             raise HTTPException(422, "Density reference is available for commune scopes only")
         group_id, reference_type = scope["density_class_code"], "commune"
         if _cellule_store_mode(conn):
-            group_row = _cellule_comparison_group_row(
-                conn, "density_class", group_id, "commune", typequ, measure)
+            group_row = _cellule_group_reference(
+                conn, "density_class", group_id, typequ, measure, "pooled")
         else:
             group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
                 FROM aedar_comparison_group WHERE comparison_context='density_class' AND group_id=%s
@@ -1472,8 +1471,8 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
         group_id = _aedar_fixed_littoral_code(conn, territory_type, territory_id)
         reference_type = "commune"
         if _cellule_store_mode(conn):
-            group_row = _cellule_comparison_group_row(
-                conn, "littoral", group_id, "commune", typequ, measure)
+            group_row = _cellule_group_reference(
+                conn, "littoral", group_id, typequ, measure, "pooled")
         else:
             group_row = conn.execute("""SELECT value,n_addresses,n_observed,coverage_status,statistic
                 FROM aedar_comparison_group WHERE comparison_context='littoral' AND group_id=%s

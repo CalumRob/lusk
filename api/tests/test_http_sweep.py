@@ -514,6 +514,33 @@ def test_plan_skips_fixed_comparison_when_the_level_has_no_declared_context():
                for spec in plan)
 
 
+def test_plan_adds_the_density_class_context_at_commune_level():
+    resource = {
+        "resource_id": "aedar_territorial_aggregate",
+        "allowed_levels": ["commune"],
+        "target_kinds": ["territory"],
+        "intents": ["facts", "fixed_comparison"],
+        "context_values": ["density_class", "littoral"],
+        "context_values_by_level": {"commune": ["density_class", "littoral"]},
+        "axes": [],
+        "axis_values": [],
+    }
+    candidates = [{"type": "commune", "id": f"commune-{index}", "name": "Commune"}
+                  for index in range(2)]
+    targets = {
+        "commune:C": {"type": "commune", "id": "commune-0", "selection": "littoral:C"},
+        "commune:NC": {"type": "commune", "id": "commune-1", "selection": "littoral:NC"},
+    }
+    plan = http_sweep._plan_reads([resource], candidates, targets)
+    density = [spec for spec in plan
+               if spec["level"] == "commune"
+               and spec["intent"].get("context") == "density_class"]
+    # The per-target rule picks littoral; the density-class context is added
+    # for both focal communes, as a preset read of its own.
+    assert len(density) == 2
+    assert {spec["target"]["id"] for spec in density} == {"commune-0", "commune-1"}
+
+
 def test_plan_omits_coordinates_for_intents_that_do_not_advertise_them():
     resource = {
         "resource_id": "fixture_profile",
