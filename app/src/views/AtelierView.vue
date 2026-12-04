@@ -154,7 +154,7 @@ const annonce = ref('')
 /** PROTOTYPE — `?variant=A|B|C` monte les variantes d'édition des Blocs ; sans
  * le paramètre, `/atelier` reste exactement inchangé. */
 const prototypeVariant = computed<PrototypeVariante | null>(() => varianteDepuis(route.query.variant))
-const apercuProtoE = computed(() => prototypeVariant.value === 'E' && modeParentE.value === 'apercu')
+const apercuProtoE = computed(() => (prototypeVariant.value === 'E' || prototypeVariant.value === 'F') && modeParentE.value === 'apercu')
 
 function changerPrototypeVariante(variant: PrototypeVariante): void {
   void router.replace({
@@ -1134,7 +1134,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <template v-if="prototypeVariant === 'E'">
+          <template v-if="prototypeVariant === 'E' || prototypeVariant === 'F'">
             <div class="atelier-format atelier-format--proto" role="group" aria-label="Mode d’affichage">
               <span class="atelier-format__label" aria-hidden="true">Mode</span>
               <div class="atelier-format__groupe">
@@ -1160,10 +1160,10 @@ onBeforeUnmount(() => {
             </div>
 
             <div
-              v-if="modeParentE === 'modifier'"
+              v-if="modeParentE === 'modifier' && prototypeVariant === 'E'"
               class="atelier-format atelier-format--proto"
               role="group"
-              aria-label="Mode d’édition"
+              aria-label="Mode d'édition"
             >
               <span class="atelier-format__label" aria-hidden="true">Édition</span>
               <div class="atelier-format__groupe">

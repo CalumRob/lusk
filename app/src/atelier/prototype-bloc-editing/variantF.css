@@ -1,0 +1,117 @@
+/* PROTOTYPE — jetable. Variante F : document Tiptap simple, sans chrome par bloc.
+ * Barre d'outils conforme DESIGN.md : groupée, tokens, cibles 44 px au toucher,
+ * un scroll horizontal au téléphone. Identité Modifier ≡ Aperçu. */
+
+.proto-f {
+  --proto-f-gap: 12px;
+  /* échelle de tailles nommées mappée sur les tokens de type */
+  --proto-f-size-sm: 0.875rem;   /* ~ --text-body-sm */
+  --proto-f-size-md: 1rem;       /* ~ --text-body */
+  --proto-f-size-lg: 1.125rem;   /* ~ --text-body-lg */
+  --proto-f-size-xl: 1.1875rem;  /* ~ --text-h3 */
+  font-family: var(--font-body, var(--font-sans, inherit));
+  color: var(--editorial-ink, var(--ink, inherit));
+  position: relative;
+}
+
+/* ---- barres d'outils ---- */
+.proto-f__barre,
+.proto-f__contextuelle {
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--editorial-paper, #fff);
+  border: 1px solid var(--editorial-page-border-color, #ddd);
+}
+.proto-f__barre {
+  position: sticky;
+  top: 0;
+  min-height: 48px;
+  margin-bottom: -48px;
+  border-inline: 0;
+}
+/* barre contextuelle : hors flux, ne décale rien, au-dessus du contenu réservé */
+.proto-f__contextuelle { position: absolute; top: 48px; left: 0; right: 0; z-index: 51; border-radius: var(--radius, 4px); gap: var(--space-2); }
+.proto-f__ctx-titre { font-weight: 700; font-size: 12px; padding: 0 var(--space-1); }
+.proto-f__groupe { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.proto-f__groupe + .proto-f__groupe { padding-inline-start: var(--space-2); border-inline-start: 1px solid var(--editorial-page-border-color, #ddd); }
+.proto-f__barre .proto-e-act, .proto-f__contextuelle .proto-e-act { min-height: 44px; min-width: 44px; justify-content: center; font-size: 13px; }
+.proto-f__select { min-height: 44px; max-width: 180px; background: var(--editorial-paper, #fff); color: inherit; border: 1px solid var(--editorial-page-border-color, #ddd); }
+.proto-f__taille-libre { min-height: 44px; width: 84px; background: var(--editorial-paper, #fff); color: inherit; border: 1px solid var(--editorial-page-border-color, #ddd); }
+.proto-f__couleur-libre { width: 44px; height: 44px; padding: 2px; }
+.proto-f__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.proto-f__cellstyle { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); font-size: 12px; }
+.proto-f__cellstyle input[type='number'] { width: 56px; min-height: 32px; }
+.proto-f__borders { display: inline-flex; gap: var(--space-1); }
+.proto-f__insert-table { position: relative; }
+.proto-f__table-picker { position: absolute; top: 100%; left: 0; z-index: 60; display: grid; gap: var(--space-1); min-width: 160px; }
+.proto-f__picker-row { display: flex; align-items: center; gap: var(--space-1); }
+.proto-f__picker-row input { width: 56px; }
+
+.proto-f__page { display: block; padding-top: 96px; }
+
+/* ---- prose Tiptap : flux normal, même rendu Modifier / Aperçu ---- */
+.proto-f .ProseMirror { position: relative; display: block; min-width: 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: var(--cahier-font-size, 1rem); line-height: var(--cahier-line-height, 1.55); color: inherit; }
+.proto-f .ProseMirror > * { margin: 0; }
+.proto-f .ProseMirror > * + * { margin-top: var(--proto-f-gap); }
+.proto-f .ProseMirror-gapcursor { position: absolute; }
+.proto-f .ProseMirror-widget { position: absolute; }
+.proto-f .ProseMirror :hover { outline: none; }
+.proto-f .ProseMirror .ProseMirror-selectednode { outline: 2px solid var(--accent-primary, #b3261e); outline-offset: 2px; }
+.proto-f .ProseMirror :is(p, h1, h2, h3, ul, ol, li, figure) { margin: 0; }
+.proto-f .ProseMirror :is(ul, ol) { padding-inline-start: 1.4em; }
+.proto-f .ProseMirror h1 { font-size: 1.7rem; line-height: 1.2; }
+.proto-f .ProseMirror h2 { font-size: 1.4rem; line-height: 1.25; }
+.proto-f .ProseMirror h3 { font-size: 1.15rem; line-height: 1.25; }
+.proto-f .ProseMirror strong { font-weight: 700; }
+.proto-f .ProseMirror em { font-style: italic; }
+.proto-f .ProseMirror li > p { margin: 0; }
+.proto-f .ProseMirror li + li { margin-top: 0.25em; }
+.proto-f .ProseMirror mark { padding: 0.05em 0.1em; }
+/* alignement */
+.proto-f .ProseMirror :is(p, h1, h2, h3).has-text-align-center, .proto-f .ProseMirror [style*='text-align: center'] { text-align: center; }
+.proto-f .ProseMirror [style*='text-align: right'] { text-align: right; }
+.proto-f .ProseMirror [style*='text-align: justify'] { text-align: justify; }
+/* figure width */
+.proto-f .proto-f-figure[data-largeur='moitie'] { width: 50%; }
+.proto-f .proto-f-figure[data-largeur='tiers'] { width: 33.333%; }
+
+/* ---- Figure placeholder ---- */
+.proto-f .proto-f-figure { margin: 0; min-width: 0; display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--editorial-page-border-color, var(--cahier-encadre-bordure, #ddd)); background: color-mix(in srgb, var(--editorial-paper-deep, #eee) 45%, transparent); }
+.proto-f .proto-figure__dessin svg { width: 100%; height: auto; stroke: var(--editorial-ink, #333); fill: none; stroke-width: 1.5; }
+.proto-f .proto-figure__dessin svg circle { fill: var(--editorial-ink, #333); stroke: none; }
+.proto-f .proto-f-figure figcaption { font-size: 0.85rem; color: var(--muted, #666); }
+
+/* ---- Tables : sans bordure ni remplissage par défaut ---- */
+.proto-f .ProseMirror table { border-collapse: collapse; border-spacing: 0; table-layout: fixed; width: 100%; margin: 0; }
+.proto-f .ProseMirror table :is(td, th) { border: none; padding: var(--space-2, 8px); vertical-align: top; min-width: 48px; overflow-wrap: anywhere; position: relative; }
+.proto-f .ProseMirror table :is(td, th) :is(p, h1, h2, h3, ul, ol) { margin: 0; }
+.proto-f .ProseMirror table :is(td, th) > * + * { margin-top: var(--space-1, 4px); }
+.proto-f .ProseMirror table th { font-weight: 700; text-align: left; }
+.proto-f .ProseMirror .tableWrapper { overflow-x: auto; }
+/* prosemirror-tables : sélection + poignée de redimensionnement, rien sur le contenu au repos */
+.proto-f .ProseMirror .selectedCell { position: relative; }
+.proto-f .ProseMirror .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent-primary) 14%, transparent); pointer-events: none; }
+.proto-f .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background-color: var(--accent-primary, #b3261e); pointer-events: none; cursor: col-resize; }
+.proto-f .ProseMirror.resize-cursor { cursor: col-resize; }
+.proto-f .ProseMirror .ProseMirror-tableGrip { display: none; }
+
+/* ---- téléphone 390 ---- */
+@media (max-width: 760px) {
+  /* une barre horizontale défilable au-dessus du clavier */
+  .proto-f__barre { position: sticky; top: 0; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
+  .proto-f__barre .proto-f__groupe { flex-wrap: nowrap; }
+  .proto-f__contextuelle { overflow-x: auto; flex-wrap: nowrap; }
+  .proto-f .proto-f-figure[data-largeur='moitie'], .proto-f .proto-f-figure[data-largeur='tiers'] { width: 100%; }
+
+  /* Tableau de mise en page sans bordure ni remplissage → pile en ordre de lecture.
+     Tableau de données (bordure ou remplissage, en-tête) → défilement horizontal. */
+  .proto-f .ProseMirror table[role='presentation'] { display: block; width: 100%; }
+  .proto-f .ProseMirror table[role='presentation'] :is(tbody, thead, tfoot) { display: block; }
+  .proto-f .ProseMirror table[role='presentation'] tr { display: block; margin-bottom: var(--proto-f-gap); }
+  .proto-f .ProseMirror table[role='presentation'] :is(td, th) { display: block; width: auto; }
+  .proto-f .ProseMirror table:not([role='presentation']) { min-width: 320px; }
+}

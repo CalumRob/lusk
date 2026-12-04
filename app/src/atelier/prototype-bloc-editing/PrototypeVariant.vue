@@ -12,13 +12,15 @@ import VariantB from './VariantB.vue'
 import VariantC from './VariantC.vue'
 import VariantD from './VariantD.vue'
 import VariantE from './VariantE.vue'
+import VariantF from './VariantF.vue'
 import './prototype.css'
 
 defineProps<{ variant: PrototypeVariante }>()
 </script>
 
 <template>
-  <VariantE v-if="variant === 'E'" />
+  <VariantF v-if="variant === 'F'" />
+  <VariantE v-else-if="variant === 'E'" />
   <VariantD v-else-if="variant === 'D'" />
   <VariantA v-else-if="variant === 'A'" />
   <VariantB v-else-if="variant === 'B'" />

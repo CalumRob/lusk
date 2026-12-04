@@ -1,13 +1,14 @@
-/**
+﻿/**
  * PROTOTYPE — jetable, branche `prototype/atelier-bloc-editing`. Jamais fusionné.
  *
  * Les variantes du prototype, nommées une fois pour la barre de bascule et la
  * lecture du paramètre `?variant=`.
  */
 
-export type PrototypeVariante = 'E' | 'D' | 'A' | 'B' | 'C'
+export type PrototypeVariante = 'F' | 'E' | 'D' | 'A' | 'B' | 'C'
 
 export const VARIANTES: readonly { id: PrototypeVariante; label: string; detail: string }[] = [
+  { id: 'F', label: 'Page Tiptap', detail: 'document Tiptap simple, Encadrés et placement' },
   { id: 'E', label: 'Grille 6 colonnes', detail: 'placer, redimensionner, encadrer sur la grille' },
   { id: 'D', label: 'Combinaison', detail: 'rédiger comme A, composer comme C' },
   { id: 'A', label: 'Manipulation directe', detail: 'glisser, déposer, insérer, ajuster' },
@@ -25,3 +26,4 @@ export function varianteDepuis(valeur: unknown): PrototypeVariante | null {
     ? candidat as PrototypeVariante
     : null
 }
+
