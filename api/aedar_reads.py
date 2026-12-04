@@ -796,22 +796,6 @@ def _aedar_requested_rank_fields(fields, aggregate):
         return set(_AEDAR_AGGREGATE_RANK_FIELDS) if aggregate else set()
     return set(selected) & _AEDAR_AGGREGATE_RANK_FIELDS
 
-def _aedar_peer_rank(values, focal_id, direction):
-    """Direction-aware flat ordinal of one focal among eligible peer values.
-
-    Ranks are competition ranks (`1, 1, 3`): ties share the focal's rank and
-    the next rank skips. Only eligible peers are in `values` — an unavailable
-    peer is excluded, never converted to zero or ranked. An ineligible focal is
-    not ranked at all.
-    """
-    focal_value = values.get(focal_id)
-    if focal_value is None:
-        return None, None, None
-    better = sum(1 for value in values.values()
-                 if (value > focal_value if direction == "high" else value < focal_value))
-    return (better + 1, len(values),
-            sum(1 for value in values.values() if value == focal_value))
-
 def _aedar_cell_value_published(value):
     """Whether the producer published a comparable value for one per-cell cell.
 
@@ -1644,6 +1628,95 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
       "input_content_version":marker[4],"input_identity":marker[5],"result":result}
 
 
+
+# Summary member sources for the shared rank query. `valid` is the SQL form of
+# `_aedar_summary_reading_valid`; `provenance_key` carries the seven provenance
+# fields so `n_provenance == 1` is checked set-wise. Registry size is bound.
+_AEDAR_SUMMARY_VALID_SQL = """status IN ('available','unavailable')
+       AND NOT (status = 'available' AND (value IS NULL
+             OR value = 'NaN'::float8 OR value = 'Infinity'::float8 OR value = '-Infinity'::float8
+             OR n_typequ IS NULL OR n_typequ <> %s
+             OR n_addresses IS NULL OR n_addresses <= 0
+             OR n_observed IS NULL OR n_observed < 0
+             OR n_observed::numeric > %s::numeric * n_addresses::numeric
+             OR coverage_status IS DISTINCT FROM 'covered'))
+       AND NOT (status = 'unavailable' AND (value IS NOT NULL OR n_typequ IS NOT NULL
+             OR (n_addresses IS NOT NULL AND n_addresses < 0)
+             OR (n_observed IS NOT NULL AND n_observed < 0)))"""
+
+_AEDAR_SUMMARY_PROVENANCE_KEY_SQL = """md5(
+       coalesce(source_id,'') || E'\x1f' || coalesce(vintage_id,'') || E'\x1f' ||
+       coalesce(source_url,'') || E'\x1f' || coalesce(licence,'') || E'\x1f' ||
+       coalesce(attribution,'') || E'\x1f' || coalesce(reference_date::text,'') || E'\x1f' ||
+       coalesce(publication_date::text,''))"""
+
+_AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE = """SELECT s.territory_id AS terminal_id, s.value AS value,
+       (""" + _AEDAR_SUMMARY_VALID_SQL + """) AS valid,
+       """ + _AEDAR_SUMMARY_PROVENANCE_KEY_SQL + """ AS provenance_key
+  FROM aedar_territory_summary s
+  WHERE s.territory_type=%s AND s.territory_id=ANY(%s::text[]) AND s.measure=%s"""
+
+# Cellule summary member source: same canonical shape, read from the packed
+# summary Bloc (one requested reading's position), provenance per stored Bloc.
+_AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, e.value AS value,
+       (cellule_statut_nom(e.code) = 'measured'
+        AND NOT (f.n_typequ IS NULL OR f.n_typequ <> %s
+             OR f.n_addresses IS NULL OR f.n_addresses <= 0
+             OR f.n_observed IS NULL OR f.n_observed < 0
+             OR f.n_observed::numeric > %s::numeric * f.n_addresses::numeric
+             OR f.coverage_status IS DISTINCT FROM 'covered'
+             OR e.value IS NULL OR e.value = 'NaN'::float8
+             OR e.value = 'Infinity'::float8 OR e.value = '-Infinity'::float8)) AS valid,
+       md5(coalesce(fs.source_id,'') || E'\x1f' || coalesce(fs.vintage_id,'') || E'\x1f' ||
+           coalesce(sv.url,'') || E'\x1f' || coalesce(sv.licence,'') || E'\x1f' ||
+           coalesce(sv.attribution,'') || E'\x1f' || coalesce(sv.reference_date::text,'') || E'\x1f' ||
+           coalesce(sv.publication_date::text,'')) AS provenance_key
+  FROM (SELECT * FROM cellule_bloc
+         WHERE resource_id='aedar' AND content_version=%s AND target_type=%s
+           AND target_id=ANY(%s::text[])) f
+  CROSS JOIN LATERAL unnest(f.values, f.statuses) WITH ORDINALITY AS e(value, code, position)
+  JOIN cellule_resource_descriptor d
+    ON d.resource_id=f.resource_id AND d.content_version=f.content_version
+  JOIN LATERAL jsonb_array_elements(d.packed_axis) WITH ORDINALITY AS ax(entry, position)
+    ON ax.position = e.position
+  LEFT JOIN cellule_bloc_source fs ON fs.resource_id=f.resource_id
+    AND fs.content_version=f.content_version AND fs.target_type=f.target_type
+    AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key
+  LEFT JOIN source_vintage sv ON sv.source_id=fs.source_id AND sv.vintage_id=fs.vintage_id
+  WHERE ax.entry->>'measure'=%s"""
+
+
+def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id,
+                             direction, *, summary_version=None):
+    """Shared SQL rank over a summary peer group (one row back).
+
+    One canonical member source per storage mode; one shared rank law; no
+    member rows returned. Invalid readings and inconsistent provenance are
+    checked set-wise in SQL.
+    """
+    registry_size = aedar_typequ_registry_size()
+    ids = list(member_ids)
+    if summary_version is not None:
+        member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
+        member_params = (registry_size, registry_size, summary_version,
+                         territory_type, ids, measure)
+    else:
+        member_source = _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE
+        member_params = (registry_size, registry_size, territory_type, ids, measure)
+    sql, params = _aedar_peer_rank_sql(member_source, member_params, focal_id, direction)
+    row = conn.execute(sql, params).fetchone()
+    if row is None:
+        return None, None, None
+    rank, rank_size, rank_ties, n_invalid, n_provenance, n_members = row
+    if n_invalid:
+        raise HTTPException(503, "AEDAR territory summary contains an invalid reading")
+    if n_provenance != 1:
+        raise HTTPException(503, "AEDAR territory summary provenance is inconsistent")
+    if n_members != len(ids):
+        raise HTTPException(503, "AEDAR territory summary is incomplete for the requested projection")
+    return rank, rank_size, rank_ties
+
+
 def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
                                     measure, facet, selected, marker, *, snapshot_state=None):
     """One fixed-context registry-wide aggregate reading with its request-time rank.
@@ -1734,9 +1807,14 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
         # unavailable: they are ineligible for the rank (never zeroed or
         # ranked), and rank_size reflects the eligible population; ties share
         # the focal's rank.
-        comparable = {peer_id: record["value"] for peer_id, record in peer_records.items()
-                      if record["available"]}
-        rank, rank_size, rank_ties = _aedar_peer_rank(comparable, territory_id, direction)
+        # Shared SQL rank law over the resolved peer population; the member
+        # values are read set-wise in SQL, one row back. Peers not satisfying
+        # the compatibility law are ineligible (never zeroed or ranked).
+        peer_ids = sorted(set(peer_records) | {territory_id})
+        summary_version = _cellule_summary_version(_cellule_descriptor(conn)) if _cellule_store_mode(conn) else None
+        rank, rank_size, rank_ties = _aedar_summary_peer_rank(
+            conn, territory_type, peer_ids, measure, territory_id, direction,
+            summary_version=summary_version)
     result = {
         "comparison_context": context,
         "group_id": group_id,
