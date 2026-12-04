@@ -328,15 +328,21 @@ def distinct_bloc_keys(conn, resource_id, content_version):
 
 
 def bloc_keys_present(conn, resource_id, content_version, bloc_keys):
-    """The requested Bloc keys that exist, without scanning every stored key."""
+    """The requested Bloc keys that exist, answered with EXISTS per key.
+
+    One probe per requested key that stops at the first matching row, never a
+    scan returning one row per target that carries the key. Generic: no resource
+    name is known here, only the stored `(resource_id, content_version,
+    bloc_key)` identity.
+    """
     keys = sorted({str(key) for key in bloc_keys})
     if not keys:
         return set()
     return {row[0] for row in conn.execute(
-        """SELECT bloc_key FROM cellule_bloc
-           WHERE resource_id=%s AND content_version=%s
-             AND bloc_key=ANY(%s::text[])""",
-        (resource_id, content_version, keys)).fetchall()}
+        """SELECT k FROM unnest(%s::text[]) k WHERE EXISTS (
+             SELECT 1 FROM cellule_bloc b
+              WHERE b.resource_id=%s AND b.content_version=%s AND b.bloc_key=k)""",
+        (keys, resource_id, content_version)).fetchall()}
 
 
 

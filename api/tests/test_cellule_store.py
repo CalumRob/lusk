@@ -440,3 +440,53 @@ def test_position_rows_filters_blocs_before_the_lateral_expansion():
     sql = connection.queries[-1][0]
     assert "bloc_key=ANY" in sql
     assert sql.index("bloc_key=ANY") < sql.index("LATERAL unnest")
+
+
+class _KeyProbeConnection:
+    """Emulates the EXISTS-per-key probe over a fixed set of stored keys."""
+
+    def __init__(self, stored):
+        self.stored = set(stored)
+        self.captured = None
+
+    def execute(self, query, params=None):
+        self.captured = (query, params)
+        keys, _resource_id, _content_version = params
+        return Result(rows=[(key,) for key in keys if key in self.stored])
+
+
+def test_bloc_keys_present_answers_existence_with_exists_per_key():
+    connection = _KeyProbeConnection({"typequ:A104", "typequ:B207"})
+    present = cellule_store.bloc_keys_present(
+        connection, "aedar", "v1", ["typequ:A104", "typequ:B207"])
+    assert present == {"typequ:A104", "typequ:B207"}
+    sql, params = connection.captured
+    # Existence with EXISTS per key, stops at first match: no row-per-target scan.
+    assert "EXISTS" in sql.upper()
+    assert "unnest(%s::text[])" in sql
+    assert "bloc_key=k" in sql
+    # No output beyond the requested key; one row per requested key at most.
+    assert params == (["typequ:A104", "typequ:B207"], "aedar", "v1")
+
+
+def test_bloc_keys_present_absent_key_is_not_returned():
+    connection = _KeyProbeConnection({"typequ:A104"})
+    present = cellule_store.bloc_keys_present(
+        connection, "aedar", "v1", ["typequ:ZZZ"])
+    assert present == set()
+
+
+def test_bloc_keys_present_mixed_keys_returns_only_present():
+    connection = _KeyProbeConnection({"typequ:A104", "typequ:B207"})
+    present = cellule_store.bloc_keys_present(
+        connection, "aedar", "v1",
+        ["typequ:A104", "typequ:ZZZ", "typequ:B207", "typequ:A104"])
+    assert present == {"typequ:A104", "typequ:B207"}
+    # Duplicate requested keys collapse; the probe keys are sorted.
+    assert connection.captured[1][0] == ["typequ:A104", "typequ:B207", "typequ:ZZZ"]
+
+
+def test_bloc_keys_present_empty_request_skips_the_query():
+    connection = _KeyProbeConnection({"typequ:A104"})
+    assert cellule_store.bloc_keys_present(connection, "aedar", "v1", []) == set()
+    assert connection.captured is None

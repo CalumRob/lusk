@@ -323,18 +323,6 @@ def _cellule_focal_provenance(conn):
     return _cellule_provenance(conn)
 
 
-def _cellule_peer_rows(conn, territory_type, territory_ids, typequ, measure):
-    """Legacy peer-rank rows: (territory_id, value) for one typequ/measure."""
-    from api import cellule_store
-    descriptor = _cellule_descriptor(conn)
-    if descriptor is None:
-        return []
-    rows = cellule_store.position_rows(
-        conn, "aedar", descriptor["content_version"], target_type=territory_type,
-        target_ids=territory_ids, bloc_keys=[f"typequ:{typequ}"])
-    return [(row[0], row[4]) for row in rows if row[3] == measure]
-
-
 def _cellule_selected_rows(conn, territory_type, territory_ids, typequ,
                            measures, focal=False):
     """Selected-comparison rows, in the legacy member/focal column order."""
@@ -834,6 +822,62 @@ def _aedar_cell_value_published(value):
     """
     return value is not None and isfinite(value)
 
+
+# --- The one request-time rank law, computed in SQL (ADR-0039, #1314) --------
+# Ranks are direction-aware competition ranks (`1, 1, 3`): ties share the
+# focal's rank and the next rank skips; only eligible peers count; an ineligible
+# focal is not ranked at all; a missing or unavailable member is excluded,
+# never zeroed. Both storage modes share this ONE rank implementation: the
+# storage-specific part is only the canonical member source below, which yields
+# `members(terminal_id, value, valid, provenance_key)`. The rank read scans the
+# member rows in SQL but returns ONE row (rank, rank_size, rank_ties + the
+# set-wise invalid-reading and provenance checks), never one row per member.
+_NONFINITE_SQL = """value IS NOT NULL AND value <> 'NaN'::float8
+                   AND value <> 'Infinity'::float8 AND value <> '-Infinity'::float8"""
+
+# Canonical member shape `members(terminal_id, value, valid, provenance_key)`.
+_AEDAR_RANK_SELECT = """SELECT
+  CASE WHEN NOT focal_ranked THEN NULL
+       ELSE (SELECT count(*) FROM eligible e
+              WHERE CASE WHEN %s = 'high' THEN e.value > focal_value
+                         ELSE e.value < focal_value END)::int + 1 END AS rank,
+  CASE WHEN NOT focal_ranked THEN NULL ELSE rank_size END AS rank_size,
+  CASE WHEN NOT focal_ranked THEN NULL
+       ELSE (SELECT count(*) FROM eligible e WHERE e.value = focal_value)::int END AS rank_ties,
+  n_invalid, n_provenance, n_members
+FROM
+  (SELECT
+     EXISTS (SELECT 1 FROM eligible WHERE terminal_id = %s) AS focal_ranked,
+     (SELECT value FROM eligible WHERE terminal_id = %s) AS focal_value,
+     (SELECT count(*) FROM eligible)::int AS rank_size,
+     (SELECT count(*) FROM members WHERE NOT valid)::int AS n_invalid,
+     (SELECT count(DISTINCT provenance_key) FROM members)::int AS n_provenance,
+     (SELECT count(*) FROM members)::int AS n_members) context
+"""
+
+
+def _aedar_peer_rank_sql(member_source_sql, member_params, focal_id, direction,
+                         *, extra_ctes=""):
+    """One shared SQL rank query returning exactly one row.
+
+    `member_source_sql` is the storage-specific adapter producing canonical
+    members; `extra_ctes` may prepend shared CTEs. The eligible population
+    (`valid` + finite value) mirrors `_aedar_cell_value_published` /
+    `_aedar_summary_reading_valid`, which never turn a missing member into
+    zero. `n_invalid` and `n_provenance` are computed set-wise in SQL over all
+    members for the caller's 503 refusals; no member rows are returned.
+    """
+    sql = (
+        "WITH " + (extra_ctes + ", " if extra_ctes else "") +
+        "members AS (" + member_source_sql + "), "
+        "eligible AS (SELECT terminal_id, value FROM members "
+        "WHERE valid AND " + _NONFINITE_SQL + ") " +
+        _AEDAR_RANK_SELECT
+    )
+    params = tuple(member_params) + (direction, focal_id, focal_id)
+    return sql, params
+
+
 def _aedar_fixed_peer_ids_cached(conn, territory_type, territory_id, context, snapshot_state):
     """Resolve the fixed context's peer group once per snapshot state."""
     key = (territory_type, territory_id, context)
@@ -844,6 +888,28 @@ def _aedar_fixed_peer_ids_cached(conn, territory_type, territory_id, context, sn
         if cache is not None:
             cache[key] = peer_ids
     return peer_ids
+
+# Per-cell member sources for the shared rank query: one canonical
+# `members(terminal_id, value, valid, provenance_key)`. The storage-specific
+# part is only extracting this reading's member values; eligibility (a finite
+# published value, never zeroed) is applied in the shared rank query.
+_AEDAR_CELL_MEMBER_LEGACY_SOURCE = """SELECT territory_id AS terminal_id,
+       (measures->>%s)::double precision AS value, true AS valid, NULL::text AS provenance_key
+  FROM aedar_territorial_aggregate
+  WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s"""
+
+_AEDAR_CELL_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, e.value AS value,
+       true AS valid, NULL::text AS provenance_key
+  FROM (SELECT * FROM cellule_bloc
+         WHERE resource_id='aedar' AND content_version=%s AND target_type=%s
+           AND target_id=ANY(%s::text[]) AND bloc_key=%s) f
+  CROSS JOIN LATERAL unnest(f.values, f.statuses) WITH ORDINALITY AS e(value, code, position)
+  JOIN cellule_resource_descriptor d
+    ON d.resource_id=f.resource_id AND d.content_version=f.content_version
+  JOIN LATERAL jsonb_array_elements(d.packed_axis) WITH ORDINALITY AS ax(entry, position)
+    ON ax.position = e.position
+  WHERE ax.entry->>'measure'=%s"""
+
 
 def _aedar_fixed_cell_rank(conn, territory_type, territory_id, typequ, measure, context,
                            facet, snapshot_state=None):
@@ -857,15 +923,25 @@ def _aedar_fixed_cell_rank(conn, territory_type, territory_id, typequ, measure, 
         return None, None, None
     peer_ids = _aedar_fixed_peer_ids_cached(conn, territory_type, territory_id, context,
                                             snapshot_state)
+    direction = facet["direction"]
     if _cellule_store_mode(conn):
-        rows = _cellule_peer_rows(conn, territory_type, peer_ids, typequ, measure)
+        descriptor = _cellule_descriptor(conn)
+        if descriptor is None:
+            return None, None, None
+        # Bloc mode: only the requested reading's packed position is extracted
+        # from each member's packed Bloc; the shared rank query computes rank.
+        member_source = _AEDAR_CELL_MEMBER_STORE_SOURCE
+        member_params = (descriptor["content_version"], territory_type,
+                         list(peer_ids), f"typequ:{typequ}", measure)
     else:
-        rows = conn.execute("""SELECT territory_id,(measures->>%s)::double precision AS value
-                      FROM aedar_territorial_aggregate
-                      WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s""",
-            (measure, territory_type, peer_ids, typequ)).fetchall()
-    comparable = {row[0]: row[1] for row in rows if _aedar_cell_value_published(row[1])}
-    return _aedar_peer_rank(comparable, territory_id, facet["direction"])
+        member_source = _AEDAR_CELL_MEMBER_LEGACY_SOURCE
+        member_params = (measure, territory_type, list(peer_ids), typequ)
+    sql, params = _aedar_peer_rank_sql(member_source, member_params,
+                                       territory_id, direction)
+    row = conn.execute(sql, params).fetchone()
+    if row is None:
+        return None, None, None
+    return row[0], row[1], row[2]
 
 
 def _aedar_territorial_aggregate_snapshot(conn, territory_type, territory_id,
