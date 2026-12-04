@@ -901,18 +901,25 @@ _AEDAR_CELL_MEMBER_LEGACY_SOURCE = """SELECT territory_id AS terminal_id,
   FROM aedar_territorial_aggregate
   WHERE territory_type=%s AND territory_id=ANY(%s::text[]) AND typequ=%s"""
 
-_AEDAR_CELL_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, e.value AS value,
-       true AS valid, NULL::text AS provenance_key
+# Bloc member source: resolve the requested reading's packed position ONCE
+# (bound %s, 1-based from the version's packed_axis); read values[pos] /
+# statuses[pos] per member directly -- no per-member `jsonb_array_elements` +
+# `unnest` expansion of the whole packed axis. `valid` is the measured status;
+# a non-finite/missing value is excluded in the shared rank query.
+_AEDAR_CELL_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, f.values[%s] AS value,
+       (f.statuses[%s] = 1) AS valid, NULL::text AS provenance_key
   FROM (SELECT * FROM cellule_bloc
          WHERE resource_id='aedar' AND content_version=%s AND target_type=%s
-           AND target_id=ANY(%s::text[]) AND bloc_key=%s) f
-  CROSS JOIN LATERAL unnest(f.values, f.statuses) WITH ORDINALITY AS e(value, code, position)
-  JOIN cellule_resource_descriptor d
-    ON d.resource_id=f.resource_id AND d.content_version=f.content_version
-  JOIN LATERAL jsonb_array_elements(d.packed_axis) WITH ORDINALITY AS ax(entry, position)
-    ON ax.position = e.position
-  WHERE ax.entry->>'measure'=%s"""
+           AND target_id=ANY(%s::text[]) AND bloc_key=%s) f"""
 
+
+def _cellule_packed_position(descriptor, measure):
+    """1-based packed-axis index of `measure`, resolved once; None if absent."""
+    axis = (descriptor or {}).get("packed_axis") or []
+    for index, entry in enumerate(axis):
+        if isinstance(entry, dict) and entry.get("measure") == measure:
+            return index + 1
+    return None
 
 def _aedar_fixed_cell_rank(conn, territory_type, territory_id, typequ, measure, context,
                            facet, snapshot_state=None):
@@ -931,11 +938,15 @@ def _aedar_fixed_cell_rank(conn, territory_type, territory_id, typequ, measure, 
         descriptor = _cellule_descriptor(conn)
         if descriptor is None:
             return None, None, None
-        # Bloc mode: only the requested reading's packed position is extracted
-        # from each member's packed Bloc; the shared rank query computes rank.
+        # Bloc mode: resolve the requested reading's packed position ONCE from
+        # the version's packed_axis, then read values[pos]/statuses[pos] per
+        # member (no per-member axis expansion); shared rank query computes rank.
+        position = _cellule_packed_position(descriptor, measure)
+        if position is None:
+            return None, None, None
         member_source = _AEDAR_CELL_MEMBER_STORE_SOURCE
-        member_params = (descriptor["content_version"], territory_type,
-                         list(peer_ids), f"typequ:{typequ}", measure)
+        member_params = (position, position, descriptor["content_version"],
+                         territory_type, list(peer_ids), f"typequ:{typequ}")
     else:
         member_source = _AEDAR_CELL_MEMBER_LEGACY_SOURCE
         member_params = (measure, territory_type, list(peer_ids), typequ)
@@ -1677,15 +1688,23 @@ _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE = """SELECT s.territory_id AS terminal_id, s
 
 # Cellule summary member source: same canonical shape, read from the packed
 # summary Bloc (one requested reading's position), provenance per stored Bloc.
-_AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, e.value AS value,
-       (cellule_statut_nom(e.code) = 'measured'
+# Bloc summary member source: resolve the reading's packed position ONCE
+# (bound %s, 1-based); read values[pos] / statuses[pos] per member directly --
+# no per-member `jsonb_array_elements` + `unnest` expansion. Validity is the
+# SQL form of `_aedar_summary_reading_valid` (measured/unavailable law).
+_AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, f.values[pos] AS value,
+       (cellule_statut_nom(f.statuses[pos]) = 'measured'
         AND NOT (f.n_typequ IS NULL OR f.n_typequ <> %s
              OR f.n_addresses IS NULL OR f.n_addresses <= 0
              OR f.n_observed IS NULL OR f.n_observed < 0
              OR f.n_observed::numeric > %s::numeric * f.n_addresses::numeric
              OR f.coverage_status IS DISTINCT FROM 'covered'
-             OR e.value IS NULL OR e.value = 'NaN'::float8
-             OR e.value = 'Infinity'::float8 OR e.value = '-Infinity'::float8)) AS valid,
+             OR f.values[pos] IS NULL OR f.values[pos] = 'NaN'::float8
+             OR f.values[pos] = 'Infinity'::float8 OR f.values[pos] = '-Infinity'::float8)
+        OR (cellule_statut_nom(f.statuses[pos]) <> 'measured'
+            AND NOT (f.values[pos] IS NOT NULL OR f.n_typequ IS NOT NULL
+                 OR (f.n_addresses IS NOT NULL AND f.n_addresses < 0)
+                 OR (f.n_observed IS NOT NULL AND f.n_observed < 0)))) AS valid,
        md5(coalesce(fs.source_id,'') || E'\x1f' || coalesce(fs.vintage_id,'') || E'\x1f' ||
            coalesce(sv.url,'') || E'\x1f' || coalesce(sv.licence,'') || E'\x1f' ||
            coalesce(sv.attribution,'') || E'\x1f' || coalesce(sv.reference_date::text,'') || E'\x1f' ||
@@ -1693,16 +1712,11 @@ _AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, e.val
   FROM (SELECT * FROM cellule_bloc
          WHERE resource_id='aedar' AND content_version=%s AND target_type=%s
            AND target_id=ANY(%s::text[])) f
-  CROSS JOIN LATERAL unnest(f.values, f.statuses) WITH ORDINALITY AS e(value, code, position)
-  JOIN cellule_resource_descriptor d
-    ON d.resource_id=f.resource_id AND d.content_version=f.content_version
-  JOIN LATERAL jsonb_array_elements(d.packed_axis) WITH ORDINALITY AS ax(entry, position)
-    ON ax.position = e.position
+  CROSS JOIN LATERAL (SELECT %s::int AS pos) pos
   LEFT JOIN cellule_bloc_source fs ON fs.resource_id=f.resource_id
     AND fs.content_version=f.content_version AND fs.target_type=f.target_type
     AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key
-  LEFT JOIN source_vintage sv ON sv.source_id=fs.source_id AND sv.vintage_id=fs.vintage_id
-  WHERE ax.entry->>'measure'=%s"""
+  LEFT JOIN source_vintage sv ON sv.source_id=fs.source_id AND sv.vintage_id=fs.vintage_id"""
 
 
 def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id,
@@ -1717,8 +1731,12 @@ def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id
     ids = list(member_ids)
     if summary_version is not None:
         member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
+        # resolve the reading's packed position ONCE from the summary version's
+        # packed_axis; read values[pos]/statuses[pos] per member.
+        position = _cellule_packed_position(
+            _cellule_descriptor(conn, summary_version), measure)
         member_params = (registry_size, registry_size, summary_version,
-                         territory_type, ids, measure)
+                         territory_type, ids, position)
     else:
         member_source = _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE
         member_params = (registry_size, registry_size, territory_type, ids, measure)

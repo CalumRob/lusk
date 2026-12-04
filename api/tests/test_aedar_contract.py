@@ -942,6 +942,31 @@ class _AedarSelectedConnection:
         self.state = state
         self.queries = []
 
+    def _shared_rank(self, params):
+        """One rank row `(rank, rank_size, rank_ties, n_invalid, n_provenance, n_members)`."""
+        from api.aedar_reads import _aedar_cell_value_published
+        measure, ttype, ids, typequ, direction, focal, _focal2 = params
+        comparable = {}
+        for code in ids:
+            record = None
+            for key in (("focal", code), ("member", code), ("direct", ttype, code)):
+                record = self.state["aggregates"].get(key, {}).get(typequ)
+                if record is not None:
+                    break
+            value = None if record is None else record["measures"].get(measure)
+            if _aedar_cell_value_published(value):
+                comparable[code] = value
+        focal_value = comparable.get(focal)
+        if focal_value is None:
+            return (None, None, None, 0, 0, len(ids))
+        better = sum(1 for v in comparable.values()
+                     if (v > focal_value if direction == "high" else v < focal_value))
+        rank = better + 1
+        size = len(comparable)
+        ties = sum(1 for v in comparable.values() if v == focal_value)
+        return (rank, size, ties, 0, 0, len(ids))
+
+
     def transaction(self):
         from contextlib import nullcontext
         return nullcontext(self)
@@ -1176,6 +1201,15 @@ class _AedarSelectedConnection:
             return _AedarSelectedRows(["typequ", "typequ_label", "source_id", "vintage_id", "source_url",
                 "licence", "attribution", "reference_date", "publication_date", "n_addresses",
                 "n_observed", "coverage_status", "measures"], rows)
+        if "members AS" in s and "n_members" in s and "n_provenance" in s:
+            # Shared request-time rank query (#1314): the member source feeds
+            # one rank row; this double reproduces the SQL rank over the
+            # fixture members. Rank-law cases are also proven on real
+            # PostgreSQL in the guarded `_aedar_peer_rank_sql` tests.
+            rank_row = self._shared_rank(params)
+            return _AedarSelectedRows(
+                ["rank", "rank_size", "rank_ties", "n_invalid", "n_provenance", "n_members"],
+                [rank_row])
         if "territory_id=ANY(%s::text[]) AND typequ=%s" in s:
             # Request-time peer population of a fixed per-cell comparison:
             # one set-wise read over the resolved peer group (#951).
