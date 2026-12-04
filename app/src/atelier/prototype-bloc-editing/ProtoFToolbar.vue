@@ -1,14 +1,18 @@
 <script setup lang="ts">
 /**
  * PROTOTYPE — jetable. Barre d'outils F conforme DESIGN.md : barre groupée,
- * icônes + tooltip + état pressé, cibles 44 px, popovers couleur (grille +
- * « Aucune » + « Couleur personnalisée »), style de texte compact, taille =
- * nombre éditable + −/+ (sélection mixte = vide). Présets = tokens Cahier.
+ * icônes + tooltip + état pressé, cibles 44 px. AUCUN popover : couleurs
+ * (texte, surlignage, remplissage de cellule, bordure) + insertion tableau
+ * = sections INLINE dans la boîte d'outils, en flux, sous la ligne d'icônes
+ * (téléphone : dans la barre du bas, au-dessus de la ligne d'icônes).
+ * Une seule section ouverte à la fois ; icône en état pressé ; Échap ferme ;
+ * re-cliquer ferme ; choisir une couleur ferme. Sélection (cellule incluse)
+ * préservée. Présets = tokens Cahier ; « Aucune » ; « Personnalisée… ».
  */
 import { computed, ref } from 'vue'
 import {
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, AlignJustify, List, ListOrdered,
-  Undo2, Redo2, Image as ImageIcon, Table as TableIcon, Highlighter, Baseline, PaintBucket, Square,
+  Undo2, Redo2, Image as ImageIcon, ChartScatter, Table as TableIcon, Highlighter, Baseline, PaintBucket, Square,
   Rows3, Columns3, Combine, Split, Trash2, Minus, Plus,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
@@ -17,7 +21,7 @@ import { PALETTE_COULEURS, PALETTE_SURLIGNEUR } from './modeleF'
 
 export interface EtatBarreF {
   bold: boolean; italic: boolean; underline: boolean; h2: boolean; h3: boolean; bulletList: boolean; orderedList: boolean
-  align: string; color: string; fontSize: string; highlight: string; inTable: boolean; figureSelectionnee: boolean
+  align: string; color: string; fontSize: string; highlight: string; inTable: boolean; figureSelectionnee: boolean; imageSelectionnee: boolean; imageWidth: string
   cell: { background: string; borderColor: string; borderTop: boolean; borderRight: boolean; borderBottom: boolean; borderLeft: boolean; borderWidth: number; padding: string; verticalAlign: string }
   undo: boolean; redo: boolean; dansTableauC: boolean
 }
@@ -26,31 +30,33 @@ const props = defineProps<{ editor: Editor | null; etat: EtatBarreF }>()
 const emit = defineEmits<{
   style: [s: string]; bold: []; italic: []; underline: []; bullet: []; ordered: []
   color: [c: string]; uncolor: []; size: [s: string]; unsize: []; align: [a: string]
-  highlight: [c: string]; unhighlight: []; figure: []; table: [rows: number, cols: number]
+  highlight: [c: string]; unhighlight: []; figure: []; image: []; table: [rows: number, cols: number]
   undo: []; redo: []
   addRowBefore: []; addRowAfter: []; deleteRow: []; addColumnBefore: []; addColumnAfter: []; deleteColumn: []
   mergeCells: []; splitCell: []; scinderColonnes: []; scinderLignes: []; deleteTable: []; setCell: [name: string, value: unknown]
-  retirerCell: []; figureLargeur: [l: string]; figureDelete: []
+  figureLargeur: [l: string]; figureDelete: []; imageWidth: [w: string]; imageAlt: [a: string]; imageDelete: []
 }>()
 
+/** Une seule section inline ouverte à la fois. */
 const ouvert = ref('')
 function basculer(which: string): void { ouvert.value = ouvert.value === which ? '' : which }
+function choisir(event: string, ...payload: unknown[]): void { ouvert.value = ''; (emit as (e: string, ...a: unknown[]) => void)(event, ...payload) }
 
-/* ---- taille ---- */
+/* ---- taille : la boîte affiche TOUJOURS la taille effective ---- */
 const tailleAffichee = computed(() => {
   const v = props.etat.fontSize || ''
-  const n = parseInt(v.replace(/[^0-9]/g, ''), 10)
-  return Number.isFinite(n) ? String(n) : ''
+  const n = parseFloat(v.replace(/[^0-9.]/g, ''))
+  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : ''
 })
 function appliquerTaille(raw: string): void {
-  const n = parseInt(raw.replace(/[^0-9]/g, ''), 10)
+  const n = parseFloat(raw.replace(/[^0-9.]/g, ''))
   if (!Number.isFinite(n) || n <= 0) { emit('unsize'); return }
-  emit('size', `${n}${raw.includes('px') ? 'px' : 'pt'}`)
+  emit('size', `${Math.round(n * 100) / 100}${raw.includes('px') ? 'px' : 'pt'}`)
 }
 function stepSize(dir: number): void {
-  const cur = parseInt((props.etat.fontSize || '').replace(/[^0-9]/g, ''), 10) || 12
+  const cur = parseFloat((props.etat.fontSize || '').replace(/[^0-9.]/g, '')) || 12
   const unit = (props.etat.fontSize || '').includes('px') ? 'px' : 'pt'
-  emit('size', `${Math.max(1, cur + dir)}${unit}`)
+  emit('size', `${Math.max(1, Math.round((cur + dir) * 100) / 100)}${unit}`)
 }
 
 /* ---- table picker ---- */
@@ -59,16 +65,10 @@ const tr = ref(2); const tc = ref(2)
 
 <template>
   <div class="proto-f__barre" role="toolbar" aria-label="Mise en forme" @mousedown.stop.prevent @keydown.escape="ouvert = ''">
-    <div class="proto-f__groupe">
-      <label class="proto-f__sr" for="f-style">Style</label>
-      <select id="f-style" class="proto-f__select proto-f__select--compact" title="Style" aria-label="Style"
-        :value="etat.h2 ? 'h2' : etat.h3 ? 'h3' : 'p'" @change="emit('style', ($event.target as HTMLSelectElement).value)">
-        <option value="p">Paragraphe</option><option value="h2">Titre 2</option><option value="h3">Titre 3</option>
-      </select>
-    </div>
+    <!-- round 4 : pas de liste Paragraphe/Titre 2/Titre 3 ; titres via saisie Markdown ## / ### -->
     <div class="proto-f__groupe proto-f__taille">
       <button type="button" class="proto-e-act" title="Réduire la taille" aria-label="Réduire la taille" @click="stepSize(-1)"><Minus :size="13" aria-hidden="true" /></button>
-      <input class="proto-f__taille-input" type="text" inputmode="numeric" aria-label="Taille" title="Taille (pt ou px ; vide si sélection mixte)"
+      <input class="proto-f__taille-input" type="text" inputmode="numeric" aria-label="Taille" title="Taille effective (pt ou px ; vide si sélection mixte)"
         :value="tailleAffichee" @change="appliquerTaille(($event.target as HTMLInputElement).value)" @keydown.enter.prevent="appliquerTaille(($event.target as HTMLInputElement).value)" />
       <button type="button" class="proto-e-act" title="Agrandir la taille" aria-label="Agrandir la taille" @click="stepSize(+1)"><Plus :size="13" aria-hidden="true" /></button>
     </div>
@@ -77,25 +77,22 @@ const tr = ref(2); const tc = ref(2)
       <button type="button" class="proto-e-act" :aria-pressed="etat.italic" title="Italique" aria-label="Italique" @click="emit('italic')"><Italic :size="15" aria-hidden="true" /></button>
       <button type="button" class="proto-e-act" :aria-pressed="etat.underline" title="Souligner" aria-label="Souligner" @click="emit('underline')"><Underline :size="15" aria-hidden="true" /></button>
     </div>
-    <div class="proto-f__groupe">
-      <div class="proto-f__picker">
-        <button type="button" class="proto-e-act" title="Couleur du texte" aria-label="Couleur du texte" aria-haspopup="dialog" :aria-expanded="ouvert === 'color'" @click="basculer('color')">
-          <span class="proto-f__ic-couleur"><Baseline :size="15" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.color || 'currentColor' }" /></span>
-        </button>
-        <div v-if="ouvert === 'color'" class="proto-menu proto-menu--flottant proto-f__popover" role="dialog" aria-label="Couleur du texte" @mousedown.stop>
-          <div class="proto-f__swatches"><button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="emit('color', c.value); ouvert = ''" /></div>
-          <button type="button" class="proto-e-act" @click="emit('uncolor'); ouvert = ''">Aucune</button>
-          <label class="proto-e-act">Couleur personnalisée <input type="color" aria-label="Couleur personnalisée" @input="emit('color', ($event.target as HTMLInputElement).value)" /></label>
-        </div>
+    <div class="proto-f__groupe proto-f__colours">
+      <button type="button" class="proto-e-act" title="Couleur du texte" aria-label="Couleur du texte" :aria-pressed="ouvert === 'color'" :aria-expanded="ouvert === 'color'" @click="basculer('color')">
+        <span class="proto-f__ic-couleur"><Baseline :size="15" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.color || 'currentColor' }" /></span>
+      </button>
+      <div v-if="ouvert === 'color'" class="proto-f__inline-section" role="group" aria-label="Couleur du texte">
+        <div class="proto-f__swatches"><button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="choisir('color', c.value)" /></div>
+        <button type="button" class="proto-e-act" @click="choisir('uncolor')">Aucune</button>
+        <label class="proto-e-act">Personnalisée… <input type="color" aria-label="Personnalisée" @input="choisir('color', ($event.target as HTMLInputElement).value)" /></label>
       </div>
-      <div class="proto-f__picker">
-        <button type="button" class="proto-e-act" title="Surlignage" aria-label="Surlignage" aria-haspopup="dialog" :aria-expanded="ouvert === 'highlight'" @click="basculer('highlight')">
-          <span class="proto-f__ic-couleur"><Highlighter :size="15" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.highlight || 'transparent' }" /></span>
-        </button>
-        <div v-if="ouvert === 'highlight'" class="proto-menu proto-menu--flottant proto-f__popover" role="dialog" aria-label="Surlignage" @mousedown.stop>
-          <div class="proto-f__swatches"><button v-for="c in PALETTE_SURLIGNEUR" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="emit('highlight', c.value); ouvert = ''" /></div>
-          <button type="button" class="proto-e-act" @click="emit('unhighlight'); ouvert = ''">Aucune</button>
-        </div>
+      <button type="button" class="proto-e-act" title="Surlignage" aria-label="Surlignage" :aria-pressed="ouvert === 'highlight'" :aria-expanded="ouvert === 'highlight'" @click="basculer('highlight')">
+        <span class="proto-f__ic-couleur"><Highlighter :size="15" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.highlight || 'transparent' }" /></span>
+      </button>
+      <div v-if="ouvert === 'highlight'" class="proto-f__inline-section" role="group" aria-label="Surlignage">
+        <div class="proto-f__swatches"><button v-for="c in PALETTE_SURLIGNEUR" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="choisir('highlight', c.value)" /></div>
+        <button type="button" class="proto-e-act" @click="choisir('unhighlight')">Aucune</button>
+        <label class="proto-e-act">Personnalisée… <input type="color" aria-label="Personnalisée" @input="choisir('highlight', ($event.target as HTMLInputElement).value)" /></label>
       </div>
     </div>
     <div class="proto-f__groupe">
@@ -109,14 +106,13 @@ const tr = ref(2); const tc = ref(2)
       <button type="button" class="proto-e-act" :aria-pressed="etat.orderedList" title="Liste numérotée" aria-label="Liste numérotée" @click="emit('ordered')"><ListOrdered :size="15" aria-hidden="true" /></button>
     </div>
     <div class="proto-f__groupe">
-      <button type="button" class="proto-e-act" title="Insérer une figure" aria-label="Insérer une figure" @click="emit('figure')"><ImageIcon :size="15" aria-hidden="true" /></button>
-      <div class="proto-f__picker">
-        <button type="button" class="proto-e-act" :disabled="etat.dansTableauC" title="Insérer un tableau" aria-label="Insérer un tableau" aria-haspopup="dialog" :aria-expanded="ouvert === 'table'" @click="basculer('table')"><TableIcon :size="15" aria-hidden="true" /></button>
-        <div v-if="ouvert === 'table'" class="proto-menu proto-menu--flottant proto-f__popover proto-f__table-picker" role="dialog" aria-label="Insérer un tableau" @mousedown.stop>
-          <div class="proto-menu__titre">Lignes × colonnes</div>
-          <div class="proto-f__picker-row"><input type="number" min="1" max="10" v-model.number="tr" aria-label="Lignes" /> × <input type="number" min="1" max="10" v-model.number="tc" aria-label="Colonnes" /></div>
-          <button type="button" class="proto-e-act" @click="emit('table', tr, tc); ouvert = ''">Insérer</button>
-        </div>
+      <button type="button" class="proto-e-act" title="Insérer une image" aria-label="Insérer une image" @click="emit('image')"><ImageIcon :size="15" aria-hidden="true" /></button>
+      <button type="button" class="proto-e-act" title="Insérer une figure" aria-label="Insérer une figure" @click="emit('figure')"><ChartScatter :size="15" aria-hidden="true" /></button>
+      <button type="button" class="proto-e-act" :disabled="etat.dansTableauC" title="Insérer un tableau" aria-label="Insérer un tableau" :aria-pressed="ouvert === 'table'" :aria-expanded="ouvert === 'table'" @click="basculer('table')"><TableIcon :size="15" aria-hidden="true" /></button>
+      <div v-if="ouvert === 'table'" class="proto-f__inline-section" role="group" aria-label="Insérer un tableau">
+        <div class="proto-f__menu-titre">Lignes × colonnes</div>
+        <div class="proto-f__picker-row"><input type="number" min="1" max="10" v-model.number="tr" aria-label="Lignes" /> × <input type="number" min="1" max="10" v-model.number="tc" aria-label="Colonnes" /></div>
+        <button type="button" class="proto-e-act" @click="choisir('table', tr, tc)">Insérer</button>
       </div>
     </div>
     <div class="proto-f__groupe">
@@ -133,6 +129,17 @@ const tr = ref(2); const tc = ref(2)
       </select>
     </label>
     <button type="button" class="proto-e-act proto-e-act--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @click="emit('figureDelete')"><Trash2 :size="13" aria-hidden="true" /></button>
+  </div>
+
+  <div v-if="etat.imageSelectionnee" class="proto-f__contextuelle" role="toolbar" aria-label="Image" @mousedown.stop.prevent>
+    <span class="proto-f__ctx-titre">Image</span>
+    <label>Largeur
+      <select class="proto-f__select" aria-label="Largeur" :value="etat.imageWidth" @change="emit('imageWidth', ($event.target as HTMLSelectElement).value)">
+        <option value="100%">pleine</option><option value="50%">½</option><option value="33%">⅓</option>
+      </select>
+    </label>
+    <label>Texte alternatif <input class="proto-f__select" type="text" aria-label="Texte alternatif" required @change="emit('imageAlt', ($event.target as HTMLInputElement).value)" /></label>
+    <button type="button" class="proto-e-act proto-e-act--danger" title="Supprimer l'image" aria-label="Supprimer l'image" @click="emit('imageDelete')"><Trash2 :size="13" aria-hidden="true" /></button>
   </div>
 
   <div v-if="etat.inTable" class="proto-f__contextuelle proto-f__tableau" role="toolbar" aria-label="Tableau" @mousedown.stop.prevent>
@@ -153,31 +160,26 @@ const tr = ref(2); const tc = ref(2)
       <button type="button" class="proto-e-act proto-e-act--danger" title="Supprimer le tableau" aria-label="Supprimer le tableau" @click="emit('deleteTable')"><Trash2 :size="13" aria-hidden="true" /></button>
     </div>
     <div class="proto-f__groupe proto-f__cellstyle">
-      <div class="proto-f__picker">
-        <button type="button" class="proto-e-act" title="Remplissage" aria-label="Remplissage" aria-haspopup="dialog" @click="basculer('fill')"><PaintBucket :size="13" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.cell.background || 'transparent' }" /></button>
-        <div v-if="ouvert === 'fill'" class="proto-menu proto-menu--flottant proto-f__popover" role="dialog" aria-label="Remplissage" @mousedown.stop>
-          <div class="proto-f__swatches"><button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="emit('setCell', 'background', c.value); ouvert = ''" /></div>
-          <button type="button" class="proto-e-act" @click="emit('setCell', 'background', null); ouvert = ''">Aucune</button>
-          <label class="proto-e-act">Personnalisée <input type="color" aria-label="Couleur personnalisée" @input="emit('setCell', 'background', ($event.target as HTMLInputElement).value)" /></label>
-        </div>
-      </div>
-      <div class="proto-f__picker">
-        <button type="button" class="proto-e-act" title="Bordure" aria-label="Bordure" aria-haspopup="dialog" @click="basculer('border')"><Square :size="13" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.cell.borderColor || 'transparent' }" /></button>
-        <div v-if="ouvert === 'border'" class="proto-menu proto-menu--flottant proto-f__popover" role="dialog" aria-label="Bordure" @mousedown.stop>
-          <div class="proto-f__borders"><span><label><input type="checkbox" :checked="etat.cell.borderTop" @change="emit('setCell','borderTop',($event.target as HTMLInputElement).checked)" />haut</label><label><input type="checkbox" :checked="etat.cell.borderRight" @change="emit('setCell','borderRight',($event.target as HTMLInputElement).checked)" />droite</label><label><input type="checkbox" :checked="etat.cell.borderBottom" @change="emit('setCell','borderBottom',($event.target as HTMLInputElement).checked)" />bas</label><label><input type="checkbox" :checked="etat.cell.borderLeft" @change="emit('setCell','borderLeft',($event.target as HTMLInputElement).checked)" />gauche</label></span></div>
-          <div class="proto-f__swatches"><button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="emit('setCell', 'borderColor', c.value)" /></div>
-          <label>Largeur <input type="number" min="1" max="3" :value="etat.cell.borderWidth" @change="emit('setCell','borderWidth',Number(($event.target as HTMLInputElement).value))" /></label>
-        </div>
-      </div>
+      <button type="button" class="proto-e-act" title="Remplissage" aria-label="Remplissage" :aria-pressed="ouvert === 'fill'" :aria-expanded="ouvert === 'fill'" @click="basculer('fill')"><PaintBucket :size="13" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.cell.background || 'transparent' }" /></button>
+      <button type="button" class="proto-e-act" title="Bordure" aria-label="Bordure" :aria-pressed="ouvert === 'border'" :aria-expanded="ouvert === 'border'" @click="basculer('border')"><Square :size="13" aria-hidden="true" /><span class="proto-f__bar-couleur" :style="{ background: etat.cell.borderColor || 'transparent' }" /></button>
       <label class="proto-f__cellpad">Marge
         <select class="proto-f__select" @change="emit('setCell', 'padding', ($event.target as HTMLSelectElement).value)"><option value="none">Aucun</option><option value="small">Fin</option><option value="normal">Normal</option></select>
       </label>
       <label class="proto-f__cellpad">Vertical
         <select class="proto-f__select" @change="emit('setCell', 'verticalAlign', ($event.target as HTMLSelectElement).value)"><option value="top">Haut</option><option value="middle">Milieu</option><option value="bottom">Bas</option></select>
       </label>
-    </div>
-    <div class="proto-f__groupe">
-      <button type="button" class="proto-e-act" title="Retirer le style de cellule" aria-label="Retirer le style" @click="emit('retirerCell')">Retirer</button>
+      <div v-if="ouvert === 'fill'" class="proto-f__inline-section" role="group" aria-label="Remplissage">
+        <div class="proto-f__swatches"><button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="choisir('setCell', 'background', c.value)" /></div>
+        <button type="button" class="proto-e-act" @click="choisir('setCell', 'background', null)">Aucune</button>
+        <label class="proto-e-act">Personnalisée… <input type="color" aria-label="Personnalisée" @input="choisir('setCell', 'background', ($event.target as HTMLInputElement).value)" /></label>
+      </div>
+      <div v-if="ouvert === 'border'" class="proto-f__inline-section" role="group" aria-label="Bordure">
+        <div class="proto-f__borders"><span><label><input type="checkbox" :checked="etat.cell.borderTop" @change="emit('setCell','borderTop',($event.target as HTMLInputElement).checked)" />haut</label><label><input type="checkbox" :checked="etat.cell.borderRight" @change="emit('setCell','borderRight',($event.target as HTMLInputElement).checked)" />droite</label><label><input type="checkbox" :checked="etat.cell.borderBottom" @change="emit('setCell','borderBottom',($event.target as HTMLInputElement).checked)" />bas</label><label><input type="checkbox" :checked="etat.cell.borderLeft" @change="emit('setCell','borderLeft',($event.target as HTMLInputElement).checked)" />gauche</label></span></div>
+        <div class="proto-f__swatches"><button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="proto-f__swatch" :title="c.label" :aria-label="c.label" :style="{ background: c.value }" @click="emit('setCell', 'borderColor', c.value)" /></div>
+        <button type="button" class="proto-e-act" @click="emit('setCell', 'borderColor', null)">Aucune</button>
+        <label class="proto-e-act">Personnalisée… <input type="color" aria-label="Personnalisée" @input="emit('setCell', 'borderColor', ($event.target as HTMLInputElement).value)" /></label>
+        <label>Largeur <input type="number" min="1" max="3" :value="etat.cell.borderWidth" @change="emit('setCell','borderWidth',Number(($event.target as HTMLInputElement).value))" /></label>
+      </div>
     </div>
   </div>
 </template>

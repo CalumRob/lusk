@@ -23,7 +23,7 @@ import Highlight from '@tiptap/extension-highlight'
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table'
 
 import FigureNodeView from './FigureNodeView.vue'
-import { SlashF } from './slashF'
+
 
 export const NIVEAUX_TITRE = [2, 3] as const
 
@@ -80,10 +80,11 @@ export const VALIGNS_CELL: readonly { id: VAlignCell; label: string }[] = [
 
 const CELL_ATTRS = {
   background: { default: null as string | null },
-  borderTop: { default: false },
-  borderRight: { default: false },
-  borderBottom: { default: false },
-  borderLeft: { default: false },
+  // bordure 1 px sur chaque cellule par défaut (nouvelle table) ; retirable par cellule
+  borderTop: { default: true },
+  borderRight: { default: true },
+  borderBottom: { default: true },
+  borderLeft: { default: true },
   borderColor: { default: null as string | null },
   borderWidth: { default: 1 }, // 1–3 px
   padding: { default: 'normal' as PaddingCell },
@@ -161,6 +162,27 @@ declare module '@tiptap/core' {
     }
   }
 }
+/* ------------------------------------------------------------- image */
+
+/** `image` node (distinct du `figure` placeholder) ; src data-URL ; alt requis ; largeur. */
+export const ImageF = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      src: { default: null as string | null },
+      alt: { default: '' },
+      title: { default: null as string | null },
+      width: { default: '100%' },
+    }
+  },
+  parseHTML() { return [{ tag: 'img[src]' }] },
+  renderHTML({ HTMLAttributes }) { return ['img', HTMLAttributes] },
+})
+
 /* ------------------------------------------------------------- table */
 
 
@@ -179,6 +201,7 @@ export const TableF = Table.extend({
       const tableEl = (view as any).table as HTMLElement
       if (!hasHeader) tableEl.setAttribute('role', 'presentation')
       else tableEl.removeAttribute('role')
+      tableEl.style.minWidth = '' // pas de min-width forcé ; largeur ≤ page, pas de scroll interne
     }
     return ({ node, view, HTMLAttributes }: any) => {
       const v = new TableView(node, cellMinWidth, view, HTMLAttributes)
@@ -286,6 +309,7 @@ export function extensionsF(): unknown[] {
     }),
     DocFSimple,
     FigureF,
+    ImageF,
     // styles de texte (MIT @tiptap/extension-text-style + text-align + highlight)
     TextStyle,
     Color,
@@ -299,7 +323,7 @@ export function extensionsF(): unknown[] {
     TableCellF,
     TableHeaderF,
     CommandesF,
-    SlashF,
+
   ]
 }
 
@@ -336,10 +360,10 @@ export function pageDemoF(): JSONContent {
       },
       // un paragraphe centré
       p('Les épisodes extrêmes deviennent plus fréquents ; les communes s’adaptent.', { textAlign: 'center' }),
-      // 2 colonnes sans bordure : texte + cellule « Cadre »
+      // 2 colonnes : texte + cellule encadrée (remplissage + bordure)
       {
         type: 'table', content: [ligne([
-          cellule([p('Un texte dans une cellule sans bordure, sans remplissage.')]),
+          cellule([p('Un texte dans une cellule sans bordure, sans remplissage.')], { borderTop: false, borderRight: false, borderBottom: false, borderLeft: false }),
           cellule([titre('Ce que montrent les données', 3), p('Cellule encadrée : remplissage + bordure.')], {
             background: 'var(--cahier-encadre-fond)', borderTop: true, borderRight: true, borderBottom: true, borderLeft: true,
             borderColor: 'var(--cahier-encadre-bordure)', borderWidth: 1,
@@ -355,15 +379,15 @@ export function pageDemoF(): JSONContent {
             background: 'var(--cahier-encadre-fond)', borderTop: true, borderRight: true, borderBottom: true, borderLeft: true,
             borderColor: 'var(--cahier-encadre-bordure)', borderWidth: 1, verticalAlign: 'middle',
           }),
-          cellule([p('Un texte libre à côté de la cellule encadrée.')]),
+          cellule([p('Un texte libre à côté de la cellule encadrée.')], { borderTop: false, borderRight: false, borderBottom: false, borderLeft: false }),
         ])],
       },
       // petite table de données bordée ; première ligne en gras (formatage texte), pas de th
       {
         type: 'table', content: [
           ligne([entete('Territoire'), entete('Indicateur')]),
-          ligne([cellule([p('Rennes')], {}), cellule([p('+1,7 °C')], {})]),
-          ligne([cellule([p('Nantes')], {}), cellule([p('+1,5 °C')], {})]),
+          ligne([cellule([p('Rennes')], { borderTop: false, borderRight: false, borderBottom: false, borderLeft: false }), cellule([p('+1,7 °C')], { borderTop: false, borderRight: false, borderBottom: false, borderLeft: false })]),
+          ligne([cellule([p('Nantes')], { borderTop: false, borderRight: false, borderBottom: false, borderLeft: false }), cellule([p('+1,5 °C')], { borderTop: false, borderRight: false, borderBottom: false, borderLeft: false })]),
         ],
       },
     ],

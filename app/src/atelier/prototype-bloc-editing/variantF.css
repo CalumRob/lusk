@@ -23,6 +23,8 @@
 }
 /* colonne sommaire : largeur du panel, groupes empilés, 8 px entre groupes */
 #proto-f-toolbar-slot .proto-f__barre { width: 100%; box-sizing: border-box; flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: var(--space-2, 8px); }
+/* round 4 (précisé) : toolbox = boîte séparée sous le sommaire ; sommaire (+ « Ajouter une page ») s'arrête au-dessus ; espacement --space-5 ; fond = couleur de la page Cahier (`--editorial-paper`, même token que « Ajouter une page ») ; largeur = largeur de « Ajouter une page » via le même conteneur (.cahier-spine, width:100%) ; pas de bordure lourde */
+#proto-f-toolbar-slot { display: block; margin-top: var(--space-5, 20px); padding: 0; width: 100%; box-sizing: border-box; border: 0; align-self: stretch; background: var(--editorial-paper); }
 .proto-f__barre { position: sticky; top: var(--cahier-sticky-top, var(--header-height)); }
 .proto-f__groupe { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 /* pas de `.proto-f__groupe + .proto-f__groupe` bordure : pas de lignes parasites */
@@ -43,21 +45,19 @@
 .proto-f__taille { flex-wrap: nowrap; }
 .proto-f__taille-input { min-height: 32px; width: 44px; max-width: 44px; text-align: center; background: var(--editorial-paper, #fff); color: inherit; border: 1px solid var(--editorial-page-border-color, #ddd); }
 
-/* couleur : icône + barre + popover ancré */
+/* couleur : icône + barre ; section INLINE (pas de popover/overlay) */
 .proto-f__picker { position: static; display: inline-flex; }
 .proto-f__ic-couleur { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
 .proto-f__bar-couleur { display: block; width: 14px; height: 3px; border: 1px solid var(--editorial-page-border-color, #ddd); }
-.proto-f__popover {
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 70;
-  display: grid; gap: 6px; min-width: 180px; max-width: calc(100vw - 16px);
-  padding: var(--space-2, 8px); background: var(--editorial-paper, #fff); border: 1px solid var(--editorial-page-border-color, #ddd); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
-}
+/* section inline dans la boîte d'outils, en flux, sous la ligne d'icônes */
+.proto-f__inline-section { flex-basis: 100%; width: 100%; box-sizing: border-box; display: grid; gap: 6px; margin: 4px 0; padding: var(--space-2, 8px); background: var(--editorial-paper, #fff); border: 1px solid var(--editorial-page-border-color, #ddd); border-radius: var(--radius, 4px); }
+.proto-f__menu-titre { font-weight: 700; font-size: 12px; padding: 0 var(--space-1); }
 
-/* grille 20 px, 6 / rangée, 4 px */
-.proto-f__swatches { display: grid; grid-template-columns: repeat(6, 20px); gap: 4px; }
+/* grille 20 px, remplissage auto */
+.proto-f__swatches { display: grid; grid-template-columns: repeat(auto-fill, 20px); gap: 4px; }
 .proto-f__swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--editorial-page-border-color, #ddd); cursor: pointer; }
 .proto-f__swatch--none { background: linear-gradient(to top left, transparent 46%, var(--editorial-ink, #333) 46%, var(--editorial-ink, #333) 54%, transparent 54%); }
-.proto-f__popover-actions { display: flex; gap: 4px; }
+.proto-f__inline-section .proto-f__swatches { grid-template-columns: repeat(auto-fill, 20px); }
 
 /* barre contextuelle : hors flux, compacte, ne décale rien */
 .proto-f__contextuelle { position: static; margin-bottom: 8px; gap: 4px; border-radius: var(--radius, 4px); }
@@ -66,7 +66,6 @@
 .proto-f__cellstyle select { max-width: 90px; }
 .proto-f__cellpad { display: inline-flex; align-items: center; gap: 2px; }
 .proto-f__borders { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.proto-f__table-picker { min-width: 160px; }
 .proto-f__picker-row { display: flex; align-items: center; gap: var(--space-1); }
 .proto-f__picker-row input { width: 56px; }
 .proto-f__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -107,14 +106,15 @@
 .proto-f .proto-f-figure figcaption { font-size: 0.85rem; color: var(--muted, #666); }
 
 /* ---- Tables : sans bordure ni remplissage par défaut ---- */
-.proto-f .ProseMirror table { width: 100%; border-collapse: collapse; border-spacing: 0; table-layout: fixed; margin: 0; }
-.proto-f .ProseMirror table :is(td, th) { border: none; padding: var(--space-2, 8px); vertical-align: top; min-width: 48px; overflow-wrap: anywhere; position: relative; }
+/* round 4 : pas de scroll interne ; tableau ≤ largeur de page ; largeur 100% ; colonnes proportions conservées ; contenu coupé */
+.proto-f .ProseMirror table { border-collapse: collapse; border-spacing: 0; table-layout: fixed; width: 100%; max-width: 100%; min-width: 0; margin: 0; }
+.proto-f .ProseMirror table :is(td, th) { border: none; padding: var(--space-2, 8px); min-width: 0; overflow-wrap: anywhere; word-break: break-word; position: relative; }
 .proto-f .ProseMirror table :is(td, th) :is(p, h1, h2, h3, ul, ol) { margin: 0; }
 .proto-f .ProseMirror table :is(td, th) > * + * { margin-top: var(--space-1, 4px); }
 .proto-f .ProseMirror table th { font-weight: 700; text-align: left; }
 /* table de données : en-tête visible (poids + filet bas) ; table de mise en page : rien */
 .proto-f .ProseMirror table:not([role='presentation']) th { border-bottom: 2px solid var(--cahier-encadre-bordure, var(--editorial-ink, #333)); background: color-mix(in srgb, var(--editorial-paper-deep, #eee) 45%, transparent); }
-.proto-f .ProseMirror .tableWrapper { overflow-x: auto; max-width: 100%; }
+.proto-f .ProseMirror .tableWrapper { max-width: 100%; /* pas de scroll interne */ }
 .proto-f .ProseMirror .selectedCell { position: relative; }
 .proto-f .ProseMirror .selectedCell::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent-primary) 14%, transparent); pointer-events: none; }
 .proto-f .ProseMirror .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background-color: var(--accent-primary, #b3261e); pointer-events: none; cursor: col-resize; }
@@ -133,11 +133,10 @@
   .proto-f .proto-f-figure[data-largeur='moitie'], .proto-f .proto-f-figure[data-largeur='tiers'] { width: 100%; }
   /* le prototype switcher ne recouvre pas la barre ; ou masqué en édition */
   body:has(.proto-f--modifier) .proto-switcher { display: none; }
-  /* prosemirror-tables pose min-width inline (cellMinWidth × colonnes) ; on force la grille + défilement interne */
-  .proto-f .ProseMirror table { min-width: 480px !important; }
+  /* section inline : dans la barre du bas, au-dessus de la ligne d'icônes ; barre dans le viewport ; pas de popover */
+  .proto-f__barre { flex-wrap: wrap; max-width: 100vw; }
+  .proto-f__barre .proto-f__groupe { flex-wrap: wrap; }
+  .proto-f__inline-section { order: -1; max-width: 100vw; }
+  /* tables : pas d'empilement ; grille + défilement interne seulement si plus large que la page */
   /* tout tableau garde sa grille et défile horizontalement ; pas d'empilement */
 }
-
-/* colour inline section in toolbox flow (no overlay/popover) */
-.proto-f__popover { position: static; margin: 4px 0; width: 100%; box-sizing: border-box; display: grid; gap: 6px; padding: var(--space-2,8px); background: var(--editorial-paper,#fff); border: 1px solid var(--editorial-page-border-color,#ddd); border-radius: var(--radius,4px); }
-.proto-f__popover .proto-f__swatches { grid-template-columns: repeat(auto-fill, 20px); }

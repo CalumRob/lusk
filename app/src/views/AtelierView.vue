@@ -1273,7 +1273,7 @@ onBeforeUnmount(() => {
               @ajouter="ajouterPage"
               @deplacer-vers="deplacerVers"
             />
-            <div v-if="prototypeVariant === 'F'" id="proto-f-toolbar-slot" class="proto-f-toolbar-slot"></div>
+            <div v-if="prototypeVariant === 'F' && !apercuProtoE" id="proto-f-toolbar-slot" class="proto-f-toolbar-slot"></div>
           </aside>
 
           <div class="cahier-main">
