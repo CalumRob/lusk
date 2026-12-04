@@ -187,8 +187,11 @@ def test_fixed_aggregate_reads_peer_population_only_when_rank_is_requested(
     # `_aedar_summary_peer_rank` seam (same member values -> same rank/size/ties
     # (2,3,2) / nulls when focal unavailable). Rank law proven on real
     # PostgreSQL in the guarded `_aedar_peer_rank_sql` tests.
-    monkeypatch.setattr(aedar_reads, "_aedar_summary_peer_rank",
-                        lambda *_a, **_k: ((2, 3, 2) if focal_available else (None, None, None)))
+    def rank_seam(*args, **kwargs):
+        member_ids = args[2] if len(args) > 2 else kwargs.get("member_ids")
+        calls.append(("rank_members", tuple(sorted(member_ids or ()))))
+        return (2, 3, 2) if focal_available else (None, None, None)
+    monkeypatch.setattr(aedar_reads, "_aedar_summary_peer_rank", rank_seam)
     marker = ("comparison-v1", "2026-v1", "aedar-v1", "reference-v1", "input-v1", {}, None, None, None)
     facet = {"direction": "high"}
 
@@ -204,8 +207,17 @@ def test_fixed_aggregate_reads_peer_population_only_when_rank_is_requested(
     assert comparison["status"] == ("measured" if focal_available else "not_available")
     assert comparison["coverage_status"] == ("covered" if focal_available else None)
     assert ("peer_ids" in calls) is expected_rank
-    expected_ids = ("35238",) if not expected_rank else tuple(sorted(peers))
-    assert ("summary", expected_ids) in calls
+    # `_aedar_territory_summary_snapshot` reads the FOCAL only; the peer
+    # population is read by `_aedar_summary_peer_rank` (shared SQL), never a
+    # full member read.
+    assert ("summary", ("35238",)) in calls
+    # The peer population is read ONLY when a rank is requested: the SQL rank
+    # seam is called exactly once with member ids == sorted(peers), else not.
+    rank_calls = [c for c in calls if c[0] == "rank_members"]
+    if expected_rank:
+        assert rank_calls == [("rank_members", tuple(sorted(peers)))]
+    else:
+        assert not rank_calls
     if expected_rank and focal_available:
         assert comparison["rank_size"] == 3
         if fields is None:

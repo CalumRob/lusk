@@ -1483,10 +1483,11 @@ def _aedar_prepare_fixed_aggregate_batch(conn, territory_type, territory_id, con
 
     rank_measures = set(batch.get("rank_measures", ()))
     peer_ids = (batch.get("peer_ids") or [territory_id]) if rank_measures else [territory_id]
-    territorial_ids = sorted(set(peer_ids) | {territory_id})
-    summary_measures = sorted(set(measures) | set(rank_measures))
-    summary = _aedar_territory_summary_snapshot(conn, territory_type, territorial_ids, summary_measures)
-    territorial = _aedar_summary_records(summary, summary_measures, territorial_ids)
+    rank_peer_ids = sorted(set(peer_ids) | {territory_id})
+    # Focal reading + provenance only; the full peer population is NOT read
+    # into Python (member validation for rank is set-wise in SQL).
+    summary = _aedar_territory_summary_snapshot(conn, territory_type, [territory_id], measures)
+    territorial = _aedar_summary_records(summary, measures, [territory_id])
     if context not in ("density_class", "littoral"):
         group_snapshot = _aedar_territory_summary_snapshot(conn, group_type, [group_id], measures)
         if group_snapshot["content_version"] != summary["content_version"]:
@@ -1496,6 +1497,7 @@ def _aedar_prepare_fixed_aggregate_batch(conn, territory_type, territory_id, con
     provenance = _aedar_summary_provenance(summary)
     return {"group_id": group_id, "group_type": group_type,
             "groups": groups, "territorial": territorial, "provenance": provenance,
+            "rank_peer_ids": rank_peer_ids,
             "rank_measures": rank_measures,
             "summary_content_version": summary["content_version"]}
 
@@ -1765,8 +1767,7 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
     if prepared:
         group_id, reference_type = prepared["group_id"], prepared["group_type"]
         group = prepared["groups"].get(measure)
-        peer_records = prepared["territorial"].get(measure, {})
-        focal_record = peer_records.get(territory_id)
+        focal_record = prepared["territorial"].get(measure, {}).get(territory_id)
         provenance = prepared["provenance"]
         summary_content_version = prepared["summary_content_version"]
         if group is None:
@@ -1809,13 +1810,14 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
             raise HTTPException(422, "AEDAR comparison context is not declared")
         peer_ids = (_aedar_fixed_peer_ids(conn, territory_type, territory_id, context)
                     if wants_rank else [territory_id])
-        summary = _aedar_territory_summary_snapshot(conn, territory_type, peer_ids, [measure])
+        # Focal reading + provenance only: the full member population is NOT
+        # read into Python; member validation/completeness/provenance for rank
+        # happen once, set-wise in SQL, inside `_aedar_summary_peer_rank`.
+        summary = _aedar_territory_summary_snapshot(conn, territory_type, [territory_id], [measure])
         if summary_content_version is not None and summary_content_version != summary["content_version"]:
             raise HTTPException(503, "AEDAR territory summary publication changed within the read snapshot")
         summary_content_version = summary["content_version"]
-        peer_records = {territory_id: summary["records"][(territory_id, measure)]
-                        for territory_id in peer_ids}
-        focal_record = peer_records.get(territory_id)
+        focal_record = summary["records"].get((territory_id, measure))
         provenance = _aedar_summary_provenance(summary)
     if focal_record is None:
         raise HTTPException(404, "No published focal AEDAR value")
@@ -1830,9 +1832,10 @@ def _aedar_fixed_aggregate_snapshot(conn, territory_type, territory_id, context,
         # Shared SQL rank law over the resolved peer population; the member
         # values are read set-wise in SQL, one row back. Peers not satisfying
         # the compatibility law are ineligible (never zeroed or ranked).
-        peer_ids = sorted(set(peer_records) | {territory_id})
         rank, rank_size, rank_ties = _aedar_summary_peer_rank(
-            conn, territory_type, peer_ids, measure, territory_id, direction)
+            conn, territory_type,
+            (prepared.get("rank_peer_ids") if prepared else sorted(set(peer_ids) | {territory_id})),
+            measure, territory_id, direction)
     result = {
         "comparison_context": context,
         "group_id": group_id,
