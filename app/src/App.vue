@@ -22,6 +22,7 @@ const afficherPied = computed(() => route.meta.sansPied !== true)
  *  re-draws on navigation and on territory tab switches, as it did on the
  *  fiche. */
 const afficherFiligrane = computed(() => route.meta.filigrane !== false)
+const estTerritoire = computed(() => route.name === 'territoire')
 const themeFiligrane = computed<Theme | null>(() => {
   const demande = route.query.theme
   if (typeof demande === 'string' && (THEMES_CANONIQUES as readonly string[]).includes(demande)) {
@@ -31,14 +32,32 @@ const themeFiligrane = computed<Theme | null>(() => {
   if (route.name === 'territoire') return THEME_DEFAUT
   return null
 })
+/** The canvas background lives on main (the watermark's stacking context) so the
+ *  z-index:-1 watermark paints above it but below page content — same layer as
+ *  origin/main's territory host (transparent fiche-corps over the fiche wash). */
+const fondMain = computed(() => {
+  if (estTerritoire.value) {
+    return themeFiligrane.value ? `var(--theme-${themeFiligrane.value}-wash)` : 'var(--surface-secondary)'
+  }
+  if (route.name === 'atelier') {
+    // The Atelier uses the production fiche tint as its canvas.
+    return 'var(--theme-mobilite-wash)'
+  }
+  return undefined
+})
 </script>
 
 <template>
   <div class="app-shell">
     <a class="lien-evitement" href="#contenu-principal">Passer au contenu</a>
     <AppHeader />
-    <main class="app-main" id="contenu-principal">
-      <FiligraneFiche v-if="afficherFiligrane" :key="route.fullPath" :theme="themeFiligrane" />
+    <main class="app-main" id="contenu-principal" :style="fondMain ? { background: fondMain } : undefined">
+      <FiligraneFiche
+        v-if="afficherFiligrane"
+        :key="String(route.fullPath)"
+        :theme="themeFiligrane"
+        :zone-selector="estTerritoire ? '.fiche-corps' : undefined"
+      />
       <RouterView />
     </main>
     <AppFooter v-if="afficherPied" />
@@ -58,6 +77,7 @@ const themeFiligrane = computed<Theme | null>(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
+  transition: background-color 300ms ease-in-out;
 }
 
 .lien-evitement {

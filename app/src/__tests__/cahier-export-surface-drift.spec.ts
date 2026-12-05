@@ -117,7 +117,7 @@ const MENTION_ONLY: Readonly<Record<string, readonly string[]>> = {
     'cahierNativePdf.ts', 'cahierPdfComposer.ts', 'cahierPdfGrammaire.ts',
     'cahierPdfPalette.ts', 'useCahierBaselineGrid.ts',
   ],
-  '.cahier-page': ['CahierAedarOverviewSection.vue', 'useCahierBaselineGrid.ts', 'AtelierView.vue'], // `cahier-pages`
+  '.cahier-page': ['CahierAedarOverviewSection.vue', 'useCahierBaselineGrid.ts', 'AtelierView.vue', 'FiligraneFiche.vue'], // `cahier-pages` + watermark avoidance selector
   '.page-heading': [
     'BoutonComparaison.vue', 'TerritoireView.vue', 'comparisonContext.ts',
     'cahierPdfComposer.ts', 'cahierPdfGrammaire.ts', 'cahierPdfPalette.ts',

@@ -110,6 +110,7 @@ describe('FiligraneFiche — couleur d’accent', () => {
 describe('FiligraneFiche — le tirage', () => {
   beforeEach(() => {
     Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true })
     boite({ largeur: 1000, hauteur: 800 })
   })
 
@@ -121,13 +122,33 @@ describe('FiligraneFiche — le tirage', () => {
     await flushPromises()
 
     const style = wrapper.attributes('style')
-    // viewport 1024 → bornes [40.96, 655.36] → alea 0.5 → largeur 348.16
+    // viewport 1024 -> bornes [40.96, 655.36] -> alea 0.5 -> largeur 348.16
+    // zone 800px <= viewport 900px: draw height is the zone height (no clamp).
     expect(parseFloat(valeurStyle(style, 'left')!)).toBeCloseTo(325.92, 1)
     expect(parseFloat(valeurStyle(style, 'width')!)).toBeCloseTo(348.16, 1)
     expect(parseFloat(valeurStyle(style, 'top')!)).toBeCloseTo(
       0.5 * (800 - 348.16 * RAPPORT_ERMINE),
       1,
     )
+  })
+
+  it('clamps draw height to the viewport so a tall host keeps the watermark on the first screen', async () => {
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true })
+    boite({ largeur: 1000, hauteur: 4746 })
+    const wrapper = mount(FiligraneFiche, {
+      props: { theme: null },
+      global: { provide: { [FILIGRANE_ALEA_KEY]: aleaAvec([0.5, 0.5, 0.5]) } },
+    })
+    await flushPromises()
+
+    const style = wrapper.attributes('style')
+    const top = parseFloat(valeurStyle(style, 'top')!)
+    const width = parseFloat(valeurStyle(style, 'width')!)
+    const height = width * RAPPORT_ERMINE
+    // Positioned against viewport height (900), not the 4746px host.
+    expect(top).toBeCloseTo(0.5 * (900 - 348.16 * RAPPORT_ERMINE), 1)
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(top + height).toBeLessThanOrEqual(900)
   })
 
   it('waits for a zero-sized zone, then draws exactly once when it gains size', async () => {
