@@ -215,31 +215,83 @@ def test_503_cases_through_real_member_sources_legacy_and_blocs(monkeypatch):
             assert row[0:3] == (3, 3, 1)  # rank/size/ties
             assert row[3] == 0 and row[4] == 1 and row[5] == 3
 
-            # bloc invalid member
-            conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
-            for tid, val, status in [('22001',1.0,1),('22002',2.0,1),('22003',None,1)]:
-                conn.execute("""INSERT INTO cellule_bloc VALUES
-                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[%s]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val,status))
-                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0','s1','v1')""",(tid,))
+            # Drive the Bloc source through _aedar_summary_peer_rank in store mode
+            # (same guard as legacy) and assert 503s/messages in main's order.
+            monkeypatch.setattr("api.aedar_reads._cellule_store_mode", lambda _conn: True)
+            monkeypatch.setattr("api.aedar_reads.aedar_typequ_registry_size", lambda: reg)
+            monkeypatch.setattr("api.aedar_reads.aedar_publication_resource_id", lambda: 'aedar')
+            monkeypatch.setattr("api.aedar_reads._cellule_summary_version", lambda _d: 'sv1')
+            monkeypatch.setattr("api.aedar_reads._cellule_descriptor", lambda _conn, _v=None: {"descriptor": {"publication": {}}})
+            monkeypatch.setattr("api.aedar_reads._cellule_packed_position", lambda _d, _m: 1)
+            # _cellule_summary_bloc_key is NOT monkeypatched: it derives the key from stored blocs.
+
+            def _reset_bloc(rows_data, sources_data, extra_source_vintage=None):
+                conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
+                if extra_source_vintage:
+                    conn.execute("""INSERT INTO source_vintage VALUES (%s,%s,'u2','l','a',NULL,NULL) ON CONFLICT DO NOTHING""", extra_source_vintage)
+                for tid, val, status, n_typequ, n_addresses, n_observed, cov in rows_data:
+                    conn.execute("""INSERT INTO cellule_bloc VALUES
+                        ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[%s]::smallint[],NULL,NULL,%s,%s,%s,%s,true)""",
+                        (tid, val, status, n_addresses, n_observed, n_typequ, cov))
+                for tid, sid, vid in sources_data:
+                    conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0',%s,%s)""", (tid, sid, vid))
+
+            # missing member (incomplete) -> main's message, first in order
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',2.0,1,235,100,10,'covered')],
+                        [('22001','s1','v1'),('22002','s1','v1')])  # 22003 missing
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.status_code == 503
+            assert exc.value.detail == "AEDAR territory summary is incomplete for the requested projection"
+
+            # invalid member
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',2.0,1,235,100,10,'covered'),
+                         ('22003',None,1,235,100,10,'covered')],  # measured but NULL -> invalid
+                        [('22001','s1','v1'),('22002','s1','v1'),('22003','s1','v1')])
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.status_code == 503
+            assert exc.value.detail == "AEDAR territory summary contains an invalid reading"
+
+            # two provenances
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',2.0,1,235,100,10,'covered'),
+                         ('22003',3.0,1,235,100,10,'covered')],
+                        [('22001','s1','v1'),('22002','s2','v2'),('22003','s1','v1')],
+                        extra_source_vintage=('s2','v2'))
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.status_code == 503
+            assert exc.value.detail == "AEDAR territory summary provenance is inconsistent"
+
+            # order: incomplete wins over invalid/provenance (main's order)
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',None,1,235,100,10,'covered')],  # invalid + 22003 missing
+                        [('22001','s1','v1'),('22002','s1','v1')])
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.detail == "AEDAR territory summary is incomplete for the requested projection"
+
+            # raw-count checks (extra): bloc invalid/provenance/missing counts via real SQL
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',2.0,1,235,100,10,'covered'),
+                         ('22003',None,1,235,100,10,'covered')],
+                        [('22001','s1','v1'),('22002','s1','v1'),('22003','s1','v1')])
+            sql, params = _aedar_peer_rank_sql(_AEDAR_SUMMARY_MEMBER_STORE_SOURCE,
+                                               (reg, reg, 'aedar', 'sv1', 'commune', ids, '0', 1),
+                                               '22001', 'high')
             row = conn.execute(sql, params).fetchone()
             assert row[3] >= 1  # n_invalid
-
-            # bloc two provenances
-            conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
-            conn.execute("""INSERT INTO source_vintage VALUES ('s2','v2','u2','l','a',NULL,NULL)""")
-            for tid, val, sid in [('22001',1.0,'s1'),('22002',2.0,'s2'),('22003',3.0,'s1')]:
-                conn.execute("""INSERT INTO cellule_bloc VALUES
-                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[1]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val))
-                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0',%s,%s)""",(tid,sid, 'v1' if sid=='s1' else 'v2'))
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',2.0,1,235,100,10,'covered'),
+                         ('22003',3.0,1,235,100,10,'covered')],
+                        [('22001','s1','v1'),('22002','s2','v2'),('22003','s1','v1')])
+            sql, params = _aedar_peer_rank_sql(_AEDAR_SUMMARY_MEMBER_STORE_SOURCE,
+                                               (reg, reg, 'aedar', 'sv1', 'commune', ids, '0', 1),
+                                               '22001', 'high')
             row = conn.execute(sql, params).fetchone()
             assert row[4] == 2  # n_provenance
-
-            # bloc missing member
-            conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
-            for tid, val in [('22001',1.0),('22002',2.0)]:  # 22003 missing
-                conn.execute("""INSERT INTO cellule_bloc VALUES
-                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[1]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val))
-                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0','s1','v1')""",(tid,))
+            _reset_bloc([('22001',1.0,1,235,100,10,'covered'),('22002',2.0,1,235,100,10,'covered')],
+                        [('22001','s1','v1'),('22002','s1','v1')])
+            sql, params = _aedar_peer_rank_sql(_AEDAR_SUMMARY_MEMBER_STORE_SOURCE,
+                                               (reg, reg, 'aedar', 'sv1', 'commune', ids, '0', 1),
+                                               '22001', 'high')
             row = conn.execute(sql, params).fetchone()
             assert row[5] == 2  # n_members missing one
         finally:

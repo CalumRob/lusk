@@ -16,10 +16,32 @@ class Boom:
         # B: validity computed in SQL (single law) over assembled rows - not a store read.
         if "unnest(" in sql and "AS t(status" in sql:
             params = args[1] if len(args) > 1 else _kwargs.get("params")
-            n = len(params[2]) if params and len(params) > 2 else 0
+            reg, _reg2, statuses, values, n_typequ_arr, n_addresses_arr, n_observed_arr, coverage_arr = params
+
+            def _valid(status, value, n_typequ, n_addresses, n_observed, coverage):
+                is_finite = isinstance(value, (int, float)) and value == value and abs(value) != float('inf')
+                if status not in ("available", "unavailable"):
+                    return False
+                if status == "available":
+                    if value is None or not is_finite or n_typequ != reg:
+                        return False
+                    if n_addresses is None or n_addresses <= 0 or n_observed is None or n_observed < 0:
+                        return False
+                    if n_observed > reg * n_addresses or coverage != "covered":
+                        return False
+                if status == "unavailable":
+                    if value is not None or n_typequ is not None:
+                        return False
+                    if (n_addresses is not None and n_addresses < 0) or (n_observed is not None and n_observed < 0):
+                        return False
+                return True
+
+            rows = [(_valid(statuses[i], values[i], n_typequ_arr[i], n_addresses_arr[i], n_observed_arr[i], coverage_arr[i]),)
+                    for i in range(len(statuses))]
+
             class _R:
                 def fetchall(self_inner):
-                    return [(True,)] * n
+                    return rows
             return _R()
         raise AssertionError("a preset read must not execute store SQL directly")
 

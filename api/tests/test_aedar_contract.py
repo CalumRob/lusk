@@ -1,4 +1,4 @@
-﻿import inspect
+import inspect
 import re
 from math import fsum
 from pathlib import Path
@@ -432,13 +432,13 @@ def test_aedar_semantic_facts_read_bounds_results_for_all_territory_levels(monke
 
     def fact_row(measures):
         return ("id", "commune", "C401",
-                "STS SECTION TECHNICIEN SUP├ëRIEUR, CPGE CLASSE PR├ëPARATOIRE AUX GRANDES ├ëCOLES",
-                "STS SECTION TECHNICIEN SUP├ëRIEUR, CPGE CLASSE PR├ëPARATOIRE AUX GRANDES\n├ëCOLES",
+                "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES ÉCOLES",
+                "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES\nÉCOLES",
                 "Official description line one\nline two", "C","Services","C4","Publics",
                 "Hors Gamme","hors_gamme",1,{"code_insee": "id"},
                 10, 8, "covered", measures, "aedar_bretagne",
                 "2026-v1", "https://example.test", "ODbL",
-                "┬® OpenStreetMap contributors; donn├®es AEDAR ÔÇö licence ODbL", None, "2026-09-30")
+                "© OpenStreetMap contributors; données AEDAR — licence ODbL", None, "2026-09-30")
 
     expected_level = ["commune"]
 
@@ -490,8 +490,8 @@ def test_aedar_semantic_facts_read_bounds_results_for_all_territory_levels(monke
         assert body["result"][0]["licence"] == "ODbL"
         assert body["result"][0]["measures"]["count_5_walk_share"] == 0
         assert body["result"][0]["typequ_domain_code"] == "C"
-        assert body["result"][0]["typequ_label"] == "STS SECTION TECHNICIEN SUP├ëRIEUR, CPGE CLASSE PR├ëPARATOIRE AUX GRANDES ├ëCOLES"
-        assert body["result"][0]["typequ_hierarchy_label"] == "STS SECTION TECHNICIEN SUP├ëRIEUR, CPGE CLASSE PR├ëPARATOIRE AUX GRANDES\n├ëCOLES"
+        assert body["result"][0]["typequ_label"] == "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES ÉCOLES"
+        assert body["result"][0]["typequ_hierarchy_label"] == "STS SECTION TECHNICIEN SUPÉRIEUR, CPGE CLASSE PRÉPARATOIRE AUX GRANDES\nÉCOLES"
         assert body["result"][0]["typequ_description"] == "Official description line one\nline two"
         assert body["result"][0]["typequ_gamme"] == "Hors Gamme"
         assert body["result"][0]["typequ_gamme_status"] == "hors_gamme"
@@ -500,7 +500,7 @@ def test_aedar_semantic_facts_read_bounds_results_for_all_territory_levels(monke
         assert body["result"][0]["publication_date"] == "2026-09-30"
         assert body["content_version"] == "aedar-v1"
         assert body["reference_content_version"] == "ref-v1"
-        assert body["result"][0]["attribution"] == "┬® OpenStreetMap contributors; donn├®es AEDAR ÔÇö licence ODbL"
+        assert body["result"][0]["attribution"] == "© OpenStreetMap contributors; données AEDAR — licence ODbL"
         # The typed AEDAR response contract still describes the semantic facts envelope.
         AEDARTerritorialAggregateResponse.model_validate(body)
         projected = client.post("/api/resources/read", json={
@@ -1098,6 +1098,7 @@ class _AedarSelectedConnection:
                     value, status = summary["value"], summary["status"]
                     n_typequ, n_addresses = summary["n_typequ"], summary["n_addresses"]
                     n_observed, coverage = summary["n_observed"], summary["coverage_status"]
+                    # Emulate DB-computed valid column (_AEDAR_SUMMARY_VALID_SQL rule).
                     is_finite = isinstance(value, (int, float)) and value == value and abs(value) != float('inf')
                     valid = (status in ("available", "unavailable")
                              and not (status == "available" and (
@@ -1383,7 +1384,7 @@ def _aedar_selected_state():
         records = {}
         for typequ in ("A104", "B207"):
             records[typequ] = {
-                "label": "Alimentation" if typequ == "A104" else "Sant├®",
+                "label": "Alimentation" if typequ == "A104" else "Santé",
                 "n_addresses": spec["n_addresses"],
                 "n_observed": spec["n_observed"][typequ],
                 "coverage": "covered",
@@ -1396,7 +1397,7 @@ def _aedar_selected_state():
                  "coverage": "covered",
                  "measures": {"count_5_walk_mean": 6.0, "count_15_car_share": 0.6,
                               "count_15_car_mean": 15.0}},
-        "B207": {"label": "Sant├®", "n_addresses": 500, "n_observed": 380,
+        "B207": {"label": "Santé", "n_addresses": 500, "n_observed": 380,
                  "coverage": "covered",
                  "measures": {"count_15_car_share": 0.3, "count_15_car_mean": 8.0}},
     }
@@ -1405,7 +1406,7 @@ def _aedar_selected_state():
         "A104": {"label": "Alimentation", "n_addresses": 200, "n_observed": 150,
                  "coverage": "covered",
                  "measures": {"count_15_car_share": 0.7, "count_15_car_mean": 18.0}},
-        "B207": {"label": "Sant├®", "n_addresses": 200, "n_observed": 140,
+        "B207": {"label": "Santé", "n_addresses": 200, "n_observed": 140,
                  "coverage": "covered",
                  "measures": {"count_15_car_share": 0.35, "count_15_car_mean": 9.0}},
     }
@@ -1415,11 +1416,11 @@ def _aedar_selected_state():
                  "coverage": "covered",
                  "measures": {"count_5_walk_mean": 13.0, "count_15_car_share": 0.9,
                               "count_15_car_mean": 30.0}},
-        "B207": {"label": "Sant├®", "n_addresses": 1000, "n_observed": 800,
+        "B207": {"label": "Santé", "n_addresses": 1000, "n_observed": 800,
                  "coverage": "covered",
                  "measures": {"count_15_car_share": 0.5, "count_15_car_mean": 15.0}},
     }
-    # R├®gion registry-wide readings: diversity 1.4, volume 45.0.
+    # Région registry-wide readings: diversity 1.4, volume 45.0.
     def summary(value, n_addresses, n_observed, *, status="available", coverage="covered"):
         return {"value": value, "status": status,
                 "n_typequ": 235 if status == "available" else None,
@@ -1647,7 +1648,7 @@ def test_aedar_selected_comparison_fails_closed_naming_the_failed_member():
 def test_aedar_fixed_same_level_reference_reads_the_region_direct_aggregate():
     from fastapi import HTTPException
     conn = _AedarSelectedConnection(_aedar_selected_state())
-    # EPCI same-level reference: the R├®gion's own direct published aggregate
+    # EPCI same-level reference: the Région's own direct published aggregate
     # ("Moyenne de Bretagne"), never the retired same-level median summaries.
     result = aedar_reads._aedar_comparison_snapshot(conn, "epci", "E1", "same_level",
                                                    "A104", "count_5_walk_mean")
@@ -1658,7 +1659,7 @@ def test_aedar_fixed_same_level_reference_reads_the_region_direct_aggregate():
     assert comparison["group_value"] == 13.0
     assert comparison["group_n_addresses"] == 1000
     assert not any("aedar_comparison_group" in q and "same_level" in q for q in conn.queries)
-    # Same-level stays scoped to EPCI/d├®partement fiches.
+    # Same-level stays scoped to EPCI/département fiches.
     with pytest.raises(HTTPException) as err:
         aedar_reads._aedar_comparison_snapshot(
             _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "same_level",
@@ -1719,7 +1720,7 @@ def test_aedar_fixed_aggregate_reading_serves_direct_reference_and_peer_rank():
     assert (comparison["rank"], comparison["rank_size"], comparison["rank_ties"]) == (2, 2, 1)
     assert result["content_version"] == "cmp-v1" and result["source_snapshot_id"] == "2026-v1"
     # Bretagne context: peers are all Breton communes (18, 30, 30 -> 3e/3),
-    # the reference is the R├®gion's direct aggregate (30 + 15 = 45.0).
+    # the reference is the Région's direct aggregate (30 + 15 = 45.0).
     bretagne = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "commune", "22001", "bretagne",
         None, "meanVolume", None, facets)["result"]
@@ -1749,7 +1750,7 @@ def test_aedar_fixed_aggregate_reading_serves_direct_reference_and_peer_rank():
 
 def test_aedar_fixed_aggregate_same_level_and_density_contexts():
     facets = _aedar_facets()
-    # EPCI same-level: the reference is the R├®gion's direct aggregate; the
+    # EPCI same-level: the reference is the Région's direct aggregate; the
     # rank reads over all Breton EPCIs (E1 23.0, E2 27.0 -> 2e/2).
     same_level = aedar_reads._aedar_comparison_snapshot(
         _AedarSelectedConnection(_aedar_selected_state()), "epci", "E1", "same_level",
@@ -1838,7 +1839,7 @@ def test_aedar_fixed_per_cell_comparison_serves_peer_ranks():
     # High-is-better: one peer is above the focal -> 2e/2, one tie at the focal.
     assert (epci["rank"], epci["rank_size"], epci["rank_ties"]) == (2, 2, 1)
     # Bretagne context: all Breton communes are the peer group (5, 8, 8) and
-    # the reference is the R├®gion's own direct reading (13.0).
+    # the reference is the Région's own direct reading (13.0).
     bretagne = _aedar_fixed_cell(_AedarSelectedConnection(_aedar_fixed_cell_state()),
                                  context="bretagne", fields=rank_fields)
     assert bretagne["group_value"] == 13.0 and bretagne["group_id"] == "53"
@@ -2137,7 +2138,7 @@ def test_aedar_aggregate_comparison_consumes_published_summary_availability():
     assert comparison["rank"] is None and comparison["rank_size"] is None
     assert comparison["n_addresses"] == 10 and comparison["n_observed"] == 16
     assert comparison["coverage_status"] is None
-    assert comparison["group_value"] == pytest.approx(45.0)  # R├®gion reference
+    assert comparison["group_value"] == pytest.approx(45.0)  # Région reference
     # The same incompatible rows as a peer: skipped by the rank of an eligible
     # focal (bretagne peers 22001/22002 eligible, 22003 ineligible -> 2e/2).
     result = aedar_reads._aedar_comparison_snapshot(
@@ -2151,8 +2152,8 @@ def test_aedar_aggregate_comparison_consumes_published_summary_availability():
 def test_aedar_aggregate_law_reads_one_normalized_record_for_both_shapes():
     """One law over one normalized law-input record, for both SQL shapes (#914).
 
-    The two aggregate adapters ÔÇö territorial per-territory rows and the pooled
-    density group ÔÇö emit the same normalized tuple, and the availability law
+    The two aggregate adapters — territorial per-territory rows and the pooled
+    density group — emit the same normalized tuple, and the availability law
     is applied once over it. Every condition fails closed: incomplete
     registry, split provenance, mixed statistic, uncovered rows, disagreeing
     or non-positive address population, bad observed counts, unmeasured

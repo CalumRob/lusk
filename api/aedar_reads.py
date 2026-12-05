@@ -187,6 +187,31 @@ def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
     return rows
 
 
+def _cellule_summary_bloc_key(conn, descriptor, version, territory_type, target_ids):
+    """Summary Bloc key from trusted data (no literal).
+
+    Descriptor-declared key if present; otherwise the key the stored summary
+    Blocs actually carry (same source as ``cellule_store.bloc_rows`` uses).
+    """
+    declared = (_cellule_publication(descriptor)
+                if isinstance((descriptor or {}).get("descriptor"), dict) else {})
+    key = declared.get("summary_bloc_key") or declared.get("bloc_key")
+    if key:
+        return str(key)
+    from api import cellule_store
+    rows = cellule_store.bloc_rows(conn, "aedar", version,
+                                   target_type=territory_type,
+                                   target_ids=list(target_ids)[:1])
+    if rows:
+        return rows[0].bloc_key
+    # Fallback: any bloc for this version/type (target may be absent).
+    rows = cellule_store.bloc_rows(conn, "aedar", version,
+                                   target_type=territory_type)
+    if rows:
+        return rows[0].bloc_key
+    return None
+
+
 def _cellule_summary_rows(conn, territory_type, territory_ids, measures, *, registry_size=None):
     """Legacy `aedar_territory_summary` columns, built from the summary version."""
     from api import cellule_store
@@ -833,9 +858,9 @@ def _aedar_peer_rank_sql(member_source_sql, member_params, focal_id, direction,
 
     `member_source_sql` is the storage-specific adapter producing canonical
     members; `extra_ctes` may prepend shared CTEs. The eligible population
-    (`valid` + finite value) mirrors the producer finite-value rule /
-    `_aedar_summary_reading_valid`, which never turn a missing member into
-    zero. `n_invalid` and `n_provenance` are computed set-wise in SQL over all
+    (`valid` + finite value) mirrors the producer finite-value rule and the
+    summary validity law, which never turn a missing member into zero.
+    `n_invalid` and `n_provenance` are computed set-wise in SQL over all
     members for the caller's 503 refusals; no member rows are returned.
     """
     sql = (
@@ -1630,9 +1655,9 @@ def _aedar_comparison_snapshot(conn, territory_type, territory_id, context,
 
 
 
-# Summary member sources for the shared rank query. `valid` is the SQL form of
-# `_aedar_summary_reading_valid`; `provenance_key` carries the seven provenance
-# fields so `n_provenance == 1` is checked set-wise. Registry size is bound.
+# Summary member sources for the shared rank query. `valid` is the SQL summary
+# validity law (`_AEDAR_SUMMARY_VALID_SQL`); `provenance_key` carries the seven
+# provenance fields so `n_provenance == 1` is checked set-wise. Registry size is bound.
 _AEDAR_SUMMARY_VALID_SQL = """status IN ('available','unavailable')
        AND NOT (status = 'available' AND (value IS NULL
              OR value = 'NaN'::float8 OR value = 'Infinity'::float8 OR value = '-Infinity'::float8
@@ -1662,7 +1687,7 @@ _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE = """SELECT s.territory_id AS terminal_id, s
 # Bloc summary member source: resolve the reading's packed position ONCE
 # (bound %s, 1-based); read values[pos] / statuses[pos] per member directly --
 # no per-member `jsonb_array_elements` + `unnest` expansion. Validity is the
-# SQL form of `_aedar_summary_reading_valid` (measured/unavailable law).
+# SQL summary validity law (`_AEDAR_SUMMARY_VALID_SQL`, measured/unavailable).
 _AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT terminal_id, value,
        (""" + _AEDAR_SUMMARY_VALID_SQL + """) AS valid, provenance_key
   FROM (
@@ -1707,11 +1732,14 @@ def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id
         # packed_axis; read values[pos]/statuses[pos] per member.
         descriptor = _cellule_descriptor(conn, summary_version)
         position = _cellule_packed_position(descriptor, measure)
-        # resource_id param + bloc_key filter (summary blocs use bloc_key "0");
+        # resource_id param + bloc_key filter (key from descriptor/stored blocs);
         # value/n_typequ remapped by the source like _cellule_summary_rows.
+        bloc_key = _cellule_summary_bloc_key(conn, descriptor, summary_version, territory_type, ids)
+        if bloc_key is None:
+            return None, None, None
         member_params = (registry_size, registry_size,
                          aedar_publication_resource_id(),
-                         summary_version, territory_type, ids, "0", position)
+                         summary_version, territory_type, ids, bloc_key, position)
     else:
         member_source = _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE
         member_params = (registry_size, registry_size, territory_type, ids, measure)
@@ -2041,6 +2069,9 @@ def _aedar_selected_comparison_snapshot(conn, territory_type, territory_id, memb
                     sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, direction)
                     rrow = conn.execute(sql, params).fetchone()
                     if rrow is not None:
+                        # Rank triple only: selected per-cell path never raised the
+                        # n_invalid/n_provenance/n_members 503s (it validates the
+                        # focal/member readings via their snapshots above).
                         rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
             focal_measures = focal_row["measures"] or {}
             focal_value = focal_measures.get(measure)
@@ -2152,13 +2183,18 @@ def _aedar_selected_aggregate_snapshot(conn, territory_type, territory_id, resol
                 descriptor = _cellule_descriptor(conn, summary_version)
                 position = _cellule_packed_position(descriptor, measure)
                 if position is not None:
-                    member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
-                    member_params = (reg, reg, aedar_publication_resource_id(),
-                                     summary_version, territory_type, ids_rank, "0", position)
-                    sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, facet["direction"])
-                    rrow = conn.execute(sql, params).fetchone()
-                    if rrow is not None:
-                        rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
+                    bloc_key = _cellule_summary_bloc_key(conn, descriptor, summary_version, territory_type, ids_rank)
+                    if bloc_key is not None:
+                        member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
+                        member_params = (reg, reg, aedar_publication_resource_id(),
+                                         summary_version, territory_type, ids_rank, bloc_key, position)
+                        sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, facet["direction"])
+                        rrow = conn.execute(sql, params).fetchone()
+                        if rrow is not None:
+                            # Rank triple only: the selected summary validates every
+                            # member through its snapshot above; this path never
+                            # raised the n_invalid/n_provenance/n_members 503s.
+                            rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
             else:
                 member_source = _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE
                 member_params = (reg, reg, territory_type, ids_rank, measure)
