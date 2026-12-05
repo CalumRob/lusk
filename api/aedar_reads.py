@@ -681,7 +681,7 @@ def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measu
                 "reference_content_version": marker[2]}
     registry_size = aedar_typequ_registry_size()
     if _cellule_store_mode(conn):
-        rows = _cellule_summary_rows(conn, territory_type, ids, requested, registry_size=registry_size)
+        rows = _cellule_summary_rows(conn, territory_type, ids, requested)
     else:
         rows = conn.execute("""SELECT territory_id,measure,value,status,n_typequ,n_addresses,n_observed,
             coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date,

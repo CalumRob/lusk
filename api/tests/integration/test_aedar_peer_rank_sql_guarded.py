@@ -108,7 +108,7 @@ def test_invalid_reading_and_provenance_counts_are_setwise():
         # ranking still computed, but caller refuses
 
 
-def test_503_cases_through_real_member_sources_legacy_and_blocs():
+def test_503_cases_through_real_member_sources_legacy_and_blocs(monkeypatch):
     """Real member sources (legacy + Blocs): 503 message/order = main's.
 
     Main's order (summary fixed path): incomplete -> invalid -> provenance.
@@ -141,6 +141,10 @@ def test_503_cases_through_real_member_sources_legacy_and_blocs():
                     VALUES ('commune',%s,'meanDiversity',%s,%s,%s,%s,%s,%s,%s,%s,'u','l','a',NULL,NULL)""",
                     (territory_id, value, status, n_typequ, n_addresses, n_observed, coverage_status, source_id, vintage_id))
             ids = ['22001','22002','22003']
+
+            # Force legacy path: real aedar_territory_summary table in our schema.
+            monkeypatch.setattr("api.aedar_reads._cellule_store_mode", lambda _conn: False)
+            monkeypatch.setattr("api.aedar_reads.aedar_typequ_registry_size", lambda: reg)
 
             # one missing member (incomplete) -> main's message, first in order
             conn.execute("DELETE FROM aedar_territory_summary")
@@ -184,6 +188,8 @@ def test_503_cases_through_real_member_sources_legacy_and_blocs():
             assert row[3] >= 1  # n_invalid
 
             # --- bloc real member source ---
+            conn.execute("""CREATE OR REPLACE FUNCTION cellule_statut_nom(s smallint) RETURNS text
+                LANGUAGE sql IMMUTABLE AS $$ SELECT CASE s WHEN 1 THEN 'measured' WHEN 2 THEN 'suppressed' WHEN 3 THEN 'not_available' WHEN 4 THEN 'unsupported' WHEN 5 THEN 'not_published' END $$""")
             conn.execute("""CREATE TABLE cellule_bloc (
                 resource_id text, content_version text, target_type text, target_id text,
                 bloc_key text, axis_length smallint, values double precision[],
