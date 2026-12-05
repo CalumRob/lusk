@@ -4,7 +4,7 @@
  * the figure context provided by the Atelier. No editing chrome (delete via
  * editor selection); the builder manages the spec.
  */
-import { computed, inject } from 'vue'
+import { computed, inject, useId } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 
 import CahierFigure from '@/cahier/figure/CahierFigure.vue'
@@ -25,7 +25,12 @@ const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
 
 const spec = computed(() => props.node.attrs.spec as CahierFigureSpec | null)
-const uid = computed(() => `fig-${String((props.node.attrs.spec as any)?.prereglage ?? 'x')}-${Math.random().toString(36).slice(2, 8)}`)
+const stableId = useId()
+const uid = computed(() => {
+  const s = spec.value
+  const prereglage = s && typeof s.prereglage === 'string' ? s.prereglage : 'figure'
+  return `fig-${prereglage}-${stableId}`
+})
 </script>
 
 <template>

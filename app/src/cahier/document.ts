@@ -22,8 +22,65 @@ export type CahierDocument = { type: 'doc'; content?: CahierNode[] }
 export type CahierNode = { type: string; [key: string]: unknown }
 export type CahierMark = { type: string; [key: string]: unknown }
 
-const HEADING_LEVELS = new Set([2, 3])
-const MARKS = new Set(['bold', 'italic', 'underline'])
+/** Canonical schema names (single source for validator, renderer, editor). */
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure'] as const
+export const NOMS_MARQUES = ['bold', 'italic', 'underline'] as const
+export const NIVEAUX_TITRE = [2, 3] as const
+export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
+export type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
+export const ALIGNEMENTS_VERTICAUX_CELLULE = ['top', 'middle', 'bottom'] as const
+export type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
+export const ALIGNEMENTS_TEXTE = ['left', 'center', 'right', 'justify'] as const
+
+export const ATTRS_CELLULE = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const
+export type AttrCellule = (typeof ATTRS_CELLULE)[number]
+
+export interface CelluleAttrs {
+  colspan?: number | null
+  rowspan?: number | null
+  colwidth?: number[] | null
+  background?: string | null
+  borderTop?: boolean
+  borderRight?: boolean
+  borderBottom?: boolean
+  borderLeft?: boolean
+  borderColor?: string | null
+  borderWidth?: number
+  padding?: PaddingCellule
+  verticalAlign?: AlignementVerticalCellule
+}
+
+export const DEFAUTS_CELLULE: Required<Pick<CelluleAttrs, 'borderTop'|'borderRight'|'borderBottom'|'borderLeft'|'borderWidth'|'padding'|'verticalAlign'>> & { background: null; borderColor: null } = {
+  background: null,
+  borderTop: true,
+  borderRight: true,
+  borderBottom: true,
+  borderLeft: true,
+  borderColor: null,
+  borderWidth: 1,
+  padding: 'normal',
+  verticalAlign: 'top',
+}
+
+export function styleDeCellule(attrs: Record<string, unknown>): string {
+  const a = { ...DEFAUTS_CELLULE, ...attrs } as CelluleAttrs
+  const parts: string[] = []
+  if (a.background) parts.push(`background-color: ${String(a.background)}`)
+  const bc = (a.borderColor as string) || 'var(--cahier-encadre-bordure, var(--editorial-page-border-color))'
+  const bw = `${Math.min(3, Math.max(1, Number(a.borderWidth) || 1))}px`
+  const side = (on: unknown) => (on ? `${bw} solid ${bc}` : 'none')
+  parts.push(`border-top: ${side(a.borderTop)}`)
+  parts.push(`border-right: ${side(a.borderRight)}`)
+  parts.push(`border-bottom: ${side(a.borderBottom)}`)
+  parts.push(`border-left: ${side(a.borderLeft)}`)
+  const pad = a.padding === 'none' ? '0' : a.padding === 'small' ? 'var(--space-1, 4px)' : 'var(--space-2, 8px)'
+  parts.push(`padding: ${pad}`)
+  parts.push(`vertical-align: ${String(a.verticalAlign ?? 'top')}`)
+  return parts.join('; ')
+}
+
+const HEADING_LEVELS = new Set<number>(NIVEAUX_TITRE)
+const MARKS = new Set<string>(NOMS_MARQUES)
 
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => {
   const permitted = new Set(allowed)
@@ -176,13 +233,12 @@ function validateList(node: Record<string, unknown>, path: string): string | nul
   return null
 }
 
-const CELL_ATTR_KEYS = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const
-const PADDINGS = new Set(['none', 'small', 'normal'])
-const VALIGNS = new Set(['top', 'middle', 'bottom'])
+const PADDINGS = new Set<string>(PADDINGS_CELLULE)
+const VALIGNS = new Set<string>(ALIGNEMENTS_VERTICAUX_CELLULE)
 
 function validateCellAttrs(attrs: unknown, path: string): string | null {
   if (attrs === undefined) return null
-  if (!isRecord(attrs) || !hasOnlyKeys(attrs, [...CELL_ATTR_KEYS])) return invalid(`${path}.attrs`)
+  if (!isRecord(attrs) || !hasOnlyKeys(attrs, [...ATTRS_CELLULE])) return invalid(`${path}.attrs`)
   const n = (v: unknown) => v === undefined || v === null || (Number.isInteger(v) && (v as number) >= 1)
   if (!n(attrs.colspan)) return invalid(`${path}.attrs.colspan`)
   if (!n(attrs.rowspan)) return invalid(`${path}.attrs.rowspan`)
@@ -194,9 +250,11 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
     if (attrs[side] !== undefined && typeof attrs[side] !== 'boolean') return invalid(`${path}.attrs.${side}`)
   }
   if (attrs.borderColor !== undefined && attrs.borderColor !== null && typeof attrs.borderColor !== 'string') return invalid(`${path}.attrs.borderColor`)
-  if (attrs.borderWidth !== undefined && (!Number.isInteger(attrs.borderWidth) || (attrs.borderWidth as number) < 1 || (attrs.borderWidth as number) > 3)) return invalid(`${path}.attrs.borderWidth`)
-  if (attrs.padding !== undefined && !PADDINGS.has(String(attrs.padding))) return invalid(`${path}.attrs.padding`)
-  if (attrs.verticalAlign !== undefined && !VALIGNS.has(String(attrs.verticalAlign))) return invalid(`${path}.attrs.verticalAlign`)
+  if (attrs.borderWidth !== undefined) {
+    if (typeof attrs.borderWidth !== 'number' || !Number.isFinite(attrs.borderWidth) || attrs.borderWidth < 1 || attrs.borderWidth > 3) return invalid(`${path}.attrs.borderWidth`)
+  }
+  if (attrs.padding !== undefined && (typeof attrs.padding !== 'string' || !PADDINGS.has(attrs.padding))) return invalid(`${path}.attrs.padding`)
+  if (attrs.verticalAlign !== undefined && (typeof attrs.verticalAlign !== 'string' || !VALIGNS.has(attrs.verticalAlign))) return invalid(`${path}.attrs.verticalAlign`)
   return null
 }
 

@@ -31,6 +31,8 @@ import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
+import type { Editor } from '@tiptap/core'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
@@ -286,15 +288,16 @@ function retrySourcesMetadonnees(): void { metadonneesThemesErreur.value = []; r
 
 /* -------------------------------------------------------- figure builder */
 
-const editorRef = ref<{
-  insertFigure: (spec: unknown) => void
-  editor: any
+type EditorHandle = {
+  insertFigure: (spec: CahierFigureSpec) => void
+  editor: Editor | undefined
   isPhone: boolean
-  toolbarState: { editor: any; inTable: boolean; canUndo: boolean; canRedo: boolean; isBold: boolean; isItalic: boolean; isUnderline: boolean; isBullet: boolean; isOrdered: boolean }
-  toolbarActions: Record<string, (...args: any[]) => void>
-} | null>(null)
+  toolbarState: { editor: Editor | undefined; inTable: boolean; canUndo: boolean; canRedo: boolean; isBold: boolean; isItalic: boolean; isUnderline: boolean; isBullet: boolean; isOrdered: boolean }
+  toolbarActions: Record<string, (...args: unknown[]) => void>
+}
+const editorRef = ref<EditorHandle | null>(null)
 function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void chargerCatalogue(); void chargerLaReference() }
-function enregistrerFigure(spec: any) {
+function enregistrerFigure(spec: CahierFigureSpec) {
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
     editorRef.value.insertFigure(spec)
@@ -482,7 +485,7 @@ onBeforeRouteLeave(async () => { await flush() })
             <SommairePages :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
             <div v-if="mode === 'modifier' && editorRef?.toolbarState?.editor" class="atelier-toolbox-slot atelier-toolbox-slot--desktop">
               <EditorToolbar
-                :editor="editorRef!.toolbarState.editor"
+                :editor="(editorRef!.toolbarState.editor as Editor)"
                 :in-table="editorRef!.toolbarState.inTable"
                 :can-undo="editorRef!.toolbarState.canUndo"
                 :can-redo="editorRef!.toolbarState.canRedo"

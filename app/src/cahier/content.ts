@@ -118,35 +118,15 @@ export function detailSuppressionCahier(nombrePages: number): string {
 export const SUPPRIMER_LABEL = 'Supprimer'
 export const ANNULER_LABEL = 'Annuler'
 
-/* ------------------------------------- Rangées, colonnes et Blocs (#1273) */
 
-/** Les commandes de composition d'une Page : Rangées, colonnes, Blocs. */
-export const AJOUTER_RANGEE_LABEL = 'Ajouter une rangée'
-export const MONTER_RANGEE_LABEL = 'Monter la rangée'
-export const DESCENDRE_RANGEE_LABEL = 'Descendre la rangée'
-export const ENCADRER_RANGEE_LABEL = 'Encadrer la rangée'
-export const RETIRER_ENCADRE_LABEL = 'Retirer l’encadré de la rangée'
-export const CENTRER_RANGEE_LABEL = 'Centrer la rangée'
-export const ALIGNER_HAUT_RANGEE_LABEL = 'Aligner la rangée en haut'
-export const INVERSER_COLONNES_LABEL = 'Inverser les colonnes'
-export const AJOUTER_COLONNE_LABEL = 'Ajouter une colonne'
-export const REPARTITION_LABEL = 'Répartition des colonnes'
-export const RETIRER_RANGEE_LABEL = 'Retirer la rangée'
+/* ---------------------------------------------------- Déplacement (Bloc/Page) */
+
 export const MONTER_BLOC_LABEL = 'Monter le bloc'
 export const DESCENDRE_BLOC_LABEL = 'Descendre le bloc'
 export const PLACER_A_COTE_LABEL = 'Placer le bloc dans une colonne à côté'
-export const MENU_RANGEE_LABEL = 'Commandes de la rangée'
-export const TROIS_COLONNES_MAX_TEXT = 'Une rangée porte trois colonnes au plus.'
-export const AUCUNE_COLONNE_TEXT = 'Aucune colonne voisine dans cette direction.'
-export const AUCUNE_RANGEE_TEXT = 'Aucune rangée voisine dans cette direction.'
 
 export type NomDeplacement = 'Bloc' | 'Rangée' | 'Page'
 
-/**
- * Le cadre d'une position de déplacement. Un Bloc se situe dans sa colonne et
- * sa Rangée ; l'annonce et le nom de la poignée lisent exactement le même
- * cadre, jamais l'un le rang global et l'autre le rang local.
- */
 export interface PositionDeplacement {
   nom: NomDeplacement
   position: number
@@ -166,15 +146,10 @@ function positionSansNom(position: PositionDeplacement): string {
   return morceaux.join(', ')
 }
 
-/** « Bloc 2 sur 3, colonne 1 sur 2, rangée 3 sur 4 ». */
 export function libellePositionDeplacement(position: PositionDeplacement): string {
   return `${position.nom} ${positionSansNom(position)}`
 }
 
-/**
- * L'unique nom accessible d'une poignée de déplacement, Bloc ou Rangée : il
- * reprend le cadre exact de l'annonce, puis le geste et les flèches.
- */
 export function poigneeDeplacementLabel(position: PositionDeplacement): string {
   const article = position.nom === 'Bloc' ? 'le bloc' : position.nom === 'Rangée' ? 'la rangée' : 'la page'
   const clavier = position.nom === 'Bloc'
@@ -183,33 +158,16 @@ export function poigneeDeplacementLabel(position: PositionDeplacement): string {
   return `Déplacer ${article} — ${libellePositionDeplacement(position)}. Glisser, ou ${clavier}.`
 }
 
-/** L'annonce d'un déplacement réussi, dans le même cadre que la poignée. */
 export function annonceDeplacement(position: PositionDeplacement): string {
   const accord = position.nom === 'Bloc' ? 'déplacé' : 'déplacée'
   return `${position.nom} ${accord} : ${positionSansNom(position)}`
 }
 
-/** L'annonce d'un déplacement impossible à une extrémité ; pour un Bloc,
- * la limite est sa colonne. */
 export function annonceExtremite(position: PositionDeplacement, premiere: boolean): string {
   const ou = position.colonne ? ' dans sa colonne' : ''
   return `${position.nom} déjà en ${premiere ? 'première' : 'dernière'} position${ou}`
 }
 
-/** Les commandes d'une Rangée, nommées avec sa position. */
-export function monterRangeeLabel(position: number): string {
-  return `${MONTER_RANGEE_LABEL} (${position})`
-}
-
-export function descendreRangeeLabel(position: number): string {
-  return `${DESCENDRE_RANGEE_LABEL} (${position})`
-}
-
-export function menuRangeeLabel(position: number): string {
-  return `${MENU_RANGEE_LABEL} (${position})`
-}
-
-/** La part de chaque colonne, en pourcentage, pour le choix de répartition. */
 export function libelleRepartition(poids: readonly number[]): string {
   const total = poids.reduce((somme, part) => somme + part, 0)
   return poids.map((part) => `${Math.round((part / total) * 100)} %`).join(' · ')

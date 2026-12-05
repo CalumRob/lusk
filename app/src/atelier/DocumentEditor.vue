@@ -5,12 +5,56 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
-import type { JSONContent } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
+import { Fragment } from '@tiptap/pm/model'
+import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau } from './editorSchema'
-import type { CahierDocument } from '@/cahier/document'
+import { NOMS_MARQUES, NOMS_NOEUDS, type CahierDocument } from '@/cahier/document'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
+
+export interface DocumentEditorExpose {
+  insertFigure: (spec: CahierFigureSpec) => void
+  editor: import('vue').ShallowRef<Editor | undefined>
+  isPhone: import('vue').Ref<boolean>
+  toolbarState: import('vue').ComputedRef<{
+    editor: Editor | undefined
+    inTable: boolean
+    canUndo: boolean
+    canRedo: boolean
+    isBold: boolean
+    isItalic: boolean
+    isUnderline: boolean
+    isBullet: boolean
+    isOrdered: boolean
+  }>
+  toolbarActions: {
+    bold: () => void
+    italic: () => void
+    underline: () => void
+    bullet: () => void
+    ordered: () => void
+    undo: () => void
+    redo: () => void
+    table: (rows: number, cols: number) => void
+    addRowBefore: () => void
+    addRowAfter: () => void
+    deleteRow: () => void
+    addColumnBefore: () => void
+    addColumnAfter: () => void
+    deleteColumn: () => void
+    mergeCells: () => void
+    splitCell: () => void
+    scinderColonnes: () => void
+    scinderLignes: () => void
+    deleteTable: () => void
+    setCell: (name: string, value: unknown) => void
+    insertFigure: () => void
+  }
+}
 
 const props = defineProps<{
   modelValue: CahierDocument
@@ -19,7 +63,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [doc: CahierDocument]
   'insert-figure-request': []
-  'editor-ready': [editor: any]
+  'editor-ready': [editor: Editor]
 }>()
 
 const isPhone = ref(false)
@@ -28,18 +72,44 @@ function syncPhone() { isPhone.value = typeof window !== 'undefined' && window.m
 onMounted(() => { mq = window.matchMedia('(max-width: 760px)'); syncPhone(); mq.addEventListener('change', syncPhone) })
 onBeforeUnmount(() => { mq?.removeEventListener('change', syncPhone) })
 
+const ALLOWED_NODE_NAMES = new Set<string>(NOMS_NOEUDS)
+const ALLOWED_MARK_NAMES = new Set<string>(NOMS_MARQUES)
+
+function fragmentToArray(fragment: Fragment): PMNode[] { const a: PMNode[] = []; fragment.forEach((n) => a.push(n)); return a }
+
+function filterFragment(fragment: Fragment): Fragment {
+  const nodes: PMNode[] = []
+  fragment.forEach((node) => {
+    if (!ALLOWED_NODE_NAMES.has(node.type.name)) {
+      if (node.isText) { nodes.push(node); return }
+      if (node.content.size > 0) nodes.push(...fragmentToArray(filterFragment(node.content)))
+      return
+    }
+    const marks = node.marks.filter((m: Mark) => ALLOWED_MARK_NAMES.has(m.type.name))
+    const content = node.content.size > 0 ? filterFragment(node.content) : node.content
+    let out = marks.length === node.marks.length ? node : node.mark(marks)
+    if (out.content !== content) out = out.copy(content)
+    nodes.push(out)
+  })
+  return Fragment.fromArray(nodes)
+}
+
+function filterSlice(slice: Slice): Slice {
+  return new (slice.constructor as new (content: Fragment, openStart: number, openEnd: number) => Slice)(filterFragment(slice.content), slice.openStart, slice.openEnd)
+}
+
 const editor = useEditor({
   content: props.modelValue as JSONContent,
-  extensions: extensionsCahier() as any,
+  extensions: extensionsCahier(),
   editable: props.editable,
   autofocus: props.editable ? 'end' : false,
   editorProps: {
     attributes: { class: 'cahier-doc', 'aria-label': 'Page du cahier' },
     transformPastedHTML(html: string) {
-      return html
-        .replace(/<a\b[^>]*>/gi, '').replace(/<\/a>/gi, '')
-        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-        .replace(/<img\b[^>]*>/gi, '')
+      return sanitizePastedHtml(html)
+    },
+    transformPasted(slice: Slice) {
+      return filterSlice(slice)
     },
   },
   onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument) },
@@ -68,7 +138,7 @@ const isBullet = computed(() => editor.value?.isActive('bulletList') ?? false)
 const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
-function insertFigure(spec: unknown) { chain()?.insertContent({ type: 'figure', attrs: { spec } }).run() }
+function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec } }).run() }
 
 const toolbarState = computed(() => ({
   editor: editor.value,
@@ -99,10 +169,10 @@ const toolbarActions = {
   deleteColumn: () => chain()?.deleteColumn().run(),
   mergeCells: () => chain()?.mergeCells().run(),
   splitCell: () => chain()?.splitCell().run(),
-  scinderColonnes: () => (editor.value as any)?.chain().focus().scinderColonnes().run(),
-  scinderLignes: () => (editor.value as any)?.chain().focus().scinderLignes().run(),
+  scinderColonnes: () => chain()?.scinderColonnes().run(),
+  scinderLignes: () => chain()?.scinderLignes().run(),
   deleteTable: () => chain()?.deleteTable().run(),
-  setCell: (name: string, value: unknown) => (editor.value as any)?.chain().focus().setCellAttribute(name, value).run(),
+  setCell: (name: string, value: unknown) => editor.value?.chain().focus().setCellAttribute(name, value).run(),
   insertFigure: () => emit('insert-figure-request'),
 }
 

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Bold, Italic, Underline, List, ListOrdered, Undo2, Redo2, Table as TableIcon, ChartScatter, Combine, Split, Trash2, PaintBucket, Square } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { Bold, Italic, Underline, List, ListOrdered, Undo2, Redo2, Table as TableIcon, ChartScatter, Combine, Split, Trash2, PaintBucket, Square, AlignVerticalJustifyStart, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 import { PALETTE_COULEURS } from './editorSchema'
+import { ALIGNEMENTS_VERTICAUX_CELLULE, PADDINGS_CELLULE } from '@/cahier/document'
 
-defineProps<{
+const props = defineProps<{
   editor: Editor
   inTable: boolean
   canUndo: boolean
@@ -29,6 +30,78 @@ const rows = ref(2)
 const cols = ref(2)
 function basculer(n: string) { ouvert.value = ouvert.value === n ? '' : n }
 function pick(action: () => void) { action(); ouvert.value = '' }
+
+type CellAttrs = Record<string, unknown>
+function selectedCellAttrs(): CellAttrs[] {
+  const ed = props.editor
+  if (!ed) return []
+  const sel = ed.state.selection as unknown as { forEachCell?: (fn: (node: { attrs?: CellAttrs }) => void) => void; $from: { depth: number; node: (d: number) => { type: { name: string }; attrs?: CellAttrs } } }
+  const out: CellAttrs[] = []
+  if (typeof sel.forEachCell === 'function') {
+    sel.forEachCell((node) => out.push((node.attrs ?? {}) as CellAttrs))
+    return out
+  }
+  for (let d = sel.$from.depth; d > 0; d--) {
+    const node = sel.$from.node(d)
+    if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') { out.push((node.attrs ?? {}) as CellAttrs); break }
+  }
+  return out
+}
+
+const cellBorderState = computed(() => {
+  // depend on selection/editor state
+  void props.editor?.state?.selection
+  const all = selectedCellAttrs()
+  const sides = ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'] as const
+  const out = {} as Record<(typeof sides)[number], boolean | 'mixed'>
+  for (const s of sides) {
+    if (all.length === 0) { out[s] = true; continue }
+    const vals = all.map(a => a[s] !== false)
+    const allTrue = vals.every(Boolean)
+    const allFalse = vals.every(v => !v)
+    out[s] = allTrue ? true : allFalse ? false : 'mixed'
+  }
+  return out
+})
+
+const cellPadding = computed(() => {
+  void props.editor?.state?.selection
+  const all = selectedCellAttrs()
+  if (all.length === 0) return 'normal'
+  const v = String(all[0].padding ?? 'normal')
+  return all.every(a => String(a.padding ?? 'normal') === v) ? v : ''
+})
+
+const cellVAlign = computed(() => {
+  void props.editor?.state?.selection
+  const all = selectedCellAttrs()
+  if (all.length === 0) return 'top'
+  const v = String(all[0].verticalAlign ?? 'top')
+  return all.every(a => String(a.verticalAlign ?? 'top') === v) ? v : ''
+})
+
+const borderWidth = computed(() => {
+  void props.editor?.state?.selection
+  const all = selectedCellAttrs()
+  if (all.length === 0) return 1
+  const v = Number(all[0].borderWidth ?? 1)
+  return all.every(a => Number(a.borderWidth ?? 1) === v) ? v : 1
+})
+
+const borderColor = computed(() => {
+  void props.editor?.state?.selection
+  const all = selectedCellAttrs()
+  if (all.length === 0) return null
+  const v = (all[0].borderColor ?? null) as string | null
+  return all.every(a => (a.borderColor ?? null) === v) ? v : null
+})
+
+function onBorderSide(side: 'borderTop' | 'borderRight' | 'borderBottom' | 'borderLeft', ev: Event) {
+  emit('setCell', side, (ev.target as HTMLInputElement).checked)
+}
+
+const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite', normal: 'Normale' }
+const vAlignLabels: Record<string, string> = { top: 'Haut', middle: 'Milieu', bottom: 'Bas' }
 </script>
 
 <template>
@@ -90,16 +163,33 @@ function pick(action: () => void) { action(); ouvert.value = '' }
           <button type="button" class="ed-btn ed-btn--text" title="Bordure" aria-label="Bordure" :aria-pressed="ouvert === 'border'" @mousedown.prevent @click="basculer('border')"><Square :size="14" /> Bordure</button>
           <div v-if="ouvert === 'border'" class="ed-pop ed-pop--border" role="group" aria-label="Bordure">
             <div class="ed-pop__row ed-pop__row--wrap">
-              <label><input type="checkbox" checked @change="emit('setCell', 'borderTop', ($event.target as HTMLInputElement).checked)" /> Haut</label>
-              <label><input type="checkbox" checked @change="emit('setCell', 'borderRight', ($event.target as HTMLInputElement).checked)" /> Droite</label>
-              <label><input type="checkbox" checked @change="emit('setCell', 'borderBottom', ($event.target as HTMLInputElement).checked)" /> Bas</label>
-              <label><input type="checkbox" checked @change="emit('setCell', 'borderLeft', ($event.target as HTMLInputElement).checked)" /> Gauche</label>
+              <label><input type="checkbox" :checked="cellBorderState.borderTop === true" :indeterminate="cellBorderState.borderTop === 'mixed'" @change="onBorderSide('borderTop', $event)" /> Haut</label>
+              <label><input type="checkbox" :checked="cellBorderState.borderRight === true" :indeterminate="cellBorderState.borderRight === 'mixed'" @change="onBorderSide('borderRight', $event)" /> Droite</label>
+              <label><input type="checkbox" :checked="cellBorderState.borderBottom === true" :indeterminate="cellBorderState.borderBottom === 'mixed'" @change="onBorderSide('borderBottom', $event)" /> Bas</label>
+              <label><input type="checkbox" :checked="cellBorderState.borderLeft === true" :indeterminate="cellBorderState.borderLeft === 'mixed'" @change="onBorderSide('borderLeft', $event)" /> Gauche</label>
             </div>
             <div class="ed-swatches">
-              <button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value }" :title="c.label" :aria-label="c.label" @mousedown.prevent @click="emit('setCell', 'borderColor', c.value)" />
+              <button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: borderColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur de bordure : ${c.label}`" @mousedown.prevent @click="emit('setCell', 'borderColor', c.value)" />
             </div>
-            <label class="ed-pop__row">Largeur <input type="number" min="1" max="3" value="1" @change="emit('setCell', 'borderWidth', Number(($event.target as HTMLInputElement).value))" /></label>
+            <label class="ed-pop__row">Largeur <input type="number" min="1" max="3" :value="borderWidth" @change="emit('setCell', 'borderWidth', Number(($event.target as HTMLInputElement).value))" /></label>
             <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => { emit('setCell','borderTop',false); emit('setCell','borderRight',false); emit('setCell','borderBottom',false); emit('setCell','borderLeft',false) })">Aucune bordure</button>
+          </div>
+        </span>
+        <span class="ed-picker">
+          <button type="button" class="ed-btn ed-btn--text" title="Marge intérieure" aria-label="Marge intérieure" :aria-pressed="ouvert === 'padding'" @mousedown.prevent @click="basculer('padding')">Marge</button>
+          <div v-if="ouvert === 'padding'" class="ed-pop" role="group" aria-label="Marge intérieure">
+            <button v-for="p in PADDINGS_CELLULE" :key="p" type="button" class="ed-btn ed-btn--text" :aria-pressed="cellPadding === p" @mousedown.prevent @click="pick(() => emit('setCell', 'padding', p))">{{ paddingLabels[p] ?? p }}</button>
+          </div>
+        </span>
+        <span class="ed-picker">
+          <button type="button" class="ed-btn ed-btn--text" title="Alignement vertical" aria-label="Alignement vertical" :aria-pressed="ouvert === 'valign'" @mousedown.prevent @click="basculer('valign')">Align. vertical</button>
+          <div v-if="ouvert === 'valign'" class="ed-pop" role="group" aria-label="Alignement vertical">
+            <button v-for="a in ALIGNEMENTS_VERTICAUX_CELLULE" :key="a" type="button" class="ed-btn ed-btn--text" :aria-pressed="cellVAlign === a" @mousedown.prevent @click="pick(() => emit('setCell', 'verticalAlign', a))">
+              <AlignVerticalJustifyStart v-if="a === 'top'" :size="14" />
+              <AlignVerticalJustifyCenter v-else-if="a === 'middle'" :size="14" />
+              <AlignVerticalJustifyEnd v-else :size="14" />
+              {{ vAlignLabels[a] ?? a }}
+            </button>
           </div>
         </span>
         <button type="button" class="ed-btn ed-btn--text ed-btn--danger" title="Supprimer le tableau" aria-label="Supprimer le tableau" @mousedown.prevent @click="emit('deleteTable')"><Trash2 :size="14" /> Supprimer</button>

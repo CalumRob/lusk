@@ -4,6 +4,7 @@
  * Aperçu renderer). The allowed schema is defined by `@/cahier/document`.
  */
 import { Extension, Node, mergeAttributes } from '@tiptap/core'
+import type { Extensions } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
@@ -14,10 +15,18 @@ import { TableHeader } from '@tiptap/extension-table-header'
 import { TableMap, addColumn, addRow } from 'prosemirror-tables'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
+import {
+  ALIGNEMENTS_VERTICAUX_CELLULE,
+  DEFAUTS_CELLULE,
+  NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
+  NOMS_MARQUES,
+  PADDINGS_CELLULE,
+  styleDeCellule,
+} from '@/cahier/document'
 
 import FigureNodeView from './FigureNodeView.vue'
 
-export const NIVEAUX_TITRE = [2, 3] as const
+export const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
 export interface EntreePalette { label: string; value: string }
 export const PALETTE_COULEURS: readonly EntreePalette[] = [
@@ -28,46 +37,36 @@ export const PALETTE_COULEURS: readonly EntreePalette[] = [
   { label: 'Papier profond', value: 'var(--editorial-paper-deep, var(--paper-deep))' },
 ]
 
-export type PaddingCell = 'none' | 'small' | 'normal'
-export type VAlignCell = 'top' | 'middle' | 'bottom'
+export type PaddingCell = (typeof PADDINGS_CELLULE)[number]
+export type VAlignCell = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
+export { PADDINGS_CELLULE, ALIGNEMENTS_VERTICAUX_CELLULE, NOMS_MARQUES }
 
 const CELL_ATTRS = {
-  background: { default: null as string | null },
-  borderTop: { default: true },
-  borderRight: { default: true },
-  borderBottom: { default: true },
-  borderLeft: { default: true },
-  borderColor: { default: null as string | null },
-  borderWidth: { default: 1 },
-  padding: { default: 'normal' as PaddingCell },
-  verticalAlign: { default: 'top' as VAlignCell },
-}
-
-function styleCell(attrs: Record<string, unknown>): string {
-  const parts: string[] = []
-  if (attrs.background) parts.push(`background-color: ${attrs.background}`)
-  const bc = (attrs.borderColor as string) || 'var(--cahier-encadre-bordure, var(--editorial-page-border-color))'
-  const bw = `${Math.min(3, Math.max(1, Number(attrs.borderWidth) || 1))}px`
-  const side = (on: unknown) => (on ? `${bw} solid ${bc}` : 'none')
-  parts.push(`border-top: ${side(attrs.borderTop)}`)
-  parts.push(`border-right: ${side(attrs.borderRight)}`)
-  parts.push(`border-bottom: ${side(attrs.borderBottom)}`)
-  parts.push(`border-left: ${side(attrs.borderLeft)}`)
-  const pad = attrs.padding === 'none' ? '0' : attrs.padding === 'small' ? 'var(--space-1, 4px)' : 'var(--space-2, 8px)'
-  parts.push(`padding: ${pad}`)
-  parts.push(`vertical-align: ${attrs.verticalAlign ?? 'top'}`)
-  return parts.join('; ')
+  background: { default: DEFAUTS_CELLULE.background as string | null },
+  borderTop: { default: DEFAUTS_CELLULE.borderTop },
+  borderRight: { default: DEFAUTS_CELLULE.borderRight },
+  borderBottom: { default: DEFAUTS_CELLULE.borderBottom },
+  borderLeft: { default: DEFAUTS_CELLULE.borderLeft },
+  borderColor: { default: DEFAUTS_CELLULE.borderColor as string | null },
+  borderWidth: { default: DEFAUTS_CELLULE.borderWidth },
+  padding: { default: DEFAUTS_CELLULE.padding as PaddingCell },
+  verticalAlign: { default: DEFAUTS_CELLULE.verticalAlign as VAlignCell },
 }
 
 function renderCell(tag: 'td' | 'th') {
   return ({ HTMLAttributes }: { HTMLAttributes: Record<string, unknown> }): [string, Record<string, unknown>, number] => {
-    const style = styleCell(HTMLAttributes)
+    const style = styleDeCellule(HTMLAttributes)
     return [tag, { ...HTMLAttributes, style }, 0] as [string, Record<string, unknown>, number]
   }
 }
 
-export const TableCellExt = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...CELL_ATTRS } }, renderHTML: renderCell('td') })
-export const TableHeaderExt = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...CELL_ATTRS } }, renderHTML: renderCell('th') })
+function withoutAlign(parent: Record<string, unknown> | undefined): Record<string, unknown> {
+  const { align: _align, ...rest } = (parent ?? {}) as Record<string, unknown>
+  return rest
+}
+
+export const TableCellExt = TableCell.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('td') })
+export const TableHeaderExt = TableHeader.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('th') })
 
 export const FigureNode = Node.create({
   name: 'figure',
@@ -143,12 +142,13 @@ export const CommandesTable = Extension.create({
   },
 })
 
-export function extensionsCahier(): unknown[] {
+export function extensionsCahier(): Extensions {
   return [
     StarterKit.configure({
       blockquote: false, code: false, codeBlock: false, strike: false, horizontalRule: false, dropcursor: false,
+      link: false,
+      underline: false,
       heading: { levels: [...NIVEAUX_TITRE] },
-      // disable link - not allowed
     }),
     Underline,
     FigureNode,
