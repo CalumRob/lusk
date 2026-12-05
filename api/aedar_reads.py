@@ -1720,12 +1720,13 @@ def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id
     if row is None:
         return None, None, None
     rank, rank_size, rank_ties, n_invalid, n_provenance, n_members = row
+    # Main's order: incomplete -> invalid -> provenance.
+    if n_members != len(ids):
+        raise HTTPException(503, "AEDAR territory summary is incomplete for the requested projection")
     if n_invalid:
         raise HTTPException(503, "AEDAR territory summary contains an invalid reading")
     if n_provenance != 1:
         raise HTTPException(503, "AEDAR territory summary provenance is inconsistent")
-    if n_members != len(ids):
-        raise HTTPException(503, "AEDAR territory summary is incomplete for the requested projection")
     return rank, rank_size, rank_ties
 
 
