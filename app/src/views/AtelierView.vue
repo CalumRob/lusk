@@ -20,13 +20,14 @@ import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
+import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import { acquireFigureCohorts } from '@/cahier/figure/read'
-import { cahierSources as sourcesDesFigures } from '@/cahier/figure/grammar'
+import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
 import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
-import type { ThemeMetadata, Territoire } from '@/payload/types'
+import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
@@ -168,6 +169,7 @@ function surDocumentChange(doc: any) {
 /* ----------------------------------------------------------- figure data */
 
 const chargerReferenceInjete = inject(TERRITORY_REFERENCE_CHARGER_KEY, chargerReferenceTerritoires)
+const chargerThemeMetadata = inject(THEME_METADATA_CHARGER_KEY, chargerMetadonneesTheme)
 const reference = ref<Territoire[] | null>(null)
 const referenceErreur = ref<string | null>(null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
@@ -176,7 +178,6 @@ const catalogueErreur = ref<string | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
-const erreurSourcesMetadonnees = ref(false)
 let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
 
@@ -230,8 +231,51 @@ async function assurerDonneesFigures(): Promise<void> {
 watch(figuresDuCahier, () => { void assurerDonneesFigures() })
 
 const metadataThemes = ref<Record<string, ThemeMetadata | undefined>>({})
+const metadonneesThemesErreur = ref<Theme[]>([])
+const metadonneesThemesChargement = ref(false)
+const retryMetadonneesThemes = ref(0)
+const metadonneesThemesEnCours = new Set<Theme>()
+
+function themesDesFigures(resources: readonly FigureDiscoveryResource[]): Theme[] {
+  const resourcesById = new Map(resources.map((resource) => [resource.resource_id, resource]))
+  const themes = new Set<Theme>()
+  for (const spec of figuresDuCahier.value) {
+    for (const cell of cellulesLiees(spec as any) ?? []) {
+      const theme = (resourcesById.get((cell as any).resource) as any)?.theme_id
+      if (typeof theme === 'string' && theme.length > 0) themes.add(theme as Theme)
+    }
+  }
+  return [...themes]
+}
+
+async function chargerMetadonneesDesThemes(themes: readonly Theme[]): Promise<void> {
+  const manquants = themes.filter((theme) => !metadataThemes.value[theme] && !metadonneesThemesEnCours.has(theme))
+  if (!manquants.length) return
+  metadonneesThemesChargement.value = true
+  await Promise.all(manquants.map(async (theme) => {
+    metadonneesThemesEnCours.add(theme)
+    try {
+      const metadata = await chargerThemeMetadata(theme)
+      metadataThemes.value = { ...metadataThemes.value, [theme]: metadata }
+      metadonneesThemesErreur.value = metadonneesThemesErreur.value.filter((item) => item !== theme)
+    } catch {
+      if (!metadonneesThemesErreur.value.includes(theme)) metadonneesThemesErreur.value = [...metadonneesThemesErreur.value, theme]
+    } finally {
+      metadonneesThemesEnCours.delete(theme)
+    }
+  }))
+  metadonneesThemesChargement.value = false
+}
+
+watch([discovery, figuresDuCahier, retryMetadonneesThemes], () => {
+  if (!discovery.value) return
+  void chargerMetadonneesDesThemes(themesDesFigures(discovery.value as any))
+}, { immediate: true })
+
 const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, metadataThemes.value as any))
-function retrySourcesMetadonnees() { void assurerDonneesFigures() }
+const sourcesMetadonneesEnEchec = computed(() => metadonneesThemesErreur.value.length > 0)
+const erreurSourcesMetadonnees = computed(() => sourcesMetadonneesEnEchec.value && !erreurLectures.value && !referenceErreur.value && !catalogueErreur.value)
+function retrySourcesMetadonnees(): void { metadonneesThemesErreur.value = []; retryMetadonneesThemes.value += 1 }
 
 /* -------------------------------------------------------- figure builder */
 
