@@ -4,7 +4,11 @@ import { computed, provide } from 'vue'
 
 import AppFooter from '@/components/AppFooter.vue'
 import AppHeader from '@/components/AppHeader.vue'
+import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
 import { creerEtatDecouverteIndicateurs, ETAT_DECOUVERTE_INDICATEURS_KEY } from '@/indicateurs/catalogue'
+import { THEMES_CANONIQUES } from '@/payload/types'
+import { THEME_DEFAUT } from '@/fiche/onglets'
+import type { Theme } from '@/payload/types'
 
 const route = useRoute()
 provide(ETAT_DECOUVERTE_INDICATEURS_KEY, creerEtatDecouverteIndicateurs())
@@ -12,6 +16,21 @@ provide(ETAT_DECOUVERTE_INDICATEURS_KEY, creerEtatDecouverteIndicateurs())
 /** Full-bleed tool pages (e.g. /carte — issue #67) own the viewport: no
     footer, so the page never scrolls as a whole. */
 const afficherPied = computed(() => route.meta.sansPied !== true)
+
+/** The watermark (DESIGN.md §7) lives once here, behind every page except the
+ *  landing page (named once by route meta). Keyed by the full path so it
+ *  re-draws on navigation and on territory tab switches, as it did on the
+ *  fiche. */
+const afficherFiligrane = computed(() => route.meta.filigrane !== false)
+const themeFiligrane = computed<Theme | null>(() => {
+  const demande = route.query.theme
+  if (typeof demande === 'string' && (THEMES_CANONIQUES as readonly string[]).includes(demande)) {
+    return demande as Theme
+  }
+  // Territory defaults to the programmes tab when no theme is requested.
+  if (route.name === 'territoire') return THEME_DEFAUT
+  return null
+})
 </script>
 
 <template>
@@ -19,6 +38,7 @@ const afficherPied = computed(() => route.meta.sansPied !== true)
     <a class="lien-evitement" href="#contenu-principal">Passer au contenu</a>
     <AppHeader />
     <main class="app-main" id="contenu-principal">
+      <FiligraneFiche v-if="afficherFiligrane" :key="route.fullPath" :theme="themeFiligrane" />
       <RouterView />
     </main>
     <AppFooter v-if="afficherPied" />
@@ -33,6 +53,8 @@ const afficherPied = computed(() => route.meta.sansPied !== true)
 }
 
 .app-main {
+  position: relative;
+  isolation: isolate;
   flex: 1;
   display: flex;
   flex-direction: column;

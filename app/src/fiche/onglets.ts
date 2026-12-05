@@ -28,6 +28,9 @@ export const NOMS_THEMES: Record<Theme, string> = {
 }
 
 /** One lucide icon per theme tab (ui-elements.md: « lucide icon + label »). */
+/** The fiche's default tab when no theme is requested (theme= omitted). */
+export const THEME_DEFAUT: Theme = 'programmes'
+
 export const ICONES_THEMES: Record<Theme, Component> = {
   mobilite: Route,
   demographie: Users,

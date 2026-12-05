@@ -34,7 +34,6 @@ import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import BlocProgrammes from '@/components/fiche/BlocProgrammes.vue'
-import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
 import OngletTheme from '@/components/fiche/OngletTheme.vue'
 import ProductionMobilite from '@/fiche/mobilite/ProductionMobilite.vue'
 import { fetchAedarAggregates, fetchAedarTerritorySummary, invalidateAedarTerritorySummary } from '@/fiche/content/aedarApiClient'
@@ -78,7 +77,7 @@ import { lignesAvecComparaisonApi, semanticComparisonForTheme,
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import type { SelectedTrajectoryComparison, TerritoryFacts } from '@/fiche/content/territoryFacts'
 import { echelleContexte } from '@/fiche/echelleContexte'
-import { LIENS_LISTES, NOMS_TYPES, idOnglet, idPanneau } from '@/fiche/onglets'
+import { LIENS_LISTES, NOMS_TYPES, THEME_DEFAUT, idOnglet, idPanneau } from '@/fiche/onglets'
 import type { SlugOnglet } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import type { Histoire, Indicateur, Payload, Territoire, Theme, ThemeMetadata } from '@/payload/types'
@@ -91,7 +90,6 @@ const router = useRouter()
 /** Le thème DÉFAUT de la fiche (#408) : « Programmes et subventions », le
  *  sixième thème du contrat canonique, présenté en premier et sélectionné par
  *  défaut — il remplace l'Aperçu retiré. */
-const THEME_DEFAUT: Theme = 'programmes'
 
 const typeRoute = computed(() => String(route.params.type))
 const idRoute = computed(() => String(route.params.id))
@@ -1358,12 +1356,7 @@ watch(
           <div class="squelette squelette--ligne" />
           <div class="squelette squelette--ligne" />
         </div>
-        <!-- Le filigrane (DESIGN.md §7) : dessinable n'importe où dans la zone
-             d'onglet (entre le sous-en-tête et le pied de page), re-tiré à
-             chaque changement d'onglet (remount via :key), figé pour la durée
-             du montage. -->
         <template v-else>
-          <FiligraneFiche v-if="selection" :key="selection" :theme="selection" />
           <div
             v-if="selection"
             class="fiche-contenu"
