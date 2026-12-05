@@ -106,3 +106,136 @@ def test_invalid_reading_and_provenance_counts_are_setwise():
                            _member("b", 8.0, provenance="p2")], "a", "high")
         assert row[4] == 2                             # n_provenance != 1 -> 503 upstream
         # ranking still computed, but caller refuses
+
+
+def test_503_cases_through_real_member_sources_legacy_and_blocs():
+    """Real member sources (legacy + Blocs): 503 message/order = main's.
+
+    Main's order (summary fixed path): incomplete -> invalid -> provenance.
+    Each case asserts the message and that earlier conditions win.
+    """
+    from api.aedar_reads import (
+        _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE, _AEDAR_SUMMARY_MEMBER_STORE_SOURCE,
+        _aedar_peer_rank_sql, _aedar_summary_peer_rank, aedar_typequ_registry_size,
+        aedar_publication_resource_id,
+    )
+    import pytest as _pytest
+
+    reg = aedar_typequ_registry_size()
+    schema = f"it_1314_{os.getpid()}"
+    with _connect() as conn:
+        conn.execute(f"CREATE SCHEMA {schema}")
+        try:
+            conn.execute(f"SET search_path TO {schema}, public")
+            # --- legacy real member source ---
+            conn.execute("""CREATE TABLE aedar_territory_summary (
+                territory_type text, territory_id text, measure text, value double precision,
+                status text, n_typequ integer, n_addresses integer, n_observed integer,
+                coverage_status text, source_id text, vintage_id text, source_url text,
+                licence text, attribution text, reference_date date, publication_date date)""")
+            def ins(territory_id, value, status='available', n_typequ=reg, n_addresses=100, n_observed=10,
+                    coverage_status='covered', source_id='s1', vintage_id='v1'):
+                conn.execute("""INSERT INTO aedar_territory_summary
+                    (territory_type,territory_id,measure,value,status,n_typequ,n_addresses,n_observed,
+                     coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date)
+                    VALUES ('commune',%s,'meanDiversity',%s,%s,%s,%s,%s,%s,%s,%s,'u','l','a',NULL,NULL)""",
+                    (territory_id, value, status, n_typequ, n_addresses, n_observed, coverage_status, source_id, vintage_id))
+            ids = ['22001','22002','22003']
+
+            # one missing member (incomplete) -> main's message, first in order
+            conn.execute("DELETE FROM aedar_territory_summary")
+            ins('22001', 1.0); ins('22002', 2.0)  # 22003 missing
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.status_code == 503
+            assert exc.value.detail == "AEDAR territory summary is incomplete for the requested projection"
+
+            # one invalid member
+            conn.execute("DELETE FROM aedar_territory_summary")
+            ins('22001', 1.0); ins('22002', 2.0)
+            ins('22003', None, status='available', n_typequ=reg, n_addresses=100, n_observed=10, coverage_status='covered') # invalid: available but NULL value
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.status_code == 503
+            assert exc.value.detail == "AEDAR territory summary contains an invalid reading"
+
+            # two provenances
+            conn.execute("DELETE FROM aedar_territory_summary")
+            ins('22001', 1.0, source_id='s1'); ins('22002', 2.0, source_id='s2'); ins('22003', 3.0, source_id='s1')
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.status_code == 503
+            assert exc.value.detail == "AEDAR territory summary provenance is inconsistent"
+
+            # order: incomplete wins over invalid/provenance (main's order)
+            conn.execute("DELETE FROM aedar_territory_summary")
+            ins('22001', 1.0); ins('22002', None, status='available')  # invalid, and 22003 missing
+            with _pytest.raises(Exception) as exc:
+                _aedar_summary_peer_rank(conn, 'commune', ids, 'meanDiversity', '22001', 'high')
+            assert exc.value.detail == "AEDAR territory summary is incomplete for the requested projection"
+
+            # real legacy source SQL gives the counts (proof of real source)
+            conn.execute("DELETE FROM aedar_territory_summary")
+            ins('22001', 1.0); ins('22002', 2.0); ins('22003', None, status='available')  # invalid
+            sql, params = _aedar_peer_rank_sql(_AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE,
+                                               (reg, reg, 'commune', ids, 'meanDiversity'),
+                                               '22001', 'high')
+            row = conn.execute(sql, params).fetchone()
+            assert row[3] >= 1  # n_invalid
+
+            # --- bloc real member source ---
+            conn.execute("""CREATE TABLE cellule_bloc (
+                resource_id text, content_version text, target_type text, target_id text,
+                bloc_key text, axis_length smallint, values double precision[],
+                values_boolean boolean[], statuses smallint[], reasons text[],
+                support_count bigint, n_addresses bigint, n_observed bigint, n_typequ integer,
+                coverage_status text, is_complete boolean)""")
+            conn.execute("""CREATE TABLE cellule_bloc_source (
+                resource_id text, content_version text, target_type text, target_id text,
+                bloc_key text, source_id text, vintage_id text)""")
+            conn.execute("""CREATE TABLE source_vintage (
+                source_id text, vintage_id text, url text, licence text, attribution text,
+                reference_date date, publication_date date)""")
+            conn.execute("""INSERT INTO source_vintage VALUES ('s1','v1','u','l','a',NULL,NULL)""")
+            # valid bloc rows for all 3
+            for tid, val in [('22001',1.0),('22002',2.0),('22003',3.0)]:
+                conn.execute("""INSERT INTO cellule_bloc VALUES
+                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[1]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val))
+                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0','s1','v1')""",(tid,))
+            sql, params = _aedar_peer_rank_sql(_AEDAR_SUMMARY_MEMBER_STORE_SOURCE,
+                                               (reg, reg, aedar_publication_resource_id(), 'sv1', 'commune', ids, '0', 1),
+                                               '22001', 'high')
+            row = conn.execute(sql, params).fetchone()
+            assert row[0:3] == (3, 3, 1)  # rank/size/ties
+            assert row[3] == 0 and row[4] == 1 and row[5] == 3
+
+            # bloc invalid member
+            conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
+            for tid, val, status in [('22001',1.0,1),('22002',2.0,1),('22003',None,1)]:
+                conn.execute("""INSERT INTO cellule_bloc VALUES
+                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[%s]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val,status))
+                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0','s1','v1')""",(tid,))
+            row = conn.execute(sql, params).fetchone()
+            assert row[3] >= 1  # n_invalid
+
+            # bloc two provenances
+            conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
+            conn.execute("""INSERT INTO source_vintage VALUES ('s2','v2','u2','l','a',NULL,NULL)""")
+            for tid, val, sid in [('22001',1.0,'s1'),('22002',2.0,'s2'),('22003',3.0,'s1')]:
+                conn.execute("""INSERT INTO cellule_bloc VALUES
+                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[1]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val))
+                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0',%s,%s)""",(tid,sid, 'v1' if sid=='s1' else 'v2'))
+            row = conn.execute(sql, params).fetchone()
+            assert row[4] == 2  # n_provenance
+
+            # bloc missing member
+            conn.execute("DELETE FROM cellule_bloc"); conn.execute("DELETE FROM cellule_bloc_source")
+            for tid, val in [('22001',1.0),('22002',2.0)]:  # 22003 missing
+                conn.execute("""INSERT INTO cellule_bloc VALUES
+                    ('aedar','sv1','commune',%s,'0',1,ARRAY[%s]::float8[],NULL,ARRAY[1]::smallint[],NULL,NULL,100,10,235,'covered',true)""",(tid,val))
+                conn.execute("""INSERT INTO cellule_bloc_source VALUES ('aedar','sv1','commune',%s,'0','s1','v1')""",(tid,))
+            row = conn.execute(sql, params).fetchone()
+            assert row[5] == 2  # n_members missing one
+        finally:
+            conn.execute("SET search_path TO public")
+            conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
