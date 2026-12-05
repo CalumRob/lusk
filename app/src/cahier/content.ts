@@ -321,3 +321,6 @@ export const FORMATS: readonly ChoixFormat[] = [
   { id: 'diapositives', label: 'Diapositives', disponible: false },
 ]
 
+
+export const APERCU_LABEL = 'Aperçu'
+export const MODIFIER_LABEL = 'Modifier'

@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 /**
- * L'Atelier (ADR-0046, ADR-0051/0052) â€” Ã©diteur de Cahiers.
- * Une Page est un document Tiptap ; AperÃ§u le rend sans Tiptap.
+ * L'Atelier (ADR-0046, ADR-0051/0052) - éditeur de Cahiers.
+ * Une Page est un document Tiptap ; Aperçu le rend sans Tiptap.
  */
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -37,7 +37,7 @@ import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
 import { deplacerElementParDelta, deplacerSurElement } from '@/cahier/deplacement'
 import {
   AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
-  FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
+  FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT, FIGURE_RETENTER_LABEL, APERCU_LABEL, MODIFIER_LABEL,
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
@@ -53,6 +53,7 @@ import PaginationPages from '@/atelier/PaginationPages.vue'
 import IconButton from '@/atelier/IconButton.vue'
 import EditableText from '@/atelier/EditableText.vue'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
+import EditorToolbar from '@/atelier/EditorToolbar.vue'
 
 const DocumentEditor = defineAsyncComponent(() => import('@/atelier/DocumentEditor.vue'))
 
@@ -285,7 +286,13 @@ function retrySourcesMetadonnees(): void { metadonneesThemesErreur.value = []; r
 
 /* -------------------------------------------------------- figure builder */
 
-const editorRef = ref<{ insertFigure: (spec: unknown) => void } | null>(null)
+const editorRef = ref<{
+  insertFigure: (spec: unknown) => void
+  editor: any
+  isPhone: boolean
+  toolbarState: { editor: any; inTable: boolean; canUndo: boolean; canRedo: boolean; isBold: boolean; isItalic: boolean; isUnderline: boolean; isBullet: boolean; isOrdered: boolean }
+  toolbarActions: Record<string, (...args: any[]) => void>
+} | null>(null)
 function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void chargerCatalogue(); void chargerLaReference() }
 function enregistrerFigure(spec: any) {
   const page = pageCourante.value
@@ -445,8 +452,8 @@ onBeforeRouteLeave(async () => { await flush() })
             </button>
           </div>
           <div class="atelier-mode-switch" role="group" aria-label="Mode">
-            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">AperÃ§u</button>
-            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'modifier' }" :aria-pressed="mode === 'modifier'" @click="mode = 'modifier'">Modifier</button>
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">{{ APERCU_LABEL }}</button>
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'modifier' }" :aria-pressed="mode === 'modifier'" @click="mode = 'modifier'">{{ MODIFIER_LABEL }}</button>
           </div>
         </div>
 
@@ -473,7 +480,40 @@ onBeforeRouteLeave(async () => { await flush() })
           <aside class="cahier-spine">
             <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
             <SommairePages :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
-            <div id="atelier-toolbox-slot" class="atelier-toolbox-slot"></div>
+            <div v-if="mode === 'modifier' && editorRef?.toolbarState?.editor" class="atelier-toolbox-slot atelier-toolbox-slot--desktop">
+              <EditorToolbar
+                :editor="editorRef!.toolbarState.editor"
+                :in-table="editorRef!.toolbarState.inTable"
+                :can-undo="editorRef!.toolbarState.canUndo"
+                :can-redo="editorRef!.toolbarState.canRedo"
+                :is-bold="editorRef!.toolbarState.isBold"
+                :is-italic="editorRef!.toolbarState.isItalic"
+                :is-underline="editorRef!.toolbarState.isUnderline"
+                :is-bullet="editorRef!.toolbarState.isBullet"
+                :is-ordered="editorRef!.toolbarState.isOrdered"
+                @bold="editorRef!.toolbarActions.bold()"
+                @italic="editorRef!.toolbarActions.italic()"
+                @underline="editorRef!.toolbarActions.underline()"
+                @bullet="editorRef!.toolbarActions.bullet()"
+                @ordered="editorRef!.toolbarActions.ordered()"
+                @undo="editorRef!.toolbarActions.undo()"
+                @redo="editorRef!.toolbarActions.redo()"
+                @table="(r: number, c: number) => editorRef!.toolbarActions.table(r, c)"
+                @add-row-before="editorRef!.toolbarActions.addRowBefore()"
+                @add-row-after="editorRef!.toolbarActions.addRowAfter()"
+                @delete-row="editorRef!.toolbarActions.deleteRow()"
+                @add-column-before="editorRef!.toolbarActions.addColumnBefore()"
+                @add-column-after="editorRef!.toolbarActions.addColumnAfter()"
+                @delete-column="editorRef!.toolbarActions.deleteColumn()"
+                @merge-cells="editorRef!.toolbarActions.mergeCells()"
+                @split-cell="editorRef!.toolbarActions.splitCell()"
+                @scinder-colonnes="editorRef!.toolbarActions.scinderColonnes()"
+                @scinder-lignes="editorRef!.toolbarActions.scinderLignes()"
+                @delete-table="editorRef!.toolbarActions.deleteTable()"
+                @set-cell="(name: string, value: unknown) => editorRef!.toolbarActions.setCell(name, value)"
+                @insert-figure="editorRef!.toolbarActions.insertFigure()"
+              />
+            </div>
           </aside>
 
           <div class="cahier-main">
@@ -517,7 +557,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 </header>
                 <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurLectures ? 'alert' : undefined">
                   {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
-                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">RÃ©essayer</button>
+                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">{{ FIGURE_RETENTER_LABEL }}</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">{{ sourceTexte(source) }}</li>
@@ -546,7 +586,16 @@ onBeforeRouteLeave(async () => { await flush() })
 </template>
 
 <style scoped>
-.atelier-toolbox-slot { margin-top: var(--space-5, 20px); }
+.atelier-toolbox-slot {
+  margin-top: var(--space-5, 20px);
+  padding-top: var(--space-4, 16px);
+  border-top: 1px solid var(--rule-subtle, rgba(0,0,0,0.12));
+  background: var(--editorial-paper, #f5f2eb);
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .atelier-toolbox-slot--desktop { display: none; }
+}
 .atelier-page-body { min-width: 0; }
 .atelier-format { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .atelier-format__groupe { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
