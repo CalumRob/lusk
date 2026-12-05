@@ -180,12 +180,13 @@ const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
+let detruit = false
 
 provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
-  try { reference.value = await chargerReferenceInjete() } catch { referenceErreur.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT }
+  try { const r = await chargerReferenceInjete(); if (detruit) return; reference.value = r } catch { if (!detruit) referenceErreur.value = FIGURE_REFERENCE_INDISPONIBLE_TEXT }
 }
 
 async function chargerCatalogue(): Promise<void> {
@@ -398,7 +399,7 @@ async function restaurer() {
 }
 
 onMounted(() => { void restaurer(); window.addEventListener('pagehide', surPagehide); document.addEventListener('visibilitychange', surVisibilite) })
-onBeforeUnmount(() => { window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
+onBeforeUnmount(() => { detruit = true; window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
 onBeforeRouteLeave(async () => { await flush() })
 </script>
 
