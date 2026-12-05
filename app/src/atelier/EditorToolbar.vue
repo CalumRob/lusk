@@ -128,8 +128,9 @@ function pick(action: () => void) { action(); ouvert.value = '' }
 .ed-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
 .ed-swatch { width: 22px; height: 22px; border: 1px solid var(--editorial-page-border-color, #ddd); padding: 0; cursor: pointer; }
 @media (max-width: 760px) {
-  .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; overflow-x: auto; overflow-y: visible; max-height: 40vh; flex-wrap: nowrap; }
-  .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; }
+  .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; max-height: 56px; }
+  .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }
+  .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-btn { min-height: 44px; min-width: 44px; }
   .ed-pop { position: fixed; bottom: 56px; left: 8px; right: 8px; top: auto; max-height: 33vh; overflow: auto; }
 }

@@ -1,11 +1,11 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
- * L'Atelier (ADR-0046, ADR-0051/0052) — éditeur de Cahiers.
- * Une Page est un document Tiptap ; Aperçu le rend sans Tiptap.
+ * L'Atelier (ADR-0046, ADR-0051/0052) â€” Ã©diteur de Cahiers.
+ * Une Page est un document Tiptap ; AperÃ§u le rend sans Tiptap.
  */
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { Check, Share2, Trash2 } from 'lucide-vue-next'
+import { Trash2 } from 'lucide-vue-next'
 
 import '@/fiche/prototype/cahierLayout.css'
 import '@/styles/editorialPage.css'
@@ -344,30 +344,12 @@ onBeforeRouteLeave(async () => { await flush() })
       </template>
       <template #actions>
         <button type="button" class="entete-lien atelier-partager" @click="partager"><span aria-live="polite">{{ copie ? LIEN_COPIE_LABEL : PARTAGER_LABEL }}</span></button>
-        <button type="button" class="entete-lien atelier-mes-cahiers-bouton" :aria-expanded="panneauOuvert" @click="basculerPanneau">{{ MES_CAHIERS_LABEL }}</button>
-        <button type="button" class="entete-lien" @click="nouveauCahier">{{ NOUVEAU_CAHIER_LABEL }}</button>
+        <button type="button" class="entete-lien atelier-mes-cahiers-bouton" @click="basculerPanneau">{{ MES_CAHIERS_LABEL }}</button>
       </template>
     </EnTeteEditorial>
-    <div class="cahier-shell">
-      <header class="cahier-page-header">
-        <div class="cahier-page-header__inner">
-          
-          
-          
-          <div class="atelier-bandeau">
-            <div class="atelier-bandeau__actions">
-              <button type="button" class="atelier-action" @click="partager">
-                <AppIcon :icone="copie ? Check : Share2" :taille="14" aria-hidden="true" />
-                {{ copie ? LIEN_COPIE_LABEL : PARTAGER_LABEL }}
-              </button>
-              <button type="button" class="atelier-action" :aria-expanded="panneauOuvert" @click="basculerPanneau">
-                {{ MES_CAHIERS_LABEL }}
-              </button>
-              <button type="button" class="atelier-action" @click="nouveauCahier">{{ NOUVEAU_CAHIER_LABEL }}</button>
-            </div>
-
-          </div>
-          <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
+    <div class="atelier-corps">
+      <div class="atelier-wrap">
+        <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
 
         <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
           <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
@@ -386,19 +368,20 @@ onBeforeRouteLeave(async () => { await flush() })
             </button>
           </div>
           <div class="atelier-mode-switch" role="group" aria-label="Mode">
-            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">Aperçu</button>
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">AperÃ§u</button>
             <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'modifier' }" :aria-pressed="mode === 'modifier'" @click="mode = 'modifier'">Modifier</button>
           </div>
         </div>
-        </div>
-      </header>
 
       <div class="layout layout--editorial">
-        <section v-if="panneauOuvert" class="atelier-mes-cahiers" aria-label="Mes cahiers">
-          <h2 class="atelier-mes-cahiers__titre">{{ MES_CAHIERS_LABEL }}</h2>
+        <section v-if="panneauOuvert" class="atelier-mes-cahiers" aria-labelledby="atelier-mes-cahiers-titre">
+          <div class="atelier-mes-cahiers__entete">
+            <h2 id="atelier-mes-cahiers-titre" class="atelier-mes-cahiers__titre">{{ MES_CAHIERS_LABEL }}</h2>
+            <button type="button" class="atelier-nouveau-cahier" @click="nouveauCahier">{{ NOUVEAU_CAHIER_LABEL }}</button>
+          </div>
           <p v-if="mesCahiers.length === 0" class="atelier-mes-cahiers__vide">{{ MES_CAHIERS_VIDE_TEXT }}</p>
-          <ul v-else class="atelier-mes-cahiers__liste">
-            <li v-for="entree in mesCahiers" :key="entree.id" class="atelier-mes-cahiers__item">
+          <ul v-else>
+            <li v-for="entree in mesCahiers" :key="entree.id">
               <button type="button" class="atelier-ouvrir-cahier" @click="ouvrirCahier(entree.id)">{{ entree.title }}</button>
               <button type="button" class="atelier-supprimer-cahier" :aria-label="supprimerCahierLabel(entree.title)" @click="demanderSuppressionCahier(entree)">
                 <AppIcon :icone="Trash2" :taille="14" aria-hidden="true" />
@@ -446,11 +429,7 @@ onBeforeRouteLeave(async () => { await flush() })
                   />
                 </div>
 
-                <div class="atelier-page__ajouts">
-                  <button v-if="mode === 'modifier'" type="button" class="atelier-ajouter" @click="ouvrirConstructeur">
-                    <span class="atelier-ajouter__plus" aria-hidden="true">+</span>{{ AJOUTER_FIGURE_LABEL }}
-                  </button>
-                </div>
+
 
                 <PaginationPages :precedente="entreePrecedente" :suivante="entreeSuivante" @selectionner="choisirPage" />
               </section>
@@ -461,7 +440,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 </header>
                 <p v-if="sourcesCahier.length === 0" class="atelier-sources__vide" :role="erreurLectures ? 'alert' : undefined">
                   {{ erreurLectures ?? (lecturesEnChargement ? FIGURE_SOURCES_CHARGEMENT_TEXT : SOURCES_VIDE_TEXT) }}
-                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">Réessayer</button>
+                  <button v-if="erreurSourcesMetadonnees" type="button" @click="retrySourcesMetadonnees">RÃ©essayer</button>
                 </p>
                 <ul v-else class="atelier-sources__liste">
                   <li v-for="(source, index) in sourcesCahier" :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}-${index}`">{{ sourceTexte(source) }}</li>
@@ -471,6 +450,7 @@ onBeforeRouteLeave(async () => { await flush() })
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
 
@@ -491,7 +471,8 @@ onBeforeRouteLeave(async () => { await flush() })
 <style scoped>
 .atelier-toolbox-slot { margin-top: var(--space-5, 20px); }
 .atelier-page-body { min-width: 0; }
-.atelier-apercu-toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; background: var(--editorial-paper, var(--paper, #fff)); border: 1px solid var(--editorial-page-border-color, #ddd); box-sizing: border-box; width: 100%; }
-.atelier-apercu-toolbar .ed-btn { min-height: 32px; min-width: 32px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
-.atelier-apercu-toolbar .ed-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
+.atelier-format { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.atelier-format__groupe { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
+.atelier-mode-switch { display: flex; flex-wrap: nowrap; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+.atelier-format__choix { white-space: nowrap; }
 </style>

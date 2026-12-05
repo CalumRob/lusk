@@ -174,6 +174,34 @@ describe("atelier - Pages", () => {
     expect(wrapper.find('[aria-current="page"]').text()).toContain('Deux')
     wrapper.unmount()
   })
+  it("reordonne une Page par glisser-deposer dans le sommaire", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const { wrapper } = await monter()
+    const entries = wrapper.findAll('[data-sommaire-id]')
+    const data = { value: '' }
+    const dt = { setData: (_k:string,v:string)=>{data.value=v}, getData:()=>data.value, effectAllowed:'move', dropEffect:'move' }
+    await entries[0]!.trigger('dragstart', { dataTransfer: dt })
+    await entries[1]!.trigger('dragover', { dataTransfer: dt })
+    await entries[1]!.trigger('drop', { dataTransfer: dt })
+    await flushPromises(); await wrapper.vm.$nextTick()
+    const ids = wrapper.findAll('[data-sommaire-id]').map(e=>e.attributes('data-sommaire-id'))
+    expect(ids[0]).toBe('p2')
+    wrapper.unmount()
+  })
+
+  it("rend le focus au declencheur apres suppression de Page", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const { wrapper } = await monter()
+    const remove = wrapper.findAll('button').find((b) => b.attributes('aria-label')?.includes('Retirer la page'))!
+    ;(remove.element as HTMLElement).focus()
+    await remove.trigger('click'); await flushPromises(); await wrapper.vm.$nextTick()
+    const confirm = wrapper.findAll('button').find((b) => b.text().trim() === 'Supprimer')!
+    await confirm.trigger('click'); await flushPromises(); await wrapper.vm.$nextTick()
+    const active = document.activeElement as HTMLElement | null
+    expect(active?.tagName.toLowerCase()).toBe('button')
+    wrapper.unmount()
+  })
+
 })
 
 describe("atelier - ouverture et suppression", () => {

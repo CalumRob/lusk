@@ -704,3 +704,10 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 @media (prefers-reduced-motion: reduce) {
   .atelier * { transition: none !important; }
 }
+
+/* Tokens encadre (ADR-0052) */
+.cahier-renderer, .cahier-editor, .cahier-doc {
+  --cahier-encadre-fond: color-mix(in srgb, var(--editorial-paper-deep) 45%, transparent);
+  --cahier-encadre-bordure: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+

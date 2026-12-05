@@ -30,6 +30,7 @@ const editor = useEditor({
   content: props.modelValue as JSONContent,
   extensions: extensionsCahier() as any,
   editable: props.editable,
+  autofocus: props.editable ? 'end' : false,
   editorProps: {
     attributes: { class: 'cahier-editor__prose', 'aria-label': 'Page du cahier' },
     transformPastedHTML(html: string) {
