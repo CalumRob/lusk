@@ -10,6 +10,7 @@ import type { JSONContent } from '@tiptap/core'
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau } from './editorSchema'
 import type { CahierDocument } from '@/cahier/document'
+import './cahierDoc.css'
 
 const props = defineProps<{
   modelValue: CahierDocument
@@ -33,7 +34,7 @@ const editor = useEditor({
   editable: props.editable,
   autofocus: props.editable ? 'end' : false,
   editorProps: {
-    attributes: { class: 'cahier-editor__prose', 'aria-label': 'Page du cahier' },
+    attributes: { class: 'cahier-doc', 'aria-label': 'Page du cahier' },
     transformPastedHTML(html: string) {
       return html
         .replace(/<a\b[^>]*>/gi, '').replace(/<\/a>/gi, '')
@@ -110,7 +111,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
 
 <template>
   <div class="cahier-editor">
-    <div class="cahier-editor__page">
+    <div class="cahier-doc-root">
       <EditorContent v-if="editor" :editor="editor" />
     </div>
     <div v-if="editable && editor && isPhone" class="cahier-editor__mobile-bar">
@@ -151,20 +152,11 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
 </template>
 
 <style scoped>
-.cahier-editor__page { min-width: 0; }
-.cahier-editor :deep(.ProseMirror) { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-size: var(--cahier-font-size, 1rem); line-height: var(--cahier-line-height, 1.55); color: inherit; min-width: 0; }
-.cahier-editor :deep(.ProseMirror > * + *) { margin-top: 12px; }
-.cahier-editor :deep(.ProseMirror p), .cahier-editor :deep(.ProseMirror h2), .cahier-editor :deep(.ProseMirror h3), .cahier-editor :deep(.ProseMirror ul), .cahier-editor :deep(.ProseMirror ol), .cahier-editor :deep(.ProseMirror figure) { margin: 0; }
-.cahier-editor :deep(.ProseMirror h2) { font-size: 1.4rem; line-height: 1.25; }
-.cahier-editor :deep(.ProseMirror h3) { font-size: 1.15rem; line-height: 1.25; }
-.cahier-editor :deep(.ProseMirror ul), .cahier-editor :deep(.ProseMirror ol) { padding-inline-start: 1.4em; }
-.cahier-editor :deep(.ProseMirror table) { border-collapse: collapse; border-spacing: 0; table-layout: fixed; width: 100%; max-width: 100%; min-width: 0; margin: 0; }
-.cahier-editor :deep(.ProseMirror table td), .cahier-editor :deep(.ProseMirror table th) { min-width: 0; overflow-wrap: anywhere; word-break: break-word; position: relative; }
-.cahier-editor :deep(.ProseMirror table th) { font-weight: 700; text-align: left; }
+.cahier-doc-root { min-width: 0; }
+.cahier-editor :deep(.ProseMirror) { outline: none; }
 .cahier-editor :deep(.ProseMirror .selectedCell::after) { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--accent-primary) 14%, transparent); pointer-events: none; }
 .cahier-editor :deep(.ProseMirror .column-resize-handle) { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; background-color: var(--accent-primary, #b3261e); pointer-events: none; }
 .cahier-editor :deep(.ProseMirror.resize-cursor) { cursor: col-resize; }
-.cahier-editor :deep(.cahier-figure-node) { margin: 0; }
 .cahier-editor :deep(.ProseMirror .ProseMirror-selectednode) { outline: 2px solid var(--accent-primary, #b3261e); outline-offset: 2px; }
 @media (max-width: 760px) {
   .cahier-editor__mobile-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }

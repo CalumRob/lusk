@@ -1,0 +1,64 @@
+﻿/* Shared document content styles for Cahier (renderer + editor). Both modes
+ * must render identically: same class (.cahier-doc), same rhythm. */
+.cahier-doc {
+  font-size: var(--cahier-font-size, 1rem);
+  line-height: var(--cahier-line-height, 1.55);
+  color: inherit;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.cahier-doc > * + * { margin-top: var(--space-3, 12px); }
+.cahier-doc p,
+.cahier-doc h2,
+.cahier-doc h3,
+.cahier-doc ul,
+.cahier-doc ol,
+.cahier-doc figure { margin: 0; }
+.cahier-doc > h2,
+.cahier-doc > h3 { margin-top: var(--space-6, 24px); }
+.cahier-doc > :first-child { margin-top: 0; }
+.cahier-doc > h2 + *,
+.cahier-doc > h3 + * { margin-top: var(--space-3, 12px); }
+.cahier-doc h2 { font-size: 1.4rem; line-height: 1.25; }
+.cahier-doc h3 { font-size: 1.15rem; line-height: 1.25; }
+.cahier-doc ul,
+.cahier-doc ol { padding-inline-start: 1.4em; }
+.cahier-doc > * + .cahier-table-wrap,
+.cahier-doc > * + table,
+.cahier-doc > * + figure,
+.cahier-doc > * + .cahier-figure-node { margin-top: var(--space-4, 16px); margin-bottom: 0; }
+.cahier-doc > .cahier-table-wrap + *,
+.cahier-doc > table + *,
+.cahier-doc > figure + *,
+.cahier-doc > .cahier-figure-node + * { margin-top: var(--space-4, 16px); }
+
+/* Tables */
+.cahier-doc .cahier-table-wrap { max-width: 100%; overflow: visible; }
+.cahier-doc table,
+.cahier-doc table.cahier-table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.cahier-doc table td,
+.cahier-doc table th {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  position: relative;
+}
+.cahier-doc table th { font-weight: 700; text-align: left; }
+
+/* Empty paragraphs in cells need a line box (renderer emits <br>). */
+.cahier-doc td > p:empty::before,
+.cahier-doc th > p:empty::before { content: '\00a0'; visibility: hidden; }
+
+/* Figures */
+.cahier-doc .cahier-figure-node { margin-left: 0; margin-right: 0; }
+.cahier-doc .cahier-figure-node > .cahier-figure { margin: 0; }
