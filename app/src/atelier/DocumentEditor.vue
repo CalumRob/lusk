@@ -73,7 +73,7 @@ defineExpose({ insertFigure, editor })
 
 <template>
   <div class="cahier-editor">
-    <Teleport v-if="editable && editor && !isPhone" to="#atelier-toolbox-slot">
+    <div v-if="editable && editor && !isPhone" class="cahier-editor__toolbar">
       <EditorToolbar
         :editor="editor"
         :in-table="inTable"
@@ -106,7 +106,7 @@ defineExpose({ insertFigure, editor })
         @set-cell="(name: string, value: unknown) => (editor as any)?.chain().focus().setCellAttribute(name, value).run()"
         @insert-figure="emit('insert-figure-request')"
       />
-    </Teleport>
+    </div>
     <div class="cahier-editor__page">
       <EditorContent v-if="editor" :editor="editor" />
     </div>
