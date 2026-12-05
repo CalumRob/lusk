@@ -271,7 +271,7 @@ export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =
 export const FIGURE_REFERENCE_INDISPONIBLE_TEXT =
   'La référence des territoires est indisponible : les figures ne peuvent pas être tracées.'
 export const FIGURE_VALEURS_INDISPONIBLES_TEXT =
-  'Les valeurs publiées sont indisponibles : les figures ne peuvent pas être tracées.'
+  'Les valeurs de la figure sont indisponibles.'
 export const FIGURE_RETENTER_LABEL = 'Réessayer'
 export const FIGURE_CHARGEMENT_TEXT = 'Chargement des variables publiées…'
 export const FIGURE_VALEURS_CHARGEMENT_TEXT = 'Chargement des valeurs…'

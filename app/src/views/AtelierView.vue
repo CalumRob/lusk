@@ -194,6 +194,7 @@ async function chargerCatalogue(): Promise<void> {
   try { discovery.value = await chargerCatalogueRessources() as unknown as FigureDiscoveryResource[] }
   catch { catalogueErreur.value = FIGURE_RECHERCHE_INDISPONIBLE_TEXT }
   finally { catalogueChargement.value = false }
+  if (discovery.value) void assurerDonneesFigures()
 }
 
 async function lireFigures(): Promise<void> {
@@ -272,6 +273,7 @@ function surPagehide() { void flush() }
 function surVisibilite() { if (document.visibilityState === 'hidden') void flush() }
 
 watch(cahier, () => { if (!restauree.value) return; cahierPropre = false; planifierPersistance() }, { deep: true })
+watch(pageSelectionnee, () => { if (!restauree.value) return; void ecrireFragment() })
 
 watch(() => route.hash, (hash) => {
   if (!restauree.value || !cahierFragmentToken(hash)) return
@@ -311,6 +313,7 @@ function demanderSuppressionCahier(entree: CahierSummary) { suppression.value = 
 
 async function restaurer() {
   const hash = route.hash
+  const queryC = typeof route.query.c === 'string' ? route.query.c : null
   if (cahierFragmentToken(hash)) {
     const decoded = await decodeCahierFragment(hash)
     cahier.value = decoded.cahier
@@ -321,9 +324,28 @@ async function restaurer() {
     } else {
       pageSelectionnee.value = decoded.cahier.pages[0]!.id
     }
+  } else if (queryC) {
+    const decoded = await decodeCahierFragment(`#c=${queryC}`)
+    cahier.value = decoded.cahier
+    notice.value = (decoded.notice ? decoded.notice + ' ' : '') + "Chargé depuis un ancien lien."
+    pageSelectionnee.value = decoded.cahier.pages[0]!.id
+    await router.replace({ path: route.path, hash: route.hash, query: {} })
   } else {
-    cahier.value = emptyCahier()
-    pageSelectionnee.value = cahier.value.pages[0]!.id
+    rafraichirMesCahiers()
+    const recent = mesCahiers.value[0]
+    if (recent) {
+      const charge = store.load(recent.id)
+      if (charge) {
+        cahier.value = charge
+        pageSelectionnee.value = charge.pages[0]!.id
+      } else {
+        cahier.value = emptyCahier()
+        pageSelectionnee.value = cahier.value.pages[0]!.id
+      }
+    } else {
+      cahier.value = emptyCahier()
+      pageSelectionnee.value = cahier.value.pages[0]!.id
+    }
   }
   restauree.value = true
   rafraichirMesCahiers()

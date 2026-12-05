@@ -19,6 +19,8 @@ import { TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import { routes } from '@/router'
 import AtelierView from '@/views/AtelierView.vue'
 
+
+
 import { aedarCell, aedarCohort, atelierReferenceFixture, observationCohort } from './helpers/atelierFixtures'
 import { nativeCatalogueResponse } from './helpers/semanticApiFixtures'
 
@@ -51,14 +53,18 @@ function fakeApi() {
 }
 async function monter(cahier: Cahier = cahierAvecFigure(), options: { chargerMetadata?: (theme: string) => Promise<ThemeMetadata> } = {}) {
   createDeviceCahierStore(window.localStorage).save(cahier)
+  const { encodeCahierFragment } = await import('@/cahier/fragment')
   const router = createRouter({ history: createMemoryHistory(), routes })
-  await router.push('/atelier')
+  await router.push('/atelier#' + encodeCahierFragment(cahier))
   await router.isReady()
   const chargerMetadata = options.chargerMetadata ?? (async (theme: string) =>
     JSON.parse(readFileSync(resolve(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8')) as ThemeMetadata)
   const Hote = defineComponent({ setup() { provide(TERRITORY_REFERENCE_CHARGER_KEY, async () => atelierReferenceFixture); provide(THEME_METADATA_CHARGER_KEY, chargerMetadata); return () => h(AtelierView) } })
   const wrapper = mount(Hote, { global: { plugins: [router] } })
-  await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+  for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); }
+  // Switch to Apercu so the DocumentRenderer (no async Tiptap) renders figures deterministically.
+  const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aper'))
+  if (apercu) { await apercu.trigger('click'); for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); } }
   return wrapper
 }
 beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
@@ -108,7 +114,7 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await monter()
-    await wrapper.get('.sommaire-entry__bouton--sources').trigger('click')
+    const srcBtn = wrapper.find('[data-sommaire-id="__cahier_sources__"] a')?.exists() ? wrapper.find('[data-sommaire-id="__cahier_sources__"] a') : wrapper.findAll('button').find((b) => b.text().trim() === 'Sources' || b.text().includes('Sources'))!; await srcBtn.trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick()
     expect(wrapper.text()).toContain('Chargement')
     const vide = new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results: corps!.items.map((item) => ({ id: item.id, resource: item.resource, status: 'available', data: item.resource === 'aedar_territorial_aggregate' ? aedarCohort(item.resource, item.target.type as 'commune', []) : observationCohort(item.resource, item.target.type as 'commune', []) })) }), { status: 200 })
@@ -135,7 +141,7 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
   it('verse les sources de la Figure sur la page Sources du Cahier', async () => {
     vi.stubGlobal('fetch', fakeApi())
     const wrapper = await monter()
-    await wrapper.get('.sommaire-entry__bouton--sources').trigger('click')
+    const srcBtn = wrapper.find('[data-sommaire-id="__cahier_sources__"] a')?.exists() ? wrapper.find('[data-sommaire-id="__cahier_sources__"] a') : wrapper.findAll('button').find((b) => b.text().trim() === 'Sources' || b.text().includes('Sources'))!; await srcBtn.trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick()
     expect(wrapper.get('.atelier-sources__liste').text()).toContain('INSEE')
     wrapper.unmount()
@@ -151,7 +157,7 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     const wrapper = await monter()
-    await wrapper.get('.sommaire-entry__bouton--sources').trigger('click')
+    const srcBtn = wrapper.find('[data-sommaire-id="__cahier_sources__"] a')?.exists() ? wrapper.find('[data-sommaire-id="__cahier_sources__"] a') : wrapper.findAll('button').find((b) => b.text().trim() === 'Sources' || b.text().includes('Sources'))!; await srcBtn.trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick()
     expect(wrapper.get('.atelier-sources__liste').text()).toContain('INSEE')
     resoudre(new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results: [] }), { status: 200 }))
@@ -164,7 +170,7 @@ describe('Atelier - une Figure dans le Cahier (document)', () => {
     let n = 0
     const charger = vi.fn(async (_theme: string) => { n += 1; if (n === 1) throw new Error('boom'); return bonneMeta })
     const wrapper = await monter(cahierAvecFigure(), { chargerMetadata: charger as any })
-    await wrapper.get('.sommaire-entry__bouton--sources').trigger('click')
+    const srcBtn = wrapper.find('[data-sommaire-id="__cahier_sources__"] a')?.exists() ? wrapper.find('[data-sommaire-id="__cahier_sources__"] a') : wrapper.findAll('button').find((b) => b.text().trim() === 'Sources' || b.text().includes('Sources'))!; await srcBtn.trigger('click')
     await flushPromises(); await wrapper.vm.$nextTick()
     // If metadata missing, component shows retry; click if present.
     const btn = wrapper.findAll('button').find((b) => b.text().includes('Réessayer') || b.text().includes('Reessayer'))
