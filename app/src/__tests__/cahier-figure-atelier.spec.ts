@@ -61,16 +61,14 @@ async function monter(cahier: Cahier = cahierAvecFigure(), options: { chargerMet
     JSON.parse(readFileSync(resolve(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8')) as ThemeMetadata)
   const Hote = defineComponent({ setup() { provide(TERRITORY_REFERENCE_CHARGER_KEY, async () => atelierReferenceFixture); provide(THEME_METADATA_CHARGER_KEY, chargerMetadata); return () => h(AtelierView) } })
   const wrapper = mount(Hote, { global: { plugins: [router] } })
-  wrappers.push(wrapper)
   for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); }
   // Switch to Apercu so the DocumentRenderer (no async Tiptap) renders figures deterministically.
   const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aper'))
   if (apercu) { await apercu.trigger('click'); for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); } }
   return wrapper
 }
-const wrappers: any[] = []
 beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
-afterEach(async () => { for (const w of wrappers.splice(0)) { try { w.unmount() } catch {} } await flushPromises(); vi.unstubAllGlobals(); window.localStorage.clear() })
+afterEach(async () => { await flushPromises(); vi.unstubAllGlobals(); window.localStorage.clear() })
 
 describe('Atelier - une Figure dans le Cahier (document)', () => {
   it('rend la Figure avec son titre, ses axes, sa legende et ses sources', async () => {
