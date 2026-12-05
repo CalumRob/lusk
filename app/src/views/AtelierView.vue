@@ -193,10 +193,10 @@ async function chargerCatalogue(): Promise<void> {
   if (catalogueChargement.value) return
   catalogueChargement.value = true
   catalogueErreur.value = null
-  try { discovery.value = await chargerCatalogueRessources() as unknown as FigureDiscoveryResource[] }
-  catch { catalogueErreur.value = FIGURE_RECHERCHE_INDISPONIBLE_TEXT }
-  finally { catalogueChargement.value = false }
-  if (discovery.value) void assurerDonneesFigures()
+  try { const d = await chargerCatalogueRessources() as unknown as FigureDiscoveryResource[]; if (detruit) return; discovery.value = d }
+  catch { if (detruit) return; catalogueErreur.value = FIGURE_RECHERCHE_INDISPONIBLE_TEXT }
+  finally { if (!detruit) catalogueChargement.value = false }
+  if (!detruit && discovery.value) void assurerDonneesFigures()
 }
 
 async function lireFigures(): Promise<void> {
@@ -211,21 +211,24 @@ async function lireFigures(): Promise<void> {
   erreurLectures.value = null
   try {
     const resultat = await acquireFigureCohorts(specs, { discovery: discovery.value as any, signal: controleur.signal })
-    if (sequence !== sequenceFigures) return
+    if (detruit || sequence !== sequenceFigures) return
     cohorts.value = resultat
   } catch {
-    if (sequence !== sequenceFigures || controleur.signal.aborted) return
+    if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
     cohorts.value = []
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
-    if (sequence === sequenceFigures) lecturesEnChargement.value = false
+    if (!detruit && sequence === sequenceFigures) lecturesEnChargement.value = false
   }
 }
 
 async function assurerDonneesFigures(): Promise<void> {
+  if (detruit) return
   if (!figuresDuCahier.value.length) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
+  if (detruit) return
   if (!discovery.value) await chargerCatalogue()
+  if (detruit) return
   await lireFigures()
 }
 
@@ -257,15 +260,17 @@ async function chargerMetadonneesDesThemes(themes: readonly Theme[]): Promise<vo
     metadonneesThemesEnCours.add(theme)
     try {
       const metadata = await chargerThemeMetadata(theme)
+      if (detruit) return
       metadataThemes.value = { ...metadataThemes.value, [theme]: metadata }
       metadonneesThemesErreur.value = metadonneesThemesErreur.value.filter((item) => item !== theme)
     } catch {
+      if (detruit) return
       if (!metadonneesThemesErreur.value.includes(theme)) metadonneesThemesErreur.value = [...metadonneesThemesErreur.value, theme]
     } finally {
       metadonneesThemesEnCours.delete(theme)
     }
   }))
-  metadonneesThemesChargement.value = false
+  if (!detruit) metadonneesThemesChargement.value = false
 }
 
 watch([discovery, figuresDuCahier, retryMetadonneesThemes], () => {
@@ -300,14 +305,15 @@ function enregistrerFigure(spec: any) {
 async function ecrireFragment(): Promise<void> {
   try {
     const hash = withCahierPage(await encodeCahierFragment(cahier.value), pageSelectionnee.value || null)
+    if (detruit) return
     if (route.hash !== hash) await router.replace({ path: route.path, hash })
   } catch { /* ignore */ }
 }
 
 async function persister(): Promise<void> {
   if (!cahierPropre) {
-    try { store.save(cahier.value); cahierPropre = true } catch { notice.value = 'Enregistrement local impossible.' }
-    rafraichirMesCahiers()
+    try { store.save(cahier.value); cahierPropre = true } catch { if (!detruit) notice.value = 'Enregistrement local impossible.' }
+    if (!detruit) rafraichirMesCahiers()
   }
   await ecrireFragment()
 }
@@ -361,6 +367,7 @@ async function restaurer() {
   const queryC = typeof route.query.c === 'string' ? route.query.c : null
   if (cahierFragmentToken(hash)) {
     const decoded = await decodeCahierFragment(hash)
+    if (detruit) return
     cahier.value = decoded.cahier
     notice.value = decoded.notice
     const p = cahierFragmentPage(hash)
@@ -371,10 +378,12 @@ async function restaurer() {
     }
   } else if (queryC) {
     const decoded = await decodeCahierFragment(`#c=${queryC}`)
+    if (detruit) return
     cahier.value = decoded.cahier
     notice.value = (decoded.notice ? decoded.notice + ' ' : '') + "Chargé depuis un ancien lien."
     pageSelectionnee.value = decoded.cahier.pages[0]!.id
     await router.replace({ path: route.path, hash: route.hash, query: {} })
+    if (detruit) return
   } else {
     rafraichirMesCahiers()
     const recent = mesCahiers.value[0]
@@ -392,6 +401,7 @@ async function restaurer() {
       pageSelectionnee.value = cahier.value.pages[0]!.id
     }
   }
+  if (detruit) return
   restauree.value = true
   rafraichirMesCahiers()
   void chargerCatalogue()
@@ -399,7 +409,7 @@ async function restaurer() {
 }
 
 onMounted(() => { void restaurer(); window.addEventListener('pagehide', surPagehide); document.addEventListener('visibilitychange', surVisibilite) })
-onBeforeUnmount(() => { detruit = true; window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
+onBeforeUnmount(() => { detruit = true; controleurFigures?.abort(); window.removeEventListener('pagehide', surPagehide); document.removeEventListener('visibilitychange', surVisibilite); clearTimeout(minuteur); clearTimeout(minuteurCopie) })
 onBeforeRouteLeave(async () => { await flush() })
 </script>
 
