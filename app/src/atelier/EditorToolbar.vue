@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Bold, Italic, Underline, List, ListOrdered, Undo2, Redo2, Table as TableIcon, ChartScatter, Combine, Split, Trash2, PaintBucket, Square, Eye, Pencil } from 'lucide-vue-next'
+import { Bold, Italic, Underline, List, ListOrdered, Undo2, Redo2, Table as TableIcon, ChartScatter, Combine, Split, Trash2, PaintBucket, Square } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 import { PALETTE_COULEURS } from './editorSchema'
 
 defineProps<{
   editor: Editor
-  mode: 'apercu' | 'modifier'
   inTable: boolean
   canUndo: boolean
   canRedo: boolean
@@ -15,13 +14,9 @@ defineProps<{
   isUnderline: boolean
   isBullet: boolean
   isOrdered: boolean
-  isH2: boolean
-  isH3: boolean
 }>()
 const emit = defineEmits<{
-  'update:mode': [mode: 'apercu' | 'modifier']
-  bold: []; italic: []; underline: []; bullet: []; ordered: []; h2: []; h3: []
-  undo: []; redo: []; table: [rows: number, cols: number]
+bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
   addRowBefore: []; addRowAfter: []; deleteRow: []
   addColumnBefore: []; addColumnAfter: []; deleteColumn: []
   mergeCells: []; splitCell: []; scinderColonnes: []; scinderLignes: []; deleteTable: []
@@ -39,18 +34,10 @@ function pick(action: () => void) { action(); ouvert.value = '' }
 <template>
   <div class="ed-toolbar" role="toolbar" aria-label="Mise en forme" @keydown.escape="ouvert = ''">
     <div class="ed-toolbar__main">
-      <div class="ed-group ed-group--mode">
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="mode === 'apercu'" title="Aperçu" aria-label="Aperçu" @mousedown.prevent @click="emit('update:mode', 'apercu')"><Eye :size="15" /> Aperçu</button>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="mode === 'modifier'" title="Modifier" aria-label="Modifier" @mousedown.prevent @click="emit('update:mode', 'modifier')"><Pencil :size="15" /> Modifier</button>
-      </div>
       <div class="ed-group">
         <button type="button" class="ed-btn" :aria-pressed="isBold" title="Gras" aria-label="Gras" @mousedown.prevent @click="emit('bold')"><Bold :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="isItalic" title="Italique" aria-label="Italique" @mousedown.prevent @click="emit('italic')"><Italic :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="isUnderline" title="Souligner" aria-label="Souligner" @mousedown.prevent @click="emit('underline')"><Underline :size="16" /></button>
-      </div>
-      <div class="ed-group">
-        <button type="button" class="ed-btn" :aria-pressed="isH2" title="Titre" aria-label="Titre" @mousedown.prevent @click="emit('h2')">H2</button>
-        <button type="button" class="ed-btn" :aria-pressed="isH3" title="Sous-titre" aria-label="Sous-titre" @mousedown.prevent @click="emit('h3')">H3</button>
       </div>
       <div class="ed-group">
         <button type="button" class="ed-btn" :aria-pressed="isBullet" title="Liste à puces" aria-label="Liste à puces" @mousedown.prevent @click="emit('bullet')"><List :size="16" /></button>
@@ -127,7 +114,6 @@ function pick(action: () => void) { action(); ouvert.value = '' }
 .ed-toolbar__context { border-top: 1px solid var(--editorial-page-border-color, #ddd); padding-top: 8px; }
 .ed-context-label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.ed-group--mode { margin-right: auto; }
 .ed-btn { min-height: 32px; min-width: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
 .ed-btn:hover { background: color-mix(in srgb, var(--editorial-ink, #000) 6%, transparent); }
 .ed-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }

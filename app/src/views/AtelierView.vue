@@ -38,6 +38,7 @@ import {
   AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
   FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT,
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
+  FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
   LIEN_COPIE_LABEL, MES_CAHIERS_LABEL, MES_CAHIERS_VIDE_TEXT, NOUVEAU_CAHIER_LABEL, PARTAGER_LABEL,
   SOMMAIRE_LABEL, SOURCES_LABEL, SOURCES_VIDE_TEXT, SUPPRIMER_LABEL, ANNULER_LABEL,
   detailSuppressionCahier, retirerPageLabel, supprimerCahierLabel, titreSuppressionCahier, titreSuppressionPage,
@@ -367,6 +368,28 @@ onBeforeRouteLeave(async () => { await flush() })
 
           </div>
           <p v-if="notice" class="atelier-notice" role="status">{{ notice }}</p>
+
+        <div class="atelier-format" role="group" :aria-label="FORMAT_LABEL">
+          <span class="atelier-format__label" aria-hidden="true">{{ FORMAT_LABEL }}</span>
+          <div class="atelier-format__groupe">
+            <button
+              v-for="format in FORMATS"
+              :key="format.id"
+              type="button"
+              class="atelier-format__choix"
+              :class="{ 'atelier-format__choix--actif': format.disponible }"
+              :data-format="format.id"
+              :aria-pressed="format.disponible"
+              :disabled="!format.disponible"
+            >
+              <span class="atelier-format__texte">{{ format.label }}</span><span v-if="!format.disponible" class="atelier-format__bientot">{{ FORMAT_BIENTOT_LABEL }}</span>
+            </button>
+          </div>
+          <div class="atelier-mode-switch" role="group" aria-label="Mode">
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'apercu' }" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">Aperçu</button>
+            <button type="button" class="atelier-format__choix" :class="{ 'atelier-format__choix--actif': mode === 'modifier' }" :aria-pressed="mode === 'modifier'" @click="mode = 'modifier'">Modifier</button>
+          </div>
+        </div>
         </div>
       </header>
 
@@ -390,12 +413,7 @@ onBeforeRouteLeave(async () => { await flush() })
           <aside class="cahier-spine">
             <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
             <SommairePages :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
-            <div id="atelier-toolbox-slot" class="atelier-toolbox-slot">
-              <div v-if="mode === 'apercu'" class="atelier-apercu-toolbar" role="toolbar" aria-label="Mode">
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="mode === 'apercu'" @click="mode = 'apercu'">Aperçu</button>
-                <button type="button" class="ed-btn ed-btn--text" @click="mode = 'modifier'">Modifier</button>
-              </div>
-            </div>
+            <div id="atelier-toolbox-slot" class="atelier-toolbox-slot"></div>
           </aside>
 
           <div class="cahier-main">
@@ -414,9 +432,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     ref="editorRef"
                     :model-value="pageCourante.document"
                     :editable="true"
-                    :mode="mode"
                     @update:model-value="surDocumentChange"
-                    @update:mode="mode = $event"
                     @insert-figure-request="ouvrirConstructeur"
                   />
                   <DocumentRenderer

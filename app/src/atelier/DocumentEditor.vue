@@ -14,12 +14,10 @@ import type { CahierDocument } from '@/cahier/document'
 const props = defineProps<{
   modelValue: CahierDocument
   editable: boolean
-  mode: 'apercu' | 'modifier'
 }>()
 const emit = defineEmits<{
   'update:modelValue': [doc: CahierDocument]
   'insert-figure-request': []
-  'update:mode': [mode: 'apercu' | 'modifier']
 }>()
 
 const isPhone = ref(false)
@@ -50,7 +48,7 @@ watch(() => props.modelValue, (v) => {
   if (!ed) return
   const current = JSON.stringify(ed.getJSON())
   const next = JSON.stringify(v)
-  if (current !== next) ed.commands.setContent(v as JSONContent, false)
+  if (current !== next) ed.commands.setContent(v as JSONContent, { emitUpdate: false })
 })
 
 onBeforeUnmount(() => { editor.value?.destroy() })
@@ -65,8 +63,6 @@ const isItalic = computed(() => editor.value?.isActive('italic') ?? false)
 const isUnderline = computed(() => editor.value?.isActive('underline') ?? false)
 const isBullet = computed(() => editor.value?.isActive('bulletList') ?? false)
 const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
-const isH2 = computed(() => editor.value?.isActive('heading', { level: 2 }) ?? false)
-const isH3 = computed(() => editor.value?.isActive('heading', { level: 3 }) ?? false)
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: unknown) { chain()?.insertContent({ type: 'figure', attrs: { spec } }).run() }
@@ -79,7 +75,6 @@ defineExpose({ insertFigure, editor })
     <Teleport v-if="editable && editor && !isPhone" to="#atelier-toolbox-slot">
       <EditorToolbar
         :editor="editor"
-        :mode="mode"
         :in-table="inTable"
         :can-undo="canUndo"
         :can-redo="canRedo"
@@ -88,16 +83,11 @@ defineExpose({ insertFigure, editor })
         :is-underline="isUnderline"
         :is-bullet="isBullet"
         :is-ordered="isOrdered"
-        :is-h2="isH2"
-        :is-h3="isH3"
-        @update:mode="emit('update:mode', $event)"
         @bold="chain()?.toggleBold().run()"
         @italic="chain()?.toggleItalic().run()"
         @underline="chain()?.toggleUnderline().run()"
         @bullet="chain()?.toggleBulletList().run()"
         @ordered="chain()?.toggleOrderedList().run()"
-        @h2="chain()?.toggleHeading({ level: 2 }).run()"
-        @h3="chain()?.toggleHeading({ level: 3 }).run()"
         @undo="chain()?.undo().run()"
         @redo="chain()?.redo().run()"
         @table="insertTable"
@@ -122,7 +112,6 @@ defineExpose({ insertFigure, editor })
     <div v-if="editable && editor && isPhone" class="cahier-editor__mobile-bar">
       <EditorToolbar
         :editor="editor"
-        :mode="mode"
         :in-table="inTable"
         :can-undo="canUndo"
         :can-redo="canRedo"
@@ -131,16 +120,11 @@ defineExpose({ insertFigure, editor })
         :is-underline="isUnderline"
         :is-bullet="isBullet"
         :is-ordered="isOrdered"
-        :is-h2="isH2"
-        :is-h3="isH3"
-        @update:mode="emit('update:mode', $event)"
         @bold="chain()?.toggleBold().run()"
         @italic="chain()?.toggleItalic().run()"
         @underline="chain()?.toggleUnderline().run()"
         @bullet="chain()?.toggleBulletList().run()"
         @ordered="chain()?.toggleOrderedList().run()"
-        @h2="chain()?.toggleHeading({ level: 2 }).run()"
-        @h3="chain()?.toggleHeading({ level: 3 }).run()"
         @undo="chain()?.undo().run()"
         @redo="chain()?.redo().run()"
         @table="insertTable"

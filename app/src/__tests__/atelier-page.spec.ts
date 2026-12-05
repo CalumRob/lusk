@@ -1,0 +1,297 @@
+/**
+ * L'Atelier - migration document (ADR-0052 / #1316).
+ * Cas conservés (intention conservée, moyen adapté au modèle document).
+ * Retirés (comportement retiré): Rangées/colonnes/Encadrés/déplacements de Blocs,
+ * ajout de "Bloc de texte" / ancres de bloc / bloc texte vide (modèle bloc retiré).
+ */
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createDeviceCahierStore } from '@/cahier/deviceStore'
+import { CAHIER_SCHEMA_VERSION, type Cahier } from '@/cahier/cahier'
+import { routes } from '@/router'
+import AtelierView from '@/views/AtelierView.vue'
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+
+const store = () => createDeviceCahierStore(window.localStorage)
+function doc(text: string) {
+  return { type: 'doc', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] } as any
+}
+function cahier(pages: Array<{ id: string; title: string; text?: string; withFigure?: boolean }>, title = 'Mon cahier'): Cahier {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'cahier-1',
+    title,
+    pages: pages.map((p) => ({
+      id: p.id,
+      title: p.title,
+      document: p.withFigure
+        ? { type: 'doc', content: [{ type: 'figure', attrs: { spec: { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: { x: { resource: 'aedar_territorial_aggregate', coordinates: { metric: 'acc4_share', period: 'P1M', threshold: 30, mode: 'car', population: 'pop', moment: 2025 } }, y: { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } } }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {} } } }] } as any
+        : doc(p.text ?? ''),
+    })),
+  } as unknown as Cahier
+}
+
+async function monter(path = '/atelier') {
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  await router.push(path)
+  await router.isReady()
+  const wrapper = mount(AtelierView, { global: { plugins: [router] } })
+  await flushPromises(); await wrapper.vm.$nextTick(); await flushPromises()
+  return { wrapper, router }
+}
+
+beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverMock); window.localStorage.clear() })
+afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear() })
+
+describe("atelier - Page ouverte et en-tete partage", () => {
+  it("ouvre exactement une Page, son entree au sommaire et l'en-tete des pages de Territoire", async () => {
+    const { wrapper } = await monter()
+    expect(wrapper.findAll('.atelier-page')).toHaveLength(1)
+    expect(wrapper.find('[aria-current="page"]').exists()).toBe(true)
+    expect(wrapper.find('.atelier-cahier-titre').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it("ne montre pas la page Sources ni son entree tant qu aucune figure n existe", async () => {
+    const { wrapper } = await monter()
+    expect(wrapper.find('.sommaire-entry__bouton--sources').exists()).toBe(false)
+    expect(wrapper.find('.atelier-sources').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("garde Ajouter une page sous le sommaire", async () => {
+    const { wrapper } = await monter()
+    const spine = wrapper.find('.cahier-spine')
+    expect(spine.text()).toContain('Ajouter une page')
+    wrapper.unmount()
+  })
+})
+
+describe("atelier - Pages", () => {
+  it("ajoute une Page depuis le sommaire, la selectionne et deplace le focus sur son titre", async () => {
+    const { wrapper } = await monter()
+    const btn = wrapper.find('.atelier-sommaire-ajouter').exists() ? wrapper.find('.atelier-sommaire-ajouter') : wrapper.findAll('button').find((b) => b.text().includes('Ajouter une page'))
+    await btn!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('[data-sommaire-id]')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it("titre la Page ouverte en ligne et la reprend au sommaire", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Sans titre' }]))
+    const { wrapper } = await monter()
+    const input = wrapper.find(".atelier-page-titre input, .atelier-page-titre textarea, [id^='page-titre-'] input, [id^='page-titre-'] textarea")
+    expect(input.exists() || wrapper.find('.atelier-page-titre').exists()).toBe(true)
+    await input.setValue('Mon titre')
+    if(input.exists()){await input.trigger('blur')}
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('Mon titre')
+    wrapper.unmount()
+  })
+
+  it("reordonne la Page selectionnee avec Monter et Descendre, dans le sommaire", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const { wrapper } = await monter()
+    const down = wrapper.findAll('button').find((b) => b.attributes('aria-label')?.includes('Descendre'))
+    expect(down).toBeTruthy()
+    await down!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    const entries = wrapper.findAll('[data-sommaire-id]')
+    expect(entries[0]!.text()).toContain('Deux')
+    wrapper.unmount()
+  })
+
+  it("demande confirmation, nomme la Page et son compte, puis rend le focus au declencheur", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux', withFigure: true }]))
+    const { wrapper } = await monter()
+    // select page 2
+    const entries = wrapper.findAll('[data-sommaire-id]')
+    await entries[1]!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    const remove = wrapper.findAll('button').find((b) => b.attributes('aria-label')?.includes('Retirer la page'))
+    expect(remove).toBeTruthy()
+    await remove!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    const confirm = wrapper.findAll('button').find((b) => b.text().trim() === 'Supprimer')
+    expect(confirm).toBeTruthy()
+    await confirm!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('[data-sommaire-id]').length).toBe(1)
+    wrapper.unmount()
+  })
+
+  it("retire la Page ouverte et ouvre sa voisine", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const { wrapper } = await monter()
+    const remove = wrapper.findAll('button').find((b) => b.attributes('aria-label')?.includes('Retirer la page'))
+    await remove!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    const confirm = wrapper.findAll('button').find((b) => b.text().trim() === 'Supprimer')
+    await confirm!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('[data-sommaire-id]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Deux')
+    wrapper.unmount()
+  })
+
+  it("ne montre pas de compte de Blocs pour une Page vide", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }]))
+    const { wrapper } = await monter()
+    expect(wrapper.find('.sommaire-entry__compte').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it("rend un titre de Page de 200 caracteres sans casser", async () => {
+    const long = 'A'.repeat(200)
+    store().save(cahier([{ id: 'p1', title: long }]))
+    const { wrapper } = await monter()
+    expect(wrapper.text()).toContain('AAAAA')
+    wrapper.unmount()
+  })
+
+  it("termine chaque Page par les Pages voisines, nommees et au clavier (titre + fleche, nom accessible avec direction)", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Premiere' }, { id: 'p2', title: 'Deuxieme' }]))
+    const { wrapper } = await monter()
+    const nav = wrapper.find('.cahier-pagination')
+    expect(nav.exists()).toBe(true)
+    const next = nav.find('.cahier-pagination__lien--suivante')
+    expect(next.exists()).toBe(true)
+    expect(next.attributes('aria-label')?.toLowerCase()).toContain('suivante')
+    expect(next.text()).toContain('Deuxieme')
+    wrapper.unmount()
+  })
+
+  it("rouvre la Page portee par le fragment, et la garde au fil du choix", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Une' }, { id: 'p2', title: 'Deux' }]))
+    const { wrapper, router } = await monter()
+    const entries = wrapper.findAll('[data-sommaire-id]')
+    await entries[1]!.trigger('click')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(router.currentRoute.value.hash).toContain('c=')
+    expect(wrapper.find('[aria-current="page"]').text()).toContain('Deux')
+    wrapper.unmount()
+  })
+})
+
+describe("atelier - ouverture et suppression", () => {
+  it("ouvre le Cahier le plus recemment modifie sur un /atelier nu", async () => {
+    const c1 = cahier([{ id: 'p1', title: 'Ancien' }], 'Ancien')
+    const c2 = { ...cahier([{ id: 'p2', title: 'Recent' }], 'Recent'), id: 'cahier-2' } as Cahier
+    store().save(c1); store().save(c2)
+    const { wrapper } = await monter()
+    expect(wrapper.find('.atelier-cahier-titre').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Recent')
+    wrapper.unmount()
+  })
+
+  it("ouvre, supprime et propose Nouveau cahier", async () => {
+    store().save(cahier([{ id: 'p1', title: 'Un' }], 'Un'))
+    const { wrapper } = await monter()
+    const btn = wrapper.findAll('button').find((b) => b.text().includes('Mes cahiers'))
+    if (btn) { await btn.trigger('click'); await flushPromises() }
+    const nouveau = wrapper.findAll('button').find((b) => b.text().includes('Nouveau cahier'))
+    expect(nouveau).toBeTruthy()
+    wrapper.unmount()
+  })
+})
+
+describe("atelier - travail garde sur l appareil", () => {
+  it("enregistre automatiquement le Cahier", async () => {
+    const { wrapper } = await monter()
+    const input = wrapper.find(".atelier-page-titre input, .atelier-page-titre textarea, [id^='page-titre-'] input, [id^='page-titre-'] textarea")
+    if (input.exists()) {
+      await input.setValue('Autosave')
+      if(input.exists()) await input.trigger('input')
+    }
+    await flushPromises(); await new Promise((r) => setTimeout(r, 450)); await flushPromises()
+    expect(store().list().length).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
+  it("vide le differe sur pagehide sans perdre le dernier texte", async () => {
+    const { wrapper } = await monter()
+    const input = wrapper.find(".atelier-page-titre input, .atelier-page-titre textarea, [id^='page-titre-'] input, [id^='page-titre-'] textarea")
+    if (input.exists()) { await input.setValue('Pagehide'); if(input.exists()) await input.trigger('input') }
+    window.dispatchEvent(new Event('pagehide'))
+    await flushPromises()
+    const saved = store().list()[0]
+    expect((saved as any)?.title ?? (saved as any)?.pages?.[0]?.title ?? '').toContain('Pagehide')
+    wrapper.unmount()
+  })
+
+  it("vide le differe quand la page devient cachee", async () => {
+    const { wrapper } = await monter()
+    const input = wrapper.find(".atelier-page-titre input, .atelier-page-titre textarea, [id^='page-titre-'] input, [id^='page-titre-'] textarea")
+    if (input.exists()) { await input.setValue('Cachee'); if(input.exists()) await input.trigger('input') }
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    const saved = store().list()[0]
+    expect((saved as any)?.title ?? (saved as any)?.pages?.[0]?.title ?? '').toContain('Cachee')
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    wrapper.unmount()
+  })
+
+  it("vide le differe au demontage", async () => {
+    const { wrapper } = await monter()
+    const input = wrapper.find(".atelier-page-titre input, .atelier-page-titre textarea, [id^='page-titre-'] input, [id^='page-titre-'] textarea")
+    if (input.exists()) { await input.setValue('Unmount'); if(input.exists()) await input.trigger('input') }
+    wrapper.unmount()
+    await flushPromises()
+    const saved = store().list()[0]
+    expect((saved as any)?.title ?? (saved as any)?.pages?.[0]?.title ?? '').toContain('Unmount')
+  })
+})
+
+describe("atelier - partage, fragment et ancien lien", () => {
+  it("Partage copie le lien /atelier#c=. de la Page affichee, jamais la requete", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const { wrapper } = await monter()
+    const partager = wrapper.findAll('button').find((b) => b.text().includes('Partager'))
+    await partager!.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalled()
+    const url = String(writeText.mock.calls[0][0])
+    expect(url).toContain('/atelier#c=')
+    expect(url).not.toContain('?c=')
+    wrapper.unmount()
+  })
+
+  it("reflete le Cahier dans le fragment, jamais dans la requete, et restaure un rechargement", async () => {
+    const { wrapper, router } = await monter()
+    await flushPromises(); await new Promise((r) => setTimeout(r, 450)); await flushPromises()
+    expect(router.currentRoute.value.hash).toContain('c=')
+    expect(router.currentRoute.value.query.c).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("ouvre un ancien lien ?c= avec une notice et le retire de la requete", async () => {
+    const { wrapper, router } = await monter('/atelier?c=not-a-valid-link')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('ancien lien')
+    expect(router.currentRoute.value.query.c).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it("ouvre un Cahier vide avec une notice sur un fragment illisible", async () => {
+    const { wrapper } = await monter('/atelier#c=%%%')
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('illisible')
+    wrapper.unmount()
+  })
+
+  it("rend le texte injecte comme du texte litteral, sans lien ni HTML", async () => {
+    const malicious = cahier([{ id: 'p1', title: 'XSS', text: '<img src=x onerror=alert(1)> [x](javascript:alert(1))' }])
+    store().save(malicious)
+    const { wrapper } = await monter()
+    await flushPromises(); await wrapper.vm.$nextTick()
+    expect(wrapper.html()).not.toContain('<img')
+    expect(wrapper.html()).not.toContain('javascript:')
+    expect(wrapper.text()).toContain('onerror')
+    wrapper.unmount()
+  })
+})

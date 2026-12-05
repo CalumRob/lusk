@@ -53,7 +53,7 @@ describe('Conversion v1/v2 -> v3 (ADR-0052)', () => {
 
   it('convertit une rangee multi-colonnes en tableau sans bordure', () => {
     const legacy = { schemaVersion: 2, id: 'c1', title: 'T', pages: [{ id: 'p1', title: 'P', rangees: [{ id: 'r1', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'b1', markdown: 'A' }] }, { poids: 1, blocs: [{ kind: 'text', id: 'b2', markdown: 'B' }] }] }] }] }
-    const r = convertLegacyCahier(legacy) as any
+    const r = convertLegacyCahier(legacy as any) as any
     const table = r.pages[0].document.content[0]
     expect(table.type).toBe('table')
     expect(table.content[0].content[0].attrs.borderTop).toBe(false)
@@ -61,7 +61,7 @@ describe('Conversion v1/v2 -> v3 (ADR-0052)', () => {
 
   it('convertit un encadre en cellule avec tokens de fond/bordure', () => {
     const legacy = { schemaVersion: 2, id: 'c1', title: 'T', pages: [{ id: 'p1', title: 'P', rangees: [{ id: 'r1', alignement: 'haut', encadre: 'e1', colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'b1', markdown: 'Note' }] }] }] }] }
-    const r = convertLegacyCahier(legacy) as any
+    const r = convertLegacyCahier(legacy as any) as any
     const table = r.pages[0].document.content[0]
     const cell = table.content[0].content[0]
     expect(cell.attrs.background).toBe('var(--cahier-encadre-fond)')
