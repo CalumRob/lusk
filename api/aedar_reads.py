@@ -2020,13 +2020,28 @@ def _aedar_selected_comparison_snapshot(conn, territory_type, territory_id, memb
             total_observed = sum(observed for _, _, _, observed in values)
             rank = rank_size = rank_ties = None
             if facet["ranked"] and territory_id in member_ids:
-                focal_value = next(value for code, value, _, _ in values if code == territory_id)
+                # Rank only: shared SQL rank over selected ids (legacy/Bloc source).
                 direction = facet["direction"]
-                better = sum(1 for _, value, _, _ in values
-                             if (value > focal_value if direction == "high" else value < focal_value))
-                rank = better + 1
-                rank_ties = sum(1 for _, value, _, _ in values if value == focal_value)
-                rank_size = len(values)
+                if _cellule_store_mode(conn):
+                    descriptor = _cellule_descriptor(conn)
+                    if descriptor is not None:
+                        position = _cellule_packed_position(descriptor, measure)
+                        if position is not None:
+                            member_source = _AEDAR_CELL_MEMBER_STORE_SOURCE
+                            member_params = (position, position, aedar_publication_resource_id(),
+                                             descriptor["content_version"], territory_type,
+                                             list(member_ids), f"typequ:{typequ_value}")
+                            sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, direction)
+                            rrow = conn.execute(sql, params).fetchone()
+                            if rrow is not None:
+                                rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
+                else:
+                    member_source = _AEDAR_CELL_MEMBER_LEGACY_SOURCE
+                    member_params = (measure, territory_type, list(member_ids), typequ_value)
+                    sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, direction)
+                    rrow = conn.execute(sql, params).fetchone()
+                    if rrow is not None:
+                        rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
             focal_measures = focal_row["measures"] or {}
             focal_value = focal_measures.get(measure)
             entry = {
@@ -2129,11 +2144,28 @@ def _aedar_selected_aggregate_snapshot(conn, territory_type, territory_id, resol
         rank = rank_size = rank_ties = None
         if (wants_rank and facet["ranked"] and territory_id in member_ids
                 and focal_value is not None):
-            better = sum(1 for _, value, _, _ in values
-                         if (value > focal_value if facet["direction"] == "high" else value < focal_value))
-            rank = better + 1
-            rank_ties = sum(1 for _, value, _, _ in values if value == focal_value)
-            rank_size = len(values)
+            # Rank only: shared SQL rank over selected ids (legacy/Bloc source).
+            reg = aedar_typequ_registry_size()
+            ids_rank = list(member_ids)
+            if _cellule_store_mode(conn):
+                summary_version = _cellule_summary_version(_cellule_descriptor(conn))
+                descriptor = _cellule_descriptor(conn, summary_version)
+                position = _cellule_packed_position(descriptor, measure)
+                if position is not None:
+                    member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
+                    member_params = (reg, reg, aedar_publication_resource_id(),
+                                     summary_version, territory_type, ids_rank, "0", position)
+                    sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, facet["direction"])
+                    rrow = conn.execute(sql, params).fetchone()
+                    if rrow is not None:
+                        rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
+            else:
+                member_source = _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE
+                member_params = (reg, reg, territory_type, ids_rank, measure)
+                sql, params = _aedar_peer_rank_sql(member_source, member_params, territory_id, facet["direction"])
+                rrow = conn.execute(sql, params).fetchone()
+                if rrow is not None:
+                    rank, rank_size, rank_ties = rrow[0], rrow[1], rrow[2]
         entry = {
             "comparison_context": "selected_comparison",
             "group_id": None,
