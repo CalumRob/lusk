@@ -46,6 +46,6 @@ const uid = computed(() => `fig-${String((props.node.attrs.spec as any)?.preregl
 </template>
 
 <style scoped>
-.cahier-figure-node { margin: 0; }
+.cahier-figure-node { margin-left: 0; margin-right: 0; }
 .cahier-figure-node__placeholder { font-size: 0.85rem; color: var(--muted, #666); padding: var(--space-2); border: 1px dashed var(--editorial-page-border-color, #ddd); }
 </style>

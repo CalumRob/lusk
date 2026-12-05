@@ -25,16 +25,19 @@
 .cahier-doc h3 { font-size: 1.15rem; line-height: 1.25; }
 .cahier-doc ul,
 .cahier-doc ol { padding-inline-start: 1.4em; }
+.cahier-doc > * + .tableWrapper,
 .cahier-doc > * + .cahier-table-wrap,
 .cahier-doc > * + table,
 .cahier-doc > * + figure,
 .cahier-doc > * + .cahier-figure-node { margin-top: var(--space-4, 16px); margin-bottom: 0; }
+.cahier-doc > .tableWrapper + *,
 .cahier-doc > .cahier-table-wrap + *,
 .cahier-doc > table + *,
 .cahier-doc > figure + *,
 .cahier-doc > .cahier-figure-node + * { margin-top: var(--space-4, 16px); }
 
 /* Tables */
+.cahier-doc .tableWrapper,
 .cahier-doc .cahier-table-wrap { max-width: 100%; overflow: visible; }
 .cahier-doc table,
 .cahier-doc table.cahier-table {

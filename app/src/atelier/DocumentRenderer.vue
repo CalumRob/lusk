@@ -89,26 +89,28 @@ export const CahierDocNodes = defineComponent({
           const rows = (n.content || [])
           let hasHeader = false
           rows.forEach((r: any) => (r.content || []).forEach((c: any) => { if (c.type === 'tableHeader') hasHeader = true }))
-          return h('table', { key: i, class: 'cahier-table', role: hasHeader ? undefined : 'presentation' }, [
-            h('tbody', {}, rows.map((row: any, ri: number) => h('tr', { key: ri }, (row.content || []).map((cell: any, ci: number) => {
-              const tag = cell.type === 'tableHeader' ? 'th' : 'td'
-              const a = cell.attrs || {}
-              const bc = a.borderColor ? String(a.borderColor) : 'var(--cahier-encadre-bordure, var(--editorial-page-border-color))'
-              const bw = `${Math.min(3, Math.max(1, Number(a.borderWidth) || 1))}px`
-              const side = (on: unknown) => (on ? `${bw} solid ${bc}` : 'none')
-              const style: Record<string, string> = {
-                borderTop: side(a.borderTop), borderRight: side(a.borderRight), borderBottom: side(a.borderBottom), borderLeft: side(a.borderLeft),
-                padding: a.padding === 'none' ? '0' : a.padding === 'small' ? 'var(--space-1, 4px)' : 'var(--space-2, 8px)',
-                verticalAlign: String(a.verticalAlign ?? 'top'),
-              }
-              if (a.background) style.backgroundColor = String(a.background)
-              if (a.colwidth && Array.isArray(a.colwidth) && a.colwidth.length) style.width = `${a.colwidth.reduce((s:number,v:number)=>s+Number(v||0),0)}px`
-              const attrs: any = { key: ci, style }
-              if (Number(a.colspan) > 1) attrs.colspan = Number(a.colspan)
-              if (Number(a.rowspan) > 1) attrs.rowspan = Number(a.rowspan)
-              const children = (cell.content || []).map((c: any, k: number) => block(c, k))
-              return h(tag, attrs, children)
-            }))))
+          return h('div', { key: i, class: 'tableWrapper' }, [
+            h('table', { class: 'cahier-table', role: hasHeader ? undefined : 'presentation' }, [
+              h('tbody', {}, rows.map((row: any, ri: number) => h('tr', { key: ri }, (row.content || []).map((cell: any, ci: number) => {
+                const tag = cell.type === 'tableHeader' ? 'th' : 'td'
+                const a = cell.attrs || {}
+                const bc = a.borderColor ? String(a.borderColor) : 'var(--cahier-encadre-bordure, var(--editorial-page-border-color))'
+                const bw = `${Math.min(3, Math.max(1, Number(a.borderWidth) || 1))}px`
+                const side = (on: unknown) => (on ? `${bw} solid ${bc}` : 'none')
+                const style: Record<string, string> = {
+                  borderTop: side(a.borderTop), borderRight: side(a.borderRight), borderBottom: side(a.borderBottom), borderLeft: side(a.borderLeft),
+                  padding: a.padding === 'none' ? '0' : a.padding === 'small' ? 'var(--space-1, 4px)' : 'var(--space-2, 8px)',
+                  verticalAlign: String(a.verticalAlign ?? 'top'),
+                }
+                if (a.background) style.backgroundColor = String(a.background)
+                if (a.colwidth && Array.isArray(a.colwidth) && a.colwidth.length) style.width = `${a.colwidth.reduce((s:number,v:number)=>s+Number(v||0),0)}px`
+                const attrs: any = { key: ci, style }
+                if (Number(a.colspan) > 1) attrs.colspan = Number(a.colspan)
+                if (Number(a.rowspan) > 1) attrs.rowspan = Number(a.rowspan)
+                const children = (cell.content || []).map((c: any, k: number) => block(c, k))
+                return h(tag, attrs, children)
+              }))))
+            ])
           ])
         }
         default: return null
