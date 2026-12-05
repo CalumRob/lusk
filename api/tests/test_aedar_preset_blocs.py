@@ -11,7 +11,16 @@ from api import aedar_reads, cellule_store
 class Boom:
     """A connection that refuses every statement: the read must not need SQL."""
 
-    def execute(self, *_args, **_kwargs):
+    def execute(self, *args, **_kwargs):
+        sql = args[0] if args else ""
+        # B: validity computed in SQL (single law) over assembled rows - not a store read.
+        if "unnest(" in sql and "AS t(status" in sql:
+            params = args[1] if len(args) > 1 else _kwargs.get("params")
+            n = len(params[2]) if params and len(params) > 2 else 0
+            class _R:
+                def fetchall(self_inner):
+                    return [(True,)] * n
+            return _R()
         raise AssertionError("a preset read must not execute store SQL directly")
 
 

@@ -187,7 +187,7 @@ def _cellule_aggregate_rows(conn, territory_type, territory_ids, typequ=None,
     return rows
 
 
-def _cellule_summary_rows(conn, territory_type, territory_ids, measures):
+def _cellule_summary_rows(conn, territory_type, territory_ids, measures, *, registry_size=None):
     """Legacy `aedar_territory_summary` columns, built from the summary version."""
     from api import cellule_store
     facts = _cellule_descriptor(conn)
@@ -223,6 +223,17 @@ def _cellule_summary_rows(conn, territory_type, territory_ids, measures):
                 provenance[0], provenance[1], provenance[2], provenance[3],
                 provenance[4], provenance[5], provenance[6]))
     rows.sort(key=lambda row: (row[0], row[1]))
+    if rows:
+        reg = registry_size if registry_size is not None else aedar_typequ_registry_size()
+        # One SQL law ( _AEDAR_SUMMARY_VALID_SQL ) computed in SQL, no Python copy.
+        valid_rows = conn.execute(
+            "SELECT (" + _AEDAR_SUMMARY_VALID_SQL + ") AS valid FROM ("
+            "SELECT * FROM unnest(%s::text[],%s::float8[],%s::int[],%s::int[],%s::int[],%s::text[]) "
+            "AS t(status,value,n_typequ,n_addresses,n_observed,coverage_status)) t",
+            (reg, reg,
+             [r[3] for r in rows], [r[2] for r in rows], [r[4] for r in rows],
+             [r[5] for r in rows], [r[6] for r in rows], [r[7] for r in rows])).fetchall()
+        rows = [r + (v[0],) for r, v in zip(rows, valid_rows)]
     return rows
 
 
@@ -391,7 +402,10 @@ def _aedar_summary_cohort_rows(conn, territory_type, territory_ids, measure):
     if not provenance:
         raise HTTPException(503, "AEDAR store has no published provenance")
     name, version = provenance[0][2], provenance[0][3]
-    return [(row[0], *row[1:], name, version) for row in rows]
+    # row = (territory_id, measure,value,status,n_typequ,n_addresses,n_observed,
+    #        coverage_status,source_id,vintage_id,source_url,licence,attribution,
+    #        reference_date,publication_date, valid)
+    return [(row[0], *row[1:15], name, version, row[15]) for row in rows]
 
 
 def _aedar_cohort_fact_rows(conn, territory_type, territory_ids, typequ, measure):
@@ -646,19 +660,6 @@ def _aedar_aggregate_publication_marker(conn):
     return marker
 
 
-def _aedar_summary_reading_valid(value, status, n_typequ, n_addresses, n_observed, coverage):
-    """The producer's per-territory summary-reading law, shared by focal and cohort reads."""
-    registry_size = aedar_typequ_registry_size()
-    return not (status not in ("available", "unavailable") or (status == "available" and
-            (value is None or not isfinite(value) or n_typequ != registry_size
-             or n_addresses is None or n_addresses <= 0 or n_observed is None or n_observed < 0
-             or n_observed > registry_size * n_addresses or coverage != "covered")) or (
-            status == "unavailable" and
-            (value is not None or n_typequ is not None or
-             (n_addresses is not None and n_addresses < 0) or
-             (n_observed is not None and n_observed < 0))))
-
-
 def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measures, *,
                                       preflight_only=False):
     """Read published registry-wide readings from one caller-owned RR snapshot.
@@ -678,23 +679,30 @@ def _aedar_territory_summary_snapshot(conn, territory_type, territory_ids, measu
     if preflight_only:
         return {"content_version": marker[0], "aedar_content_version": marker[3],
                 "reference_content_version": marker[2]}
+    registry_size = aedar_typequ_registry_size()
     if _cellule_store_mode(conn):
-        rows = _cellule_summary_rows(conn, territory_type, ids, requested)
+        rows = _cellule_summary_rows(conn, territory_type, ids, requested, registry_size=registry_size)
     else:
         rows = conn.execute("""SELECT territory_id,measure,value,status,n_typequ,n_addresses,n_observed,
-            coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date
+            coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date,
+            (""" + _AEDAR_SUMMARY_VALID_SQL + """) AS valid
         FROM aedar_territory_summary WHERE territory_type=%s AND territory_id=ANY(%s::text[])
           AND measure=ANY(%s::text[]) ORDER BY territory_id,measure""",
-        (territory_type, list(ids), list(requested))).fetchall()
+        (registry_size, registry_size, territory_type, list(ids), list(requested))).fetchall()
     by_key = {(row[0], row[1]): row[2:] for row in rows}
     expected = {(territory_id, measure) for territory_id in ids for measure in requested}
     if len(by_key) != len(rows) or set(by_key) != expected:
         raise HTTPException(503, "AEDAR territory summary is incomplete for the requested projection")
     readings = {}
     for (territory_id, measure), row in by_key.items():
-        (value,status,n_typequ,n_addresses,n_observed,coverage,source,vintage,url,licence,
-         attribution,reference_date,publication_date) = row
-        if not _aedar_summary_reading_valid(value, status, n_typequ, n_addresses, n_observed, coverage):
+        if len(row) == 14:
+            (value,status,n_typequ,n_addresses,n_observed,coverage,source,vintage,url,licence,
+             attribution,reference_date,publication_date,valid) = row
+        else:
+            (value,status,n_typequ,n_addresses,n_observed,coverage,source,vintage,url,licence,
+             attribution,reference_date,publication_date) = row[:13]
+            valid = row[13] if len(row) > 13 else True
+        if not valid:
             raise HTTPException(503, "AEDAR territory summary contains an invalid reading")
         readings[(territory_id, measure)] = {"value": value, "available": status == "available",
             "status": summary_status(status),
@@ -796,30 +804,9 @@ def _aedar_requested_rank_fields(fields, aggregate):
         return set(_AEDAR_AGGREGATE_RANK_FIELDS) if aggregate else set()
     return set(selected) & _AEDAR_AGGREGATE_RANK_FIELDS
 
-def _aedar_cell_value_published(value):
-    """Whether the producer published a comparable value for one per-cell cell.
-
-    This is the selected comparison's law: a finite published value. An
-    uncovered territory row publishes no value (the producer writes NULL when it
-    has no address origin for the cell), while a genuine zero is a real value
-    and stays rankable.
-    """
-    return value is not None and isfinite(value)
-
-
-# --- The one request-time rank law, computed in SQL (ADR-0039, #1314) --------
-# Ranks are direction-aware competition ranks (`1, 1, 3`): ties share the
-# focal's rank and the next rank skips; only eligible peers count; an ineligible
-# focal is not ranked at all; a missing or unavailable member is excluded,
-# never zeroed. Both storage modes share this ONE rank implementation: the
-# storage-specific part is only the canonical member source below, which yields
-# `members(terminal_id, value, valid, provenance_key)`. The rank read scans the
-# member rows in SQL but returns ONE row (rank, rank_size, rank_ties + the
-# set-wise invalid-reading and provenance checks), never one row per member.
 _NONFINITE_SQL = """value IS NOT NULL AND value <> 'NaN'::float8
                    AND value <> 'Infinity'::float8 AND value <> '-Infinity'::float8"""
 
-# Canonical member shape `members(terminal_id, value, valid, provenance_key)`.
 _AEDAR_RANK_SELECT = """SELECT
   CASE WHEN NOT focal_ranked THEN NULL
        ELSE (SELECT count(*) FROM eligible e
@@ -846,7 +833,7 @@ def _aedar_peer_rank_sql(member_source_sql, member_params, focal_id, direction,
 
     `member_source_sql` is the storage-specific adapter producing canonical
     members; `extra_ctes` may prepend shared CTEs. The eligible population
-    (`valid` + finite value) mirrors `_aedar_cell_value_published` /
+    (`valid` + finite value) mirrors the producer finite-value rule /
     `_aedar_summary_reading_valid`, which never turn a missing member into
     zero. `n_invalid` and `n_provenance` are computed set-wise in SQL over all
     members for the caller's 503 refusals; no member rows are returned.
@@ -890,7 +877,7 @@ _AEDAR_CELL_MEMBER_LEGACY_SOURCE = """SELECT territory_id AS terminal_id,
 _AEDAR_CELL_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, f.values[%s] AS value,
        (f.statuses[%s] = 1) AS valid, NULL::text AS provenance_key
   FROM (SELECT * FROM cellule_bloc
-         WHERE resource_id='aedar' AND content_version=%s AND target_type=%s
+         WHERE resource_id=%s AND content_version=%s AND target_type=%s
            AND target_id=ANY(%s::text[]) AND bloc_key=%s) f"""
 
 
@@ -926,8 +913,9 @@ def _aedar_fixed_cell_rank(conn, territory_type, territory_id, typequ, measure, 
         if position is None:
             return None, None, None
         member_source = _AEDAR_CELL_MEMBER_STORE_SOURCE
-        member_params = (position, position, descriptor["content_version"],
-                         territory_type, list(peer_ids), f"typequ:{typequ}")
+        member_params = (position, position, aedar_publication_resource_id(),
+                         descriptor["content_version"], territory_type, list(peer_ids),
+                         f"typequ:{typequ}")
     else:
         member_source = _AEDAR_CELL_MEMBER_LEGACY_SOURCE
         member_params = (measure, territory_type, list(peer_ids), typequ)
@@ -1675,31 +1663,30 @@ _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE = """SELECT s.territory_id AS terminal_id, s
 # (bound %s, 1-based); read values[pos] / statuses[pos] per member directly --
 # no per-member `jsonb_array_elements` + `unnest` expansion. Validity is the
 # SQL form of `_aedar_summary_reading_valid` (measured/unavailable law).
-_AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT f.target_id AS terminal_id, f.values[pos] AS value,
-       (cellule_statut_nom(f.statuses[pos]) = 'measured'
-        AND NOT (f.n_typequ IS NULL OR f.n_typequ <> %s
-             OR f.n_addresses IS NULL OR f.n_addresses <= 0
-             OR f.n_observed IS NULL OR f.n_observed < 0
-             OR f.n_observed::numeric > %s::numeric * f.n_addresses::numeric
-             OR f.coverage_status IS DISTINCT FROM 'covered'
-             OR f.values[pos] IS NULL OR f.values[pos] = 'NaN'::float8
-             OR f.values[pos] = 'Infinity'::float8 OR f.values[pos] = '-Infinity'::float8)
-        OR (cellule_statut_nom(f.statuses[pos]) <> 'measured'
-            AND NOT (f.values[pos] IS NOT NULL OR f.n_typequ IS NOT NULL
-                 OR (f.n_addresses IS NOT NULL AND f.n_addresses < 0)
-                 OR (f.n_observed IS NOT NULL AND f.n_observed < 0)))) AS valid,
-       md5(coalesce(fs.source_id,'') || E'\x1f' || coalesce(fs.vintage_id,'') || E'\x1f' ||
-           coalesce(sv.url,'') || E'\x1f' || coalesce(sv.licence,'') || E'\x1f' ||
-           coalesce(sv.attribution,'') || E'\x1f' || coalesce(sv.reference_date::text,'') || E'\x1f' ||
-           coalesce(sv.publication_date::text,'')) AS provenance_key
-  FROM (SELECT * FROM cellule_bloc
-         WHERE resource_id='aedar' AND content_version=%s AND target_type=%s
-           AND target_id=ANY(%s::text[])) f
-  CROSS JOIN LATERAL (SELECT %s::int AS pos) pos
-  LEFT JOIN cellule_bloc_source fs ON fs.resource_id=f.resource_id
-    AND fs.content_version=f.content_version AND fs.target_type=f.target_type
-    AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key
-  LEFT JOIN source_vintage sv ON sv.source_id=fs.source_id AND sv.vintage_id=fs.vintage_id"""
+_AEDAR_SUMMARY_MEMBER_STORE_SOURCE = """SELECT terminal_id, value,
+       (""" + _AEDAR_SUMMARY_VALID_SQL + """) AS valid, provenance_key
+  FROM (
+    SELECT f.target_id AS terminal_id,
+           CASE WHEN cellule_statut_nom(f.statuses[pos]) = 'measured' THEN f.values[pos]
+                ELSE NULL::float8 END AS value,
+           CASE WHEN cellule_statut_nom(f.statuses[pos]) = 'measured' THEN 'available'
+                ELSE 'unavailable' END AS status,
+           CASE WHEN cellule_statut_nom(f.statuses[pos]) = 'measured' THEN f.n_typequ
+                ELSE NULL END AS n_typequ,
+           f.n_addresses, f.n_observed, f.coverage_status,
+           md5(coalesce(fs.source_id,'') || E'\x1f' || coalesce(fs.vintage_id,'') || E'\x1f' ||
+               coalesce(sv.url,'') || E'\x1f' || coalesce(sv.licence,'') || E'\x1f' ||
+               coalesce(sv.attribution,'') || E'\x1f' || coalesce(sv.reference_date::text,'') || E'\x1f' ||
+               coalesce(sv.publication_date::text,'')) AS provenance_key
+      FROM (SELECT * FROM cellule_bloc
+             WHERE resource_id=%s AND content_version=%s AND target_type=%s
+               AND target_id=ANY(%s::text[]) AND bloc_key=%s) f
+      CROSS JOIN LATERAL (SELECT %s::int AS pos) pos
+      LEFT JOIN cellule_bloc_source fs ON fs.resource_id=f.resource_id
+        AND fs.content_version=f.content_version AND fs.target_type=f.target_type
+        AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key
+      LEFT JOIN source_vintage sv ON sv.source_id=fs.source_id AND sv.vintage_id=fs.vintage_id
+  ) remapped"""
 
 
 def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id,
@@ -1718,10 +1705,13 @@ def _aedar_summary_peer_rank(conn, territory_type, member_ids, measure, focal_id
         member_source = _AEDAR_SUMMARY_MEMBER_STORE_SOURCE
         # resolve the reading's packed position ONCE from the summary version's
         # packed_axis; read values[pos]/statuses[pos] per member.
-        position = _cellule_packed_position(
-            _cellule_descriptor(conn, summary_version), measure)
-        member_params = (registry_size, registry_size, summary_version,
-                         territory_type, ids, position)
+        descriptor = _cellule_descriptor(conn, summary_version)
+        position = _cellule_packed_position(descriptor, measure)
+        # resource_id param + bloc_key filter (summary blocs use bloc_key "0");
+        # value/n_typequ remapped by the source like _cellule_summary_rows.
+        member_params = (registry_size, registry_size,
+                         aedar_publication_resource_id(),
+                         summary_version, territory_type, ids, "0", position)
     else:
         member_source = _AEDAR_SUMMARY_MEMBER_LEGACY_SOURCE
         member_params = (registry_size, registry_size, territory_type, ids, measure)

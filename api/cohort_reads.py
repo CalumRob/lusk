@@ -941,27 +941,30 @@ def preflight_aedar_cohort(conn, item, resource, cohort, fields, work_budget, sn
 
 def _aedar_summary_cohort_values(conn, cohort, measure):
     """Set-wise summary read; missing or suppressed territories are absent, never zero."""
-    from api.aedar_reads import _aedar_summary_cohort_rows, _cellule_store_mode
+    from api.aedar_reads import (_aedar_summary_cohort_rows, _cellule_store_mode,
+                                 _AEDAR_SUMMARY_VALID_SQL, aedar_typequ_registry_size)
     if _cellule_store_mode(conn):
         rows = _aedar_summary_cohort_rows(conn, cohort.territory_type,
                                           cohort.territory_ids, measure)
     else:
+        reg = aedar_typequ_registry_size()
         rows = conn.execute("""SELECT s.territory_id,s.measure,s.value,s.status,s.n_typequ,s.n_addresses,s.n_observed,
             s.coverage_status,s.source_id,s.vintage_id,s.source_url,s.licence,s.attribution,
-            s.reference_date,s.publication_date,sd.name AS source_name,sv.version AS source_version
+            s.reference_date,s.publication_date,sd.name AS source_name,sv.version AS source_version,
+            (""" + _AEDAR_SUMMARY_VALID_SQL + """) AS valid
         FROM aedar_territory_summary s
         LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
         LEFT JOIN source_vintage sv ON sv.source_id=s.source_id AND sv.vintage_id=s.vintage_id
         WHERE s.territory_type=%s AND s.territory_id=ANY(%s::text[])
           AND s.measure=ANY(%s::text[]) ORDER BY s.territory_id""",
-        (cohort.territory_type, cohort.territory_ids, [measure])).fetchall()
-    from api.aedar_reads import _aedar_summary_reading_valid
+        (reg, reg, cohort.territory_type, cohort.territory_ids, [measure])).fetchall()
     values = []
     provenance = set()
     for raw in rows:
         row = dict(zip(_AEDAR_SUMMARY_ROW_COLUMNS, raw))
-        if not _aedar_summary_reading_valid(row["value"], row["status"], row["n_typequ"],
-                row["n_addresses"], row["n_observed"], row["coverage_status"]):
+        # valid is computed by _AEDAR_SUMMARY_VALID_SQL (single law) in SQL.
+        valid = raw[-1]
+        if not valid:
             raise HTTPException(503, "AEDAR territory cohort contains an invalid reading")
         status = row["status"]
         provenance.add(tuple(row[key] for key in ("source_id", "vintage_id", "source_url",

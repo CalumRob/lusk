@@ -308,7 +308,11 @@ def test_summary_reads_all_members_in_one_set_wise_read_never_one_point():
     _read(conn, item(SUMMARY, SUMMARY_COORDS))
     summary_calls = [params for name, params in called if name == "summary"]
     assert len(summary_calls) == 1
-    territory_type, territory_ids, measures = summary_calls[0]
+    params = summary_calls[0]
+    if len(params) == 5:
+        _reg, _reg2, territory_type, territory_ids, measures = params
+    else:
+        territory_type, territory_ids, measures = params
     assert territory_type == "commune"
     assert set(territory_ids) == {"22001", "22002", "22003"}
     assert measures == [SUMMARY_MEASURE]
