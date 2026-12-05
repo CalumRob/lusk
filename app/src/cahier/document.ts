@@ -1,0 +1,313 @@
+﻿/**
+ * The Cahier document (ADR-0052): a Page body is the editor's document JSON
+ * under a closed Lusk schema. Pure module: no Tiptap import, no Vue, no I/O.
+ *
+ * This module owns the schema shape, validation, and conversion from v1/v2.
+ * The editor builds Tiptap extensions from the same allowed names; the Aperçu
+ * renderer reads the JSON without Tiptap.
+ */
+
+import { isRecord } from '@/payload/semanticRows'
+
+import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
+
+export const CAHIER_SCHEMA_VERSION = 3 as const
+
+/** The default (empty) document: one empty paragraph. */
+export function emptyDocument(): CahierDocument {
+  return { type: 'doc', content: [{ type: 'paragraph' }] }
+}
+
+export type CahierDocument = { type: 'doc'; content?: CahierNode[] }
+export type CahierNode = { type: string; [key: string]: unknown }
+export type CahierMark = { type: string; [key: string]: unknown }
+
+const HEADING_LEVELS = new Set([2, 3])
+const MARKS = new Set(['bold', 'italic', 'underline'])
+
+const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => {
+  const permitted = new Set(allowed)
+  return Object.keys(value).every((key) => permitted.has(key))
+}
+
+/* ------------------------------------------------------- figure validation */
+
+const isFigureCell = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['resource', 'coordinates'])) return false
+  if (typeof value.resource !== 'string' || value.resource.length === 0) return false
+  if (!isRecord(value.coordinates)) return false
+  return Object.values(value.coordinates).every((entry) => typeof entry === 'string')
+}
+
+export function figureSpecInvalidPath(value: unknown): string | null {
+  if (!isRecord(value)) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments'])) return 'figure'
+  if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
+  if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
+  const rows = value.rows
+  if (!isRecord(rows) || !hasOnlyKeys(rows, ['kind', 'level']) || rows.kind !== 'level' ||
+      typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) {
+    return 'figure.rows'
+  }
+  const encodings = value.encodings
+  if (!isRecord(encodings) || !hasOnlyKeys(encodings, ['x', 'y', 'size', 'colour'])) return 'figure.encodings'
+  for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
+    const cell = encodings[encoding]
+    if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
+  }
+  const display = value.display
+  if (!isRecord(display) ||
+      !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources']) ||
+      !['title', 'axisTitles', 'legend', 'sources'].every((key) => typeof display[key] === 'boolean') ||
+      (display.subtitle !== undefined && typeof display.subtitle !== 'boolean')) {
+    return 'figure.display'
+  }
+  const texts = value.texts
+  if (!isRecord(texts) || !hasOnlyKeys(texts, ['title', 'subtitle', 'x', 'y', 'legend']) ||
+      !['title', 'subtitle', 'x', 'y', 'legend'].every((key) =>
+        texts[key] === undefined || typeof texts[key] === 'string')) {
+    return 'figure.texts'
+  }
+  const alignments = value.alignments
+  if (alignments !== undefined) {
+    const alignementsValides = FIGURE_ALIGNMENTS as readonly string[]
+    if (!isRecord(alignments) || !hasOnlyKeys(alignments, ['title', 'subtitle']) ||
+        !['title', 'subtitle'].every((key) => {
+          const texte = alignments[key]
+          return texte === undefined || (typeof texte === 'string' && alignementsValides.includes(texte))
+        })) {
+      return 'figure.alignments'
+    }
+  }
+  return null
+}
+
+/* ------------------------------------------------------- document validation */
+
+function invalid(path: string): string { return path }
+
+function validateMarks(value: unknown, path: string): string | null {
+  if (value === undefined) return null
+  if (!Array.isArray(value)) return invalid(`${path}.marks`)
+  for (let i = 0; i < value.length; i++) {
+    const mark = value[i]
+    if (!isRecord(mark) || typeof mark.type !== 'string') return invalid(`${path}.marks[${i}]`)
+    if (!MARKS.has(mark.type)) return invalid(`${path}.marks[${i}].type`)
+    // marks have no attrs in this schema version
+    if (!hasOnlyKeys(mark, ['type'])) return invalid(`${path}.marks[${i}]`)
+  }
+  return null
+}
+
+function validateTextNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'text', 'marks'])) return invalid(path)
+  if (typeof node.text !== 'string') return invalid(`${path}.text`)
+  return validateMarks(node.marks, path)
+}
+
+function validateInlineNodes(nodes: unknown, path: string, allowHardBreak = true): string | null {
+  if (!Array.isArray(nodes)) return invalid(path)
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]
+    const p = `${path}[${i}]`
+    if (!isRecord(node) || typeof node.type !== 'string') return invalid(p)
+    if (node.type === 'text') { const err = validateTextNode(node, p); if (err) return err; continue }
+    if (allowHardBreak && node.type === 'hardBreak') {
+      if (!hasOnlyKeys(node, ['type', 'marks'])) return invalid(p)
+      const err = validateMarks(node.marks, p); if (err) return err; continue
+    }
+    return invalid(`${p}.type`)
+  }
+  return null
+}
+
+function validateParagraph(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (node.attrs !== undefined) {
+    if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['textAlign'])) return invalid(`${path}.attrs`)
+    const ta = node.attrs.textAlign
+    if (ta !== undefined && ta !== null && !['left', 'center', 'right', 'justify'].includes(String(ta))) return invalid(`${path}.attrs.textAlign`)
+  }
+  if (node.content === undefined) return null
+  return validateInlineNodes(node.content, `${path}.content`)
+}
+
+function validateHeading(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['level', 'textAlign'])) return invalid(`${path}.attrs`)
+  if (!HEADING_LEVELS.has(Number(node.attrs.level))) return invalid(`${path}.attrs.level`)
+  const ta = node.attrs.textAlign
+  if (ta !== undefined && ta !== null && !['left', 'center', 'right', 'justify'].includes(String(ta))) return invalid(`${path}.attrs.textAlign`)
+  if (node.content === undefined) return null
+  return validateInlineNodes(node.content, `${path}.content`)
+}
+
+function validateListItem(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'content'])) return invalid(path)
+  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+    if (child.type === 'paragraph') { const err = validateParagraph(child, p); if (err) return err; continue }
+    if (child.type === 'bulletList' || child.type === 'orderedList') { const err = validateList(child, p); if (err) return err; continue }
+    return invalid(`${p}.type`)
+  }
+  return null
+}
+
+function validateList(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (node.type === 'orderedList') {
+    if (node.attrs !== undefined) {
+      if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['start'])) return invalid(`${path}.attrs`)
+      if (node.attrs.start !== undefined && node.attrs.start !== null && (!Number.isInteger(node.attrs.start) || (node.attrs.start as number) < 0)) return invalid(`${path}.attrs.start`)
+    }
+  } else {
+    if (node.attrs !== undefined && node.attrs !== null && (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, []))) return invalid(`${path}.attrs`)
+  }
+  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const item = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(item) || item.type !== 'listItem') return invalid(p)
+    const err = validateListItem(item, p); if (err) return err
+  }
+  return null
+}
+
+const CELL_ATTR_KEYS = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const
+const PADDINGS = new Set(['none', 'small', 'normal'])
+const VALIGNS = new Set(['top', 'middle', 'bottom'])
+
+function validateCellAttrs(attrs: unknown, path: string): string | null {
+  if (attrs === undefined) return null
+  if (!isRecord(attrs) || !hasOnlyKeys(attrs, [...CELL_ATTR_KEYS])) return invalid(`${path}.attrs`)
+  const n = (v: unknown) => v === undefined || v === null || (Number.isInteger(v) && (v as number) >= 1)
+  if (!n(attrs.colspan)) return invalid(`${path}.attrs.colspan`)
+  if (!n(attrs.rowspan)) return invalid(`${path}.attrs.rowspan`)
+  if (attrs.colwidth !== undefined && attrs.colwidth !== null) {
+    if (!Array.isArray(attrs.colwidth) || !attrs.colwidth.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0)) return invalid(`${path}.attrs.colwidth`)
+  }
+  if (attrs.background !== undefined && attrs.background !== null && typeof attrs.background !== 'string') return invalid(`${path}.attrs.background`)
+  for (const side of ['borderTop', 'borderRight', 'borderBottom', 'borderLeft'] as const) {
+    if (attrs[side] !== undefined && typeof attrs[side] !== 'boolean') return invalid(`${path}.attrs.${side}`)
+  }
+  if (attrs.borderColor !== undefined && attrs.borderColor !== null && typeof attrs.borderColor !== 'string') return invalid(`${path}.attrs.borderColor`)
+  if (attrs.borderWidth !== undefined && (!Number.isInteger(attrs.borderWidth) || (attrs.borderWidth as number) < 1 || (attrs.borderWidth as number) > 3)) return invalid(`${path}.attrs.borderWidth`)
+  if (attrs.padding !== undefined && !PADDINGS.has(String(attrs.padding))) return invalid(`${path}.attrs.padding`)
+  if (attrs.verticalAlign !== undefined && !VALIGNS.has(String(attrs.verticalAlign))) return invalid(`${path}.attrs.verticalAlign`)
+  return null
+}
+
+function validateFigureNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs'])) return invalid(path)
+  if (!isRecord(node.attrs)) return invalid(`${path}.attrs`)
+  // figure attrs: spec (the CahierFigureSpec) + optional width
+  if (!hasOnlyKeys(node.attrs, ['spec', 'width'])) return invalid(`${path}.attrs`)
+  const err = figureSpecInvalidPath(node.attrs.spec)
+  if (err) return invalid(`${path}.attrs.${err}`)
+  if (node.attrs.width !== undefined && !['full', 'half', 'third'].includes(String(node.attrs.width))) return invalid(`${path}.attrs.width`)
+  return null
+}
+
+function isBlockInCell(node: Record<string, unknown>): boolean {
+  return ['paragraph', 'heading', 'bulletList', 'orderedList', 'figure'].includes(String(node.type))
+}
+
+function validateCellBlock(node: Record<string, unknown>, path: string): string | null {
+  switch (node.type) {
+    case 'paragraph': return validateParagraph(node, path)
+    case 'heading': return validateHeading(node, path)
+    case 'bulletList':
+    case 'orderedList': return validateList(node, path)
+    case 'figure': return validateFigureNode(node, path)
+    default: return invalid(`${path}.type`)
+  }
+}
+
+function validateTableCell(node: Record<string, unknown>, path: string): string | null {
+  if (node.type !== 'tableCell' && node.type !== 'tableHeader') return invalid(`${path}.type`)
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  const attrErr = validateCellAttrs(node.attrs, `${path}`); if (attrErr) return attrErr
+  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+    if (!isBlockInCell(child)) return invalid(`${p}.type`)
+    const err = validateCellBlock(child, p); if (err) return err
+  }
+  return null
+}
+
+function validateTableRow(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'content'])) return invalid(path)
+  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const cell = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(cell) || (cell.type !== 'tableCell' && cell.type !== 'tableHeader')) return invalid(p)
+    const err = validateTableCell(cell, p); if (err) return err
+  }
+  return null
+}
+
+function validateTable(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'content'])) return invalid(path)
+  if (!Array.isArray(node.content) || node.content.length === 0) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const row = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(row) || row.type !== 'tableRow') return invalid(p)
+    const err = validateTableRow(row, p); if (err) return err
+  }
+  return null
+}
+
+export function documentInvalidPath(value: unknown): string | null {
+  if (!isRecord(value)) return 'document'
+  if (value.type !== 'doc') return 'document.type'
+  if (!hasOnlyKeys(value, ['type', 'content'])) return 'document'
+  const content = value.content
+  if (content === undefined) return null // empty doc is allowed
+  if (!Array.isArray(content)) return 'document.content'
+  for (let i = 0; i < content.length; i++) {
+    const node = content[i]
+    const p = `document.content[${i}]`
+    if (!isRecord(node) || typeof node.type !== 'string') return invalid(p)
+    switch (node.type) {
+      case 'paragraph': { const err = validateParagraph(node, p); if (err) return err; break }
+      case 'heading': { const err = validateHeading(node, p); if (err) return err; break }
+      case 'bulletList':
+      case 'orderedList': { const err = validateList(node, p); if (err) return err; break }
+      case 'table': { const err = validateTable(node, p); if (err) return err; break }
+      case 'figure': { const err = validateFigureNode(node, p); if (err) return err; break }
+      default: return invalid(`${p}.type`)
+    }
+  }
+  return null
+}
+
+/** Walk a document and collect figure specs. */
+export function documentFigures(doc: CahierDocument): unknown[] {
+  const out: unknown[] = []
+  const walk = (node: unknown): void => {
+    if (!isRecord(node)) return
+    if (node.type === 'figure' && isRecord(node.attrs)) out.push(node.attrs.spec)
+    if (Array.isArray(node.content)) for (const child of node.content) walk(child)
+  }
+  walk(doc)
+  return out
+}
+
+export function documentHasSources(doc: CahierDocument): boolean {
+  let found = false
+  const walk = (node: unknown): void => {
+    if (found || !isRecord(node)) return
+    if (node.type === 'figure') { found = true; return }
+    if (Array.isArray(node.content)) for (const child of node.content) walk(child)
+  }
+  walk(doc)
+  return found
+}
