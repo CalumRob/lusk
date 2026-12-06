@@ -50,7 +50,9 @@
    l'en-tête partagé garde la surface claire au-dessus. */
 .atelier-corps {
   flex: 1;
-  background: var(--cahier-band);
+  /* Canvas background is on app-main so the layout-level watermark can paint
+     above it but below content. */
+  background: transparent;
 }
 
 /* Le pied de page partage une marge de 64 px hors de `main` : la bande la
@@ -61,7 +63,8 @@
   inset-inline: 0;
   top: 100%;
   height: var(--space-16);
-  background: var(--cahier-band);
+  /* Background on app-main so the watermark can paint above it. */
+  background: transparent;
   pointer-events: none;
 }
 

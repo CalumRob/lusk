@@ -1124,13 +1124,17 @@ describe('atelier — structure visuelle du Cahier', () => {
   })
 
   it('donne à la bande du Cahier un rôle éditorial, pas un thème nommé', () => {
-    expect(css()).toMatch(/\.atelier-corps\s*\{[^}]*background:\s*var\(--cahier-band\)/su)
+    // The band is painted on app-main (watermark stacking context) via the
+    // editorial role; atelier-corps/::after stay transparent so the layout-level
+    // watermark can render above the band but below content.
+    expect(css()).toMatch(/\.atelier-corps\s*\{[^}]*background:\s*transparent/su)
+    expect(css()).toMatch(/\.atelier::after\s*\{[^}]*background:\s*transparent/su)
     expect(css()).not.toContain('var(--theme-mobilite-wash)')
     const roles = readFileSync(resolve(process.cwd(), 'src', 'styles', 'editorialPageRoles.ts'), 'utf8')
     expect(roles).toMatch(/['"]--cahier-band['"]\s*:\s*['"]var\(--theme-mobilite-wash\)['"]/u)
     expect(css()).toMatch(/\.atelier\s*\{[^}]*display:\s*flex;[^}]*flex:\s*1/su)
-    // La marge partagée du pied de page est couverte par la même bande.
-    expect(css()).toMatch(/\.atelier::after\s*\{[^}]*top:\s*100%;[^}]*height:\s*var\(--space-16\);[^}]*background:\s*var\(--cahier-band\)/su)
+    // The shared footer margin is covered by the same band (now on app-main).
+    expect(css()).toMatch(/\.atelier::after\s*\{[^}]*top:\s*100%;[^}]*height:\s*var\(--space-16\)/su)
   })
 
   it('garde le rôle `cahier` sur la racine de l’Atelier', () => {
