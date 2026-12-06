@@ -37,7 +37,8 @@
 param(
   [string]$PiTarget = 'calum@calum-pi',
   [switch]$RestoreTest,
-  [string]$DumpSource = ''
+  [string]$DumpSource = '',
+  [string]$Dump = ''
 )
 
 Set-StrictMode -Version Latest
@@ -97,6 +98,42 @@ function Assert-TestDumpSource {
   if ([IO.Path]::GetExtension($Path).ToLowerInvariant() -ne '.dump') {
     throw "Refusing: -DumpSource is TEST ONLY and must be a .dump file: $Path."
   }
+}
+
+function Assert-DumpPath {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  if ($Path -match '^\\\\' -or $Path -match '^[A-Za-z][A-Za-z0-9+.-]*://') {
+    throw "Refusing: -Dump must be a local file, not a remote/UNC path: $Path."
+  }
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    throw "Refusing: -Dump must be an existing local .dump file: $Path."
+  }
+  if ([IO.Path]::GetExtension($Path).ToLowerInvariant() -ne '.dump') {
+    throw "Refusing: -Dump must be a .dump file: $Path."
+  }
+}
+
+function Get-DumpStamp {
+  param([Parameter(Mandatory = $true)][string]$Name)
+  if ($Name -match '^lusk-(\d{8}-\d{4})\.dump$') { return $Matches[1] }
+  return $null
+}
+
+function Select-NewestDumpByStamp {
+  param([Parameter(Mandatory = $true)][string]$Directory)
+  $candidates = @(
+    Get-ChildItem -LiteralPath $Directory -Filter 'lusk-*.dump' -File |
+      ForEach-Object {
+        $stamp = Get-DumpStamp -Name $_.Name
+        if ($null -ne $stamp) {
+          [pscustomobject]@{ Path = $_.FullName; Name = $_.Name; Stamp = $stamp }
+        }
+      } | Sort-Object Stamp -Descending
+  )
+  if ($candidates.Count -eq 0) {
+    throw "Refusing: -RestoreTest needs a completed script-named dump (lusk-<yyyyMMdd-HHmm>.dump) in $Directory; none found."
+  }
+  $candidates[0]
 }
 
 function Clear-PgPassfileOverride {
@@ -281,6 +318,28 @@ function Invoke-RestoreTest {
         'no restore was attempted.')
     }
 
+    # lusk_it_backup_check is a scratch copy: reset its public schema before
+    # restoring so a non-empty database (e.g. a previous rehearsal) cannot block
+    # --clean. The reset is tripwired to this database/role/host only.
+    if ($script:CheckDatabase -cne 'lusk_it_backup_check') {
+      throw "Refusing: restore-test reset is only allowed for lusk_it_backup_check (computed $($script:CheckDatabase))."
+    }
+    if ($script:LocalRole -cne 'lusk_it_volume' -or $script:LocalHost -cne '127.0.0.1') {
+      throw "Refusing: restore-test reset must connect as lusk_it_volume@127.0.0.1 only."
+    }
+    try {
+      $ErrorActionPreference = 'Continue'
+      $resetOut = @(& $script:Psql @conn '-tA' '-v' 'ON_ERROR_STOP=1' '-c' 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;' 2>&1)
+      $resetCode = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = 'Stop'
+    }
+    if ($resetCode -ne 0) {
+      throw ("Refusing/failed: could not reset schema public in {0} before restore: {1}" -f
+        $script:CheckDatabase, (($resetOut | ForEach-Object { "$_" }) -join ' '))
+    }
+    Write-Output "RestoreTest: reset schema public in $($script:CheckDatabase) (scratch database only)"
+
     try {
       $ErrorActionPreference = 'Continue'
       $restoreOut = @(& $script:PgRestore '--clean' '--if-exists' '--no-owner' '--no-privileges' '--exit-on-error' @conn $DumpPath 2>&1)
@@ -327,20 +386,31 @@ function Invoke-RestoreTest {
 }
 
 Assert-BackupRoots
+if ($Dump -and -not $RestoreTest) {
+  throw 'Refusing: -Dump can only be used with -RestoreTest.'
+}
+if ($Dump -and $DumpSource) {
+  throw 'Refusing: -Dump and -DumpSource cannot be used together.'
+}
 if (-not (Test-Path -LiteralPath $script:BackupDir)) {
   New-Item -ItemType Directory -Path $script:BackupDir -Force | Out-Null
 }
 
 # -RestoreTest alone restores the newest COMPLETED dump; it takes no new dump.
+# With -Dump, a given local dump is restored instead of auto-selecting.
 # With -DumpSource, the local test dump is acquired first and then restored.
 if ($RestoreTest -and -not $DumpSource) {
-  $existing = @(Get-ChildItem -LiteralPath $script:BackupDir -Filter 'lusk-*.dump' -File |
-    Sort-Object Name -Descending)
-  if ($existing.Count -eq 0) {
-    throw "Refusing: -RestoreTest needs a completed dump in $($script:BackupDir); none found."
+  if ($Dump) {
+    Assert-DumpPath -Path $Dump
+    $finalPath = (Resolve-Path -LiteralPath $Dump).Path
+    $dumpStamp = Get-DumpStamp -Name (Split-Path -Leaf $finalPath)
+    $stampLabel = if ($null -ne $dumpStamp) { $dumpStamp } else { 'unknown (not a script-named dump)' }
+    Write-Output "RestoreTest: selected dump is $finalPath (stamp $stampLabel)"
+  } else {
+    $selected = Select-NewestDumpByStamp -Directory $script:BackupDir
+    $finalPath = $selected.Path
+    Write-Output "RestoreTest: newest dump by stamp is $finalPath (stamp $($selected.Stamp))"
   }
-  $finalPath = $existing[0].FullName
-  Write-Output "RestoreTest: newest dump is $finalPath"
   $toc = Test-DumpToc -DumpPath $finalPath
   Write-Output "pg_restore --list: exit 0 for $finalPath"
   Write-Output 'Core tables present: resource_publication, territory_reference'
