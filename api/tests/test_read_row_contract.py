@@ -83,6 +83,21 @@ def test_the_absence_rule_is_the_declared_one_and_an_undeclared_rule_is_refused(
             absence_rule(undeclared)
 
 
+def test_the_read_contract_declares_absence_rule():
+    """#1324: the machine-readable contract names the rule, its vocabulary and meaning."""
+    import json
+    from api.read_rows import ABSENCE_RULES
+    contract = json.loads(
+        (API_DIR.parent / "pipeline/inst/extdata/semantic-resource-contracts.json").read_text(
+            encoding="utf-8"))
+    rule = contract["descriptor_fields"]["absence_rule"]
+    assert rule["vocabulary"] == list(ABSENCE_RULES)
+    assert set(rule["meanings"]) == set(ABSENCE_RULES)
+    # Present on Cellule-stored descriptors; legacy scalars/profiles stay byte-identical.
+    assert "cellule" in rule["present_when"].lower()
+    assert "legacy scalar/profile" in rule["present_when"].lower()
+
+
 def test_the_app_fixture_row_builder_mirrors_the_api_row_schema():
     """The spec double builds rows from the same key list the API emits."""
     source = (API_DIR.parent / "app/src/__tests__/helpers/semanticApiFixtures.ts").read_text(

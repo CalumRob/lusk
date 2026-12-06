@@ -490,3 +490,18 @@ def test_bloc_keys_present_empty_request_skips_the_query():
     connection = _KeyProbeConnection({"typequ:A104"})
     assert cellule_store.bloc_keys_present(connection, "aedar", "v1", []) == set()
     assert connection.captured is None
+
+
+def test_a_cellule_descriptor_carries_a_declared_absence_rule():
+    """#1324: a Cellule-stored descriptor declares its Règle d'absence."""
+    connection = RecordingConnection(
+        registry=[("densite", "cellule")],
+        descriptor_row=("densite", "v1", 1, "measures", "missing",
+                        {"label": "Densité"}, "v1", "ref-v1"))
+    descriptor = cellule_store.declared_descriptor(connection, "densite")
+    assert descriptor is not None
+    from api.read_rows import ABSENCE_RULES, absence_rule
+    assert "absence_rule" in descriptor
+    assert descriptor["absence_rule"] in ABSENCE_RULES
+    # The one validator accepts it (no second implementation).
+    assert absence_rule(descriptor["absence_rule"]) == descriptor["absence_rule"]
