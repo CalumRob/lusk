@@ -698,3 +698,65 @@ test_that("guarded: --to-legacy refuses a resource already served by its shape's
   expect_equal(.guarded_cellules_nombre(con,
     "SELECT count(*) FROM resource_publication_event"), evenements_avant)
 })
+
+test_that("guarded: apply --to-cellules issues no ANALYZE and no permission warning for a non-owner role (#1320)", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_cellules_artefact(root)
+
+  # Reproduce the live condition (#1320): tables are owned by the role that
+  # built the schema (postgres in production), while apply runs as a different
+  # role that can write but does not own them. Before the fix, apply ANALYZEd
+  # rewritten tables and PostgreSQL refused with WARNING "permission denied to
+  # analyze ..., skipping it" while apply still reported success.
+  DBI::dbExecute(con, sprintf('GRANT USAGE ON SCHEMA "%s" TO lusk_it_contract_read', schema))
+  DBI::dbExecute(con, sprintf(
+    'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "%s" TO lusk_it_contract_read',
+    schema))
+  DBI::dbExecute(con, sprintf(
+    'GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA "%s" TO lusk_it_contract_read',
+    schema))
+
+  cfg <- .guarded_cellules_config()
+  con_pub <- DBI::dbConnect(RPostgres::Postgres(), dbname = cfg$dbname, host = cfg$host,
+                            port = cfg$port, user = "lusk_it_contract_read",
+                            passfile = cfg$passfile, connect_timeout = 5)
+  on.exit(try(DBI::dbDisconnect(con_pub), silent = TRUE), add = TRUE)
+  DBI::dbExecute(con_pub, sprintf('SET search_path TO "%s"', schema))
+
+  analyse_avant <- as.numeric(DBI::dbGetQuery(con,
+    "SELECT coalesce(sum(analyze_count), 0) AS n FROM pg_stat_user_tables WHERE schemaname = $1",
+    params = list(schema))$n[[1]])
+
+  avertissements <- character()
+  withCallingHandlers(
+    apply_publication("densite", root = root, registre = fixture$lock,
+                      con = con_pub, to_cellules = "densite"),
+    warning = function(w) {
+      avertissements <<- c(avertissements, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    },
+    message = function(m) {
+      if (grepl("permission denied to analyze|skipping it", conditionMessage(m)))
+        avertissements <<- c(avertissements, conditionMessage(m))
+    }
+  )
+
+  expect_false(any(grepl("permission denied to analyze|skipping it", avertissements)),
+               info = paste(avertissements, collapse = " | "))
+
+  analyse_apres <- as.numeric(DBI::dbGetQuery(con,
+    "SELECT coalesce(sum(analyze_count), 0) AS n FROM pg_stat_user_tables WHERE schemaname = $1",
+    params = list(schema))$n[[1]])
+  expect_identical(analyse_apres, analyse_avant)
+
+  registre <- DBI::dbGetQuery(con,
+    "SELECT storage, content_version FROM resource_publication WHERE resource_id='densite'")
+  expect_identical(registre$storage[[1L]], "cellule")
+  expect_identical(registre$content_version[[1L]], fixture$version)
+})
