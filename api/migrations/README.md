@@ -218,6 +218,13 @@ Rscript scripts/publication.R apply <ids...> --to-cellules <id> [--to-cellules <
   today); otherwise `apply` refuses with `cellules_absentes`, zero writes.
 - `--to-cellules` cannot be combined with `--retire` in one command.
 
+- **Statistics after a switch-over (#1320).** `apply` does not run `ANALYZE`:
+  the publisher role does not own the tables (migrations are applied as
+  `postgres`), so the command was refused with a PostgreSQL warning and `apply`
+  still reported success. Fresh planner statistics after a switch come from
+  autovacuum; the switch runbook may include an optional manual `ANALYZE` run as
+  `postgres` after the transaction commits.
+
 **Returning a resource to its shape's tables is the exact mirror, and equally
 explicit** (`apply --to-legacy`, #1241):
 
