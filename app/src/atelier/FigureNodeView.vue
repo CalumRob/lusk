@@ -1,18 +1,19 @@
 <script setup lang="ts">
-/**
- * Tiptap node view for a Figure node. Renders the real CahierFigure using
- * the figure context provided by the Atelier. In-plot editing (title, axes,
- * legend, sources wording) stays in the figure; actions live in the toolbox.
- */
-import { computed, inject, onMounted } from 'vue'
-import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
+import { computed, inject, onMounted, watch } from 'vue'
+import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
-import CahierFigure from '@/cahier/figure/CahierFigure.vue'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId } from '@/cahier/document'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { composeFigure } from '@/cahier/figure/grammar'
+import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import type { CahierScatterPoint, CahierScatterTooltipContent } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { NOMS_TYPES } from '@/fiche/onglets'
+import { FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 
 export interface FigureContext {
   reference: { value: readonly Territoire[] }
@@ -50,37 +51,152 @@ const uid = computed(() => {
   return `fig-${prereglage}-${id}`
 })
 
-function onUpdate(next: CahierFigureSpec) {
-  props.updateAttributes({ spec: next })
+const display = computed(() => {
+  const d = spec.value?.display ?? ({} as any)
+  return {
+    title: d.title !== false,
+    subtitle: d.subtitle !== false,
+    axisTitles: d.axisTitles !== false,
+    legend: d.legend !== false,
+    sources: d.sources !== false,
+  }
+})
+
+const modele = computed(() => {
+  if (!spec.value || !ctx) return null
+  return composeFigure({
+    spec: spec.value,
+    reference: (ctx.reference.value ?? []) as any,
+    cohorts: (ctx.cohorts.value ?? []) as any,
+    discovery: (ctx.discovery.value ?? []) as any,
+  })
+})
+
+const territoires = computed(() => new Map((modele.value?.points ?? []).map((point: any) => [point.key, point.territory])))
+const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+function valeur(value: number, unite: string | null): string {
+  const texte = nombre.format(value)
+  return unite ? `${texte} ${unite}` : texte
 }
-function onRemove() {
-  props.deleteNode()
+
+const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
+const legendMarkColors = computed(() => {
+  const byCategory = spec.value?.colours?.categories
+  const colors: Record<string, string> = { series: markColor.value }
+  if (byCategory) { for (const [k, v] of Object.entries(byCategory)) colors[k] = v as string }
+  return colors
+})
+const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: any) => ({
+  key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
+})))
+function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
+  const territoire = territoires.value.get(point.key) as any
+  return {
+    title: territoire?.nom ?? point.key,
+    subtitle: NOMS_TYPES[(modele.value as any)?.level as keyof typeof NOMS_TYPES] ?? '',
+    rows: [
+      { label: FIGURE_X_LABEL, value: valeur(point.x, (modele.value as any)?.axes?.x?.unit ?? null), tone: 'neutral' as const },
+      { label: FIGURE_Y_LABEL, value: valeur(point.y, (modele.value as any)?.axes?.y?.unit ?? null), tone: 'neutral' as const },
+    ],
+  }
 }
+const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
+const plotLabel = computed(() => figurePlotLabel((modele.value?.points?.length ?? 0), (modele.value as any)?.title ?? 'Figure'))
+function axe(encoding: 'x' | 'y') { return (modele.value as any)?.axes?.[encoding] }
+
+const showAxisY = computed(() => display.value.axisTitles && Boolean(axe('y')))
+const yTitleText = computed(() => showAxisY.value ? (axe('y')?.title ?? '') : '')
+const legendEntries = computed(() => (modele.value as any)?.legend?.entries ?? [])
+const sourceEntries = computed(() => ((modele.value as any)?.sources?.entries ?? []) as any[])
+
+const sourceNodeHasText = computed(() => {
+  const n = props.node
+  const last = n.childCount > 0 ? n.child(n.childCount - 1) : null
+  return Boolean(last && last.type.name === 'figureSource' && last.textContent.trim())
+})
+const sourcePlaceholder = computed(() => {
+  if (sourceNodeHasText.value) return ''
+  if (sourceEntries.value.length) return sourceEntries.value.map((s: any) => [s.name, s.version ?? s.vintageId].filter(Boolean).join(' ')).join(' · ')
+  return ctx?.loading.value ? FIGURE_SOURCES_CHARGEMENT_TEXT : 'Aucune source pour cette figure.'
+})
+
+function syncPlaceholders() {
+  const el = document.querySelector(`[data-figure-uid="${uid.value}"]`)
+  if (!el) return
+  const defaults: Record<string, string> = {
+    figureTitle: (modele.value as any)?.title ?? '',
+    figureSubtitle: (modele.value as any)?.subtitle ?? '',
+    figureAxisX: (modele.value as any)?.axes?.x?.title ?? '',
+    figureAxisY: (modele.value as any)?.axes?.y?.title ?? '',
+    figureLegend: (modele.value as any)?.legend?.entries?.[0]?.label ?? '',
+    figureSource: sourcePlaceholder.value,
+  }
+  el.querySelectorAll('[data-figure-text]').forEach((node) => {
+    const type = (node as HTMLElement).dataset.figureText ?? ''
+    const ph = defaults[type] ?? ''
+    if (ph) (node as HTMLElement).setAttribute('data-placeholder', ph)
+    else (node as HTMLElement).removeAttribute('data-placeholder')
+  })
+}
+watch([modele, sourcePlaceholder], () => requestAnimationFrame(syncPlaceholders), { immediate: true })
 </script>
 
 <template>
-  <NodeViewWrapper as="figure" class="cahier-figure-node" data-cahier-figure :contenteditable="false" :style="figureStyle" :data-largeur="width" :data-align="align" :data-hauteur="height">
-    <div v-if="spec && ctx" class="cahier-figure-node__inner">
-      <CahierFigure
-        :figure="spec"
-        :reference="(ctx.reference.value ?? []) as any"
-        :cohorts="(ctx.cohorts.value ?? []) as any"
-        :discovery="(ctx.discovery.value ?? []) as any"
-        :uid="uid"
-        :editable="ctx.editable.value"
-        :settings-open="ctx.figureSettingsOpen?.value ?? false"
-        :height="(height as any)"
-        :loading="ctx.loading.value"
-        :erreur="ctx.erreur.value"
-        @update="onUpdate"
-        @remove="onRemove"
-      />
+  <NodeViewWrapper
+    as="figure"
+    class="cahier-figure-node"
+    data-cahier-figure
+    :data-figure-uid="uid"
+    :style="figureStyle"
+    :data-largeur="width"
+    :data-align="align"
+    :data-hauteur="height"
+    :data-hide-title="!display.title ? '' : undefined"
+    :data-hide-subtitle="!display.subtitle ? '' : undefined"
+    :data-hide-axes="!display.axisTitles ? '' : undefined"
+    :data-hide-legend="!display.legend ? '' : undefined"
+    :data-hide-sources="!display.sources ? '' : undefined"
+  >
+    <div v-if="spec && ctx && modele" class="cahier-figure-grid">
+      <NodeViewContent class="cahier-figure-texts" />
+
+      <div class="cahier-figure-chart-area">
+        <CahierScatterCloud
+          v-if="(modele as any).mark === 'point'"
+          class="cahier-figure__nuage"
+          :points="scatterPoints"
+          title=""
+          x-title=""
+          :y-title="yTitleText"
+          :describe="describe"
+          :domain-values="[]"
+          :x-minimum="axe('x')?.minimum"
+          :x-maximum="axe('x')?.maximum"
+          :y-minimum="axe('y')?.minimum"
+          :y-maximum="axe('y')?.maximum"
+          :domain-key="domainKey"
+          :region-id="`${uid}-nuage`"
+          :uid="uid"
+          :plot-height="(CAHIER_SCATTER_HEIGHTS as any)[height] ?? 320"
+          :plot-label="plotLabel"
+          :empty-text="(modele as any).emptyText ?? ''"
+          :loading="ctx.loading.value"
+          :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
+          :error-text="ctx.erreur.value ?? ''"
+          :controls-label="FIGURE_COMMANDES_LABEL"
+        />
+        <p v-else class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
+      </div>
+
+      <div v-if="display.legend" class="cahier-figure-legend-area">
+        <CahierFigureLegend
+          :entries="legendEntries"
+          :label="FIGURE_LEGENDE_LABEL"
+          :mark-colors="legendMarkColors"
+        />
+      </div>
+
     </div>
     <figcaption v-else class="cahier-figure-node__placeholder">Figure</figcaption>
   </NodeViewWrapper>
 </template>
-
-<style scoped>
-.cahier-figure-node { margin-left: 0; margin-right: 0; }
-.cahier-figure-node__placeholder { font-size: 0.85rem; color: var(--muted, #666); padding: var(--space-2); border: 1px dashed var(--editorial-page-border-color, #ddd); }
-</style>

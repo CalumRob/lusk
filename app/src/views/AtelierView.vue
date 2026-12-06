@@ -500,6 +500,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :text-color="editorRef!.toolbarState.textColor"
                 :highlight-color="editorRef!.toolbarState.highlightColor"
                 :font-size="editorRef!.toolbarState.fontSize"
+                :font-family="editorRef!.toolbarState.fontFamily"
                 :text-align="editorRef!.toolbarState.textAlign"
                 :is-figure="editorRef!.toolbarState.isFigure"
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
@@ -532,6 +533,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-highlight="(v: string | null) => editorRef!.toolbarActions.setHighlight(v)"
                 @step-font-size="(d: number) => editorRef!.toolbarActions.stepFontSize(d)"
                 @set-font-size="(v: number) => editorRef!.toolbarActions.setFontSize(v)"
+                @set-font-family="(v: string | null) => editorRef!.toolbarActions.setFontFamily(v)"
                 @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"
                 @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
                 @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
@@ -539,6 +541,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="() => editorRef!.toolbarActions.editFigure()"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @toggle-figure-settings="() => editorRef!.toolbarActions.toggleFigureSettings()"
+                @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
               />
               <div v-if="editorRef!.toolbarState.figureBuilderOpen && editorRef!.toolbarState.isFigure" class="atelier-figure-builder-panel">
                 <FigureBuilder

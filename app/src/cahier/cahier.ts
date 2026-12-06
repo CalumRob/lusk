@@ -15,7 +15,7 @@ import { isRecord } from '@/payload/semanticRows'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
-import { convertLegacyCahier, parseLegacyV1V2 } from './conversion'
+import { convertLegacyCahier, parseLegacyV1V2, upgradeV3FigureNodes } from './conversion'
 import type { CahierFigureSpec } from './figure/types'
 
 export { CAHIER_SCHEMA_VERSION }
@@ -105,9 +105,10 @@ export function parseCahier(valeur: unknown): CahierValidation {
     if (pageIds.has(rawPage.id)) return invalid(`${pagePath}.id`)
     pageIds.add(rawPage.id)
     if (typeof rawPage.title !== 'string') return invalid(`${pagePath}.title`)
-    const docErr = documentInvalidPath(rawPage.document)
+    const migratedDoc = upgradeV3FigureNodes(rawPage.document as CahierDocument)
+    const docErr = documentInvalidPath(migratedDoc)
     if (docErr) return invalid(`${pagePath}.${docErr}`)
-    pages.push({ id: rawPage.id, title: rawPage.title, document: rawPage.document as CahierDocument })
+    pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument })
   }
   return { ok: true, cahier: { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages } }
 }

@@ -90,3 +90,46 @@
 /* Figure in table fills cell width */
 .cahier-doc td > .cahier-figure-node,
 .cahier-doc th > .cahier-figure-node { max-width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+
+
+/* Figure text nodes (ADR-0052 / #1325) */
+.cahier-doc .cahier-figure-grid {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-areas:
+    "title title"
+    "subtitle subtitle"
+    "axisy chart"
+    ". axisx"
+    "legend legend"
+    "source source";
+  gap: var(--space-2, 8px);
+  align-items: start;
+}
+.cahier-doc .cahier-figure-texts { display: contents; }
+.cahier-doc .cahier-figure-text { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cahier-doc .cahier-figure-text--title { grid-area: title; font: var(--type-figure-title); }
+.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; font: var(--type-figure-legend); color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--axis-y { grid-area: axisy; align-self: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); color: var(--cahier-default, var(--text-secondary)); max-width: 12rem; }
+.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--legend { grid-area: legend; font: 500 0.75rem/1.35 var(--font-metadata); display: flex; align-items: center; gap: 0.4rem; }
+.cahier-doc .cahier-figure-text--legend::before { content: ''; width: 10px; height: 10px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
+.cahier-doc .cahier-figure-text--source { grid-area: source; font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text[data-placeholder]:has(> .ProseMirror-trailingBreak:only-child)::before,
+.cahier-doc .cahier-figure-text--source[data-placeholder]:empty::before { content: attr(data-placeholder); color: var(--editorial-muted, var(--muted)); pointer-events: none; }
+.cahier-doc .cahier-figure-chart-area { grid-area: chart; min-width: 0; }
+/* legend dot rendered via ::before on text node */
+.cahier-doc .cahier-figure-sources-area { grid-area: source; display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: baseline; }
+
+/* Hide toggles */
+.cahier-doc [data-cahier-figure][data-hide-title] .cahier-figure-text--title,
+.cahier-doc [data-cahier-figure][data-hide-subtitle] .cahier-figure-text--subtitle,
+.cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-x,
+.cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-y,
+.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-text--legend,
+.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-legend-area,
+.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-text--source,
+.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-sources-area { display: none !important; }
+
+.cahier-doc .cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }
+.cahier-doc .cahier-figure__source-derived { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }

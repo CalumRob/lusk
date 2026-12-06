@@ -249,7 +249,7 @@ export function markdownToBlocks(markdown: string): CahierNode[] {
 /* --------------------------------------------------------- v2 -> document */
 
 function figureNode(spec: unknown): CahierNode {
-  return { type: 'figure', attrs: { spec, id: nextFigureId() } }
+  return { type: 'figure', attrs: { spec, id: nextFigureId() }, content: figureTextContentFromSpec(spec) }
 }
 
 function blocToNodes(bloc: LegacyBloc): CahierNode[] {
@@ -320,4 +320,71 @@ export function convertLegacyCahier(legacy: LegacyCahierV2): { id: string; title
     title: legacy.title,
     pages: legacy.pages.map((p) => ({ id: p.id, title: p.title, document: legacyPageToDocument(p) })),
   }
+}
+
+function textNode(text: string): CahierNode {
+  return { type: 'text', text }
+}
+
+function figureTextBlock(type: string, text: string | undefined, textAlign?: string): CahierNode {
+  const node: CahierNode = { type }
+  if (textAlign) node.attrs = { textAlign }
+  const t = (text ?? '').trim()
+  if (t) node.content = [textNode(t)]
+  return node
+}
+
+function specText(spec: unknown, key: string): string | undefined {
+  if (!isRecord(spec)) return undefined
+  const texts = spec.texts
+  if (!isRecord(texts)) return undefined
+  const v = texts[key]
+  return typeof v === 'string' && v.trim() ? v : undefined
+}
+
+function specAlign(spec: unknown, key: 'title' | 'subtitle'): string | undefined {
+  if (!isRecord(spec)) return undefined
+  const a = spec.alignments
+  if (!isRecord(a)) return undefined
+  const v = a[key]
+  return typeof v === 'string' ? v : undefined
+}
+
+/** Build the 6 figure text child nodes from a legacy figure spec. */
+export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
+  const alignTitle = specAlign(spec, 'title')
+  const alignSubtitle = specAlign(spec, 'subtitle')
+  return [
+    figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined),
+    figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined),
+    figureTextBlock('figureAxisX', specText(spec, 'x')),
+    figureTextBlock('figureAxisY', specText(spec, 'y')),
+    figureTextBlock('figureLegend', specText(spec, 'legend')),
+    figureTextBlock('figureSource', specText(spec, 'source')),
+  ]
+}
+
+function upgradeFigureNode(node: CahierNode): CahierNode {
+  if (node.type !== 'figure') {
+    if (Array.isArray(node.content)) return { ...node, content: (node.content as CahierNode[]).map(upgradeFigureNode) }
+    return node
+  }
+  // Already has content -> keep, but still recurse is not needed (figure text nodes are leaves).
+  if (Array.isArray(node.content) && node.content.length > 0) return node
+  const attrs = isRecord(node.attrs) ? node.attrs : {}
+  const spec = attrs.spec
+  return { ...node, attrs, content: figureTextContentFromSpec(spec) }
+}
+
+/** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes. */
+export function upgradeV3FigureNodes(doc: CahierDocument): CahierDocument {
+  if (!doc || !Array.isArray(doc.content)) return doc
+  const walk = (node: CahierNode): CahierNode => upgradeFigureNode(node)
+  const walkDeep = (nodes: CahierNode[]): CahierNode[] => nodes.map((n) => {
+    const upgraded = walk(n)
+    if (upgraded !== n) return upgraded
+    if (Array.isArray(n.content)) return { ...n, content: walkDeep(n.content as CahierNode[]) }
+    return n
+  })
+  return { ...doc, content: walkDeep(doc.content as CahierNode[]) }
 }

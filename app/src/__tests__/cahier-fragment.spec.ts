@@ -49,7 +49,10 @@ describe('cahier - fragment d\'URL', () => {
     }
     const avecFigure: Cahier = { ...cahier, pages: [{ id: 'page-1', title: 'Figure', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] } }] }
     const hash = await encodeCahierFragment(avecFigure, codec)
-    expect(await decodeCahierFragment(hash, codec)).toEqual({ cahier: avecFigure })
+    const decoded = await decodeCahierFragment(hash, codec)
+    const node = (decoded.cahier as any).pages[0].document.content[0] as any
+    expect(node.attrs.spec).toEqual(figure)
+    expect(node.content.map((n: any) => n.type)).toEqual(['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'])
   })
 
   it("n'accepte pas un hash qui n'est pas un fragment de Cahier", () => {

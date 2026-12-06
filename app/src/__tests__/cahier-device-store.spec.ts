@@ -62,7 +62,10 @@ describe('cahier - stockage sur l\'appareil', () => {
       pages: [{ id: 'p1', title: 'Page', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] } }],
     }
     store.save(avecFigure)
-    expect(store.load('c-figure')).toEqual(avecFigure)
+    const relu = store.load('c-figure') as any
+    const node = relu.pages[0].document.content[0] as any
+    expect(node.attrs.spec).toEqual(figure)
+    expect(node.content.map((n: any) => n.type)).toEqual(['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'])
   })
 
   it('met à jour un Cahier sans le dupliquer et fait remonter la date', () => {

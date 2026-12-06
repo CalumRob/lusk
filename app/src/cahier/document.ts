@@ -23,7 +23,9 @@ export type CahierNode = { type: string; [key: string]: unknown }
 export type CahierMark = { type: string; [key: string]: unknown }
 
 /** Canonical schema names (single source for validator, renderer, editor). */
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image'] as const
+export const NOMS_NOEUDS_TEXTE_FIGURE = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'] as const
+export type NomNoeudTexteFigure = (typeof NOMS_NOEUDS_TEXTE_FIGURE)[number]
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
@@ -168,9 +170,10 @@ function validateMarks(value: unknown, path: string): string | null {
     if (mark.type === 'textStyle') {
       if (!hasOnlyKeys(mark, ['type', 'attrs'])) return invalid(`${path}.marks[${i}]`)
       if (mark.attrs !== undefined) {
-        if (!isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, ['color', 'fontSize'])) return invalid(`${path}.marks[${i}].attrs`)
+        if (!isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, ['color', 'fontSize', 'fontFamily'])) return invalid(`${path}.marks[${i}].attrs`)
         if (mark.attrs.color !== undefined && mark.attrs.color !== null && typeof mark.attrs.color !== 'string') return invalid(`${path}.marks[${i}].attrs.color`)
         if (mark.attrs.fontSize !== undefined && mark.attrs.fontSize !== null && typeof mark.attrs.fontSize !== 'string') return invalid(`${path}.marks[${i}].attrs.fontSize`)
+        if (mark.attrs.fontFamily !== undefined && mark.attrs.fontFamily !== null && typeof mark.attrs.fontFamily !== 'string') return invalid(`${path}.marks[${i}].attrs.fontFamily`)
       }
       continue
     }
@@ -289,8 +292,21 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
   return null
 }
 
+function validateFigureTextNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (node.attrs !== undefined) {
+    if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['textAlign'])) return invalid(`${path}.attrs`)
+    const ta = node.attrs.textAlign
+    if (ta !== undefined && ta !== null && !['left', 'center', 'right', 'justify'].includes(String(ta))) return invalid(`${path}.attrs.textAlign`)
+  }
+  if (node.content === undefined) return null
+  return validateInlineNodes(node.content, `${path}.content`)
+}
+
+const FIGURE_TEXT_SET = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
+
 function validateFigureNode(node: Record<string, unknown>, path: string): string | null {
-  if (!hasOnlyKeys(node, ['type', 'attrs'])) return invalid(path)
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (!isRecord(node.attrs)) return invalid(`${path}.attrs`)
   // figure attrs: spec (the CahierFigureSpec) + optional width/align/height/id
   if (!hasOnlyKeys(node.attrs, ['spec', 'width', 'align', 'height', 'id'])) return invalid(`${path}.attrs`)
@@ -300,6 +316,20 @@ function validateFigureNode(node: Record<string, unknown>, path: string): string
   if (node.attrs.width !== undefined && !LARGEURS_FIGURE.includes(String(node.attrs.width) as LargeurFigure)) return invalid(`${path}.attrs.width`)
   if (node.attrs.align !== undefined && !ALIGNEMENTS_FIGURE.includes(String(node.attrs.align) as AlignementFigure)) return invalid(`${path}.attrs.align`)
   if (node.attrs.height !== undefined && !HAUTEURS_FIGURE.includes(String(node.attrs.height) as HauteurFigure)) return invalid(`${path}.attrs.height`)
+  // Content: either absent (legacy v3, migrated on open) or the 6 figure text nodes in order.
+  if (node.content === undefined) return null
+  if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+  if (node.content.length !== NOMS_NOEUDS_TEXTE_FIGURE.length) return invalid(`${path}.content`)
+  for (let i = 0; i < node.content.length; i++) {
+    const child = node.content[i]
+    const p = `${path}.content[${i}]`
+    if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+    const expected = NOMS_NOEUDS_TEXTE_FIGURE[i]
+    if (child.type !== expected) return invalid(`${p}.type`)
+    if (!FIGURE_TEXT_SET.has(child.type)) return invalid(`${p}.type`)
+    const childErr = validateFigureTextNode(child, p)
+    if (childErr) return childErr
+  }
   return null
 }
 

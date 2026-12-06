@@ -109,28 +109,39 @@ const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
 const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
 const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
 const fontSize = computed(() => (editor.value?.getAttributes('textStyle')?.fontSize as string | null) ?? null)
+const fontFamily = computed(() => (editor.value?.getAttributes('textStyle')?.fontFamily as string | null) ?? null)
 const textAlign = computed(() => {
   const ed = editor.value
   if (!ed) return 'left'
-  const p = ed.getAttributes('paragraph')?.textAlign
-  const h = ed.getAttributes('heading')?.textAlign
-  return String(p || h || 'left')
+  const attrs = ['paragraph', 'heading', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
+    .map((t) => (ed.getAttributes(t) as any)?.textAlign)
+    .find((v) => v)
+  return String(attrs || 'left')
 })
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
 const figureSettingsOpen = ref(false)
 if (figureCtx) (figureCtx as any).figureSettingsOpen = figureSettingsOpen
+function findFigureSelection(ed: any): { node: any; pos: number } | null {
+  const sel = ed?.state?.selection as any
+  if (!sel) return null
+  if (sel.node?.type?.name === 'figure') return { node: sel.node, pos: sel.from }
+  const $from = sel.$from
+  if (!$from) return null
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d)
+    if (node.type.name === 'figure') return { node, pos: $from.before(d) }
+  }
+  return null
+}
 const isFigure = computed(() => {
   const ed = editor.value
   if (!ed) return false
-  const sel = ed.state.selection as any
-  return sel?.node?.type?.name === 'figure'
+  return Boolean(findFigureSelection(ed))
 })
 const figureAttrs = computed(() => {
   const ed = editor.value
   if (!ed) return null
-  const sel = ed.state.selection as any
-  if (sel?.node?.type?.name !== 'figure') return null
-  return (sel.node.attrs ?? {}) as Record<string, unknown>
+  return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
 const figureBuilderOpen = ref(false)
 watch(isFigure, (v) => { if (!v) { figureBuilderOpen.value = false; figureSettingsOpen.value = false } })
@@ -206,6 +217,7 @@ const toolbarState = computed(() => ({
   textColor: textColor.value,
   highlightColor: highlightColor.value,
   fontSize: fontSize.value,
+  fontFamily: fontFamily.value,
   textAlign: textAlign.value,
   isFigure: isFigure.value,
   figureAttrs: figureAttrs.value,
@@ -243,34 +255,35 @@ const toolbarActions = {
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
   stepFontSize: (delta: number) => stepFontSize(delta),
+  setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
     const ed = editor.value as any
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name === 'figure') {
-      ed.chain().focus().updateAttributes('figure', { [name]: value }).run()
-    }
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const tr = ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, [name]: value })
+    ed.view.dispatch(tr)
   },
   setFigureMarkColor: (color: string | null) => {
     const ed = editor.value as any
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name !== 'figure') return
-    const spec = { ...(sel.node.attrs?.spec ?? {}) }
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = { ...(found.node.attrs?.spec ?? {}) }
     const colours = { ...(spec.colours ?? {}) }
     if (color) colours.mark = color
     else delete colours.mark
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
-    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   setFigureCategoryColor: (key: string, color: string | null) => {
     const ed = editor.value as any
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name !== 'figure') return
-    const spec = { ...(sel.node.attrs?.spec ?? {}) }
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = { ...(found.node.attrs?.spec ?? {}) }
     const colours = { ...(spec.colours ?? {}) }
     const categories = { ...(colours.categories ?? {}) }
     if (color) categories[key] = color
@@ -279,23 +292,35 @@ const toolbarActions = {
     else colours.categories = categories
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
-    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   editFigure: () => { figureBuilderOpen.value = !figureBuilderOpen.value },
   toggleFigureSettings: () => { figureSettingsOpen.value = !figureSettingsOpen.value },
+  setFigureDisplay: (key: string, value: boolean) => {
+    const ed = editor.value as any
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = { ...(found.node.attrs?.spec ?? {}) }
+    spec.display = { ...(spec.display ?? { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }), [key]: value }
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
+  },
   closeFigureBuilder: () => { figureBuilderOpen.value = false },
   applyFigureSpec: (spec: unknown) => {
     const ed = editor.value as any
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name !== 'figure') return
-    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    const found = findFigureSelection(ed)
+    if (!found) return
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
     figureBuilderOpen.value = false
   },
   removeFigure: () => {
     const ed = editor.value as any
     if (!ed) return
-    ed.chain().focus().deleteSelection().run()
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const tr = ed.state.tr.delete(found.pos, found.pos + found.node.nodeSize)
+    ed.view.dispatch(tr)
   },
 }
 
@@ -321,6 +346,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :text-color="textColor"
         :highlight-color="highlightColor"
         :font-size="fontSize"
+        :font-family="fontFamily"
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
@@ -353,6 +379,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-highlight="(v) => toolbarActions.setHighlight(v)"
         @step-font-size="(d) => toolbarActions.stepFontSize(d)"
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
+        @set-font-family="(v) => toolbarActions.setFontFamily(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
@@ -360,6 +387,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @edit-figure="() => toolbarActions.editFigure()"
         @remove-figure="() => toolbarActions.removeFigure()"
         @toggle-figure-settings="() => toolbarActions.toggleFigureSettings()"
+        @set-figure-display="(k: string, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
       />
     </div>
   </div>

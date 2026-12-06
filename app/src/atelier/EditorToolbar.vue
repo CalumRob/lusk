@@ -11,6 +11,7 @@ import type { Editor } from '@tiptap/core'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
 const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import { PADDINGS_CELLULE } from '@/cahier/document'
+import { POLICES_DECLAREES } from '@/cahier/fonts'
 
 const props = defineProps<{
   editor: Editor
@@ -25,6 +26,7 @@ const props = defineProps<{
   textColor?: string | null
   highlightColor?: string | null
   fontSize?: string | null
+  fontFamily?: string | null
   textAlign?: string
   isFigure?: boolean
   figureAttrs?: Record<string, unknown> | null
@@ -43,6 +45,7 @@ const emit = defineEmits<{
   setHighlight: [color: string | null]
   stepFontSize: [delta: number]
   setFontSize: [px: number]
+  setFontFamily: [family: string | null]
   setTextAlign: [align: string]
   setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
@@ -50,15 +53,29 @@ const emit = defineEmits<{
   editFigure: []
   removeFigure: []
   toggleFigureSettings: []
+  setFigureDisplay: [key: string, value: boolean]
 }>()
 
 const ouvert = ref('')
+const figureSection = ref('donnees')
 const categorieOuverte = ref<string | null>(null)
 const rows = ref(2)
 const cols = ref(2)
 function basculer(n: string) { ouvert.value = ouvert.value === n ? '' : n }
+function basculerSection(n: string) { figureSection.value = figureSection.value === n ? '' : n }
 function toggle(name: string) { if (ouvert.value === name) { ouvert.value = ''; categorieOuverte.value = null } else { ouvert.value = name; if (name !== 'figureCategory') categorieOuverte.value = null } }
 function pick(action: () => void) { action(); ouvert.value = ''; categorieOuverte.value = null }
+const figureDisplay = computed(() => {
+  const spec = (props.figureAttrs as any)?.spec
+  const d = spec?.display ?? {}
+  return {
+    title: d.title !== false,
+    subtitle: d.subtitle !== false,
+    axisTitles: d.axisTitles !== false,
+    legend: d.legend !== false,
+    sources: d.sources !== false,
+  }
+})
 
 type CellAttrs = Record<string, unknown>
 function selectedCellAttrs(): CellAttrs[] {
@@ -140,6 +157,11 @@ function onFontSizeInput(ev: Event) {
   if (Number.isFinite(v) && v > 0) emit('setFontSize', v)
 }
 
+function onFontFamilyChange(ev: Event) {
+  const v = (ev.target as HTMLSelectElement).value
+  emit('setFontFamily', v || null)
+}
+
 const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite', normal: 'Normale' }
 </script>
 
@@ -152,43 +174,73 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
         <button type="button" class="ed-btn" :aria-pressed="isUnderline" title="Souligner" aria-label="Souligner" @mousedown.prevent @click="emit('underline')"><Underline :size="16" /></button>
       </div>
 
-    <div v-if="isFigure" class="ed-toolbar__context" role="group" aria-label="Figure">
-      <span class="ed-context-label">Figure</span>
-      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('editFigure')">Modifier la figure</button>
-      <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureSettingsOpen" @mousedown.prevent @click="emit('toggleFigureSettings')">Réglages</button>
-      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('removeFigure')">Supprimer</button>
-      <div class="ed-group" aria-label="Largeur">
-        <span class="ed-panel__label">Largeur</span>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'two-thirds'" title="Deux tiers" aria-label="Deux tiers" @mousedown.prevent @click="emit('setFigureAttr','width','two-thirds')">⅔</button>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'half'" title="Moitié" aria-label="Moitié" @mousedown.prevent @click="emit('setFigureAttr','width','half')">½</button>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'third'" title="Tiers" aria-label="Tiers" @mousedown.prevent @click="emit('setFigureAttr','width','third')">⅓</button>
+    <div v-if="isFigure" class="ed-toolbar__context ed-toolbar__context--figure" role="group" aria-label="Figure">
+      <div class="ed-figure-head">
+        <span class="ed-context-label">Figure</span>
+        <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'donnees'" @mousedown.prevent @click="basculerSection('donnees')">Données</button>
+        <button type="button" class="ed-btn ed-btn--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @mousedown.prevent @click="emit('removeFigure')"><Trash2 :size="16" /></button>
       </div>
-      <div class="ed-group" aria-label="Alignement">
-        <span class="ed-panel__label">Alignement</span>
-        <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? 'left') === 'left'" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
-        <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'center'" title="Centrer" aria-label="Centrer la figure" @mousedown.prevent @click="emit('setFigureAttr','align','center')"><AlignCenter :size="16" /></button>
-        <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'right'" title="Aligner à droite" aria-label="Aligner la figure à droite" @mousedown.prevent @click="emit('setFigureAttr','align','right')"><AlignRight :size="16" /></button>
+
+      <div v-if="figureSection === 'donnees'" class="ed-figure-section" role="group" aria-label="Données">
+        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('editFigure')">Modifier la figure</button>
       </div>
-      <div class="ed-group" aria-label="Hauteur">
-        <span class="ed-panel__label">Hauteur</span>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? 'normal') === 'normal'" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
-      </div>
-      <div class="ed-group" aria-label="Couleur">
-        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
-      </div>
-      <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
-        <span class="ed-panel__label">Catégories</span>
-        <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
-          <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
-          <span>{{ cat.label }}</span>
-        </button>
+
+      <div class="ed-figure-sections">
+        <div class="ed-figure-section-wrap">
+          <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'afficher'" @mousedown.prevent @click="basculerSection('afficher')">Afficher</button>
+          <div v-if="figureSection === 'afficher'" class="ed-figure-section" role="group" aria-label="Afficher">
+            <label class="ed-check"><input type="checkbox" :checked="figureDisplay.title" @change="emit('setFigureDisplay', 'title', ($event.target as HTMLInputElement).checked)" /> Titre</label>
+            <label class="ed-check"><input type="checkbox" :checked="figureDisplay.subtitle" @change="emit('setFigureDisplay', 'subtitle', ($event.target as HTMLInputElement).checked)" /> Sous-titre</label>
+            <label class="ed-check"><input type="checkbox" :checked="figureDisplay.axisTitles" @change="emit('setFigureDisplay', 'axisTitles', ($event.target as HTMLInputElement).checked)" /> Axes</label>
+            <label class="ed-check"><input type="checkbox" :checked="figureDisplay.legend" @change="emit('setFigureDisplay', 'legend', ($event.target as HTMLInputElement).checked)" /> Légende</label>
+            <label class="ed-check"><input type="checkbox" :checked="figureDisplay.sources" @change="emit('setFigureDisplay', 'sources', ($event.target as HTMLInputElement).checked)" /> Sources</label>
+          </div>
+        </div>
+
+        <div class="ed-figure-section-wrap">
+          <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'mise-en-page'" @mousedown.prevent @click="basculerSection('mise-en-page')">Mise en page</button>
+          <div v-if="figureSection === 'mise-en-page'" class="ed-figure-section" role="group" aria-label="Mise en page">
+            <div class="ed-group" aria-label="Largeur">
+              <span class="ed-panel__label">Largeur</span>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'two-thirds'" title="Deux tiers" aria-label="Deux tiers" @mousedown.prevent @click="emit('setFigureAttr','width','two-thirds')">2/3</button>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'half'" title="Moitié" aria-label="Moitié" @mousedown.prevent @click="emit('setFigureAttr','width','half')">1/2</button>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'third'" title="Tiers" aria-label="Tiers" @mousedown.prevent @click="emit('setFigureAttr','width','third')">1/3</button>
+            </div>
+            <div class="ed-group" aria-label="Alignement">
+              <span class="ed-panel__label">Alignement</span>
+              <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? 'left') === 'left'" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
+              <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'center'" title="Centrer" aria-label="Centrer la figure" @mousedown.prevent @click="emit('setFigureAttr','align','center')"><AlignCenter :size="16" /></button>
+              <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'right'" title="Aligner à droite" aria-label="Aligner la figure à droite" @mousedown.prevent @click="emit('setFigureAttr','align','right')"><AlignRight :size="16" /></button>
+            </div>
+            <div class="ed-group" aria-label="Hauteur">
+              <span class="ed-panel__label">Hauteur</span>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? 'normal') === 'normal'" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ed-figure-section-wrap">
+          <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'couleurs'" @mousedown.prevent @click="basculerSection('couleurs')">Couleurs</button>
+          <div v-if="figureSection === 'couleurs'" class="ed-figure-section" role="group" aria-label="Couleurs">
+            <div class="ed-group" aria-label="Couleur">
+              <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
+            </div>
+            <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
+              <span class="ed-panel__label">Catégories</span>
+              <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
+                <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
+                <span>{{ cat.label }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du repère">
+<div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du repère">
       <div class="ed-swatches">
           <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
         </div>
@@ -223,6 +275,13 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
         <button type="button" class="ed-btn" title="Réduire la taille" aria-label="Réduire la taille" @mousedown.prevent @click="emit('stepFontSize', -1)"><Minus :size="14" /></button>
         <input class="ed-size__input" type="number" min="10" max="72" :value="fontSizeLabel" title="Taille du texte" aria-label="Taille du texte" @change="onFontSizeInput" />
         <button type="button" class="ed-btn" title="Augmenter la taille" aria-label="Augmenter la taille" @mousedown.prevent @click="emit('stepFontSize', 1)"><Plus :size="14" /></button>
+      </div>
+
+      <div class="ed-group ed-font" aria-label="Police">
+        <select class="ed-font__select" :value="fontFamily ?? ''" title="Police" aria-label="Police" @change="onFontFamilyChange">
+          <option value="" :style="{ fontFamily: 'inherit' }">Police</option>
+          <option v-for="p in POLICES_DECLAREES" :key="p.id" :value="p.cssValue" :style="{ fontFamily: p.cssValue }">{{ p.label }}</option>
+        </select>
       </div>
 
       <div class="ed-group">
@@ -361,6 +420,13 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 .ed-toolbar { display: grid; gap: 8px; padding: 10px; background: var(--editorial-paper, var(--paper, #fff)); border: 1px solid var(--editorial-page-border-color, #ddd); box-sizing: border-box; width: 100%; color: var(--editorial-ink, var(--ink, #1b1b1b)); }
 .ed-toolbar__main, .ed-toolbar__context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ed-toolbar__context { border-top: 1px solid var(--editorial-page-border-color, #ddd); padding-top: 8px; }
+.ed-toolbar__context--figure { flex-direction: column; align-items: stretch; }
+.ed-figure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ed-figure-sections { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.ed-figure-section-wrap { display: grid; gap: 4px; }
+.ed-figure-section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; }
+.ed-btn--section { font-weight: 600; }
+.ed-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-context-label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ed-group__label { display: inline-flex; align-items: center; color: var(--editorial-muted, var(--muted, #666)); padding: 0 2px; }
@@ -374,6 +440,8 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 .ed-color-bar { width: 16px; height: 3px; border-radius: 1px; display: block; }
 .ed-size { gap: 2px; }
 .ed-size__input { width: 48px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
+.ed-font__select { min-height: 32px; max-width: 160px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
+.ed-font__select option { font-size: 14px; }
 .ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
 .ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-panel--colors { align-items: flex-start; }
@@ -388,7 +456,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 .ed-custom-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-custom-color input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; }
 @media (max-width: 760px) {
-  .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; max-height: none; }
+  .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }
   .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-panel { flex: 0 0 auto; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); padding: 0 0 0 8px; max-width: 320px; }
   .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }
