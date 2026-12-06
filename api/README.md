@@ -96,6 +96,18 @@ does not promise a single global release version or production performance
 characteristics. Examples in the endpoint reference use illustrative IDs only;
 they do not define producer-domain policy.
 
+### Descriptor field: `absence_rule`
+
+`absence_rule` is the declared Règle d'absence (ADR-0050 decision 2, CONTEXT.md « Règle d'absence »): it tells a reader how to interpret an absent Cellule value. An absence is never a zero unless a rule declares it.
+
+Closed vocabulary:
+- `missing` — the value was not measured or not observed (default).
+- `no` — explicit non-membership in a closed list: a territory not listed is not a member (used by observed collections, #1225).
+
+Presence (option a, #1324): the field is present on descriptors served from the Cellule store (`resource_publication.storage = 'cellule'`) and on legacy ordered-series descriptors that already declare it. Legacy scalar/profile descriptors on pre-Cellule storage do not carry it until their storage moves. Clients must tolerate its absence and must not add a second implementation of the rule.
+
+The machine-readable declaration lives in `pipeline/inst/extdata/semantic-resource-contracts.json` (`descriptor_fields.absence_rule`); the Python validator is `api.read_rows.absence_rule`.
+
 ### Where a resource's rows come from
 
 `resource_publication.storage` names the store that serves a resource
