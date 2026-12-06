@@ -114,6 +114,8 @@
 .cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); color: var(--cahier-default, var(--text-secondary)); }
 .cahier-doc .cahier-figure-text--legend { grid-area: legend; font: 500 0.75rem/1.35 var(--font-metadata); display: flex; align-items: center; gap: 0.4rem; }
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 10px; height: 10px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
+.cahier-doc .cahier-figure-text--legend:has(> .ProseMirror-trailingBreak:only-child):not([data-placeholder])::before,
+.cahier-doc .cahier-figure-text--legend:empty::before { display: none; }
 .cahier-doc .cahier-figure-text--source { grid-area: source; font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); color: var(--cahier-default, var(--text-secondary)); }
 .cahier-doc .cahier-figure-text[data-placeholder]:has(> .ProseMirror-trailingBreak:only-child)::before,
 .cahier-doc .cahier-figure-text--source[data-placeholder]:empty::before { content: attr(data-placeholder); color: var(--editorial-muted, var(--muted)); pointer-events: none; }

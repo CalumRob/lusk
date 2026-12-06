@@ -190,7 +190,20 @@ const figureCategories = computed(() => {
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
-function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec, id: nextFigureId() } }).run() }
+function insertFigure(spec: CahierFigureSpec) {
+  chain()?.insertContent({
+    type: 'figure',
+    attrs: { spec, id: nextFigureId() },
+    content: [
+      { type: 'figureTitle', attrs: { textAlign: 'left' } },
+      { type: 'figureSubtitle', attrs: { textAlign: 'left' } },
+      { type: 'figureAxisX', attrs: { textAlign: 'left' } },
+      { type: 'figureAxisY', attrs: { textAlign: 'left' } },
+      { type: 'figureLegend', attrs: { textAlign: 'left' } },
+      { type: 'figureSource', attrs: { textAlign: 'left' } },
+    ],
+  }).run()
+}
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
 
 function setFontSizePx(px: number) {
