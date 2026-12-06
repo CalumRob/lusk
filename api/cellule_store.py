@@ -168,6 +168,7 @@ class PackedBlocRow(NamedTuple):
     n_observed: int | None
     coverage_status: str | None
     n_typequ: int | None
+    values_boolean: list | None = None
 
 
 def declared_descriptor(conn, resource_id, content_version=None):
@@ -228,7 +229,7 @@ def bloc_rows(conn, resource_id, content_version, target_type=None, target_ids=N
     clauses, params = _bloc_where(
         resource_id, content_version, target_type, target_ids, bloc_keys)
     sql = ("""SELECT target_id,target_type,bloc_key,values,statuses,
-                     n_addresses,n_observed,coverage_status,n_typequ
+                     n_addresses,n_observed,coverage_status,n_typequ,values_boolean
               FROM cellule_bloc WHERE """ + " AND ".join(clauses) + """
               ORDER BY target_type,target_id,bloc_key""")
     return [PackedBlocRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]
@@ -297,6 +298,28 @@ def provenance_rows(conn, resource_id):
              AND sv.vintage_id=fs.vintage_id
            WHERE fs.resource_id=%s
            LIMIT 1""", (resource_id,)).fetchall()
+
+
+def provenance_rows_all(conn, resource_id, target_type=None, target_ids=None):
+    """All provenance rows for a resource, optionally filtered to targets."""
+    clauses = ["fs.resource_id=%s"]
+    params = [resource_id]
+    if target_type is not None:
+        clauses.append("fs.target_type=%s")
+        params.append(target_type)
+    if target_ids is not None:
+        clauses.append("fs.target_id=ANY(%s::text[])")
+        params.append(list(target_ids))
+    return conn.execute(
+        """SELECT fs.target_id,fs.target_type,fs.bloc_key,fs.source_id,fs.vintage_id,
+                  sd.name,sv.version,sv.reference_date,sv.publication_date
+           FROM cellule_bloc_source fs
+           JOIN source_dataset sd ON sd.source_id=fs.source_id
+           JOIN source_vintage sv ON sv.source_id=fs.source_id
+             AND sv.vintage_id=fs.vintage_id
+           WHERE """ + " AND ".join(clauses) + """
+           ORDER BY fs.target_id,fs.bloc_key,fs.source_id,fs.vintage_id""",
+        tuple(params)).fetchall()
 
 
 def bloc_count(conn, resource_id, content_version, target_type=None, target_ids=None,

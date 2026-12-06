@@ -24,6 +24,7 @@ calls `apply_publication()` for one step per invocation.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -1063,3 +1064,4 @@ def test_the_same_target_id_under_two_target_types_now_coexists():
         facts, lineage = cellule_store.comparison_input_counts(
             fixture.publisher, "densite", version, [commune_id])
         assert (facts, lineage) == (2, 2)
+

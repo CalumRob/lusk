@@ -682,6 +682,9 @@ def _collection_context(conn, item, cohort, descriptor):
 
 
 def preflight_period_detail_cohort(conn, item, resource, descriptor, cohort, fields, work_budget):
+    pub = live_resource_publication(conn, item.resource, "collection")
+    if pub.storage == "cellule":
+        return _preflight_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort, fields, work_budget)
     _marker, _categories, details, periods = _collection_context(conn, item, cohort, descriptor)
     remaining = work_budget - len(cohort.members)
     clauses = ["indicator_id=%s", "territory_type=%s", "territory_id=ANY(%s::text[])",
@@ -698,6 +701,9 @@ def preflight_period_detail_cohort(conn, item, resource, descriptor, cohort, fie
 
 
 def read_period_detail_cohort(conn, item, resource, descriptor, cohort, fields):
+    pub = live_resource_publication(conn, item.resource, "collection")
+    if pub.storage == "cellule":
+        return _read_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort, fields)
     marker, _categories, details, periods = _collection_context(conn, item, cohort, descriptor)
     project_value = fields is None or "value" in fields
     params = [project_value, item.resource, cohort.territory_type, cohort.territory_ids, details]
@@ -746,6 +752,220 @@ def read_period_detail_cohort(conn, item, resource, descriptor, cohort, fields):
         "descriptor": descriptor, "result": rows}
 
 
+def _cellule_collection_state(conn, indicator_id):
+    import json
+    row = cellule_store.declared_descriptor(conn, indicator_id)
+    if row is None:
+        return None
+    descriptor = json.loads(row["descriptor"]) if isinstance(row["descriptor"], str) else row["descriptor"]
+    descriptor = dict(descriptor)
+    descriptor.setdefault("indicator_id", indicator_id)
+    descriptor["_content_version"] = row["content_version"]
+    descriptor["_reference_content_version"] = row["reference_content_version"]
+    return descriptor
+
+
+def _collection_detail_maps(state):
+    axis = state.get("detail_axis") or []
+    by_ordinal = {int(entry["ordinal"]): entry for entry in axis}
+    by_key = {str(entry["detail"]): entry for entry in axis}
+    return by_ordinal, by_key
+
+
+def _decode_bloc_key(bloc_key):
+    return dict(part.split(":", 1) for part in bloc_key.split("."))
+
+
+def _preflight_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort, fields, work_budget):
+    _marker, _categories, details, periods = _collection_context(conn, item, cohort, descriptor)
+    state = _cellule_collection_state(conn, item.resource)
+    if state is None:
+        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+    _by_ordinal, by_key = _collection_detail_maps(state)
+    selected_ordinals = {int(by_key[d]["ordinal"]) for d in details if d in by_key}
+    blocs = cellule_store.bloc_rows(conn, item.resource, state["_content_version"], cohort.territory_type, cohort.territory_ids)
+    facts = 0
+    for bloc in blocs:
+        key = _decode_bloc_key(bloc.bloc_key)
+        if int(key["detail"]) not in selected_ordinals:
+            continue
+        if periods is not None and key["observation_period"] not in periods:
+            continue
+        facts += 1
+    remaining = work_budget - len(cohort.members)
+    if facts > remaining:
+        raise HTTPException(422, "Cohort period/detail facts exceed the bounded work limit")
+    if facts:
+        return max(1, len(cohort.members) + facts * 2)
+    return max(1, len(cohort.members))
+
+
+def _read_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort, fields):
+    marker, _categories, details, periods = _collection_context(conn, item, cohort, descriptor)
+    state = _cellule_collection_state(conn, item.resource)
+    if state is None:
+        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+    project_value = fields is None or "value" in fields
+    by_ordinal, by_key = _collection_detail_maps(state)
+    selected_ordinals = {int(by_key[d]["ordinal"]) for d in details if d in by_key}
+    blocs = cellule_store.bloc_rows(conn, item.resource, state["_content_version"], cohort.territory_type, cohort.territory_ids)
+    provenance = {}
+    for row in cellule_store.provenance_rows_all(conn, item.resource, cohort.territory_type, cohort.territory_ids):
+        target_id, target_type, bloc_key, source_id, vintage_id, name, version, reference_date, publication_date = row
+        provenance.setdefault((target_id, bloc_key), []).append(source_record(
+            source_id=source_id, name=name, vintage_id=vintage_id, version=version,
+            reference_date=reference_date, publication_date=publication_date))
+    entries = {}
+    for bloc in blocs:
+        key = _decode_bloc_key(bloc.bloc_key)
+        ordinal = int(key["detail"])
+        if ordinal not in selected_ordinals:
+            continue
+        period = key["observation_period"]
+        if periods is not None and period not in periods:
+            continue
+        detail = by_ordinal.get(ordinal, {})
+        entry = {"cellule": {"detail": detail.get("detail")}, "label": detail.get("label"),
+            "observation_period": period, "status": "measured",
+            "sources": provenance.get((bloc.target_id, bloc.bloc_key), [])}
+        if project_value:
+            entry["value"] = bloc.values[0] if bloc.values else None
+        entries.setdefault(bloc.target_id, []).append(entry)
+    rows = []
+    for member in cohort.members:
+        member_rows = sorted(entries.get(member["id"], []),
+            key=lambda r: (str(r.get("observation_period") or ""), int(by_key.get(r.get("cellule", {}).get("detail"), {}).get("ordinal", 0))))
+        rows.extend(fact_row(territory=dict(member), cellule=entry["cellule"],
+                             value=entry.get("value"), value_projected=project_value,
+                             status=entry["status"],
+                             label=entry["label"], unit=descriptor["unit"],
+                             observation_period=entry["observation_period"],
+                             availability="observed" if member_rows else "no_record",
+                             completeness="observed_sparse",
+                             sources=entry["sources"])
+                    for entry in member_rows)
+    return {"resource": item.resource, "target": item.target.model_dump(),
+        "cohort": cohort.envelope(),
+        "content_version": state["_content_version"],
+        "reference_content_version": state["_reference_content_version"],
+        "descriptor": descriptor, "result": rows}
+
+
+def _membership_cohort_query_cellule():
+    return """SELECT f.territory_id AS focal_id, a.territory_id AS anchor_id,
+        a.territory_type AS anchor_type, a.name AS anchor_name,
+        b.bloc_key, b.values, b.values_boolean, b.statuses
+        FROM territory_reference f
+        JOIN cellule_bloc b ON b.resource_id=%s AND b.content_version=%s
+        JOIN territory_reference a ON a.territory_id=b.target_id AND a.territory_type=b.target_type
+        WHERE f.territory_type=%s AND f.territory_id=ANY(%s::text[])
+          AND (
+            a.territory_id=f.territory_id
+            OR (f.territory_type='commune' AND a.territory_id=(
+                SELECT epci_id FROM territory_reference WHERE territory_id=f.territory_id
+                  AND territory_type='commune'))
+            OR (f.territory_type='epci' AND a.territory_type='commune' AND a.epci_id=f.territory_id)
+            OR (f.territory_type='departement' AND (
+                (a.territory_type='commune' AND a.department_id=f.territory_id)
+                OR (a.territory_type='epci' AND EXISTS(
+                    SELECT 1 FROM territory_reference member
+                    WHERE member.epci_id=a.territory_id AND member.department_id=f.territory_id))))
+            OR f.territory_type='region')"""
+
+
+def _preflight_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fields, work_budget):
+    _marker, _categories, details, _periods = _collection_context(conn, item, cohort, descriptor)
+    state = _cellule_collection_state(conn, item.resource)
+    if state is None:
+        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+    _by_ordinal, by_key = _collection_detail_maps(state)
+    selected_ordinals = {int(by_key[d]["ordinal"]) for d in details if d in by_key}
+    cursor = conn.execute(_membership_cohort_query_cellule(),
+        (item.resource, state["_content_version"], cohort.territory_type, cohort.territory_ids))
+    names = [column.name for column in cursor.description]
+    facts = 0
+    for raw in cursor.fetchall():
+        row = dict(zip(names, raw))
+        key = _decode_bloc_key(row["bloc_key"])
+        if int(key["detail"]) not in selected_ordinals:
+            continue
+        facts += 1
+    remaining = work_budget - len(cohort.members)
+    if facts > remaining:
+        raise HTTPException(422, "Cohort membership relationships exceed the bounded work limit")
+    return max(1, len(cohort.members) + facts * 2)
+
+
+def _read_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fields):
+    marker, _categories, details, _periods = _collection_context(conn, item, cohort, descriptor)
+    state = _cellule_collection_state(conn, item.resource)
+    if state is None:
+        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+    project_rider = fields is None or "rider" in fields
+    project_anchor_count = fields is None or "anchor_count" in fields
+    by_ordinal, by_key = _collection_detail_maps(state)
+    selected_ordinals = {int(by_key[d]["ordinal"]) for d in details if d in by_key}
+    cursor = conn.execute(_membership_cohort_query_cellule(),
+        (item.resource, state["_content_version"], cohort.territory_type, cohort.territory_ids))
+    names = [column.name for column in cursor.description]
+    by_focal = {member["id"]: [] for member in cohort.members}
+    anchor_counts = {}
+    provenance = {}
+    # provenance keyed by (target_id, bloc_key)
+    for p_row in cellule_store.provenance_rows_all(conn, item.resource):
+        target_id, target_type, bloc_key, source_id, vintage_id, name, version, reference_date, publication_date = p_row
+        provenance.setdefault((target_id, bloc_key), []).append(source_record(
+            source_id=source_id, name=name, vintage_id=vintage_id, version=version,
+            reference_date=reference_date, publication_date=publication_date))
+    for raw in cursor.fetchall():
+        row = dict(zip(names, raw))
+        key = _decode_bloc_key(row["bloc_key"])
+        ordinal = int(key["detail"])
+        if ordinal not in selected_ordinals:
+            continue
+        detail = by_ordinal.get(ordinal, {})
+        detail_key = detail.get("detail")
+        label = detail.get("label")
+        values = row["values"] or []
+        convention = bool(values[1]) if len(values) > 1 else False
+        rider = detail.get("rider_label") if (project_rider and convention) else None
+        entry = {"cellule": {"detail": detail_key}, "label": label,
+                 "rider": rider, "status": "measured", "value": True,
+                 "sources": provenance.get((row["anchor_id"], row["bloc_key"]), [])}
+        focal_id = row["focal_id"]
+        count_key = (focal_id, detail_key)
+        anchor_counts[count_key] = anchor_counts.get(count_key, 0) + 1
+        if row["anchor_id"] == focal_id:
+            entry["anchor"] = None
+            entry["relation"] = None
+        else:
+            entry["anchor"] = {"id": row["anchor_id"], "type": row["anchor_type"],
+                               "name": row["anchor_name"]}
+            entry["relation"] = ("covering_parent" if cohort.territory_type == "commune"
+                                 else "member_anchor")
+        by_focal.setdefault(focal_id, []).append(entry)
+    rows = []
+    for member in cohort.members:
+        member_rows = by_focal.get(member["id"], [])
+        availability = "observed" if member_rows else "no_record"
+        rows.extend(fact_row(territory=dict(member), cellule=entry["cellule"],
+                             label=entry["label"], unit=descriptor["unit"],
+                             availability=availability, completeness="observed_sparse",
+                             anchor_count=(anchor_counts[(member["id"],
+                                                          entry["cellule"]["detail"])]
+                                           if project_anchor_count else None),
+                             anchor=entry["anchor"], relation=entry["relation"],
+                             rider=(entry["rider"] if project_rider else None),
+                             status=entry["status"], value=entry["value"],
+                             sources=entry["sources"])
+                    for entry in member_rows)
+    return {"resource": item.resource, "target": item.target.model_dump(),
+        "cohort": cohort.envelope(),
+        "content_version": state["_content_version"],
+        "reference_content_version": state["_reference_content_version"],
+        "descriptor": descriptor, "result": rows}
+
+
 def _membership_cohort_query(projection):
     return f"""SELECT {projection}
         FROM territory_reference f
@@ -771,6 +991,9 @@ def _membership_cohort_query(projection):
 
 
 def preflight_membership_cohort(conn, item, resource, descriptor, cohort, fields, work_budget):
+    pub = live_resource_publication(conn, item.resource, "collection")
+    if pub.storage == "cellule":
+        return _preflight_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fields, work_budget)
     _marker, _categories, details, _periods = _collection_context(conn, item, cohort, descriptor)
     remaining = work_budget - len(cohort.members)
     facts = _bounded_count(conn, _membership_cohort_query("1"),
@@ -780,6 +1003,9 @@ def preflight_membership_cohort(conn, item, resource, descriptor, cohort, fields
 
 
 def read_membership_cohort(conn, item, resource, descriptor, cohort, fields):
+    pub = live_resource_publication(conn, item.resource, "collection")
+    if pub.storage == "cellule":
+        return _read_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fields)
     marker, _categories, details, _periods = _collection_context(conn, item, cohort, descriptor)
     project_rider = fields is None or "rider" in fields
     project_anchor_count = fields is None or "anchor_count" in fields
