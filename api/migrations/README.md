@@ -1656,6 +1656,6 @@ previous R writer (`ecriture_cellules.R`, which inserts `cellule_bloc_source`
 without `target_type`) fails; it is not safe for a `--to-cellules` switch.
 Do not combine old `apply --to-cellules` with the migrated schema. **Rollback:**
 `apply --to-legacy` does not roll back DDL; a schema rollback is a reverse
-migration, not provided. `apply` analyzes the rewritten tables itself.
+migration, not provided. `apply` does not run `ANALYZE` after a switch-over (#1320: the publisher role does not own the tables); fresh statistics come from autovacuum, with an optional manual `ANALYZE` as `postgres` after commit.
 
 **md5 (LF).** `8483cc4069ee4196546069d8d0b7dd10`

@@ -270,11 +270,11 @@ different statistic from the Région's own direct aggregate; since #768/#859 the
 API already serves that Région Bloc for `same_level`, so the median rows are
 written but never read. They are not a preset pooled aggregate.
 
-**ANALYZE after a switch (decision).** `apply` analyzes the tables its own
-transaction rewrote before returning (`analyser_tables_ecrites`, using
-`pg_stat_xact_user_tables`, so no shape or resource table name is hard-coded).
-This is the enforceable place: the operator cannot forget it, and the #1294
-first-sweep timeout came from stale statistics immediately after a switch-over.
-`ANALYZE` sees the transaction's own uncommitted rows, and only the rewritten
-tables are touched, so the Pi's shared PostgreSQL is not asked to analyze the
-whole database.
+**Statistics after a switch (#1320).** `apply` does not run `ANALYZE` after a
+switch-over: it runs as `lusk_publisher`, which does not own the tables, so the
+former post-switch ANALYZE was refused with a PostgreSQL warning while `apply`
+still reported success. Fresh planner statistics come from autovacuum; the
+switch runbook may include an optional manual `ANALYZE` as `postgres` after the
+transaction commits. (The #1294 first-sweep timeout came from stale statistics
+immediately after a switch-over, but an in-transaction ANALYZE by a non-owner
+role is not a workable fix.)
