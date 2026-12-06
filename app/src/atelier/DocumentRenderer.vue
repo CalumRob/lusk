@@ -122,6 +122,7 @@ export const CahierDocNodes = defineComponent({
               editable: false,
               loading: props.loading,
               erreur: props.erreur,
+              height: String(n.attrs?.height ?? 'normal'),
             })
           ])
           figureCache.set(cacheKey, { specKey, reference: props.reference, cohorts: props.cohorts, discovery: props.discovery, loading: props.loading, erreur: props.erreur, vnode })

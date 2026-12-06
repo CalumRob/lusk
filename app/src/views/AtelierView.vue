@@ -33,6 +33,7 @@ import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/c
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { nextFigureId } from '@/cahier/document'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
@@ -306,7 +307,7 @@ function enregistrerFigure(spec: CahierFigureSpec) {
   } else {
     const doc = JSON.parse(JSON.stringify(page.document))
     doc.content = Array.isArray(doc.content) ? doc.content : []
-    doc.content.push({ type: 'figure', attrs: { spec } })
+    doc.content.push({ type: 'figure', attrs: { spec, id: nextFigureId() } })
     surDocumentChange(doc)
   }
   constructeurOuvert.value = false

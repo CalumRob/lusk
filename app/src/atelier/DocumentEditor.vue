@@ -13,7 +13,7 @@ import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau } from './editorSchema'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type { FigureContext } from './FigureNodeView.vue'
-import { NOMS_MARQUES, NOMS_NOEUDS, type CahierDocument } from '@/cahier/document'
+import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
@@ -179,7 +179,7 @@ const figureCategories = computed(() => {
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
-function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec } }).run() }
+function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec, id: nextFigureId() } }).run() }
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
 
 function setFontSizePx(px: number) {

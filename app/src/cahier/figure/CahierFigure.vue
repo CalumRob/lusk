@@ -36,6 +36,7 @@ import {
 } from '../content'
 import { sourceEvidence } from './sources'
 import type { Territoire } from '@/payload/types'
+import { CAHIER_SCATTER_HEIGHTS } from './marks/cahierScatterGeometry'
 
 const props = withDefaults(defineProps<{
   figure: CahierFigureSpec
@@ -53,12 +54,15 @@ const props = withDefaults(defineProps<{
   erreur?: string | null
   /** Ouvre le panneau de réglages (piloté par la boîte à outils). */
   settingsOpen?: boolean
+  /** Hauteur de la figure (compacte / normale / haute). */
+  height?: 'compact' | 'normal' | 'tall'
 }>(), {
   position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
   editable: true,
   loading: false,
   erreur: null,
   settingsOpen: false,
+  height: 'normal',
 })
 
 const emit = defineEmits<{
@@ -108,12 +112,22 @@ function commitSource(text: string): void {
   emit('update', { ...props.figure, texts: next })
 }
 
+const markColor = computed(() => props.figure.colours?.mark ?? 'var(--cahier-theme-strong)')
+const legendMarkColors = computed(() => {
+  const byCategory = props.figure.colours?.categories
+  // when a single series is shown, use mark color; category colours apply per category key
+  const colors: Record<string, string> = { series: markColor.value }
+  if (byCategory) {
+    for (const [k, v] of Object.entries(byCategory)) colors[k] = v
+  }
+  return colors
+})
 const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.map((point) => ({
   key: point.key,
   x: point.x,
   y: point.y,
   isFocal: false,
-  fill: props.figure.colours?.mark ?? 'var(--cahier-theme-strong)',
+  fill: markColor.value,
 })))
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
@@ -288,6 +302,8 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :y-maximum="titreAxe('y')?.maximum"
       :domain-key="domainKey"
       :region-id="regionId"
+      :uid="props.uid"
+      :plot-height="CAHIER_SCATTER_HEIGHTS[props.height]"
       :plot-label="plotLabel"
       :empty-text="modele.emptyText ?? ''"
       :loading="props.loading"
@@ -343,6 +359,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       v-if="modele.legend.visible"
       :entries="modele.legend.entries"
       :label="FIGURE_LEGENDE_LABEL"
+      :mark-colors="legendMarkColors"
     >
       <template #label="{ entry }">
         <EditableText
@@ -470,6 +487,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 }
 .cahier-figure__sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.3rem; margin: 0; }
 .cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); }
+.cahier-figure__source-text, .cahier-figure :deep(.cahier-figure__source-text) { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); overflow-wrap: anywhere; }
 .cahier-figure :deep(.cahier-figure__source) { display: inline; margin: 0; }
 .cahier-figure :deep(.cahier-figure__source + .cahier-figure__source::before) { content: ' · '; }
 </style>

@@ -9,6 +9,7 @@ import {
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
+const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import { PADDINGS_CELLULE } from '@/cahier/document'
 
 const props = defineProps<{
@@ -188,13 +189,9 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
     </div>
 
     <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du repère">
-      <span class="ed-panel__label">Couleur du repère</span>
-      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
-        <span class="ed-color-group__label">{{ g.label }}</span>
-        <div class="ed-swatches">
-          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
+      <div class="ed-swatches">
+          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
         </div>
-      </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
         <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @input="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
@@ -202,13 +199,9 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
     </div>
 
     <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur de catégorie">
-      <span class="ed-panel__label">Couleur — {{ (figureCategories || []).find(c => c.key === categorieOuverte)?.label ?? categorieOuverte }}</span>
-      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
-        <span class="ed-color-group__label">{{ g.label }}</span>
-        <div class="ed-swatches">
-          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
+      <div class="ed-swatches">
+          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
         </div>
-      </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
         <label class="ed-custom-color">Personnalisée… <input type="color" @input="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
@@ -258,12 +251,9 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 
     <div v-if="ouvert === 'textColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du texte">
       <span class="ed-panel__label">Couleur du texte</span>
-      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
-        <span class="ed-color-group__label">{{ g.label }}</span>
-        <div class="ed-swatches">
-          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: textColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du texte : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setTextColor', c.value))" />
+      <div class="ed-swatches">
+          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: textColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du texte : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setTextColor', c.value))" />
         </div>
-      </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setTextColor', null))">Aucune</button>
         <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof textColor === 'string' && textColor.startsWith('#') ? textColor : '#1b1b1b'" @input="emit('setTextColor', ($event.target as HTMLInputElement).value)" /></label>
@@ -272,12 +262,9 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 
     <div v-if="ouvert === 'highlight'" class="ed-panel ed-panel--colors" role="group" aria-label="Surlignage">
       <span class="ed-panel__label">Surlignage</span>
-      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
-        <span class="ed-color-group__label">{{ g.label }}</span>
-        <div class="ed-swatches">
-          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: highlightColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Surlignage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setHighlight', c.value))" />
+      <div class="ed-swatches">
+          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: highlightColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Surlignage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setHighlight', c.value))" />
         </div>
-      </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setHighlight', null))">Aucun</button>
         <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof highlightColor === 'string' && highlightColor.startsWith('#') ? highlightColor : '#fff59d'" @input="emit('setHighlight', ($event.target as HTMLInputElement).value)" /></label>

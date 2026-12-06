@@ -8,7 +8,7 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
-import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark } from './document'
+import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
 
 /* ------------------------------------------------------------------ v1/v2 */
 
@@ -249,7 +249,7 @@ export function markdownToBlocks(markdown: string): CahierNode[] {
 /* --------------------------------------------------------- v2 -> document */
 
 function figureNode(spec: unknown): CahierNode {
-  return { type: 'figure', attrs: { spec } }
+  return { type: 'figure', attrs: { spec, id: nextFigureId() } }
 }
 
 function blocToNodes(bloc: LegacyBloc): CahierNode[] {

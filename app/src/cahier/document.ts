@@ -98,6 +98,12 @@ const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[])
 
 /* ------------------------------------------------------- figure validation */
 
+let figureIdSeq = 0
+export function nextFigureId(): string {
+  figureIdSeq += 1
+  return 'fig-' + figureIdSeq.toString(36) + '-' + Math.random().toString(36).slice(2, 8)
+}
+
 const isFigureCell = (value: unknown): boolean => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['resource', 'coordinates'])) return false
   if (typeof value.resource !== 'string' || value.resource.length === 0) return false
@@ -286,10 +292,11 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
 function validateFigureNode(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs'])) return invalid(path)
   if (!isRecord(node.attrs)) return invalid(`${path}.attrs`)
-  // figure attrs: spec (the CahierFigureSpec) + optional width
-  if (!hasOnlyKeys(node.attrs, ['spec', 'width', 'align', 'height'])) return invalid(`${path}.attrs`)
+  // figure attrs: spec (the CahierFigureSpec) + optional width/align/height/id
+  if (!hasOnlyKeys(node.attrs, ['spec', 'width', 'align', 'height', 'id'])) return invalid(`${path}.attrs`)
   const err = figureSpecInvalidPath(node.attrs.spec)
   if (err) return invalid(`${path}.attrs.${err}`)
+  if (node.attrs.id !== undefined && (typeof node.attrs.id !== 'string' || (node.attrs.id as string).length === 0)) return invalid(`${path}.attrs.id`)
   if (node.attrs.width !== undefined && !LARGEURS_FIGURE.includes(String(node.attrs.width) as LargeurFigure)) return invalid(`${path}.attrs.width`)
   if (node.attrs.align !== undefined && !ALIGNEMENTS_FIGURE.includes(String(node.attrs.align) as AlignementFigure)) return invalid(`${path}.attrs.align`)
   if (node.attrs.height !== undefined && !HAUTEURS_FIGURE.includes(String(node.attrs.height) as HauteurFigure)) return invalid(`${path}.attrs.height`)

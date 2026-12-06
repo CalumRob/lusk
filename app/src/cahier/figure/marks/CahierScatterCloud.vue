@@ -7,7 +7,7 @@
  * and the `open` event for a chosen point. Callers own every label, colour, status and
  * destination; they map their rows to points and tooltip content through props.
  */
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
@@ -46,6 +46,10 @@ import {
 
 const props = withDefaults(defineProps<{
   points: readonly P[]
+  /** Stable id base to keep SVG ids unique across figures/apps. */
+  uid?: string
+  /** Actual SVG drawing height. */
+  plotHeight?: number
   title: string
   xTitle: string
   yTitle: string
@@ -99,8 +103,9 @@ const renderedWidth = ref(440)
 const scrollLeft = ref(0)
 const viewportWidth = ref(440)
 const maxScroll = ref(0)
-const tooltipId = `cahier-scatter-tooltip-${useId()}`
-const clipId = `cahier-scatter-clip-${useId()}`
+const localUid = (props.uid as string | undefined) || ('scatter-' + Math.random().toString(36).slice(2, 10))
+const tooltipId = `cahier-scatter-tooltip-${localUid}`
+const clipId = `cahier-scatter-clip-${localUid}`
 const selectedKey = ref<string | null>(null)
 const pinnedKey = ref<string | null>(null)
 const zoom = ref(CAHIER_SCATTER_ZOOM_MIN)
@@ -121,7 +126,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
-const baseGeometry = computed(() => scatterGeometry(renderedWidth.value))
+const baseGeometry = computed(() => scatterGeometry(renderedWidth.value, props.plotHeight))
 const plotHeight = computed(() => baseGeometry.value.height - baseGeometry.value.margin.top - baseGeometry.value.margin.bottom)
 
 let titleContext: CanvasRenderingContext2D | null | undefined

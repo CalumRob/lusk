@@ -4,7 +4,7 @@
  * the figure context provided by the Atelier. In-plot editing (title, axes,
  * legend, sources wording) stays in the figure; actions live in the toolbox.
  */
-import { computed, inject, useId } from 'vue'
+import { computed, inject, onMounted } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
 
 import CahierFigure from '@/cahier/figure/CahierFigure.vue'
@@ -12,6 +12,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
+import { nextFigureId } from '@/cahier/document'
 
 export interface FigureContext {
   reference: { value: readonly Territoire[] }
@@ -27,7 +28,8 @@ const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
 
 const spec = computed(() => props.node.attrs.spec as CahierFigureSpec | null)
-const stableId = useId()
+const localId = (props.node.attrs.id as string | undefined) || nextFigureId()
+onMounted(() => { if (!props.node.attrs.id) props.updateAttributes({ id: localId }) })
 const width = computed(() => String(props.node.attrs.width ?? 'full'))
 const align = computed(() => String(props.node.attrs.align ?? 'left'))
 const height = computed(() => String(props.node.attrs.height ?? 'normal'))
@@ -44,7 +46,8 @@ const figureStyle = computed(() => {
 const uid = computed(() => {
   const s = spec.value
   const prereglage = s && typeof s.prereglage === 'string' ? s.prereglage : 'figure'
-  return `fig-${prereglage}-${stableId}`
+  const id = (props.node.attrs.id as string | undefined) || localId
+  return `fig-${prereglage}-${id}`
 })
 
 function onUpdate(next: CahierFigureSpec) {
@@ -66,6 +69,7 @@ function onRemove() {
         :uid="uid"
         :editable="ctx.editable.value"
         :settings-open="ctx.figureSettingsOpen?.value ?? false"
+        :height="(height as any)"
         :loading="ctx.loading.value"
         :erreur="ctx.erreur.value"
         @update="onUpdate"
