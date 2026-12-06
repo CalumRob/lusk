@@ -458,7 +458,7 @@
 }
 .atelier-colonne__fin--actif { background: var(--red); }
 .atelier-bloc--glisse { opacity: 0.4; }
-.atelier-rangee--survolee { outline: 1px dashed var(--red); outline-offset: 4px; }
+
 
 /* Les actions d'un Bloc vivent dans sa colonne, en haut à droite : elles ne
    recouvrent jamais une colonne voisine. */
@@ -707,3 +707,6 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 @media (prefers-reduced-motion: reduce) {
   .atelier * { transition: none !important; }
 }
+
+
+

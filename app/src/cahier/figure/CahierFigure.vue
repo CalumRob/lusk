@@ -10,7 +10,7 @@
  * et l'absence honnête. Les territoires sans valeur ne sont jamais tracés à
  * zéro, et leur compte n'est plus affiché (#1306).
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import BlocActions from '@/atelier/BlocActions.vue'
 import EditableText from '@/atelier/EditableText.vue'
@@ -29,14 +29,14 @@ import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_ALIGNEMENT_SOUS_TITRE_LABEL, FIGURE_ALIGNEMENT_TITRE_LABEL, FIGURE_ALIGNER_GAUCHE_LABEL,
   FIGURE_CENTRER_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_ELEMENT_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
-  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
-  FIGURE_REGLAGES_BOUTON_LABEL, FIGURE_REGLAGES_LABEL, FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
+  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT, FIGURE_REGLAGES_LABEL, FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
   FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL,
   FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
 } from '../content'
 import { sourceEvidence } from './sources'
 import type { Territoire } from '@/payload/types'
+import { CAHIER_SCATTER_HEIGHTS } from './marks/cahierScatterGeometry'
 
 const props = withDefaults(defineProps<{
   figure: CahierFigureSpec
@@ -52,11 +52,17 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** Le message d'erreur des lectures ; le vide n'est alors jamais montré. */
   erreur?: string | null
+  /** Ouvre le panneau de réglages (piloté par la boîte à outils). */
+  settingsOpen?: boolean
+  /** Hauteur de la figure (compacte / normale / haute). */
+  height?: 'compact' | 'normal' | 'tall'
 }>(), {
   position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
   editable: true,
   loading: false,
   erreur: null,
+  settingsOpen: false,
+  height: 'normal',
 })
 
 const emit = defineEmits<{
@@ -77,7 +83,7 @@ const modele = computed<FigureModel>(() => composeFigure({
   discovery: props.discovery,
 }))
 
-const reglagesOuverts = ref(false)
+const reglagesOuverts = computed(() => props.settingsOpen ?? false)
 const regionId = computed(() => `${props.uid}-nuage`)
 
 const territoires = computed(() => new Map(modele.value.points.map((point) => [point.key, point.territory])))
@@ -88,12 +94,40 @@ function valeur(value: number, unite: string | null): string {
   return unite ? `${texte} ${unite}` : texte
 }
 
+const sourceTexteDerive = computed(() => {
+  if (props.erreur) return ''
+  if (modele.value.sources.entries.length) {
+    return modele.value.sources.entries
+      .map((source) => [source.name, source.version ?? source.vintageId].filter(Boolean).join(' '))
+      .join(' · ')
+  }
+  return props.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT : FIGURE_SANS_SOURCE_TEXT
+})
+const sourceTexteAffiche = computed(() => props.figure.texts.source ?? sourceTexteDerive.value)
+function commitSource(text: string): void {
+  const source = text.trim()
+  const next = { ...props.figure.texts }
+  if (source) next.source = source
+  else delete next.source
+  emit('update', { ...props.figure, texts: next })
+}
+
+const markColor = computed(() => props.figure.colours?.mark ?? 'var(--cahier-theme-strong)')
+const legendMarkColors = computed(() => {
+  const byCategory = props.figure.colours?.categories
+  // when a single series is shown, use mark color; category colours apply per category key
+  const colors: Record<string, string> = { series: markColor.value }
+  if (byCategory) {
+    for (const [k, v] of Object.entries(byCategory)) colors[k] = v
+  }
+  return colors
+})
 const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.map((point) => ({
   key: point.key,
   x: point.x,
   y: point.y,
   isFocal: false,
-  fill: 'var(--cahier-theme-strong)',
+  fill: markColor.value,
 })))
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
@@ -268,6 +302,8 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :y-maximum="titreAxe('y')?.maximum"
       :domain-key="domainKey"
       :region-id="regionId"
+      :uid="props.uid"
+      :plot-height="CAHIER_SCATTER_HEIGHTS[props.height]"
       :plot-label="plotLabel"
       :empty-text="modele.emptyText ?? ''"
       :loading="props.loading"
@@ -275,16 +311,6 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :error-text="props.erreur ?? ''"
       :controls-label="FIGURE_COMMANDES_LABEL"
     >
-      <template v-if="props.editable" #controls>
-        <button
-          type="button"
-          class="cahier-figure__reglages-bouton"
-          :aria-expanded="reglagesOuverts"
-          @click="reglagesOuverts = !reglagesOuverts"
-        >
-          {{ FIGURE_REGLAGES_BOUTON_LABEL }}
-        </button>
-      </template>
 
       <template v-if="titreAxe('y')?.visible" #y-title="{ lines, titleWidth }">
         <span
@@ -333,6 +359,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       v-if="modele.legend.visible"
       :entries="modele.legend.entries"
       :label="FIGURE_LEGENDE_LABEL"
+      :mark-colors="legendMarkColors"
     >
       <template #label="{ entry }">
         <EditableText
@@ -352,7 +379,19 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 
     <div v-if="modele.sources.visible" class="cahier-figure__sources">
       <span class="cahier-figure__sources-label">{{ SOURCES_LABEL }} :</span>
-      <template v-if="modele.sources.entries.length">
+      <EditableText
+        v-if="props.editable"
+        :id="`${props.uid}-sources`"
+        tag="span"
+        class="cahier-figure__source-text"
+        :label="SOURCES_LABEL"
+        :model-value="sourceTexteAffiche"
+        @commit="commitSource"
+      />
+      <template v-else-if="props.figure.texts.source">
+        <span class="cahier-figure__source-text">{{ props.figure.texts.source }}</span>
+      </template>
+      <template v-else-if="modele.sources.entries.length">
         <CahierEvidenceSource
           v-for="source in modele.sources.entries"
           :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}`"
@@ -448,6 +487,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 }
 .cahier-figure__sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.3rem; margin: 0; }
 .cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); }
+.cahier-figure__source-text, .cahier-figure :deep(.cahier-figure__source-text) { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); overflow-wrap: anywhere; }
 .cahier-figure :deep(.cahier-figure__source) { display: inline; margin: 0; }
 .cahier-figure :deep(.cahier-figure__source + .cahier-figure__source::before) { content: ' · '; }
 </style>

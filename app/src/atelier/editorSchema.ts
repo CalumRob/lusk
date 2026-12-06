@@ -1,0 +1,291 @@
+/**
+ * Tiptap extensions for the Cahier document (ADR-0052). This module imports
+ * Tiptap/ProseMirror and must ONLY be loaded by the Modifier editor (never the
+ * Aperçu renderer). The allowed schema is defined by `@/cahier/document`.
+ */
+import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
+import type { Extensions } from '@tiptap/core'
+import { VueNodeViewRenderer } from '@tiptap/vue-3'
+import StarterKit from '@tiptap/starter-kit'
+import Underline from '@tiptap/extension-underline'
+import { Table } from '@tiptap/extension-table'
+import { TableRow } from '@tiptap/extension-table-row'
+import { TableCell } from '@tiptap/extension-table-cell'
+import { TableHeader } from '@tiptap/extension-table-header'
+import { TableMap, addColumn, addRow } from 'prosemirror-tables'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
+
+import {
+  ALIGNEMENTS_TEXTE,
+  ALIGNEMENTS_VERTICAUX_CELLULE,
+  DEFAUTS_CELLULE,
+  NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
+  PADDINGS_CELLULE,
+  styleDeCellule,
+} from '@/cahier/document'
+
+import FigureNodeView from './FigureNodeView.vue'
+
+export const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
+
+export interface EntreePalette { label: string; value: string }
+export const PALETTE_COULEURS: readonly EntreePalette[] = [
+  { label: 'Encre', value: 'var(--editorial-ink, var(--ink))' },
+  { label: 'Atténué', value: 'var(--editorial-muted, var(--muted))' },
+  { label: 'Accent', value: 'var(--editorial-margin, var(--red))' },
+  { label: 'Papier', value: 'var(--editorial-paper, var(--paper))' },
+  { label: 'Papier profond', value: 'var(--editorial-paper-deep, var(--paper-deep))' },
+]
+export const PALETTE_SURLIGNEUR: readonly EntreePalette[] = [
+  { label: 'Jaune', value: 'color-mix(in srgb, #f2d36b 45%, var(--editorial-paper, var(--paper)))' },
+  { label: 'Vert', value: 'color-mix(in srgb, #8fbf8a 35%, var(--editorial-paper, var(--paper)))' },
+  { label: 'Bleu', value: 'color-mix(in srgb, #8fb6d8 35%, var(--editorial-paper, var(--paper)))' },
+  { label: 'Rose', value: 'color-mix(in srgb, #d8a0a8 35%, var(--editorial-paper, var(--paper)))' },
+]
+
+export type PaddingCell = (typeof PADDINGS_CELLULE)[number]
+export type VAlignCell = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
+export { PADDINGS_CELLULE, ALIGNEMENTS_VERTICAUX_CELLULE }
+
+const CELL_ATTRS = {
+  background: { default: DEFAUTS_CELLULE.background as string | null },
+  borderTop: { default: DEFAUTS_CELLULE.borderTop },
+  borderRight: { default: DEFAUTS_CELLULE.borderRight },
+  borderBottom: { default: DEFAUTS_CELLULE.borderBottom },
+  borderLeft: { default: DEFAUTS_CELLULE.borderLeft },
+  borderColor: { default: DEFAUTS_CELLULE.borderColor as string | null },
+  borderWidth: { default: DEFAUTS_CELLULE.borderWidth },
+  padding: { default: DEFAUTS_CELLULE.padding as PaddingCell },
+  verticalAlign: { default: DEFAUTS_CELLULE.verticalAlign as VAlignCell },
+}
+
+function renderCell(tag: 'td' | 'th') {
+  return ({ HTMLAttributes }: { HTMLAttributes: Record<string, unknown> }): [string, Record<string, unknown>, number] => {
+    const style = styleDeCellule(HTMLAttributes)
+    return [tag, { ...HTMLAttributes, style }, 0] as [string, Record<string, unknown>, number]
+  }
+}
+
+function withoutAlign(parent: Record<string, unknown> | undefined): Record<string, unknown> {
+  const { align: _align, ...rest } = (parent ?? {}) as Record<string, unknown>
+  return rest
+}
+
+export const TableCellExt = TableCell.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('td') })
+export const TableHeaderExt = TableHeader.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('th') })
+
+export const TextStyleMark = Mark.create({
+  name: 'textStyle',
+  addAttributes() {
+    return {
+      color: { default: null, parseHTML: (el: HTMLElement) => el.style.color || null, renderHTML: (attrs: Record<string, unknown>) => attrs.color ? { style: `color: ${String(attrs.color)}` } : {} },
+      fontSize: { default: null, parseHTML: (el: HTMLElement) => el.style.fontSize || null, renderHTML: (attrs: Record<string, unknown>) => attrs.fontSize ? { style: `font-size: ${String(attrs.fontSize)}` } : {} },
+    }
+  },
+  parseHTML() { return [{ tag: 'span', getAttrs: (el) => { const s = (el as HTMLElement).style; return (s.color || s.fontSize) ? null : false } }] },
+  renderHTML({ HTMLAttributes }) { return ['span', mergeAttributes(HTMLAttributes), 0] },
+})
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    cahierTextStyle: {
+      setTextColor: (color: string | null) => ReturnType
+      setFontSize: (fontSize: string | null) => ReturnType
+      unsetTextStyle: () => ReturnType
+    }
+    cahierHighlight: {
+      setHighlight: (color: string | null) => ReturnType
+      unsetHighlight: () => ReturnType
+    }
+    cahierTable: {
+      scinderColonnes: () => ReturnType
+      scinderLignes: () => ReturnType
+    }
+  }
+}
+
+export const HighlightMark = Mark.create({
+  name: 'highlight',
+  addAttributes() {
+    return {
+      color: { default: null, parseHTML: (el: HTMLElement) => el.style.backgroundColor || el.dataset.color || null, renderHTML: (attrs: Record<string, unknown>) => attrs.color ? { style: `background-color: ${String(attrs.color)}; color: inherit`, 'data-color': String(attrs.color) } : {} },
+    }
+  },
+  parseHTML() { return [{ tag: 'mark' }] },
+  renderHTML({ HTMLAttributes }) { return ['mark', mergeAttributes(HTMLAttributes), 0] },
+  addCommands() {
+    return {
+      setHighlight: (color: string | null) => ({ commands }: { commands: { setMark: (n: string, a: Record<string, unknown>) => boolean; unsetMark: (n: string) => boolean } }) => {
+        if (!color) return commands.unsetMark('highlight')
+        return commands.setMark('highlight', { color })
+      },
+      unsetHighlight: () => ({ commands }: { commands: { unsetMark: (n: string) => boolean } }) => commands.unsetMark('highlight'),
+    }
+  },
+})
+
+export const TextStyleCommands = Extension.create({
+  name: 'cahierTextStyleCommands',
+  addCommands() {
+    return {
+      setTextColor: (color: string | null) => ({ chain }: { chain: () => any }) => {
+        if (!color) return chain().extendMarkRange('textStyle').updateAttributes('textStyle', { color: null }).run()
+        return chain().setMark('textStyle', { color }).run()
+      },
+      setFontSize: (fontSize: string | null) => ({ chain }: { chain: () => any }) => {
+        if (!fontSize) return chain().extendMarkRange('textStyle').updateAttributes('textStyle', { fontSize: null }).run()
+        return chain().setMark('textStyle', { fontSize }).run()
+      },
+      unsetTextStyle: () => ({ commands }: { commands: { unsetMark: (n: string) => boolean } }) => commands.unsetMark('textStyle'),
+    }
+  },
+})
+
+export const TextAlignExt = Extension.create({
+  name: 'cahierTextAlign',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['heading', 'paragraph'],
+        attributes: {
+          textAlign: {
+            default: null,
+            parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+            renderHTML: (attributes: Record<string, unknown>) => {
+              const v = attributes.textAlign
+              if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
+              return { style: `text-align: ${String(v)}` }
+            },
+          },
+        },
+      },
+    ]
+  },
+  addCommands() {
+    return {
+      setTextAlign: (alignment: string) => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
+        if (!ALIGNEMENTS_TEXTE.includes(alignment as (typeof ALIGNEMENTS_TEXTE)[number])) return false
+        return ['heading', 'paragraph'].some((type) => commands.updateAttributes(type, { textAlign: alignment }))
+      },
+      unsetTextAlign: () => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
+        return ['heading', 'paragraph'].some((type) => commands.updateAttributes(type, { textAlign: null }))
+      },
+    } as any
+  },
+})
+
+export const ImageNode = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: '' },
+      width: { default: 'full' },
+    }
+  },
+  parseHTML() { return [{ tag: 'figure[data-cahier-image]' }] },
+  renderHTML({ HTMLAttributes }) {
+    const src = typeof HTMLAttributes.src === 'string' ? HTMLAttributes.src : null
+    const alt = typeof HTMLAttributes.alt === 'string' ? HTMLAttributes.alt : ''
+    const width = typeof HTMLAttributes.width === 'string' ? HTMLAttributes.width : 'full'
+    const attrs = { 'data-cahier-image': '', 'data-largeur': width, class: 'cahier-image' }
+    if (src) {
+      return ['figure', attrs, ['img', { src, alt, class: 'cahier-image__img' }], ['figcaption', { class: 'cahier-image__caption' }, alt || 'Image']]
+    }
+    return ['figure', attrs, ['div', { class: 'cahier-image__stub' }, 'Image à choisir'], ['figcaption', { class: 'cahier-image__caption' }, alt || '']]
+  },
+})
+
+export const FigureNode = Node.create({
+  name: 'figure',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() { return { spec: { default: null }, width: { default: 'full' }, align: { default: 'left' }, height: { default: 'normal' } } },
+  parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
+  renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? 'full'), 'data-align': String(HTMLAttributes.align ?? 'left'), 'data-hauteur': String(HTMLAttributes.height ?? 'normal') }), 0] },
+  addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
+})
+
+interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }
+function cibleCellule(state: EditorState) {
+  const $pos = state.selection.$from
+  let tableDepth = -1; let cellDepth = -1
+  for (let d = $pos.depth; d >= 1; d -= 1) {
+    const n = $pos.node(d).type.name
+    if ((n === 'tableCell' || n === 'tableHeader') && cellDepth < 0) cellDepth = d
+    if (n === 'table') { tableDepth = d; break }
+  }
+  if (tableDepth < 0 || cellDepth < 0) return null
+  const table = $pos.node(tableDepth)
+  const tableStart = $pos.start(tableDepth)
+  const cell = $pos.node(cellDepth)
+  const cellPos = $pos.before(cellDepth)
+  const map = TableMap.get(table)
+  const rect = map.findCell(cellPos - tableStart)
+  return { table, tableStart, cell, cellPos, rect }
+}
+
+export const TableExt = Table.extend({
+  renderHTML({ node, HTMLAttributes }) {
+    let hasHeader = false
+    node.forEach((row) => row.forEach((cell) => { if (cell.type.name === 'tableHeader') hasHeader = true }))
+    const attrs: Record<string, unknown> = { ...HTMLAttributes }
+    if (!hasHeader) attrs.role = 'presentation'
+    return ['table', attrs, 0]
+  },
+})
+
+export const CommandesTable = Extension.create({
+  name: 'commandesTable',
+  addCommands() {
+    return {
+      scinderColonnes: () => ({ state, tr, dispatch }: CommandProps) => {
+        const info = cibleCellule(state); if (!info) return false
+        const { table, tableStart, rect, cellPos, cell } = info
+        const map = TableMap.get(table); if (!dispatch) return true
+        addColumn(tr, { map, tableStart, table, left: 0, right: map.width, top: 0, bottom: map.height }, rect.right)
+        const cw = cell.attrs.colwidth as number[] | null
+        if (cw && cw.length) { const half = cw.reduce((s, w) => s + w, 0) / 2; tr.setNodeAttribute(tr.mapping.map(cellPos), 'colwidth', [half, half]) }
+        dispatch(tr); return true
+      },
+      scinderLignes: () => ({ state, tr, dispatch }: CommandProps) => {
+        const info = cibleCellule(state); if (!info) return false
+        const { table, tableStart, rect } = info
+        const map = TableMap.get(table); if (!dispatch) return true
+        addRow(tr, { map, tableStart, table, left: 0, right: map.width, top: 0, bottom: map.height }, rect.bottom)
+        dispatch(tr); return true
+      },
+    }
+  },
+})
+
+export function extensionsCahier(): Extensions {
+  return [
+    StarterKit.configure({
+      blockquote: false, code: false, codeBlock: false, strike: false, horizontalRule: false, dropcursor: false,
+      link: false,
+      underline: false,
+      heading: { levels: [...NIVEAUX_TITRE] },
+    }),
+    Underline,
+    TextStyleMark,
+    HighlightMark,
+    TextStyleCommands,
+    TextAlignExt,
+    FigureNode,
+    ImageNode,
+    TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
+    TableRow,
+    TableCellExt,
+    TableHeaderExt,
+    CommandesTable,
+  ]
+}
+
+export function dansTableau(editor: { isActive: (n: string) => boolean }): boolean { return editor.isActive('table') }

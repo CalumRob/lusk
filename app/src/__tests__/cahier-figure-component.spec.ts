@@ -158,8 +158,7 @@ describe('Bloc Figure — parties communes', () => {
   })
 
   it('retire et remet chaque partie commune depuis ses réglages', async () => {
-    const wrapper = monte()
-    await wrapper.get('.cahier-figure__reglages-bouton').trigger('click')
+    const wrapper = monte(spec(), 'figure-test', { settingsOpen: true })
     const cases = wrapper.findAll('.cahier-figure__reglage input')
     expect(cases.map((caze) => (caze.element as HTMLInputElement).checked)).toEqual([
       true, false, true, true, true,
@@ -221,8 +220,7 @@ describe('Bloc Figure — parties communes', () => {
     const wrapper = monte(spec({
       display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
       texts: { subtitle: 'Une précision' },
-    }))
-    await wrapper.get('.cahier-figure__reglages-bouton').trigger('click')
+    }), 'figure-test', { settingsOpen: true })
 
     await wrapper.get('[data-cle="title"][data-valeur="centre"]').trigger('click')
     expect(wrapper.emitted('update')![0]![0]).toMatchObject({ alignments: { title: 'centre' } })
@@ -348,21 +346,21 @@ describe('Bloc Figure — parties communes', () => {
     b.unmount()
   })
 
-  it('place les réglages et le zoom dans le coin supérieur droit du tracé', () => {
+  it('place le zoom dans le coin supérieur droit du tracé (les réglages vivent dans la boîte à outils)', () => {
     const wrapper = monte()
     const tools = wrapper.get('.cahier-scatter-plot .cahier-scatter-tools')
     expect(tools.attributes('aria-label')).toBe('Commandes de la figure')
-    expect(tools.find('.cahier-figure__reglages-bouton').exists()).toBe(true)
+    expect(tools.find('.cahier-figure__reglages-bouton').exists()).toBe(false)
     expect(tools.findAll('button[aria-label]').map((button) => button.attributes('aria-label'))).toEqual([
       'Dézoomer', 'Zoomer', 'Réinitialiser le zoom',
     ])
     wrapper.unmount()
   })
 
-  it('nomme le groupe de commandes pour la Figure entière, réglages compris', () => {
+  it('nomme le groupe de commandes pour la Figure entière', () => {
     const wrapper = monte()
     const tools = wrapper.get('.cahier-scatter-tools')
-    expect(tools.text()).toContain('Réglages')
+    expect(tools.find('.cahier-figure__reglages-bouton').exists()).toBe(false)
     expect(tools.attributes('aria-label')).toBe('Commandes de la figure')
     wrapper.unmount()
   })

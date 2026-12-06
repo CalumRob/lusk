@@ -105,12 +105,14 @@ function retablir(): void {
   font: inherit;
   letter-spacing: inherit;
   text-align: inherit;
+  text-transform: inherit;
   white-space: normal;
   cursor: text;
 }
 .atelier-editable__bouton:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; text-decoration-color: var(--red); }
 .atelier-editable__bouton:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 3px; }
-.atelier-editable__crayon { margin-left: 0.4em; vertical-align: 0.05em; color: var(--red); opacity: 0; }
+.atelier-editable__bouton { position: relative; }
+.atelier-editable__crayon { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 0.25em; color: var(--red); opacity: 0; pointer-events: none; }
 .atelier-editable:hover .atelier-editable__crayon,
 .atelier-editable:focus-within .atelier-editable__crayon { opacity: 0.85; }
 @media (hover: none) { .atelier-editable__crayon { opacity: 0.4; } }
@@ -148,6 +150,7 @@ function retablir(): void {
   font: inherit;
   letter-spacing: inherit;
   text-align: inherit;
+  text-transform: inherit;
 }
 .atelier-editable__input:focus-visible { outline: none; }
 </style>

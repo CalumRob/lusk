@@ -45,10 +45,13 @@ const TOOLTIP_EDGE_GAP = 12
 const TOOLTIP_POINT_GAP = 10
 
 /** Plot geometry for a rendered width: the height steps down on narrow plots. */
-export function scatterGeometry(renderedWidth: number): CahierScatterGeometry {
+export const CAHIER_SCATTER_HEIGHTS = { compact: 240, normal: 340, tall: 480 } as const
+export type CahierScatterHeight = keyof typeof CAHIER_SCATTER_HEIGHTS
+
+export function scatterGeometry(renderedWidth: number, heightOverride?: number): CahierScatterGeometry {
   return {
     width: renderedWidth,
-    height: renderedWidth < 500 ? 300 : 340,
+    height: heightOverride ?? (renderedWidth < 500 ? 300 : 340),
     margin: CAHIER_FIGURE_GEOMETRY.margin,
   }
 }
