@@ -65,3 +65,24 @@
 /* Figures */
 .cahier-doc .cahier-figure-node { margin-left: 0; margin-right: 0; }
 .cahier-doc .cahier-figure-node > .cahier-figure { margin: 0; }
+
+
+/* Image (stub / ADR-0052) */
+.cahier-doc .cahier-image { margin-left: 0; margin-right: 0; }
+.cahier-doc .cahier-image__stub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 120px;
+  border: 1px dashed color-mix(in srgb, var(--editorial-ink, var(--ink)) 28%, transparent);
+  background: color-mix(in srgb, var(--editorial-paper-deep, var(--paper-deep)) 55%, transparent);
+  color: var(--editorial-muted, var(--muted));
+  border-radius: 2px;
+  padding: 16px;
+  font-size: 0.95rem;
+}
+.cahier-doc .cahier-image__stub-icone { font-size: 1.25rem; line-height: 1; }
+.cahier-doc .cahier-image__img { display: block; max-width: 100%; height: auto; }
+.cahier-doc .cahier-image__caption { margin-top: 6px; font-size: 0.85rem; color: var(--editorial-muted, var(--muted)); }
+.cahier-doc .cahier-image__caption:empty { display: none; }

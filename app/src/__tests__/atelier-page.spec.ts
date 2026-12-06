@@ -4,6 +4,8 @@
  * Retirés (comportement retiré): Rangées/colonnes/Encadrés/déplacements de Blocs,
  * ajout de "Bloc de texte" / ancres de bloc / bloc texte vide (modèle bloc retiré).
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -3,7 +3,7 @@
  * Tiptap/ProseMirror and must ONLY be loaded by the Modifier editor (never the
  * Aperçu renderer). The allowed schema is defined by `@/cahier/document`.
  */
-import { Extension, Node, mergeAttributes } from '@tiptap/core'
+import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
 import type { Extensions } from '@tiptap/core'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
@@ -16,10 +16,10 @@ import { TableMap, addColumn, addRow } from 'prosemirror-tables'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
+  ALIGNEMENTS_TEXTE,
   ALIGNEMENTS_VERTICAUX_CELLULE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
-  NOMS_MARQUES,
   PADDINGS_CELLULE,
   styleDeCellule,
 } from '@/cahier/document'
@@ -36,10 +36,16 @@ export const PALETTE_COULEURS: readonly EntreePalette[] = [
   { label: 'Papier', value: 'var(--editorial-paper, var(--paper))' },
   { label: 'Papier profond', value: 'var(--editorial-paper-deep, var(--paper-deep))' },
 ]
+export const PALETTE_SURLIGNEUR: readonly EntreePalette[] = [
+  { label: 'Jaune', value: 'color-mix(in srgb, #f2d36b 45%, var(--editorial-paper, var(--paper)))' },
+  { label: 'Vert', value: 'color-mix(in srgb, #8fbf8a 35%, var(--editorial-paper, var(--paper)))' },
+  { label: 'Bleu', value: 'color-mix(in srgb, #8fb6d8 35%, var(--editorial-paper, var(--paper)))' },
+  { label: 'Rose', value: 'color-mix(in srgb, #d8a0a8 35%, var(--editorial-paper, var(--paper)))' },
+]
 
 export type PaddingCell = (typeof PADDINGS_CELLULE)[number]
 export type VAlignCell = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
-export { PADDINGS_CELLULE, ALIGNEMENTS_VERTICAUX_CELLULE, NOMS_MARQUES }
+export { PADDINGS_CELLULE, ALIGNEMENTS_VERTICAUX_CELLULE }
 
 const CELL_ATTRS = {
   background: { default: DEFAUTS_CELLULE.background as string | null },
@@ -68,6 +74,132 @@ function withoutAlign(parent: Record<string, unknown> | undefined): Record<strin
 export const TableCellExt = TableCell.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('td') })
 export const TableHeaderExt = TableHeader.extend({ addAttributes() { return { ...withoutAlign(this.parent?.()), ...CELL_ATTRS } }, renderHTML: renderCell('th') })
 
+export const TextStyleMark = Mark.create({
+  name: 'textStyle',
+  addAttributes() {
+    return {
+      color: { default: null, parseHTML: (el: HTMLElement) => el.style.color || null, renderHTML: (attrs: Record<string, unknown>) => attrs.color ? { style: `color: ${String(attrs.color)}` } : {} },
+      fontSize: { default: null, parseHTML: (el: HTMLElement) => el.style.fontSize || null, renderHTML: (attrs: Record<string, unknown>) => attrs.fontSize ? { style: `font-size: ${String(attrs.fontSize)}` } : {} },
+    }
+  },
+  parseHTML() { return [{ tag: 'span', getAttrs: (el) => { const s = (el as HTMLElement).style; return (s.color || s.fontSize) ? null : false } }] },
+  renderHTML({ HTMLAttributes }) { return ['span', mergeAttributes(HTMLAttributes), 0] },
+})
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    cahierTextStyle: {
+      setTextColor: (color: string | null) => ReturnType
+      setFontSize: (fontSize: string | null) => ReturnType
+      unsetTextStyle: () => ReturnType
+    }
+    cahierHighlight: {
+      setHighlight: (color: string | null) => ReturnType
+      unsetHighlight: () => ReturnType
+    }
+    cahierTable: {
+      scinderColonnes: () => ReturnType
+      scinderLignes: () => ReturnType
+    }
+  }
+}
+
+export const HighlightMark = Mark.create({
+  name: 'highlight',
+  addAttributes() {
+    return {
+      color: { default: null, parseHTML: (el: HTMLElement) => el.style.backgroundColor || el.dataset.color || null, renderHTML: (attrs: Record<string, unknown>) => attrs.color ? { style: `background-color: ${String(attrs.color)}; color: inherit`, 'data-color': String(attrs.color) } : {} },
+    }
+  },
+  parseHTML() { return [{ tag: 'mark' }] },
+  renderHTML({ HTMLAttributes }) { return ['mark', mergeAttributes(HTMLAttributes), 0] },
+  addCommands() {
+    return {
+      setHighlight: (color: string | null) => ({ commands }: { commands: { setMark: (n: string, a: Record<string, unknown>) => boolean; unsetMark: (n: string) => boolean } }) => {
+        if (!color) return commands.unsetMark('highlight')
+        return commands.setMark('highlight', { color })
+      },
+      unsetHighlight: () => ({ commands }: { commands: { unsetMark: (n: string) => boolean } }) => commands.unsetMark('highlight'),
+    }
+  },
+})
+
+export const TextStyleCommands = Extension.create({
+  name: 'cahierTextStyleCommands',
+  addCommands() {
+    return {
+      setTextColor: (color: string | null) => ({ chain }: { chain: () => any }) => {
+        if (!color) return chain().extendMarkRange('textStyle').updateAttributes('textStyle', { color: null }).run()
+        return chain().setMark('textStyle', { color }).run()
+      },
+      setFontSize: (fontSize: string | null) => ({ chain }: { chain: () => any }) => {
+        if (!fontSize) return chain().extendMarkRange('textStyle').updateAttributes('textStyle', { fontSize: null }).run()
+        return chain().setMark('textStyle', { fontSize }).run()
+      },
+      unsetTextStyle: () => ({ commands }: { commands: { unsetMark: (n: string) => boolean } }) => commands.unsetMark('textStyle'),
+    }
+  },
+})
+
+export const TextAlignExt = Extension.create({
+  name: 'cahierTextAlign',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['heading', 'paragraph'],
+        attributes: {
+          textAlign: {
+            default: null,
+            parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+            renderHTML: (attributes: Record<string, unknown>) => {
+              const v = attributes.textAlign
+              if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
+              return { style: `text-align: ${String(v)}` }
+            },
+          },
+        },
+      },
+    ]
+  },
+  addCommands() {
+    return {
+      setTextAlign: (alignment: string) => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
+        if (!ALIGNEMENTS_TEXTE.includes(alignment as (typeof ALIGNEMENTS_TEXTE)[number])) return false
+        return ['heading', 'paragraph'].some((type) => commands.updateAttributes(type, { textAlign: alignment }))
+      },
+      unsetTextAlign: () => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
+        return ['heading', 'paragraph'].some((type) => commands.updateAttributes(type, { textAlign: null }))
+      },
+    } as any
+  },
+})
+
+export const ImageNode = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+      alt: { default: '' },
+      width: { default: 'full' },
+    }
+  },
+  parseHTML() { return [{ tag: 'figure[data-cahier-image]' }] },
+  renderHTML({ HTMLAttributes }) {
+    const src = typeof HTMLAttributes.src === 'string' ? HTMLAttributes.src : null
+    const alt = typeof HTMLAttributes.alt === 'string' ? HTMLAttributes.alt : ''
+    const width = typeof HTMLAttributes.width === 'string' ? HTMLAttributes.width : 'full'
+    const attrs = { 'data-cahier-image': '', 'data-largeur': width, class: 'cahier-image' }
+    if (src) {
+      return ['figure', attrs, ['img', { src, alt, class: 'cahier-image__img' }], ['figcaption', { class: 'cahier-image__caption' }, alt || 'Image']]
+    }
+    return ['figure', attrs, ['div', { class: 'cahier-image__stub' }, 'Image à choisir'], ['figcaption', { class: 'cahier-image__caption' }, alt || '']]
+  },
+})
+
 export const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
@@ -79,15 +211,6 @@ export const FigureNode = Node.create({
   renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? 'full') }), 0] },
   addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
 })
-
-declare module '@tiptap/core' {
-  interface Commands<ReturnType> {
-    cahierTable: {
-      scinderColonnes: () => ReturnType
-      scinderLignes: () => ReturnType
-    }
-  }
-}
 
 interface CommandProps { state: EditorState; tr: Transaction; dispatch?: (tr: Transaction) => void }
 function cibleCellule(state: EditorState) {
@@ -151,7 +274,12 @@ export function extensionsCahier(): Extensions {
       heading: { levels: [...NIVEAUX_TITRE] },
     }),
     Underline,
+    TextStyleMark,
+    HighlightMark,
+    TextStyleCommands,
+    TextAlignExt,
     FigureNode,
+    ImageNode,
     TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),
     TableRow,
     TableCellExt,

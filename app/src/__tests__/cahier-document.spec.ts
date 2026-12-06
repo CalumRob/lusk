@@ -75,3 +75,25 @@ describe('Conversion v1/v2 -> v3 (ADR-0052)', () => {
     if (r.ok) expect(r.cahier.schemaVersion).toBe(3)
   })
 })
+
+
+describe('Schema document - image et marques (1316/1317)', () => {
+  it('accepte une image stub et des marques textStyle/highlight', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [
+          { type: 'text', text: 'Couleur', marks: [{ type: 'textStyle', attrs: { color: '#b3261e', fontSize: '18px' } }] },
+          { type: 'text', text: ' et surligné', marks: [{ type: 'highlight', attrs: { color: '#fff59d' } }] },
+        ] },
+        { type: 'image', attrs: { src: null, alt: 'Légende', width: 'full' } },
+      ],
+    }
+    expect(documentInvalidPath(doc)).toBeNull()
+  })
+
+  it('refuse une image avec un src non texte', () => {
+    const doc = { type: 'doc', content: [{ type: 'image', attrs: { src: 123, alt: '', width: 'full' } }] }
+    expect(documentInvalidPath(doc)).not.toBeNull()
+  })
+})

@@ -56,6 +56,16 @@ export const CahierDocNodes = defineComponent({
         if (m.type === 'bold') node = h('strong', {}, [node])
         else if (m.type === 'italic') node = h('em', {}, [node])
         else if (m.type === 'underline') node = h('u', {}, [node])
+        else if (m.type === 'textStyle') {
+          const style: Record<string, string> = {}
+          if (m.attrs?.color) style.color = String(m.attrs.color)
+          if (m.attrs?.fontSize) style.fontSize = String(m.attrs.fontSize)
+          if (Object.keys(style).length > 0) node = h('span', { style }, [node])
+        }
+        else if (m.type === 'highlight') {
+          const color = m.attrs?.color ? String(m.attrs.color) : null
+          node = h('mark', { style: color ? { backgroundColor: color, color: 'inherit' } : undefined, 'data-color': color ?? undefined }, [node])
+        }
       }
       return node
     }
@@ -95,6 +105,20 @@ export const CahierDocNodes = defineComponent({
               loading: props.loading,
               erreur: props.erreur,
             })
+          ])
+        }
+        case 'image': {
+          const src = typeof n.attrs?.src === 'string' ? n.attrs.src : null
+          const alt = typeof n.attrs?.alt === 'string' ? n.attrs.alt : ''
+          const width = typeof n.attrs?.width === 'string' ? n.attrs.width : 'full'
+          return h('figure', { key: i, class: `cahier-image cahier-image--${width}`, 'data-cahier-image': '', 'data-largeur': width }, [
+            src
+              ? h('img', { src, alt, class: 'cahier-image__img' })
+              : h('div', { class: 'cahier-image__stub', 'aria-label': 'Image à choisir' }, [
+                  h('span', { class: 'cahier-image__stub-icone', 'aria-hidden': 'true' }, '🖼'),
+                  h('span', { class: 'cahier-image__stub-texte' }, 'Image à choisir'),
+                ]),
+            alt ? h('figcaption', { class: 'cahier-image__caption' }, alt) : null,
           ])
         }
         case 'table': {

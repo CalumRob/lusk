@@ -23,14 +23,17 @@ export type CahierNode = { type: string; [key: string]: unknown }
 export type CahierMark = { type: string; [key: string]: unknown }
 
 /** Canonical schema names (single source for validator, renderer, editor). */
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure'] as const
-export const NOMS_MARQUES = ['bold', 'italic', 'underline'] as const
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image'] as const
+export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
 export type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
 export const ALIGNEMENTS_VERTICAUX_CELLULE = ['top', 'middle', 'bottom'] as const
 export type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
 export const ALIGNEMENTS_TEXTE = ['left', 'center', 'right', 'justify'] as const
+export const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
+export type AlignementImage = (typeof ALIGNEMENTS_IMAGE)[number]
+export const ATTRS_IMAGE = ['src', 'alt', 'width'] as const
 
 export const ATTRS_CELLULE = ['colspan', 'rowspan', 'colwidth', 'background', 'borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderColor', 'borderWidth', 'padding', 'verticalAlign'] as const
 export type AttrCellule = (typeof ATTRS_CELLULE)[number]
@@ -150,7 +153,23 @@ function validateMarks(value: unknown, path: string): string | null {
     const mark = value[i]
     if (!isRecord(mark) || typeof mark.type !== 'string') return invalid(`${path}.marks[${i}]`)
     if (!MARKS.has(mark.type)) return invalid(`${path}.marks[${i}].type`)
-    // marks have no attrs in this schema version
+    if (mark.type === 'textStyle') {
+      if (!hasOnlyKeys(mark, ['type', 'attrs'])) return invalid(`${path}.marks[${i}]`)
+      if (mark.attrs !== undefined) {
+        if (!isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, ['color', 'fontSize'])) return invalid(`${path}.marks[${i}].attrs`)
+        if (mark.attrs.color !== undefined && mark.attrs.color !== null && typeof mark.attrs.color !== 'string') return invalid(`${path}.marks[${i}].attrs.color`)
+        if (mark.attrs.fontSize !== undefined && mark.attrs.fontSize !== null && typeof mark.attrs.fontSize !== 'string') return invalid(`${path}.marks[${i}].attrs.fontSize`)
+      }
+      continue
+    }
+    if (mark.type === 'highlight') {
+      if (!hasOnlyKeys(mark, ['type', 'attrs'])) return invalid(`${path}.marks[${i}]`)
+      if (mark.attrs !== undefined) {
+        if (!isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, ['color'])) return invalid(`${path}.marks[${i}].attrs`)
+        if (mark.attrs.color !== undefined && mark.attrs.color !== null && typeof mark.attrs.color !== 'string') return invalid(`${path}.marks[${i}].attrs.color`)
+      }
+      continue
+    }
     if (!hasOnlyKeys(mark, ['type'])) return invalid(`${path}.marks[${i}]`)
   }
   return null
@@ -269,8 +288,20 @@ function validateFigureNode(node: Record<string, unknown>, path: string): string
   return null
 }
 
+
+function validateImageNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs'])) return invalid(path)
+  if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['src', 'alt', 'width'])) return invalid(`${path}.attrs`)
+  const src = node.attrs.src
+  if (src !== null && src !== undefined && typeof src !== 'string') return invalid(`${path}.attrs.src`)
+  const alt = node.attrs.alt
+  if (alt !== undefined && alt !== null && typeof alt !== 'string') return invalid(`${path}.attrs.alt`)
+  const width = node.attrs.width
+  if (width !== undefined && width !== null && !ALIGNEMENTS_IMAGE.includes(String(width) as AlignementImage)) return invalid(`${path}.attrs.width`)
+  return null
+}
 function isBlockInCell(node: Record<string, unknown>): boolean {
-  return ['paragraph', 'heading', 'bulletList', 'orderedList', 'figure'].includes(String(node.type))
+  return ['paragraph', 'heading', 'bulletList', 'orderedList', 'figure', 'image'].includes(String(node.type))
 }
 
 function validateCellBlock(node: Record<string, unknown>, path: string): string | null {
@@ -280,6 +311,7 @@ function validateCellBlock(node: Record<string, unknown>, path: string): string 
     case 'bulletList':
     case 'orderedList': return validateList(node, path)
     case 'figure': return validateFigureNode(node, path)
+    case 'image': return validateImageNode(node, path)
     default: return invalid(`${path}.type`)
   }
 }
@@ -341,6 +373,7 @@ export function documentInvalidPath(value: unknown): string | null {
       case 'orderedList': { const err = validateList(node, p); if (err) return err; break }
       case 'table': { const err = validateTable(node, p); if (err) return err; break }
       case 'figure': { const err = validateFigureNode(node, p); if (err) return err; break }
+      case 'image': { const err = validateImageNode(node, p); if (err) return err; break }
       default: return invalid(`${p}.type`)
     }
   }

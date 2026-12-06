@@ -20,40 +20,8 @@ export interface DocumentEditorExpose {
   insertFigure: (spec: CahierFigureSpec) => void
   editor: import('vue').ShallowRef<Editor | undefined>
   isPhone: import('vue').Ref<boolean>
-  toolbarState: import('vue').ComputedRef<{
-    editor: Editor | undefined
-    inTable: boolean
-    canUndo: boolean
-    canRedo: boolean
-    isBold: boolean
-    isItalic: boolean
-    isUnderline: boolean
-    isBullet: boolean
-    isOrdered: boolean
-  }>
-  toolbarActions: {
-    bold: () => void
-    italic: () => void
-    underline: () => void
-    bullet: () => void
-    ordered: () => void
-    undo: () => void
-    redo: () => void
-    table: (rows: number, cols: number) => void
-    addRowBefore: () => void
-    addRowAfter: () => void
-    deleteRow: () => void
-    addColumnBefore: () => void
-    addColumnAfter: () => void
-    deleteColumn: () => void
-    mergeCells: () => void
-    splitCell: () => void
-    scinderColonnes: () => void
-    scinderLignes: () => void
-    deleteTable: () => void
-    setCell: (name: string, value: unknown) => void
-    insertFigure: () => void
-  }
+  toolbarState: import('vue').ComputedRef<any>
+  toolbarActions: any
 }
 
 const props = defineProps<{
@@ -136,9 +104,31 @@ const isItalic = computed(() => editor.value?.isActive('italic') ?? false)
 const isUnderline = computed(() => editor.value?.isActive('underline') ?? false)
 const isBullet = computed(() => editor.value?.isActive('bulletList') ?? false)
 const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
+const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
+const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
+const fontSize = computed(() => (editor.value?.getAttributes('textStyle')?.fontSize as string | null) ?? null)
+const textAlign = computed(() => {
+  const ed = editor.value
+  if (!ed) return 'left'
+  const p = ed.getAttributes('paragraph')?.textAlign
+  const h = ed.getAttributes('heading')?.textAlign
+  return String(p || h || 'left')
+})
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec } }).run() }
+function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
+
+function setFontSizePx(px: number) {
+  const clamped = Math.max(10, Math.min(72, Math.round(px)))
+  ;(editor.value?.chain().focus() as any).setFontSize(`${clamped}px`).run()
+}
+function stepFontSize(delta: number) {
+  const current = String(fontSize.value || '').trim()
+  const m = current.match(/^(\d+(?:\.\d+)?)px$/)
+  const base = m ? Number(m[1]) : 16
+  setFontSizePx(base + delta)
+}
 
 const toolbarState = computed(() => ({
   editor: editor.value,
@@ -150,6 +140,10 @@ const toolbarState = computed(() => ({
   isUnderline: isUnderline.value,
   isBullet: isBullet.value,
   isOrdered: isOrdered.value,
+  textColor: textColor.value,
+  highlightColor: highlightColor.value,
+  fontSize: fontSize.value,
+  textAlign: textAlign.value,
 }))
 
 const toolbarActions = {
@@ -169,11 +163,17 @@ const toolbarActions = {
   deleteColumn: () => chain()?.deleteColumn().run(),
   mergeCells: () => chain()?.mergeCells().run(),
   splitCell: () => chain()?.splitCell().run(),
-  scinderColonnes: () => chain()?.scinderColonnes().run(),
-  scinderLignes: () => chain()?.scinderLignes().run(),
+  scinderColonnes: () => (chain() as any)?.scinderColonnes().run(),
+  scinderLignes: () => (chain() as any)?.scinderLignes().run(),
   deleteTable: () => chain()?.deleteTable().run(),
   setCell: (name: string, value: unknown) => editor.value?.chain().focus().setCellAttribute(name, value).run(),
   insertFigure: () => emit('insert-figure-request'),
+  insertImage: () => insertImage(),
+  setTextColor: (color: string | null) => (editor.value?.chain().focus() as any).setTextColor(color).run(),
+  setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
+  setFontSize: (px: number) => setFontSizePx(px),
+  stepFontSize: (delta: number) => stepFontSize(delta),
+  setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
 }
 
 defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
@@ -195,6 +195,10 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :is-underline="isUnderline"
         :is-bullet="isBullet"
         :is-ordered="isOrdered"
+        :text-color="textColor"
+        :highlight-color="highlightColor"
+        :font-size="fontSize"
+        :text-align="textAlign"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -216,6 +220,12 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @delete-table="toolbarActions.deleteTable()"
         @set-cell="(name: string, value: unknown) => toolbarActions.setCell(name, value)"
         @insert-figure="toolbarActions.insertFigure()"
+        @insert-image="toolbarActions.insertImage()"
+        @set-text-color="(v) => toolbarActions.setTextColor(v)"
+        @set-highlight="(v) => toolbarActions.setHighlight(v)"
+        @step-font-size="(d) => toolbarActions.stepFontSize(d)"
+        @set-font-size="(v) => toolbarActions.setFontSize(v)"
+        @set-text-align="(v) => toolbarActions.setTextAlign(v)"
       />
     </div>
   </div>

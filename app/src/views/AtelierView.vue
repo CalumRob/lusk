@@ -185,7 +185,8 @@ let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
 let detruit = false
 
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures })
+const figureEditable = computed(() => mode.value === 'modifier')
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -292,7 +293,7 @@ type EditorHandle = {
   insertFigure: (spec: CahierFigureSpec) => void
   editor: Editor | undefined
   isPhone: boolean
-  toolbarState: { editor: Editor | undefined; inTable: boolean; canUndo: boolean; canRedo: boolean; isBold: boolean; isItalic: boolean; isUnderline: boolean; isBullet: boolean; isOrdered: boolean }
+  toolbarState: any
   toolbarActions: Record<string, (...args: unknown[]) => void>
 }
 const editorRef = ref<EditorHandle | null>(null)
@@ -494,6 +495,10 @@ onBeforeRouteLeave(async () => { await flush() })
                 :is-underline="editorRef!.toolbarState.isUnderline"
                 :is-bullet="editorRef!.toolbarState.isBullet"
                 :is-ordered="editorRef!.toolbarState.isOrdered"
+                :text-color="editorRef!.toolbarState.textColor"
+                :highlight-color="editorRef!.toolbarState.highlightColor"
+                :font-size="editorRef!.toolbarState.fontSize"
+                :text-align="editorRef!.toolbarState.textAlign"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -515,6 +520,12 @@ onBeforeRouteLeave(async () => { await flush() })
                 @delete-table="editorRef!.toolbarActions.deleteTable()"
                 @set-cell="(name: string, value: unknown) => editorRef!.toolbarActions.setCell(name, value)"
                 @insert-figure="editorRef!.toolbarActions.insertFigure()"
+                @insert-image="editorRef!.toolbarActions.insertImage()"
+                @set-text-color="(v: string | null) => editorRef!.toolbarActions.setTextColor(v)"
+                @set-highlight="(v: string | null) => editorRef!.toolbarActions.setHighlight(v)"
+                @step-font-size="(d: number) => editorRef!.toolbarActions.stepFontSize(d)"
+                @set-font-size="(v: number) => editorRef!.toolbarActions.setFontSize(v)"
+                @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"
               />
             </div>
           </aside>
