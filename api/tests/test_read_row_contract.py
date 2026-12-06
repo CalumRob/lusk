@@ -86,12 +86,13 @@ def test_the_absence_rule_is_the_declared_one_and_an_undeclared_rule_is_refused(
 def test_the_read_contract_declares_absence_rule():
     """#1324: the machine-readable contract names the rule, its vocabulary and meaning."""
     import json
+    from api.read_rows import ABSENCE_RULES
     contract = json.loads(
         (API_DIR.parent / "pipeline/inst/extdata/semantic-resource-contracts.json").read_text(
             encoding="utf-8"))
     rule = contract["descriptor_fields"]["absence_rule"]
-    assert rule["vocabulary"] == ["missing", "no"]
-    assert set(rule["meanings"]) == {"missing", "no"}
+    assert rule["vocabulary"] == list(ABSENCE_RULES)
+    assert set(rule["meanings"]) == set(ABSENCE_RULES)
     # Present on Cellule-stored descriptors; legacy scalars/profiles stay byte-identical.
     assert "cellule" in rule["present_when"].lower()
     assert "legacy scalar/profile" in rule["present_when"].lower()
