@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { computed, inject, onMounted, watch } from 'vue'
+﻿<script setup lang="ts">
+import { computed, inject, nextTick, onMounted, watch } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
@@ -30,7 +30,7 @@ const ctx = inject<FigureContext | null>('cahierFigureContext', null)
 
 const spec = computed(() => props.node.attrs.spec as CahierFigureSpec | null)
 const localId = (props.node.attrs.id as string | undefined) || nextFigureId()
-onMounted(() => { if (!props.node.attrs.id) props.updateAttributes({ id: localId }) })
+onMounted(() => { if (!props.node.attrs.id) props.updateAttributes({ id: localId }); nextTick(syncPlaceholders) })
 const width = computed(() => String(props.node.attrs.width ?? 'full'))
 const align = computed(() => String(props.node.attrs.align ?? 'left'))
 const height = computed(() => String(props.node.attrs.height ?? 'normal'))
@@ -120,9 +120,11 @@ const sourcePlaceholder = computed(() => {
   return ctx?.loading.value ? FIGURE_SOURCES_CHARGEMENT_TEXT : 'Aucune source pour cette figure.'
 })
 
-function syncPlaceholders() {
-  const el = document.querySelector(`[data-figure-uid="${uid.value}"]`)
+function applyPlaceholders() {
+  const el = document.querySelector(`[data-figure-uid="${uid.value}"]`) as HTMLElement | null
   if (!el) return
+  const nodes = el.querySelectorAll('[data-figure-text]')
+  if (!nodes.length) return
   const defaults: Record<string, string> = {
     figureTitle: (modele.value as any)?.title ?? '',
     figureSubtitle: (modele.value as any)?.subtitle ?? '',
@@ -131,14 +133,24 @@ function syncPlaceholders() {
     figureLegend: (modele.value as any)?.legend?.entries?.[0]?.label ?? '',
     figureSource: sourcePlaceholder.value,
   }
-  el.querySelectorAll('[data-figure-text]').forEach((node) => {
+  nodes.forEach((node) => {
     const type = (node as HTMLElement).dataset.figureText ?? ''
     const ph = defaults[type] ?? ''
-    if (ph) (node as HTMLElement).setAttribute('data-placeholder', ph)
-    else (node as HTMLElement).removeAttribute('data-placeholder')
+    const cur = (node as HTMLElement).getAttribute('data-placeholder') ?? ''
+    if (ph) { if (cur !== ph) (node as HTMLElement).setAttribute('data-placeholder', ph) }
+    else if (cur) (node as HTMLElement).removeAttribute('data-placeholder')
   })
 }
-watch([modele, sourcePlaceholder], () => requestAnimationFrame(syncPlaceholders), { immediate: true })
+let _phObs: MutationObserver | null = null
+function syncPlaceholders() {
+  applyPlaceholders()
+  const el = document.querySelector(`[data-figure-uid="${uid.value}"]`) as HTMLElement | null
+  if (!el) return
+  if (_phObs) return
+  _phObs = new MutationObserver(() => applyPlaceholders())
+  _phObs.observe(el, { childList: true, subtree: true, characterData: true })
+}
+watch([modele, sourcePlaceholder, uid], () => nextTick(syncPlaceholders), { immediate: true, flush: 'post' })
 </script>
 
 <template>
