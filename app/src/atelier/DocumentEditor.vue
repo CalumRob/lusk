@@ -114,6 +114,19 @@ const textAlign = computed(() => {
   const h = ed.getAttributes('heading')?.textAlign
   return String(p || h || 'left')
 })
+const isFigure = computed(() => {
+  const ed = editor.value
+  if (!ed) return false
+  const sel = ed.state.selection as any
+  return sel?.node?.type?.name === 'figure'
+})
+const figureAttrs = computed(() => {
+  const ed = editor.value
+  if (!ed) return null
+  const sel = ed.state.selection as any
+  if (sel?.node?.type?.name !== 'figure') return null
+  return (sel.node.attrs ?? {}) as Record<string, unknown>
+})
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec } }).run() }
@@ -144,6 +157,8 @@ const toolbarState = computed(() => ({
   highlightColor: highlightColor.value,
   fontSize: fontSize.value,
   textAlign: textAlign.value,
+  isFigure: isFigure.value,
+  figureAttrs: figureAttrs.value,
 }))
 
 const toolbarActions = {
@@ -174,6 +189,14 @@ const toolbarActions = {
   setFontSize: (px: number) => setFontSizePx(px),
   stepFontSize: (delta: number) => stepFontSize(delta),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
+  setFigureAttr: (name: string, value: unknown) => {
+    const ed = editor.value as any
+    if (!ed) return
+    const sel = ed.state.selection
+    if (sel?.node?.type?.name === 'figure') {
+      ed.chain().focus().updateAttributes('figure', { [name]: value }).run()
+    }
+  },
 }
 
 defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
@@ -199,6 +222,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :highlight-color="highlightColor"
         :font-size="fontSize"
         :text-align="textAlign"
+        :is-figure="isFigure"
+        :figure-attrs="figureAttrs"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -226,6 +251,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @step-font-size="(d) => toolbarActions.stepFontSize(d)"
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
+        @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
       />
     </div>
   </div>

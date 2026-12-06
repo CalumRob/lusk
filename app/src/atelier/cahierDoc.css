@@ -86,3 +86,7 @@
 .cahier-doc .cahier-image__img { display: block; max-width: 100%; height: auto; }
 .cahier-doc .cahier-image__caption { margin-top: 6px; font-size: 0.85rem; color: var(--editorial-muted, var(--muted)); }
 .cahier-doc .cahier-image__caption:empty { display: none; }
+
+/* Figure in table fills cell width */
+.cahier-doc td > .cahier-figure-node,
+.cahier-doc th > .cahier-figure-node { max-width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }

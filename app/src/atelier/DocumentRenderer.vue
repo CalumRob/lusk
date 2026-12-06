@@ -50,6 +50,17 @@ export const CahierDocNodes = defineComponent({
     erreur: { type: String, default: undefined as any },
   },
   setup(props) {
+    const figureCache = new Map<string, any>()
+    const figureSizeStyle = (attrs: any) => {
+      const w = String(attrs?.width ?? 'full')
+      const a = String(attrs?.align ?? 'left')
+      const h = String(attrs?.height ?? 'normal')
+      const maxWidth = w === 'third' ? '33%' : w === 'half' ? '50%' : w === 'two-thirds' ? '66.666%' : '100%'
+      const marginLeft = a === 'center' ? 'auto' : a === 'right' ? 'auto' : '0'
+      const marginRight = a === 'center' ? 'auto' : a === 'right' ? '0' : 'auto'
+      const minHeight = h === 'compact' ? '180px' : h === 'tall' ? '520px' : '320px'
+      return { maxWidth, marginLeft, marginRight, minHeight, width: '100%' } as Record<string, string>
+    }
     const renderMarks = (text: string, marks: any[]) => {
       let node: any = text
       for (const m of marks ?? []) {
@@ -94,7 +105,14 @@ export const CahierDocNodes = defineComponent({
         case 'figure': {
           const spec = n.attrs?.spec as CahierFigureSpec | undefined
           if (!spec) return null
-          return h('figure', { key: i, class: 'cahier-figure-node', 'data-cahier-figure': '' }, [
+          const sizeStyle = figureSizeStyle(n.attrs)
+          const specKey = JSON.stringify(spec) + '|' + JSON.stringify({w:n.attrs?.width,a:n.attrs?.align,h:n.attrs?.height})
+          const cacheKey = `fig:${i}`
+          const prev = figureCache.get(cacheKey)
+          if (prev && prev.specKey === specKey && prev.reference === props.reference && prev.cohorts === props.cohorts && prev.discovery === props.discovery && prev.loading === props.loading && prev.erreur === props.erreur) {
+            return prev.vnode
+          }
+          const vnode = h('figure', { key: i, class: 'cahier-figure-node', 'data-cahier-figure': '', 'data-largeur': String(n.attrs?.width ?? 'full'), 'data-align': String(n.attrs?.align ?? 'left'), 'data-hauteur': String(n.attrs?.height ?? 'normal'), style: sizeStyle }, [
             h(CahierFigure as any, {
               figure: spec,
               reference: props.reference,
@@ -106,6 +124,8 @@ export const CahierDocNodes = defineComponent({
               erreur: props.erreur,
             })
           ])
+          figureCache.set(cacheKey, { specKey, reference: props.reference, cohorts: props.cohorts, discovery: props.discovery, loading: props.loading, erreur: props.erreur, vnode })
+          return vnode
         }
         case 'image': {
           const src = typeof n.attrs?.src === 'string' ? n.attrs.src : null

@@ -58,6 +58,16 @@ export interface FigureTexts {
   y?: string
   /** Le libellé de l'entrée de légende ; absent, il vient du niveau. */
   legend?: string
+  /** Libellé de sources écrit par l'auteur ; absent, le texte dérivé est montré. */
+  source?: string
+}
+
+/** Couleurs choisies par l'auteur ; absentes, les couleurs par défaut s'appliquent. */
+export interface FigureColours {
+  /** Couleur du repère (série unique). */
+  mark?: string
+  /** Couleurs par catégorie (clé = libellé/valeur de catégorie). */
+  categories?: Record<string, string>
 }
 
 /** Les alignements choisis par l'auteur ; absents, tout est à gauche. */
@@ -82,6 +92,8 @@ export interface CahierFigureSpec {
   texts: FigureTexts
   /** Facultatif : les Figures enregistrées avant #1306 n'en portent pas. */
   alignments?: FigureAlignments
+  /** Facultatif : couleurs choisies par l'auteur. */
+  colours?: FigureColours
 }
 
 /** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */

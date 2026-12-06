@@ -22,6 +22,10 @@ const afficherPied = computed(() => route.meta.sansPied !== true)
  *  re-draws on navigation and on territory tab switches, as it did on the
  *  fiche. */
 const afficherFiligrane = computed(() => route.meta.filigrane !== false)
+const cleFiligrane = computed(() => {
+  const theme = themeFiligrane.value ?? ''
+  return `${String(route.path)}|theme=${theme}`
+})
 const estTerritoire = computed(() => route.name === 'territoire')
 const themeFiligrane = computed<Theme | null>(() => {
   const demande = route.query.theme
@@ -54,7 +58,7 @@ const fondMain = computed(() => {
     <main class="app-main" id="contenu-principal" :style="fondMain ? { background: fondMain } : undefined">
       <FiligraneFiche
         v-if="afficherFiligrane"
-        :key="String(route.fullPath)"
+        :key="cleFiligrane"
         :theme="themeFiligrane"
         :zone-selector="estTerritoire ? '.fiche-corps' : undefined"
       />

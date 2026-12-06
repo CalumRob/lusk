@@ -236,7 +236,8 @@ async function assurerDonneesFigures(): Promise<void> {
   await lireFigures()
 }
 
-watch(figuresDuCahier, () => { void assurerDonneesFigures() })
+const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
+watch(signatureFigures, () => { void assurerDonneesFigures() })
 
 const metadataThemes = ref<Record<string, ThemeMetadata | undefined>>({})
 const metadonneesThemesErreur = ref<Theme[]>([])
@@ -277,7 +278,7 @@ async function chargerMetadonneesDesThemes(themes: readonly Theme[]): Promise<vo
   if (!detruit) metadonneesThemesChargement.value = false
 }
 
-watch([discovery, figuresDuCahier, retryMetadonneesThemes], () => {
+watch([discovery, signatureFigures, retryMetadonneesThemes], () => {
   if (!discovery.value) return
   void chargerMetadonneesDesThemes(themesDesFigures(discovery.value as any))
 }, { immediate: true })
@@ -499,6 +500,8 @@ onBeforeRouteLeave(async () => { await flush() })
                 :highlight-color="editorRef!.toolbarState.highlightColor"
                 :font-size="editorRef!.toolbarState.fontSize"
                 :text-align="editorRef!.toolbarState.textAlign"
+                :is-figure="editorRef!.toolbarState.isFigure"
+                :figure-attrs="editorRef!.toolbarState.figureAttrs"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -526,6 +529,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @step-font-size="(d: number) => editorRef!.toolbarActions.stepFontSize(d)"
                 @set-font-size="(v: number) => editorRef!.toolbarActions.setFontSize(v)"
                 @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"
+                @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
               />
             </div>
           </aside>

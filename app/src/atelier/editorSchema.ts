@@ -206,9 +206,9 @@ export const FigureNode = Node.create({
   atom: true,
   draggable: true,
   selectable: true,
-  addAttributes() { return { spec: { default: null }, width: { default: 'full' } } },
+  addAttributes() { return { spec: { default: null }, width: { default: 'full' }, align: { default: 'left' }, height: { default: 'normal' } } },
   parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
-  renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? 'full') }), 0] },
+  renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? 'full'), 'data-align': String(HTMLAttributes.align ?? 'left'), 'data-hauteur': String(HTMLAttributes.height ?? 'normal') }), 0] },
   addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
 })
 

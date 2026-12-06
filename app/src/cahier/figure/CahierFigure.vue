@@ -88,12 +88,30 @@ function valeur(value: number, unite: string | null): string {
   return unite ? `${texte} ${unite}` : texte
 }
 
+const sourceTexteDerive = computed(() => {
+  if (props.erreur) return ''
+  if (modele.value.sources.entries.length) {
+    return modele.value.sources.entries
+      .map((source) => [source.name, source.version ?? source.vintageId].filter(Boolean).join(' '))
+      .join(' · ')
+  }
+  return props.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT : FIGURE_SANS_SOURCE_TEXT
+})
+const sourceTexteAffiche = computed(() => props.figure.texts.source ?? sourceTexteDerive.value)
+function commitSource(text: string): void {
+  const source = text.trim()
+  const next = { ...props.figure.texts }
+  if (source) next.source = source
+  else delete next.source
+  emit('update', { ...props.figure, texts: next })
+}
+
 const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.map((point) => ({
   key: point.key,
   x: point.x,
   y: point.y,
   isFocal: false,
-  fill: 'var(--cahier-theme-strong)',
+  fill: props.figure.colours?.mark ?? 'var(--cahier-theme-strong)',
 })))
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
@@ -352,7 +370,19 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
 
     <div v-if="modele.sources.visible" class="cahier-figure__sources">
       <span class="cahier-figure__sources-label">{{ SOURCES_LABEL }} :</span>
-      <template v-if="modele.sources.entries.length">
+      <EditableText
+        v-if="props.editable"
+        :id="`${props.uid}-sources`"
+        tag="span"
+        class="cahier-figure__source-text"
+        :label="SOURCES_LABEL"
+        :model-value="sourceTexteAffiche"
+        @commit="commitSource"
+      />
+      <template v-else-if="props.figure.texts.source">
+        <span class="cahier-figure__source-text">{{ props.figure.texts.source }}</span>
+      </template>
+      <template v-else-if="modele.sources.entries.length">
         <CahierEvidenceSource
           v-for="source in modele.sources.entries"
           :key="`${source.sourceId}-${source.vintageId ?? ''}-${source.version ?? ''}`"

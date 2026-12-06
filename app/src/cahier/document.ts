@@ -32,6 +32,12 @@ export const ALIGNEMENTS_VERTICAUX_CELLULE = ['top', 'middle', 'bottom'] as cons
 export type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
 export const ALIGNEMENTS_TEXTE = ['left', 'center', 'right', 'justify'] as const
 export const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
+export const LARGEURS_FIGURE = ['full', 'two-thirds', 'half', 'third'] as const
+export type LargeurFigure = (typeof LARGEURS_FIGURE)[number]
+export const ALIGNEMENTS_FIGURE = ['left', 'center', 'right'] as const
+export type AlignementFigure = (typeof ALIGNEMENTS_FIGURE)[number]
+export const HAUTEURS_FIGURE = ['compact', 'normal', 'tall'] as const
+export type HauteurFigure = (typeof HAUTEURS_FIGURE)[number]
 export type AlignementImage = (typeof ALIGNEMENTS_IMAGE)[number]
 export const ATTRS_IMAGE = ['src', 'alt', 'width'] as const
 
@@ -281,10 +287,12 @@ function validateFigureNode(node: Record<string, unknown>, path: string): string
   if (!hasOnlyKeys(node, ['type', 'attrs'])) return invalid(path)
   if (!isRecord(node.attrs)) return invalid(`${path}.attrs`)
   // figure attrs: spec (the CahierFigureSpec) + optional width
-  if (!hasOnlyKeys(node.attrs, ['spec', 'width'])) return invalid(`${path}.attrs`)
+  if (!hasOnlyKeys(node.attrs, ['spec', 'width', 'align', 'height'])) return invalid(`${path}.attrs`)
   const err = figureSpecInvalidPath(node.attrs.spec)
   if (err) return invalid(`${path}.attrs.${err}`)
-  if (node.attrs.width !== undefined && !['full', 'half', 'third'].includes(String(node.attrs.width))) return invalid(`${path}.attrs.width`)
+  if (node.attrs.width !== undefined && !LARGEURS_FIGURE.includes(String(node.attrs.width) as LargeurFigure)) return invalid(`${path}.attrs.width`)
+  if (node.attrs.align !== undefined && !ALIGNEMENTS_FIGURE.includes(String(node.attrs.align) as AlignementFigure)) return invalid(`${path}.attrs.align`)
+  if (node.attrs.height !== undefined && !HAUTEURS_FIGURE.includes(String(node.attrs.height) as HauteurFigure)) return invalid(`${path}.attrs.height`)
   return null
 }
 

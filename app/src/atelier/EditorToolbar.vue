@@ -8,7 +8,7 @@ import {
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
-import { PALETTE_COULEURS, PALETTE_SURLIGNEUR } from './editorSchema'
+import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
 import { PADDINGS_CELLULE } from '@/cahier/document'
 
 const props = defineProps<{
@@ -25,6 +25,8 @@ const props = defineProps<{
   highlightColor?: string | null
   fontSize?: string | null
   textAlign?: string
+  isFigure?: boolean
+  figureAttrs?: Record<string, unknown> | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -38,6 +40,7 @@ const emit = defineEmits<{
   stepFontSize: [delta: number]
   setFontSize: [px: number]
   setTextAlign: [align: string]
+  setFigureAttr: [name: string, value: unknown]
 }>()
 
 const ouvert = ref('')
@@ -138,6 +141,29 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
         <button type="button" class="ed-btn" :aria-pressed="isUnderline" title="Souligner" aria-label="Souligner" @mousedown.prevent @click="emit('underline')"><Underline :size="16" /></button>
       </div>
 
+    <div v-if="isFigure" class="ed-toolbar__context" role="group" aria-label="Figure">
+      <span class="ed-context-label">Figure</span>
+      <div class="ed-group" aria-label="Largeur">
+        <span class="ed-panel__label">Largeur</span>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'two-thirds'" title="Deux tiers" aria-label="Deux tiers" @mousedown.prevent @click="emit('setFigureAttr','width','two-thirds')">⅔</button>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'half'" title="Moitié" aria-label="Moitié" @mousedown.prevent @click="emit('setFigureAttr','width','half')">½</button>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.width === 'third'" title="Tiers" aria-label="Tiers" @mousedown.prevent @click="emit('setFigureAttr','width','third')">⅓</button>
+      </div>
+      <div class="ed-group" aria-label="Alignement">
+        <span class="ed-panel__label">Alignement</span>
+        <button type="button" class="ed-btn" :aria-pressed="(figureAttrs?.align ?? 'left') === 'left'" title="Aligner à gauche" aria-label="Aligner la figure à gauche" @mousedown.prevent @click="emit('setFigureAttr','align','left')"><AlignLeft :size="16" /></button>
+        <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'center'" title="Centrer" aria-label="Centrer la figure" @mousedown.prevent @click="emit('setFigureAttr','align','center')"><AlignCenter :size="16" /></button>
+        <button type="button" class="ed-btn" :aria-pressed="figureAttrs?.align === 'right'" title="Aligner à droite" aria-label="Aligner la figure à droite" @mousedown.prevent @click="emit('setFigureAttr','align','right')"><AlignRight :size="16" /></button>
+      </div>
+      <div class="ed-group" aria-label="Hauteur">
+        <span class="ed-panel__label">Hauteur</span>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? 'normal') === 'normal'" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
+      </div>
+    </div>
+
       <div class="ed-group">
         <button type="button" class="ed-btn ed-btn--color" :aria-pressed="ouvert === 'textColor'" title="Couleur du texte" aria-label="Couleur du texte" @mousedown.prevent @click="basculer('textColor')">
           <Baseline :size="16" />
@@ -179,22 +205,32 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
       </div>
     </div>
 
-    <div v-if="ouvert === 'textColor'" class="ed-panel" role="group" aria-label="Couleur du texte">
+    <div v-if="ouvert === 'textColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du texte">
       <span class="ed-panel__label">Couleur du texte</span>
-      <div class="ed-swatches">
-        <button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: textColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du texte : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setTextColor', c.value))" />
+      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
+        <span class="ed-color-group__label">{{ g.label }}</span>
+        <div class="ed-swatches">
+          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: textColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du texte : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setTextColor', c.value))" />
+        </div>
       </div>
-      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setTextColor', null))">Aucune</button>
-      <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof textColor === 'string' && textColor.startsWith('#') ? textColor : '#1b1b1b'" @input="emit('setTextColor', ($event.target as HTMLInputElement).value)" /></label>
+      <div class="ed-panel__actions">
+        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setTextColor', null))">Aucune</button>
+        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof textColor === 'string' && textColor.startsWith('#') ? textColor : '#1b1b1b'" @input="emit('setTextColor', ($event.target as HTMLInputElement).value)" /></label>
+      </div>
     </div>
 
-    <div v-if="ouvert === 'highlight'" class="ed-panel" role="group" aria-label="Surlignage">
+    <div v-if="ouvert === 'highlight'" class="ed-panel ed-panel--colors" role="group" aria-label="Surlignage">
       <span class="ed-panel__label">Surlignage</span>
-      <div class="ed-swatches">
-        <button v-for="c in PALETTE_SURLIGNEUR" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: highlightColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Surlignage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setHighlight', c.value))" />
+      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
+        <span class="ed-color-group__label">{{ g.label }}</span>
+        <div class="ed-swatches">
+          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: highlightColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Surlignage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setHighlight', c.value))" />
+        </div>
       </div>
-      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setHighlight', null))">Aucun</button>
-      <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof highlightColor === 'string' && highlightColor.startsWith('#') ? highlightColor : '#fff59d'" @input="emit('setHighlight', ($event.target as HTMLInputElement).value)" /></label>
+      <div class="ed-panel__actions">
+        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setHighlight', null))">Aucun</button>
+        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof highlightColor === 'string' && highlightColor.startsWith('#') ? highlightColor : '#fff59d'" @input="emit('setHighlight', ($event.target as HTMLInputElement).value)" /></label>
+      </div>
     </div>
 
     <div v-if="ouvert === 'table'" class="ed-panel" role="group" aria-label="Insérer un tableau">
@@ -242,7 +278,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
     <div v-if="inTable && ouvert === 'fill'" class="ed-panel" role="group" aria-label="Remplissage">
       <span class="ed-panel__label">Remplissage</span>
       <div class="ed-swatches">
-        <button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: cellBackground === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Remplissage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setCell', 'background', c.value))" />
+        <button v-for="c in GROUPES_COULEURS_PREDEFINIES.flatMap(g => g.couleurs)" :key="c.value + c.label" type="button" class="ed-swatch" :style="{ background: c.value, outline: cellBackground === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Remplissage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setCell', 'background', c.value))" />
       </div>
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setCell', 'background', null))">Aucune</button>
       <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof cellBackground === 'string' && cellBackground.startsWith('#') ? cellBackground : '#ffffff'" @input="emit('setCell', 'background', ($event.target as HTMLInputElement).value)" /></label>
@@ -257,7 +293,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
         <label><input type="checkbox" :checked="cellBorderState.borderLeft === true" :indeterminate="cellBorderState.borderLeft === 'mixed'" @change="onBorderSide('borderLeft', $event)" /> Gauche</label>
       </div>
       <div class="ed-swatches">
-        <button v-for="c in PALETTE_COULEURS" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: borderColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur de bordure : ${c.label}`" @mousedown.prevent @click="emit('setCell', 'borderColor', c.value)" />
+        <button v-for="c in GROUPES_COULEURS_PREDEFINIES.flatMap(g => g.couleurs)" :key="c.value + c.label" type="button" class="ed-swatch" :style="{ background: c.value, outline: borderColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur de bordure : ${c.label}`" @mousedown.prevent @click="emit('setCell', 'borderColor', c.value)" />
       </div>
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setCell', 'borderColor', null))">Aucune</button>
       <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof borderColor === 'string' && borderColor.startsWith('#') ? borderColor : '#1b1b1b'" @input="emit('setCell', 'borderColor', ($event.target as HTMLInputElement).value)" /></label>
@@ -302,6 +338,10 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 .ed-size__input { width: 48px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
 .ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
+.ed-panel--colors { align-items: flex-start; }
+.ed-color-group { display: grid; gap: 4px; min-width: 120px; }
+.ed-color-group__label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
+.ed-panel__actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ed-pop__row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .ed-pop__row--wrap { flex-wrap: wrap; }
 .ed-pop__row input[type="number"] { width: 56px; }
