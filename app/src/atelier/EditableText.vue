@@ -105,6 +105,7 @@ function retablir(): void {
   font: inherit;
   letter-spacing: inherit;
   text-align: inherit;
+  text-transform: inherit;
   white-space: normal;
   cursor: text;
 }
@@ -149,6 +150,7 @@ function retablir(): void {
   font: inherit;
   letter-spacing: inherit;
   text-align: inherit;
+  text-transform: inherit;
 }
 .atelier-editable__input:focus-visible { outline: none; }
 </style>
