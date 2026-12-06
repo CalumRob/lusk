@@ -34,7 +34,6 @@ import EnTeteEditorial from '@/components/EnTeteEditorial.vue'
 import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import BlocProgrammes from '@/components/fiche/BlocProgrammes.vue'
-import FiligraneFiche from '@/components/fiche/FiligraneFiche.vue'
 import OngletTheme from '@/components/fiche/OngletTheme.vue'
 import ProductionMobilite from '@/fiche/mobilite/ProductionMobilite.vue'
 import { fetchAedarAggregates, fetchAedarTerritorySummary, invalidateAedarTerritorySummary } from '@/fiche/content/aedarApiClient'
@@ -78,7 +77,7 @@ import { lignesAvecComparaisonApi, semanticComparisonForTheme,
 import type { ThemeContent } from '@/fiche/content/themeContent'
 import type { SelectedTrajectoryComparison, TerritoryFacts } from '@/fiche/content/territoryFacts'
 import { echelleContexte } from '@/fiche/echelleContexte'
-import { LIENS_LISTES, NOMS_TYPES, idOnglet, idPanneau } from '@/fiche/onglets'
+import { LIENS_LISTES, NOMS_TYPES, THEME_DEFAUT, idOnglet, idPanneau } from '@/fiche/onglets'
 import type { SlugOnglet } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import type { Histoire, Indicateur, Payload, Territoire, Theme, ThemeMetadata } from '@/payload/types'
@@ -91,7 +90,6 @@ const router = useRouter()
 /** Le thème DÉFAUT de la fiche (#408) : « Programmes et subventions », le
  *  sixième thème du contrat canonique, présenté en premier et sélectionné par
  *  défaut — il remplace l'Aperçu retiré. */
-const THEME_DEFAUT: Theme = 'programmes'
 
 const typeRoute = computed(() => String(route.params.type))
 const idRoute = computed(() => String(route.params.id))
@@ -1358,12 +1356,7 @@ watch(
           <div class="squelette squelette--ligne" />
           <div class="squelette squelette--ligne" />
         </div>
-        <!-- Le filigrane (DESIGN.md §7) : dessinable n'importe où dans la zone
-             d'onglet (entre le sous-en-tête et le pied de page), re-tiré à
-             chaque changement d'onglet (remount via :key), figé pour la durée
-             du montage. -->
         <template v-else>
-          <FiligraneFiche v-if="selection" :key="selection" :theme="selection" />
           <div
             v-if="selection"
             class="fiche-contenu"
@@ -1433,103 +1426,9 @@ watch(
 <style scoped>
 .fiche {
   flex: 1;
-  background: var(--surface-secondary);
-  transition: background-color 300ms ease-in-out;
-}
-
-.fiche--theme-mobilite {
-  background: var(--theme-mobilite-wash);
-}
-
-.fiche--theme-demographie {
-  background: var(--theme-demographie-wash);
-}
-
-.fiche--theme-habitat {
-  background: var(--theme-habitat-wash);
-}
-
-.fiche--theme-economie {
-  background: var(--theme-economie-wash);
-}
-
-/* #408 : le sixième thème — l'onglet premier et par défaut de la fiche. */
-.fiche--theme-programmes {
-  background: var(--theme-programmes-wash);
-}
-
-.fiche-chargement {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-8) 0;
-}
-
-.fiche-chargement-contenu {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  max-width: var(--content-max-width);
-  margin-inline: auto;
-  padding: var(--space-8) var(--grid-margin-mobile) var(--space-12);
-}
-
-.squelette--fil {
-  width: 40%;
-  height: 0.875rem;
-}
-
-.squelette--titre {
-  width: 60%;
-  height: 2.25rem;
-}
-
-.squelette--ligne {
-  width: 100%;
-  height: 1rem;
-}
-
-.etat-erreur,
-.etat-vide {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-16) var(--space-6);
-  text-align: center;
-}
-
-.etat-icone {
-  color: var(--text-tertiary);
-}
-
-.etat-texte {
-  margin: 0;
-  color: var(--text-secondary);
-  font: var(--text-body-lg);
-}
-
-.etat-action {
-  font: var(--text-body-sm);
-  font-weight: 600;
-}
-
-.bouton-reessayer {
-  height: 36px;
-  padding: 0 var(--space-4);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--surface-primary);
-  color: var(--text-primary);
-  font: var(--text-body-sm);
-  font-weight: 600;
-  box-shadow: var(--shadow-subtle);
-  cursor: pointer;
-}
-
-.bouton-reessayer:hover {
-  background: var(--surface-tertiary);
-  border-color: var(--brand-500);
+  /* Canvas background is owned by app-main (the watermark's stacking context)
+     so the layout-level watermark paints above it but below content. */
+  background: transparent;
 }
 
 .fiche-corps {

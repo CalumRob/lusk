@@ -1504,9 +1504,6 @@ describe('TerritoireView — modèle atomique par territoire', () => {
     expect(wrapper.findAll('[role="tab"]')[2]!.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[role="tabpanel"]').attributes('id')).toBe('panneau-demographie')
     expect(wrapper.find('.fiche').classes()).toContain('fiche--theme-demographie')
-    expect(wrapper.find('.filigrane-fiche').attributes('style')).toContain(
-      '--filigrane-accent: var(--theme-demographie-line)',
-    )
     expect(charger).toHaveBeenCalledTimes(1)
   })
 

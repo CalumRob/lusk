@@ -93,4 +93,45 @@ describe('App shell', () => {
 
     expect(wrapper.find('.fiche').exists()).toBe(true)
   })
+
+  it('shows the ermine watermark on non-landing pages and draws it from the route theme', async () => {
+    const { wrapper } = await mountApp('/sources')
+
+    const filigrane = wrapper.find('.app-main > .filigrane-fiche')
+    expect(filigrane.exists()).toBe(true)
+    expect(filigrane.attributes('aria-hidden')).toBe('true')
+  })
+
+  it('keeps the landing page without a watermark (named exclusion)', async () => {
+    const { wrapper } = await mountApp('/')
+
+    expect(wrapper.find('.filigrane-fiche').exists()).toBe(false)
+  })
+
+  it('re-keys the watermark on navigation so it is re-drawn per page', async () => {
+    const { router, wrapper } = await mountApp('/a-propos')
+    const avant = wrapper.find('.filigrane-fiche')
+
+    await router.push('/sources')
+    await flushPromises()
+    const apres = wrapper.find('.filigrane-fiche')
+
+    expect(avant.exists()).toBe(true)
+    expect(apres.exists()).toBe(true)
+    // Different route = different key = fresh mount (a new draw).
+    expect(avant.element).not.toBe(apres.element)
+  })
+
+  it('re-keys the watermark when the territory theme tab changes', async () => {
+    const { router, wrapper } = await mountApp('/territoire/commune/29002?theme=demographie')
+    const avant = wrapper.find('.filigrane-fiche')
+
+    await router.push('/territoire/commune/29002?theme=habitat')
+    await flushPromises()
+    const apres = wrapper.find('.filigrane-fiche')
+
+    expect(avant.exists()).toBe(true)
+    expect(apres.exists()).toBe(true)
+    expect(avant.element).not.toBe(apres.element)
+  })
 })

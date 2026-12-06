@@ -129,6 +129,9 @@ Boundary notes for reviewers:
 | `fatal` | `aedar_reads.py` | `_aedar_prepare_fixed_aggregate_batch` | `—` | Published AEDAR reference identity is unavailable |
 | `fatal` | `aedar_reads.py` | `_aedar_selected_comparison_snapshot` | `—` | AEDAR comparison facet declaration is incomplete for the requested measures |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_cohort_rows` | `—` | AEDAR store has no published provenance |
+| `fatal` | `aedar_reads.py` | `_aedar_summary_peer_rank` | `—` | AEDAR territory summary contains an invalid reading |
+| `fatal` | `aedar_reads.py` | `_aedar_summary_peer_rank` | `—` | AEDAR territory summary is incomplete for the requested projection |
+| `fatal` | `aedar_reads.py` | `_aedar_summary_peer_rank` | `—` | AEDAR territory summary provenance is inconsistent |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `—` | AEDAR territory summary publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `—` | AEDAR territory summary publication is unavailable or stale |
 | `fatal` | `aedar_reads.py` | `_aedar_summary_publication_marker` | `—` | AEDAR territory summary publication is unavailable or stale |

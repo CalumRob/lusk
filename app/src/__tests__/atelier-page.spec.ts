@@ -351,3 +351,13 @@ describe("atelier - partage, fragment et ancien lien", () => {
     wrapper.unmount()
   })
 })
+
+describe('atelier — ordre de chargement', () => {
+  it('ne tire le code ni de la fiche ni d’une surface de valeurs dérivées', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src', 'views', 'AtelierView.vue'), 'utf8')
+    expect(source).not.toMatch(/from\s+['"]@\/(indicateurs|carte)\b/)
+    // Seuls le dialogue partagé, sans fait, et l'en-tête partagé sont autorisés.
+    const ficheImports = [...source.matchAll(/from\s+['"]@\/fiche\/([^'"]+)['"]/gu)].map((m) => m[1])
+    expect(ficheImports).toEqual(['prototype/CahierDialog.vue'])
+  })
+})
