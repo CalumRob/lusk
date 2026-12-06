@@ -502,6 +502,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 :text-align="editorRef!.toolbarState.textAlign"
                 :is-figure="editorRef!.toolbarState.isFigure"
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
+                :figure-mark-color="editorRef!.toolbarState.figureMarkColor"
+                :figure-categories="editorRef!.toolbarState.figureCategories"
+                :figure-settings-open="editorRef!.toolbarState.figureSettingsOpen"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -530,7 +533,21 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-font-size="(v: number) => editorRef!.toolbarActions.setFontSize(v)"
                 @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"
                 @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
+                @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
+                @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
+                @edit-figure="() => editorRef!.toolbarActions.editFigure()"
+                @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
+                @toggle-figure-settings="() => editorRef!.toolbarActions.toggleFigureSettings()"
               />
+              <div v-if="editorRef!.toolbarState.figureBuilderOpen && editorRef!.toolbarState.isFigure" class="atelier-figure-builder-panel">
+                <FigureBuilder
+                  :discovery="(discovery ?? []) as any"
+                  :loading="catalogueChargement"
+                  :error="catalogueErreur"
+                  @save="(spec: any) => editorRef!.toolbarActions.applyFigureSpec(spec)"
+                  @retry="() => void chargerCatalogue()"
+                />
+              </div>
             </div>
           </aside>
 

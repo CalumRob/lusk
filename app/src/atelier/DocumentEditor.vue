@@ -3,7 +3,7 @@
  * Tiptap editor for one Cahier Page (Modifier mode). Imports Tiptap - must be
  * lazy-loaded so Aperçu never pulls Tiptap into its path.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
@@ -11,6 +11,8 @@ import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau } from './editorSchema'
+import { composeFigure } from '@/cahier/figure/grammar'
+import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { sanitizePastedHtml } from './pasteSanitize'
@@ -114,6 +116,9 @@ const textAlign = computed(() => {
   const h = ed.getAttributes('heading')?.textAlign
   return String(p || h || 'left')
 })
+const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
+const figureSettingsOpen = ref(false)
+if (figureCtx) (figureCtx as any).figureSettingsOpen = figureSettingsOpen
 const isFigure = computed(() => {
   const ed = editor.value
   if (!ed) return false
@@ -126,6 +131,51 @@ const figureAttrs = computed(() => {
   const sel = ed.state.selection as any
   if (sel?.node?.type?.name !== 'figure') return null
   return (sel.node.attrs ?? {}) as Record<string, unknown>
+})
+const figureBuilderOpen = ref(false)
+watch(isFigure, (v) => { if (!v) { figureBuilderOpen.value = false; figureSettingsOpen.value = false } })
+const figureMarkColor = computed(() => {
+  const spec = (figureAttrs.value as any)?.spec
+  return spec?.colours?.mark ?? null
+})
+const figureCategories = computed(() => {
+  const spec = (figureAttrs.value as any)?.spec
+  if (!spec || !spec.encodings?.colour || !figureCtx) return [] as Array<{ key: string; label: string; color: string }>
+  try {
+    const model = composeFigure({
+      spec,
+      reference: (figureCtx.reference.value ?? []) as any,
+      cohorts: (figureCtx.cohorts.value ?? []) as any,
+      discovery: (figureCtx.discovery.value ?? []) as any,
+    }) as any
+    // try model colour domain/palette
+    const colour = model?.colour
+    const domain = Array.isArray(colour?.domain) ? colour.domain : []
+    const palette = Array.isArray(colour?.palette) ? colour.palette : []
+    let labels: string[] = domain.map((v: unknown) => String(v))
+    // fallback: distinct values from cohort rows for the colour cell
+    if (!labels.length) {
+      const cell = spec.encodings.colour
+      const cohorts = (figureCtx.cohorts.value ?? []) as any[]
+      const match = cohorts.find((c: any) => c?.cell?.resource === cell.resource && JSON.stringify(c?.cell?.coordinates ?? {}) === JSON.stringify(cell.coordinates ?? {}))
+      const rows = Array.isArray(match?.rows) ? match.rows : []
+      const vals = rows.map((r: any) => r?.value).filter((v: any) => v !== null && v !== undefined) as unknown[]
+      const uniq: string[] = [...new Set(vals.map((v: any) => String(v)))] as string[]
+      labels = uniq
+    }
+    // final fallback: if colour encoding exists but no data, show the encoding's own label as a single category
+    if (!labels.length) {
+      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === spec.encodings.colour.resource)
+      labels = [res?.label ?? spec.encodings.colour.resource]
+    }
+    return labels.map((label: string, i: number) => ({
+      key: String(label),
+      label: String(label),
+      color: spec?.colours?.categories?.[String(label)] ?? palette[i % Math.max(1, palette.length)] ?? ['#57726f','#b36a5e','#6aa0a0','#c2a13d','#7a6a9a','#5f8f6a'][i % 6],
+    }))
+  } catch {
+    return [] as Array<{ key: string; label: string; color: string }>
+  }
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
@@ -159,6 +209,11 @@ const toolbarState = computed(() => ({
   textAlign: textAlign.value,
   isFigure: isFigure.value,
   figureAttrs: figureAttrs.value,
+  figureMarkColor: figureMarkColor.value,
+  figureCategories: figureCategories.value,
+  figureBuilderOpen: figureBuilderOpen.value,
+  figureSpec: ((figureAttrs.value as any)?.spec ?? null),
+  figureSettingsOpen: figureSettingsOpen.value,
 }))
 
 const toolbarActions = {
@@ -197,6 +252,51 @@ const toolbarActions = {
       ed.chain().focus().updateAttributes('figure', { [name]: value }).run()
     }
   },
+  setFigureMarkColor: (color: string | null) => {
+    const ed = editor.value as any
+    if (!ed) return
+    const sel = ed.state.selection
+    if (sel?.node?.type?.name !== 'figure') return
+    const spec = { ...(sel.node.attrs?.spec ?? {}) }
+    const colours = { ...(spec.colours ?? {}) }
+    if (color) colours.mark = color
+    else delete colours.mark
+    if (Object.keys(colours).length === 0) delete spec.colours
+    else spec.colours = colours
+    ed.chain().focus().updateAttributes('figure', { spec }).run()
+  },
+  setFigureCategoryColor: (key: string, color: string | null) => {
+    const ed = editor.value as any
+    if (!ed) return
+    const sel = ed.state.selection
+    if (sel?.node?.type?.name !== 'figure') return
+    const spec = { ...(sel.node.attrs?.spec ?? {}) }
+    const colours = { ...(spec.colours ?? {}) }
+    const categories = { ...(colours.categories ?? {}) }
+    if (color) categories[key] = color
+    else delete categories[key]
+    if (Object.keys(categories).length === 0) delete colours.categories
+    else colours.categories = categories
+    if (Object.keys(colours).length === 0) delete spec.colours
+    else spec.colours = colours
+    ed.chain().focus().updateAttributes('figure', { spec }).run()
+  },
+  editFigure: () => { figureBuilderOpen.value = !figureBuilderOpen.value },
+  toggleFigureSettings: () => { figureSettingsOpen.value = !figureSettingsOpen.value },
+  closeFigureBuilder: () => { figureBuilderOpen.value = false },
+  applyFigureSpec: (spec: unknown) => {
+    const ed = editor.value as any
+    if (!ed) return
+    const sel = ed.state.selection
+    if (sel?.node?.type?.name !== 'figure') return
+    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    figureBuilderOpen.value = false
+  },
+  removeFigure: () => {
+    const ed = editor.value as any
+    if (!ed) return
+    ed.chain().focus().deleteSelection().run()
+  },
 }
 
 defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
@@ -224,6 +324,9 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
+        :figure-mark-color="figureMarkColor"
+        :figure-categories="figureCategories"
+        :figure-settings-open="figureSettingsOpen"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -252,6 +355,11 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
+        @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
+        @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
+        @edit-figure="() => toolbarActions.editFigure()"
+        @remove-figure="() => toolbarActions.removeFigure()"
+        @toggle-figure-settings="() => toolbarActions.toggleFigureSettings()"
       />
     </div>
   </div>

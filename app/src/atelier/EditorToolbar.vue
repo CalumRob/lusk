@@ -27,6 +27,9 @@ const props = defineProps<{
   textAlign?: string
   isFigure?: boolean
   figureAttrs?: Record<string, unknown> | null
+  figureMarkColor?: string | null
+  figureCategories?: Array<{ key: string; label: string; color: string }>
+  figureSettingsOpen?: boolean
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -41,13 +44,20 @@ const emit = defineEmits<{
   setFontSize: [px: number]
   setTextAlign: [align: string]
   setFigureAttr: [name: string, value: unknown]
+  setFigureMarkColor: [color: string | null]
+  setFigureCategoryColor: [key: string, color: string | null]
+  editFigure: []
+  removeFigure: []
+  toggleFigureSettings: []
 }>()
 
 const ouvert = ref('')
+const categorieOuverte = ref<string | null>(null)
 const rows = ref(2)
 const cols = ref(2)
 function basculer(n: string) { ouvert.value = ouvert.value === n ? '' : n }
-function pick(action: () => void) { action(); ouvert.value = '' }
+function toggle(name: string) { if (ouvert.value === name) { ouvert.value = ''; categorieOuverte.value = null } else { ouvert.value = name; if (name !== 'figureCategory') categorieOuverte.value = null } }
+function pick(action: () => void) { action(); ouvert.value = ''; categorieOuverte.value = null }
 
 type CellAttrs = Record<string, unknown>
 function selectedCellAttrs(): CellAttrs[] {
@@ -143,6 +153,9 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 
     <div v-if="isFigure" class="ed-toolbar__context" role="group" aria-label="Figure">
       <span class="ed-context-label">Figure</span>
+      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('editFigure')">Modifier la figure</button>
+      <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureSettingsOpen" @mousedown.prevent @click="emit('toggleFigureSettings')">Réglages</button>
+      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('removeFigure')">Supprimer</button>
       <div class="ed-group" aria-label="Largeur">
         <span class="ed-panel__label">Largeur</span>
         <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
@@ -161,6 +174,44 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
         <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'compact'" title="Compacte" aria-label="Hauteur compacte" @mousedown.prevent @click="emit('setFigureAttr','height','compact')">Compacte</button>
         <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.height ?? 'normal') === 'normal'" title="Normale" aria-label="Hauteur normale" @mousedown.prevent @click="emit('setFigureAttr','height','normal')">Normale</button>
         <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureAttrs?.height === 'tall'" title="Haute" aria-label="Hauteur haute" @mousedown.prevent @click="emit('setFigureAttr','height','tall')">Haute</button>
+      </div>
+      <div class="ed-group" aria-label="Couleur">
+        <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
+      </div>
+      <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
+        <span class="ed-panel__label">Catégories</span>
+        <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
+          <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
+          <span>{{ cat.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du repère">
+      <span class="ed-panel__label">Couleur du repère</span>
+      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
+        <span class="ed-color-group__label">{{ g.label }}</span>
+        <div class="ed-swatches">
+          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
+        </div>
+      </div>
+      <div class="ed-panel__actions">
+        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
+        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @input="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
+      </div>
+    </div>
+
+    <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur de catégorie">
+      <span class="ed-panel__label">Couleur — {{ (figureCategories || []).find(c => c.key === categorieOuverte)?.label ?? categorieOuverte }}</span>
+      <div v-for="g in GROUPES_COULEURS_PREDEFINIES" :key="g.id" class="ed-color-group">
+        <span class="ed-color-group__label">{{ g.label }}</span>
+        <div class="ed-swatches">
+          <button v-for="c in g.couleurs" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
+        </div>
+      </div>
+      <div class="ed-panel__actions">
+        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
+        <label class="ed-custom-color">Personnalisée… <input type="color" @input="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
       </div>
     </div>
 

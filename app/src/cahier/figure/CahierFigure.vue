@@ -10,7 +10,7 @@
  * et l'absence honnête. Les territoires sans valeur ne sont jamais tracés à
  * zéro, et leur compte n'est plus affiché (#1306).
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import BlocActions from '@/atelier/BlocActions.vue'
 import EditableText from '@/atelier/EditableText.vue'
@@ -29,8 +29,7 @@ import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_ALIGNEMENT_SOUS_TITRE_LABEL, FIGURE_ALIGNEMENT_TITRE_LABEL, FIGURE_ALIGNER_GAUCHE_LABEL,
   FIGURE_CENTRER_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_ELEMENT_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
-  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
-  FIGURE_REGLAGES_BOUTON_LABEL, FIGURE_REGLAGES_LABEL, FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
+  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT, FIGURE_REGLAGES_LABEL, FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
   FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL,
   FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
@@ -52,11 +51,14 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** Le message d'erreur des lectures ; le vide n'est alors jamais montré. */
   erreur?: string | null
+  /** Ouvre le panneau de réglages (piloté par la boîte à outils). */
+  settingsOpen?: boolean
 }>(), {
   position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
   editable: true,
   loading: false,
   erreur: null,
+  settingsOpen: false,
 })
 
 const emit = defineEmits<{
@@ -77,7 +79,7 @@ const modele = computed<FigureModel>(() => composeFigure({
   discovery: props.discovery,
 }))
 
-const reglagesOuverts = ref(false)
+const reglagesOuverts = computed(() => props.settingsOpen ?? false)
 const regionId = computed(() => `${props.uid}-nuage`)
 
 const territoires = computed(() => new Map(modele.value.points.map((point) => [point.key, point.territory])))
@@ -293,16 +295,6 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :error-text="props.erreur ?? ''"
       :controls-label="FIGURE_COMMANDES_LABEL"
     >
-      <template v-if="props.editable" #controls>
-        <button
-          type="button"
-          class="cahier-figure__reglages-bouton"
-          :aria-expanded="reglagesOuverts"
-          @click="reglagesOuverts = !reglagesOuverts"
-        >
-          {{ FIGURE_REGLAGES_BOUTON_LABEL }}
-        </button>
-      </template>
 
       <template v-if="titreAxe('y')?.visible" #y-title="{ lines, titleWidth }">
         <span
