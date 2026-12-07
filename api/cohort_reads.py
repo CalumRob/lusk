@@ -663,9 +663,20 @@ def _collection_context(conn, item, cohort, descriptor):
     if marker["reference_content_version"] != cohort.reference_content_version:
         raise HTTPException(503, "Observed collection publication is incompatible with the cohort")
     coordinates = item.coordinates or {}
-    categories = conn.execute("""SELECT detail_key,label,ordinal,source_id,rider_label
-        FROM observed_collection_category WHERE indicator_id=%s ORDER BY ordinal""",
-        (item.resource,)).fetchall()
+    if live_resource_publication(conn, item.resource, "collection").storage == "cellule":
+        # The registry pointer decides the store: a Cellule resource's categories are
+        # its declared detail axis, never the legacy observed_collection_category rows.
+        state = _cellule_collection_state(conn, item.resource)
+        if state is None:
+            publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+        categories = [(entry["detail"], entry.get("label"), int(entry["ordinal"]), None,
+                       entry.get("rider_label"))
+                      for entry in sorted(state.get("detail_axis") or [],
+                                          key=lambda entry: int(entry["ordinal"]))]
+    else:
+        categories = conn.execute("""SELECT detail_key,label,ordinal,source_id,rider_label
+            FROM observed_collection_category WHERE indicator_id=%s ORDER BY ordinal""",
+            (item.resource,)).fetchall()
     if not categories:
         raise HTTPException(503, "Collection coordinate descriptor is unavailable")
     details = [row[0] for row in categories]

@@ -67,6 +67,7 @@ Boundary notes for reviewers:
 | `unavailable` | `aedar_reads.py` | `_cellule_aggregate_marker` | `aedar` | AEDAR territorial publication is unavailable or incompatible |
 | `unavailable` | `aedar_reads.py` | `_cellule_comparison_marker` | `aedar` | AEDAR comparison publication is unavailable or stale |
 | `unavailable` | `aedar_reads.py` | `_cellule_summary_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
+| `unavailable` | `cohort_reads.py` | `_collection_context` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `cohort_reads.py` | `_legacy_series_context` | `ordered_series` | Series publication is unavailable or incompatible |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series cohort route is unavailable |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series publication is stale or unavailable |
