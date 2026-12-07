@@ -34,6 +34,18 @@ export interface FigureContext {
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
 
+function onFigureMouseDown(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  // Clicks inside editable figure texts keep normal caret placement.
+  if (target.closest('.cahier-figure-texts')) return
+  // Keep native controls/links working.
+  if (target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return
+  const pos = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof pos !== 'number') return
+  props.editor.commands.setNodeSelection(pos)
+}
+
 const attrs = computed(() => props.node.attrs as AttrsFigure)
 const spec = computed(() => attrs.value.spec)
 // Stable local fallback for display only; the document id is assigned at insertion/conversion/load.
@@ -167,6 +179,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-hide-axes="!display.axisTitles ? '' : undefined"
     :data-hide-legend="!display.legend ? '' : undefined"
     :data-hide-sources="!display.sources ? '' : undefined"
+    @mousedown="onFigureMouseDown"
   >
     <div v-if="spec && ctx && modele" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
@@ -191,9 +204,9 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :plot-height="CAHIER_SCATTER_HEIGHTS[height]"
           :plot-label="plotLabel"
           :empty-text="modele.emptyText ?? ''"
-          :loading="ctx.loading.value"
+          :loading="ctx.loading.value && scatterPoints.length === 0"
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
-          :error-text="ctx.erreur.value ?? ''"
+          :error-text="scatterPoints.length === 0 ? (ctx.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
           @geometry="onGeometry"
         >

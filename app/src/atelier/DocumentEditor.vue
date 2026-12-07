@@ -167,7 +167,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
 
 if (figureCtx) {
   watch(
-    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value, figureCtx.loading.value, figureCtx.erreur.value] as const,
+    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value] as const,
     () => syncFigureDefaults(),
   )
 }
