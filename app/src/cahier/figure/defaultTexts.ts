@@ -64,16 +64,3 @@ export function textesParDefautDeFigure(
     figureSource: source,
   }
 }
-
-/**
- * Une chaîne CSS pour `content` : toute la valeur reste entre guillemets,
- * avec les caractères spéciaux échappés, y compris `;}` et `</style>`.
- */
-export function cssString(value: unknown): string {
-  const text = String(value ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/[;{}<>]/g, (character) => `\\${character}`)
-    .replace(/\r\n|\r|\n/g, '\\A ')
-  return `"${text}"`
-}

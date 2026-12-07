@@ -323,24 +323,23 @@ export const CommandesTable = Extension.create({
 })
 
 const FIGURE_TEXT_NAMES = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
-export let SUPPRESS_FIGURE_AUTO_FLIP = false
-export function setSuppressFigureAutoFlip(value: boolean): void {
-  SUPPRESS_FIGURE_AUTO_FLIP = value
-}
-export function withSuppressedFigureAutoFlip<T>(fn: () => T): T {
-  SUPPRESS_FIGURE_AUTO_FLIP = true
-  try { return fn() } finally { SUPPRESS_FIGURE_AUTO_FLIP = false }
-}
+export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
+const isSuppressedFigureAuto = (tr: Transaction): boolean =>
+  Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
 
 export const FigureTextAutoExt = Extension.create({
   name: 'figureTextAuto',
+  addStorage() {
+    return { suppress: false }
+  },
   addProseMirrorPlugins() {
+    const editor = this.editor
     return [
       new Plugin({
         key: new PluginKey('figureTextAuto'),
         appendTransaction(transactions, _oldState, newState) {
-          if (SUPPRESS_FIGURE_AUTO_FLIP) return null
-          const userChanged = transactions.some((tr) => tr.docChanged && !tr.getMeta('cahierFigureAutoSync') && !tr.getMeta('cahierLoad'))
+          if ((editor?.storage as any)?.figureTextAuto?.suppress) return null
+          const userChanged = transactions.some((tr) => tr.docChanged && !isSuppressedFigureAuto(tr))
           if (!userChanged) return null
           let tr: Transaction | null = null
           const markAutoFalse = (node: any, pos: number) => {
@@ -357,7 +356,7 @@ export const FigureTextAutoExt = Extension.create({
             for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d))
           }
           for (const transaction of transactions) {
-            if (!transaction.docChanged || transaction.getMeta('cahierFigureAutoSync') || transaction.getMeta('cahierLoad')) continue
+            if (!transaction.docChanged || isSuppressedFigureAuto(transaction)) continue
             // Mark steps (bold/italic/colour/etc.) have empty step maps; read step ranges directly.
             for (const step of transaction.steps as Array<{ from?: number; to?: number }>) {
               if (typeof step.from === 'number' && typeof step.to === 'number') touchRange(step.from, step.to)

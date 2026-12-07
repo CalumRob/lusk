@@ -10,7 +10,7 @@ import { Fragment } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
-import { extensionsCahier, dansTableau, setSuppressFigureAutoFlip, withSuppressedFigureAutoFlip } from './editorSchema'
+import { extensionsCahier, dansTableau } from './editorSchema'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
@@ -69,7 +69,6 @@ function filterSlice(slice: Slice): Slice {
   return new (slice.constructor as new (content: Fragment, openStart: number, openEnd: number) => Slice)(filterFragment(slice.content), slice.openStart, slice.openEnd)
 }
 
-setSuppressFigureAutoFlip(true)
 const editor = useEditor({
   content: props.modelValue as JSONContent,
   extensions: extensionsCahier(),
@@ -84,7 +83,8 @@ const editor = useEditor({
       return filterSlice(slice)
     },
   },
-  onCreate: ({ editor: ed }) => { setSuppressFigureAutoFlip(false); syncFigureDefaults(ed) },
+  onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
+  onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument) },
 })
 
@@ -94,7 +94,14 @@ watch(() => props.modelValue, (v) => {
   if (!ed) return
   const current = JSON.stringify(ed.getJSON())
   const next = JSON.stringify(v)
-  if (current !== next) withSuppressedFigureAutoFlip(() => ed.commands.setContent(v as JSONContent, { emitUpdate: false }))
+  if (current !== next) {
+    ;(ed.storage as any).figureTextAuto.suppress = true
+    try {
+      ed.commands.setContent(v as JSONContent, { emitUpdate: false })
+    } finally {
+      ;(ed.storage as any).figureTextAuto.suppress = false
+    }
+  }
 })
 
 onBeforeUnmount(() => { editor.value?.destroy() })
@@ -140,8 +147,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
     if (!spec) return
-    let model: any = null
-    try { model = composeFigure({ spec, reference, cohorts, discovery }) } catch { model = null }
+    const model = composeFigure({ spec, reference, cohorts, discovery })
     if (!model) return
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     node.forEach((child, offset) => {
@@ -251,7 +257,8 @@ function insertTable(rows: number, cols: number) { if (editor.value?.isActive('t
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
   if (!ed) return
-  withSuppressedFigureAutoFlip(() => {
+  ;(ed.storage as any).figureTextAuto.suppress = true
+  try {
     ed.chain().focus().insertContent({
       type: 'figure',
       attrs: { spec, id: nextFigureId() },
@@ -264,7 +271,9 @@ function insertFigure(spec: CahierFigureSpec) {
         { type: 'figureSource', attrs: { auto: true } },
       ],
     }).run()
-  })
+  } finally {
+    ;(ed.storage as any).figureTextAuto.suppress = false
+  }
   syncFigureDefaults(ed)
 }
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }

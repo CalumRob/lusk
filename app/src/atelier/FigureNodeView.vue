@@ -142,11 +142,7 @@ function buildModel(): void {
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
-  try {
-    modele.value = composeFigure({ spec: s, reference, cohorts, discovery })
-  } catch {
-    modele.value = null
-  }
+  modele.value = composeFigure({ spec: s, reference, cohorts, discovery })
 }
 watch(
   () => {
