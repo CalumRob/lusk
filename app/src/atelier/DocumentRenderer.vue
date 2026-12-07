@@ -8,9 +8,11 @@ import { styleDeCellule, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { composeFigure } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
+import { sourceEvidence } from '@/cahier/figure/sources'
 import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel } from '@/cahier/content'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
@@ -139,6 +141,15 @@ const CahierDocNodes = defineComponent({
             if (type === 'figureSource') return sourceText
             return ''
           }
+          const authored = (type: string): string => {
+            const child = (n.content || []).find((c: any) => c?.type === type)
+            const walk = (nodes: any[] | undefined): string => (nodes ?? [])
+              .map((node: any) => (node?.type === 'text' ? String(node.text ?? '') : walk(node?.content)))
+              .join('')
+            return child ? walk(child.content) : ''
+          }
+          const axisYText = (authored('figureAxisY') as string).trim() || (show.axisTitles ? ((model as any).axes?.y?.title ?? '') : '')
+          const chartHeight = (CAHIER_SCATTER_HEIGHTS as any)[String(n.attrs?.height ?? 'normal')] ?? 320
           const textChildren = (n.content || []).map((c: any, j: number) => {
             if (!c) return null
             const ta2 = c.attrs?.textAlign ? { textAlign: c.attrs.textAlign } : {}
@@ -146,8 +157,19 @@ const CahierDocNodes = defineComponent({
             const inner = inline(c.content)
             const fallback = defaultTextFor(String(c.type))
             const dataAttrs: any = { 'data-figure-text': c.type }
+            const tag = c.type === 'figureSource' ? 'div' : 'p'
+            // The derived sources keep main's evidence markup (block entries with
+            // their credit); the author's wording, when present, replaces it.
+            if (c.type === 'figureSource' && !inner.length && sourceEntries.length) {
+              return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs },
+                sourceEntries.map((entry: any, k: number) => h(CahierEvidenceSource as any, {
+                  key: k,
+                  class: 'cahier-figure__source',
+                  source: sourceEvidence(entry),
+                })))
+            }
             if (!inner.length && fallback) dataAttrs['data-placeholder'] = fallback
-            return h('p', { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
+            return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
           return h('figure', {
             key: i,
@@ -156,7 +178,12 @@ const CahierDocNodes = defineComponent({
             'data-largeur': String(n.attrs?.width ?? 'full'),
             'data-align': String(n.attrs?.align ?? 'left'),
             'data-hauteur': String(n.attrs?.height ?? 'normal'),
-            style: { ...sizeStyle, '--cahier-figure-mark-color': markColor } as any,
+            style: {
+              ...sizeStyle,
+              '--cahier-figure-mark-color': markColor,
+              '--figure-plot-height': `${chartHeight - 96}px`,
+              '--figure-sources-label': `"${SOURCES_LABEL} :"`,
+            } as any,
             'data-hide-title': !show.title ? '' : undefined,
             'data-hide-subtitle': !show.subtitle ? '' : undefined,
             'data-hide-axes': !show.axisTitles ? '' : undefined,
@@ -172,7 +199,7 @@ const CahierDocNodes = defineComponent({
                       points,
                       title: '',
                       xTitle: '',
-                      yTitle: '',
+                      yTitle: axisYText,
                       describe,
                       domainValues: [],
                       xMinimum: (model as any).axes?.x?.minimum,
@@ -182,14 +209,14 @@ const CahierDocNodes = defineComponent({
                       domainKey: JSON.stringify(spec.encodings ?? {}),
                       regionId: uid + '-nuage',
                       uid,
-                      plotHeight: (CAHIER_SCATTER_HEIGHTS as any)[String(n.attrs?.height ?? 'normal')] ?? 320,
+                      plotHeight: chartHeight,
                       plotLabel: figurePlotLabel((model.points ?? []).length, (model as any).title ?? 'Figure'),
                       emptyText: (model as any).emptyText ?? '',
                       loading: props.loading,
                       loadingText: FIGURE_VALEURS_CHARGEMENT_TEXT,
                       errorText: props.erreur ?? '',
                       controlsLabel: FIGURE_COMMANDES_LABEL,
-                    })
+                    }, { 'y-title': () => null })
                   : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")
               ]),
             ])

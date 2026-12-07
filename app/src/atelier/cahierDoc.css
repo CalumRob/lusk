@@ -93,30 +93,70 @@
 
 
 /* Figure text nodes (ADR-0052 / #1325) */
+/* The chart spans the figure's full width, as on origin/main: the y-axis title
+ * sits in the frame's own left rail, rotated about its top-left exactly like
+ * the frame's title span. No separate column narrows the plot. */
 .cahier-doc .cahier-figure-grid {
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
-    "title title"
-    "subtitle subtitle"
-    "axisy chart"
-    ". axisx"
-    "legend legend"
-    "source source";
-  gap: var(--space-2, 8px);
+    "title"
+    "subtitle"
+    "chart"
+    "axisx"
+    "legend"
+    "source";
+  row-gap: 0;
   align-items: start;
 }
 .cahier-doc .cahier-figure-texts { display: contents; }
 .cahier-doc .cahier-figure-text { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .cahier-doc .cahier-figure-text--title { grid-area: title; font: var(--type-figure-title); letter-spacing: normal; text-align: left; color: var(--text-primary); }
-.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; font: var(--type-figure-legend); text-align: left; color: var(--cahier-default, var(--text-secondary)); }
-.cahier-doc .cahier-figure-text--axis-y { grid-area: axisy; align-self: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; text-align: center; color: var(--cahier-default, var(--text-secondary)); max-width: 12rem; }
-.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
-.cahier-doc .cahier-figure-text--legend { grid-area: legend; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; align-items: center; gap: 0.4rem; }
-.cahier-doc .cahier-figure-text--legend::before { content: ''; width: 10px; height: 10px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
+.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; margin-top: 2px; font: var(--type-figure-legend); text-align: left; color: var(--cahier-default, var(--text-secondary)); }
+/* Rotated in the frame's rail: the layout box lies across the plot, then turns
+ * about its top-left corner, so its left edge stays at 8px and its vertical
+ * extent fills the plot's inner height. Editable: the caret follows the text. */
+.cahier-doc .cahier-figure-text--axis-y {
+  grid-area: chart;
+  align-self: start;
+  justify-self: start;
+  position: relative;
+  z-index: 1;
+  left: 8px;
+  top: calc(100% - 58px);
+  width: var(--figure-plot-height, 244px);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+  transform-origin: top left;
+  transform: rotate(-90deg);
+  font: var(--type-figure-label);
+  letter-spacing: var(--type-figure-label-tracking);
+  text-transform: uppercase;
+  color: var(--cahier-default, var(--text-secondary));
+  pointer-events: auto;
+}
+.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; margin-top: 4px; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: 8px; padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
 /* ProseMirror's empty-block break is a flex item here; it would add a second gap. */
 .cahier-doc .cahier-figure-text--legend > br.ProseMirror-trailingBreak { display: none; }
-.cahier-doc .cahier-figure-text--source { grid-area: source; font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--source {
+  grid-area: source;
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.3rem;
+  font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata);
+  letter-spacing: var(--text-caption-tracking);
+  color: var(--cahier-default, var(--text-secondary));
+}
+/* The stable « Sources » label is presentation; the wording after it is the
+ * author's text node. */
+.cahier-doc .cahier-figure-text--source::before { content: var(--figure-sources-label, ""); }
+/* Main separates successive derived source records with a middle dot. */
+.cahier-doc .cahier-figure-text--source .cahier-figure__source + .cahier-figure__source::before { content: ' · '; }
 /* Defaults of an untouched figure text are drawn at render time from the CSS
  * variables the node view sets on the figure. They are never written into the
  * document, so no DOM write can feed back into ProseMirror (#1325). */
@@ -128,14 +168,21 @@
 .cahier-doc .cahier-figure-text--axis-x:empty::before { content: var(--figure-ph-axis-x, ""); pointer-events: none; }
 .cahier-doc .cahier-figure-text--axis-y:has(> .ProseMirror-trailingBreak:only-child)::before,
 .cahier-doc .cahier-figure-text--axis-y:empty::before { content: var(--figure-ph-axis-y, ""); pointer-events: none; }
-.cahier-doc .cahier-figure-text--source:has(> .ProseMirror-trailingBreak:only-child)::before,
-.cahier-doc .cahier-figure-text--source:empty::before { content: var(--figure-ph-source, ""); pointer-events: none; }
+/* The source keeps the label in ::before, so its default wording goes in ::after. */
+.cahier-doc .cahier-figure-text--source > br.ProseMirror-trailingBreak { display: none; }
+.cahier-doc .cahier-figure-text--source:has(> .ProseMirror-trailingBreak:only-child)::after,
+.cahier-doc .cahier-figure-text--source:empty::after { content: var(--figure-ph-source, ""); pointer-events: none; }
 /* The legend draws its dot in ::before, so its default label goes in ::after. */
 .cahier-doc .cahier-figure-text--legend:has(> .ProseMirror-trailingBreak:only-child)::after,
 .cahier-doc .cahier-figure-text--legend:empty::after { content: var(--figure-ph-legend, ""); pointer-events: none; }
-.cahier-doc .cahier-figure-chart-area { grid-area: chart; min-width: 0; }
-/* legend dot rendered via ::before on text node */
-.cahier-doc .cahier-figure-sources-area { grid-area: source; display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: baseline; }
+.cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
+/* The in-plot controls fade at rest, as on origin/main. */
+.cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 0; transition: opacity 120ms ease-out; }
+.cahier-doc .cahier-figure-node:hover .cahier-scatter-tools,
+.cahier-doc .cahier-figure-node:focus-within .cahier-scatter-tools { opacity: 1; }
+@media (hover: none) {
+  .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 1; }
+}
 
 /* Hide toggles */
 .cahier-doc [data-cahier-figure][data-hide-title] .cahier-figure-text--title,

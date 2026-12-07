@@ -12,7 +12,7 @@ import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel } from '@/cahier/content'
 
 export interface FigureContext {
   reference: { value: readonly Territoire[] }
@@ -79,6 +79,7 @@ function valeur(value: number, unite: string | null): string {
 }
 
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
+const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: any) => ({
   key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
 })))
@@ -119,6 +120,28 @@ const defaultTexts = computed<Record<string, string>>(() => ({
   figureSource: sourcePlaceholder.value,
 }))
 
+function childText(type: string): string {
+  const n = props.node
+  for (let i = 0; i < n.childCount; i += 1) {
+    const child = n.child(i)
+    if (child.type.name === type) return child.textContent
+  }
+  return ''
+}
+/** The title the rail must reserve: the author's text, else the derived one. */
+const axisYText = computed(() => {
+  const authored = childText('figureAxisY').trim()
+  if (authored) return authored
+  return display.value.axisTitles ? (defaultTexts.value.figureAxisY ?? '') : ''
+})
+/** Height of the chart and of its inner plot, shared with the frame's rail. */
+const chartHeight = computed(() => (CAHIER_SCATTER_HEIGHTS as any)[height.value] ?? 340)
+const plotInnerHeight = computed(() => chartHeight.value - 96)
+const layoutStyle = computed<Record<string, string>>(() => ({
+  '--figure-plot-height': `${plotInnerHeight.value}px`,
+  '--figure-sources-label': cssString(`${SOURCES_LABEL} :`),
+}))
+
 /**
  * A CSS string for `content`. An untouched figure text shows its default from
  * the stylesheet at render time: defaults are never written into the document,
@@ -147,7 +170,7 @@ const placeholderStyle = computed<Record<string, string>>(() => {
     class="cahier-figure-node"
     data-cahier-figure
     :data-figure-uid="uid"
-    :style="[figureStyle, placeholderStyle]"
+    :style="[figureStyle, placeholderStyle, layoutStyle, markStyle]"
     :data-largeur="width"
     :data-align="align"
     :data-hauteur="height"
@@ -167,7 +190,7 @@ const placeholderStyle = computed<Record<string, string>>(() => {
           :points="scatterPoints"
           title=""
           x-title=""
-          y-title=""
+          :y-title="axisYText"
           :describe="describe"
           :domain-values="[]"
           :x-minimum="axe('x')?.minimum"
@@ -184,7 +207,11 @@ const placeholderStyle = computed<Record<string, string>>(() => {
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="ctx.erreur.value ?? ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
-        />
+        >
+          <!-- The rotated title is the editable text node; the frame reserves
+               its rail from `y-title` but draws no second copy. -->
+          <template #y-title />
+        </CahierScatterCloud>
         <p v-else class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
       </div>
 
