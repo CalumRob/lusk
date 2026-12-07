@@ -331,28 +331,11 @@ def collection_comparison(conn, descriptor, territory_type, territory_id, cohort
           AND o.territory_id=ANY(%s)""", (descriptor["indicator_id"],facet[0],
             facet[1],list(dict.fromkeys([*members,territory_id])))).fetchall() if valid else []
     peers = [row for row in rows if row[0] in members]
-    values = [row[1] for row in peers]
-    # #917: with exactly one comparable member the group median IS that member's
-    # value; ranks still require two comparable values and are never invented.
-    comparable = len(values)>=1
-    enough = len(values)>=2
-    focal = next((row[1] for row in rows if row[0]==territory_id),None)
-    rank = (1+sum(value>focal if descriptor["direction"]=="high" else value<focal for value in values)
-            if enough and focal is not None and territory_id in members else None)
-    sources = {(row[2],row[4]):{"source_id":row[2],"name":row[3],"vintage_id":row[4],"version":row[5],
-                              "reference_date":row[6],"publication_date":row[7]} for row in peers}
-    return {"indicator_id":descriptor["indicator_id"],"theme_id":descriptor["theme_id"],
-        "label":descriptor["label"],"unit":descriptor["unit"],"descriptor_version":descriptor["descriptor_version"],
-        "source_facet":{"detail":facet[0],"observation_period":period_values[0]},
-        "direction":descriptor["direction"],"statistic":"median","status":"available" if comparable else "unavailable",
-        "reason":None if comparable else "fewer_than_two_comparable_values" if valid else "unsupported_comparison_contract",
-        **({"selected_member_count":len(members)} if "selected_member_count" in selected else {}),
-        **({"eligible_count":len(values)} if "eligible_count" in selected else {}),
-        **({"missing_count":len(members)-len(values)} if "missing_count" in selected else {}),
-        **({"median":median(values) if comparable else None} if "median" in selected else {}),
-        **({"rank":rank} if "rank" in selected else {}),
-        **({"rank_size":len(values) if rank is not None else None} if "rank_size" in selected else {}),
-        "comparison_sources":list(sources.values()),**marker}
+    values_by_target = {row[0]: row[1] for row in rows}
+    sources = {(row[2], row[4]): {"source_id": row[2], "name": row[3], "vintage_id": row[4],
+        "version": row[5], "reference_date": row[6], "publication_date": row[7]} for row in peers}
+    return _collection_comparison_result(descriptor, territory_id, members, (facet[0], period_values[0]), marker, selected, valid,
+                                         values_by_target, sources)
 
 
 def collection_comparison_preflight(conn, descriptor, fields, fixed_context, marker):
