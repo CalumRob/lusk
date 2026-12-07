@@ -671,7 +671,7 @@ scalar_artifacts_themes <- function(themes = THEMES_RUN, sortie = SORTIE_RUN) {
 
 # Declared-profile serving artifacts are built from the same in-memory theme
 # publication results, validated metadata and merged vintages as the scalar and
-# series grains. The DPE owner is scalar-backed: it is materialized only when
+# series grains (#1340: DPE is an ordinary detail-backed profile).
 # the full scalar universe is locally available (the same guard the direct
 # publisher uses), so a partial or cron run degrades to the declared detail
 # profiles instead of failing.

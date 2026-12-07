@@ -83,7 +83,7 @@ test_that("remplacer writes scoped rows for a detail-backed profile with no depe
   rows <- projeter_artefact_profil_declare(fx$artefact)
   capture <- new.env(parent = emptyenv())
   capture$appels <- list(); capture$ecritures <- list()
-  mocks <- fixture_dbi_capture(capture, NULL)
+  mocks <- fixture_dbi_capture(capture, NULL, count = 10L)
   local_mocked_bindings(
     dbWithTransaction = mocks$dbWithTransaction,
     dbExecute = mocks$dbExecute,

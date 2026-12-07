@@ -104,13 +104,15 @@ test_that("un changement de référence territoriale marque toutes les ressource
   expect_setequal(plan$cascade, initial$ressource)
 })
 
-test_that("la cascadance vient de comparison_scalar, jamais d'un littéral ni de required_scalar_version", {
+test_that("plan has no inter-resource dependency/cascade mechanism (#1340)", {
   racine <- testthat::test_path("..", "..")
   code <- paste(readLines(file.path(racine, "R", "plan_publication.R"), warn = FALSE),
-                collapse = "\n")
-  expect_true(grepl("comparison_scalar", code, fixed = TRUE))
-  expect_false(grepl("part_passoires", code, fixed = TRUE))
-  expect_false(grepl("required_scalar_version", code, fixed = TRUE))
+                collapse = "
+")
+  expect_false(grepl("comparison_scalar", code, fixed = TRUE))
+  expect_false(grepl("dependance_scalaire", code, fixed = TRUE))
+  expect_false(grepl("fermeture_cascade_publication", code, fixed = TRUE))
+  expect_false(grepl("composantes_cascade", code, fixed = TRUE))
 })
 
 test_that("le regroupement des faits pour la dérive appartient au registre des formes", {

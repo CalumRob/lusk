@@ -138,23 +138,10 @@ scoped_publication_plan <- function(target_dir, current_dir, scope_ids) {
     target_scalar_version, reference$content_version)
   current_profile <- retained_profile_publication(current_dir,
     current_scalar_version, reference$content_version)
-  strip_binding <- function(profile) {
-    profile$descriptor$required_scalar_version <- NULL
-    profile
-  }
-  if (!identical(lapply(target_profile$profiles, strip_binding),
-                 lapply(current_profile$profiles, strip_binding)))
-    stop("Target and current declared-profile facts/descriptors differ outside ",
-         "the scalar binding; a scoped publication must not replace unrelated ",
+  if (!identical(target_profile$profiles, current_profile$profiles))
+    stop("Target and current declared-profile facts/descriptors differ; a scoped publication must not replace unrelated ",
          "owner facts.", call. = FALSE)
-  bound <- function(profile) names(profile$profiles)[vapply(
-    profile$profiles,
-    function(item) !is.null(item$descriptor$required_scalar_version),
-    logical(1))]
-  if (!setequal(bound(target_profile), bound(current_profile)))
-    stop("Target and current declared-profile binding sets differ; refusing.",
-         call. = FALSE)
-  bound_profiles <- target_profile$profiles[bound(target_profile)]
+  bound_profiles <- list()
 
   target_sources <- scoped_projection_sources(target_snapshot,
                                               target_profile$profiles)
@@ -320,11 +307,7 @@ verifier_scoped_publication <- function(markers, expected) {
                    as.character(want$descriptor_version[[1L]])))
       add(label, "descriptor_version", live$descriptor_version[[1L]],
           want$descriptor_version[[1L]])
-    if (!identical(as.character(live$required_scalar_version[[1L]]),
-                   as.character(want$required_scalar_version[[1L]])))
-      add(label, "required_scalar_version",
-          live$required_scalar_version[[1L]],
-          want$required_scalar_version[[1L]])
+    # No scalar-bound profile dependency remains (#1340).
   }
   if (!length(mismatches)) return(data.frame(
     marker = character(), field = character(), live = character(),

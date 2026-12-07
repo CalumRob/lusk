@@ -94,24 +94,8 @@ changement_definition_ressource <- function(live, built, forme = "scalar") {
   REGISTRE_FORMES_RESSOURCE[[forme]]$comparer_definition(live, built)
 }
 
-# -- Cascade à partir des dépendances déclarées --------------------------------
+# No inter-resource dependencies are declared (#1340 removed the last one).
 
-# Aucune ressource ne déclare de dépendance inter-ressource pour le moment
-# (distribution_dpe est devenue un profil ordinaire, #1340). La fermeture reste
-# le point d'extension unique si une dépendance déclarée réapparaît.
-dependances_declarees_ressource <- function(artefact) {
-  character()
-}
-
-fermeture_cascade_publication <- function(changees, artefacts) {
-  unique(as.character(changees))
-}
-
-# Fermetures au sens applicatif : sans dépendance déclarée, chaque ressource
-# est indépendante (pas de cascade inter-ressources).
-composantes_cascade <- function(membres, artefacts) {
-  lapply(unique(as.character(membres)), identity)
-}
 
 source_blocage <- function(detail, raison) {
   if (identical(raison, "empreinte_absente")) {
@@ -168,24 +152,19 @@ verdict_fermetures <- function(lignes, artefacts, membres, confirmes = character
     causes
   }
 
-  groupes <- if (length(artefacts) && length(membres))
-    composantes_cascade(membres, artefacts) else if (length(membres)) list(membres) else list()
-  # Les vecteurs sont alignés sur `lignes` (et non sur `membres`) : le plan les
-  # affecte directement à son data.frame, y compris quand la fermeture est vide.
+  # No inter-resource dependencies (#1340): each resource is evaluated independently.
   n <- nrow(lignes)
   bloque <- rep(FALSE, n)
   bloque_par <- rep("", n)
   causes <- vector("list", n)
-  for (groupe in groupes) {
-    cs <- unlist(lapply(groupe, function(id)
-      cause_ligne(match(id, as.character(lignes$ressource)))), recursive = FALSE)
+  for (i in seq_len(n)) {
+    cs <- cause_ligne(i)
     if (!length(cs)) next
-    motifs <- vapply(cs, `[[`, character(1), "motif_plan")
-    indices <- which(as.character(lignes$ressource) %in% groupe)
-    bloque[indices] <- TRUE
-    bloque_par[indices] <- paste(motifs, collapse = "; ")
-    for (i in indices) causes[[i]] <- cs
+    bloque[[i]] <- TRUE
+    bloque_par[[i]] <- paste(vapply(cs, `[[`, character(1), "motif_plan"), collapse = "; ")
+    causes[[i]] <- cs
   }
+  groupes <- as.list(as.character(lignes$ressource))
   list(
     bloque = bloque, bloque_par = bloque_par, causes = causes,
     groupes = groupes,
@@ -330,7 +309,7 @@ assembler_plan_publication <- function(builds, artefacts, artefacts_live = list(
   reference_basculee <- reference_changee(artefacts, artefacts_live)
 
   changees <- ids[is.na(lives) | lives != versions | reference_basculee]
-  cascade <- fermeture_cascade_publication(changees, artefacts)
+  cascade <- unique(as.character(changees))
   verifs <- verifications_par_ressource(attributions, artefacts)
 
   gel_etat <- character(length(ids)); gel_raison <- rep("", length(ids))

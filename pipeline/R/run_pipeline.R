@@ -279,7 +279,7 @@ run_pipeline <- function(theme = theme_demographie(), cache = "data/raw",
   }
   materialize_theme_series_artifacts(payload, metadata %||% list(), vintages, theme$theme, sortie)
   # Declared-profile serving grains share the same in-memory payload, validated
-  # metadata and merged vintages. The DPE owner is scalar-backed: its binding is
+  # metadata and merged vintages (#1340: DPE is now an ordinary detail-backed profile).
   # computed only when the full scalar universe is locally present, so a partial
   # or cron run materializes the declared detail profiles and skips DPE instead
   # of failing.

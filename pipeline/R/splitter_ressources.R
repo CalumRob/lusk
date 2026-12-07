@@ -269,7 +269,6 @@ version_faits_ressource <- function(handler, projection) {
 # ce jeton (#1138) : jamais de rebind silencieux. Si la dépendance n'est pas
 # construite dans cette sortie, le jeton du producteur est conservé tel quel —
 # la vérification d'apply le confrontera au vivant. Aucun identifiant en dur.
-lier_dependance_aucune <- function(descripteur, projections) descripteur
 
 faits_forme <- function(handler, projection) {
   # `intersect` keeps an optional grain (the scalar `vintages`) out of the hash
@@ -360,7 +359,6 @@ REGISTRE_FORMES_RESSOURCE <- list(
     # tables. projeter(artefact) -> scoped rows; remplacer(con, ...) applies
     # them inside the publication transaction. Defined in adaptateur_scalaire.R
     # (loaded before this file) and attached here as registry fields.
-    lier_dependance = lier_dependance_aucune,
     projeter = projeter_artefact_scalaire,
     remplacer = remplacer_scalaire,
     # Adoption compares the writer's own persisted row builder, table by table.
@@ -389,7 +387,6 @@ REGISTRE_FORMES_RESSOURCE <- list(
     # Shape adapter (ADR-0049 seam, #1138): the ONLY writer of this shape's
     # serving tables. Defined in adaptateur_profil_declare.R (loaded before
     # this file) and attached here as registry fields.
-    lier_dependance = lier_dependance_aucune,
     projeter = projeter_artefact_profil_declare,
     remplacer = remplacer_profil_declare,
     lire_live = lire_live_profil_declare,
@@ -421,7 +418,7 @@ REGISTRE_FORMES_RESSOURCE <- list(
       list(publication = as.character(publication), decouverte = as.character(decouverte))
     },
     comparer_definition = comparer_definition_canonique(),
-    champ_faits_drift = NULL, lier_dependance = lier_dependance_aucune,
+    champ_faits_drift = NULL,
     # Shape adapter (ADR-0049 seam, #1139): one resource per dataset. The OCS-GE
     # state series (artif_par_habitant) publishes through this adapter.
     projeter = projeter_artefact_series,
@@ -440,7 +437,7 @@ REGISTRE_FORMES_RESSOURCE <- list(
     champ_comparaison = "comparison",
     comparaison = comparaison_collection_ressource,
     comparer_definition = comparer_definition_canonique(),
-    champ_faits_drift = NULL, lier_dependance = lier_dependance_aucune,
+    champ_faits_drift = NULL,
     # Shape adapter (ADR-0049 seam, #1139): one resource per collection.
     projeter = projeter_artefact_collection,
     remplacer = remplacer_collection,
@@ -460,7 +457,7 @@ REGISTRE_FORMES_RESSOURCE <- list(
     champ_comparaison = "comparison",
     comparaison = comparaison_persistee("comparison"),
     comparer_definition = comparer_definition_canonique(),
-    champ_faits_drift = NULL, lier_dependance = lier_dependance_aucune,
+    champ_faits_drift = NULL,
     # Shape adapter (ADR-0049 seam, #1139): the single aedar resource writes its
     # aggregate, TYPEQU metadata, comparison, density and littoral summaries in
     # one transaction, plus the registry row.
@@ -573,10 +570,6 @@ splitter_sortie <- function(sortie, root = NULL, projections = NULL, reference =
       id <- as.character(identites$publication)
       valider_identite_ressource(id)
       descripteur <- projection[[handler$champ_descripteur]]
-      # Le handler de forme enregistre à la construction le jeton de dépendance
-      # déclarée (profil déclaré) depuis LA MÊME sortie ; les autres formes sont
-      # une identité. Aucune branche par forme, aucun identifiant en dur ici.
-      descripteur <- handler$lier_dependance(descripteur, projections)
       # La déclaration de découverte fait partie du descripteur de l'artefact :
       # elle est donc hachée avec cette Version de ressource publiée et publiée
       # par l'adaptateur dans la même transaction que le registre (#1140).

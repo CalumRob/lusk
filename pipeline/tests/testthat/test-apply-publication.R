@@ -534,7 +534,7 @@ test_that("apply loads a profile's declared dependency without publishing it", {
     digests_lignage = digests_lignage_ressource("dpe_22",
       artefacts_fixture_digests("dpe_22")), root = root)
   artefact_part <- lire_artefact_ressource("part_passoires", ecrit$version, root = root)
-  profil <- artefacts_fixture_profile_artefact(root = root))
+  profil <- artefacts_fixture_profile_artefact(root = root)
   unrelated <- artefacts_fixture_scalar_indicator("unrelated", "unrelated_source",
     rep(1, nrow(reference$rows)))
   ecrire_artefact_ressource("unrelated", "scalar",
@@ -1299,7 +1299,7 @@ test_that("apply loads a profile's declared dependency without publishing it", {
     digests_lignage = digests_lignage_ressource("dpe_22",
       artefacts_fixture_digests("dpe_22")), root = root)
   artefact_part <- lire_artefact_ressource("part_passoires", ecrit$version, root = root)
-  profil <- artefacts_fixture_profile_artefact(root = root))
+  profil <- artefacts_fixture_profile_artefact(root = root)
   unrelated <- artefacts_fixture_scalar_indicator("unrelated", "unrelated_source",
     rep(1, nrow(reference$rows)))
   ecrire_artefact_ressource("unrelated", "scalar",
