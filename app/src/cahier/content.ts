@@ -237,6 +237,34 @@ export const FIGURE_CHOISIR_LABEL = 'Choisir…'
 export const FIGURE_AUCUNE_LABEL = 'Aucune'
 export const FIGURE_VALIDER_LABEL = 'Valider'
 export const FIGURE_SUIVANT_LABEL = 'Suivant'
+
+/* ----------------------------------------- Libellés Cellules (app, provisoire #1337) */
+
+/** Noms français des ressources Cellules quand le producteur n'en déclare pas (AEDAR). */
+export const LIBELLES_RESSOURCES_CELLULES: Record<string, string> = {
+  aedar_territorial_aggregate: 'Accès aux équipements',
+  aedar_territorial_aggregates: 'Accès aux équipements',
+  aedar_territory_summary: 'Accès aux équipements — synthèse',
+}
+
+/**
+ * Noms français des coordonnées, clé (resource_id, coordinate name).
+ * Ordre de résolution (celluleLabels.ts) : label producteur API, puis cette map,
+ * puis « Détail ». La map se retire d'elle-même quand #1337 est publié.
+ */
+export const LIBELLES_COORDONNEES_CELLULES: Record<string, Record<string, string>> = {
+  '*': {
+    typequ: 'Équipement',
+    horizon: 'Durée',
+    mode: 'Mode',
+    statistic: 'Mesure',
+    kind: 'Indicateur',
+    sex: 'Sexe',
+    year: 'Année',
+    detail: 'Détail',
+    declared_detail: 'Détail',
+  },
+}
 export const FIGURE_TYPE_LABEL = 'Type de figure'
 export const FIGURE_RECHERCHER_INDICATEUR_LABEL = 'Rechercher un indicateur'
 export const FIGURE_AUCUN_INDICATEUR_TEXT = 'Aucun indicateur pour cette recherche.'

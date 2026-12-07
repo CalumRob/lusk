@@ -18,6 +18,7 @@ import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
 import { LIBELLES_SEXE } from '@/payload/types'
 
 import type { DiscoveryResource } from './types'
+import { LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
 
 export interface CelluleReference {
   resource: string
@@ -86,21 +87,28 @@ export function celluleCoordinateLabel(
 
 function readerResourceLabel(resource: DiscoveryResource | undefined): string {
   if (!resource) return ''
-  // `theme_id: ''` is the producer's admission that this resource has no
-  // theme/reader-facing label (the AEDAR aggregates). Never show its id.
-  if (resource.theme_id === '') return ''
+  // Producer label first (if ever declared as reader-facing), then app map.
+  if (resource.theme_id === '') {
+    return LIBELLES_RESSOURCES_CELLULES[resource.resource_id] ?? ''
+  }
   return sentenceCaseLabel(resource.label)
 }
 
 
 /** Nom de coordonnée lecteur : label producteur déclaré, sinon vide (jamais le nom brut). */
+/** Nom de coordonnée lecteur : producteur API, puis map app, puis « Détail ». */
 export function celluleCoordinateName(
   resource: DiscoveryResource | undefined,
   coordinateName: string,
 ): string {
   const coordinate = resource?.cellule?.coordinates.find((candidate) => candidate.name === coordinateName)
   const raw = (coordinate as { label?: string } | undefined)?.label
-  return raw ? sentenceCaseLabel(raw) : ''
+  if (raw && raw.trim()) return sentenceCaseLabel(raw)
+  const byResource = resource ? LIBELLES_COORDONNEES_CELLULES[resource.resource_id]?.[coordinateName] : undefined
+  if (byResource) return byResource
+  const global = LIBELLES_COORDONNEES_CELLULES['*']?.[coordinateName]
+  if (global) return global
+  return 'Détail'
 }
 export function celluleLabel(
   resource: DiscoveryResource | undefined,
