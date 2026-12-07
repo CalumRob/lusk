@@ -1090,8 +1090,19 @@ class ReaderPublishedAcceptance:
                 "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
                 "FROM profile_descriptor").fetchall()
         if shapes & {"period_detail", "anchored_membership"}:
-            category_rows = list(self._conn.execute(
-                "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall())
+            cellule_ids = set()
+            if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                cellule_ids = {r[0] for r in self._conn.execute(
+                    """SELECT d.resource_id FROM cellule_resource_descriptor d
+                       JOIN resource_publication p ON p.resource_id=d.resource_id AND p.content_version=d.content_version
+                       WHERE p.storage='cellule'""").fetchall()}
+            if cellule_ids:
+                category_rows = list(self._conn.execute(
+                    "SELECT indicator_id,detail_key FROM observed_collection_category WHERE NOT (indicator_id = ANY(%s))",
+                    (list(cellule_ids),)).fetchall())
+            else:
+                category_rows = list(self._conn.execute(
+                    "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall())
             if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
                 cellule_rows = self._conn.execute(
                     """SELECT d.resource_id, d.descriptor
@@ -1109,9 +1120,21 @@ class ReaderPublishedAcceptance:
                         if row not in category_rows:
                             category_rows.append(row)
         if "period_detail" in shapes:
-            period_rows = list(self._conn.execute(
-                "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
-            ).fetchall())
+            if 'cellule_ids' not in locals():
+                cellule_ids = set()
+                if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                    cellule_ids = {r[0] for r in self._conn.execute(
+                        """SELECT d.resource_id FROM cellule_resource_descriptor d
+                           JOIN resource_publication p ON p.resource_id=d.resource_id AND p.content_version=d.content_version
+                           WHERE p.storage='cellule'""").fetchall()}
+            if cellule_ids:
+                period_rows = list(self._conn.execute(
+                    "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation WHERE NOT (indicator_id = ANY(%s))",
+                    (list(cellule_ids),)).fetchall())
+            else:
+                period_rows = list(self._conn.execute(
+                    "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
+                ).fetchall())
             if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
                 cellule_rows = self._conn.execute(
                     """SELECT d.resource_id, d.content_version

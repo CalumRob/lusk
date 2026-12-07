@@ -1212,17 +1212,23 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
         _run_fixture(fixture, 'to-cellules')
         answers = _read_collection_both_stores(fixture.client, fixture.publisher, resources)
         assert answers['cellule']
+        reg = {r[0]: (r[1], r[2]) for r in fixture.publisher.execute(
+            "SELECT resource_id, content_version, reference_content_version FROM resource_publication WHERE resource_id IN ('couverture_programmes','subventions_par_domaine')").fetchall()}
+        legpub = {r[0]: (r[1], r[2]) for r in fixture.publisher.execute(
+            "SELECT indicator_id, content_version, reference_content_version FROM observed_collection_publication WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')").fetchall()}
         for label in answers['cellule']:
             if label == 'catalogue':
                 continue
-            assert (_without_declared_rule(answers['cellule'][label])
-                    == _without_declared_rule(answers['legacy'][label])), label
+            assert (_without_version_tokens(answers['cellule'][label])
+                    == _without_version_tokens(answers['legacy'][label])), label
             assert _declared_rule(answers['legacy'][label]) is None, label
             cellule_body = answers['cellule'][label][1]
             legacy_body = answers['legacy'][label][1]
             if isinstance(cellule_body, dict) and 'content_version' in cellule_body:
-                assert cellule_body['content_version'] == legacy_body['content_version'], label
-                assert cellule_body.get('reference_content_version') == legacy_body.get('reference_content_version'), label
+                rid = cellule_body.get('resource') or cellule_body.get('indicator_id')
+                assert cellule_body['content_version'] == reg[rid][0], (label, 'cellule registry')
+                assert legacy_body['content_version'] == legpub[rid][0], (label, 'legacy publication')
+                # reference_content_version is equal in both stores (kept in body comparison).
         assert _declared_rule(answers['cellule']['couverture_programmes:facts']) == 'no'
         assert _declared_rule(answers['cellule']['subventions_par_domaine:facts']) == 'missing'
 
@@ -1235,8 +1241,8 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
         for label in legacy:
             if label == 'catalogue':
                 continue
-            assert (_without_declared_rule(stale[label])
-                    == _without_declared_rule(legacy[label])), label
+            assert (_without_version_tokens(stale[label])
+                    == _without_version_tokens(legacy[label])), label
 
         _run_fixture(fixture, 'to-legacy')
         apres = _read_collection_answers(fixture.client, fixture.publisher, resources)

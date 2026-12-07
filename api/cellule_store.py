@@ -647,7 +647,7 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
 
 
 def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
-                      with_statistic):
+                      with_statistic, bloc_key=None):
     """Published group statistics, in ``_published_scalar_comparison_results``' shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -667,8 +667,9 @@ def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
            JOIN resource_publication p ON p.resource_id=g.resource_id
              AND p.content_version=g.content_version AND NOT p.retired
            WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
-             AND g.group_id=%s AND g.cohort_type=%s""",
-        (with_statistic, ids, context, group_id, cohort_type)).fetchall()
+             AND g.group_id=%s AND g.cohort_type=%s
+             AND (%s IS NULL OR g.bloc_key=%s)""",
+        (with_statistic, ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
 
 
 _TERRITORY_VALIDITY = """((cellule_statut_nom(e.code)='measured' AND e.value IS NOT NULL AND e.rank IS NOT NULL
@@ -685,7 +686,7 @@ _TERRITORY_ELEMENTS = """CROSS JOIN LATERAL unnest(t.values, t.statuses, t.ranks
 
 
 def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
-                         territory_id, selected):
+                         territory_id, selected, bloc_key=None):
     """One territory's published position, in the fixed-read projection's shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -703,10 +704,11 @@ def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
              AND p.content_version=t.content_version AND NOT p.retired
            WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
              AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s
-             AND e.position = 1""",
+             AND e.position = 1
+             AND (%s IS NULL OR t.bloc_key=%s)""",
         ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
          "rank_size" in selected, ids, context, group_id, cohort_type,
-         territory_id)).fetchall()
+         territory_id, bloc_key, bloc_key)).fetchall()
 
 
 def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members):
@@ -729,7 +731,7 @@ def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members
         (ids, context, group_id, cohort_type, list(members))).fetchall()
 
 
-def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
+def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, bloc_key=None):
     """Comparison lineage rows, in ``comparison_source_lineage``'s read shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -743,8 +745,9 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
              AND sv.vintage_id=l.vintage_id
            WHERE l.resource_id=ANY(%s) AND l.comparison_context=%s
              AND l.group_id=%s AND l.cohort_type=%s
+             AND (%s IS NULL OR l.bloc_key=%s)
            ORDER BY l.resource_id,l.source_id,l.vintage_id""",
-        (ids, context, group_id, cohort_type)).fetchall()
+        (ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
 
 
 def cohort_fact_rows(conn, resource_id, content_version, territory_type,
