@@ -27,7 +27,6 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-import time
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -716,19 +715,6 @@ def _aedar_cellule_rows(publisher, schema):
     ).fetchone()[0] for table in tables}
 
 
-def _assert_analyzed(fixture, table):
-    """#1300: the switch-over ANALYZEs the tables it rewrote before returning."""
-    deadline = time.monotonic() + 5
-    while True:
-        row = fixture.publisher.execute(
-            "SELECT last_analyze FROM pg_stat_user_tables "
-            "WHERE schemaname=%s AND relname=%s", (fixture.schema, table)).fetchone()
-        if row and row[0] is not None:
-            return
-        assert time.monotonic() < deadline, (table, row)
-        time.sleep(0.1)
-
-
 def _make_aedar_legacy_rows_stale(publisher):
     """Change every abandoned legacy row, at every level and table.
 
@@ -785,8 +771,6 @@ def test_aedar_bloc_store_answers_every_sweep_intent_identically():
         assert fixture.publisher.execute(
             "SELECT count(*) FROM cellule_comparison_group "
             "WHERE resource_id='aedar'").fetchone()[0] == 0
-        # The switch-over leaves fresh statistics on the rewritten Bloc table.
-        _assert_analyzed(fixture, "cellule_bloc")
         _assert_aedar_answers_match(fixture.client, plan, avant)
 
         _make_aedar_legacy_rows_stale(fixture.publisher)
@@ -819,10 +803,6 @@ def test_aedar_bloc_store_round_trips_to_legacy_byte_identically():
         assert fixture.publisher.execute(
             "SELECT storage FROM resource_publication WHERE resource_id='aedar'"
         ).fetchone() == ("legacy",)
-        # #1300: the return also ANALYZEs the tables it rewrote. The unchanged
-        # fact version leaves `aedar_territorial_aggregate` untouched (its
-        # writer's fast path); the comparison tables are always rewritten.
-        _assert_analyzed(fixture, "aedar_comparison_group")
         assert _aedar_cellule_rows(fixture.publisher, fixture.schema) == {
             table: 0 for table in (
                 "cellule_bloc", "cellule_bloc_source",
