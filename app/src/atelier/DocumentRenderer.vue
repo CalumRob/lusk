@@ -1,13 +1,23 @@
 <script setup lang="ts">
 /**
  * Renders a Cahier document JSON without Tiptap (ADR-0052 decision 3).
- * Used by Aperçu and must never import @tiptap/* or prosemirror-*.
+ * Used by Apercu and must never import @tiptap/* or prosemirror-*.
  */
-import { computed } from 'vue'
-import { styleDeCellule, type CahierDocument } from '@/cahier/document'
+import { computed, defineComponent, h, ref, type PropType } from 'vue'
+import { styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigure } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
-import CahierFigure from '@/cahier/figure/CahierFigure.vue'
+import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
+import { composeFigure } from '@/cahier/figure/grammar'
+import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import {
+  CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
+  type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
+} from '@/cahier/figure/marks/cahierScatterGeometry'
+import { NOMS_TYPES } from '@/fiche/onglets'
+import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
+
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import './cahierDoc.css'
@@ -22,10 +32,7 @@ const props = defineProps<{
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
-</script>
-
-<script lang="ts">
-import { defineComponent, h, type PropType } from 'vue'
+const titleBoxes = ref<Record<number, ScatterTitleBox>>({})
 
 function styleObjectFromString(styleStr: string): Record<string, string> {
   const style: Record<string, string> = {}
@@ -39,7 +46,7 @@ function styleObjectFromString(styleStr: string): Record<string, string> {
   return style
 }
 
-export const CahierDocNodes = defineComponent({
+const CahierDocNodes = defineComponent({
   name: 'CahierDocNodes',
   props: {
     nodes: { type: Array as PropType<any[]>, default: () => [] },
@@ -50,7 +57,6 @@ export const CahierDocNodes = defineComponent({
     erreur: { type: String, default: undefined as any },
   },
   setup(props) {
-    const figureCache = new Map<string, any>()
     const figureSizeStyle = (attrs: any) => {
       const w = String(attrs?.width ?? 'full')
       const a = String(attrs?.align ?? 'left')
@@ -71,6 +77,7 @@ export const CahierDocNodes = defineComponent({
           const style: Record<string, string> = {}
           if (m.attrs?.color) style.color = String(m.attrs.color)
           if (m.attrs?.fontSize) style.fontSize = String(m.attrs.fontSize)
+          if (m.attrs?.fontFamily) style.fontFamily = String(m.attrs.fontFamily)
           if (Object.keys(style).length > 0) node = h('span', { style }, [node])
         }
         else if (m.type === 'highlight') {
@@ -103,30 +110,124 @@ export const CahierDocNodes = defineComponent({
         case 'orderedList': return h('ol', { key: i, start: n.attrs?.start ?? undefined }, (n.content || []).map((c: any, j: number) => block(c, j)))
         case 'listItem': return h('li', { key: i }, (n.content || []).map((c: any, j: number) => block(c, j)))
         case 'figure': {
-          const spec = n.attrs?.spec as CahierFigureSpec | undefined
-          if (!spec) return null
-          const sizeStyle = figureSizeStyle(n.attrs)
-          const specKey = JSON.stringify(spec) + '|' + JSON.stringify({w:n.attrs?.width,a:n.attrs?.align,h:n.attrs?.height})
-          const cacheKey = `fig:${i}`
-          const prev = figureCache.get(cacheKey)
-          if (prev && prev.specKey === specKey && prev.reference === props.reference && prev.cohorts === props.cohorts && prev.discovery === props.discovery && prev.loading === props.loading && prev.erreur === props.erreur) {
-            return prev.vnode
+          const figureNode = n as CahierNode
+          const figureAttrs = (figureNode.attrs ?? {}) as {
+            spec?: CahierFigureSpec
+            width?: string
+            align?: string
+            height?: HauteurFigure
           }
-          const vnode = h('figure', { key: i, class: 'cahier-figure-node', 'data-cahier-figure': '', 'data-largeur': String(n.attrs?.width ?? 'full'), 'data-align': String(n.attrs?.align ?? 'left'), 'data-hauteur': String(n.attrs?.height ?? 'normal'), style: sizeStyle }, [
-            h(CahierFigure as any, {
-              figure: spec,
-              reference: props.reference,
-              cohorts: props.cohorts,
-              discovery: props.discovery,
-              uid: `r-${i}-${String((spec as any).prereglage ?? 'f')}`,
-              editable: false,
-              loading: props.loading,
-              erreur: props.erreur,
-              height: String(n.attrs?.height ?? 'normal'),
-            })
+          const spec = figureAttrs.spec
+          if (!spec) return null
+          const sizeStyle = figureSizeStyle(figureAttrs)
+          const show = {
+            title: spec.display.title !== false,
+            subtitle: spec.display.subtitle !== false,
+            axisTitles: spec.display.axisTitles !== false,
+            legend: spec.display.legend !== false,
+            sources: spec.display.sources !== false,
+          }
+          const model: FigureModel = composeFigure({
+            spec, reference: props.reference, cohorts: props.cohorts, discovery: props.discovery,
+          })
+          const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
+          const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
+            key: pt.key, x: pt.x, y: pt.y, isFocal: false, fill: markColor,
+          }))
+          const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
+          const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+          const describe = (pt: CahierScatterPoint): CahierScatterTooltipContent => {
+            const terr = territoires.get(pt.key)
+            const val = (value: number, unite: string | null) => { const t = fmt.format(value); return unite ? t + ' ' + unite : t }
+            return {
+              title: terr?.nom ?? pt.key,
+              subtitle: NOMS_TYPES[model.level] ?? '',
+              rows: [
+                { label: FIGURE_X_LABEL, value: val(pt.x, model.axes.x?.unit ?? null), tone: 'neutral' },
+                { label: FIGURE_Y_LABEL, value: val(pt.y, model.axes.y?.unit ?? null), tone: 'neutral' },
+              ],
+            }
+          }
+          const uid = `r-${i}-${spec.prereglage ?? 'f'}`
+          const rawChildren = (figureNode.content ?? []) as CahierNode[]
+          const children = rawChildren.length
+            ? rawChildren
+            : (['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'].map((type) => ({ type, attrs: { auto: true } })) as CahierNode[])
+          function authoredText(child: CahierNode): string {
+            const walk = (nodes: CahierNode[] = []): string => nodes
+              .map((node) => (node.type === 'text' ? String(node.text ?? '') : walk(node.content as CahierNode[])))
+              .join('')
+            return walk(child.content as CahierNode[])
+          }
+          const defauts = textesParDefautDeFigure(model, model.sources.entries, { loading: Boolean(props.loading), ecrit: {} })
+          const yChild = children.find((child) => child.type === 'figureAxisY')
+          const yText = yChild ? authoredText(yChild) : ''
+          const yAuto = ((yChild?.attrs as any)?.auto !== false)
+          const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
+          const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
+          const textChildren = children.map((c, j) => {
+            if (!c) return null
+            const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
+            const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
+            const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
+            const inner = inline(c.content as CahierNode[])
+            const isAuto = figureTextAttrs?.auto !== false
+            const fallback = (!inner.length && isAuto) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
+            const dataAttrs: Record<string, string> = { 'data-figure-text': c.type }
+            const tag = c.type === 'figureSource' ? 'div' : 'p'
+            return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
+          })
+          return h('figure', {
+            key: i,
+            class: 'cahier-figure-node cahier-figure',
+            'data-cahier-figure': '',
+            'data-largeur': String(figureAttrs.width ?? 'full'),
+            'data-align': String(figureAttrs.align ?? 'left'),
+            'data-hauteur': String(figureAttrs.height ?? 'normal'),
+            style: {
+              ...sizeStyle,
+              '--cahier-figure-mark-color': markColor,
+              '--figure-plot-height': `${titleBox.plotHeight}px`,
+              '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
+            },
+            'data-hide-title': !show.title ? '' : undefined,
+            'data-hide-subtitle': !show.subtitle ? '' : undefined,
+            'data-hide-axes': !show.axisTitles ? '' : undefined,
+            'data-hide-legend': !show.legend ? '' : undefined,
+            'data-hide-sources': !show.sources ? '' : undefined,
+          }, [
+            h('div', { class: 'cahier-figure-grid' }, [
+              h('div', { class: 'cahier-figure-texts', style: { display: 'contents' } }, textChildren),
+              h('div', { class: 'cahier-figure-chart-area' }, [
+                model.mark === 'point'
+                  ? h(CahierScatterCloud, {
+                      class: 'cahier-figure__nuage',
+                      points,
+                      title: '',
+                      xTitle: '',
+                      yTitle: axisYText,
+                      describe,
+                      domainValues: [],
+                      xMinimum: model.axes.x?.minimum,
+                      xMaximum: model.axes.x?.maximum,
+                      yMinimum: model.axes.y?.minimum,
+                      yMaximum: model.axes.y?.maximum,
+                      domainKey: JSON.stringify(spec.encodings ?? {}),
+                      regionId: uid + '-nuage',
+                      uid,
+                      plotHeight: CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'],
+                      plotLabel: figurePlotLabel(model.points.length, model.title),
+                      emptyText: model.emptyText ?? '',
+                      loading: Boolean(props.loading),
+                      loadingText: FIGURE_VALEURS_CHARGEMENT_TEXT,
+                      errorText: props.erreur ?? '',
+                      controlsLabel: FIGURE_COMMANDES_LABEL,
+                      onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
+                    }, { 'y-title': () => null })
+                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")
+              ]),
+            ])
           ])
-          figureCache.set(cacheKey, { specKey, reference: props.reference, cohorts: props.cohorts, discovery: props.discovery, loading: props.loading, erreur: props.erreur, vnode })
-          return vnode
         }
         case 'image': {
           const src = typeof n.attrs?.src === 'string' ? n.attrs.src : null
@@ -135,9 +236,9 @@ export const CahierDocNodes = defineComponent({
           return h('figure', { key: i, class: `cahier-image cahier-image--${width}`, 'data-cahier-image': '', 'data-largeur': width }, [
             src
               ? h('img', { src, alt, class: 'cahier-image__img' })
-              : h('div', { class: 'cahier-image__stub', 'aria-label': 'Image à choisir' }, [
-                  h('span', { class: 'cahier-image__stub-icone', 'aria-hidden': 'true' }, '🖼'),
-                  h('span', { class: 'cahier-image__stub-texte' }, 'Image à choisir'),
+              : h('div', { class: 'cahier-image__stub', 'aria-label': 'Image a choisir' }, [
+                  h('span', { class: 'cahier-image__stub-icone', 'aria-hidden': 'true' }, '[]'),
+                  h('span', { class: 'cahier-image__stub-texte' }, 'Image a choisir'),
                 ]),
             alt ? h('figcaption', { class: 'cahier-image__caption' }, alt) : null,
           ])
@@ -152,11 +253,11 @@ export const CahierDocNodes = defineComponent({
                 const tag = cell.type === 'tableHeader' ? 'th' : 'td'
                 const a = (cell.attrs || {}) as Record<string, unknown>
                 const style = styleObjectFromString(styleDeCellule(a))
-                if (a.colwidth && Array.isArray(a.colwidth) && a.colwidth.length) style.width = `${(a.colwidth as number[]).reduce((s:number,v:number)=>s+Number(v||0),0)}px`
+                if (a.colwidth && Array.isArray(a.colwidth) && a.colwidth.length) style.width = `${(a.colwidth as number[]).reduce((s: number, v: number) => s + Number(v || 0), 0)}px`
                 const attrs: Record<string, unknown> = { key: ci, style }
                 if (Number(a.colspan) > 1) attrs.colspan = Number(a.colspan)
                 if (Number(a.rowspan) > 1) attrs.rowspan = Number(a.rowspan)
-                const children = (cell.content || []).map((c: any, k: number) => block(c, k))
+                const children = (cell.content || []).map((c2: any, k: number) => block(c2, k))
                 return h(tag, attrs, children)
               }))))
             ])

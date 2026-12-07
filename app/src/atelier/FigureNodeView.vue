@@ -1,38 +1,112 @@
-<script setup lang="ts">
-/**
- * Tiptap node view for a Figure node. Renders the real CahierFigure using
- * the figure context provided by the Atelier. In-plot editing (title, axes,
- * legend, sources wording) stays in the figure; actions live in the toolbox.
- */
-import { computed, inject, onMounted } from 'vue'
-import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
+﻿<script setup lang="ts">
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
-import CahierFigure from '@/cahier/figure/CahierFigure.vue'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
-import { nextFigureId } from '@/cahier/document'
+import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
+import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
+import { composeFigure } from '@/cahier/figure/grammar'
+import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
+import { NOMS_TYPES } from '@/fiche/onglets'
+import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+
+interface AttrsFigure {
+  spec: CahierFigureSpec | null
+  id?: string | null
+  width?: LargeurFigure
+  align?: AlignementFigure
+  height?: HauteurFigure
+}
 
 export interface FigureContext {
-  reference: { value: readonly Territoire[] }
+  reference: { value: readonly Territoire[] | null }
   cohorts: { value: readonly AdmittedCohort[] }
-  discovery: { value: readonly FigureDiscoveryResource[] }
+  discovery: { value: readonly FigureDiscoveryResource[] | null }
   loading: { value: boolean }
   erreur: { value: string | null }
   editable: { value: boolean }
-  figureSettingsOpen?: { value: boolean }
 }
 
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
+const wrapper = ref<{ $el?: HTMLElement } | null>(null)
 
-const spec = computed(() => props.node.attrs.spec as CahierFigureSpec | null)
-const localId = (props.node.attrs.id as string | undefined) || nextFigureId()
-onMounted(() => { if (!props.node.attrs.id) props.updateAttributes({ id: localId }) })
-const width = computed(() => String(props.node.attrs.width ?? 'full'))
-const align = computed(() => String(props.node.attrs.align ?? 'left'))
-const height = computed(() => String(props.node.attrs.height ?? 'normal'))
+function shouldSelectFigure(event: Event): boolean {
+  if ('button' in event && (event as MouseEvent).button !== 0) return false
+  const raw = event.target as Node | null
+  const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null
+  if (!target) return false
+  // Clicks inside editable figure texts keep normal caret placement.
+  if (target.closest('.cahier-figure-texts')) return false
+  // Keep native controls/links working.
+  if (target.closest('button, a, input, select, textarea')) return false
+  return typeof props.getPos === 'function'
+}
+
+function selectFigureNode(): void {
+  const pos = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof pos !== 'number') return
+  props.editor.commands.setNodeSelection(pos)
+}
+
+function onFigurePointerDown(event: PointerEvent): void {
+  if (!shouldSelectFigure(event)) return
+  selectFigureNode()
+}
+
+function onFigureMouseDown(event: MouseEvent): void {
+  if (!shouldSelectFigure(event)) return
+  selectFigureNode()
+  // Prevent ProseMirror from moving selection away from the node on mouse/touch click.
+  event.preventDefault()
+}
+
+function onFigureClick(event: MouseEvent): void {
+  if (!shouldSelectFigure(event)) return
+  selectFigureNode()
+  // Prevent ProseMirror from moving selection away from the node on click/tap.
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+let boundEl: HTMLElement | null = null
+function resolveWrapperEl(): HTMLElement | null {
+  const direct = (wrapper.value as any)?.$el ?? wrapper.value
+  if (direct instanceof HTMLElement) return direct
+  const inst = getCurrentInstance()?.proxy?.$el
+  if (inst instanceof HTMLElement) return inst
+  const byUid = document.querySelector(`[data-figure-uid="${uid.value}"]`)
+  return byUid instanceof HTMLElement ? byUid : null
+}
+
+onMounted(() => {
+  boundEl = resolveWrapperEl()
+  if (boundEl) {
+    boundEl.addEventListener('pointerdown', onFigurePointerDown, { capture: true })
+    boundEl.addEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.addEventListener('click', onFigureClick, { capture: true })
+  }
+})
+onBeforeUnmount(() => {
+  if (boundEl) {
+    boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true } as any)
+    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true } as any)
+    boundEl.removeEventListener('click', onFigureClick, { capture: true } as any)
+  }
+  boundEl = null
+})
+
+const attrs = computed(() => props.node.attrs as AttrsFigure)
+const spec = computed(() => attrs.value.spec)
+// Stable local fallback for display only; the document id is assigned at insertion/conversion/load.
+const localId = attrs.value.id || nextFigureId()
+const width = computed<LargeurFigure>(() => attrs.value.width ?? 'full')
+const align = computed<AlignementFigure>(() => attrs.value.align ?? 'left')
+const height = computed(() => attrs.value.height ?? 'normal')
 const figureStyle = computed(() => {
   const w = width.value
   const a = align.value
@@ -44,43 +118,161 @@ const figureStyle = computed(() => {
   return { maxWidth, marginLeft, marginRight, minHeight, width: '100%' } as Record<string, string>
 })
 const uid = computed(() => {
-  const s = spec.value
-  const prereglage = s && typeof s.prereglage === 'string' ? s.prereglage : 'figure'
-  const id = (props.node.attrs.id as string | undefined) || localId
-  return `fig-${prereglage}-${id}`
+  const prereglage = spec.value?.prereglage ?? 'figure'
+  return `fig-${prereglage}-${attrs.value.id || localId}`
 })
 
-function onUpdate(next: CahierFigureSpec) {
-  props.updateAttributes({ spec: next })
+const display = computed(() => {
+  const d: FigureDisplay | undefined = spec.value?.display
+  return {
+    title: d?.title !== false,
+    subtitle: d?.subtitle !== false,
+    axisTitles: d?.axisTitles !== false,
+    legend: d?.legend !== false,
+    sources: d?.sources !== false,
+  }
+})
+
+const modele = shallowRef<FigureModel | null>(null)
+let lastComposeKey = ''
+let lastComposeRefs: readonly unknown[] = []
+function buildModel(): void {
+  const s = spec.value
+  const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
+  const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
+  const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
+  if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
+  modele.value = composeFigure({ spec: s, reference, cohorts, discovery })
 }
-function onRemove() {
-  props.deleteNode()
+watch(
+  () => {
+    const s = spec.value
+    if (!s || !ctx) return null
+    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, ctx.cohorts.value, ctx.discovery.value] as const
+  },
+  () => {
+    const s = spec.value
+    const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
+    const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
+    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; return }
+    // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
+    const refs = [ctx.reference.value, ctx.cohorts.value, ctx.discovery.value] as const
+    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && refs[2] === lastComposeRefs[2]) return
+    lastComposeKey = key
+    lastComposeRefs = refs
+    buildModel()
+  },
+  { immediate: true },
+)
+
+const territoires = computed(() => new Map((modele.value?.points ?? []).map((point) => [point.key, point.territory])))
+const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+function valeur(value: number, unite: string | null): string {
+  const texte = nombre.format(value)
+  return unite ? `${texte} ${unite}` : texte
 }
+
+const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
+const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
+const EMPTY_DOMAIN: number[] = []
+const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
+  key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
+})))
+function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
+  const territoire: FigureTerritory | undefined = territoires.value.get(point.key)
+  const axes = modele.value?.axes
+  return {
+    title: territoire?.nom ?? point.key,
+    subtitle: modele.value ? NOMS_TYPES[modele.value.level] ?? '' : '',
+    rows: [
+      { label: FIGURE_X_LABEL, value: valeur(point.x, axes?.x?.unit ?? null), tone: 'neutral' },
+      { label: FIGURE_Y_LABEL, value: valeur(point.y, axes?.y?.unit ?? null), tone: 'neutral' },
+    ],
+  }
+}
+const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
+const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
+function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
+
+function childText(type: string): string {
+  for (let i = 0; i < props.node.childCount; i += 1) {
+    const child = props.node.child(i)
+    if (child.type.name === type) return child.textContent
+  }
+  return ''
+}
+
+/** The title the rail must reserve: the actual node text. */
+const axisYText = computed(() => {
+  const text = childText('figureAxisY').trim()
+  if (text) return text
+  return display.value.axisTitles ? (modele.value?.axes?.y?.title ?? '') : ''
+})
+/** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
+const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[height.value]))
+function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
+const layoutStyle = computed<Record<string, string>>(() => ({
+  '--figure-plot-height': `${titleBox.value.plotHeight}px`,
+  '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
+}))
 </script>
 
 <template>
-  <NodeViewWrapper as="figure" class="cahier-figure-node" data-cahier-figure :contenteditable="false" :style="figureStyle" :data-largeur="width" :data-align="align" :data-hauteur="height">
-    <div v-if="spec && ctx" class="cahier-figure-node__inner">
-      <CahierFigure
-        :figure="spec"
-        :reference="(ctx.reference.value ?? []) as any"
-        :cohorts="(ctx.cohorts.value ?? []) as any"
-        :discovery="(ctx.discovery.value ?? []) as any"
-        :uid="uid"
-        :editable="ctx.editable.value"
-        :settings-open="ctx.figureSettingsOpen?.value ?? false"
-        :height="(height as any)"
-        :loading="ctx.loading.value"
-        :erreur="ctx.erreur.value"
-        @update="onUpdate"
-        @remove="onRemove"
-      />
+  <NodeViewWrapper
+    ref="wrapper"
+    as="figure"
+    class="cahier-figure-node"
+    data-cahier-figure
+    :data-figure-uid="uid"
+    :style="[figureStyle, layoutStyle, markStyle]"
+    :data-largeur="width"
+    :data-align="align"
+    :data-hauteur="height"
+    :data-hide-title="!display.title ? '' : undefined"
+    :data-hide-subtitle="!display.subtitle ? '' : undefined"
+    :data-hide-axes="!display.axisTitles ? '' : undefined"
+    :data-hide-legend="!display.legend ? '' : undefined"
+    :data-hide-sources="!display.sources ? '' : undefined"
+  >
+    <div v-if="spec" class="cahier-figure-grid">
+      <NodeViewContent class="cahier-figure-texts" />
+
+      <div class="cahier-figure-chart-area">
+        <CahierScatterCloud
+          v-if="modele && modele.mark === 'point'"
+          class="cahier-figure__nuage"
+          :points="scatterPoints"
+          title=""
+          x-title=""
+          :y-title="axisYText"
+          :describe="describe"
+          :domain-values="EMPTY_DOMAIN"
+          :x-minimum="axe('x')?.minimum"
+          :x-maximum="axe('x')?.maximum"
+          :y-minimum="axe('y')?.minimum"
+          :y-maximum="axe('y')?.maximum"
+          :domain-key="domainKey"
+          :region-id="`${uid}-nuage`"
+          :uid="uid"
+          :plot-height="CAHIER_SCATTER_HEIGHTS[height]"
+          :plot-label="plotLabel"
+          :empty-text="modele.emptyText ?? ''"
+          :loading="Boolean(ctx?.loading.value) && scatterPoints.length === 0"
+          :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
+          :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
+          :controls-label="FIGURE_COMMANDES_LABEL"
+          @geometry="onGeometry"
+        >
+          <!-- The rotated title is the editable text node; the frame reserves
+               its rail from `y-title` but draws no second copy. -->
+          <template #y-title />
+        </CahierScatterCloud>
+        <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
+        <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
+      </div>
+
     </div>
     <figcaption v-else class="cahier-figure-node__placeholder">Figure</figcaption>
   </NodeViewWrapper>
 </template>
-
-<style scoped>
-.cahier-figure-node { margin-left: 0; margin-right: 0; }
-.cahier-figure-node__placeholder { font-size: 0.85rem; color: var(--muted, #666); padding: var(--space-2); border: 1px dashed var(--editorial-page-border-color, #ddd); }
-</style>

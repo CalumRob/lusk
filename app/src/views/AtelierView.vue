@@ -184,6 +184,7 @@ const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
 let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
+let lectureFiguresSignature = ''
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
@@ -206,12 +207,16 @@ async function chargerCatalogue(): Promise<void> {
 
 async function lireFigures(): Promise<void> {
   const specs = figuresDuCahier.value
-  if (!specs.length) { controleurFigures?.abort(); controleurFigures = null; cohorts.value = []; erreurLectures.value = null; lecturesEnChargement.value = false; return }
+  if (!specs.length) { controleurFigures?.abort(); controleurFigures = null; lectureFiguresSignature = ''; cohorts.value = []; erreurLectures.value = null; lecturesEnChargement.value = false; return }
   if (!reference.value || !discovery.value) return
+  const signature = JSON.stringify(specs)
+  if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
+  if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   controleurFigures?.abort()
   const controleur = new AbortController()
   controleurFigures = controleur
   const sequence = ++sequenceFigures
+  lectureFiguresSignature = signature
   lecturesEnChargement.value = true
   erreurLectures.value = null
   try {
@@ -220,6 +225,7 @@ async function lireFigures(): Promise<void> {
     cohorts.value = resultat
   } catch {
     if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
+    lectureFiguresSignature = ''
     cohorts.value = []
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
@@ -307,7 +313,14 @@ function enregistrerFigure(spec: CahierFigureSpec) {
   } else {
     const doc = JSON.parse(JSON.stringify(page.document))
     doc.content = Array.isArray(doc.content) ? doc.content : []
-    doc.content.push({ type: 'figure', attrs: { spec, id: nextFigureId() } })
+    doc.content.push({ type: 'figure', attrs: { spec, id: nextFigureId() }, content: [
+      { type: 'figureTitle' },
+      { type: 'figureSubtitle' },
+      { type: 'figureAxisX' },
+      { type: 'figureAxisY' },
+      { type: 'figureLegend' },
+      { type: 'figureSource' },
+    ] })
     surDocumentChange(doc)
   }
   constructeurOuvert.value = false
@@ -500,12 +513,12 @@ onBeforeRouteLeave(async () => { await flush() })
                 :text-color="editorRef!.toolbarState.textColor"
                 :highlight-color="editorRef!.toolbarState.highlightColor"
                 :font-size="editorRef!.toolbarState.fontSize"
+                :font-family="editorRef!.toolbarState.fontFamily"
                 :text-align="editorRef!.toolbarState.textAlign"
                 :is-figure="editorRef!.toolbarState.isFigure"
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
                 :figure-mark-color="editorRef!.toolbarState.figureMarkColor"
                 :figure-categories="editorRef!.toolbarState.figureCategories"
-                :figure-settings-open="editorRef!.toolbarState.figureSettingsOpen"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -532,13 +545,14 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-highlight="(v: string | null) => editorRef!.toolbarActions.setHighlight(v)"
                 @step-font-size="(d: number) => editorRef!.toolbarActions.stepFontSize(d)"
                 @set-font-size="(v: number) => editorRef!.toolbarActions.setFontSize(v)"
+                @set-font-family="(v: string | null) => editorRef!.toolbarActions.setFontFamily(v)"
                 @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"
                 @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
                 @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
                 @edit-figure="() => editorRef!.toolbarActions.editFigure()"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
-                @toggle-figure-settings="() => editorRef!.toolbarActions.toggleFigureSettings()"
+                @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
               />
               <div v-if="editorRef!.toolbarState.figureBuilderOpen && editorRef!.toolbarState.isFigure" class="atelier-figure-builder-panel">
                 <FigureBuilder

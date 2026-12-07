@@ -8,6 +8,7 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
+import { SOURCES_LABEL } from './content'
 import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
 
 /* ------------------------------------------------------------------ v1/v2 */
@@ -249,7 +250,7 @@ export function markdownToBlocks(markdown: string): CahierNode[] {
 /* --------------------------------------------------------- v2 -> document */
 
 function figureNode(spec: unknown): CahierNode {
-  return { type: 'figure', attrs: { spec, id: nextFigureId() } }
+  return { type: 'figure', attrs: { spec, id: nextFigureId() }, content: figureTextContentFromSpec(spec) }
 }
 
 function blocToNodes(bloc: LegacyBloc): CahierNode[] {
@@ -320,4 +321,86 @@ export function convertLegacyCahier(legacy: LegacyCahierV2): { id: string; title
     title: legacy.title,
     pages: legacy.pages.map((p) => ({ id: p.id, title: p.title, document: legacyPageToDocument(p) })),
   }
+}
+
+function textNode(text: string): CahierNode {
+  return { type: 'text', text }
+}
+
+function figureTextBlock(type: string, text: string | undefined, textAlign?: string, auto = true): CahierNode {
+  const attrs: Record<string, unknown> = { auto }
+  if (textAlign) attrs.textAlign = textAlign
+  const node: CahierNode = { type, attrs }
+  const t = (text ?? '').trim()
+  if (t) node.content = [textNode(t)]
+  return node
+}
+
+function specText(spec: unknown, key: string): string | undefined {
+  if (!isRecord(spec)) return undefined
+  const texts = spec.texts
+  if (!isRecord(texts)) return undefined
+  const v = texts[key]
+  return typeof v === 'string' && v.trim() ? v : undefined
+}
+
+function specHasText(spec: unknown, key: string): boolean {
+  return specText(spec, key) !== undefined
+}
+
+function specAlign(spec: unknown, key: 'title' | 'subtitle'): string | undefined {
+  if (!isRecord(spec)) return undefined
+  const a = spec.alignments
+  if (!isRecord(a)) return undefined
+  const v = a[key]
+  return typeof v === 'string' ? v : undefined
+}
+
+function prefixSourceLabel(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined
+  const prefix = `${SOURCES_LABEL} : `
+  return text.startsWith(prefix) || text.startsWith(`${SOURCES_LABEL} :`) ? text : `${prefix}${text}`
+}
+
+/** Build the 6 figure text child nodes from a legacy figure spec. */
+export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
+  const alignTitle = specAlign(spec, 'title')
+  const alignSubtitle = specAlign(spec, 'subtitle')
+  return [
+    figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined, !specHasText(spec, 'title')),
+    figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined, !specHasText(spec, 'subtitle')),
+    figureTextBlock('figureAxisX', specText(spec, 'x'), undefined, !specHasText(spec, 'x')),
+    figureTextBlock('figureAxisY', specText(spec, 'y'), undefined, !specHasText(spec, 'y')),
+    figureTextBlock('figureLegend', specText(spec, 'legend'), undefined, !specHasText(spec, 'legend')),
+    figureTextBlock('figureSource', prefixSourceLabel(specText(spec, 'source')), undefined, !specHasText(spec, 'source')),
+  ]
+}
+
+function upgradeFigureNode(node: CahierNode): CahierNode {
+  if (node.type !== 'figure') return node
+  const attrs = isRecord(node.attrs) ? { ...(node.attrs as Record<string, unknown>) } : {}
+  if (typeof attrs.id !== 'string' || !attrs.id) attrs.id = nextFigureId()
+  // Already has content -> keep, but ensure id.
+  if (Array.isArray(node.content) && node.content.length > 0) {
+    return { ...node, attrs }
+  }
+  const spec = attrs.spec
+  return { ...node, attrs, content: figureTextContentFromSpec(spec) }
+}
+
+/** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes. */
+export function upgradeV3FigureNodes(doc: CahierDocument): CahierDocument {
+  if (!doc || !Array.isArray(doc.content)) return doc
+  const walk = (node: CahierNode): CahierNode => {
+    const base = upgradeFigureNode(node)
+    if (!Array.isArray(base.content)) return base
+    let changed = base !== node
+    const content = (base.content as CahierNode[]).map((child) => {
+      const upgraded = walk(child)
+      if (upgraded !== child) changed = true
+      return upgraded
+    })
+    return changed ? { ...base, content } : base
+  }
+  return { ...doc, content: (doc.content as CahierNode[]).map(walk) }
 }

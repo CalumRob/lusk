@@ -13,6 +13,7 @@ import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { TableMap, addColumn, addRow } from 'prosemirror-tables'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
@@ -20,6 +21,7 @@ import {
   ALIGNEMENTS_VERTICAUX_CELLULE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
+  NOMS_NOEUDS_TEXTE_FIGURE,
   PADDINGS_CELLULE,
   styleDeCellule,
 } from '@/cahier/document'
@@ -80,9 +82,10 @@ export const TextStyleMark = Mark.create({
     return {
       color: { default: null, parseHTML: (el: HTMLElement) => el.style.color || null, renderHTML: (attrs: Record<string, unknown>) => attrs.color ? { style: `color: ${String(attrs.color)}` } : {} },
       fontSize: { default: null, parseHTML: (el: HTMLElement) => el.style.fontSize || null, renderHTML: (attrs: Record<string, unknown>) => attrs.fontSize ? { style: `font-size: ${String(attrs.fontSize)}` } : {} },
+      fontFamily: { default: null, parseHTML: (el: HTMLElement) => el.style.fontFamily || null, renderHTML: (attrs: Record<string, unknown>) => attrs.fontFamily ? { style: `font-family: ${String(attrs.fontFamily)}` } : {} },
     }
   },
-  parseHTML() { return [{ tag: 'span', getAttrs: (el) => { const s = (el as HTMLElement).style; return (s.color || s.fontSize) ? null : false } }] },
+  parseHTML() { return [{ tag: 'span', getAttrs: (el) => { const s = (el as HTMLElement).style; return (s.color || s.fontSize || s.fontFamily) ? null : false } }] },
   renderHTML({ HTMLAttributes }) { return ['span', mergeAttributes(HTMLAttributes), 0] },
 })
 
@@ -91,6 +94,7 @@ declare module '@tiptap/core' {
     cahierTextStyle: {
       setTextColor: (color: string | null) => ReturnType
       setFontSize: (fontSize: string | null) => ReturnType
+      setFontFamily: (fontFamily: string | null) => ReturnType
       unsetTextStyle: () => ReturnType
     }
     cahierHighlight: {
@@ -136,10 +140,16 @@ export const TextStyleCommands = Extension.create({
         if (!fontSize) return chain().extendMarkRange('textStyle').updateAttributes('textStyle', { fontSize: null }).run()
         return chain().setMark('textStyle', { fontSize }).run()
       },
+      setFontFamily: (fontFamily: string | null) => ({ chain }: { chain: () => any }) => {
+        if (!fontFamily) return chain().extendMarkRange('textStyle').updateAttributes('textStyle', { fontFamily: null }).run()
+        return chain().setMark('textStyle', { fontFamily }).run()
+      },
       unsetTextStyle: () => ({ commands }: { commands: { unsetMark: (n: string) => boolean } }) => commands.unsetMark('textStyle'),
     }
   },
 })
+
+const TEXT_ALIGN_TYPES = ['heading', 'paragraph', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
 
 export const TextAlignExt = Extension.create({
   name: 'cahierTextAlign',
@@ -165,10 +175,10 @@ export const TextAlignExt = Extension.create({
     return {
       setTextAlign: (alignment: string) => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
         if (!ALIGNEMENTS_TEXTE.includes(alignment as (typeof ALIGNEMENTS_TEXTE)[number])) return false
-        return ['heading', 'paragraph'].some((type) => commands.updateAttributes(type, { textAlign: alignment }))
+        return TEXT_ALIGN_TYPES.some((type) => commands.updateAttributes(type, { textAlign: alignment }))
       },
       unsetTextAlign: () => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
-        return ['heading', 'paragraph'].some((type) => commands.updateAttributes(type, { textAlign: null }))
+        return TEXT_ALIGN_TYPES.some((type) => commands.updateAttributes(type, { textAlign: null }))
       },
     } as any
   },
@@ -200,13 +210,60 @@ export const ImageNode = Node.create({
   },
 })
 
+function figureTextNode(name: string, tag: string, className: string) {
+  return Node.create({
+    name,
+    content: 'inline*',
+    defining: true,
+    isolating: false,
+    marks: '_',
+    selectable: false,
+    addAttributes() {
+      return {
+        textAlign: {
+          default: null,
+          parseHTML: (element: HTMLElement) => element.style.textAlign || null,
+          renderHTML: (attributes: Record<string, unknown>) => {
+            const v = attributes.textAlign
+            if (!v || !ALIGNEMENTS_TEXTE.includes(String(v) as (typeof ALIGNEMENTS_TEXTE)[number])) return {}
+            return { style: `text-align: ${String(v)}` }
+          },
+        },
+        auto: {
+          default: true,
+          parseHTML: (element: HTMLElement) => element.getAttribute('data-auto') !== 'false',
+          renderHTML: (attributes: Record<string, unknown>) => ({ 'data-auto': String(attributes.auto) }),
+        },
+      }
+    },
+    parseHTML() { return [{ tag: `${tag}[data-figure-text="${name}"]` }] },
+    renderHTML({ HTMLAttributes }) { return [tag, mergeAttributes(HTMLAttributes, { 'data-figure-text': name, class: className }), 0] },
+  })
+}
+
+export const FigureTitleNode = figureTextNode('figureTitle', 'p', 'cahier-figure-text cahier-figure-text--title')
+export const FigureSubtitleNode = figureTextNode('figureSubtitle', 'p', 'cahier-figure-text cahier-figure-text--subtitle')
+export const FigureAxisXNode = figureTextNode('figureAxisX', 'p', 'cahier-figure-text cahier-figure-text--axis-x')
+export const FigureAxisYNode = figureTextNode('figureAxisY', 'p', 'cahier-figure-text cahier-figure-text--axis-y')
+export const FigureLegendNode = figureTextNode('figureLegend', 'p', 'cahier-figure-text cahier-figure-text--legend')
+export const FigureSourceNode = figureTextNode('figureSource', 'p', 'cahier-figure-text cahier-figure-text--source')
+
 export const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
-  atom: true,
+  isolating: true,
+  content: 'figureTitle figureSubtitle figureAxisX figureAxisY figureLegend figureSource',
   draggable: true,
   selectable: true,
-  addAttributes() { return { spec: { default: null }, width: { default: 'full' }, align: { default: 'left' }, height: { default: 'normal' } } },
+  addAttributes() {
+    return {
+      spec: { default: null },
+      width: { default: 'full' },
+      align: { default: 'left' },
+      height: { default: 'normal' },
+      id: { default: null },
+    }
+  },
   parseHTML() { return [{ tag: 'figure[data-cahier-figure]' }] },
   renderHTML({ HTMLAttributes }) { return ['figure', mergeAttributes(HTMLAttributes, { 'data-cahier-figure': '', 'data-largeur': String(HTMLAttributes.width ?? 'full'), 'data-align': String(HTMLAttributes.align ?? 'left'), 'data-hauteur': String(HTMLAttributes.height ?? 'normal') }), 0] },
   addNodeView() { return VueNodeViewRenderer(FigureNodeView) },
@@ -265,6 +322,59 @@ export const CommandesTable = Extension.create({
   },
 })
 
+const FIGURE_TEXT_NAMES = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
+export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
+const isSuppressedFigureAuto = (tr: Transaction): boolean =>
+  Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
+
+export const FigureTextAutoExt = Extension.create({
+  name: 'figureTextAuto',
+  addStorage() {
+    return { suppress: false }
+  },
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    return [
+      new Plugin({
+        key: new PluginKey('figureTextAuto'),
+        appendTransaction(transactions, _oldState, newState) {
+          if ((editor?.storage as any)?.figureTextAuto?.suppress) return null
+          const userChanged = transactions.some((tr) => tr.docChanged && !isSuppressedFigureAuto(tr))
+          if (!userChanged) return null
+          let tr: Transaction | null = null
+          const markAutoFalse = (node: any, pos: number) => {
+            if (!FIGURE_TEXT_NAMES.has(node.type.name)) return
+            if ((node.attrs as Record<string, unknown>).auto === false) return
+            if (!tr) tr = newState.tr
+            tr.setNodeMarkup(pos, undefined, { ...(node.attrs as Record<string, unknown>), auto: false })
+          }
+          const touchRange = (newStart: number, newEnd: number) => {
+            const from = Math.min(Math.max(0, newStart), newState.doc.content.size)
+            const to = Math.min(Math.max(newEnd, newStart), newState.doc.content.size)
+            newState.doc.nodesBetween(from, to, markAutoFalse)
+            const $from = newState.doc.resolve(from)
+            for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d))
+          }
+          for (const transaction of transactions) {
+            if (!transaction.docChanged || isSuppressedFigureAuto(transaction)) continue
+            // Mark steps (bold/italic/colour/etc.) have empty step maps; read step ranges directly.
+            for (const step of transaction.steps as Array<{ from?: number; to?: number }>) {
+              if (typeof step.from === 'number' && typeof step.to === 'number') touchRange(step.from, step.to)
+            }
+            // Structural/text steps: use mapped ranges too (covers replacements).
+            transaction.mapping.maps.forEach((stepMap) => {
+              stepMap.forEach((_oldStart: number, _oldEnd: number, newStart: number, newEnd: number) => {
+                touchRange(newStart, newEnd)
+              })
+            })
+          }
+          return tr
+        },
+      }),
+    ]
+  },
+})
+
 export function extensionsCahier(): Extensions {
   return [
     StarterKit.configure({
@@ -278,6 +388,13 @@ export function extensionsCahier(): Extensions {
     HighlightMark,
     TextStyleCommands,
     TextAlignExt,
+    FigureTextAutoExt,
+    FigureTitleNode,
+    FigureSubtitleNode,
+    FigureAxisXNode,
+    FigureAxisYNode,
+    FigureLegendNode,
+    FigureSourceNode,
     FigureNode,
     ImageNode,
     TableExt.configure({ resizable: true, allowTableNodeSelection: true, cellMinWidth: 48 }),

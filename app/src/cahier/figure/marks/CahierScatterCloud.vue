@@ -22,8 +22,10 @@ import {
 } from '../cahierAxisTitle'
 import {
   nearestScatterPoint,
+  scatterAxisTitleGeometry,
   scatterGeometry,
   scatterTooltipAnchor,
+  type ScatterTitleBox,
 } from './cahierScatterGeometry'
 import type {
   CahierScatterPoint,
@@ -95,7 +97,7 @@ const props = withDefaults(defineProps<{
   formatTick: (value: number, digits: number) => formaterNombreFR(value, digits),
   domainStep: 5,
 })
-const emit = defineEmits<{ open: [key: string] }>()
+const emit = defineEmits<{ open: [key: string]; geometry: [box: ScatterTitleBox] }>()
 
 const scrollport = ref<HTMLElement | null>(null)
 const plot = ref<HTMLElement | null>(null)
@@ -171,6 +173,10 @@ const geometry = computed(() => {
   }
 })
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
+/** La boîte du titre Y suit la géométrie réelle du cadre (largeur mesurée, hauteur, titre). */
+const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geometry.value.height))
+watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
+onMounted(() => emit('geometry', titleBox.value))
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
 const minimumX = computed(() => props.xMinimum ?? 0)
 const minimumY = computed(() => props.yMinimum ?? 0)

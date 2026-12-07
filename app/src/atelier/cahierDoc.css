@@ -1,4 +1,4 @@
-﻿/* Shared document content styles for Cahier (renderer + editor). Both modes
+/* Shared document content styles for Cahier (renderer + editor). Both modes
  * must render identically: same class (.cahier-doc), same rhythm. */
 .cahier-doc {
   font-size: var(--cahier-font-size, 1rem);
@@ -90,3 +90,85 @@
 /* Figure in table fills cell width */
 .cahier-doc td > .cahier-figure-node,
 .cahier-doc th > .cahier-figure-node { max-width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+
+
+/* Figure text nodes (ADR-0052 / #1325) */
+/* The chart spans the figure's full width, as on origin/main: the y-axis title
+ * sits in the frame's own left rail, rotated about its top-left exactly like
+ * the frame's title span. No separate column narrows the plot. */
+.cahier-doc .cahier-figure-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "title"
+    "subtitle"
+    "chart"
+    "axisx"
+    "legend"
+    "source";
+  row-gap: 0;
+  align-items: start;
+}
+.cahier-doc .cahier-figure-texts { display: contents; }
+.cahier-doc .cahier-figure-text { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cahier-doc .cahier-figure-text--title { grid-area: title; font: var(--type-figure-title); letter-spacing: normal; text-align: left; color: var(--text-primary); }
+.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; margin-top: 2px; font: var(--type-figure-legend); text-align: left; color: var(--cahier-default, var(--text-secondary)); }
+/* Rotated in the frame's rail: the layout box lies across the plot, then turns
+ * about its top-left corner, so its left edge stays at 8px and its vertical
+ * extent fills the plot's inner height. Editable: the caret follows the text. */
+.cahier-doc .cahier-figure-text--axis-y {
+  grid-area: chart;
+  align-self: start;
+  justify-self: start;
+  position: relative;
+  z-index: 1;
+  left: 8px;
+  top: calc(100% - var(--figure-axis-y-bottom));
+  width: var(--figure-plot-height);
+  text-align: center;
+  white-space: normal;
+  line-height: 1.2;
+  transform-origin: top left;
+  transform: rotate(-90deg);
+  font: var(--type-figure-label);
+  letter-spacing: var(--type-figure-label-tracking);
+  text-transform: uppercase;
+  color: var(--cahier-default, var(--text-secondary));
+  pointer-events: auto;
+}
+.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; margin-top: 4px; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: 8px; padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
+/* ProseMirror's empty-block break is a flex item here; it would add a second gap. */
+.cahier-doc .cahier-figure-text--legend > br.ProseMirror-trailingBreak { display: none; }
+.cahier-doc .cahier-figure-text--source {
+  grid-area: source;
+  margin-top: 8px;
+  display: block;
+  font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata);
+  letter-spacing: var(--text-caption-tracking);
+  color: var(--cahier-default, var(--text-secondary));
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
+/* The in-plot controls fade at rest, as on origin/main. */
+.cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 0; transition: opacity 120ms ease-out; }
+.cahier-doc .cahier-figure-node:hover .cahier-scatter-tools,
+.cahier-doc .cahier-figure-node:focus-within .cahier-scatter-tools { opacity: 1; }
+@media (hover: none) {
+  .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 1; }
+}
+
+/* Hide toggles */
+.cahier-doc [data-cahier-figure][data-hide-title] .cahier-figure-text--title,
+.cahier-doc [data-cahier-figure][data-hide-subtitle] .cahier-figure-text--subtitle,
+.cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-x,
+.cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-y,
+.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-text--legend,
+.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-legend-area,
+.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-text--source,
+.cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-sources-area { display: none !important; }
+
+.cahier-doc .cahier-figure__sources-label { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }
+.cahier-doc .cahier-figure__source-derived { color: var(--cahier-default); font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); }

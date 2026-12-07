@@ -20,16 +20,15 @@ import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
-import type { FigureAlignment, FigureDisplay, CahierFigureSpec } from './types'
+import type { CahierFigureSpec } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
   composeFigure, type FigureAxis, type FigureModel,
 } from './grammar'
 import type { PositionDeplacement } from '@/cahier/content'
 import {
-  FIGURE_ALIGNEMENT_SOUS_TITRE_LABEL, FIGURE_ALIGNEMENT_TITRE_LABEL, FIGURE_ALIGNER_GAUCHE_LABEL,
-  FIGURE_CENTRER_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_ELEMENT_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL,
-  FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT, FIGURE_REGLAGES_LABEL, FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
+  FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
+  FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
   FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
   FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL,
   FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
@@ -52,8 +51,6 @@ const props = withDefaults(defineProps<{
   loading?: boolean
   /** Le message d'erreur des lectures ; le vide n'est alors jamais montré. */
   erreur?: string | null
-  /** Ouvre le panneau de réglages (piloté par la boîte à outils). */
-  settingsOpen?: boolean
   /** Hauteur de la figure (compacte / normale / haute). */
   height?: 'compact' | 'normal' | 'tall'
 }>(), {
@@ -61,7 +58,6 @@ const props = withDefaults(defineProps<{
   editable: true,
   loading: false,
   erreur: null,
-  settingsOpen: false,
   height: 'normal',
 })
 
@@ -83,7 +79,6 @@ const modele = computed<FigureModel>(() => composeFigure({
   discovery: props.discovery,
 }))
 
-const reglagesOuverts = computed(() => props.settingsOpen ?? false)
 const regionId = computed(() => `${props.uid}-nuage`)
 
 const territoires = computed(() => new Map(modele.value.points.map((point) => [point.key, point.territory])))
@@ -145,18 +140,6 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 const domainKey = computed(() => JSON.stringify(props.figure.encodings))
 const plotLabel = computed(() => figurePlotLabel(modele.value.points.length, modele.value.title))
 
-const elements: Array<{ key: keyof FigureDisplay; label: string; visible: () => boolean }> = [
-  { key: 'title', label: FIGURE_ELEMENT_TITRE_LABEL, visible: () => modele.value.titleVisible },
-  { key: 'subtitle', label: FIGURE_ELEMENT_SOUS_TITRE_LABEL, visible: () => modele.value.subtitleVisible },
-  { key: 'axisTitles', label: FIGURE_ELEMENT_AXES_LABEL, visible: () => modele.value.axes.x?.visible ?? false },
-  { key: 'legend', label: FIGURE_LEGENDE_LABEL, visible: () => modele.value.legend.visible },
-  { key: 'sources', label: SOURCES_LABEL, visible: () => modele.value.sources.visible },
-]
-
-function basculer(key: keyof FigureDisplay): void {
-  emit('update', { ...props.figure, display: { ...props.figure.display, [key]: !props.figure.display[key] } })
-}
-
 function ecrireTextes(texts: CahierFigureSpec['texts']): void {
   emit('update', { ...props.figure, texts })
 }
@@ -167,13 +150,6 @@ function ecrireTexte(cle: keyof CahierFigureSpec['texts'], valeur: string): void
   if (valeur) texts[cle] = valeur
   else delete texts[cle]
   ecrireTextes(texts)
-}
-
-function definirAlignement(cle: 'title' | 'subtitle', valeur: FigureAlignment): void {
-  emit('update', {
-    ...props.figure,
-    alignments: { ...props.figure.alignments, [cle]: valeur },
-  })
 }
 
 function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
@@ -233,59 +209,6 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       @dragstart="emit('dragstart', $event)"
       @dragend="emit('dragend')"
     />
-
-    <div
-      v-if="props.editable && reglagesOuverts"
-      class="cahier-figure__reglages"
-      :aria-label="FIGURE_REGLAGES_LABEL"
-    >
-      <label v-for="element in elements" :key="element.key" class="cahier-figure__reglage">
-        <input
-          type="checkbox"
-          :checked="element.visible()"
-          @change="basculer(element.key)"
-        />
-        {{ element.label }}
-      </label>
-      <div class="cahier-figure__alignement">
-        <span class="cahier-figure__alignement-label">{{ FIGURE_ALIGNEMENT_TITRE_LABEL }}</span>
-        <button
-          type="button"
-          class="cahier-figure__alignement-bouton"
-          data-cle="title"
-          data-valeur="gauche"
-          :aria-pressed="modele.titleAlign === 'gauche'"
-          @click="definirAlignement('title', 'gauche')"
-        >{{ FIGURE_ALIGNER_GAUCHE_LABEL }}</button>
-        <button
-          type="button"
-          class="cahier-figure__alignement-bouton"
-          data-cle="title"
-          data-valeur="centre"
-          :aria-pressed="modele.titleAlign === 'centre'"
-          @click="definirAlignement('title', 'centre')"
-        >{{ FIGURE_CENTRER_LABEL }}</button>
-      </div>
-      <div class="cahier-figure__alignement">
-        <span class="cahier-figure__alignement-label">{{ FIGURE_ALIGNEMENT_SOUS_TITRE_LABEL }}</span>
-        <button
-          type="button"
-          class="cahier-figure__alignement-bouton"
-          data-cle="subtitle"
-          data-valeur="gauche"
-          :aria-pressed="modele.subtitleAlign === 'gauche'"
-          @click="definirAlignement('subtitle', 'gauche')"
-        >{{ FIGURE_ALIGNER_GAUCHE_LABEL }}</button>
-        <button
-          type="button"
-          class="cahier-figure__alignement-bouton"
-          data-cle="subtitle"
-          data-valeur="centre"
-          :aria-pressed="modele.subtitleAlign === 'centre'"
-          @click="definirAlignement('subtitle', 'centre')"
-        >{{ FIGURE_CENTRER_LABEL }}</button>
-      </div>
-    </div>
 
     <CahierScatterCloud
       v-if="modele.mark === 'point'"

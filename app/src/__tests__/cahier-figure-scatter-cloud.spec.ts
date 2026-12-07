@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import {
   nearestScatterPoint,
+  scatterAxisTitleGeometry,
   scatterGeometry,
   scatterTooltipAnchor,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
@@ -189,6 +190,17 @@ describe('scatter geometry (shared)', () => {
   it('keeps the plot margins and steps the height down on narrow plots', () => {
     expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 38, right: 26, bottom: 58, left: 88 } })
     expect(scatterGeometry(760).height).toBe(340)
+  })
+
+  it('derives the rotated title box from the plot geometry for every Hauteur (#1328)', () => {
+    for (const [height, plotHeight] of [[240, 144], [340, 244], [480, 384]] as const) {
+      const box = scatterAxisTitleGeometry(height)
+      expect(box).toEqual({
+        plotHeight,
+        bottomMargin: 58,
+        centreFromTop: 38 + plotHeight / 2,
+      })
+    }
   })
 
   it('derives tick precision from the tick step, so labels stay distinct', () => {

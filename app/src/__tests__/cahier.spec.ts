@@ -60,15 +60,27 @@ describe('cahier - modèle v3 (document)', () => {
     const figure = { ...figureNuage(), texts: { title: 'Un titre', x: 'Abscisses' }, display: { title: true, axisTitles: false, legend: true, sources: false } }
     const cahier: Cahier = { ...cahierV3(), pages: [{ id: 'page-1', title: 'T', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] } }] }
     const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
-    expect(relu).toEqual({ ok: true, cahier })
-    expect(cahierFigures(cahier)).toEqual([figure])
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(cahierFigures(relu.cahier)).toEqual([figure])
+    const node = (relu.cahier as any).pages[0].document.content[0] as any
+    expect(node.type).toBe('figure')
+    expect(node.content.map((n: any) => n.type)).toEqual(['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'])
+    expect(node.content[0].content[0].text).toBe('Un titre')
+    expect(node.content[2].content[0].text).toBe('Abscisses')
   })
 
   it('accepte les alignements de figure (#1306) et les relit', () => {
     const figure: CahierFigureSpec = { ...figureNuage(), display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }, texts: { title: 'Un titre', subtitle: 'Une précision', x: 'Abscisses', y: 'Ordonnées', legend: 'Communes littorales' }, alignments: { title: 'centre', subtitle: 'gauche' } }
     const cahier: Cahier = { ...cahierV3(), pages: [{ id: 'page-1', title: 'T', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] } }] }
     const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
-    expect(relu).toEqual({ ok: true, cahier })
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(cahierFigures(relu.cahier)).toEqual([figure])
+    const node = (relu.cahier as any).pages[0].document.content[0] as any
+    expect(node.content[0].attrs?.textAlign).toBe('center')
+    expect(node.content[0].content[0].text).toBe('Un titre')
+    expect(node.content[1].content[0].text).toBe('Une précision')
   })
 
   it('refuse une version inconnue par son nom', () => {

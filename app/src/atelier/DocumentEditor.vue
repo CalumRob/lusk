@@ -14,7 +14,8 @@ import { extensionsCahier, dansTableau } from './editorSchema'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureColours, FigureDisplay } from '@/cahier/figure/types'
+import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -82,6 +83,8 @@ const editor = useEditor({
       return filterSlice(slice)
     },
   },
+  onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
+  onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
   onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument) },
 })
 
@@ -91,7 +94,14 @@ watch(() => props.modelValue, (v) => {
   if (!ed) return
   const current = JSON.stringify(ed.getJSON())
   const next = JSON.stringify(v)
-  if (current !== next) ed.commands.setContent(v as JSONContent, { emitUpdate: false })
+  if (current !== next) {
+    ;(ed.storage as any).figureTextAuto.suppress = true
+    try {
+      ed.commands.setContent(v as JSONContent, { emitUpdate: false })
+    } finally {
+      ;(ed.storage as any).figureTextAuto.suppress = false
+    }
+  }
 })
 
 onBeforeUnmount(() => { editor.value?.destroy() })
@@ -109,38 +119,103 @@ const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
 const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
 const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
 const fontSize = computed(() => (editor.value?.getAttributes('textStyle')?.fontSize as string | null) ?? null)
+const fontFamily = computed(() => (editor.value?.getAttributes('textStyle')?.fontFamily as string | null) ?? null)
 const textAlign = computed(() => {
   const ed = editor.value
   if (!ed) return 'left'
-  const p = ed.getAttributes('paragraph')?.textAlign
-  const h = ed.getAttributes('heading')?.textAlign
-  return String(p || h || 'left')
+  const attrs = ['paragraph', 'heading', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
+    .map((t) => (ed.getAttributes(t) as any)?.textAlign)
+    .find((v) => v)
+  return String(attrs || 'left')
 })
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
-const figureSettingsOpen = ref(false)
-if (figureCtx) (figureCtx as any).figureSettingsOpen = figureSettingsOpen
+
+const META_AUTO_SYNC = 'cahierFigureAutoSync'
+
+function syncFigureDefaults(ed: Editor | undefined = editor.value) {
+  if (!ed || !figureCtx) return
+  const reference = figureCtx.reference.value as any
+  const cohorts = figureCtx.cohorts.value as any
+  const discovery = figureCtx.discovery.value as any
+  const loading = figureCtx.loading.value
+  // Don't compose/sync while context is not ready or while data is still loading.
+  // Composing with empty cohorts wipes auto texts to empty/"loading" defaults on reload.
+  if (!reference || !discovery || loading) return
+  const { state } = ed
+  const replacements: { from: number; to: number; text: string }[] = []
+  state.doc.descendants((node, pos) => {
+    if (node.type.name !== 'figure') return
+    const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
+    if (!spec) return
+    const model = composeFigure({ spec, reference, cohorts, discovery })
+    if (!model) return
+    const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
+    node.forEach((child, offset) => {
+      const name = child.type.name as NomNoeudTexteFigure
+      if (!((RÔLE_PAR_NOEUD as any)[name])) return
+      if ((child.attrs as any).auto === false) return
+      const wanted = String((defaults as any)[name] ?? '')
+      const current = child.textContent
+      if (current === wanted) return
+      const from = pos + 1 + offset + 1
+      const to = from + child.content.size
+      replacements.push({ from, to, text: wanted })
+    })
+  })
+  if (!replacements.length) return
+  let tr = state.tr
+  for (let i = replacements.length - 1; i >= 0; i--) {
+    const r = replacements[i]!
+    if (r.text) tr = tr.insertText(r.text, r.from, r.to)
+    else if (r.from !== r.to) tr = tr.delete(r.from, r.to)
+  }
+  if (!tr.docChanged) return
+  tr.setMeta(META_AUTO_SYNC, true)
+  tr.setMeta('addToHistory', false)
+  ed.view.dispatch(tr)
+}
+
+if (figureCtx) {
+  watch(
+    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value] as const,
+    () => syncFigureDefaults(),
+  )
+}
+watch(editor, (ed) => { if (ed) syncFigureDefaults(ed) })
+
+function findFigureSelection(ed: Editor | undefined): { node: PMNode; pos: number } | null {
+  const sel = ed?.state.selection
+  if (!sel) return null
+  const nodeSelection = sel as typeof sel & { node?: PMNode }
+  if (nodeSelection.node?.type.name === 'figure') return { node: nodeSelection.node, pos: sel.from }
+  const $from = sel.$from
+  if (!$from) return null
+  for (let d = $from.depth; d > 0; d--) {
+    const node = $from.node(d)
+    if (node.type.name === 'figure') return { node, pos: $from.before(d) }
+  }
+  return null
+}
 const isFigure = computed(() => {
   const ed = editor.value
   if (!ed) return false
-  const sel = ed.state.selection as any
-  return sel?.node?.type?.name === 'figure'
+  return Boolean(findFigureSelection(ed))
 })
 const figureAttrs = computed(() => {
   const ed = editor.value
   if (!ed) return null
-  const sel = ed.state.selection as any
-  if (sel?.node?.type?.name !== 'figure') return null
-  return (sel.node.attrs ?? {}) as Record<string, unknown>
+  return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
 const figureBuilderOpen = ref(false)
-watch(isFigure, (v) => { if (!v) { figureBuilderOpen.value = false; figureSettingsOpen.value = false } })
+watch(isFigure, (v) => { if (!v) figureBuilderOpen.value = false })
 const figureMarkColor = computed(() => {
-  const spec = (figureAttrs.value as any)?.spec
+  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   return spec?.colours?.mark ?? null
 })
 const figureCategories = computed(() => {
-  const spec = (figureAttrs.value as any)?.spec
+  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   if (!spec || !spec.encodings?.colour || !figureCtx) return [] as Array<{ key: string; label: string; color: string }>
+  const colourCell = spec.encodings.colour
   try {
     const model = composeFigure({
       spec,
@@ -155,7 +230,7 @@ const figureCategories = computed(() => {
     let labels: string[] = domain.map((v: unknown) => String(v))
     // fallback: distinct values from cohort rows for the colour cell
     if (!labels.length) {
-      const cell = spec.encodings.colour
+      const cell = colourCell
       const cohorts = (figureCtx.cohorts.value ?? []) as any[]
       const match = cohorts.find((c: any) => c?.cell?.resource === cell.resource && JSON.stringify(c?.cell?.coordinates ?? {}) === JSON.stringify(cell.coordinates ?? {}))
       const rows = Array.isArray(match?.rows) ? match.rows : []
@@ -165,8 +240,8 @@ const figureCategories = computed(() => {
     }
     // final fallback: if colour encoding exists but no data, show the encoding's own label as a single category
     if (!labels.length) {
-      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === spec.encodings.colour.resource)
-      labels = [res?.label ?? spec.encodings.colour.resource]
+      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === colourCell.resource)
+      labels = [res?.label ?? colourCell.resource]
     }
     return labels.map((label: string, i: number) => ({
       key: String(label),
@@ -179,7 +254,28 @@ const figureCategories = computed(() => {
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
-function insertFigure(spec: CahierFigureSpec) { chain()?.insertContent({ type: 'figure', attrs: { spec, id: nextFigureId() } }).run() }
+function insertFigure(spec: CahierFigureSpec) {
+  const ed = editor.value
+  if (!ed) return
+  ;(ed.storage as any).figureTextAuto.suppress = true
+  try {
+    ed.chain().focus().insertContent({
+      type: 'figure',
+      attrs: { spec, id: nextFigureId() },
+      content: [
+        { type: 'figureTitle', attrs: { auto: true } },
+        { type: 'figureSubtitle', attrs: { auto: true } },
+        { type: 'figureAxisX', attrs: { auto: true } },
+        { type: 'figureAxisY', attrs: { auto: true } },
+        { type: 'figureLegend', attrs: { auto: true } },
+        { type: 'figureSource', attrs: { auto: true } },
+      ],
+    }).run()
+  } finally {
+    ;(ed.storage as any).figureTextAuto.suppress = false
+  }
+  syncFigureDefaults(ed)
+}
 function insertImage() { chain()?.insertContent({ type: 'image', attrs: { src: null, alt: '', width: 'full' } }).run() }
 
 function setFontSizePx(px: number) {
@@ -206,14 +302,14 @@ const toolbarState = computed(() => ({
   textColor: textColor.value,
   highlightColor: highlightColor.value,
   fontSize: fontSize.value,
+  fontFamily: fontFamily.value,
   textAlign: textAlign.value,
   isFigure: isFigure.value,
   figureAttrs: figureAttrs.value,
   figureMarkColor: figureMarkColor.value,
   figureCategories: figureCategories.value,
   figureBuilderOpen: figureBuilderOpen.value,
-  figureSpec: ((figureAttrs.value as any)?.spec ?? null),
-  figureSettingsOpen: figureSettingsOpen.value,
+  figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
 const toolbarActions = {
@@ -243,59 +339,72 @@ const toolbarActions = {
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
   stepFontSize: (delta: number) => stepFontSize(delta),
+  setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name === 'figure') {
-      ed.chain().focus().updateAttributes('figure', { [name]: value }).run()
-    }
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const tr = ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, [name]: value })
+    ed.view.dispatch(tr)
   },
   setFigureMarkColor: (color: string | null) => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name !== 'figure') return
-    const spec = { ...(sel.node.attrs?.spec ?? {}) }
-    const colours = { ...(spec.colours ?? {}) }
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    const colours: FigureColours = { ...(spec.colours ?? {}) }
     if (color) colours.mark = color
     else delete colours.mark
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
-    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   setFigureCategoryColor: (key: string, color: string | null) => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name !== 'figure') return
-    const spec = { ...(sel.node.attrs?.spec ?? {}) }
-    const colours = { ...(spec.colours ?? {}) }
-    const categories = { ...(colours.categories ?? {}) }
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    const colours: FigureColours = { ...(spec.colours ?? {}) }
+    const categories: Record<string, string> = { ...(colours.categories ?? {}) }
     if (color) categories[key] = color
     else delete categories[key]
     if (Object.keys(categories).length === 0) delete colours.categories
     else colours.categories = categories
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
-    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   editFigure: () => { figureBuilderOpen.value = !figureBuilderOpen.value },
-  toggleFigureSettings: () => { figureSettingsOpen.value = !figureSettingsOpen.value },
-  closeFigureBuilder: () => { figureBuilderOpen.value = false },
-  applyFigureSpec: (spec: unknown) => {
-    const ed = editor.value as any
+  setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
+    const ed = editor.value
     if (!ed) return
-    const sel = ed.state.selection
-    if (sel?.node?.type?.name !== 'figure') return
-    ed.chain().focus().updateAttributes('figure', { spec }).run()
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    spec.display = { ...spec.display, [key]: value }
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
+  },
+  closeFigureBuilder: () => { figureBuilderOpen.value = false },
+  applyFigureSpec: (spec: CahierFigureSpec) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
     figureBuilderOpen.value = false
+    syncFigureDefaults(ed)
   },
   removeFigure: () => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
-    ed.chain().focus().deleteSelection().run()
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const tr = ed.state.tr.delete(found.pos, found.pos + found.node.nodeSize)
+    ed.view.dispatch(tr)
   },
 }
 
@@ -321,12 +430,12 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :text-color="textColor"
         :highlight-color="highlightColor"
         :font-size="fontSize"
+        :font-family="fontFamily"
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
         :figure-mark-color="figureMarkColor"
         :figure-categories="figureCategories"
-        :figure-settings-open="figureSettingsOpen"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -353,13 +462,14 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-highlight="(v) => toolbarActions.setHighlight(v)"
         @step-font-size="(d) => toolbarActions.stepFontSize(d)"
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
+        @set-font-family="(v) => toolbarActions.setFontFamily(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
         @edit-figure="() => toolbarActions.editFigure()"
         @remove-figure="() => toolbarActions.removeFigure()"
-        @toggle-figure-settings="() => toolbarActions.toggleFigureSettings()"
+        @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
       />
     </div>
   </div>
@@ -373,7 +483,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
 .cahier-editor :deep(.ProseMirror.resize-cursor) { cursor: col-resize; }
 .cahier-editor :deep(.ProseMirror .ProseMirror-selectednode) { outline: 2px solid var(--accent-primary, #b3261e); outline-offset: 2px; }
 @media (max-width: 760px) {
-  .cahier-editor__mobile-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+  .cahier-editor__mobile-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .cahier-editor__mobile-bar::-webkit-scrollbar { display: none; }
   .cahier-editor__mobile-bar :deep(.ed-toolbar) { flex-wrap: nowrap; min-width: max-content; }
   .cahier-editor__mobile-bar :deep(.ed-toolbar__main),
   .cahier-editor__mobile-bar :deep(.ed-toolbar__context) { flex-wrap: nowrap; }
