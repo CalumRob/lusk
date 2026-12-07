@@ -131,6 +131,9 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   const cohorts = figureCtx.cohorts.value as any
   const discovery = figureCtx.discovery.value as any
   const loading = figureCtx.loading.value
+  // Don't compose/sync while context is not ready or while data is still loading.
+  // Composing with empty cohorts wipes auto texts to empty/"loading" defaults on reload.
+  if (!reference || !discovery || loading) return
   const { state } = ed
   const replacements: { from: number; to: number; text: string }[] = []
   state.doc.descendants((node, pos) => {
@@ -139,6 +142,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     if (!spec) return
     let model: any = null
     try { model = composeFigure({ spec, reference, cohorts, discovery }) } catch { model = null }
+    if (!model) return
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     node.forEach((child, offset) => {
       const name = child.type.name as NomNoeudTexteFigure

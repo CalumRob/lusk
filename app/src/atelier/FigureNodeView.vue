@@ -23,9 +23,9 @@ interface AttrsFigure {
 }
 
 export interface FigureContext {
-  reference: { value: readonly Territoire[] }
+  reference: { value: readonly Territoire[] | null }
   cohorts: { value: readonly AdmittedCohort[] }
-  discovery: { value: readonly FigureDiscoveryResource[] }
+  discovery: { value: readonly FigureDiscoveryResource[] | null }
   loading: { value: boolean }
   erreur: { value: string | null }
   editable: { value: boolean }
@@ -138,13 +138,15 @@ let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
 function buildModel(): void {
   const s = spec.value
-  if (!s || !ctx) { modele.value = null; return }
-  modele.value = composeFigure({
-    spec: s,
-    reference: ctx.reference.value,
-    cohorts: ctx.cohorts.value,
-    discovery: ctx.discovery.value,
-  })
+  const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
+  const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
+  const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
+  if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
+  try {
+    modele.value = composeFigure({ spec: s, reference, cohorts, discovery })
+  } catch {
+    modele.value = null
+  }
 }
 watch(
   () => {
@@ -154,7 +156,9 @@ watch(
   },
   () => {
     const s = spec.value
-    if (!s || !ctx) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; return }
+    const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
+    const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
+    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
     const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
     const refs = [ctx.reference.value, ctx.cohorts.value, ctx.discovery.value] as const
@@ -235,12 +239,12 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-hide-legend="!display.legend ? '' : undefined"
     :data-hide-sources="!display.sources ? '' : undefined"
   >
-    <div v-if="spec && ctx && modele" class="cahier-figure-grid">
+    <div v-if="spec" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
 
       <div class="cahier-figure-chart-area">
         <CahierScatterCloud
-          v-if="modele.mark === 'point'"
+          v-if="modele && modele.mark === 'point'"
           class="cahier-figure__nuage"
           :points="scatterPoints"
           title=""
@@ -258,9 +262,9 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :plot-height="CAHIER_SCATTER_HEIGHTS[height]"
           :plot-label="plotLabel"
           :empty-text="modele.emptyText ?? ''"
-          :loading="ctx.loading.value && scatterPoints.length === 0"
+          :loading="Boolean(ctx?.loading.value) && scatterPoints.length === 0"
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
-          :error-text="scatterPoints.length === 0 ? (ctx.erreur.value ?? '') : ''"
+          :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
           @geometry="onGeometry"
         >
@@ -268,7 +272,8 @@ const layoutStyle = computed<Record<string, string>>(() => ({
                its rail from `y-title` but draws no second copy. -->
           <template #y-title />
         </CahierScatterCloud>
-        <p v-else class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
+        <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
+        <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
 
     </div>
