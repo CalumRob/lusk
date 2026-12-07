@@ -934,7 +934,7 @@ convertir_collection_membres_cellules <- function(artefact, rows) {
     target_type = as.character(faits$territory_type),
     axis_length = rep(2L, n),
     values = I(lapply(seq_len(n), function(i) c(1, as.numeric(isTRUE(faits$convention_valant_ort[[i]]))))),
-    values_boolean = I(lapply(seq_len(n), function(i) c(TRUE, isTRUE(faits$convention_valant_ort[[i]])))),
+    values_boolean = I(rep(list(NULL), n)),
     statuses = I(rep(list(as.integer(c(unname(CELLULE_STATUT_CODES[["measured"]]),
                                         unname(CELLULE_STATUT_CODES[["measured"]])))), n)),
     reasons = I(rep(list(NULL), n)),

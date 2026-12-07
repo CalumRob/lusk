@@ -194,11 +194,18 @@ def cellule_store_fixture(*, include_aedar=False, cellules=None):
 
         main.app.dependency_overrides[main.get_repository] = lambda: ReadRepository(
             _Pool(config["LUSK_TEST_READ_DSN"], schema, checked))
+        # catalogue is DB-built; override to avoid stale/static catalogue missing
+        # resources published by this fixture.
+        from api.resource_catalogue import default_resource_grammar
+        main.app.dependency_overrides[main.get_resource_catalogue] = lambda: ReadRepository(
+            _Pool(config["LUSK_TEST_READ_DSN"], schema, checked)).resource_catalogue(
+                default_resource_grammar())
         main.pool.cache_clear()
         fixture.client = TestClient(main.app)
         yield fixture
     finally:
         main.app.dependency_overrides.pop(main.get_repository, None)
+        main.app.dependency_overrides.pop(main.get_resource_catalogue, None)
         if previous is not None:
             main.app.dependency_overrides[main.get_repository] = previous
         main.pool.cache_clear()
@@ -1082,15 +1089,15 @@ def _collection_requests(conn, resource_id, kind):
                                      'members': [{'type': 'commune', 'id': 'c1'}, {'type': 'commune', 'id': 'c2'}]}}),
             ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
         ]
-    target = {'kind': 'territory', 'type': 'epci', 'id': 'e1'}
-    cohort = {'kind': 'territory_cohort', 'type': 'epci'}
+    target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
+    cohort = {'kind': 'territory_cohort', 'type': 'commune'}
     return [
         ('facts', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}),
         ('fixed', {'resource': resource_id, 'target': target,
                    'intent': {'kind': 'fixed_comparison', 'context': 'default'}}),
         ('selected', {'resource': resource_id, 'target': target,
                       'intent': {'kind': 'selected_comparison',
-                                 'members': [{'type': 'epci', 'id': 'e1'}, {'type': 'epci', 'id': 'e2'}]}}),
+                                 'members': [{'type': 'commune', 'id': 'c1'}, {'type': 'commune', 'id': 'c2'}]}}),
         ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
     ]
 

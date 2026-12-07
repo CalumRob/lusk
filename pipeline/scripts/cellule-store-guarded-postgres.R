@@ -211,7 +211,7 @@ tryCatch({
     stamp <- function(id) vintages[vintages$id == id, , drop = FALSE]
     grant <- stamp("subventions_scdl")
     labels <- unlist(metadata$indicator_pages$subventions_par_domaine$list$categories)[1:2]
-    grants <- data.frame(territoire = "e1", type = "epci",
+    grants <- data.frame(territoire = "c1", type = "commune",
       annee = as.integer(metadata$indicator_pages$subventions_annuelles$comparison$dimension),
       programme_libl = labels, montant = c(100, 200), vintage_source = grant$source,
       vintage_version = grant$version, vintage_date_reference = grant$date_reference,
