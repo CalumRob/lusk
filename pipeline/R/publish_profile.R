@@ -34,12 +34,7 @@ project_declared_profile_comparisons <- function(profiles, territory_reference,
     if (is.null(d$comparison_direction) || is.null(d$comparison_detail) ||
         length(d$comparison_detail) != 1L || is.na(d$comparison_detail) ||
         !nzchar(d$comparison_detail)) next
-    # DPE's declared comparison is exactly the scalar facet. It is deliberately
-    # not copied into profile comparison storage; publication/API consume the
-    # shared scalar comparison tables by this descriptor reference.
-    if (!is.null(d$comparison_scalar)) {
-      next
-    }
+
     if (!d$comparison_direction %in% c("high", "low")) stop("Invalid declared profile comparison direction", call.=FALSE)
     facts <- profile$facts[profile$facts$detail == detail & profile$facts$sex == ifelse(is.na(sex), "", sex),,drop=FALSE]
     if (!nrow(facts)) stop(sprintf("Declared profile comparison facet is empty: %s", id),call.=FALSE)
@@ -164,16 +159,11 @@ validate_declared_profile <- function(facts, descriptor, axes, eligible_territor
     stop("Profile axes differ from declared metadata", call. = FALSE)
   if (!"unit" %in% names(details) || anyNA(details$unit) || any(!nzchar(details$unit)))
     stop("Profile detail units must be declared", call.=FALSE)
-  scalar_facet <- !is.null(descriptor$comparison_scalar)
-  if ((!scalar_facet && (length(descriptor$comparison_detail) != 1L || is.na(descriptor$comparison_detail) ||
+  if (length(descriptor$comparison_detail) != 1L || is.na(descriptor$comparison_detail) ||
       !descriptor$comparison_detail %in% details$axis_key ||
       (length(descriptor$sexes) && (length(descriptor$comparison_sex) != 1L || is.na(descriptor$comparison_sex) ||
        !descriptor$comparison_sex %in% sexes$axis_key)) ||
-      (!length(descriptor$sexes) && !is.na(descriptor$comparison_sex)))) ||
-      (scalar_facet && (!is.na(descriptor$comparison_detail) || !is.na(descriptor$comparison_sex) ||
-        !grepl("^[a-z][a-z0-9_]{0,95}$", descriptor$comparison_scalar) ||
-        length(descriptor$required_scalar_version) != 1L || is.na(descriptor$required_scalar_version) ||
-        !nzchar(descriptor$required_scalar_version))) ||
+      (!length(descriptor$sexes) && !is.na(descriptor$comparison_sex)) ||
       length(descriptor$comparison_direction) != 1L ||
       !descriptor$comparison_direction %in% c("high", "low"))
     stop("Profile comparison facet differs from declared axes or direction", call. = FALSE)
@@ -278,13 +268,12 @@ project_structure_age_profile <- function(indicateurs, metadata, territoires = N
     vintages = vintages, datasets = datasets, eligible_territories = eligible)
 }
 
-project_dpe_profile <- function(canonical, metadata, scalar_version) {
+project_dpe_profile <- function(canonical, metadata) {
   page <- metadata$indicator_pages$distribution_dpe
   policy <- metadata$profile_contracts$distribution_dpe
   if (is.null(page) || is.null(policy) || !identical(policy$completeness, "dense_complete") ||
-      is.null(page$comparison$indicator) || is.null(page$distribution$signature) ||
-      length(scalar_version) != 1L || is.na(scalar_version) || !nzchar(scalar_version))
-    stop("DPE profile and scalar dependency must be declared", call.=FALSE)
+      is.null(page$distribution$signature))
+    stop("DPE profile must be declared", call.=FALSE)
   rows <- canonical$indicateurs
   territories <- canonical$territoires
   details <- unlist(page$distribution$signature, use.names=FALSE)
@@ -305,10 +294,12 @@ project_dpe_profile <- function(canonical, metadata, scalar_version) {
   facts <- data.frame(territory_id=rows$territoire, territory_type=rows$type, detail=rows$detail,
     sex="", value=rows$value, status=status, stringsAsFactors=FALSE)
   axes <- data.frame(axis_name="detail", axis_key=details, label=unname(labels[details]), ordinal=seq_along(details)-1L, unit=page$unit)
+  comparison_detail <- page$comparison$detail
+  if (is.null(comparison_detail) || length(comparison_detail) != 1L || is.na(comparison_detail) || !nzchar(comparison_detail))
+    comparison_detail <- details[[1L]]
   descriptor <- list(indicator_id=page$indicator, theme_id=metadata$theme, levels=unlist(page$levels),
     details=details, sexes=character(), label=page$label, unit=page$unit, source=source_ids,
-    comparison_detail=NA_character_, comparison_sex=NA_character_, comparison_direction=page$comparison$direction,
-    comparison_scalar=page$comparison$indicator, required_scalar_version=scalar_version,
+    comparison_detail=comparison_detail, comparison_sex=NA_character_, comparison_direction=page$comparison$direction,
     completeness=policy$completeness)
   eligible <- unique(data.frame(territory_id=territories$territoire[territories$type %in% descriptor$levels],
     territory_type=territories$type[territories$type %in% descriptor$levels], stringsAsFactors=FALSE))
@@ -477,13 +468,6 @@ publish_registered_profile <- function(registry, name, canonical, db, additional
       stop("Territory reference has no committed publication marker", call.=FALSE)
     for (profile in profiles) {
       db$validate_territories(profile$eligible_territories, profile$descriptor)
-      if (!is.null(profile$descriptor$comparison_scalar)) {
-        scalar <- db$marker("scalar_observation")
-        if (!nrow(scalar) || !identical(as.character(scalar$content_version[[1L]]), profile$descriptor$required_scalar_version) ||
-            !identical(as.character(scalar$reference_content_version[[1L]]), as.character(reference$content_version[[1L]])))
-          stop("Profile scalar dependency is stale or incompatible", call.=FALSE)
-        db$validate_scalar_facet(profile$descriptor)
-      }
     }
     },
     publish_content = function(version_arg, reference_arg) publisher$publish(projection, db, version),
@@ -553,8 +537,6 @@ register_structure_age_profile_publisher <- function(registry, metadata) {
     comparison_sex = .profil_champ(d, "comparison_sex", NA_character_),
     comparison_direction = as.character(.profil_champ(d, "comparison_direction", "none"))[[1L]],
     theme_id = .profil_champ(d, "theme_id", NA_character_),
-    comparison_scalar = .profil_champ(d, "comparison_scalar", NA_character_),
-    required_scalar_version = .profil_champ(d, "required_scalar_version", NA_character_),
     denominator_semantics = .profil_champ(d, "denominator_semantics", NA_character_),
     detail_units_required = isTRUE(.profil_champ(d, "detail_units_required", FALSE)),
     stringsAsFactors = FALSE)
@@ -655,16 +637,14 @@ lignes_profil_persistees <- function(artefact) {
     .profil_champ(d, "comparison_sex", NA_character_),
     as.character(.profil_champ(d, "comparison_direction", "none"))[[1L]],
     .profil_champ(d, "theme_id", NA_character_),
-    .profil_champ(d, "comparison_scalar", NA_character_),
-    .profil_champ(d, "required_scalar_version", NA_character_),
     .profil_champ(d, "denominator_semantics", NA_character_),
     isTRUE(.profil_champ(d, "detail_units_required", FALSE)))
   DBI::dbExecute(con, paste0(
     "INSERT INTO profile_descriptor(indicator_id,label,unit,allowed_levels,",
     "completeness,descriptor_version,comparison_detail,comparison_sex,",
-    "comparison_direction,theme_id,comparison_scalar,required_scalar_version,",
+    "comparison_direction,theme_id,",
     "denominator_semantics,detail_units_required) VALUES($1,$2,$3,",
-    levels_sql, ",$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)"), params = params)
+    levels_sql, ",$4,$5,$6,$7,$8,$9,$10,$11)"), params = params)
   for (source_id in lignes$profile_descriptor_source$source_id)
     DBI::dbExecute(con,
       "INSERT INTO profile_descriptor_source(indicator_id,source_id) VALUES($1,$2)",
@@ -732,17 +712,6 @@ profile_postgres_adapter <- function(con, artifact_directory = NULL) {
       "SELECT p.content_version,p.row_count,(SELECT count(*) FROM territory_reference) AS actual_rows FROM table_publication p WHERE p.table_name='territory_reference'"),
     set_reference_version = function(version) DBI::dbExecute(con,
       "UPDATE table_publication SET reference_content_version=$1 WHERE table_name='declared_profile'", params=list(version)),
-    validate_scalar_facet = function(descriptor) {
-      facet <- DBI::dbGetQuery(con, "SELECT unit,direction,allowed_levels,comparison_facet FROM scalar_descriptor WHERE indicator_id=$1",
-        params=list(descriptor$comparison_scalar))
-      levels <- DBI::dbGetQuery(con, "SELECT unnest(allowed_levels) AS level FROM scalar_descriptor WHERE indicator_id=$1",
-        params=list(descriptor$comparison_scalar))$level
-      if (!nrow(facet) || facet$unit[[1L]] != descriptor$unit ||
-          facet$direction[[1L]] != descriptor$comparison_direction ||
-          !all(descriptor$levels %in% levels) ||
-          facet$comparison_facet[[1L]] != descriptor$comparison_scalar)
-        stop("Profile scalar facet descriptor is incompatible", call.=FALSE)
-    },
     validate_territories = function(territories, descriptor) {
       actual <- DBI::dbGetQuery(con, "SELECT territory_id,territory_type FROM territory_reference")
       actual <- actual[actual$territory_type %in% unlist(descriptor$levels, use.names=FALSE), , drop=FALSE]
@@ -803,15 +772,14 @@ publier_structure_age_profile_postgres <- function(payload, metadata, sortie) {
 # database write. The DPE facet is still cross-checked against the live
 # scalar_observation marker inside publish_registered_profile().
 publier_declared_profiles_postgres <- function(artifact_directory, owners, con = NULL) {
-  # Issue #1103 : le garde est placé LA où la connexion de service est OUVERTE.
+  # Issue #1103 : le garde est placé LÀ où la connexion de service est OUVERTE.
   # Quand `con` est fourni, c'est l'appelant (déjà gardé à son ouverture) qui en
   # est propriétaire — cette fonction ne décide pas selon le contexte de test.
   if (!is.character(owners) || !length(owners) || anyNA(owners) || anyDuplicated(owners))
     stop("Declared profile owners are required", call.=FALSE)
   if (!"structure_age" %in% owners)
     stop("Declared profile publication requires the structure_age owner", call.=FALSE)
-  scalar_binding <- profile_scalar_binding(artifact_directory)
-  profiles <- read_profile_serving_profiles(artifact_directory, owners, scalar_binding = scalar_binding)
+  profiles <- read_profile_serving_profiles(artifact_directory, owners)
   owned <- is.null(con)
   if (owned) {
     verifier_gel_release(artifact_directory)  # avant l'ouverture de la connexion

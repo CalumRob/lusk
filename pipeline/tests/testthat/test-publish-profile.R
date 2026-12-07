@@ -18,7 +18,12 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
   habitat <- themes[[1L]]
   expect_true("structure_age" %in% names(demography$indicator_pages))
   expect_true("distribution_dpe" %in% names(habitat$indicator_pages))
-  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$indicator, "part_passoires")
+  # DPE is now an ordinary detail-backed profile (ADR-0050 amendment K): comparison
+  # is declared per DPE level, no borrowed scalar dependency.
+  expect_null(habitat$indicator_pages$distribution_dpe$comparison$indicator)
+  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$details,
+    c("A","B","C","D","E","F","G"))
+  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$detail, "A")
   expect_setequal(c("structure_age", details), c("structure_age", "mix_logements", "statut", "type", "age_du_bati",
     "reseaux", "reseaux_par_habitant", "offre_cyclable", "voitures_menage"))
   expect_length(c("structure_age", details, "distribution_dpe"), 10L)
@@ -28,13 +33,21 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
   habitat_canonical <- list(indicateurs=habitat_rows,
     territoires=unique(data.frame(territoire=as.character(habitat_rows$territoire),
       type=as.character(habitat_rows$type))))
-  dpe <- project_dpe_profile(habitat_canonical, habitat, "scalar-v1")
+  dpe <- project_dpe_profile(habitat_canonical, habitat)
   expect_identical(dpe$descriptor$indicator_id, "distribution_dpe")
-  expect_identical(dpe$descriptor$comparison_scalar, "part_passoires")
-  dpe_comparison <- project_declared_profile_comparisons(list(dpe),
-    data.frame(territory_id=character(),territory_type=character(),epci_id=character(),density_class_code=character()),
+  expect_null(dpe$descriptor$comparison_scalar)
+  expect_null(dpe$descriptor$required_scalar_version)
+  expect_identical(dpe$descriptor$comparison_detail, "A")
+  # DPE now produces real per-level comparisons through the normal profile path.
+  dpe_reference <- data.frame(
+    territory_id=unique(dpe$facts$territory_id),
+    territory_type=unique(dpe$facts$territory_type)[1L],
+    epci_id="epci-1", density_class_code="dense", stringsAsFactors = FALSE)
+  dpe_comparison <- project_declared_profile_comparisons(list(dpe), dpe_reference,
     "profile-v1","reference-v1")
-  expect_equal(nrow(dpe_comparison$groups),0L)
+  expect_true(nrow(dpe_comparison$groups) > 0L)
+  expect_true(all(dpe_comparison$groups$indicator_id == "distribution_dpe"))
+  expect_true(all(dpe_comparison$groups$detail_key == "A"))
 })
 
 test_that("declared profile comparison publishes fixed-context median, ranks and ties", {
@@ -599,18 +612,14 @@ test_that("declared profile serving artifacts consume the same projection as the
   payload <- payload_habitat()
   root <- tempfile("profile-serving-"); dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
-  binding <- strrep("1a", 16L)
-  published <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root, binding)
+  published <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root)
   expect_setequal(names(published), profile_serving_owners(metadata))
   # The stored content version is exactly the version the database publisher
   # recomputes from the same restored projection, so the artifact and the live
   # marker can never diverge.
-  restored <- read_profile_serving_profiles(root, names(published), scalar_binding = binding)
+  restored <- read_profile_serving_profiles(root, names(published))
   for (owner in names(published))
     expect_identical(published[[owner]], profile_content_version(restored[[owner]]))
-  # The verified scalar binding round-trips through the artifact directory.
-  cache_profile_scalar_binding(binding, root)
-  expect_identical(read_profile_scalar_binding(root), binding)
 })
 
 test_that("profile smoke cleanup removes only its owned schema in dependency order with RESTRICT", {

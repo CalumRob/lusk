@@ -96,77 +96,21 @@ changement_definition_ressource <- function(live, built, forme = "scalar") {
 
 # -- Cascade à partir des dépendances déclarées --------------------------------
 
-# La dépendance est une DÉCLARATION du descripteur producteur. Le plan ne
-# connaît aucun identifiant de ressource en dur et ne lit pas le jeton scalaire
-# global historique (relié à la version globale, #1137/#1138).
-dependance_scalaire_ressource <- function(artefact) {
-  dep <- champ_descripteur(artefact$contenu$descriptor, "comparison_scalar")
-  if (is.null(dep) || !length(dep)) return(NA_character_)
-  dep <- as.character(unlist(dep, use.names = FALSE))[[1L]]
-  if (is.na(dep) || !nzchar(dep)) NA_character_ else dep
+# Aucune ressource ne déclare de dépendance inter-ressource pour le moment
+# (distribution_dpe est devenue un profil ordinaire, #1340). La fermeture reste
+# le point d'extension unique si une dépendance déclarée réapparaît.
+dependances_declarees_ressource <- function(artefact) {
+  character()
 }
 
 fermeture_cascade_publication <- function(changees, artefacts) {
-  retenus <- unique(as.character(changees))
-  repeat {
-    ajoutes <- character()
-    for (id in names(artefacts)) {
-      if (id %in% retenus) next
-      dep <- dependance_scalaire_ressource(artefacts[[id]])
-      if (!is.na(dep) && dep %in% retenus) ajoutes <- c(ajoutes, id)
-    }
-    if (!length(ajoutes)) break
-    retenus <- c(retenus, setdiff(ajoutes, retenus))
-  }
-  # Dépendances d'abord : une ressource dont le descripteur déclare une
-  # dépendance scalaire n'est publiée qu'APRÈS cette ressource. Ainsi `apply`
-  # rend la version de ressource du scalaire visible dans le registre avant
-  # d'écrire le profil qui la lie (cascade déclarée, #1138), les deux restant
-  # dans la MÊME transaction. L'ordre de `retenus` reste le départage
-  # déterministe à l'intérieur d'un même niveau.
-  ordonne <- character()
-  restants <- retenus
-  while (length(restants)) {
-    prets <- restants[vapply(restants, function(id) {
-      artefact <- artefacts[[id]]
-      dep <- if (is.null(artefact)) NA_character_ else dependance_scalaire_ressource(artefact)
-      is.na(dep) || !(dep %in% restants)
-    }, logical(1))]
-    if (!length(prets)) prets <- restants[[1L]]  # cycle : départage sans boucle
-    ordonne <- c(ordonne, prets)
-    restants <- setdiff(restants, prets)
-  }
-  ordonne
+  unique(as.character(changees))
 }
 
-# Fermetures au sens applicatif : composantes connexes du graphe de dépendances
-# restreint aux membres de la cascade. Un refus (ou un changement de définition
-# non confirmé) dans une composante bloque TOUS ses membres, pas seulement la
-# ressource fautive : `apply` publie une fermeture dans une seule transaction.
+# Fermetures au sens applicatif : sans dépendance déclarée, chaque ressource
+# est indépendante (pas de cascade inter-ressources).
 composantes_cascade <- function(membres, artefacts) {
-  restants <- unique(as.character(membres))
-  composantes <- list()
-  while (length(restants)) {
-    file <- restants[[1L]]
-    visites <- character()
-    while (length(file)) {
-      courant <- file[[1L]]
-      file <- file[-1L]
-      if (courant %in% visites) next
-      visites <- c(visites, courant)
-      voisins <- character()
-      for (id in restants) {
-        dep <- dependance_scalaire_ressource(artefacts[[id]])
-        if (!is.na(dep) && identical(dep, courant)) voisins <- c(voisins, id)
-      }
-      dep <- dependance_scalaire_ressource(artefacts[[courant]])
-      if (!is.na(dep) && dep %in% restants) voisins <- c(voisins, dep)
-      file <- c(file, setdiff(voisins, visites))
-    }
-    composantes[[length(composantes) + 1L]] <- restants[restants %in% visites]
-    restants <- setdiff(restants, visites)
-  }
-  composantes
+  lapply(unique(as.character(membres)), identity)
 }
 
 source_blocage <- function(detail, raison) {

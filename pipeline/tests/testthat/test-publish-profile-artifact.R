@@ -102,53 +102,34 @@ test_that("declared profile serving round-trips a structure-age pyramid and a mo
   expect_identical(published2, profile_content_version(restored2))
 })
 
-test_that("a scalar-backed declared profile is skipped without its binding, never stubbed", {
+test_that("DPE detail-backed profile materializes without any scalar binding (#1340)", {
   metadata <- lire_theme_metadata("habitat")
   payload <- habitat_profile_payload()
   root <- tempfile("profile-serving-"); dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
 
   published <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root)
-  expect_false("distribution_dpe" %in% names(published))
+  expect_true("distribution_dpe" %in% names(published))
   expect_true(all(c("mix_logements", "statut", "type", "age_du_bati") %in% names(published)))
-  # No DPE generation is written, so a reader cannot pick up a stub artifact.
-  expect_error(read_profile_serving_artifact(
-    file.path(root, "profile-serving", "distribution_dpe"), "distribution_dpe", strrep("ab", 16L)),
-    "missing")
+  restored <- read_profile_serving_artifact(file.path(root, "profile-serving", "distribution_dpe"), "distribution_dpe")
+  expect_null(restored$descriptor$comparison_scalar)
+  expect_null(restored$descriptor$required_scalar_version)
+  expect_identical(restored$descriptor$comparison_detail, "A")
 })
 
-test_that("a missing, stale or malformed scalar binding fails closed", {
+test_that("DPE profile artifact round-trips as a normal detail-backed profile with no scalar binding (#1340)", {
   metadata <- lire_theme_metadata("habitat")
   payload <- habitat_profile_payload()
-  binding <- strrep("cd", 16L)
   directory <- tempfile("profile-serving-dpe-")
-  projected <- project_profile_serving_owner(payload, metadata, NULL, "habitat", "distribution_dpe", binding)
+  projected <- project_profile_serving_owner(payload, metadata, NULL, "habitat", "distribution_dpe")
 
-  # Writing a scalar-backed profile without a binding is refused.
-  expect_error(write_profile_serving_artifact(projected, directory),
-    "scalar binding is missing, stale or incompatible")
-  # Reading the same generation under a different binding is refused.
-  write_profile_serving_artifact(projected, directory, binding)
-  expect_error(read_profile_serving_artifact(directory, "distribution_dpe", strrep("ef", 16L)),
-    "scalar binding is missing, stale or incompatible")
-  expect_identical(profile_content_version(read_profile_serving_artifact(directory, "distribution_dpe", binding)),
-    profile_content_version(projected))
-  # A projection that declares a required scalar version without a scalar facet
-  # is refused rather than silently bound.
-  plain <- project_profile_serving_owner(payload, metadata, NULL, "habitat", "mix_logements")
-  plain$descriptor$required_scalar_version <- binding
-  expect_error(write_profile_serving_artifact(plain, tempfile("plain-"), binding),
-    "without a scalar facet carries a scalar binding")
-})
-
-test_that("the declared profile scalar binding caches and reads back a validated hash", {
-  root <- tempfile("profile-binding-"); dir.create(root)
-  on.exit(unlink(root, recursive = TRUE), add = TRUE)
-  binding <- strrep("0f", 16L)
-  cache_profile_scalar_binding(binding, root)
-  expect_identical(read_profile_scalar_binding(root), binding)
-  expect_error(cache_profile_scalar_binding("not-a-hash", root), "invalid")
-  expect_error(read_profile_scalar_binding(tempfile("no-binding-")), "missing")
+  write_profile_serving_artifact(projected, directory)
+  restored <- read_profile_serving_artifact(directory, "distribution_dpe")
+  expect_identical(restored$descriptor$indicator_id, "distribution_dpe")
+  expect_identical(restored$descriptor$comparison_detail, "A")
+  expect_null(restored$descriptor$comparison_scalar)
+  expect_null(restored$descriptor$required_scalar_version)
+  expect_identical(profile_content_version(restored), profile_content_version(projected))
 })
 
 test_that("declared profile serving reader fails closed on tampering, owner and universe drift", {

@@ -84,18 +84,12 @@ def _comparison_statistic_fields(statistic, supported):
 
 
 def _validate_profile_statistic(profiles, statistic):
-    """Validate the explicit selected-comparison statistic for profile facets.
-
-    Only a detail-backed declared profile declares an explicit mean. An explicit
-    median is the unchanged default for every declared profile, including a
-    scalar-backed one; a non-profile shape has no declared profile facet here.
-    """
+    """Validate the explicit selected-comparison statistic for profile facets."""
     if statistic is None:
         return
     if statistic not in ("mean", "median"):
         raise HTTPException(422, "Comparison statistic is not declared")
-    if not profiles or (statistic == "mean"
-                        and any(p.get("comparison_scalar") for p in profiles)):
+    if not profiles:
         raise HTTPException(422, "Comparison statistic is not declared for this resource")
 
 
@@ -390,23 +384,6 @@ def _execute_comparison_publication_read(conn, query, params=None):
 def _selected_profile_comparison_sources(conn, *, external, details, cohort_type, members,
                                          detail=None, sex=None):
     """Fetch distinct provenance for profile comparison facets, not every cell."""
-    external_sources = []
-    if external and members:
-        external_sources = conn.execute(
-            """SELECT DISTINCT p.indicator_id,os.source_id,os.vintage_id,sd.name,
-                      sv.version,sv.reference_date,sv.publication_date
-               FROM profile_descriptor p
-               JOIN scalar_descriptor s ON s.indicator_id=p.comparison_scalar
-               JOIN scalar_observation o ON o.indicator_id=s.indicator_id
-               JOIN scalar_observation_source os
-                 ON os.indicator_id=o.indicator_id AND os.territory_id=o.territory_id
-               JOIN source_dataset sd USING(source_id)
-               JOIN source_vintage sv USING(source_id,vintage_id)
-               WHERE p.indicator_id=ANY(%s) AND o.territory_type=%s
-                 AND o.territory_id=ANY(%s)
-               ORDER BY p.indicator_id,os.source_id,os.vintage_id""",
-            (list(external), cohort_type, list(members)),
-        ).fetchall()
     detail_sources = []
     if details and members:
         detail_sources = conn.execute(
@@ -427,28 +404,7 @@ def _selected_profile_comparison_sources(conn, *, external, details, cohort_type
                ORDER BY p.indicator_id,os.source_id,os.vintage_id""",
              (detail, sex, list(details), cohort_type, list(members)),
         ).fetchall()
-    return (_comparison_sources_by_indicator(external_sources),
-            _comparison_sources_by_indicator(detail_sources))
-
-
-def _dependency_comparison_sources(conn, dependencies, cohort_type, members):
-    """Distinct source/vintage records behind Cellule-stored scalar dependencies.
-
-    ``dependencies`` maps each profile to the scalar it declares as
-    ``comparison_scalar``; the rows are attributed to the profile, exactly as the
-    legacy join attributes them, so both stores feed one source map.
-    """
-    if not dependencies or not members:
-        return {}
-    rows = cellule_store.scalar_observation_sources(
-        conn, sorted(set(dependencies.values())), cohort_type, members)
-    by_scalar = {}
-    for row in rows:
-        by_scalar.setdefault(row[0], []).append(row)
-    attributed = [(profile_id, *row[1:])
-                  for profile_id, scalar_id in sorted(dependencies.items())
-                  for row in by_scalar.get(scalar_id, ())]
-    return _comparison_sources_by_indicator(attributed)
+    return ({}, _comparison_sources_by_indicator(detail_sources))
 
 
 def _profile_comparison_publication_marker(conn, family="profile", resource_ids=None):
@@ -492,7 +448,7 @@ def _published_profile_comparison_results(conn, profiles, fixed_context, cohort_
     re-auditing peer rows here repeats that publication work on every request.
     """
     context, group_id, territory_type = fixed_context
-    details = [p for p in profiles if not p.get("comparison_scalar")]
+    details = list(profiles)
     if not details:
         return {}
     selected = _validate_comparison_fields(selected_fields,
@@ -634,7 +590,7 @@ def _published_profile_comparison_results(conn, profiles, fixed_context, cohort_
 def _profile_comparison_results(conn, profiles, members, cohort_type, territory_id, fixed_context=None,
                                 selected_fields=None, profile_coordinates=None,
                                 publication_family=None, comparison_statistic=None):
-    """Compare only declared profile facets, using one batch query per facet grain.
+    """Compare declared profile facets, using one batch query per facet grain.
 
     ``comparison_statistic`` is the explicit selected-comparison statistic. An
     explicit mean is always computed from the members' own measured cells; it is
@@ -642,14 +598,11 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
     """
     statistic = comparison_statistic or "median"
     if statistic == "mean":
-        if any(p.get("comparison_scalar") for p in profiles):
-            raise HTTPException(422, "Comparison statistic is not declared for this resource")
         # Defence in depth: a mean is never reconstructed from a published
         # median (fixed) cohort; the caller already resolves this request to a
         # request-scoped selection.
         fixed_context = None
-    external = [p for p in profiles if p.get("comparison_scalar")]
-    details = [p for p in profiles if not p.get("comparison_scalar")]
+    details = list(profiles)
     if profile_coordinates and details:
         if len(details) != 1:
             raise HTTPException(503, "Coordinate-selected profile comparison is ambiguous")
@@ -672,59 +625,15 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
         **({} if publication_family is None else {"publication_family": publication_family}),
         **({} if internal_profile_fields is None else {"selected_fields":internal_profile_fields}))
         if fixed_context and details else {})
-    # The registry names the store of each declared dependency: a scalar switched
-    # over to the Cellule store is read from it, and its abandoned shape row is
-    # never consulted (ADR-0050 amendment, #1222).
-    scalar_storages = (cellule_store.resource_storages(
-        conn, [p["comparison_scalar"] for p in external]) if external else {})
-    moved_scalars = {p["indicator"]: p["comparison_scalar"] for p in external
-                     if scalar_storages.get(p["comparison_scalar"]) == "cellule"}
-    retained_scalars = sorted({p["comparison_scalar"] for p in external
-                               if p["indicator"] not in moved_scalars})
-    scalar_descriptors = []
-    if fixed_context and external:
-        scalar_descriptors = ([tuple(row) for row in cellule_store.scalar_descriptor_rows(
-            conn, sorted(set(moved_scalars.values())))] if moved_scalars else [])
-        if retained_scalars:
-            scalar_descriptors += conn.execute("""SELECT indicator_id,label,unit,direction,comparison_facet,
-                allowed_levels,descriptor_version FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
-                (retained_scalars,)).fetchall()
-    published_scalar = (_published_scalar_comparison_results(conn, scalar_descriptors, fixed_context,
-        cohort_type, members, territory_id, include_ties=True,
-        **({} if publication_family is None else {"publication_family": publication_family}),
-        **({"include_member_ranks": True} if internal_profile_fields is not None and
-           "member_ranks" in internal_profile_fields else {}),
-        **({} if internal_profile_fields is None else {"selected_fields":internal_profile_fields})) if fixed_context and external else {})
     read_ids = list(dict.fromkeys([*members, territory_id]))
     # Published adapters already supply complete comparison provenance. Only
-    # dynamic comparisons consume these separate facet source maps.
-    retained_profiles = [p["indicator"] for p in external if p["indicator"] not in moved_scalars]
-    external_sources, detail_sources = _selected_profile_comparison_sources(
-        conn, external=retained_profiles,
+    # dynamic comparisons consume this separate facet source map.
+    _, detail_sources = _selected_profile_comparison_sources(
+        conn, external=[],
         details=[p["indicator"] for p in details],
         cohort_type=cohort_type, members=members,
         detail=(profile_coordinates or {}).get("detail"),
         sex=(profile_coordinates or {}).get("sex")) if not fixed_context else ({}, {})
-    if not fixed_context and (external_sources or moved_scalars):
-        external_sources = {
-            **_dependency_comparison_sources(conn, moved_scalars, cohort_type, members),
-            **external_sources}
-    scalar_rows = []
-    if external and not fixed_context:
-        if retained_profiles:
-            scalar_rows = conn.execute(
-                """SELECT p.indicator_id,s.label,s.unit,s.direction,s.comparison_facet,s.allowed_levels,
-                          s.descriptor_version,o.territory_id,o.value,o.status
-                   FROM profile_descriptor p
-                   JOIN scalar_descriptor s ON s.indicator_id=p.comparison_scalar
-                   LEFT JOIN scalar_observation o ON o.indicator_id=s.indicator_id
-                        AND o.territory_type=%s AND o.territory_id=ANY(%s)
-                   WHERE p.indicator_id=ANY(%s) ORDER BY p.indicator_id,o.territory_id""",
-                (cohort_type, read_ids, retained_profiles),
-            ).fetchall()
-        if moved_scalars:
-            scalar_rows += cellule_store.scalar_dependency_rows(
-                conn, moved_scalars, cohort_type, read_ids)
     detail_rows = []
     detail_contracts = {}
     if details and not fixed_context:
@@ -767,9 +676,7 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
                    ORDER BY d.indicator_id,o.territory_id""",
                 ([p["indicator"] for p in details], cohort_type, read_ids),
             ).fetchall()
-    scalar_by_profile, detail_by_profile = {}, {}
-    for row in scalar_rows:
-        scalar_by_profile.setdefault(row[0], []).append(row)
+    detail_by_profile = {}
     for row in detail_rows:
         detail_by_profile.setdefault(row[0], []).append(row)
 
@@ -792,7 +699,7 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
             "unit": unit, "direction": direction, "statistic": statistic,
             "profile_descriptor_version": profile.get("descriptor_version"),
             "scalar_descriptor_version": profile.get("scalar_descriptor_version"),
-            "required_scalar_version": profile.get("required_scalar_version"),
+            "required_scalar_version": None,
             "source_facet_label": profile.get("source_facet_label"),
             "denominator_semantics": profile.get("denominator_semantics"),
             "status": "available" if comparable else "unavailable",
@@ -836,59 +743,6 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
         return result
 
     output = []
-    for profile in external:
-        if fixed_context:
-            published = published_scalar.get(profile["comparison_scalar"])
-            if published is None:
-                raise HTTPException(503, "Published scalar profile comparison is incomplete")
-            point = profile.get("comparison_point") or {}
-            scalar_descriptor = next((r for r in scalar_descriptors if r[0] == profile["comparison_scalar"]), None)
-            # #917: the linked scalar's singleton median is served for the profile
-            # too; the profile's own rank fields still require two comparable values.
-            comparable = published["eligible_count"] >= 1
-            enough = published["eligible_count"] >= 2
-            profile_result_fields = {field: value for field, value in published.items()
-                if field != "missing_count"}
-            profile_result={"indicator": profile["indicator"], "facet": profile["comparison_scalar"],
-                "label": profile["label"], "unit": scalar_descriptor[2] if scalar_descriptor else profile.get("unit"),
-                "direction": scalar_descriptor[3] if scalar_descriptor else point.get("direction"),
-                "statistic": "median", "profile_descriptor_version": profile.get("descriptor_version"),
-                "scalar_descriptor_version": scalar_descriptor[6] if scalar_descriptor else None,
-                "required_scalar_version": profile.get("required_scalar_version"),
-                "source_facet_label": scalar_descriptor[1] if scalar_descriptor else None,
-                "denominator_semantics": profile.get("denominator_semantics"), "focal_in_selection": territory_id in members,
-                **profile_result_fields, "status": "available" if comparable else "unavailable",
-                "reason": None if comparable else "fewer_than_two_comparable_values"}
-            requested_profile_fields=None if selected_fields is None else set(selected_fields)
-            for field in ("median","focal_value","rank","rank_size","rank_ties",
-                          "eligible_count","missing_count","selected_member_count"):
-                if field == "missing_count" and requested_profile_fields is None:
-                    continue
-                if field in published and (requested_profile_fields is None or field in requested_profile_fields):
-                    profile_result[field]=(published[field] if field in ("eligible_count","missing_count","selected_member_count")
-                                           or field not in {"median","rank","rank_size","rank_ties","focal_value"}
-                                           else published[field] if (comparable if field == "median" else enough) else None)
-            if selected_fields is not None:
-                profile_result=_project_comparison_result_fields(profile_result,selected_fields)
-            output.append(profile_result)
-            continue
-        rows = scalar_by_profile.get(profile["indicator"], [])
-        if not rows:
-            raise HTTPException(503, "Profile scalar comparison facet is unavailable")
-        descriptor = rows[0]
-        if descriptor[4] != profile["comparison_scalar"] or descriptor[3] not in ("high", "low"):
-            raise HTTPException(503, "Profile scalar comparison facet is invalid")
-        if cohort_type not in descriptor[5]:
-            output.append({"indicator": profile["indicator"], "facet": profile["comparison_scalar"],
-                           "status": "unavailable", "reason": "facet_not_eligible_for_cohort"})
-            continue
-        normalized = [(r[7], r[8], r[9]) for r in rows if r[7] is not None]
-        profile_metadata = {**profile, "source_facet_label": descriptor[1],
-                            "scalar_descriptor_version": descriptor[6]}
-        output.append(summary(profile_metadata, profile["comparison_scalar"], descriptor[2], descriptor[3],
-                              normalized, external_sources.get(profile["indicator"], []),
-                              include_missing_count=(selected_fields is not None and
-                                  "missing_count" in selected_fields)))
     for profile in details:
         if fixed_context:
             published = published_detail.get(profile["indicator"])
@@ -898,7 +752,7 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
             cell = next(c for c in profile["cells"] if c["detail"] == point["detail"] and c.get("sex") == point.get("sex"))
             profile_result={"indicator": profile["indicator"], "facet": {"detail": point["detail"], "sex": point.get("sex")},
                 "label": profile["label"], "unit": cell["unit"], "direction": point["direction"], "statistic": "median",
-                "profile_descriptor_version": profile.get("descriptor_version"), "required_scalar_version": profile.get("required_scalar_version"),
+                "profile_descriptor_version": profile.get("descriptor_version"), "required_scalar_version": None,
                 "scalar_descriptor_version": profile.get("scalar_descriptor_version"),
                 "source_facet_label": profile.get("source_facet_label"),
                 "denominator_semantics": profile.get("denominator_semantics"), "focal_in_selection": territory_id in members,
@@ -1192,13 +1046,12 @@ def _theme_comparison_snapshot(conn, territory_type, territory_id, theme_id, sel
     scalar_descriptors = cellule_store.merge_scalar_descriptors(
         conn, scalar_descriptors, theme_id, indicator_id)
     if preflight_only and profiles is None:
-        profile_rows = conn.execute("""SELECT indicator_id,comparison_scalar FROM profile_descriptor
+        profile_rows = conn.execute("""SELECT indicator_id FROM profile_descriptor
             WHERE theme_id=%s AND %s=ANY(allowed_levels)
               AND (%s::text IS NULL OR indicator_id=%s)
             ORDER BY indicator_id""",
             (theme_id, territory_type, indicator_id, indicator_id)).fetchall()
-        profiles = [{"indicator": row[0], "comparison_scalar": row[1]}
-                    for row in profile_rows]
+        profiles = [{"indicator": row[0]} for row in profile_rows]
     elif profiles is None:
         profiles, profile_version = focal_profiles(conn, territory_type, territory_id,
             theme_id=theme_id, indicator_id=indicator_id)
@@ -1266,7 +1119,7 @@ def _theme_comparison_snapshot(conn, territory_type, territory_id, theme_id, sel
             selection,cohort_type,members,scope,snapshot_state=snapshot_state)
         if territory_id not in members:
             fixed_context = None
-        if any(not p["comparison_scalar"] for p in (profiles or [])):
+        if profiles:
             published_profile_context = (None if comparison_statistic == "mean"
                                          else fixed_context)
             if profile_coordinates:
@@ -1278,13 +1131,11 @@ def _theme_comparison_snapshot(conn, territory_type, territory_id, theme_id, sel
             elif published_profile_context:
                 _profile_comparison_publication_marker(
                     conn, family=publication_family or "profile",
-                    resource_ids=[p["indicator"] for p in profiles if not p["comparison_scalar"]])
-        scalar_backed_profiles = [p for p in (profiles or []) if p["comparison_scalar"]]
+                    resource_ids=[p["indicator"] for p in profiles])
         comparable_scalars = [row for row in scalar_descriptors
             if row[4] == row[0] and row[3] in ("high", "low") and cohort_type in row[5]]
-        if fixed_context and (comparable_scalars or scalar_backed_profiles):
-            scalar_ids = [row[0] for row in comparable_scalars] + [
-                p["comparison_scalar"] for p in scalar_backed_profiles]
+        if fixed_context and comparable_scalars:
+            scalar_ids = [row[0] for row in comparable_scalars]
             _scalar_comparison_publication_marker(
                 conn, family=publication_family or "scalar", resource_ids=scalar_ids)
         if include_owned_series and owned_descriptors:
@@ -1385,7 +1236,7 @@ def _theme_comparison_snapshot(conn, territory_type, territory_id, theme_id, sel
                 } for member_id in members]
     profile_fixed_context = (fixed_context if profiles and comparison_statistic != "mean"
                              else None)
-    if profile_coordinates and any(not p.get("comparison_scalar") for p in (profiles or [])):
+    if profile_coordinates and profiles:
         # Published comparison projections contain the descriptor's default
         # point. A requested alternate cell is computed from its own published
         # observations in this same read-only snapshot instead.
@@ -3008,8 +2859,7 @@ def _indicator_comparison_snapshot(conn, territory_type, territory_id, indicator
     return _project_comparison_payload_fields({"contract": "indicator-comparison-v1", "complete_theme": False,
         "indicator_id": indicator_id,
         "content_version": comparison["content_version"],
-        "scalar_content_version": (result.get("required_scalar_version")
-            if layout == "declared_profile" and result.get("source_facet_indicator_id") else None),
+        "scalar_content_version": None,
         "profile_content_version": comparison["profile_content_version"],
         "reference_content_version": comparison["reference_content_version"],
         "selection": comparison["selection"], "scope": comparison["scope"],

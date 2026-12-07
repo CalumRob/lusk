@@ -1,4 +1,4 @@
-# Adaptateur de forme DECLARED_PROFILE (ADR-0049 step 2, #1138) ----------------
+﻿# Adaptateur de forme DECLARED_PROFILE (ADR-0049 step 2, #1138) ----------------
 # `projeter(artefact) -> rows` et `remplacer(con, ressource, rows, version)`
 # sont des CHAMPS de REGISTRE_FORMES_RESSOURCE$declared_profile (voir
 # splitter_ressources.R). Cet adaptateur remplace le descripteur, les axes, les
@@ -30,10 +30,8 @@
 }
 
 # Project an Artefact de ressource into the rows the shared writers consume.
-# Pure: no connection, no write. The descriptor keeps ALL producer fields —
-# including the declared `comparison_scalar` dependency and the build-time
-# `required_scalar_version` (the dependency's FACTS version), which `remplacer`
-# only VERIFIES at apply time.
+# Pure: no connection, no write. The descriptor keeps the producer fields the
+# shared writer needs (identity, axes, comparison detail, provenance).
 projeter_artefact_profil_declare <- function(artefact) {
   if (!is.list(artefact) || !identical(as.character(artefact$forme), "declared_profile") ||
       !is.list(artefact$contenu))
@@ -84,47 +82,6 @@ projeter_artefact_profil_declare <- function(artefact) {
 
 # Vérification STRICTE de la dépendance déclarée (#1138 review) : le profil a
 # enregistré À LA CONSTRUCTION la version des FAITS sur laquelle il a été
-# calculé (`required_scalar_version`, jeton #1135). En cascade on compare aux
-# faits de l'artefact de la dépendance ; sinon au marqueur vivant par ressource.
-# Toute divergence (`dependance_divergente`) ou absence (`dependance_absente`)
-# refuse AVANT la première écriture, avec une raison nommée. Jamais de rebind
-# silencieux : le jeton enregistré est VÉRIFIÉ, pas remplacé.
-.verifier_dependance_faits_profil <- function(con, descriptor, artefacts = NULL) {
-  dependance <- descriptor[["comparison_scalar"]]
-  if (is.null(dependance) || !length(dependance) || is.na(dependance) ||
-      !nzchar(as.character(dependance)[[1L]]))
-    return(invisible(NULL))
-  dependance <- as.character(dependance)[[1L]]
-  construit_sur <- descriptor[["required_scalar_version"]]
-  if (is.null(construit_sur) || !length(construit_sur) || is.na(construit_sur) ||
-      !nzchar(as.character(construit_sur)[[1L]]))
-    stop(erreur_apply("dependance_absente", paste0(
-      "apply : dependance_absente: ", dependance,
-      " n'a aucune version de faits enregistrée sur le profil — zéro écriture.")))
-  construit_sur <- as.character(construit_sur)[[1L]]
-  if (is.list(artefacts) && !is.null(artefacts[[dependance]])) {
-    vivant <- version_faits_artefact(artefacts[[dependance]])
-    origine <- "built"
-  } else {
-    vivant <- version_faits_live_ressource(con, dependance)
-    origine <- "live"
-  }
-  if (is.na(vivant) || !nzchar(vivant))
-    stop(erreur_apply("dependance_absente", paste0(
-      "apply : dependance_absente: ", dependance,
-      " n'a pas de version de faits publiée — zéro écriture.")))
-  if (!identical(vivant, construit_sur))
-    stop(erreur_apply("dependance_divergente", paste0(
-      "apply : dependance_divergente: ", dependance, " ", origine, " ", vivant,
-      ", profil construit sur ", construit_sur, " — zéro écriture.")))
-  invisible(vivant)
-}
-
-# A comparison is bound by TWO tokens recorded at BUILD time in the Artefact de
-# ressource (see comparaison_profil_ressource): the facts version it was computed
-# on and its own content version. Apply never derives one from the resource
-# version: an Artefact whose comparison lacks either refuses with a typed reason
-# BEFORE the first write.
 .verifier_jetons_comparaison_profil <- function(comparaison) {
   if (is.null(comparaison)) return(invisible(NULL))
   for (jeton in c("content_version", "profile_content_version")) {
@@ -177,7 +134,6 @@ remplacer_profil_declare <- function(con, ressource, rows = NULL, version = NULL
     descriptor <- NULL
     if (!isTRUE(retire)) {
       descriptor <- rows$descriptor
-      .verifier_dependance_faits_profil(con, descriptor, artefacts = artefacts)
       .verifier_jetons_comparaison_profil(rows$comparison)
     }
 

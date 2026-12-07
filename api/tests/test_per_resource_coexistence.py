@@ -282,79 +282,33 @@ def test_theme_profiles_at_different_resource_versions_coexist():
     assert _version is None
 
 
-def test_each_profiles_scalar_dependency_uses_adopted_comparison_token():
-    class ScalarBackedProfiles(TwoProfileConnection):
-        def execute(self, sql, params=None):
-            if "FROM profile_descriptor" in " ".join(sql.split()):
-                return Cursor(rows=[
-                    ("profile_a", "Profile A", "%", ["commune"], "pd1",
-                     None, None, "high", "resource_a", "a-v1", "stock", False),
-                    ("profile_b", "Profile B", "%", ["commune"], "pd2",
-                     None, None, "high", "resource_b", "b-v1", "stock", False),
-                ])
-            if "FROM scalar_descriptor" in " ".join(sql.split()):
-                return Cursor(rows=[(resource_id, "%", "high", ["commune"], resource_id)
-                                    for resource_id in params[0]])
-            return super().execute(sql, params)
-
-    conn = ScalarBackedProfiles()
-    # Adopt carries the live global scalar token into both the marker and each
-    # dependent descriptor; the registry keeps the independent artefact version.
-    conn.scalar_markers["resource_a"] = (
-        "cmp-global-a", "global-scalar-token", "ref-v1", 1, 2, 1)
-    conn.scalar_markers["resource_b"] = (
-        "cmp-global-b", "global-scalar-token", "ref-v1", 1, 2, 1)
-    original_execute = conn.execute
-
-    def adopted_descriptors(sql, params=None):
-        if "FROM profile_descriptor" in " ".join(sql.split()):
-            rows = original_execute(sql, params).fetchall()
-            return Cursor(rows=[(*row[:9], "global-scalar-token", *row[10:]) for row in rows])
-        return original_execute(sql, params)
-
-    conn.execute = adopted_descriptors
-    profiles, _version = profile_reads.focal_profiles(
-        conn, "commune", "c1", theme_id="fixture", include_cells=False,
-        include_all_descriptors=True)
-    assert [(profile["indicator"], profile["comparison_scalar"],
-             profile["content_version"]) for profile in profiles] == [
-        ("profile_a", "resource_a", "profile-v1"),
-        ("profile_b", "resource_b", "profile-v2")]
-
-    conn.scalar_markers["resource_b"] = (
-        "cmp-global-b", "different-scalar-token", "ref-v1", 1, 2, 1)
-    with pytest.raises(HTTPException) as raised:
-        profile_reads.focal_profiles(
-            conn, "commune", "c1", theme_id="fixture", include_cells=False,
-            include_all_descriptors=True)
-    assert raised.value.status_code == 503
-    assert raised.value.detail == "Profile scalar dependency is stale or incompatible"
-
-
-def test_adopted_scalar_dependency_rejects_the_guarded_fixtures_unit_mismatch():
-    class MismatchedUnitConnection(TwoProfileConnection):
+def test_detail_backed_profiles_have_no_scalar_dependency():
+    # #1340: DPE/declared profiles are ordinary detail-backed profiles.
+    # No scalar dependency is read, validated, or required.
+    class DetailProfiles(TwoProfileConnection):
         def execute(self, sql, params=None):
             normalized = " ".join(sql.split())
             if "FROM profile_descriptor" in normalized:
-                return Cursor(rows=[(
-                    "profile_dpe", "Profile DPE", "%", ["commune"], "pd1",
-                    None, None, "high", "resource_a", "global-scalar-token", "stock", False)])
+                return Cursor(rows=[
+                    ("profile_a", "Profile A", "%", ["commune"], "pd1",
+                     "A", None, "high", None, None, "stock", False),
+                    ("profile_b", "Profile B", "%", ["commune"], "pd2",
+                     "A", None, "high", None, None, "stock", False),
+                ])
             if "FROM scalar_descriptor" in normalized:
-                return Cursor(rows=[("resource_a", "count", "high", ["commune"], "resource_a")])
+                raise AssertionError("scalar dependency must not be read for detail-backed profiles")
             return super().execute(sql, params)
 
-    conn = MismatchedUnitConnection()
-    conn.registry["profile_dpe"] = ("declared_profile", "profile-dpe-v1", "ref-v1")
-    conn.scalar_markers["resource_a"] = (
-        "global-scalar-comparison-token", "global-scalar-token", "ref-v1", 1, 2, 1)
+    conn = DetailProfiles()
+    conn.scalar_markers.clear()
+    profiles, _version = profile_reads.focal_profiles(
+        conn, "commune", "c1", theme_id="fixture", include_cells=False,
+        include_all_descriptors=True)
+    assert [(profile["indicator"], profile["comparison_scalar"], profile["required_scalar_version"],
+             profile["comparison_point"]["detail"]) for profile in profiles] == [
+        ("profile_a", None, None, "A"),
+        ("profile_b", None, None, "A")]
 
-    with pytest.raises(HTTPException) as raised:
-        profile_reads.focal_profiles(
-            conn, "commune", "c1", indicator_id="profile_dpe", include_cells=False,
-            include_all_descriptors=True)
-
-    assert raised.value.status_code == 503
-    assert raised.value.detail == "Profile scalar dependency is stale or incompatible"
 
 
 def test_adopted_profile_comparison_token_can_differ_from_registry_version():

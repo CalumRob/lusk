@@ -152,28 +152,27 @@ def test_profile_comparison_rejects_scalar_only_field_before_publication_reads()
     assert not any("FROM profile_comparison_group" in sql for sql,_ in conn.sql)
 
 
-def test_selected_external_profile_keeps_support_count_internal_only(monkeypatch):
-    profile={"indicator":"housing_external","label":"Housing","unit":"%",
-        "descriptor_version":"pd1","comparison_scalar":"employment",
-        "required_scalar_version":"scalar-v1","denominator_semantics":"stock",
-        "comparison_point":{"direction":"high"}}
+def test_selected_detail_profile_keeps_support_count_internal_only(monkeypatch):
+    # #1340: profiles are detail-backed (no scalar-backed borrowed ranking).
+    profile={"indicator":"housing_profile","label":"Housing","unit":"%",
+        "descriptor_version":"pd1","comparison_scalar":None,"required_scalar_version":None,
+        "denominator_semantics":"stock","comparison_point":{"detail":"old","sex":None,"direction":"high"}}
     class Connection:
         def execute(self,sql,params=None):
             if "FROM resource_publication p" in sql:
-                # The registry names the store: this dependency stays legacy.
-                return Cursor(rows=[("employment","legacy")])
-            assert "FROM scalar_descriptor" in sql
-            return Cursor(rows=[("employment","Employment","count","high","employment",
-                ["commune"],"sd1")])
+                return Cursor(rows=[("housing_profile","declared_profile","profile-v1","ref-v1")])
+            if "table_name='territory_reference'" in sql:
+                return Cursor(row=("ref-v1",))
+            raise AssertionError(sql)
     received={}
-    def published(_conn,_descriptors,_context,_cohort_type,_members,_territory_id,
-                  *,include_ties=False,selected_fields=None):
+    def published(_conn,_profiles,_context,_cohort_type,_members,_territory_id,
+                  *,selected_fields=None, publication_family=None, **_kw):
         received["fields"]=selected_fields
         result={"status":"unavailable","reason":"no_selected_comparable_values",
             "comparison_sources":[]}
-        if "eligible_count" in selected_fields: result["eligible_count"]=0
-        return {"employment":result}
-    monkeypatch.setattr(main,"_published_scalar_comparison_results",published)
+        if selected_fields and "eligible_count" in selected_fields: result["eligible_count"]=0
+        return {"housing_profile":result}
+    monkeypatch.setattr(main,"_published_profile_comparison_results",published)
     result=main._profile_comparison_results(Connection(),[profile],("c1","c2"),"commune","c1",
         ("density_class","D1","commune"),selected_fields=("status",))[0]
     assert "eligible_count" in received["fields"]

@@ -63,23 +63,32 @@ artefacts_fixture_scalar_projections <- function() {
 }
 
 artefacts_fixture_profile_projections <- function(reference_version = "reference-v1") {
+  communes <- c("c1", "c2", "c3", "c4", "c5")
+  facts <- data.frame(indicator_id = rep("distribution_dpe", length(communes) * 2L),
+    territory_id = rep(communes, each = 2L),
+    territory_type = rep("commune", length(communes) * 2L),
+    detail = rep(c("A", "B"), length(communes)), sex = rep("", length(communes) * 2L),
+    value = as.numeric(seq_len(length(communes) * 2L)), status = rep("measured", length(communes) * 2L),
+    stringsAsFactors = FALSE)
   projection <- list(
-    # Modélisé sur le profil déclaré réel : la comparaison scalaire dont il
-    # dépend est une déclaration du producteur, pas un littéral du splitter.
+    # Modélisé sur le profil déclaré réel : distribution_dpe est désormais un
+    # profil détail-porté ordinaire (ADR-0050 amendement K, #1340).
     descriptor = list(indicator_id = "distribution_dpe", theme_id = "habitat",
-      comparison_scalar = "part_passoires", required_scalar_version = "part-passoires-v1"),
-    facts = data.frame(indicator_id = "distribution_dpe", territory_id = "c1",
-      value = 1, stringsAsFactors = FALSE),
-    provenance = data.frame(source_id = "profile_source", vintage_id = "v1",
-      stringsAsFactors = FALSE),
+      label = "DPE distribution", unit = "kWh", direction = "none",
+      comparison_direction = "high", levels = c("commune"), completeness = "dense_complete",
+      descriptor_version = "distribution_dpe-descriptor-v1",
+      comparison_detail = "A", comparison_sex = NA_character_,
+      denominator_semantics = "count", detail_units_required = FALSE,
+      sexes = character(), source = "profile_source"),
+    facts = facts,
+    provenance = data.frame(indicator_id = rep("distribution_dpe", nrow(facts)),
+      territory_id = facts$territory_id, detail_key = facts$detail,
+      sex_key = facts$sex, source_id = rep("profile_source", nrow(facts)),
+      vintage_id = rep("v1", nrow(facts)), stringsAsFactors = FALSE),
     comparison = NULL)
-  # Un profil déclaré peut porter une comparaison : ses jetons suivent la même
-  # règle que le scalaire (faits de CETTE ressource + référence de la sortie).
-  faits <- projection[setdiff(names(projection), c("descriptor", "provenance", "comparison"))]
-  version <- version_artefact(contenu_artefact(faits, projection$descriptor,
-    projection$provenance, NULL))
-  projection$comparison <- list(scalar_content_version = version,
-    reference_content_version = reference_version, kind = "declared_profile")
+  # Compute real detail-backed comparison tokens/content (no scalar dependency).
+  ref <- artefacts_fixture_reference()
+  projection$comparison <- comparaison_profil_ressource(projection, "distribution_dpe", ref)
   list(distribution_dpe = projection)
 }
 
@@ -88,8 +97,7 @@ artefacts_fixture_profile_projections <- function(reference_version = "reference
 # adapter can be exercised up to the DBI boundary. Test-only, synthetic.
 artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
                                                owner = "distribution_dpe",
-                                               comparison_scalar = "part_passoires",
-                                               required_scalar_version = "part-passoires-v1",
+                                               comparison_detail = "d1",
                                                reference_version = "reference-v1",
                                                label = "DPE distribution",
                                                source_id = "profile_source",
@@ -98,10 +106,8 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
     unit = "kWh", direction = "none", comparison_direction = "high",
     levels = c("commune"), completeness = "dense_complete",
     descriptor_version = paste0(owner, "-descriptor-v1"),
-    comparison_detail = if (is.null(comparison_scalar)) "d1" else NULL,
-    comparison_sex = NULL,
-    comparison_scalar = comparison_scalar,
-    required_scalar_version = required_scalar_version,
+    comparison_detail = comparison_detail,
+    comparison_sex = NA_character_,
     denominator_semantics = "count", detail_units_required = FALSE,
     sexes = character(), source = source_id)
   if (isTRUE(discovery)) {
@@ -112,9 +118,13 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
   axes <- data.frame(axis_name = c("detail", "detail"), axis_key = c("d1", "d2"),
     label = c("D1", "D2"), ordinal = c(0L, 1L), unit = c("kWh", "kWh"),
     stringsAsFactors = FALSE)
-  facts <- data.frame(territory_id = rep(c("c1", "c2"), each = 2L),
-    territory_type = rep("commune", 4L), detail = rep(c("d1", "d2"), 2L),
-    sex = rep("", 4L), value = c(1, 2, 3, 4), status = rep("measured", 4L),
+  communes <- c("c1", "c2", "c3", "c4", "c5")
+  facts <- data.frame(territory_id = rep(communes, each = 2L),
+    territory_type = rep("commune", length(communes) * 2L),
+    detail = rep(c("d1", "d2"), length(communes)),
+    sex = rep("", length(communes) * 2L),
+    value = as.numeric(seq_len(length(communes) * 2L)),
+    status = rep("measured", length(communes) * 2L),
     stringsAsFactors = FALSE)
   provenance <- data.frame(indicator_id = rep(owner, nrow(facts)),
     territory_id = facts$territory_id, detail_key = facts$detail,

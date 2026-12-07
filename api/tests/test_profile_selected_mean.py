@@ -199,14 +199,9 @@ def test_explicit_statistic_swaps_the_single_value_field_without_overloading_fie
 
 
 def test_explicit_statistic_declaration_distinguishes_profile_facets():
-    scalar_backed = [{**PROFILE, "comparison_scalar": "part_passoires"}]
+    # #1340: distribution_dpe is an ordinary detail-backed profile (no scalar-backed path).
     reads._validate_profile_statistic([PROFILE], "mean")
     reads._validate_profile_statistic([PROFILE], "median")
-    # An explicit median is the unchanged default even through a linked scalar.
-    reads._validate_profile_statistic(scalar_backed, "median")
-    with pytest.raises(HTTPException) as error:
-        reads._validate_profile_statistic(scalar_backed, "mean")
-    assert error.value.status_code == 422
     with pytest.raises(HTTPException) as error:
         reads._validate_profile_statistic([], "median")
     assert error.value.status_code == 422
@@ -214,10 +209,8 @@ def test_explicit_statistic_declaration_distinguishes_profile_facets():
 
 @pytest.mark.parametrize("profiles", [
     [],
-    [{**PROFILE, "indicator": "distribution_dpe", "comparison_scalar": "part_passoires",
-      "comparison_point": None, "required_scalar_version": "scalar-v1"}],
 ])
-def test_mean_is_rejected_for_scalar_backed_and_scalar_profiles(monkeypatch, profiles):
+def test_mean_is_rejected_without_profile_selection(monkeypatch, profiles):
     class Conn:
         def execute(self, sql, params=None):
             if "SELECT indicator_id,label,unit,direction,comparison_facet" in sql:

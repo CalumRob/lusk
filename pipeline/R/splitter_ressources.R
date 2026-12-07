@@ -218,17 +218,8 @@ comparaison_profil_ressource <- function(projection, ressource, reference) {
   # producteur (profile_content_version(comparaison)). `apply` ne les dérive jamais.
   version <- version_faits_ressource(REGISTRE_FORMES_RESSOURCE[["declared_profile"]],
                                      projection)
-  dependance <- champ_descripteur(projection$descriptor, "comparison_scalar")
-  comparaison <- if (!is.null(dependance) && length(dependance) && !is.na(dependance) &&
-      nzchar(as.character(dependance)[[1L]]))
-    # La comparaison DPE EST celle du scalaire déclaré : elle est prouvée une
-    # seule fois sous cette ressource, pas recopiée dans les tables du profil.
-    list(reference_content_version = reference$content_version,
-         kind = "declared_profile", comparison_scalar = dependance[[1L]],
-         profile_content_version = version)
-  else
-    project_declared_profile_comparisons(list(projection), reference$rows,
-      profile_content_version = version, reference_content_version = reference$content_version)
+  comparaison <- project_declared_profile_comparisons(list(projection), reference$rows,
+    profile_content_version = version, reference_content_version = reference$content_version)
   comparaison$content_version <- profile_content_version(comparaison)
   comparaison
 }
@@ -278,18 +269,6 @@ version_faits_ressource <- function(handler, projection) {
 # ce jeton (#1138) : jamais de rebind silencieux. Si la dépendance n'est pas
 # construite dans cette sortie, le jeton du producteur est conservé tel quel —
 # la vérification d'apply le confrontera au vivant. Aucun identifiant en dur.
-lier_dependance_faits_profil <- function(descripteur, projections) {
-  dependance <- champ_descripteur(descripteur, "comparison_scalar")
-  if (is.null(dependance) || !length(dependance) || is.na(dependance) ||
-      !nzchar(as.character(dependance)[[1L]]))
-    return(descripteur)
-  scalaire <- if (is.list(projections)) projections$scalar[[as.character(dependance)[[1L]]]] else NULL
-  if (is.null(scalaire)) return(descripteur)
-  descripteur$required_scalar_version <- version_faits_ressource(
-    REGISTRE_FORMES_RESSOURCE[["scalar"]], scalaire)
-  descripteur
-}
-
 lier_dependance_aucune <- function(descripteur, projections) descripteur
 
 faits_forme <- function(handler, projection) {
@@ -410,7 +389,7 @@ REGISTRE_FORMES_RESSOURCE <- list(
     # Shape adapter (ADR-0049 seam, #1138): the ONLY writer of this shape's
     # serving tables. Defined in adaptateur_profil_declare.R (loaded before
     # this file) and attached here as registry fields.
-    lier_dependance = lier_dependance_faits_profil,
+    lier_dependance = lier_dependance_aucune,
     projeter = projeter_artefact_profil_declare,
     remplacer = remplacer_profil_declare,
     lire_live = lire_live_profil_declare,

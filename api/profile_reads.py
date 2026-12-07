@@ -1,8 +1,6 @@
 """Focal-only declared profiles inside the caller's read-only DB snapshot."""
 from fastapi import HTTPException
-from api import cellule_store
 from api.field_selection import normalize_field_selection
-from api.publication_outcomes import publication_unavailable
 from api.resource_publication import (live_resource_publications,
                                        live_territory_reference_version)
 
@@ -12,7 +10,7 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
     selection = normalize_field_selection(fields, {"value", "status"})
     project_value = selection is None or "value" in selection
     descriptors = conn.execute("""SELECT indicator_id,label,unit,allowed_levels,descriptor_version,
-        comparison_detail,comparison_sex,comparison_direction,comparison_scalar,required_scalar_version,denominator_semantics,detail_units_required
+        comparison_detail,comparison_sex,comparison_direction,denominator_semantics,detail_units_required
         FROM profile_descriptor WHERE (%s::text IS NULL OR theme_id=%s)
           AND (%s::text IS NULL OR indicator_id=%s) AND %s=ANY(allowed_levels)
         ORDER BY indicator_id""", (theme_id, theme_id, indicator_id, indicator_id, territory_type)).fetchall()
@@ -31,51 +29,16 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
     # this profile's facts. Single-resource callers retain the legacy scalar
     # marker; a theme with multiple versions has no singular profile version.
     version = next(iter(publications.values())).content_version if len(publications) == 1 else None
-    dependencies = [d[8] for d in descriptors if d[8] is not None]
-    if dependencies:
-        scalar_publications = live_resource_publications(
-            conn, dependencies, "profile", reference_content_version=reference_version)
-        try:
-            scalar_markers = {row[0]: row[1] for row in conn.execute(
-                """SELECT indicator_id,scalar_content_version
-                   FROM scalar_resource_comparison_publication
-                   WHERE indicator_id=ANY(%s)""", (dependencies,)).fetchall()}
-        except Exception as error:
-            if getattr(error, "sqlstate", None) in ("42P01", "42703"):
-                raise HTTPException(503, 'Profile scalar dependency is stale or incompatible') from error
-            raise
-        # The binding TOKEN (`required_scalar_version`) above is the legacy global
-        # scalar publication token, and only this per-resource marker carries it;
-        # the Cellule store records no such token. It is therefore read as is, and
-        # the one-token-per-resource contract that retires it is T3 (#1232).
-        # The dependency's declared facet comes from the store the registry names:
-        # a scalar switched over to the Cellule store is never checked against the
-        # descriptor row its switch-over left behind.
-        storages = cellule_store.resource_storages(conn, dependencies)
-        moved = [resource_id for resource_id in dependencies
-                 if storages.get(resource_id) == "cellule"]
-        retained = [resource_id for resource_id in dependencies
-                    if resource_id not in moved]
-        scalar_descriptors = {row[0]: row[1:] for row in conn.execute("""SELECT indicator_id,unit,direction,
-            allowed_levels,comparison_facet FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
-            (retained,)).fetchall()} if retained else {}
-        scalar_descriptors.update(cellule_store.scalar_descriptor_facets(conn, moved))
-        for d in descriptors:
-            if d[8] is None:
-                continue
-            facet = scalar_descriptors.get(d[8])
-            # Adopt deliberately carries the live global comparison token;
-            # it is not the scalar resource's artefact `content_version`.
-            if (scalar_markers.get(d[8]) != d[9]
-                    or not facet or facet[0] != d[2] or facet[1] != d[7]
-                    or not set(d[3]).issubset(facet[2]) or facet[3] != d[8]):
-                raise HTTPException(503, 'Profile scalar dependency is stale or incompatible')
+    # `comparison_scalar` / `required_scalar_version` stay in the response as
+    # constant null until the owner app rework removes them (#1339).
+    comparison_scalar = None
+    required_scalar_version = None
     if not include_cells:
         return [{'indicator': d[0],
                  'content_version': publications[d[0]].content_version,
-                 'comparison_scalar': d[8],
+                 'comparison_scalar': comparison_scalar,
                  'reference_content_version': publications[d[0]].reference_content_version}
-                for d in descriptors if include_all_descriptors or d[8]], version
+                for d in descriptors], version
     ids = [d[0] for d in descriptors]
     axes_by_id = {}
     for row in conn.execute("""SELECT indicator_id,axis_name,axis_key,label,ordinal,unit FROM profile_axis
@@ -102,14 +65,14 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
                 or any([a[3] for a in axes if a[0] == name] != list(range(len([a for a in axes if a[0] == name])))
                        for name in ('detail', 'sex'))):
             raise HTTPException(503, 'Profile axes are invalid')
-        if d[8] is None and (d[5] not in details or (d[6] not in sexes if sexes else d[6] is not None)):
+        if d[5] not in details or (d[6] not in sexes if sexes else d[6] is not None):
             raise HTTPException(503, 'Profile comparison point is invalid')
         rows = cells_by_id.get(d[0], [])
         detail_units = {}
         for axis_name, key, _label, _order, unit in axes:
             if axis_name != 'detail':
                 continue
-            if d[11]:
+            if d[9]:
                 if unit is None or not str(unit).strip():
                     raise HTTPException(503, 'Profile detail units are unavailable')
                 detail_units[key] = unit
@@ -132,17 +95,17 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
         cell_results = []
         for detail, sex in expected:
             cell = {'detail': detail, 'sex': sex or None, 'unit': detail_units[detail],
-                    'denominator_semantics': d[10], 'status': cells[(detail,sex)][3],
+                    'denominator_semantics': d[8], 'status': cells[(detail,sex)][3],
                     'sources': cells[(detail,sex)][4]}
             if project_value:
                 cell['value'] = cells[(detail,sex)][2]
             cell_results.append(cell)
-        profiles.append({'indicator': d[0], 'label': d[1], 'unit': d[2], 'denominator_semantics': d[10], 'descriptor_version': d[4],
+        profiles.append({'indicator': d[0], 'label': d[1], 'unit': d[2], 'denominator_semantics': d[8], 'descriptor_version': d[4],
             'content_version': publications[d[0]].content_version,
             'reference_content_version': publications[d[0]].reference_content_version,
-            'comparison_scalar': d[8], 'required_scalar_version': d[9],
+            'comparison_scalar': comparison_scalar, 'required_scalar_version': required_scalar_version,
             'allowed_levels': d[3],
-            'comparison_point': None if d[8] else {'detail': d[5], 'sex': d[6], 'direction': d[7], 'unit': comparison_unit},
+            'comparison_point': {'detail': d[5], 'sex': d[6], 'direction': d[7], 'unit': comparison_unit},
             'axes': [{'name': name, 'key': key, 'label': label, 'order': order,
                       'unit': detail_units[key] if name == 'detail' else unit} for name,key,label,order,unit in axes],
             'cells': cell_results})

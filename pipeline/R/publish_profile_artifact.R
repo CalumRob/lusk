@@ -1,4 +1,4 @@
-# Offline, owner-scoped declared-profile serving artifact. One owner is one
+﻿# Offline, owner-scoped declared-profile serving artifact. One owner is one
 # declared profile (indicator_id); each generation is immutable and the small
 # pointer is replaced only after the typed grain has been written and read back
 # through the public reader. The transport is shared with the scalar and
@@ -60,7 +60,7 @@ decode_profile_serving_json <- function(value, field) {
   value
 }
 
-validate_profile_serving_projection <- function(projection, scalar_binding = NULL) {
+validate_profile_serving_projection <- function(projection) {
   if (!is.list(projection) ||
       !all(c(profile_serving_table_fields, profile_serving_json_fields) %in% names(projection)) ||
       !is.data.frame(projection$eligible_territories))
@@ -68,45 +68,32 @@ validate_profile_serving_projection <- function(projection, scalar_binding = NUL
   validate_declared_profile(projection$facts, projection$descriptor,
     projection$axes, projection$eligible_territories)
   validate_profile_provenance(projection)
-  descriptor <- projection$descriptor
-  if (!is.null(descriptor$comparison_scalar)) {
-    if (is.null(scalar_binding) || length(scalar_binding) != 1L || is.na(scalar_binding) ||
-        !nzchar(scalar_binding) ||
-        !identical(as.character(descriptor$required_scalar_version), as.character(scalar_binding)))
-      stop("Declared profile scalar binding is missing, stale or incompatible", call.=FALSE)
-  } else if (!is.null(scalar_binding) && !is.null(descriptor$required_scalar_version)) {
-    stop("Declared profile without a scalar facet carries a scalar binding", call.=FALSE)
-  }
   invisible(projection)
 }
 
-# The typed transport validator is a closure: a stale or missing scalar binding
-# must fail on read exactly as it fails on write. The closure is captured by the
-# writer and the reader, so a generation can never be silently reinterpreted
-# under a different binding.
-profile_serving_validator <- function(scalar_binding = NULL) {
-  force(scalar_binding)
-  function(projection) validate_profile_serving_projection(projection, scalar_binding)
+# The typed transport validator is captured by the writer and the reader.
+profile_serving_validator <- function() {
+  function(projection) validate_profile_serving_projection(projection)
 }
 
-write_profile_serving_artifact <- function(projection, directory, scalar_binding = NULL) {
+write_profile_serving_artifact <- function(projection, directory) {
   owner <- projection$descriptor$indicator_id
   if (!is.character(owner) || length(owner) != 1L || is.na(owner) || !nzchar(owner))
     stop("Declared profile serving owner is required", call.=FALSE)
   projection <- canonicalize_profile_projection(projection)
-  validate_profile_serving_projection(projection, scalar_binding)
+  validate_profile_serving_projection(projection)
   write_typed_artifact(projection, directory, profile_serving_family, owner,
     profile_serving_table_fields, profile_serving_json_fields,
-    profile_content_version, profile_serving_validator(scalar_binding),
+    profile_content_version, profile_serving_validator(),
     decode_profile_serving_json)
 }
 
-read_profile_serving_artifact <- function(directory, owner, scalar_binding = NULL, universe = NULL) {
+read_profile_serving_artifact <- function(directory, owner, universe = NULL) {
   if (!is.character(owner) || length(owner) != 1L || is.na(owner) || !nzchar(owner))
     stop("Declared profile serving owner is required", call.=FALSE)
   projection <- read_typed_artifact(directory, profile_serving_family, owner,
     profile_serving_table_fields, profile_serving_json_fields,
-    profile_content_version, profile_serving_validator(scalar_binding),
+    profile_content_version, profile_serving_validator(),
     decode_profile_serving_json)
   if (!identical(as.character(projection$descriptor$indicator_id), owner))
     stop("Declared profile serving artifact owner mismatch", call.=FALSE)
@@ -122,12 +109,12 @@ read_profile_serving_artifact <- function(directory, owner, scalar_binding = NUL
   projection
 }
 
-read_profile_serving_profiles <- function(directory, owners, scalar_binding = NULL, universe = NULL) {
+read_profile_serving_profiles <- function(directory, owners, universe = NULL) {
   if (!is.character(owners) || !length(owners) || anyNA(owners) || anyDuplicated(owners))
     stop("Declared profile serving owners are invalid", call.=FALSE)
   profiles <- lapply(owners, function(owner)
     read_profile_serving_artifact(file.path(directory, "profile-serving", owner), owner,
-      scalar_binding = scalar_binding, universe = universe))
+      universe = universe))
   names(profiles) <- owners
   profiles
 }
@@ -156,26 +143,17 @@ profile_serving_owners <- function(metadata) {
   }, logical(1))]
 }
 
-profile_serving_scalar_owners <- function(metadata) {
-  owners <- profile_serving_owners(metadata)
-  owners[vapply(owners, function(owner) {
-    contract <- metadata$profile_contracts[[owner]]
-    is.list(contract) && !is.null(contract$support_count_field)
-  }, logical(1))]
-}
-
 # Project one owner from the current in-memory French-column payload. The
 # projector contract is selected by the declared page/contract shape; no
 # projector logic is duplicated or changed here.
-project_profile_serving_owner <- function(payload, metadata, vintages, theme, owner,
-    scalar_binding = NULL) {
+project_profile_serving_owner <- function(payload, metadata, vintages, theme, owner) {
   canonical <- list(indicateurs=payload$indicateurs, territoires=payload$territoires)
   page <- metadata$indicator_pages[[owner]]
   contract <- metadata$profile_contracts[[owner]]
   projection <- if (is.list(page) && identical(page$family, "pyramid")) {
     project_structure_age_profile(canonical$indicateurs, metadata, canonical$territoires)
   } else if (is.list(contract) && !is.null(contract$support_count_field)) {
-    project_dpe_profile(canonical, metadata, scalar_binding)
+    project_dpe_profile(canonical, metadata)
   } else if (is.list(contract) && !is.null(contract$detail_units)) {
     # Mobility detail profiles are projected against the canonical merged
     # vintage universe, matching the established database publication path;
@@ -187,112 +165,16 @@ project_profile_serving_owner <- function(payload, metadata, vintages, theme, ow
 }
 
 materialize_theme_profile_artifacts <- function(payload, metadata, vintages, theme,
-    directory, scalar_binding = NULL) {
+    directory) {
   owners <- profile_serving_owners(metadata)
   if (!length(owners)) return(invisible(NULL))
   if (!is.list(payload) || !is.data.frame(payload$indicateurs) || !is.data.frame(payload$territoires))
     stop("Current theme profile inputs are incomplete", call.=FALSE)
-  scalar_owners <- profile_serving_scalar_owners(metadata)
   published <- list()
   for (owner in owners) {
-    scalar_backed <- owner %in% scalar_owners
-    # A scalar-backed owner whose binding is unavailable is skipped, never
-    # stubbed: the partial/cron run degrades to the declared detail profiles
-    # and the previous immutable DPE generation stays readable.
-    if (scalar_backed && is.null(scalar_binding)) next
-    binding <- if (scalar_backed) scalar_binding else NULL
-    projection <- project_profile_serving_owner(payload, metadata, vintages, theme, owner, binding)
+    projection <- project_profile_serving_owner(payload, metadata, vintages, theme, owner)
     published[[owner]] <- write_profile_serving_artifact(projection,
-      file.path(directory, "profile-serving", owner), binding)
+      file.path(directory, "profile-serving", owner))
   }
   invisible(published)
-}
-
-# The DPE facet binds to the validated retained scalar snapshot, assembled from
-# the same owner-scoped scalar artifacts used by its publisher.
-profile_scalar_binding <- function(sortie = "../public/data") {
-  snapshot <- project_retained_scalar_snapshot(sortie)
-  scalar_content_version(snapshot$scalar)
-}
-
-profile_scalar_binding_inputs_available <- function(sortie = "../public/data") {
-  required <- c("territoires.parquet",
-    file.path("scalar-serving", "economie", "scalar-current.json"),
-    file.path("scalar-serving", "demographie", "scalar-current.json"),
-    file.path("scalar-serving", "mobilite", "scalar-current.json"),
-    file.path("scalar-serving", "habitat", "scalar-current.json"))
-  all(file.exists(file.path(sortie, required)))
-}
-
-cache_profile_scalar_binding <- function(binding, directory, write_fn = jsonlite::write_json) {
-  if (!is.character(binding) || length(binding) != 1L || is.na(binding) ||
-      !grepl("^[a-f0-9]{32}$", binding))
-    stop("Declared profile scalar binding is invalid", call.=FALSE)
-  path <- file.path(directory, "scalar-serving")
-  if (!dir.exists(path)) dir.create(path, recursive=TRUE)
-  staged <- tempfile(".profile-binding-", tmpdir=path)
-  on.exit(unlink(staged), add=TRUE)
-  write_fn(list(binding=binding), staged, auto_unbox=TRUE, pretty=TRUE)
-  fs::file_move(staged, file.path(path, "binding.json"))
-  invisible(binding)
-}
-
-read_profile_scalar_binding <- function(directory) {
-  path <- file.path(directory, "scalar-serving", "binding.json")
-  if (!file.exists(path)) stop("Declared profile scalar binding is missing", call.=FALSE)
-  binding <- jsonlite::fromJSON(path, simplifyVector=FALSE)$binding
-  if (!is.character(binding) || length(binding) != 1L || is.na(binding) ||
-      !grepl("^[a-f0-9]{32}$", binding))
-    stop("Declared profile scalar binding is invalid", call.=FALSE)
-  binding
-}
-
-# refresh_declared_profile_scalar_binding --------------------------------------
-# The NORMAL metadata-only companion refresh: when the global scalar snapshot
-# version advances, a scalar-bound declared profile (DPE) must point at the new
-# scalar version. This reads the existing owner artifact (the unchanged payload
-# facts) with its prior binding, changes ONLY the descriptor's
-# required_scalar_version, re-writes the same owner artifact through the normal
-# profile transport, and advances the binding companion. Profile facts, axes,
-# provenance, eligible territories and descriptors other than the binding token
-# are untouched. It never recomputes the profile and never writes a DB row; the
-# registered profile publisher consumes the refreshed artifact.
-refresh_declared_profile_scalar_binding <- function(artifact_directory, owners,
-                                                     scalar_binding) {
-  if (!is.character(scalar_binding) || length(scalar_binding) != 1L ||
-      is.na(scalar_binding) || !grepl("^[a-f0-9]{32}$", scalar_binding))
-    stop("Declared profile companion refresh requires a scalar binding", call.=FALSE)
-  old_binding <- read_profile_scalar_binding(artifact_directory)
-  if (identical(as.character(old_binding), as.character(scalar_binding)))
-    return(invisible(character()))
-  profiles <- read_profile_serving_profiles(artifact_directory, owners,
-                                            scalar_binding = old_binding)
-  changed <- character()
-  for (name in names(profiles)) {
-    projection <- profiles[[name]]
-    required <- projection$descriptor$required_scalar_version
-    if (is.null(required) || length(required) == 0L || is.na(required)) next
-    if (!identical(as.character(required), as.character(old_binding)))
-      stop("Declared profile companion binding is not the artifact's prior ",
-           "scalar version: ", name, call.=FALSE)
-    facts_before <- projection$facts
-    axes_before <- projection$axes
-    provenance_before <- projection$provenance
-    descriptor_before <- projection$descriptor
-    descriptor_before$required_scalar_version <- NULL
-    projection$descriptor$required_scalar_version <- scalar_binding
-    if (!identical(projection$facts, facts_before) ||
-        !identical(projection$axes, axes_before) ||
-        !identical(projection$provenance, provenance_before) ||
-        !identical(projection$descriptor[setdiff(names(projection$descriptor),
-          "required_scalar_version")], descriptor_before))
-      stop("Declared profile companion refresh changed owner facts or ",
-           "descriptors beyond the scalar binding: ", name, call.=FALSE)
-    write_profile_serving_artifact(projection,
-      file.path(artifact_directory, "profile-serving", name),
-      scalar_binding = scalar_binding)
-    changed <- c(changed, name)
-  }
-  cache_profile_scalar_binding(scalar_binding, artifact_directory)
-  invisible(changed)
 }

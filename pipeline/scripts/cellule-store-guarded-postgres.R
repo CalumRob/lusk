@@ -17,7 +17,7 @@
 # isolation (#1222):
 #   densite            a scalar nobody else reads;
 #   part_passoires     a scalar a declared profile compares through;
-#   distribution_dpe   that declared profile (`comparison_scalar`), which stays on
+#   distribution_dpe   that declared profile (detail-backed since #1340), which stays on
 #                      its shape's tables while its dependency moves.
 # Nothing here connects to the serving database: the caller passes a guarded
 # `it_cellule_*` schema of the disposable `lusk_it_contract` database.
@@ -93,11 +93,9 @@ tryCatch({
   part_passoires <- scalaire("part_passoires", "src_part_passoires",
     c(0.9, 0.8, 0.5, 0.4, NA, 0.3, 0.2, 0.1, 0.1, 0.5), "habitat",
     "Part de passoires énergétiques", "kWh")
-  # The declared profile is bound at BUILD time to the facts version of the
-  # scalar it compares through (`lier_dependance_faits_profil`'s token, #1138).
+  # DPE is an ordinary detail-backed declared profile (#1340).
   profile <- artefacts_fixture_profile_artefact(root = root,
-    owner = "distribution_dpe", comparison_scalar = "part_passoires",
-    required_scalar_version = part_passoires$faits, discovery = TRUE)
+    owner = "distribution_dpe", comparison_detail = "A", discovery = TRUE)
   # --- AEDAR: one small complete artefact (10 reference territories x the 235
   # TYPEQU registry), built exactly as the producer's canonical shapes. Its
   # packed axis (312) and its 40 summary readings are what the guarded proof
