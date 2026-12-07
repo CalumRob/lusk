@@ -403,6 +403,105 @@ def bloc_keys_present(conn, resource_id, content_version, bloc_keys):
         (keys, resource_id, content_version)).fetchall()}
 
 
+def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
+                  target_ids=None, coordinates=None):
+    """The Cellules of resource R at its live version, for targets T.
+
+    Optionally restricted to coordinates C. Unpacks Blocs into one row per
+    Cellule using the descriptor's packed axis and positions. Values, statuses,
+    units, and sources are returned per Cellule (sources carried by the Bloc).
+    Generic: it knows only resources, versions, targets, coordinates, packed
+    axes and positions, statuses, the absence rule and provenance, all read
+    from the descriptor and the store.
+    """
+    if content_version is None:
+        row = conn.execute(
+            """SELECT d.resource_id,d.content_version,d.axis_length,d.packed_axis,
+                      d.absence_rule,d.descriptor,p.content_version,
+                      p.reference_content_version
+               FROM cellule_resource_descriptor d
+               JOIN resource_publication p ON p.resource_id=d.resource_id
+                 AND p.content_version=d.content_version AND NOT p.retired
+               WHERE d.resource_id=%s""", (resource_id,)).fetchone()
+    else:
+        row = conn.execute(
+            """SELECT d.resource_id,d.content_version,d.axis_length,d.packed_axis,
+                      d.absence_rule,d.descriptor,p.content_version,
+                      p.reference_content_version
+               FROM cellule_resource_descriptor d
+               JOIN resource_publication p ON p.resource_id=d.resource_id AND NOT p.retired
+               WHERE d.resource_id=%s AND d.content_version=%s""",
+            (resource_id, content_version)).fetchone()
+    if not row:
+        return [], None
+    descriptor = dict(zip(
+        ("resource_id", "content_version", "axis_length", "packed_axis",
+         "absence_rule", "descriptor", "publication_content_version",
+         "reference_content_version"), row))
+    version = descriptor["content_version"]
+    packed_axis = descriptor["packed_axis"] or []
+    absence = descriptor["absence_rule"]
+    axis_keys = set().union(*(entry.keys() for entry in packed_axis if isinstance(entry, dict)))
+    coord_filters = dict(coordinates or {})
+    bloc_coord_filters = {k: v for k, v in coord_filters.items() if k not in axis_keys}
+    position_coord_filters = {k: v for k, v in coord_filters.items() if k in axis_keys}
+    bloc_key_filter = encode_bloc_key(bloc_coord_filters) if bloc_coord_filters else None
+
+    clauses, params = _bloc_where(resource_id, version, target_type, target_ids,
+                                  [bloc_key_filter] if bloc_key_filter is not None else None)
+    sql = (
+        """SELECT f.target_id,f.target_type,f.bloc_key,ax.entry,e.position,
+                  e.value,cellule_statut_nom(e.code),f.support_count,f.denominator_count
+           FROM (SELECT * FROM cellule_bloc WHERE """ + " AND ".join(clauses) + """) f
+           JOIN cellule_resource_descriptor d
+             ON d.resource_id=f.resource_id AND d.content_version=f.content_version
+           """ + _POSITION_ELEMENTS + """
+           JOIN resource_publication p
+             ON p.resource_id=f.resource_id
+            AND p.content_version=f.content_version AND NOT p.retired
+           ORDER BY f.target_type,f.target_id,f.bloc_key,e.position""")
+    raw_rows = conn.execute(sql, tuple(params)).fetchall()
+
+    sources_by_bloc = {}
+    for source in provenance_rows_all(conn, resource_id, target_type=target_type,
+                                      target_ids=target_ids):
+        key = (source[0], source[1], source[2])
+        sources_by_bloc.setdefault(key, []).append({
+            "source_id": source[3], "name": source[5], "vintage_id": source[4],
+            "version": source[6], "reference_date": source[7],
+            "publication_date": source[8]})
+
+    result = []
+    for (target_id, row_target_type, row_bloc_key, entry, position, value, status,
+         support_count, denominator_count) in raw_rows:
+        entry = dict(entry) if isinstance(entry, dict) else {}
+        if position_coord_filters and not all(
+                str(entry.get(k)) == str(v) for k, v in position_coord_filters.items()):
+            continue
+        bloc_coords = decode_bloc_key(row_bloc_key)
+        if bloc_coord_filters and not all(
+                str(bloc_coords.get(k)) == str(v) for k, v in bloc_coord_filters.items()):
+            continue
+        result.append({
+            "resource_id": resource_id,
+            "content_version": version,
+            "target_id": target_id,
+            "target_type": row_target_type,
+            "bloc_key": row_bloc_key,
+            "bloc_coordinates": bloc_coords,
+            "position": position,
+            "coordinates": entry,
+            "value": value,
+            "status": status,
+            "support_count": support_count,
+            "denominator_count": denominator_count,
+            "unit": entry.get("unit"),
+            "absence_rule": absence,
+            "sources": list(sources_by_bloc.get((target_id, row_target_type, row_bloc_key), [])),
+        })
+    return result, descriptor
+
+
 
 
 def cellule_resource_ids(conn, shape="scalar"):
@@ -512,59 +611,6 @@ def scalar_resources(conn, theme_id, indicator_id=None):
         return []
     return [row[0] for row in scalar_descriptor_rows(
         conn, cellule_ids, theme_id, indicator_id)]
-
-
-def scalar_fact_row(conn, resource_id, territory_type, territory_id, columns,
-                    content_version):
-    """One focal fact in the scalar response's row layout, or ``None``.
-
-    The focal Cellule of a scalar resource is the single position of its Bloc;
-    the expansion is server-side, so the response carries one value and status.
-    """
-    selected = set(columns)
-    projection = ["f.resource_id", "f.target_id", "f.target_type"]
-    names = ["indicator_id", "territory_id", "territory_type"]
-    if "value" in selected:
-        projection.append("e.value")
-        names.append("value")
-    projection.append("cellule_statut_nom(e.code)")
-    names.append("status")
-    for column in ("support_count", "denominator_count"):
-        if column in selected:
-            projection.append(f"f.{column}")
-            names.append(column)
-    names.extend(["label", "unit", "direction", "comparison_facet",
-                  "descriptor_version", "absence_rule", "content_version", "sources"])
-    row = conn.execute(
-        "SELECT " + ",".join(projection) + """,
-                d.descriptor->>'label',d.descriptor->>'unit',
-                d.descriptor->>'direction',d.descriptor->>'comparison_facet',
-                d.descriptor->>'descriptor_version',d.absence_rule,%s AS content_version,
-                (SELECT json_agg(json_build_object('source_id',fs.source_id,
-                    'name',sd.name,'vintage_id',fs.vintage_id,
-                    'version',sv.version,'reference_date',sv.reference_date,
-                    'publication_date',sv.publication_date)
-                  ORDER BY fs.source_id,fs.vintage_id)
-                   FROM cellule_bloc_source fs
-                   JOIN source_dataset sd ON sd.source_id=fs.source_id
-                   JOIN source_vintage sv ON sv.source_id=fs.source_id
-                     AND sv.vintage_id=fs.vintage_id
-                   WHERE fs.resource_id=f.resource_id
-                     AND fs.content_version=f.content_version
-                     AND fs.target_type=f.target_type
-                     AND fs.target_id=f.target_id AND fs.bloc_key=f.bloc_key) AS sources
-           FROM cellule_bloc f
-           """ + _PACKED_ELEMENTS + """
-           
-           JOIN cellule_resource_descriptor d ON d.resource_id=f.resource_id
-             AND d.content_version=f.content_version
-           JOIN resource_publication p ON p.resource_id=f.resource_id
-             AND p.content_version=f.content_version AND NOT p.retired
-           WHERE f.resource_id=%s AND f.target_id=%s AND f.target_type=%s
-             AND e.position = 1
-             AND f.target_type = ANY(""" + _ALLOWED_LEVELS_ARRAY + ")",
-        (content_version, resource_id, territory_id, territory_type)).fetchone()
-    return dict(zip(names, row)) if row else None
 
 
 def scalar_observation_rows(conn, resource_ids, cohort_type, members, territory_id,
@@ -686,8 +732,8 @@ _TERRITORY_ELEMENTS = """CROSS JOIN LATERAL unnest(t.values, t.statuses, t.ranks
 
 
 def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
-                         territory_id, selected, bloc_key=None):
-    """One territory's published position, in the fixed-read projection's shape."""
+                         territory_id, selected, bloc_key=None, position=None):
+    """One territory's published position per Cellule, in the fixed-read projection's shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
         return []
@@ -704,14 +750,15 @@ def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
              AND p.content_version=t.content_version AND NOT p.retired
            WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
              AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s
-             AND e.position = 1
+             AND (%s::int IS NULL OR e.position=%s)
              AND (%s::text IS NULL OR t.bloc_key=%s)""",
         ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
          "rank_size" in selected, ids, context, group_id, cohort_type,
-         territory_id, bloc_key, bloc_key)).fetchall()
+         territory_id, position, position, bloc_key, bloc_key)).fetchall()
 
 
-def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members):
+def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members,
+                    position=None):
     """Every selected member's published position, for ``member_ranks``."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -726,9 +773,9 @@ def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members
              AND p.content_version=t.content_version AND NOT p.retired
            WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
              AND t.cohort_type=%s AND t.territory_id=ANY(%s)
-             AND e.position = 1
+             AND (%s::int IS NULL OR e.position=%s)
            ORDER BY t.resource_id,t.territory_id""",
-        (ids, context, group_id, cohort_type, list(members))).fetchall()
+        (ids, context, group_id, cohort_type, list(members), position, position)).fetchall()
 
 
 def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, bloc_key=None):
@@ -748,6 +795,57 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, b
              AND (%s::text IS NULL OR l.bloc_key=%s)
            ORDER BY l.resource_id,l.source_id,l.vintage_id""",
         (ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
+
+
+def read_cellule_comparisons(conn, resource_ids, context, group_id, cohort_type,
+                             territory_id, *, selected, bloc_key=None):
+    """Group statistic + territory position per Cellule, for a context.
+
+    Generic comparison read: one row per packed position (the Cellule) for group
+    statistics and for the territory's position. Reuses the stored rank/validity
+    law (_TERRITORY_VALIDITY) and no family branch.
+    """
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return [], []
+    groups = conn.execute(
+        """SELECT g.resource_id,g.bloc_key,e.position,g.statistic,
+                  CASE WHEN %s THEN e.value ELSE NULL::double precision END,
+                  g.member_count,g.eligible_count,g.missing_count,
+                  g.lineage_source_count,
+                  ((g.eligible_count=0 AND e.value IS NULL) OR
+                   (g.eligible_count>0 AND e.value IS NOT NULL AND
+                    e.value NOT IN ('Infinity'::float8,'-Infinity'::float8,
+                      'NaN'::float8))) AS statistic_valid
+           FROM cellule_comparison_group g
+           CROSS JOIN LATERAL unnest(g.statistic_values)
+             WITH ORDINALITY AS e(value, position)
+           JOIN resource_publication p ON p.resource_id=g.resource_id
+             AND p.content_version=g.content_version AND NOT p.retired
+           WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
+             AND g.group_id=%s AND g.cohort_type=%s
+             AND (%s::text IS NULL OR g.bloc_key=%s)
+           ORDER BY g.resource_id,g.bloc_key,e.position""",
+        ("median" in selected, ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
+    territories = conn.execute(
+        """SELECT t.resource_id,t.bloc_key,e.position,
+                  CASE WHEN %s THEN e.value ELSE NULL::double precision END,cellule_statut_nom(e.code),
+                  CASE WHEN %s THEN e.rank ELSE NULL::integer END,
+                  CASE WHEN %s THEN e.tie_count ELSE NULL::integer END,
+                  CASE WHEN %s THEN e.rank_size ELSE NULL::integer END,
+                  """ + _TERRITORY_VALIDITY + """ AS result_valid
+           FROM cellule_comparison_territory t
+           """ + _TERRITORY_ELEMENTS + """
+           JOIN resource_publication p ON p.resource_id=t.resource_id
+             AND p.content_version=t.content_version AND NOT p.retired
+           WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
+             AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s
+             AND (%s::text IS NULL OR t.bloc_key=%s)
+           ORDER BY t.resource_id,t.bloc_key,e.position""",
+        ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
+         "rank_size" in selected, ids, context, group_id, cohort_type,
+         territory_id, bloc_key, bloc_key)).fetchall()
+    return groups, territories
 
 
 def cohort_fact_rows(conn, resource_id, content_version, territory_type,

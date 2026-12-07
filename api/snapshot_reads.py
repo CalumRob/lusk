@@ -2262,15 +2262,20 @@ def _scalar_facet_snapshot(conn, territory_type, territory_id, indicator_id, fie
     if publication.storage == "cellule":
         # The registry names the store: a facet of a Cellule-stored scalar is
         # never answered from the rows its switch-over left behind. The Cellule
-        # fact is presented in this read's own row shape, so the response rules
-        # below stay the single implementation.
-        fact = cellule_store.scalar_fact_row(conn, indicator_id, territory_type, territory_id,
-                                             selected, publication.content_version)
-        row = None if fact is None else (
-            fact["status"],
-            *[fact[field] for field in ("value", "support_count", "denominator_count")
+        # fact is read generically and presented in this read's own row shape.
+        cells, cellule_descriptor = cellule_store.read_cellules(
+            conn, indicator_id, content_version=publication.content_version,
+            target_type=territory_type, target_ids=[territory_id])
+        descriptor_meta = (cellule_descriptor or {}).get("descriptor") or {}
+        allowed = descriptor_meta.get("allowed_levels") or []
+        if allowed:
+            cells = [candidate for candidate in cells if candidate["target_type"] in allowed]
+        cell = cells[0] if cells else None
+        row = None if cell is None else (
+            cell["status"],
+            *[cell.get(field) for field in ("value", "support_count", "denominator_count")
               if field in selected],
-            fact["sources"])
+            cell["sources"])
     else:
         projections = ["o.status"]
         for field, column in (("value", "value"), ("support_count", "support_count"),
@@ -2445,12 +2450,29 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
     selected_scalar_columns = (tuple(scalar_columns) if scalar_selection is None else
                                tuple(name for name in scalar_selection if name in scalar_columns))
     if publication.storage == "cellule":
-        # One store, one fact layout: the Cellule rows are presented in the
-        # scalar response's own projection, so the fact contract does not change.
-        fact = cellule_store.scalar_fact_row(conn, indicator_id, territory_type,
-            territory_id, set(selected_scalar_columns), publication.content_version)
-        if fact is None:
+        # One store, one fact layout: the Cellule rows are read generically and
+        # presented in the scalar response's own projection (contract unchanged).
+        cells, descriptor = cellule_store.read_cellules(
+            conn, indicator_id, content_version=publication.content_version,
+            target_type=territory_type, target_ids=[territory_id])
+        descriptor_meta = (descriptor or {}).get("descriptor") or {}
+        allowed = descriptor_meta.get("allowed_levels") or []
+        if allowed:
+            cells = [cell for cell in cells if cell["target_type"] in allowed]
+        if not cells or descriptor is None:
             raise HTTPException(404, "Declared scalar observation is unavailable")
+        cell = cells[0]
+        fact = {"indicator_id": cell["resource_id"], "territory_id": cell["target_id"],
+                "territory_type": cell["target_type"], "status": cell["status"],
+                "label": descriptor_meta.get("label"), "unit": descriptor_meta.get("unit"),
+                "direction": descriptor_meta.get("direction"),
+                "comparison_facet": descriptor_meta.get("comparison_facet"),
+                "descriptor_version": descriptor_meta.get("descriptor_version"),
+                "absence_rule": descriptor.get("absence_rule"),
+                "content_version": cell["content_version"], "sources": cell["sources"]}
+        for field in ("value", "support_count", "denominator_count"):
+            if field in selected_scalar_columns:
+                fact[field] = cell.get(field)
         return _scalar_fact_envelope(fact, marker[1])
     scalar_projection = ["o.indicator_id", "o.territory_id", "o.territory_type"]
     if "value" in selected_scalar_columns:
