@@ -365,13 +365,13 @@ export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
 }
 
 function upgradeFigureNode(node: CahierNode): CahierNode {
-  if (node.type !== 'figure') {
-    if (Array.isArray(node.content)) return { ...node, content: (node.content as CahierNode[]).map(upgradeFigureNode) }
-    return node
+  if (node.type !== 'figure') return node
+  const attrs = isRecord(node.attrs) ? { ...(node.attrs as Record<string, unknown>) } : {}
+  if (typeof attrs.id !== 'string' || !attrs.id) attrs.id = nextFigureId()
+  // Already has content -> keep, but ensure id.
+  if (Array.isArray(node.content) && node.content.length > 0) {
+    return { ...node, attrs }
   }
-  // Already has content -> keep, but still recurse is not needed (figure text nodes are leaves).
-  if (Array.isArray(node.content) && node.content.length > 0) return node
-  const attrs = isRecord(node.attrs) ? node.attrs : {}
   const spec = attrs.spec
   return { ...node, attrs, content: figureTextContentFromSpec(spec) }
 }
@@ -379,12 +379,16 @@ function upgradeFigureNode(node: CahierNode): CahierNode {
 /** Upgrade v3 documents: figures with texts in spec.texts but no content get content nodes. */
 export function upgradeV3FigureNodes(doc: CahierDocument): CahierDocument {
   if (!doc || !Array.isArray(doc.content)) return doc
-  const walk = (node: CahierNode): CahierNode => upgradeFigureNode(node)
-  const walkDeep = (nodes: CahierNode[]): CahierNode[] => nodes.map((n) => {
-    const upgraded = walk(n)
-    if (upgraded !== n) return upgraded
-    if (Array.isArray(n.content)) return { ...n, content: walkDeep(n.content as CahierNode[]) }
-    return n
-  })
-  return { ...doc, content: walkDeep(doc.content as CahierNode[]) }
+  const walk = (node: CahierNode): CahierNode => {
+    const base = upgradeFigureNode(node)
+    if (!Array.isArray(base.content)) return base
+    let changed = base !== node
+    const content = (base.content as CahierNode[]).map((child) => {
+      const upgraded = walk(child)
+      if (upgraded !== child) changed = true
+      return upgraded
+    })
+    return changed ? { ...base, content } : base
+  }
+  return { ...doc, content: (doc.content as CahierNode[]).map(walk) }
 }

@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, inject, nextTick, onMounted, watch } from 'vue'
+import { computed, inject } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
@@ -29,8 +29,8 @@ const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
 
 const spec = computed(() => props.node.attrs.spec as CahierFigureSpec | null)
+// Stable local fallback for display only; the document id is assigned at insertion/conversion/load.
 const localId = (props.node.attrs.id as string | undefined) || nextFigureId()
-onMounted(() => { if (!props.node.attrs.id) props.updateAttributes({ id: localId }); nextTick(syncPlaceholders) })
 const width = computed(() => String(props.node.attrs.width ?? 'full'))
 const align = computed(() => String(props.node.attrs.align ?? 'left'))
 const height = computed(() => String(props.node.attrs.height ?? 'normal'))
@@ -120,37 +120,35 @@ const sourcePlaceholder = computed(() => {
   return ctx?.loading.value ? FIGURE_SOURCES_CHARGEMENT_TEXT : 'Aucune source pour cette figure.'
 })
 
-function applyPlaceholders() {
-  const el = document.querySelector(`[data-figure-uid="${uid.value}"]`) as HTMLElement | null
-  if (!el) return
-  const nodes = el.querySelectorAll('[data-figure-text]')
-  if (!nodes.length) return
-  const defaults: Record<string, string> = {
-    figureTitle: (modele.value as any)?.title ?? '',
-    figureSubtitle: (modele.value as any)?.subtitle ?? '',
-    figureAxisX: (modele.value as any)?.axes?.x?.title ?? '',
-    figureAxisY: (modele.value as any)?.axes?.y?.title ?? '',
-    figureLegend: (modele.value as any)?.legend?.entries?.[0]?.label ?? '',
-    figureSource: sourcePlaceholder.value,
+const defaultTexts = computed<Record<string, string>>(() => ({
+  figureTitle: (modele.value as any)?.title ?? '',
+  figureSubtitle: (modele.value as any)?.subtitle ?? '',
+  figureAxisX: (modele.value as any)?.axes?.x?.title ?? '',
+  figureAxisY: (modele.value as any)?.axes?.y?.title ?? '',
+  figureLegend: (modele.value as any)?.legend?.entries?.[0]?.label ?? '',
+  figureSource: sourcePlaceholder.value,
+}))
+
+/**
+ * A CSS string for `content`. An untouched figure text shows its default from
+ * the stylesheet at render time: defaults are never written into the document,
+ * so nothing here dispatches a transaction (ADR-0052 / #1325).
+ */
+function cssString(value: unknown): string {
+  const text = String(value ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ')
+  return `"${text}"`
+}
+const placeholderStyle = computed<Record<string, string>>(() => {
+  const d = defaultTexts.value
+  return {
+    '--figure-ph-title': cssString(d.figureTitle),
+    '--figure-ph-subtitle': cssString(d.figureSubtitle),
+    '--figure-ph-axis-x': cssString(d.figureAxisX),
+    '--figure-ph-axis-y': cssString(d.figureAxisY),
+    '--figure-ph-legend': cssString(d.figureLegend),
+    '--figure-ph-source': cssString(d.figureSource),
   }
-  nodes.forEach((node) => {
-    const type = (node as HTMLElement).dataset.figureText ?? ''
-    const ph = defaults[type] ?? ''
-    const cur = (node as HTMLElement).getAttribute('data-placeholder') ?? ''
-    if (ph) { if (cur !== ph) (node as HTMLElement).setAttribute('data-placeholder', ph) }
-    else if (cur) (node as HTMLElement).removeAttribute('data-placeholder')
-  })
-}
-let _phObs: MutationObserver | null = null
-function syncPlaceholders() {
-  applyPlaceholders()
-  const el = document.querySelector(`[data-figure-uid="${uid.value}"]`) as HTMLElement | null
-  if (!el) return
-  if (_phObs) return
-  _phObs = new MutationObserver(() => applyPlaceholders())
-  _phObs.observe(el, { childList: true, subtree: true, characterData: true })
-}
-watch([modele, sourcePlaceholder, uid], () => nextTick(syncPlaceholders), { immediate: true, flush: 'post' })
+})
 </script>
 
 <template>
@@ -159,7 +157,7 @@ watch([modele, sourcePlaceholder, uid], () => nextTick(syncPlaceholders), { imme
     class="cahier-figure-node"
     data-cahier-figure
     :data-figure-uid="uid"
-    :style="figureStyle"
+    :style="[figureStyle, placeholderStyle]"
     :data-largeur="width"
     :data-align="align"
     :data-hauteur="height"
