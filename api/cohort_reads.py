@@ -215,8 +215,8 @@ def read_scalar_cohort(conn, item, resource, cohort, fields):
 
 
 def _profile_context(conn, item, cohort, fields):
-    # Reuse the current profile contract validator, including scalar dependency
-    # versions, rather than introducing another descriptor authority.
+    # Reuse the current profile contract validator rather than introducing
+    # another descriptor authority.
     from api.profile_reads import focal_profiles
 
     profiles, version = focal_profiles(conn, item.target.type, "", indicator_id=item.resource,
@@ -226,8 +226,7 @@ def _profile_context(conn, item, cohort, fields):
     if not profiles:
         publication_unavailable("profile", "Declared profile publication is unavailable")
     descriptor = conn.execute("""SELECT indicator_id,theme_id,label,unit,allowed_levels,completeness,
-        descriptor_version,comparison_detail,comparison_sex,comparison_direction,comparison_scalar,
-        required_scalar_version,denominator_semantics,detail_units_required
+        descriptor_version,comparison_detail,comparison_sex,comparison_direction,denominator_semantics,detail_units_required
         FROM profile_descriptor WHERE indicator_id=%s""", (item.resource,)).fetchone()
     if not descriptor:
         publication_unavailable("profile", "Declared profile publication is unavailable")

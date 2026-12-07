@@ -14,8 +14,8 @@ backend_publication_target_names <- function(profile_opt_in = identical(Sys.gete
   if (isTRUE(profile_opt_in)) c(targets, "publie_profiles_declares") else targets
 }
 
-# Profiles compare their declared facet (or, for the DPE scalar-backed facet,
-# the scalar publication itself). The statistic and rank semantics intentionally
+# Profiles compare their declared detail facet (#1340: no scalar-backed borrowing).
+# The statistic and rank semantics intentionally
 # match the established scalar publication contract: median and competition rank.
 project_declared_profile_comparisons <- function(profiles, territory_reference,
     profile_content_version, reference_content_version, scalar_comparisons = NULL) {

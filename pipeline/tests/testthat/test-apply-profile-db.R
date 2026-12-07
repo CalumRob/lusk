@@ -124,7 +124,8 @@
        scalaire = .gp_scalaire_lignes(con, ids_scalaire), registre = .gp_registre(con))
 }
 
-test_that("guarded: apply part_passoires publishes both resources, spares every other resource", {
+
+test_that("guarded: apply publishes a detail-backed profile and spares unrelated resources (#1340)", {
   con <- .gp_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   schema <- .gp_schema(con)
@@ -138,56 +139,37 @@ test_that("guarded: apply part_passoires publishes both resources, spares every 
   avant_densite <- .gp_scalaire_lignes(con, "densite")
   avant_global <- .gp_global(con)
 
-  valeurs_part <- c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)
-  scalaire <- .gp_scalaire(root, "part_passoires", "dpe_22", valeurs_part)
-  faits_attendus <- .gp_faits("part_passoires", "dpe_22", valeurs_part)
-  profil <- artefacts_fixture_profile_artefact(root = root,
-    comparison_scalar = "part_passoires", required_scalar_version = faits_attendus)
-  registre <- c(densite$lock, scalaire$lock, profil$lock)
+  profil <- artefacts_fixture_profile_artefact(root = root)
+  registre <- c(densite$lock, profil$lock)
 
-  resultat <- apply_publication("part_passoires", root = root, registre = registre, con = con)
-  expect_setequal(resultat$cascade, c("part_passoires", "distribution_dpe"))
-  expect_setequal(resultat$applied, c("part_passoires", "distribution_dpe"))
+  resultat <- apply_publication("distribution_dpe", root = root, registre = registre, con = con)
+  expect_identical(resultat$applied, "distribution_dpe")
 
   pub <- DBI::dbGetQuery(con, paste0(
     "SELECT resource_id,shape,content_version FROM resource_publication ",
     "WHERE retired=false ORDER BY resource_id"))
-  expect_setequal(pub$resource_id, c("densite", "part_passoires", "distribution_dpe"))
-  expect_equal(nrow(DBI::dbGetQuery(con,
-    "SELECT * FROM scalar_observation WHERE indicator_id='part_passoires'")), 10L)
+  expect_setequal(pub$resource_id, c("densite", "distribution_dpe"))
   expect_equal(DBI::dbGetQuery(con,
     "SELECT count(*) AS n FROM profile_descriptor WHERE indicator_id='distribution_dpe'")$n[[1L]], 1L)
   expect_equal(nrow(DBI::dbGetQuery(con,
     "SELECT * FROM profile_observation WHERE indicator_id='distribution_dpe'")), 4L)
 
-  # required_scalar_version binds the SCALAR FACTS version (#1135): the token
-  # recorded at build time and the per-resource comparison marker agree, while
-  # the whole-artefact version in the registry is a different value.
-  reel <- DBI::dbGetQuery(con, paste0(
-    "SELECT required_scalar_version FROM profile_descriptor WHERE indicator_id='distribution_dpe'"))$required_scalar_version[[1L]]
-  marqueur <- DBI::dbGetQuery(con, paste0(
-    "SELECT scalar_content_version FROM scalar_resource_comparison_publication ",
-    "WHERE indicator_id='part_passoires'"))$scalar_content_version[[1L]]
-  expect_identical(reel, faits_attendus)
-  expect_identical(reel, marqueur)
-  expect_false(identical(reel, pub$content_version[pub$resource_id == "part_passoires"]))
+  # No borrowed scalar dependency (#1340): descriptor keeps null comparison_scalar/required_scalar_version.
+  desc <- DBI::dbGetQuery(con, paste0(
+    "SELECT comparison_scalar,required_scalar_version,comparison_detail ",
+    "FROM profile_descriptor WHERE indicator_id='distribution_dpe'"))
+  expect_true(is.na(desc$comparison_scalar[[1L]]))
+  expect_true(is.na(desc$required_scalar_version[[1L]]))
+  expect_identical(desc$comparison_detail[[1L]], "d1")
 
-  # Per-resource markers written; the global markers are untouched (expand phase).
   expect_equal(DBI::dbGetQuery(con, paste0(
     "SELECT count(*) AS n FROM profile_resource_comparison_publication ",
     "WHERE indicator_id='distribution_dpe'"))$n[[1L]], 1L)
-  expect_equal(DBI::dbGetQuery(con, paste0(
-    "SELECT count(*) AS n FROM scalar_resource_comparison_publication ",
-    "WHERE indicator_id='part_passoires'"))$n[[1L]], 1L)
   expect_identical(.gp_global(con), avant_global)
   expect_identical(.gp_scalaire_lignes(con, "densite"), avant_densite)
-  # One append-only receipt per applied resource (plus the earlier scalar).
-  expect_equal(DBI::dbGetQuery(con, "SELECT count(*) AS n FROM resource_publication_event")$n[[1L]], 3L)
-  expect_error(DBI::dbExecute(con,
-    "UPDATE resource_publication_event SET new_content_version='x'"), "append-only")
 })
 
-test_that("guarded: a failure while publishing the profile rolls back the scalar too", {
+test_that("guarded: a failure while publishing a profile rolls it back and spares others (#1340)", {
   con <- .gp_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   schema <- .gp_schema(con)
@@ -196,87 +178,29 @@ test_that("guarded: a failure while publishing the profile rolls back the scalar
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
 
-  valeurs_part <- c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)
-  scalaire <- .gp_scalaire(root, "part_passoires", "dpe_22", valeurs_part)
-  faits_attendus <- .gp_faits("part_passoires", "dpe_22", valeurs_part)
-  profil <- artefacts_fixture_profile_artefact(root = root,
-    comparison_scalar = "part_passoires", required_scalar_version = faits_attendus)
-  registre <- c(scalaire$lock, profil$lock)
-  avant <- .gp_tout(con, "distribution_dpe", "part_passoires")
+  densite <- .gp_scalaire(root, "densite", "census_densite", rep(1L, 10))
+  apply_publication("densite", root = root, registre = densite$lock, con = con)
+  profil <- artefacts_fixture_profile_artefact(root = root)
+  registre <- c(densite$lock, profil$lock)
+  avant <- .gp_tout(con, "distribution_dpe", "densite")
 
-  # The scalar is published first in the dependency-first closure; forcing a
-  # failure on the profile's receipt must roll the scalar back with it.
   local_mocked_bindings(ecrire_recette_ressource = function(con, ressource, ...) {
     if (identical(ressource, "distribution_dpe")) stop("forced failure while publishing profile")
     invisible(TRUE)
-  })
-  err <- tryCatch(apply_publication("part_passoires", root = root,
-    registre = registre, con = con), error = identity)
-  expect_match(conditionMessage(err), "forced failure while publishing profile", fixed = TRUE)
-  expect_identical(.gp_tout(con, "distribution_dpe", "part_passoires"), avant)
-  expect_equal(DBI::dbGetQuery(con,
-    "SELECT count(*) AS n FROM scalar_observation WHERE indicator_id='part_passoires'")$n[[1L]], 0L)
+  }, .package = "lusk")
+  expect_error(
+    apply_publication("distribution_dpe", root = root, registre = registre, con = con),
+    "forced failure while publishing profile")
+
+  apres <- .gp_tout(con, "distribution_dpe", "densite")
+  expect_identical(apres$scalaire, avant$scalaire)
+  expect_identical(apres$profil, avant$profil)
+  expect_identical(apres$global, avant$global)
   expect_equal(DBI::dbGetQuery(con,
     "SELECT count(*) AS n FROM profile_descriptor WHERE indicator_id='distribution_dpe'")$n[[1L]], 0L)
 })
 
-test_that("guarded: a divergent recorded dependency facts version refuses with zero writes", {
-  con <- .gp_connect()
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
-  schema <- .gp_schema(con)
-  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
-          add = TRUE, after = FALSE)
-  root <- artefacts_fixture_root()
-  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
-
-  scalaire <- .gp_scalaire(root, "part_passoires", "dpe_22",
-    c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
-  # The profile was computed against another generation of the scalar's facts.
-  profil <- artefacts_fixture_profile_artefact(root = root,
-    comparison_scalar = "part_passoires",
-    required_scalar_version = "facts-d-une-autre-generation")
-  registre <- c(scalaire$lock, profil$lock)
-  avant <- .gp_tout(con, "distribution_dpe", "part_passoires")
-
-  err <- tryCatch(apply_publication("part_passoires", root = root,
-    registre = registre, con = con), error = identity)
-  expect_s3_class(err, "erreur_apply")
-  expect_identical(err$refus, "dependance_divergente")
-  expect_match(conditionMessage(err), "part_passoires built ", fixed = TRUE)
-  expect_match(conditionMessage(err), "facts-d-une-autre-generation", fixed = TRUE)
-  expect_identical(.gp_tout(con, "distribution_dpe", "part_passoires"), avant)
-})
-
-test_that("guarded: applying another scalar never touches the DPE profile", {
-  con <- .gp_connect()
-  on.exit(DBI::dbDisconnect(con), add = TRUE)
-  schema <- .gp_schema(con)
-  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
-          add = TRUE, after = FALSE)
-  root <- artefacts_fixture_root()
-  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
-
-  valeurs_part <- c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30)
-  scalaire <- .gp_scalaire(root, "part_passoires", "dpe_22", valeurs_part)
-  faits_attendus <- .gp_faits("part_passoires", "dpe_22", valeurs_part)
-  profil <- artefacts_fixture_profile_artefact(root = root,
-    comparison_scalar = "part_passoires", required_scalar_version = faits_attendus)
-  densite <- .gp_scalaire(root, "densite", "census_densite", rep(1L, 10))
-  registre <- c(scalaire$lock, profil$lock, densite$lock)
-  apply_publication("part_passoires", root = root, registre = registre, con = con)
-  avant_profil <- .gp_profil(con, "distribution_dpe")
-  avant_global <- .gp_global(con)
-
-  apply_publication("densite", root = root, registre = registre, con = con)
-  expect_identical(.gp_profil(con, "distribution_dpe"), avant_profil)
-  expect_identical(.gp_global(con), avant_global)
-  expect_equal(nrow(DBI::dbGetQuery(con,
-    "SELECT * FROM scalar_observation WHERE indicator_id='densite'")), 10L)
-  expect_equal(DBI::dbGetQuery(con,
-    "SELECT count(*) AS n FROM resource_publication_event")$n[[1L]], 3L)
-})
-
-test_that("guarded: applying a profile with no scalar dependency touches only that profile", {
+test_that("guarded: applying one profile does not touch another profile (#1340)", {
   con <- .gp_connect()
   on.exit(DBI::dbDisconnect(con), add = TRUE)
   schema <- .gp_schema(con)
@@ -286,24 +210,9 @@ test_that("guarded: applying a profile with no scalar dependency touches only th
   on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
 
   autre <- artefacts_fixture_profile_artefact(root = root, owner = "reseaux",
-    comparison_scalar = NULL, required_scalar_version = NULL,
     source_id = "independent_profile_source")
-  # Publish DPE using an already-live scalar FACTS version (the per-resource
-  # comparison marker), then snapshot it.
-  faits_dpe <- .gp_faits("part_passoires", "dpe_energy",
-    c(20, 30, 40, 50, 60, 70, 80, 90, 100, 110))
-  # Rebuild DPE against the real facts version of the live scalar.
-  dpe <- artefacts_fixture_profile_artefact(root = root, comparison_scalar = "part_passoires",
-    required_scalar_version = faits_dpe, source_id = "profile_source_dpe")
+  dpe <- artefacts_fixture_profile_artefact(root = root, source_id = "profile_source_dpe")
   registre <- c(dpe$lock, autre$lock)
-  DBI::dbExecute(con, paste0(
-    "INSERT INTO resource_publication(resource_id,shape,content_version,reference_content_version,published_at) ",
-    "VALUES('part_passoires','scalar','part-passoires-artefact-live','reference-v1',now())"))
-  DBI::dbExecute(con, paste0(
-    "INSERT INTO scalar_resource_comparison_publication(indicator_id,content_version,",
-    "scalar_content_version,reference_content_version,group_row_count,territory_row_count,lineage_row_count) ",
-    "VALUES('part_passoires','cmp-live',$1,'reference-v1',0,0,0)"),
-    params = list(faits_dpe))
   apply_publication("distribution_dpe", root = root, registre = registre, con = con)
   avant_dpe <- .gp_profil(con, "distribution_dpe")
   avant_global <- .gp_global(con)
@@ -312,7 +221,6 @@ test_that("guarded: applying a profile with no scalar dependency touches only th
   expect_identical(resultat$applied, "reseaux")
   expect_identical(.gp_profil(con, "distribution_dpe"), avant_dpe)
   expect_identical(.gp_global(con), avant_global)
-  # The independent profile has no scalar binding and its own marker only.
   desc <- DBI::dbGetQuery(con, paste0(
     "SELECT indicator_id,comparison_scalar,required_scalar_version,comparison_detail ",
     "FROM profile_descriptor WHERE indicator_id='reseaux'"))

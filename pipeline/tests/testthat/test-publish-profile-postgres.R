@@ -1,3 +1,8 @@
+habitat_profile_payload <- function() {
+  payload <- payload_habitat()
+  list(indicateurs = payload$indicateurs, territoires = payload$territoires)
+}
+
 # Declared-profile Postgres publication (ADR-0044) — no scalar-backed DPE binding.
 # distribution_dpe is an ordinary detail-backed declared profile (#1340): it
 # publishes with per-level comparisons and no scalar dependency/binding.

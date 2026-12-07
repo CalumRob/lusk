@@ -324,7 +324,7 @@ value). It deliberately does not depend on the default
 comparison marker fails the default read closed while the alternate point still
 serves from the same committed cells. An explicitly empty `coordinates` object means no coordinate selection,
 just like omission. Unknown axes/values, partial axes and multi-value profile
-comparison coordinates are rejected with `422`. A scalar-backed profile such as
+comparison coordinates are rejected with `422` when unsupported. A declared profile such as
 the DPE distribution keeps its linked scalar comparison facet: `fixed_comparison`
 rejects profile coordinates with `422` because that facet is the linked scalar,
 while `selected_comparison` retains its existing coordinate semantics — the
@@ -353,7 +353,7 @@ unless explicitly requested and is not a general field for unrelated resources o
 intents. It contains one row per resolved member identity, with API-owned
 `rank`, `rank_size`, and `rank_ties` for comparable members, or null rank fields
 when that member is not comparable. Those peer ranks come from the selected profile
-facet's native comparison or, for a scalar-backed profile, its separately declared
+facet's native comparison or its separately declared
 scalar facet—not from client-derived/static ranks. An exact published comparison
 scope may reuse its validated published ranks; otherwise the API computes ranks
 from the selected facet's native observations. The result's `unit`, direction,
@@ -370,7 +370,7 @@ existing selected declared-profile response is the unchanged median. `statistic`
 is an intent selector, not a `fields` flag: `fields` remains a projection, and
 `fields: ["mean"]` without the selector (or `["median"]` with an explicit mean)
 is rejected with `422`. Only a detail-backed declared profile declares an
-explicit mean; scalar-backed profiles, scalars, owned series, collections and
+explicit mean; profiles, scalars, owned series, collections and
 AEDAR selections return `422`, and a fixed comparison cannot carry a statistic.
 
 An explicit mean is the equal-weight arithmetic mean of the requested detail
@@ -440,7 +440,7 @@ lineage/facts comparison token into a resource marker, while `apply` writes the
 resource's new comparison token. Marker tokens bind that resource's lineage,
 group and territory rows; they are not required to equal the registry artefact
 version. Scalar-backed profile comparisons additionally bind the linked scalar's
-`required_scalar_version` to
+`reference_content_version` to
 `scalar_resource_comparison_publication.scalar_content_version`. Do not synthesize
 a global release token or a territory type on an explicit-selection scope. These
 comparison reads remain inside the existing bounded, read-only repeatable-read

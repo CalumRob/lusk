@@ -593,7 +593,7 @@ def scalar_descriptor_facets(conn, resource_ids):
     """``{resource_id: (unit,direction,allowed_levels,comparison_facet)}``.
 
     The projection a declared profile requires of the scalar it compares through
-    (``profile_descriptor.comparison_scalar``), so the dependency is checked
+    (legacy borrowed-ranking metadata removed by #1340), so no scalar dependency is checked
     against the store the registry names rather than a shape table it left.
     """
     return {row[0]: (row[2], row[3], row[5], row[4])
@@ -667,7 +667,7 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
     """A declared profile's scalar dependency, in the dynamic comparison's rows.
 
     ``dependencies`` maps each profile to the scalar it declares as
-    ``comparison_scalar``. The columns are the ones
+    legacy borrowed-ranking metadata. The columns are the ones
     ``profile_descriptor JOIN scalar_descriptor LEFT JOIN scalar_observation``
     returns, attributed to the profile, so the caller's result builder reads both
     stores through one projection. A dependency with no fact in this cohort keeps

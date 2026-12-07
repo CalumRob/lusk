@@ -304,7 +304,7 @@ def test_mobility_profile_publisher_output_is_served_over_http():
             assert dpe_result["source_facet_indicator_id"] == "part_passoires"
             assert dpe_result["source_facet_label"] == "Passoires"
             assert dpe_result["median"] == .5
-            assert dpe_result["required_scalar_version"] == "dpe-scalar-fixture-v1"
+            assert dpe_result["required_scalar_version"] is None  # #1340
             assert named_dpe.json()["scalar_content_version"] == "dpe-scalar-fixture-v1"
             assert {source["source_id"] for source in dpe_result["comparison_sources"]} == {"dpe_22"}
             assert "results" not in named_dpe.json() and "cells" not in dpe_result
@@ -326,7 +326,7 @@ def test_mobility_profile_publisher_output_is_served_over_http():
             assert dpe_facet["median"] == .5
             assert dpe_facet["eligible_count"] == default_scope["member_count"]
             assert {source["source_id"] for source in dpe_facet["comparison_sources"]} == {"dpe_22"}
-            assert dpe_facet["required_scalar_version"] == "dpe-scalar-fixture-v1"
+            assert dpe_facet["required_scalar_version"] is None  # #1340
             dpe_only_comparison = client.post(
                 f"/api/territories/commune/{territory}/themes/habitat/comparison",
                 json={"theme_id": "habitat", "selection": []})

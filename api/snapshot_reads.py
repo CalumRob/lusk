@@ -441,7 +441,7 @@ def _profile_comparison_publication_marker(conn, family="profile", resource_ids=
 
 def _published_profile_comparison_results(conn, profiles, fixed_context, cohort_type, members, territory_id,
                                          selected_fields=None, publication_family=None):
-    """Read published detail aggregates and the focal row; scalar-backed profiles use scalar publication.
+    """Read published detail aggregates and the focal row for detail-backed profiles.
 
     The canonical profile publisher validates full membership and derives every peer's
     median/rank/ties before atomically replacing this projection. Keep this read bounded:

@@ -690,12 +690,9 @@ run_offre_tc_bridge <- function(mode = c("dry-run", "publish"), env = Sys.getenv
     descriptor_enforce = identical(mode, "publish"))
   diff <- assert_bridge_round_trip(live, built$projection, built$affected)
   scalar_version <- scalar_content_version(built$projection)
-  # The scalar token change also rebinds every scalar-backed declared profile.
-  # Reconstruct those owners from the live rows and recompute their hash lineage
-  # through the SAME producer functions the #1068 artifact path uses.
+  # #1340: no scalar-backed profile dependency/rebinding remains.
   profiles <- bridge_read_live_profile_projections(
-    con, reader = live_reader, metadata = bridge_profile_contracts(),
-    new_scalar = scalar_version)
+    con, reader = live_reader, metadata = bridge_profile_contracts())
   # The registered profile publisher rewrites every profile row. Prove first
   # that the reconstructed projections are exactly the live rows (apart from the
   # declared token changes), otherwise the rewrite could silently change data.
@@ -756,7 +753,7 @@ bridge_recompute_profile_descriptor_version <- function(owner, descriptor, axes,
 }
 
 bridge_read_live_profile_projections <- function(con, reader = bridge_live_reader(),
-                                                 metadata, new_scalar) {
+                                                 metadata, new_scalar = NULL) {
   rows <- reader$profile_descriptors(con)
   if (!is.data.frame(rows) || !nrow(rows))
     stop("Bridge cannot rebind profile lineage: no live declared-profile rows",
@@ -798,7 +795,8 @@ bridge_read_live_profile_projections <- function(con, reader = bridge_live_reade
       # Field order mirrors project_dpe_profile() exactly: the descriptor is the
       # hash input of profile_content_version(), so order is semantic.
       descriptor$comparison_scalar <- as.character(row$comparison_scalar[[1L]])
-      descriptor$required_scalar_version <- as.character(new_scalar)
+      # #1340: no scalar-backed profile dependency/rebinding.
+      descriptor$required_scalar_version <- NULL
       descriptor$completeness <- as.character(row$completeness[[1L]])
       descriptor$descriptor_version <- bridge_recompute_profile_descriptor_version(
         owner, descriptor, owner_axes, metadata)
@@ -849,7 +847,8 @@ bridge_rebind_profile_lineage <- function(profiles, metadata, new_scalar) {
   for (owner in names(profiles)) {
     descriptor <- profiles[[owner]]$descriptor
     if (!is.null(descriptor$required_scalar_version)) {
-      descriptor$required_scalar_version <- as.character(new_scalar)
+      # #1340: no scalar-backed profile dependency/rebinding.
+      descriptor$required_scalar_version <- NULL
       descriptor$descriptor_version <- bridge_recompute_profile_descriptor_version(
         owner, descriptor, profiles[[owner]]$axes, metadata)
       rebound[[owner]]$descriptor <- descriptor

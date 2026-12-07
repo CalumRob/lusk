@@ -48,8 +48,10 @@ def _discovery_metadata(resource_id, *, theme_id, label, unit, direction, source
         }}
     elif shape == "declared_profile":
         if comparison_scalar:
+            # #1340: scalar-backed profiles removed; keep helper tolerant by mapping to detail-backed.
             page["comparison"] = {
-                "indicator": comparison_scalar, "unit": unit, "direction": direction,
+                "unit": unit, "direction": direction, "details": list(details) or ["A"],
+                "detail": comparison_detail or (details[0] if details else "A"),
             }
         else:
             page["comparison"] = {
@@ -151,7 +153,7 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
             _discovery_metadata("distribution_dpe", theme_id="habitat", label="DPE", unit="%",
                 direction="low", source_id="dpe", source_name="DPE fixture",
                 allowed_levels=["commune"], shape="declared_profile", details=tuple("ABCDEFG"),
-                comparison_scalar="part_passoires", version="2024"))
+                comparison_detail="A", details=("A","B"), version="2024"))
     pool = ConnectionPool(conninfo=canonical_db_env['read_dsn'], min_size=0, max_size=1,
                           open=True, kwargs={'autocommit': True})
     previous = main.app.dependency_overrides.get(main.get_repository)
@@ -193,7 +195,8 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
                     with writer.transaction():
                         writer.execute("UPDATE scalar_observation SET value=0.7 WHERE indicator_id='part_passoires' AND territory_id='29001'")
                         writer.execute("UPDATE scalar_resource_comparison_publication SET scalar_content_version='scalar-v2' WHERE indicator_id='part_passoires'")
-                        writer.execute("UPDATE profile_descriptor SET required_scalar_version='scalar-v2' WHERE indicator_id='distribution_dpe'")
+                        # #1340: no scalar binding; mutate descriptor version to force mismatch instead.
+                        writer.execute("UPDATE profile_descriptor SET descriptor_version='profile-descriptor-v2' WHERE indicator_id='distribution_dpe'")
             return result
 
         monkeypatch.setattr(semantic_resource_reader, "focal_profiles", mutate_after_profile_read)
@@ -209,14 +212,14 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
             assert counts == {"connections": 2, "transactions": 2}
             assert wrote_concurrently
             assert body['content_version'] == 'profiles-v1'
-            assert body['descriptor']['required_scalar_version'] == 'scalar-v1'
+            assert body['descriptor']['required_scalar_version'] is None
             assert body['result'][0]['value'] == 0.1
             assert '29002' not in response.text
             with psycopg.connect(canonical_db_env['publish_dsn'], autocommit=True) as writer:
                 with writer.transaction():
                     writer.execute("UPDATE scalar_observation SET value=0.3 WHERE indicator_id='part_passoires' AND territory_id='29001'")
                     writer.execute("UPDATE scalar_resource_comparison_publication SET scalar_content_version='scalar-v1' WHERE indicator_id='part_passoires'")
-                    writer.execute("UPDATE profile_descriptor SET required_scalar_version='scalar-v1' WHERE indicator_id='distribution_dpe'")
+                    writer.execute("UPDATE profile_descriptor SET descriptor_version='profile-descriptor-v1' WHERE indicator_id='distribution_dpe'")
             monkeypatch.setattr(semantic_resource_reader, "focal_profiles", original_focal_profiles)
             counts.update(connections=0, transactions=0)
             main.app.dependency_overrides[main.get_repository] = lambda: main.ReadRepository(pool)
@@ -934,7 +937,7 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
                     {"type": "commune", "id": "29001"}, {"type": "commune", "id": "29004"}]}})
             assert insufficient.status_code == 200, insufficient.text
             insufficient_result = insufficient.json()["result"]
-            # #917: the scalar-backed profile also serves the singleton median;
+            # #1340: detail-backed profile serves published comparison;
             # its rank fields stay null below two comparable values.
             assert insufficient_result["status"] == "available"
             assert insufficient_result["reason"] is None

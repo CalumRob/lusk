@@ -104,10 +104,7 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     },
     publish_canonical_milieux_state_series = function(...) list(changed = FALSE),
     .package = "lusk")
-  refresh_declared_profile_scalar_binding(baseline_dir,
-    c("structure_age", "distribution_dpe"), scalar_content_version(baseline_prior))
-  refresh_declared_profile_scalar_binding(candidate_dir,
-    c("structure_age", "distribution_dpe"), candidate_version)
+  # #1340: no profile scalar-binding refresh mechanism remains.
 
   # Seed the live baseline through the real retained publisher.
   publish_retained_backend_snapshot(con, baseline_dir, atomic = TRUE,
@@ -165,7 +162,7 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
                  params = list(baseline_version))
 
   # Atomic rollback after the scalar stage: a failing profile insert must restore
-  # every serving row and the candidate's pre-call profile binding artefact.
+  # every serving row.
   DBI::dbExecute(con, "CREATE FUNCTION reject_baseline_profile() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'injected baseline profile failure'; END $$")
   DBI::dbExecute(con, "CREATE TRIGGER reject_baseline_profile BEFORE INSERT ON profile_observation
@@ -174,15 +171,13 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   failed <- tryCatch({ publish(candidate_dir, baseline_dir); NULL }, error = identity)
   expect_match(conditionMessage(failed), "injected baseline profile failure", fixed = TRUE)
   expect_identical(.baseline_db_digest(con, schema), before_failure)
-  expect_identical(read_profile_scalar_binding(candidate_dir), candidate_version)
   DBI::dbExecute(con, "DROP TRIGGER reject_baseline_profile ON profile_observation")
   DBI::dbExecute(con, "DROP FUNCTION reject_baseline_profile()")
 
-  # MATCH: one real wrapper call publishes candidate scalar/comparison and the
-  # DPE binding, while profile facts and the unrelated series owner stay exact.
+  # MATCH: one real wrapper call publishes candidate scalar/comparison while
+  # profile facts and the unrelated series owner stay exact (#1340: no DPE binding).
   forward <- publish(candidate_dir, baseline_dir)
   expect_identical(.baseline_db_marker(con, "scalar_observation"), candidate_version)
-  expect_identical(.baseline_db_binding(con), candidate_version)
   expect_identical(.baseline_db_scope_count(con), nrow(fixture$reference$rows))
   expect_identical(DBI::dbGetQuery(con,
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),

@@ -84,7 +84,7 @@ test_that("la comparaison d'un artefact scalaire est celle de l'indicateur seul 
     version_faits_artefact(autre))
 })
 
-test_that("l'artefact d'un profil déclaré garde comparison_scalar et required_scalar_version", {
+test_that("l'artefact d'un profil déclaré n'a plus de dépendance scalaire (#1340)", {
   root <- artefacts_fixture_root()
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
   reference <- artefacts_fixture_reference()
@@ -94,15 +94,12 @@ test_that("l'artefact d'un profil déclaré garde comparison_scalar et required_
   version <- resultat$version[resultat$ressource == "distribution_dpe"]
   artefact <- lire_artefact_ressource("distribution_dpe", version, root = root)
 
-  expect_identical(artefact$contenu$descriptor$comparison_scalar, "part_passoires")
-  expect_identical(artefact$contenu$descriptor$required_scalar_version, "part-passoires-v1")
-  # Le splitter ne réécrit PAS la dépendance : elle vient du descripteur produit.
-  code <- paste(readLines(testthat::test_path("..", "..", "R", "splitter_ressources.R"),
-    warn = FALSE), collapse = "\n")
-  expect_false(grepl("part_passoires", code, fixed = TRUE))
+  expect_null(artefact$contenu$descriptor$comparison_scalar)
+  expect_null(artefact$contenu$descriptor$required_scalar_version)
+  expect_identical(artefact$contenu$descriptor$comparison_detail, "A")
 })
 
-test_that("les jetons d'une comparaison non scalaire lient aussi les faits de sa ressource et la référence", {
+test_that("les jetons d'une comparaison profil lient les faits de sa ressource et la référence (#1340)", {
   root <- artefacts_fixture_root()
   root_invalide <- artefacts_fixture_root()
   on.exit(unlink(c(root, root_invalide), recursive = TRUE), add = TRUE)
@@ -112,16 +109,16 @@ test_that("les jetons d'une comparaison non scalaire lient aussi les faits de sa
     reference = reference, digests = artefacts_fixture_all_digests())
   version <- resultat$version[resultat$ressource == "distribution_dpe"]
   artefact <- lire_artefact_ressource("distribution_dpe", version, root = root)
-  expect_identical(artefact$contenu$comparison$scalar_content_version,
+  expect_identical(artefact$contenu$comparison$profile_content_version,
     version_faits_artefact(artefact))
   expect_identical(artefact$contenu$comparison$reference_content_version,
     "reference-profil-v3")
 
   projections <- artefacts_fixture_all_projections(reference$content_version)
-  projections$declared_profile$distribution_dpe$comparison$scalar_content_version <- "faux-jeton"
+  projections$declared_profile$distribution_dpe$comparison$profile_content_version <- "faux-jeton"
   expect_error(splitter_sortie(tempfile("sortie-"), root = root_invalide,
     projections = projections, reference = reference,
-    digests = artefacts_fixture_all_digests()), "Comparison tokens are not bound")
+    digests = artefacts_fixture_all_digests()), "Profile comparison tokens are not bound")
 })
 
 test_that("les digests de lignage de chaque artefact portent exactement les source_id de sa provenance", {

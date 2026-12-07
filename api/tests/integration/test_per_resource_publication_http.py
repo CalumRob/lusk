@@ -46,8 +46,7 @@ def _metadata(resource_id, *, profile=False, comparison_scalar=None):
         "indicator_pages": {resource_id: page},
     }
     if profile:
-        page["comparison"] = ({"unit": "%", "indicator": comparison_scalar} if comparison_scalar else
-                              {"unit": "%", "details": ["d1", "d2"], "detail": "d1"})
+        page["comparison"] = {"unit": "%", "direction": "high", "details": ["d1", "d2"], "detail": "d1"}  # #1340
         page["pyramid"] = {"dimensions": ["detail"]}
         metadata["profile_contracts"] = {resource_id: {
             "allowed_levels": ["commune"], "completeness": "dense_complete",
@@ -125,7 +124,7 @@ def _seed_profile(connection, resource_id="profile_a", version="profile-v1", *,
         VALUES (%s,'fixture',%s,%s,ARRAY['commune'],'dense_complete',%s,
         %s,NULL,'high',%s,%s,'stock',false)""", (
             resource_id, label, "%", version + "-descriptor",
-            None if comparison_scalar else "d1", comparison_scalar, required_scalar_version))
+            "d1", None, None))  # #1340
     connection.execute("INSERT INTO profile_descriptor_source VALUES (%s,'source_a')",
                        (resource_id,))
     connection.execute("""INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,
@@ -207,7 +206,7 @@ def _seed(connection):
         _seed_profile(connection, "profile_b", "profile-v1",
             comparison_token=ADOPTED_PROFILE_COMPARISON, facts_token=ADOPTED_PROFILE_FACTS)
         _seed_profile(connection, "profile_dpe", "profile-dpe-v1",
-            comparison_scalar="resource_a", required_scalar_version=ADOPTED_SCALAR_FACTS)
+            comparison_token=ADOPTED_PROFILE_COMPARISON, facts_token=ADOPTED_PROFILE_FACTS)  # #1340
 
 
 def _item(resource_id, *, intent=None, item_id=None):
@@ -276,7 +275,7 @@ def test_registry_and_old_global_markers_coexist_over_real_http_sql():
                 adopted_dependent = read("profile_dpe")
                 assert adopted_dependent.status_code == 200, adopted_dependent.text
                 assert adopted_dependent.json()["content_version"] == "profile-dpe-v1"
-                assert adopted_dependent.json()["descriptor"]["required_scalar_version"] == ADOPTED_SCALAR_FACTS
+                assert adopted_dependent.json()["descriptor"]["required_scalar_version"] is None  # #1340
                 adopted_comparison = read("profile_a", {"kind": "fixed_comparison", "context": "default"})
                 assert adopted_comparison.status_code == 200, adopted_comparison.text
                 assert adopted_comparison.json()["profile_content_version"] == "profile-v1"

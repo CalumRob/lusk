@@ -41,7 +41,7 @@ one editorial source record covers multiple territorial source snapshots;
 callers bind response provenance to these identities, not to a page's editorial
 source list. `intents_with_coordinates` names the intents that accept the
 resource's advertised coordinate point. An intent omitted from that list must
-be requested without `coordinates`; for example, a scalar-backed profile's
+be requested without `coordinates`; for example, a profile's
 `fixed_comparison` is coordinate-less even though its facts and selected
 comparison accept profile-bin coordinates. The acceptance projection fetches
 its descriptor inputs with one set-based query per live descriptor family (at
@@ -207,7 +207,7 @@ is the profile's live `resource_publication` row, the `territory_reference`
 generation and the cohort's per-cell provenance — not the default comparison
 publication generation: a missing/stale `profile_resource_comparison_publication`
 fails the published default read closed while the alternate point still serves
-from the same committed cells, which is intentional. A scalar-backed profile keeps its
+from the same committed cells, which is intentional. A profile keeps its
 linked scalar facet: `fixed_comparison` rejects its profile coordinates with
 `422`, while `selected_comparison` keeps its existing coordinate semantics.
 Fixed profile comparisons (published default or alternate declared point) also
@@ -217,7 +217,7 @@ A selected declared-profile comparison may explicitly request an equal-weight
 mean with the optional closed intent `statistic: "mean"` (or `"median"`, the
 unchanged default when omitted). The selector belongs to the intent, not to
 `fields`: `fields: ["mean"]` without it, or `["median"]` with it, is rejected
-with `422`, as is any scalar, owned-series, collection, scalar-backed-profile or
+with `422`, as is any scalar, owned-series, collection, profile or
 fixed combination. The mean counts each actually measured commune once in the
 declared detail unit; a measured `0` stays eligible and a missing cell is never
 zeroed. The result carries `statistic: "mean"`, `mean`, the existing counts,

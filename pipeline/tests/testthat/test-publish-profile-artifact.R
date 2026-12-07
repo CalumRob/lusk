@@ -39,27 +39,24 @@ test_that("declared profile serving owners derive from producer contracts", {
   # The mobility density distribution is deliberately not a serving owner: it is
   # read through its own readers, not the declared-profile grain.
   expect_false("mobilite_density_distribution" %in% profile_serving_owners(mobilite))
-  expect_identical(profile_serving_scalar_owners(habitat), "distribution_dpe")
-  expect_length(profile_serving_scalar_owners(mobilite), 0L)
+
+  # #1340: no scalar-backed profile dependency/owner mechanism remains.
 })
 
 test_that("declared profile serving artifacts round-trip every owner as one generation", {
   metadata <- lire_theme_metadata("habitat")
   payload <- habitat_profile_payload()
-  binding <- strrep("ab", 16L)
   root <- tempfile("profile-serving-"); dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
 
   owners <- profile_serving_owners(metadata)
-  published <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root, binding)
+  published <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root)
   expect_setequal(names(published), owners)
 
   for (owner in owners) {
-    scalar_backed <- owner %in% profile_serving_scalar_owners(metadata)
-    owner_binding <- if (scalar_backed) binding else NULL
     directory <- file.path(root, "profile-serving", owner)
-    restored <- read_profile_serving_artifact(directory, owner, owner_binding)
-    projected <- project_profile_serving_owner(payload, metadata, NULL, "habitat", owner, owner_binding)
+    restored <- read_profile_serving_artifact(directory, owner)
+    projected <- project_profile_serving_owner(payload, metadata, NULL, "habitat", owner)
     # Fidelity anchor: the read-back projection must carry exactly the content
     # version of the independently projected owner, so a payload field the
     # transport fails to preserve cannot slip through.
@@ -73,7 +70,7 @@ test_that("declared profile serving artifacts round-trip every owner as one gene
   # Republishing identical content reuses the immutable generation and leaves the
   # pointer untouched.
   pointer <- readLines(file.path(root, "profile-serving", "mix_logements", "current.json"), warn = FALSE)
-  again <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root, binding)
+  again <- materialize_theme_profile_artifacts(payload, metadata, NULL, "habitat", root)
   expect_identical(readLines(file.path(root, "profile-serving", "mix_logements", "current.json"), warn = FALSE), pointer)
   expect_identical(again[["mix_logements"]], published[["mix_logements"]])
 })
