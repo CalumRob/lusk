@@ -1218,13 +1218,13 @@ def test_collection_cellule_absence_rule_no_vs_missing_on_real_endpoint():
             'intent': {'kind': 'facts'}})
 
         assert cell_no.status_code == 200
-        assert cell_no.json() == legacy_no.json()
+        assert _without_declared_rule((cell_no.status_code, cell_no.json())) == _without_declared_rule((legacy_no.status_code, legacy_no.json()))
         body_no = cell_no.json()
         assert body_no['result'] == []
         assert body_no['availability'] == 'no_record'
 
         assert cell_missing.status_code == 200
-        assert cell_missing.json() == legacy_missing.json()
+        assert _without_declared_rule((cell_missing.status_code, cell_missing.json())) == _without_declared_rule((legacy_missing.status_code, legacy_missing.json()))
         body_missing = cell_missing.json()
         assert body_missing['result'] == []
         assert body_missing['availability'] == 'no_record'

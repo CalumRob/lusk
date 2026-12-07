@@ -91,7 +91,7 @@ def read_layout(conn, item, resource):
     # never falls back to a legacy layout.
     state = cellule_store.resource_state(conn, item.resource)
     if state is not None and state[0] == "cellule":
-        if state[1] == "collection":
+        if state[1] in ("collection", "observed_collection"):
             collections = collection_descriptors(conn, indicator_id=item.resource)
             if not collections:
                 publication_unavailable("collection", "Observed collection publication is missing or incompatible")
