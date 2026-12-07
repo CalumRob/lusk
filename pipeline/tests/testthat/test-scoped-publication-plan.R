@@ -139,8 +139,6 @@ test_that("the scoped guard refuses every affected stale marker", {
       m$scalar_comparison$content_version <- "newer-comparison"; m },
     profile_comparison = function(m) {
       m$profile_comparison$content_version <- "newer-profile-comparison"; m },
-    required = function(m) {
-      m$profile_descriptors$required_scalar_version <- "newer-scalar"; m },
     descriptor = function(m) {
       m$profile_descriptors$descriptor_version <- "newer-descriptor"; m })
   for (name in names(cases)) {

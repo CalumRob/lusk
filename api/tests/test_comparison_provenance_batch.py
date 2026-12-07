@@ -70,29 +70,21 @@ def test_scalar_comparison_reads_values_and_distinct_peer_sources_in_batches():
 
 
 def test_profile_comparison_sources_are_distinct_and_batched_by_profile():
-    external_sources = [
-        ("external_profile", "source-a", "v2", "Source A", "2026", None, None),
-    ]
+    # #1340: scalar-backed/external profile borrowing was removed; detail-backed
+    # profile provenance batching remains and must stay batched/distinct.
     detail_sources = [
         ("detail_profile", "source-b", "v1", "Source B", "2025", None, None),
         ("detail_profile", "source-c", "v3", "Source C", "2024", None, None),
     ]
-    connection = RecordingConnection(external_sources, detail_sources)
+    connection = RecordingConnection(detail_sources)
 
-    external, details = main._selected_profile_comparison_sources(
+    details = main._selected_profile_comparison_sources(
         connection,
-        external=("external_profile",),
         details=("detail_profile",),
         cohort_type="commune",
         members=("29001", "29002"),
     )
 
-    assert external == {
-        "external_profile": [
-            {"source_id": "source-a", "name": "Source A", "vintage_id": "v2",
-             "version": "2026", "reference_date": None, "publication_date": None}
-        ]
-    }
     assert details == {
         "detail_profile": [
             {"source_id": "source-b", "name": "Source B", "vintage_id": "v1",
@@ -101,15 +93,11 @@ def test_profile_comparison_sources_are_distinct_and_batched_by_profile():
              "version": "2024", "reference_date": None, "publication_date": None},
         ]
     }
-    assert len(connection.calls) == 2
-    external_query, external_params = connection.calls[0]
-    detail_query, detail_params = connection.calls[1]
-    assert "SELECT DISTINCT p.indicator_id,os.source_id,os.vintage_id" in external_query
-    assert "scalar_observation_source os" in external_query
+    assert len(connection.calls) == 1
+    detail_query, detail_params = connection.calls[0]
     assert "SELECT DISTINCT p.indicator_id,os.source_id,os.vintage_id" in detail_query
     assert "profile_observation_source os" in detail_query
     assert "p.comparison_detail" in detail_query
-    assert external_params == (["external_profile"], "commune", ["29001", "29002"])
     assert detail_params == (None, None, ["detail_profile"], "commune", ["29001", "29002"])
 
 

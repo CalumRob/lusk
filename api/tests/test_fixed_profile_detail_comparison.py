@@ -42,7 +42,7 @@ class Connection:
         if "FROM resource_publication" in sql:
             resource_id = params[0][0]
             return Cursor([(resource_id, "declared_profile", "profile-v1", "ref-v1")])
-        if "SELECT comparison_detail,comparison_sex,comparison_scalar" in sql:
+        if "SELECT comparison_detail,comparison_sex" in sql:
             return Cursor([self.default] if self.default is not None else [])
         if "SELECT axis_key FROM profile_axis" in sql:
             axis_name = params[1] if params and len(params) > 1 else "detail"
@@ -104,7 +104,7 @@ def test_fixed_profile_coordinate_matches_every_declared_axis():
         "coordinates": {"detail": ["15-24"], "sex": ["M"]},
         "intent": {"kind": "fixed_comparison", "context": "default"},
     })
-    conn = Connection(default=("<15", "F", None), axes=("detail", "sex"),
+    conn = Connection(default=("<15", "F"), axes=("detail", "sex"),
                       detail_keys=("<15", "15-24"))
     coordinates = reader()._profile_comparison_coordinates(conn, request, resource)
     assert coordinates == {"detail": "15-24", "sex": "M"}
@@ -128,20 +128,14 @@ def test_fixed_profile_coordinate_rejects_a_partial_two_axis_point():
         "coordinates": {"detail": ["15-24"]},
         "intent": {"kind": "fixed_comparison", "context": "default"},
     })
-    conn = Connection(default=("<15", "F", None), axes=("detail", "sex"),
+    conn = Connection(default=("<15", "F"), axes=("detail", "sex"),
                       detail_keys=("<15", "15-24"))
     with pytest.raises(HTTPException) as error:
         reader()._profile_comparison_coordinates(conn, request, resource)
     assert error.value.status_code == 422
 
 
-def test_fixed_scalar_backed_profile_never_reinterprets_a_bin_as_its_scalar():
-    resource = catalogue().resources_by_id["distribution_dpe"]
-    request = fixed_item({"detail": ["A"]}, resource="distribution_dpe")
-    with pytest.raises(HTTPException) as error:
-        reader()._profile_comparison_coordinates(
-            Connection(default=("A", None, "part_passoires")), request, resource)
-    assert error.value.status_code == 422
+# #1340: deleted scalar-backed DPE fixed-comparison rejection test (feature removed).
 
 
 def test_fixed_profile_preflight_charges_the_resolved_peer_cell_read():

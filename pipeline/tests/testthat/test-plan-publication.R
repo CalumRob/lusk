@@ -67,7 +67,7 @@ test_that("changer offre_tc seul ne liste que offre_tc", {
   expect_identical(plan$ressources$cascade[plan$ressources$ressource == "distribution_dpe"], FALSE)
 })
 
-test_that("changer part_passoires ajoute le profil DPE par cascadance déclarée", {
+test_that("changer part_passoires ne cascade pas vers distribution_dpe (#1340)", {
   p <- plan_preparer()
   on.exit(p$nettoyer(), add = TRUE)
   initial <- plan_fixture_build(p$root)
@@ -80,14 +80,12 @@ test_that("changer part_passoires ajoute le profil DPE par cascadance déclarée
   plan <- plan_publication(root = p$root, builds = plan_fixture_builds(apres),
                            live = live, registre = p$verrou$registre)
 
-  # Le profil enregistre à la construction la version des faits de sa
-  # dépendance (#1138) : changer part_passoires change AUSSI l'artefact du
-  # profil, les deux sont donc « changed » et la cascade les réunit.
-  expect_setequal(plan$changees, c("part_passoires", "distribution_dpe"))
-  expect_setequal(plan$cascade, c("part_passoires", "distribution_dpe"))
+  # #1340: DPE is an ordinary detail-backed profile, no scalar dependency/cascade.
+  expect_setequal(plan$changees, c("part_passoires"))
+  expect_setequal(plan$cascade, c("part_passoires"))
   ligne <- plan$ressources[plan$ressources$ressource == "distribution_dpe", ]
-  expect_identical(ligne$change, TRUE)
-  expect_identical(ligne$cascade, TRUE)
+  expect_identical(ligne$change, FALSE)
+  expect_identical(ligne$cascade, FALSE)
 })
 
 test_that("un changement de référence territoriale marque toutes les ressources", {
@@ -339,7 +337,7 @@ test_that("une empreinte absente du lignage refuse avec la raison empreinte_abse
   expect_identical(ligne$gel_raison, "empreinte_absente")
 })
 
-test_that("un refus dans une fermeture bloque tous ses membres et nomme le bloquant", {
+test_that("un refus de dérive bloque la ressource concernée sans cascade (#1340)", {
   p <- plan_preparer()
   on.exit(p$nettoyer(), add = TRUE)
   initial <- plan_fixture_build(p$root)
@@ -353,13 +351,12 @@ test_that("un refus dans une fermeture bloque tous ses membres et nomme le bloqu
   offre <- plan$ressources[plan$ressources$ressource == "offre_tc", ]
   expect_identical(part$gel, "refused")
   expect_identical(part$gel_raison, "derive")
-  # Le profil a un lignage conforme, mais il est dans la même fermeture.
+  # #1340: no inter-resource cascade; DPE is independent.
   expect_identical(dpe$gel, "ok")
   expect_true(part$bloque)
-  expect_true(dpe$bloque)
-  expect_match(dpe$bloque_par, "part_passoires \\(derive: dpe_energy\\)")
+  expect_false(dpe$bloque)
+  expect_identical(dpe$bloque_par, "")
   expect_true(plan$blocage$bloque)
-  # Une fermeture indépendante n'est pas bloquée par ce refus.
   expect_false(offre$bloque)
 })
 

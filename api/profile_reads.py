@@ -37,6 +37,7 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
         return [{'indicator': d[0],
                  'content_version': publications[d[0]].content_version,
                  'comparison_scalar': comparison_scalar,
+                 'required_scalar_version': required_scalar_version,
                  'reference_content_version': publications[d[0]].reference_content_version}
                 for d in descriptors], version
     ids = [d[0] for d in descriptors]

@@ -87,7 +87,7 @@ artefacts_fixture_profile_projections <- function(reference_version = "reference
       vintage_id = rep("v1", nrow(facts)), stringsAsFactors = FALSE),
     comparison = NULL)
   # Compute real detail-backed comparison tokens/content (no scalar dependency).
-  ref <- artefacts_fixture_reference()
+  ref <- artefacts_fixture_reference(reference_version)
   projection$comparison <- comparaison_profil_ressource(projection, "distribution_dpe", ref)
   list(distribution_dpe = projection)
 }
@@ -182,8 +182,11 @@ artefacts_fixture_series_projections <- function() {
 artefacts_fixture_collection_projections <- function() {
   list(acv = list(
     descriptor = list(indicator_id = "acv", theme_id = "programmes", kind = "anchored_membership"),
-    facts = data.frame(indicator_id = "acv", territory_id = "c1", detail_key = "ACV",
+    categories = data.frame(detail_key = "ACV", ordinal = 1L, label = "ACV",
       stringsAsFactors = FALSE),
+    facts = data.frame(indicator_id = "acv", territory_id = "c1", territory_type = "commune",
+      detail_key = "ACV", convention_valant_ort = FALSE, source_id = "collection_source",
+      vintage_id = "v1", stringsAsFactors = FALSE),
     provenance = data.frame(source_id = "collection_source", vintage_id = "v1",
       stringsAsFactors = FALSE)))
 }

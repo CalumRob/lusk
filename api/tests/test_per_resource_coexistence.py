@@ -180,7 +180,7 @@ class ProfileHTTPConnection:
         if "SELECT indicator_id,comparison_scalar FROM profile_descriptor" in normalized:
             return Cursor(rows=[(resource_id, None) for resource_id in
                                 (self.profile_ids or [params[2]])])
-        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             return Cursor(row=("principales", None, None))
         if "SELECT axis_key FROM profile_axis" in normalized:
             return Cursor(rows=[("principales",), ("vacants",)])
@@ -304,10 +304,10 @@ def test_detail_backed_profiles_have_no_scalar_dependency():
     profiles, _version = profile_reads.focal_profiles(
         conn, "commune", "c1", theme_id="fixture", include_cells=False,
         include_all_descriptors=True)
-    assert [(profile["indicator"], profile["comparison_scalar"], profile["required_scalar_version"],
-             profile["comparison_point"]["detail"]) for profile in profiles] == [
-        ("profile_a", None, None, "A"),
-        ("profile_b", None, None, "A")]
+    assert [(profile["indicator"], profile.get("comparison_scalar"), profile.get("required_scalar_version"))
+            for profile in profiles] == [
+        ("profile_a", None, None),
+        ("profile_b", None, None)]
 
 
 

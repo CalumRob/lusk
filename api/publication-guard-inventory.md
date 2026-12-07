@@ -233,8 +233,6 @@ Boundary notes for reviewers:
 | `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Profile detail units are unavailable |
 | `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Profile publication is incomplete |
 | `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Profile publication is unavailable or incompatible |
-| `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Profile scalar dependency is stale or incompatible |
-| `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Profile scalar dependency is stale or incompatible |
 | `fatal` | `repository.py` | `search_territories` | `—` | Territory reference exceeds search scan bound |
 | `fatal` | `resource_catalogue.py` | `database_resource_catalogue` | `—` | Published resource descriptor is invalid |
 | `fatal` | `resource_catalogue.py` | `database_resource_catalogue` | `—` | Resource publication catalogue is unavailable |
@@ -337,10 +335,7 @@ Boundary notes for reviewers:
 | `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Profile comparison point does not match its published descriptor |
 | `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Profile comparison unit is unavailable |
 | `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Profile detail comparison point is invalid |
-| `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Profile scalar comparison facet is invalid |
-| `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Profile scalar comparison facet is unavailable |
 | `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Published profile comparison is incomplete |
-| `fatal` | `snapshot_reads.py` | `_profile_comparison_results` | `—` | Published scalar profile comparison is incomplete |
 | `fatal` | `snapshot_reads.py` | `_published_comparison_sources` | `—` | Published comparison provenance is incomplete |
 | `fatal` | `snapshot_reads.py` | `_published_comparison_sources` | `—` | Published comparison provenance is stale |
 | `fatal` | `snapshot_reads.py` | `_published_comparison_sources` | `—` | Published comparison provenance is unavailable |

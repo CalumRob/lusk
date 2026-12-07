@@ -458,8 +458,10 @@ def test_no_coordinate_profile_read_exposes_the_descriptors_comparison_point():
     assert (descriptor_point["detail"], descriptor_point["sex"]) == ("<15", "F")
 
     dpe = _public("distribution_dpe")["cellule"]
-    assert dpe["default_point"] is None
-    assert _page("distribution_dpe")["comparison"]["indicator"] == "part_passoires"
+    # #1340: DPE is an ordinary detail-backed profile with default detail A.
+    assert dpe["default_point"] == {"detail": "A"}
+    assert _page("distribution_dpe")["comparison"]["detail"] == "A"
+    assert "indicator" not in _page("distribution_dpe")["comparison"]
 
 
 def test_no_coordinate_comparison_passes_no_point_to_the_snapshot_seams():

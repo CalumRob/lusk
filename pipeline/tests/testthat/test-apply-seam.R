@@ -277,14 +277,13 @@ test_that("plan and apply share ONE closure-verdict function", {
   expect_equal(sum(grepl("^verdict_fermetures\\s*<-", lignes_apply)), 0L)
   expect_true(grepl("verdict_fermetures\\(", src_apply))
   expect_true(grepl("verdict_fermetures\\(", src_plan))
-  # apply construit neither causes nor a second graph traversal: it seeds the
-  # full connected-component preflight with plan's own cascade function.
+  # No inter-resource dependency/cascade mechanism remains (#1340).
   expect_false(grepl("cause_ligne\\s*<-", src_apply))
   expect_false(grepl("dependances_apply\\s*<-", src_apply))
-  expect_equal(sum(grepl("^composantes_cascade\\s*<-", lignes_plan)), 1L)
-  expect_equal(sum(grepl("^composantes_cascade\\s*<-", lignes_apply)), 0L)
-  expect_true(grepl("composantes_cascade\\(", src_apply))
-  expect_true(grepl("composantes_cascade\\(", src_plan))
+  expect_false(grepl("fermeture_cascade_publication", src_apply, fixed = TRUE))
+  expect_false(grepl("composantes_cascade", src_apply, fixed = TRUE))
+  expect_false(grepl("dependances_declarees_ressource", src_apply, fixed = TRUE))
+  expect_false(grepl("charger_dependances_artefacts_construits", src_apply, fixed = TRUE))
 })
 
 test_that("every DBI params list in R/ is positional (RPostgres contract)", {

@@ -381,7 +381,7 @@ def _execute_comparison_publication_read(conn, query, params=None):
         raise
 
 
-def _selected_profile_comparison_sources(conn, *, external, details, cohort_type, members,
+def _selected_profile_comparison_sources(conn, *, details, cohort_type, members,
                                          detail=None, sex=None):
     """Fetch distinct provenance for profile comparison facets, not every cell."""
     detail_sources = []
@@ -404,7 +404,7 @@ def _selected_profile_comparison_sources(conn, *, external, details, cohort_type
                ORDER BY p.indicator_id,os.source_id,os.vintage_id""",
              (detail, sex, list(details), cohort_type, list(members)),
         ).fetchall()
-    return ({}, _comparison_sources_by_indicator(detail_sources))
+    return _comparison_sources_by_indicator(detail_sources)
 
 
 def _profile_comparison_publication_marker(conn, family="profile", resource_ids=None):
@@ -628,12 +628,12 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
     read_ids = list(dict.fromkeys([*members, territory_id]))
     # Published adapters already supply complete comparison provenance. Only
     # dynamic comparisons consume this separate facet source map.
-    _, detail_sources = _selected_profile_comparison_sources(
-        conn, external=[],
+    detail_sources = _selected_profile_comparison_sources(
+        conn,
         details=[p["indicator"] for p in details],
         cohort_type=cohort_type, members=members,
         detail=(profile_coordinates or {}).get("detail"),
-        sex=(profile_coordinates or {}).get("sex")) if not fixed_context else ({}, {})
+        sex=(profile_coordinates or {}).get("sex")) if not fixed_context else {}
     detail_rows = []
     detail_contracts = {}
     if details and not fixed_context:
@@ -749,9 +749,10 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
             if published is None:
                 raise HTTPException(503, "Published profile comparison is incomplete")
             point = profile["comparison_point"]
-            cell = next(c for c in profile["cells"] if c["detail"] == point["detail"] and c.get("sex") == point.get("sex"))
+            cell = next((c for c in profile.get("cells", []) if c["detail"] == point["detail"] and c.get("sex") == point.get("sex")), None)
+            unit = cell["unit"] if cell else profile.get("unit")
             profile_result={"indicator": profile["indicator"], "facet": {"detail": point["detail"], "sex": point.get("sex")},
-                "label": profile["label"], "unit": cell["unit"], "direction": point["direction"], "statistic": "median",
+                "label": profile["label"], "unit": unit, "direction": point["direction"], "statistic": "median",
                 "profile_descriptor_version": profile.get("descriptor_version"), "required_scalar_version": None,
                 "scalar_descriptor_version": profile.get("scalar_descriptor_version"),
                 "source_facet_label": profile.get("source_facet_label"),

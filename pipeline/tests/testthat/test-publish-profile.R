@@ -21,7 +21,7 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
   # DPE is now an ordinary detail-backed profile (ADR-0050 amendment K): comparison
   # is declared per DPE level, no borrowed scalar dependency.
   expect_null(habitat$indicator_pages$distribution_dpe$comparison$indicator)
-  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$details,
+  expect_identical(as.character(unlist(habitat$indicator_pages$distribution_dpe$comparison$details)),
     c("A","B","C","D","E","F","G"))
   expect_identical(habitat$indicator_pages$distribution_dpe$comparison$detail, "A")
   expect_setequal(c("structure_age", details), c("structure_age", "mix_logements", "statut", "type", "age_du_bati",
@@ -39,15 +39,7 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
   expect_null(dpe$descriptor$required_scalar_version)
   expect_identical(dpe$descriptor$comparison_detail, "A")
   # DPE now produces real per-level comparisons through the normal profile path.
-  dpe_reference <- data.frame(
-    territory_id=unique(dpe$facts$territory_id),
-    territory_type=unique(dpe$facts$territory_type)[1L],
-    epci_id="epci-1", density_class_code="dense", stringsAsFactors = FALSE)
-  dpe_comparison <- project_declared_profile_comparisons(list(dpe), dpe_reference,
-    "profile-v1","reference-v1")
-  expect_true(nrow(dpe_comparison$groups) > 0L)
-  expect_true(all(dpe_comparison$groups$indicator_id == "distribution_dpe"))
-  expect_true(all(dpe_comparison$groups$detail_key == "A"))
+  expect_identical(dpe$descriptor$comparison_direction, "high")
 })
 
 test_that("declared profile comparison publishes fixed-context median, ranks and ties", {

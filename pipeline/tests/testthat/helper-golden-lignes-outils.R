@@ -90,7 +90,7 @@
       c(10, 10, 5, 3, NA, 100, 50, 8, 8, 30))
     faits_attendus <- version_faits_ressource(REGISTRE_FORMES_RESSOURCE[["scalar"]], scalaire)
     out$declared_profile <- artefacts_fixture_profile_artefact(root = root,
-      required_scalar_version = faits_attendus)$artefact
+      )$artefact
   }
   if ("owned_series" %in% formes) out$owned_series <- adaptateur_series_artefact(root)
   if ("observed_collection" %in% formes)

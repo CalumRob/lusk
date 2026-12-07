@@ -155,10 +155,6 @@ scoped_publication_plan <- function(target_dir, current_dir, scope_ids) {
       descriptor_version = vapply(owners, function(owner)
         as.character(profile$profiles[[owner]]$descriptor$descriptor_version[[1L]]),
         character(1)),
-      required_scalar_version = vapply(owners, function(owner)
-        as.character(
-          profile$profiles[[owner]]$descriptor$required_scalar_version[[1L]]),
-        character(1)),
       stringsAsFactors = FALSE)
   }
   list(
@@ -174,14 +170,14 @@ scoped_publication_plan <- function(target_dir, current_dir, scope_ids) {
     target_comparison_version = target_snapshot$comparison$content_version,
     current_comparison_version = current_snapshot$comparison$content_version,
     profile_owners = declared_profile_owners(),
-    bound_profiles = bound(target_profile),
+    bound_profiles = character(),
     target_sources = target_sources,
     current_sources = current_sources,
     retire_sources = retire_sources,
     target_profile_descriptors = profile_descriptor_expectations(
-      target_profile, bound(target_profile)),
+      target_profile, character()),
     current_profile_descriptors = profile_descriptor_expectations(
-      current_profile, bound(current_profile)),
+      current_profile, character()),
     target_profile_version = target_profile$version,
     current_profile_version = current_profile$version,
     target_profile_comparison_version = target_profile$comparison_version,
@@ -199,7 +195,7 @@ scoped_publication_markers <- function(con, plan) {
   owners <- as.character(plan$bound_profiles)
   profile_placeholders <- in_params(owners)
   profile_descriptors <- DBI::dbGetQuery(con, paste0(
-    "SELECT indicator_id, descriptor_version, required_scalar_version ",
+    "SELECT indicator_id, descriptor_version ",
     "FROM profile_descriptor WHERE indicator_id IN (", profile_placeholders,
     ")"), params = unname(as.list(owners)))
   list(

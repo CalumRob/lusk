@@ -62,7 +62,7 @@ class Connection:
             return Cursor()
         if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in normalized:
             return Cursor()
-        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT indicator_id,comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             return Cursor()
         if "SELECT indicator_id,detail_key FROM observed_collection_category" in normalized:
             return Cursor()

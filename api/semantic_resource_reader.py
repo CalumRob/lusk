@@ -60,19 +60,14 @@ def _row_matches(row, coordinates):
 
 def profile_comparison_default(conn, resource_id):
     row = conn.execute(
-        "SELECT comparison_detail,comparison_sex,comparison_scalar "
+        "SELECT comparison_detail,comparison_sex "
         "FROM profile_descriptor WHERE indicator_id=%s", (resource_id,)).fetchone()
-    return row or (None, None, None)
+    return row or (None, None)
 
 
-def fixed_profile_comparison_supported(default_detail, comparison_scalar):
-    """Whether a fixed profile comparison accepts an explicit profile point.
-
-    Scalar-backed profiles keep their linked scalar facet and reject profile
-    coordinates under the fixed intent (#960); selected comparisons retain
-    their existing coordinate semantics.
-    """
-    return comparison_scalar is None and bool(default_detail)
+def fixed_profile_comparison_supported(default_detail):
+    """Whether a fixed profile comparison accepts an explicit profile point."""
+    return bool(default_detail)
 
 
 def profile_comparison_coordinates(item, resource, default):
@@ -89,8 +84,9 @@ def profile_comparison_coordinates(item, resource, default):
             422, "Profile comparison requires one value for every declared coordinate axis")
     coordinates = {axis: values[0] for axis, values in item.coordinates.items()}
     if item.intent.kind == "fixed_comparison":
-        default_detail, default_sex, comparison_scalar = default
-        if not fixed_profile_comparison_supported(default_detail, comparison_scalar):
+        default_detail = default[0]
+        default_sex = default[1] if len(default) > 1 else None
+        if not fixed_profile_comparison_supported(default_detail):
             raise HTTPException(
                 422, "Fixed profile comparisons require a declared detail facet")
         if (coordinates.get("detail") == default_detail
@@ -1028,7 +1024,7 @@ class _BatchedDescriptorConnection:
         if "SELECT DISTINCT observation_period FROM period_detail_observation" in normalized:
             return _DescriptorCursor(rows=[(value,) for value in
                                            self._periods.get(params[0], ())])
-        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             default = self._profile_defaults.get(params[0])
             return _DescriptorCursor(rows=[] if default is None else [default])
         if "from resource_publication p" in normalized.lower() and "retired=false" in normalized.lower() and "coalesce(to_jsonb(p)->>'storage'" in normalized.lower():
@@ -1087,7 +1083,7 @@ class ReaderPublishedAcceptance:
             profile_axis_rows = self._conn.execute(
                 "SELECT indicator_id,axis_name,axis_key FROM profile_axis").fetchall()
             profile_default_rows = self._conn.execute(
-                "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
+                "SELECT indicator_id,comparison_detail,comparison_sex "
                 "FROM profile_descriptor").fetchall()
         if shapes & {"period_detail", "anchored_membership"}:
             cellule_ids = set()

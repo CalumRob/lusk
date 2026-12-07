@@ -148,7 +148,7 @@ class FixtureConnection:
         if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in normalized:
             return Cursor(rows=[("distribution_dpe", "detail", "A"),
                                 ("distribution_dpe", "detail", "B")])
-        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT indicator_id,comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             return Cursor(rows=[("distribution_dpe", "A", None, "part_passoires")])
         if "SELECT indicator_id,detail_key FROM observed_collection_category" in normalized:
             return Cursor()
@@ -177,7 +177,7 @@ class FixtureConnection:
             return Cursor(row=(self.series_axis[0],))
         if "SELECT axis_values FROM series_descriptor" in normalized:
             return Cursor(row=(self.series_axis[0],))
-        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             return Cursor(row=("A", None, "part_passoires"))
         if "SELECT allowed_levels FROM profile_descriptor" in normalized:
             return Cursor(row=(["commune", "epci", "departement"],))
@@ -307,7 +307,7 @@ class BatchCountingConnection:
             return Cursor()
         if "SELECT indicator_id,axis_name,axis_key FROM profile_axis" in normalized:
             return Cursor(self.profile_axes)
-        if "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT indicator_id,comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             return Cursor(self.profile_defaults)
         if "FROM observed_collection_category" in normalized:
             return Cursor()
@@ -335,7 +335,7 @@ class BatchCountingConnection:
         if "SELECT axis_key FROM profile_axis" in normalized:
             return Cursor(rows=[(row[2],) for row in self.profile_axes
                                 if row[0] == params[0] and row[1] == params[1]])
-        if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
+        if "SELECT comparison_detail,comparison_sex FROM profile_descriptor" in normalized:
             return Cursor(row=next(row for row in self.profile_defaults if row[0] == params[0]))
         raise AssertionError(f"Unexpected SQL: {normalized}")
 
@@ -448,28 +448,7 @@ def test_owned_series_discovery_advertises_the_published_public_values():
         assert "coordinate value is not declared" in refused.json()["detail"].lower()
 
 
-def test_scalar_backed_profile_fixed_comparison_stays_coordinate_less():
-    with client_env() as (client, _connection, _reader):
-        resources = _resources(client)
-        profile = resources["distribution_dpe"]
-        assert "fixed_comparison" in profile["intents"]
-        assert "fixed_comparison" not in profile["intents_with_coordinates"]
-
-        accepted = client.post("/api/resources/read", json={
-            "resource": "distribution_dpe",
-            "target": {"kind": "territory", "type": "commune", "id": "c1"},
-            "intent": {"kind": "fixed_comparison", "context": "default"},
-        })
-        assert accepted.status_code == 200, accepted.text
-
-        refused = client.post("/api/resources/read", json={
-            "resource": "distribution_dpe",
-            "target": {"kind": "territory", "type": "commune", "id": "c1"},
-            "coordinates": {"detail": ["A"]},
-            "intent": {"kind": "fixed_comparison", "context": "default"},
-        })
-        assert refused.status_code == 422
-        assert refused.json()["detail"] == "Fixed profile comparisons require a declared detail facet"
+# #1340: removed scalar-backed DPE coordinate-less test; DPE is now ordinary detail-backed profile.
 
 
 def test_aedar_fixed_comparison_contexts_are_discovered_per_level():

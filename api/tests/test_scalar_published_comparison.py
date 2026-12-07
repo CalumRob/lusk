@@ -250,7 +250,7 @@ def test_dual_shape_scalar_facet_marker_uses_declared_family_for_preflight_and_r
             if "SELECT indicator_id,label,unit,direction,comparison_facet" in sql:
                 return Cursor(rows=[("prix_m2", "Prix", "€/m²", "low", "prix_m2",
                                      ["commune"], "descriptor-v1")])
-            if "SELECT indicator_id,comparison_scalar FROM profile_descriptor" in sql:
+            if "FROM profile_descriptor" in sql:
                 return Cursor(rows=[])
             if "to_regclass('series_dataset_descriptor')" in sql:
                 return Cursor((None,))
