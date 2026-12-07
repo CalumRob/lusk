@@ -2,18 +2,26 @@
 import { computed, inject, ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
-import type { AdmittedCohort, CohortSource } from '@/atelier/types'
+import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
-import { cssString, textesParDefautDeFigure, type EtatTextesFigure } from '@/cahier/figure/defaultTexts'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel } from '@/cahier/content'
+
+function cssString(value: unknown): string {
+  const text = String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[;{}<>]/g, (character) => `\\${character}`)
+    .replace(/\r\n|\r|\n/g, '\\A ')
+  return `"${text}"`
+}
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -106,8 +114,6 @@ const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
 
-const sourceEntries = computed<readonly CohortSource[]>(() => modele.value?.sources.entries ?? [])
-
 function childText(type: string): string {
   for (let i = 0; i < props.node.childCount; i += 1) {
     const child = props.node.child(i)
@@ -115,25 +121,12 @@ function childText(type: string): string {
   }
   return ''
 }
-const etatTextes = computed<EtatTextesFigure>(() => ({
-  loading: ctx?.loading.value ?? false,
-  ecrit: {
-    title: Boolean(childText('figureTitle').trim()),
-    subtitle: Boolean(childText('figureSubtitle').trim()),
-    x: Boolean(childText('figureAxisX').trim()),
-    y: Boolean(childText('figureAxisY').trim()),
-    legend: Boolean(childText('figureLegend').trim()),
-    source: Boolean(childText('figureSource').trim()),
-  },
-}))
-/** L'unique calcul des défauts, partagé avec le rendu Aperçu. */
-const defaultTexts = computed(() => textesParDefautDeFigure(modele.value, sourceEntries.value, etatTextes.value))
 
-/** The title the rail must reserve: the author's text, else the derived one. */
+/** The title the rail must reserve: the actual node text. */
 const axisYText = computed(() => {
-  const authored = childText('figureAxisY').trim()
-  if (authored) return authored
-  return display.value.axisTitles ? defaultTexts.value.figureAxisY : ''
+  const text = childText('figureAxisY').trim()
+  if (text) return text
+  return display.value.axisTitles ? (modele.value?.axes?.y?.title ?? '') : ''
 })
 /** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
 const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[height.value]))
@@ -143,17 +136,6 @@ const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
   '--figure-sources-label': cssString(`${SOURCES_LABEL} :`),
 }))
-const placeholderStyle = computed<Record<string, string>>(() => {
-  const d = defaultTexts.value
-  return {
-    '--figure-ph-title': cssString(d.figureTitle),
-    '--figure-ph-subtitle': cssString(d.figureSubtitle),
-    '--figure-ph-axis-x': cssString(d.figureAxisX),
-    '--figure-ph-axis-y': cssString(d.figureAxisY),
-    '--figure-ph-legend': cssString(d.figureLegend),
-    '--figure-ph-source': cssString(d.figureSource),
-  }
-})
 </script>
 
 <template>
@@ -162,7 +144,7 @@ const placeholderStyle = computed<Record<string, string>>(() => {
     class="cahier-figure-node"
     data-cahier-figure
     :data-figure-uid="uid"
-    :style="[figureStyle, placeholderStyle, layoutStyle, markStyle]"
+    :style="[figureStyle, layoutStyle, markStyle]"
     :data-largeur="width"
     :data-align="align"
     :data-hauteur="height"

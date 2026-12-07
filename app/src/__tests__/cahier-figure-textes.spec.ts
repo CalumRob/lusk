@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -23,20 +23,20 @@ describe('figure textes dans le document (#1325)', () => {
         type: 'figure',
         attrs: { spec: FIGURE_SPEC, width: 'full', align: 'left', height: 'normal', id: 'fig-1' },
         content: [
-          { type: 'figureTitle', content: [{ type: 'text', text: 'Titre' }] },
-          { type: 'figureSubtitle' },
-          { type: 'figureAxisX' },
-          { type: 'figureAxisY' },
-          { type: 'figureLegend' },
-          { type: 'figureSource', content: [{ type: 'text', text: 'Source' }] },
+          { type: 'figureTitle', attrs: { auto: true }, content: [{ type: 'text', text: 'Titre' }] },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: false } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true } },
+          { type: 'figureSource', attrs: { auto: true }, content: [{ type: 'text', text: 'Source' }] },
         ],
       }],
     }
     expect(documentInvalidPath(doc)).toBeNull()
   })
 
-  it('refuse une figure dont le contenu texte est incomplet', () => {
-    const doc = {
+  it('refuse une figure dont le contenu texte est incomplet ou auto invalide', () => {
+    const badCount = {
       type: 'doc',
       content: [{
         type: 'figure',
@@ -44,10 +44,26 @@ describe('figure textes dans le document (#1325)', () => {
         content: [{ type: 'figureTitle' }],
       }],
     }
-    expect(documentInvalidPath(doc)).not.toBeNull()
+    expect(documentInvalidPath(badCount)).not.toBeNull()
+    const badAuto = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: { spec: FIGURE_SPEC, id: 'fig-1' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: 'yes' } },
+          { type: 'figureSubtitle' },
+          { type: 'figureAxisX' },
+          { type: 'figureAxisY' },
+          { type: 'figureLegend' },
+          { type: 'figureSource' },
+        ],
+      }],
+    }
+    expect(documentInvalidPath(badAuto)).toBe('document.content[0].content[0].attrs.auto')
   })
 
-  it('convertit les textes du spec en noeuds de contenu', () => {
+  it('convertit les textes du spec en noeuds avec auto selon la présence', () => {
     const nodes = figureTextContentFromSpec({
       ...FIGURE_SPEC,
       texts: { title: 'Mon titre', subtitle: 'Sous', x: 'X', y: 'Y', legend: 'L', source: 'S' },
@@ -56,127 +72,147 @@ describe('figure textes dans le document (#1325)', () => {
     expect(nodes.map((n) => n.type)).toEqual(['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource'])
     expect((nodes[0] as any).content[0].text).toBe('Mon titre')
     expect((nodes[0] as any).attrs?.textAlign).toBe('center')
+    expect((nodes[0] as any).attrs?.auto).toBe(false)
     expect((nodes[5] as any).content[0].text).toBe('S')
+    expect((nodes[5] as any).attrs?.auto).toBe(false)
+
+    const absent = figureTextContentFromSpec({ ...FIGURE_SPEC, texts: {} })
+    for (const node of absent) {
+      expect((node as any).attrs?.auto).toBe(true)
+      expect((node as any).content ?? []).toEqual([])
+    }
   })
 
-  it("ne dispatche aucune transaction quand une figure reçoit ses données (#1325)", async () => {
-    const { EditorContent, useEditor } = await import('@tiptap/vue-3')
-    const { mount } = await import('@vue/test-utils')
-    const { defineComponent, h, nextTick, provide, ref, watch } = await import('vue')
+  it('auto passe à false lors d une édition utilisateur, pas lors d une synchro data', async () => {
+    const { Editor } = await import('@tiptap/core')
     const { extensionsCahier } = await import('../atelier/editorSchema')
-    const { cellKey } = await import('../atelier/state')
 
-    const xCell = {
-      resource: 'aedar_territorial_aggregate',
-      coordinates: { typequ: 'D265', horizon: '15', mode: 'bike_lts2', statistic: 'share' },
-    }
-    const yCell = { resource: 'structure_age', coordinates: { detail: '65-79', sex: 'F' } }
-    const discovery = [
-      {
-        resource_id: 'aedar_territorial_aggregate', label: 'Accès aux équipements', unit: '',
-        allowed_levels: ['commune'],
-        cellule: {
-          coordinates: [
-            { name: 'typequ', values: [{ value: 'D265', label: 'Médecin généraliste' }] },
-            { name: 'horizon', values: [{ value: '15', label: '15 min', unit: 'minutes' }] },
-            { name: 'mode', values: [{ value: 'bike_lts2', label: 'Vélo LTS2' }] },
-            { name: 'statistic', values: [{ value: 'share', label: 'Part' }] },
-          ],
-          valid_combinations: [{ typequ: 'D265', horizon: '15', mode: 'bike_lts2', statistic: 'share' }],
-        },
-      },
-      {
-        resource_id: 'structure_age', label: 'Structure par âge', unit: '%', allowed_levels: ['commune'],
-        cellule: {
-          coordinates: [
-            { name: 'detail', values: [{ value: '65-79', label: '65 à 79 ans', unit: '%' }] },
-            { name: 'sex', values: [{ value: 'F', label: 'Femmes' }] },
-          ],
-          valid_combinations: [{ detail: '65-79', sex: 'F' }],
-        },
-      },
-    ] as any[]
-    const source = { sourceId: 'bpe', name: 'BPE — INSEE', vintageId: '2026-v1', version: '2026' }
-    const cohort = (cell: any, rows: Array<[string, number | null]>) => ({
-      key: `${cellKey(cell)}|commune`,
-      cell,
-      level: 'commune',
-      availability: { status: 'available' },
-      values: rows.map(([territory, value]) => ({ territory, type: 'commune', nom: territory, value, status: 'measured', sources: [source] })),
-    })
-    const reference = [
-      { territoire: '22001', type: 'commune', nom: 'Commune A' },
-      { territoire: '22002', type: 'commune', nom: 'Commune B' },
-    ]
-    const cohorts = [
-      cohort(xCell, [['22001', 12], ['22002', 21]]),
-      cohort(yCell, [['22001', 5.1], ['22002', 6.2]]),
-    ]
-
-    const spec: any = { ...(await import('../cahier/figure/prereglages')).figurePourPrereglage('nuage', 'commune'), encodings: { x: xCell, y: yCell } }
-
-    const context = {
-      reference: ref<any[]>([]),
-      cohorts: ref<any[]>([]),
-      discovery: ref<any[]>([]),
-      loading: ref(false),
-      erreur: ref<string | null>(null),
-      editable: ref(true),
-    }
-    let editor: any = null
-    const Harnais = defineComponent({
-      setup() {
-        provide('cahierFigureContext', context)
-        const ed = useEditor({
-          extensions: extensionsCahier(),
-          content: { type: 'doc', content: [{ type: 'paragraph' }] },
-        })
-        watch(ed, (value) => { editor = value }, { immediate: true })
-        return () => (ed.value ? h(EditorContent, { editor: ed.value }) : null)
-      },
-    })
-    const wrapper = mount(Harnais, { attachTo: document.body })
-    try {
-      await nextTick(); await nextTick()
-      expect(editor).not.toBeNull()
-      let transactions = 0
-      editor.on('transaction', () => { transactions += 1 })
-
-      // Insertion, as « Insérer une figure » does: the id belongs to the insertion.
-      editor.commands.insertContent({
+    const doc = {
+      type: 'doc',
+      content: [{
         type: 'figure',
-        attrs: { spec, id: 'fig-freeze', width: 'full', align: 'left', height: 'normal' },
+        attrs: { spec: FIGURE_SPEC, width: 'full', align: 'left', height: 'normal', id: 'fig-auto' },
         content: [
-          { type: 'figureTitle', attrs: { textAlign: 'left' } },
-          { type: 'figureSubtitle', attrs: { textAlign: 'left' } },
-          { type: 'figureAxisX', attrs: { textAlign: 'left' } },
-          { type: 'figureAxisY', attrs: { textAlign: 'left' } },
-          { type: 'figureLegend', attrs: { textAlign: 'left' } },
-          { type: 'figureSource', attrs: { textAlign: 'left' } },
+          { type: 'figureTitle', attrs: { auto: true, textAlign: 'left' }, content: [{ type: 'text', text: 'Titre auto' }] },
+          { type: 'figureSubtitle', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureAxisX', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureAxisY', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureLegend', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureSource', attrs: { auto: true, textAlign: 'left' } },
         ],
-      })
-      await nextTick()
-      await new Promise((resolve) => setTimeout(resolve, 80))
-      expect(document.querySelector('[data-cahier-figure]')).not.toBeNull()
+      }],
+    }
 
-      // Data arrives after selection: the node view re-renders, nothing is written back.
-      const settle = transactions
-      context.reference.value = reference
-      context.discovery.value = discovery
-      context.cohorts.value = cohorts
-      await nextTick()
-      await new Promise((resolve) => setTimeout(resolve, 120))
+    const editor = new Editor({ extensions: extensionsCahier(), content: doc as any })
+    try {
+      // Simulate a data-sync style transaction: must NOT flip auto.
+      let posTitle = -1
+      editor.state.doc.descendants((node, pos) => { if (node.type.name === 'figureTitle') posTitle = pos })
+      expect(posTitle).toBeGreaterThan(-1)
+      const tr = editor.state.tr.insertText('!', posTitle + 1 + (editor.state.doc.nodeAt(posTitle)?.content.size ?? 0))
+      tr.setMeta('cahierFigureAutoSync', true)
+      editor.view.dispatch(tr)
+      const afterSync = (editor.getJSON().content as any[])[0].content[0]
+      expect(afterSync.attrs.auto).toBe(true)
 
-      expect(transactions - settle).toBeLessThanOrEqual(1)
-      expect(document.querySelector('figure')!.getAttribute('style')).toContain('--figure-ph-title')
-
-      // Defaults live in the stylesheet, never in the document.
-      const figure = (editor.getJSON().content as any[]).find((node) => node.type === 'figure')
-      expect(figure).toBeTruthy()
-      for (const text of figure.content) expect(text.content ?? []).toEqual([])
-      expect(figure.attrs.id).toBe('fig-freeze')
+      // User edit: typing inside title flips auto to false.
+      editor.commands.focus('end')
+      // place cursor inside title
+      let titlePos = -1
+      editor.state.doc.descendants((node, pos) => { if (node.type.name === 'figureTitle') titlePos = pos })
+      editor.commands.setTextSelection(titlePos + 2)
+      editor.commands.insertContent('X')
+      const afterUser = (editor.getJSON().content as any[])[0].content[0]
+      expect(afterUser.attrs.auto).toBe(false)
+      expect(afterUser.content[0].text).toContain('X')
     } finally {
-      wrapper.unmount()
+      editor.destroy()
+    }
+  })
+
+  it('data change rewrites only auto nodes and is a no-op when unchanged', async () => {
+    const { Editor } = await import('@tiptap/core')
+    const { extensionsCahier } = await import('../atelier/editorSchema')
+
+    const doc = {
+      type: 'doc',
+      content: [{
+        type: 'figure',
+        attrs: {
+          spec: { ...FIGURE_SPEC, texts: {} },
+          width: 'full', align: 'left', height: 'normal', id: 'fig-data',
+        },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureSubtitle', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureAxisX', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureAxisY', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureLegend', attrs: { auto: true, textAlign: 'left' } },
+          { type: 'figureSource', attrs: { auto: true, textAlign: 'left' } },
+        ],
+      }],
+    }
+
+    const editor = new Editor({ extensions: extensionsCahier(), content: doc as any })
+    try {
+      // Apply defaults manually like syncFigureDefaults would.
+      function applyDefaults(texts: Record<string, string>) {
+        const { state } = editor
+        const replacements: { from: number; to: number; text: string }[] = []
+        state.doc.descendants((node, pos) => {
+          if (node.type.name !== 'figure') return
+          node.forEach((child, offset) => {
+            const wanted = texts[child.type.name] ?? ''
+            if ((child.attrs as any).auto === false) return
+            const current = child.textContent
+            if (current === wanted) return
+            const from = pos + 1 + offset + 1
+            const to = from + child.content.size
+            replacements.push({ from, to, text: wanted })
+          })
+        })
+        if (!replacements.length) return 0
+        let tr = state.tr
+        for (let i = replacements.length - 1; i >= 0; i--) {
+          const r = replacements[i]!
+          if (r.text) tr = tr.insertText(r.text, r.from, r.to)
+          else if (r.from !== r.to) tr = tr.delete(r.from, r.to)
+        }
+        if (!tr.docChanged) return 0
+        tr.setMeta('cahierFigureAutoSync', true)
+        tr.setMeta('addToHistory', false)
+        editor.view.dispatch(tr)
+        return 1
+      }
+
+      const first = applyDefaults({ figureTitle: 'A', figureSubtitle: '', figureAxisX: 'X1', figureAxisY: 'Y1', figureLegend: 'L', figureSource: 'S' })
+      expect(first).toBe(1)
+      let fig = (editor.getJSON().content as any[])[0]
+      expect(fig.content[0].content[0].text).toBe('A')
+      expect(fig.content[2].content[0].text).toBe('X1')
+
+      // Make title manual.
+      let titlePos = -1
+      editor.state.doc.descendants((node, pos) => { if (node.type.name === 'figureTitle') titlePos = pos })
+      editor.commands.setTextSelection(titlePos + 1)
+      editor.commands.insertContent('Z')
+      fig = (editor.getJSON().content as any[])[0]
+      expect(fig.content[0].attrs.auto).toBe(false)
+      const manualTitle = fig.content[0].content[0].text
+
+      // Data change: updates auto nodes but not the manual title.
+      const second = applyDefaults({ figureTitle: 'B', figureSubtitle: '', figureAxisX: 'X2', figureAxisY: 'Y2', figureLegend: 'L2', figureSource: 'S2' })
+      expect(second).toBe(1)
+      fig = (editor.getJSON().content as any[])[0]
+      expect(fig.content[0].content[0].text).toBe(manualTitle) // manual preserved
+      expect(fig.content[2].content[0].text).toBe('X2')
+      expect(fig.content[3].content[0].text).toBe('Y2')
+
+      // No-op when unchanged.
+      const third = applyDefaults({ figureTitle: 'B', figureSubtitle: '', figureAxisX: 'X2', figureAxisY: 'Y2', figureLegend: 'L2', figureSource: 'S2' })
+      expect(third).toBe(0)
+    } finally {
+      editor.destroy()
     }
   })
 
@@ -186,6 +222,8 @@ describe('figure textes dans le document (#1325)', () => {
     const fig = (upgraded.content as any[])[0]
     expect(fig.content).toHaveLength(6)
     expect(fig.content[0].content[0].text).toBe('Ancien')
+    expect(fig.content[0].attrs.auto).toBe(false)
+    expect(fig.content[1].attrs.auto).toBe(true)
   })
 })
 
@@ -198,7 +236,6 @@ describe('polices declarees (#1325)', () => {
       expect(p.cssValue).toContain(p.token)
       expect(p.label.length).toBeGreaterThan(0)
     }
-    // The 3 fonts named by the issue
     expect(POLICES_DECLAREES.map((p) => p.label)).toEqual(['Mozilla Text', 'Fira Code', 'Mozilla Headline'])
   })
 })

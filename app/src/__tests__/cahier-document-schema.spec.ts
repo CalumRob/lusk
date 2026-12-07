@@ -2,13 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { getSchema } from '@tiptap/core'
 
 import { extensionsCahier } from '@/atelier/editorSchema'
-import { ATTRS_CELLULE, DEFAUTS_CELLULE, NOMS_MARQUES, NOMS_NOEUDS } from '@/cahier/document'
+import { ATTRS_CELLULE, ATTRS_TEXTE_FIGURE, DEFAUTS_CELLULE, NOMS_MARQUES, NOMS_NOEUDS, NOMS_NOEUDS_TEXTE_FIGURE } from '@/cahier/document'
 
 describe('cahier schema (single source)', () => {
   it('editor node and mark names match document.ts', () => {
     const schema = getSchema(extensionsCahier())
     expect(Object.keys(schema.nodes).sort()).toEqual([...NOMS_NOEUDS].sort())
     expect(Object.keys(schema.marks).sort()).toEqual([...NOMS_MARQUES].sort())
+  })
+
+  it('figure text node attributes match document.ts', () => {
+    const schema = getSchema(extensionsCahier())
+    for (const name of NOMS_NOEUDS_TEXTE_FIGURE) {
+      const attrs = schema.nodes[name].spec.attrs ?? {}
+      expect(Object.keys(attrs).sort(), name).toEqual([...ATTRS_TEXTE_FIGURE].sort())
+      expect(attrs.auto?.default, name).toBe(true)
+    }
   })
 
   it('tableCell attributes match document.ts', () => {

@@ -326,9 +326,10 @@ function textNode(text: string): CahierNode {
   return { type: 'text', text }
 }
 
-function figureTextBlock(type: string, text: string | undefined, textAlign?: string): CahierNode {
-  const node: CahierNode = { type }
-  if (textAlign) node.attrs = { textAlign }
+function figureTextBlock(type: string, text: string | undefined, textAlign?: string, auto = true): CahierNode {
+  const attrs: Record<string, unknown> = { auto }
+  if (textAlign) attrs.textAlign = textAlign
+  const node: CahierNode = { type, attrs }
   const t = (text ?? '').trim()
   if (t) node.content = [textNode(t)]
   return node
@@ -340,6 +341,10 @@ function specText(spec: unknown, key: string): string | undefined {
   if (!isRecord(texts)) return undefined
   const v = texts[key]
   return typeof v === 'string' && v.trim() ? v : undefined
+}
+
+function specHasText(spec: unknown, key: string): boolean {
+  return specText(spec, key) !== undefined
 }
 
 function specAlign(spec: unknown, key: 'title' | 'subtitle'): string | undefined {
@@ -355,12 +360,12 @@ export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
   const alignTitle = specAlign(spec, 'title')
   const alignSubtitle = specAlign(spec, 'subtitle')
   return [
-    figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined),
-    figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined),
-    figureTextBlock('figureAxisX', specText(spec, 'x')),
-    figureTextBlock('figureAxisY', specText(spec, 'y')),
-    figureTextBlock('figureLegend', specText(spec, 'legend')),
-    figureTextBlock('figureSource', specText(spec, 'source')),
+    figureTextBlock('figureTitle', specText(spec, 'title'), alignTitle && alignTitle !== 'gauche' ? (alignTitle === 'centre' ? 'center' : alignTitle) : undefined, !specHasText(spec, 'title')),
+    figureTextBlock('figureSubtitle', specText(spec, 'subtitle'), alignSubtitle && alignSubtitle !== 'gauche' ? (alignSubtitle === 'centre' ? 'center' : alignSubtitle) : undefined, !specHasText(spec, 'subtitle')),
+    figureTextBlock('figureAxisX', specText(spec, 'x'), undefined, !specHasText(spec, 'x')),
+    figureTextBlock('figureAxisY', specText(spec, 'y'), undefined, !specHasText(spec, 'y')),
+    figureTextBlock('figureLegend', specText(spec, 'legend'), undefined, !specHasText(spec, 'legend')),
+    figureTextBlock('figureSource', specText(spec, 'source'), undefined, !specHasText(spec, 'source')),
   ]
 }
 

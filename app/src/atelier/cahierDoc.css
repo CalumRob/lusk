@@ -157,24 +157,9 @@
 .cahier-doc .cahier-figure-text--source::before { content: var(--figure-sources-label, ""); }
 /* Main separates successive derived source records with a middle dot. */
 .cahier-doc .cahier-figure-text--source .cahier-figure__source + .cahier-figure__source::before { content: ' · '; }
-/* Defaults of an untouched figure text are drawn at render time from the CSS
- * variables the node view sets on the figure. They are never written into the
- * document, so no DOM write can feed back into ProseMirror (#1325). */
-.cahier-doc .cahier-figure-text--title:has(> .ProseMirror-trailingBreak:only-child)::before,
-.cahier-doc .cahier-figure-text--title:empty::before { content: var(--figure-ph-title, ""); pointer-events: none; }
-.cahier-doc .cahier-figure-text--subtitle:has(> .ProseMirror-trailingBreak:only-child)::before,
-.cahier-doc .cahier-figure-text--subtitle:empty::before { content: var(--figure-ph-subtitle, ""); pointer-events: none; }
-.cahier-doc .cahier-figure-text--axis-x:has(> .ProseMirror-trailingBreak:only-child)::before,
-.cahier-doc .cahier-figure-text--axis-x:empty::before { content: var(--figure-ph-axis-x, ""); pointer-events: none; }
-.cahier-doc .cahier-figure-text--axis-y:has(> .ProseMirror-trailingBreak:only-child)::before,
-.cahier-doc .cahier-figure-text--axis-y:empty::before { content: var(--figure-ph-axis-y, ""); pointer-events: none; }
-/* The source keeps the label in ::before, so its default wording goes in ::after. */
+/* ProseMirror keeps an empty block break; hide it when real text is present/absent
+ * so the node height follows the actual content. */
 .cahier-doc .cahier-figure-text--source > br.ProseMirror-trailingBreak { display: none; }
-.cahier-doc .cahier-figure-text--source:has(> .ProseMirror-trailingBreak:only-child)::after,
-.cahier-doc .cahier-figure-text--source:empty::after { content: var(--figure-ph-source, ""); pointer-events: none; }
-/* The legend draws its dot in ::before, so its default label goes in ::after. */
-.cahier-doc .cahier-figure-text--legend:has(> .ProseMirror-trailingBreak:only-child)::after,
-.cahier-doc .cahier-figure-text--legend:empty::after { content: var(--figure-ph-legend, ""); pointer-events: none; }
 .cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
 /* The in-plot controls fade at rest, as on origin/main. */
 .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 0; transition: opacity 120ms ease-out; }

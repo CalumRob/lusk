@@ -9,19 +9,23 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
-import { sourceEvidence } from '@/cahier/figure/sources'
-import {
-  cssString, RÔLE_PAR_NOEUD, textesParDefautDeFigure,
-  type EtatTextesFigure, type NomNoeudTexteFigure, type RôleTexteFigure,
-} from '@/cahier/figure/defaultTexts'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel } from '@/cahier/content'
-import type { AdmittedCohort, CohortSource } from '@/atelier/types'
+import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
+import type { AdmittedCohort } from '@/atelier/types'
+
+function cssString(value: unknown): string {
+  const text = String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[;{}<>]/g, (character) => `\\${character}`)
+    .replace(/\r\n|\r|\n/g, '\\A ')
+  return `"${text}"`
+}
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import './cahierDoc.css'
@@ -153,44 +157,32 @@ const CahierDocNodes = defineComponent({
             }
           }
           const uid = `r-${i}-${spec.prereglage ?? 'f'}`
-          const sourceEntries: readonly CohortSource[] = model.sources.entries
-          const children = (figureNode.content ?? []) as CahierNode[]
+          const rawChildren = (figureNode.content ?? []) as CahierNode[]
+          const children = rawChildren.length
+            ? rawChildren
+            : (['figureTitle','figureSubtitle','figureAxisX','figureAxisY','figureLegend','figureSource'].map((type) => ({ type, attrs: { auto: true } })) as CahierNode[])
           function authoredText(child: CahierNode): string {
             const walk = (nodes: CahierNode[] = []): string => nodes
               .map((node) => (node.type === 'text' ? String(node.text ?? '') : walk(node.content as CahierNode[])))
               .join('')
             return walk(child.content as CahierNode[])
           }
-          const etat: EtatTextesFigure = { loading: Boolean(props.loading), ecrit: {} }
-          for (const child of children) {
-            const role = RÔLE_PAR_NOEUD[child.type as NomNoeudTexteFigure]
-            if (role) etat.ecrit![role as RôleTexteFigure] = Boolean(authoredText(child).trim())
-          }
-          // Le même calcul que dans l'éditeur : défauts cohérents dans les deux modes.
-          const defauts = textesParDefautDeFigure(model, sourceEntries, etat)
+          const defauts = textesParDefautDeFigure(model, model.sources.entries, { loading: Boolean(props.loading), ecrit: {} })
           const yChild = children.find((child) => child.type === 'figureAxisY')
-          const axisYText = yChild && etat.ecrit!.y ? authoredText(yChild) : (show.axisTitles ? defauts.figureAxisY : '')
+          const yText = yChild ? authoredText(yChild) : ''
+          const yAuto = ((yChild?.attrs as any)?.auto !== false)
+          const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const textChildren = children.map((c, j) => {
             if (!c) return null
-            const type = c.type as NomNoeudTexteFigure
-            const figureTextAttrs = c.attrs as { textAlign?: string } | undefined
+            const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
             const inner = inline(c.content as CahierNode[])
-            const fallback = defauts[type] ?? ''
+            const isAuto = figureTextAttrs?.auto !== false
+            const fallback = (!inner.length && isAuto) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
             const dataAttrs: Record<string, string> = { 'data-figure-text': c.type }
-            if (!inner.length && fallback) dataAttrs['data-placeholder'] = fallback
             const tag = c.type === 'figureSource' ? 'div' : 'p'
-            // Les sources dérivées gardent le balisage de preuve de origin/main.
-            if (c.type === 'figureSource' && !inner.length && sourceEntries.length) {
-              return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs },
-                sourceEntries.map((entry: CohortSource, k: number) => h(CahierEvidenceSource, {
-                  key: k,
-                  class: 'cahier-figure__source',
-                  source: sourceEvidence(entry),
-                })))
-            }
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
           return h('figure', {

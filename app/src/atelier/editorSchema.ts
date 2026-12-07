@@ -13,6 +13,7 @@ import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { TableMap, addColumn, addRow } from 'prosemirror-tables'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 
 import {
@@ -20,6 +21,7 @@ import {
   ALIGNEMENTS_VERTICAUX_CELLULE,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
+  NOMS_NOEUDS_TEXTE_FIGURE,
   PADDINGS_CELLULE,
   styleDeCellule,
 } from '@/cahier/document'
@@ -227,6 +229,11 @@ function figureTextNode(name: string, tag: string, className: string) {
             return { style: `text-align: ${String(v)}` }
           },
         },
+        auto: {
+          default: true,
+          parseHTML: (element: HTMLElement) => element.getAttribute('data-auto') !== 'false',
+          renderHTML: (attributes: Record<string, unknown>) => ({ 'data-auto': String(attributes.auto) }),
+        },
       }
     },
     parseHTML() { return [{ tag: `${tag}[data-figure-text="${name}"]` }] },
@@ -315,6 +322,49 @@ export const CommandesTable = Extension.create({
   },
 })
 
+const FIGURE_TEXT_NAMES = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
+export let SUPPRESS_FIGURE_AUTO_FLIP = false
+export function setSuppressFigureAutoFlip(value: boolean): void {
+  SUPPRESS_FIGURE_AUTO_FLIP = value
+}
+export function withSuppressedFigureAutoFlip<T>(fn: () => T): T {
+  SUPPRESS_FIGURE_AUTO_FLIP = true
+  try { return fn() } finally { SUPPRESS_FIGURE_AUTO_FLIP = false }
+}
+
+export const FigureTextAutoExt = Extension.create({
+  name: 'figureTextAuto',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('figureTextAuto'),
+        appendTransaction(transactions, _oldState, newState) {
+          if (SUPPRESS_FIGURE_AUTO_FLIP) return null
+          const userChanged = transactions.some((tr) => tr.docChanged && !tr.getMeta('cahierFigureAutoSync') && !tr.getMeta('cahierLoad'))
+          if (!userChanged) return null
+          let tr: Transaction | null = null
+          for (const transaction of transactions) {
+            if (!transaction.docChanged || transaction.getMeta('cahierFigureAutoSync') || transaction.getMeta('cahierLoad')) continue
+            transaction.mapping.maps.forEach((stepMap) => {
+              stepMap.forEach((_oldStart: number, _oldEnd: number, newStart: number, newEnd: number) => {
+                const from = Math.min(newStart, newState.doc.content.size)
+                const to = Math.min(Math.max(newEnd, newStart), newState.doc.content.size)
+                newState.doc.nodesBetween(from, to, (node, pos) => {
+                  if (!FIGURE_TEXT_NAMES.has(node.type.name)) return
+                  if ((node.attrs as Record<string, unknown>).auto === false) return
+                  if (!tr) tr = newState.tr
+                  tr.setNodeMarkup(pos, undefined, { ...(node.attrs as Record<string, unknown>), auto: false })
+                })
+              })
+            })
+          }
+          return tr
+        },
+      }),
+    ]
+  },
+})
+
 export function extensionsCahier(): Extensions {
   return [
     StarterKit.configure({
@@ -328,6 +378,7 @@ export function extensionsCahier(): Extensions {
     HighlightMark,
     TextStyleCommands,
     TextAlignExt,
+    FigureTextAutoExt,
     FigureTitleNode,
     FigureSubtitleNode,
     FigureAxisXNode,
