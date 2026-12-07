@@ -118,7 +118,7 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
   axes <- data.frame(axis_name = c("detail", "detail"), axis_key = c("d1", "d2"),
     label = c("D1", "D2"), ordinal = c(0L, 1L), unit = c("kWh", "kWh"),
     stringsAsFactors = FALSE)
-  communes <- c("c1", "c2", "c3", "c4", "c5")
+  communes <- c("c1", "c2")
   facts <- data.frame(territory_id = rep(communes, each = 2L),
     territory_type = rep("commune", length(communes) * 2L),
     detail = rep(c("d1", "d2"), length(communes)),

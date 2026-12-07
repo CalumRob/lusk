@@ -59,7 +59,7 @@ test_that("projeter keeps only this profile's grains and its detail-backed compa
   expect_identical(rows$descriptor$comparison_detail, "d1")
   expect_null(rows$descriptor$comparison_scalar)
   expect_null(rows$descriptor$required_scalar_version)
-  expect_true(all(as.character(rows$facts$territory_id) %in% c("c1", "c2", "c3", "c4", "c5")))
+  expect_true(all(as.character(rows$facts$territory_id) %in% c("c1", "c2")))
   expect_true(all(as.character(rows$provenance$indicator_id) == "distribution_dpe"))
   expect_true(all(as.character(rows$comparison$groups$indicator_id) == "distribution_dpe"))
   for (col in c("indicator_id", "theme_id", "label", "unit", "levels",
