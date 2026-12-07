@@ -14,7 +14,7 @@ import { extensionsCahier, dansTableau } from './editorSchema'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureColours, FigureDisplay } from '@/cahier/figure/types'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -119,12 +119,11 @@ const textAlign = computed(() => {
   return String(attrs || 'left')
 })
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
-const figureSettingsOpen = ref(false)
-if (figureCtx) (figureCtx as any).figureSettingsOpen = figureSettingsOpen
-function findFigureSelection(ed: any): { node: any; pos: number } | null {
-  const sel = ed?.state?.selection as any
+function findFigureSelection(ed: Editor | undefined): { node: PMNode; pos: number } | null {
+  const sel = ed?.state.selection
   if (!sel) return null
-  if (sel.node?.type?.name === 'figure') return { node: sel.node, pos: sel.from }
+  const nodeSelection = sel as typeof sel & { node?: PMNode }
+  if (nodeSelection.node?.type.name === 'figure') return { node: nodeSelection.node, pos: sel.from }
   const $from = sel.$from
   if (!$from) return null
   for (let d = $from.depth; d > 0; d--) {
@@ -144,14 +143,15 @@ const figureAttrs = computed(() => {
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
 const figureBuilderOpen = ref(false)
-watch(isFigure, (v) => { if (!v) { figureBuilderOpen.value = false; figureSettingsOpen.value = false } })
+watch(isFigure, (v) => { if (!v) figureBuilderOpen.value = false })
 const figureMarkColor = computed(() => {
-  const spec = (figureAttrs.value as any)?.spec
+  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   return spec?.colours?.mark ?? null
 })
 const figureCategories = computed(() => {
-  const spec = (figureAttrs.value as any)?.spec
+  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   if (!spec || !spec.encodings?.colour || !figureCtx) return [] as Array<{ key: string; label: string; color: string }>
+  const colourCell = spec.encodings.colour
   try {
     const model = composeFigure({
       spec,
@@ -166,7 +166,7 @@ const figureCategories = computed(() => {
     let labels: string[] = domain.map((v: unknown) => String(v))
     // fallback: distinct values from cohort rows for the colour cell
     if (!labels.length) {
-      const cell = spec.encodings.colour
+      const cell = colourCell
       const cohorts = (figureCtx.cohorts.value ?? []) as any[]
       const match = cohorts.find((c: any) => c?.cell?.resource === cell.resource && JSON.stringify(c?.cell?.coordinates ?? {}) === JSON.stringify(cell.coordinates ?? {}))
       const rows = Array.isArray(match?.rows) ? match.rows : []
@@ -176,8 +176,8 @@ const figureCategories = computed(() => {
     }
     // final fallback: if colour encoding exists but no data, show the encoding's own label as a single category
     if (!labels.length) {
-      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === spec.encodings.colour.resource)
-      labels = [res?.label ?? spec.encodings.colour.resource]
+      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === colourCell.resource)
+      labels = [res?.label ?? colourCell.resource]
     }
     return labels.map((label: string, i: number) => ({
       key: String(label),
@@ -237,8 +237,7 @@ const toolbarState = computed(() => ({
   figureMarkColor: figureMarkColor.value,
   figureCategories: figureCategories.value,
   figureBuilderOpen: figureBuilderOpen.value,
-  figureSpec: ((figureAttrs.value as any)?.spec ?? null),
-  figureSettingsOpen: figureSettingsOpen.value,
+  figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
 const toolbarActions = {
@@ -271,7 +270,7 @@ const toolbarActions = {
   setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
@@ -279,12 +278,12 @@ const toolbarActions = {
     ed.view.dispatch(tr)
   },
   setFigureMarkColor: (color: string | null) => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec = { ...(found.node.attrs?.spec ?? {}) }
-    const colours = { ...(spec.colours ?? {}) }
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    const colours: FigureColours = { ...(spec.colours ?? {}) }
     if (color) colours.mark = color
     else delete colours.mark
     if (Object.keys(colours).length === 0) delete spec.colours
@@ -292,13 +291,13 @@ const toolbarActions = {
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   setFigureCategoryColor: (key: string, color: string | null) => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec = { ...(found.node.attrs?.spec ?? {}) }
-    const colours = { ...(spec.colours ?? {}) }
-    const categories = { ...(colours.categories ?? {}) }
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    const colours: FigureColours = { ...(spec.colours ?? {}) }
+    const categories: Record<string, string> = { ...(colours.categories ?? {}) }
     if (color) categories[key] = color
     else delete categories[key]
     if (Object.keys(categories).length === 0) delete colours.categories
@@ -308,19 +307,18 @@ const toolbarActions = {
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   editFigure: () => { figureBuilderOpen.value = !figureBuilderOpen.value },
-  toggleFigureSettings: () => { figureSettingsOpen.value = !figureSettingsOpen.value },
-  setFigureDisplay: (key: string, value: boolean) => {
-    const ed = editor.value as any
+  setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
+    const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec = { ...(found.node.attrs?.spec ?? {}) }
-    spec.display = { ...(spec.display ?? { title: true, subtitle: true, axisTitles: true, legend: true, sources: true }), [key]: value }
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    spec.display = { ...spec.display, [key]: value }
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
   closeFigureBuilder: () => { figureBuilderOpen.value = false },
-  applyFigureSpec: (spec: unknown) => {
-    const ed = editor.value as any
+  applyFigureSpec: (spec: CahierFigureSpec) => {
+    const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
@@ -328,7 +326,7 @@ const toolbarActions = {
     figureBuilderOpen.value = false
   },
   removeFigure: () => {
-    const ed = editor.value as any
+    const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
@@ -365,7 +363,6 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-attrs="figureAttrs"
         :figure-mark-color="figureMarkColor"
         :figure-categories="figureCategories"
-        :figure-settings-open="figureSettingsOpen"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -399,8 +396,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
         @edit-figure="() => toolbarActions.editFigure()"
         @remove-figure="() => toolbarActions.removeFigure()"
-        @toggle-figure-settings="() => toolbarActions.toggleFigureSettings()"
-        @set-figure-display="(k: string, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
+        @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
       />
     </div>
   </div>

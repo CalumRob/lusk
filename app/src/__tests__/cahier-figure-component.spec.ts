@@ -157,25 +157,6 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 
-  it('retire et remet chaque partie commune depuis ses réglages', async () => {
-    const wrapper = monte(spec(), 'figure-test', { settingsOpen: true })
-    const cases = wrapper.findAll('.cahier-figure__reglage input')
-    expect(cases.map((caze) => (caze.element as HTMLInputElement).checked)).toEqual([
-      true, false, true, true, true,
-    ])
-    await cases[0]!.trigger('change')
-    expect(wrapper.emitted('update')![0]![0]).toMatchObject({ display: { title: false } })
-    await cases[1]!.trigger('change')
-    expect(wrapper.emitted('update')![1]![0]).toMatchObject({ display: { subtitle: true } })
-    await cases[2]!.trigger('change')
-    expect(wrapper.emitted('update')![2]![0]).toMatchObject({ display: { axisTitles: false } })
-    await cases[3]!.trigger('change')
-    expect(wrapper.emitted('update')![3]![0]).toMatchObject({ display: { legend: false } })
-    await cases[4]!.trigger('change')
-    expect(wrapper.emitted('update')![4]![0]).toMatchObject({ display: { sources: false } })
-    wrapper.unmount()
-  })
-
   it('édite le titre et le réinitialise en le vidant', async () => {
     const wrapper = monte()
     await wrapper.get('.cahier-figure__titres .atelier-editable__bouton').trigger('click')
@@ -216,18 +197,7 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 
-  it('aligne le titre et le sous-titre, à gauche ou au centre, depuis les réglages', async () => {
-    const wrapper = monte(spec({
-      display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
-      texts: { subtitle: 'Une précision' },
-    }), 'figure-test', { settingsOpen: true })
-
-    await wrapper.get('[data-cle="title"][data-valeur="centre"]').trigger('click')
-    expect(wrapper.emitted('update')![0]![0]).toMatchObject({ alignments: { title: 'centre' } })
-    await wrapper.get('[data-cle="subtitle"][data-valeur="centre"]').trigger('click')
-    expect(wrapper.emitted('update')![1]![0]).toMatchObject({ alignments: { subtitle: 'centre' } })
-    wrapper.unmount()
-
+  it('aligne le titre et le sous-titre à gauche ou au centre', () => {
     const aligned = monte(spec({
       display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
       texts: { subtitle: 'Une précision' },

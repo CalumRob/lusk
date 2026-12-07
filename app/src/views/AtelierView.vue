@@ -513,7 +513,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
                 :figure-mark-color="editorRef!.toolbarState.figureMarkColor"
                 :figure-categories="editorRef!.toolbarState.figureCategories"
-                :figure-settings-open="editorRef!.toolbarState.figureSettingsOpen"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -547,7 +546,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
                 @edit-figure="() => editorRef!.toolbarActions.editFigure()"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
-                @toggle-figure-settings="() => editorRef!.toolbarActions.toggleFigureSettings()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
               />
               <div v-if="editorRef!.toolbarState.figureBuilderOpen && editorRef!.toolbarState.isFigure" class="atelier-figure-builder-panel">

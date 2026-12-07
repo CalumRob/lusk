@@ -56,6 +56,23 @@ export function scatterGeometry(renderedWidth: number, heightOverride?: number):
   }
 }
 
+/** La boîte du titre d'axe Y, issue de la géométrie du nuage (#1325). */
+export interface ScatterTitleBox {
+  plotHeight: number
+  bottomMargin: number
+  centreFromTop: number
+}
+
+export function scatterAxisTitleGeometry(height: number): ScatterTitleBox {
+  const geometry = scatterGeometry(0, height)
+  const plotHeight = geometry.height - geometry.margin.top - geometry.margin.bottom
+  return {
+    plotHeight,
+    bottomMargin: geometry.margin.bottom,
+    centreFromTop: geometry.margin.top + plotHeight / 2,
+  }
+}
+
 /** Nearest point in SVG user units, or null beyond the tolerance. */
 export function nearestScatterPoint<T extends { x: number; y: number }>(
   points: readonly T[],

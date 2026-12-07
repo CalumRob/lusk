@@ -8,6 +8,7 @@ import {
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
+import type { FigureDisplay } from '@/cahier/figure/types'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
 const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import { PADDINGS_CELLULE } from '@/cahier/document'
@@ -32,7 +33,6 @@ const props = defineProps<{
   figureAttrs?: Record<string, unknown> | null
   figureMarkColor?: string | null
   figureCategories?: Array<{ key: string; label: string; color: string }>
-  figureSettingsOpen?: boolean
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -52,8 +52,7 @@ const emit = defineEmits<{
   setFigureCategoryColor: [key: string, color: string | null]
   editFigure: []
   removeFigure: []
-  toggleFigureSettings: []
-  setFigureDisplay: [key: string, value: boolean]
+  setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
 }>()
 
 const ouvert = ref('')

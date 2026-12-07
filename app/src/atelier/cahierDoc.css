@@ -123,8 +123,8 @@
   position: relative;
   z-index: 1;
   left: 8px;
-  top: calc(100% - 58px);
-  width: var(--figure-plot-height, 244px);
+  top: calc(100% - var(--figure-axis-y-bottom));
+  width: var(--figure-plot-height);
   text-align: center;
   white-space: normal;
   line-height: 1.2;
