@@ -1154,9 +1154,6 @@ def _stale_collection_legacy_rows(publisher):
            SET published_at = transaction_timestamp()
            WHERE indicator_id='couverture_programmes'""")
     publisher.execute(
-        """UPDATE anchored_membership SET convention_valant_ort=NOT convention_valant_ort
-           WHERE indicator_id='couverture_programmes'""")
-    publisher.execute(
         """INSERT INTO anchored_membership_source(indicator_id,territory_id,detail_key,source_id,vintage_id)
            SELECT indicator_id,territory_id,detail_key,'anct','stale-collection'
            FROM anchored_membership WHERE indicator_id='couverture_programmes'
