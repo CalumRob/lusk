@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
@@ -67,6 +67,13 @@ onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhon
 onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncPhone))
 const rows = ref(2)
 const cols = ref(2)
+function basculerFigurePanneau() {
+  figurePanelOpen.value = !figurePanelOpen.value
+  if (!figurePanelOpen.value) return
+  nextTick(() => {
+    document.querySelector('[data-cahier-figure]')?.scrollIntoView({ block: 'center', behavior: 'auto' })
+  })
+}
 function basculer(n: string) { ouvert.value = ouvert.value === n ? '' : n }
 function basculerSection(n: string) { figureSection.value = figureSection.value === n ? '' : n }
 function toggle(name: string) { if (ouvert.value === name) { ouvert.value = ''; categorieOuverte.value = null } else { ouvert.value = name; if (name !== 'figureCategory') categorieOuverte.value = null } }
@@ -183,7 +190,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
     <div v-if="isFigure" class="ed-toolbar__context ed-toolbar__context--figure" role="group" aria-label="Figure">
       <div class="ed-figure-head">
         <span v-if="!isPhone" class="ed-context-label">Figure</span>
-        <button v-if="isPhone" type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="figurePanelOpen" @mousedown.prevent @click="figurePanelOpen = !figurePanelOpen">Figure</button>
+        <button v-if="isPhone" type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="figurePanelOpen" @mousedown.prevent @click="basculerFigurePanneau">Figure</button>
         <button type="button" class="ed-btn ed-btn--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @mousedown.prevent @click="emit('removeFigure')"><Trash2 :size="16" /></button>
       </div>
 
