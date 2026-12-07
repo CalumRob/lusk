@@ -309,15 +309,19 @@ def _without_declared_rule(answer):
     each apply step) and are not a store-decision difference.
     """
     status, body = answer
-    if not isinstance(body, dict):
-        return answer
-    body = {key: value for key, value in body.items()
-            if key not in {"content_version", "reference_content_version"}}
-    descriptor = body.get("descriptor")
-    if isinstance(descriptor, dict) and "absence_rule" in descriptor:
-        body = {**body, "descriptor": {key: value for key, value in descriptor.items()
-                                       if key != "absence_rule"}}
-    return status, body
+    return status, _strip_store_decision_tokens(body)
+
+
+def _strip_store_decision_tokens(value):
+    if isinstance(value, dict):
+        return {
+            key: _strip_store_decision_tokens(item)
+            for key, item in value.items()
+            if key not in {"content_version", "reference_content_version", "absence_rule"}
+        }
+    if isinstance(value, list):
+        return [_strip_store_decision_tokens(item) for item in value]
+    return value
 
 
 def _declared_rule(answer):
