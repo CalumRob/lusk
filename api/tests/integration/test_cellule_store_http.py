@@ -1162,7 +1162,8 @@ def _stale_collection_legacy_rows(publisher):
         SET published_at = transaction_timestamp()
         WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
         publisher.execute("""UPDATE observed_collection_comparison_publication
-        SET published_at = transaction_timestamp()
+        SET published_at = transaction_timestamp(),
+            content_version = content_version || '-stale'
         WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
 
         # Descriptor + categories (read by legacy descriptor/category paths).
@@ -1213,7 +1214,8 @@ def _stale_collection_legacy_rows(publisher):
         publisher.execute("""UPDATE observed_collection_comparison_territory
         SET value = CASE WHEN value IS NULL THEN NULL ELSE value + 999999 END
         WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
-        # lineage rows: mutate every row (string field) so legacy rows are observably stale.
+        # lineage rows: mutate every row in step with the publication token above (the
+        # deferred contract requires them equal), so legacy rows are observably stale.
         publisher.execute("""UPDATE observed_collection_comparison_lineage
         SET comparison_content_version = comparison_content_version || '-stale'
         WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
@@ -1229,6 +1231,11 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
         legacy = _read_collection_answers(fixture.client, fixture.publisher, resources)
         for key in ('couverture_programmes:facts', 'subventions_par_domaine:facts'):
             assert legacy[key][0] == 200, legacy[key]
+        # The fixed comparison must carry real values, or no parity step can tell a
+        # Cellule answer from a stale legacy one.
+        fixed = legacy['subventions_par_domaine:fixed'][1]['result']
+        assert fixed['status'] == 'available' and fixed['eligible_count'] >= 2, fixed
+        assert fixed['median'] is not None and fixed['rank'] is not None, fixed
 
         _run_fixture(fixture, 'to-cellules')
         answers = _read_collection_both_stores(fixture.client, fixture.publisher, resources)

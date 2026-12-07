@@ -211,11 +211,19 @@ tryCatch({
     stamp <- function(id) vintages[vintages$id == id, , drop = FALSE]
     grant <- stamp("subventions_scdl")
     labels <- unlist(metadata$indicator_pages$subventions_par_domaine$list$categories)[1:2]
-    grants <- data.frame(territoire = "c1", type = "commune",
+    # The published fixed comparison reads ONE facet (comparison detail x period).
+    # Two communes carry a value there, so the fixed comparison is genuinely
+    # comparable (eligible > 0, a median, ranks): a parity proof over an empty
+    # facet could not tell a Cellule answer from a stale legacy one.
+    facette <- metadata$indicator_pages$subventions_par_domaine$comparison
+    stopifnot(!(facette$detail %in% labels))
+    grants <- data.frame(territoire = c("c1", "c1", "c1", "c2"), type = "commune",
       annee = as.integer(metadata$indicator_pages$subventions_annuelles$comparison$dimension),
-      programme_libl = labels, montant = c(100, 200), vintage_source = grant$source,
+      programme_libl = c(labels, facette$detail, facette$detail),
+      montant = c(100, 200, 300, 500), vintage_source = grant$source,
       vintage_version = grant$version, vintage_date_reference = grant$date_reference,
       vintage_date_publication = grant$date_publication)
+    stopifnot(identical(as.character(unique(grants$annee)), as.character(facette$dimension)))
     acv <- stamp("acv"); ort <- stamp("ort")
     ort$version <- format(as.Date("2025-11-10"), "%Y-%m")
     vintages$version[vintages$id == "ort"] <- ort$version
