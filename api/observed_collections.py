@@ -90,7 +90,11 @@ _PUBLIC_DESCRIPTOR_KEYS = ("indicator_id", "theme_id", "kind", "label", "unit",
 
 
 def _public_descriptor(descriptor):
-    return {key: descriptor.get(key) for key in _PUBLIC_DESCRIPTOR_KEYS}
+    out = {key: descriptor.get(key) for key in _PUBLIC_DESCRIPTOR_KEYS}
+    rule = descriptor.get("_absence_rule") or descriptor.get("absence_rule")
+    if rule is not None:
+        out["absence_rule"] = rule
+    return out
 
 
 def _detail_axis_map(descriptor):
