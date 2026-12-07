@@ -297,22 +297,27 @@ def _read_both_stores(client, publisher):
 
 
 def _without_declared_rule(answer):
-    """One store's answer with the resource's declared Règle d'absence removed.
+    """One store's answer with the resource's declared absence rule removed.
 
     The Cellule store carries the resource's own declaration (`absence_rule`, the
     `cellule_resource_descriptor` column); the shape's legacy tables have no column
     to declare one, so they emit none (#1229 S2: the store is the only producer).
     That declaration is the one documented difference between the two answers;
     every fact and every other descriptor field must still be identical.
+
+    Version tokens are rebuild artifacts (the fixture rebuilds the artefact on
+    each apply step) and are not a store-decision difference.
     """
     status, body = answer
-    if not isinstance(body, dict) or not isinstance(body.get("descriptor"), dict):
+    if not isinstance(body, dict):
         return answer
-    if "absence_rule" not in body["descriptor"]:
-        return answer
-    descriptor = {key: value for key, value in body["descriptor"].items()
-                  if key != "absence_rule"}
-    return status, {**body, "descriptor": descriptor}
+    body = {key: value for key, value in body.items()
+            if key not in {"content_version", "reference_content_version"}}
+    descriptor = body.get("descriptor")
+    if isinstance(descriptor, dict) and "absence_rule" in descriptor:
+        body = {**body, "descriptor": {key: value for key, value in descriptor.items()
+                                       if key != "absence_rule"}}
+    return status, body
 
 
 def _declared_rule(answer):
