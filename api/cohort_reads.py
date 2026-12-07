@@ -861,18 +861,7 @@ def _read_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort,
         "descriptor": descriptor, "result": rows}
 
 
-_MEMBERSHIP_ANCHOR_RESOLUTION = """(
-            a.territory_id=f.territory_id
-            OR (f.territory_type='commune' AND a.territory_id=(
-                SELECT epci_id FROM territory_reference WHERE territory_id=f.territory_id
-                  AND territory_type='commune'))
-            OR (f.territory_type='epci' AND a.territory_type='commune' AND a.epci_id=f.territory_id)
-            OR (f.territory_type='departement' AND (
-                (a.territory_type='commune' AND a.department_id=f.territory_id)
-                OR (a.territory_type='epci' AND EXISTS(
-                    SELECT 1 FROM territory_reference member
-                    WHERE member.epci_id=a.territory_id AND member.department_id=f.territory_id))))
-            OR f.territory_type='region')"""
+from api.observed_collections import _MEMBERSHIP_ANCHOR_RESOLUTION
 
 
 def _membership_cohort_query_cellule():
@@ -948,6 +937,7 @@ def _read_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fi
         focal_id = row["focal_id"]
         count_key = (focal_id, detail_key)
         anchor_counts[count_key] = anchor_counts.get(count_key, 0) + 1
+        entry["_anchor_sort_id"] = row["anchor_id"]
         if row["anchor_id"] == focal_id:
             entry["anchor"] = None
             entry["relation"] = None
@@ -960,6 +950,9 @@ def _read_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fi
     rows = []
     for member in cohort.members:
         member_rows = by_focal.get(member["id"], [])
+        # Legacy order: f.territory_id (grouped by member), c.ordinal, a.territory_id.
+        member_rows.sort(key=lambda e: (int(by_key.get(e["cellule"]["detail"], {}).get("ordinal", 0)),
+                                        e.get("_anchor_sort_id") or ""))
         availability = "observed" if member_rows else "no_record"
         rows.extend(fact_row(territory=dict(member), cellule=entry["cellule"],
                              label=entry["label"], unit=descriptor["unit"],

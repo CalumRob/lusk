@@ -11,6 +11,22 @@ from api.publication_outcomes import publication_unavailable
 from api.read_rows import absence_rule, fact_row, source_record, territory_identity
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
+# One anchor-set law for membership reads (snapshot + cohort, legacy + Cellule).
+# a = anchor territory row, f = focal territory row. Same law as cohort membership
+# reads: self; commune -> its EPCI; EPCI -> member communes; departement ->
+# communes and EPCIs having a member commune in it; region -> all.
+_MEMBERSHIP_ANCHOR_RESOLUTION = """(
+            a.territory_id=f.territory_id
+            OR (f.territory_type='commune' AND a.territory_id=(
+                SELECT epci_id FROM territory_reference WHERE territory_id=f.territory_id
+                  AND territory_type='commune'))
+            OR (f.territory_type='epci' AND a.territory_type='commune' AND a.epci_id=f.territory_id)
+            OR (f.territory_type='departement' AND (
+                (a.territory_type='commune' AND a.department_id=f.territory_id)
+                OR (a.territory_type='epci' AND EXISTS(
+                    SELECT 1 FROM territory_reference member
+                    WHERE member.epci_id=a.territory_id AND member.department_id=f.territory_id))))
+            OR f.territory_type='region')"""
 
 
 def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
@@ -209,10 +225,17 @@ def _cellule_collection_snapshot(conn, descriptor, publication, territory_type, 
         membership_fields = normalize_field_selection(fields,
             {"detail", "label", "rider", "anchor_count", "availability"})
         if preflight_only:
-            blocs = cellule_store.bloc_rows(conn, state["indicator_id"], state["_content_version"], territory_type, [territory_id])
+            anchors = _membership_anchor_targets(conn, territory_type, territory_id)
+            ids_by_type = {}
+            for anchor_id, anchor_type, _name in anchors:
+                ids_by_type.setdefault(anchor_type, []).append(anchor_id)
+            work_units = sum(
+                int(cellule_store.bloc_count(conn, state["indicator_id"], state["_content_version"],
+                                             target_type=anchor_type, target_ids=ids))
+                for anchor_type, ids in ids_by_type.items())
             return {**marker, "supported_fields": {
                 "detail", "label", "rider", "anchor_count", "availability"},
-                "work_units": len(blocs)}
+                "work_units": work_units}
         return _cellule_membership_snapshot(conn, state, territory_type, territory_id, focal_name, marker,
                                             fields=membership_fields)
     selection = normalize_field_selection(fields, {"value", "status"})
@@ -247,16 +270,49 @@ def _cellule_collection_snapshot(conn, descriptor, publication, territory_type, 
     return result
 
 
+def _membership_anchor_targets(conn, territory_type, territory_id):
+    """Anchor territories for one focal, one law for legacy and Cellule reads.
+
+    The predicate is _MEMBERSHIP_ANCHOR_RESOLUTION (api.cohort_reads), the same
+    law the cohort membership readers use: self; commune -> its EPCI;
+    EPCI -> its member communes; departement -> its communes and EPCIs having a
+    member commune in it; region -> all. Legacy snapshot and Cellule snapshot/
+    preflight use this same predicate so they cannot diverge on the anchor set.
+    """
+    return conn.execute(
+        """SELECT a.territory_id, a.territory_type, a.name
+           FROM territory_reference f
+           JOIN territory_reference a ON """ + _MEMBERSHIP_ANCHOR_RESOLUTION + """
+           WHERE f.territory_id=%s AND f.territory_type=%s
+           ORDER BY a.territory_id""",
+        (territory_id, territory_type)).fetchall()
+
+
 def _cellule_membership_snapshot(conn, state, territory_type, territory_id, focal_name, marker, *, fields=None):
     project_rider = fields is None or "rider" in fields
     project_anchor_count = fields is None or "anchor_count" in fields
     by_ordinal, by_key = _detail_axis_map(state)
-    blocs = cellule_store.bloc_rows(conn, state["indicator_id"], state["_content_version"], territory_type, [territory_id])
-    provenance = _provenance_by_bloc(conn, state["indicator_id"], territory_type, territory_id)
-    anchor_counts = {}
+    anchors = _membership_anchor_targets(conn, territory_type, territory_id)
+    anchor_by_pair = {(anchor_id, anchor_type): name for anchor_id, anchor_type, name in anchors}
+    ids_by_type = {}
+    for anchor_id, anchor_type, _name in anchors:
+        ids_by_type.setdefault(anchor_type, []).append(anchor_id)
+    blocs = []
+    for anchor_type, ids in ids_by_type.items():
+        blocs.extend(cellule_store.bloc_rows(conn, state["indicator_id"], state["_content_version"],
+                                             target_type=anchor_type, target_ids=ids))
+    provenance = {}
+    for anchor_type, ids in ids_by_type.items():
+        for row in cellule_store.provenance_rows_all(conn, state["indicator_id"], target_type=anchor_type, target_ids=ids):
+            t_id, _t_type, bloc_key, source_id, vintage_id, name, version, reference_date, publication_date = row
+            provenance.setdefault((t_id, bloc_key), []).append(source_record(
+                source_id=source_id, name=name, vintage_id=vintage_id, version=version,
+                reference_date=reference_date, publication_date=publication_date))
     entries = []
-    territory = territory_identity(territory_id, territory_type, focal_name)
     for bloc in blocs:
+        key = (bloc.target_id, bloc.target_type)
+        if key not in anchor_by_pair:
+            continue
         key_parts = cellule_store.decode_bloc_key(bloc.bloc_key)
         ordinal = int(key_parts["detail"])
         detail = by_ordinal.get(ordinal, {})
@@ -264,29 +320,39 @@ def _cellule_membership_snapshot(conn, state, territory_type, territory_id, foca
         label = detail.get("label")
         convention = bool(bloc.values[1]) if bloc.values and len(bloc.values) > 1 else False
         rider = detail.get("rider_label") if (project_rider and convention) else None
-        anchor_counts[detail_key] = anchor_counts.get(detail_key, 0) + 1
         entries.append({
             "detail_key": detail_key,
             "label": label,
             "rider": rider,
-            "sources": provenance.get(bloc.bloc_key, []),
+            "anchor_id": bloc.target_id,
+            "anchor_type": bloc.target_type,
+            "anchor_name": anchor_by_pair[key],
+            "sources": provenance.get((bloc.target_id, bloc.bloc_key), []),
+            "ordinal": int(by_key.get(detail_key, {}).get("ordinal", 0)),
         })
-    # build fact rows with final anchor counts
+    # Legacy order: category ordinal, then anchor territory id.
+    entries.sort(key=lambda e: (e["ordinal"], e["anchor_id"]))
+    anchor_counts = {}
     result_rows = []
+    territory = territory_identity(territory_id, territory_type, focal_name)
     for entry in entries:
         detail_key = entry["detail_key"]
+        anchor_counts[detail_key] = anchor_counts.get(detail_key, 0) + 1
+        anchor_id = entry["anchor_id"]
         result_rows.append(fact_row(
             territory=territory, cellule={"detail": detail_key}, label=entry["label"],
             unit=state["unit"], status="measured", value=True,
             availability="observed", completeness="observed_sparse",
             anchor_count=anchor_counts[detail_key] if project_anchor_count else None,
             rider=entry["rider"] if project_rider else None,
-            anchor=None, relation=None,
+            anchor=None if anchor_id == territory_id else {
+                "id": anchor_id, "type": entry["anchor_type"], "name": entry["anchor_name"]},
+            relation=None if anchor_id == territory_id else (
+                "covering_parent" if territory_type == "commune" else "member_anchor"),
             sources=entry["sources"]))
     if not result_rows:
         return {**_public_descriptor(state),
                 **marker, "result": [], "availability": "no_record", "completeness": "observed_sparse"}
-    result_rows = sorted(result_rows, key=lambda row: int(by_key.get(row.get("cellule", {}).get("detail"), {}).get("ordinal", 0)))
     return {**_public_descriptor(state),
             **marker, "availability": "observed", "completeness": "observed_sparse", "result": result_rows}
 
@@ -605,25 +671,24 @@ def membership_snapshot(conn, descriptor, territory_type, territory_id, focal_na
                         preflight_only=False):
     project_rider = fields is None or "rider" in fields
     project_anchor_count = fields is None or "anchor_count" in fields
-    select_clause = "count(*)" if preflight_only else """t.territory_id,t.territory_type,t.name,m.detail_key,c.label,
+    select_clause = "count(*)" if preflight_only else """a.territory_id,a.territory_type,a.name,m.detail_key,c.label,
         CASE WHEN %s AND m.convention_valant_ort THEN c.rider_label ELSE NULL END,
         m.source_id,sd.name,m.vintage_id,v.version,v.reference_date,v.publication_date"""
-    source_clause = """FROM anchored_membership m JOIN territory_reference t USING(territory_id)
+    # Same anchor-set law as the Cellule snapshot/preflight and the cohort readers
+    # (_MEMBERSHIP_ANCHOR_RESOLUTION in api.cohort_reads): self; commune -> EPCI;
+    # EPCI -> member communes; departement -> communes + EPCIs having a member
+    # commune in it; region -> all.
+    source_clause = """FROM territory_reference f
+        JOIN anchored_membership m ON m.indicator_id=%s
+        JOIN territory_reference a ON a.territory_id=m.territory_id
         JOIN observed_collection_category c USING(indicator_id,detail_key)
         JOIN source_dataset sd ON sd.source_id=m.source_id
         JOIN source_vintage v ON v.source_id=m.source_id AND v.vintage_id=m.vintage_id
-        WHERE m.indicator_id=%s AND (t.territory_id=%s
-          OR (%s='commune' AND t.territory_id=(SELECT epci_id FROM territory_reference WHERE territory_id=%s))
-          OR (%s='epci' AND t.epci_id=%s)
-           OR (%s='departement' AND ((t.territory_type='commune' AND t.department_id=%s)
-             OR (t.territory_type='epci' AND EXISTS(SELECT 1 FROM territory_reference member
-               WHERE member.epci_id=t.territory_id AND member.department_id=%s))))
-           OR %s='region')"""
-    ordering = "" if preflight_only else " ORDER BY c.ordinal,t.territory_id"
-    params = ((descriptor["indicator_id"],territory_id,territory_type,territory_id,territory_type,territory_id,
-          territory_type,territory_id,territory_id,territory_type) if preflight_only else
-          (project_rider,descriptor["indicator_id"],territory_id,territory_type,territory_id,territory_type,territory_id,
-          territory_type,territory_id,territory_id,territory_type))
+        WHERE f.territory_id=%s AND f.territory_type=%s
+          AND """ + _MEMBERSHIP_ANCHOR_RESOLUTION
+    ordering = "" if preflight_only else " ORDER BY c.ordinal,a.territory_id"
+    params = ((descriptor["indicator_id"], territory_id, territory_type) if preflight_only else
+              (project_rider, descriptor["indicator_id"], territory_id, territory_type))
     cursor = conn.execute(f"SELECT {select_clause} {source_clause}{ordering}", params)
     if preflight_only:
         return int(cursor.fetchone()[0])
