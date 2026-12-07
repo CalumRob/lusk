@@ -1,7 +1,8 @@
 # ADR-0050: One Cellule store for every resource
 
 - **Status:** accepted — decision 2026-12-01 (owner grilling session, #1202); physical layout
-  amended 2026-12-02 (« Blocs de Cellules », below, after #1219/#1254). Implementation
+  amended 2026-12-02 (« Blocs de Cellules », below, after #1219/#1254); read side amended
+  2026-12-07 (« one generic read », below, #1223 grilling). Implementation
   started: #1216 lands the store (migration 050), the temporary shape→Cellules converter at
   artefact build, the generic `apply` writer and the registry-selected reader; `densite` is
   switched in #1217 and no other resource has moved yet.
@@ -141,6 +142,36 @@ prevents #1226 from dropping every legacy table); publishing only the measures t
 **Migration impact.** The scalar switch-overs into the 050 layout pause until the Bloc layout has
 landed on `densite`, so no resource is converted twice. #1219 becomes `aedar` into the Bloc
 layout.
+
+## Amendment 2026-12-07 — one generic read; no family on the read side (owner)
+
+**Why.** The storage half of this decision landed (one Bloc store, one writer, one `apply`, one
+registry), but `aedar` and the observed collections were switched with **family-specific Bloc
+readers** (`api/aedar_reads.py`, the Cellule branches of `api/observed_collections.py`), and the
+collections' descriptor took **family tags** (`collection_kind`,
+`packed_axis_kind: membership_attributes`). Those readers sit above the store, so #1226 would not
+remove them. Decided in the #1223 grilling.
+
+**Decisions (amending 10 and 11; the rest stands):**
+
+I. **The read contract is the shared scalar/profile one.** An envelope `resource, target,
+   content_version, reference_content_version, descriptor, result`; one row per Cellule (the
+   shared `fact_row`, coordinates in `cellule`); a descriptor that declares the axes (ordered
+   values, labels, unit per value) and nothing that names a family. Every family converges on
+   it: series and collections today carry their own envelopes (#1338 and a series ticket).
+J. **One generic Bloc read function** in `api/cellule_store.py` (« the Cellules of resource R, for
+   targets T, these coordinates », plus the comparison read) serves every Cellule-stored resource.
+   No family branch on the Cellule path. It lands with the scalars as its first user (no
+   coordinates), then the declared profiles; `aedar` and the collections move onto it in #1338.
+K. **No borrowed comparison, not even as a copy (amends 10's example).** `distribution_dpe` is an
+   ordinary declared profile: producer-computed comparisons on each DPE level, no dependency on
+   `part_passoires`, no binding token, no `apply` cascade between them. The scalar-backed profile
+   comparison (`comparison_scalar`, `required_scalar_version`) is deleted from the backend; the
+   two descriptor keys stay as constant `null` until the owner's app rework removes them (#1339).
+   Decision 10 still holds for any future case: a resource serves only its own comparisons.
+L. **The app is out of scope of the migration** (owner, 2026-12-07): a backend change may break an
+   app reading; the debt is recorded in a ticket for the app rework, never hidden by keeping a
+   backend branch alive.
 
 ## Considered options
 
