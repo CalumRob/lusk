@@ -297,31 +297,26 @@ def _read_both_stores(client, publisher):
 
 
 def _without_declared_rule(answer):
-    """One store's answer with the resource's declared absence rule removed.
+    """One store's answer with the resource's declared R?gle d'absence removed.
 
     The Cellule store carries the resource's own declaration (`absence_rule`, the
     `cellule_resource_descriptor` column); the shape's legacy tables have no column
     to declare one, so they emit none (#1229 S2: the store is the only producer).
     That declaration is the one documented difference between the two answers;
     every fact and every other descriptor field must still be identical.
-
-    Version tokens are rebuild artifacts (the fixture rebuilds the artefact on
-    each apply step) and are not a store-decision difference.
     """
     status, body = answer
-    return status, _strip_store_decision_tokens(body)
-
-
-def _strip_store_decision_tokens(value):
-    if isinstance(value, dict):
-        return {
-            key: _strip_store_decision_tokens(item)
-            for key, item in value.items()
-            if key not in {"content_version", "reference_content_version", "absence_rule"}
-        }
-    if isinstance(value, list):
-        return [_strip_store_decision_tokens(item) for item in value]
-    return value
+    if not isinstance(body, dict):
+        return answer
+    if isinstance(body.get("descriptor"), dict) and "absence_rule" in body["descriptor"]:
+        descriptor = {key: value for key, value in body["descriptor"].items()
+                      if key != "absence_rule"}
+        body = {**body, "descriptor": descriptor}
+    # Collection payloads carry the declared rule at top level (not nested in
+    # a descriptor object); this is the only other place it appears.
+    if "absence_rule" in body:
+        body = {key: value for key, value in body.items() if key != "absence_rule"}
+    return status, body
 
 
 def _declared_rule(answer):
@@ -1139,19 +1134,68 @@ def _read_collection_both_stores(client, publisher, resources):
 def _stale_collection_legacy_rows(publisher):
     """Make abandoned legacy collection rows observably stale (must not leak).
 
-    Mutations must happen inside a publication transaction (the schema guard
-    requires published_at == transaction_timestamp()).
+    Mutations must happen inside a publication transaction (the schema guards
+    require published_at == transaction_timestamp()). Every legacy row in every
+    collection table the legacy reader reads is changed for BOTH collections.
     """
-    publisher.execute("BEGIN")
-    publisher.execute(
-        """UPDATE observed_collection_publication
-           SET published_at = transaction_timestamp()
-           WHERE indicator_id='subventions_par_domaine'""")
-    publisher.execute(
-        """UPDATE period_detail_observation SET value=value+999999
-           WHERE indicator_id='subventions_par_domaine'""")
-    publisher.execute("COMMIT")
+    with publisher.transaction():
+        # Publication markers (read by marker/descriptor lookups).
+        publisher.execute("""UPDATE observed_collection_publication
+        SET published_at = transaction_timestamp()
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        publisher.execute("""UPDATE observed_collection_comparison_publication
+        SET published_at = transaction_timestamp()
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
 
+        # Descriptor + categories (read by legacy descriptor/category paths).
+        publisher.execute("""UPDATE observed_collection_descriptor
+        SET label = label || ' [stale]'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        publisher.execute("""UPDATE observed_collection_category
+        SET label = label || ' [stale]'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+
+        # Period/detail facts (subventions_par_domaine): mutate every row.
+        publisher.execute("""UPDATE period_detail_observation SET value = value + 999999
+        WHERE indicator_id='subventions_par_domaine'""")
+
+        # Anchored membership (couverture_programmes): mutate every row, REMOVE one,
+        # ADD a membership for a non-member territory.
+        publisher.execute("""UPDATE anchored_membership
+        SET convention_valant_ort = NOT convention_valant_ort
+        WHERE indicator_id='couverture_programmes'""")
+        # REMOVE one existing membership row.
+        removed = publisher.execute(
+        """DELETE FROM anchored_membership
+           WHERE indicator_id='couverture_programmes' AND territory_id='c2'
+           RETURNING territory_id, detail_key, source_id, vintage_id, convention_valant_ort""").fetchall()
+        # ADD a membership for a non-member territory (c3) using an existing valid row as template.
+        template = publisher.execute(
+        """SELECT detail_key, source_id, vintage_id, convention_valant_ort
+           FROM anchored_membership
+           WHERE indicator_id='couverture_programmes' AND territory_id='c1'
+           LIMIT 1""").fetchone()
+        if template is None and removed:
+            r = removed[0]
+            template = (r[1], r[2], r[3], False)
+        if template is not None:
+            publisher.execute(
+                """INSERT INTO anchored_membership(indicator_id,territory_id,territory_type,detail_key,source_id,vintage_id,convention_valant_ort)
+                   VALUES('couverture_programmes','c3','commune',%s,%s,%s,FALSE)
+                   ON CONFLICT DO NOTHING""",
+                (template[0], template[1], template[2]))
+
+        # Comparison tables (read by comparison endpoints).
+        publisher.execute("""UPDATE observed_collection_comparison_group
+        SET median = CASE WHEN median IS NULL THEN NULL ELSE median + 999999 END
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        publisher.execute("""UPDATE observed_collection_comparison_territory
+        SET value = CASE WHEN value IS NULL THEN NULL ELSE value + 999999 END
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        # lineage rows: mutate every row (string field) so legacy rows are observably stale.
+        publisher.execute("""UPDATE observed_collection_comparison_lineage
+        SET comparison_content_version = comparison_content_version || '-stale'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
 
 def test_collection_cellule_store_answers_every_endpoint_identically_except_absence_rule():
     """#1225: both collections answer every endpoint identically from legacy and
@@ -1174,6 +1218,11 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
             assert (_without_declared_rule(answers['cellule'][label])
                     == _without_declared_rule(answers['legacy'][label])), label
             assert _declared_rule(answers['legacy'][label]) is None, label
+            cellule_body = answers['cellule'][label][1]
+            legacy_body = answers['legacy'][label][1]
+            if isinstance(cellule_body, dict) and 'content_version' in cellule_body:
+                assert cellule_body['content_version'] == legacy_body['content_version'], label
+                assert cellule_body.get('reference_content_version') == legacy_body.get('reference_content_version'), label
         assert _declared_rule(answers['cellule']['couverture_programmes:facts']) == 'no'
         assert _declared_rule(answers['cellule']['subventions_par_domaine:facts']) == 'missing'
 
@@ -1227,12 +1276,14 @@ def test_collection_cellule_absence_rule_no_vs_missing_on_real_endpoint():
         body_no = cell_no.json()
         assert body_no['result'] == []
         assert body_no['availability'] == 'no_record'
+        assert _declared_rule((cell_no.status_code, body_no)) == 'no'
 
         assert cell_missing.status_code == 200
         assert _without_declared_rule((cell_missing.status_code, cell_missing.json())) == _without_declared_rule((legacy_missing.status_code, legacy_missing.json()))
         body_missing = cell_missing.json()
         assert body_missing['result'] == []
         assert body_missing['availability'] == 'no_record'
+        assert _declared_rule((cell_missing.status_code, body_missing)) == 'missing'
         for row in body_missing.get('result', []):
             assert row.get('value') not in (0, 0.0)
             assert row.get('status') != 'measured'

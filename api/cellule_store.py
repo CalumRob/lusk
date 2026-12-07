@@ -358,6 +358,13 @@ def decode_bloc_key(bloc_key):
     return decoded
 
 
+def encode_bloc_key(coordinates):
+    """Encode a dict of coordinates into the compact bloc key form."""
+    if not coordinates:
+        return "0"
+    return ".".join(f"{name}:{value}" for name, value in coordinates.items())
+
+
 def distinct_bloc_coordinate_values(conn, resource_id, content_version, coordinate):
     """Distinct values of one bloc-key coordinate for a published version."""
     values = []
