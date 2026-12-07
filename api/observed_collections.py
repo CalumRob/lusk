@@ -24,39 +24,36 @@ def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
         names = [column.name for column in cursor.description]
         rows = [dict(zip(names,row)) for row in cursor.fetchall()]
     seen = {row["indicator_id"] for row in rows}
-    try:
-        has_cellule = conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]
-        if has_cellule:
-            cursor = conn.execute("""SELECT d.resource_id, d.descriptor
-                FROM cellule_resource_descriptor d
-                JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
-                WHERE p.storage = 'cellule'
-                  AND (%s::text IS NULL OR d.resource_id=%s)""",
-                (indicator_id, indicator_id))
-            for resource_id, descriptor in cursor.fetchall():
-                if resource_id in seen:
-                    continue
-                if isinstance(descriptor, str):
-                    descriptor = json.loads(descriptor)
-                kind = descriptor.get("kind") or descriptor.get("collection_kind")
-                if kind not in ("anchored_membership", "period_detail"):
-                    continue
-                if theme_id is not None and descriptor.get("theme_id") != theme_id:
-                    continue
-                rows.append({
-                    "indicator_id": descriptor.get("indicator_id", resource_id),
-                    "theme_id": descriptor.get("theme_id"),
-                    "kind": kind,
-                    "label": descriptor.get("label"),
-                    "unit": descriptor.get("unit"),
-                    "descriptor_version": descriptor.get("descriptor_version"),
-                    "allowed_levels": descriptor.get("allowed_levels"),
-                    "comparison_detail": descriptor.get("comparison_detail"),
-                    "comparison_period": descriptor.get("comparison_period"),
-                    "direction": descriptor.get("direction"),
-                })
-    except Exception:
-        pass
+    has_cellule = conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]
+    if has_cellule:
+        cursor = conn.execute("""SELECT d.resource_id, d.descriptor
+            FROM cellule_resource_descriptor d
+            JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
+            WHERE p.storage = 'cellule'
+              AND (%s::text IS NULL OR d.resource_id=%s)""",
+            (indicator_id, indicator_id))
+        for resource_id, descriptor in cursor.fetchall():
+            if resource_id in seen:
+                continue
+            if isinstance(descriptor, str):
+                descriptor = json.loads(descriptor)
+            kind = descriptor.get("kind") or descriptor.get("collection_kind")
+            if kind not in ("anchored_membership", "period_detail"):
+                continue
+            if theme_id is not None and descriptor.get("theme_id") != theme_id:
+                continue
+            rows.append({
+                "indicator_id": descriptor.get("indicator_id", resource_id),
+                "theme_id": descriptor.get("theme_id"),
+                "kind": kind,
+                "label": descriptor.get("label"),
+                "unit": descriptor.get("unit"),
+                "descriptor_version": descriptor.get("descriptor_version"),
+                "allowed_levels": descriptor.get("allowed_levels"),
+                "comparison_detail": descriptor.get("comparison_detail"),
+                "comparison_period": descriptor.get("comparison_period"),
+                "direction": descriptor.get("direction"),
+            })
     return rows
 
 

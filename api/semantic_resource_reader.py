@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
+from api import cellule_store
+
 from api.cohort_reads import preflight_cohort, read_cohort, resolve_territory_cohort
 from api.profile_reads import focal_profiles
 from api.publication_outcomes import (PublicationUnavailable, family_for_resource,
@@ -449,56 +451,44 @@ class SemanticResourceReader:
             domains[axis] = self._published_series_axis(conn, indicator, resource).public
         if "period_detail" in resource.shapes:
             if "detail" in requested or "period" in requested:
-                categories = conn.execute(
-                    "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
-                    (indicator,)).fetchall()
-                periods = conn.execute(
-                    "SELECT DISTINCT observation_period FROM period_detail_observation WHERE indicator_id=%s",
-                    (indicator,)).fetchall()
-                if not categories or not periods:
-                    try:
-                        from api import cellule_store as _cellule_store
-                        import json as _json
-                        cellule = _cellule_store.declared_descriptor(conn, indicator)
-                    except Exception:
-                        cellule = None
-                    if cellule is not None:
-                        desc = cellule["descriptor"]
-                        if isinstance(desc, str):
-                            desc = _json.loads(desc)
-                        axis = desc.get("detail_axis") or []
-                        if not categories:
-                            categories = [(entry["detail"],) for entry in axis]
-                        if not periods:
-                            try:
-                                period_rows = conn.execute(
-                                    """SELECT DISTINCT split_part(bloc_key, 'observation_period:', 2)
-                                       FROM cellule_bloc
-                                       WHERE resource_id=%s AND content_version=%s
-                                         AND bloc_key LIKE 'detail:%%.observation_period:%%'""",
-                                    (indicator, cellule["content_version"])).fetchall()
-                                periods = period_rows
-                            except Exception:
-                                pass
+                publication = live_resource_publication(
+                    conn, publication_resource_id(resource), self._publication_family(resource))
+                if publication.storage == "cellule":
+                    row = cellule_store.declared_descriptor(conn, indicator)
+                    if row is None:
+                        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+                    desc = row["descriptor"]
+                    if isinstance(desc, str):
+                        desc = json.loads(desc)
+                    axis = desc.get("detail_axis") or []
+                    categories = [(entry["detail"],) for entry in axis]
+                    periods = [(value,) for value in cellule_store.distinct_bloc_coordinate_values(
+                        conn, indicator, row["content_version"], "observation_period")]
+                else:
+                    categories = conn.execute(
+                        "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
+                        (indicator,)).fetchall()
+                    periods = conn.execute(
+                        "SELECT DISTINCT observation_period FROM period_detail_observation WHERE indicator_id=%s",
+                        (indicator,)).fetchall()
                 domains["detail"] = tuple(str(row[0]) for row in categories)
                 domains["period"] = tuple(str(row[0]) for row in periods)
         if "anchored_membership" in resource.shapes and "membership" in requested:
-            categories = conn.execute(
-                "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
-                (indicator,)).fetchall()
-            if not categories:
-                try:
-                    from api import cellule_store as _cellule_store
-                    import json as _json
-                    cellule = _cellule_store.declared_descriptor(conn, indicator)
-                except Exception:
-                    cellule = None
-                if cellule is not None:
-                    desc = cellule["descriptor"]
-                    if isinstance(desc, str):
-                        desc = _json.loads(desc)
-                    axis = desc.get("detail_axis") or []
-                    categories = [(entry["detail"],) for entry in axis]
+            publication = live_resource_publication(
+                conn, publication_resource_id(resource), self._publication_family(resource))
+            if publication.storage == "cellule":
+                row = cellule_store.declared_descriptor(conn, indicator)
+                if row is None:
+                    publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+                desc = row["descriptor"]
+                if isinstance(desc, str):
+                    desc = json.loads(desc)
+                axis = desc.get("detail_axis") or []
+                categories = [(entry["detail"],) for entry in axis]
+            else:
+                categories = conn.execute(
+                    "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
+                    (indicator,)).fetchall()
             domains["membership"] = tuple(str(row[0]) for row in categories)
         for axis, values in coordinates.items():
             # Discovery asks for all declared axes with empty selections so the
@@ -1096,46 +1086,40 @@ class ReaderPublishedAcceptance:
         if shapes & {"period_detail", "anchored_membership"}:
             category_rows = list(self._conn.execute(
                 "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall())
-            try:
+            if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
                 cellule_rows = self._conn.execute(
                     """SELECT d.resource_id, d.descriptor
                        FROM cellule_resource_descriptor d
                        JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
                        WHERE p.storage = 'cellule'""").fetchall()
-            except Exception:
-                cellule_rows = []
-            for resource_id, descriptor in cellule_rows:
-                if isinstance(descriptor, str):
-                    descriptor = json.loads(descriptor)
-                kind = (descriptor or {}).get("kind") or (descriptor or {}).get("collection_kind")
-                if kind not in ("anchored_membership", "period_detail"):
-                    continue
-                for entry in (descriptor or {}).get("detail_axis") or []:
-                    row = (resource_id, entry.get("detail"))
-                    if row not in category_rows:
-                        category_rows.append(row)
+                for resource_id, descriptor in cellule_rows:
+                    if isinstance(descriptor, str):
+                        descriptor = json.loads(descriptor)
+                    kind = (descriptor or {}).get("kind") or (descriptor or {}).get("collection_kind")
+                    if kind not in ("anchored_membership", "period_detail"):
+                        continue
+                    for entry in (descriptor or {}).get("detail_axis") or []:
+                        row = (resource_id, entry.get("detail"))
+                        if row not in category_rows:
+                            category_rows.append(row)
         if "period_detail" in shapes:
             period_rows = list(self._conn.execute(
                 "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
             ).fetchall())
-            try:
-                cellule_period_rows = self._conn.execute(
-                    """SELECT b.resource_id, split_part(b.bloc_key, 'observation_period:', 2)
-                       FROM cellule_bloc b
-                       JOIN cellule_resource_descriptor d
-                         ON d.resource_id=b.resource_id AND d.content_version=b.content_version
-                       JOIN resource_publication p ON p.resource_id=d.resource_id AND p.content_version=d.content_version
-                       WHERE p.storage='cellule'
-                         AND b.bloc_key LIKE 'detail:%%.observation_period:%%'
-                       GROUP BY b.resource_id, split_part(b.bloc_key, 'observation_period:', 2)"""
-                ).fetchall()
-            except Exception:
-                cellule_period_rows = []
-            existing = set(period_rows)
-            for row in cellule_period_rows:
-                if row not in existing:
-                    period_rows.append(row)
-                    existing.add(row)
+            if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                cellule_rows = self._conn.execute(
+                    """SELECT d.resource_id, d.content_version
+                       FROM cellule_resource_descriptor d
+                       JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
+                       WHERE p.storage = 'cellule'""").fetchall()
+                existing = set(period_rows)
+                for resource_id, content_version in cellule_rows:
+                    for value in cellule_store.distinct_bloc_coordinate_values(
+                            self._conn, resource_id, content_version, "observation_period"):
+                        row = (resource_id, value)
+                        if row not in existing:
+                            period_rows.append(row)
+                            existing.add(row)
         self._descriptor_conn = _BatchedDescriptorConnection(
             series_rows=series_rows,
             alias_rows=alias_rows,

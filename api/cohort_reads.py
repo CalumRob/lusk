@@ -772,8 +772,7 @@ def _collection_detail_maps(state):
     return by_ordinal, by_key
 
 
-def _decode_bloc_key(bloc_key):
-    return dict(part.split(":", 1) for part in bloc_key.split("."))
+# (bloc-key decoding is owned by cellule_store.decode_bloc_key)
 
 
 def _preflight_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort, fields, work_budget):
@@ -786,7 +785,7 @@ def _preflight_period_detail_cohort_cellule(conn, item, resource, descriptor, co
     blocs = cellule_store.bloc_rows(conn, item.resource, state["_content_version"], cohort.territory_type, cohort.territory_ids)
     facts = 0
     for bloc in blocs:
-        key = _decode_bloc_key(bloc.bloc_key)
+        key = cellule_store.decode_bloc_key(bloc.bloc_key)
         if int(key["detail"]) not in selected_ordinals:
             continue
         if periods is not None and key["observation_period"] not in periods:
@@ -817,7 +816,7 @@ def _read_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort,
             reference_date=reference_date, publication_date=publication_date))
     entries = {}
     for bloc in blocs:
-        key = _decode_bloc_key(bloc.bloc_key)
+        key = cellule_store.decode_bloc_key(bloc.bloc_key)
         ordinal = int(key["detail"])
         if ordinal not in selected_ordinals:
             continue
@@ -851,15 +850,7 @@ def _read_period_detail_cohort_cellule(conn, item, resource, descriptor, cohort,
         "descriptor": descriptor, "result": rows}
 
 
-def _membership_cohort_query_cellule():
-    return """SELECT f.territory_id AS focal_id, a.territory_id AS anchor_id,
-        a.territory_type AS anchor_type, a.name AS anchor_name,
-        b.bloc_key, b.values, b.values_boolean, b.statuses
-        FROM territory_reference f
-        JOIN cellule_bloc b ON b.resource_id=%s AND b.content_version=%s
-        JOIN territory_reference a ON a.territory_id=b.target_id AND a.territory_type=b.target_type
-        WHERE f.territory_type=%s AND f.territory_id=ANY(%s::text[])
-          AND (
+_MEMBERSHIP_ANCHOR_RESOLUTION = """(
             a.territory_id=f.territory_id
             OR (f.territory_type='commune' AND a.territory_id=(
                 SELECT epci_id FROM territory_reference WHERE territory_id=f.territory_id
@@ -871,6 +862,17 @@ def _membership_cohort_query_cellule():
                     SELECT 1 FROM territory_reference member
                     WHERE member.epci_id=a.territory_id AND member.department_id=f.territory_id))))
             OR f.territory_type='region')"""
+
+
+def _membership_cohort_query_cellule():
+    return """SELECT f.territory_id AS focal_id, a.territory_id AS anchor_id,
+        a.territory_type AS anchor_type, a.name AS anchor_name,
+        b.bloc_key, b.values, b.values_boolean, b.statuses
+        FROM territory_reference f
+        JOIN cellule_bloc b ON b.resource_id=%s AND b.content_version=%s
+        JOIN territory_reference a ON a.territory_id=b.target_id AND a.territory_type=b.target_type
+        WHERE f.territory_type=%s AND f.territory_id=ANY(%s::text[])
+          AND """ + _MEMBERSHIP_ANCHOR_RESOLUTION
 
 
 def _preflight_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fields, work_budget):
@@ -886,7 +888,7 @@ def _preflight_membership_cohort_cellule(conn, item, resource, descriptor, cohor
     facts = 0
     for raw in cursor.fetchall():
         row = dict(zip(names, raw))
-        key = _decode_bloc_key(row["bloc_key"])
+        key = cellule_store.decode_bloc_key(row["bloc_key"])
         if int(key["detail"]) not in selected_ordinals:
             continue
         facts += 1
@@ -919,7 +921,7 @@ def _read_membership_cohort_cellule(conn, item, resource, descriptor, cohort, fi
             reference_date=reference_date, publication_date=publication_date))
     for raw in cursor.fetchall():
         row = dict(zip(names, raw))
-        key = _decode_bloc_key(row["bloc_key"])
+        key = cellule_store.decode_bloc_key(row["bloc_key"])
         ordinal = int(key["detail"])
         if ordinal not in selected_ordinals:
             continue
@@ -976,18 +978,7 @@ def _membership_cohort_query(projection):
         JOIN source_dataset sd ON sd.source_id=m.source_id
         JOIN source_vintage v ON v.source_id=m.source_id AND v.vintage_id=m.vintage_id
         WHERE f.territory_type=%s AND f.territory_id=ANY(%s::text[])
-          AND m.detail_key=ANY(%s::text[]) AND (
-            a.territory_id=f.territory_id
-            OR (f.territory_type='commune' AND a.territory_id=(
-                SELECT epci_id FROM territory_reference WHERE territory_id=f.territory_id
-                  AND territory_type='commune'))
-            OR (f.territory_type='epci' AND a.territory_type='commune' AND a.epci_id=f.territory_id)
-            OR (f.territory_type='departement' AND (
-                (a.territory_type='commune' AND a.department_id=f.territory_id)
-                OR (a.territory_type='epci' AND EXISTS(
-                    SELECT 1 FROM territory_reference member
-                    WHERE member.epci_id=a.territory_id AND member.department_id=f.territory_id))))
-            OR f.territory_type='region')"""
+          AND m.detail_key=ANY(%s::text[]) AND """ + _MEMBERSHIP_ANCHOR_RESOLUTION
 
 
 def preflight_membership_cohort(conn, item, resource, descriptor, cohort, fields, work_budget):

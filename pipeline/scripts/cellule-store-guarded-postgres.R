@@ -34,12 +34,14 @@ schema <- args[[1L]]
 root <- args[[2L]]
 etape <- args[[3L]]
 # Which resources this step moves. The default keeps the scalar-store proof on
-# the scalars; the AEDAR proof names `aedar` explicitly. (Migration 050->051
+# the scalars; the AEDAR proof names `aedar` explicitly. The collection proof
+# (#1225) names the two observed collections explicitly. (Migration 050->051
 # rehearsal and downgrade proofs are retired; 051/052 are applied live.)
 cellules <- if (length(args) == 4L)
   strsplit(args[[4L]], ",", fixed = TRUE)[[1L]] else c("densite", "part_passoires")
 stopifnot(length(cellules) > 0L,
-  all(cellules %in% c("densite", "part_passoires", "aedar")))
+  all(cellules %in% c("densite", "part_passoires", "aedar",
+    "couverture_programmes", "subventions_par_domaine")))
 # The resources the switch-over names; the profile follows its dependency.
 # (The step's optional fourth argument narrows this list; see `cellules` above.)
 
@@ -197,14 +199,69 @@ tryCatch({
     stopifnot(identical(ecrit$version, version))
     list(version = version)
   })()
+  # --- Observed collections (#1225): built through the real publisher path
+  # (registry projector + comparaison_collection_ressource + ecrire_artefact_ressource
+  # + apply_publication), never hand-rolled SQL. Territories match
+  # artefacts_fixture_reference() so the comparison/reference are valid.
+  construire_collections <- any(c("couverture_programmes", "subventions_par_domaine") %in% cellules)
+  collections <- if (!construire_collections) list() else (function() {
+    source(file.path("tests", "testthat", "helper-programmes-scdl.R"))
+    metadata <- lire_theme_metadata("programmes")
+    vintages <- vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET)
+    stamp <- function(id) vintages[vintages$id == id, , drop = FALSE]
+    grant <- stamp("subventions_scdl")
+    labels <- unlist(metadata$indicator_pages$subventions_par_domaine$list$categories)[1:2]
+    grants <- data.frame(territoire = "e1", type = "epci",
+      annee = as.integer(metadata$indicator_pages$subventions_annuelles$comparison$dimension),
+      programme_libl = labels, montant = c(100, 200), vintage_source = grant$source,
+      vintage_version = grant$version, vintage_date_reference = grant$date_reference,
+      vintage_date_publication = grant$date_publication)
+    acv <- stamp("acv"); ort <- stamp("ort")
+    ort$version <- format(as.Date("2025-11-10"), "%Y-%m")
+    vintages$version[vintages$id == "ort"] <- ort$version
+    members <- data.frame(territoire = c("c1", "c2"), type = "commune",
+      sigle = c("ACV", "ORT"), convention_valant_ort = c(TRUE, FALSE),
+      vintage_source = c(acv$source, ort$source),
+      vintage_version = c(acv$version, ort$version),
+      vintage_date_reference = c(as.character(acv$date_reference), "2025-11-10"),
+      vintage_date_publication = c(as.character(acv$date_publication), NA_character_))
+    canonical <- list(programmes = list(membres = members, subventions = grants),
+      vintages = vintages, territoires = data.frame(territoire = c("c1","c2"),
+        type = "commune", epci = "e1", stringsAsFactors = FALSE))
+    fixture <- list(metadata = metadata, canonical = canonical)
+    registry <- register_programme_observed_collections(fixture$metadata)
+    ref <- artefacts_fixture_reference()
+    ids <- intersect(c("couverture_programmes", "subventions_par_domaine"), cellules)
+    out <- list()
+    for (id in ids) {
+      proj <- registry[[id]]$project(fixture$canonical)
+      comparison <- comparaison_collection_ressource(proj, id, ref)
+      contenu <- contenu_artefact(
+        faits_forme(REGISTRE_FORMES_RESSOURCE[["observed_collection"]], proj),
+        proj$descriptor, proj$provenance, comparison)
+      version <- version_artefact(contenu)
+      digests <- artefacts_fixture_digests(paste0("src_", id))
+      ecrit <- ecrire_artefact_ressource(id, "observed_collection", contenu,
+        digests_lignage = digests_lignage_ressource(paste0("src_", id), digests),
+        root = root,
+        cellules = cellules_artefact(id, "observed_collection", version, contenu))
+      stopifnot(identical(ecrit$version, version))
+      out[[id]] <- list(version = version)
+    }
+    out
+  })()
+
   # The lineage lock the operator holds for the run: `apply` refuses to publish
   # without the matching digest (ADR-0049 gel de lignage).
+  lock_ids <- c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture")
+  if (construire_collections) lock_ids <- c(lock_ids, paste0("src_", names(collections)))
   lock <- stats::setNames(lapply(
-    c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture"),
+    lock_ids,
     function(id) list(sha256 = paste0("sha256-", id), acquired_at = "2026-01-01")),
-    c("src_densite", "src_part_passoires", "profile_source", "aedar_fixture"))
+    lock_ids)
   ressources <- c("densite", "part_passoires", profile$ressource)
   if (construire_aedar) ressources <- c(ressources, "aedar")
+  if (construire_collections) ressources <- c(ressources, names(collections))
 
   if (identical(etape, "prepare")) {
     apply_publication(ressources, root = root, registre = lock, con = con)
@@ -223,6 +280,9 @@ tryCatch({
   versions <- stats::setNames(list(densite$version, part_passoires$version,
     profile$version), c("densite", "part_passoires", profile$ressource))
   if (construire_aedar) versions <- c(versions, list(aedar = aedar$version))
+  if (construire_collections) {
+    for (id in names(collections)) versions[[id]] <- collections[[id]]$version
+  }
   for (id in ressources) {
     ligne <- match(id, stored$resource_id)
     expected <- if (id %in% profile$ressource || !(id %in% cellules)) "legacy" else attendu

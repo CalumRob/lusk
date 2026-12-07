@@ -145,7 +145,7 @@ class _Pool:
 
 
 @contextmanager
-def cellule_store_fixture(*, include_aedar=False):
+def cellule_store_fixture(*, include_aedar=False, cellules=None):
     config = _guarded_configuration()
     psycopg = pytest.importorskip("psycopg")
     from fastapi.testclient import TestClient
@@ -179,10 +179,12 @@ def cellule_store_fixture(*, include_aedar=False):
                 reference_content_version) VALUES('territory_reference',%s,%s,%s)""",
             (REFERENCE_VERSION, len(REFERENCE_ROWS), REFERENCE_VERSION))
 
+        if cellules is None:
+            cellules = "aedar" if include_aedar else None
         fixture = SimpleNamespace(publisher=publisher, client=None, version=None,
                                  checked=checked, schema=schema, artefacts=artefacts,
                                  config=config,
-                                 cellules="aedar" if include_aedar else None)
+                                 cellules=cellules)
         fixture.version = _run_fixture(fixture, "prepare")
 
         reader_role = urlsplit(config["LUSK_TEST_READ_DSN"]).username
@@ -1065,3 +1067,116 @@ def test_the_same_target_id_under_two_target_types_now_coexists():
             fixture.publisher, "densite", version, [commune_id])
         assert (facts, lineage) == (2, 2)
 
+
+def _collection_requests(conn, resource_id, kind):
+    """Requests covering every collection endpoint for one resource."""
+    if kind == 'anchored_membership':
+        target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
+        cohort = {'kind': 'territory_cohort', 'type': 'commune'}
+        return [
+            ('facts', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}),
+            ('fixed', {'resource': resource_id, 'target': target,
+                       'intent': {'kind': 'fixed_comparison', 'context': 'default'}}),
+            ('selected', {'resource': resource_id, 'target': target,
+                          'intent': {'kind': 'selected_comparison',
+                                     'members': [{'type': 'commune', 'id': 'c1'}, {'type': 'commune', 'id': 'c2'}]}}),
+            ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
+        ]
+    target = {'kind': 'territory', 'type': 'epci', 'id': 'e1'}
+    cohort = {'kind': 'territory_cohort', 'type': 'epci'}
+    return [
+        ('facts', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}),
+        ('fixed', {'resource': resource_id, 'target': target,
+                   'intent': {'kind': 'fixed_comparison', 'context': 'default'}}),
+        ('selected', {'resource': resource_id, 'target': target,
+                      'intent': {'kind': 'selected_comparison',
+                                 'members': [{'type': 'epci', 'id': 'e1'}, {'type': 'epci', 'id': 'e2'}]}}),
+        ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
+    ]
+
+
+def _read_collection_answers(client, publisher, resources):
+    answers = {}
+    for resource_id, kind in resources:
+        for label, payload in _collection_requests(publisher, resource_id, kind):
+            response = client.post('/api/resources/read', json=payload)
+            answers[f'{resource_id}:{label}'] = (response.status_code, response.json())
+    catalogue = client.get('/api/resources')
+    answers['catalogue'] = (catalogue.status_code, catalogue.json())
+    return answers
+
+
+def _read_collection_both_stores(client, publisher, resources):
+    answers = {'cellule': {}, 'legacy': {}}
+    ids = [r for r, _ in resources]
+    for store in ('cellule', 'legacy'):
+        for rid in ids:
+            publisher.execute(
+                "UPDATE resource_publication SET storage=%s WHERE resource_id=%s",
+                (store, rid))
+        answers[store] = _read_collection_answers(client, publisher, resources)
+    return answers
+
+
+def _stale_collection_legacy_rows(publisher):
+    """Make abandoned legacy collection rows observably stale (must not leak)."""
+    publisher.execute(
+        """INSERT INTO source_vintage(source_id,vintage_id,version)
+           VALUES('anct','stale-collection','stale') ON CONFLICT DO NOTHING""")
+    publisher.execute(
+        """UPDATE anchored_membership SET convention_valant_ort=NOT convention_valant_ort
+           WHERE indicator_id='couverture_programmes'""")
+    publisher.execute(
+        """INSERT INTO anchored_membership_source(indicator_id,territory_id,detail_key,source_id,vintage_id)
+           SELECT indicator_id,territory_id,detail_key,'anct','stale-collection'
+           FROM anchored_membership WHERE indicator_id='couverture_programmes'
+           ON CONFLICT DO NOTHING""")
+    publisher.execute(
+        """UPDATE period_detail_observation SET value=value+999999
+           WHERE indicator_id='subventions_par_domaine'""")
+    publisher.execute(
+        """INSERT INTO period_detail_observation_source(indicator_id,territory_id,detail_key,observation_period,source_id,vintage_id)
+           SELECT indicator_id,territory_id,detail_key,observation_period,'dgcl','stale-collection'
+           FROM period_detail_observation WHERE indicator_id='subventions_par_domaine'
+           ON CONFLICT DO NOTHING""")
+
+
+def test_collection_cellule_store_answers_every_endpoint_identically_except_absence_rule():
+    """#1225: both collections answer every endpoint identically from legacy and
+    from Cellule, except descriptor.absence_rule. Stale legacy rows after the
+    switch must not leak into Cellule answers. Built through the real publisher
+    and apply_publication (--to-cellules/--to-legacy), never hand-rolled SQL."""
+    with cellule_store_fixture(cellules='couverture_programmes,subventions_par_domaine') as fixture:
+        resources = [('couverture_programmes', 'anchored_membership'),
+                     ('subventions_par_domaine', 'period_detail')]
+        legacy = _read_collection_answers(fixture.client, fixture.publisher, resources)
+        for key in ('couverture_programmes:facts', 'subventions_par_domaine:facts'):
+            assert legacy[key][0] == 200, legacy[key]
+
+        _run_fixture(fixture, 'to-cellules')
+        answers = _read_collection_both_stores(fixture.client, fixture.publisher, resources)
+        assert answers['cellule']
+        for label in answers['cellule']:
+            if label == 'catalogue':
+                continue
+            assert (_without_declared_rule(answers['cellule'][label])
+                    == _without_declared_rule(answers['legacy'][label])), label
+            assert _declared_rule(answers['legacy'][label]) is None, label
+        assert _declared_rule(answers['cellule']['couverture_programmes:facts']) == 'no'
+        assert _declared_rule(answers['cellule']['subventions_par_domaine:facts']) == 'missing'
+
+        _stale_collection_legacy_rows(fixture.publisher)
+        stale = _read_collection_answers(fixture.client, fixture.publisher, resources)
+        for label in legacy:
+            if label == 'catalogue':
+                continue
+            assert (_without_declared_rule(stale[label])
+                    == _without_declared_rule(legacy[label])), label
+
+        _run_fixture(fixture, 'to-legacy')
+        apres = _read_collection_answers(fixture.client, fixture.publisher, resources)
+        for label in legacy:
+            if label == 'catalogue':
+                continue
+            assert (_without_declared_rule(apres[label])
+                    == _without_declared_rule(legacy[label])), label

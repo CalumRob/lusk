@@ -19,7 +19,14 @@ class Connection:
         if "SELECT territory_id,territory_type FROM territory_reference WHERE territory_id=ANY" in sql:
             return Cursor([(territory_id, "commune") for territory_id in params[0]])
         if "FROM resource_publication" in sql:
-            return Cursor([("prix_m2", "owned_series", "series-v1", "ref-v1")])
+            ids = params[0] if params else []
+            rows = []
+            for rid in ids:
+                if rid == "prix_m2":
+                    rows.append(("prix_m2", "owned_series", "series-v1", "ref-v1"))
+                else:
+                    rows.append((rid, "collection", "coll-v1", "ref-v1"))
+            return Cursor(rows)
         if "FROM observed_collection_category" in sql:
             return Cursor([(value,) for value in ("ACV", "PVD")])
         if "FROM series_descriptor" in sql:

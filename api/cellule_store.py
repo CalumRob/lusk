@@ -343,6 +343,34 @@ def bloc_count(conn, resource_id, content_version, target_type=None, target_ids=
         tuple(params)).fetchone()[0])
 
 
+def decode_bloc_key(bloc_key):
+    """Decode a compact bloc key ('name:value.name:value') into a dict.
+
+    Bloc-key grammar is owned here (one place); readers use this instead of
+    parsing keys themselves.
+    """
+    if not bloc_key or bloc_key == "0":
+        return {}
+    decoded = {}
+    for part in str(bloc_key).split("."):
+        name, value = part.split(":", 1)
+        decoded[name] = value
+    return decoded
+
+
+def distinct_bloc_coordinate_values(conn, resource_id, content_version, coordinate):
+    """Distinct values of one bloc-key coordinate for a published version."""
+    values = []
+    for (bloc_key,) in conn.execute(
+            """SELECT DISTINCT bloc_key FROM cellule_bloc
+               WHERE resource_id=%s AND content_version=%s""",
+            (resource_id, content_version)).fetchall():
+        decoded = decode_bloc_key(bloc_key)
+        if coordinate in decoded:
+            values.append(decoded[coordinate])
+    return list(dict.fromkeys(values))
+
+
 def distinct_bloc_keys(conn, resource_id, content_version):
     return [row[0] for row in conn.execute(
         """SELECT DISTINCT bloc_key FROM cellule_bloc

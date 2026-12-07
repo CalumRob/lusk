@@ -89,6 +89,8 @@ Boundary notes for reviewers:
 | `unavailable` | `resource_layout.py` | `read_layout` | `?` | Indicator has ambiguous or unavailable published storage shapes |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
+| `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `collection` | Observed collection publication is missing or incompatible |
+| `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `profile` | Profile coordinate descriptor is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_published_series_axis` | `?` | Series coordinate descriptor is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_require_dual_series_route` | `ordered_series` | Declared ordered-series facet publication is unavailable or incompatible |
