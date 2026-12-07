@@ -123,17 +123,13 @@ def collection_marker(conn, descriptor):
         if state is None:
             publication_unavailable("collection", "Observed collection publication is missing or incompatible")
         reference_version = live_territory_reference_version(
-            conn, expected_content_version=state["_reference_content_version"])
-        if state["_reference_content_version"] != reference_version:
+            conn, expected_content_version=publication.reference_content_version)
+        if publication.reference_content_version != reference_version:
             raise HTTPException(503,"Observed collection publication is missing or incompatible")
         if state["kind"] not in ("period_detail","anchored_membership"):
             raise HTTPException(503,"Unknown observed collection contract")
-        # Return the same publication marker token as the legacy path.
-        marker = conn.execute("""SELECT p.content_version,p.reference_content_version
-            FROM observed_collection_publication p WHERE p.indicator_id=%s""", (indicator,)).fetchone()
-        if not marker or not marker[0]:
-            publication_unavailable("collection", "Observed collection publication is missing or incompatible")
-        return {"content_version": marker[0], "reference_content_version": marker[1]}
+        return {"content_version": publication.content_version,
+                "reference_content_version": publication.reference_content_version}
     marker = conn.execute("""SELECT p.content_version,p.reference_content_version
         FROM observed_collection_publication p WHERE p.indicator_id=%s""", (indicator,)).fetchone()
     if not marker or not marker[0]:
@@ -146,7 +142,8 @@ def collection_marker(conn, descriptor):
         raise HTTPException(503,"Unknown observed collection contract")
     # Full parity is enforced by the deferred publication constraint at commit.
     # Acquisition checks compatible tokens, then reads only its needed facts.
-    return {"content_version":marker[0],"reference_content_version":marker[1]}
+    return {"content_version": publication.content_version,
+            "reference_content_version": publication.reference_content_version}
 
 
 def collection_snapshot(conn, descriptor, territory_type, territory_id, *, fields=None,
