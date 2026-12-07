@@ -1137,13 +1137,22 @@ def _read_collection_both_stores(client, publisher, resources):
 
 
 def _stale_collection_legacy_rows(publisher):
-    """Make abandoned legacy collection rows observably stale (must not leak)."""
+    """Make abandoned legacy collection rows observably stale (must not leak).
+
+    Mutations must happen inside a publication transaction (the schema guard
+    requires published_at == transaction_timestamp()).
+    """
+    publisher.execute("BEGIN")
     publisher.execute(
         """INSERT INTO source_dataset(source_id,name)
            VALUES('anct','stale') ON CONFLICT DO NOTHING""")
     publisher.execute(
         """INSERT INTO source_vintage(source_id,vintage_id,version)
            VALUES('anct','stale-collection','stale') ON CONFLICT DO NOTHING""")
+    publisher.execute(
+        """UPDATE observed_collection_publication
+           SET published_at = transaction_timestamp()
+           WHERE indicator_id='couverture_programmes'""")
     publisher.execute(
         """UPDATE anchored_membership SET convention_valant_ort=NOT convention_valant_ort
            WHERE indicator_id='couverture_programmes'""")
@@ -1153,19 +1162,24 @@ def _stale_collection_legacy_rows(publisher):
            FROM anchored_membership WHERE indicator_id='couverture_programmes'
            ON CONFLICT DO NOTHING""")
     publisher.execute(
-        """UPDATE period_detail_observation SET value=value+999999
-           WHERE indicator_id='subventions_par_domaine'""")
-    publisher.execute(
         """INSERT INTO source_dataset(source_id,name)
            VALUES('dgcl','stale') ON CONFLICT DO NOTHING""")
     publisher.execute(
         """INSERT INTO source_vintage(source_id,vintage_id,version)
            VALUES('dgcl','stale-collection','stale') ON CONFLICT DO NOTHING""")
     publisher.execute(
+        """UPDATE observed_collection_publication
+           SET published_at = transaction_timestamp()
+           WHERE indicator_id='subventions_par_domaine'""")
+    publisher.execute(
+        """UPDATE period_detail_observation SET value=value+999999
+           WHERE indicator_id='subventions_par_domaine'""")
+    publisher.execute(
         """INSERT INTO period_detail_observation_source(indicator_id,territory_id,detail_key,observation_period,source_id,vintage_id)
            SELECT indicator_id,territory_id,detail_key,observation_period,'dgcl','stale-collection'
            FROM period_detail_observation WHERE indicator_id='subventions_par_domaine'
            ON CONFLICT DO NOTHING""")
+    publisher.execute("COMMIT")
 
 
 def test_collection_cellule_store_answers_every_endpoint_identically_except_absence_rule():
