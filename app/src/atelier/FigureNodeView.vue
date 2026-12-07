@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, inject, ref, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
@@ -33,18 +33,72 @@ export interface FigureContext {
 
 const props = defineProps(nodeViewProps)
 const ctx = inject<FigureContext | null>('cahierFigureContext', null)
+const wrapper = ref<{ $el?: HTMLElement } | null>(null)
 
-function onFigureMouseDown(event: MouseEvent): void {
-  const target = event.target as HTMLElement | null
-  if (!target) return
+function shouldSelectFigure(event: Event): boolean {
+  if ('button' in event && (event as MouseEvent).button !== 0) return false
+  const raw = event.target as Node | null
+  const target = (raw instanceof Element ? raw : raw?.parentElement) as HTMLElement | null
+  if (!target) return false
   // Clicks inside editable figure texts keep normal caret placement.
-  if (target.closest('.cahier-figure-texts')) return
+  if (target.closest('.cahier-figure-texts')) return false
   // Keep native controls/links working.
-  if (target.closest('button, a, input, select, textarea, [contenteditable="true"]')) return
+  if (target.closest('button, a, input, select, textarea')) return false
+  return typeof props.getPos === 'function'
+}
+
+function selectFigureNode(): void {
   const pos = typeof props.getPos === 'function' ? props.getPos() : null
   if (typeof pos !== 'number') return
   props.editor.commands.setNodeSelection(pos)
 }
+
+function onFigurePointerDown(event: PointerEvent): void {
+  if (!shouldSelectFigure(event)) return
+  selectFigureNode()
+}
+
+function onFigureMouseDown(event: MouseEvent): void {
+  if (!shouldSelectFigure(event)) return
+  selectFigureNode()
+  // Prevent ProseMirror from moving selection away from the node on mouse/touch click.
+  event.preventDefault()
+}
+
+function onFigureClick(event: MouseEvent): void {
+  if (!shouldSelectFigure(event)) return
+  selectFigureNode()
+  // Prevent ProseMirror from moving selection away from the node on click/tap.
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+let boundEl: HTMLElement | null = null
+function resolveWrapperEl(): HTMLElement | null {
+  const direct = (wrapper.value as any)?.$el ?? wrapper.value
+  if (direct instanceof HTMLElement) return direct
+  const inst = getCurrentInstance()?.proxy?.$el
+  if (inst instanceof HTMLElement) return inst
+  const byUid = document.querySelector(`[data-figure-uid="${uid.value}"]`)
+  return byUid instanceof HTMLElement ? byUid : null
+}
+
+onMounted(() => {
+  boundEl = resolveWrapperEl()
+  if (boundEl) {
+    boundEl.addEventListener('pointerdown', onFigurePointerDown, { capture: true })
+    boundEl.addEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.addEventListener('click', onFigureClick, { capture: true })
+  }
+})
+onBeforeUnmount(() => {
+  if (boundEl) {
+    boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true } as any)
+    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true } as any)
+    boundEl.removeEventListener('click', onFigureClick, { capture: true } as any)
+  }
+  boundEl = null
+})
 
 const attrs = computed(() => props.node.attrs as AttrsFigure)
 const spec = computed(() => attrs.value.spec)
@@ -166,6 +220,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
 
 <template>
   <NodeViewWrapper
+    ref="wrapper"
     as="figure"
     class="cahier-figure-node"
     data-cahier-figure
@@ -179,7 +234,6 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-hide-axes="!display.axisTitles ? '' : undefined"
     :data-hide-legend="!display.legend ? '' : undefined"
     :data-hide-sources="!display.sources ? '' : undefined"
-    @mousedown="onFigureMouseDown"
   >
     <div v-if="spec && ctx && modele" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
