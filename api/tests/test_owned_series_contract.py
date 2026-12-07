@@ -68,6 +68,8 @@ def test_owned_series_snapshot_preserves_axis_lineage_references_and_optional_pr
             self.calls.append((sql, params))
             if "to_regclass('observed_collection_descriptor')" in sql:
                 return Cursor([(None,)])
+            if "to_regclass('cellule_resource_descriptor')" in sql:
+                return Cursor([(None,)])
             if "SELECT to_regclass" in sql:
                 return Cursor([(True,)])
             if "SELECT 1 FROM scalar_descriptor" in sql or "SELECT 1 FROM profile_descriptor" in sql or "SELECT 1 FROM series_descriptor" in sql:

@@ -24,6 +24,7 @@ calls `apply_publication()` for one step per invocation.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -144,7 +145,7 @@ class _Pool:
 
 
 @contextmanager
-def cellule_store_fixture(*, include_aedar=False):
+def cellule_store_fixture(*, include_aedar=False, cellules=None):
     config = _guarded_configuration()
     psycopg = pytest.importorskip("psycopg")
     from fastapi.testclient import TestClient
@@ -178,10 +179,12 @@ def cellule_store_fixture(*, include_aedar=False):
                 reference_content_version) VALUES('territory_reference',%s,%s,%s)""",
             (REFERENCE_VERSION, len(REFERENCE_ROWS), REFERENCE_VERSION))
 
+        if cellules is None:
+            cellules = "aedar" if include_aedar else None
         fixture = SimpleNamespace(publisher=publisher, client=None, version=None,
                                  checked=checked, schema=schema, artefacts=artefacts,
                                  config=config,
-                                 cellules="aedar" if include_aedar else None)
+                                 cellules=cellules)
         fixture.version = _run_fixture(fixture, "prepare")
 
         reader_role = urlsplit(config["LUSK_TEST_READ_DSN"]).username
@@ -191,11 +194,17 @@ def cellule_store_fixture(*, include_aedar=False):
 
         main.app.dependency_overrides[main.get_repository] = lambda: ReadRepository(
             _Pool(config["LUSK_TEST_READ_DSN"], schema, checked))
+        # catalogue is DB-built from this schema (same path as production).
+        from api.resource_catalogue import default_resource_grammar
+        main.app.dependency_overrides[main.get_resource_catalogue] = lambda: ReadRepository(
+            _Pool(config["LUSK_TEST_READ_DSN"], schema, checked)).resource_catalogue(
+                default_resource_grammar())
         main.pool.cache_clear()
         fixture.client = TestClient(main.app)
         yield fixture
     finally:
         main.app.dependency_overrides.pop(main.get_repository, None)
+        main.app.dependency_overrides.pop(main.get_resource_catalogue, None)
         if previous is not None:
             main.app.dependency_overrides[main.get_repository] = previous
         main.pool.cache_clear()
@@ -288,7 +297,7 @@ def _read_both_stores(client, publisher):
 
 
 def _without_declared_rule(answer):
-    """One store's answer with the resource's declared Règle d'absence removed.
+    """One store's answer with the resource's declared R?gle d'absence removed.
 
     The Cellule store carries the resource's own declaration (`absence_rule`, the
     `cellule_resource_descriptor` column); the shape's legacy tables have no column
@@ -297,20 +306,45 @@ def _without_declared_rule(answer):
     every fact and every other descriptor field must still be identical.
     """
     status, body = answer
-    if not isinstance(body, dict) or not isinstance(body.get("descriptor"), dict):
+    if not isinstance(body, dict):
         return answer
-    if "absence_rule" not in body["descriptor"]:
-        return answer
-    descriptor = {key: value for key, value in body["descriptor"].items()
-                  if key != "absence_rule"}
-    return status, {**body, "descriptor": descriptor}
+    if isinstance(body.get("descriptor"), dict) and "absence_rule" in body["descriptor"]:
+        descriptor = {key: value for key, value in body["descriptor"].items()
+                      if key != "absence_rule"}
+        body = {**body, "descriptor": descriptor}
+    # Collection payloads carry the declared rule at top level (not nested in
+    # a descriptor object); this is the only other place it appears.
+    if "absence_rule" in body:
+        body = {key: value for key, value in body.items() if key != "absence_rule"}
+    return status, body
+
+
+def _without_version_tokens(answer):
+    """``_without_declared_rule`` plus the ``content_version`` key, at any depth.
+
+    Owner decision (#1225): the version token changes at the switch (Cellule serves
+    the registry's ``content_version``, legacy serves ``observed_collection_publication``'s).
+    Only that key is excluded - ``reference_content_version`` and every fact stay
+    compared; both tokens are asserted explicitly by the parity test.
+    """
+    def strip(node):
+        if isinstance(node, dict):
+            return {key: strip(value) for key, value in node.items() if key != "content_version"}
+        if isinstance(node, list):
+            return [strip(item) for item in node]
+        return node
+    status, body = _without_declared_rule(answer)
+    return status, strip(body)
 
 
 def _declared_rule(answer):
     _status, body = answer
-    if not isinstance(body, dict) or not isinstance(body.get("descriptor"), dict):
+    if not isinstance(body, dict):
         return None
-    return body["descriptor"].get("absence_rule")
+    descriptor = body.get("descriptor")
+    if isinstance(descriptor, dict) and "absence_rule" in descriptor:
+        return descriptor.get("absence_rule")
+    return body.get("absence_rule")
 
 
 def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
@@ -1063,3 +1097,227 @@ def test_the_same_target_id_under_two_target_types_now_coexists():
         facts, lineage = cellule_store.comparison_input_counts(
             fixture.publisher, "densite", version, [commune_id])
         assert (facts, lineage) == (2, 2)
+
+
+def _collection_requests(conn, resource_id, kind):
+    """Requests covering every collection endpoint for one resource."""
+    if kind == 'anchored_membership':
+        target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
+        cohort = {'kind': 'territory_cohort', 'type': 'commune'}
+        return [
+            ('facts', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}),
+            ('fixed', {'resource': resource_id, 'target': target,
+                       'intent': {'kind': 'fixed_comparison', 'context': 'default'}}),
+            ('selected', {'resource': resource_id, 'target': target,
+                          'intent': {'kind': 'selected_comparison',
+                                     'members': [{'type': 'commune', 'id': 'c1'}, {'type': 'commune', 'id': 'c2'}]}}),
+            ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
+        ]
+    target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
+    cohort = {'kind': 'territory_cohort', 'type': 'commune'}
+    return [
+        ('facts', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}),
+        ('fixed', {'resource': resource_id, 'target': target,
+                   'intent': {'kind': 'fixed_comparison', 'context': 'default'}}),
+        ('selected', {'resource': resource_id, 'target': target,
+                      'intent': {'kind': 'selected_comparison',
+                                 'members': [{'type': 'commune', 'id': 'c1'}, {'type': 'commune', 'id': 'c2'}]}}),
+        ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
+    ]
+
+
+def _read_collection_answers(client, publisher, resources):
+    answers = {}
+    for resource_id, kind in resources:
+        for label, payload in _collection_requests(publisher, resource_id, kind):
+            response = client.post('/api/resources/read', json=payload)
+            answers[f'{resource_id}:{label}'] = (response.status_code, response.json())
+    catalogue = client.get('/api/resources')
+    answers['catalogue'] = (catalogue.status_code, catalogue.json())
+    return answers
+
+
+def _read_collection_both_stores(client, publisher, resources):
+    answers = {'cellule': {}, 'legacy': {}}
+    ids = [r for r, _ in resources]
+    for store in ('cellule', 'legacy'):
+        for rid in ids:
+            publisher.execute(
+                "UPDATE resource_publication SET storage=%s WHERE resource_id=%s",
+                (store, rid))
+        answers[store] = _read_collection_answers(client, publisher, resources)
+    return answers
+
+
+def _stale_collection_legacy_rows(publisher):
+    """Make abandoned legacy collection rows observably stale (must not leak).
+
+    Mutations must happen inside a publication transaction (the schema guards
+    require published_at == transaction_timestamp()). Every legacy row in every
+    collection table the legacy reader reads is changed for BOTH collections.
+    """
+    with publisher.transaction():
+        # Publication markers (read by marker/descriptor lookups).
+        publisher.execute("""UPDATE observed_collection_publication
+        SET published_at = transaction_timestamp()
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        publisher.execute("""UPDATE observed_collection_comparison_publication
+        SET published_at = transaction_timestamp(),
+            content_version = content_version || '-stale'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+
+        # Descriptor + categories (read by legacy descriptor/category paths).
+        publisher.execute("""UPDATE observed_collection_descriptor
+        SET label = label || ' [stale]'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        publisher.execute("""UPDATE observed_collection_category
+        SET label = label || ' [stale]'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+
+        # Period/detail facts (subventions_par_domaine): mutate every row.
+        publisher.execute("""UPDATE period_detail_observation SET value = value + 999999
+        WHERE indicator_id='subventions_par_domaine'""")
+
+        # Anchored membership (couverture_programmes): mutate every row, REMOVE one,
+        # ADD a membership for a non-member territory.
+        publisher.execute("""UPDATE anchored_membership
+        SET convention_valant_ort = CASE WHEN convention_valant_ort THEN FALSE
+          ELSE EXISTS(SELECT 1 FROM observed_collection_category c
+            WHERE c.indicator_id=anchored_membership.indicator_id
+              AND c.detail_key=anchored_membership.detail_key AND c.rider_label IS NOT NULL) END
+        WHERE indicator_id='couverture_programmes'""")
+        # REMOVE one existing membership row.
+        removed = publisher.execute(
+        """DELETE FROM anchored_membership
+           WHERE indicator_id='couverture_programmes' AND territory_id='c2'
+           RETURNING territory_id, detail_key, source_id, vintage_id, convention_valant_ort""").fetchall()
+        # ADD a membership for a non-member territory (c3) using an existing valid row as template.
+        template = publisher.execute(
+        """SELECT detail_key, source_id, vintage_id, convention_valant_ort
+           FROM anchored_membership
+           WHERE indicator_id='couverture_programmes' AND territory_id='c1'
+           LIMIT 1""").fetchone()
+        if template is None and removed:
+            r = removed[0]
+            template = (r[1], r[2], r[3], False)
+        if template is not None:
+            publisher.execute(
+                """INSERT INTO anchored_membership(indicator_id,territory_id,territory_type,detail_key,source_id,vintage_id,convention_valant_ort)
+                   VALUES('couverture_programmes','c3','commune',%s,%s,%s,FALSE)
+                   ON CONFLICT DO NOTHING""",
+                (template[0], template[1], template[2]))
+
+        # Comparison tables (read by comparison endpoints).
+        publisher.execute("""UPDATE observed_collection_comparison_group
+        SET median = CASE WHEN median IS NULL THEN NULL ELSE median + 999999 END
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        publisher.execute("""UPDATE observed_collection_comparison_territory
+        SET value = CASE WHEN value IS NULL THEN NULL ELSE value + 999999 END
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+        # lineage rows: mutate every row in step with the publication token above (the
+        # deferred contract requires them equal), so legacy rows are observably stale.
+        publisher.execute("""UPDATE observed_collection_comparison_lineage
+        SET comparison_content_version = comparison_content_version || '-stale'
+        WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')""")
+
+def test_collection_cellule_store_answers_every_endpoint_identically_except_absence_rule():
+    """#1225: both collections answer every endpoint identically from legacy and
+    from Cellule, except descriptor.absence_rule. Stale legacy rows after the
+    switch must not leak into Cellule answers. Built through the real publisher
+    and apply_publication (--to-cellules/--to-legacy), never hand-rolled SQL."""
+    with cellule_store_fixture(cellules='couverture_programmes,subventions_par_domaine') as fixture:
+        resources = [('couverture_programmes', 'anchored_membership'),
+                     ('subventions_par_domaine', 'period_detail')]
+        legacy = _read_collection_answers(fixture.client, fixture.publisher, resources)
+        for key in ('couverture_programmes:facts', 'subventions_par_domaine:facts'):
+            assert legacy[key][0] == 200, legacy[key]
+        # The fixed comparison must carry real values, or no parity step can tell a
+        # Cellule answer from a stale legacy one.
+        fixed = legacy['subventions_par_domaine:fixed'][1]['result']
+        assert fixed['status'] == 'available' and fixed['eligible_count'] >= 2, fixed
+        assert fixed['median'] is not None and fixed['rank'] is not None, fixed
+
+        _run_fixture(fixture, 'to-cellules')
+        answers = _read_collection_both_stores(fixture.client, fixture.publisher, resources)
+        assert answers['cellule']
+        reg = {r[0]: (r[1], r[2]) for r in fixture.publisher.execute(
+            "SELECT resource_id, content_version, reference_content_version FROM resource_publication WHERE resource_id IN ('couverture_programmes','subventions_par_domaine')").fetchall()}
+        legpub = {r[0]: (r[1], r[2]) for r in fixture.publisher.execute(
+            "SELECT indicator_id, content_version, reference_content_version FROM observed_collection_publication WHERE indicator_id IN ('couverture_programmes','subventions_par_domaine')").fetchall()}
+        for label in answers['cellule']:
+            if label == 'catalogue':
+                continue
+            assert (_without_version_tokens(answers['cellule'][label])
+                    == _without_version_tokens(answers['legacy'][label])), label
+            assert _declared_rule(answers['legacy'][label]) is None, label
+            cellule_body = answers['cellule'][label][1]
+            legacy_body = answers['legacy'][label][1]
+            if isinstance(cellule_body, dict) and 'content_version' in cellule_body:
+                rid = cellule_body.get('resource') or cellule_body.get('indicator_id')
+                assert cellule_body['content_version'] == reg[rid][0], (label, 'cellule registry')
+                assert legacy_body['content_version'] == legpub[rid][0], (label, 'legacy publication')
+                # reference_content_version is equal in both stores (kept in body comparison).
+        assert _declared_rule(answers['cellule']['couverture_programmes:facts']) == 'no'
+        assert _declared_rule(answers['cellule']['subventions_par_domaine:facts']) == 'missing'
+
+        # Storage is cellule (switched above); stale legacy rows must not leak.
+        for rid, _kind in resources:
+            fixture.publisher.execute(
+                "UPDATE resource_publication SET storage='cellule' WHERE resource_id=%s", (rid,))
+        _stale_collection_legacy_rows(fixture.publisher)
+        stale = _read_collection_answers(fixture.client, fixture.publisher, resources)
+        for label in legacy:
+            if label == 'catalogue':
+                continue
+            assert (_without_version_tokens(stale[label])
+                    == _without_version_tokens(legacy[label])), label
+
+        _run_fixture(fixture, 'to-legacy')
+        apres = _read_collection_answers(fixture.client, fixture.publisher, resources)
+        for label in legacy:
+            if label == 'catalogue':
+                continue
+            assert (_without_declared_rule(apres[label])
+                    == _without_declared_rule(legacy[label])), label
+
+def test_collection_cellule_absence_rule_no_vs_missing_on_real_endpoint():
+    """#1225 (a): anchored membership absence is 'no' (not a member) - never missing.
+    Period/detail absence is missing/not available - never 'no' or zero."""
+    with cellule_store_fixture(cellules='couverture_programmes,subventions_par_domaine') as fixture:
+        legacy_no = fixture.client.post('/api/resources/read', json={
+            'resource': 'couverture_programmes',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+        legacy_missing = fixture.client.post('/api/resources/read', json={
+            'resource': 'subventions_par_domaine',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+        assert legacy_no.status_code == 200
+        assert legacy_missing.status_code == 200
+
+        _run_fixture(fixture, 'to-cellules')
+        cell_no = fixture.client.post('/api/resources/read', json={
+            'resource': 'couverture_programmes',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+        cell_missing = fixture.client.post('/api/resources/read', json={
+            'resource': 'subventions_par_domaine',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+
+        assert cell_no.status_code == 200
+        assert _without_version_tokens((cell_no.status_code, cell_no.json())) == _without_version_tokens((legacy_no.status_code, legacy_no.json()))
+        body_no = cell_no.json()
+        assert body_no['result'] == []
+        assert body_no['availability'] == 'no_record'
+        assert _declared_rule((cell_no.status_code, body_no)) == 'no'
+
+        assert cell_missing.status_code == 200
+        assert _without_version_tokens((cell_missing.status_code, cell_missing.json())) == _without_version_tokens((legacy_missing.status_code, legacy_missing.json()))
+        body_missing = cell_missing.json()
+        assert body_missing['result'] == []
+        assert body_missing['availability'] == 'no_record'
+        assert _declared_rule((cell_missing.status_code, body_missing)) == 'missing'
+        for row in body_missing.get('result', []):
+            assert row.get('value') not in (0, 0.0)
+            assert row.get('status') != 'measured'

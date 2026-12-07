@@ -1,29 +1,135 @@
 """Bounded reads of published sparse period/detail collections."""
+import json
+
 from fastapi import HTTPException
 from statistics import median
 from math import isfinite
+
+from api import cellule_store
 from api.field_selection import normalize_field_selection
 from api.publication_outcomes import publication_unavailable
-from api.read_rows import fact_row, source_record, territory_identity
+from api.read_rows import absence_rule, fact_row, source_record, territory_identity
 from api.resource_publication import (live_resource_publication,
                                        live_territory_reference_version)
 
 
 def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
-    if not conn.execute("SELECT to_regclass('observed_collection_descriptor')").fetchone()[0]:
-        return []
-    cursor = conn.execute("""SELECT indicator_id,theme_id,kind,label,unit,descriptor_version,
+    """One source per resource, decided by the registry (storage)."""
+    storage = {}
+    if conn.execute("SELECT to_regclass('resource_publication')").fetchone()[0]:
+        cur = conn.execute(
+            """SELECT resource_id, COALESCE(to_jsonb(p)->>'storage','legacy')
+               FROM resource_publication p
+               WHERE retired=false
+                 AND (%s::text IS NULL OR resource_id=%s)""",
+            (indicator_id, indicator_id))
+        storage = {row[0]: row[1] for row in cur.fetchall()}
+
+    rows = []
+    if conn.execute("SELECT to_regclass('observed_collection_descriptor')").fetchone()[0]:
+        cursor = conn.execute("""SELECT indicator_id,theme_id,kind,label,unit,descriptor_version,
         allowed_levels,comparison_detail,comparison_period,direction
         FROM observed_collection_descriptor WHERE (%s::text IS NULL OR indicator_id=%s)
           AND (%s::text IS NULL OR theme_id=%s) ORDER BY indicator_id""",
-        (indicator_id,indicator_id,theme_id,theme_id))
-    names = [column.name for column in cursor.description]
-    return [dict(zip(names,row)) for row in cursor.fetchall()]
+        (indicator_id, indicator_id, theme_id, theme_id))
+        names = [column.name for column in cursor.description]
+        for row in cursor.fetchall():
+            descriptor = dict(zip(names, row))
+            if storage.get(descriptor["indicator_id"]) == "cellule":
+                continue
+            rows.append(descriptor)
+
+    if conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+        cursor = conn.execute("""SELECT d.resource_id, d.descriptor
+            FROM cellule_resource_descriptor d
+            JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
+            WHERE p.storage='cellule' AND NOT p.retired
+              AND (%s::text IS NULL OR d.resource_id=%s)""",
+            (indicator_id, indicator_id))
+        for resource_id, descriptor in cursor.fetchall():
+            if isinstance(descriptor, str):
+                descriptor = json.loads(descriptor)
+            kind = descriptor.get("kind")
+            if kind not in ("anchored_membership", "period_detail"):
+                continue
+            if theme_id is not None and descriptor.get("theme_id") != theme_id:
+                continue
+            rows.append({
+                "indicator_id": descriptor.get("indicator_id", resource_id),
+                "theme_id": descriptor.get("theme_id"),
+                "kind": kind,
+                "label": descriptor.get("label"),
+                "unit": descriptor.get("unit"),
+                "descriptor_version": descriptor.get("descriptor_version"),
+                "allowed_levels": descriptor.get("allowed_levels"),
+                "comparison_detail": descriptor.get("comparison_detail"),
+                "comparison_period": descriptor.get("comparison_period"),
+                "direction": descriptor.get("direction"),
+            })
+    return rows
+
+
+def _cellule_collection_state(conn, indicator_id):
+    publication = live_resource_publication(conn, indicator_id, "collection")
+    if publication.storage != "cellule":
+        return None, publication
+    row = cellule_store.declared_descriptor(conn, indicator_id)
+    if row is None:
+        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+    descriptor = json.loads(row["descriptor"]) if isinstance(row["descriptor"], str) else row["descriptor"]
+    descriptor = dict(descriptor)
+    descriptor.setdefault("indicator_id", indicator_id)
+    descriptor["_absence_rule"] = row["absence_rule"]
+    descriptor["_content_version"] = row["content_version"]
+    descriptor["_reference_content_version"] = row["reference_content_version"]
+    return descriptor, publication
+
+
+_PUBLIC_DESCRIPTOR_KEYS = ("indicator_id", "theme_id", "kind", "label", "unit",
+    "descriptor_version", "allowed_levels", "comparison_detail", "comparison_period", "direction")
+
+
+def _public_descriptor(descriptor):
+    out = {key: descriptor.get(key) for key in _PUBLIC_DESCRIPTOR_KEYS}
+    rule = descriptor.get("_absence_rule") or descriptor.get("absence_rule")
+    if rule is not None:
+        out["absence_rule"] = rule
+    return out
+
+
+def _detail_axis_map(descriptor):
+    axis = descriptor.get("detail_axis") or []
+    by_ordinal = {int(entry["ordinal"]): entry for entry in axis}
+    by_key = {str(entry["detail"]): entry for entry in axis}
+    return by_ordinal, by_key
+
+
+def _provenance_by_bloc(conn, indicator_id, target_type, target_id):
+    rows = cellule_store.provenance_rows_all(conn, indicator_id, target_type, [target_id])
+    out = {}
+    for row in rows:
+        target_id_r, target_type_r, bloc_key, source_id, vintage_id, name, version, reference_date, publication_date = row
+        out.setdefault(bloc_key, []).append(source_record(
+            source_id=source_id, name=name, vintage_id=vintage_id, version=version,
+            reference_date=reference_date, publication_date=publication_date))
+    return out
 
 
 def collection_marker(conn, descriptor):
     indicator = descriptor["indicator_id"]
     publication = live_resource_publication(conn, indicator, "collection")
+    if publication.storage == "cellule":
+        state, _publication = _cellule_collection_state(conn, indicator)
+        if state is None:
+            publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+        reference_version = live_territory_reference_version(
+            conn, expected_content_version=publication.reference_content_version)
+        if publication.reference_content_version != reference_version:
+            raise HTTPException(503,"Observed collection publication is missing or incompatible")
+        if state["kind"] not in ("period_detail","anchored_membership"):
+            raise HTTPException(503,"Unknown observed collection contract")
+        return {"content_version": publication.content_version,
+                "reference_content_version": publication.reference_content_version}
     marker = conn.execute("""SELECT p.content_version,p.reference_content_version
         FROM observed_collection_publication p WHERE p.indicator_id=%s""", (indicator,)).fetchone()
     if not marker or not marker[0]:
@@ -48,6 +154,10 @@ def collection_snapshot(conn, descriptor, territory_type, territory_id, *, field
         raise HTTPException(404,"Territory not found")
     if focal[1] != territory_type:
         raise HTTPException(422,"Territory does not match its declared level")
+    publication = live_resource_publication(conn, descriptor["indicator_id"], "collection")
+    if publication.storage == "cellule":
+        return _cellule_collection_snapshot(conn, descriptor, publication, territory_type, territory_id,
+                                            focal[0], fields=fields, preflight_only=preflight_only)
     marker = collection_marker(conn,descriptor)
     if descriptor["kind"] == "anchored_membership":
         membership_fields = normalize_field_selection(fields,
@@ -89,6 +199,98 @@ def collection_snapshot(conn, descriptor, territory_type, territory_id, *, field
             "completeness":"observed_sparse","result": entries}
 
 
+def _cellule_collection_snapshot(conn, descriptor, publication, territory_type, territory_id, focal_name,
+                                 *, fields=None, preflight_only=False):
+    state, _publication = _cellule_collection_state(conn, descriptor["indicator_id"])
+    if state is None:
+        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+    marker = collection_marker(conn, state)
+    if state["kind"] == "anchored_membership":
+        membership_fields = normalize_field_selection(fields,
+            {"detail", "label", "rider", "anchor_count", "availability"})
+        if preflight_only:
+            blocs = cellule_store.bloc_rows(conn, state["indicator_id"], state["_content_version"], territory_type, [territory_id])
+            return {**marker, "supported_fields": {
+                "detail", "label", "rider", "anchor_count", "availability"},
+                "work_units": len(blocs)}
+        return _cellule_membership_snapshot(conn, state, territory_type, territory_id, focal_name, marker,
+                                            fields=membership_fields)
+    selection = normalize_field_selection(fields, {"value", "status"})
+    if preflight_only:
+        count = cellule_store.bloc_count(conn, state["indicator_id"], state["_content_version"], territory_type, [territory_id])
+        return {**marker, "supported_fields": {"value", "status"}, "work_units": int(count)}
+    project_value = selection is None or "value" in selection
+    by_ordinal, by_key = _detail_axis_map(state)
+    blocs = cellule_store.bloc_rows(conn, state["indicator_id"], state["_content_version"], territory_type, [territory_id])
+    provenance = _provenance_by_bloc(conn, state["indicator_id"], territory_type, territory_id)
+    territory = territory_identity(territory_id, territory_type, focal_name)
+    entries = []
+    for bloc in blocs:
+        key_parts = cellule_store.decode_bloc_key(bloc.bloc_key)
+        ordinal = int(key_parts["detail"])
+        period = key_parts["observation_period"]
+        detail = by_ordinal.get(ordinal, {})
+        value = bloc.values[0] if bloc.values else None
+        sources = provenance.get(bloc.bloc_key, [])
+        entries.append(fact_row(territory=territory, cellule={"detail": detail.get("detail")},
+            label=detail.get("label"), unit=state["unit"], observation_period=period,
+            value=value if project_value else None, value_projected=project_value, status="measured",
+            availability="observed", completeness="observed_sparse", sources=sources))
+    def _sort_key(row):
+        detail_key = row.get("cellule", {}).get("detail")
+        ord_val = by_key.get(detail_key, {}).get("ordinal", 0)
+        return (str(row.get("observation_period") or ""), int(ord_val) if ord_val is not None else 0)
+    entries = sorted(entries, key=_sort_key)
+    result = {**_public_descriptor(state),
+              **marker, "availability": "observed" if entries else "no_record",
+              "completeness": "observed_sparse", "result": entries}
+    return result
+
+
+def _cellule_membership_snapshot(conn, state, territory_type, territory_id, focal_name, marker, *, fields=None):
+    project_rider = fields is None or "rider" in fields
+    project_anchor_count = fields is None or "anchor_count" in fields
+    by_ordinal, by_key = _detail_axis_map(state)
+    blocs = cellule_store.bloc_rows(conn, state["indicator_id"], state["_content_version"], territory_type, [territory_id])
+    provenance = _provenance_by_bloc(conn, state["indicator_id"], territory_type, territory_id)
+    anchor_counts = {}
+    entries = []
+    territory = territory_identity(territory_id, territory_type, focal_name)
+    for bloc in blocs:
+        key_parts = cellule_store.decode_bloc_key(bloc.bloc_key)
+        ordinal = int(key_parts["detail"])
+        detail = by_ordinal.get(ordinal, {})
+        detail_key = detail.get("detail")
+        label = detail.get("label")
+        convention = bool(bloc.values[1]) if bloc.values and len(bloc.values) > 1 else False
+        rider = detail.get("rider_label") if (project_rider and convention) else None
+        anchor_counts[detail_key] = anchor_counts.get(detail_key, 0) + 1
+        entries.append({
+            "detail_key": detail_key,
+            "label": label,
+            "rider": rider,
+            "sources": provenance.get(bloc.bloc_key, []),
+        })
+    # build fact rows with final anchor counts
+    result_rows = []
+    for entry in entries:
+        detail_key = entry["detail_key"]
+        result_rows.append(fact_row(
+            territory=territory, cellule={"detail": detail_key}, label=entry["label"],
+            unit=state["unit"], status="measured", value=True,
+            availability="observed", completeness="observed_sparse",
+            anchor_count=anchor_counts[detail_key] if project_anchor_count else None,
+            rider=entry["rider"] if project_rider else None,
+            anchor=None, relation=None,
+            sources=entry["sources"]))
+    if not result_rows:
+        return {**_public_descriptor(state),
+                **marker, "result": [], "availability": "no_record", "completeness": "observed_sparse"}
+    result_rows = sorted(result_rows, key=lambda row: int(by_key.get(row.get("cellule", {}).get("detail"), {}).get("ordinal", 0)))
+    return {**_public_descriptor(state),
+            **marker, "availability": "observed", "completeness": "observed_sparse", "result": result_rows}
+
+
 def collection_comparison(conn, descriptor, territory_type, territory_id, cohort_type, members,
                           fixed_context=None, fields=None, coordinates=None):
     allowed = ({"status", "reason", "selected_member_count"} if descriptor["kind"] == "anchored_membership"
@@ -96,6 +298,7 @@ def collection_comparison(conn, descriptor, territory_type, territory_id, cohort
                      "median", "rank", "rank_size"})
     selected = normalize_field_selection(fields, allowed)
     selected = set(allowed) if selected is None else set(selected)
+    publication = live_resource_publication(conn, descriptor["indicator_id"], "collection")
     marker = collection_marker(conn,descriptor)
     if descriptor["kind"] == "anchored_membership":
         return {"indicator_id":descriptor["indicator_id"],"theme_id":descriptor["theme_id"],
@@ -109,10 +312,17 @@ def collection_comparison(conn, descriptor, territory_type, territory_id, cohort
         raise HTTPException(422, "Collection comparison requires one selected category and period")
     facet = (detail_values[0], str(period_values[0]))
     if fixed_context is not None and valid:
-        result = _published_collection_comparison(conn, descriptor, territory_type, territory_id,
-                                                 members, fixed_context, marker, selected, facet)
+        if publication.storage == "cellule":
+            result = _cellule_collection_comparison(conn, descriptor, territory_type, territory_id,
+                                                    members, fixed_context, marker, selected, facet)
+        else:
+            result = _published_collection_comparison(conn, descriptor, territory_type, territory_id,
+                                                     members, fixed_context, marker, selected, facet)
         result["source_facet"]["observation_period"] = period_values[0]
         return result
+    if publication.storage == "cellule":
+        return _cellule_collection_comparison_inline(conn, descriptor, territory_type, territory_id,
+                                                     members, marker, selected, facet, valid)
     rows = conn.execute("""SELECT o.territory_id,o.value,o.source_id,sd.name,o.vintage_id,v.version,
         v.reference_date,v.publication_date FROM period_detail_observation o
         JOIN source_dataset sd ON sd.source_id=o.source_id
@@ -121,28 +331,11 @@ def collection_comparison(conn, descriptor, territory_type, territory_id, cohort
           AND o.territory_id=ANY(%s)""", (descriptor["indicator_id"],facet[0],
             facet[1],list(dict.fromkeys([*members,territory_id])))).fetchall() if valid else []
     peers = [row for row in rows if row[0] in members]
-    values = [row[1] for row in peers]
-    # #917: with exactly one comparable member the group median IS that member's
-    # value; ranks still require two comparable values and are never invented.
-    comparable = len(values)>=1
-    enough = len(values)>=2
-    focal = next((row[1] for row in rows if row[0]==territory_id),None)
-    rank = (1+sum(value>focal if descriptor["direction"]=="high" else value<focal for value in values)
-            if enough and focal is not None and territory_id in members else None)
-    sources = {(row[2],row[4]):{"source_id":row[2],"name":row[3],"vintage_id":row[4],"version":row[5],
-                              "reference_date":row[6],"publication_date":row[7]} for row in peers}
-    return {"indicator_id":descriptor["indicator_id"],"theme_id":descriptor["theme_id"],
-        "label":descriptor["label"],"unit":descriptor["unit"],"descriptor_version":descriptor["descriptor_version"],
-        "source_facet":{"detail":facet[0],"observation_period":period_values[0]},
-        "direction":descriptor["direction"],"statistic":"median","status":"available" if comparable else "unavailable",
-        "reason":None if comparable else "fewer_than_two_comparable_values" if valid else "unsupported_comparison_contract",
-        **({"selected_member_count":len(members)} if "selected_member_count" in selected else {}),
-        **({"eligible_count":len(values)} if "eligible_count" in selected else {}),
-        **({"missing_count":len(members)-len(values)} if "missing_count" in selected else {}),
-        **({"median":median(values) if comparable else None} if "median" in selected else {}),
-        **({"rank":rank} if "rank" in selected else {}),
-        **({"rank_size":len(values) if rank is not None else None} if "rank_size" in selected else {}),
-        "comparison_sources":list(sources.values()),**marker}
+    values_by_target = {row[0]: row[1] for row in rows}
+    sources = {(row[2], row[4]): {"source_id": row[2], "name": row[3], "vintage_id": row[4],
+        "version": row[5], "reference_date": row[6], "publication_date": row[7]} for row in peers}
+    return _collection_comparison_result(descriptor, territory_id, members, (facet[0], period_values[0]), marker, selected, valid,
+                                         values_by_target, sources)
 
 
 def collection_comparison_preflight(conn, descriptor, fields, fixed_context, marker):
@@ -154,21 +347,155 @@ def collection_comparison_preflight(conn, descriptor, fields, fixed_context, mar
     normalize_field_selection(fields, allowed)
     if descriptor["kind"] == "anchored_membership" or fixed_context is None:
         return marker
+    publication = live_resource_publication(conn, descriptor["indicator_id"], "collection")
+    if publication.storage == "cellule":
+        state, _publication = _cellule_collection_state(conn, descriptor["indicator_id"])
+        if state is None:
+            publication_unavailable("collection",
+                "Observed collection comparison publication is missing or incompatible")
+        if (state["_content_version"] != marker.get("content_version")
+                or state["_reference_content_version"] != marker.get("reference_content_version")):
+            raise HTTPException(503, "Observed collection comparison publication is missing or incompatible")
+        return marker
     storage = conn.execute("""SELECT to_regclass('observed_collection_comparison_lineage'),
         EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema()
           AND table_name='observed_collection_comparison_publication' AND column_name='lineage_complete')""").fetchone()
     if not storage or not storage[0] or not storage[1]:
         raise HTTPException(503,"Observed collection comparison lineage storage is unavailable")
-    publication = conn.execute("""SELECT content_version,collection_content_version,
+    publication_row = conn.execute("""SELECT content_version,collection_content_version,
         reference_content_version,lineage_complete FROM observed_collection_comparison_publication
         WHERE indicator_id=%s""", (descriptor["indicator_id"],)).fetchone()
-    if not publication or not publication[0]:
+    if not publication_row or not publication_row[0]:
         publication_unavailable("collection",
             "Observed collection comparison publication is missing or incompatible")
-    if (publication[1] != marker["content_version"]
-            or publication[2] != marker["reference_content_version"] or publication[3] is not True):
+    if (publication_row[1] != marker["content_version"]
+            or publication_row[2] != marker["reference_content_version"] or publication_row[3] is not True):
         raise HTTPException(503,"Observed collection comparison publication is missing or incompatible")
     return marker
+
+
+def _collection_comparison_result(descriptor, territory_id, members, facet, marker, selected, valid,
+                                  values_by_target, sources):
+    """One rank/median computation for collection comparison (shared by stores)."""
+    peers = [values_by_target[m] for m in members if m in values_by_target]
+    comparable = len(peers) >= 1
+    enough = len(peers) >= 2
+    focal = values_by_target.get(territory_id)
+    rank = (1 + sum(value > focal if descriptor["direction"] == "high" else value < focal for value in peers)
+            if enough and focal is not None and territory_id in members else None)
+    return {"indicator_id": descriptor["indicator_id"], "theme_id": descriptor["theme_id"],
+        "label": descriptor["label"], "unit": descriptor["unit"], "descriptor_version": descriptor["descriptor_version"],
+        "source_facet": {"detail": facet[0], "observation_period": facet[1]},
+        "direction": descriptor["direction"], "statistic": "median", "status": "available" if comparable else "unavailable",
+        "reason": None if comparable else "fewer_than_two_comparable_values" if valid else "unsupported_comparison_contract",
+        **({"selected_member_count": len(members)} if "selected_member_count" in selected else {}),
+        **({"eligible_count": len(peers)} if "eligible_count" in selected else {}),
+        **({"missing_count": len(members) - len(peers)} if "missing_count" in selected else {}),
+        **({"median": median(peers) if comparable else None} if "median" in selected else {}),
+        **({"rank": rank} if "rank" in selected else {}),
+        **({"rank_size": len(peers) if rank is not None else None} if "rank_size" in selected else {}),
+        "comparison_sources": list(sources.values()), **marker}
+
+
+def _cellule_collection_comparison_inline(conn, descriptor, territory_type, territory_id, members,
+                                          marker, selected, facet, valid):
+    state, _publication = _cellule_collection_state(conn, descriptor["indicator_id"])
+    if state is None:
+        publication_unavailable("collection", "Observed collection comparison publication is missing or incompatible")
+    by_ordinal, by_key = _detail_axis_map(state)
+    detail_entry = by_key.get(facet[0])
+    if detail_entry is None:
+        return _collection_comparison_result(descriptor, territory_id, members, facet, marker,
+                                             selected, valid=False, values_by_target={}, sources={})
+    bloc_key = cellule_store.encode_bloc_key({"detail": int(detail_entry["ordinal"]),
+                                              "observation_period": str(facet[1])})
+    values_by_target = {}
+    sources = {}
+    if valid:
+        target_ids = list(dict.fromkeys([*members, territory_id]))
+        blocs = cellule_store.bloc_rows(conn, descriptor["indicator_id"], state["_content_version"], territory_type, target_ids)
+        prov = cellule_store.provenance_rows_all(conn, descriptor["indicator_id"], territory_type, target_ids)
+        prov_by_target = {}
+        for row in prov:
+            tid, _tt, bk, source_id, vintage_id, name, version, reference_date, publication_date = row
+            if bk == bloc_key:
+                prov_by_target.setdefault(tid, []).append(source_record(
+                    source_id=source_id, name=name, vintage_id=vintage_id, version=version,
+                    reference_date=reference_date, publication_date=publication_date))
+        for bloc in blocs:
+            if bloc.bloc_key != bloc_key:
+                continue
+            value = bloc.values[0] if bloc.values else None
+            if value is None:
+                continue
+            values_by_target[bloc.target_id] = value
+            for s in prov_by_target.get(bloc.target_id, []):
+                sources[(s.get("source_id"), s.get("vintage_id"))] = s
+    return _collection_comparison_result(descriptor, territory_id, members, facet, marker,
+                                         selected, valid, values_by_target, sources)
+
+
+def _cellule_collection_comparison(conn, descriptor, territory_type, territory_id, members,
+                                    fixed_context, marker, selected, facet=None):
+    context, group_id, group_type = fixed_context
+    indicator = descriptor["indicator_id"]
+    facet = facet or (descriptor["comparison_detail"], str(descriptor["comparison_period"]))
+    state, _publication = _cellule_collection_state(conn, indicator)
+    if state is None:
+        publication_unavailable("collection", "Observed collection comparison publication is missing or incompatible")
+    by_ordinal, by_key = _detail_axis_map(state)
+    detail_entry = by_key.get(facet[0])
+    if detail_entry is None:
+        raise HTTPException(503, "Observed collection comparison publication is incomplete")
+    bloc_key = cellule_store.encode_bloc_key({"detail": int(detail_entry["ordinal"]),
+                                              "observation_period": str(facet[1])})
+    # The one comparison read: cellule_store's primitives (also used by the scalar,
+    # densite and AEDAR comparisons), narrowed to this facet's Bloc. They join the
+    # live registry row, so a row of any other content version is never returned.
+    group_rows = cellule_store.comparison_groups(
+        conn, [indicator], context, group_id, group_type, "median" in selected, bloc_key=bloc_key)
+    focal_rows = cellule_store.comparison_territory(
+        conn, [indicator], context, group_id, group_type, territory_id, selected, bloc_key=bloc_key)
+    lineage = cellule_store.comparison_source_rows(
+        conn, [indicator], context, group_id, group_type, bloc_key=bloc_key)
+    expected = set(members)
+    if len(group_rows) != 1 or len(focal_rows) > 1:
+        raise HTTPException(503, "Observed collection comparison publication is incomplete")
+    _rid, statistic, median_value, member_count, eligible_count, missing_count, lineage_count, median_valid = group_rows[0]
+    if (statistic != "median" or not median_valid or member_count != len(expected)
+            or eligible_count + missing_count != member_count):
+        raise HTTPException(503, "Observed collection comparison publication is incomplete")
+    focal = focal_rows[0] if focal_rows else None
+    if territory_id in expected:
+        if not focal:
+            raise HTTPException(503, "Observed collection comparison publication is stale")
+        if not focal[6]:
+            raise HTTPException(503, "Observed collection comparison row is invalid")
+        if focal[2] == "measured" and focal[5] != eligible_count:
+            raise HTTPException(503, "Observed collection comparison row is invalid")
+    if (len(lineage) != lineage_count or any(row[7] != state["_content_version"] for row in lineage)
+            or len({(row[1], row[2]) for row in lineage}) != len(lineage)
+            or (eligible_count > 0 and not lineage)
+            or any(not r[1] or not r[2] or not r[3] or not r[4] for r in lineage)):
+        raise HTTPException(503, "Observed collection comparison provenance is incomplete")
+    sources = [{"source_id": r[1], "name": r[3], "vintage_id": r[2], "version": r[4],
+                "reference_date": r[5], "publication_date": r[6]} for r in lineage]
+    comparable = eligible_count >= 1
+    enough = eligible_count >= 2
+    rank = focal[3] if focal and focal[2] == "measured" else None
+    focal_rank_size = focal[5] if focal and rank is not None else None
+    return {"indicator_id":indicator,"theme_id":descriptor["theme_id"],"label":descriptor["label"],
+        "unit":descriptor["unit"],"descriptor_version":descriptor["descriptor_version"],
+         "source_facet":{"detail":facet[0],"observation_period":facet[1]},
+        "direction":descriptor["direction"],"statistic":"median","status":"available" if comparable else "unavailable",
+        "reason":None if comparable else "fewer_than_two_comparable_values",
+        **({"selected_member_count":len(expected)} if "selected_member_count" in selected else {}),
+        **({"eligible_count":eligible_count} if "eligible_count" in selected else {}),
+        **({"missing_count":missing_count} if "missing_count" in selected else {}),
+        **({"median":median_value if comparable else None} if "median" in selected else {}),
+        **({"rank":rank if enough else None} if "rank" in selected else {}),
+        **({"rank_size":focal_rank_size if rank and enough else None} if "rank_size" in selected else {}),
+        "comparison_sources":sources,**marker}
 
 
 def _published_collection_comparison(conn, descriptor, territory_type, territory_id, members,

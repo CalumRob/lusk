@@ -5,9 +5,12 @@ readers are explicit constructor dependencies so this layer never imports the
 FastAPI composition root.
 """
 
+import json
 from types import SimpleNamespace
 
 from fastapi import HTTPException
+
+from api import cellule_store
 
 from api.cohort_reads import preflight_cohort, read_cohort, resolve_territory_cohort
 from api.profile_reads import focal_profiles
@@ -448,18 +451,44 @@ class SemanticResourceReader:
             domains[axis] = self._published_series_axis(conn, indicator, resource).public
         if "period_detail" in resource.shapes:
             if "detail" in requested or "period" in requested:
-                categories = conn.execute(
-                    "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
-                    (indicator,)).fetchall()
-                periods = conn.execute(
-                    "SELECT DISTINCT observation_period FROM period_detail_observation WHERE indicator_id=%s",
-                    (indicator,)).fetchall()
+                publication = live_resource_publication(
+                    conn, publication_resource_id(resource), self._publication_family(resource))
+                if publication.storage == "cellule":
+                    row = cellule_store.declared_descriptor(conn, indicator)
+                    if row is None:
+                        publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+                    desc = row["descriptor"]
+                    if isinstance(desc, str):
+                        desc = json.loads(desc)
+                    axis = desc.get("detail_axis") or []
+                    categories = [(entry["detail"],) for entry in axis]
+                    periods = [(value,) for value in cellule_store.distinct_bloc_coordinate_values(
+                        conn, indicator, row["content_version"], "observation_period")]
+                else:
+                    categories = conn.execute(
+                        "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
+                        (indicator,)).fetchall()
+                    periods = conn.execute(
+                        "SELECT DISTINCT observation_period FROM period_detail_observation WHERE indicator_id=%s",
+                        (indicator,)).fetchall()
                 domains["detail"] = tuple(str(row[0]) for row in categories)
                 domains["period"] = tuple(str(row[0]) for row in periods)
         if "anchored_membership" in resource.shapes and "membership" in requested:
-            categories = conn.execute(
-                "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
-                (indicator,)).fetchall()
+            publication = live_resource_publication(
+                conn, publication_resource_id(resource), self._publication_family(resource))
+            if publication.storage == "cellule":
+                row = cellule_store.declared_descriptor(conn, indicator)
+                if row is None:
+                    publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+                desc = row["descriptor"]
+                if isinstance(desc, str):
+                    desc = json.loads(desc)
+                axis = desc.get("detail_axis") or []
+                categories = [(entry["detail"],) for entry in axis]
+            else:
+                categories = conn.execute(
+                    "SELECT detail_key FROM observed_collection_category WHERE indicator_id=%s",
+                    (indicator,)).fetchall()
             domains["membership"] = tuple(str(row[0]) for row in categories)
         for axis, values in coordinates.items():
             # Discovery asks for all declared axes with empty selections so the
@@ -946,7 +975,7 @@ class _BatchedDescriptorConnection:
     """Serve the reader's existing descriptor SQL from one set-based prefetch."""
 
     def __init__(self, *, series_rows, alias_rows, legacy_series_rows, profile_axis_rows,
-                 profile_default_rows, category_rows, period_rows):
+                 profile_default_rows, category_rows, period_rows, publication_rows=()):
         self._series_rows = list(series_rows)
         self._alias_rows = list(alias_rows)
         self._legacy_series = {row[0]: row[1] for row in legacy_series_rows}
@@ -960,6 +989,8 @@ class _BatchedDescriptorConnection:
         self._periods = {}
         for indicator_id, period in period_rows:
             self._periods.setdefault(indicator_id, []).append(period)
+        # rows: (resource_id, shape, content_version, reference_content_version, storage)
+        self._publication_rows = list(publication_rows)
 
     def execute(self, sql, params=None):
         normalized = " ".join(sql.split())
@@ -1000,6 +1031,10 @@ class _BatchedDescriptorConnection:
         if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
             default = self._profile_defaults.get(params[0])
             return _DescriptorCursor(rows=[] if default is None else [default])
+        if "from resource_publication p" in normalized.lower() and "retired=false" in normalized.lower() and "coalesce(to_jsonb(p)->>'storage'" in normalized.lower():
+            ids = set(params[0]) if params else set()
+            rows = [row for row in self._publication_rows if row[0] in ids]
+            return _DescriptorCursor(rows=rows)
         raise AssertionError(f"Unexpected batched descriptor SQL: {normalized}")
 
 
@@ -1055,12 +1090,65 @@ class ReaderPublishedAcceptance:
                 "SELECT indicator_id,comparison_detail,comparison_sex,comparison_scalar "
                 "FROM profile_descriptor").fetchall()
         if shapes & {"period_detail", "anchored_membership"}:
-            category_rows = self._conn.execute(
-                "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall()
+            cellule_ids = set()
+            if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                cellule_ids = {r[0] for r in self._conn.execute(
+                    """SELECT d.resource_id FROM cellule_resource_descriptor d
+                       JOIN resource_publication p ON p.resource_id=d.resource_id AND p.content_version=d.content_version
+                       WHERE p.storage='cellule'""").fetchall()}
+            if cellule_ids:
+                category_rows = list(self._conn.execute(
+                    "SELECT indicator_id,detail_key FROM observed_collection_category WHERE NOT (indicator_id = ANY(%s))",
+                    (list(cellule_ids),)).fetchall())
+            else:
+                category_rows = list(self._conn.execute(
+                    "SELECT indicator_id,detail_key FROM observed_collection_category").fetchall())
+            if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                cellule_rows = self._conn.execute(
+                    """SELECT d.resource_id, d.descriptor
+                       FROM cellule_resource_descriptor d
+                       JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
+                       WHERE p.storage = 'cellule'""").fetchall()
+                for resource_id, descriptor in cellule_rows:
+                    if isinstance(descriptor, str):
+                        descriptor = json.loads(descriptor)
+                    kind = (descriptor or {}).get("kind") or (descriptor or {}).get("collection_kind")
+                    if kind not in ("anchored_membership", "period_detail"):
+                        continue
+                    for entry in (descriptor or {}).get("detail_axis") or []:
+                        row = (resource_id, entry.get("detail"))
+                        if row not in category_rows:
+                            category_rows.append(row)
         if "period_detail" in shapes:
-            period_rows = self._conn.execute(
-                "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
-            ).fetchall()
+            if 'cellule_ids' not in locals():
+                cellule_ids = set()
+                if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                    cellule_ids = {r[0] for r in self._conn.execute(
+                        """SELECT d.resource_id FROM cellule_resource_descriptor d
+                           JOIN resource_publication p ON p.resource_id=d.resource_id AND p.content_version=d.content_version
+                           WHERE p.storage='cellule'""").fetchall()}
+            if cellule_ids:
+                period_rows = list(self._conn.execute(
+                    "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation WHERE NOT (indicator_id = ANY(%s))",
+                    (list(cellule_ids),)).fetchall())
+            else:
+                period_rows = list(self._conn.execute(
+                    "SELECT DISTINCT indicator_id,observation_period FROM period_detail_observation"
+                ).fetchall())
+            if self._conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
+                cellule_rows = self._conn.execute(
+                    """SELECT d.resource_id, d.content_version
+                       FROM cellule_resource_descriptor d
+                       JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
+                       WHERE p.storage = 'cellule'""").fetchall()
+                existing = set(period_rows)
+                for resource_id, content_version in cellule_rows:
+                    for value in cellule_store.distinct_bloc_coordinate_values(
+                            self._conn, resource_id, content_version, "observation_period"):
+                        row = (resource_id, value)
+                        if row not in existing:
+                            period_rows.append(row)
+                            existing.add(row)
         self._descriptor_conn = _BatchedDescriptorConnection(
             series_rows=series_rows,
             alias_rows=alias_rows,

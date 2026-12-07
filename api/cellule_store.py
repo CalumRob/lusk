@@ -168,6 +168,7 @@ class PackedBlocRow(NamedTuple):
     n_observed: int | None
     coverage_status: str | None
     n_typequ: int | None
+    values_boolean: list | None = None
 
 
 def declared_descriptor(conn, resource_id, content_version=None):
@@ -228,7 +229,7 @@ def bloc_rows(conn, resource_id, content_version, target_type=None, target_ids=N
     clauses, params = _bloc_where(
         resource_id, content_version, target_type, target_ids, bloc_keys)
     sql = ("""SELECT target_id,target_type,bloc_key,values,statuses,
-                     n_addresses,n_observed,coverage_status,n_typequ
+                     n_addresses,n_observed,coverage_status,n_typequ,values_boolean
               FROM cellule_bloc WHERE """ + " AND ".join(clauses) + """
               ORDER BY target_type,target_id,bloc_key""")
     return [PackedBlocRow(*row) for row in conn.execute(sql, tuple(params)).fetchall()]
@@ -299,6 +300,28 @@ def provenance_rows(conn, resource_id):
            LIMIT 1""", (resource_id,)).fetchall()
 
 
+def provenance_rows_all(conn, resource_id, target_type=None, target_ids=None):
+    """All provenance rows for a resource, optionally filtered to targets."""
+    clauses = ["fs.resource_id=%s"]
+    params = [resource_id]
+    if target_type is not None:
+        clauses.append("fs.target_type=%s")
+        params.append(target_type)
+    if target_ids is not None:
+        clauses.append("fs.target_id=ANY(%s::text[])")
+        params.append(list(target_ids))
+    return conn.execute(
+        """SELECT fs.target_id,fs.target_type,fs.bloc_key,fs.source_id,fs.vintage_id,
+                  sd.name,sv.version,sv.reference_date,sv.publication_date
+           FROM cellule_bloc_source fs
+           JOIN source_dataset sd ON sd.source_id=fs.source_id
+           JOIN source_vintage sv ON sv.source_id=fs.source_id
+             AND sv.vintage_id=fs.vintage_id
+           WHERE """ + " AND ".join(clauses) + """
+           ORDER BY fs.target_id,fs.bloc_key,fs.source_id,fs.vintage_id""",
+        tuple(params)).fetchall()
+
+
 def bloc_count(conn, resource_id, content_version, target_type=None, target_ids=None,
                bloc_keys=None, packed=False):
     """Count stored Blocs; ``packed=True`` also sums packed positions / max n_typequ.
@@ -318,6 +341,41 @@ def bloc_count(conn, resource_id, content_version, target_type=None, target_ids=
     return int(conn.execute(
         "SELECT count(*) FROM cellule_bloc WHERE " + where,
         tuple(params)).fetchone()[0])
+
+
+def decode_bloc_key(bloc_key):
+    """Decode a compact bloc key ('name:value.name:value') into a dict.
+
+    Bloc-key grammar is owned here (one place); readers use this instead of
+    parsing keys themselves.
+    """
+    if not bloc_key or bloc_key == "0":
+        return {}
+    decoded = {}
+    for part in str(bloc_key).split("."):
+        name, value = part.split(":", 1)
+        decoded[name] = value
+    return decoded
+
+
+def encode_bloc_key(coordinates):
+    """Encode a dict of coordinates into the compact bloc key form."""
+    if not coordinates:
+        return "0"
+    return ".".join(f"{name}:{value}" for name, value in coordinates.items())
+
+
+def distinct_bloc_coordinate_values(conn, resource_id, content_version, coordinate):
+    """Distinct values of one bloc-key coordinate for a published version."""
+    values = []
+    for (bloc_key,) in conn.execute(
+            """SELECT DISTINCT bloc_key FROM cellule_bloc
+               WHERE resource_id=%s AND content_version=%s""",
+            (resource_id, content_version)).fetchall():
+        decoded = decode_bloc_key(bloc_key)
+        if coordinate in decoded:
+            values.append(decoded[coordinate])
+    return list(dict.fromkeys(values))
 
 
 def distinct_bloc_keys(conn, resource_id, content_version):
@@ -589,7 +647,7 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
 
 
 def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
-                      with_statistic):
+                      with_statistic, bloc_key=None):
     """Published group statistics, in ``_published_scalar_comparison_results``' shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -609,8 +667,9 @@ def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
            JOIN resource_publication p ON p.resource_id=g.resource_id
              AND p.content_version=g.content_version AND NOT p.retired
            WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
-             AND g.group_id=%s AND g.cohort_type=%s""",
-        (with_statistic, ids, context, group_id, cohort_type)).fetchall()
+             AND g.group_id=%s AND g.cohort_type=%s
+             AND (%s::text IS NULL OR g.bloc_key=%s)""",
+        (with_statistic, ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
 
 
 _TERRITORY_VALIDITY = """((cellule_statut_nom(e.code)='measured' AND e.value IS NOT NULL AND e.rank IS NOT NULL
@@ -627,7 +686,7 @@ _TERRITORY_ELEMENTS = """CROSS JOIN LATERAL unnest(t.values, t.statuses, t.ranks
 
 
 def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
-                         territory_id, selected):
+                         territory_id, selected, bloc_key=None):
     """One territory's published position, in the fixed-read projection's shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -645,10 +704,11 @@ def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
              AND p.content_version=t.content_version AND NOT p.retired
            WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
              AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s
-             AND e.position = 1""",
+             AND e.position = 1
+             AND (%s::text IS NULL OR t.bloc_key=%s)""",
         ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
          "rank_size" in selected, ids, context, group_id, cohort_type,
-         territory_id)).fetchall()
+         territory_id, bloc_key, bloc_key)).fetchall()
 
 
 def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members):
@@ -671,7 +731,7 @@ def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members
         (ids, context, group_id, cohort_type, list(members))).fetchall()
 
 
-def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
+def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, bloc_key=None):
     """Comparison lineage rows, in ``comparison_source_lineage``'s read shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
     if not ids:
@@ -685,8 +745,9 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type):
              AND sv.vintage_id=l.vintage_id
            WHERE l.resource_id=ANY(%s) AND l.comparison_context=%s
              AND l.group_id=%s AND l.cohort_type=%s
+             AND (%s::text IS NULL OR l.bloc_key=%s)
            ORDER BY l.resource_id,l.source_id,l.vintage_id""",
-        (ids, context, group_id, cohort_type)).fetchall()
+        (ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
 
 
 def cohort_fact_rows(conn, resource_id, content_version, territory_type,

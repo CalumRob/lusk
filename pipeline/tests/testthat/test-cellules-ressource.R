@@ -133,7 +133,6 @@ test_that("le convertisseur scalaire projette les lignes de la forme dans les Bl
 test_that("une forme sans convertisseur ne produit aucun Bloc", {
   expect_null(cellules_artefact("prix_m2", "owned_series", "v1", list()))
   expect_null(cellules_artefact("distribution_dpe", "declared_profile", "v1", list()))
-  expect_null(cellules_artefact("subventions", "observed_collection", "v1", list()))
 })
 
 test_that("l'artefact porte ses Blocs sans changer la Version de ressource publiée", {
@@ -182,4 +181,21 @@ test_that("l'artefact porte ses Blocs sans changer la Version de ressource publi
   saveRDS(list(cellule_bloc = data.frame()), file.path(dossier, "cellules.rds"), version = 3)
   expect_error(lire_artefact_ressource("densite", version, root = root),
                "checksum mismatch")
+})
+test_that("une collection observee produit des Blocs (convertisseur enregistre)", {
+  fixture <- programme_collection_fixture()
+  registry <- register_programme_observed_collections(fixture$metadata)
+  proj <- registry$subventions_par_domaine$project(fixture$canonical)
+  reference <- list(rows = data.frame(
+    territory_id = c("C_TEST", "C_ORT", "E_TEST", "D_TEST", "BZH"),
+    territory_type = c("commune", "commune", "epci", "departement", "region"),
+    epci_id = c("E_TEST", "E_TEST", NA, NA, NA),
+    density_class_code = c("d", "d", NA, NA, NA),
+    stringsAsFactors = FALSE), content_version = "collection-reference-v1")
+  comparison <- comparaison_collection_ressource(proj, "subventions_par_domaine", reference)
+  contenu <- contenu_artefact(faits_forme(REGISTRE_FORMES_RESSOURCE[["observed_collection"]], proj),
+    proj$descriptor, proj$provenance, comparison)
+  artefact <- list(version = version_artefact(contenu), contenu = contenu)
+  expect_false(is.null(cellules_artefact("subventions_par_domaine", "observed_collection",
+    artefact$version, artefact$contenu)))
 })

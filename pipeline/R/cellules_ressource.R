@@ -834,10 +834,297 @@ convertir_aedar_cellules <- function(artefact) {
     vintages = vintages)
 }
 
+# --- Observed collections ---------------------------------------------------
+# Two observed collections (ADR-0050, #1225): memberships are yes-valued
+# Cellules with absence rule "no" (a territory not listed is not a member);
+# period/detail values are coordinates. Conversion goes through the canonical
+# shape projection (projeter_artefact_collection), the single source of facts.
+
+.collection_detail_axis <- function(categories) {
+  if (!is.data.frame(categories) || !nrow(categories))
+    stop("Observed collection is missing its category descriptor", call. = FALSE)
+  categories <- categories[order(as.integer(categories$ordinal)), , drop = FALSE]
+  details <- as.character(categories$detail_key)
+  if (anyNA(details) || any(!nzchar(details)) || anyDuplicated(details))
+    stop("Observed collection categories are invalid", call. = FALSE)
+  lapply(seq_len(nrow(categories)), function(i) {
+    entree <- list(detail = details[[i]], ordinal = as.integer(categories$ordinal[[i]]))
+    if ("label" %in% names(categories)) entree$label <- as.character(categories$label[[i]])
+    if ("anchor_levels" %in% names(categories))
+      entree$anchor_levels <- as.character(categories$anchor_levels[[i]])
+    if ("rider_label" %in% names(categories)) {
+      rider <- categories$rider_label[[i]]
+      if (!is.na(rider) && nzchar(as.character(rider))) entree$rider_label <- as.character(rider)
+    }
+    if ("clock_policy" %in% names(categories))
+      entree$clock_policy <- as.character(categories$clock_policy[[i]])
+    entree
+  })
+}
+
+.collection_detail_bloc_key <- function(ordinal) {
+  cle_cellule(list(detail = as.character(as.integer(ordinal))))
+}
+
+.collection_detail_bloc_keys <- function(ordinals) {
+  vapply(as.integer(ordinals), .collection_detail_bloc_key, character(1))
+}
+
+.collection_descriptor_publie <- function(descripteur, kind, detail_axis,
+                                          period_axis = NULL, extra = list()) {
+  lu <- if (is.data.frame(descripteur)) as.list(descripteur[1L, , drop = FALSE])
+    else if (is.list(descripteur)) descripteur else
+      stop("Observed collection descriptor is invalid", call. = FALSE)
+  lu$discovery <- NULL
+  lu$collection_kind <- NULL
+  lu$kind <- as.character(kind)
+  lu$detail_axis <- detail_axis
+  if (!is.null(period_axis)) lu$period_axis <- period_axis
+  for (nom in names(extra)) lu[[nom]] <- extra[[nom]]
+  for (champ in c("allowed_levels", "allowed_sources")) {
+    if (!is.null(lu[[champ]]))
+      lu[[champ]] <- I(as.character(unlist(lu[[champ]], use.names = FALSE)))
+  }
+  jsonlite::toJSON(lu, auto_unbox = TRUE, null = "null", digits = 17)
+}
+
+# --- Anchored membership (couverture_programmes) ----------------------------
+# Each membership is a yes-valued Cellule (value_boolean=true, measured). A
+# territory absent from the list is not a member: absence rule "no".
+#
+# Decision (evidence): convention_valant_ort is its OWN Cellule (a second
+# position in the packed axis), NOT a coordinate. Evidence: it is a boolean
+# attribute per membership row (territory x detail), carried by the same source
+# as the membership (same vintage), and it does not identify the membership
+# (identity is territory+detail). Making it a coordinate would conflate "which
+# membership" with "which attribute". It applies only to categories declaring a
+# rider_label (ACV, PVD); for others it is false. Both positions share the row's
+# provenance, so they belong in the same Bloc (amendment D). An absent cellule
+# means "no" (rule); inside a present Bloc we also store false.
+convertir_collection_membres_cellules <- function(artefact, rows) {
+  id <- as.character(artefact$ressource)
+  version <- as.character(artefact$version)
+  projection <- rows$projection
+  faits <- projection$facts
+  detail_axis <- .collection_detail_axis(projection$categories)
+  detail_ordre <- stats::setNames(seq_along(detail_axis) - 1L,
+    vapply(detail_axis, function(x) as.character(x$detail), character(1)))
+  if (!is.data.frame(faits) || !nrow(faits))
+    faits <- data.frame(indicator_id=character(), territory_id=character(),
+      territory_type=character(), detail_key=character(),
+      convention_valant_ort=logical(), source_id=character(),
+      vintage_id=character(), stringsAsFactors = FALSE)
+  requis <- c("territory_id", "territory_type", "detail_key",
+              "convention_valant_ort", "source_id", "vintage_id")
+  manquants <- setdiff(requis, names(faits))
+  if (length(manquants))
+    stop("Anchored membership facts are missing: ", paste(manquants, collapse = ", "), call. = FALSE)
+  if (nrow(faits)) {
+    if (anyNA(faits[c("territory_id","territory_type","detail_key","source_id","vintage_id")]))
+      stop("Anchored membership facts have an incomplete target/detail/source", call. = FALSE)
+    inconnus <- setdiff(as.character(faits$detail_key), names(detail_ordre))
+    if (length(inconnus)) stop("Anchored membership fact refers to an undeclared detail", call. = FALSE)
+  }
+  axe <- list(list(attr = "member"), list(attr = "convention_valant_ort"))
+  n <- nrow(faits)
+  ord <- unname(detail_ordre[as.character(faits$detail_key)])
+  blocs <- data.frame(
+    resource_id = rep(id, n), content_version = rep(version, n),
+    bloc_key = .collection_detail_bloc_keys(ord),
+    target_id = as.character(faits$territory_id),
+    target_type = as.character(faits$territory_type),
+    axis_length = rep(2L, n),
+    values = I(lapply(seq_len(n), function(i) c(1, as.numeric(isTRUE(faits$convention_valant_ort[[i]]))))),
+    values_boolean = I(rep(list(NULL), n)),
+    statuses = I(rep(list(as.integer(c(unname(CELLULE_STATUT_CODES[["measured"]]),
+                                        unname(CELLULE_STATUT_CODES[["measured"]])))), n)),
+    reasons = I(rep(list(NULL), n)),
+    support_count = rep(NA_real_, n), denominator_count = rep(NA_real_, n),
+    n_addresses = rep(NA_real_, n), n_observed = rep(NA_real_, n),
+    n_typequ = rep(NA_integer_, n), coverage_status = rep(NA_character_, n),
+    stringsAsFactors = FALSE)
+  if (n) {
+    ordre <- order(blocs$target_type, blocs$target_id, ord)
+    blocs <- blocs[ordre, , drop = FALSE]
+    faits <- faits[ordre, , drop = FALSE]
+  }
+  bloc_source <- if (!nrow(faits)) .cellules_vide(
+    c("resource_id","content_version","target_type","target_id","bloc_key","source_id","vintage_id")
+  ) else data.frame(
+    resource_id = blocs$resource_id, content_version = blocs$content_version,
+    target_type = blocs$target_type, target_id = blocs$target_id,
+    bloc_key = blocs$bloc_key,
+    source_id = as.character(faits$source_id), vintage_id = as.character(faits$vintage_id),
+    stringsAsFactors = FALSE)
+
+  list(
+    cellule_bloc = blocs,
+    cellule_bloc_source = bloc_source,
+    cellule_comparison_group = .cellules_vide(
+      c("resource_id","content_version","bloc_key","comparison_context","group_id","cohort_type","statistic","statistic_values","statuses","member_count","eligible_count","missing_count","lineage_source_count","axis_length","n_addresses","n_observed","n_typequ","coverage_status"),
+      c(rep("character",7L), "liste","liste", rep("integer",5L), "numeric","numeric","integer","character")),
+    cellule_comparison_territory = .cellules_vide(
+      c("resource_id","content_version","bloc_key","comparison_context","group_id","cohort_type","territory_id","values","statuses","ranks","tie_counts","rank_sizes","axis_length"),
+      c(rep("character",7L), rep("liste",5L), "integer")),
+    cellule_comparison_source = .cellules_vide(
+      c("resource_id","content_version","bloc_key","comparison_context","group_id","cohort_type","source_id","vintage_id")),
+    cellule_resource_descriptor = data.frame(
+      resource_id = id, content_version = version, absence_rule = "no",
+      descriptor = as.character(.collection_descriptor_publie(
+        rows$projection$descriptor, "anchored_membership", detail_axis,
+        extra = list(packed_axis_kind = "membership_attributes",
+                     attributes = lapply(axe, function(x) x$attr),
+                     publication_resource_id = id))),
+      axis_length = 2L, packed_axis = as.character(.axe_json(axe)),
+      filterable_measures = "{}", stringsAsFactors = FALSE),
+    sources = rows$projection$datasets, vintages = rows$projection$vintages)
+}
+
+# --- Period/detail (subventions_par_domaine) --------------------------------
+# One fact = (territory, detail, period) -> numeric value. Detail and period
+# are coordinates (in the Bloc key, compact grammar). Absence = "missing"
+# (sparse observed: no record, never zero). Axis length 1 (no packed axis):
+# both coordinates vary and comparison carries per-detail counts.
+convertir_collection_periode_detail_cellules <- function(artefact, rows) {
+  id <- as.character(artefact$ressource)
+  version <- as.character(artefact$version)
+  projection <- rows$projection
+  faits <- projection$facts
+  detail_axis <- .collection_detail_axis(projection$categories)
+  detail_ordre <- stats::setNames(seq_along(detail_axis) - 1L,
+    vapply(detail_axis, function(x) as.character(x$detail), character(1)))
+  if (!is.data.frame(faits) || !nrow(faits))
+    faits <- data.frame(indicator_id=character(), territory_id=character(),
+      territory_type=character(), detail_key=character(),
+      observation_period=character(), value=numeric(),
+      source_id=character(), vintage_id=character(), stringsAsFactors = FALSE)
+  requis <- c("territory_id","territory_type","detail_key","observation_period","value","source_id","vintage_id")
+  manquants <- setdiff(requis, names(faits))
+  if (length(manquants)) stop("Period/detail facts are missing: ", paste(manquants, collapse = ", "), call. = FALSE)
+  if (nrow(faits)) {
+    if (anyNA(faits[c("territory_id","territory_type","detail_key","observation_period","source_id","vintage_id")]))
+      stop("Period/detail facts have an incomplete coordinate/source", call. = FALSE)
+    inconnus <- setdiff(as.character(faits$detail_key), names(detail_ordre))
+    if (length(inconnus)) stop("Period/detail fact refers to an undeclared detail", call. = FALSE)
+    if (any(!is.finite(as.numeric(faits$value)))) stop("Period/detail fact value is not finite", call. = FALSE)
+  }
+
+  axe <- axe_packee()
+  n <- nrow(faits)
+  bloc_keys <- if (n) vapply(seq_len(n), function(i)
+    cle_cellule(list(detail = as.character(as.integer(detail_ordre[[as.character(faits$detail_key[[i]])]])),
+                     observation_period = as.character(faits$observation_period[[i]]))), character(1)) else character()
+  blocs <- data.frame(
+    resource_id = rep(id, n), content_version = rep(version, n), bloc_key = bloc_keys,
+    target_id = as.character(faits$territory_id), target_type = as.character(faits$territory_type),
+    axis_length = rep(1L, n),
+    values = I(lapply(as.numeric(faits$value), function(v) v)),
+    values_boolean = I(rep(list(NULL), n)),
+    statuses = I(rep(list(unname(CELLULE_STATUT_CODES[["measured"]])), n)),
+    reasons = I(rep(list(NULL), n)),
+    support_count = rep(NA_real_, n), denominator_count = rep(NA_real_, n),
+    n_addresses = rep(NA_real_, n), n_observed = rep(NA_real_, n),
+    n_typequ = rep(NA_integer_, n), coverage_status = rep(NA_character_, n),
+    stringsAsFactors = FALSE)
+  bloc_source <- if (!n) .cellules_vide(
+    c("resource_id","content_version","target_type","target_id","bloc_key","source_id","vintage_id")
+  ) else data.frame(
+    resource_id = blocs$resource_id, content_version = blocs$content_version,
+    target_type = blocs$target_type, target_id = blocs$target_id, bloc_key = blocs$bloc_key,
+    source_id = as.character(faits$source_id), vintage_id = as.character(faits$vintage_id),
+    stringsAsFactors = FALSE)
+
+  comparaison <- rows$comparison
+  groupes <- .cellules_vide(
+    c("resource_id","content_version","bloc_key","comparison_context","group_id","cohort_type","statistic","statistic_values","statuses","member_count","eligible_count","missing_count","lineage_source_count","axis_length","n_addresses","n_observed","n_typequ","coverage_status"),
+    c(rep("character",7L), "liste","liste", rep("integer",5L), "numeric","numeric","integer","character"))
+  territoires_comp <- .cellules_vide(
+    c("resource_id","content_version","bloc_key","comparison_context","group_id","cohort_type","territory_id","values","statuses","ranks","tie_counts","rank_sizes","axis_length"),
+    c(rep("character",7L), rep("liste",5L), "integer"))
+  sources_comp <- .cellules_vide(
+    c("resource_id","content_version","bloc_key","comparison_context","group_id","cohort_type","source_id","vintage_id"))
+  bloc_key_comparaison <- function(detail, period) {
+    cle_cellule(list(detail = as.character(as.integer(detail_ordre[[as.character(detail)]])),
+                     observation_period = as.character(period)))
+  }
+  if (is.list(comparaison) && is.data.frame(comparaison$groups) && nrow(comparaison$groups)) {
+    g <- comparaison$groups
+    groupes <- data.frame(
+      resource_id = rep(id, nrow(g)), content_version = rep(version, nrow(g)),
+      bloc_key = vapply(seq_len(nrow(g)), function(i) bloc_key_comparaison(g$detail_key[[i]], g$observation_period[[i]]), character(1)),
+      comparison_context = as.character(g$comparison_context), group_id = as.character(g$group_id),
+      cohort_type = as.character(g$territory_type), statistic = as.character(g$statistic),
+      statistic_values = I(lapply(as.numeric(g$median), function(v) v)),
+      statuses = I(lapply(as.numeric(g$median), function(v) unname(CELLULE_STATUT_CODES[[if (is.na(v)) "not_available" else "measured"]]))),
+      member_count = as.integer(g$member_count), eligible_count = as.integer(g$eligible_count),
+      missing_count = as.integer(g$missing_count), lineage_source_count = as.integer(g$lineage_source_count),
+      axis_length = rep(1L, nrow(g)), n_addresses = rep(NA_real_, nrow(g)), n_observed = rep(NA_real_, nrow(g)),
+      n_typequ = rep(NA_integer_, nrow(g)), coverage_status = rep(NA_character_, nrow(g)), stringsAsFactors = FALSE)
+  }
+  if (is.list(comparaison) && is.data.frame(comparaison$territories) && nrow(comparaison$territories)) {
+    t <- comparaison$territories
+    statuts_t <- as.character(t$status)
+    if (any(!statuts_t %in% CELLULE_STATUTS)) stop("Collection comparison status is outside the Statut de Cellule set", call. = FALSE)
+    territoires_comp <- data.frame(
+      resource_id = rep(id, nrow(t)), content_version = rep(version, nrow(t)),
+      bloc_key = vapply(seq_len(nrow(t)), function(i) bloc_key_comparaison(t$detail_key[[i]], t$observation_period[[i]]), character(1)),
+      comparison_context = as.character(t$comparison_context), group_id = as.character(t$group_id),
+      cohort_type = as.character(t$territory_type), territory_id = as.character(t$territory_id),
+      values = I(lapply(as.numeric(t$value), function(v) v)),
+      statuses = I(lapply(statuts_t, function(s) unname(CELLULE_STATUT_CODES[[s]]))),
+      ranks = I(lapply(as.integer(t$rank), function(v) v)),
+      tie_counts = I(lapply(as.integer(t$tie_count), function(v) v)),
+      rank_sizes = I(lapply(as.integer(t$rank_size), function(v) v)),
+      axis_length = rep(1L, nrow(t)), stringsAsFactors = FALSE)
+  }
+  if (is.list(comparaison) && is.data.frame(comparaison$lineage) && nrow(comparaison$lineage)) {
+    l <- comparaison$lineage
+    sources_comp <- data.frame(
+      resource_id=rep(id, nrow(l)), content_version=rep(version, nrow(l)),
+      bloc_key=vapply(seq_len(nrow(l)), function(i) bloc_key_comparaison(l$detail_key[[i]], l$observation_period[[i]]), character(1)),
+      comparison_context=as.character(l$comparison_context), group_id=as.character(l$group_id),
+      cohort_type=as.character(l$territory_type), source_id=as.character(l$source_id),
+      vintage_id=as.character(l$vintage_id), stringsAsFactors = FALSE)
+  }
+
+  list(
+    cellule_bloc = blocs,
+    cellule_bloc_source = bloc_source,
+    cellule_comparison_group = groupes,
+    cellule_comparison_territory = territoires_comp,
+    cellule_comparison_source = sources_comp,
+    cellule_resource_descriptor = data.frame(
+      resource_id = id, content_version = version, absence_rule = "missing",
+      descriptor = as.character(.collection_descriptor_publie(
+        rows$projection$descriptor, "period_detail", detail_axis,
+        period_axis = sort(unique(as.character(faits$observation_period))),
+        extra = list(publication_resource_id = id))),
+      axis_length = 1L, packed_axis = "[{}]",
+      filterable_measures = "{}", stringsAsFactors = FALSE),
+    sources = rows$projection$datasets, vintages = rows$projection$vintages)
+}
+
+convertir_collection_cellules <- function(artefact) {
+  if (!is.list(artefact) || !identical(as.character(artefact$forme), "observed_collection") ||
+      !is.list(artefact$contenu))
+    stop("The observed-collection Cellule converter requires an observed_collection Artefact de ressource", call. = FALSE)
+  id <- as.character(artefact$ressource)
+  version <- as.character(artefact$version)
+  valider_identite_ressource(id)
+  if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(version))
+    stop("The Cellule converter requires a published resource version", call. = FALSE)
+  rows <- projeter_artefact_collection(artefact)
+  kind <- as.character(rows$projection$descriptor$kind %||% "")
+  if (identical(kind, "anchored_membership")) return(convertir_collection_membres_cellules(artefact, rows))
+  if (identical(kind, "period_detail")) return(convertir_collection_periode_detail_cellules(artefact, rows))
+  stop("Unknown observed collection kind: ", kind, call. = FALSE)
+}
+
 # Une entrée par forme, quand sa conversion existe. Ajouter une ressource à ce
 # magasin = ajouter son convertisseur ici ; rien d'autre ne change.
 CONVERTISSEURS_CELLULES <- list(scalar = convertir_scalaire_cellules,
-                                aedar = convertir_aedar_cellules)
+                                aedar = convertir_aedar_cellules,
+                                observed_collection = convertir_collection_cellules)
 
 # Les Blocs d'un artefact, ou NULL quand la forme n'a pas encore de convertisseur
 # (les ressources restent alors dans leurs tables de forme).

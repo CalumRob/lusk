@@ -67,18 +67,32 @@ Boundary notes for reviewers:
 | `unavailable` | `aedar_reads.py` | `_cellule_aggregate_marker` | `aedar` | AEDAR territorial publication is unavailable or incompatible |
 | `unavailable` | `aedar_reads.py` | `_cellule_comparison_marker` | `aedar` | AEDAR comparison publication is unavailable or stale |
 | `unavailable` | `aedar_reads.py` | `_cellule_summary_marker` | `aedar` | AEDAR territory summary publication is unavailable or stale |
+| `unavailable` | `cohort_reads.py` | `_collection_context` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `cohort_reads.py` | `_legacy_series_context` | `ordered_series` | Series publication is unavailable or incompatible |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series cohort route is unavailable |
 | `unavailable` | `cohort_reads.py` | `_owned_series_context` | `ordered_series` | Owned-series publication is stale or unavailable |
+| `unavailable` | `cohort_reads.py` | `_preflight_membership_cohort_cellule` | `collection` | Observed collection publication is missing or incompatible |
+| `unavailable` | `cohort_reads.py` | `_preflight_period_detail_cohort_cellule` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `cohort_reads.py` | `_profile_context` | `profile` | Declared profile publication is unavailable |
 | `unavailable` | `cohort_reads.py` | `_profile_context` | `profile` | Declared profile publication is unavailable |
+| `unavailable` | `cohort_reads.py` | `_read_membership_cohort_cellule` | `collection` | Observed collection publication is missing or incompatible |
+| `unavailable` | `cohort_reads.py` | `_read_period_detail_cohort_cellule` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `cohort_reads.py` | `_scalar_contract` | `scalar` | Declared scalar publication is unavailable |
+| `unavailable` | `observed_collections.py` | `_cellule_collection_comparison` | `collection` | Observed collection comparison publication is missing or incompatible |
+| `unavailable` | `observed_collections.py` | `_cellule_collection_comparison_inline` | `collection` | Observed collection comparison publication is missing or incompatible |
+| `unavailable` | `observed_collections.py` | `_cellule_collection_snapshot` | `collection` | Observed collection publication is missing or incompatible |
+| `unavailable` | `observed_collections.py` | `_cellule_collection_state` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `observed_collections.py` | `_published_collection_comparison` | `collection` | Observed collection comparison publication is missing or incompatible |
 | `unavailable` | `observed_collections.py` | `collection_comparison_preflight` | `collection` | Observed collection comparison publication is missing or incompatible |
+| `unavailable` | `observed_collections.py` | `collection_comparison_preflight` | `collection` | Observed collection comparison publication is missing or incompatible |
+| `unavailable` | `observed_collections.py` | `collection_marker` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `observed_collections.py` | `collection_marker` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `resource_layout.py` | `read_layout` | `?` | Indicator has ambiguous or unavailable published storage shapes |
+| `unavailable` | `resource_layout.py` | `read_layout` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
+| `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `collection` | Observed collection publication is missing or incompatible |
+| `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `profile` | Profile coordinate descriptor is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_published_series_axis` | `?` | Series coordinate descriptor is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_require_dual_series_route` | `ordered_series` | Declared ordered-series facet publication is unavailable or incompatible |
@@ -189,6 +203,13 @@ Boundary notes for reviewers:
 | `fatal` | `cohort_reads.py` | `read_scalar_cohort` | `—` | Scalar observation provenance is incomplete |
 | `fatal` | `cohort_reads.py` | `read_scalar_cohort` | `—` | Scalar observation provenance is incomplete |
 | `fatal` | `main.py` | `pool` | `—` | DATABASE_URL is not configured |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison provenance is incomplete |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is incomplete |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is incomplete |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is incomplete |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is stale |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison row is invalid |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison row is invalid |
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison lineage is not complete |
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison lineage storage is unavailable |
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison provenance is incomplete |
@@ -199,7 +220,10 @@ Boundary notes for reviewers:
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison source metadata is incomplete |
 | `fatal` | `observed_collections.py` | `collection_comparison_preflight` | `—` | Observed collection comparison lineage storage is unavailable |
 | `fatal` | `observed_collections.py` | `collection_comparison_preflight` | `—` | Observed collection comparison publication is missing or incompatible |
+| `fatal` | `observed_collections.py` | `collection_comparison_preflight` | `—` | Observed collection comparison publication is missing or incompatible |
 | `fatal` | `observed_collections.py` | `collection_marker` | `—` | Observed collection publication is missing or incompatible |
+| `fatal` | `observed_collections.py` | `collection_marker` | `—` | Observed collection publication is missing or incompatible |
+| `fatal` | `observed_collections.py` | `collection_marker` | `—` | Unknown observed collection contract |
 | `fatal` | `observed_collections.py` | `collection_marker` | `—` | Unknown observed collection contract |
 | `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Legacy profile unit contract is incompatible |
 | `fatal` | `profile_reads.py` | `focal_profiles` | `—` | Profile axes are invalid |
