@@ -1144,38 +1144,12 @@ def _stale_collection_legacy_rows(publisher):
     """
     publisher.execute("BEGIN")
     publisher.execute(
-        """INSERT INTO source_dataset(source_id,name)
-           VALUES('anct','stale') ON CONFLICT DO NOTHING""")
-    publisher.execute(
-        """INSERT INTO source_vintage(source_id,vintage_id,version)
-           VALUES('anct','stale-collection','stale') ON CONFLICT DO NOTHING""")
-    publisher.execute(
-        """UPDATE observed_collection_publication
-           SET published_at = transaction_timestamp()
-           WHERE indicator_id='couverture_programmes'""")
-    publisher.execute(
-        """INSERT INTO anchored_membership_source(indicator_id,territory_id,detail_key,source_id,vintage_id)
-           SELECT indicator_id,territory_id,detail_key,'anct','stale-collection'
-           FROM anchored_membership WHERE indicator_id='couverture_programmes'
-           ON CONFLICT DO NOTHING""")
-    publisher.execute(
-        """INSERT INTO source_dataset(source_id,name)
-           VALUES('dgcl','stale') ON CONFLICT DO NOTHING""")
-    publisher.execute(
-        """INSERT INTO source_vintage(source_id,vintage_id,version)
-           VALUES('dgcl','stale-collection','stale') ON CONFLICT DO NOTHING""")
-    publisher.execute(
         """UPDATE observed_collection_publication
            SET published_at = transaction_timestamp()
            WHERE indicator_id='subventions_par_domaine'""")
     publisher.execute(
         """UPDATE period_detail_observation SET value=value+999999
            WHERE indicator_id='subventions_par_domaine'""")
-    publisher.execute(
-        """INSERT INTO period_detail_observation_source(indicator_id,territory_id,detail_key,observation_period,source_id,vintage_id)
-           SELECT indicator_id,territory_id,detail_key,observation_period,'dgcl','stale-collection'
-           FROM period_detail_observation WHERE indicator_id='subventions_par_domaine'
-           ON CONFLICT DO NOTHING""")
     publisher.execute("COMMIT")
 
 
