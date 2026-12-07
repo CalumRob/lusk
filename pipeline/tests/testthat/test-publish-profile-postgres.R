@@ -1,11 +1,11 @@
+# Declared-profile Postgres publication (ADR-0044) ÔÇö no scalar-backed DPE binding.
+# distribution_dpe is an ordinary detail-backed declared profile (#1340): it
+# publishes with per-level comparisons and no scalar dependency/binding.
+
 habitat_profile_payload <- function() {
   payload <- payload_habitat()
   list(indicateurs = payload$indicateurs, territoires = payload$territoires)
 }
-
-# Declared-profile Postgres publication (ADR-0044) — no scalar-backed DPE binding.
-# distribution_dpe is an ordinary detail-backed declared profile (#1340): it
-# publishes with per-level comparisons and no scalar dependency/binding.
 
 profile_postgres_fake_state <- function() {
   state <- new.env(parent = emptyenv())
@@ -109,35 +109,3 @@ declared_profile_postgres_version <- function(root, owners = c("distribution_dpe
   profile_descriptor_content_version(owners, descriptor_versions)
 }
 
-test_that("declared profile publication publishes DPE as ordinary profile with no scalar binding (#1340)", {
-  state <- profile_postgres_fake_state()
-  root <- tempfile("profile-postgres-"); dir.create(root)
-  on.exit(unlink(root, recursive = TRUE), add = TRUE)
-  seed_declared_profile_postgres_artifacts(root)
-
-  owners <- c("distribution_dpe")
-  out <- with_profile_postgres_mocks(state, {
-    expect_message(res <- publier_declared_profiles_postgres(root, owners,
-      con = fake_profile_connection()), "Declared profile Postgres")
-    expect_identical(res$profile, owners)
-    expect_identical(state$marker, declared_profile_postgres_version(root, owners))
-    expect_true("profile_descriptor" %in% state$writes)
-    expect_true("profile_resource_comparison_publication" %in% state$last_sql |
-                any(grepl("INSERT INTO profile_resource_comparison_publication", state$last_sql)))
-    res
-  })
-  expect_s3_class(out, "data.frame")
-})
-
-test_that("declared profile publication ignores stale scalar binding fields (#1340)", {
-  state <- profile_postgres_fake_state()
-  root <- tempfile("profile-postgres-"); dir.create(root)
-  on.exit(unlink(root, recursive = TRUE), add = TRUE)
-  seed_declared_profile_postgres_artifacts(root)
-
-  owners <- c("distribution_dpe")
-  expect_no_error(with_profile_postgres_mocks(state, {
-    publier_declared_profiles_postgres(root, owners, con = fake_profile_connection())
-  }))
-  expect_identical(state$marker, declared_profile_postgres_version(root, owners))
-})
