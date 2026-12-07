@@ -8,6 +8,7 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
+import { SOURCES_LABEL } from './content'
 import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
 
 /* ------------------------------------------------------------------ v1/v2 */
@@ -355,6 +356,12 @@ function specAlign(spec: unknown, key: 'title' | 'subtitle'): string | undefined
   return typeof v === 'string' ? v : undefined
 }
 
+function prefixSourceLabel(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined
+  const prefix = `${SOURCES_LABEL} : `
+  return text.startsWith(prefix) || text.startsWith(`${SOURCES_LABEL} :`) ? text : `${prefix}${text}`
+}
+
 /** Build the 6 figure text child nodes from a legacy figure spec. */
 export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
   const alignTitle = specAlign(spec, 'title')
@@ -365,7 +372,7 @@ export function figureTextContentFromSpec(spec: unknown): CahierNode[] {
     figureTextBlock('figureAxisX', specText(spec, 'x'), undefined, !specHasText(spec, 'x')),
     figureTextBlock('figureAxisY', specText(spec, 'y'), undefined, !specHasText(spec, 'y')),
     figureTextBlock('figureLegend', specText(spec, 'legend'), undefined, !specHasText(spec, 'legend')),
-    figureTextBlock('figureSource', specText(spec, 'source'), undefined, !specHasText(spec, 'source')),
+    figureTextBlock('figureSource', prefixSourceLabel(specText(spec, 'source')), undefined, !specHasText(spec, 'source')),
   ]
 }
 

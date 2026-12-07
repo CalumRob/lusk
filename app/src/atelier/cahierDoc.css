@@ -1,4 +1,4 @@
-﻿/* Shared document content styles for Cahier (renderer + editor). Both modes
+/* Shared document content styles for Cahier (renderer + editor). Both modes
  * must render identically: same class (.cahier-doc), same rhythm. */
 .cahier-doc {
   font-size: var(--cahier-font-size, 1rem);
@@ -144,22 +144,13 @@
 .cahier-doc .cahier-figure-text--source {
   grid-area: source;
   margin-top: 8px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.1rem 0.3rem;
+  display: block;
   font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata);
   letter-spacing: var(--text-caption-tracking);
   color: var(--cahier-default, var(--text-secondary));
+  white-space: normal;
+  overflow-wrap: break-word;
 }
-/* The stable « Sources » label is presentation; the wording after it is the
- * author's text node. */
-.cahier-doc .cahier-figure-text--source::before { content: var(--figure-sources-label, ""); }
-/* Main separates successive derived source records with a middle dot. */
-.cahier-doc .cahier-figure-text--source .cahier-figure__source + .cahier-figure__source::before { content: ' · '; }
-/* ProseMirror keeps an empty block break; hide it when real text is present/absent
- * so the node height follows the actual content. */
-.cahier-doc .cahier-figure-text--source > br.ProseMirror-trailingBreak { display: none; }
 .cahier-doc .cahier-figure-chart-area { grid-area: chart; margin-top: 8px; min-width: 0; }
 /* The in-plot controls fade at rest, as on origin/main. */
 .cahier-doc .cahier-figure-node .cahier-scatter-tools { opacity: 0; transition: opacity 120ms ease-out; }

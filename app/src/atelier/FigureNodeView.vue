@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, shallowRef, watch } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
@@ -12,16 +12,7 @@ import { composeFigure } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel } from '@/cahier/content'
-
-function cssString(value: unknown): string {
-  const text = String(value ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/[;{}<>]/g, (character) => `\\${character}`)
-    .replace(/\r\n|\r|\n/g, '\\A ')
-  return `"${text}"`
-}
+import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -76,15 +67,38 @@ const display = computed(() => {
   }
 })
 
-const modele = computed<FigureModel | null>(() => {
-  if (!spec.value || !ctx) return null
-  return composeFigure({
-    spec: spec.value,
+const modele = shallowRef<FigureModel | null>(null)
+let lastComposeKey = ''
+let lastComposeRefs: readonly unknown[] = []
+function buildModel(): void {
+  const s = spec.value
+  if (!s || !ctx) { modele.value = null; return }
+  modele.value = composeFigure({
+    spec: s,
     reference: ctx.reference.value,
     cohorts: ctx.cohorts.value,
     discovery: ctx.discovery.value,
   })
-})
+}
+watch(
+  () => {
+    const s = spec.value
+    if (!s || !ctx) return null
+    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, ctx.cohorts.value, ctx.discovery.value] as const
+  },
+  () => {
+    const s = spec.value
+    if (!s || !ctx) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; return }
+    // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
+    const refs = [ctx.reference.value, ctx.cohorts.value, ctx.discovery.value] as const
+    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && refs[2] === lastComposeRefs[2]) return
+    lastComposeKey = key
+    lastComposeRefs = refs
+    buildModel()
+  },
+  { immediate: true },
+)
 
 const territoires = computed(() => new Map((modele.value?.points ?? []).map((point) => [point.key, point.territory])))
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -95,6 +109,7 @@ function valeur(value: number, unite: string | null): string {
 
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
 const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
+const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
   key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
 })))
@@ -134,7 +149,6 @@ function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,
   '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
-  '--figure-sources-label': cssString(`${SOURCES_LABEL} :`),
 }))
 </script>
 
@@ -166,7 +180,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           x-title=""
           :y-title="axisYText"
           :describe="describe"
-          :domain-values="[]"
+          :domain-values="EMPTY_DOMAIN"
           :x-minimum="axe('x')?.minimum"
           :x-maximum="axe('x')?.maximum"
           :y-minimum="axe('y')?.minimum"

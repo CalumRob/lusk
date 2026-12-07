@@ -5,7 +5,7 @@
  */
 
 import type { CohortSource } from '@/atelier/types'
-import { FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT } from '../content'
+import { FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL } from '../content'
 import type { FigureModel } from './grammar'
 
 /** Les rôles éditables, dans l'ordre des nœuds du document. */
@@ -39,6 +39,13 @@ function texteSources(sources: readonly CohortSource[]): string {
     .join(' · ')
 }
 
+function texteSourcesAvecLabel(sources: readonly CohortSource[], etat: EtatTextesFigure): string {
+  const contenu = sources.length ? texteSources(sources)
+    : etat.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT
+      : FIGURE_SANS_SOURCE_TEXT
+  return `${SOURCES_LABEL} : ${contenu}`
+}
+
 /** Les défauts d'un texte encore vierge, identiques dans Modifier et Aperçu. */
 export function textesParDefautDeFigure(
   modele: FigureModel | null,
@@ -47,9 +54,7 @@ export function textesParDefautDeFigure(
 ): TextesParDefautDeFigure {
   const ecrit = etat.ecrit ?? {}
   const source = ecrit.source ? ''
-    : sources.length ? texteSources(sources)
-      : etat.loading ? FIGURE_SOURCES_CHARGEMENT_TEXT
-        : FIGURE_SANS_SOURCE_TEXT
+    : texteSourcesAvecLabel(sources, etat)
   return {
     figureTitle: ecrit.title ? '' : (modele?.title ?? ''),
     figureSubtitle: ecrit.subtitle ? '' : (modele?.subtitle ?? ''),

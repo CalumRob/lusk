@@ -343,18 +343,29 @@ export const FigureTextAutoExt = Extension.create({
           const userChanged = transactions.some((tr) => tr.docChanged && !tr.getMeta('cahierFigureAutoSync') && !tr.getMeta('cahierLoad'))
           if (!userChanged) return null
           let tr: Transaction | null = null
+          const markAutoFalse = (node: any, pos: number) => {
+            if (!FIGURE_TEXT_NAMES.has(node.type.name)) return
+            if ((node.attrs as Record<string, unknown>).auto === false) return
+            if (!tr) tr = newState.tr
+            tr.setNodeMarkup(pos, undefined, { ...(node.attrs as Record<string, unknown>), auto: false })
+          }
+          const touchRange = (newStart: number, newEnd: number) => {
+            const from = Math.min(Math.max(0, newStart), newState.doc.content.size)
+            const to = Math.min(Math.max(newEnd, newStart), newState.doc.content.size)
+            newState.doc.nodesBetween(from, to, markAutoFalse)
+            const $from = newState.doc.resolve(from)
+            for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d))
+          }
           for (const transaction of transactions) {
             if (!transaction.docChanged || transaction.getMeta('cahierFigureAutoSync') || transaction.getMeta('cahierLoad')) continue
+            // Mark steps (bold/italic/colour/etc.) have empty step maps; read step ranges directly.
+            for (const step of transaction.steps as Array<{ from?: number; to?: number }>) {
+              if (typeof step.from === 'number' && typeof step.to === 'number') touchRange(step.from, step.to)
+            }
+            // Structural/text steps: use mapped ranges too (covers replacements).
             transaction.mapping.maps.forEach((stepMap) => {
               stepMap.forEach((_oldStart: number, _oldEnd: number, newStart: number, newEnd: number) => {
-                const from = Math.min(newStart, newState.doc.content.size)
-                const to = Math.min(Math.max(newEnd, newStart), newState.doc.content.size)
-                newState.doc.nodesBetween(from, to, (node, pos) => {
-                  if (!FIGURE_TEXT_NAMES.has(node.type.name)) return
-                  if ((node.attrs as Record<string, unknown>).auto === false) return
-                  if (!tr) tr = newState.tr
-                  tr.setNodeMarkup(pos, undefined, { ...(node.attrs as Record<string, unknown>), auto: false })
-                })
+                touchRange(newStart, newEnd)
               })
             })
           }

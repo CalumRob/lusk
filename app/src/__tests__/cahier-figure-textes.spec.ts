@@ -73,7 +73,7 @@ describe('figure textes dans le document (#1325)', () => {
     expect((nodes[0] as any).content[0].text).toBe('Mon titre')
     expect((nodes[0] as any).attrs?.textAlign).toBe('center')
     expect((nodes[0] as any).attrs?.auto).toBe(false)
-    expect((nodes[5] as any).content[0].text).toBe('S')
+    expect((nodes[5] as any).content[0].text).toBe('Sources : S')
     expect((nodes[5] as any).attrs?.auto).toBe(false)
 
     const absent = figureTextContentFromSpec({ ...FIGURE_SPEC, texts: {} })

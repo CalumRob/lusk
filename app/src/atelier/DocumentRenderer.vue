@@ -14,18 +14,10 @@ import {
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
-function cssString(value: unknown): string {
-  const text = String(value ?? '')
-    .replace(/\\/g, '\\\\')
-    .replace(/"/g, '\\"')
-    .replace(/[;{}<>]/g, (character) => `\\${character}`)
-    .replace(/\r\n|\r|\n/g, '\\A ')
-  return `"${text}"`
-}
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { Territoire } from '@/payload/types'
 import './cahierDoc.css'
@@ -197,7 +189,6 @@ const CahierDocNodes = defineComponent({
               '--cahier-figure-mark-color': markColor,
               '--figure-plot-height': `${titleBox.plotHeight}px`,
               '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
-              '--figure-sources-label': cssString(`${SOURCES_LABEL} :`),
             },
             'data-hide-title': !show.title ? '' : undefined,
             'data-hide-subtitle': !show.subtitle ? '' : undefined,

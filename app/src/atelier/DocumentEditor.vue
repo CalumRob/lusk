@@ -85,7 +85,7 @@ const editor = useEditor({
     },
   },
   onCreate: ({ editor: ed }) => { setSuppressFigureAutoFlip(false); syncFigureDefaults(ed) },
-  onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument); syncFigureDefaults(ed) },
+  onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument) },
 })
 
 watch(() => props.editable, (v) => { editor.value?.setEditable(v) })
@@ -383,6 +383,7 @@ const toolbarActions = {
     if (!found) return
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
     figureBuilderOpen.value = false
+    syncFigureDefaults(ed)
   },
   removeFigure: () => {
     const ed = editor.value
