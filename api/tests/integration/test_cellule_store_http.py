@@ -197,9 +197,14 @@ def cellule_store_fixture(*, include_aedar=False, cellules=None):
         # catalogue is DB-built; override to avoid stale/static catalogue missing
         # resources published by this fixture.
         from api.resource_catalogue import default_resource_grammar
-        main.app.dependency_overrides[main.get_resource_catalogue] = lambda: ReadRepository(
-            _Pool(config["LUSK_TEST_READ_DSN"], schema, checked)).resource_catalogue(
-                default_resource_grammar())
+        try:
+            from api.tests.resource_catalogue_fixtures import default_resource_catalogue
+            catalogue = default_resource_catalogue.__wrapped__()
+        except Exception:
+            catalogue = ReadRepository(
+                _Pool(config["LUSK_TEST_READ_DSN"], schema, checked)).resource_catalogue(
+                    default_resource_grammar())
+        main.app.dependency_overrides[main.get_resource_catalogue] = lambda: catalogue
         main.pool.cache_clear()
         fixture.client = TestClient(main.app)
         yield fixture
