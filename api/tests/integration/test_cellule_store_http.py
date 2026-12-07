@@ -326,9 +326,12 @@ def _strip_store_decision_tokens(value):
 
 def _declared_rule(answer):
     _status, body = answer
-    if not isinstance(body, dict) or not isinstance(body.get("descriptor"), dict):
+    if not isinstance(body, dict):
         return None
-    return body["descriptor"].get("absence_rule")
+    descriptor = body.get("descriptor")
+    if isinstance(descriptor, dict) and "absence_rule" in descriptor:
+        return descriptor.get("absence_rule")
+    return body.get("absence_rule")
 
 
 def test_cellule_store_serves_densite_exactly_like_the_legacy_tables():
