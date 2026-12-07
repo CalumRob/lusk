@@ -87,6 +87,7 @@ Boundary notes for reviewers:
 | `unavailable` | `observed_collections.py` | `collection_marker` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `observed_collections.py` | `collection_marker` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `resource_layout.py` | `read_layout` | `?` | Indicator has ambiguous or unavailable published storage shapes |
+| `unavailable` | `resource_layout.py` | `read_layout` | `collection` | Observed collection publication is missing or incompatible |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `resource_publication.py` | `live_resource_publications` | `?` | Resource publication is unavailable |
 | `unavailable` | `semantic_resource_reader.py` | `_coordinate_values` | `collection` | Observed collection publication is missing or incompatible |

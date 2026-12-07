@@ -876,7 +876,8 @@ convertir_aedar_cellules <- function(artefact) {
     else if (is.list(descripteur)) descripteur else
       stop("Observed collection descriptor is invalid", call. = FALSE)
   lu$discovery <- NULL
-  lu$collection_kind <- as.character(kind)
+  lu$collection_kind <- NULL
+  lu$kind <- as.character(kind)
   lu$detail_axis <- detail_axis
   if (!is.null(period_axis)) lu$period_axis <- period_axis
   for (nom in names(extra)) lu[[nom]] <- extra[[nom]]
@@ -972,7 +973,8 @@ convertir_collection_membres_cellules <- function(artefact, rows) {
       descriptor = as.character(.collection_descriptor_publie(
         rows$projection$descriptor, "anchored_membership", detail_axis,
         extra = list(packed_axis_kind = "membership_attributes",
-                     attributes = lapply(axe, function(x) x$attr)))),
+                     attributes = lapply(axe, function(x) x$attr),
+                     publication_resource_id = id))),
       axis_length = 2L, packed_axis = as.character(.axe_json(axe)),
       filterable_measures = "{}", stringsAsFactors = FALSE),
     sources = rows$projection$datasets, vintages = rows$projection$vintages)
@@ -1095,7 +1097,8 @@ convertir_collection_periode_detail_cellules <- function(artefact, rows) {
       resource_id = id, content_version = version, absence_rule = "missing",
       descriptor = as.character(.collection_descriptor_publie(
         rows$projection$descriptor, "period_detail", detail_axis,
-        period_axis = sort(unique(as.character(faits$observation_period))))),
+        period_axis = sort(unique(as.character(faits$observation_period))),
+        extra = list(publication_resource_id = id))),
       axis_length = 1L, packed_axis = "[{}]",
       filterable_measures = "{}", stringsAsFactors = FALSE),
     sources = rows$projection$datasets, vintages = rows$projection$vintages)

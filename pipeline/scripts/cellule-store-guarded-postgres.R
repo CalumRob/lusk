@@ -236,9 +236,11 @@ tryCatch({
     for (id in ids) {
       proj <- registry[[id]]$project(fixture$canonical)
       comparison <- comparaison_collection_ressource(proj, id, ref)
+      descripteur <- attacher_declaration_ressource(proj$descriptor, id,
+        forme = "observed_collection")
       contenu <- contenu_artefact(
         faits_forme(REGISTRE_FORMES_RESSOURCE[["observed_collection"]], proj),
-        proj$descriptor, proj$provenance, comparison)
+        descripteur, proj$provenance, comparison)
       version <- version_artefact(contenu)
       digests <- artefacts_fixture_digests(paste0("src_", id))
       ecrit <- ecrire_artefact_ressource(id, "observed_collection", contenu,

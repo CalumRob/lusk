@@ -14,30 +14,42 @@ from api.resource_publication import (live_resource_publication,
 
 
 def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
+    """One source per resource, decided by the registry (storage)."""
+    storage = {}
+    if conn.execute("SELECT to_regclass('resource_publication')").fetchone()[0]:
+        cur = conn.execute(
+            """SELECT resource_id, COALESCE(to_jsonb(p)->>'storage','legacy')
+               FROM resource_publication p
+               WHERE shape='collection' AND retired=false
+                 AND (%s::text IS NULL OR resource_id=%s)""",
+            (indicator_id, indicator_id))
+        storage = {row[0]: row[1] for row in cur.fetchall()}
+
     rows = []
     if conn.execute("SELECT to_regclass('observed_collection_descriptor')").fetchone()[0]:
         cursor = conn.execute("""SELECT indicator_id,theme_id,kind,label,unit,descriptor_version,
         allowed_levels,comparison_detail,comparison_period,direction
         FROM observed_collection_descriptor WHERE (%s::text IS NULL OR indicator_id=%s)
           AND (%s::text IS NULL OR theme_id=%s) ORDER BY indicator_id""",
-        (indicator_id,indicator_id,theme_id,theme_id))
+        (indicator_id, indicator_id, theme_id, theme_id))
         names = [column.name for column in cursor.description]
-        rows = [dict(zip(names,row)) for row in cursor.fetchall()]
-    seen = {row["indicator_id"] for row in rows}
-    has_cellule = conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]
-    if has_cellule:
+        for row in cursor.fetchall():
+            descriptor = dict(zip(names, row))
+            if storage.get(descriptor["indicator_id"]) == "cellule":
+                continue
+            rows.append(descriptor)
+
+    if conn.execute("SELECT to_regclass('cellule_resource_descriptor')").fetchone()[0]:
         cursor = conn.execute("""SELECT d.resource_id, d.descriptor
             FROM cellule_resource_descriptor d
             JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
-            WHERE p.storage = 'cellule'
+            WHERE p.storage='cellule' AND p.shape='collection'
               AND (%s::text IS NULL OR d.resource_id=%s)""",
             (indicator_id, indicator_id))
         for resource_id, descriptor in cursor.fetchall():
-            if resource_id in seen:
-                continue
             if isinstance(descriptor, str):
                 descriptor = json.loads(descriptor)
-            kind = descriptor.get("kind") or descriptor.get("collection_kind")
+            kind = descriptor.get("kind")
             if kind not in ("anchored_membership", "period_detail"):
                 continue
             if theme_id is not None and descriptor.get("theme_id") != theme_id:
@@ -71,6 +83,14 @@ def _cellule_collection_state(conn, indicator_id):
     descriptor["_content_version"] = row["content_version"]
     descriptor["_reference_content_version"] = row["reference_content_version"]
     return descriptor, publication
+
+
+_PUBLIC_DESCRIPTOR_KEYS = ("indicator_id", "theme_id", "kind", "label", "unit",
+    "descriptor_version", "allowed_levels", "comparison_detail", "comparison_period", "direction")
+
+
+def _public_descriptor(descriptor):
+    return {key: descriptor.get(key) for key in _PUBLIC_DESCRIPTOR_KEYS}
 
 
 def _detail_axis_map(descriptor):
@@ -217,7 +237,7 @@ def _cellule_collection_snapshot(conn, descriptor, publication, territory_type, 
         ord_val = by_key.get(detail_key, {}).get("ordinal", 0)
         return (str(row.get("observation_period") or ""), int(ord_val) if ord_val is not None else 0)
     entries = sorted(entries, key=_sort_key)
-    result = {**{k: v for k, v in state.items() if not k.startswith("_")},
+    result = {**_public_descriptor(state),
               **marker, "availability": "observed" if entries else "no_record",
               "completeness": "observed_sparse", "result": entries}
     return result
@@ -260,10 +280,10 @@ def _cellule_membership_snapshot(conn, state, territory_type, territory_id, foca
             anchor=None, relation=None,
             sources=entry["sources"]))
     if not result_rows:
-        return {**{k: v for k, v in state.items() if not k.startswith("_")},
+        return {**_public_descriptor(state),
                 **marker, "result": [], "availability": "no_record", "completeness": "observed_sparse"}
     result_rows = sorted(result_rows, key=lambda row: int(by_key.get(row.get("cellule", {}).get("detail"), {}).get("ordinal", 0)))
-    return {**{k: v for k, v in state.items() if not k.startswith("_")},
+    return {**_public_descriptor(state),
             **marker, "availability": "observed", "completeness": "observed_sparse", "result": result_rows}
 
 

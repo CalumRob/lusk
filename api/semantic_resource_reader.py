@@ -975,7 +975,7 @@ class _BatchedDescriptorConnection:
     """Serve the reader's existing descriptor SQL from one set-based prefetch."""
 
     def __init__(self, *, series_rows, alias_rows, legacy_series_rows, profile_axis_rows,
-                 profile_default_rows, category_rows, period_rows):
+                 profile_default_rows, category_rows, period_rows, publication_rows=()):
         self._series_rows = list(series_rows)
         self._alias_rows = list(alias_rows)
         self._legacy_series = {row[0]: row[1] for row in legacy_series_rows}
@@ -989,6 +989,8 @@ class _BatchedDescriptorConnection:
         self._periods = {}
         for indicator_id, period in period_rows:
             self._periods.setdefault(indicator_id, []).append(period)
+        # rows: (resource_id, shape, content_version, reference_content_version, storage)
+        self._publication_rows = list(publication_rows)
 
     def execute(self, sql, params=None):
         normalized = " ".join(sql.split())
@@ -1029,6 +1031,10 @@ class _BatchedDescriptorConnection:
         if "SELECT comparison_detail,comparison_sex,comparison_scalar FROM profile_descriptor" in normalized:
             default = self._profile_defaults.get(params[0])
             return _DescriptorCursor(rows=[] if default is None else [default])
+        if "from resource_publication p" in normalized.lower() and "retired=false" in normalized.lower() and "coalesce(to_jsonb(p)->>'storage'" in normalized.lower():
+            ids = set(params[0]) if params else set()
+            rows = [row for row in self._publication_rows if row[0] in ids]
+            return _DescriptorCursor(rows=rows)
         raise AssertionError(f"Unexpected batched descriptor SQL: {normalized}")
 
 

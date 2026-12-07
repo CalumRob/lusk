@@ -91,6 +91,12 @@ def read_layout(conn, item, resource):
     # never falls back to a legacy layout.
     state = cellule_store.resource_state(conn, item.resource)
     if state is not None and state[0] == "cellule":
+        if state[1] == "collection":
+            collections = collection_descriptors(conn, indicator_id=item.resource)
+            if not collections:
+                publication_unavailable("collection", "Observed collection publication is missing or incompatible")
+            return ReadLayout(COLLECTION, declared_shape(collections[0]["kind"], resource),
+                              collection=collections[0])
         return ReadLayout(CELLULE, declared_shape(state[1], resource))
     route = (_owned_series_route(conn, item.resource)
              if "ordered_series" in resource.shapes else None)

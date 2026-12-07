@@ -194,17 +194,11 @@ def cellule_store_fixture(*, include_aedar=False, cellules=None):
 
         main.app.dependency_overrides[main.get_repository] = lambda: ReadRepository(
             _Pool(config["LUSK_TEST_READ_DSN"], schema, checked))
-        # catalogue is DB-built; override to avoid stale/static catalogue missing
-        # resources published by this fixture.
+        # catalogue is DB-built from this schema (same path as production).
         from api.resource_catalogue import default_resource_grammar
-        try:
-            from api.tests.resource_catalogue_fixtures import default_resource_catalogue
-            catalogue = default_resource_catalogue.__wrapped__()
-        except Exception:
-            catalogue = ReadRepository(
-                _Pool(config["LUSK_TEST_READ_DSN"], schema, checked)).resource_catalogue(
-                    default_resource_grammar())
-        main.app.dependency_overrides[main.get_resource_catalogue] = lambda: catalogue
+        main.app.dependency_overrides[main.get_resource_catalogue] = lambda: ReadRepository(
+            _Pool(config["LUSK_TEST_READ_DSN"], schema, checked)).resource_catalogue(
+                default_resource_grammar())
         main.pool.cache_clear()
         fixture.client = TestClient(main.app)
         yield fixture
@@ -1192,3 +1186,43 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
                 continue
             assert (_without_declared_rule(apres[label])
                     == _without_declared_rule(legacy[label])), label
+
+def test_collection_cellule_absence_rule_no_vs_missing_on_real_endpoint():
+    """#1225 (a): anchored membership absence is 'no' (not a member) - never missing.
+    Period/detail absence is missing/not available - never 'no' or zero."""
+    with cellule_store_fixture(cellules='couverture_programmes,subventions_par_domaine') as fixture:
+        legacy_no = fixture.client.post('/api/resources/read', json={
+            'resource': 'couverture_programmes',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+        legacy_missing = fixture.client.post('/api/resources/read', json={
+            'resource': 'subventions_par_domaine',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+        assert legacy_no.status_code == 200
+        assert legacy_missing.status_code == 200
+
+        _run_fixture(fixture, 'to-cellules')
+        cell_no = fixture.client.post('/api/resources/read', json={
+            'resource': 'couverture_programmes',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+        cell_missing = fixture.client.post('/api/resources/read', json={
+            'resource': 'subventions_par_domaine',
+            'target': {'kind': 'territory', 'type': 'commune', 'id': 'c5'},
+            'intent': {'kind': 'facts'}})
+
+        assert cell_no.status_code == 200
+        assert cell_no.json() == legacy_no.json()
+        body_no = cell_no.json()
+        assert body_no['result'] == []
+        assert body_no['availability'] == 'no_record'
+
+        assert cell_missing.status_code == 200
+        assert cell_missing.json() == legacy_missing.json()
+        body_missing = cell_missing.json()
+        assert body_missing['result'] == []
+        assert body_missing['availability'] == 'no_record'
+        for row in body_missing.get('result', []):
+            assert row.get('value') not in (0, 0.0)
+            assert row.get('status') != 'measured'
