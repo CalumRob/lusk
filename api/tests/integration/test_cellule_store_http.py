@@ -319,6 +319,24 @@ def _without_declared_rule(answer):
     return status, body
 
 
+def _without_version_tokens(answer):
+    """``_without_declared_rule`` plus the ``content_version`` key, at any depth.
+
+    Owner decision (#1225): the version token changes at the switch (Cellule serves
+    the registry's ``content_version``, legacy serves ``observed_collection_publication``'s).
+    Only that key is excluded - ``reference_content_version`` and every fact stay
+    compared; both tokens are asserted explicitly by the parity test.
+    """
+    def strip(node):
+        if isinstance(node, dict):
+            return {key: strip(value) for key, value in node.items() if key != "content_version"}
+        if isinstance(node, list):
+            return [strip(item) for item in node]
+        return node
+    status, body = _without_declared_rule(answer)
+    return status, strip(body)
+
+
 def _declared_rule(answer):
     _status, body = answer
     if not isinstance(body, dict):
@@ -1162,7 +1180,10 @@ def _stale_collection_legacy_rows(publisher):
         # Anchored membership (couverture_programmes): mutate every row, REMOVE one,
         # ADD a membership for a non-member territory.
         publisher.execute("""UPDATE anchored_membership
-        SET convention_valant_ort = NOT convention_valant_ort
+        SET convention_valant_ort = CASE WHEN convention_valant_ort THEN FALSE
+          ELSE EXISTS(SELECT 1 FROM observed_collection_category c
+            WHERE c.indicator_id=anchored_membership.indicator_id
+              AND c.detail_key=anchored_membership.detail_key AND c.rider_label IS NOT NULL) END
         WHERE indicator_id='couverture_programmes'""")
         # REMOVE one existing membership row.
         removed = publisher.execute(
@@ -1278,14 +1299,14 @@ def test_collection_cellule_absence_rule_no_vs_missing_on_real_endpoint():
             'intent': {'kind': 'facts'}})
 
         assert cell_no.status_code == 200
-        assert _without_declared_rule((cell_no.status_code, cell_no.json())) == _without_declared_rule((legacy_no.status_code, legacy_no.json()))
+        assert _without_version_tokens((cell_no.status_code, cell_no.json())) == _without_version_tokens((legacy_no.status_code, legacy_no.json()))
         body_no = cell_no.json()
         assert body_no['result'] == []
         assert body_no['availability'] == 'no_record'
         assert _declared_rule((cell_no.status_code, body_no)) == 'no'
 
         assert cell_missing.status_code == 200
-        assert _without_declared_rule((cell_missing.status_code, cell_missing.json())) == _without_declared_rule((legacy_missing.status_code, legacy_missing.json()))
+        assert _without_version_tokens((cell_missing.status_code, cell_missing.json())) == _without_version_tokens((legacy_missing.status_code, legacy_missing.json()))
         body_missing = cell_missing.json()
         assert body_missing['result'] == []
         assert body_missing['availability'] == 'no_record'

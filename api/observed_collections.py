@@ -20,7 +20,7 @@ def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
         cur = conn.execute(
             """SELECT resource_id, COALESCE(to_jsonb(p)->>'storage','legacy')
                FROM resource_publication p
-               WHERE shape='collection' AND retired=false
+               WHERE retired=false
                  AND (%s::text IS NULL OR resource_id=%s)""",
             (indicator_id, indicator_id))
         storage = {row[0]: row[1] for row in cur.fetchall()}
@@ -43,7 +43,7 @@ def collection_descriptors(conn, *, indicator_id=None, theme_id=None):
         cursor = conn.execute("""SELECT d.resource_id, d.descriptor
             FROM cellule_resource_descriptor d
             JOIN resource_publication p ON p.resource_id = d.resource_id AND p.content_version = d.content_version
-            WHERE p.storage='cellule' AND p.shape='collection'
+            WHERE p.storage='cellule' AND NOT p.retired
               AND (%s::text IS NULL OR d.resource_id=%s)""",
             (indicator_id, indicator_id))
         for resource_id, descriptor in cursor.fetchall():
@@ -142,8 +142,7 @@ def collection_marker(conn, descriptor):
         raise HTTPException(503,"Unknown observed collection contract")
     # Full parity is enforced by the deferred publication constraint at commit.
     # Acquisition checks compatible tokens, then reads only its needed facts.
-    return {"content_version": publication.content_version,
-            "reference_content_version": publication.reference_content_version}
+    return {"content_version":marker[0],"reference_content_version":marker[1]}
 
 
 def collection_snapshot(conn, descriptor, territory_type, territory_id, *, fields=None,
@@ -467,63 +466,49 @@ def _cellule_collection_comparison(conn, descriptor, territory_type, territory_i
         raise HTTPException(503, "Observed collection comparison publication is incomplete")
     bloc_key = cellule_store.encode_bloc_key({"detail": int(detail_entry["ordinal"]),
                                               "observation_period": str(facet[1])})
-    group = conn.execute("""SELECT statistic, statistic_values, statuses, member_count, eligible_count, missing_count,
-        lineage_source_count
-        FROM cellule_comparison_group
-        WHERE resource_id=%s AND content_version=%s AND bloc_key=%s
-          AND comparison_context=%s AND group_id=%s AND cohort_type=%s""",
-        (indicator, state["_content_version"], bloc_key, context, group_id, group_type)).fetchone()
-    focal = conn.execute("""SELECT territory_id, values, statuses, ranks, tie_counts, rank_sizes
-        FROM cellule_comparison_territory
-        WHERE resource_id=%s AND content_version=%s AND bloc_key=%s
-          AND comparison_context=%s AND group_id=%s AND cohort_type=%s AND territory_id=%s""",
-        (indicator, state["_content_version"], bloc_key, context, group_id, group_type, territory_id)).fetchone()
+    # The one comparison read: cellule_store's primitives (also used by the scalar,
+    # densite and AEDAR comparisons), narrowed to this facet's Bloc. They join the
+    # live registry row, so a row of any other content version is never returned.
+    group_rows = cellule_store.comparison_groups(
+        conn, [indicator], context, group_id, group_type, "median" in selected, bloc_key=bloc_key)
+    focal_rows = cellule_store.comparison_territory(
+        conn, [indicator], context, group_id, group_type, territory_id, selected, bloc_key=bloc_key)
+    lineage = cellule_store.comparison_source_rows(
+        conn, [indicator], context, group_id, group_type, bloc_key=bloc_key)
     expected = set(members)
-    if not group:
+    if len(group_rows) != 1 or len(focal_rows) > 1:
         raise HTTPException(503, "Observed collection comparison publication is incomplete")
-    stat_values = group[1] or []
-    stat_statuses = group[2] or []
-    median_value = stat_values[0] if stat_values else None
-    median_status = stat_statuses[0] if stat_statuses else None
-    if (group[0] != "median" or group[3] != len(expected) or group[4] + group[5] != group[3]):
+    _rid, statistic, median_value, member_count, eligible_count, missing_count, lineage_count, median_valid = group_rows[0]
+    if (statistic != "median" or not median_valid or member_count != len(expected)
+            or eligible_count + missing_count != member_count):
         raise HTTPException(503, "Observed collection comparison publication is incomplete")
+    focal = focal_rows[0] if focal_rows else None
     if territory_id in expected:
         if not focal:
             raise HTTPException(503, "Observed collection comparison publication is stale")
-    lineage = conn.execute("""SELECT source_id,vintage_id
-        FROM cellule_comparison_source WHERE resource_id=%s AND content_version=%s AND bloc_key=%s
-          AND comparison_context=%s AND group_id=%s AND cohort_type=%s""",
-        (indicator, state["_content_version"], bloc_key, context, group_id, group_type)).fetchall()
-    if (len(lineage)!=group[6] or len({(row[0],row[1]) for row in lineage})!=len(lineage) or (group[4]>0 and not lineage)):
-        raise HTTPException(503,"Observed collection comparison provenance is incomplete")
-    sources=[]
-    if lineage:
-        metadata=conn.execute("""SELECT sd.source_id,sd.name,v.vintage_id,v.version,v.reference_date,v.publication_date
-            FROM source_dataset sd JOIN source_vintage v ON v.source_id=sd.source_id
-            WHERE (sd.source_id,v.vintage_id) IN
-              (SELECT * FROM unnest(%s::text[],%s::text[])) ORDER BY sd.source_id,v.vintage_id""",
-            ([row[0] for row in lineage],[row[1] for row in lineage])).fetchall()
-        if (len(metadata)!=len(lineage) or
-            any(not r[0] or not r[1] or not r[2] or not r[3] for r in metadata)):
-            raise HTTPException(503,"Observed collection comparison source metadata is incomplete")
-        sources=[{"source_id":r[0],"name":r[1],"vintage_id":r[2],"version":r[3],
-                  "reference_date":r[4],"publication_date":r[5]} for r in metadata]
-    comparable = group[4] >= 1
-    enough = group[4] >= 2
-    rank = None
-    focal_rank_size = None
-    if focal and focal[2]:
-        focal_status = focal[2][0] if focal[2] else None
-        rank = (focal[3][0] if focal[3] else None) if focal_status == 1 else None
-        focal_rank_size = (focal[5][0] if focal[5] else None) if rank is not None else None
+        if not focal[6]:
+            raise HTTPException(503, "Observed collection comparison row is invalid")
+        if focal[2] == "measured" and focal[5] != eligible_count:
+            raise HTTPException(503, "Observed collection comparison row is invalid")
+    if (len(lineage) != lineage_count or any(row[7] != state["_content_version"] for row in lineage)
+            or len({(row[1], row[2]) for row in lineage}) != len(lineage)
+            or (eligible_count > 0 and not lineage)
+            or any(not r[1] or not r[2] or not r[3] or not r[4] for r in lineage)):
+        raise HTTPException(503, "Observed collection comparison provenance is incomplete")
+    sources = [{"source_id": r[1], "name": r[3], "vintage_id": r[2], "version": r[4],
+                "reference_date": r[5], "publication_date": r[6]} for r in lineage]
+    comparable = eligible_count >= 1
+    enough = eligible_count >= 2
+    rank = focal[3] if focal and focal[2] == "measured" else None
+    focal_rank_size = focal[5] if focal and rank is not None else None
     return {"indicator_id":indicator,"theme_id":descriptor["theme_id"],"label":descriptor["label"],
         "unit":descriptor["unit"],"descriptor_version":descriptor["descriptor_version"],
          "source_facet":{"detail":facet[0],"observation_period":facet[1]},
         "direction":descriptor["direction"],"statistic":"median","status":"available" if comparable else "unavailable",
         "reason":None if comparable else "fewer_than_two_comparable_values",
         **({"selected_member_count":len(expected)} if "selected_member_count" in selected else {}),
-        **({"eligible_count":group[4]} if "eligible_count" in selected else {}),
-        **({"missing_count":group[5]} if "missing_count" in selected else {}),
+        **({"eligible_count":eligible_count} if "eligible_count" in selected else {}),
+        **({"missing_count":missing_count} if "missing_count" in selected else {}),
         **({"median":median_value if comparable else None} if "median" in selected else {}),
         **({"rank":rank if enough else None} if "rank" in selected else {}),
         **({"rank_size":focal_rank_size if rank and enough else None} if "rank_size" in selected else {}),

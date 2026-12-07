@@ -207,7 +207,8 @@ Boundary notes for reviewers:
 | `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is incomplete |
 | `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is incomplete |
 | `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison publication is stale |
-| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison source metadata is incomplete |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison row is invalid |
+| `fatal` | `observed_collections.py` | `_cellule_collection_comparison` | `—` | Observed collection comparison row is invalid |
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison lineage is not complete |
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison lineage storage is unavailable |
 | `fatal` | `observed_collections.py` | `_published_collection_comparison` | `—` | Observed collection comparison provenance is incomplete |
