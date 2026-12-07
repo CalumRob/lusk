@@ -165,6 +165,8 @@ def cellule_store_fixture(*, include_aedar=False, cellules=None):
         clone_schema(publisher, schema)
         littoral = {"c1": ("C", "Mer"), "c2": ("C", "Estuaire"),
                     "c3": ("NC", None), "c4": ("C", "Mer"), "c5": ("NC", None)}
+        department_ids = {"c1": "d1", "c2": "d1", "c3": "d2", "c4": "d1", "c5": "d2",
+                          "e1": "d1", "e2": "d2", "d1": "d1", "d2": "d2", "r1": "29"}
         for territory_id, territory_type, epci_id, density in REFERENCE_ROWS:
             code, classement = littoral.get(territory_id, (None, None))
             publisher.execute(
@@ -172,8 +174,8 @@ def cellule_store_fixture(*, include_aedar=False, cellules=None):
                     department_id,epci_id,density_class_code,density_class_label,
                     littoral_code,littoral_classement_source)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (territory_id, territory_type, territory_id, "29", epci_id, density,
-                 density, code, classement))
+                (territory_id, territory_type, territory_id, department_ids[territory_id],
+                 epci_id, density, density, code, classement))
         publisher.execute(
             """INSERT INTO table_publication(table_name,content_version,row_count,
                 reference_content_version) VALUES('territory_reference',%s,%s,%s)""",
@@ -1102,17 +1104,23 @@ def test_the_same_target_id_under_two_target_types_now_coexists():
 def _collection_requests(conn, resource_id, kind):
     """Requests covering every collection endpoint for one resource."""
     if kind == 'anchored_membership':
-        target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
         cohort = {'kind': 'territory_cohort', 'type': 'commune'}
-        return [
-            ('facts', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}),
+        requests = []
+        # Every territory type: commune sees covering_parent (EPCI's membership);
+        # epci/departement see member_anchor (communes' memberships); region sees all.
+        for ttype, tid in (('commune', 'c1'), ('epci', 'e1'), ('departement', 'd1'), ('region', 'r1')):
+            target = {'kind': 'territory', 'type': ttype, 'id': tid}
+            requests.append((f'facts:{ttype}', {'resource': resource_id, 'target': target, 'intent': {'kind': 'facts'}}))
+        target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
+        requests.extend([
             ('fixed', {'resource': resource_id, 'target': target,
                        'intent': {'kind': 'fixed_comparison', 'context': 'default'}}),
             ('selected', {'resource': resource_id, 'target': target,
                           'intent': {'kind': 'selected_comparison',
                                      'members': [{'type': 'commune', 'id': 'c1'}, {'type': 'commune', 'id': 'c2'}]}}),
             ('cohort', {'resource': resource_id, 'target': cohort, 'intent': {'kind': 'facts'}}),
-        ]
+        ])
+        return requests
     target = {'kind': 'territory', 'type': 'commune', 'id': 'c1'}
     cohort = {'kind': 'territory_cohort', 'type': 'commune'}
     return [
@@ -1229,13 +1237,24 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
         resources = [('couverture_programmes', 'anchored_membership'),
                      ('subventions_par_domaine', 'period_detail')]
         legacy = _read_collection_answers(fixture.client, fixture.publisher, resources)
-        for key in ('couverture_programmes:facts', 'subventions_par_domaine:facts'):
+        for key in ('couverture_programmes:facts:commune', 'subventions_par_domaine:facts'):
             assert legacy[key][0] == 200, legacy[key]
         # The fixed comparison must carry real values, or no parity step can tell a
         # Cellule answer from a stale legacy one.
         fixed = legacy['subventions_par_domaine:fixed'][1]['result']
         assert fixed['status'] == 'available' and fixed['eligible_count'] >= 2, fixed
         assert fixed['median'] is not None and fixed['rank'] is not None, fixed
+        # Anchored memberships: commune sees covering_parent (EPCI's membership);
+        # epci/departement see member_anchor (communes' memberships). The fixture
+        # builds these through the real publication path (see the R fixture).
+        commune_facts = legacy['couverture_programmes:facts:commune'][1]['result']
+        assert any(r.get('relation') == 'covering_parent' for r in commune_facts), commune_facts
+        epci_facts = legacy['couverture_programmes:facts:epci'][1]['result']
+        assert any(r.get('relation') == 'member_anchor' for r in epci_facts), epci_facts
+        dept_facts = legacy['couverture_programmes:facts:departement'][1]['result']
+        assert any(r.get('relation') == 'member_anchor' for r in dept_facts), dept_facts
+        region_facts = legacy['couverture_programmes:facts:region'][1]['result']
+        assert any(r.get('relation') == 'member_anchor' for r in region_facts), region_facts
 
         _run_fixture(fixture, 'to-cellules')
         answers = _read_collection_both_stores(fixture.client, fixture.publisher, resources)
@@ -1257,7 +1276,7 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
                 assert cellule_body['content_version'] == reg[rid][0], (label, 'cellule registry')
                 assert legacy_body['content_version'] == legpub[rid][0], (label, 'legacy publication')
                 # reference_content_version is equal in both stores (kept in body comparison).
-        assert _declared_rule(answers['cellule']['couverture_programmes:facts']) == 'no'
+        assert _declared_rule(answers['cellule']['couverture_programmes:facts:commune']) == 'no'
         assert _declared_rule(answers['cellule']['subventions_par_domaine:facts']) == 'missing'
 
         # Storage is cellule (switched above); stale legacy rows must not leak.

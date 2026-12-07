@@ -299,7 +299,7 @@ def test_anchored_membership_preflight_counts_resolved_anchor_rows():
         def __init__(self): self.calls = []
         def execute(self, sql, params=None):
             self.calls.append((sql, params))
-            if "SELECT count(*) FROM anchored_membership" in sql: return Cursor((241,))
+            if "SELECT count(*)" in sql and "anchored_membership" in sql: return Cursor((241,))
             if "to_regclass('observed_collection_descriptor')" in sql: return Cursor(("observed_collection_descriptor",))
             if "FROM territory_reference" in sql: return Cursor(("Focal", "commune"))
             if "FROM resource_publication" in sql:

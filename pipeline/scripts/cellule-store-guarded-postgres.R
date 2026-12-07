@@ -224,15 +224,22 @@ tryCatch({
       vintage_version = grant$version, vintage_date_reference = grant$date_reference,
       vintage_date_publication = grant$date_publication)
     stopifnot(identical(as.character(unique(grants$annee)), as.character(facette$dimension)))
-    acv <- stamp("acv"); ort <- stamp("ort")
+    acv <- stamp("acv"); ort <- stamp("ort"); crte <- stamp("crte")
     ort$version <- format(as.Date("2025-11-10"), "%Y-%m")
     vintages$version[vintages$id == "ort"] <- ort$version
-    members <- data.frame(territoire = c("c1", "c2"), type = "commune",
-      sigle = c("ACV", "ORT"), convention_valant_ort = c(TRUE, FALSE),
-      vintage_source = c(acv$source, ort$source),
-      vintage_version = c(acv$version, ort$version),
-      vintage_date_reference = c(as.character(acv$date_reference), "2025-11-10"),
-      vintage_date_publication = c(as.character(acv$date_publication), NA_character_))
+    # Include both relations for the anchor-set parity proof (#1225):
+    # - e1 (EPCI) holds CRTE (epci-anchored contract) -> read from commune c1 as covering_parent.
+    # - c1/c2 (communes) hold ACV/ORT -> read from e1 and d1 as member_anchor.
+    members <- data.frame(territoire = c("c1", "c2", "e1"),
+      type = c("commune", "commune", "epci"),
+      sigle = c("ACV", "ORT", "CRTE"),
+      convention_valant_ort = c(TRUE, FALSE, FALSE),
+      vintage_source = c(acv$source, ort$source, crte$source),
+      vintage_version = c(acv$version, ort$version, crte$version),
+      vintage_date_reference = c(as.character(acv$date_reference), "2025-11-10",
+                                 as.character(crte$date_reference)),
+      vintage_date_publication = c(as.character(acv$date_publication), NA_character_,
+                                   as.character(crte$date_publication)))
     canonical <- list(programmes = list(membres = members, subventions = grants),
       vintages = vintages, territoires = data.frame(territoire = c("c1","c2"),
         type = "commune", epci = "e1", stringsAsFactors = FALSE))
