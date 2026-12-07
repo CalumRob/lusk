@@ -141,13 +141,8 @@ const CahierDocNodes = defineComponent({
           }
           const textChildren = (n.content || []).map((c: any, j: number) => {
             if (!c) return null
-            const ta2 = c.attrs?.textAlign && c.attrs.textAlign !== 'left' ? { textAlign: c.attrs.textAlign } : {}
-            const base = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
-            const compat = c.type === 'figureTitle' ? ' cahier-figure__titre-texte'
-              : c.type === 'figureLegend' ? ' cahier-figure-legend'
-              : c.type === 'figureSource' ? ' cahier-figure__sources'
-              : ''
-            const cls = base + compat
+            const ta2 = c.attrs?.textAlign ? { textAlign: c.attrs.textAlign } : {}
+            const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
             const inner = inline(c.content)
             const fallback = defaultTextFor(String(c.type))
             const dataAttrs: any = { 'data-figure-text': c.type }
@@ -177,7 +172,7 @@ const CahierDocNodes = defineComponent({
                       points,
                       title: '',
                       xTitle: '',
-                      yTitle: show.axisTitles ? ((model as any).axes?.y?.title ?? '') : '',
+                      yTitle: '',
                       describe,
                       domainValues: [],
                       xMinimum: (model as any).axes?.x?.minimum,

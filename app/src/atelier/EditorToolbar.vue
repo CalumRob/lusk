@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
@@ -60,6 +60,11 @@ const ouvert = ref('')
 const figureSection = ref('donnees')
 const figurePanelOpen = ref(false)
 const categorieOuverte = ref<string | null>(null)
+const isPhone = ref(false)
+let mediaQuery: MediaQueryList | null = null
+function syncPhone() { isPhone.value = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches }
+onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhone(); mediaQuery.addEventListener('change', syncPhone) })
+onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncPhone))
 const rows = ref(2)
 const cols = ref(2)
 function basculer(n: string) { ouvert.value = ouvert.value === n ? '' : n }
@@ -177,12 +182,12 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 
     <div v-if="isFigure" class="ed-toolbar__context ed-toolbar__context--figure" role="group" aria-label="Figure">
       <div class="ed-figure-head">
-        <span class="ed-context-label">Figure</span>
-        <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figurePanelOpen" @mousedown.prevent @click="figurePanelOpen = !figurePanelOpen">Figure</button>
+        <span v-if="!isPhone" class="ed-context-label">Figure</span>
+        <button v-if="isPhone" type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="figurePanelOpen" @mousedown.prevent @click="figurePanelOpen = !figurePanelOpen">Figure</button>
         <button type="button" class="ed-btn ed-btn--danger" title="Supprimer la figure" aria-label="Supprimer la figure" @mousedown.prevent @click="emit('removeFigure')"><Trash2 :size="16" /></button>
       </div>
 
-      <div v-if="figurePanelOpen" class="ed-figure-panel">
+      <div v-if="!isPhone || figurePanelOpen" class="ed-figure-panel">
         <div class="ed-figure-sections">
           <div class="ed-figure-section-wrap">
             <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'donnees'" @mousedown.prevent @click="basculerSection('donnees')">Données</button>
@@ -431,8 +436,10 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 .ed-figure-sections { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .ed-figure-panel { display: block; }
 @media (max-width: 760px) {
-  .ed-figure-panel { position: fixed; left: 0; right: 0; bottom: 56px; max-height: 60vh; overflow: auto; background: var(--editorial-paper, var(--paper, #fff)); border-top: 1px solid var(--editorial-page-border-color, #ddd); padding: 10px; z-index: 130; box-shadow: 0 -4px 16px rgba(0,0,0,0.08); }
+  .ed-figure-panel { position: fixed; left: 0; right: 0; bottom: 64px; max-height: 60vh; overflow: auto; background: var(--editorial-paper, var(--paper, #fff)); border-top: 1px solid var(--editorial-page-border-color, #ddd); padding: 10px; z-index: 130; box-shadow: 0 -4px 16px rgba(0,0,0,0.08); }
   .ed-figure-sections { flex-direction: column; flex-wrap: nowrap; }
+  /* The figure command must be reachable at rest in the scrolling phone bar. */
+  .ed-toolbar__context--figure { order: -1; }
 }
 .ed-figure-section-wrap { display: grid; gap: 4px; }
 .ed-figure-section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; }

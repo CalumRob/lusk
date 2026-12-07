@@ -9,11 +9,10 @@ import { nextFigureId } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { composeFigure } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { CAHIER_SCATTER_HEIGHTS } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 
 export interface FigureContext {
   reference: { value: readonly Territoire[] }
@@ -80,12 +79,6 @@ function valeur(value: number, unite: string | null): string {
 }
 
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
-const legendMarkColors = computed(() => {
-  const byCategory = spec.value?.colours?.categories
-  const colors: Record<string, string> = { series: markColor.value }
-  if (byCategory) { for (const [k, v] of Object.entries(byCategory)) colors[k] = v as string }
-  return colors
-})
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: any) => ({
   key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
 })))
@@ -104,9 +97,6 @@ const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel((modele.value?.points?.length ?? 0), (modele.value as any)?.title ?? 'Figure'))
 function axe(encoding: 'x' | 'y') { return (modele.value as any)?.axes?.[encoding] }
 
-const showAxisY = computed(() => display.value.axisTitles && Boolean(axe('y')))
-const yTitleText = computed(() => showAxisY.value ? (axe('y')?.title ?? '') : '')
-const legendEntries = computed(() => (modele.value as any)?.legend?.entries ?? [])
 const sourceEntries = computed(() => ((modele.value as any)?.sources?.entries ?? []) as any[])
 
 const sourceNodeHasText = computed(() => {
@@ -177,7 +167,7 @@ const placeholderStyle = computed<Record<string, string>>(() => {
           :points="scatterPoints"
           title=""
           x-title=""
-          :y-title="yTitleText"
+          y-title=""
           :describe="describe"
           :domain-values="[]"
           :x-minimum="axe('x')?.minimum"
@@ -196,14 +186,6 @@ const placeholderStyle = computed<Record<string, string>>(() => {
           :controls-label="FIGURE_COMMANDES_LABEL"
         />
         <p v-else class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
-      </div>
-
-      <div v-if="display.legend" class="cahier-figure-legend-area">
-        <CahierFigureLegend
-          :entries="legendEntries"
-          :label="FIGURE_LEGENDE_LABEL"
-          :mark-colors="legendMarkColors"
-        />
       </div>
 
     </div>

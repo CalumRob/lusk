@@ -195,12 +195,12 @@ function insertFigure(spec: CahierFigureSpec) {
     type: 'figure',
     attrs: { spec, id: nextFigureId() },
     content: [
-      { type: 'figureTitle', attrs: { textAlign: 'left' } },
-      { type: 'figureSubtitle', attrs: { textAlign: 'left' } },
-      { type: 'figureAxisX', attrs: { textAlign: 'left' } },
-      { type: 'figureAxisY', attrs: { textAlign: 'left' } },
-      { type: 'figureLegend', attrs: { textAlign: 'left' } },
-      { type: 'figureSource', attrs: { textAlign: 'left' } },
+      { type: 'figureTitle' },
+      { type: 'figureSubtitle' },
+      { type: 'figureAxisX' },
+      { type: 'figureAxisY' },
+      { type: 'figureLegend' },
+      { type: 'figureSource' },
     ],
   }).run()
 }
@@ -414,7 +414,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
 .cahier-editor :deep(.ProseMirror.resize-cursor) { cursor: col-resize; }
 .cahier-editor :deep(.ProseMirror .ProseMirror-selectednode) { outline: 2px solid var(--accent-primary, #b3261e); outline-offset: 2px; }
 @media (max-width: 760px) {
-  .cahier-editor__mobile-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+  .cahier-editor__mobile-bar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 120; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .cahier-editor__mobile-bar::-webkit-scrollbar { display: none; }
   .cahier-editor__mobile-bar :deep(.ed-toolbar) { flex-wrap: nowrap; min-width: max-content; }
   .cahier-editor__mobile-bar :deep(.ed-toolbar__main),
   .cahier-editor__mobile-bar :deep(.ed-toolbar__context) { flex-wrap: nowrap; }

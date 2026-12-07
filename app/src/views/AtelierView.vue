@@ -308,12 +308,12 @@ function enregistrerFigure(spec: CahierFigureSpec) {
     const doc = JSON.parse(JSON.stringify(page.document))
     doc.content = Array.isArray(doc.content) ? doc.content : []
     doc.content.push({ type: 'figure', attrs: { spec, id: nextFigureId() }, content: [
-      { type: 'figureTitle', attrs: { textAlign: 'left' } },
-      { type: 'figureSubtitle', attrs: { textAlign: 'left' } },
-      { type: 'figureAxisX', attrs: { textAlign: 'left' } },
-      { type: 'figureAxisY', attrs: { textAlign: 'left' } },
-      { type: 'figureLegend', attrs: { textAlign: 'left' } },
-      { type: 'figureSource', attrs: { textAlign: 'left' } },
+      { type: 'figureTitle' },
+      { type: 'figureSubtitle' },
+      { type: 'figureAxisX' },
+      { type: 'figureAxisY' },
+      { type: 'figureLegend' },
+      { type: 'figureSource' },
     ] })
     surDocumentChange(doc)
   }

@@ -108,13 +108,15 @@
 }
 .cahier-doc .cahier-figure-texts { display: contents; }
 .cahier-doc .cahier-figure-text { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.cahier-doc .cahier-figure-text--title { grid-area: title; font: var(--type-figure-title); }
-.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; font: var(--type-figure-legend); color: var(--cahier-default, var(--text-secondary)); }
-.cahier-doc .cahier-figure-text--axis-y { grid-area: axisy; align-self: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); color: var(--cahier-default, var(--text-secondary)); max-width: 12rem; }
-.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); color: var(--cahier-default, var(--text-secondary)); }
-.cahier-doc .cahier-figure-text--legend { grid-area: legend; font: 500 0.75rem/1.35 var(--font-metadata); display: flex; align-items: center; gap: 0.4rem; }
+.cahier-doc .cahier-figure-text--title { grid-area: title; font: var(--type-figure-title); letter-spacing: normal; text-align: left; color: var(--text-primary); }
+.cahier-doc .cahier-figure-text--subtitle { grid-area: subtitle; font: var(--type-figure-legend); text-align: left; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--axis-y { grid-area: axisy; align-self: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; text-align: center; color: var(--cahier-default, var(--text-secondary)); max-width: 12rem; }
+.cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
+.cahier-doc .cahier-figure-text--legend { grid-area: legend; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; align-items: center; gap: 0.4rem; }
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 10px; height: 10px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
-.cahier-doc .cahier-figure-text--source { grid-area: source; font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); color: var(--cahier-default, var(--text-secondary)); }
+/* ProseMirror's empty-block break is a flex item here; it would add a second gap. */
+.cahier-doc .cahier-figure-text--legend > br.ProseMirror-trailingBreak { display: none; }
+.cahier-doc .cahier-figure-text--source { grid-area: source; font: 500 var(--text-source-stamp-size)/1.4 var(--font-metadata); letter-spacing: var(--text-caption-tracking); color: var(--cahier-default, var(--text-secondary)); }
 /* Defaults of an untouched figure text are drawn at render time from the CSS
  * variables the node view sets on the figure. They are never written into the
  * document, so no DOM write can feed back into ProseMirror (#1325). */
