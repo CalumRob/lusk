@@ -10,14 +10,14 @@
  */
 import { computed, ref, watch } from 'vue'
 
-import { celluleLabel } from '@/atelier/celluleLabels'
+import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import {
   ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT, FIGURE_AUCUNE_LABEL,
   FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
   FIGURE_INDICATEUR_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
-  FIGURE_VALIDER_LABEL, figureManqueLabel,
+  FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
@@ -180,7 +180,7 @@ const filteredGroups = computed(() => {
         for (const v of coord.values) {
           const vHay = `${v.label ?? ''} ${v.value}`
           if (textMatches(tokens, vHay)) {
-            matchedDetail = `${coord.name} : ${v.label ?? v.value}`
+            matchedDetail = `${celluleCoordinateName(r, coord.name) || ''}${celluleCoordinateName(r, coord.name) ? ' : ' : ''}${celluleCoordinateLabel(r, coord.name, v.value)}`
             preselect = { coordinate: coord.name, value: v.value }
             break outer
           }
@@ -216,16 +216,14 @@ function chooseResource(hit: ResourceHit): void {
   }
   draftCoords.value = coords
   detailFilters.value = {}
-  // Auto-apply and move to next required encoding when the address is complete.
+  // Indicators with details: stay and show details (defaults preselected).
+  // Indicators without details: apply and move on at once.
+  const hasDetails = (r.cellule?.coordinates ?? []).length > 0
   const enc = activeEncoding.value
-  if (enc) {
-    const complete = (r.cellule?.coordinates ?? []).every((c) => !!coords[c.name])
-    if (complete) {
-      draftEncodings.value = { ...draftEncodings.value, [enc]: { resource: r.resource_id, coordinates: { ...coords } } }
-      const next = nextRequiredEmpty(enc)
-      if (next && !isPhone()) { selectEncoding(next); return }
-      if (isPhone()) { mobileStep.value = 'details'; return }
-    }
+  if (enc && !hasDetails) {
+    draftEncodings.value = { ...draftEncodings.value, [enc]: { resource: r.resource_id, coordinates: { ...coords } } }
+    const next = nextRequiredEmpty(enc)
+    if (next) { selectEncoding(next); return }
   }
   if (isPhone()) mobileStep.value = 'details'
 }
@@ -239,6 +237,18 @@ const selectedLabel = computed(() => {
     resource: selectedResource.value.resource_id,
     coordinates: draftCoords.value,
   })
+})
+
+const nextRequiredAfterActive = computed(() => nextRequiredEmpty(activeEncoding.value))
+const primaryActionLabel = computed(() => {
+  if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
+  const res = selectedResource.value
+  if (!res) return FIGURE_VALIDER_LABEL
+  const complete = (res.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
+  if (!complete) return FIGURE_VALIDER_LABEL
+  const next = nextRequiredAfterActive.value
+  if (next) return `${FIGURE_SUIVANT_LABEL} : ${FIGURE_ENCODING_COURT_LABELS[next]}`
+  return FIGURE_VALIDER_LABEL
 })
 
 function detailValues(coordName: string) {
@@ -287,10 +297,7 @@ function confirmEncoding(): void {
   if (next) {
     selectEncoding(next)
   } else {
-    // stay, but mark as applied
-    // move to next empty optional if any
-    const opt = (FIGURE_ENCODINGS as readonly FigureEncoding[]).find((e) => !isRequired(e) && !celluleValide(draftEncodings.value[e]) && e !== activeEncoding.value)
-    if (opt) selectEncoding(opt)
+    // stay; no required encoding left empty.
   }
 }
 
@@ -369,7 +376,8 @@ function encodingStateLabel(enc: FigureEncoding): string {
   if (!cell) return FIGURE_CHOISIR_LABEL
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res) return FIGURE_CHOISIR_LABEL
-  return celluleLabel(res, cell).resourceLabel || res.label
+  const lbl = celluleLabel(res, cell)
+  return lbl.resourceLabel || lbl.coordinateLabels.join(' · ') || FIGURE_CHOISIR_LABEL
 }
 
 function startInsert(): void {
@@ -482,7 +490,7 @@ function onLevelChange(next: FigureLevel): void {
                     :aria-pressed="selectedResourceId === hit.resource.resource_id"
                     @click="chooseResource(hit)"
                   >
-                    <span class="choix-donnees__item-label">{{ hit.resource.label }}</span>
+                    <span class="choix-donnees__item-label">{{ (() => { const lbl = celluleLabel(hit.resource, { resource: hit.resource.resource_id, coordinates: hit.resource.cellule?.default_point ?? {} }); return lbl.resourceLabel || lbl.coordinateLabels.join(' · '); })() }}</span>
                     <span v-if="hit.matchedDetail" class="choix-donnees__item-detail">{{ hit.matchedDetail }}</span>
                   </button>
                 </li>
@@ -497,22 +505,22 @@ function onLevelChange(next: FigureLevel): void {
           <template v-if="selectedResource">
             <div class="choix-donnees__resultat">
               <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
-              <p class="choix-donnees__resultat-nom">{{ selectedLabel?.resourceLabel }}</p>
-              <p v-if="selectedLabel?.coordinateLabels.length" class="choix-donnees__resultat-coords">{{ selectedLabel?.coordinateLabels.join(' · ') }}</p>
+              <p class="choix-donnees__resultat-nom">{{ selectedLabel?.resourceLabel || selectedLabel?.coordinateLabels.join(' · ') }}</p>
+              <p v-if="selectedLabel?.resourceLabel && selectedLabel?.coordinateLabels.length" class="choix-donnees__resultat-coords">{{ selectedLabel?.coordinateLabels.join(' · ') }}</p>
               <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? 'sans unité' }}</p>
             </div>
 
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
               <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
-                <label class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ coord.name }}</label>
+                <label class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <input
                   :id="`detail-filter-${coord.name}`"
                   v-model="detailFilters[coord.name]"
                   class="choix-donnees__champ choix-donnees__champ--detail"
                   type="search"
                   autocomplete="off"
-                  :placeholder="coord.name"
+                  :placeholder="celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL"
                 />
                 <ul class="choix-donnees__valeurs">
                   <li v-for="v in detailValues(coord.name)" :key="v.value">
@@ -521,14 +529,14 @@ function onLevelChange(next: FigureLevel): void {
                       class="choix-donnees__valeur"
                       :aria-pressed="draftCoords[coord.name] === v.value"
                       @click="setCoord(coord.name, v.value)"
-                    >{{ v.label ?? v.value }}</button>
+                    >{{ celluleCoordinateLabel(selectedResource, coord.name, v.value) }}</button>
                   </li>
                 </ul>
               </div>
             </div>
 
             <div class="choix-donnees__detail-actions">
-              <button type="button" class="choix-donnees__btn" @click="confirmEncoding">Choisir cet indicateur</button>
+              <button type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
               <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
             </div>
           </template>

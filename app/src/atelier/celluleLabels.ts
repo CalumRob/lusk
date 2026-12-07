@@ -92,6 +92,16 @@ function readerResourceLabel(resource: DiscoveryResource | undefined): string {
   return sentenceCaseLabel(resource.label)
 }
 
+
+/** Nom de coordonnée lecteur : label producteur déclaré, sinon vide (jamais le nom brut). */
+export function celluleCoordinateName(
+  resource: DiscoveryResource | undefined,
+  coordinateName: string,
+): string {
+  const coordinate = resource?.cellule?.coordinates.find((candidate) => candidate.name === coordinateName)
+  const raw = (coordinate as { label?: string } | undefined)?.label
+  return raw ? sentenceCaseLabel(raw) : ''
+}
 export function celluleLabel(
   resource: DiscoveryResource | undefined,
   cell: CelluleReference,

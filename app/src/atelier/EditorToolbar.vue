@@ -232,7 +232,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
                     if (!cell) return FIGURE_CHOISIR_LABEL
                     const res = (props.figureDiscovery ?? []).find((r: any) => r.resource_id === cell.resource)
                     const lbl = celluleLabel(res as any, cell)
-                    return lbl.resourceLabel || res?.label || cell.resource
+                    return lbl.resourceLabel || lbl.coordinateLabels.join(' · ') || FIGURE_CHOISIR_LABEL
                   })()
                 }}</span>
               </button>
