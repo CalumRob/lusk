@@ -24,8 +24,8 @@ Modèle is in the repository yet, and the short-link store of the Lien de partag
    writes. No second model of the content and no translation layer.
 2. **The schema is Lusk's and closed.** It allows only what CONTEXT.md « Texte d'un Cahier » and
    « Tableau » allow: two heading levels, lists, the listed marks, Tableau cells with their
-   attributes, no nested Tableau, no link except a Mention de source in reader content. Figures,
-   Images, Sélecteurs, inline numbers and Mentions de source are Lusk node types, rendered by Lusk's
+   attributes, no nested Tableau, no link in reader content (Mentions de source retired
+   2026-12-07). Figures, Images, Sélecteurs and inline numbers are Lusk node types, rendered by Lusk's
    own components; their attributes hold bindings (Cellule identities, Préréglage, encodings), never
    computed values. Colours are stored as token references for Couleurs prédéfinies, or as a value
    for a custom colour. Anything the schema does not allow is refused on load (as invalid content),

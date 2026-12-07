@@ -13,7 +13,7 @@
   « Modèle », « Page », « Feuille / Diapositive », « Tableau », « Couleur prédéfinie », « Format »,
   « Texte d'un Cahier » (Rangée, Encadré and Bloc retired 2026-12-05),
   « Figure », « Préréglage de figure », « Vue des données », « Sélecteur », « Image »,
-  « Sources (d'un Cahier) », « Mention de source », « Lien de partage ».
+  « Sources (d'un Cahier) », « Lien de partage » (« Mention de source » retired 2026-12-07).
 
 ## Context
 
@@ -40,9 +40,9 @@ author territory pages themselves rather than code them.
    territory, and the reader may change the comparison group as today. One Modèle per Thème serves
    every level to start; a Bloc may declare the levels it applies to.
 4. **Text is static; numbers are bound.** A Modèle's wording is the same for every territory. It
-   embeds inline numbers (a published Cellule, optionally with its rank, honest when absent) and
-   Mentions de source (live references resolved at render). Generated, data-adaptive readings
-   retire.
+   embeds inline numbers (a published Cellule, optionally with its rank, honest when absent).
+   Generated, data-adaptive readings retire. (Mentions de source, live references in text, were
+   retired 2026-12-07: sources are cited by the Sources page and each Figure's sources line.)
 5. **Published Modèles bind published Cellules only.** No Formule on a public page; a computation
    wanted there is published by the pipeline first. The ADR-0046 exception stays reader-only.
 6. **Figures are one small grammar** — rows (territories of a population, or the coordinates of a
