@@ -8,7 +8,7 @@ import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
-import { composeFigure } from '@/cahier/figure/grammar'
+import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -136,6 +136,16 @@ const display = computed(() => {
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
+let lastCohortSig = ''
+function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
+  const reads = cellulesLiees(s).map((cell) => ({ cell, level: s.rows.level }))
+  let out = ''
+  for (const r of reads) {
+    const c = cohorts.find((co) => co.level === r.level && co.cell.resource === r.cell.resource && JSON.stringify(co.cell.coordinates) === JSON.stringify(r.cell.coordinates))
+    out += c ? `${c.key}:${c.availability.status}:${c.values.length}|` : 'none|'
+  }
+  return out
+}
 function buildModel(): void {
   const s = spec.value
   const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
@@ -154,13 +164,16 @@ watch(
     const s = spec.value
     const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
-    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; return }
+    const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
+    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
     const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
-    const refs = [ctx.reference.value, ctx.cohorts.value, ctx.discovery.value] as const
-    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && refs[2] === lastComposeRefs[2]) return
+    const refs = [ctx.reference.value, ctx.discovery.value] as const
+    const sig = cohortSig(s, cohorts)
+    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && sig === lastCohortSig) return
     lastComposeKey = key
     lastComposeRefs = refs
+    lastCohortSig = sig
     buildModel()
   },
   { immediate: true },

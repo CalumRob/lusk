@@ -34,6 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [doc: CahierDocument]
   'insert-figure-request': []
+  'edit-figure-request': [encoding?: string]
   'editor-ready': [editor: Editor]
 }>()
 
@@ -207,7 +208,8 @@ const figureAttrs = computed(() => {
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
 const figureBuilderOpen = ref(false)
-watch(isFigure, (v) => { if (!v) figureBuilderOpen.value = false })
+const figureEditEncoding = ref<string | null>(null)
+watch(isFigure, (v) => { if (!v) { figureBuilderOpen.value = false; figureEditEncoding.value = null } })
 const figureMarkColor = computed(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   return spec?.colours?.mark ?? null
@@ -378,7 +380,7 @@ const toolbarActions = {
     else spec.colours = colours
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
-  editFigure: () => { figureBuilderOpen.value = !figureBuilderOpen.value },
+  editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
     const ed = editor.value
     if (!ed) return
@@ -388,7 +390,7 @@ const toolbarActions = {
     spec.display = { ...spec.display, [key]: value }
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
   },
-  closeFigureBuilder: () => { figureBuilderOpen.value = false },
+  closeFigureBuilder: () => { figureBuilderOpen.value = false; figureEditEncoding.value = null },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
     if (!ed) return
@@ -396,6 +398,7 @@ const toolbarActions = {
     if (!found) return
     ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
     figureBuilderOpen.value = false
+    figureEditEncoding.value = null
     syncFigureDefaults(ed)
   },
   removeFigure: () => {
@@ -436,6 +439,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-attrs="figureAttrs"
         :figure-mark-color="figureMarkColor"
         :figure-categories="figureCategories"
+        :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -467,7 +471,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
-        @edit-figure="() => toolbarActions.editFigure()"
+        @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
       />

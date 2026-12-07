@@ -1,8 +1,8 @@
 /**
- * La copie des Figures parle aux lecteurs (#1306, #1308).
+ * La copie des Figures parle aux lecteurs (#1306, #1308, #1327).
  *
  * Aucun vocabulaire interne ne doit atteindre l'écran : les lecteurs ne lisent
- * pas CONTEXT.md. La copie des Figures vit désormais dans l'unique module
+ * pas CONTEXT.md. La copie des Figures vit dans l'unique module
  * `@/cahier/content` ; ce test parcourt toutes ses chaînes exportées, puis les
  * textes et attributs lecteur littéraux des composants de la Figure.
  */
@@ -21,8 +21,7 @@ const VOCABULAIRE_INTERNE = /grammaire|pr[ée]r[ée]glage|marque|cellule|encodag
 const COMPOSANTS = [
   'cahier/figure/CahierFigure.vue',
   'cahier/figure/marks/CahierScatterCloud.vue',
-  'cahier/figure/CelluleSearch.vue',
-  'cahier/figure/FigureBuilder.vue',
+  'cahier/figure/DataChooser.vue',
 ]
 
 /** Les attributs dont la valeur est lue par une personne ou une technologie d'assistance. */
@@ -71,14 +70,14 @@ function chainesDuGabarit(source: string, nom: string): string[] {
 }
 
 describe('copie des Figures — aucun vocabulaire interne', () => {
-  it('n’expose aucun terme interne dans les chaînes du contenu unique', () => {
+  it("n'expose aucun terme interne dans les chaînes du contenu unique", () => {
     const fautes = [...chaines(contenu), ...chaines(prereglages)]
       .filter((texte) => VOCABULAIRE_INTERNE.test(texte))
 
     expect(fautes).toEqual([])
   })
 
-  it('n’expose aucun terme interne dans les textes et attributs des composants', () => {
+  it("n'expose aucun terme interne dans les textes et attributs des composants", () => {
     const fautes = COMPOSANTS.flatMap((chemin) => {
       const source = readFileSync(resolve(process.cwd(), 'src', chemin), 'utf8')
       return chainesDuGabarit(source, chemin).map((texte) => ({ chemin, texte }))
@@ -87,7 +86,7 @@ describe('copie des Figures — aucun vocabulaire interne', () => {
     expect(fautes).toEqual([])
   })
 
-  it('ne met aucun terme interne dans la description accessible du nuage', () => {
+  it("ne met aucun terme interne dans la description accessible du nuage", () => {
     expect(contenu.figurePlotLabel(2, 'Titre')).not.toMatch(VOCABULAIRE_INTERNE)
   })
 
@@ -99,10 +98,10 @@ describe('copie des Figures — aucun vocabulaire interne', () => {
   })
 
   it('garde des libellés de commande lisibles, sans jargon', () => {
-    expect(contenu.FIGURE_CHOISIR_INDICATEURS_LABEL).toBe('Choisir les indicateurs')
-    expect(contenu.FIGURE_AUTRE_STYLE_LABEL).toBe('Choisir un autre style de figure')
-    expect(contenu.FIGURE_CELLULE_INVALIDE_NIVEAU_TEXT)
-      .toBe('Cet indicateur n’est pas publié à ce niveau : il a été retiré.')
+    expect(contenu.FIGURE_SECTION_DONNEES_LABEL).toBe('Données')
+    expect(contenu.FIGURE_CHOISIR_LABEL).toBe('Choisir…')
+    expect(contenu.FIGURE_VALIDER_LABEL).toBe('Valider')
+    expect(contenu.FIGURE_AUCUNE_LABEL).toBe('Aucune')
     expect(contenu.FIGURE_ALIGNER_GAUCHE_LABEL).toBe('Aligner à gauche')
     expect(contenu.FIGURE_RETABLIR_LABEL).toBe('Rétablir')
   })

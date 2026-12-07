@@ -3,9 +3,11 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 
 const composeFigureMock = vi.fn()
+const cellulesLieesMock = vi.fn((spec: any) => Object.values(spec?.encodings ?? {}).filter(Boolean))
 
 vi.mock('@/cahier/figure/grammar', () => ({
-  composeFigure: (...args: any[]) => composeFigureMock(...args),
+  composeFigure: (...args: unknown[]) => (composeFigureMock as (...a: unknown[]) => unknown)(...args),
+  cellulesLiees: (...args: unknown[]) => (cellulesLieesMock as (...a: unknown[]) => unknown)(...args),
 }))
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'

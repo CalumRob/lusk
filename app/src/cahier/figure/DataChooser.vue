@@ -1,0 +1,616 @@
+<script setup lang="ts">
+/**
+ * Choix des données d'une Figure (#1327).
+ *
+ * Un seul choix pour toute la figure : type, puis un encodage à la fois.
+ * La liste des indicateurs se parcourt par Thème (ordre canonique) puis par
+ * nom ; la recherche filtre la même liste sur les noms et les valeurs de
+ * détail, sans classement par score. Le choix n'entre dans le document qu'au
+ * « Valider ».
+ */
+import { computed, ref, watch } from 'vue'
+
+import { celluleLabel } from '@/atelier/celluleLabels'
+import {
+  ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT, FIGURE_AUCUNE_LABEL,
+  FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
+  FIGURE_INDICATEUR_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
+  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FIGURE_VALIDER_LABEL, figureManqueLabel,
+} from '@/cahier/content'
+import { NOMS_THEMES } from '@/fiche/onglets'
+import { THEMES_CANONIQUES } from '@/payload/types'
+import { NOMS_TYPES } from '@/fiche/onglets'
+import { words } from './search'
+import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
+import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
+import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
+import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
+
+const props = withDefaults(defineProps<{
+  open: boolean
+  discovery: readonly FigureDiscoveryResource[]
+  loading: boolean
+  error: string | null
+  /** Niveau courant de la figure (ou niveau par défaut à l'insertion). */
+  level: FigureLevel
+  /** Spec existante en édition ; null à l'insertion. */
+  spec?: CahierFigureSpec | null
+  /** Encodage à ouvrir en premier (clic sur une rangée). */
+  targetEncoding?: FigureEncoding | null
+  prereglages?: readonly FigurePrereglage[]
+}>(), { spec: null, targetEncoding: null, prereglages: () => FIGURE_PREREGLAGES })
+
+const emit = defineEmits<{
+  save: [spec: CahierFigureSpec]
+  cancel: []
+  retry: []
+}>()
+
+/* ---------------------------------------------- état du brouillon */
+
+const draftPrereglageId = ref<string>(FIGURE_PREREGLAGES[0]!.id)
+const draftLevel = ref<FigureLevel>('commune')
+const draftEncodings = ref<Partial<Record<FigureEncoding, FigureCell | null>>>({})
+const activeEncoding = ref<FigureEncoding | null>(null)
+
+/* détail : ressource choisie + valeurs de coordonnées en cours */
+const selectedResourceId = ref<string | null>(null)
+const draftCoords = ref<Record<string, string>>({})
+const searchQuery = ref('')
+const detailFilters = ref<Record<string, string>>({})
+const mobileStep = ref<'list' | 'details'>('list')
+function isPhone() { return typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches }
+
+const prereglage = computed<FigurePrereglage>(() =>
+  props.prereglages.find((p) => p.id === draftPrereglageId.value) ?? props.prereglages[0]!)
+
+const requiredEncodings = computed<readonly FigureEncoding[]>(() => prereglage.value.encodings)
+function isRequired(enc: FigureEncoding): boolean { return requiredEncodings.value.includes(enc) }
+
+function resetDetail(): void {
+  selectedResourceId.value = null
+  draftCoords.value = {}
+  searchQuery.value = ''
+  detailFilters.value = {}
+  mobileStep.value = 'list'
+}
+
+function initFromProps(): void {
+  const s = props.spec
+  if (s) {
+    draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
+    draftLevel.value = s.rows.level
+    draftEncodings.value = { ...s.encodings }
+    const target = props.targetEncoding
+    const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings
+    activeEncoding.value = target ?? (req[0] ?? 'x')
+  } else {
+    draftPrereglageId.value = FIGURE_PREREGLAGES[0]!.id
+    draftLevel.value = props.level ?? 'commune'
+    draftEncodings.value = {}
+    // insertion : type d'abord, puis premier encodage requis
+    activeEncoding.value = (FIGURE_PREREGLAGES[0]!.encodings[0] ?? 'x') as FigureEncoding
+  }
+  resetDetail()
+  // if editing, load the active encoding's current cell into detail
+  if (s) loadEncodingIntoDetail(activeEncoding.value)
+}
+
+watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: true })
+
+function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
+  resetDetail()
+  if (!enc) return
+  const cell = draftEncodings.value[enc]
+  if (!cell) return
+  const res = props.discovery.find((r) => r.resource_id === cell.resource)
+  if (!res || !niveauAutorise(res, draftLevel.value)) return
+  selectedResourceId.value = res.resource_id
+  draftCoords.value = { ...cell.coordinates }
+}
+
+function selectEncoding(enc: FigureEncoding): void {
+  activeEncoding.value = enc
+  loadEncodingIntoDetail(enc)
+  mobileStep.value = 'list'
+}
+
+function nextRequiredEmpty(after: FigureEncoding | null): FigureEncoding | null {
+  const req = requiredEncodings.value
+  const start = after ? req.indexOf(after) + 1 : 0
+  for (let i = start; i < req.length; i++) {
+    const e = req[i]!
+    if (!celluleValide(draftEncodings.value[e])) return e
+  }
+  // from beginning
+  for (let i = 0; i < start && i < req.length; i++) {
+    const e = req[i]!
+    if (!celluleValide(draftEncodings.value[e])) return e
+  }
+  return null
+}
+
+function celluleValide(cell: FigureCell | null | undefined): boolean {
+  if (!cell) return false
+  const resource = props.discovery.find((r) => r.resource_id === cell.resource)
+  if (!resource) return false
+  if (!niveauAutorise(resource, draftLevel.value)) return false
+  // must have all declared coordinates
+  const coords = resource.cellule?.coordinates ?? []
+  return coords.every((c) => typeof cell.coordinates[c.name] === 'string' && cell.coordinates[c.name] !== '')
+}
+
+/* ---------------------------------------------- indicateurs (navigation) */
+
+const availableResources = computed(() =>
+  props.discovery
+    .filter((r) => r.cellule && niveauAutorise(r, draftLevel.value))
+    .slice()
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr')))
+
+interface ResourceHit {
+  resource: FigureDiscoveryResource
+  /** Valeur de détail qui a matché la recherche, pour l'afficher sous le nom. */
+  matchedDetail: string | null
+  /** Coordonnée/valeur à présélectionner quand on vient d'une recherche. */
+  preselect: { coordinate: string; value: string } | null
+}
+
+function textMatches(tokens: readonly string[], text: string): boolean {
+  if (!tokens.length) return true
+  const hay = words(text)
+  return tokens.every((token) => hay.some((w) => w.startsWith(token)))
+}
+
+const filteredGroups = computed(() => {
+  const tokens = words(searchQuery.value)
+  const groups: Array<{ id: string; label: string; items: ResourceHit[] }> = []
+  const byTheme = new Map<string, ResourceHit[]>()
+
+  for (const r of availableResources.value) {
+    const nameHay = `${r.label} ${r.resource_id.replace(/_/g, ' ')}`
+    const nameMatch = !tokens.length || textMatches(tokens, nameHay)
+    let matchedDetail: string | null = null
+    let preselect: { coordinate: string; value: string } | null = null
+    if (!nameMatch && tokens.length) {
+      // search on detail values
+      outer: for (const coord of r.cellule?.coordinates ?? []) {
+        for (const v of coord.values) {
+          const vHay = `${v.label ?? ''} ${v.value}`
+          if (textMatches(tokens, vHay)) {
+            matchedDetail = `${coord.name} : ${v.label ?? v.value}`
+            preselect = { coordinate: coord.name, value: v.value }
+            break outer
+          }
+        }
+      }
+      if (!matchedDetail) continue
+    }
+    const themeId = r.theme_id && (THEMES_CANONIQUES as readonly string[]).includes(r.theme_id) ? r.theme_id : '__autres__'
+    const arr = byTheme.get(themeId) ?? []
+    arr.push({ resource: r, matchedDetail, preselect })
+    byTheme.set(themeId, arr)
+  }
+
+  for (const theme of THEMES_CANONIQUES) {
+    const items = byTheme.get(theme)
+    if (items?.length) groups.push({ id: theme, label: NOMS_THEMES[theme], items })
+  }
+  const autres = byTheme.get('__autres__')
+  if (autres?.length) groups.push({ id: '__autres__', label: FIGURE_THEME_AUTRES_LABEL, items: autres })
+  return groups
+})
+
+function chooseResource(hit: ResourceHit): void {
+  const r = hit.resource
+  selectedResourceId.value = r.resource_id
+  const coords: Record<string, string> = {}
+  for (const coord of r.cellule?.coordinates ?? []) {
+    const fromSearch = hit.preselect && hit.preselect.coordinate === coord.name ? hit.preselect.value : null
+    const fromDefault = r.cellule?.default_point?.[coord.name]
+    const fromFirst = coord.values[0]?.value
+    const chosen = fromSearch ?? fromDefault ?? fromFirst
+    if (chosen) coords[coord.name] = chosen
+  }
+  draftCoords.value = coords
+  detailFilters.value = {}
+  // Auto-apply and move to next required encoding when the address is complete.
+  const enc = activeEncoding.value
+  if (enc) {
+    const complete = (r.cellule?.coordinates ?? []).every((c) => !!coords[c.name])
+    if (complete) {
+      draftEncodings.value = { ...draftEncodings.value, [enc]: { resource: r.resource_id, coordinates: { ...coords } } }
+      const next = nextRequiredEmpty(enc)
+      if (next && !isPhone()) { selectEncoding(next); return }
+      if (isPhone()) { mobileStep.value = 'details'; return }
+    }
+  }
+  if (isPhone()) mobileStep.value = 'details'
+}
+
+const selectedResource = computed(() =>
+  selectedResourceId.value ? props.discovery.find((r) => r.resource_id === selectedResourceId.value) ?? null : null)
+
+const selectedLabel = computed(() => {
+  if (!selectedResource.value) return null
+  return celluleLabel(selectedResource.value, {
+    resource: selectedResource.value.resource_id,
+    coordinates: draftCoords.value,
+  })
+})
+
+function detailValues(coordName: string) {
+  const res = selectedResource.value
+  const coord = res?.cellule?.coordinates.find((c) => c.name === coordName)
+  if (!coord) return []
+  const q = detailFilters.value[coordName] ?? ''
+  const tokens = words(q)
+  if (!tokens.length) return coord.values
+  return coord.values.filter((v) => textMatches(tokens, `${v.label ?? ''} ${v.value}`))
+}
+
+function setCoord(name: string, value: string): void {
+  draftCoords.value = { ...draftCoords.value, [name]: value }
+}
+
+function clearEncoding(enc: FigureEncoding): void {
+  draftEncodings.value = { ...draftEncodings.value, [enc]: null }
+  if (activeEncoding.value === enc) {
+    resetDetail()
+  }
+}
+
+/* ---------------------------------------------- appliquer / valider */
+
+function applyCurrentToEncoding(): boolean {
+  const enc = activeEncoding.value
+  if (!enc) return false
+  const res = selectedResource.value
+  if (!res) return false
+  // all coordinates must be selected
+  const coords = res.cellule?.coordinates ?? []
+  for (const c of coords) {
+    if (!draftCoords.value[c.name]) return false
+  }
+  draftEncodings.value = {
+    ...draftEncodings.value,
+    [enc]: { resource: res.resource_id, coordinates: { ...draftCoords.value } },
+  }
+  return true
+}
+
+function confirmEncoding(): void {
+  if (!applyCurrentToEncoding()) return
+  const next = nextRequiredEmpty(activeEncoding.value)
+  if (next) {
+    selectEncoding(next)
+  } else {
+    // stay, but mark as applied
+    // move to next empty optional if any
+    const opt = (FIGURE_ENCODINGS as readonly FigureEncoding[]).find((e) => !isRequired(e) && !celluleValide(draftEncodings.value[e]) && e !== activeEncoding.value)
+    if (opt) selectEncoding(opt)
+  }
+}
+
+const missingRequired = computed<FigureEncoding[]>(() =>
+  requiredEncodings.value.filter((e) => !celluleValide(draftEncodings.value[e])))
+
+const canValidate = computed(() => missingRequired.value.length === 0)
+
+const validationReason = computed(() => {
+  const m = missingRequired.value[0]
+  return m ? figureManqueLabel(m) : null
+})
+
+function validate(): void {
+  // if there is a pending selection in detail for the active encoding, apply it first when valid
+  if (activeEncoding.value && selectedResource.value) {
+    const res = selectedResource.value
+    const coords = res.cellule?.coordinates ?? []
+    const complete = coords.every((c) => !!draftCoords.value[c.name])
+    if (complete) {
+      draftEncodings.value = {
+        ...draftEncodings.value,
+        [activeEncoding.value]: { resource: res.resource_id, coordinates: { ...draftCoords.value } },
+      }
+    }
+  }
+  if (!canValidate.value) return
+  const encodings: Partial<Record<FigureEncoding, FigureCell>> = {}
+  for (const enc of FIGURE_ENCODINGS) {
+    const cell = draftEncodings.value[enc]
+    if (cell && celluleValide(cell)) encodings[enc] = cell
+  }
+  const spec: CahierFigureSpec = {
+    prereglage: prereglage.value.id,
+    mark: prereglage.value.mark,
+    rows: { kind: 'level', level: draftLevel.value },
+    encodings,
+    display: props.spec?.display ?? displayedByDefault(),
+    texts: props.spec?.texts ?? {},
+    alignments: props.spec?.alignments,
+    colours: props.spec?.colours,
+  }
+  emit('save', spec)
+}
+
+function onCancel(): void { emit('cancel') }
+
+function onPrereglageChange(id: string): void {
+  draftPrereglageId.value = id
+  const next = props.prereglages.find((p) => p.id === id) ?? props.prereglages[0]!
+  // keep encodings that still apply
+  const kept: Partial<Record<FigureEncoding, FigureCell | null>> = {}
+  for (const enc of next.encodings) {
+    const cell = draftEncodings.value[enc]
+    if (cell && celluleValideFor(cell, next)) kept[enc] = cell
+  }
+  // also keep optional encodings if valid
+  for (const enc of FIGURE_ENCODINGS) {
+    if (next.encodings.includes(enc)) continue
+    const cell = draftEncodings.value[enc]
+    if (cell && celluleValide(cell)) kept[enc] = cell
+  }
+  draftEncodings.value = kept
+  // move to first required empty
+  const firstEmpty = next.encodings.find((e) => !celluleValide(kept[e])) ?? next.encodings[0] ?? null
+  activeEncoding.value = firstEmpty
+  loadEncodingIntoDetail(activeEncoding.value)
+}
+
+function celluleValideFor(cell: FigureCell | null | undefined, _p: FigurePrereglage): boolean {
+  return celluleValide(cell)
+}
+
+function encodingStateLabel(enc: FigureEncoding): string {
+  const cell = draftEncodings.value[enc]
+  if (!cell) return FIGURE_CHOISIR_LABEL
+  const res = props.discovery.find((r) => r.resource_id === cell.resource)
+  if (!res) return FIGURE_CHOISIR_LABEL
+  return celluleLabel(res, cell).resourceLabel || res.label
+}
+
+function startInsert(): void {
+  // move from type selection to first encoding
+  const first = requiredEncodings.value[0] ?? 'x'
+  selectEncoding(first)
+}
+
+const isInsertStart = computed(() => !props.spec && activeEncoding.value === null)
+
+function onLevelChange(next: FigureLevel): void {
+  draftLevel.value = next
+  // drop invalid cells
+  const kept: Partial<Record<FigureEncoding, FigureCell | null>> = {}
+  for (const enc of FIGURE_ENCODINGS) {
+    const cell = draftEncodings.value[enc]
+    if (cell && celluleValide(cell)) kept[enc] = cell
+    else if (cell) kept[enc] = null
+  }
+  draftEncodings.value = kept
+  if (activeEncoding.value) loadEncodingIntoDetail(activeEncoding.value)
+}
+</script>
+
+<template>
+  <div v-if="open" class="choix-donnees" role="dialog" aria-modal="true" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+    <div class="choix-donnees__entete">
+      <div class="choix-donnees__type">
+        <span class="choix-donnees__label">{{ FIGURE_TYPE_LABEL }}</span>
+        <div class="choix-donnees__types">
+          <button
+            v-for="p in props.prereglages"
+            :key="p.id"
+            type="button"
+            class="choix-donnees__type-btn"
+            :aria-pressed="p.id === draftPrereglageId"
+            @click="onPrereglageChange(p.id)"
+          >{{ p.label }}</button>
+        </div>
+      </div>
+
+      <div class="choix-donnees__strip" aria-label="Encodages">
+        <button
+          v-for="enc in FIGURE_ENCODINGS"
+          :key="enc"
+          type="button"
+          class="choix-donnees__enc"
+          :class="{ 'choix-donnees__enc--actif': activeEncoding === enc, 'choix-donnees__enc--rempli': celluleValide(draftEncodings[enc]) }"
+          :aria-pressed="activeEncoding === enc"
+          @click="selectEncoding(enc)"
+        >
+          <span class="choix-donnees__enc-nom">
+            {{ FIGURE_ENCODING_COURT_LABELS[enc] }}
+            <span v-if="isRequired(enc)" class="choix-donnees__requis" aria-hidden="true">*</span>
+          </span>
+          <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
+        </button>
+      </div>
+
+      <label class="choix-donnees__niveau">
+        <span>{{ FIGURE_NIVEAU_LABEL }}</span>
+        <select :value="draftLevel" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
+          <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
+        </select>
+      </label>
+    </div>
+
+    <p v-if="props.loading" class="choix-donnees__etat" role="status">Chargement…</p>
+    <div v-else-if="props.error" class="choix-donnees__etat" role="alert">
+      <p>{{ props.error }}</p>
+      <button type="button" class="choix-donnees__retry" @click="emit('retry')">{{ FIGURE_RETENTER_LABEL }}</button>
+    </div>
+
+    <div v-else class="choix-donnees__corps">
+      <div v-if="isInsertStart" class="choix-donnees__debut">
+        <p class="choix-donnees__debut-texte">{{ prereglage.description }}</p>
+        <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" @click="startInsert">{{ FIGURE_CHOISIR_LABEL }}</button>
+      </div>
+
+      <template v-else>
+        <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
+          <label class="choix-donnees__recherche">
+            <span class="choix-donnees__label">{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
+            <input
+              v-model="searchQuery"
+              class="choix-donnees__champ"
+              type="search"
+              autocomplete="off"
+              :placeholder="FIGURE_RECHERCHER_INDICATEUR_LABEL"
+            />
+          </label>
+
+          <div class="choix-donnees__liste" aria-label="Indicateurs">
+            <button
+              v-if="activeEncoding && !isRequired(activeEncoding)"
+              type="button"
+              class="choix-donnees__item choix-donnees__item--aucune"
+              :aria-pressed="!draftEncodings[activeEncoding]"
+              @click="clearEncoding(activeEncoding!); const n = nextRequiredEmpty(activeEncoding); if (n) selectEncoding(n)"
+            >
+              <span class="choix-donnees__item-label">{{ FIGURE_AUCUNE_LABEL }}</span>
+            </button>
+            <div v-for="group in filteredGroups" :key="group.id" class="choix-donnees__groupe">
+              <p class="choix-donnees__theme">{{ group.label }}</p>
+              <ul class="choix-donnees__items">
+                <li v-for="hit in group.items" :key="hit.resource.resource_id">
+                  <button
+                    type="button"
+                    class="choix-donnees__item"
+                    :aria-pressed="selectedResourceId === hit.resource.resource_id"
+                    @click="chooseResource(hit)"
+                  >
+                    <span class="choix-donnees__item-label">{{ hit.resource.label }}</span>
+                    <span v-if="hit.matchedDetail" class="choix-donnees__item-detail">{{ hit.matchedDetail }}</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+            <p v-if="!filteredGroups.length" class="choix-donnees__vide">{{ FIGURE_AUCUN_INDICATEUR_TEXT }}</p>
+          </div>
+        </div>
+
+        <div class="choix-donnees__droite" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'list' }">
+          <button v-if="isPhone()" type="button" class="choix-donnees__back" @click="mobileStep = 'list'">← {{ FIGURE_INDICATEUR_LABEL }}</button>
+          <template v-if="selectedResource">
+            <div class="choix-donnees__resultat">
+              <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
+              <p class="choix-donnees__resultat-nom">{{ selectedLabel?.resourceLabel }}</p>
+              <p v-if="selectedLabel?.coordinateLabels.length" class="choix-donnees__resultat-coords">{{ selectedLabel?.coordinateLabels.join(' · ') }}</p>
+              <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? 'sans unité' }}</p>
+            </div>
+
+            <div class="choix-donnees__details">
+              <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
+              <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
+                <label class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ coord.name }}</label>
+                <input
+                  :id="`detail-filter-${coord.name}`"
+                  v-model="detailFilters[coord.name]"
+                  class="choix-donnees__champ choix-donnees__champ--detail"
+                  type="search"
+                  autocomplete="off"
+                  :placeholder="coord.name"
+                />
+                <ul class="choix-donnees__valeurs">
+                  <li v-for="v in detailValues(coord.name)" :key="v.value">
+                    <button
+                      type="button"
+                      class="choix-donnees__valeur"
+                      :aria-pressed="draftCoords[coord.name] === v.value"
+                      @click="setCoord(coord.name, v.value)"
+                    >{{ v.label ?? v.value }}</button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="choix-donnees__detail-actions">
+              <button type="button" class="choix-donnees__btn" @click="confirmEncoding">Choisir cet indicateur</button>
+              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
+            </div>
+          </template>
+
+          <template v-else>
+            <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
+            <button v-if="activeEncoding && !isRequired(activeEncoding)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
+          </template>
+        </div>
+      </template>
+    </div>
+
+    <footer class="choix-donnees__pied">
+      <p v-if="validationReason" class="choix-donnees__raison" role="status">{{ validationReason }}</p>
+      <div class="choix-donnees__actions">
+        <button type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="onCancel">{{ ANNULER_LABEL }}</button>
+        <button type="button" class="choix-donnees__btn choix-donnees__btn--principal" :disabled="!canValidate" @click="validate">{{ FIGURE_VALIDER_LABEL }}</button>
+      </div>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.choix-donnees { display: grid; gap: var(--space-3); width: min(720px, 100%); max-width: 100%; color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__entete { display: grid; gap: var(--space-3); }
+.choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
+.choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
+.choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.choix-donnees__strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.choix-donnees__enc { display: grid; gap: 2px; text-align: left; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.choix-donnees__enc--actif { outline: 2px solid var(--red); outline-offset: 1px; }
+.choix-donnees__enc--rempli .choix-donnees__enc-valeur { color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__enc-nom { font: 600 0.82rem/1.2 var(--font-body); color: var(--text-secondary); }
+.choix-donnees__enc-valeur { font: 400 0.82rem/1.3 var(--font-body); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.choix-donnees__requis { color: var(--red); margin-left: 2px; }
+.choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
+.choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
+.choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; align-items: start; }
+.choix-donnees__gauche, .choix-donnees__droite { min-width: 0; display: grid; gap: var(--space-3); }
+.choix-donnees__champ { box-sizing: border-box; width: 100%; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
+.choix-donnees__champ--detail { min-height: 2rem; font-size: 0.85rem; }
+.choix-donnees__liste { max-height: 360px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }
+.choix-donnees__theme { margin: 8px 0 4px; font: 700 0.8rem/1.3 var(--font-body); color: var(--red); text-transform: none; }
+.choix-donnees__items { list-style: none; margin: 0; padding: 0; display: grid; }
+.choix-donnees__item { width: 100%; text-align: left; padding: 0.35rem 0.25rem; border: 0; border-bottom: 1px solid var(--red-soft); background: transparent; color: inherit; font: inherit; cursor: pointer; display: grid; gap: 2px; }
+.choix-donnees__item:hover, .choix-donnees__item:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
+.choix-donnees__item[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.choix-donnees__item-label { font: 500 0.92rem/1.3 var(--font-body); }
+.choix-donnees__item-detail { font: 400 0.8rem/1.3 var(--font-body); color: var(--text-secondary); }
+.choix-donnees__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.choix-donnees__resultat { display: grid; gap: 2px; padding: 0.5rem 0.6rem; border: 1px solid var(--red-soft); }
+.choix-donnees__resultat-nom { margin: 0; font: 600 1rem/1.3 var(--font-body); }
+.choix-donnees__resultat-coords { margin: 0; font: 400 0.85rem/1.4 var(--font-body); }
+.choix-donnees__resultat-unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.choix-donnees__details { display: grid; gap: var(--space-3); max-height: 360px; overflow: auto; }
+.choix-donnees__detail { display: grid; gap: 4px; }
+.choix-donnees__detail-label { font: 600 0.82rem/1.3 var(--font-body); }
+.choix-donnees__valeurs { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 160px; overflow: auto; border: 1px solid color-mix(in srgb, var(--cahier-default) 12%, transparent); }
+.choix-donnees__valeur { width: 100%; text-align: left; padding: 0.25rem 0.4rem; border: 0; background: transparent; color: inherit; font: 400 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__valeur:hover, .choix-donnees__valeur:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
+.choix-donnees__valeur[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 10%, transparent); font-weight: 600; }
+.choix-donnees__pied { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--red-soft); }
+.choix-donnees__raison { margin: 0; color: var(--red); font: var(--type-figure-legend); }
+.choix-donnees__actions { display: flex; gap: 8px; margin-left: auto; }
+.choix-donnees__btn { min-height: 2.4rem; padding: 0.4rem 0.9rem; border: 1px solid var(--red); background: transparent; color: var(--red); font: 600 0.9rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__btn--principal { background: transparent; }
+.choix-donnees__btn--principal:hover:not(:disabled) { background: var(--red); color: var(--paper); }
+.choix-donnees__btn--principal:disabled { opacity: 0.45; cursor: not-allowed; }
+.choix-donnees__btn--secondaire { border-color: color-mix(in srgb, var(--cahier-default) 35%, transparent); color: var(--editorial-ink, var(--ink)); }
+.choix-donnees__retry { padding: 0; border: 0; background: transparent; color: var(--red); text-decoration: underline; cursor: pointer; font: inherit; }
+.choix-donnees__debut { grid-column: 1 / -1; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4) 0; }
+.choix-donnees__debut-texte { margin: 0; color: var(--text-secondary); font: 400 0.95rem/1.45 var(--font-body); }
+.choix-donnees__detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.choix-donnees__back { justify-self: start; padding: 0; border: 0; background: transparent; color: var(--red); font: 500 0.9rem/1.3 var(--font-body); text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 760px) {
+  .choix-donnees__pane--hidden-mobile { display: none !important; }
+  .choix-donnees { width: 100%; min-height: 100%; }
+  .choix-donnees__corps { grid-template-columns: 1fr; }
+  .choix-donnees__strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choix-donnees__liste { max-height: 40vh; }
+  .choix-donnees__details { max-height: none; }
+}
+</style>

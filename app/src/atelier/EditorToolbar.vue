@@ -3,12 +3,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, Columns3, Combine, Highlighter, Image as ImageIcon,
-  Italic, List, ListOrdered, Minus, PaintBucket, PanelBottom, PanelLeft, PanelRight, PanelTop,
+  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
+  Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
-import type { FigureDisplay } from '@/cahier/figure/types'
+import type { FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
+import { celluleLabel } from '@/atelier/celluleLabels'
+import {
+  FIGURE_CHOISIR_LABEL, FIGURE_ENCODING_COURT_LABELS,
+  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL,
+} from '@/cahier/content'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
 const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import { PADDINGS_CELLULE } from '@/cahier/document'
@@ -33,6 +40,7 @@ const props = defineProps<{
   figureAttrs?: Record<string, unknown> | null
   figureMarkColor?: string | null
   figureCategories?: Array<{ key: string; label: string; color: string }>
+  figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -50,13 +58,13 @@ const emit = defineEmits<{
   setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
   setFigureCategoryColor: [key: string, color: string | null]
-  editFigure: []
+  editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
 }>()
 
 const ouvert = ref('')
-const figureSection = ref('donnees')
+const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees']))
 const figurePanelOpen = ref(false)
 const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
@@ -74,7 +82,12 @@ function basculerFigurePanneau() {
   })
 }
 function basculer(n: string) { ouvert.value = ouvert.value === n ? '' : n }
-function basculerSection(n: string) { figureSection.value = figureSection.value === n ? '' : n }
+function basculerSection(n: string) {
+  const next = new Set(figureSectionsOuvertes.value)
+  if (next.has(n)) next.delete(n); else next.add(n)
+  figureSectionsOuvertes.value = next
+}
+function sectionOuverte(n: string) { return figureSectionsOuvertes.value.has(n) }
 function toggle(name: string) { if (ouvert.value === name) { ouvert.value = ''; categorieOuverte.value = null } else { ouvert.value = name; if (name !== 'figureCategory') categorieOuverte.value = null } }
 function pick(action: () => void) { action(); ouvert.value = ''; categorieOuverte.value = null }
 const figureDisplay = computed(() => {
@@ -196,15 +209,43 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
       <div v-if="!isPhone || figurePanelOpen" class="ed-figure-panel">
         <div class="ed-figure-sections">
           <div class="ed-figure-section-wrap">
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'donnees'" @mousedown.prevent @click="basculerSection('donnees')">Données</button>
-            <div v-if="figureSection === 'donnees'" class="ed-figure-section" role="group" aria-label="Données">
-              <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('editFigure')">Modifier la figure</button>
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('donnees')" @mousedown.prevent @click="basculerSection('donnees')">
+              <component :is="sectionOuverte('donnees') ? ChevronDown : ChevronRight" :size="14" />
+              <Database :size="14" />
+              <span>{{ FIGURE_SECTION_DONNEES_LABEL }}</span>
+            </button>
+            <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+              <p class="ed-figure-type">{{ (figureAttrs as any)?.spec?.prereglage === 'nuage' ? 'Nuage de points' : ((figureAttrs as any)?.spec?.prereglage ?? '') }}</p>
+              <button
+                v-for="enc in FIGURE_ENCODINGS"
+                :key="enc"
+                type="button"
+                class="ed-figure-row"
+                @mousedown.prevent
+                @click="emit('editFigure', enc as FigureEncoding)"
+              >
+                <span class="ed-figure-row__label">{{ FIGURE_ENCODING_COURT_LABELS[enc as FigureEncoding] }} :</span>
+                <span class="ed-figure-row__value">{{
+                  (() => {
+                    const spec = (figureAttrs as any)?.spec
+                    const cell = spec?.encodings?.[enc]
+                    if (!cell) return FIGURE_CHOISIR_LABEL
+                    const res = (props.figureDiscovery ?? []).find((r: any) => r.resource_id === cell.resource)
+                    const lbl = celluleLabel(res as any, cell)
+                    return lbl.resourceLabel || res?.label || cell.resource
+                  })()
+                }}</span>
+              </button>
             </div>
           </div>
 
           <div class="ed-figure-section-wrap">
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'afficher'" @mousedown.prevent @click="basculerSection('afficher')">Afficher</button>
-            <div v-if="figureSection === 'afficher'" class="ed-figure-section" role="group" aria-label="Afficher">
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('afficher')" @mousedown.prevent @click="basculerSection('afficher')">
+              <component :is="sectionOuverte('afficher') ? ChevronDown : ChevronRight" :size="14" />
+              <Eye :size="14" />
+              <span>{{ FIGURE_SECTION_AFFICHER_LABEL }}</span>
+            </button>
+            <div v-if="sectionOuverte('afficher')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_AFFICHER_LABEL">
               <label class="ed-check"><input type="checkbox" :checked="figureDisplay.title" @change="emit('setFigureDisplay', 'title', ($event.target as HTMLInputElement).checked)" /> Titre</label>
               <label class="ed-check"><input type="checkbox" :checked="figureDisplay.subtitle" @change="emit('setFigureDisplay', 'subtitle', ($event.target as HTMLInputElement).checked)" /> Sous-titre</label>
               <label class="ed-check"><input type="checkbox" :checked="figureDisplay.axisTitles" @change="emit('setFigureDisplay', 'axisTitles', ($event.target as HTMLInputElement).checked)" /> Titres des axes</label>
@@ -214,8 +255,12 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
           </div>
 
           <div class="ed-figure-section-wrap">
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'mise-en-page'" @mousedown.prevent @click="basculerSection('mise-en-page')">Mise en page</button>
-            <div v-if="figureSection === 'mise-en-page'" class="ed-figure-section" role="group" aria-label="Mise en page">
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('mise-en-page')" @mousedown.prevent @click="basculerSection('mise-en-page')">
+              <component :is="sectionOuverte('mise-en-page') ? ChevronDown : ChevronRight" :size="14" />
+              <LayoutGrid :size="14" />
+              <span>{{ FIGURE_SECTION_MISE_EN_PAGE_LABEL }}</span>
+            </button>
+            <div v-if="sectionOuverte('mise-en-page')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_MISE_EN_PAGE_LABEL">
               <div class="ed-group" aria-label="Largeur">
                 <span class="ed-panel__label">Largeur</span>
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureAttrs?.width ?? 'full') === 'full'" title="Pleine largeur" aria-label="Pleine largeur" @mousedown.prevent @click="emit('setFigureAttr','width','full')">100%</button>
@@ -239,8 +284,12 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
           </div>
 
           <div class="ed-figure-section-wrap">
-            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-pressed="figureSection === 'couleurs'" @mousedown.prevent @click="basculerSection('couleurs')">Couleurs</button>
-            <div v-if="figureSection === 'couleurs'" class="ed-figure-section" role="group" aria-label="Couleurs">
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('couleurs')" @mousedown.prevent @click="basculerSection('couleurs')">
+              <component :is="sectionOuverte('couleurs') ? ChevronDown : ChevronRight" :size="14" />
+              <Palette :size="14" />
+              <span>{{ FIGURE_SECTION_COULEURS_LABEL }}</span>
+            </button>
+            <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
               <div class="ed-group" aria-label="Couleur">
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
               </div>
@@ -449,7 +498,13 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 }
 .ed-figure-section-wrap { display: grid; gap: 4px; }
 .ed-figure-section { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; }
-.ed-btn--section { font-weight: 600; }
+.ed-btn--section { font-weight: 600; gap: 6px; justify-content: flex-start; }
+.ed-figure-section--donnees { flex-direction: column; align-items: stretch; }
+.ed-figure-type { margin: 0; font-size: 12px; color: var(--editorial-muted, var(--muted, #666)); }
+.ed-figure-row { display: flex; gap: 6px; align-items: baseline; width: 100%; padding: 4px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ed-figure-row:hover, .ed-figure-row:focus-visible { text-decoration: underline; outline: none; }
+.ed-figure-row__label { color: var(--editorial-muted, var(--muted, #666)); flex: 0 0 auto; }
+.ed-figure-row__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-context-label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }

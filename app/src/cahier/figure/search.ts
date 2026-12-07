@@ -42,14 +42,14 @@ const SCORE_TOKEN_CONSUMED = 2
 const SCORE_TOKEN_UNMATCHED = -4
 const SCORE_DEFAULT_POINT_AXIS = 2
 
-const fold = (text: string): string =>
+export const fold = (text: string): string =>
   text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLocaleLowerCase('fr-FR')
     .replace(/[’']/g, ' ')
 
-const words = (text: string): string[] =>
+export const words = (text: string): string[] =>
   fold(text).split(/[^a-z0-9<+]+/).filter((word) => word.length > 0)
 
 /** Un jeton numérique ne s'adresse qu'à un mot numérique exact (2015 ≠ 15). */
