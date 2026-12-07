@@ -1177,6 +1177,10 @@ def test_collection_cellule_store_answers_every_endpoint_identically_except_abse
         assert _declared_rule(answers['cellule']['couverture_programmes:facts']) == 'no'
         assert _declared_rule(answers['cellule']['subventions_par_domaine:facts']) == 'missing'
 
+        # Storage is cellule (switched above); stale legacy rows must not leak.
+        for rid, _kind in resources:
+            fixture.publisher.execute(
+                "UPDATE resource_publication SET storage='cellule' WHERE resource_id=%s", (rid,))
         _stale_collection_legacy_rows(fixture.publisher)
         stale = _read_collection_answers(fixture.client, fixture.publisher, resources)
         for label in legacy:
