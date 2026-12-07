@@ -297,7 +297,7 @@ function confirmEncoding(): void {
   if (next) {
     selectEncoding(next)
   } else {
-    // stay; no required encoding left empty.
+    validate()
   }
 }
 
