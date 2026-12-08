@@ -10,7 +10,7 @@ import { Fragment } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
-import { extensionsCahier, dansTableau } from './editorSchema'
+import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
@@ -133,6 +133,17 @@ const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 
+/**
+ * Changes a figure's own attributes (spec, width, display…). `setNodeMarkup` spans the
+ * whole figure, its text nodes included; without the marker, the auto-text extension
+ * would read it as an author edit and freeze every text (`auto: false`).
+ */
+function setFigureAttrs(ed: Editor, pos: number, attrs: Record<string, unknown>): void {
+  const tr = ed.state.tr.setNodeMarkup(pos, undefined, attrs)
+  tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
+  ed.view.dispatch(tr)
+}
+
 function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   if (!ed || !figureCtx) return
   const reference = figureCtx.reference.value as any
@@ -178,8 +189,10 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
 
 if (figureCtx) {
   watch(
-    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value] as const,
-    () => syncFigureDefaults(),
+    // The end of loading counts too: cohorts may land while `loading` is still true, and the
+    // sync is a no-op then. A sync with nothing to change dispatches nothing.
+    () => [figureCtx.reference.value, figureCtx.cohorts.value, figureCtx.discovery.value, figureCtx.loading.value] as const,
+    () => { if (!figureCtx.loading.value) syncFigureDefaults() },
   )
 }
 watch(editor, (ed) => { if (ed) syncFigureDefaults(ed) })
@@ -348,8 +361,7 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const tr = ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, [name]: value })
-    ed.view.dispatch(tr)
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, [name]: value })
   },
   setFigureMarkColor: (color: string | null) => {
     const ed = editor.value
@@ -362,7 +374,7 @@ const toolbarActions = {
     else delete colours.mark
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
-    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
   setFigureCategoryColor: (key: string, color: string | null) => {
     const ed = editor.value
@@ -378,7 +390,7 @@ const toolbarActions = {
     else colours.categories = categories
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
-    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
   editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
@@ -388,7 +400,7 @@ const toolbarActions = {
     if (!found) return
     const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
     spec.display = { ...spec.display, [key]: value }
-    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
   closeFigureBuilder: () => { figureBuilderOpen.value = false; figureEditEncoding.value = null },
   applyFigureSpec: (spec: CahierFigureSpec) => {
@@ -396,7 +408,7 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    ed.view.dispatch(ed.state.tr.setNodeMarkup(found.pos, undefined, { ...found.node.attrs, spec }))
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
     figureBuilderOpen.value = false
     figureEditEncoding.value = null
     syncFigureDefaults(ed)
