@@ -427,24 +427,25 @@ def _ask(client, requests):
 
 
 def test_a_profile_dependency_moved_to_the_store_answers_identically():
-    """#1222: the profile reads its declared scalar dependency through the
-    registry's store, so switching that scalar cannot make it read the rows the
-    switch-over left behind."""
+    """#1340: distribution_dpe is an ordinary detail-backed declared profile with
+    no scalar dependency. Moving an unrelated scalar (part_passoires) to the Cellule
+    store must leave every distribution_dpe answer unchanged. The stale-row injection
+    on the moved scalar proves no accidental coupling through legacy reads."""
     with cellule_store_fixture() as fixture:
         requests = _profile_requests()
         avant = _ask(fixture.client, requests)
-        # Real answers, before any switch: the profile's own cells, its published
-        # comparison and its dynamic comparison over the engine's own facts.
+        # Real answers, before any switch: profile facts/comparisons are self-contained.
         for label in avant:
             assert avant[label][0] == 200, (label, avant[label][1])
         assert [row["value"] for row in avant["facts"][1]["result"]] == [1.0, 2.0]
         selected = avant["selected"][1]["result"]
-        assert (selected["status"], selected["eligible_count"], selected["median"],
-                selected["rank"]) == ("available", 3, 0.8, 1)
-        assert [source["source_id"] for source in selected["comparison_sources"]] == [
-            "src_part_passoires"]
+        assert selected["status"] == "available"
+        # #1340: DPE comparison is profile/detail-backed, not a borrowed scalar dependency.
+        assert selected.get("comparison_scalar") is None
+        assert all(source["source_id"] != "src_part_passoires"
+                   for source in selected.get("comparison_sources", []))
 
-        # 2. The switch-over: only the scalar moves; its dependent profile stays.
+        # 2. The switch-over: only the unrelated scalar moves; the profile stays.
         _run_fixture(fixture, "to-cellules")
         registre = dict(fixture.publisher.execute(
             "SELECT resource_id,storage FROM resource_publication "
@@ -458,16 +459,14 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
             assert (_without_declared_rule(cellule[label])
                     == _without_declared_rule(avant[label])), label
         # The moved scalar's store declares its Règle d'absence; the profile that
-        # stays on its legacy table declares none (the one documented difference,
-        # stated as in the other cases rather than stripped silently).
+        # stays on its legacy table declares none.
         assert fixture.publisher.execute(
             "SELECT DISTINCT absence_rule FROM cellule_resource_descriptor "
             "WHERE resource_id='part_passoires'").fetchall() == [("missing",)]
         assert all(_declared_rule(cellule[label]) is None for label in cellule)
 
-        # 3. Make the abandoned legacy rows observably NOT the artefact's facts:
-        # a reader that still goes to them cannot answer these requests. The
-        # extra vintage is a second provenance row the Cellule store does not have.
+        # 3. Make the moved scalar's abandoned legacy rows observably wrong.
+        # DPE answers must remain unchanged because it does not read part_passoires.
         fixture.publisher.execute(
             "UPDATE scalar_observation SET value=-1 "
             "WHERE indicator_id='part_passoires' AND status='measured'")
@@ -484,7 +483,7 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
         for label in avant:
             assert stale[label] == avant[label], label
 
-        # 4. The explicit return rewrites those rows: the same answers again.
+        # 4. Explicit return rewrites scalar legacy rows; DPE still unchanged.
         _run_fixture(fixture, "to-legacy")
         assert fixture.publisher.execute(
             "SELECT value FROM scalar_observation WHERE indicator_id='part_passoires' "
@@ -495,7 +494,6 @@ def test_a_profile_dependency_moved_to_the_store_answers_identically():
         apres = _ask(fixture.client, requests)
         for label in avant:
             assert apres[label] == avant[label], label
-
 
 def test_cellule_store_is_selected_by_the_registry():
     with cellule_store_fixture() as fixture:

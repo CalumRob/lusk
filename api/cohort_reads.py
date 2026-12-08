@@ -225,12 +225,15 @@ def _profile_context(conn, item, cohort, fields):
         raise HTTPException(503, "Declared profile publication is unavailable")
     if not profiles:
         publication_unavailable("profile", "Declared profile publication is unavailable")
-    descriptor = conn.execute("""SELECT indicator_id,theme_id,label,unit,allowed_levels,completeness,
-        descriptor_version,comparison_detail,comparison_sex,comparison_direction,denominator_semantics,detail_units_required
+    row = conn.execute("""SELECT indicator_id,theme_id,label,unit,allowed_levels,completeness,
+        descriptor_version,comparison_detail,comparison_sex,comparison_direction,comparison_scalar,required_scalar_version,denominator_semantics,detail_units_required
         FROM profile_descriptor WHERE indicator_id=%s""", (item.resource,)).fetchone()
-    if not descriptor:
+    if not row:
         publication_unavailable("profile", "Declared profile publication is unavailable")
-    if item.target.type not in descriptor[4]:
+    descriptor = dict(zip(("indicator_id", "theme_id", "label", "unit", "allowed_levels", "completeness",
+        "descriptor_version", "comparison_detail", "comparison_sex", "comparison_direction",
+        "comparison_scalar", "required_scalar_version", "denominator_semantics", "detail_units_required"), row))
+    if item.target.type not in descriptor["allowed_levels"]:
         raise HTTPException(422, "Profile is not declared for this cohort level")
     axes = conn.execute("""SELECT axis_name,axis_key,label,ordinal,unit FROM profile_axis
         WHERE indicator_id=%s ORDER BY axis_name,ordinal""", (item.resource,)).fetchall()
@@ -244,15 +247,15 @@ def _profile_context(conn, item, cohort, fields):
             or any(entry["order"] != index for axis in axes_by_name.values()
                    for index, entry in enumerate(axis))):
         raise HTTPException(503, "Profile axes are invalid")
-    if descriptor[13]:
+    if descriptor["detail_units_required"]:
         if any(not entry["unit"] or not str(entry["unit"]).strip() for entry in details):
             raise HTTPException(503, "Profile detail units are unavailable")
         detail_units = {entry["key"]: entry["unit"] for entry in details}
     else:
-        if not descriptor[3] or any(entry["unit"] is not None and entry["unit"] != descriptor[3]
+        if not descriptor["unit"] or any(entry["unit"] is not None and entry["unit"] != descriptor["unit"]
                                     for entry in details):
             raise HTTPException(503, "Legacy profile unit contract is incompatible")
-        detail_units = {entry["key"]: entry["unit"] or descriptor[3] for entry in details}
+        detail_units = {entry["key"]: entry["unit"] or descriptor["unit"] for entry in details}
     if set(detail_units) != {entry["key"] for entry in details}:
         raise HTTPException(503, "Profile detail units are unavailable")
 
@@ -351,15 +354,16 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
     comparison_scalar = None
     required_scalar_version = None
     desc = {
-        "indicator": descriptor[0], "label": descriptor[2], "unit": descriptor[3],
-        "allowed_levels": descriptor[4], "completeness": descriptor[5],
-        "descriptor_version": descriptor[6], "comparison_scalar": comparison_scalar,
-        "required_scalar_version": required_scalar_version, "denominator_semantics": descriptor[12],
+        "indicator": descriptor["indicator_id"], "label": descriptor["label"], "unit": descriptor["unit"],
+        "allowed_levels": descriptor["allowed_levels"], "completeness": descriptor["completeness"],
+        "descriptor_version": descriptor["descriptor_version"], "comparison_scalar": comparison_scalar,
+        "required_scalar_version": required_scalar_version, "denominator_semantics": descriptor["denominator_semantics"],
         "axes": [{**axis, "unit": detail_units[axis["key"]] if axis["name"] == "detail" else axis["unit"]}
                  for axis in (*axes_by_name.get("detail", []), *axes_by_name.get("sex", []))],
-        "comparison_point": (None if not descriptor[7] and not descriptor[8] else {
-            "detail": descriptor[7], "sex": descriptor[8], "direction": descriptor[9],
-            "unit": detail_units.get(descriptor[7], descriptor[3])}),
+        "comparison_point": (None if not descriptor["comparison_detail"] and not descriptor["comparison_sex"] else {
+            "detail": descriptor["comparison_detail"], "sex": descriptor["comparison_sex"],
+            "direction": descriptor["comparison_direction"],
+            "unit": detail_units.get(descriptor["comparison_detail"], descriptor["unit"])}),
     }
     return {"resource": item.resource, "target": item.target.model_dump(),
         "cohort": cohort.envelope(),

@@ -284,7 +284,9 @@ def test_migration_049_preserves_adopted_resources_and_http_reads():
             }
             assert len(after["resource_publication_event"]) == 9
             assert len(after["scalar_resource_comparison_publication"]) == 2
-            assert len(after["profile_resource_comparison_publication"]) == 2
+            # #1340: distribution_dpe is an ordinary detail-backed declared profile
+            # and now carries its own comparison publication (no borrowed scalar).
+            assert len(after["profile_resource_comparison_publication"]) == 3
 
             # A fresh install also carries every later migration: apply 050
             # through 053 so the upgraded schema is compared with schema.sql at
