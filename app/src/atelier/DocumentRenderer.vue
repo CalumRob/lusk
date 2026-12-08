@@ -8,6 +8,9 @@ import { styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigur
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
+import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
+import { figureComparisonKey } from '@/atelier/figureReadPlan'
+import type { FigureComparisonState } from '@/atelier/figureComparison'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
@@ -32,6 +35,9 @@ const props = defineProps<{
   territoire?: Territoire | null
   focusTerritoryId?: string | null
   comparisonLabel?: string | null
+  figureComparisons?: ReadonlyMap<string, FigureComparisonState>
+  comparisonSelection?: readonly import('@/payload/themeAcquisition').ThemeSelectionMember[] | undefined
+  retryComparisons?: (() => void) | null
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
@@ -58,6 +64,10 @@ const CahierDocNodes = defineComponent({
     discovery: { type: Array as PropType<any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
+    figureComparisons: { type: Object as PropType<ReadonlyMap<string, FigureComparisonState>>, default: () => new Map() },
+    comparisonSelection: { type: Array as PropType<readonly any[]>, default: undefined },
+    retryComparisons: { type: Function as PropType<() => void>, default: undefined },
+    territoire: { type: Object as PropType<Territoire | null>, default: null },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -161,6 +171,30 @@ const CahierDocNodes = defineComponent({
             }
           }
           const uid = `r-${i}-${spec.prereglage ?? 'f'}`
+          let primaryRender: any = null
+          if ((model.mark === 'number' || model.mark === 'bar') && model.primary) {
+            const primaryCell = spec.encodings.y
+            let comparisonState: FigureComparisonState | undefined
+            if (primaryCell) {
+              const level = spec.rows.kind === 'level'
+                ? spec.rows.level
+                : ((props.territoire?.type as any) ?? 'commune')
+              const key = figureComparisonKey(primaryCell, level, props.comparisonSelection)
+              comparisonState = props.figureComparisons.get(key)
+            }
+            primaryRender = h(CahierFigureTerritoireValue, {
+              mode: model.mark === 'number' ? 'number' : 'bar',
+              title: model.title,
+              value: model.primary.value,
+              unit: model.primary.unit,
+              reason: model.primary.reason,
+              comparison: comparisonState?.result ?? model.primary.comparison ?? null,
+              comparisonState: comparisonState?.status ?? model.primary.comparisonState ?? 'idle',
+              comparisonError: comparisonState?.error ?? null,
+              retry: props.retryComparisons ?? null,
+              territoryLabel: model.primary.territory.nom,
+            })
+          }
           const rawChildren = (figureNode.content ?? []) as CahierNode[]
           const children = rawChildren.length
             ? rawChildren
@@ -236,7 +270,7 @@ const CahierDocNodes = defineComponent({
                       controlsLabel: FIGURE_COMMANDES_LABEL,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
-                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")
+                  : (primaryRender ?? h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."))
               ]),
             ])
           ])
@@ -292,6 +326,10 @@ const CahierDocNodes = defineComponent({
       :discovery="discovery as any"
       :loading="loading"
       :erreur="erreur ?? undefined"
+      :figure-comparisons="figureComparisons"
+      :comparison-selection="comparisonSelection"
+      :retry-comparisons="retryComparisons ?? undefined"
+      :territoire="territoire ?? null"
     />
   </div>
 </template>

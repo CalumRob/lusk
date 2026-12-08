@@ -75,6 +75,8 @@ export interface FigureComparison {
   error?: string
 }
 
+export type FigureComparisonStatus = FigureComparison['status']
+
 export interface FigurePrimary {
   cell: CahierFigureSpec['encodings']['y']
   territory: FigureTerritory
@@ -83,6 +85,7 @@ export interface FigurePrimary {
   unit: string | null
   reason: string | null
   comparison: FigureComparison | null
+  comparisonState?: FigureComparisonStatus
 }
 
 export interface FigureModel {
@@ -114,6 +117,8 @@ export interface ComposeFigureInput {
   territory?: Territoire | null
   focusTerritoryId?: string | null
   comparison?: FigureComparison | null
+  comparisonState?: FigureComparisonStatus
+  comparisonError?: string
 }
 
 function resourceOf(
@@ -327,6 +332,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       unit: yUnit,
       reason: resolved.reason,
       comparison: input.comparison ?? null,
+      comparisonState: input.comparisonState ?? (input.comparison ? input.comparison.status : 'idle'),
     }
   }
   return {

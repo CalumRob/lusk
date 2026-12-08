@@ -10,6 +10,10 @@ import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
+import { figureComparisonKey } from '@/atelier/figureReadPlan'
+import type { FigureComparisonState } from '@/atelier/figureComparison'
+import type { FigureLevel } from '@/cahier/figure/types'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
@@ -29,6 +33,9 @@ export interface FigureContext {
   loading: { value: boolean }
   erreur: { value: string | null }
   editable: { value: boolean }
+  comparisons?: { value: ReadonlyMap<string, FigureComparisonState> }
+  comparisonSelection?: { value: readonly import('@/payload/themeAcquisition').ThemeSelectionMember[] | undefined }
+  retryComparisons?: () => void
 }
 
 const props = defineProps(nodeViewProps)
@@ -212,6 +219,19 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 }
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
+
+const comparisonState = computed<FigureComparisonState | null>(() => {
+  const s = spec.value
+  if (!s || s.rows.kind !== 'territoire' || (s.mark !== 'number' && s.mark !== 'bar')) return null
+  const cell = s.encodings.y
+  if (!cell) return null
+  const level: FigureLevel | null = (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null
+  if (!level) return null
+  const key = figureComparisonKey(cell, level, ctx?.comparisonSelection?.value)
+  return ctx?.comparisons?.value.get(key) ?? null
+})
+const primaryComparison = computed(() => comparisonState.value?.result ?? modele.value?.primary?.comparison ?? null)
+const primaryComparisonState = computed(() => comparisonState.value?.status ?? modele.value?.primary?.comparisonState ?? 'idle')
 function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
 
 function childText(type: string): string {
@@ -258,8 +278,21 @@ const layoutStyle = computed<Record<string, string>>(() => ({
       <NodeViewContent class="cahier-figure-texts" />
 
       <div class="cahier-figure-chart-area">
+        <CahierFigureTerritoireValue
+          v-if="modele && modele.primary && (modele.mark === 'number' || modele.mark === 'bar')"
+          :mode="modele.mark === 'number' ? 'number' : 'bar'"
+          :title="modele.title"
+          :value="modele.primary.value"
+          :unit="modele.primary.unit"
+          :reason="modele.primary.reason"
+          :comparison="primaryComparison"
+          :comparison-state="primaryComparisonState"
+          :comparison-error="comparisonState?.error ?? null"
+          :retry="ctx?.retryComparisons ?? null"
+          :territory-label="modele.primary.territory.nom"
+        />
         <CahierScatterCloud
-          v-if="modele && modele.mark === 'point'"
+          v-else-if="modele && modele.mark === 'point'"
           class="cahier-figure__nuage"
           :points="scatterPoints"
           title=""

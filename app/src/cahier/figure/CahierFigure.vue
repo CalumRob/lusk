@@ -20,6 +20,8 @@ import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
+import CahierFigureTerritoireValue from './CahierFigureTerritoireValue.vue'
+import type { FigureComparison, FigureComparisonStatus } from './grammar'
 import type { CahierFigureSpec } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
@@ -53,12 +55,21 @@ const props = withDefaults(defineProps<{
   erreur?: string | null
   /** Hauteur de la figure (compacte / normale / haute). */
   height?: 'compact' | 'normal' | 'tall'
+  /** Comparaison servie pour une figure territoire (nombre / barres comparées). */
+  comparison?: FigureComparison | null
+  comparisonState?: FigureComparisonStatus
+  comparisonError?: string | null
+  retryComparisons?: (() => void) | null
 }>(), {
   position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
   editable: true,
   loading: false,
   erreur: null,
   height: 'normal',
+  comparison: null,
+  comparisonState: 'idle',
+  comparisonError: null,
+  retryComparisons: null,
 })
 
 const emit = defineEmits<{
@@ -121,7 +132,7 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
   key: point.key,
   x: point.x,
   y: point.y,
-  isFocal: false,
+  isFocal: point.isFocal,
   fill: markColor.value,
 })))
 
@@ -210,8 +221,22 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       @dragend="emit('dragend')"
     />
 
+    <CahierFigureTerritoireValue
+      v-if="modele.primary && (modele.mark === 'number' || modele.mark === 'bar')"
+      :mode="modele.mark === 'number' ? 'number' : 'bar'"
+      :title="modele.title"
+      :value="modele.primary.value"
+      :unit="modele.primary.unit"
+      :reason="modele.primary.reason"
+      :comparison="props.comparison ?? modele.primary.comparison"
+      :comparison-state="props.comparisonState"
+      :comparison-error="props.comparisonError"
+      :retry="props.retryComparisons"
+      :territory-label="modele.primary.territory.nom"
+    />
+
     <CahierScatterCloud
-      v-if="modele.mark === 'point'"
+      v-else-if="modele.mark === 'point'"
       class="cahier-figure__nuage"
       :points="scatterPoints"
       title=""

@@ -22,7 +22,8 @@ import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
-import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
+import { acquireFigureComparisons, type FigureComparisonState } from '@/atelier/figureComparison'
+import { planifierLecturesFigures, cohortKey, planifierComparaisonsFigures } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -250,6 +251,13 @@ const presetsSelection = computed(() =>
 const libelleActifSelection = computed(() =>
   resolutionSelection.value ? (libelleSelectionComparaison(resolutionSelection.value) ?? 'aucune portée active') : 'aucune portée active',
 )
+const comparaisonSelectionMembres = computed(() => {
+  const r = resolutionSelection.value
+  if (!r) return undefined
+  if (r.selection.etat === 'defaut') return undefined
+  if (r.selection.etat === 'vide') return null
+  return r.membres ?? null
+})
 const controleSelectionVisible = computed(() =>
   Boolean(comparaisonTerritorialeEligible(territoire.value) && reference.value),
 )
@@ -264,13 +272,18 @@ const catalogueErreur = ref<string | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
+const figureComparisons = ref<Map<string, FigureComparisonState>>(new Map())
+const figureComparisonErreur = ref<string | null>(null)
+let controleurComparaisons: AbortController | null = null
+let sequenceComparaisons = 0
 let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
 let lectureFiguresSignature = ''
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable })
+const figureComparisonSelectionValue = computed(() => comparaisonSelectionMembres.value === null ? undefined : comparaisonSelectionMembres.value)
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, comparisons: figureComparisons, comparisonSelection: figureComparisonSelectionValue, comparisonScopeLabel: libelleActifSelection, retryComparisons: () => { void lireComparaisonsFigures() } })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -285,6 +298,42 @@ async function chargerCatalogue(): Promise<void> {
   catch { if (detruit) return; catalogueErreur.value = FIGURE_RECHERCHE_INDISPONIBLE_TEXT }
   finally { if (!detruit) catalogueChargement.value = false }
   if (!detruit && discovery.value) void assurerDonneesFigures()
+}
+
+async function lireComparaisonsFigures(): Promise<void> {
+  const specs = figuresDuCahier.value as CahierFigureSpec[]
+  const territoireActuel = territoire.value
+  const niveau = territoireNiveau.value
+  const selection = comparaisonSelectionMembres.value
+  if (!territoireActuel || !niveau || !specs.length || selection === null || !discovery.value) {
+    controleurComparaisons?.abort(); controleurComparaisons = null; figureComparisonErreur.value = null;
+    if (selection === null) figureComparisons.value = new Map()
+    return
+  }
+  const { missing } = planifierComparaisonsFigures(specs, niveau, selection === undefined ? undefined : selection, figureComparisons.value)
+  if (missing.length === 0) return
+  controleurComparaisons?.abort()
+  const controleur = new AbortController()
+  controleurComparaisons = controleur
+  const sequence = ++sequenceComparaisons
+  figureComparisonErreur.value = null
+  try {
+    const nouveaux = await acquireFigureComparisons(missing, {
+      target: { type: niveau as any, id: territoireActuel.territoire },
+      selection: selection === undefined ? undefined : selection,
+      scopeLabel: libelleActifSelection.value,
+      discovery: discovery.value as any,
+      signal: controleur.signal,
+    })
+    if (detruit || sequence !== sequenceComparaisons) return
+    const merged = new Map(figureComparisons.value)
+    for (const [k, v] of nouveaux) merged.set(k, v)
+    figureComparisons.value = merged
+  } catch (e) {
+    if (detruit || sequence !== sequenceComparaisons || controleur.signal.aborted) return
+    figureComparisonErreur.value = e instanceof Error ? e.message : String(e)
+    // keep existing comparison states/values visible
+  }
 }
 
 async function lireFigures(): Promise<void> {
@@ -339,7 +388,7 @@ async function assurerDonneesFigures(): Promise<void> {
 }
 
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
-watch(signatureFigures, () => { void assurerDonneesFigures() })
+watch([signatureFigures, territoireNiveau, () => territoire.value?.territoire, comparaisonSelectionMembres], () => { void assurerDonneesFigures() })
 
 const metadataThemes = ref<Record<string, ThemeMetadata | undefined>>({})
 const metadonneesThemesErreur = ref<Theme[]>([])
@@ -724,6 +773,9 @@ onBeforeRouteLeave(async () => { await flush() })
                     :territoire="territoire"
                     :focus-territory-id="territoire?.territoire ?? null"
                     :comparison-label="libelleActifSelection"
+                    :figure-comparisons="figureComparisons"
+                    :comparison-selection="figureComparisonSelectionValue"
+                    :retry-comparisons="() => { void lireComparaisonsFigures() }"
                   />
                 </div>
 

@@ -837,6 +837,24 @@ function territoryItem(resource: string, type: string, id: string, intent: Seman
   return { resource, target: { kind: 'territory', type: type as SemanticTerritoryTarget['type'], id }, intent }
 }
 
+/** Build comparison read items for one resource (shared by theme and figure comparison reads). */
+export function buildTerritoryComparisonItems(
+  resource: SemanticResourceDeclaration,
+  type: string,
+  id: string,
+  intent: SemanticReadItem['intent'],
+): SemanticReadItem[] {
+  const resourceIntent = comparisonIntentForResource(resource, intent)
+  const detailItems = declaredDetailComparisonItems(resource, type, id, resourceIntent)
+  return detailItems.length ? detailItems : [territoryItem(resource.resource_id, type, id, resourceIntent)]
+}
+
+export function buildTerritoryComparisonIntent(selection: readonly ThemeSelectionMember[] | undefined): SemanticReadItem['intent'] {
+  return selection === undefined
+    ? { kind: 'fixed_comparison', context: 'default' }
+    : { kind: 'selected_comparison', members: selection.map(({ territory_type, territory_id }) => ({ type: territory_type, id: territory_id })) }
+}
+
 function namedReferenceItem(resource: string, id: string): SemanticReadItem {
   return { resource, target: { kind: 'named_reference', id }, intent: { kind: 'facts' } }
 }
@@ -1491,16 +1509,8 @@ export function acquireThemeComparison(type: string, id: string, theme: ThemeKey
     const resources = retainedThemeResources(themeResources, theme, type)
       .filter((resource) => !wanted || wanted.has(resource.indicator_id))
       .filter((resource) => resource.target_kinds.includes('territory') && resource.intents.includes(selection === undefined ? 'fixed_comparison' : 'selected_comparison'))
-    const intent: SemanticReadItem['intent'] = selection === undefined
-      ? { kind: 'fixed_comparison', context: 'default' }
-      : { kind: 'selected_comparison', members: selection.map(({ territory_type, territory_id }) => ({ type: territory_type, id: territory_id })) }
-    const items = resources.flatMap((resource) => {
-      const resourceIntent = comparisonIntentForResource(resource, intent)
-      const detailItems = declaredDetailComparisonItems(resource, type, id, resourceIntent)
-      return detailItems.length
-        ? detailItems
-        : [territoryItem(resource.resource_id, type, id, resourceIntent)]
-    })
+    const intent: SemanticReadItem['intent'] = buildTerritoryComparisonIntent(selection)
+    const items = resources.flatMap((resource) => buildTerritoryComparisonItems(resource, type, id, intent))
     const { reads, failures } = items.length
       ? await readThemeOutcomes(items, resources, coherence, undefined, fresh)
       : { reads: [] as Array<AlignedRead | null>, failures: [] as ThemeResourceFailure[] }

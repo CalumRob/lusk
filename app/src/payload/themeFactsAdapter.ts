@@ -760,6 +760,40 @@ export function themeFactsEnvelopeFromSemantic(theme: ThemeKey, acquired: ThemeR
     readings: [], collections, owned_series: ownedSeries }
 }
 
+export interface TerritoryComparisonReadResult {
+  resource: string
+  data: Row
+  result: Row
+  shapes: string[]
+  declaration?: Row
+  scope: unknown
+  selection: unknown
+  target: { type: TerritoireType; id: string } | undefined
+}
+
+/** Validate and normalize one territory comparison read (shared by theme and figure comparison). */
+export function parseTerritoryComparisonRead(read: unknown, expectedTarget?: { type: TerritoireType; id: string }, focalReads?: unknown,
+  requireFocalSeries = false): TerritoryComparisonReadResult {
+  if (!isRecord(read) || !texteNonVide(read.resource) || !isRecord(read.data) || !isRecord(read.data.result)) {
+    throw new Error('Résultat de comparaison sémantique invalide')
+  }
+  validerLectureComparaison(read as Row, focalReads, requireFocalSeries || focalReads !== undefined, expectedTarget)
+  const data = read.data as Row
+  const result = data.result as Row
+  const declaration = isRecord((read as Row).declaration) ? (read as Row).declaration as Row : undefined
+  const shapes = Array.isArray((read as Row).shapes) ? (read as Row).shapes as string[] : []
+  return {
+    resource: read.resource as string,
+    data,
+    result,
+    shapes,
+    ...(declaration ? { declaration } : {}),
+    scope: data.scope ?? null,
+    selection: data.selection ?? null,
+    target: expectedTarget,
+  }
+}
+
 export function semanticComparisonForTheme(response: unknown, _reference?: unknown, focalReads?: unknown,
   expectedTarget?: { type: TerritoireType; id: string }): Row | null {
   if (!isRecord(response) || !Array.isArray(response.comparison_reads)) return null
@@ -775,10 +809,10 @@ export function semanticComparisonForTheme(response: unknown, _reference?: unkno
     if (!isRecord(item) || !texteNonVide(item.resource) || !isRecord(item.data) || !isRecord(item.data.result)) {
       throw new Error('Résultat de comparaison sémantique invalide')
     }
-    validerLectureComparaison(item, focalReads, focalReads !== undefined, comparisonTarget)
-    const result = item.data.result
-    scopes.push(item.data.scope ?? null)
-    selections.push(item.data.selection ?? null)
+    const parsed = parseTerritoryComparisonRead(item, comparisonTarget, focalReads, focalReads !== undefined)
+    const result = parsed.result
+    scopes.push(parsed.scope)
+    selections.push(parsed.selection)
     if ('scalar_facet' in item.data) {
       const scalarFacet = item.data.scalar_facet
       const scalarResult = isRecord(scalarFacet) ? scalarFacet.result : undefined

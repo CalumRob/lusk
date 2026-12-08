@@ -498,7 +498,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                   r="4"
                   :fill="plotPoint.point.fill"
                   :style="pointStyle(plotPoint.point, selectedKey === plotPoint.point.key)"
-                  :class="{ 'is-selected': selectedKey === plotPoint.point.key, 'is-solid': plotPoint.point.solid, 'is-ringed': !!plotPoint.point.ring }"
+                  :class="{ 'is-selected': selectedKey === plotPoint.point.key, 'is-solid': plotPoint.point.solid, 'is-ringed': !!plotPoint.point.ring, 'is-focal': plotPoint.point.isFocal }"
                 />
               </g>
             </g>
@@ -559,6 +559,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 .cahier-scatter-points circle { opacity: .78; }
 .cahier-scatter-points circle.is-solid { opacity: 1; }
 .cahier-scatter-points circle.is-selected { opacity: 1; stroke: var(--ink); stroke-width: 2; }
+.cahier-scatter-points circle.is-focal { opacity: 1; fill: var(--accent-primary); stroke: var(--accent-primary); stroke-width: 3; }
 .cahier-scatter-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
 .cahier-scatter-tooltip.is-above { transform: translate(-50%, -100%); }
 </style>
