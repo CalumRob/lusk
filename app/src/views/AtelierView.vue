@@ -281,6 +281,10 @@ let lectureFiguresSignature = ''
 let detruit = false
 
 const figureEditable = computed(() => mode.value === 'modifier')
+
+provide('cahierTerritoire', territoire)
+provide('cahierFocusId', computed(() => territoire.value?.territoire ?? null))
+
 const figureComparisonSelectionValue = computed(() => comparaisonSelectionMembres.value === null ? undefined : comparaisonSelectionMembres.value)
 provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, comparisons: figureComparisons, comparisonSelection: figureComparisonSelectionValue, comparisonScopeLabel: libelleActifSelection, retryComparisons: () => { void lireComparaisonsFigures() } })
 
@@ -378,12 +382,13 @@ async function lireFigures(): Promise<void> {
 
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
-  if (!figuresDuCahier.value.length) { await lireFigures(); return }
+  if (!figuresDuCahier.value.length) { await lireFigures(); await lireComparaisonsFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
   if (detruit) return
   await lireFigures()
+  await lireComparaisonsFigures()
 }
 
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))

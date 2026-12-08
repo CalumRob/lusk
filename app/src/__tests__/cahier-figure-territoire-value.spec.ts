@@ -145,6 +145,24 @@ describe('territoire figure comparison rendering', () => {
     expect(figureComparisonKey(cell, 'commune', selectionA)).not.toBe(figureComparisonKey(cell, 'commune', selectionB))
   })
 
+  it('omits empty coordinates rather than sending an invalid axis selection', async () => {
+    let capturedItems: unknown[] = []
+    const cell = { resource: 'prix', coordinates: {} }
+    const declaration = {
+      resource_id: 'prix', theme_id: '', indicator_id: 'prix', label: 'Prix', unit: '€', direction: 'low',
+      allowed_levels: ['commune'], sources: [], shapes: ['scalar'], target_kinds: ['territory'],
+      fields: ['value', 'status'], intents: ['facts', 'fixed_comparison', 'selected_comparison'],
+    }
+    await acquireFigureComparisons([{ cell, level: 'commune' }], {
+      target, selection: undefined, scopeLabel: null, discovery: [declaration as any],
+      readOutcomes: async (items) => {
+        capturedItems = [...items]
+        return [{ status: 'publication_unavailable', resource: 'prix', target: { kind: 'territory', type: 'commune', id: '35238' }, reason: 'publication_absent', family: 'scalar' }]
+      },
+    })
+    expect(capturedItems[0]).not.toHaveProperty('coordinates')
+  })
+
   it('acquires one served comparison per cellule with coordinates and shared intent; hard failure keeps no invented value', async () => {
     const cell = { resource: 'prix', coordinates: { detail: 'principal' } }
     let capturedItems: unknown[] = []

@@ -68,6 +68,7 @@ const CahierDocNodes = defineComponent({
     comparisonSelection: { type: Array as PropType<readonly any[]>, default: undefined },
     retryComparisons: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
+    focusTerritoryId: { type: String as PropType<string | null>, default: null },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -330,6 +331,7 @@ const CahierDocNodes = defineComponent({
       :comparison-selection="comparisonSelection"
       :retry-comparisons="retryComparisons ?? undefined"
       :territoire="territoire ?? null"
+      :focus-territory-id="focusTerritoryId"
     />
   </div>
 </template>

@@ -77,7 +77,11 @@ export async function acquireFigureComparisons(
     const comparisonItems = buildTerritoryComparisonItems(decl, options.target.type, options.target.id, intent)
     const first = comparisonItems[0]
     if (!first) return null
-    return { ...first, coordinates: { ...(first.coordinates ?? {}), ...cellCoordinates } }
+    const coordinates = { ...(first.coordinates ?? {}), ...cellCoordinates }
+    const item = { ...first }
+    if (Object.keys(coordinates).length) item.coordinates = coordinates
+    else delete item.coordinates
+    return item
   })
   const valid: { read: CelluleRefRead; item: NonNullable<typeof items[number]> }[] = []
   missing.forEach((read, i) => { const item = items[i]; if (item) valid.push({ read, item }) })
