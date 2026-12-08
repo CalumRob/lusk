@@ -152,18 +152,33 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
                  params = list(baseline_version))
 
   # #1340: scoped retained publication no longer republishes declared profiles
-  # (no scalar-bound dependency closure). A profile-side trigger must not fire and
-  # profile facts remain unchanged when publishing the scalar scope.
-  # #1340: scoped publish rewrites publication timestamps/content markers even when
-  # restoring baseline semantic state. Normalize publish clocks before capturing the
-  # full-digest baseline and before the final comparison so the assertion stays a
-  # whole-DB equality proof over semantic state, not a timestamp diff.
+  # (no scalar-bound dependency closure). A profile-side trigger must not fire.
+  DBI::dbExecute(con, "CREATE FUNCTION reject_baseline_profile() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'injected baseline profile failure'; END $$")
+  DBI::dbExecute(con, "CREATE TRIGGER reject_baseline_profile BEFORE INSERT ON profile_observation
+    FOR EACH ROW EXECUTE FUNCTION reject_baseline_profile()")
+
+  # Atomic rollback after the scalar stage: scoped publish still writes scalar
+  # comparison rows after scalar observations/marker. A failing trigger on
+  # scalar_comparison_territory must error and leave the whole DB identical.
+  DBI::dbExecute(con, "CREATE FUNCTION reject_baseline_scalar_comparison() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'injected baseline scalar comparison failure'; END $$")
+  DBI::dbExecute(con, "CREATE TRIGGER reject_baseline_scalar_comparison BEFORE INSERT ON scalar_comparison_territory
+    FOR EACH ROW EXECUTE FUNCTION reject_baseline_scalar_comparison()")
+  before_failure <- .baseline_db_digest(con, schema)
+  failed <- tryCatch({ publish(candidate_dir, baseline_dir); NULL }, error = identity)
+  expect_match(conditionMessage(failed), "injected baseline scalar comparison failure", fixed = TRUE)
+  expect_identical(.baseline_db_digest(con, schema), before_failure)
+  DBI::dbExecute(con, "DROP TRIGGER reject_baseline_scalar_comparison ON scalar_comparison_territory")
+  DBI::dbExecute(con, "DROP FUNCTION reject_baseline_scalar_comparison()")
+
+  # #1340: scoped publish rewrites publication timestamps/content markers for
+  # the scoped scalar/comparison/resource publication rows it republishes.
+  # Normalize only those scoped publication tables before digest comparison.
+  # Unrelated series_dataset_publication and series tables stay unnormalized.
   normalize_publication_timestamps <- function() {
-    tables <- DBI::dbGetQuery(con,
-      "SELECT table_name FROM information_schema.columns
-       WHERE table_schema=$1 AND column_name='published_at' ORDER BY table_name",
-      params = list(schema))$table_name
-    for (table in tables) {
+    for (table in c("table_publication", "scalar_comparison_publication",
+                    "resource_publication", "resource_publication_event")) {
       DBI::dbExecute(con, paste0(
         "UPDATE ", as.character(DBI::dbQuoteIdentifier(con, table)),
         " SET published_at='2000-01-01 00:00:00+00'"))
@@ -176,30 +191,10 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
       "series_dataset_observation", "series_observation_provenance",
       "series_provenance_revision")]
   before_profile_guard <- .baseline_db_digest(con, schema)
-  DBI::dbExecute(con, "CREATE FUNCTION reject_baseline_profile() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'injected baseline profile failure'; END $$")
-  DBI::dbExecute(con, "CREATE TRIGGER reject_baseline_profile BEFORE INSERT ON profile_observation
-    FOR EACH ROW EXECUTE FUNCTION reject_baseline_profile()")
-  profile_guard <- publish(candidate_dir, baseline_dir)
-  normalize_publication_timestamps()
-  expect_identical(.baseline_db_scope_count(con), nrow(fixture$reference$rows))
-  expect_identical(DBI::dbGetQuery(con,
-    "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
-    baseline_profile_facts)
-  expect_identical(.baseline_db_marker(con, "scalar_observation"), candidate_version)
-  expect_identical(.baseline_db_digest(con, schema)[names(unrelated_before)], unrelated_before)
-  # restore baseline state for the forward/recovery assertions below
-  DBI::dbExecute(con, "DROP TRIGGER reject_baseline_profile ON profile_observation")
-  DBI::dbExecute(con, "DROP FUNCTION reject_baseline_profile()")
-  # reset scalar publication to baseline so the explicit forward publish below is meaningful
-  publish(baseline_dir, candidate_dir)
-  normalize_publication_timestamps()
-  expect_identical(.baseline_db_marker(con, "scalar_observation"), baseline_version)
-  expect_identical(.baseline_db_scope_count(con), 0L)
-  expect_identical(.baseline_db_digest(con, schema), before_profile_guard)
 
   # MATCH: one real wrapper call publishes candidate scalar/comparison while
-  # profile facts and the unrelated series owner stay exact (#1340: no DPE binding).
+  # profile facts and the unrelated series owner stay exact (#1340: no DPE binding,
+  # no profile republish).
   forward <- publish(candidate_dir, baseline_dir)
   normalize_publication_timestamps()
   expect_identical(.baseline_db_marker(con, "scalar_observation"), candidate_version)
@@ -208,9 +203,9 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
     baseline_profile_facts)
   expect_identical(.baseline_db_digest(con, schema)[names(unrelated_before)], unrelated_before)
-  expect_identical(.baseline_db_marker(con, "declared_profile"),
-                   retained_profile_publication(candidate_dir, candidate_version,
-                     fixture$reference$content_version)$version)
+  expect_identical(.baseline_db_digest(con, schema), before_profile_guard)
+  DBI::dbExecute(con, "DROP TRIGGER reject_baseline_profile ON profile_observation")
+  DBI::dbExecute(con, "DROP FUNCTION reject_baseline_profile()")
 
   # RECOVERY: the same wrapper/plan with the frozen baseline as target restores
   # the baseline scalar/profile clocks and retires only the scoped facts/source.
