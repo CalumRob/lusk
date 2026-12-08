@@ -521,7 +521,7 @@ function encodingLabel(enc: FigureEncoding): string {
         </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @input="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
+        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @change="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
       </div>
     </div>
 
@@ -531,7 +531,7 @@ function encodingLabel(enc: FigureEncoding): string {
         </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" @input="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
+        <label class="ed-custom-color">Personnalisée… <input type="color" @change="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
       </div>
     </div>
 
@@ -617,7 +617,7 @@ function encodingLabel(enc: FigureEncoding): string {
         </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setTextColor', null))">Aucune</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof textColor === 'string' && textColor.startsWith('#') ? textColor : '#1b1b1b'" @input="emit('setTextColor', ($event.target as HTMLInputElement).value)" /></label>
+        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof textColor === 'string' && textColor.startsWith('#') ? textColor : '#1b1b1b'" @change="emit('setTextColor', ($event.target as HTMLInputElement).value)" /></label>
       </div>
     </div>
 
@@ -628,7 +628,7 @@ function encodingLabel(enc: FigureEncoding): string {
         </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setHighlight', null))">Aucun</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof highlightColor === 'string' && highlightColor.startsWith('#') ? highlightColor : '#fff59d'" @input="emit('setHighlight', ($event.target as HTMLInputElement).value)" /></label>
+        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof highlightColor === 'string' && highlightColor.startsWith('#') ? highlightColor : '#fff59d'" @change="emit('setHighlight', ($event.target as HTMLInputElement).value)" /></label>
       </div>
     </div>
 
@@ -680,7 +680,7 @@ function encodingLabel(enc: FigureEncoding): string {
         <button v-for="c in GROUPES_COULEURS_PREDEFINIES.flatMap(g => g.couleurs)" :key="c.value + c.label" type="button" class="ed-swatch" :style="{ background: c.value, outline: cellBackground === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Remplissage : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setCell', 'background', c.value))" />
       </div>
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setCell', 'background', null))">Aucune</button>
-      <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof cellBackground === 'string' && cellBackground.startsWith('#') ? cellBackground : '#ffffff'" @input="emit('setCell', 'background', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof cellBackground === 'string' && cellBackground.startsWith('#') ? cellBackground : '#ffffff'" @change="emit('setCell', 'background', ($event.target as HTMLInputElement).value)" /></label>
     </div>
 
     <div v-if="inTable && ouvert === 'border'" class="ed-panel" role="group" aria-label="Bordure">
@@ -695,7 +695,7 @@ function encodingLabel(enc: FigureEncoding): string {
         <button v-for="c in GROUPES_COULEURS_PREDEFINIES.flatMap(g => g.couleurs)" :key="c.value + c.label" type="button" class="ed-swatch" :style="{ background: c.value, outline: borderColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur de bordure : ${c.label}`" @mousedown.prevent @click="emit('setCell', 'borderColor', c.value)" />
       </div>
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setCell', 'borderColor', null))">Aucune</button>
-      <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof borderColor === 'string' && borderColor.startsWith('#') ? borderColor : '#1b1b1b'" @input="emit('setCell', 'borderColor', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof borderColor === 'string' && borderColor.startsWith('#') ? borderColor : '#1b1b1b'" @change="emit('setCell', 'borderColor', ($event.target as HTMLInputElement).value)" /></label>
       <label class="ed-pop__row">Largeur <input type="number" min="1" max="3" :value="borderWidth" @change="emit('setCell', 'borderWidth', Number(($event.target as HTMLInputElement).value))" /></label>
       <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => { emit('setCell','borderTop',false); emit('setCell','borderRight',false); emit('setCell','borderBottom',false); emit('setCell','borderLeft',false) })">Aucune bordure</button>
     </div>
