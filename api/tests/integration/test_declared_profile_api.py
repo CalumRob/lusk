@@ -134,7 +134,7 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
                    ('epci','E1','commune','part_passoires','29002',0.1,'measured',1,1,2)""")
         conn.execute("""INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,allowed_levels,completeness,descriptor_version,
             comparison_detail,comparison_sex,comparison_direction) VALUES
-            ('distribution_dpe','habitat','DPE','%',ARRAY['commune'],'dense_complete','dpe-d1',NULL,NULL,'low')""")
+            ('distribution_dpe','habitat','DPE','%',ARRAY['commune'],'dense_complete','dpe-d1','A',NULL,'low')""")
         conn.execute("INSERT INTO profile_descriptor_source VALUES ('distribution_dpe','dpe')")
         for ordinal, detail in enumerate('ABCDEFG'):
             conn.execute("INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,ordinal) VALUES ('distribution_dpe','detail',%s,%s,%s)", (detail, detail, ordinal))
@@ -827,9 +827,9 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             territory_type,facet_id,source_id,vintage_id,comparison_content_version) VALUES
             ('scalar','density_class','D2','commune','part_passoires','dpe_22','dpe_22','scalar-comparison-v1')""")
         conn.execute("""INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,allowed_levels,completeness,
-            descriptor_version,comparison_direction,denominator_semantics)
+            descriptor_version,comparison_detail,comparison_sex,comparison_direction,denominator_semantics)
             VALUES ('distribution_dpe','habitat','Distribution DPE','%',ARRAY['commune'],'dense_complete',
-            'dpe-profile-v1','low','diagnostics DPE')""")
+            'dpe-profile-v1','A',NULL,'low','diagnostics DPE')""")
         conn.execute("INSERT INTO profile_descriptor_source VALUES ('distribution_dpe','dpe_22')")
         for ordinal, detail in enumerate('ABCDEFG'):
             conn.execute("""INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,ordinal)
