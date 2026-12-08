@@ -75,6 +75,7 @@ describe('territoire figure comparison rendering', () => {
 
   it('renders served rank including singleton suppression and tie formatting through formatServedRank', () => {
     expect(formatServedRank({ position: 1, size: 1 })).toBeNull()
+    expect(formatServedRank({ position: 10, size: 14 })).toBe('10e/14')
     expect(formatServedRank({ position: 2, size: 41, ties: 2 })).toBe('=2e/41')
 
     const wrapper = mount(CahierFigureTerritoireValue, {
@@ -97,6 +98,19 @@ describe('territoire figure comparison rendering', () => {
     expect(wrapper.text()).toContain('=2e/41')
     expect(wrapper.text()).toContain('12')
     expect(wrapper.text()).toContain('€/m²')
+  })
+
+  it('comparison failure leaves value visible and retry re-reads comparison', async () => {
+    let retries = 0
+    const wrapper = mount(CahierFigureTerritoireValue, {
+      props: { mode: 'number', title: 'X', value: 12, unit: 'u', comparisonState: 'error', comparisonError: 'boom', retry: () => { retries += 1 } },
+    })
+    expect(wrapper.text()).toContain('12')
+    expect(wrapper.text()).toContain('u')
+    const retry = wrapper.find('.cahier-figure-primary__retry')
+    expect(retry.exists()).toBe(true)
+    await retry.trigger('click')
+    expect(retries).toBe(1)
   })
 
   it('renders honest absence when value is not published', () => {
