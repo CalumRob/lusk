@@ -255,37 +255,25 @@ const figureMarkColor = computed(() => {
 const figureCategories = computed(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   if (!spec || !spec.encodings?.colour || !figureCtx) return [] as Array<{ key: string; label: string; color: string }>
-  const colourCell = spec.encodings.colour
-  try {
-    const model = selectedFigureModel() as any
-    // try model colour domain/palette
-    const colour = model?.colour
-    const domain = Array.isArray(colour?.domain) ? colour.domain : []
-    const palette = Array.isArray(colour?.palette) ? colour.palette : []
-    let labels: string[] = domain.map((v: unknown) => String(v))
-    // fallback: distinct values from cohort rows for the colour cell
-    if (!labels.length) {
-      const cell = colourCell
-      const cohorts = (figureCtx.cohorts.value ?? []) as any[]
-      const match = cohorts.find((c: any) => c?.cell?.resource === cell.resource && JSON.stringify(c?.cell?.coordinates ?? {}) === JSON.stringify(cell.coordinates ?? {}))
-      const rows = Array.isArray(match?.rows) ? match.rows : (Array.isArray(match?.values) ? match.values : [])
-      const vals = rows.map((r: any) => r?.value).filter((v: any) => v !== null && v !== undefined) as unknown[]
-      const uniq: string[] = [...new Set(vals.map((v: any) => String(v)))] as string[]
-      labels = uniq
-    }
-    // final fallback: if colour encoding exists but no data, show the encoding's own label as a single category
-    if (!labels.length) {
-      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === colourCell.resource)
-      labels = [res?.label ?? colourCell.resource]
-    }
-    return labels.map((label: string, i: number) => ({
-      key: String(label),
-      label: String(label),
-      color: spec?.colours?.categories?.[String(label)] ?? palette[i % Math.max(1, palette.length)] ?? ['#57726f','#b36a5e','#6aa0a0','#c2a13d','#7a6a9a','#5f8f6a'][i % 6],
-    }))
-  } catch {
-    return [] as Array<{ key: string; label: string; color: string }>
+  // Les catégories sont celles que l'auteur a nommées, jamais toutes les
+  // valeurs d'une variable numérique (une commune par point).
+  const stored = spec.colours?.categories
+  if (stored && Object.keys(stored).length) {
+    return Object.entries(stored).map(([key, color]) => ({ key, label: key, color }))
   }
+  if (spec.colours?.scale) return [] as Array<{ key: string; label: string; color: string }>
+  const modele = selectedFigureModel()
+  // Une échelle numérique (même par défaut) a sa propre légende : pas de
+  // catégories pour chacune de ses classes.
+  if (modele?.colourLegend) return [] as Array<{ key: string; label: string; color: string }>
+  const entries = modele?.legend.entries ?? []
+  if (!entries.length) return [] as Array<{ key: string; label: string; color: string }>
+  const palette = ['#57726f', '#b36a5e', '#6aa0a0', '#c2a13d', '#7a6a9a', '#5f8f6a']
+  return entries.map((entry, index) => ({
+    key: entry.key,
+    label: entry.label,
+    color: entry.color ?? palette[index % palette.length]!,
+  }))
 })
 
 /** L'étendue des valeurs de Couleur montrées, pour dessiner la barre identique à la légende. */
