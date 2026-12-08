@@ -536,7 +536,8 @@ function onLevelChange(next: FigureLevel): void {
             </div>
 
             <div class="choix-donnees__detail-actions">
-              <button type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
+              <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
+              <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
               <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
             </div>
           </template>
