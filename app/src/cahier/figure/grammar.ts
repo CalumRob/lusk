@@ -465,15 +465,14 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     }
     if (colourCell && colourScale) {
       const resolved = resolveColour(colourCell, level, territory, cohorts)
-      if (resolved.value !== null) {
+      if (resolved.value !== null && Number.isFinite(resolved.value)) {
         colourValue = valeurAffichage(resolved.value, colourUnit)
-      } else if (resolved.reason) {
-        reasons.push(`${celluleTexte(colourResource, colourCell)} : ${resolved.reason}`)
       }
+      // Missing/non-numeric colour value must not exclude a plotted x/y point (#1336).
     }
     if (!reasons.length && x !== null && y !== null) {
-      if (colourValue !== undefined) colourValuesByKey.set(territory.territoire, colourValue)
-      points.push({ key: territory.territoire, territory: identity, x, y, ...(colourValue !== undefined ? { colourValue } : {}) })
+      if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(territory.territoire, colourValue)
+      points.push({ key: territory.territoire, territory: identity, x, y, ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}) })
     } else {
       nonTracees.push({ territory: identity, reasons })
     }
