@@ -157,7 +157,7 @@ test_that("guarded: apply publishes a detail-backed profile and spares unrelated
   # No borrowed scalar dependency (#1340): distribution_dpe is an ordinary detail-backed profile.
   desc <- DBI::dbGetQuery(con,
     "SELECT comparison_detail FROM profile_descriptor WHERE indicator_id='distribution_dpe'")
-  expect_identical(desc$comparison_detail[[1L]], "A")
+  expect_identical(desc$comparison_detail[[1L]], "d1")
 
   expect_equal(DBI::dbGetQuery(con, paste0(
     "SELECT count(*) AS n FROM profile_resource_comparison_publication ",
