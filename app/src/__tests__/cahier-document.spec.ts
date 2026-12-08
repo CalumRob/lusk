@@ -129,17 +129,17 @@ describe('Schema document - figure couleurs.scale (#1336)', () => {
     ],
   }
 
-  it('accepte une ?chelle s?quentielle', () => {
+  it('accepte une échelle séquentielle', () => {
     const doc = { type: 'doc', content: [figure] }
     expect(documentInvalidPath(doc)).toBeNull()
   })
 
-  it('accepte une ?chelle divergente avec seuil choisi', () => {
+  it('accepte une échelle divergente avec seuil choisi', () => {
     const doc = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { kind: 'divergente', mode: 'continu', classes: 5, colors: ['#00f', '#fff', '#f00'], center: { kind: 'value', value: 50 } } } } } }] }
     expect(documentInvalidPath(doc)).toBeNull()
   })
 
-  it('refuse une ?chelle avec mauvaises bornes/couleurs', () => {
+  it('refuse une échelle avec mauvaises bornes/couleurs', () => {
     const bad = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { kind: 'sequentielle', mode: 'classes', classes: 1, colors: ['#fff'] } } } } }] }
     expect(documentInvalidPath(bad)).toContain('colours.scale.classes')
   })

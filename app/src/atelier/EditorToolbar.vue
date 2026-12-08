@@ -392,16 +392,16 @@ function encodingLabel(enc: FigureEncoding): string {
             </button>
             <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
               <div class="ed-group" aria-label="Couleur">
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du rep?re" @mousedown.prevent @click="toggle('figureColor')">Couleur du rep?re <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
               </div>
-              <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des cat?gories">
-                <span class="ed-panel__label">Cat?gories</span>
+              <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
+                <span class="ed-panel__label">Catégories</span>
                 <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
                   <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
                   <span>{{ cat.label }}</span>
                 </button>
               </div>
-              <div v-if="figureColourCell" class="ed-scale" aria-label="?chelle de couleur">
+              <div v-if="figureColourCell" class="ed-scale" aria-label="Échelle de couleur">
                 <span class="ed-panel__label">{{ FIGURE_ECHELLE_COULEUR_LABEL }}</span>
                 <div class="ed-group">
                   <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale?.kind === 'sequentielle'" @mousedown.prevent @click="setScaleKind('sequentielle')">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</button>

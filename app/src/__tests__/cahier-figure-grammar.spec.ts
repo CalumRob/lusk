@@ -367,8 +367,8 @@ describe('grammaire de Figure — légende et sources', () => {
   })
 })
 
-describe('grammaire de Figure - ?chelle de couleur num?rique (#1336)', () => {
-  it('calcule des classes ? intervalles ?gaux sur min/max des valeurs montr?es uniquement', async () => {
+describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
+  it('calcule des classes à intervalles égaux sur min/max des valeurs montrées uniquement', async () => {
     const { computeNumericColourScale } = await import('../cahier/figure/grammar')
     const values = new Map<string, number>([
       ['a', 10],
@@ -381,6 +381,7 @@ describe('grammaire de Figure - ?chelle de couleur num?rique (#1336)', () => {
     expect(out).not.toBeNull()
     expect(out!.bounds).toEqual([10, 20, 30, 40, 50])
     expect(out!.legend.bands.map((b) => [b.from, b.to])).toEqual([[10, 20], [20, 30], [30, 40], [40, 50]])
+    expect(out!.legend.bands[0]!.label).toBe('10 → 20')
     // No extra values influence bounds.
     const out2 = computeNumericColourScale(new Map([['x', 50], ['y', 10]]), scale, 'Test')
     expect(out2!.bounds).toEqual([10, 20, 30, 40, 50])

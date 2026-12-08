@@ -55,7 +55,7 @@ export interface FigurePoint {
   territory: FigureTerritory
   x: number
   y: number
-  /** Valeur num?rique de Couleur (affich?e) quand l'?chelle num?rique s'applique. */
+  /** Valeur numérique de Couleur (affichée) quand l'échelle numérique s'applique. */
   colourValue?: number
   fill?: string
 }
@@ -249,7 +249,7 @@ export function computeNumericColourScale(
       })
   const bands: FigureColourBand[] = scale.mode === 'continu' ? [] : Array.from({ length: classes }, (_, i) => ({
     key: `band-${i}`,
-    label: `${formatBound(bounds[i]!)} ??" ${formatBound(bounds[i + 1]!)}`,
+    label: `${formatBound(bounds[i]!)} → ${formatBound(bounds[i + 1]!)}`,
     color: bandColors[i]!,
     from: bounds[i]!,
     to: bounds[i + 1]!,
