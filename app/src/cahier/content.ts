@@ -237,15 +237,15 @@ export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
 export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
-/* --------------------------------------------- ?chelles de couleur (#1336) */
+/* --------------------------------------------- Échelles de couleur (#1336) */
 
-export const FIGURE_ECHELLE_COULEUR_LABEL = '?chelle'
-export const FIGURE_ECHELLE_SEQUENTIELLE_LABEL = 'S?quentielle'
+export const FIGURE_ECHELLE_COULEUR_LABEL = 'Échelle'
+export const FIGURE_ECHELLE_SEQUENTIELLE_LABEL = 'Séquentielle'
 export const FIGURE_ECHELLE_DIVERGENTE_LABEL = 'Divergente'
 export const FIGURE_CLASSES_LABEL = 'Classes'
 export const FIGURE_CONTINU_LABEL = 'Continu'
 export const FIGURE_MILIEU_LABEL = 'Milieu'
-export const FIGURE_MILIEU_ZERO_LABEL = 'Z?ro'
+export const FIGURE_MILIEU_ZERO_LABEL = 'Zéro'
 export const FIGURE_MILIEU_VALEUR_LABEL = 'Valeur'
 export const FIGURE_SEUIL_CHOISI_PREFIX = 'Seuil choisi :'
 export const FIGURE_VALEUR_SEUIL_LABEL = 'Valeur du seuil'
