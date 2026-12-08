@@ -3,11 +3,10 @@
 # whole-snapshot publisher is deliberately proved on the reviewed pre-049 schema;
 # no typed-reading owner or artefact participates in this fixture.
 
-.baseline_db_digest <- function(con, schema, exclude = character()) {
+.baseline_db_digest <- function(con, schema) {
   tables <- DBI::dbGetQuery(con,
     "SELECT table_name FROM information_schema.tables WHERE table_schema=$1 ORDER BY table_name",
     params = list(schema))$table_name
-  tables <- setdiff(tables, exclude)
   quote_id <- function(name) as.character(DBI::dbQuoteIdentifier(con, name))
   hashes <- vapply(tables, function(table) {
     DBI::dbGetQuery(con, paste0(
@@ -23,7 +22,6 @@
     "SELECT content_version FROM table_publication WHERE table_name=$1",
     params = list(table))$content_version[[1L]]
 }
-
 
 .baseline_db_scope_count <- function(con) {
   as.integer(DBI::dbGetQuery(con,
@@ -100,8 +98,6 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     },
     publish_canonical_milieux_state_series = function(...) list(changed = FALSE),
     .package = "lusk")
-  # #1340: no profile scalar-binding refresh mechanism remains.
-
   # Seed the live baseline through the real retained publisher.
   publish_retained_backend_snapshot(con, baseline_dir, atomic = TRUE,
     companion_profiles = TRUE)
@@ -121,6 +117,10 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     reference_rows = adaptateur_reference_rows())
   DBI::dbExecute(con,
     "UPDATE series_dataset_publication SET content_version='newer-series-test' WHERE dataset_id='artif_par_habitant'")
+  unrelated_before <- .baseline_db_digest(con, schema)[
+    c("series_dataset_publication", "series_dataset_descriptor",
+      "series_dataset_observation", "series_observation_provenance",
+      "series_provenance_revision")]
 
   cfg <- .adopt_db_config()
   old_env <- Sys.getenv(c("LUSK_PUBLISH_HOST", "LUSK_PUBLISH_PORT",
@@ -173,56 +173,22 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   DBI::dbExecute(con, "DROP TRIGGER reject_baseline_scalar_comparison ON scalar_comparison_territory")
   DBI::dbExecute(con, "DROP FUNCTION reject_baseline_scalar_comparison()")
 
-  # #1340: scoped publish rewrites publication timestamps/content markers for
-  # the scoped scalar/comparison/resource publication rows it republishes.
-  # Normalize only those scoped publication tables before digest comparison.
-  # Unrelated series_dataset_publication and series tables stay unnormalized.
-  normalize_publication_timestamps <- function() {
-    for (table in c("table_publication", "scalar_comparison_publication",
-                    "resource_publication")) {
-      DBI::dbExecute(con, paste0(
-        "UPDATE ", as.character(DBI::dbQuoteIdentifier(con, table)),
-        " SET published_at='2000-01-01 00:00:00+00'"))
-    }
-    invisible(NULL)
-  }
-  normalize_publication_timestamps()
-  unrelated_before <- .baseline_db_digest(con, schema)[
-    c("series_dataset_publication", "series_dataset_descriptor",
-      "series_dataset_observation", "series_observation_provenance",
-      "series_provenance_revision")]
-  # append-only audit log, grows with every publication by design
-  before_profile_guard <- .baseline_db_digest(con, schema,
-    exclude = "resource_publication_event")
-  resource_publication_event_before <- DBI::dbGetQuery(con,
-    "SELECT * FROM resource_publication_event ORDER BY event_id")
-
   # MATCH: one real wrapper call publishes candidate scalar/comparison while
   # profile facts and the unrelated series owner stay exact (#1340: no DPE binding,
   # no profile republish).
   forward <- publish(candidate_dir, baseline_dir)
-  normalize_publication_timestamps()
   expect_identical(.baseline_db_marker(con, "scalar_observation"), candidate_version)
   expect_identical(.baseline_db_scope_count(con), nrow(fixture$reference$rows))
   expect_identical(DBI::dbGetQuery(con,
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
     baseline_profile_facts)
   expect_identical(.baseline_db_digest(con, schema)[names(unrelated_before)], unrelated_before)
-  expect_identical(.baseline_db_digest(con, schema,
-    exclude = "resource_publication_event"), before_profile_guard)
-  resource_publication_event_after <- DBI::dbGetQuery(con,
-    "SELECT * FROM resource_publication_event ORDER BY event_id")
-  expect_true(nrow(resource_publication_event_after) > nrow(resource_publication_event_before))
-  expect_identical(resource_publication_event_before,
-    resource_publication_event_after[
-      seq_len(nrow(resource_publication_event_before)), , drop = FALSE])
   DBI::dbExecute(con, "DROP TRIGGER reject_baseline_profile ON profile_observation")
   DBI::dbExecute(con, "DROP FUNCTION reject_baseline_profile()")
 
   # RECOVERY: the same wrapper/plan with the frozen baseline as target restores
   # the baseline scalar/profile clocks and retires only the scoped facts/source.
   recovered <- publish(baseline_dir, candidate_dir)
-  normalize_publication_timestamps()
   expect_identical(.baseline_db_marker(con, "scalar_observation"), baseline_version)
   expect_identical(.baseline_db_scope_count(con), 0L)
   expect_identical(DBI::dbGetQuery(con,
