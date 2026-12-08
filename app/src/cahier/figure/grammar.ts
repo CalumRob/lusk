@@ -236,17 +236,22 @@ export function computeNumericColourScale(
   const palette = scale.colors.length ? scale.colors : (scale.kind === 'divergente' ? ['#2166ac', '#f7f7f7', '#b2182b'] : ['#f2efe9', '#b35a1f'])
   const colorFor = (value: number) => colorForValue(value, min, max, palette, center)
 
-  const pointColors = new Map<string, string>()
-  for (const [key, value] of valuesByKey.entries()) {
-    pointColors.set(key, colorFor(value))
-  }
-
   const bandColors = scale.mode === 'continu'
     ? Array.from({ length: 24 }, (_, i) => interpolateColors(palette, i / 23))
     : Array.from({ length: classes }, (_, i) => {
         const mid = (bounds[i]! + bounds[i + 1]!) / 2
         return colorFor(mid)
       })
+
+  // Classes: a point wears the colour of its class (the legend's swatch);
+  // continu: the colour of its own value along the ramp.
+  const classOf = (value: number): number => (
+    max === min ? 0 : Math.min(classes - 1, Math.floor(((value - min) / (max - min)) * classes))
+  )
+  const pointColors = new Map<string, string>()
+  for (const [key, value] of valuesByKey.entries()) {
+    pointColors.set(key, scale.mode === 'continu' ? colorFor(value) : bandColors[classOf(value)]!)
+  }
   const bands: FigureColourBand[] = scale.mode === 'continu' ? [] : Array.from({ length: classes }, (_, i) => ({
     key: `band-${i}`,
     label: `${formatBound(bounds[i]!)} → ${formatBound(bounds[i + 1]!)}`,
@@ -495,7 +500,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   let colourLegend: FigureColourLegend | undefined
   const legendEntries: FigureLegendEntry[] = []
   if (colourScale && colourCell) {
-    const scaleTitle = spec.texts.legend?.trim() || celluleTitreAxe(colourResource, colourCell)
+    const scaleTitle = celluleTitreAxe(colourResource, colourCell)
     const computed = computeNumericColourScale(colourValuesByKey, colourScale, scaleTitle)
     if (computed) {
       for (const point of points) {

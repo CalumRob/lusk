@@ -60,7 +60,9 @@ export function textesParDefautDeFigure(
     figureSubtitle: ecrit.subtitle ? '' : (modele?.subtitle ?? ''),
     figureAxisX: ecrit.x ? '' : (modele?.axes?.x?.title ?? ''),
     figureAxisY: ecrit.y ? '' : (modele?.axes?.y?.title ?? ''),
-    figureLegend: ecrit.legend ? '' : (modele?.legend?.entries?.[0]?.label ?? ''),
+    // Une échelle numérique dessine sa propre légende (titre compris) : le texte
+    // de légende de la série n'a plus d'objet, il ne reste pas en doublon (#1336).
+    figureLegend: ecrit.legend || modele?.colourLegend ? '' : (modele?.legend?.entries?.[0]?.label ?? ''),
     figureSource: source,
   }
 }

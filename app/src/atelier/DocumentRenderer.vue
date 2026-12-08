@@ -9,7 +9,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-import CahierContinuousMapLegend from '@/fiche/prototype/CahierContinuousMapLegend.vue'
+import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
@@ -195,6 +195,7 @@ const CahierDocNodes = defineComponent({
             'data-hide-subtitle': !show.subtitle ? '' : undefined,
             'data-hide-axes': !show.axisTitles ? '' : undefined,
             'data-hide-legend': !show.legend ? '' : undefined,
+            'data-colour-scale': model.colourLegend ? '' : undefined,
             'data-hide-sources': !show.sources ? '' : undefined,
           }, [
             h('div', { class: 'cahier-figure-grid' }, [
@@ -226,19 +227,10 @@ const CahierDocNodes = defineComponent({
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
                   : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
-                (show.legend && model.colourLegend)
-                  ? h('div', { class: 'cahier-figure__colour-scale' }, [
-                      h('p', { class: 'cahier-colour-scale__title type-figure-label' }, model.colourLegend.title),
-                      model.colourLegend.mode === 'classes'
-                        ? h('div', { class: 'cahier-colour-bands', role: 'list' }, model.colourLegend.bands.map((band) => h('div', { key: band.key, class: 'cahier-colour-band', role: 'listitem' }, [
-                            h('span', { class: 'cahier-colour-band__swatch', style: { backgroundColor: band.color }, 'aria-hidden': 'true' }),
-                            h('span', { class: 'cahier-colour-band__label' }, band.label),
-                          ])))
-                        : h(CahierContinuousMapLegend, { title: model.colourLegend.title, colors: model.colourLegend.colors, tickLabels: model.colourLegend.tickLabels, note: model.colourLegend.note ?? '' }),
-                      (model.colourLegend.mode === 'classes' && model.colourLegend.note) ? h('p', { class: 'cahier-colour-scale__note cahier-evidence-source' }, model.colourLegend.note) : null,
-                    ])
-                  : null,
               ]),
+              (show.legend && model.colourLegend)
+                ? h(CahierColourScaleLegend, { legend: model.colourLegend })
+                : null,
             ])
           ])
         }

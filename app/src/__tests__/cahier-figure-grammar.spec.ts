@@ -386,4 +386,27 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
     const out2 = computeNumericColourScale(new Map([['x', 50], ['y', 10]]), scale, 'Test')
     expect(out2!.bounds).toEqual([10, 20, 30, 40, 50])
   })
+
+  it('en classes un point porte la couleur de sa classe ; en continu, celle de sa valeur', async () => {
+    const { computeNumericColourScale } = await import('../cahier/figure/grammar')
+    const values = new Map<string, number>([['a', 10], ['b', 14], ['c', 26], ['d', 50]])
+    const base = { kind: 'sequentielle' as const, classes: 4, colors: ['#ffffff', '#000000'] }
+    const classes = computeNumericColourScale(values, { ...base, mode: 'classes' as const }, 'Test')!
+    const bandColor = (i: number) => classes.legend.bands[i]!.color
+    expect(classes.pointColors.get('a')).toBe(bandColor(0))
+    expect(classes.pointColors.get('b')).toBe(bandColor(0))
+    expect(classes.pointColors.get('c')).toBe(bandColor(1))
+    expect(classes.pointColors.get('d')).toBe(bandColor(3))
+    const continu = computeNumericColourScale(values, { ...base, mode: 'continu' as const }, 'Test')!
+    expect(continu.pointColors.get('a')).not.toBe(continu.pointColors.get('b'))
+  })
+
+  it('la légende numérique ne dépend pas du texte de légende de la série', async () => {
+    const { textesParDefautDeFigure } = await import('../cahier/figure/defaultTexts')
+    const { computeNumericColourScale } = await import('../cahier/figure/grammar')
+    const scale = { kind: 'sequentielle' as const, mode: 'classes' as const, classes: 3, colors: ['#ffffff', '#000000'] }
+    const legend = computeNumericColourScale(new Map([['a', 1], ['b', 9]]), scale, 'Densité')!.legend
+    const model = { legend: { entries: [{ key: 'band-0', label: '1 → 4', marker: 'dot' }] }, colourLegend: legend } as never
+    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toBe('')
+  })
 })

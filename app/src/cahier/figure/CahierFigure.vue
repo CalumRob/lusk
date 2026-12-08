@@ -17,6 +17,7 @@ import EditableText from '@/atelier/EditableText.vue'
 import type { AdmittedCohort } from '@/atelier/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import CahierColourScaleLegend from './CahierColourScaleLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
@@ -281,29 +282,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
     </div>
     <p v-else-if="modele.mark !== 'point'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
 
-    <div v-if="modele.legend.visible && modele.colourLegend" class="cahier-figure__colour-scale">
-      <p class="cahier-colour-scale__title type-figure-label">{{ modele.colourLegend.title }}</p>
-      <div v-if="modele.colourLegend.mode === 'classes'" class="cahier-colour-bands" role="list" aria-label="Classes de couleur">
-        <div v-for="band in modele.colourLegend.bands" :key="band.key" class="cahier-colour-band" role="listitem">
-          <span class="cahier-colour-band__swatch" :style="{ backgroundColor: band.color }" aria-hidden="true" />
-          <span class="cahier-colour-band__label">{{ band.label }}</span>
-        </div>
-      </div>
-      <template v-else>
-        <div class="cahier-colour-ramp" aria-hidden="true">
-          <span
-            v-for="(color, index) in modele.colourLegend.colors"
-            :key="`${index}-${color}`"
-            class="cahier-colour-ramp__swatch"
-            :style="{ backgroundColor: color }"
-          />
-        </div>
-        <div class="cahier-colour-ramp__ticks" aria-hidden="true">
-          <span v-for="(label, index) in modele.colourLegend.tickLabels" :key="`${index}-${label}`">{{ label }}</span>
-        </div>
-      </template>
-      <p v-if="modele.colourLegend.mode === 'classes' && modele.colourLegend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ modele.colourLegend.note }}</p>
-    </div>
+    <CahierColourScaleLegend v-if="modele.legend.visible && modele.colourLegend" :legend="modele.colourLegend" />
     <CahierFigureLegend
       v-else-if="modele.legend.visible"
       :entries="modele.legend.entries"

@@ -93,8 +93,8 @@ const PRODUCERS: Readonly<Record<string, readonly string[]>> = {
   '.page-subtitle': ['VarianteCahierLibre.vue'],
   '.cahier-evidence-source': [
     'CahierEvidenceSource.vue', 'CahierBlankMapSlots.vue',
-    'CahierContinuousMapLegend.vue', 'CahierMobiliteSection.vue', 'CahierFigure.vue',
-    'FigureNodeView.vue',
+    'CahierContinuousMapLegend.vue', 'CahierMobiliteSection.vue',
+    'CahierColourScaleLegend.vue',
   ],
   // neutralised presentation containers
   '.concept-group': ['VarianteCahierLibre.vue'],

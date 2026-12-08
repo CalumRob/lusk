@@ -90,6 +90,7 @@ describe('DocumentRenderer — échelles de couleur numériques (#1336)', () => 
     const scatter = wrapper.findComponent(ScatterStub)
     expect(scatter.exists()).toBe(true)
     const points = scatter.props('points') as Array<{ key: string; fill?: string }>
-    expect(points.map((point) => point.fill).sort()).toEqual(['#000000', '#ffffff'])
+    // En classes, chaque point porte la couleur de sa classe (le milieu de la classe).
+    expect(points.map((point) => point.fill).sort()).toEqual(['#1a1a1a', '#e6e6e6'])
   })
 })
