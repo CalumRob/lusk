@@ -36,8 +36,10 @@ test_that("preflight reports one OK and one refusal for each lineage cause", {
       territory_id = "c1", territory_type = "commune", detail_key = "ACV",
       convention_valant_ort = FALSE, source_id = "acv", vintage_id = "2025",
       stringsAsFactors = FALSE),
+    # Fixes the #1329 regression: the collection Cellule converter requires a category descriptor.
     categories = data.frame(indicator_id = "collection_sans_provenance",
-      detail_key = "ACV", source_id = "acv", stringsAsFactors = FALSE),
+      detail_key = "ACV", ordinal = 1L, label = "ACV",
+      source_id = "acv", stringsAsFactors = FALSE),
     datasets = data.frame(source_id = "acv", name = "ACV", stringsAsFactors = FALSE),
     vintages = data.frame(source_id = "acv", vintage_id = "2025", version = "2025",
       stringsAsFactors = FALSE),
