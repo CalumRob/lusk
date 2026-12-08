@@ -235,7 +235,7 @@ A composed document of ordered pages, each **one continuous document** written l
 _Avoid_: document, rapport, note, dashboard
 
 **Modèle** (owner, 2026-12-02):
-A Cahier whose territory is left open: it **s'applique à un Territoire**, from which its level, Appartenances and default Contexte de comparaison derive. Territory pages are the owner's published Modèles — one per Thème serving every level to start; how part of a Modèle declares the levels it applies to (formerly per Bloc) is open since Blocs retired (2026-12-05). A published Modèle binds only published Cellules, never Formules — a Formule wanted on a public page is first published by the pipeline. A reader may also leave their Cahier's territory open. Not to be confused with the retired **Modèle de lecture**.
+A Cahier whose territory is left open: it **s'applique à un Territoire**, from which its level, Appartenances and default Contexte de comparaison derive. Territory pages are the owner's published Modèles — one per Thème serving every level to start; which levels a part of a Modèle applies to (owner, 2026-12-07): a Figure or inline number whose data is not published at the territory's level (`allowed_levels`) is simply absent, nothing declared; authored text is scoped by **Page**, which declares the levels it applies to. A published Modèle binds only published Cellules, never Formules — a Formule wanted on a public page is first published by the pipeline. A reader may also leave their Cahier's territory open. Not to be confused with the retired **Modèle de lecture**.
 _Avoid_: gabarit, template (English), paramètre (for the territory it applies to)
 
 **Page** (of a Cahier, owner 2026-12-02):
@@ -286,8 +286,8 @@ _Avoid_: filtre (taken by Filtre de population), contrôle, explorateur
 The final, unremovable part of every Cahier that shows at least one Figure or Image — its last Feuille or Diapositive in print Formats — listing the sources of the Cellules actually shown. An empty or text-only Cahier has none. A Figure's own sources show under it by default (removable). Distinct from the site's top-level **Sources** page, which its entries may link to.
 _Avoid_: Carnet des sources (the former name), bibliographie
 
-**Image** (owner 2026-12-02; uploads 2026-12-06):
-An element inserted in a Cahier page showing either one of the owner's published generated images (e.g. a cartographic export), bound in a Modèle to the territory it applies to and honest when absent — the Cadre cartographique circle is optional — or **an image uploaded by the author** (owner, 2026-12-06: uploads allowed, reversing « never an arbitrary upload »). Every Image carries an alternative text. Where an uploaded image is stored, its size limits, how it travels in a Lien de partage and how a reported one is removed are decided with #1277; until then the Atelier inserts an Image in an « Image à choisir » state only.
+**Image** (owner 2026-12-02; source by URL 2026-12-07):
+An element inserted in a Cahier page showing either one of the owner's published generated images (e.g. a cartographic export), bound in a Modèle to the territory it applies to and honest when absent — the Cadre cartographique circle is optional — or **an image the author gives by its `https` address** (owner, 2026-12-07: no upload, Lusk hosts no reader image; this replaces the uploads of 2026-12-06). An image by address is loaded without referrer, shows an honest « image indisponible » state with its alternative text when it cannot be loaded, and falls back in print Formats to its alternative text and site name when the site forbids drawing it; a reported one is removed with its snapshot. Owner Modèles use published images only. Every Image carries an alternative text.
 _Avoid_: illustration
 
 **Cellule**:
