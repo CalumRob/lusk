@@ -190,11 +190,17 @@ scoped_publication_markers <- function(con, plan) {
     "FROM table_publication WHERE table_name IN (", placeholders, ")"),
     params = unname(as.list(names)))
   owners <- as.character(plan$bound_profiles)
-  profile_placeholders <- in_params(owners)
-  profile_descriptors <- DBI::dbGetQuery(con, paste0(
-    "SELECT indicator_id, descriptor_version ",
-    "FROM profile_descriptor WHERE indicator_id IN (", profile_placeholders,
-    ")"), params = unname(as.list(owners)))
+  if (length(owners) == 0L) {
+    profile_descriptors <- data.frame(
+      indicator_id = character(), descriptor_version = character(),
+      stringsAsFactors = FALSE)
+  } else {
+    profile_placeholders <- in_params(owners)
+    profile_descriptors <- DBI::dbGetQuery(con, paste0(
+      "SELECT indicator_id, descriptor_version ",
+      "FROM profile_descriptor WHERE indicator_id IN (", profile_placeholders,
+      ")"), params = unname(as.list(owners)))
+  }
   list(
     tables = tables,
     scalar_comparison = DBI::dbGetQuery(con, paste0(
