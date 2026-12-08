@@ -254,10 +254,14 @@ export const FIGURE_TEINTE_BAS_LABEL = 'Bas'
 export const FIGURE_TEINTE_MILIEU_LABEL = 'Milieu'
 export const FIGURE_TEINTE_HAUT_LABEL = 'Haut'
 export const FIGURE_MILIEU_LABEL = 'Centre'
+export const FIGURE_MILIEU_ETENDUE_LABEL = 'Milieu de l’étendue'
 export const FIGURE_MILIEU_ZERO_LABEL = 'Zéro'
 export const FIGURE_MILIEU_VALEUR_LABEL = 'Valeur'
+export const FIGURE_REGLAGES_AVANCES_LABEL = 'Réglages avancés'
 export const FIGURE_SEUIL_CHOISI_PREFIX = 'Seuil choisi :'
 export const FIGURE_VALEUR_SEUIL_LABEL = 'Valeur du seuil'
+/** L'action qui retire une variable d'une Figure (la Couleur comprise). */
+export const FIGURE_RETIRER_VARIABLE_LABEL = '× Retirer'
 
 export function figureSeuilChoisiLabel(valeur: string): string {
   return `${FIGURE_SEUIL_CHOISI_PREFIX} ${valeur}`

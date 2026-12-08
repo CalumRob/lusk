@@ -368,46 +368,71 @@ describe('grammaire de Figure — légende et sources', () => {
 })
 
 describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
+  const seq = (extra: Record<string, unknown> = {}) => ({
+    preset: 'personnalise', mode: 'classes' as const, classes: 4 as const, colors: ['#ffffff', '#000000'], ...extra,
+  })
+  const div = (extra: Record<string, unknown> = {}) => ({
+    preset: 'personnalise', mode: 'classes' as const, classes: 4 as const,
+    colors: ['#000000', '#808080', '#ffffff'], center: { kind: 'zero' as const }, ...extra,
+  })
+  const values = (...v: number[]) => new Map(v.map((x, i) => [`k${i}`, x] as const))
+
   it('calcule des classes à intervalles égaux sur min/max des valeurs montrées uniquement', async () => {
     const { computeNumericColourScale } = await import('../cahier/figure/grammar')
-    const values = new Map<string, number>([
-      ['a', 10],
-      ['b', 20],
-      ['c', 30],
-      ['d', 50],
-    ])
-    const scale = { kind: 'sequentielle' as const, mode: 'classes' as const, classes: 4, colors: ['#ffffff', '#000000'] }
-    const out = computeNumericColourScale(values, scale, 'Test')
-    expect(out).not.toBeNull()
-    expect(out!.bounds).toEqual([10, 20, 30, 40, 50])
-    expect(out!.legend.bands.map((b) => [b.from, b.to])).toEqual([[10, 20], [20, 30], [30, 40], [40, 50]])
-    expect(out!.legend.bands[0]!.label).toBe('10 → 20')
+    const v = values(10, 20, 30, 50)
+    const out = computeNumericColourScale(v, seq(), 'Test')!
+    expect(out.bounds).toEqual([10, 20, 30, 40, 50])
+    expect(out.legend.bands.map((b) => [b.from, b.to])).toEqual([[10, 20], [20, 30], [30, 40], [40, 50]])
+    expect(out.legend.bands[0]!.label).toBe('10 → 20')
+    // Les bornes sont les graduations de la barre, à parts égales.
+    expect(out.legend.ticks).toEqual([10, 20, 30, 40, 50])
+    expect(out.legend.tickPositions).toEqual([0, 0.25, 0.5, 0.75, 1])
     // No extra values influence bounds.
-    const out2 = computeNumericColourScale(new Map([['x', 50], ['y', 10]]), scale, 'Test')
-    expect(out2!.bounds).toEqual([10, 20, 30, 40, 50])
+    const out2 = computeNumericColourScale(new Map([['x', 50], ['y', 10]]), seq(), 'Test')!
+    expect(out2.bounds).toEqual([10, 20, 30, 40, 50])
   })
 
   it('en classes un point porte la couleur de sa classe ; en continu, celle de sa valeur', async () => {
     const { computeNumericColourScale } = await import('../cahier/figure/grammar')
-    const values = new Map<string, number>([['a', 10], ['b', 14], ['c', 26], ['d', 50]])
-    const base = { kind: 'sequentielle' as const, classes: 4, colors: ['#ffffff', '#000000'] }
-    const classes = computeNumericColourScale(values, { ...base, mode: 'classes' as const }, 'Test')!
+    const v = values(10, 14, 26, 50)
+    const classes = computeNumericColourScale(v, seq(), 'Test')!
     const bandColor = (i: number) => classes.legend.bands[i]!.color
-    expect(classes.pointColors.get('a')).toBe(bandColor(0))
-    expect(classes.pointColors.get('b')).toBe(bandColor(0))
-    expect(classes.pointColors.get('c')).toBe(bandColor(1))
-    expect(classes.pointColors.get('d')).toBe(bandColor(3))
-    const continu = computeNumericColourScale(values, { ...base, mode: 'continu' as const }, 'Test')!
-    expect(continu.pointColors.get('a')).not.toBe(continu.pointColors.get('b'))
+    expect(classes.pointColors.get('k0')).toBe(bandColor(0))
+    expect(classes.pointColors.get('k1')).toBe(bandColor(0))
+    expect(classes.pointColors.get('k2')).toBe(bandColor(1))
+    expect(classes.pointColors.get('k3')).toBe(bandColor(3))
+    const continu = computeNumericColourScale(v, seq({ mode: 'continu' }), 'Test')!
+    expect(continu.pointColors.get('k0')).not.toBe(continu.pointColors.get('k1'))
+  })
+
+  it('une seule source de couleurs : barre de la boîte à outils = cases de la légende = remplissage des points', async () => {
+    const { computeNumericColourScale, echelleNumerique } = await import('../cahier/figure/grammar')
+    const { PRESETS_ECHELLES } = await import('../cahier/figure/echellesCouleur')
+    const v = values(-5, 2, 7, 20)
+    for (const preset of PRESETS_ECHELLES) {
+      for (const classes of [4, 5, 6] as const) {
+        const scale = {
+          preset: preset.id, mode: 'classes' as const, classes,
+          ...(preset.kind === 'divergente' ? { center: { kind: 'milieu' as const } } : {}),
+        }
+        const rendu = computeNumericColourScale(v, scale, 'T')!
+        const barre = echelleNumerique(-5, 20, scale)
+        expect(rendu.legend.colors).toEqual(barre.colors)
+        for (const color of rendu.pointColors.values()) expect(barre.colors).toContain(color)
+      }
+      // Continu : la rampe de la barre est celle de la légende.
+      const scale = {
+        preset: preset.id, mode: 'continu' as const, classes: 5 as const,
+        ...(preset.kind === 'divergente' ? { center: { kind: 'milieu' as const } } : {}),
+      }
+      const rendu = computeNumericColourScale(v, scale, 'T')!
+      const barre = echelleNumerique(-5, 20, scale)
+      expect(rendu.legend.colors).toEqual(barre.colors)
+      expect(barre.colors).toHaveLength(24)
+    }
   })
 
   describe('divergente : le milieu est toujours une borne de classe (décision du 2026-12-08)', () => {
-    const palette = ['#000000', '#808080', '#ffffff']
-    const div = (extra: Record<string, unknown> = {}) => ({
-      kind: 'divergente' as const, mode: 'classes' as const, classes: 4, colors: palette, center: { kind: 'zero' as const }, ...extra,
-    })
-    const values = (...v: number[]) => new Map(v.map((x, i) => [`k${i}`, x] as const))
-
     it('milieu dans l\'étendue : classes réparties au prorata, milieu en borne, intervalles égaux de chaque côté', async () => {
       const { computeNumericColourScale } = await import('../cahier/figure/grammar')
       const out = computeNumericColourScale(values(-10, 5, 30), div(), 'T')!
@@ -432,6 +457,17 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
       ;[-10, -20 / 3, -10 / 3, 0, 5, 10].forEach((expected, i) => expect(five[i]).toBeCloseTo(expected))
     })
 
+    it('le milieu par défaut est le milieu de l\'étendue : avec 5 classes la 3e est neutre', async () => {
+      const { computeNumericColourScale, echelleNumerique } = await import('../cahier/figure/grammar')
+      const v = values(0, 4, 10)
+      const out = computeNumericColourScale(v, div({ classes: 5, center: { kind: 'milieu' } }), 'T')!
+      // (0 + 10) / 2 = 5 : borne de classe, 3 classes dessous (5 × 0,5 arrondi à 3).
+      expect(out.bounds[3]).toBe(5)
+      expect(out.legend.note).toBeUndefined()
+      const barre = echelleNumerique(0, 10, div({ classes: 5, center: { kind: 'milieu' } }))
+      expect(barre.colors[2]).toBe('#808080') // la 3e classe porte exactement le Milieu
+    })
+
     it('milieu en bout d\'étendue ou hors étendue : un seul côté, toutes les classes dessus', async () => {
       const { classBounds, computeNumericColourScale } = await import('../cahier/figure/grammar')
       expect(classBounds(0, 40, 4, 0)).toEqual([0, 10, 20, 30, 40])
@@ -440,8 +476,7 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
       const out = computeNumericColourScale(values(10, 50), div({ center: { kind: 'zero' } }), 'T')!
       // Tout au-dessus du milieu : de « Milieu » vers « Haut », jamais un « Bas ».
       expect(out.pointColors.get('k0')).not.toBe('#000000')
-      expect(out.legend.tickLabels).toEqual(['10', '50'])
-      expect(out.legend.tickPositions).toBeUndefined()
+      expect(out.legend.tickLabels).toEqual(['10', '20', '30', '40', '50'])
     })
 
     it('milieu typé : borne de classe, « Seuil choisi » avec l\'unité, couleurs Bas → Milieu → Haut', async () => {
@@ -458,7 +493,7 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
 
     it('continu : rampe par morceaux, Bas au min, Milieu au milieu, Haut au max', async () => {
       const { computeNumericColourScale } = await import('../cahier/figure/grammar')
-      const out = computeNumericColourScale(values(-10, 30), div({ mode: 'continu' as const }), 'T')!
+      const out = computeNumericColourScale(values(-10, 30), div({ mode: 'continu' }), 'T')!
       expect(out.legend.colors[0]).toBe('#000000')
       expect(out.legend.colors.at(-1)).toBe('#ffffff')
       expect(out.legend.colors[6]).toBe('#808080') // 6 teintes sur 24 : le quart de l'étendue est dessous
@@ -469,12 +504,14 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
     })
   })
 
-  it('la légende numérique ne dépend pas du texte de légende de la série', async () => {
+  it('la légende numérique a pour titre le texte de légende de la Figure, éditable comme les autres', async () => {
     const { textesParDefautDeFigure } = await import('../cahier/figure/defaultTexts')
     const { computeNumericColourScale } = await import('../cahier/figure/grammar')
-    const scale = { kind: 'sequentielle' as const, mode: 'classes' as const, classes: 3, colors: ['#ffffff', '#000000'] }
+    const scale = { preset: 'personnalise', mode: 'classes' as const, classes: 4 as const, colors: ['#ffffff', '#000000'] }
     const legend = computeNumericColourScale(new Map([['a', 1], ['b', 9]]), scale, 'Densité')!.legend
-    const model = { legend: { entries: [{ key: 'band-0', label: '1 → 4', marker: 'dot' }] }, colourLegend: legend } as never
-    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toBe('')
+    const model = { legend: { entries: [{ key: 'series', label: 'Communes', marker: 'dot' }] }, colourLegend: legend } as never
+    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toBe('Densité')
+    expect(textesParDefautDeFigure(model, [], { loading: false, ecrit: { legend: true } }).figureLegend).toBe('')
   })
 })
+

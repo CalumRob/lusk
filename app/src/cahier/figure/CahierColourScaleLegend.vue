@@ -1,40 +1,27 @@
 <script setup lang="ts">
 /**
  * La légende d'une échelle de couleur numérique (#1336) — l'unique rendu pour
- * Modifier, Aperçu et le Cahier. Aucune mise en page propre : le continu est la
- * rampe du Cahier (`CahierContinuousMapLegend`), les classes sont la légende de
- * figure du Cahier (`CahierFigureLegend`, une pastille de couleur par classe).
- * Le titre n'est écrit qu'une fois.
+ * Modifier, Aperçu et le Cahier : la barre des classes avec les bornes en
+ * graduations dessous (ou la rampe en Continu). Le titre de la légende est le
+ * texte de légende éditable de la Figure, jamais une seconde copie ici.
  */
-import { computed } from 'vue'
-import CahierContinuousMapLegend from '@/fiche/prototype/CahierContinuousMapLegend.vue'
-import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
-import { FIGURE_ECHELLE_CLASSES_LABEL } from '../content'
+import EchelleCouleurBar from './EchelleCouleurBar.vue'
 import type { FigureColourLegend } from './grammar'
 
-const props = defineProps<{ legend: FigureColourLegend }>()
-
-const entries = computed(() => props.legend.bands.map((band) => ({
-  key: band.key, label: band.label, marker: 'dot' as const, color: band.color,
-})))
-const markColors = computed(() => Object.fromEntries(props.legend.bands.map((band) => [band.key, band.color])))
+const props = defineProps<{ legend: FigureColourLegend; afficherTitre?: boolean }>()
 </script>
 
 <template>
   <div class="cahier-figure__colour-scale" data-colour-scale-legend>
-    <CahierContinuousMapLegend
-      v-if="props.legend.mode === 'continu'"
-      :title="props.legend.title"
+    <p v-if="props.afficherTitre" class="cahier-colour-scale__title type-figure-label">{{ props.legend.title }}</p>
+    <EchelleCouleurBar
       :colors="props.legend.colors"
       :tick-labels="props.legend.tickLabels"
       :tick-positions="props.legend.tickPositions"
-      :note="props.legend.note ?? ''"
+      :mode="props.legend.mode"
+      :aria-label="props.legend.title"
     />
-    <template v-else>
-      <p class="cahier-colour-scale__title type-figure-label">{{ props.legend.title }}</p>
-      <CahierFigureLegend :entries="entries" :label="FIGURE_ECHELLE_CLASSES_LABEL" :mark-colors="markColors" />
-      <p v-if="props.legend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ props.legend.note }}</p>
-    </template>
+    <p v-if="props.legend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ props.legend.note }}</p>
   </div>
 </template>
 

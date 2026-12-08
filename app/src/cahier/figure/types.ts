@@ -69,18 +69,25 @@ export type FigureColourScaleKind = (typeof FIGURE_COLOUR_SCALE_KINDS)[number]
 export const FIGURE_COLOUR_SCALE_MODES = ['classes', 'continu'] as const
 export type FigureColourScaleMode = (typeof FIGURE_COLOUR_SCALE_MODES)[number]
 
+/** Les classes offertes : un choix fermé, jamais un nombre libre. */
+export const FIGURE_COLOUR_SCALE_CLASSES = [4, 5, 6] as const
+export type FigureColourScaleClasses = (typeof FIGURE_COLOUR_SCALE_CLASSES)[number]
+
+export const FIGURE_COLOUR_SCALE_CENTRE_KINDS = ['milieu', 'zero', 'value'] as const
 export type FigureColourScaleCenter =
+  | { kind: 'milieu' }
   | { kind: 'zero' }
   | { kind: 'value'; value: number }
 
 export interface FigureColourScale {
-  kind: FigureColourScaleKind
+  /** Identifiant d'un préréglage du module des échelles, ou « personnalise ». */
+  preset: string
   mode: FigureColourScaleMode
   /** Nombre de classes (bornes inclusives) ; utilisé en mode classes. */
-  classes: number
-  /** 2 couleurs pour séquentielle, 3 pour divergente (début, milieu, fin). */
-  colors: string[]
-  /** Centre de la divergente ; absent = zéro. */
+  classes: FigureColourScaleClasses
+  /** 2 couleurs (séquentielle) ou 3 (divergente) pour le préréglage « personnalise ». */
+  colors?: string[]
+  /** Centre d'une divergente ; absent = milieu de l'étendue montrée. */
   center?: FigureColourScaleCenter
 }
 

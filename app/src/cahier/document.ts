@@ -10,9 +10,10 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import {
-  FIGURE_ALIGNMENTS, FIGURE_COLOUR_SCALE_KINDS, FIGURE_COLOUR_SCALE_MODES,
-  FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
+  FIGURE_ALIGNMENTS, FIGURE_COLOUR_SCALE_CLASSES,
+  FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
+import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
 
@@ -122,21 +123,27 @@ const isCssColor = (value: unknown): boolean => typeof value === 'string' && val
 
 const isColourScaleCenter = (value: unknown): boolean => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'value'])) return false
-  if (value.kind === 'zero') return value.value === undefined
+  if (value.kind === 'milieu' || value.kind === 'zero') return value.value === undefined
   if (value.kind === 'value') return typeof value.value === 'number' && Number.isFinite(value.value)
   return false
 }
 
 const figureColourScaleInvalidPath = (value: unknown): string | null => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'mode', 'classes', 'colors', 'center'])) return 'scale'
-  if (typeof value.kind !== 'string' || !(FIGURE_COLOUR_SCALE_KINDS as readonly string[]).includes(value.kind)) return 'scale.kind'
+  if (!isRecord(value) || !hasOnlyKeys(value, ['preset', 'mode', 'classes', 'colors', 'center'])) return 'scale'
+  if (typeof value.preset !== 'string' || !IDS_PRESETS_ECHELLES.includes(value.preset)) return 'scale.preset'
   if (typeof value.mode !== 'string' || !(FIGURE_COLOUR_SCALE_MODES as readonly string[]).includes(value.mode)) return 'scale.mode'
-  if (!Number.isInteger(value.classes) || (value.classes as number) < 2 || (value.classes as number) > 9) return 'scale.classes'
-  if (!Array.isArray(value.colors) || !value.colors.every(isCssColor)) return 'scale.colors'
-  if (value.kind === 'sequentielle' && value.colors.length !== 2) return 'scale.colors'
-  if (value.kind === 'divergente' && value.colors.length !== 3) return 'scale.colors'
+  if (!(FIGURE_COLOUR_SCALE_CLASSES as readonly unknown[]).includes(value.classes)) return 'scale.classes'
+  if (value.preset === PRESET_PERSONNALISE) {
+    if (!Array.isArray(value.colors) || (value.colors.length !== 2 && value.colors.length !== 3) || !value.colors.every(isCssColor)) return 'scale.colors'
+  } else if (value.colors !== undefined) {
+    return 'scale.colors'
+  }
+  const divergente = typeEchelleDepuisPreset(
+    value.preset,
+    Array.isArray(value.colors) ? value.colors : undefined,
+  ) === 'divergente'
   if (value.center !== undefined) {
-    if (value.kind !== 'divergente' || !isColourScaleCenter(value.center)) return 'scale.center'
+    if (!divergente || !isColourScaleCenter(value.center)) return 'scale.center'
   }
   return null
 }

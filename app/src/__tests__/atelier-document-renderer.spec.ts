@@ -40,7 +40,7 @@ function figureSpec(): CahierFigureSpec {
     texts: {},
     colours: {
       scale: {
-        kind: 'sequentielle',
+        preset: 'personnalise',
         mode: 'classes',
         classes: 5,
         colors: ['#ffffff', '#000000'],

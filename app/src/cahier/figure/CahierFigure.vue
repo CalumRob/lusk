@@ -282,7 +282,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
     </div>
     <p v-else-if="modele.mark !== 'point'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
 
-    <CahierColourScaleLegend v-if="modele.legend.visible && modele.colourLegend" :legend="modele.colourLegend" />
+    <CahierColourScaleLegend v-if="modele.legend.visible && modele.colourLegend" :legend="modele.colourLegend" afficher-titre />
     <CahierFigureLegend
       v-else-if="modele.legend.visible"
       :entries="modele.legend.entries"

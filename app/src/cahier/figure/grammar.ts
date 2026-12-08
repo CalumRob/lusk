@@ -23,6 +23,13 @@ import {
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX, figureSeuilChoisiLabel,
 } from '../content'
 import type { FigureDiscoveryResource } from './discovery'
+import {
+  couleursEchelle,
+  ECHELLE_COULEUR_DEFAUT,
+  echelleEffective,
+  milieuEchelle,
+  typeEchelle,
+} from './echellesCouleur'
 import type {
   FigureAlignment, FigureColourScale, FigureColourScaleKind, FigureColourScaleMode, FigureEncoding,
   FigureLevel, FigureMark, CahierFigureSpec,
@@ -84,6 +91,8 @@ export interface FigureColourLegend {
   kind: FigureColourScaleKind
   mode: FigureColourScaleMode
   title: string
+  /** L'unité de la variable de Couleur, pour le seuil choisi. */
+  unit?: string | null
   bands: readonly FigureColourBand[]
   colors: readonly string[]
   ticks: readonly number[]
@@ -121,13 +130,13 @@ function resolveColour(
   cell: NonNullable<CahierFigureSpec['encodings']['colour']>,
   level: FigureLevel,
   territory: { territoire: string },
-  cohorts: ReadonlyMap<string, AdmittedCohort>,
+  cohorts: CohortIndexMap,
 ): ColourResolution {
   const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
   if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
   if (cohort.availability.status === 'publication_unavailable') return { value: null, reason: FIGURE_REASON_PUBLICATION }
   if (cohort.availability.status === 'unsupported_shape') return { value: null, reason: FIGURE_REASON_SHAPE }
-  const row = cohort.values.find((value) => value.territory === territory.territoire)
+  const row = cohort.rows.get(territory.territoire)
   if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
   if (row.value === null) return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
   return { value: row.value, reason: null }
@@ -212,23 +221,101 @@ export function classBounds(min: number, max: number, classes: number, center: n
   return [...lower, ...equalIntervalBounds(center, max, classes - below).slice(1)]
 }
 
-function colorForValue(
-  value: number,
+export interface EchelleNumerique {
+  kind: FigureColourScaleKind
+  mode: FigureColourScaleMode
+  min: number
+  max: number
+  /** Le milieu effectif d'une divergente, ou null. */
+  center: number | null
+  /** Position 0–1 du milieu sur la rampe, quand elle s'applique. */
+  centerFraction: number | null
+  bounds: number[]
+  /** Une couleur par classe (classes), ou les arrêts de la rampe (continu). */
+  colors: string[]
+  /** La rampe complète, toujours : la barre continue la dessine. */
+  ramp: string[]
+  ticks: number[]
+  tickLabels: string[]
+  tickPositions?: number[]
+  note?: string
+}
+
+/**
+ * La couleur d'une valeur sur une rampe de 2 ou 3 teintes.
+ * `fraction` est la place du milieu (0–1) ; `t` la place de la valeur.
+ * Séquentielle : de la première à la dernière teinte. Divergente : bas → milieu
+ * → haut, le milieu toujours à `fraction` (un seul côté quand il est en bout).
+ */
+export function couleurAuRang(palette: readonly string[], fraction: number, t: number): string {
+  if (palette.length === 0) return '#888888'
+  const p = clamp01(t)
+  if (palette.length === 1) return palette[0]!
+  if (palette.length === 2) return interpolateColors(palette, p)
+  const f = clamp01(fraction)
+  if (f <= 0) return interpolateColors([palette[1]!, palette[2]!], p)
+  if (f >= 1) return interpolateColors([palette[0]!, palette[1]!], p)
+  if (p <= f) return interpolateColors([palette[0]!, palette[1]!], p / f)
+  return interpolateColors([palette[1]!, palette[2]!], (p - f) / (1 - f))
+}
+
+/** La rampe continu : 24 arrêts, le milieu exactement à sa place. */
+function rampeContinu(palette: readonly string[], fraction: number | null): string[] {
+  const total = 24
+  if (fraction === null || palette.length < 3) {
+    return Array.from({ length: total }, (_, i) => interpolateColors(palette, i / (total - 1)))
+  }
+  if (fraction <= 0) {
+    return Array.from({ length: total }, (_, i) => interpolateColors([palette[1]!, palette[2]!], i / (total - 1)))
+  }
+  if (fraction >= 1) {
+    return Array.from({ length: total }, (_, i) => interpolateColors([palette[0]!, palette[1]!], i / (total - 1)))
+  }
+  const below = Math.max(1, Math.min(total - 1, Math.round(total * fraction)))
+  const above = total - below
+  return [
+    ...Array.from({ length: below }, (_, i) => interpolateColors([palette[0]!, palette[1]!], i / below)),
+    ...Array.from({ length: above }, (_, i) => interpolateColors([palette[1]!, palette[2]!], above === 1 ? 0 : i / (above - 1))),
+  ]
+}
+
+/**
+ * L'échelle numérique d'une Figure, source UNIQUE des couleurs : la barre de la
+ * boîte à outils, les cases de la légende et le remplissage des points lisent
+ * ce résultat, jamais une copie locale.
+ */
+export function echelleNumerique(
   min: number,
   max: number,
-  colors: readonly string[],
-  center: number | null,
-): string {
-  if (max === min) return interpolateColors(colors, 0.5)
-  if (center === null) {
-    return interpolateColors(colors, (value - min) / (max - min))
+  scaleIn: FigureColourScale | null | undefined,
+): EchelleNumerique {
+  const scale = echelleEffective(scaleIn)
+  const kind = typeEchelle(scale)
+  const palette = couleursEchelle(scale)
+  const center = milieuEchelle(scale, min, max)
+  const centerFraction = center === null || max === min ? null : clamp01((center - min) / (max - min))
+  const fraction = centerFraction ?? 0.5
+  const bounds = classBounds(min, max, scale.classes, center)
+  const ramp = rampeContinu(palette, centerFraction)
+  const colors = scale.mode === 'continu'
+    ? ramp
+    : Array.from({ length: scale.classes }, (_, i) => couleurAuRang(palette, fraction, (i + 0.5) / scale.classes))
+  const milieuInterieur = centerFraction !== null && centerFraction > 0 && centerFraction < 1
+  const ticks = scale.mode === 'classes'
+    ? bounds
+    : milieuInterieur ? [min, center!, max] : [min, max]
+  const tickPositions = scale.mode === 'classes'
+    ? bounds.map((_, i) => i / scale.classes)
+    : milieuInterieur ? [0, centerFraction!, 1] : undefined
+  const note = scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
+    ? figureSeuilChoisiLabel(formatBound(scale.center.value))
+    : undefined
+  return {
+    kind, mode: scale.mode, min, max, center, centerFraction, bounds, colors, ramp, ticks,
+    tickLabels: ticks.map(formatBound),
+    ...(tickPositions ? { tickPositions } : {}),
+    ...(note ? { note } : {}),
   }
-  if (value <= center) {
-    const span = center - min
-    return interpolateColors([colors[0]!, colors[1]!], span === 0 ? 0.5 : (value - min) / span)
-  }
-  const span = max - center
-  return interpolateColors([colors[1]!, colors[2]!], span === 0 ? 0.5 : (value - center) / span)
 }
 
 export interface FigureColourScaleComputation {
@@ -248,74 +335,48 @@ export function computeNumericColourScale(
   if (!values.length) return null
   const min = Math.min(...values)
   const max = Math.max(...values)
-  const classes = Math.max(2, Math.min(9, Math.round(scale.classes || 5)))
-  const center = scale.kind === 'divergente'
-    ? (scale.center?.kind === 'value' && Number.isFinite(scale.center.value) ? scale.center.value : 0)
-    : null
-  const bounds = classBounds(min, max, classes, center)
-  // The middle splits the range only when it lies strictly inside it.
-  const splitAt = center !== null && center > min && center < max ? center : null
-  const palette = scale.colors.length ? scale.colors : (scale.kind === 'divergente' ? ['#2166ac', '#f7f7f7', '#b2182b'] : ['#f2efe9', '#b35a1f'])
-  const colorFor = (value: number) => colorForValue(value, min, max, palette, center)
-
-  // Continu: « Bas » at min, « Milieu » at the middle, « Haut » at max; the
-  // swatches of each side are proportional to that side's extent.
-  const continuRamp = (): string[] => {
-    const total = 24
-    if (splitAt === null) return Array.from({ length: total }, (_, i) => (
-      center === null ? interpolateColors(palette, i / (total - 1)) : colorFor(min + ((max - min) * i) / (total - 1))
-    ))
-    const below = Math.max(1, Math.min(total - 1, Math.round((total * (splitAt - min)) / (max - min))))
-    const above = total - below
-    return [
-      ...Array.from({ length: below }, (_, i) => interpolateColors([palette[0]!, palette[1]!], i / below)),
-      ...Array.from({ length: above }, (_, i) => interpolateColors([palette[1]!, palette[2]!], above === 1 ? 0 : i / (above - 1))),
-    ]
-  }
-  const bandColors = scale.mode === 'continu'
-    ? continuRamp()
-    : Array.from({ length: classes }, (_, i) => {
-        const mid = (bounds[i]! + bounds[i + 1]!) / 2
-        return colorFor(mid)
-      })
+  const echelle = echelleNumerique(min, max, scale)
+  const palette = couleursEchelle(echelleEffective(scale))
+  const colorFor = (value: number): string => couleurAuRang(
+    palette, echelle.centerFraction ?? 0.5, max === min ? 0.5 : (value - min) / (max - min),
+  )
 
   // Classes: a point wears the colour of its class (the legend's swatch);
   // continu: the colour of its own value along the ramp.
   const classOf = (value: number): number => {
     if (max === min) return 0
-    for (let i = classes - 1; i > 0; i -= 1) if (value >= bounds[i]!) return i
+    for (let i = echelle.colors.length - 1; i > 0; i -= 1) if (value >= echelle.bounds[i]!) return i
     return 0
   }
   const pointColors = new Map<string, string>()
   for (const [key, value] of valuesByKey.entries()) {
-    pointColors.set(key, scale.mode === 'continu' ? colorFor(value) : bandColors[classOf(value)]!)
+    pointColors.set(key, echelle.mode === 'continu' ? colorFor(value) : echelle.colors[classOf(value)]!)
   }
-  const bands: FigureColourBand[] = scale.mode === 'continu' ? [] : Array.from({ length: classes }, (_, i) => ({
+  const bands: FigureColourBand[] = echelle.mode === 'continu' ? [] : Array.from({ length: echelle.colors.length }, (_, i) => ({
     key: `band-${i}`,
-    label: `${formatBound(bounds[i]!)} → ${formatBound(bounds[i + 1]!)}`,
-    color: bandColors[i]!,
-    from: bounds[i]!,
-    to: bounds[i + 1]!,
+    label: `${formatBound(echelle.bounds[i]!)} → ${formatBound(echelle.bounds[i + 1]!)}`,
+    color: echelle.colors[i]!,
+    from: echelle.bounds[i]!,
+    to: echelle.bounds[i + 1]!,
   }))
 
-  const ticks = splitAt === null ? [min, max] : [min, splitAt, max]
-  const tickPositions = splitAt === null ? undefined : [0, (splitAt - min) / (max - min), 1]
-  const note = scale.kind === 'divergente' && scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
+  const note = echelle.center !== null && scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
     ? figureSeuilChoisiLabel(unit ? `${formatBound(scale.center.value)} ${unit}` : formatBound(scale.center.value))
     : undefined
   return {
-    bounds,
-    colors: bandColors,
+    bounds: echelle.bounds,
+    colors: echelle.colors,
     pointColors,
     legend: {
-      kind: scale.kind,
-      mode: scale.mode,
+      kind: echelle.kind,
+      mode: echelle.mode,
       title,
+      unit: unit ?? null,
       bands,
-      colors: bandColors,
-      ticks,
-      tickLabels: ticks.map(formatBound),
-      ...(tickPositions ? { tickPositions } : {}),
+      colors: echelle.colors,
+      ticks: echelle.ticks,
+      tickLabels: echelle.tickLabels,
+      ...(echelle.tickPositions ? { tickPositions: echelle.tickPositions } : {}),
       note,
     },
   }
@@ -370,11 +431,29 @@ interface Resolution {
   reason: string | null
 }
 
+/** Une cohorte indexée une fois : la résolution d'un point est O(1), pas O(n). */
+interface CohortIndex {
+  availability: AdmittedCohort['availability']
+  rows: ReadonlyMap<string, AdmittedCohort['values'][number]>
+}
+export type CohortIndexMap = ReadonlyMap<string, CohortIndex>
+
+export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap {
+  const index = new Map<string, CohortIndex>()
+  for (const cohort of cohorts) {
+    index.set(cohort.key, {
+      availability: cohort.availability,
+      rows: new Map(cohort.values.map((value) => [value.territory, value])),
+    })
+  }
+  return index
+}
+
 function resolve(
   cell: NonNullable<CahierFigureSpec['encodings']['x']>,
   level: FigureLevel,
   territory: Territoire,
-  cohorts: ReadonlyMap<string, AdmittedCohort>,
+  cohorts: CohortIndexMap,
 ): Resolution {
   const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
   if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
@@ -384,7 +463,7 @@ function resolve(
   if (cohort.availability.status === 'unsupported_shape') {
     return { value: null, reason: FIGURE_REASON_SHAPE }
   }
-  const row = cohort.values.find((value) => value.territory === territory.territoire)
+  const row = cohort.rows.get(territory.territoire)
   if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
   if (row.value === null) {
     return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
@@ -473,6 +552,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
   const level = spec.rows.level
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
+  const index = indexCohorts(admitted)
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
   const colourCell = spec.encodings.colour
@@ -485,7 +565,13 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
   const colourValuesByKey = new Map<string, number>()
-  const colourScale = spec.colours?.scale
+  // Une échelle de couleur existe dès que Couleur est posée : l'échelle
+  // enregistrée, sinon le défaut (une palette catégorielle choisie l'emporte).
+  const categories = spec.colours?.categories
+  const hasCategories = Boolean(categories && Object.keys(categories).length)
+  const colourScale = colourCell
+    ? (spec.colours?.scale ?? (hasCategories ? undefined : ECHELLE_COULEUR_DEFAUT))
+    : undefined
 
   for (const territory of reference) {
     if (territory.type !== level) continue
@@ -495,21 +581,21 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     let y: number | null = null
     let colourValue: number | undefined
     if (xCell) {
-      const resolved = resolve(xCell, level, territory, cohorts)
+      const resolved = resolve(xCell, level, territory, index)
       x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
       if (resolved.reason) {
         reasons.push(`${celluleTexte(xResource, xCell)} : ${resolved.reason}`)
       }
     }
     if (yCell) {
-      const resolved = resolve(yCell, level, territory, cohorts)
+      const resolved = resolve(yCell, level, territory, index)
       y = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
       if (resolved.reason) {
         reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
       }
     }
     if (colourCell && colourScale) {
-      const resolved = resolveColour(colourCell, level, territory, cohorts)
+      const resolved = resolveColour(colourCell, level, territory, index)
       if (resolved.value !== null && Number.isFinite(resolved.value)) {
         colourValue = valeurAffichage(resolved.value, colourUnit)
       }
@@ -577,6 +663,38 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     ...(colourLegend ? { colourLegend } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
+  }
+}
+
+/**
+ * Recolore un modèle déjà composé (#1336) : une échelle change, pas les
+ * données. Les valeurs de Couleur et la géométrie sont déjà sur les points ;
+ * seule la couleur est recalculée. Null quand le chemin complet est requis
+ * (plus d'échelle numérique, ou aucune valeur de Couleur).
+ */
+export function recolourFigure(model: FigureModel, spec: CahierFigureSpec): FigureModel | null {
+  const scale = spec.colours?.scale
+  const legend = model.colourLegend
+  if (!scale || !legend) return null
+  const values = new Map<string, number>()
+  for (const point of model.points) {
+    if (point.colourValue !== undefined && Number.isFinite(point.colourValue)) values.set(point.key, point.colourValue)
+  }
+  if (!values.size) return null
+  const computed = computeNumericColourScale(values, scale, legend.title, legend.unit ?? null)
+  if (!computed) return null
+  const points = model.points.map((point) => {
+    const fill = computed.pointColors.get(point.key)
+    return fill ? { ...point, fill } : point
+  })
+  const entries = computed.legend.bands.map((band) => ({
+    key: band.key, label: band.label, marker: 'dot' as const, color: band.color,
+  }))
+  return {
+    ...model,
+    points,
+    legend: { ...model.legend, entries: entries.length ? entries : model.legend.entries },
+    colourLegend: computed.legend,
   }
 }
 

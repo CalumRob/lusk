@@ -17,7 +17,7 @@ import {
   FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_CHARGEMENT_COURT_TEXT,
 
-  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL,
+  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
@@ -269,6 +269,15 @@ function clearEncoding(enc: FigureEncoding): void {
   }
 }
 
+/** L'action « × Retirer » d'une variable dans la bande des encodages. */
+function retirerEncodage(enc: FigureEncoding): void {
+  clearEncoding(enc)
+  if (activeEncoding.value === enc) {
+    const next = nextRequiredEmpty(enc)
+    if (next) selectEncoding(next)
+  }
+}
+
 /* ---------------------------------------------- appliquer / valider */
 
 function applyCurrentToEncoding(): boolean {
@@ -349,9 +358,18 @@ function validate(): void {
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},
     alignments: props.spec?.alignments,
-    colours: props.spec?.colours,
+    colours: sansCouleurRetiree(props.spec?.colours, Boolean(encodings.colour)),
   }
   emit('save', spec)
+}
+
+/** Retirer la variable Couleur retire l'échelle qui la décrit (#1336). */
+function sansCouleurRetiree(colours: CahierFigureSpec['colours'], gardeCouleur: boolean): CahierFigureSpec['colours'] {
+  if (!colours) return undefined
+  if (gardeCouleur || !colours.scale) return colours
+  const next = { ...colours }
+  delete next.scale
+  return Object.keys(next).length ? next : undefined
 }
 
 function onCancel(): void { emit('cancel') }
@@ -431,21 +449,28 @@ function onLevelChange(next: FigureLevel): void {
       </div>
 
       <div class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
-        <button
-          v-for="enc in FIGURE_ENCODINGS"
-          :key="enc"
-          type="button"
-          class="choix-donnees__enc"
-          :class="{ 'choix-donnees__enc--actif': activeEncoding === enc, 'choix-donnees__enc--rempli': celluleValide(draftEncodings[enc]) }"
-          :aria-pressed="activeEncoding === enc"
-          @click="selectEncoding(enc)"
-        >
-          <span class="choix-donnees__enc-nom">
-            {{ FIGURE_ENCODING_COURT_LABELS[enc] }}
-            <span v-if="isRequired(enc)" class="choix-donnees__requis" aria-hidden="true">*</span>
-          </span>
-          <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
-        </button>
+        <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="choix-donnees__enc-cell">
+          <button
+            type="button"
+            class="choix-donnees__enc"
+            :class="{ 'choix-donnees__enc--actif': activeEncoding === enc, 'choix-donnees__enc--rempli': celluleValide(draftEncodings[enc]) }"
+            :aria-pressed="activeEncoding === enc"
+            @click="selectEncoding(enc)"
+          >
+            <span class="choix-donnees__enc-nom">
+              {{ FIGURE_ENCODING_COURT_LABELS[enc] }}
+              <span v-if="isRequired(enc)" class="choix-donnees__requis" aria-hidden="true">*</span>
+            </span>
+            <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
+          </button>
+          <button
+            v-if="draftEncodings[enc] !== undefined && draftEncodings[enc] !== null"
+            type="button"
+            class="choix-donnees__enc-retirer"
+            :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_ENCODING_COURT_LABELS[enc]}`"
+            @click="retirerEncodage(enc)"
+          >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+        </div>
       </div>
 
       <label class="choix-donnees__niveau">
@@ -579,6 +604,9 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.choix-donnees__enc-cell { display: grid; gap: 2px; min-width: 0; }
+.choix-donnees__enc-retirer { justify-self: start; padding: 0 2px; border: 0; background: transparent; color: var(--text-secondary); font: 400 0.75rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__enc-retirer:hover { color: var(--red); text-decoration: underline; }
 .choix-donnees__enc { display: grid; gap: 2px; text-align: left; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
 .choix-donnees__enc--actif { outline: 2px solid var(--red); outline-offset: 1px; }
 .choix-donnees__enc--rempli .choix-donnees__enc-valeur { color: var(--editorial-ink, var(--ink)); }
