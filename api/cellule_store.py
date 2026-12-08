@@ -543,20 +543,45 @@ def cellule_resource_ids(conn, shape="scalar"):
 DESCRIPTOR_RELATION = "cellule_resource_descriptor"
 
 
-def scalar_descriptor(conn, resource_id):
-    """The live Cellule descriptor in ``scalar_descriptor``'s column order."""
-    row = conn.execute(
-        """SELECT d.descriptor->>'indicator_id',d.descriptor->>'theme_id',
-                  d.descriptor->>'label',d.descriptor->>'unit',
-                  d.descriptor->>'direction',d.descriptor->>'comparison_facet',
+class DescriptorRow(NamedTuple):
+    """One live Cellule descriptor, in the scalar response contract's order."""
+    resource_id: str
+    theme_id: str
+    label: str
+    unit: str
+    direction: str
+    comparison_facet: str
+    allowed_levels: tuple
+    denominator_semantics: str
+    completeness: str
+    descriptor_version: str
+
+
+def read_descriptors(conn, resource_ids, *, theme_id=None, indicator_id=None):
+    """The live Cellule descriptors of these resources, one row per resource.
+
+    Generic: the store's descriptor is read by resource identity, optionally
+    narrowed to one theme (a descriptor fact) or one indicator. No shape or
+    family is known here.
+    """
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return [DescriptorRow(*row) for row in conn.execute(
+        """SELECT d.resource_id,d.descriptor->>'theme_id',d.descriptor->>'label',
+                  d.descriptor->>'unit',d.descriptor->>'direction',
+                  d.descriptor->>'comparison_facet',
                   """ + _ALLOWED_LEVELS_ARRAY + """,
                   d.descriptor->>'denominator_semantics',
                   d.descriptor->>'completeness',d.descriptor->>'descriptor_version'
            FROM cellule_resource_descriptor d
            JOIN resource_publication p ON p.resource_id=d.resource_id
              AND p.content_version=d.content_version AND NOT p.retired
-           WHERE d.resource_id=%s""", (resource_id,)).fetchone()
-    return tuple(row) if row else None
+           WHERE d.resource_id=ANY(%s)
+             AND (%s::text IS NULL OR d.descriptor->>'theme_id'=%s)
+             AND (%s::text IS NULL OR d.resource_id=%s)
+           ORDER BY d.resource_id""",
+        (ids, theme_id, theme_id, indicator_id, indicator_id)).fetchall()]
 
 
 def descriptor_for(conn, resource_id, shape):
@@ -567,7 +592,8 @@ def descriptor_for(conn, resource_id, shape):
     """
     if str(shape) != "scalar":
         return None
-    return scalar_descriptor(conn, resource_id)
+    rows = read_descriptors(conn, [resource_id])
+    return rows[0] if rows else None
 
 
 def theme_levels(conn, resource_id, shape):
@@ -575,67 +601,19 @@ def theme_levels(conn, resource_id, shape):
     descriptor = descriptor_for(conn, resource_id, shape)
     if descriptor is None:
         return None
-    return (descriptor[1], tuple(descriptor[6] or ()))
+    return (descriptor.theme_id, tuple(descriptor.allowed_levels or ()))
 
 
-def scalar_theme_levels(conn, resource_id):
-    return theme_levels(conn, resource_id, "scalar")
-
-
-def scalar_descriptor_rows(conn, resource_ids, theme_id=None, indicator_id=None):
-    """Cellule-stored scalar descriptors, in the theme query's column order."""
-    ids = sorted({str(resource_id) for resource_id in resource_ids})
-    if not ids:
-        return []
-    rows = conn.execute(
-        """SELECT d.resource_id,d.descriptor->>'label',d.descriptor->>'unit',
-                  d.descriptor->>'direction',d.descriptor->>'comparison_facet',
-                  """ + _ALLOWED_LEVELS_ARRAY + """,
-                  d.descriptor->>'descriptor_version'
-           FROM cellule_resource_descriptor d
-           JOIN resource_publication p ON p.resource_id=d.resource_id
-             AND p.content_version=d.content_version AND NOT p.retired
-           WHERE d.resource_id=ANY(%s)
-             AND (%s::text IS NULL OR d.descriptor->>'theme_id'=%s)
-             AND (%s::text IS NULL OR d.resource_id=%s)""",
-        (ids, theme_id, theme_id, indicator_id, indicator_id)).fetchall()
-    return [tuple(row) for row in rows]
-
-
-def scalar_descriptor_facets(conn, resource_ids):
+def descriptor_facets(conn, resource_ids):
     """``{resource_id: (unit,direction,allowed_levels,comparison_facet)}``.
 
     The projection a declared profile requires of the scalar it compares through
     (``profile_descriptor.comparison_scalar``), so the dependency is checked
     against the store the registry names rather than a shape table it left.
     """
-    return {row[0]: (row[2], row[3], row[5], row[4])
-            for row in scalar_descriptor_rows(conn, resource_ids)}
-
-
-def merge_scalar_descriptors(conn, rows, theme_id, indicator_id=None):
-    """Legacy scalar descriptor rows plus the Cellule-stored ones, by identity.
-
-    The registry decides which store represents a resource: a legacy descriptor
-    row for a resource the registry places in the Cellule store is ignored, never
-    served twice.
-    """
-    cellule_ids = cellule_resource_ids(conn, "scalar")
-    if not cellule_ids:
-        return list(rows)
-    moved = set(cellule_ids)
-    merged = [row for row in rows if row[0] not in moved]
-    merged += scalar_descriptor_rows(conn, cellule_ids, theme_id, indicator_id)
-    return sorted(merged, key=lambda row: row[0])
-
-
-def scalar_resources(conn, theme_id, indicator_id=None):
-    """Cellule-stored scalar identities of one theme (the registry's answer)."""
-    cellule_ids = cellule_resource_ids(conn, "scalar")
-    if not cellule_ids:
-        return []
-    return [row[0] for row in scalar_descriptor_rows(
-        conn, cellule_ids, theme_id, indicator_id)]
+    return {row.resource_id: (row.unit, row.direction, row.allowed_levels,
+                              row.comparison_facet)
+            for row in read_descriptors(conn, resource_ids)}
 
 
 def scalar_observation_rows(conn, resource_ids, cohort_type, members, territory_id,
@@ -689,7 +667,8 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
     ids = sorted({str(scalar) for scalar in dependencies.values()})
     if not ids:
         return []
-    descriptors = {row[0]: row for row in scalar_descriptor_rows(conn, ids)}
+    descriptors = {row[0]: (row[0], *row[2:7], row[9])
+                   for row in read_descriptors(conn, ids)}
     targets = sorted({str(territory) for territory in territory_ids})
     facts = {}
     if targets:
@@ -980,40 +959,6 @@ def read_comparison_cellules(conn, resource_id, *, context, group_id, cohort_typ
 
 
 
-def cohort_fact_rows(conn, resource_id, content_version, territory_type,
-                     territory_ids, selected):
-    """A cohort's facts, in ``read_scalar_cohort``'s row layout."""
-    optional = {"value": "e.value AS value",
-                "support_count": "f.support_count AS support_count",
-                "denominator_count": "f.denominator_count AS denominator_count"}
-    projection = ["f.target_id AS territory_id", "f.target_type AS territory_type",
-                  "t.name AS territory_name"]
-    projection.extend(optional[field] for field in ("value", "support_count",
-                                                    "denominator_count")
-                      if field in selected)
-    projection.extend(("cellule_statut_nom(e.code) AS status", "s.source_id",
-                       "sd.name AS source_name", "s.vintage_id", "sv.version",
-                       "sv.reference_date", "sv.publication_date"))
-    return conn.execute(
-        "SELECT " + ",".join(projection) + """
-           FROM cellule_bloc f
-           """ + _PACKED_ELEMENTS + """
-           
-           JOIN territory_reference t ON t.territory_id=f.target_id
-             AND t.territory_type=f.target_type
-           LEFT JOIN cellule_bloc_source s ON s.resource_id=f.resource_id
-             AND s.content_version=f.content_version AND s.target_type=f.target_type
-             AND s.target_id=f.target_id AND s.bloc_key=f.bloc_key
-           LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
-           LEFT JOIN source_vintage sv ON sv.source_id=s.source_id
-             AND sv.vintage_id=s.vintage_id
-          WHERE f.resource_id=%s AND f.content_version=%s
-            AND f.target_type=%s AND f.target_id=ANY(%s::text[])
-          ORDER BY f.target_id,s.source_id,s.vintage_id""",
-        (resource_id, content_version, territory_type,
-         list(territory_ids))).fetchall()
-
-
 def cohort_counts(conn, resource_id, content_version, territory_type, territory_ids):
     """``(blocs, provenance_rows)`` for one cohort, for the bounded preflight."""
     ids = list(territory_ids)
@@ -1044,33 +989,6 @@ def comparison_input_counts(conn, resource_id, content_version, territory_ids):
              AND s.target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     return int(facts), int(provenance)
-
-
-def facet_comparison_counts(conn, resource_id, content_version, cohort_type, members,
-                            territory_id, territory_type):
-    """``(blocs, distinct source/vintages)`` the scalar facet's dynamic budget reads.
-
-    The cohort filter is the facet comparison's own: the selected members at the
-    cohort level, or the focal territory at its own level. Provenance is counted
-    as distinct source/vintages over the cohort, as the published lineage is.
-    """
-    ids = list(members)
-    facts = conn.execute(
-        """SELECT count(*) FROM cellule_bloc f WHERE f.resource_id=%s
-             AND f.content_version=%s
-             AND ((f.target_type=%s AND f.target_id=ANY(%s::text[]))
-               OR (f.target_id=%s AND f.target_type=%s))""",
-        (resource_id, content_version, cohort_type, ids, territory_id,
-         territory_type)).fetchone()[0]
-    lineage = conn.execute(
-        """SELECT count(*) FROM (
-             SELECT DISTINCT fs.source_id,fs.vintage_id FROM cellule_bloc_source fs
-             JOIN territory_reference t ON t.territory_id=fs.target_id AND t.territory_type=fs.target_type
-             WHERE fs.resource_id=%s AND fs.content_version=%s
-               AND fs.target_id=ANY(%s::text[]) AND t.territory_type=%s
-           ) source_vintages""",
-        (resource_id, content_version, ids, cohort_type)).fetchone()[0] if ids else 0
-    return int(facts), int(lineage)
 
 
 def comparison_marker(conn, resource_ids):

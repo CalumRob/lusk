@@ -688,8 +688,11 @@ def _profile_comparison_results(conn, profiles, members, cohort_type, territory_
                                if p["indicator"] not in moved_scalars})
     scalar_descriptors = []
     if fixed_context and external:
-        scalar_descriptors = ([tuple(row) for row in cellule_store.scalar_descriptor_rows(
-            conn, sorted(set(moved_scalars.values())))] if moved_scalars else [])
+        scalar_descriptors = ([
+            (row.resource_id, row.label, row.unit, row.direction,
+             row.comparison_facet, row.allowed_levels, row.descriptor_version)
+            for row in cellule_store.read_descriptors(
+                conn, sorted(set(moved_scalars.values())))] if moved_scalars else [])
         if retained_scalars:
             scalar_descriptors += conn.execute("""SELECT indicator_id,label,unit,direction,comparison_facet,
                 allowed_levels,descriptor_version FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
@@ -974,7 +977,10 @@ def _selected_scalar_comparison_inputs(conn, *, theme_id, indicator_id, cohort_t
                ORDER BY os.indicator_id,os.source_id,os.vintage_id""",
             (theme_id, indicator_id, indicator_id, list(members), cohort_type),
         ).fetchall())
-    cellule_ids = cellule_store.scalar_resources(conn, theme_id, indicator_id)
+    cellule_ids = [
+        row.resource_id for row in cellule_store.read_descriptors(
+            conn, cellule_store.cellule_resource_ids(conn, "scalar"),
+            theme_id=theme_id, indicator_id=indicator_id)]
     if cellule_ids:
         # The registry decides the store: a legacy row for a resource that lives
         # in the Cellule store is never counted twice.
@@ -1198,8 +1204,16 @@ def _theme_comparison_snapshot(conn, territory_type, territory_id, theme_id, sel
     ).fetchall()
     # A resource the registry places in the Cellule store contributes its own
     # descriptor row; the theme query above is the legacy store's answer only.
-    scalar_descriptors = cellule_store.merge_scalar_descriptors(
-        conn, scalar_descriptors, theme_id, indicator_id)
+    cellule_ids = cellule_store.cellule_resource_ids(conn, "scalar")
+    if cellule_ids:
+        moved = set(cellule_ids)
+        scalar_descriptors = [row for row in scalar_descriptors if row[0] not in moved]
+        scalar_descriptors += [
+            (row.resource_id, row.label, row.unit, row.direction,
+             row.comparison_facet, row.allowed_levels, row.descriptor_version)
+            for row in cellule_store.read_descriptors(
+                conn, cellule_ids, theme_id=theme_id, indicator_id=indicator_id)]
+        scalar_descriptors = sorted(scalar_descriptors, key=lambda row: row[0])
     if preflight_only and profiles is None:
         profile_rows = conn.execute("""SELECT indicator_id,comparison_scalar FROM profile_descriptor
             WHERE theme_id=%s AND %s=ANY(allowed_levels)
@@ -2211,10 +2225,13 @@ def _owned_series_comparison_result(conn, route, territory_type, territory_id, i
 def _scalar_facet_descriptor(conn, indicator_id, territory_type, expected_theme_id=None, *,
                              stored):
     """The declared scalar facet descriptor, from whichever store serves it."""
-    row = (cellule_store.scalar_descriptor(conn, indicator_id) if stored == "cellule"
-           else conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,comparison_facet,
+    if stored == "cellule":
+        descriptors = cellule_store.read_descriptors(conn, [indicator_id])
+        row = descriptors[0] if descriptors else None
+    else:
+        row = conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,comparison_facet,
         allowed_levels,denominator_semantics,completeness,descriptor_version
-        FROM scalar_descriptor WHERE indicator_id=%s""", (indicator_id,)).fetchone())
+        FROM scalar_descriptor WHERE indicator_id=%s""", (indicator_id,)).fetchone()
     if not row:
         publication_unavailable("scalar", "Declared scalar facet descriptor is unavailable or incompatible")
     if not row[9] or (expected_theme_id is not None and row[1] != expected_theme_id):
@@ -2398,8 +2415,8 @@ def _indicator_facts_snapshot(conn, territory_type, territory_id, indicator_id, 
             conn, expected_content_version=publication.reference_content_version)
         marker = (publication.content_version, publication.reference_content_version)
         if publication.storage == "cellule":
-            descriptor = cellule_store.scalar_descriptor(conn, indicator_id)
-            allowed = (descriptor[6],) if descriptor else None
+            descriptors = cellule_store.read_descriptors(conn, [indicator_id])
+            allowed = (descriptors[0].allowed_levels,) if descriptors else None
         else:
             descriptor = ((resource.scalar_descriptor[1],) if snapshot_state is not None else
                           conn.execute("SELECT allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
@@ -2649,6 +2666,29 @@ def _series_comparison_snapshot(conn, territory_type, territory_id, indicator_id
         "result": result}
 
 
+def _cellule_facet_counts(conn, resource_id, content_version, cohort_type, members,
+                          territory_id, territory_type):
+    """``(blocs, distinct source/vintages)`` the scalar facet's dynamic budget reads.
+
+    The cohort filter is the facet comparison's own: the selected members at the
+    cohort level, or the focal territory at its own level. Provenance is counted
+    as distinct source/vintages over the cohort, as the published lineage is.
+    Both counts are sets, so a Bloc or a source/vintage seen on both sides counts
+    once, like the one SQL the filter used to be.
+    """
+    cohort_cells, _descriptor = cellule_store.read_cellules(
+        conn, resource_id, content_version=content_version,
+        target_type=cohort_type, target_ids=list(members))
+    focal_cells, _descriptor = cellule_store.read_cellules(
+        conn, resource_id, content_version=content_version,
+        target_type=territory_type, target_ids=[territory_id])
+    blocs = {(cell["target_type"], cell["target_id"], cell["bloc_key"])
+             for cell in [*cohort_cells, *focal_cells]}
+    lineage = {(source["source_id"], source["vintage_id"])
+               for cell in cohort_cells for source in cell["sources"]}
+    return len(blocs), len(lineage)
+
+
 def _scalar_facet_comparison_preflight(conn, territory_type, territory_id, indicator_id,
                                        theme_id, selection, selected_fields, *,
                                        publication_family="scalar"):
@@ -2699,7 +2739,7 @@ def _scalar_facet_comparison_preflight(conn, territory_type, territory_id, indic
             raise HTTPException(503, "Published scalar facet comparison is incomplete")
         work_units = 2 + lineage + 1  # group, focal result, lineage, and comparison marker
     elif stored == "cellule":
-        observations, lineage = cellule_store.facet_comparison_counts(conn, indicator_id,
+        observations, lineage = _cellule_facet_counts(conn, indicator_id,
             publication.content_version, cohort_type, checked["members"], territory_id,
             territory_type)
         work_units = observations + lineage + 1

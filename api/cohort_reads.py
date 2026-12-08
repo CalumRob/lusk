@@ -105,7 +105,8 @@ def _scalar_contract(conn, resource_id, territory_type, cohort):
     if publication.storage == "cellule":
         # The registry names the store: the descriptor and the facts both come
         # from it, bound to the live version the response reports.
-        descriptor = cellule_store.scalar_descriptor(conn, resource_id)
+        rows = cellule_store.read_descriptors(conn, [resource_id])
+        descriptor = rows[0] if rows else None
     else:
         descriptor = conn.execute("""SELECT indicator_id,theme_id,label,unit,direction,
             comparison_facet,allowed_levels,denominator_semantics,completeness,descriptor_version
@@ -140,6 +141,42 @@ def preflight_scalar_cohort(conn, item, resource, cohort, fields, work_budget):
     return max(1, len(cohort.members) + facts + provenance)
 
 
+def _cellule_cohort_rows(conn, resource_id, content_version, cohort, selected):
+    """A Cellule cohort's facts, in ``read_scalar_cohort``'s row layout.
+
+    The facts come from the one generic Cellule read; this only regroups them
+    into the scalar cohort contract (one row per fact and source, the shape's
+    provenance left join included, the territory reference's name joined).
+    """
+    names = {(member["id"], member["type"]): member["name"] for member in cohort.members}
+    cells, _descriptor = cellule_store.read_cellules(
+        conn, resource_id, content_version=content_version,
+        target_type=cohort.territory_type, target_ids=cohort.territory_ids)
+    optional = [field for field in ("value", "support_count", "denominator_count")
+                if field in selected]
+    rows = []
+    for cell in cells:
+        name = names.get((cell["target_id"], cell["target_type"]))
+        if name is None:
+            continue
+        fact = [cell["target_id"], cell["target_type"], name]
+        fact.extend(cell[field] for field in optional)
+        fact.append(cell["status"])
+        for source in (cell["sources"] or [None]):
+            rows.append(tuple(fact) + ((None,) * 6 if source is None else (
+                source["source_id"], source["name"], source["vintage_id"],
+                source["version"], source["reference_date"],
+                source["publication_date"])))
+    source_index = 4 + len(optional)
+
+    def order(row):
+        source_id = row[source_index]
+        return (row[0], source_id is None, source_id or "",
+                row[source_index + 2] or "")
+
+    return sorted(rows, key=order)
+
+
 def read_scalar_cohort(conn, item, resource, cohort, fields):
     descriptor, marker = _scalar_contract(conn, item.resource, item.target.type, cohort)
     selected = set(fields) if fields is not None else {"value", "support_count", "denominator_count"}
@@ -149,8 +186,7 @@ def read_scalar_cohort(conn, item, resource, cohort, fields):
         "denominator_count": "denominator_count",
     }
     if live_resource_publication(conn, item.resource, "scalar").storage == "cellule":
-        rows = cellule_store.cohort_fact_rows(
-            conn, item.resource, marker[0], item.target.type, cohort.territory_ids, selected)
+        rows = _cellule_cohort_rows(conn, item.resource, marker[0], cohort, selected)
     else:
         projection = ["o.territory_id", "o.territory_type", "t.name AS territory_name"]
         projection.extend(f"o.{optional_columns[field]} AS {field}"

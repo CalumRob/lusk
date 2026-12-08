@@ -77,11 +77,9 @@ def test_a_legacy_read_never_names_a_cellule_relation():
         "population": "legacy"}
     assert cellule_store.resource_storage(connection, "population") == "legacy"
     assert cellule_store.cellule_resource_ids(connection, "scalar") == []
-    rows = [("population", "Population", "persons", "high", "population",
-             ["commune"], "d-v1")]
-    assert cellule_store.merge_scalar_descriptors(
-        connection, rows, "demographie", "population") == rows
-    assert cellule_store.scalar_resources(connection, "demographie", "population") == []
+    # The theme merge and the theme resource list both start from that answer:
+    # with no Cellule identity there is nothing to merge and no descriptor read.
+    assert cellule_store.read_descriptors(connection, []) == []
     for query, _params in connection.calls:
         assert "cellule_bloc" not in query and "cellule_resource_descriptor" not in query
 
@@ -231,25 +229,25 @@ def test_generic_read_unpacks_packed_and_length1_blocs_filters_and_absence():
 def test_the_descriptor_is_read_from_the_live_version_only():
     connection = RecordingConnection(
         registry=[("densite", "cellule")],
-        descriptor_row=("densite", "demographie", "Densité", "hab/km2", "high",
-                        "densite", ["commune"], "population", "dense_complete",
-                        "d-v1"))
-    descriptor = cellule_store.scalar_descriptor(connection, "densite")
-    assert descriptor[1] == "demographie"
-    assert tuple(descriptor[6]) == ("commune",)
-    assert cellule_store.scalar_theme_levels(connection, "densite") == (
+        descriptor_rows=[("densite", "demographie", "Densité", "hab/km2", "high",
+                          "densite", ["commune"], "population", "dense_complete",
+                          "d-v1")])
+    rows = cellule_store.read_descriptors(connection, ["densite"])
+    assert len(rows) == 1
+    descriptor = rows[0]
+    assert descriptor.theme_id == "demographie"
+    assert tuple(descriptor.allowed_levels) == ("commune",)
+    assert cellule_store.theme_levels(connection, "densite", "scalar") == (
         "demographie", ("commune",))
     query, params = connection.calls[-1]
     assert "p.content_version=d.content_version AND NOT p.retired" in query
-    assert params == ("densite",)
+    assert params == (["densite"], None, None, None, None)
 
 
 def test_a_missing_cellule_descriptor_is_absent_publication_not_an_error():
     connection = RecordingConnection(registry=[("densite", "cellule")])
-    assert cellule_store.scalar_descriptor(connection, "densite") is None
-    assert cellule_store.scalar_theme_levels(connection, "densite") is None
-    assert cellule_store.merge_scalar_descriptors(
-        connection, [], "demographie", "densite") == []
+    assert cellule_store.read_descriptors(connection, ["densite"]) == []
+    assert cellule_store.theme_levels(connection, "densite", "scalar") is None
 
 
 def test_the_comparison_marker_is_the_registry_pointer_with_its_row_counts():
@@ -278,25 +276,37 @@ def test_the_registry_state_names_both_the_store_and_the_shape():
     # Only a shape with a registered layout is served from the store.
     descriptor = ("densite", "demographie", "Densité", "hab/km2", "high",
                   "densite", ["commune"], "population", "dense_complete", "d-v1")
-    connection = RecordingConnection(state=("cellule", "scalar"), descriptor_row=descriptor)
+    connection = RecordingConnection(state=("cellule", "scalar"),
+                                     descriptor_rows=[descriptor])
     assert cellule_store.descriptor_for(connection, "densite", "scalar") is not None
     assert cellule_store.descriptor_for(connection, "densite", "aedar") is None
 
 
 def test_a_cohort_read_uses_the_live_version_and_the_shared_provenance_join():
-    rows = [("c1", "commune", "Commune 1", 10.0, 100, 200, "measured", "census",
-             "Census", "2020", "2020", None, None)]
-    connection = RecordingConnection(cohort_rows=rows)
+    from api.cohort_reads import TerritoryCohort, _cellule_cohort_rows
+
+    connection = RecordingConnection(
+        descriptor_row=("densite", "v1", 1, [{"measure": "densite"}], "missing",
+                        {"label": "Densité"}, "v1", "ref-v1"),
+        generic_rows=[("c1", "commune", "0", {"measure": "densite"}, 1, 10.0,
+                       "measured", 100, 200)],
+        provenance_rows=[("c1", "commune", "0", "census", "2020", "Census", "2020",
+                          None, None)])
+    cohort = TerritoryCohort("commune", None, None, (
+        {"id": "c1", "type": "commune", "name": "Commune 1"},
+        {"id": "c2", "type": "commune", "name": "Commune 2"}), "ref-v1")
     selected = {"value", "support_count", "denominator_count"}
-    assert cellule_store.cohort_fact_rows(
-        connection, "densite", "v1", "commune", ["c1", "c2"], selected) == rows
-    query, params = connection.calls[-1]
-    assert params == ("densite", "v1", "commune", ["c1", "c2"])
-    for column in ("f.target_id AS territory_id", "FROM cellule_bloc f",
-                   "LEFT JOIN cellule_bloc_source s", "cellule_statut_nom(e.code) AS status",
-                   "unnest(f.values, f.statuses)",
-                   "sv.reference_date", "ORDER BY f.target_id,s.source_id,s.vintage_id"):
-        assert column in query, column
+    assert _cellule_cohort_rows(connection, "densite", "v1", cohort, selected) == [
+        ("c1", "commune", "Commune 1", 10.0, 100, 200, "measured", "census",
+         "Census", "2020", "2020", None, None)]
+    fact_query, fact_params = next(
+        (query, params) for query, params in connection.calls
+        if "unnest(f.values, f.statuses)" in query and "FROM cellule_bloc" in query)
+    # The read is bound to the published version and to the cohort's targets.
+    assert fact_params == ("densite", "v1", "commune", ["c1", "c2"])
+    assert "FROM (SELECT * FROM cellule_bloc WHERE" in fact_query
+    assert any("FROM cellule_bloc_source fs" in query
+               for query, _params in connection.calls)
 
 
 def test_cohort_counts_are_version_bound():
@@ -357,9 +367,9 @@ def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(mo
                                     "descriptor_version": "prix-descriptor-v1"},
                                    "v1", "ref-v1"))
             if "FROM cellule_resource_descriptor d" in query:
-                return Result(row=("prix_m2", "habitat", "Prix au m?", "?/m?", "low",
-                                   "prix_m2", ["commune"], "transactions", "sparse",
-                                   "prix-descriptor-v1"))
+                return Result(rows=[("prix_m2", "habitat", "Prix au m?", "?/m?", "low",
+                                     "prix_m2", ["commune"], "transactions", "sparse",
+                                     "prix-descriptor-v1")])
             if "SELECT territory_type FROM territory_reference" in query:
                 return Result(row=("commune",))
             if "unnest(f.values, f.statuses)" in query and "FROM cellule_bloc" in query:
@@ -410,9 +420,9 @@ def test_the_scalar_facet_preflight_counts_the_store_rows(monkeypatch):
         def execute(self, query, params=None):
             queries.append(" ".join(query.split()))
             if "FROM cellule_resource_descriptor d" in query:
-                return Result(row=("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
-                                   "prix_m2", ["commune"], "transactions", "sparse",
-                                   "prix-descriptor-v1"))
+                return Result(rows=[("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
+                                     "prix_m2", ["commune"], "transactions", "sparse",
+                                     "prix-descriptor-v1")])
             if "SELECT territory_type FROM territory_reference" in query:
                 return Result(row=("commune",))
             if "FROM cellule_bloc" in query:
@@ -451,14 +461,14 @@ def test_the_scalar_facet_comparison_budget_counts_the_store(monkeypatch):
                        territory_id=territory_id, territory_type=territory_type)
         return 2, 1
 
-    monkeypatch.setattr(cellule_store, "facet_comparison_counts", counts)
+    monkeypatch.setattr(snapshot_reads, "_cellule_facet_counts", counts)
 
     class Connection:
         def execute(self, query, params=None):
             assert "FROM cellule_resource_descriptor d" in query
-            return Result(row=("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
-                               "prix_m2", ["commune"], "transactions", "sparse",
-                               "prix-descriptor-v1"))
+            return Result(rows=[("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
+                                 "prix_m2", ["commune"], "transactions", "sparse",
+                                 "prix-descriptor-v1")])
 
     assert snapshot_reads._scalar_facet_comparison_preflight(
         Connection(), "commune", "c1", "prix_m2", "habitat", None, None) == 2 + 1 + 1
@@ -488,9 +498,9 @@ def test_a_dynamic_comparison_counts_the_store_rows():
 
 def test_a_profile_dependency_projects_the_cellule_descriptor_facet():
     connection = RecordingConnection(descriptor_rows=[
-        ("part_passoires", "Part de passoires", "kWh", "high", "part_passoires",
-         ["commune"], "part-v1")])
-    assert cellule_store.scalar_descriptor_facets(connection, ["part_passoires"]) == {
+        ("part_passoires", "dpe", "Part de passoires", "kWh", "high", "part_passoires",
+         ["commune"], "buildings", "sparse", "part-v1")])
+    assert cellule_store.descriptor_facets(connection, ["part_passoires"]) == {
         "part_passoires": ("kWh", "high", ["commune"], "part_passoires")}
 
 
@@ -505,8 +515,9 @@ def test_a_profile_dependency_row_keeps_its_descriptor_without_a_fact():
         def execute(self, query, params=None):
             self.calls.append(" ".join(query.split()))
             if "FROM cellule_resource_descriptor d" in query:
-                return Result(rows=[("part_passoires", "Part de passoires", "kWh",
-                                     "high", "part_passoires", ["commune"], "part-v1")])
+                return Result(rows=[("part_passoires", "dpe", "Part de passoires", "kWh",
+                                     "high", "part_passoires", ["commune"], "buildings",
+                                     "sparse", "part-v1")])
             if "FROM cellule_bloc f" in query:
                 return Result(rows=[("part_passoires", "c2", 0.8, "measured")])
             raise AssertionError(query)
@@ -528,8 +539,9 @@ def test_a_profile_dependency_row_keeps_its_descriptor_without_a_fact():
 class _EmptyFacts:
     def execute(self, query, params=None):
         if "FROM cellule_resource_descriptor d" in query:
-            return Result(rows=[("part_passoires", "Part de passoires", "kWh", "high",
-                                 "part_passoires", ["commune"], "part-v1")])
+            return Result(rows=[("part_passoires", "dpe", "Part de passoires", "kWh",
+                                 "high", "part_passoires", ["commune"], "buildings",
+                                 "sparse", "part-v1")])
         if "FROM cellule_bloc f" in query:
             return Result(rows=[])
         raise AssertionError(query)
