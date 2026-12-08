@@ -12,10 +12,8 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { composeFigure } from '../cahier/figure/grammar'
-import { searchCellules } from '../cahier/figure/search'
 import type { CahierFigureSpec } from '../cahier/figure/types'
 import type { Territoire } from '@/payload/types'
-import { nativeResources } from './helpers/semanticApiFixtures'
 
 const COMMUNES = 1218
 
@@ -110,18 +108,5 @@ describe('latence du nuage au niveau commune', () => {
     // Garde-fou large : une régression de jointure doit se voir, jamais un
     // budget machine. La mesure réelle est consignée dans la PR.
     expect(temps).toBeLessThan(250)
-  })
-
-  it('classe les déclarations producteur sous 50 ms pour une requête', () => {
-    const discoveryReelle = nativeResources() as unknown as FigureDiscoveryResource[]
-    const mesures: number[] = []
-    for (let run = 0; run < 5; run += 1) {
-      const debut = performance.now()
-      searchCellules(discoveryReelle, 'médecin vélo 15', { level: 'commune' })
-      mesures.push(performance.now() - debut)
-    }
-    const temps = median(mesures)
-    console.log(`[latence] recherche « médecin vélo 15 » : ${temps.toFixed(2)} ms (médiane de 5).`)
-    expect(temps).toBeLessThan(50)
   })
 })

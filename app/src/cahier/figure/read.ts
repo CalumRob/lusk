@@ -15,6 +15,7 @@ import { cellulesLiees } from './grammar'
 import type { CahierFigureSpec } from './types'
 
 export type { AcquisitionOptions }
+export type { CelluleRefRead }
 
 /** Les lectures exactes d'une Figure, sans doublon interne. */
 export function figureReads(spec: CahierFigureSpec): CelluleRefRead[] {

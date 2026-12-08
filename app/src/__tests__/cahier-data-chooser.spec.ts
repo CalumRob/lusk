@@ -1,0 +1,225 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+
+import DataChooser from '@/cahier/figure/DataChooser.vue'
+import { THEMES_CANONIQUES } from '@/payload/types'
+import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+
+beforeEach(() => {
+  // DataChooser uses window.matchMedia for phone layout.
+  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+})
+
+const discovery = [
+  {
+    resource_id: 'densite',
+    theme_id: 'demographie',
+    label: 'Densit? de population',
+    unit: 'hab/km?',
+    allowed_levels: ['commune', 'epci'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+  {
+    resource_id: 'structure_age',
+    theme_id: 'demographie',
+    label: 'Structure par ?ge',
+    unit: '%',
+    allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [
+        { name: 'detail', label: 'Tranche', values: [{ value: '0-14', label: '0 ? 14 ans' }, { value: '65-79', label: '65 ? 79 ans' }] },
+        { name: 'sex', values: [{ value: 'F', label: 'Femmes' }, { value: 'M', label: 'Hommes' }] },
+      ],
+      default_point: { detail: '65-79', sex: 'F' },
+    },
+  },
+  {
+    resource_id: 'aedar_territorial_aggregates',
+    theme_id: '',
+    label: 'AEDAR territorial aggregates',
+    unit: '?quipements',
+    allowed_levels: ['commune'],
+    cellule: {
+      coordinates: [
+        { name: 'typequ', values: [{ value: 'BOULANGERIE', label: 'Boulangerie' }, { value: 'PHARMACIE', label: 'Pharmacie' }] },
+        { name: 'statistic', values: [{ value: 'count', label: 'Nombre' }] },
+      ],
+      default_point: { typequ: 'BOULANGERIE', statistic: 'count' },
+    },
+  },
+  {
+    resource_id: 'sans_theme',
+    theme_id: null,
+    label: 'Indicateur hors th?me',
+    unit: 'nb',
+    allowed_levels: ['commune'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+  {
+    resource_id: 'epci_only',
+    theme_id: 'economie',
+    label: 'Indicateur EPCI',
+    unit: '%',
+    allowed_levels: ['epci'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+] as any
+
+function mountChooser(props: Record<string, unknown> = {}) {
+  return mount(DataChooser, {
+    props: {
+      open: true,
+      discovery,
+      loading: false,
+      error: null,
+      level: 'commune',
+      spec: null,
+      targetEncoding: 'x',
+      prereglages: FIGURE_PREREGLAGES,
+      ...props,
+    },
+  })
+}
+
+describe('DataChooser (#1327)', () => {
+  it('Valider est desactive tant qu un encodage requis manque, avec la raison ; active une fois rempli', async () => {
+    const w = mountChooser()
+    const validate = w.findAll('button').find((b) => b.text() === 'Valider')!
+    expect(validate.attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('Choisissez X')
+
+    // pick a scalar indicator (no details) for X -> auto-moves to Y
+    const densite = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!
+    await densite.trigger('click')
+    // now on Y, still missing
+    expect(w.text()).toContain('Choisissez Y')
+    expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
+
+    // pick densite for Y too
+    const densiteY = w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!
+    await densiteY.trigger('click')
+    expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeUndefined()
+    expect(w.text()).not.toContain('Choisissez')
+  })
+
+  it('un indicateur sans details passe a l encodage requis suivant ; avec details reste et montre Suivant : Y', async () => {
+    const w = mountChooser()
+    // choose indicator with details (resource name mapped by app; detail value shown as matched detail)
+    const items = w.findAll('.choix-donnees__item')
+    const aedar = items.find((b) => b.text().includes('quipements') || b.text().toLowerCase().includes('boulangerie') || b.text().includes('Acc'))
+    expect(aedar, 'aedar item').toBeTruthy()
+    await aedar!.trigger('click')
+    // stays on details (shows detail values) and shows Suivant: Y
+    expect(w.text()).toContain('Boulangerie')
+    expect(w.text()).toContain('Suivant : Y')
+    // did not jump to Y encoding selection state (Y still empty)
+    const encButtons = w.findAll('.choix-donnees__enc')
+    const xBtn = encButtons.find((b) => b.text().includes('X'))!
+    expect(xBtn.classes()).toContain('choix-donnees__enc--actif')
+  })
+
+  it('le Valider du pied applique les details en attente', async () => {
+    const w = mountChooser()
+    // select X = densite (no details) -> moves to Y
+    await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
+    // on Y pick indicator with details
+    const aedar = w.findAll('.choix-donnees__item').find((b) => b.text().toLowerCase().includes('quipements') || b.text().toLowerCase().includes('boulangerie'))
+    expect(aedar, 'aedar item').toBeTruthy()
+    await aedar!.trigger('click')
+    // change a detail value (pick Pharmacie) but do not click Suivant
+    const pharmacie = w.findAll('.choix-donnees__valeur').find((b) => b.text().includes('Pharmacie'))
+    expect(pharmacie, 'Pharmacie value button').toBeTruthy()
+    await pharmacie!.trigger('click')
+    // footer Valider should apply pending details and emit
+    const valider = w.findAll('button').find((b) => b.text() === 'Valider')!
+    expect(valider.attributes('disabled')).toBeUndefined()
+    await valider.trigger('click')
+    const saves = w.emitted('save') as [CahierFigureSpec][]
+    expect(saves).toBeTruthy()
+    const spec = saves[0][0]
+    expect(spec.encodings.y?.resource).toBe('aedar_territorial_aggregates')
+    expect(spec.encodings.y?.coordinates.typequ).toBe('PHARMACIE')
+  })
+
+  it('Annuler n emet rien qui modifie le document', async () => {
+    const w = mountChooser()
+    await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
+    await w.findAll('button').find((b) => b.text() === 'Annuler')!.trigger('click')
+    expect(w.emitted('save')).toBeFalsy()
+    expect(w.emitted('cancel')).toBeTruthy()
+  })
+
+  it('navigation : Themes en ordre canonique, alphabetique dedans, Autres en dernier, filtre niveau, liste visible avant saisie', () => {
+    const w = mountChooser()
+    const groups = w.findAll('.choix-donnees__theme').map((g) => g.text())
+    // canonical themes that are present: demographie comes before others per THEMES_CANONIQUES
+    const demIdx = groups.findIndex((g) => g.includes('mographie'))
+    const autresIdx = groups.indexOf('Autres')
+    expect(demIdx).toBeGreaterThanOrEqual(0)
+    expect(autresIdx).toBeGreaterThan(demIdx)
+    // 'Autres' is last
+    expect(autresIdx).toBe(groups.length - 1)
+    // canonical order respected (demographie is in THEMES_CANONIQUES)
+    expect(THEMES_CANONIQUES.indexOf('demographie' as any)).toBeGreaterThanOrEqual(0)
+    // alphabetical inside demographie: Densit? before Structure
+    const labels = w.findAll('.choix-donnees__item-label').map((n) => n.text())
+    expect(labels.indexOf('Densit? de population')).toBeLessThan(labels.indexOf('Structure par ?ge'))
+    // level filter hides epci-only
+    expect(w.text()).not.toContain('Indicateur EPCI')
+    // list visible before typing (search empty)
+    expect(w.find('.choix-donnees__liste').exists()).toBe(true)
+    expect(labels.length).toBeGreaterThan(0)
+  })
+
+  it('la recherche trouve une valeur de detail (boulangerie) et la preselectionne', async () => {
+    const w = mountChooser()
+    const input = w.find('input[type="search"]')
+    await input.setValue('boulangerie')
+    const items = w.findAll('.choix-donnees__item')
+    expect(items.some((b) => b.text().toLowerCase().includes('boulangerie') || b.text().toLowerCase().includes('quipements'))).toBe(true)
+    // shows matched detail
+    expect(w.text().toLowerCase()).toContain('boulangerie')
+    // choose it
+    await items.find((b) => b.text().toLowerCase().includes('boulangerie') || b.text().toLowerCase().includes('quipements'))!.trigger('click')
+    // preselected detail value is Boulangerie
+    const selected = w.findAll('.choix-donnees__valeur').find((b) => b.attributes('aria-pressed') === 'true')
+    expect(selected?.text().toLowerCase()).toContain('boulangerie')
+  })
+
+  it('changer le niveau supprime les encodages non autorises au nouveau niveau', async () => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'epci_only', coordinates: {} },
+        y: { resource: 'densite', coordinates: {} },
+      },
+      display: { title: true, axisTitles: true, legend: true, sources: true },
+      texts: {},
+    }
+    // mount at commune (epci_only is not allowed at commune, so it will be invalid) - use epci level to start valid
+    const w = mountChooser({ spec: { ...spec, rows: { kind: 'level', level: 'epci' } }, level: 'epci' })
+    // switch to commune
+    const select = w.find('select')
+    await select.setValue('commune')
+    // epci_only not allowed at commune => dropped, densite is allowed => kept
+    const saveBtn = w.findAll('button').find((b) => b.text() === 'Valider')!
+    // x was dropped so should be invalid
+    expect(saveBtn.attributes('disabled')).toBeDefined()
+    expect(w.text()).toContain('Choisissez X')
+  })
+
+  it('les encodages requis/optionnels viennent du Prereglage, pas d une liste litterale', async () => {
+    const customPrereglage = { id: 'custom', label: 'Perso', description: 'desc', mark: 'point' as const, encodings: ['y'] as const }
+    const w = mountChooser({ prereglages: [customPrereglage], targetEncoding: 'y' })
+    // only Y required
+    expect(w.text()).toContain('Choisissez Y')
+    // fill Y
+    await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
+    // can validate with only Y filled (x not required)
+    const validate = w.findAll('button').find((b) => b.text() === 'Valider')!
+    expect(validate.attributes('disabled')).toBeUndefined()
+  })
+})

@@ -21,11 +21,12 @@ import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
-import { acquireFigureCohorts } from '@/cahier/figure/read'
+import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
-import FigureBuilder from '@/cahier/figure/FigureBuilder.vue'
+import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 
@@ -77,6 +78,8 @@ const copie = ref(false)
 const mesCahiers = ref<CahierSummary[]>([])
 const panneauOuvert = ref(false)
 const constructeurOuvert = ref(false)
+const figureEditOuvert = ref(false)
+const figureEditEncoding = ref<string | null>(null)
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
 const restauree = ref(false)
 let cahierPropre = true
@@ -212,6 +215,13 @@ async function lireFigures(): Promise<void> {
   const signature = JSON.stringify(specs)
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
+  // Read only the Cellules missing from current cohorts (#1327).
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value)
+  if (missing.length === 0) {
+    cohorts.value = kept
+    lectureFiguresSignature = signature
+    return
+  }
   controleurFigures?.abort()
   const controleur = new AbortController()
   controleurFigures = controleur
@@ -220,13 +230,19 @@ async function lireFigures(): Promise<void> {
   lecturesEnChargement.value = true
   erreurLectures.value = null
   try {
-    const resultat = await acquireFigureCohorts(specs, { discovery: discovery.value as any, signal: controleur.signal })
+    const nouveaux = await acquireCelluleRefs(missing, { discovery: discovery.value as any, signal: controleur.signal })
     if (detruit || sequence !== sequenceFigures) return
-    cohorts.value = resultat
+    const merged = [...cohorts.value]
+    for (const c of nouveaux) {
+      const k = cohortKey(c.cell, c.level)
+      const idx = merged.findIndex((m) => cohortKey(m.cell, m.level) === k)
+      if (idx >= 0) merged[idx] = c; else merged.push(c)
+    }
+    cohorts.value = merged.filter((c) => wantedKeys.has(cohortKey(c.cell, c.level)))
   } catch {
     if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
     lectureFiguresSignature = ''
-    cohorts.value = []
+    // keep existing cohorts on partial failure
     erreurLectures.value = FIGURE_VALEURS_INDISPONIBLES_TEXT
   } finally {
     if (!detruit && sequence === sequenceFigures) lecturesEnChargement.value = false
@@ -306,6 +322,12 @@ type EditorHandle = {
 }
 const editorRef = ref<EditorHandle | null>(null)
 function ouvrirConstructeur() { constructeurOuvert.value = true; if (!discovery.value) void chargerCatalogue(); void chargerLaReference() }
+function ouvrirEditeurFigure(encoding?: string) {
+  figureEditEncoding.value = encoding ?? null
+  figureEditOuvert.value = true
+  if (!discovery.value) void chargerCatalogue()
+  void chargerLaReference()
+}
 function enregistrerFigure(spec: CahierFigureSpec) {
   const page = pageCourante.value
   if (editorRef.value && mode.value === 'modifier') {
@@ -324,6 +346,11 @@ function enregistrerFigure(spec: CahierFigureSpec) {
     surDocumentChange(doc)
   }
   constructeurOuvert.value = false
+}
+function appliquerFigure(spec: CahierFigureSpec) {
+  editorRef.value?.toolbarActions.applyFigureSpec(spec)
+  figureEditOuvert.value = false
+  figureEditEncoding.value = null
 }
 
 /* ----------------------------------------------------------- persistence */
@@ -519,6 +546,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
                 :figure-mark-color="editorRef!.toolbarState.figureMarkColor"
                 :figure-categories="editorRef!.toolbarState.figureCategories"
+                :figure-discovery="(discovery ?? []) as any"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
                 @underline="editorRef!.toolbarActions.underline()"
@@ -550,19 +578,10 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
                 @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
-                @edit-figure="() => editorRef!.toolbarActions.editFigure()"
+                @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
               />
-              <div v-if="editorRef!.toolbarState.figureBuilderOpen && editorRef!.toolbarState.isFigure" class="atelier-figure-builder-panel">
-                <FigureBuilder
-                  :discovery="(discovery ?? []) as any"
-                  :loading="catalogueChargement"
-                  :error="catalogueErreur"
-                  @save="(spec: any) => editorRef!.toolbarActions.applyFigureSpec(spec)"
-                  @retry="() => void chargerCatalogue()"
-                />
-              </div>
             </div>
           </aside>
 
@@ -584,6 +603,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     :editable="true"
                     @update:model-value="surDocumentChange"
                     @insert-figure-request="ouvrirConstructeur"
+                    @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
                   />
                   <DocumentRenderer
                     v-else
@@ -622,7 +642,33 @@ onBeforeRouteLeave(async () => { await flush() })
     </div>
 
     <CahierDialog v-if="constructeurOuvert" class="atelier-dialog-figure" :open="constructeurOuvert" :title="AJOUTER_FIGURE_LABEL" labelled-by="atelier-figure-titre" @close="constructeurOuvert = false">
-      <FigureBuilder :discovery="discovery ?? []" :loading="catalogueChargement" :error="catalogueErreur ?? referenceErreur" @retry="chargerCatalogue" @save="enregistrerFigure" />
+      <DataChooser
+        :open="constructeurOuvert"
+        :discovery="(discovery ?? []) as any"
+        :loading="catalogueChargement"
+        :error="catalogueErreur ?? referenceErreur"
+        :level="'commune'"
+        :spec="null"
+        :target-encoding="null"
+        @retry="() => void chargerCatalogue()"
+        @save="enregistrerFigure"
+        @cancel="constructeurOuvert = false"
+      />
+    </CahierDialog>
+
+    <CahierDialog v-if="figureEditOuvert" class="atelier-dialog-figure" :open="figureEditOuvert" :title="AJOUTER_FIGURE_LABEL" labelled-by="atelier-figure-titre" @close="figureEditOuvert = false; figureEditEncoding = null">
+      <DataChooser
+        :open="figureEditOuvert"
+        :discovery="(discovery ?? []) as any"
+        :loading="catalogueChargement"
+        :error="catalogueErreur ?? referenceErreur"
+        :level="((editorRef?.toolbarState?.figureSpec as any)?.rows?.level ?? 'commune')"
+        :spec="(editorRef?.toolbarState?.figureSpec as any) ?? null"
+        :target-encoding="(figureEditEncoding as any)"
+        @retry="() => void chargerCatalogue()"
+        @save="appliquerFigure"
+        @cancel="figureEditOuvert = false; figureEditEncoding = null"
+      />
     </CahierDialog>
 
     <CahierDialog class="atelier-dialog-suppression" :open="suppression !== null" :title="titreSuppression" labelled-by="atelier-supprimer-page-titre" @close="annulerSuppression">
@@ -647,6 +693,10 @@ onBeforeRouteLeave(async () => { await flush() })
   .atelier-toolbox-slot--desktop { display: none; }
 }
 .atelier-page-body { min-width: 0; }
+.atelier-dialog-figure { max-width: min(760px, calc(100vw - 2rem)); width: min(760px, calc(100vw - 2rem)); }
+@media (max-width: 760px) {
+  .atelier-dialog-figure { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--space-3); box-sizing: border-box; }
+}
 .atelier-format { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .atelier-format__groupe { display: flex; flex-wrap: nowrap; gap: 8px; flex: 0 0 auto; }
 .atelier-mode-switch { display: flex; flex-wrap: nowrap; gap: 8px; margin-left: auto; flex: 0 0 auto; }

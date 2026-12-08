@@ -214,16 +214,9 @@ export function figurePlotLabel(nombrePoints: number, titre: string): string {
 }
 
 /** Le constructeur et ses éléments partagés. */
-export const FIGURE_CHOISIR_INDICATEURS_LABEL = 'Choisir les indicateurs'
-export const FIGURE_AUTRE_STYLE_LABEL = 'Choisir un autre style de figure'
 export const FIGURE_NIVEAU_LABEL = 'Territoires'
 export const FIGURE_X_LABEL = 'Axe des abscisses'
 export const FIGURE_Y_LABEL = 'Axe des ordonnées'
-export const FIGURE_CHERCHER_CELLULE_LABEL = 'Rechercher un indicateur'
-export const FIGURE_AUCUNE_CELLULE_TEXT = 'Aucun indicateur pour cette recherche.'
-export const FIGURE_CELLULE_CHOISIE_LABEL = 'Indicateur choisi'
-export const FIGURE_AUTRE_CELLULE_LABEL = 'Choisir un autre indicateur'
-export const FIGURE_AJOUTER_LA_FIGURE_LABEL = 'Ajouter la figure'
 export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =
   'Les variables publiées sont indisponibles : la figure ne peut pas être ajoutée.'
 export const FIGURE_REFERENCE_INDISPONIBLE_TEXT =
@@ -233,6 +226,70 @@ export const FIGURE_VALEURS_INDISPONIBLES_TEXT =
 export const FIGURE_RETENTER_LABEL = 'Réessayer'
 export const FIGURE_CHARGEMENT_TEXT = 'Chargement des variables publiées…'
 export const FIGURE_VALEURS_CHARGEMENT_TEXT = 'Chargement des valeurs…'
+
+/* ---------------------------------------------------- Choix des données (#1327) */
+
+export const FIGURE_SECTION_DONNEES_LABEL = 'Données'
+export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
+export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
+export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
+export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
+export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
+export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
+export const FIGURE_CHOISIR_LABEL = 'Choisir…'
+export const FIGURE_AUCUNE_LABEL = 'Aucune'
+export const FIGURE_VALIDER_LABEL = 'Valider'
+export const FIGURE_SUIVANT_LABEL = 'Suivant'
+
+/* ----------------------------------------- Libellés Cellules (app, provisoire #1337) */
+
+/** Noms français des ressources Cellules quand le producteur n'en déclare pas (AEDAR). */
+export const LIBELLES_RESSOURCES_CELLULES: Record<string, string> = {
+  aedar_territorial_aggregate: 'Accès aux équipements',
+  aedar_territorial_aggregates: 'Accès aux équipements',
+  aedar_territory_summary: 'Accès aux équipements — synthèse',
+}
+
+/**
+ * Noms français des coordonnées, clé (resource_id, coordinate name).
+ * Ordre de résolution (celluleLabels.ts) : label producteur API, puis cette map,
+ * puis « Détail ». La map se retire d'elle-même quand #1337 est publié.
+ */
+export const LIBELLES_COORDONNEES_CELLULES: Record<string, Record<string, string>> = {
+  '*': {
+    typequ: 'Équipement',
+    horizon: 'Durée',
+    mode: 'Mode',
+    statistic: 'Mesure',
+    kind: 'Indicateur',
+    sex: 'Sexe',
+    year: 'Année',
+    detail: 'Détail',
+    declared_detail: 'Détail',
+  },
+}
+export const FIGURE_TYPE_LABEL = 'Type de figure'
+export const FIGURE_RECHERCHER_INDICATEUR_LABEL = 'Rechercher un indicateur'
+export const FIGURE_AUCUN_INDICATEUR_TEXT = 'Aucun indicateur pour cette recherche.'
+export const FIGURE_THEME_AUTRES_LABEL = 'Autres'
+export const FIGURE_INDICATEUR_LABEL = 'Indicateur'
+export const FIGURE_DETAILS_LABEL = 'Détails'
+export const FIGURE_RESULTAT_LABEL = 'Résultat'
+export const FIGURE_REQUIS_LABEL = 'requis'
+
+/** Le libellé court d'un encodage dans la rangée « Données ». */
+export const FIGURE_ENCODING_COURT_LABELS = {
+  x: 'X',
+  y: 'Y',
+  size: 'Taille',
+  colour: 'Couleur',
+} as const
+
+/** La raison affichée quand un encodage requis manque. */
+export function figureManqueLabel(encodage: 'x' | 'y' | 'size' | 'colour'): string {
+  const nom = FIGURE_ENCODING_COURT_LABELS[encodage]
+  return `Choisissez ${nom}`
+}
 
 export const FIGURE_TITRE_LABEL = 'Titre de la figure'
 export const FIGURE_SOUS_TITRE_LABEL = 'Sous-titre de la figure'
