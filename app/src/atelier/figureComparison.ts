@@ -21,6 +21,19 @@ function selectionKey(selection: readonly ThemeSelectionMember[] | undefined): s
   return selection === undefined ? 'default' : JSON.stringify(selection)
 }
 
+/**
+ * L'entrǸe de comparaison d'une Figure, par la mǦme clǸ que les deux rendus
+ * (Modifier et Aperçu) : Cellule + niveau + sǸlection active.
+ */
+export function comparaisonPourFigure(
+  cell: { resource: string; coordinates: Record<string, string> },
+  level: FigureLevel,
+  selection: readonly ThemeSelectionMember[] | undefined,
+  comparisons: ReadonlyMap<string, FigureComparisonState>,
+): FigureComparisonState | null {
+  return comparisons.get(figureComparisonKey(cell, level, selection)) ?? null
+}
+
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }

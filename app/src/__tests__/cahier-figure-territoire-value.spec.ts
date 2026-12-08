@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { RouterLink } from 'vue-router'
 
 import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
-import { acquireFigureComparisons, comparisonFromOutcome } from '@/atelier/figureComparison'
+import { acquireFigureComparisons, comparisonFromOutcome, comparaisonPourFigure } from '@/atelier/figureComparison'
 import { formatServedRank } from '@/fiche/figureGrammaire'
 import { composeFigure } from '@/cahier/figure/grammar'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -227,6 +227,60 @@ describe('territoire figure comparison rendering', () => {
 
     expect(planifierComparaisonsFigures([spec], 'region', undefined, new Map(), discovery as any).missing).toEqual([])
     expect(planifierLecturesFigures([spec], [], 'region', discovery as any).missing).toEqual([])
+  })
+
+  it('never marks a point focal when the focal id is not in the cohort level', () => {
+    const cell = { resource: 'a', coordinates: {} }
+    const discovery = [{ resource_id: 'a', label: 'A', unit: '', sources: [], shapes: [], target_kinds: [], fields: [], intents: [], direction: 'none', allowed_levels: ['commune'], theme_id: '', indicator_id: 'a' }]
+    const territories = [
+      { territoire: '35238', type: 'commune', nom: 'Rennes' },
+      { territoire: '22001', type: 'commune', nom: 'Autre' },
+      { territoire: '53', type: 'region', nom: 'Bretagne' },
+    ] as Territoire[]
+    const cohorts: AdmittedCohort[] = [{
+      key: cellKey(cell) + '|commune', cell, level: 'commune', availability: { status: 'available' },
+      values: [
+        { territory: '35238', type: 'commune', nom: 'Rennes', value: 1, status: 'measured', sources: [] },
+        { territory: '22001', type: 'commune', nom: 'Autre', value: 2, status: 'measured', sources: [] },
+      ],
+    }]
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    }
+    // Rennes is focal at commune level…
+    expect(composeFigure({ spec, reference: territories, cohorts, discovery, focusTerritoryId: '35238' })
+      .points.filter((point) => point.isFocal).map((point) => point.key)).toEqual(['35238'])
+    // …but a region focal id is not a member of the commune cohort: nothing is focal.
+    expect(composeFigure({ spec, reference: territories, cohorts, discovery, focusTerritoryId: '53' })
+      .points.filter((point) => point.isFocal)).toEqual([])
+  })
+
+  it('plans a region-level read only when the resource declares the region level', () => {
+    const cell = { resource: 'a', coordinates: {} }
+    const spec: CahierFigureSpec = {
+      prereglage: 'nombre', mark: 'number', rows: { kind: 'territoire' },
+      encodings: { y: cell }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    }
+    const declared = [{ resource_id: 'a', allowed_levels: ['commune', 'region'] }] as any
+    const notDeclared = [{ resource_id: 'a', allowed_levels: ['commune', 'epci', 'departement'] }] as any
+    expect(planifierLecturesFigures([spec], [], 'region', declared).missing).toEqual([{ cell, level: 'region' }])
+    expect(planifierLecturesFigures([spec], [], 'region', notDeclared).missing).toEqual([])
+  })
+
+  it('resolves the same comparison entry for both render paths when the selection changes', () => {
+    const cell = { resource: 'prix', coordinates: {} }
+    const selectionA = [{ territory_type: 'commune' as const, territory_id: '22001' }]
+    const selectionB = [{ territory_type: 'region' as const, territory_id: '53' }]
+    const comparisons = new Map([
+      [figureComparisonKey(cell, 'commune', selectionA), { status: 'ready' as const, result: { reference: { kind: 'median' as const, value: 1 }, rank: { position: 2, size: 14 }, direction: 'moins-est-mieux' as const, scopeLabel: 'A', status: 'ready' as const } }],
+      [figureComparisonKey(cell, 'commune', selectionB), { status: 'ready' as const, result: { reference: { kind: 'median' as const, value: 2 }, rank: { position: 5, size: 349 }, direction: 'moins-est-mieux' as const, scopeLabel: 'B', status: 'ready' as const } }],
+    ])
+    // One pure lookup feeds FigureNodeView (Modifier) and DocumentRenderer (Aperçu).
+    expect(comparaisonPourFigure(cell, 'commune', selectionA, comparisons)?.result?.rank).toEqual({ position: 2, size: 14 })
+    expect(comparaisonPourFigure(cell, 'commune', selectionB, comparisons)?.result?.rank).toEqual({ position: 5, size: 349 })
+    expect(comparaisonPourFigure(cell, 'commune', selectionB, comparisons))
+      .not.toBe(comparaisonPourFigure(cell, 'commune', selectionA, comparisons))
   })
 
   it('lists both new prereglages', () => {

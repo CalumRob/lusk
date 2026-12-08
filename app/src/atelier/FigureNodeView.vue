@@ -12,8 +12,7 @@ import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
-import { figureComparisonKey } from '@/atelier/figureReadPlan'
-import type { FigureComparisonState } from '@/atelier/figureComparison'
+import { comparaisonPourFigure, type FigureComparisonState } from '@/atelier/figureComparison'
 import type { FigureLevel } from '@/cahier/figure/types'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -167,7 +166,7 @@ function comparaisonCourante(): FigureComparisonState | null {
   if (!cell) return null
   const level: FigureLevel | null = (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null
   if (!level) return null
-  return ctx?.comparisons?.value.get(figureComparisonKey(cell, level, ctx?.comparisonSelection?.value)) ?? null
+  return comparaisonPourFigure(cell, level, ctx?.comparisonSelection?.value, ctx?.comparisons?.value ?? new Map())
 }
 function comparaisonSig(): string {
   const state = comparaisonCourante()

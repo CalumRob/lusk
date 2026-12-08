@@ -9,8 +9,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
-import { figureComparisonKey } from '@/atelier/figureReadPlan'
-import type { FigureComparisonState } from '@/atelier/figureComparison'
+import { comparaisonPourFigure, type FigureComparisonState } from '@/atelier/figureComparison'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
@@ -180,8 +179,7 @@ const CahierDocNodes = defineComponent({
               const level = spec.rows.kind === 'level'
                 ? spec.rows.level
                 : ((props.territoire?.type as any) ?? 'commune')
-              const key = figureComparisonKey(primaryCell, level, props.comparisonSelection)
-              comparisonState = props.figureComparisons.get(key)
+              comparisonState = comparaisonPourFigure(primaryCell, level, props.comparisonSelection, props.figureComparisons) ?? undefined
             }
             primaryRender = h(CahierFigureTerritoireValue, {
               mode: model.mark === 'number' ? 'number' : 'bar',

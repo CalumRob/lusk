@@ -118,13 +118,16 @@ const productionComparison = computed(() => ({
 <template>
   <section class="cahier-figure-primary" :data-figure-primary="mode">
     <CahierFigureScalar
-      v-if="mode === 'number'"
-      :value="valueText ?? CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT"
+      v-if="mode === 'number' && valueText !== null"
+      :value="valueText"
       :label="unit ?? ''"
       :show-label="Boolean(unit)"
       label-role="metric"
-      :aria-label="valueText === null ? CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT : [valueText, unit].filter(Boolean).join(' ')"
+      :aria-label="[valueText, unit].filter(Boolean).join(' ')"
     />
+    <p v-else-if="mode === 'number'" class="cahier-figure-primary__absente">
+      {{ CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT }}
+    </p>
 
     <CahierRank
       v-if="mode === 'number' && servedRank && !namedReference"

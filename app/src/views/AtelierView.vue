@@ -355,7 +355,8 @@ async function lireFigures(): Promise<void> {
   const specs = figuresDuCahier.value
   if (!specs.length) { controleurFigures?.abort(); controleurFigures = null; lectureFiguresSignature = ''; cohorts.value = []; erreurLectures.value = null; lecturesEnChargement.value = false; return }
   if (!reference.value || !discovery.value) return
-  const signature = JSON.stringify(specs)
+  // Le niveau fait partie de l'identitǸ de lecture : changer de territoire relit les Cellules �� son niveau.
+  const signature = JSON.stringify([specs, territoireNiveau.value])
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
