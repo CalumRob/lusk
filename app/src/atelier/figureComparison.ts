@@ -2,11 +2,10 @@ import { readSemanticOutcomes, type SemanticResourceDeclaration, type SemanticRe
 import { buildTerritoryComparisonIntent, buildTerritoryComparisonItems } from '@/payload/themeAcquisition'
 import { parseTerritoryComparisonRead } from '@/payload/themeFactsAdapter'
 import type { ThemeSelectionMember } from '@/payload/themeAcquisition'
-import type { CahierFigureSpec, FigureLevel } from '@/cahier/figure/types'
-import { figureReadLevel } from '@/cahier/figure/read'
+import type { FigureLevel } from '@/cahier/figure/types'
 import type { CelluleRefRead } from '@/cahier/figure/read'
 import type { FigureComparison } from '@/cahier/figure/grammar'
-import { cohortKey } from './figureReadPlan'
+import { figureComparisonKey } from './figureReadPlan'
 
 export type FigureComparisonStatus = 'idle' | 'loading' | 'ready' | 'unavailable' | 'error' | 'none'
 
@@ -20,32 +19,6 @@ type ComparisonKey = string
 
 function selectionKey(selection: readonly ThemeSelectionMember[] | undefined): string {
   return selection === undefined ? 'default' : JSON.stringify(selection)
-}
-
-export function figureComparisonKey(cell: { resource: string; coordinates: Record<string, string> }, level: FigureLevel, selection: readonly ThemeSelectionMember[] | undefined): ComparisonKey {
-  return cohortKey(cell, level) + '\u0000' + selectionKey(selection)
-}
-
-export function planFigureComparisons(
-  specs: readonly CahierFigureSpec[],
-  territoireLevel: FigureLevel | null,
-  selection: readonly ThemeSelectionMember[] | undefined,
-  existing: ReadonlyMap<ComparisonKey, FigureComparisonState>,
-): { wantedKeys: Set<ComparisonKey>; missing: CelluleRefRead[] } {
-  const wanted = specs.flatMap((spec) => {
-    if (spec.rows.kind !== 'territoire') return []
-    if (spec.prereglage !== 'nombre' && spec.prereglage !== 'barres-comparees') return []
-    const level = figureReadLevel(spec, territoireLevel)
-    const cell = spec.encodings.y
-    if (!level || !cell) return []
-    return [{ cell, level }]
-  })
-  const wantedKeys = new Set(wanted.map((r) => figureComparisonKey(r.cell, r.level, selection)))
-  const missing = wanted.filter((r) => {
-    const state = existing.get(figureComparisonKey(r.cell, r.level, selection))
-    return !state || state.status === 'error' || state.status === 'idle'
-  })
-  return { wantedKeys, missing }
 }
 
 function asNumber(value: unknown): number | null {
