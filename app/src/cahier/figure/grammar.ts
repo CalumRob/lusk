@@ -86,6 +86,7 @@ export interface FigurePrimary {
   reason: string | null
   comparison: FigureComparison | null
   comparisonState?: FigureComparisonStatus
+  comparisonError?: string
 }
 
 export interface FigureModel {
@@ -107,6 +108,9 @@ export interface FigureModel {
   emptyText: string | null
   focusTerritoryId: string | null
   primary: FigurePrimary | null
+  /** Le niveau du territoire ne publie pas la Cellule : l'ǸlǸment de donnǸes est absent. */
+  primaryAbsent?: boolean
+  comparisonError?: string
 }
 
 export interface ComposeFigureInput {
@@ -319,8 +323,15 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)
 
   const primaryCell = spec.encodings.y
+  const primaryResource = primaryCell ? resourceOf(discovery, primaryCell.resource) : undefined
+  const primaryPublishedAtLevel = !primaryResource || !Array.isArray(primaryResource.allowed_levels) ||
+    primaryResource.allowed_levels.includes(level)
   let primary: FigurePrimary | null = null
-  if (spec.rows.kind === 'territoire' && primaryCell && input.territory) {
+  if (spec.rows.kind === 'territoire' && primaryCell && input.territory && !primaryPublishedAtLevel) {
+    // DǸcision propriǸtaire (#1280) : un ǸlǸment liǸ aux donnǸes est ABSENT l��
+    // o�� sa donnǸe n'est pas publiǸe au niveau du territoire, jamais un
+    // �� non acquis �� qui laisserait croire �� une lecture manquǸe.
+  } else if (spec.rows.kind === 'territoire' && primaryCell && input.territory) {
     const resolved = resolve(primaryCell, level, input.territory, cohorts)
     const value = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
     const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
@@ -357,6 +368,8 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
     focusTerritoryId,
     primary,
+    ...(primaryCell && input.territory && !primaryPublishedAtLevel ? { primaryAbsent: true } : {}),
+    ...(input.comparisonError ? { comparisonError: input.comparisonError } : {}),
   }
 }
 

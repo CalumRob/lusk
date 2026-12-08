@@ -147,6 +147,7 @@ const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
+let lastComparisonSig = ''
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
   const level = figureReadLevel(s, (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null)
   if (!level) return ''
@@ -158,13 +159,32 @@ function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): str
   }
   return out
 }
+/** La comparaison servie de la Cellule territoire, lue par la mǦme clǸ que les deux rendus. */
+function comparaisonCourante(): FigureComparisonState | null {
+  const s = spec.value
+  if (!s || s.rows.kind !== 'territoire' || (s.mark !== 'number' && s.mark !== 'bar')) return null
+  const cell = s.encodings.y
+  if (!cell) return null
+  const level: FigureLevel | null = (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null
+  if (!level) return null
+  return ctx?.comparisons?.value.get(figureComparisonKey(cell, level, ctx?.comparisonSelection?.value)) ?? null
+}
+function comparaisonSig(): string {
+  const state = comparaisonCourante()
+  return state ? `${state.status}:${JSON.stringify(state.result ?? null)}` : 'none'
+}
 function buildModel(): void {
   const s = spec.value
   const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
-  modele.value = composeFigure({ spec: s, reference, cohorts, discovery, territory: cahierTerritoire?.value ?? null, focusTerritoryId: cahierFocusId?.value ?? null })
+  const comparaison = comparaisonCourante()
+  modele.value = composeFigure({ spec: s, reference, cohorts, discovery, territory: cahierTerritoire?.value ?? null,
+    focusTerritoryId: cahierFocusId?.value ?? null,
+    comparison: comparaison?.result ?? null,
+    comparisonState: comparaison?.status ?? 'idle',
+    comparisonError: comparaison?.error })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -175,21 +195,25 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value, cahierTerritoire?.value?.territoire ?? null] as const
+    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+      cahierTerritoire?.value?.territoire ?? null, ctx.comparisons?.value, ctx.comparisonSelection?.value] as const
   },
   () => {
     const s = spec.value
     const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
-    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
+    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; lastComparisonSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
     const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
-    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && sig === lastCohortSig) return
+    const comparisonSig = comparaisonSig()
+    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
+        sig === lastCohortSig && comparisonSig === lastComparisonSig) return
     lastComposeKey = key
     lastComposeRefs = refs
     lastCohortSig = sig
+    lastComparisonSig = comparisonSig
     buildModel()
   },
   { immediate: true },
@@ -223,18 +247,8 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 
-const comparisonState = computed<FigureComparisonState | null>(() => {
-  const s = spec.value
-  if (!s || s.rows.kind !== 'territoire' || (s.mark !== 'number' && s.mark !== 'bar')) return null
-  const cell = s.encodings.y
-  if (!cell) return null
-  const level: FigureLevel | null = (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null
-  if (!level) return null
-  const key = figureComparisonKey(cell, level, ctx?.comparisonSelection?.value)
-  return ctx?.comparisons?.value.get(key) ?? null
-})
-const primaryComparison = computed(() => comparisonState.value?.result ?? modele.value?.primary?.comparison ?? null)
-const primaryComparisonState = computed(() => comparisonState.value?.status ?? modele.value?.primary?.comparisonState ?? 'idle')
+const primaryComparison = computed(() => modele.value?.primary?.comparison ?? null)
+const primaryComparisonState = computed(() => modele.value?.primary?.comparisonState ?? 'idle')
 function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
 
 function childText(type: string): string {
@@ -290,10 +304,11 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :reason="modele.primary.reason"
           :comparison="primaryComparison"
           :comparison-state="primaryComparisonState"
-          :comparison-error="comparisonState?.error ?? null"
+          :comparison-error="modele.comparisonError ?? null"
           :retry="ctx?.retryComparisons ?? null"
           :territory-label="modele.primary.territory.nom"
         />
+        <template v-else-if="modele?.primaryAbsent" />
         <CahierScatterCloud
           v-else-if="modele && modele.mark === 'point'"
           class="cahier-figure__nuage"

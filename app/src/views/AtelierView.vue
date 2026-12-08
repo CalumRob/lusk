@@ -283,7 +283,7 @@ let detruit = false
 const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
-provide('cahierFocusId', computed(() => territoire.value?.territoire ?? null))
+provide('cahierFocusTerritoryId', computed(() => territoire.value?.territoire ?? null))
 
 const figureComparisonSelectionValue = computed(() => comparaisonSelectionMembres.value === null ? undefined : comparaisonSelectionMembres.value)
 provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, comparisons: figureComparisons, comparisonSelection: figureComparisonSelectionValue, comparisonScopeLabel: libelleActifSelection, retryComparisons: () => { void lireComparaisonsFigures() } })
@@ -313,7 +313,7 @@ async function lireComparaisonsFigures(): Promise<void> {
     if (selection === null) figureComparisons.value = new Map()
     return
   }
-  const { missing } = planifierComparaisonsFigures(specs, niveau, selection === undefined ? undefined : selection, figureComparisons.value)
+  const { missing } = planifierComparaisonsFigures(specs, niveau, selection === undefined ? undefined : selection, figureComparisons.value, discovery.value ?? [])
   if (missing.length === 0) return
   controleurComparaisons?.abort()
   const controleur = new AbortController()
@@ -347,7 +347,7 @@ async function lireFigures(): Promise<void> {
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value)
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value, discovery.value ?? [])
   if (missing.length === 0) {
     cohorts.value = kept
     lectureFiguresSignature = signature

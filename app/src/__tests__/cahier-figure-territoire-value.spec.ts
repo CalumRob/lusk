@@ -11,7 +11,7 @@ import { cellKey } from '@/atelier/state'
 import type { Territoire } from '@/payload/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { FIGURE_PREREGLAGES, PREREGLAGE_BARRES_COMPAREES, PREREGLAGE_NOMBRE } from '@/cahier/figure/prereglages'
-import { figureComparisonKey, planifierComparaisonsFigures } from '@/atelier/figureReadPlan'
+import { figureComparisonKey, planifierComparaisonsFigures, planifierLecturesFigures } from '@/atelier/figureReadPlan'
 
 const target = { type: 'commune' as const, id: '35238' }
 

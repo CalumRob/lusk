@@ -301,7 +301,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       />
       <template v-else>{{ titreAxe('x')!.title }}</template>
     </div>
-    <p v-else-if="modele.mark !== 'point'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
+    <p v-else-if="modele.mark !== 'point' && !modele.primaryAbsent" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
 
     <CahierFigureLegend
       v-if="modele.legend.visible"

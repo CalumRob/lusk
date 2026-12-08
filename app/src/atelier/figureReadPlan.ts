@@ -11,8 +11,10 @@ export function planifierLecturesFigures(
   specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
   territoireLevel: FigureLevel | null = null,
+  discovery: readonly import('@/cahier/figure/discovery').FigureDiscoveryResource[] = [],
 ): { wantedKeys: Set<string>; missing: CelluleRefRead[]; kept: AdmittedCohort[] } {
   const wanted = specs.flatMap((spec) => figureReads(spec, territoireLevel))
+    .filter((read) => publishedAtLevel(discovery, read.cell.resource, read.level))
   const wantedKeys = new Set(wanted.map((r) => cohortKey(r.cell, r.level)))
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const missing = wanted.filter((r) => !have.has(cohortKey(r.cell, r.level)))
@@ -20,6 +22,17 @@ export function planifierLecturesFigures(
   return { wantedKeys, missing, kept }
 }
 
+
+/** Un niveau non publiǸ par la ressource ne se lit pas : l'ǸlǸment sera absent. */
+function publishedAtLevel(
+  discovery: readonly import('@/cahier/figure/discovery').FigureDiscoveryResource[],
+  resourceId: string,
+  level: string,
+): boolean {
+  const resource = discovery.find((candidate) => candidate.resource_id === resourceId)
+  const allowed = (resource as { allowed_levels?: readonly string[] } | undefined)?.allowed_levels
+  return !Array.isArray(allowed) || allowed.includes(level)
+}
 
 export type FigureComparisonSelection = readonly import('@/payload/themeAcquisition').ThemeSelectionMember[] | undefined
 export interface FigureComparisonStateLike { status: string }
@@ -36,6 +49,7 @@ export function planifierComparaisonsFigures(
   territoireLevel: FigureLevel | null,
   selection: FigureComparisonSelection,
   existing: ReadonlyMap<string, FigureComparisonStateLike>,
+  discovery: readonly import('@/cahier/figure/discovery').FigureDiscoveryResource[] = [],
 ): { wantedKeys: Set<string>; missing: CelluleRefRead[] } {
   const wanted = specs.flatMap((spec) => {
     if (spec.rows.kind !== 'territoire') return []
@@ -43,6 +57,7 @@ export function planifierComparaisonsFigures(
     const level = figureReadLevel(spec, territoireLevel)
     const cell = spec.encodings.y
     if (!level || !cell) return []
+    if (!publishedAtLevel(discovery, cell.resource, level)) return []
     return [{ cell, level }]
   })
   const wantedKeys = new Set(wanted.map((r) => figureComparisonKey(r.cell, r.level, selection)))

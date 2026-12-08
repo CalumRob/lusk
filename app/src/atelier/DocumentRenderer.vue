@@ -271,7 +271,7 @@ const CahierDocNodes = defineComponent({
                       controlsLabel: FIGURE_COMMANDES_LABEL,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
-                  : (primaryRender ?? h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."))
+                  : (model.primaryAbsent ? null : (primaryRender ?? h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")))
               ]),
             ])
           ])
