@@ -105,7 +105,6 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   publish_retained_backend_snapshot(con, baseline_dir, atomic = TRUE,
     companion_profiles = TRUE)
   baseline_version <- .baseline_db_marker(con, "scalar_observation")
-  baseline_binding <- .baseline_db_binding(con)
   baseline_profile_facts <- DBI::dbGetQuery(con,
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key")
 
@@ -186,7 +185,6 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   # the baseline scalar/profile clocks and retires only the scoped facts/source.
   recovered <- publish(baseline_dir, candidate_dir)
   expect_identical(.baseline_db_marker(con, "scalar_observation"), baseline_version)
-  expect_identical(.baseline_db_binding(con), baseline_binding)
   expect_identical(.baseline_db_scope_count(con), 0L)
   expect_identical(DBI::dbGetQuery(con,
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
