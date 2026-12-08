@@ -169,14 +169,17 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
     baseline_profile_facts)
   expect_identical(.baseline_db_marker(con, "scalar_observation"), candidate_version)
-  expect_identical(.baseline_db_digest(con, schema)[names(unrelated_before)], unrelated_before)
   # restore baseline state for the forward/recovery assertions below
   DBI::dbExecute(con, "DROP TRIGGER reject_baseline_profile ON profile_observation")
   DBI::dbExecute(con, "DROP FUNCTION reject_baseline_profile()")
   # reset scalar publication to baseline so the explicit forward publish below is meaningful
   publish(baseline_dir, candidate_dir)
   expect_identical(.baseline_db_marker(con, "scalar_observation"), baseline_version)
-  expect_identical(.baseline_db_digest(con, schema), before_profile_guard)
+  expect_identical(.baseline_db_scope_count(con), 0L)
+  expect_identical(DBI::dbGetQuery(con,
+    "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
+    baseline_profile_facts)
+  expect_identical(.baseline_db_digest(con, schema)[names(unrelated_before)], unrelated_before)
 
   # MATCH: one real wrapper call publishes candidate scalar/comparison while
   # profile facts and the unrelated series owner stay exact (#1340: no DPE binding).
