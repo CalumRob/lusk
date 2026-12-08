@@ -38,7 +38,8 @@ author territory pages themselves rather than code them.
 3. **A territory page is a Modèle applied to a Territoire.** A Modèle is a Cahier whose territory
    is left open; its level, Appartenances and default Contexte de comparaison derive from the
    territory, and the reader may change the comparison group as today. One Modèle per Thème serves
-   every level to start; a Bloc may declare the levels it applies to.
+   every level to start. (Amended 2026-12-07: data-bound elements are absent where their data is
+   not published at the territory's level; a Page declares the levels its text applies to.)
 4. **Text is static; numbers are bound.** A Modèle's wording is the same for every territory. It
    embeds inline numbers (a published Cellule, optionally with its rank, honest when absent).
    Generated, data-adaptive readings retire. (Mentions de source, live references in text, were
