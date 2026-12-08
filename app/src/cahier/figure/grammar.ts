@@ -20,10 +20,13 @@ import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/conte
 import {
   FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
   FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
-  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
+  FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX, figureSeuilChoisiLabel,
 } from '../content'
 import type { FigureDiscoveryResource } from './discovery'
-import type { FigureAlignment, FigureEncoding, FigureLevel, FigureMark, CahierFigureSpec } from './types'
+import type {
+  FigureAlignment, FigureColourScale, FigureColourScaleKind, FigureColourScaleMode, FigureEncoding,
+  FigureLevel, FigureMark, CahierFigureSpec,
+} from './types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from './types'
 
 export interface FigureTerritory {
@@ -52,6 +55,9 @@ export interface FigurePoint {
   territory: FigureTerritory
   x: number
   y: number
+  /** Valeur num?rique de Couleur (affich?e) quand l'?chelle num?rique s'applique. */
+  colourValue?: number
+  fill?: string
 }
 
 export interface FigureNonTracee {
@@ -63,6 +69,26 @@ export interface FigureLegendEntry {
   key: string
   label: string
   marker: 'dot'
+  color?: string
+}
+
+export interface FigureColourBand {
+  key: string
+  label: string
+  color: string
+  from: number
+  to: number
+}
+
+export interface FigureColourLegend {
+  kind: FigureColourScaleKind
+  mode: FigureColourScaleMode
+  title: string
+  bands: readonly FigureColourBand[]
+  colors: readonly string[]
+  ticks: readonly number[]
+  tickLabels: readonly string[]
+  note?: string
 }
 
 export interface FigureModel {
@@ -79,9 +105,177 @@ export interface FigureModel {
   points: readonly FigurePoint[]
   nonTracees: { count: number; rows: readonly FigureNonTracee[] }
   legend: { visible: boolean; entries: readonly FigureLegendEntry[] }
+  colourLegend?: FigureColourLegend
   sources: { visible: boolean; entries: readonly CohortSource[] }
   emptyText: string | null
 }
+
+interface ColourResolution {
+  value: number | null
+  reason: string | null
+}
+
+function resolveColour(
+  cell: NonNullable<CahierFigureSpec['encodings']['colour']>,
+  level: FigureLevel,
+  territory: { territoire: string },
+  cohorts: ReadonlyMap<string, AdmittedCohort>,
+): ColourResolution {
+  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+  if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
+  if (cohort.availability.status === 'publication_unavailable') return { value: null, reason: FIGURE_REASON_PUBLICATION }
+  if (cohort.availability.status === 'unsupported_shape') return { value: null, reason: FIGURE_REASON_SHAPE }
+  const row = cohort.values.find((value) => value.territory === territory.territoire)
+  if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
+  if (row.value === null) return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
+  return { value: row.value, reason: null }
+}
+
+function clamp01(v: number): number { return Math.max(0, Math.min(1, v)) }
+
+function hexToRgb(color: string): [number, number, number] | null {
+  const m = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (!m) return null
+  const h = m[1]
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+  const n = parseInt(full, 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+function rgbToHex([r, g, b]: [number, number, number]): string {
+  const h = (n: number) => Math.round(n).toString(16).padStart(2, '0')
+  return `#${h(r)}${h(g)}${h(b)}`
+}
+
+function mixColors(a: string, b: string, t: number): string {
+  const ca = hexToRgb(a)
+  const cb = hexToRgb(b)
+  if (!ca || !cb) return t < 0.5 ? a : b
+  const p = clamp01(t)
+  return rgbToHex([
+    ca[0] + (cb[0] - ca[0]) * p,
+    ca[1] + (cb[1] - ca[1]) * p,
+    ca[2] + (cb[2] - ca[2]) * p,
+  ])
+}
+
+function interpolateColors(colors: readonly string[], t: number): string {
+  if (colors.length === 0) return '#888888'
+  if (colors.length === 1) return colors[0]!
+  const p = clamp01(t)
+  const scaled = p * (colors.length - 1)
+  const i = Math.min(colors.length - 2, Math.floor(scaled))
+  const local = scaled - i
+  const a = colors[i]!
+  const b = colors[i + 1]!
+  const ca = hexToRgb(a)
+  const cb = hexToRgb(b)
+  if (!ca || !cb) {
+    // Tokens/var() colors: keep as CSS color-mix for proportional interpolation.
+    const pct = Math.round(local * 100)
+    return `color-mix(in oklab, ${b} ${pct}%, ${a})`
+  }
+  return mixColors(a, b, local)
+}
+
+const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
+
+function formatBound(value: number): string {
+  return nombre.format(value)
+}
+
+function equalIntervalBounds(min: number, max: number, classes: number): number[] {
+  if (classes <= 1) return [min, max]
+  if (max === min) {
+    return Array.from({ length: classes + 1 }, (_, i) => min + i)
+  }
+  const step = (max - min) / classes
+  return Array.from({ length: classes + 1 }, (_, i) => min + step * i)
+}
+
+function colorForValue(
+  value: number,
+  min: number,
+  max: number,
+  colors: readonly string[],
+  center: number | null,
+): string {
+  if (max === min) return interpolateColors(colors, 0.5)
+  if (center === null) {
+    return interpolateColors(colors, (value - min) / (max - min))
+  }
+  if (value <= center) {
+    const span = center - min
+    return interpolateColors([colors[0]!, colors[1]!], span === 0 ? 0.5 : (value - min) / span)
+  }
+  const span = max - center
+  return interpolateColors([colors[1]!, colors[2]!], span === 0 ? 0.5 : (value - center) / span)
+}
+
+export interface FigureColourScaleComputation {
+  bounds: number[]
+  colors: string[]
+  pointColors: Map<string, string>
+  legend: FigureColourLegend
+}
+
+export function computeNumericColourScale(
+  valuesByKey: ReadonlyMap<string, number>,
+  scale: FigureColourScale,
+  title: string,
+): FigureColourScaleComputation | null {
+  const values = [...valuesByKey.values()].filter((v) => Number.isFinite(v))
+  if (!values.length) return null
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const classes = Math.max(2, Math.min(9, Math.round(scale.classes || 5)))
+  const bounds = equalIntervalBounds(min, max, classes)
+  const center = scale.kind === 'divergente'
+    ? (scale.center?.kind === 'value' && Number.isFinite(scale.center.value) ? scale.center.value : 0)
+    : null
+  const palette = scale.colors.length ? scale.colors : (scale.kind === 'divergente' ? ['#2166ac', '#f7f7f7', '#b2182b'] : ['#f2efe9', '#b35a1f'])
+  const colorFor = (value: number) => colorForValue(value, min, max, palette, center)
+
+  const pointColors = new Map<string, string>()
+  for (const [key, value] of valuesByKey.entries()) {
+    pointColors.set(key, colorFor(value))
+  }
+
+  const bandColors = scale.mode === 'continu'
+    ? Array.from({ length: 24 }, (_, i) => interpolateColors(palette, i / 23))
+    : Array.from({ length: classes }, (_, i) => {
+        const mid = (bounds[i]! + bounds[i + 1]!) / 2
+        return colorFor(mid)
+      })
+  const bands: FigureColourBand[] = scale.mode === 'continu' ? [] : Array.from({ length: classes }, (_, i) => ({
+    key: `band-${i}`,
+    label: `${formatBound(bounds[i]!)} ??" ${formatBound(bounds[i + 1]!)}`,
+    color: bandColors[i]!,
+    from: bounds[i]!,
+    to: bounds[i + 1]!,
+  }))
+
+  const ticks = [min, max]
+  const note = scale.kind === 'divergente' && scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
+    ? figureSeuilChoisiLabel(formatBound(scale.center.value))
+    : undefined
+  return {
+    bounds,
+    colors: bandColors,
+    pointColors,
+    legend: {
+      kind: scale.kind,
+      mode: scale.mode,
+      title,
+      bands,
+      colors: bandColors,
+      ticks,
+      tickLabels: [formatBound(min), formatBound(max)],
+      note,
+    },
+  }
+}
+
 
 export interface ComposeFigureInput {
   spec: CahierFigureSpec
@@ -236,12 +430,17 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
+  const colourCell = spec.encodings.colour
   const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
   const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined
+  const colourResource = colourCell ? resourceOf(discovery, colourCell.resource) : undefined
   const xUnit = xCell ? celluleUnit(xResource, xCell) : null
   const yUnit = yCell ? celluleUnit(yResource, yCell) : null
+  const colourUnit = colourCell ? celluleUnit(colourResource, colourCell) : null
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
+  const colourValuesByKey = new Map<string, number>()
+  const colourScale = spec.colours?.scale
 
   for (const territory of reference) {
     if (territory.type !== level) continue
@@ -249,6 +448,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     const reasons: string[] = []
     let x: number | null = null
     let y: number | null = null
+    let colourValue: number | undefined
     if (xCell) {
       const resolved = resolve(xCell, level, territory, cohorts)
       x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
@@ -263,8 +463,17 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
         reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
       }
     }
+    if (colourCell && colourScale) {
+      const resolved = resolveColour(colourCell, level, territory, cohorts)
+      if (resolved.value !== null) {
+        colourValue = valeurAffichage(resolved.value, colourUnit)
+      } else if (resolved.reason) {
+        reasons.push(`${celluleTexte(colourResource, colourCell)} : ${resolved.reason}`)
+      }
+    }
     if (!reasons.length && x !== null && y !== null) {
-      points.push({ key: territory.territoire, territory: identity, x, y })
+      if (colourValue !== undefined) colourValuesByKey.set(territory.territoire, colourValue)
+      points.push({ key: territory.territoire, territory: identity, x, y, ...(colourValue !== undefined ? { colourValue } : {}) })
     } else {
       nonTracees.push({ territory: identity, reasons })
     }
@@ -284,6 +493,26 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const legende = spec.texts.legend?.trim() || PLURIELS_NIVEAUX[level]
   const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)
 
+  let colourLegend: FigureColourLegend | undefined
+  const legendEntries: FigureLegendEntry[] = []
+  if (colourScale && colourCell) {
+    const scaleTitle = spec.texts.legend?.trim() || celluleTitreAxe(colourResource, colourCell)
+    const computed = computeNumericColourScale(colourValuesByKey, colourScale, scaleTitle)
+    if (computed) {
+      for (const point of points) {
+        const color = computed.pointColors.get(point.key)
+        if (color) point.fill = color
+      }
+      colourLegend = computed.legend
+      for (const band of computed.legend.bands) {
+        legendEntries.push({ key: band.key, label: band.label, marker: 'dot', color: band.color })
+      }
+    }
+  }
+  if (!legendEntries.length) {
+    legendEntries.push({ key: 'series', label: legende, marker: 'dot' })
+  }
+
   return {
     mark: spec.mark,
     level,
@@ -299,8 +528,9 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     nonTracees: { count: nonTracees.length, rows: nonTracees },
     legend: {
       visible: spec.display.legend,
-      entries: [{ key: 'series', label: legende, marker: 'dot' }],
+      entries: legendEntries,
     },
+    ...(colourLegend ? { colourLegend } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
   }

@@ -390,6 +390,19 @@ const toolbarActions = {
     else spec.colours = colours
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
+  setFigureColourScale: (scale: any | null) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    const colours: FigureColours = { ...(spec.colours ?? {}) }
+    if (scale) colours.scale = scale
+    else delete colours.scale
+    if (Object.keys(colours).length === 0) delete spec.colours
+    else spec.colours = colours
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+  },
   editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
     const ed = editor.value
@@ -479,6 +492,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
+        @set-figure-colour-scale="(v: any) => toolbarActions.setFigureColourScale(v)"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"

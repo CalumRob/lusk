@@ -12,9 +12,11 @@ import type { FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel } from '@/atelier/celluleLabels'
 import {
-  FIGURE_CHOISIR_LABEL, FIGURE_ENCODING_COURT_LABELS,
+  FIGURE_AUCUNE_LABEL, FIGURE_CHOISIR_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CONTINU_LABEL,
+  FIGURE_ECHELLE_COULEUR_LABEL, FIGURE_ECHELLE_DIVERGENTE_LABEL, FIGURE_ECHELLE_SEQUENTIELLE_LABEL,
+  FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
-  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
@@ -59,6 +61,7 @@ const emit = defineEmits<{
   setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
   setFigureCategoryColor: [key: string, color: string | null]
+  setFigureColourScale: [scale: unknown | null]
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
@@ -107,6 +110,48 @@ const figureDisplay = computed(() => {
     sources: d.sources !== false,
   }
 })
+
+const figureSpec = computed(() => ((props.figureAttrs as any)?.spec ?? null) as any)
+const figureColourCell = computed(() => figureSpec.value?.encodings?.colour ?? null)
+const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? null)
+
+function defaultSequentialScale() {
+  return { kind: 'sequentielle', mode: 'classes', classes: 5, colors: ['var(--surface-tertiary)', 'var(--cahier-theme-strong, #57726f)'] }
+}
+function defaultDivergentScale() {
+  return { kind: 'divergente', mode: 'classes', classes: 5, colors: ['#4a7a8c', '#f2efe9', '#b35a1f'], center: { kind: 'zero' } }
+}
+function ensureScale(kind: 'sequentielle' | 'divergente') {
+  const cur = figureColourScale.value
+  if (cur?.kind === kind) return cur
+  return kind === 'divergente' ? defaultDivergentScale() : defaultSequentialScale()
+}
+function setScaleKind(kind: 'sequentielle' | 'divergente') { emit('setFigureColourScale', ensureScale(kind)) }
+function setScaleMode(mode: 'classes' | 'continu') {
+  const base = figureColourScale.value ?? defaultSequentialScale()
+  emit('setFigureColourScale', { ...base, mode })
+}
+function setScaleClasses(value: number) {
+  const base = figureColourScale.value ?? defaultSequentialScale()
+  const classes = Math.max(2, Math.min(9, Math.round(value || 5)))
+  emit('setFigureColourScale', { ...base, mode: 'classes', classes })
+}
+function setScaleColor(index: number, color: string) {
+  const base = figureColourScale.value ?? defaultSequentialScale()
+  const colors = [...(base.colors ?? [])]
+  colors[index] = color
+  emit('setFigureColourScale', { ...base, colors })
+}
+function setScaleCenter(kind: 'zero' | 'value', value?: number) {
+  const base = figureColourScale.value ?? defaultDivergentScale()
+  if (kind === 'zero') emit('setFigureColourScale', { ...base, kind: 'divergente', center: { kind: 'zero' } })
+  else emit('setFigureColourScale', { ...base, kind: 'divergente', center: { kind: 'value', value: Number.isFinite(value as number) ? (value as number) : 0 } })
+}
+function onScaleCenterValue(ev: Event) {
+  const v = Number((ev.target as HTMLInputElement).value)
+  if (Number.isFinite(v)) setScaleCenter('value', v)
+}
+
 
 type CellAttrs = Record<string, unknown>
 function selectedCellAttrs(): CellAttrs[] {
@@ -347,14 +392,43 @@ function encodingLabel(enc: FigureEncoding): string {
             </button>
             <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
               <div class="ed-group" aria-label="Couleur">
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du rep?re" @mousedown.prevent @click="toggle('figureColor')">Couleur du rep?re <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong, #57726f)' }"></span></button>
               </div>
-              <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
-                <span class="ed-panel__label">Catégories</span>
+              <div v-if="figureCategories && figureCategories.length" class="ed-group ed-group--categories" aria-label="Couleurs des cat?gories">
+                <span class="ed-panel__label">Cat?gories</span>
                 <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
                   <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
                   <span>{{ cat.label }}</span>
                 </button>
+              </div>
+              <div v-if="figureColourCell" class="ed-scale" aria-label="?chelle de couleur">
+                <span class="ed-panel__label">{{ FIGURE_ECHELLE_COULEUR_LABEL }}</span>
+                <div class="ed-group">
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale?.kind === 'sequentielle'" @mousedown.prevent @click="setScaleKind('sequentielle')">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale?.kind === 'divergente'" @mousedown.prevent @click="setScaleKind('divergente')">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</button>
+                  <button v-if="figureColourScale" type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('setFigureColourScale', null)">{{ FIGURE_AUCUNE_LABEL }}</button>
+                </div>
+                <template v-if="figureColourScale">
+                  <div class="ed-group">
+                    <span class="ed-panel__label">{{ FIGURE_CLASSES_LABEL }}</span>
+                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale.mode === 'classes'" @mousedown.prevent @click="setScaleMode('classes')">{{ FIGURE_CLASSES_LABEL }}</button>
+                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale.mode === 'continu'" @mousedown.prevent @click="setScaleMode('continu')">{{ FIGURE_CONTINU_LABEL }}</button>
+                  </div>
+                  <label v-if="figureColourScale.mode === 'classes'" class="ed-pop__row">{{ FIGURE_CLASSES_LABEL }} <input type="number" min="2" max="9" :value="figureColourScale.classes" @change="setScaleClasses(Number(($event.target as HTMLInputElement).value))" /></label>
+                  <div class="ed-scale__colors">
+                    <label class="ed-custom-color">1 <input type="color" :value="typeof figureColourScale.colors?.[0] === 'string' && figureColourScale.colors[0].startsWith('#') ? figureColourScale.colors[0] : '#f2efe9'" @input="setScaleColor(0, ($event.target as HTMLInputElement).value)" /></label>
+                    <label v-if="figureColourScale.kind === 'divergente'" class="ed-custom-color">0 <input type="color" :value="typeof figureColourScale.colors?.[1] === 'string' && figureColourScale.colors[1].startsWith('#') ? figureColourScale.colors[1] : '#f7f7f7'" @input="setScaleColor(1, ($event.target as HTMLInputElement).value)" /></label>
+                    <label class="ed-custom-color">2 <input type="color" :value="typeof figureColourScale.colors?.[figureColourScale.kind==='divergente'?2:1] === 'string' && (figureColourScale.colors?.[figureColourScale.kind==='divergente'?2:1] as string).startsWith('#') ? (figureColourScale.colors?.[figureColourScale.kind==='divergente'?2:1] as string) : '#b35a1f'" @input="setScaleColor(figureColourScale.kind==='divergente'?2:1, ($event.target as HTMLInputElement).value)" /></label>
+                  </div>
+                  <div v-if="figureColourScale.kind === 'divergente'" class="ed-scale__center">
+                    <span class="ed-panel__label">{{ FIGURE_MILIEU_LABEL }}</span>
+                    <div class="ed-group">
+                      <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureColourScale.center?.kind ?? 'zero') === 'zero'" @mousedown.prevent @click="setScaleCenter('zero')">{{ FIGURE_MILIEU_ZERO_LABEL }}</button>
+                      <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale.center?.kind === 'value'" @mousedown.prevent @click="setScaleCenter('value', figureColourScale.center?.kind === 'value' ? figureColourScale.center.value : 0)">{{ FIGURE_MILIEU_VALEUR_LABEL }}</button>
+                    </div>
+                    <label v-if="figureColourScale.center?.kind === 'value'" class="ed-pop__row">{{ FIGURE_VALEUR_SEUIL_LABEL }} <input type="number" step="any" :value="figureColourScale.center.value" @change="onScaleCenterValue" /></label>
+                  </div>
+                </template>
               </div>
             </div>
           </div>
@@ -547,6 +621,9 @@ function encodingLabel(enc: FigureEncoding): string {
 .ed-swatch { width: 22px; height: 22px; border: 1px solid var(--editorial-page-border-color, #ddd); padding: 0; cursor: pointer; background: transparent; }
 .ed-custom-color { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-custom-color input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; }
+.ed-scale { display: grid; gap: 6px; min-width: 0; width: 100%; }
+.ed-scale__colors { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ed-scale__center { display: grid; gap: 4px; }
 @media (max-width: 760px) {
   .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }
   .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }
@@ -554,5 +631,6 @@ function encodingLabel(enc: FigureEncoding): string {
   .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-btn { min-height: 44px; min-width: 44px; }
   .ed-size__input { min-height: 44px; }
+  .ed-scale { width: 100%; }
 }
 </style>

@@ -115,6 +115,9 @@ const legendMarkColors = computed(() => {
   if (byCategory) {
     for (const [k, v] of Object.entries(byCategory)) colors[k] = v
   }
+  for (const entry of modele.value.legend.entries) {
+    if (entry.color) colors[entry.key] = entry.color
+  }
   return colors
 })
 const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.map((point) => ({
@@ -122,7 +125,7 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
   x: point.x,
   y: point.y,
   isFocal: false,
-  fill: markColor.value,
+  fill: point.fill ?? markColor.value,
 })))
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
@@ -278,8 +281,31 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
     </div>
     <p v-else-if="modele.mark !== 'point'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
 
+    <div v-if="modele.legend.visible && modele.colourLegend" class="cahier-figure__colour-scale">
+      <p class="cahier-colour-scale__title type-figure-label">{{ modele.colourLegend.title }}</p>
+      <div v-if="modele.colourLegend.mode === 'classes'" class="cahier-colour-bands" role="list" aria-label="Classes de couleur">
+        <div v-for="band in modele.colourLegend.bands" :key="band.key" class="cahier-colour-band" role="listitem">
+          <span class="cahier-colour-band__swatch" :style="{ backgroundColor: band.color }" aria-hidden="true" />
+          <span class="cahier-colour-band__label">{{ band.label }}</span>
+        </div>
+      </div>
+      <template v-else>
+        <div class="cahier-colour-ramp" aria-hidden="true">
+          <span
+            v-for="(color, index) in modele.colourLegend.colors"
+            :key="`${index}-${color}`"
+            class="cahier-colour-ramp__swatch"
+            :style="{ backgroundColor: color }"
+          />
+        </div>
+        <div class="cahier-colour-ramp__ticks" aria-hidden="true">
+          <span v-for="(label, index) in modele.colourLegend.tickLabels" :key="`${index}-${label}`">{{ label }}</span>
+        </div>
+      </template>
+      <p v-if="modele.colourLegend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ modele.colourLegend.note }}</p>
+    </div>
     <CahierFigureLegend
-      v-if="modele.legend.visible"
+      v-else-if="modele.legend.visible"
       :entries="modele.legend.entries"
       :label="FIGURE_LEGENDE_LABEL"
       :mark-colors="legendMarkColors"

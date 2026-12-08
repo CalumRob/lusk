@@ -10,6 +10,7 @@ import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierContinuousMapLegend from '@/fiche/prototype/CahierContinuousMapLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
@@ -194,7 +195,7 @@ const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-them
 const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
-  key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
+  key: point.key, x: point.x, y: point.y, isFocal: false, fill: point.fill ?? markColor.value,
 })))
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire: FigureTerritory | undefined = territoires.value.get(point.key)
@@ -287,6 +288,23 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         </CahierScatterCloud>
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
+
+        <div v-if="modele && display.legend && modele.colourLegend" class="cahier-figure__colour-scale">
+          <p class="cahier-colour-scale__title type-figure-label">{{ modele.colourLegend.title }}</p>
+          <div v-if="modele.colourLegend.mode === 'classes'" class="cahier-colour-bands" role="list">
+            <div v-for="band in modele.colourLegend.bands" :key="band.key" class="cahier-colour-band" role="listitem">
+              <span class="cahier-colour-band__swatch" :style="{ backgroundColor: band.color }" aria-hidden="true" />
+              <span class="cahier-colour-band__label">{{ band.label }}</span>
+            </div>
+          </div>
+          <CahierContinuousMapLegend
+            v-else
+            :title="modele.colourLegend.title"
+            :colors="modele.colourLegend.colors"
+            :tick-labels="modele.colourLegend.tickLabels"
+            :note="modele.colourLegend.note ?? ''"
+          />
+        </div>
       </div>
 
     </div>

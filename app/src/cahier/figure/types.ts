@@ -62,12 +62,36 @@ export interface FigureTexts {
   source?: string
 }
 
+/** Échelle de couleur numérique pour l'encodage Couleur (#1336). */
+export const FIGURE_COLOUR_SCALE_KINDS = ['sequentielle', 'divergente'] as const
+export type FigureColourScaleKind = (typeof FIGURE_COLOUR_SCALE_KINDS)[number]
+
+export const FIGURE_COLOUR_SCALE_MODES = ['classes', 'continu'] as const
+export type FigureColourScaleMode = (typeof FIGURE_COLOUR_SCALE_MODES)[number]
+
+export type FigureColourScaleCenter =
+  | { kind: 'zero' }
+  | { kind: 'value'; value: number }
+
+export interface FigureColourScale {
+  kind: FigureColourScaleKind
+  mode: FigureColourScaleMode
+  /** Nombre de classes (bornes inclusives) ; utilisé en mode classes. */
+  classes: number
+  /** 2 couleurs pour séquentielle, 3 pour divergente (début, milieu, fin). */
+  colors: string[]
+  /** Centre de la divergente ; absent = zéro. */
+  center?: FigureColourScaleCenter
+}
+
 /** Couleurs choisies par l'auteur ; absentes, les couleurs par défaut s'appliquent. */
 export interface FigureColours {
   /** Couleur du repère (série unique). */
   mark?: string
   /** Couleurs par catégorie (clé = libellé/valeur de catégorie). */
   categories?: Record<string, string>
+  /** Échelle numérique quand Couleur porte une valeur numérique. */
+  scale?: FigureColourScale
 }
 
 /** Les alignements choisis par l'auteur ; absents, tout est à gauche. */

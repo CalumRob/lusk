@@ -97,3 +97,50 @@ describe('Schema document - image et marques (1316/1317)', () => {
     expect(documentInvalidPath(doc)).not.toBeNull()
   })
 })
+
+describe('Schema document - figure couleurs.scale (#1336)', () => {
+  const figure = {
+    type: 'figure',
+    attrs: {
+      spec: {
+        prereglage: 'nuage',
+        mark: 'point',
+        rows: { kind: 'level', level: 'commune' },
+        encodings: {
+          x: { resource: 'a', coordinates: { c: '1' } },
+          y: { resource: 'b', coordinates: { c: '2' } },
+          colour: { resource: 'c', coordinates: { c: '3' } },
+        },
+        display: { title: true, axisTitles: true, legend: true, sources: true },
+        texts: {},
+        colours: {
+          scale: { kind: 'sequentielle', mode: 'classes', classes: 5, colors: ['#fff', '#000'] },
+        },
+      },
+      id: 'f1',
+    },
+    content: [
+      { type: 'figureTitle', attrs: { auto: true } },
+      { type: 'figureSubtitle', attrs: { auto: true } },
+      { type: 'figureAxisX', attrs: { auto: true } },
+      { type: 'figureAxisY', attrs: { auto: true } },
+      { type: 'figureLegend', attrs: { auto: true } },
+      { type: 'figureSource', attrs: { auto: true } },
+    ],
+  }
+
+  it('accepte une ?chelle s?quentielle', () => {
+    const doc = { type: 'doc', content: [figure] }
+    expect(documentInvalidPath(doc)).toBeNull()
+  })
+
+  it('accepte une ?chelle divergente avec seuil choisi', () => {
+    const doc = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { kind: 'divergente', mode: 'continu', classes: 5, colors: ['#00f', '#fff', '#f00'], center: { kind: 'value', value: 50 } } } } } }] }
+    expect(documentInvalidPath(doc)).toBeNull()
+  })
+
+  it('refuse une ?chelle avec mauvaises bornes/couleurs', () => {
+    const bad = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { kind: 'sequentielle', mode: 'classes', classes: 1, colors: ['#fff'] } } } } }] }
+    expect(documentInvalidPath(bad)).toContain('colours.scale.classes')
+  })
+})
