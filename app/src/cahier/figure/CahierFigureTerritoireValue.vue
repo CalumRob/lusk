@@ -9,6 +9,7 @@ import type { FigureComparison, FigureComparisonStatus } from './grammar'
 import {
   CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT,
   FIGURE_RETENTER_LABEL,
+  FIGURE_TERRITOIRE_LABEL,
 } from '@/cahier/content'
 
 const props = withDefaults(defineProps<{
@@ -75,8 +76,8 @@ const barsFigure = computed<MobiliteBarsFigureEvidence>(() => {
     comparisonLabel: comparison?.scopeLabel ?? null,
     categories: [{
       key: 'territoire',
-      label: props.territoryLabel || 'Territoire',
-      axisLabel: props.territoryLabel || 'Territoire',
+      label: props.territoryLabel || FIGURE_TERRITOIRE_LABEL,
+      axisLabel: props.territoryLabel || FIGURE_TERRITOIRE_LABEL,
       tone: 'brand',
       value: {
         label: props.territoryLabel || props.title,
@@ -87,8 +88,8 @@ const barsFigure = computed<MobiliteBarsFigureEvidence>(() => {
           unit: unitName,
           availability: props.value === null ? 'absent' : 'complete',
           provenance: null,
-          comparison: comparison ? {
-            direction: comparison.direction ?? 'plus-est-mieux',
+          comparison: comparison?.direction ? {
+            direction: comparison.direction,
             scope: { kind: 'selection', label: comparison.scopeLabel ?? undefined },
             rank: comparison.rank ?? null,
             reference,
