@@ -145,12 +145,15 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
     eligible_count = 2L, missing_count = 0L, lineage_source_count = 1L,
     profile_content_version = cmp_facts,
     reference_content_version = reference_version, stringsAsFactors = FALSE)
-  territories <- data.frame(comparison_context = "same_level", group_id = "g1",
-    territory_type = "commune", indicator_id = owner, detail_key = "d1",
-    sex_key = "", territory_id = "c1", value = 1, status = "measured",
-    rank = 1L, tie_count = 1L, rank_size = 2L,
-    profile_content_version = cmp_facts,
-    reference_content_version = reference_version, stringsAsFactors = FALSE)
+  territories <- data.frame(
+    comparison_context = rep("same_level", 2L), group_id = rep("g1", 2L),
+    territory_type = rep("commune", 2L), indicator_id = rep(owner, 2L),
+    detail_key = rep("d1", 2L), sex_key = rep("", 2L),
+    territory_id = c("c1", "c2"), value = c(1, 2), status = rep("measured", 2L),
+    rank = c(1L, 2L), tie_count = c(1L, 1L), rank_size = c(2L, 2L),
+    profile_content_version = rep(cmp_facts, 2L),
+    reference_content_version = rep(reference_version, 2L),
+    stringsAsFactors = FALSE)
   lineage <- data.frame(comparison_context = "same_level", group_id = "g1",
     territory_type = "commune", facet_id = owner, source_id = source_id,
     vintage_id = "v1", stringsAsFactors = FALSE)

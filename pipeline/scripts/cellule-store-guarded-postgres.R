@@ -94,8 +94,9 @@ tryCatch({
     c(0.9, 0.8, 0.5, 0.4, NA, 0.3, 0.2, 0.1, 0.1, 0.5), "habitat",
     "Part de passoires énergétiques", "kWh")
   # DPE is an ordinary detail-backed declared profile (#1340).
+  # Use the fixture's first declared detail key (d1) as comparison point.
   profile <- artefacts_fixture_profile_artefact(root = root,
-    owner = "distribution_dpe", comparison_detail = "A", discovery = TRUE)
+    owner = "distribution_dpe", comparison_detail = "d1", discovery = TRUE)
   # --- AEDAR: one small complete artefact (10 reference territories x the 235
   # TYPEQU registry), built exactly as the producer's canonical shapes. Its
   # packed axis (312) and its 40 summary readings are what the guarded proof

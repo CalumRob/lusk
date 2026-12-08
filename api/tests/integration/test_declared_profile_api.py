@@ -843,6 +843,27 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
                 conn.execute("""INSERT INTO profile_observation_source(indicator_id,territory_id,detail_key,
                     sex_key,source_id,vintage_id) VALUES ('distribution_dpe',%s,%s,'','dpe_22','dpe_22')""",
                     (territory_id,detail))
+        # #1340: distribution_dpe is an ordinary detail-backed declared profile.
+        # Publish its own profile comparison (detail A) instead of borrowing scalar part_passoires.
+        conn.execute("""INSERT INTO profile_comparison_group(comparison_context,group_id,territory_type,
+            indicator_id,detail_key,sex_key,statistic,median,member_count,eligible_count,missing_count,
+            lineage_source_count,profile_content_version,reference_content_version) VALUES
+            ('density_class','D1','commune','distribution_dpe','A','','median',.15,2,2,0,1,'profiles-v1','ref-v1'),
+            ('epci','E1','commune','distribution_dpe','A','','median',.15,2,2,0,1,'profiles-v1','ref-v1'),
+            ('density_class','D2','commune','distribution_dpe','A','','median',.15,1,1,0,1,'profiles-v1','ref-v1')""")
+        conn.execute("""INSERT INTO profile_comparison_territory(comparison_context,group_id,territory_type,
+            indicator_id,detail_key,sex_key,territory_id,value,status,rank,tie_count,rank_size,
+            profile_content_version,reference_content_version) VALUES
+            ('density_class','D1','commune','distribution_dpe','A','','29001',.1,'measured',1,1,2,'profiles-v1','ref-v1'),
+            ('density_class','D1','commune','distribution_dpe','A','','29002',.2,'measured',2,1,2,'profiles-v1','ref-v1'),
+            ('epci','E1','commune','distribution_dpe','A','','29001',.1,'measured',1,1,2,'profiles-v1','ref-v1'),
+            ('epci','E1','commune','distribution_dpe','A','','29002',.2,'measured',2,1,2,'profiles-v1','ref-v1'),
+            ('density_class','D2','commune','distribution_dpe','A','','29003',.15,'measured',1,1,1,'profiles-v1','ref-v1')""")
+        conn.execute("""INSERT INTO comparison_source_lineage(comparison_family,comparison_context,group_id,
+            territory_type,facet_id,source_id,vintage_id,comparison_content_version) VALUES
+            ('profile','density_class','D1','commune','distribution_dpe','dpe_22','dpe_22','profile-comparison-v1'),
+            ('profile','epci','E1','commune','distribution_dpe','dpe_22','dpe_22','profile-comparison-v1'),
+            ('profile','density_class','D2','commune','distribution_dpe','dpe_22','dpe_22','profile-comparison-v1')""")
         _publish_fixture_resource(conn, "part_passoires", "scalar", "scalar-v1",
             _discovery_metadata("part_passoires", theme_id="habitat",
                 label="Part de passoires thermiques", unit="%", direction="low", source_id="dpe_22",
@@ -858,6 +879,9 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
                 allowed_levels=["commune"], shape="declared_profile", details=tuple("ABCDEFG"),
                 vintage_id="dpe_22", version="2024",
                 reference_date="2024-01-01", publication_date="2026-08-06"))
+        _profile_comparison_marker(conn, "distribution_dpe",
+            comparison_version="profile-comparison-v1", facts_version="profiles-v1",
+            group_rows=3, territory_rows=5, lineage_rows=3)
 
     pool = ConnectionPool(conninfo=canonical_db_env["read_dsn"], min_size=0, max_size=1,
                           open=True, kwargs={"autocommit": True})
@@ -877,36 +901,36 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             assert published.status_code == 200, published.text
             body = published.json()
             result = body["result"]
-            assert result["median"] == pytest.approx(.2)
+            assert result["median"] == pytest.approx(.15)
             assert (result["eligible_count"], result["missing_count"], result["selected_member_count"]) == (2,0,2)
-            assert result["source_facet"] == "part_passoires"
+            # #1340: DPE is an ordinary detail-backed declared profile (no borrowed scalar facet).
+            assert result["source_facet"] == {"detail": "A", "sex": None}
             assert result["unit"] == "%" and result["direction"] == "low"
             assert [row["territory_id"] for row in result["member_ranks"]] == ["29001","29002"]
             assert [(row["rank"],row["rank_size"],row["rank_ties"]) for row in result["member_ranks"]] == [
-                (2,2,1),(1,2,1)]
+                (1,2,1),(2,2,1)]
             assert result["comparison_sources"][0]["source_id"] == "dpe_22"
             assert body["profile_content_version"] == "profiles-v1"
-            assert body["scalar_content_version"] == "scalar-v1"
+            assert body["scalar_content_version"] is None
             assert body["reference_content_version"] == "ref-v1"
 
             projected = client.post('/api/resources/read', json={**selected, "fields": ["median"]})
             assert projected.status_code == 200, projected.text
-            assert projected.json()["result"]["median"] == pytest.approx(.2)
+            assert projected.json()["result"]["median"] == pytest.approx(.15)
             assert "member_ranks" not in projected.json()["result"]
 
-            # A scalar-backed profile retains its existing coordinate semantics
-            # under selected comparisons: the linked scalar facet is never
-            # reinterpreted as a DPE bin. The fixed intent rejects the same
-            # coordinate because its facet is that linked scalar.
+            # #1340: detail-backed profile keeps profile detail coordinate semantics.
+            # Selected comparison accepts the declared detail; fixed comparison uses
+            # the published profile comparison point (detail A) and rejects unknown detail.
             scalar_coordinate = client.post('/api/resources/read', json={
                 **selected, "coordinates": {"detail": ["A"]}})
             assert scalar_coordinate.status_code == 200, scalar_coordinate.text
-            assert scalar_coordinate.json()["result"]["source_facet"] == "part_passoires"
-            assert scalar_coordinate.json()["result"]["median"] == pytest.approx(.2)
+            assert scalar_coordinate.json()["result"]["source_facet"] == {"detail": "A", "sex": None}"
+            assert scalar_coordinate.json()["result"]["median"] == pytest.approx(.15)
             fixed_coordinate = client.post('/api/resources/read', json={
                 "resource": "distribution_dpe",
                 "target": {"kind": "territory", "type": "commune", "id": "29001"},
-                "coordinates": {"detail": ["A"]},
+                "coordinates": {"detail": ["Z"]},
                 "intent": {"kind": "fixed_comparison", "context": "default"},
             })
             assert fixed_coordinate.status_code == 422, fixed_coordinate.text
@@ -916,9 +940,9 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
                     {"type": "commune", "id": "29001"}, {"type": "commune", "id": "29003"}]}})
             assert custom.status_code == 200, custom.text
             custom_result = custom.json()["result"]
-            assert custom_result["median"] == pytest.approx(.25)
+            assert custom_result["median"] == pytest.approx(.125)
             assert [(row["territory_id"],row["rank"]) for row in custom_result["member_ranks"]] == [
-                ("29001",2),("29003",1)]
+                ("29001",1),("29003",2)]
 
             absent_focal = client.post('/api/resources/read', json={**selected,
                 "target": {"kind": "territory", "type": "commune", "id": "29003"}})
@@ -938,7 +962,7 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             assert insufficient_result["status"] == "available"
             assert insufficient_result["reason"] is None
             assert (insufficient_result["eligible_count"], insufficient_result["missing_count"],
-                    insufficient_result["median"]) == (1, 1, pytest.approx(.3))
+                    insufficient_result["median"]) == (1, 1, pytest.approx(.1))
             assert {row["territory_id"]: (row["rank"],row["rank_size"],row["rank_ties"])
                     for row in insufficient_result["member_ranks"]} == {
                 "29001": (None,None,None), "29004": (None,None,None)}
@@ -955,7 +979,7 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             assert singleton_fixed.json()["scope"] == {"kind": "density_class", "density_class_code": "D2",
                                                         "territory_type": "commune", "member_count": 1}
             assert (singleton_result["status"], singleton_result["reason"]) == ("available", None)
-            assert singleton_result["median"] == pytest.approx(.2)
+            assert singleton_result["median"] == pytest.approx(.15)
             assert (singleton_result["rank"], singleton_result["rank_size"],
                     singleton_result["rank_ties"]) == (None, None, None)
             assert (singleton_result["selected_member_count"], singleton_result["eligible_count"],
@@ -1190,49 +1214,56 @@ def test_dpe_published_peer_rows_must_match_group_counts_and_rank_span(
                 assert writer.execute("SELECT current_database(),current_user").fetchone() == (
                     "lusk_it_contract", "lusk_it_contract_pub")
                 original_peer = writer.execute("""SELECT status,value,rank,tie_count,rank_size
-                    FROM scalar_comparison_territory
-                    WHERE territory_id='29002' AND indicator_id='part_passoires'
+                    FROM profile_comparison_territory
+                    WHERE territory_id='29002' AND indicator_id='distribution_dpe'
+                      AND detail_key='A' AND sex_key=''
                       AND comparison_context='epci' AND group_id='E1'
                       AND territory_type='commune'""").fetchone()
-                assert original_peer == ("measured", .1, 1, 1, 2)
+                assert original_peer == ("measured", 0.2, 2, 1, 2)
                 if corruption == "status_counts":
-                    changed = writer.execute("""UPDATE scalar_comparison_territory SET status='not_available',
+                    changed = writer.execute("""UPDATE profile_comparison_territory SET status='not_available',
                         value=NULL,rank=NULL,tie_count=NULL,rank_size=NULL
-                        WHERE territory_id='29002' AND indicator_id='part_passoires'
+                        WHERE territory_id='29002' AND indicator_id='distribution_dpe'
+                          AND detail_key='A' AND sex_key=''
                           AND comparison_context='epci' AND group_id='E1'
                           AND territory_type='commune'""")
                 else:
-                    changed = writer.execute("""UPDATE scalar_comparison_territory SET rank=2,tie_count=2,rank_size=2
-                        WHERE territory_id='29002' AND indicator_id='part_passoires'
+                    changed = writer.execute("""UPDATE profile_comparison_territory SET rank=1,tie_count=2,rank_size=2
+                        WHERE territory_id='29002' AND indicator_id='distribution_dpe'
+                          AND detail_key='A' AND sex_key=''
                           AND comparison_context='epci' AND group_id='E1'
                           AND territory_type='commune'""")
                 assert changed.rowcount == 1
                 if corruption == "status_counts":
                     assert writer.execute("""SELECT status,value,rank,tie_count,rank_size
-                        FROM scalar_comparison_territory WHERE territory_id='29002'
-                          AND indicator_id='part_passoires' AND comparison_context='epci'
-                          AND group_id='E1' AND territory_type='commune'""").fetchone() == (
+                        FROM profile_comparison_territory WHERE territory_id='29002'
+                          AND indicator_id='distribution_dpe' AND detail_key='A' AND sex_key=''
+                          AND comparison_context='epci' AND group_id='E1'
+                          AND territory_type='commune'""").fetchone() == (
                               "not_available", None, None, None, None)
                 else:
                     assert writer.execute("""SELECT status,value,rank,tie_count,rank_size
-                        FROM scalar_comparison_territory WHERE territory_id='29002'
-                          AND indicator_id='part_passoires' AND comparison_context='epci'
-                          AND group_id='E1' AND territory_type='commune'""").fetchone() == (
-                              "measured", .1, 2, 2, 2)
+                        FROM profile_comparison_territory WHERE territory_id='29002'
+                          AND indicator_id='distribution_dpe' AND detail_key='A' AND sex_key=''
+                          AND comparison_context='epci' AND group_id='E1'
+                          AND territory_type='commune'""").fetchone() == (
+                              "measured", 0.2, 1, 2, 2)
                 with psycopg.connect(canonical_db_env["read_dsn"], autocommit=True) as reader:
                     observed_peer = reader.execute("""SELECT status,value,rank,tie_count,rank_size
-                        FROM scalar_comparison_territory WHERE territory_id='29002'
-                          AND indicator_id='part_passoires' AND comparison_context='epci'
-                          AND group_id='E1' AND territory_type='commune'""").fetchone()
+                        FROM profile_comparison_territory WHERE territory_id='29002'
+                          AND indicator_id='distribution_dpe' AND detail_key='A' AND sex_key=''
+                          AND comparison_context='epci' AND group_id='E1'
+                          AND territory_type='commune'""").fetchone()
                     assert observed_peer != original_peer
             inconsistent = original_post(client, url, json=request)
             try:
                 assert inconsistent.status_code == 503, inconsistent.text
             finally:
                 with psycopg.connect(canonical_db_env["publish_dsn"], autocommit=True) as writer:
-                    writer.execute("""UPDATE scalar_comparison_territory
+                    writer.execute("""UPDATE profile_comparison_territory
                         SET status=%s,value=%s,rank=%s,tie_count=%s,rank_size=%s
-                        WHERE territory_id='29002' AND indicator_id='part_passoires'
+                        WHERE territory_id='29002' AND indicator_id='distribution_dpe'
+                          AND detail_key='A' AND sex_key=''
                           AND comparison_context='epci' AND group_id='E1'
                           AND territory_type='commune'""", original_peer)
             exercised = True

@@ -330,7 +330,7 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
             "territory": territory_id,
             "cellule": {"detail": value["detail_key"], "sex": value["sex_key"] or None},
             "unit": detail_units[value["detail_key"]],
-            "denominator_semantics": descriptor[12], "status": value["status"], "sources": [],
+            "denominator_semantics": descriptor["denominator_semantics"], "status": value["status"], "sources": [],
         })
         if project_value:
             cell["value"] = value["value"]
