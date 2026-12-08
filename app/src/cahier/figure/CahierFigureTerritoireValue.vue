@@ -104,8 +104,10 @@ const barsFigure = computed<MobiliteBarsFigureEvidence>(() => {
   }
 })
 
+const retryShown = computed(() => comparisonStateForValue.value === 'error' || comparisonStateForValue.value === 'unavailable')
+
 const productionComparison = computed(() => ({
-  status: comparisonStateForValue.value,
+  status: retryShown.value ? 'error' : comparisonStateForValue.value,
   error: props.comparisonError ?? undefined,
   retry: props.retry ?? undefined,
 }))
@@ -135,7 +137,7 @@ const productionComparison = computed(() => ({
       :comparison-error="comparisonError ?? undefined"
     />
 
-    <div v-if="comparisonStateForValue === 'error' && mode !== 'bar'" class="cahier-figure-primary__error">
+    <div v-if="retryShown && mode !== 'bar'" class="cahier-figure-primary__error">
       <button v-if="retry" type="button" class="cahier-figure-primary__retry" @click="retry()">{{ FIGURE_RETENTER_LABEL }}</button>
     </div>
 

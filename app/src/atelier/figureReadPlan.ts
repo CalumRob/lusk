@@ -48,7 +48,7 @@ export function planifierComparaisonsFigures(
   const wantedKeys = new Set(wanted.map((r) => figureComparisonKey(r.cell, r.level, selection)))
   const missing = wanted.filter((r) => {
     const state = existing.get(figureComparisonKey(r.cell, r.level, selection))
-    return !state || state.status === 'error' || state.status === 'idle'
+    return !state || state.status === 'error' || state.status === 'idle' || state.status === 'unavailable'
   })
   return { wantedKeys, missing }
 }
