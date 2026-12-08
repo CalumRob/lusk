@@ -29,6 +29,22 @@ import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
+import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
+import GlobalSearchBar from '@/components/GlobalSearchBar.vue'
+import {
+  contextesDepuisReference,
+  comparaisonTerritorialeEligible,
+  libelleSelectionComparaison,
+  presetsDisponibles,
+  resoudreSelectionComparaison,
+  serialiserSelection,
+  type SelectionComparaison,
+} from '@/fiche/comparisonContext'
+import {
+  CAHIER_COMPARAISON_INDISPONIBLE_TEXT,
+  CAHIER_TERRITOIRE_AUCUN_TEXT,
+  CAHIER_TERRITOIRE_CHOISIR_LABEL,
+} from '@/cahier/content'
 
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
@@ -179,6 +195,65 @@ const chargerReferenceInjete = inject(TERRITORY_REFERENCE_CHARGER_KEY, chargerRe
 const chargerThemeMetadata = inject(THEME_METADATA_CHARGER_KEY, chargerMetadonneesTheme)
 const reference = ref<Territoire[] | null>(null)
 const referenceErreur = ref<string | null>(null)
+
+const territoire = computed<Territoire | null>(() => {
+  const t = cahier.value.territoire
+  if (!t) return null
+  const refList = reference.value
+  if (refList) {
+    const found = refList.find((r) => r.type === t.type && r.territoire === t.id)
+    if (found) return found
+  }
+  return { territoire: t.id, type: t.type, nom: t.nom ?? t.id } as Territoire
+})
+const territoirePickerOuvert = ref(false)
+function choisirTerritoire(t: Territoire) {
+  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom } }
+  territoirePickerOuvert.value = false
+}
+function effacerTerritoire() {
+  cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } as SelectionComparaison }
+  territoirePickerOuvert.value = false
+}
+
+const comparaisonSelection = computed<SelectionComparaison>(() => {
+  const c = cahier.value.comparaison
+  if (c && typeof c === 'object' && 'etat' in (c as Record<string, unknown>)) return c as SelectionComparaison
+  return { etat: 'defaut' }
+})
+const contextesComparaison = computed(() =>
+  (territoire.value && reference.value) ? contextesDepuisReference(territoire.value, reference.value) : {},
+)
+const entreeResolutionSelection = computed(() => {
+  if (!territoire.value || !reference.value) return null
+  return { territoire: territoire.value, contextes: contextesComparaison.value, territoires: reference.value }
+})
+const resolutionSelection = computed(() =>
+  entreeResolutionSelection.value
+    ? resoudreSelectionComparaison({ ...entreeResolutionSelection.value, demande: serialiserSelection(comparaisonSelection.value) })
+    : null,
+)
+const resolutionDefaut = computed(() =>
+  entreeResolutionSelection.value
+    ? resoudreSelectionComparaison({ ...entreeResolutionSelection.value, demande: undefined })
+    : null,
+)
+const presetsSelection = computed(() =>
+  (territoire.value && reference.value)
+    ? presetsDisponibles({ territoire: territoire.value, contextes: contextesComparaison.value, territoires: reference.value })
+    : [],
+)
+const libelleActifSelection = computed(() =>
+  resolutionSelection.value ? (libelleSelectionComparaison(resolutionSelection.value) ?? 'aucune portée active') : 'aucune portée active',
+)
+const controleSelectionVisible = computed(() =>
+  Boolean(comparaisonTerritorialeEligible(territoire.value) && reference.value),
+)
+function choisirComparaison(selection: SelectionComparaison) {
+  cahier.value = { ...cahier.value, comparaison: selection }
+}
+
+const territoireNiveau = computed(() => (territoire.value?.type as any) ?? null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
@@ -216,7 +291,7 @@ async function lireFigures(): Promise<void> {
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value)
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value)
   if (missing.length === 0) {
     cohorts.value = kept
     lectureFiguresSignature = signature
@@ -593,6 +668,35 @@ onBeforeRouteLeave(async () => { await flush() })
                   <div class="atelier-page__actions">
                     <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
                   </div>
+                  <div class="atelier-page__territoire" aria-label="Territoire et comparaison">
+                    <div class="atelier-page__territoire-picker">
+                      <span class="atelier-page__territoire-label">{{ CAHIER_TERRITOIRE_CHOISIR_LABEL }}</span>
+                      <div v-if="territoire" class="atelier-page__territoire-actif">
+                        <span class="atelier-page__territoire-nom">{{ territoire.nom }}</span>
+                        <button type="button" class="atelier-page__territoire-change" @click="territoirePickerOuvert = !territoirePickerOuvert">Changer</button>
+                        <button type="button" class="atelier-page__territoire-clear" @click="effacerTerritoire">Retirer</button>
+                      </div>
+                      <button v-else type="button" class="atelier-page__territoire-choose" @click="territoirePickerOuvert = !territoirePickerOuvert">{{ CAHIER_TERRITOIRE_AUCUN_TEXT }}</button>
+                      <div v-if="territoirePickerOuvert" class="atelier-page__territoire-search">
+                        <GlobalSearchBar
+                          v-if="reference"
+                          :territoires="reference"
+                          sans-navigation
+                          @select="choisirTerritoire"
+                        />
+                        <p v-else class="atelier-page__territoire-hint">{{ FIGURE_REFERENCE_INDISPONIBLE_TEXT }}</p>
+                      </div>
+                    </div>
+                    <BoutonComparaison
+                      v-if="controleSelectionVisible && territoire && resolutionDefaut"
+                      :selection="comparaisonSelection"
+                      :libelle-actif="libelleActifSelection"
+                      :preset-defaut="resolutionDefaut.preset"
+                      :presets="presetsSelection"
+                      @choisir="choisirComparaison"
+                    />
+                    <span v-else-if="territoire && !controleSelectionVisible" class="atelier-page__comparaison-aucune">{{ CAHIER_COMPARAISON_INDISPONIBLE_TEXT }}</span>
+                  </div>
                 </header>
 
                 <div class="atelier-page-body" :class="`atelier-page-body--${mode}`">
@@ -613,6 +717,9 @@ onBeforeRouteLeave(async () => { await flush() })
                     :discovery="discovery ?? []"
                     :loading="lecturesEnChargement"
                     :erreur="erreurLectures"
+                    :territoire="territoire"
+                    :focus-territory-id="territoire?.territoire ?? null"
+                    :comparison-label="libelleActifSelection"
                   />
                 </div>
 
