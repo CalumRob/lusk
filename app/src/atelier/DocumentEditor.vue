@@ -267,6 +267,9 @@ const figureCategories = computed(() => {
   // catégories pour chacune de ses classes.
   if (modele?.colourLegend) return [] as Array<{ key: string; label: string; color: string }>
   const entries = modele?.legend.entries ?? []
+  // Des cases de couleur numérique (band-*) ne sont pas des catégories : la
+  // barre de l'échelle les montre déjà.
+  if (entries.some((entry) => entry.key.startsWith('band-'))) return [] as Array<{ key: string; label: string; color: string }>
   if (!entries.length) return [] as Array<{ key: string; label: string; color: string }>
   const palette = ['#57726f', '#b36a5e', '#6aa0a0', '#c2a13d', '#7a6a9a', '#5f8f6a']
   return entries.map((entry, index) => ({

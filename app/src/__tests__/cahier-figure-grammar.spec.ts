@@ -502,6 +502,17 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
       expect(out.pointColors.get('k0')).toBe('#000000')
       expect(out.pointColors.get('k1')).toBe('#ffffff')
     })
+
+    it('continu : le milieu d\'une divergente est une graduation ; une séquentielle garde min/max', async () => {
+      const { computeNumericColourScale } = await import('../cahier/figure/grammar')
+      const v = values(0, 10, 20)
+      const out = computeNumericColourScale(v, div({ mode: 'continu', center: { kind: 'value', value: 10 } }), 'T')!
+      expect(out.legend.ticks).toEqual([0, 10, 20])
+      expect(out.legend.tickPositions).toEqual([0, 0.5, 1])
+      const sequentielle = computeNumericColourScale(v, seq({ mode: 'continu' }), 'T')!
+      expect(sequentielle.legend.ticks).toEqual([0, 20])
+      expect(sequentielle.legend.tickPositions).toBeUndefined()
+    })
   })
 
   it('la légende numérique a pour titre le texte de légende de la Figure, éditable comme les autres', async () => {

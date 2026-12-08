@@ -196,6 +196,14 @@ function choisirPalette(presetId: string) {
   changerEchelle(null, categoriesColors)
   ouvert.value = ''
 }
+/** « Personnalisé… » d'une Couleur catégorielle : la pipette de la 1re catégorie. */
+function ouvrirPersonnaliseCategoriel() {
+  const premiere = props.figureCategories?.[0]
+  ouvert.value = ''
+  if (!premiere) return
+  categorieOuverte.value = premiere.key
+  ouvert.value = 'figureCategory'
+}
 function teinteHex(color: string | undefined, fallback: string): string {
   return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : fallback
 }
@@ -499,7 +507,7 @@ function encodingLabel(enc: FigureEncoding): string {
                   </div>
                 </template>
 
-                <div v-else class="ed-field">
+                <div v-else-if="(figureCategories?.length ?? 0) > 0" class="ed-field">
                   <span class="ed-panel__label">Catégories</span>
                   <div class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
                     <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
@@ -537,38 +545,63 @@ function encodingLabel(enc: FigureEncoding): string {
 
 
     <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" aria-label="Préréglages d'échelle">
-      <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
-      <div class="ed-presets">
-        <button
-          v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
-          :key="preset.id"
-          type="button"
-          class="ed-preset"
-          :aria-pressed="echelle.preset === preset.id"
-          @mousedown.prevent
-          @click="choisirPreset(preset)"
-        >
-          <span class="ed-preset__label">{{ preset.label }}</span>
-          <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-        </button>
-      </div>
-      <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
-      <div class="ed-presets">
-        <button
-          v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
-          :key="preset.id"
-          type="button"
-          class="ed-preset"
-          :aria-pressed="echelle.preset === preset.id"
-          @mousedown.prevent
-          @click="choisirPreset(preset)"
-        >
-          <span class="ed-preset__label">{{ preset.label }}</span>
-          <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-        </button>
-      </div>
-      <button type="button" class="ed-preset ed-preset--custom" :aria-pressed="echelle.preset === PRESET_PERSONNALISE" @mousedown.prevent @click="choisirPersonnalise()">Personnalisé…</button>
-      <template v-if="echelle.preset === PRESET_PERSONNALISE">
+      <template v-if="!categoriel">
+        <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
+        <div class="ed-presets">
+          <button
+            v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
+            :key="preset.id"
+            type="button"
+            class="ed-preset"
+            :aria-pressed="echelle.preset === preset.id"
+            @mousedown.prevent
+            @click="choisirPreset(preset)"
+          >
+            <span class="ed-preset__label">{{ preset.label }}</span>
+            <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
+          </button>
+        </div>
+        <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
+        <div class="ed-presets">
+          <button
+            v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
+            :key="preset.id"
+            type="button"
+            class="ed-preset"
+            :aria-pressed="echelle.preset === preset.id"
+            @mousedown.prevent
+            @click="choisirPreset(preset)"
+          >
+            <span class="ed-preset__label">{{ preset.label }}</span>
+            <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <span class="ed-panel__label">Palettes</span>
+        <div class="ed-presets">
+          <button
+            v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
+            :key="palette.id"
+            type="button"
+            class="ed-preset"
+            @mousedown.prevent
+            @click="choisirPalette(palette.id)"
+          >
+            <span class="ed-preset__label">{{ palette.label }}</span>
+            <EchelleCouleurBar :colors="palette.colors" compact />
+          </button>
+        </div>
+      </template>
+
+      <button
+        type="button"
+        class="ed-preset ed-preset--custom"
+        :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
+        @mousedown.prevent
+        @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
+      >Personnalisé…</button>
+      <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
         <div class="ed-swatches">
           <button
             v-for="c in COULEURS_PREDEFINIES"
@@ -594,20 +627,6 @@ function encodingLabel(enc: FigureEncoding): string {
           </label>
         </div>
       </template>
-      <span class="ed-panel__label">Palettes</span>
-      <div class="ed-presets">
-        <button
-          v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
-          :key="palette.id"
-          type="button"
-          class="ed-preset"
-          @mousedown.prevent
-          @click="choisirPalette(palette.id)"
-        >
-          <span class="ed-preset__label">{{ palette.label }}</span>
-          <EchelleCouleurBar :colors="palette.colors" compact />
-        </button>
-      </div>
     </div>
 
     <div v-if="ouvert === 'textColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du texte">
@@ -782,7 +801,7 @@ function encodingLabel(enc: FigureEncoding): string {
 .ed-preset[aria-pressed="true"] { border-color: var(--accent-primary, #b3261e); outline: 1px solid var(--accent-primary, #b3261e); }
 .ed-preset:hover { background: color-mix(in srgb, var(--editorial-ink, #000) 5%, transparent); }
 .ed-preset__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-preset--custom { justify-self: start; min-width: 120px; }
+.ed-preset--custom { flex: 1 1 100%; width: 100%; min-width: 0; }
 .ed-reglages { justify-self: start; gap: 4px; }
 .ed-figure-row-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; min-width: 0; }
 .ed-figure-row-wrap > .ed-figure-row { min-width: 0; }
