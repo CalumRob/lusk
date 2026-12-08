@@ -18,7 +18,7 @@ import {
   FIGURE_CHARGEMENT_COURT_TEXT,
 
   FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL,
-  FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL, FIGURE_TERRITOIRE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
 } from '@/cahier/content'
@@ -27,7 +27,7 @@ import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
-import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
+import { FIGURE_PREREGLAGES, PREREGLAGE_BARRES_COMPAREES, PREREGLAGE_NOMBRE, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 
@@ -84,7 +84,7 @@ function initFromProps(): void {
   const s = props.spec
   if (s) {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
-    draftLevel.value = s.rows.level
+    draftLevel.value = s.rows.kind === 'level' ? s.rows.level : (props.level ?? 'commune')
     draftEncodings.value = { ...s.encodings }
     const target = props.targetEncoding
     const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings
@@ -344,7 +344,9 @@ function validate(): void {
   const spec: CahierFigureSpec = {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
-    rows: { kind: 'level', level: draftLevel.value },
+    rows: (draftPrereglageId.value === PREREGLAGE_NOMBRE || draftPrereglageId.value === PREREGLAGE_BARRES_COMPAREES)
+      ? { kind: 'territoire' as const }
+      : { kind: 'level' as const, level: draftLevel.value },
     encodings,
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},

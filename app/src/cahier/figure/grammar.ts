@@ -52,6 +52,7 @@ export interface FigurePoint {
   territory: FigureTerritory
   x: number
   y: number
+  isFocal: boolean
 }
 
 export interface FigureNonTracee {
@@ -65,9 +66,29 @@ export interface FigureLegendEntry {
   marker: 'dot'
 }
 
+export interface FigureComparison {
+  reference: { kind: 'mean' | 'median'; value: number } | null
+  rank: { position: number; size: number; ties?: number | null } | null
+  direction: 'plus-est-mieux' | 'moins-est-mieux' | null
+  scopeLabel: string | null
+  status: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error' | 'none'
+  error?: string
+}
+
+export interface FigurePrimary {
+  cell: CahierFigureSpec['encodings']['y']
+  territory: FigureTerritory
+  value: number | null
+  formatted: string | null
+  unit: string | null
+  reason: string | null
+  comparison: FigureComparison | null
+}
+
 export interface FigureModel {
   mark: FigureMark
   level: FigureLevel
+  rowsKind: CahierFigureSpec['rows']['kind']
   title: string
   titleGenerated: boolean
   titleVisible: boolean
@@ -81,6 +102,8 @@ export interface FigureModel {
   legend: { visible: boolean; entries: readonly FigureLegendEntry[] }
   sources: { visible: boolean; entries: readonly CohortSource[] }
   emptyText: string | null
+  focusTerritoryId: string | null
+  primary: FigurePrimary | null
 }
 
 export interface ComposeFigureInput {
@@ -88,6 +111,9 @@ export interface ComposeFigureInput {
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
+  territory?: Territoire | null
+  focusTerritoryId?: string | null
+  comparison?: FigureComparison | null
 }
 
 function resourceOf(
@@ -232,7 +258,11 @@ function minusculeInitiale(text: string): string {
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
-  const level = spec.rows.level
+  const level = spec.rows.kind === 'level' ? spec.rows.level : (input.territory?.type as FigureLevel | undefined) ?? 'commune'
+  const focusTerritoryId = input.focusTerritoryId ?? (spec.rows.kind === 'territoire' ? input.territory?.territoire ?? null : null)
+  const rows = spec.rows.kind === 'level'
+    ? reference.filter((territory) => territory.type === level)
+    : (input.territory ? [input.territory] : [])
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
@@ -243,8 +273,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
 
-  for (const territory of reference) {
-    if (territory.type !== level) continue
+  for (const territory of rows) {
     const identity = territoryIdentity(territory)
     const reasons: string[] = []
     let x: number | null = null
@@ -264,7 +293,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       }
     }
     if (!reasons.length && x !== null && y !== null) {
-      points.push({ key: territory.territoire, territory: identity, x, y })
+      points.push({ key: territory.territoire, territory: identity, x, y, isFocal: focusTerritoryId === territory.territoire })
     } else {
       nonTracees.push({ territory: identity, reasons })
     }
@@ -284,9 +313,26 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const legende = spec.texts.legend?.trim() || PLURIELS_NIVEAUX[level]
   const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)
 
+  const primaryCell = spec.encodings.y
+  let primary: FigurePrimary | null = null
+  if (spec.rows.kind === 'territoire' && primaryCell && input.territory) {
+    const resolved = resolve(primaryCell, level, input.territory, cohorts)
+    const value = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
+    const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
+    primary = {
+      cell: primaryCell,
+      territory: territoryIdentity(input.territory),
+      value,
+      formatted: value === null ? null : (yUnit ? fmt.format(value) + ' ' + yUnit : fmt.format(value)),
+      unit: yUnit,
+      reason: resolved.reason,
+      comparison: input.comparison ?? null,
+    }
+  }
   return {
     mark: spec.mark,
     level,
+    rowsKind: spec.rows.kind,
     title: titleOverride || generatedTitle,
     titleGenerated: !titleOverride,
     titleVisible: spec.display.title,
@@ -303,6 +349,8 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     },
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
+    focusTerritoryId,
+    primary,
   }
 }
 
@@ -312,7 +360,8 @@ export function figureSources(
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
+  const level = spec.rows.kind === 'level' ? spec.rows.level : 'commune'
+  return sourcesOfCells(cellulesLiees(spec), level, byKey)
 }
 
 /**

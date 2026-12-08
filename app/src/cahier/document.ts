@@ -121,8 +121,15 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
-  if (!isRecord(rows) || !hasOnlyKeys(rows, ['kind', 'level']) || rows.kind !== 'level' ||
-      typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) {
+  if (!isRecord(rows)) return 'figure.rows'
+  if (rows.kind === 'level') {
+    if (!hasOnlyKeys(rows, ['kind', 'level']) ||
+        typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) {
+      return 'figure.rows'
+    }
+  } else if (rows.kind === 'territoire') {
+    if (!hasOnlyKeys(rows, ['kind'])) return 'figure.rows'
+  } else {
     return 'figure.rows'
   }
   const encodings = value.encodings
