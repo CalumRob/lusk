@@ -449,16 +449,28 @@ def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
 
     clauses, params = _bloc_where(resource_id, version, target_type, target_ids,
                                   [bloc_key_filter] if bloc_key_filter is not None else None)
+    # Position coordinates are pushed into SQL so axis expansion runs only on
+    # the Blocs already selected by target (the subquery filters blocs first).
+    coord_clauses = []
+    for key, value in position_coord_filters.items():
+        coord_clauses.append("ax.entry->>%s = %s")
+        params.extend([key, str(value)])
+    coord_sql = (" AND " + " AND ".join(coord_clauses)) if coord_clauses else ""
     sql = (
         """SELECT f.target_id,f.target_type,f.bloc_key,ax.entry,e.position,
                   e.value,cellule_statut_nom(e.code),f.support_count,f.denominator_count
            FROM (SELECT * FROM cellule_bloc WHERE """ + " AND ".join(clauses) + """) f
+           -- Resolves a resource's own live descriptor (resource_id + live version).
+           -- `declared_descriptor` still resolves through `publication_resource_id`
+           -- because `aedar` stores its presets under a second version; unifying the
+           -- two is #1338.
            JOIN cellule_resource_descriptor d
              ON d.resource_id=f.resource_id AND d.content_version=f.content_version
            """ + _POSITION_ELEMENTS + """
            JOIN resource_publication p
              ON p.resource_id=f.resource_id
             AND p.content_version=f.content_version AND NOT p.retired
+           WHERE 1=1""" + coord_sql + """
            ORDER BY f.target_type,f.target_id,f.bloc_key,e.position""")
     raw_rows = conn.execute(sql, tuple(params)).fetchall()
 
@@ -797,55 +809,6 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, b
         (ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
 
 
-def read_cellule_comparisons(conn, resource_ids, context, group_id, cohort_type,
-                             territory_id, *, selected, bloc_key=None):
-    """Group statistic + territory position per Cellule, for a context.
-
-    Generic comparison read: one row per packed position (the Cellule) for group
-    statistics and for the territory's position. Reuses the stored rank/validity
-    law (_TERRITORY_VALIDITY) and no family branch.
-    """
-    ids = sorted({str(resource_id) for resource_id in resource_ids})
-    if not ids:
-        return [], []
-    groups = conn.execute(
-        """SELECT g.resource_id,g.bloc_key,e.position,g.statistic,
-                  CASE WHEN %s THEN e.value ELSE NULL::double precision END,
-                  g.member_count,g.eligible_count,g.missing_count,
-                  g.lineage_source_count,
-                  ((g.eligible_count=0 AND e.value IS NULL) OR
-                   (g.eligible_count>0 AND e.value IS NOT NULL AND
-                    e.value NOT IN ('Infinity'::float8,'-Infinity'::float8,
-                      'NaN'::float8))) AS statistic_valid
-           FROM cellule_comparison_group g
-           CROSS JOIN LATERAL unnest(g.statistic_values)
-             WITH ORDINALITY AS e(value, position)
-           JOIN resource_publication p ON p.resource_id=g.resource_id
-             AND p.content_version=g.content_version AND NOT p.retired
-           WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
-             AND g.group_id=%s AND g.cohort_type=%s
-             AND (%s::text IS NULL OR g.bloc_key=%s)
-           ORDER BY g.resource_id,g.bloc_key,e.position""",
-        ("median" in selected, ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
-    territories = conn.execute(
-        """SELECT t.resource_id,t.bloc_key,e.position,
-                  CASE WHEN %s THEN e.value ELSE NULL::double precision END,cellule_statut_nom(e.code),
-                  CASE WHEN %s THEN e.rank ELSE NULL::integer END,
-                  CASE WHEN %s THEN e.tie_count ELSE NULL::integer END,
-                  CASE WHEN %s THEN e.rank_size ELSE NULL::integer END,
-                  """ + _TERRITORY_VALIDITY + """ AS result_valid
-           FROM cellule_comparison_territory t
-           """ + _TERRITORY_ELEMENTS + """
-           JOIN resource_publication p ON p.resource_id=t.resource_id
-             AND p.content_version=t.content_version AND NOT p.retired
-           WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
-             AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s
-             AND (%s::text IS NULL OR t.bloc_key=%s)
-           ORDER BY t.resource_id,t.bloc_key,e.position""",
-        ("focal_value" in selected, "rank" in selected, "rank_ties" in selected,
-         "rank_size" in selected, ids, context, group_id, cohort_type,
-         territory_id, bloc_key, bloc_key)).fetchall()
-    return groups, territories
 
 
 def cohort_fact_rows(conn, resource_id, content_version, territory_type,

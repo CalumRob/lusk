@@ -140,10 +140,19 @@ def test_a_cellule_fact_is_read_generically():
                                "reference_date": None, "publication_date": None}]
     fact_query = next(query for query, _ in connection.calls
                       if "unnest(f.values, f.statuses)" in query)
-    for column in ("e.value", "cellule_statut_nom(e.code)", "f.support_count",
-                   "f.denominator_count", "unnest(f.values, f.statuses)",
+    # Narrow projection / selected columns contract (restored from scalar_fact_row):
+    # the generic read selects only the cellule fact columns needed to build the
+    # row, not descriptor metadata.
+    for column in ("f.target_id", "f.target_type", "f.bloc_key", "ax.entry",
+                   "e.position", "e.value", "cellule_statut_nom(e.code)",
+                   "f.support_count", "f.denominator_count",
+                   "unnest(f.values, f.statuses)",
                    "jsonb_array_elements(d.packed_axis)"):
         assert column in fact_query, column
+    for forbidden in ("d.descriptor->>'label'", "d.descriptor->>'unit'",
+                      "d.descriptor->>'direction'", "d.descriptor->>'comparison_facet'",
+                      "d.descriptor->>'descriptor_version'", "AS sources"):
+        assert forbidden not in fact_query, forbidden
     assert any("FROM cellule_bloc_source fs" in query for query, _ in connection.calls)
 
 
@@ -180,6 +189,14 @@ def test_generic_read_unpacks_packed_and_length1_blocs_filters_and_absence():
     assert len(filtered) == 1
     assert filtered[0]["coordinates"]["measure"] == "b"
     assert filtered[0]["status"] == "not_available"
+    # Coordinate filter is pushed into SQL (axis expansion runs only on Blocs
+    # already selected by target in the subquery), not applied after unpacking.
+    read_queries = [(q, p) for q, p in connection.calls
+                    if "unnest(f.values, f.statuses)" in q and "FROM cellule_bloc" in q]
+    query, params = read_queries[-1]
+    assert "ax.entry->>%s = %s" in query
+    assert "measure" in params and "b" in params
+    assert "FROM (SELECT * FROM cellule_bloc WHERE" in query
 
     # Length-1 bloc (scalar-like) unpacks to one row.
     scalar_connection = RecordingConnection(
