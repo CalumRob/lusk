@@ -401,6 +401,74 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
     expect(continu.pointColors.get('a')).not.toBe(continu.pointColors.get('b'))
   })
 
+  describe('divergente : le milieu est toujours une borne de classe (décision du 2026-12-08)', () => {
+    const palette = ['#000000', '#808080', '#ffffff']
+    const div = (extra: Record<string, unknown> = {}) => ({
+      kind: 'divergente' as const, mode: 'classes' as const, classes: 4, colors: palette, center: { kind: 'zero' as const }, ...extra,
+    })
+    const values = (...v: number[]) => new Map(v.map((x, i) => [`k${i}`, x] as const))
+
+    it('milieu dans l\'étendue : classes réparties au prorata, milieu en borne, intervalles égaux de chaque côté', async () => {
+      const { computeNumericColourScale } = await import('../cahier/figure/grammar')
+      const out = computeNumericColourScale(values(-10, 5, 30), div(), 'T')!
+      expect(out.bounds).toEqual([-10, 0, 10, 20, 30]) // 10 vs 30 d'étendue : 1 classe dessous, 3 dessus
+      expect(out.legend.bands.map((b) => [b.from, b.to])).toEqual([[-10, 0], [0, 10], [10, 20], [20, 30]])
+    })
+
+    it('le nombre total de classes est conservé et chaque côté en a au moins une', async () => {
+      const { classBounds } = await import('../cahier/figure/grammar')
+      for (const classes of [2, 3, 5, 9]) {
+        for (const [min, max] of [[-10, 10], [-0.1, 100], [-100, 0.1], [-3, 40]] as const) {
+          const bounds = classBounds(min, max, classes, 0)
+          expect(bounds).toHaveLength(classes + 1)
+          expect(bounds[0]).toBe(min)
+          expect(bounds.at(-1)).toBe(max)
+          const split = bounds.indexOf(0)
+          expect(split).toBeGreaterThanOrEqual(1)
+          expect(split).toBeLessThanOrEqual(classes - 1)
+        }
+      }
+      const five = classBounds(-10, 10, 5, 0) // 10 vs 10 d'étendue : 3 dessous (arrondi de 2,5), 2 dessus
+      ;[-10, -20 / 3, -10 / 3, 0, 5, 10].forEach((expected, i) => expect(five[i]).toBeCloseTo(expected))
+    })
+
+    it('milieu en bout d\'étendue ou hors étendue : un seul côté, toutes les classes dessus', async () => {
+      const { classBounds, computeNumericColourScale } = await import('../cahier/figure/grammar')
+      expect(classBounds(0, 40, 4, 0)).toEqual([0, 10, 20, 30, 40])
+      expect(classBounds(10, 50, 4, 0)).toEqual([10, 20, 30, 40, 50])
+      expect(classBounds(10, 50, 4, 100)).toEqual([10, 20, 30, 40, 50])
+      const out = computeNumericColourScale(values(10, 50), div({ center: { kind: 'zero' } }), 'T')!
+      // Tout au-dessus du milieu : de « Milieu » vers « Haut », jamais un « Bas ».
+      expect(out.pointColors.get('k0')).not.toBe('#000000')
+      expect(out.legend.tickLabels).toEqual(['10', '50'])
+      expect(out.legend.tickPositions).toBeUndefined()
+    })
+
+    it('milieu typé : borne de classe, « Seuil choisi » avec l\'unité, couleurs Bas → Milieu → Haut', async () => {
+      const { computeNumericColourScale } = await import('../cahier/figure/grammar')
+      const out = computeNumericColourScale(values(0, 10, 30), div({ classes: 4, center: { kind: 'value', value: 10 } }), 'T', '%')!
+      // 10 vs 20 d'étendue sur 4 classes : 1 dessous, 3 dessus.
+      expect(out.bounds).toHaveLength(5)
+      expect(out.bounds[1]).toBe(10)
+      expect(out.bounds[2]).toBeCloseTo(50 / 3)
+      expect(out.legend.note).toBe('Seuil choisi : 10 %')
+      expect(out.legend.bands[0]!.to).toBe(10)
+      expect(out.legend.bands[1]!.from).toBe(10)
+    })
+
+    it('continu : rampe par morceaux, Bas au min, Milieu au milieu, Haut au max', async () => {
+      const { computeNumericColourScale } = await import('../cahier/figure/grammar')
+      const out = computeNumericColourScale(values(-10, 30), div({ mode: 'continu' as const }), 'T')!
+      expect(out.legend.colors[0]).toBe('#000000')
+      expect(out.legend.colors.at(-1)).toBe('#ffffff')
+      expect(out.legend.colors[6]).toBe('#808080') // 6 teintes sur 24 : le quart de l'étendue est dessous
+      expect(out.legend.ticks).toEqual([-10, 0, 30])
+      expect(out.legend.tickPositions).toEqual([0, 0.25, 1])
+      expect(out.pointColors.get('k0')).toBe('#000000')
+      expect(out.pointColors.get('k1')).toBe('#ffffff')
+    })
+  })
+
   it('la légende numérique ne dépend pas du texte de légende de la série', async () => {
     const { textesParDefautDeFigure } = await import('../cahier/figure/defaultTexts')
     const { computeNumericColourScale } = await import('../cahier/figure/grammar')

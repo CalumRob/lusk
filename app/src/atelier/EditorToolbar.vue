@@ -406,7 +406,7 @@ function encodingLabel(enc: FigureEncoding): string {
               <div v-if="figureColourCell" class="ed-scale" aria-label="Échelle de couleur">
                 <div class="ed-field">
                   <span class="ed-panel__label">{{ FIGURE_ECHELLE_COULEUR_LABEL }}</span>
-                  <div class="ed-segmented ed-segmented--wrap">
+                  <div class="ed-segmented ed-segmented--three">
                     <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale?.kind === 'sequentielle'" @mousedown.prevent @click="setScaleKind('sequentielle')">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</button>
                     <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureColourScale?.kind === 'divergente'" @mousedown.prevent @click="setScaleKind('divergente')">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</button>
                     <button type="button" class="ed-btn ed-btn--text" :aria-pressed="!figureColourScale" @mousedown.prevent @click="emit('setFigureColourScale', null)">{{ FIGURE_AUCUNE_LABEL }}</button>
@@ -642,8 +642,8 @@ function encodingLabel(enc: FigureEncoding): string {
 .ed-field { display: grid; gap: 4px; min-width: 0; }
 .ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.ed-segmented--wrap { display: flex; flex-wrap: wrap; }
-.ed-segmented--wrap .ed-btn { flex: 1 1 auto; }
+.ed-segmented--three { grid-auto-columns: auto; }
+.ed-segmented--three .ed-btn { padding: 0 2px; font-size: 11px; letter-spacing: -0.01em; }
 .ed-field__input { width: 64px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-scale__colors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .ed-scale__colors .ed-custom-color { display: grid; gap: 2px; justify-items: start; font-size: 12px; color: var(--editorial-muted, var(--muted, #666)); }

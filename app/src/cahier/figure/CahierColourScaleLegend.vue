@@ -27,6 +27,7 @@ const markColors = computed(() => Object.fromEntries(props.legend.bands.map((ban
       :title="props.legend.title"
       :colors="props.legend.colors"
       :tick-labels="props.legend.tickLabels"
+      :tick-positions="props.legend.tickPositions"
       :note="props.legend.note ?? ''"
     />
     <template v-else>

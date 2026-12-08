@@ -88,6 +88,8 @@ export interface FigureColourLegend {
   colors: readonly string[]
   ticks: readonly number[]
   tickLabels: readonly string[]
+  /** Where each tick sits along the ramp (0–1) when the ticks are not evenly spread. */
+  tickPositions?: readonly number[]
   note?: string
 }
 
@@ -193,6 +195,23 @@ function equalIntervalBounds(min: number, max: number, classes: number): number[
   return Array.from({ length: classes + 1 }, (_, i) => min + step * i)
 }
 
+/**
+ * Class bounds. Sequential, or a diverging middle at/outside an end of the
+ * shown range: equal intervals over min→max. A diverging middle strictly inside:
+ * the middle is always a bound; the class count is split between the sides in
+ * proportion to their extent (at least one class per side), equal intervals on
+ * each side (owner decision 2026-12-08).
+ */
+export function classBounds(min: number, max: number, classes: number, center: number | null): number[] {
+  if (center === null || center <= min || center >= max) return equalIntervalBounds(min, max, classes)
+  const lo = center - min
+  const hi = max - center
+  const below = Math.max(1, Math.min(classes - 1, Math.round((classes * lo) / (lo + hi))))
+  const lower = equalIntervalBounds(min, center, below)
+  lower[below] = center
+  return [...lower, ...equalIntervalBounds(center, max, classes - below).slice(1)]
+}
+
 function colorForValue(
   value: number,
   min: number,
@@ -223,21 +242,38 @@ export function computeNumericColourScale(
   valuesByKey: ReadonlyMap<string, number>,
   scale: FigureColourScale,
   title: string,
+  unit?: string | null,
 ): FigureColourScaleComputation | null {
   const values = [...valuesByKey.values()].filter((v) => Number.isFinite(v))
   if (!values.length) return null
   const min = Math.min(...values)
   const max = Math.max(...values)
   const classes = Math.max(2, Math.min(9, Math.round(scale.classes || 5)))
-  const bounds = equalIntervalBounds(min, max, classes)
   const center = scale.kind === 'divergente'
     ? (scale.center?.kind === 'value' && Number.isFinite(scale.center.value) ? scale.center.value : 0)
     : null
+  const bounds = classBounds(min, max, classes, center)
+  // The middle splits the range only when it lies strictly inside it.
+  const splitAt = center !== null && center > min && center < max ? center : null
   const palette = scale.colors.length ? scale.colors : (scale.kind === 'divergente' ? ['#2166ac', '#f7f7f7', '#b2182b'] : ['#f2efe9', '#b35a1f'])
   const colorFor = (value: number) => colorForValue(value, min, max, palette, center)
 
+  // Continu: « Bas » at min, « Milieu » at the middle, « Haut » at max; the
+  // swatches of each side are proportional to that side's extent.
+  const continuRamp = (): string[] => {
+    const total = 24
+    if (splitAt === null) return Array.from({ length: total }, (_, i) => (
+      center === null ? interpolateColors(palette, i / (total - 1)) : colorFor(min + ((max - min) * i) / (total - 1))
+    ))
+    const below = Math.max(1, Math.min(total - 1, Math.round((total * (splitAt - min)) / (max - min))))
+    const above = total - below
+    return [
+      ...Array.from({ length: below }, (_, i) => interpolateColors([palette[0]!, palette[1]!], i / below)),
+      ...Array.from({ length: above }, (_, i) => interpolateColors([palette[1]!, palette[2]!], above === 1 ? 0 : i / (above - 1))),
+    ]
+  }
   const bandColors = scale.mode === 'continu'
-    ? Array.from({ length: 24 }, (_, i) => interpolateColors(palette, i / 23))
+    ? continuRamp()
     : Array.from({ length: classes }, (_, i) => {
         const mid = (bounds[i]! + bounds[i + 1]!) / 2
         return colorFor(mid)
@@ -245,9 +281,11 @@ export function computeNumericColourScale(
 
   // Classes: a point wears the colour of its class (the legend's swatch);
   // continu: the colour of its own value along the ramp.
-  const classOf = (value: number): number => (
-    max === min ? 0 : Math.min(classes - 1, Math.floor(((value - min) / (max - min)) * classes))
-  )
+  const classOf = (value: number): number => {
+    if (max === min) return 0
+    for (let i = classes - 1; i > 0; i -= 1) if (value >= bounds[i]!) return i
+    return 0
+  }
   const pointColors = new Map<string, string>()
   for (const [key, value] of valuesByKey.entries()) {
     pointColors.set(key, scale.mode === 'continu' ? colorFor(value) : bandColors[classOf(value)]!)
@@ -260,9 +298,10 @@ export function computeNumericColourScale(
     to: bounds[i + 1]!,
   }))
 
-  const ticks = [min, max]
+  const ticks = splitAt === null ? [min, max] : [min, splitAt, max]
+  const tickPositions = splitAt === null ? undefined : [0, (splitAt - min) / (max - min), 1]
   const note = scale.kind === 'divergente' && scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
-    ? figureSeuilChoisiLabel(formatBound(scale.center.value))
+    ? figureSeuilChoisiLabel(unit ? `${formatBound(scale.center.value)} ${unit}` : formatBound(scale.center.value))
     : undefined
   return {
     bounds,
@@ -275,7 +314,8 @@ export function computeNumericColourScale(
       bands,
       colors: bandColors,
       ticks,
-      tickLabels: [formatBound(min), formatBound(max)],
+      tickLabels: ticks.map(formatBound),
+      ...(tickPositions ? { tickPositions } : {}),
       note,
     },
   }
@@ -501,7 +541,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const legendEntries: FigureLegendEntry[] = []
   if (colourScale && colourCell) {
     const scaleTitle = celluleTitreAxe(colourResource, colourCell)
-    const computed = computeNumericColourScale(colourValuesByKey, colourScale, scaleTitle)
+    const computed = computeNumericColourScale(colourValuesByKey, colourScale, scaleTitle, colourUnit)
     if (computed) {
       for (const point of points) {
         const color = computed.pointColors.get(point.key)
