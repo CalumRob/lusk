@@ -133,6 +133,8 @@ const display = computed(() => {
   }
 })
 
+const cahierTerritoire = inject<{ value: Territoire | null }>('cahierTerritoire', ref(null) as any)
+const cahierFocusId = inject<{ value: string | null }>('cahierFocusTerritoryId', ref(null) as any)
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
@@ -152,7 +154,7 @@ function buildModel(): void {
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
-  modele.value = composeFigure({ spec: s, reference, cohorts, discovery })
+  modele.value = composeFigure({ spec: s, reference, cohorts, discovery, territory: cahierTerritoire?.value ?? null, focusTerritoryId: cahierFocusId?.value ?? null })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -163,7 +165,7 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value] as const
+    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value, cahierTerritoire?.value?.territoire ?? null] as const
   },
   () => {
     const s = spec.value
@@ -194,7 +196,7 @@ const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-them
 const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
-  key: point.key, x: point.x, y: point.y, isFocal: false, fill: markColor.value,
+  key: point.key, x: point.x, y: point.y, isFocal: Boolean((point as any).isFocal), fill: markColor.value,
 })))
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire: FigureTerritory | undefined = territoires.value.get(point.key)

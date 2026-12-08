@@ -91,10 +91,12 @@ describe('copie des Figures — aucun vocabulaire interne', () => {
   })
 
   it('nomme les styles de figure en lecteur, sans lien vers la grammaire', () => {
-    expect(prereglages.FIGURE_PREREGLAGES).toHaveLength(1)
-    const [nuage] = prereglages.FIGURE_PREREGLAGES
-    expect(nuage!.label).toBe('Nuage de points')
-    expect(nuage!.description).toBe('Comparer deux indicateurs : chaque territoire est un point.')
+    const noms = prereglages.FIGURE_PREREGLAGES.map((p) => p.label)
+    expect(noms).toContain('Nuage de points')
+    expect(noms).toContain('Nombre')
+    expect(noms).toContain('Barres comparées')
+    const nuage = prereglages.FIGURE_PREREGLAGES.find((p) => p.id === 'nuage')!
+    expect(nuage.description).toBe('Comparer deux indicateurs : chaque territoire est un point.')
   })
 
   it('garde des libellés de commande lisibles, sans jargon', () => {

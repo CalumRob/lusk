@@ -122,17 +122,19 @@ export function parseCahier(valeur: unknown): CahierValidation {
     if (docErr) return invalid(`${pagePath}.${docErr}`)
     pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument })
   }
-  let territoire: Cahier['territoire'] = null
+  const cahier: Cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages }
   if ('territoire' in valeur && valeur.territoire !== undefined && valeur.territoire !== null) {
     const t = valeur.territoire
     if (!isRecord(t) || !hasOnlyKeys(t, ['type', 'id', 'nom'])) return invalid('territoire')
     if (typeof t.type !== 'string' || !['commune','epci','departement','region'].includes(t.type)) return invalid('territoire.type')
     if (!isId(t.id)) return invalid('territoire.id')
     if (t.nom !== undefined && typeof t.nom !== 'string') return invalid('territoire.nom')
-    territoire = { type: t.type as CahierTerritoire['type'], id: t.id, ...(typeof t.nom === 'string' ? { nom: t.nom } : {}) }
+    cahier.territoire = { type: t.type as CahierTerritoire['type'], id: t.id, ...(typeof t.nom === 'string' ? { nom: t.nom } : {}) }
+  } else if ('territoire' in valeur && valeur.territoire === null) {
+    cahier.territoire = null
   }
-  const comparaison = ('comparaison' in valeur) ? valeur.comparaison : { etat: 'defaut' }
-  return { ok: true, cahier: { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages, territoire, comparaison } }
+  if ('comparaison' in valeur && valeur.comparaison !== undefined) cahier.comparaison = valeur.comparaison
+  return { ok: true, cahier }
 }
 
 export function pageHasContent(page: CahierPage): boolean {
