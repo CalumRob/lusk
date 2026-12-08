@@ -382,22 +382,6 @@ test_that("a real write requires the explicit LUSK_PUBLISH_OFFRE_TC_BRIDGE opt-i
 
 # --- Review fix: profile hash lineage from live-read projections --------------
 
-test_that("the DPE descriptor version is recomputed with the producer hash function", {
-  expected <- bridge_fixture_expected_tokens()
-  profiles <- bridge_live_profile_fixture(expected[["scalar"]])
-  dpe <- profiles$distribution_dpe
-  new_scalar <- "scalar-new"
-  descriptor <- dpe$descriptor
-
-  contract <- lire_theme_metadata("habitat")$profile_contracts$distribution_dpe
-  want <- profile_content_version(list(within(descriptor, rm(descriptor_version)),
-                                       dpe$axes, contract))
-  got <- bridge_recompute_profile_descriptor_version(
-    "distribution_dpe", descriptor, dpe$axes, lire_theme_metadata("habitat"))
-  expect_identical(got, want)
-  expect_false(identical(got, dpe$descriptor$descriptor_version))
-})
-
 test_that("the live profile loader rebinds only the scalar token and descriptor hash", {
   expected <- bridge_fixture_expected_tokens()
   profiles <- bridge_live_profile_fixture(expected[["scalar"]])

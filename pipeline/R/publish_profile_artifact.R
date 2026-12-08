@@ -1,4 +1,4 @@
-﻿# Offline, owner-scoped declared-profile serving artifact. One owner is one
+# Offline, owner-scoped declared-profile serving artifact. One owner is one
 # declared profile (indicator_id); each generation is immutable and the small
 # pointer is replaced only after the typed grain has been written and read back
 # through the public reader. The transport is shared with the scalar and

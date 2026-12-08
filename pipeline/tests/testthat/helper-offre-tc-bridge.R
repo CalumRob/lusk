@@ -292,7 +292,7 @@ bridge_live_profile_fixture <- function(scalar_version = "scalar-live") {
   dpe_descriptor <- list(
     indicator_id = "distribution_dpe", theme_id = "habitat", levels = "commune",
     details = c("ancien", "recent"), sexes = character(), label = "DPE", unit = "%",
-    source = "fixture_source", comparison_detail = NA_character_,
+    source = "fixture_source", comparison_detail = "ancien",
     comparison_sex = NA_character_, comparison_direction = "low",
     completeness = "dense_complete")
   dpe_descriptor$descriptor_version <- profile_content_version(

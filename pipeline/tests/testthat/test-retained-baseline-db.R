@@ -3,10 +3,11 @@
 # whole-snapshot publisher is deliberately proved on the reviewed pre-049 schema;
 # no typed-reading owner or artefact participates in this fixture.
 
-.baseline_db_digest <- function(con, schema) {
+.baseline_db_digest <- function(con, schema, exclude = character()) {
   tables <- DBI::dbGetQuery(con,
     "SELECT table_name FROM information_schema.tables WHERE table_schema=$1 ORDER BY table_name",
     params = list(schema))$table_name
+  tables <- setdiff(tables, exclude)
   quote_id <- function(name) as.character(DBI::dbQuoteIdentifier(con, name))
   hashes <- vapply(tables, function(table) {
     DBI::dbGetQuery(con, paste0(
@@ -178,7 +179,7 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   # Unrelated series_dataset_publication and series tables stay unnormalized.
   normalize_publication_timestamps <- function() {
     for (table in c("table_publication", "scalar_comparison_publication",
-                    "resource_publication", "resource_publication_event")) {
+                    "resource_publication")) {
       DBI::dbExecute(con, paste0(
         "UPDATE ", as.character(DBI::dbQuoteIdentifier(con, table)),
         " SET published_at='2000-01-01 00:00:00+00'"))
@@ -190,7 +191,11 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     c("series_dataset_publication", "series_dataset_descriptor",
       "series_dataset_observation", "series_observation_provenance",
       "series_provenance_revision")]
-  before_profile_guard <- .baseline_db_digest(con, schema)
+  # append-only audit log, grows with every publication by design
+  before_profile_guard <- .baseline_db_digest(con, schema,
+    exclude = "resource_publication_event")
+  resource_publication_event_before <- DBI::dbGetQuery(con,
+    "SELECT * FROM resource_publication_event ORDER BY event_id")
 
   # MATCH: one real wrapper call publishes candidate scalar/comparison while
   # profile facts and the unrelated series owner stay exact (#1340: no DPE binding,
@@ -203,7 +208,14 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
     baseline_profile_facts)
   expect_identical(.baseline_db_digest(con, schema)[names(unrelated_before)], unrelated_before)
-  expect_identical(.baseline_db_digest(con, schema), before_profile_guard)
+  expect_identical(.baseline_db_digest(con, schema,
+    exclude = "resource_publication_event"), before_profile_guard)
+  resource_publication_event_after <- DBI::dbGetQuery(con,
+    "SELECT * FROM resource_publication_event ORDER BY event_id")
+  expect_true(nrow(resource_publication_event_after) > nrow(resource_publication_event_before))
+  expect_identical(resource_publication_event_before,
+    resource_publication_event_after[
+      seq_len(nrow(resource_publication_event_before)), , drop = FALSE])
   DBI::dbExecute(con, "DROP TRIGGER reject_baseline_profile ON profile_observation")
   DBI::dbExecute(con, "DROP FUNCTION reject_baseline_profile()")
 

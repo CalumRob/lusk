@@ -1,4 +1,4 @@
-﻿# Adaptateur de forme DECLARED_PROFILE (ADR-0049 step 2, #1138) ----------------
+# Adaptateur de forme DECLARED_PROFILE (ADR-0049 step 2, #1138) ----------------
 # `projeter(artefact) -> rows` et `remplacer(con, ressource, rows, version)`
 # sont des CHAMPS de REGISTRE_FORMES_RESSOURCE$declared_profile (voir
 # splitter_ressources.R). Cet adaptateur remplace le descripteur, les axes, les

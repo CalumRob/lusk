@@ -1,4 +1,4 @@
-﻿# theme_metadata ----------------------------------------------------------------
+# theme_metadata ----------------------------------------------------------------
 # Le contrat de métadonnées par thème (issue #309, parent #308) : chaque thème
 # construit publie UN fichier theme_<theme>.json qui déclare — pour la fiche —
 # l'ordre des sous-groupes, leurs labels et cadrages, les familles de figures,
@@ -1227,43 +1227,36 @@ valider_theme_metadata <- function(metadata, vintages = NULL,
         }
       }
       if (identical(famille, "distribution")) {
-        # Distribution : profil déclaré détail-porté, comparaisons par niveau DPE
-        # (comme les autres profils déclarent comparison.details). La signature est
-        # la liste close des détails ; la comparaison porte sur ces détails.
+        # La distribution ne se compare JAMAIS par ses bins (#440) : la
+        # facette résumée est STRUCTURELLE — comparison déclarée, elle nomme
+        # SA clé publiée et son libellé public (souvent une AUTRE clé que la
+        # page : part_passoires résume distribution_dpe), et chaque détail de
+        # la signature possède son libellé canonical (#431, le miroir des
+        # parts composition). Le miroir exact vit dans validerThemeMetadata
+        # (app/src/payload/validate.ts).
+        if (is.null(comparison)) {
+          manquer(paste0("indicator_pages.", indicator_key, ".comparison"),
+                  "la facette résumée inter-territoires est requise pour une distribution")
+        }
+        if (is.null(comparison$indicator) || !est_chaine_non_vide(comparison$indicator)) {
+          manquer(paste0("indicator_pages.", indicator_key, ".distribution"),
+                  "la clé de sa facette résumée « comparison.indicator » est requise")
+        }
+        if (is.null(comparison$label) || !est_chaine_non_vide(comparison$label)) {
+          manquer(paste0("indicator_pages.", indicator_key, ".comparison.label"),
+                  "le libellé public de la facette résumée est requis — elle est visible du visiteur")
+        }
         declarees <- unlist(extension$signature, use.names = FALSE)
         labels <- if (is.null(metadata$detail_labels[[indicator_key]])) list() else metadata$detail_labels[[indicator_key]]
         if (any(!vapply(declarees, function(x) !is.null(labels[[x]]), logical(1)))) {
           manquer(paste0("indicator_pages.", indicator_key, ".distribution"),
                   "un détail de la signature n'a pas de libellé canonical")
         }
-        if (is.null(comparison)) {
-          manquer(paste0("indicator_pages.", indicator_key, ".comparison"),
-                  "la comparaison par niveau est requise pour une distribution")
-        }
-        details_comp <- unlist(comparison$details, use.names = FALSE)
-        if (is.null(details_comp) || !length(details_comp) || anyDuplicated(details_comp) > 0L ||
-            !all(details_comp %in% declarees)) {
-          manquer(paste0("indicator_pages.", indicator_key, ".comparison.details"),
-                  "les détails de comparaison doivent être un sous-ensemble de la signature")
-        }
-        if (is.null(comparison$detail) || !est_chaine_non_vide(comparison$detail) ||
-            !comparison$detail %in% details_comp) {
-          manquer(paste0("indicator_pages.", indicator_key, ".comparison.detail"),
-                  "le point de comparaison par défaut doit être un détail déclaré")
-        }
-        if (is.null(comparison$unit) || !est_chaine_non_vide(comparison$unit)) {
-          manquer(paste0("indicator_pages.", indicator_key, ".comparison.unit"),
-                  "l'unité de comparaison est requise")
-        }
-        if (is.null(comparison$labels) || !is.list(comparison$labels) ||
-            any(!vapply(details_comp, function(x) est_chaine_non_vide(comparison$labels[[x]]), logical(1)))) {
-          manquer(paste0("indicator_pages.", indicator_key, ".comparison.labels"),
-                  "chaque détail de comparaison doit porter un libellé")
-        }
       }
     }
     }
   }
+
   # La carte suit l'éligibilité déclarée par le payload : une figure composée
   # d'une courbe et d'une référence peut rester visible sur la fiche sans
   # devenir deux couches autonomes. Les clés absentes restent cartographiables
