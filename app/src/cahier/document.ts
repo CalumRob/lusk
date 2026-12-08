@@ -179,8 +179,8 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     return 'figure.display'
   }
   const texts = value.texts
-  if (!isRecord(texts) || !hasOnlyKeys(texts, ['title', 'subtitle', 'x', 'y', 'legend', 'source']) ||
-      !['title', 'subtitle', 'x', 'y', 'legend', 'source'].every((key) =>
+  if (!isRecord(texts) || !hasOnlyKeys(texts, ['title', 'subtitle', 'x', 'y', 'legend']) ||
+      !['title', 'subtitle', 'x', 'y', 'legend'].every((key) =>
         texts[key] === undefined || typeof texts[key] === 'string')) {
     return 'figure.texts'
   }
