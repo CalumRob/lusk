@@ -164,7 +164,7 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value] as const
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.colours, s.texts, ctx.reference.value, myCohortSig.value, ctx.discovery.value] as const
   },
   () => {
     const s = spec.value
@@ -172,7 +172,7 @@ watch(
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
     if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.colours, s.texts])
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
     if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && sig === lastCohortSig) return
