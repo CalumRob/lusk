@@ -29,6 +29,9 @@ const props = defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   loading?: boolean
   erreur?: string | null
+  territoire?: Territoire | null
+  focusTerritoryId?: string | null
+  comparisonLabel?: string | null
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
@@ -128,11 +131,20 @@ const CahierDocNodes = defineComponent({
             sources: spec.display.sources !== false,
           }
           const model: FigureModel = composeFigure({
-            spec, reference: props.reference, cohorts: props.cohorts, discovery: props.discovery,
+            spec,
+            reference: props.reference,
+            cohorts: props.cohorts,
+            discovery: props.discovery,
+            territory: (props as any).territoire ?? null,
+            focusTerritoryId: (props as any).focusTerritoryId ?? null,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
-            key: pt.key, x: pt.x, y: pt.y, isFocal: false, fill: markColor,
+            key: pt.key,
+            x: pt.x,
+            y: pt.y,
+            isFocal: Boolean((pt as any).isFocal),
+            fill: (pt as any).isFocal ? 'var(--cahier-theme-strong)' : markColor,
           }))
           const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
           const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
