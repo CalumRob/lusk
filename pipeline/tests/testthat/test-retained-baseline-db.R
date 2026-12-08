@@ -120,10 +120,6 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     reference_rows = adaptateur_reference_rows())
   DBI::dbExecute(con,
     "UPDATE series_dataset_publication SET content_version='newer-series-test' WHERE dataset_id='artif_par_habitant'")
-  unrelated_before <- .baseline_db_digest(con, schema)[
-    c("series_dataset_publication", "series_dataset_descriptor",
-      "series_dataset_observation", "series_observation_provenance",
-      "series_provenance_revision")]
 
   cfg <- .adopt_db_config()
   old_env <- Sys.getenv(c("LUSK_PUBLISH_HOST", "LUSK_PUBLISH_PORT",
@@ -175,12 +171,17 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
     invisible(NULL)
   }
   normalize_publication_timestamps()
+  unrelated_before <- .baseline_db_digest(con, schema)[
+    c("series_dataset_publication", "series_dataset_descriptor",
+      "series_dataset_observation", "series_observation_provenance",
+      "series_provenance_revision")]
   before_profile_guard <- .baseline_db_digest(con, schema)
   DBI::dbExecute(con, "CREATE FUNCTION reject_baseline_profile() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'injected baseline profile failure'; END $$")
   DBI::dbExecute(con, "CREATE TRIGGER reject_baseline_profile BEFORE INSERT ON profile_observation
     FOR EACH ROW EXECUTE FUNCTION reject_baseline_profile()")
   profile_guard <- publish(candidate_dir, baseline_dir)
+  normalize_publication_timestamps()
   expect_identical(.baseline_db_scope_count(con), nrow(fixture$reference$rows))
   expect_identical(DBI::dbGetQuery(con,
     "SELECT * FROM profile_observation ORDER BY indicator_id,territory_id,detail_key,sex_key"),
@@ -200,6 +201,7 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   # MATCH: one real wrapper call publishes candidate scalar/comparison while
   # profile facts and the unrelated series owner stay exact (#1340: no DPE binding).
   forward <- publish(candidate_dir, baseline_dir)
+  normalize_publication_timestamps()
   expect_identical(.baseline_db_marker(con, "scalar_observation"), candidate_version)
   expect_identical(.baseline_db_scope_count(con), nrow(fixture$reference$rows))
   expect_identical(DBI::dbGetQuery(con,
@@ -213,6 +215,7 @@ test_that("guarded: scoped baseline refuses mismatches, publishes atomically and
   # RECOVERY: the same wrapper/plan with the frozen baseline as target restores
   # the baseline scalar/profile clocks and retires only the scoped facts/source.
   recovered <- publish(baseline_dir, candidate_dir)
+  normalize_publication_timestamps()
   expect_identical(.baseline_db_marker(con, "scalar_observation"), baseline_version)
   expect_identical(.baseline_db_scope_count(con), 0L)
   expect_identical(DBI::dbGetQuery(con,
