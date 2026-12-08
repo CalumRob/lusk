@@ -222,4 +222,34 @@ describe('DataChooser (#1327)', () => {
     const validate = w.findAll('button').find((b) => b.text() === 'Valider')!
     expect(validate.attributes('disabled')).toBeUndefined()
   })
+
+  it('« × Retirer » seulement sur les encodages optionnels du Prereglage (#1336)', async () => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'densite', coordinates: {} },
+        y: { resource: 'densite', coordinates: {} },
+        colour: { resource: 'densite', coordinates: {} },
+      },
+      display: { title: true, axisTitles: true, legend: true, sources: true },
+      texts: {},
+    }
+    const parEncodage = (w: ReturnType<typeof mountChooser>, nom: string) =>
+      w.findAll('.choix-donnees__enc-cell').find((cell) => cell.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+
+    const w = mountChooser({ spec, targetEncoding: 'x' })
+    // nuage : X et Y requis (jamais retirables), Taille et Couleur optionnels.
+    expect(parEncodage(w, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Taille').find('.choix-donnees__enc-retirer').exists()).toBe(false) // pas de valeur
+    expect(parEncodage(w, 'Couleur').find('.choix-donnees__enc-retirer').exists()).toBe(true)
+
+    // Le même document avec un Prereglage qui ne requiert que Y : X devient optionnel.
+    const customPrereglage = { id: 'custom', label: 'Perso', description: 'desc', mark: 'point' as const, encodings: ['y'] as const }
+    const w2 = mountChooser({ spec: { ...spec, prereglage: 'custom' }, prereglages: [customPrereglage], targetEncoding: 'x' })
+    expect(parEncodage(w2, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(true)
+    expect(parEncodage(w2, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+  })
 })

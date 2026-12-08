@@ -464,7 +464,7 @@ function onLevelChange(next: FigureLevel): void {
             <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
           </button>
           <button
-            v-if="draftEncodings[enc] !== undefined && draftEncodings[enc] !== null"
+            v-if="draftEncodings[enc] !== undefined && draftEncodings[enc] !== null && !isRequired(enc)"
             type="button"
             class="choix-donnees__enc-retirer"
             :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_ENCODING_COURT_LABELS[enc]}`"

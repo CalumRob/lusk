@@ -126,6 +126,9 @@ const figureDisplay = computed(() => {
 })
 
 const figureSpec = computed(() => ((props.figureAttrs as any)?.spec ?? null) as any)
+/** Les encodages que le Préréglage de la Figure déclare requis : jamais retirables. */
+const encodagesRequis = computed<readonly FigureEncoding[]>(() =>
+  FIGURE_PREREGLAGES.find((p) => p.id === figureSpec.value?.prereglage)?.encodings ?? [])
 const figureColourCell = computed(() => figureSpec.value?.encodings?.colour ?? null)
 const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? null)
 
@@ -399,7 +402,7 @@ function encodingLabel(enc: FigureEncoding): string {
                   <span class="ed-figure-row__value">{{ encodingLabel(enc as FigureEncoding) }}</span>
                 </button>
                 <button
-                  v-if="figureSpec?.encodings?.[enc]"
+                  v-if="figureSpec?.encodings?.[enc] && !encodagesRequis.includes(enc as FigureEncoding)"
                   type="button"
                   class="ed-figure-row__retirer"
                   :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_ENCODING_COURT_LABELS[enc as FigureEncoding]}`"
