@@ -21,8 +21,8 @@ import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
-import { figureReads } from '@/cahier/figure/read'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -216,13 +216,9 @@ async function lireFigures(): Promise<void> {
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const wanted = specs.flatMap(figureReads)
-  const have = new Set(cohorts.value.map((c) => `${c.cell.resource}\0${JSON.stringify(c.cell.coordinates)}\0${c.level}`))
-  const missing = wanted.filter((r) => !have.has(`${r.cell.resource}\0${JSON.stringify(r.cell.coordinates)}\0${r.level}`))
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value)
   if (missing.length === 0) {
-    // keep existing cohorts (and drop stale ones not used anymore)
-    const wantedKeys = new Set(wanted.map((r) => `${r.cell.resource}\0${JSON.stringify(r.cell.coordinates)}\0${r.level}`))
-    cohorts.value = cohorts.value.filter((c) => wantedKeys.has(`${c.cell.resource}\0${JSON.stringify(c.cell.coordinates)}\0${c.level}`))
+    cohorts.value = kept
     lectureFiguresSignature = signature
     return
   }
@@ -238,12 +234,11 @@ async function lireFigures(): Promise<void> {
     if (detruit || sequence !== sequenceFigures) return
     const merged = [...cohorts.value]
     for (const c of nouveaux) {
-      const k = `${c.cell.resource}\0${JSON.stringify(c.cell.coordinates)}\0${c.level}`
-      const idx = merged.findIndex((m) => `${m.cell.resource}\0${JSON.stringify(m.cell.coordinates)}\0${m.level}` === k)
+      const k = cohortKey(c.cell, c.level)
+      const idx = merged.findIndex((m) => cohortKey(m.cell, m.level) === k)
       if (idx >= 0) merged[idx] = c; else merged.push(c)
     }
-    const wantedKeys = new Set(wanted.map((r) => `${r.cell.resource}\0${JSON.stringify(r.cell.coordinates)}\0${r.level}`))
-    cohorts.value = merged.filter((c) => wantedKeys.has(`${c.cell.resource}\0${JSON.stringify(c.cell.coordinates)}\0${c.level}`))
+    cohorts.value = merged.filter((c) => wantedKeys.has(cohortKey(c.cell, c.level)))
   } catch {
     if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
     lectureFiguresSignature = ''
@@ -652,7 +647,7 @@ onBeforeRouteLeave(async () => { await flush() })
         :discovery="(discovery ?? []) as any"
         :loading="catalogueChargement"
         :error="catalogueErreur ?? referenceErreur"
-        :level="pageCourante ? 'commune' : 'commune'"
+        :level="'commune'"
         :spec="null"
         :target-encoding="null"
         @retry="() => void chargerCatalogue()"

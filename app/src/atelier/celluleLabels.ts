@@ -18,7 +18,7 @@ import type { CelluleDeclaration } from '@/payload/semanticResourceClient'
 import { LIBELLES_SEXE } from '@/payload/types'
 
 import type { DiscoveryResource } from './types'
-import { LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
+import { FIGURE_DETAIL_FALLBACK_LABEL, LIBELLES_COORDONNEES_CELLULES, LIBELLES_RESSOURCES_CELLULES } from '@/cahier/content'
 
 export interface CelluleReference {
   resource: string
@@ -95,8 +95,7 @@ function readerResourceLabel(resource: DiscoveryResource | undefined): string {
 }
 
 
-/** Nom de coordonnée lecteur : label producteur déclaré, sinon vide (jamais le nom brut). */
-/** Nom de coordonnée lecteur : producteur API, puis map app, puis « Détail ». */
+/** Nom de coordonnée lecteur : producteur API, puis map app, puis repli générique. */
 export function celluleCoordinateName(
   resource: DiscoveryResource | undefined,
   coordinateName: string,
@@ -108,7 +107,7 @@ export function celluleCoordinateName(
   if (byResource) return byResource
   const global = LIBELLES_COORDONNEES_CELLULES['*']?.[coordinateName]
   if (global) return global
-  return 'Détail'
+  return FIGURE_DETAIL_FALLBACK_LABEL
 }
 export function celluleLabel(
   resource: DiscoveryResource | undefined,

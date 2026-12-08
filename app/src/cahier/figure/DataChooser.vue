@@ -14,15 +14,18 @@ import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/a
 import {
   ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT, FIGURE_AUCUNE_LABEL,
   FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
-  FIGURE_INDICATEUR_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
+  FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
+  FIGURE_CHARGEMENT_COURT_TEXT,
+
   FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
+  FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { words } from './search'
+import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
@@ -87,11 +90,12 @@ function initFromProps(): void {
     const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings
     activeEncoding.value = target ?? (req[0] ?? 'x')
   } else {
-    draftPrereglageId.value = FIGURE_PREREGLAGES[0]!.id
+    const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
+    draftPrereglageId.value = first.id
     draftLevel.value = props.level ?? 'commune'
     draftEncodings.value = {}
     // insertion : type d'abord, puis premier encodage requis
-    activeEncoding.value = (FIGURE_PREREGLAGES[0]!.encodings[0] ?? 'x') as FigureEncoding
+    activeEncoding.value = (props.targetEncoding ?? first.encodings[0] ?? 'x') as FigureEncoding
   }
   resetDetail()
   // if editing, load the active encoding's current cell into detail
@@ -158,28 +162,22 @@ interface ResourceHit {
   preselect: { coordinate: string; value: string } | null
 }
 
-function textMatches(tokens: readonly string[], text: string): boolean {
-  if (!tokens.length) return true
-  const hay = words(text)
-  return tokens.every((token) => hay.some((w) => w.startsWith(token)))
-}
-
 const filteredGroups = computed(() => {
-  const tokens = words(searchQuery.value)
+  const query = searchQuery.value
   const groups: Array<{ id: string; label: string; items: ResourceHit[] }> = []
   const byTheme = new Map<string, ResourceHit[]>()
 
   for (const r of availableResources.value) {
     const nameHay = `${r.label} ${r.resource_id.replace(/_/g, ' ')}`
-    const nameMatch = !tokens.length || textMatches(tokens, nameHay)
+    const nameMatch = !query.trim() || matchesText(query, nameHay)
     let matchedDetail: string | null = null
     let preselect: { coordinate: string; value: string } | null = null
-    if (!nameMatch && tokens.length) {
+    if (!nameMatch && query.trim()) {
       // search on detail values
       outer: for (const coord of r.cellule?.coordinates ?? []) {
         for (const v of coord.values) {
           const vHay = `${v.label ?? ''} ${v.value}`
-          if (textMatches(tokens, vHay)) {
+          if (matchesText(query, vHay)) {
             matchedDetail = `${celluleCoordinateName(r, coord.name) || ''}${celluleCoordinateName(r, coord.name) ? ' : ' : ''}${celluleCoordinateLabel(r, coord.name, v.value)}`
             preselect = { coordinate: coord.name, value: v.value }
             break outer
@@ -256,9 +254,8 @@ function detailValues(coordName: string) {
   const coord = res?.cellule?.coordinates.find((c) => c.name === coordName)
   if (!coord) return []
   const q = detailFilters.value[coordName] ?? ''
-  const tokens = words(q)
-  if (!tokens.length) return coord.values
-  return coord.values.filter((v) => textMatches(tokens, `${v.label ?? ''} ${v.value}`))
+  if (!q.trim()) return coord.values
+  return coord.values.filter((v) => matchesText(q, `${v.label ?? ''} ${v.value}`))
 }
 
 function setCoord(name: string, value: string): void {
@@ -301,8 +298,22 @@ function confirmEncoding(): void {
   }
 }
 
+function effectiveCell(enc: FigureEncoding): FigureCell | null | undefined {
+  const cell = draftEncodings.value[enc]
+  if (cell && celluleValide(cell)) return cell
+  // pending selection on the active encoding counts as filled when complete
+  if (enc === activeEncoding.value && selectedResource.value) {
+    const res = selectedResource.value
+    const coords = res.cellule?.coordinates ?? []
+    if (coords.every((c) => !!draftCoords.value[c.name])) {
+      return { resource: res.resource_id, coordinates: { ...draftCoords.value } }
+    }
+  }
+  return cell
+}
+
 const missingRequired = computed<FigureEncoding[]>(() =>
-  requiredEncodings.value.filter((e) => !celluleValide(draftEncodings.value[e])))
+  requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
 const canValidate = computed(() => missingRequired.value.length === 0)
 
@@ -419,7 +430,7 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <div class="choix-donnees__strip" aria-label="Encodages">
+      <div class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
         <button
           v-for="enc in FIGURE_ENCODINGS"
           :key="enc"
@@ -445,7 +456,7 @@ function onLevelChange(next: FigureLevel): void {
       </label>
     </div>
 
-    <p v-if="props.loading" class="choix-donnees__etat" role="status">Chargement…</p>
+    <p v-if="props.loading" class="choix-donnees__etat" role="status">{{ FIGURE_CHARGEMENT_COURT_TEXT }}</p>
     <div v-else-if="props.error" class="choix-donnees__etat" role="alert">
       <p>{{ props.error }}</p>
       <button type="button" class="choix-donnees__retry" @click="emit('retry')">{{ FIGURE_RETENTER_LABEL }}</button>
@@ -470,7 +481,7 @@ function onLevelChange(next: FigureLevel): void {
             />
           </label>
 
-          <div class="choix-donnees__liste" aria-label="Indicateurs">
+          <div class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL">
             <button
               v-if="activeEncoding && !isRequired(activeEncoding)"
               type="button"
@@ -507,7 +518,7 @@ function onLevelChange(next: FigureLevel): void {
               <p class="choix-donnees__label">{{ FIGURE_RESULTAT_LABEL }}</p>
               <p class="choix-donnees__resultat-nom">{{ selectedLabel?.resourceLabel || selectedLabel?.coordinateLabels.join(' · ') }}</p>
               <p v-if="selectedLabel?.resourceLabel && selectedLabel?.coordinateLabels.length" class="choix-donnees__resultat-coords">{{ selectedLabel?.coordinateLabels.join(' · ') }}</p>
-              <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? 'sans unité' }}</p>
+              <p class="choix-donnees__resultat-unite">{{ selectedLabel?.unit ?? FIGURE_SANS_UNITE_TEXT }}</p>
             </div>
 
             <div class="choix-donnees__details">

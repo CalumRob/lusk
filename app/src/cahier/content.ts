@@ -230,6 +230,9 @@ export const FIGURE_VALEURS_CHARGEMENT_TEXT = 'Chargement des valeurs…'
 /* ---------------------------------------------------- Choix des données (#1327) */
 
 export const FIGURE_SECTION_DONNEES_LABEL = 'Données'
+export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
+export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
+export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
 export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
 export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'

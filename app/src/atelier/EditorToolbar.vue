@@ -16,6 +16,7 @@ import {
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL,
 } from '@/cahier/content'
+import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
 const COULEURS_PREDEFINIES = GROUPES_COULEURS_PREDEFINIES.flatMap((g) => g.couleurs)
 import { PADDINGS_CELLULE } from '@/cahier/document'
@@ -90,6 +91,11 @@ function basculerSection(n: string) {
 function sectionOuverte(n: string) { return figureSectionsOuvertes.value.has(n) }
 function toggle(name: string) { if (ouvert.value === name) { ouvert.value = ''; categorieOuverte.value = null } else { ouvert.value = name; if (name !== 'figureCategory') categorieOuverte.value = null } }
 function pick(action: () => void) { action(); ouvert.value = ''; categorieOuverte.value = null }
+const figurePrereglageLabel = computed(() => {
+  const id = (props.figureAttrs as { spec?: { prereglage?: string } } | null)?.spec?.prereglage
+  return FIGURE_PREREGLAGES.find((p) => p.id === id)?.label ?? ''
+})
+
 const figureDisplay = computed(() => {
   const spec = (props.figureAttrs as any)?.spec
   const d = spec?.display ?? {}
@@ -272,7 +278,7 @@ function encodingLabel(enc: FigureEncoding): string {
               <component :is="sectionOuverte('donnees') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
-              <p class="ed-figure-type">{{ (figureAttrs as any)?.spec?.prereglage === 'nuage' ? 'Nuage de points' : ((figureAttrs as any)?.spec?.prereglage ?? '') }}</p>
+              <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
               <button
                 v-for="enc in FIGURE_ENCODINGS"
                 :key="enc"

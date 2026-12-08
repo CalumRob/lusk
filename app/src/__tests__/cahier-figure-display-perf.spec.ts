@@ -36,13 +36,15 @@ describe('figure display toggle perf (#1325 r7)', () => {
     const editor = new Editor({ extensions: extensionsCahier(), content: figureDoc() as any })
     try {
       spy.mockClear()
-      // Select figure and toggle display like the toolbar does.
+      // Select figure and toggle display through the real editor command path.
       let figurePos = -1
       editor.state.doc.descendants((node, pos) => { if (node.type.name === 'figure') { figurePos = pos; return false } })
       expect(figurePos).toBeGreaterThanOrEqual(0)
+      editor.commands.setNodeSelection(figurePos)
       const node = editor.state.doc.nodeAt(figurePos) as any
       const spec = { ...(node.attrs.spec ?? {}), display: { ...(node.attrs.spec?.display ?? {}), title: false } }
-      editor.view.dispatch(editor.state.tr.setNodeMarkup(figurePos, undefined, { ...node.attrs, spec }))
+      // Mirrors toolbarActions.setFigureDisplay -> setFigureAttrs path.
+      editor.view.dispatch(editor.state.tr.setNodeMarkup(figurePos, undefined, { ...node.attrs, spec }).scrollIntoView())
       // Toggling display should not recompose figure data/model.
       expect(spy).not.toHaveBeenCalled()
     } finally {

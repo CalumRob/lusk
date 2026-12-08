@@ -220,9 +220,8 @@ const figureAttrs = computed(() => {
   if (!ed) return null
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
-const figureBuilderOpen = ref(false)
 const figureEditEncoding = ref<string | null>(null)
-watch(isFigure, (v) => { if (!v) { figureBuilderOpen.value = false; figureEditEncoding.value = null } })
+watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
 const figureMarkColor = computed(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   return spec?.colours?.mark ?? null
@@ -323,7 +322,6 @@ const toolbarState = computed(() => ({
   figureAttrs: figureAttrs.value,
   figureMarkColor: figureMarkColor.value,
   figureCategories: figureCategories.value,
-  figureBuilderOpen: figureBuilderOpen.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -402,14 +400,12 @@ const toolbarActions = {
     spec.display = { ...spec.display, [key]: value }
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
-  closeFigureBuilder: () => { figureBuilderOpen.value = false; figureEditEncoding.value = null },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
-    figureBuilderOpen.value = false
     figureEditEncoding.value = null
     syncFigureDefaults(ed)
   },
