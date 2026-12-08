@@ -1,0 +1,95 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+
+import { cellKey, type CellRef } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
+import type { CahierDocument } from '@/cahier/document'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
+
+const xCell: CellRef = { resource: 'x', coordinates: {} }
+const yCell: CellRef = { resource: 'y', coordinates: {} }
+const colourCell: CellRef = { resource: 'couleur', coordinates: {} }
+
+function cohort(cell: CellRef, values: Record<string, number>): AdmittedCohort {
+  const key = `${cellKey(cell)}|commune`
+  return {
+    key,
+    cell,
+    level: 'commune',
+    availability: { status: 'available' },
+    values: Object.entries(values).map(([territory, value]) => ({
+      territory,
+      type: 'commune',
+      nom: territory,
+      value,
+      status: 'measured',
+      sources: [],
+    })),
+  }
+}
+
+function figureSpec(): CahierFigureSpec {
+  return {
+    prereglage: 'nuage',
+    mark: 'point',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: { x: xCell, y: yCell, colour: colourCell },
+    display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+    colours: {
+      scale: {
+        kind: 'sequentielle',
+        mode: 'classes',
+        classes: 5,
+        colors: ['#ffffff', '#000000'],
+      },
+    },
+  }
+}
+
+const figureTexts = ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
+  .map((type) => ({ type, attrs: { auto: true } }))
+
+function document(): CahierDocument {
+  return {
+    type: 'doc',
+    content: [{
+      type: 'figure',
+      attrs: { id: 'f1', spec: figureSpec() },
+      content: figureTexts,
+    }],
+  }
+}
+
+const reference: Territoire[] = [
+  { territoire: 'a', type: 'commune', nom: 'A', departement: null, epci: null },
+  { territoire: 'b', type: 'commune', nom: 'B', departement: null, epci: null },
+]
+
+const ScatterStub = {
+  name: 'CahierScatterCloud',
+  props: ['points'],
+  template: '<div class="scatter-stub" />',
+}
+
+describe('DocumentRenderer — échelles de couleur numériques (#1336)', () => {
+  it('Aperçu applique la même couleur numérique aux points que la grammaire calcule', async () => {
+    const cohorts = [
+      cohort(xCell, { a: 0, b: 1 }),
+      cohort(yCell, { a: 0, b: 1 }),
+      cohort(colourCell, { a: 0, b: 100 }),
+    ]
+    const wrapper = mount(DocumentRenderer, {
+      props: { document: document(), reference, cohorts, discovery: [], loading: false, erreur: null },
+      global: { stubs: { CahierScatterCloud: ScatterStub } },
+    })
+    await wrapper.vm.$nextTick()
+
+    const scatter = wrapper.findComponent(ScatterStub)
+    expect(scatter.exists()).toBe(true)
+    const points = scatter.props('points') as Array<{ key: string; fill?: string }>
+    expect(points.map((point) => point.fill).sort()).toEqual(['#000000', '#ffffff'])
+  })
+})
