@@ -212,8 +212,12 @@ const CahierDocNodes = defineComponent({
           const yAuto = ((yChild?.attrs as any)?.auto !== false)
           const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
+          const hiddenText = (type: string): boolean =>
+            (model.mark === 'number' && ['figureAxisX', 'figureAxisY', 'figureLegend'].includes(type)) ||
+            (model.mark === 'bar' && ['figureAxisY', 'figureLegend'].includes(type))
           const textChildren = children.map((c, j) => {
             if (!c) return null
+            if (hiddenText(c.type)) return null
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
@@ -269,6 +273,7 @@ const CahierDocNodes = defineComponent({
                       loadingText: FIGURE_VALEURS_CHARGEMENT_TEXT,
                       errorText: props.erreur ?? '',
                       controlsLabel: FIGURE_COMMANDES_LABEL,
+                      focalText: model.points.find((pt: FigurePoint) => pt.isFocal)?.territory.nom ?? null,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
                   : (model.primaryAbsent ? null : (primaryRender ?? h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")))

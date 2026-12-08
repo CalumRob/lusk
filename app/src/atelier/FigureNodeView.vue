@@ -290,6 +290,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-hide-axes="!display.axisTitles ? '' : undefined"
     :data-hide-legend="!display.legend ? '' : undefined"
     :data-hide-sources="!display.sources ? '' : undefined"
+    :data-mark="modele?.mark"
   >
     <div v-if="spec" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
@@ -332,6 +333,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
+          :focal-text="modele.points.find((point) => point.isFocal)?.territory.nom ?? null"
           @geometry="onGeometry"
         >
           <!-- The rotated title is the editable text node; the frame reserves
@@ -346,3 +348,11 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     <figcaption v-else class="cahier-figure-node__placeholder">Figure</figcaption>
   </NodeViewWrapper>
 </template>
+
+<style scoped>
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]),
+.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureAxisY"]),
+.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureLegend"]) { display: none; }
+</style>

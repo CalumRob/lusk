@@ -728,12 +728,17 @@ onBeforeRouteLeave(async () => { await flush() })
                   <div class="atelier-page__territoire" aria-label="Territoire et comparaison">
                     <div class="atelier-page__territoire-picker">
                       <span class="atelier-page__territoire-label">{{ CAHIER_TERRITOIRE_CHOISIR_LABEL }}</span>
-                      <div v-if="territoire" class="atelier-page__territoire-actif">
-                        <span class="atelier-page__territoire-nom">{{ territoire.nom }}</span>
-                        <button type="button" class="atelier-page__territoire-change" @click="basculerTerritoirePicker">Changer</button>
-                        <button type="button" class="atelier-page__territoire-clear" @click="effacerTerritoire">Retirer</button>
-                      </div>
-                      <button v-else type="button" class="atelier-page__territoire-choose" @click="basculerTerritoirePicker">{{ CAHIER_TERRITOIRE_AUCUN_TEXT }}</button>
+                      <template v-if="territoire">
+                        <h3 class="atelier-page__territoire-nom">{{ territoire.nom }}</h3>
+                        <div v-if="mode === 'modifier'" class="atelier-page__territoire-actions">
+                          <button type="button" class="atelier-page__territoire-change" @click="basculerTerritoirePicker">Changer</button>
+                          <button type="button" class="atelier-page__territoire-clear" @click="effacerTerritoire">Retirer</button>
+                        </div>
+                      </template>
+                      <template v-else>
+                        <span class="atelier-page__territoire-label">{{ CAHIER_TERRITOIRE_CHOISIR_LABEL }}</span>
+                        <button type="button" class="atelier-page__territoire-choose" @click="basculerTerritoirePicker">{{ CAHIER_TERRITOIRE_AUCUN_TEXT }}</button>
+                      </template>
                       <div v-if="territoirePickerOuvert" class="atelier-page__territoire-search">
                         <GlobalSearchBar
                           v-if="reference"

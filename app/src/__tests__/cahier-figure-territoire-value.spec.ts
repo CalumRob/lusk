@@ -208,6 +208,27 @@ describe('territoire figure comparison rendering', () => {
     expect([...failed.values()][0]?.result?.reference ?? null).toBeNull()
   })
 
+  it('shows nothing at a level the resource does not publish, and reads nothing there', () => {
+    const cell = { resource: 'prix', coordinates: {} }
+    const spec: CahierFigureSpec = {
+      prereglage: 'nombre', mark: 'number', rows: { kind: 'territoire' },
+      encodings: { y: cell }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    }
+    const discovery = [{
+      resource_id: 'prix', theme_id: '', indicator_id: 'prix', label: 'Prix', unit: '€', direction: 'low',
+      allowed_levels: ['commune'], sources: [], shapes: ['scalar'], target_kinds: ['territory'],
+      fields: ['value', 'status'], intents: ['facts', 'fixed_comparison', 'selected_comparison'],
+    }]
+    const region = { territoire: '53', type: 'region', nom: 'Bretagne' } as Territoire
+    const model = composeFigure({ spec, reference: [region], cohorts: [], discovery: discovery as any,
+      territory: region, focusTerritoryId: '53' })
+    expect(model.primary).toBeNull()
+    expect(model.primaryAbsent).toBe(true)
+
+    expect(planifierComparaisonsFigures([spec], 'region', undefined, new Map(), discovery as any).missing).toEqual([])
+    expect(planifierLecturesFigures([spec], [], 'region', discovery as any).missing).toEqual([])
+  })
+
   it('lists both new prereglages', () => {
     expect(FIGURE_PREREGLAGES.map((p) => p.id)).toContain(PREREGLAGE_NOMBRE)
     expect(FIGURE_PREREGLAGES.map((p) => p.id)).toContain(PREREGLAGE_BARRES_COMPAREES)

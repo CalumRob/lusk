@@ -710,3 +710,31 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 
 
+
+/* En-tǸte de territoire du Cahier : le nom en titre, la Comparaison dessous. */
+.atelier-page__territoire { display: grid; gap: var(--space-1); justify-items: start; min-width: 0; }
+.atelier-page__territoire-picker { display: grid; gap: var(--space-1); min-width: 0; max-width: 100%; }
+.atelier-page__territoire-nom { margin: 0; font: var(--type-figure-title); color: var(--cahier-theme-strong, var(--ink)); overflow-wrap: anywhere; }
+.atelier-page__territoire-label { color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
+.atelier-page__territoire-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.atelier-page__territoire-change,
+.atelier-page__territoire-clear,
+.atelier-page__territoire-choose {
+  appearance: none;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--cahier-default) 24%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--text-secondary);
+  font: var(--type-figure-legend);
+  cursor: pointer;
+}
+.atelier-page__territoire-change:hover,
+.atelier-page__territoire-clear:hover,
+.atelier-page__territoire-choose:hover { background: var(--surface-tertiary); color: var(--text-primary); }
+.atelier-page__territoire-change:focus-visible,
+.atelier-page__territoire-clear:focus-visible,
+.atelier-page__territoire-choose:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.atelier-page__territoire-search { min-width: 0; max-width: 100%; }
+.atelier-page__comparaison-aucune { color: var(--text-secondary); font: var(--type-figure-legend); }

@@ -51,7 +51,7 @@ function fakeApi() {
     throw new Error(`Unexpected fetch ${path}`)
   })
 }
-async function monter(cahier: Cahier = cahierAvecFigure(), options: { chargerMetadata?: (theme: string) => Promise<ThemeMetadata>; mode?: 'modifier' | 'apercu' } = {}) {
+async function monter(cahier: Cahier = cahierAvecFigure(), options: { chargerMetadata?: (theme: string) => Promise<ThemeMetadata> } = {}) {
   createDeviceCahierStore(window.localStorage).save(cahier)
   const { encodeCahierFragment } = await import('@/cahier/fragment')
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -65,7 +65,7 @@ async function monter(cahier: Cahier = cahierAvecFigure(), options: { chargerMet
   for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); }
   // Switch to Apercu so the DocumentRenderer (no async Tiptap) renders figures deterministically.
   const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aper'))
-  if (apercu && options.mode !== 'modifier') { await apercu.trigger('click'); for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); } }
+  if (apercu) { await apercu.trigger('click'); for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick(); } }
   return wrapper
 }
 let wrappers: Array<{ unmount: () => void }> = []
@@ -76,58 +76,6 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   window.localStorage.clear()
 })
-
-function cahierAvecNombre(): Cahier {
-  const spec = { prereglage: 'nombre', mark: 'number', rows: { kind: 'territoire' },
-    encodings: { y: prixCell }, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {} }
-  return { schemaVersion: CAHIER_SCHEMA_VERSION, id: 'cahier-nombre', title: 'Cahier nombre',
-    territoire: { type: 'commune', id: '22001', nom: 'Commune A' }, comparaison: { etat: 'defaut' },
-    pages: [{ id: 'page-nombre', title: 'Une page', document: { type: 'doc', content: [{ type: 'figure', attrs: { spec } }] } as any }] }
-}
-
-/** Sert la mǦme comparaison que le client sǸmantique : rang 2 par dǸfaut, 5 pour la Bretagne. */
-function comparisonApi() {
-  return vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    const path = String(url)
-    if (path === '/api/resources') return nativeCatalogueResponse()
-    if (path === '/api/resources/read-batch') {
-      const body = JSON.parse(String(init?.body)) as { items: Array<{ id: string; resource: string; target: Record<string, any>; intent: Record<string, any> }> }
-      const results = body.items.map((item) => {
-        if (item.intent.kind === 'facts') {
-          return { id: item.id, resource: item.resource, status: 'available',
-            data: observationCohort(item.resource, item.target.type as 'commune', [['22001', 0.5], ['22002', 0.7]]) }
-        }
-        const bretagne = (item.intent.members ?? []).some((m: { type: string }) => m.type === 'region')
-        return { id: item.id, resource: item.resource, status: 'available', data: {
-          contract: 'indicator-comparison-v1', indicator_id: item.resource,
-          content_version: 'scalar-v1', reference_content_version: 'territories-v1',
-          target: item.target, selection: item.intent.kind === 'selected_comparison' ? item.intent.members : null,
-          scope: { kind: 'density_class', territory_type: 'commune', density_class_code: 'D1', member_count: 14 },
-          result: { indicator_id: item.resource, source_facet: item.resource, status: 'available',
-            direction: 'low', rank: bretagne ? 5 : 2, rank_size: 14, median: 42 },
-        } }
-      })
-      return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
-    }
-    throw new Error('Unexpected fetch ' + path)
-  
-  it('lit la mǦme comparaison en Modifier et en Aperçu, et la met �� jour au changement de sǸlection', async () => {
-    vi.stubGlobal('fetch', comparisonApi())
-    const wrapper = await monter(cahierAvecNombre(), { mode: 'modifier' })
-    expect(wrapper.find('.cahier-rank-ink').text()).toBe('2e/14')
-    const trigger = wrapper.findAll('button').find((b) => b.classes().includes('bouton-comparaison__declencheur'))!
-    await trigger.trigger('click')
-    const option = wrapper.findAll('[role="menuitemradio"]').find((b) => b.text().includes('Bretagne'))!
-    await option.trigger('click')
-    for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick() }
-    expect(wrapper.find('.cahier-rank-ink').text()).toBe('5e/14')
-    const apercu = wrapper.findAll('button').find((b) => b.text().includes('Aper'))
-    await apercu!.trigger('click')
-    for (let i=0;i<6;i++){ await flushPromises(); await wrapper.vm.$nextTick() }
-    expect(wrapper.find('.cahier-rank-ink').text()).toBe('5e/14')
-  })
-})
-}
 
 describe('Atelier - une Figure dans le Cahier (document)', () => {
   it('rend la Figure avec son titre, ses axes, sa legende et ses sources', async () => {

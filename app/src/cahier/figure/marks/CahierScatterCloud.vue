@@ -495,7 +495,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                   :key="plotPoint.point.key"
                   :cx="plotPoint.x"
                   :cy="plotPoint.y"
-                  r="4"
+                  :r="plotPoint.point.isFocal ? 6 : 4"
                   :fill="plotPoint.point.fill"
                   :style="pointStyle(plotPoint.point, selectedKey === plotPoint.point.key)"
                   :class="{ 'is-selected': selectedKey === plotPoint.point.key, 'is-solid': plotPoint.point.solid, 'is-ringed': !!plotPoint.point.ring, 'is-focal': plotPoint.point.isFocal }"

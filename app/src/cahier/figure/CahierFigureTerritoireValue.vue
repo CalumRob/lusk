@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import CahierRank from '@/fiche/prototype/CahierRank.vue'
+import CahierFigureScalar from '@/fiche/prototype/CahierFigureScalar.vue'
 import CahierComparisonValue from '@/fiche/prototype/CahierComparisonValue.vue'
 import CahierMobiliteComparisonBars from '@/fiche/prototype/CahierMobiliteComparisonBars.vue'
 import type { MobiliteBarsFigureEvidence } from '@/fiche/content/themeContent'
@@ -116,13 +117,14 @@ const productionComparison = computed(() => ({
 
 <template>
   <section class="cahier-figure-primary" :data-figure-primary="mode">
-    <p v-if="mode === 'number'" class="cahier-figure-primary__value">
-      <template v-if="valueText !== null">
-        <strong>{{ valueText }}</strong>
-        <span v-if="unit" class="cahier-figure-primary__unit"> {{ unit }}</span>
-      </template>
-      <span v-else class="cahier-figure-primary__absente">{{ CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT }}</span>
-    </p>
+    <CahierFigureScalar
+      v-if="mode === 'number'"
+      :value="valueText ?? CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT"
+      :label="unit ?? ''"
+      :show-label="Boolean(unit)"
+      label-role="metric"
+      :aria-label="valueText === null ? CAHIER_FIGURE_VALEUR_INDISPONIBLE_TEXT : [valueText, unit].filter(Boolean).join(' ')"
+    />
 
     <CahierRank
       v-if="mode === 'number' && servedRank && !namedReference"
