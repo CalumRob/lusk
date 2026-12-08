@@ -9,6 +9,7 @@ import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFi
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
+import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
 import { figureComparisonKey } from '@/atelier/figureReadPlan'
@@ -147,7 +148,9 @@ let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
-  const reads = cellulesLiees(s).map((cell) => ({ cell, level: s.rows.level }))
+  const level = figureReadLevel(s, (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null)
+  if (!level) return ''
+  const reads = cellulesLiees(s).map((cell) => ({ cell, level }))
   let out = ''
   for (const r of reads) {
     const c = cohorts.find((co) => co.level === r.level && co.cell.resource === r.cell.resource && JSON.stringify(co.cell.coordinates) === JSON.stringify(r.cell.coordinates))

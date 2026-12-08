@@ -13,6 +13,7 @@ const SOURCE: CohortSource = {
 function modeleAvecSource(sources: readonly CohortSource[] = [SOURCE]): FigureModel {
   return {
     mark: 'point', level: 'commune',
+    rowsKind: 'level', focusTerritoryId: null, primary: null,
     title: 'Structure par âge', titleGenerated: true, titleVisible: true,
     subtitle: null, subtitleVisible: false, titleAlign: 'gauche', subtitleAlign: 'gauche',
     axes: {
@@ -23,7 +24,7 @@ function modeleAvecSource(sources: readonly CohortSource[] = [SOURCE]): FigureMo
     legend: { visible: true, entries: [{ key: 'series', label: 'Communes', marker: 'dot' }] },
     sources: { visible: true, entries: sources },
     emptyText: null,
-  } as FigureModel
+  }
 }
 
 describe('textes par défaut de figure (#1325 r6)', () => {
