@@ -153,7 +153,7 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
             _discovery_metadata("distribution_dpe", theme_id="habitat", label="DPE", unit="%",
                 direction="low", source_id="dpe", source_name="DPE fixture",
                 allowed_levels=["commune"], shape="declared_profile", details=tuple("ABCDEFG"),
-                comparison_detail="A", details=("A","B"), version="2024"))
+                comparison_detail="A", version="2024"))
     pool = ConnectionPool(conninfo=canonical_db_env['read_dsn'], min_size=0, max_size=1,
                           open=True, kwargs={'autocommit': True})
     previous = main.app.dependency_overrides.get(main.get_repository)
