@@ -254,7 +254,6 @@ const libelleActifSelection = computed(() =>
 const comparaisonSelectionMembres = computed(() => {
   const r = resolutionSelection.value
   if (!r) return undefined
-  if (r.selection.etat === 'defaut') return undefined
   if (r.selection.etat === 'vide') return null
   return r.membres ?? null
 })
