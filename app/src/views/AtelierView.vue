@@ -208,8 +208,12 @@ const territoire = computed<Territoire | null>(() => {
 })
 const territoirePickerOuvert = ref(false)
 function choisirTerritoire(t: Territoire) {
-  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom } }
+  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } as SelectionComparaison }
   territoirePickerOuvert.value = false
+}
+function basculerTerritoirePicker() {
+  territoirePickerOuvert.value = !territoirePickerOuvert.value
+  if (territoirePickerOuvert.value) void chargerLaReference()
 }
 function effacerTerritoire() {
   cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } as SelectionComparaison }
@@ -673,10 +677,10 @@ onBeforeRouteLeave(async () => { await flush() })
                       <span class="atelier-page__territoire-label">{{ CAHIER_TERRITOIRE_CHOISIR_LABEL }}</span>
                       <div v-if="territoire" class="atelier-page__territoire-actif">
                         <span class="atelier-page__territoire-nom">{{ territoire.nom }}</span>
-                        <button type="button" class="atelier-page__territoire-change" @click="territoirePickerOuvert = !territoirePickerOuvert">Changer</button>
+                        <button type="button" class="atelier-page__territoire-change" @click="basculerTerritoirePicker">Changer</button>
                         <button type="button" class="atelier-page__territoire-clear" @click="effacerTerritoire">Retirer</button>
                       </div>
-                      <button v-else type="button" class="atelier-page__territoire-choose" @click="territoirePickerOuvert = !territoirePickerOuvert">{{ CAHIER_TERRITOIRE_AUCUN_TEXT }}</button>
+                      <button v-else type="button" class="atelier-page__territoire-choose" @click="basculerTerritoirePicker">{{ CAHIER_TERRITOIRE_AUCUN_TEXT }}</button>
                       <div v-if="territoirePickerOuvert" class="atelier-page__territoire-search">
                         <GlobalSearchBar
                           v-if="reference"
