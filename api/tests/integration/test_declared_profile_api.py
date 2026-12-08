@@ -1228,7 +1228,7 @@ def test_dpe_published_peer_rows_must_match_group_counts_and_rank_span(
                           AND comparison_context='epci' AND group_id='E1'
                           AND territory_type='commune'""")
                 else:
-                    changed = writer.execute("""UPDATE profile_comparison_territory SET rank=1,tie_count=2,rank_size=2
+                    changed = writer.execute("""UPDATE profile_comparison_territory SET rank=2,tie_count=2,rank_size=2
                         WHERE territory_id='29002' AND indicator_id='distribution_dpe'
                           AND detail_key='A' AND sex_key=''
                           AND comparison_context='epci' AND group_id='E1'
@@ -1247,7 +1247,7 @@ def test_dpe_published_peer_rows_must_match_group_counts_and_rank_span(
                           AND indicator_id='distribution_dpe' AND detail_key='A' AND sex_key=''
                           AND comparison_context='epci' AND group_id='E1'
                           AND territory_type='commune'""").fetchone() == (
-                              "measured", 0.2, 1, 2, 2)
+                              "measured", 0.2, 2, 2, 2)
                 with psycopg.connect(canonical_db_env["read_dsn"], autocommit=True) as reader:
                     observed_peer = reader.execute("""SELECT status,value,rank,tie_count,rank_size
                         FROM profile_comparison_territory WHERE territory_id='29002'

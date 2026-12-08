@@ -101,7 +101,8 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
                                                reference_version = "reference-v1",
                                                label = "DPE distribution",
                                                source_id = "profile_source",
-                                               discovery = FALSE) {
+                                               discovery = FALSE,
+                                               producer_comparison = FALSE) {
   descriptor <- list(indicator_id = owner, theme_id = "habitat", label = label,
     unit = "kWh", direction = "none", comparison_direction = "high",
     levels = c("commune"), completeness = "dense_complete",
@@ -162,6 +163,13 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
     profile_content_version = cmp_facts,
     reference_content_version = reference_version,
     groups = groups, territories = territories, lineage = lineage)
+  if (isTRUE(producer_comparison)) {
+    projection <- list(descriptor = descriptor, facts = faits$facts, axes = axes,
+      provenance = provenance, datasets = datasets, vintages = vintages,
+      eligible_territories = artefacts_fixture_territories())
+    comparison <- comparaison_profil_ressource(projection, owner,
+      artefacts_fixture_reference(reference_version))
+  }
   contenu <- contenu_artefact(faits, descriptor, provenance, comparison)
   digests <- artefacts_fixture_digests(source_id)
   ecrit <- ecrire_artefact_ressource(owner, "declared_profile", contenu,
@@ -183,6 +191,7 @@ artefacts_fixture_series_projections <- function() {
       stringsAsFactors = FALSE)))
 }
 
+# Fixes the #1329 regression: the collection Cellule converter requires a category descriptor.
 artefacts_fixture_collection_projections <- function() {
   list(acv = list(
     descriptor = list(indicator_id = "acv", theme_id = "programmes", kind = "anchored_membership"),
