@@ -26,7 +26,8 @@ class RecordingConnection:
     """Answers registry and store queries; any other relation is a hard failure."""
 
     def __init__(self, registry=(), descriptor_row=None, fact_row=None,
-                 marker_rows=(), descriptor_rows=(), cohort_rows=(), state=None):
+                 marker_rows=(), descriptor_rows=(), cohort_rows=(), state=None,
+                 generic_rows=(), provenance_rows=(), declared_descriptor_row=None):
         self.registry = list(registry)
         self.descriptor_row = descriptor_row
         self.fact_row = fact_row
@@ -34,10 +35,21 @@ class RecordingConnection:
         self.descriptor_rows = list(descriptor_rows)
         self.cohort_rows = list(cohort_rows)
         self.state = state
+        self.generic_rows = list(generic_rows)
+        self.provenance_rows = list(provenance_rows)
+        self.declared_descriptor_row = declared_descriptor_row
         self.calls = []
 
     def execute(self, query, params=None):
         self.calls.append((query, params))
+        if "FROM cellule_bloc_source fs" in query:
+            return Result(rows=self.provenance_rows)
+        if "unnest(f.values, f.statuses)" in query and "FROM cellule_bloc" in query:
+            if "f.target_id=ANY(%s::text[])" in query:
+                return Result(rows=self.cohort_rows)
+            if self.generic_rows:
+                return Result(rows=self.generic_rows)
+            return Result(row=self.fact_row)
         if "FROM cellule_bloc f" in query:
             if "f.target_id=ANY(%s::text[])" in query:
                 return Result(rows=self.cohort_rows)
@@ -45,6 +57,10 @@ class RecordingConnection:
         if "FROM cellule_comparison_group g" in query:
             return Result(rows=self.marker_rows)
         if "FROM cellule_resource_descriptor d" in query:
+            if ("d.content_version = %s" in query or "d.content_version=%s" in query) and self.declared_descriptor_row is not None:
+                return Result(row=self.declared_descriptor_row)
+            if "d.content_version = p.content_version" in query and self.declared_descriptor_row is not None:
+                return Result(row=self.declared_descriptor_row)
             if "d.resource_id=ANY(%s)" in query:
                 return Result(rows=self.descriptor_rows)
             return Result(row=self.descriptor_row)
@@ -88,47 +104,128 @@ def test_an_unpublished_resource_reads_the_legacy_store():
         "densite": "legacy"}
 
 
-def test_a_cellule_fact_is_presented_in_the_scalar_response_layout():
+def test_a_cellule_fact_is_read_generically():
     connection = RecordingConnection(
-        registry=[("densite", "cellule")],
-        fact_row=("densite", "35238", "commune", 12.5, "measured", 4, 10,
-                  "Densité", "hab/km2", "high", "densite", "d-v1", "missing", "v1",
-                  [{"source_id": "census", "name": "Census", "vintage_id": "2020",
-                    "version": "2020", "reference_date": None,
-                    "publication_date": None}]))
-    row = cellule_store.scalar_fact_row(
-        connection, "densite", "commune", "35238",
-        {"value", "support_count", "denominator_count"}, "v1")
-    # The keys are the scalar response's own projection, in its own order: the
-    # Cellule store never invents a second response contract.
-    assert list(row) == ["indicator_id", "territory_id", "territory_type", "value",
-                         "status", "support_count", "denominator_count", "label",
-                         "unit", "direction", "comparison_facet",
-                         "descriptor_version", "absence_rule", "content_version", "sources"]
+        declared_descriptor_row=(
+            "densite", "v1", 1,
+            [{"measure": "densite", "unit": "hab/km2"}],
+            "missing",
+            {"label": "Densit?", "unit": "hab/km2", "direction": "high",
+             "comparison_facet": "densite", "descriptor_version": "d-v1",
+             "allowed_levels": ["commune"]},
+            "v1", "ref-v1"),
+        generic_rows=[
+            ("35238", "commune", "0", {"measure": "densite", "unit": "hab/km2"},
+             1, 12.5, "measured", 4, 10)],
+        provenance_rows=[
+            ("35238", "commune", "0", "census", "2020", "Census", "2020", None, None)])
+    rows, descriptor = cellule_store.read_cellules(
+        connection, "densite", content_version="v1",
+        target_type="commune", target_ids=["35238"])
+    assert descriptor["absence_rule"] == "missing"
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["resource_id"] == "densite"
+    assert row["target_id"] == "35238" and row["target_type"] == "commune"
+    assert row["bloc_key"] == "0" and row["bloc_coordinates"] == {}
+    assert row["position"] == 1
+    assert row["coordinates"] == {"measure": "densite", "unit": "hab/km2"}
     assert row["value"] == 12.5 and row["status"] == "measured"
+    assert row["support_count"] == 4 and row["denominator_count"] == 10
+    assert row["unit"] == "hab/km2"
+    assert row["absence_rule"] == "missing"
     assert row["content_version"] == "v1"
-    assert row["sources"][0]["source_id"] == "census"
-    fact_query, params = connection.calls[-1]
-    assert params == ("v1", "densite", "35238", "commune")
-    for column in ("e.value", "cellule_statut_nom(e.code)", "f.support_count", "f.denominator_count",
-                   "d.descriptor->>'label'", "d.descriptor->>'unit'",
-                   "d.descriptor->>'direction'", "d.descriptor->>'comparison_facet'",
-                   "d.descriptor->>'descriptor_version'",
-                   "FROM cellule_bloc_source fs", "AS sources",
-                   "unnest(f.values, f.statuses)", "cellule_statut_nom"):
+    assert row["sources"] == [{"source_id": "census", "name": "Census",
+                               "vintage_id": "2020", "version": "2020",
+                               "reference_date": None, "publication_date": None}]
+    fact_query = next(query for query, _ in connection.calls
+                      if "unnest(f.values, f.statuses)" in query)
+    # Narrow projection / selected columns contract (restored from scalar_fact_row):
+    # the generic read selects only the cellule fact columns needed to build the
+    # row, not descriptor metadata.
+    for column in ("f.target_id", "f.target_type", "f.bloc_key", "ax.entry",
+                   "e.position", "e.value", "cellule_statut_nom(e.code)",
+                   "f.support_count", "f.denominator_count",
+                   "unnest(f.values, f.statuses)",
+                   "jsonb_array_elements(d.packed_axis)"):
         assert column in fact_query, column
+    for forbidden in ("d.descriptor->>'label'", "d.descriptor->>'unit'",
+                      "d.descriptor->>'direction'", "d.descriptor->>'comparison_facet'",
+                      "d.descriptor->>'descriptor_version'", "AS sources"):
+        assert forbidden not in fact_query, forbidden
+    assert any("FROM cellule_bloc_source fs" in query for query, _ in connection.calls)
 
 
-def test_a_selected_field_projection_stays_narrow():
+def test_generic_read_unpacks_packed_and_length1_blocs_filters_and_absence():
+    # Packed bloc (2 positions) + coordinates filter + statuses.
+    packed_descriptor_row = (
+        "taux", "v2", 2,
+        [{"measure": "a", "unit": "pct"}, {"measure": "b", "unit": "pct"}],
+        "missing",
+        {"label": "Taux", "allowed_levels": ["commune"]},
+        "v2", "ref-v2")
     connection = RecordingConnection(
-        registry=[("densite", "cellule")],
-        fact_row=("densite", "35238", "commune", 12.5, "measured", "Densité",
-                  "hab/km2", "high", "densite", "d-v1", "missing", "v1", []))
-    row = cellule_store.scalar_fact_row(
-        connection, "densite", "commune", "35238", {"value"}, "v1")
-    assert "support_count" not in row and "denominator_count" not in row
-    assert list(row)[:5] == ["indicator_id", "territory_id", "territory_type",
-                             "value", "status"]
+        declared_descriptor_row=packed_descriptor_row,
+        generic_rows=[
+            ("35238", "commune", "0", {"measure": "a", "unit": "pct"}, 1, 1.0, "measured", None, None),
+            ("35238", "commune", "0", {"measure": "b", "unit": "pct"}, 2, None, "not_available", None, None),
+        ],
+        provenance_rows=[
+            ("35238", "commune", "0", "src", "v1", "Source", "1", None, None)])
+    rows, descriptor = cellule_store.read_cellules(
+        connection, "taux", content_version="v2",
+        target_type="commune", target_ids=["35238"])
+    assert [r["position"] for r in rows] == [1, 2]
+    assert rows[0]["value"] == 1.0 and rows[0]["status"] == "measured"
+    assert rows[1]["value"] is None and rows[1]["status"] == "not_available"
+    assert rows[0]["sources"] == rows[1]["sources"]
+    assert rows[0]["coordinates"]["measure"] == "a"
+    assert rows[1]["coordinates"]["measure"] == "b"
+
+    # Coordinates filter keeps only the matching position.
+    filtered, _ = cellule_store.read_cellules(
+        connection, "taux", content_version="v2",
+        target_type="commune", target_ids=["35238"], coordinates={"measure": "b"})
+    assert len(filtered) == 1
+    assert filtered[0]["coordinates"]["measure"] == "b"
+    assert filtered[0]["status"] == "not_available"
+    # Coordinate filter is pushed into SQL (axis expansion runs only on Blocs
+    # already selected by target in the subquery), not applied after unpacking.
+    read_queries = [(q, p) for q, p in connection.calls
+                    if "unnest(f.values, f.statuses)" in q and "FROM cellule_bloc" in q]
+    query, params = read_queries[-1]
+    assert "ax.entry->>%s = %s" in query
+    assert "measure" in params and "b" in params
+    assert "FROM (SELECT * FROM cellule_bloc WHERE" in query
+
+    # Length-1 bloc (scalar-like) unpacks to one row.
+    scalar_connection = RecordingConnection(
+        declared_descriptor_row=(
+            "densite", "v1", 1, [{"measure": "densite", "unit": "hab/km2"}],
+            "missing", {"label": "Densit?", "allowed_levels": ["commune"]}, "v1", "ref-v1"),
+        generic_rows=[
+            ("35238", "commune", "0", {"measure": "densite", "unit": "hab/km2"}, 1, 12.5, "measured", 4, 10)],
+        provenance_rows=[
+            ("35238", "commune", "0", "census", "2020", "Census", "2020", None, None)])
+    scalar_rows, _ = cellule_store.read_cellules(
+        scalar_connection, "densite", content_version="v1",
+        target_type="commune", target_ids=["35238"])
+    assert len(scalar_rows) == 1 and scalar_rows[0]["position"] == 1
+
+    # Absent Cellule versus the absence rule: no stored bloc returns no rows,
+    # but the descriptor still declares the rule for the caller to apply.
+    absent_connection = RecordingConnection(
+        declared_descriptor_row=(
+            "densite", "v1", 1, [{"measure": "densite", "unit": "hab/km2"}],
+            "missing", {"label": "Densit?", "allowed_levels": ["commune"]}, "v1", "ref-v1"),
+        generic_rows=[], provenance_rows=[])
+    absent_rows, absent_descriptor = cellule_store.read_cellules(
+        absent_connection, "densite", content_version="v1",
+        target_type="commune", target_ids=["99999"])
+    assert absent_rows == []
+    assert absent_descriptor["absence_rule"] == "missing"
+    from api.read_rows import absence_rule
+    assert absence_rule(absent_descriptor["absence_rule"]) == "missing"
 
 
 def test_the_descriptor_is_read_from_the_live_version_only():
@@ -230,7 +327,7 @@ def test_every_cellule_relation_is_read_through_the_registry_gate(table):
 
 def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(monkeypatch):
     """#1222: a legacy-only facet route never silently reads tables that no longer
-    hold the resource — and never refuses a resource the registry moved."""
+    hold the resource ??" and never refuses a resource the registry moved."""
     from types import SimpleNamespace
 
     from api import snapshot_reads
@@ -251,15 +348,30 @@ def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(mo
     class Connection:
         def execute(self, query, params=None):
             queries.append(" ".join(query.split()))
+            if "d.axis_length" in query and "FROM cellule_resource_descriptor d" in query:
+                return Result(row=("prix_m2", "v1", 1,
+                                   [{"measure": "prix_m2", "unit": "?/m?"}],
+                                   "missing",
+                                   {"label": "Prix au m?", "unit": "?/m?", "direction": "low",
+                                    "comparison_facet": "prix_m2", "allowed_levels": ["commune"],
+                                    "descriptor_version": "prix-descriptor-v1"},
+                                   "v1", "ref-v1"))
             if "FROM cellule_resource_descriptor d" in query:
-                return Result(row=("prix_m2", "habitat", "Prix au m²", "€/m²", "low",
+                return Result(row=("prix_m2", "habitat", "Prix au m?", "?/m?", "low",
                                    "prix_m2", ["commune"], "transactions", "sparse",
                                    "prix-descriptor-v1"))
             if "SELECT territory_type FROM territory_reference" in query:
                 return Result(row=("commune",))
+            if "unnest(f.values, f.statuses)" in query and "FROM cellule_bloc" in query:
+                return Result(rows=[("35238", "commune", "0",
+                                     {"measure": "prix_m2", "unit": "?/m?"},
+                                     1, 525.0, "measured", 12, 20)])
+            if "FROM cellule_bloc_source fs" in query:
+                return Result(rows=[("35238", "commune", "0", "dvf", "2025", "DVF",
+                                     "2025", None, None)])
             if "FROM cellule_bloc f" in query:
                 return Result(row=("prix_m2", "35238", "commune", 525.0, "measured", 12, 20,
-                                   "Prix au m²", "€/m²", "low", "prix_m2",
+                                   "Prix au m?", "?/m?", "low", "prix_m2",
                                    "prix-descriptor-v1", "missing", "v1", facts["sources"]))
             raise AssertionError(query)
 
@@ -271,7 +383,7 @@ def test_the_scalar_facet_of_a_cellule_stored_resource_is_read_from_the_store(mo
         "reference_content_version": "ref-v1",
         "descriptor_version": "prix-descriptor-v1",
         "descriptor": {"indicator_id": "prix_m2", "theme_id": "habitat",
-                       "label": "Prix au m²", "unit": "€/m²", "direction": "low",
+                       "label": "Prix au m?", "unit": "?/m?", "direction": "low",
                        "comparison_facet": "prix_m2", "allowed_levels": ["commune"],
                        "denominator_semantics": "transactions", "completeness": "sparse",
                        "descriptor_version": "prix-descriptor-v1"},
