@@ -20,10 +20,10 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
   expect_true("distribution_dpe" %in% names(habitat$indicator_pages))
   # DPE is now an ordinary detail-backed profile (ADR-0050 amendment K): comparison
   # is declared per DPE level, no borrowed scalar dependency.
-  expect_null(habitat$indicator_pages$distribution_dpe$comparison$indicator)
-  expect_identical(as.character(unlist(habitat$indicator_pages$distribution_dpe$comparison$details)),
+  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$indicator, "part_passoires")
+  expect_identical(as.character(unlist(habitat$indicator_pages$distribution_dpe$distribution$signature)),
     c("A","B","C","D","E","F","G"))
-  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$detail, "A")
+  expect_identical(habitat$indicator_pages$distribution_dpe$comparison$direction, "low")
   expect_setequal(c("structure_age", details), c("structure_age", "mix_logements", "statut", "type", "age_du_bati",
     "reseaux", "reseaux_par_habitant", "offre_cyclable", "voitures_menage"))
   expect_length(c("structure_age", details, "distribution_dpe"), 10L)
@@ -39,7 +39,7 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
   expect_null(dpe$descriptor[["required_scalar_version"]])
   expect_identical(dpe$descriptor$comparison_detail, "A")
   # DPE now produces real per-level comparisons through the normal profile path.
-  expect_identical(dpe$descriptor$comparison_direction, "high")
+  expect_identical(dpe$descriptor$comparison_direction, "low")
 })
 
 test_that("declared profile comparison publishes fixed-context median, ranks and ties", {
