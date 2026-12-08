@@ -27,6 +27,7 @@ const ticks = computed(() => (props.compact ? [] : (props.tickLabels ?? [])))
   <div
     class="echelle-couleur"
     :data-mode="props.mode ?? 'classes'"
+    :data-compact="props.compact ? '' : undefined"
     :role="props.ariaLabel ? 'img' : undefined"
     :aria-label="props.ariaLabel"
   >
@@ -54,7 +55,10 @@ const ticks = computed(() => (props.compact ? [] : (props.tickLabels ?? [])))
 </template>
 
 <style scoped>
-.echelle-couleur { display: grid; gap: 2px; width: 100%; min-width: 0; }
+.echelle-couleur { display: grid; gap: 2px; width: 100%; min-width: 0; max-width: 20rem; margin-inline: auto; }
+/* La barre d'une Figure est compacte et centrée sous son titre, comme la
+   légende de carte de l'AEDAR ; celle de la boîte à outils remplit sa colonne. */
+.echelle-couleur[data-compact] { max-width: none; margin-inline: 0; }
 .echelle-couleur__barre { display: flex; width: 100%; height: 10px; overflow: hidden; border-radius: 2px; }
 .echelle-couleur__case { flex: 1 1 0; min-width: 0; }
 .echelle-couleur__graduations { position: relative; display: block; height: 1.3em; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
