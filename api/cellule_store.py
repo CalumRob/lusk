@@ -403,17 +403,8 @@ def bloc_keys_present(conn, resource_id, content_version, bloc_keys):
         (keys, resource_id, content_version)).fetchall()}
 
 
-def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
-                  target_ids=None, coordinates=None):
-    """The Cellules of resource R at its live version, for targets T.
-
-    Optionally restricted to coordinates C. Unpacks Blocs into one row per
-    Cellule using the descriptor's packed axis and positions. Values, statuses,
-    units, and sources are returned per Cellule (sources carried by the Bloc).
-    Generic: it knows only resources, versions, targets, coordinates, packed
-    axes and positions, statuses, the absence rule and provenance, all read
-    from the descriptor and the store.
-    """
+def _live_descriptor_row(conn, resource_id, content_version=None):
+    """The descriptor at the resource's live version, or at an exact version."""
     if content_version is None:
         row = conn.execute(
             """SELECT d.resource_id,d.content_version,d.axis_length,d.packed_axis,
@@ -433,18 +424,40 @@ def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
                WHERE d.resource_id=%s AND d.content_version=%s""",
             (resource_id, content_version)).fetchone()
     if not row:
-        return [], None
-    descriptor = dict(zip(
+        return None
+    return dict(zip(
         ("resource_id", "content_version", "axis_length", "packed_axis",
          "absence_rule", "descriptor", "publication_content_version",
          "reference_content_version"), row))
-    version = descriptor["content_version"]
-    packed_axis = descriptor["packed_axis"] or []
-    absence = descriptor["absence_rule"]
-    axis_keys = set().union(*(entry.keys() for entry in packed_axis if isinstance(entry, dict)))
+
+
+def _split_coordinates(packed_axis, coordinates):
+    """Bloc-key coordinates and packed-position coordinates, by the declared axis."""
+    axis_keys = set().union(
+        *(entry.keys() for entry in (packed_axis or []) if isinstance(entry, dict)))
     coord_filters = dict(coordinates or {})
-    bloc_coord_filters = {k: v for k, v in coord_filters.items() if k not in axis_keys}
-    position_coord_filters = {k: v for k, v in coord_filters.items() if k in axis_keys}
+    return ({key: value for key, value in coord_filters.items() if key not in axis_keys},
+            {key: value for key, value in coord_filters.items() if key in axis_keys})
+
+
+def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
+                  target_ids=None, coordinates=None):
+    """The Cellules of resource R at its live version, for targets T.
+
+    Optionally restricted to coordinates C. Unpacks Blocs into one row per
+    Cellule using the descriptor's packed axis and positions. Values, statuses,
+    units, and sources are returned per Cellule (sources carried by the Bloc).
+    Generic: it knows only resources, versions, targets, coordinates, packed
+    axes and positions, statuses, the absence rule and provenance, all read
+    from the descriptor and the store.
+    """
+    descriptor = _live_descriptor_row(conn, resource_id, content_version)
+    if not descriptor:
+        return [], None
+    version = descriptor["content_version"]
+    absence = descriptor["absence_rule"]
+    bloc_coord_filters, position_coord_filters = _split_coordinates(
+        descriptor["packed_axis"], coordinates)
     bloc_key_filter = encode_bloc_key(bloc_coord_filters) if bloc_coord_filters else None
 
     clauses, params = _bloc_where(resource_id, version, target_type, target_ids,
@@ -769,27 +782,6 @@ def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
          territory_id, position, position, bloc_key, bloc_key)).fetchall()
 
 
-def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members,
-                    position=None):
-    """Every selected member's published position, for ``member_ranks``."""
-    ids = sorted({str(resource_id) for resource_id in resource_ids})
-    if not ids:
-        return []
-    return conn.execute(
-        """SELECT t.resource_id,t.territory_id,cellule_statut_nom(e.code),e.rank,e.tie_count,
-                  e.rank_size,
-                  """ + _TERRITORY_VALIDITY + """ AS result_valid
-           FROM cellule_comparison_territory t
-           """ + _TERRITORY_ELEMENTS + """
-           JOIN resource_publication p ON p.resource_id=t.resource_id
-             AND p.content_version=t.content_version AND NOT p.retired
-           WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
-             AND t.cohort_type=%s AND t.territory_id=ANY(%s)
-             AND (%s::int IS NULL OR e.position=%s)
-           ORDER BY t.resource_id,t.territory_id""",
-        (ids, context, group_id, cohort_type, list(members), position, position)).fetchall()
-
-
 def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, bloc_key=None):
     """Comparison lineage rows, in ``comparison_source_lineage``'s read shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
@@ -807,6 +799,183 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, b
              AND (%s::text IS NULL OR l.bloc_key=%s)
            ORDER BY l.resource_id,l.source_id,l.vintage_id""",
         (ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
+
+
+class ComparisonGroupRow(NamedTuple):
+    """One Cellule's published group statistic and its evidence counts."""
+    bloc_key: str
+    position: int
+    statistic: str
+    value: float | None
+    member_count: int
+    eligible_count: int
+    missing_count: int
+    lineage_source_count: int
+    statistic_valid: bool
+
+
+class ComparisonTerritoryRow(NamedTuple):
+    """One Cellule of one territory's published position."""
+    bloc_key: str
+    position: int
+    value: float | None
+    status: str | None
+    rank: int | None
+    tie_count: int | None
+    rank_size: int | None
+    result_valid: bool
+
+
+class ComparisonPeerRow(NamedTuple):
+    """One Cellule of one selected member's published position."""
+    territory_id: str
+    bloc_key: str
+    position: int
+    status: str | None
+    rank: int | None
+    tie_count: int | None
+    rank_size: int | None
+    result_valid: bool
+
+
+class ComparisonSourceRow(NamedTuple):
+    """One Bloc's lineage record (lineage is stored per Bloc, not per position)."""
+    source_id: str
+    vintage_id: str
+    name: str
+    version: str
+    reference_date: str | None
+    publication_date: str | None
+    content_version: str
+    bloc_key: str
+
+
+class ComparisonRows(NamedTuple):
+    """One resource's published comparison, every part per Cellule."""
+    groups: list
+    territories: list
+    peers: list
+    sources: list
+
+
+def _comparison_coordinate_filter(alias, bloc_key, position_filters):
+    """SQL narrowing a comparison's packed unnest to one Cellule, and its params.
+
+    The filter has ``read_cellules``' shape: a Bloc-key coordinate selects the
+    Bloc, a packed-axis coordinate selects positions of it through the declared
+    axis. Lineage carries no position, so its reader applies the Bloc part only.
+    """
+    join = ""
+    clauses = []
+    params = []
+    if position_filters:
+        join = ("""
+            JOIN cellule_resource_descriptor d
+              ON d.resource_id=""" + alias + """.resource_id
+             AND d.content_version=""" + alias + """.content_version
+            JOIN LATERAL jsonb_array_elements(d.packed_axis)
+              WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position""")
+        for key, value in position_filters.items():
+            clauses.append("ax.entry->>%s = %s")
+            params.extend([key, str(value)])
+    if bloc_key is not None:
+        clauses.append(alias + ".bloc_key = %s")
+        params.append(bloc_key)
+    where = "".join("\n              AND " + clause for clause in clauses)
+    return join, where, params
+
+
+def _comparison_coordinates(conn, resource_id, coordinates):
+    """The Bloc-key and packed-position filters of a comparison read."""
+    if not coordinates:
+        return None, {}
+    descriptor = _live_descriptor_row(conn, resource_id)
+    bloc_filters, position_filters = _split_coordinates(
+        descriptor["packed_axis"] if descriptor else [], coordinates)
+    return (encode_bloc_key(bloc_filters) if bloc_filters else None), position_filters
+
+
+def read_comparison_cellules(conn, resource_id, *, context, group_id, cohort_type,
+                             territory_id=None, members=None, coordinates=None):
+    """One resource R's published comparison for one context, per Cellule.
+
+    Generic comparison read: it knows only resources, contexts, groups, cohorts,
+    Cellules (Bloc key and packed position), members and the stored comparison
+    arrays -- no shape and no family. It returns the group statistic, the focal
+    territory's position (when ``territory_id`` is given), every listed member's
+    position (when ``members`` is given) and the Bloc lineage rows.
+
+    ``coordinates`` has ``read_cellules``' filter shape: Bloc-key coordinates
+    select a Bloc, packed-axis coordinates select positions of it. Lineage is
+    stored per Bloc, so a position coordinate does not narrow it.
+    """
+    bloc_key, position_filters = _comparison_coordinates(conn, resource_id, coordinates)
+    group_join, group_where, group_params = _comparison_coordinate_filter(
+        "g", bloc_key, position_filters)
+    groups = [ComparisonGroupRow(*row) for row in conn.execute(
+        """SELECT g.bloc_key,e.position,g.statistic,e.value,
+                  g.member_count,g.eligible_count,g.missing_count,
+                  g.lineage_source_count,
+                  ((g.eligible_count=0 AND e.value IS NULL) OR
+                   (g.eligible_count>0 AND e.value IS NOT NULL AND
+                    e.value NOT IN ('Infinity'::float8,'-Infinity'::float8,
+                      'NaN'::float8))) AS statistic_valid
+           FROM cellule_comparison_group g
+           CROSS JOIN LATERAL unnest(g.statistic_values)
+             WITH ORDINALITY AS e(value, position)
+           JOIN resource_publication p ON p.resource_id=g.resource_id
+             AND p.content_version=g.content_version AND NOT p.retired""" + group_join + """
+           WHERE g.resource_id=%s AND g.comparison_context=%s
+             AND g.group_id=%s AND g.cohort_type=%s""" + group_where + """
+           ORDER BY g.bloc_key,e.position""",
+        (resource_id, context, group_id, cohort_type, *group_params)).fetchall()]
+    territory_join, territory_where, territory_params = _comparison_coordinate_filter(
+        "t", bloc_key, position_filters)
+    territories = [] if territory_id is None else [ComparisonTerritoryRow(*row)
+        for row in conn.execute(
+            """SELECT t.bloc_key,e.position,e.value,cellule_statut_nom(e.code),
+                      e.rank,e.tie_count,e.rank_size,
+                      """ + _TERRITORY_VALIDITY + """ AS result_valid
+               FROM cellule_comparison_territory t
+               """ + _TERRITORY_ELEMENTS + """
+               JOIN resource_publication p ON p.resource_id=t.resource_id
+                 AND p.content_version=t.content_version AND NOT p.retired""" + territory_join + """
+               WHERE t.resource_id=%s AND t.comparison_context=%s
+                 AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s""" + territory_where + """
+               ORDER BY t.bloc_key,e.position""",
+            (resource_id, context, group_id, cohort_type, territory_id,
+             *territory_params)).fetchall()]
+    peer_join, peer_where, peer_params = _comparison_coordinate_filter(
+        "t", bloc_key, position_filters)
+    peers = [] if members is None else [ComparisonPeerRow(*row)
+        for row in conn.execute(
+            """SELECT t.territory_id,t.bloc_key,e.position,cellule_statut_nom(e.code),
+                      e.rank,e.tie_count,e.rank_size,
+                      """ + _TERRITORY_VALIDITY + """ AS result_valid
+               FROM cellule_comparison_territory t
+               """ + _TERRITORY_ELEMENTS + """
+               JOIN resource_publication p ON p.resource_id=t.resource_id
+                 AND p.content_version=t.content_version AND NOT p.retired""" + peer_join + """
+               WHERE t.resource_id=%s AND t.comparison_context=%s
+                 AND t.group_id=%s AND t.cohort_type=%s
+                 AND t.territory_id=ANY(%s::text[])""" + peer_where + """
+               ORDER BY t.territory_id,t.bloc_key,e.position""",
+            (resource_id, context, group_id, cohort_type, list(members),
+             *peer_params)).fetchall()]
+    sources = [ComparisonSourceRow(*row) for row in conn.execute(
+        """SELECT l.source_id,l.vintage_id,sd.name,sv.version,sv.reference_date,
+                  sv.publication_date,l.content_version,l.bloc_key
+           FROM cellule_comparison_source l
+           JOIN source_dataset sd ON sd.source_id=l.source_id
+           JOIN source_vintage sv ON sv.source_id=l.source_id
+             AND sv.vintage_id=l.vintage_id
+           WHERE l.resource_id=%s AND l.comparison_context=%s
+             AND l.group_id=%s AND l.cohort_type=%s""" +
+        ("" if bloc_key is None else "\n             AND l.bloc_key=%s") + """
+           ORDER BY l.source_id,l.vintage_id""",
+        ((resource_id, context, group_id, cohort_type)
+         + (() if bloc_key is None else (bloc_key,)))).fetchall()]
+    return ComparisonRows(groups, territories, peers, sources)
 
 
 

@@ -617,3 +617,138 @@ def test_a_cellule_descriptor_carries_a_declared_absence_rule():
     assert descriptor["absence_rule"] in ABSENCE_RULES
     # The one validator accepts it (no second implementation).
     assert absence_rule(descriptor["absence_rule"]) == descriptor["absence_rule"]
+
+
+class ComparisonConnection:
+    """Answers the generic comparison read's queries; anything else is a failure."""
+
+    def __init__(self, group_rows=(), territory_rows=(), peer_rows=(),
+                 source_rows=(), packed_axis=()):
+        self.group_rows = list(group_rows)
+        self.territory_rows = list(territory_rows)
+        self.peer_rows = list(peer_rows)
+        self.source_rows = list(source_rows)
+        self.packed_axis = packed_axis
+        self.calls = []
+
+    def execute(self, query, params=None):
+        self.calls.append((query, params))
+        if "FROM cellule_comparison_group g" in query:
+            return Result(rows=self.group_rows)
+        if "FROM cellule_comparison_territory t" in query:
+            if "t.territory_id=ANY(%s::text[])" in query:
+                return Result(rows=self.peer_rows)
+            return Result(rows=self.territory_rows)
+        if "FROM cellule_comparison_source l" in query:
+            return Result(rows=self.source_rows)
+        if "FROM cellule_resource_descriptor d" in query:
+            return Result(row=("distribution_dpe", "v1", len(self.packed_axis) or 1,
+                               self.packed_axis, "missing", {}, "v1", "ref-v1"))
+        raise AssertionError(query)
+
+
+def test_a_comparison_is_read_generically_per_cellule():
+    """#1345: one generic read of group statistic, territory position and lineage.
+
+    The rows carry the Cellule identity (Bloc key, packed position), so a
+    resource with several Cellules (a profile's A-G) is read by the same code as
+    a scalar's one. No shape or family name is known here.
+    """
+    connection = ComparisonConnection(
+        group_rows=[("0", 1, "median", 0.8, 3, 2, 1, 2, True)],
+        territory_rows=[("0", 1, 0.9, "measured", 2, 1, 3, True)],
+        source_rows=[("src", "v1", "Source", "2024", None, None, "v1", "0")])
+    read = cellule_store.read_comparison_cellules(
+        connection, "part_passoires", context="default", group_id="commune:g1",
+        cohort_type="commune", territory_id="c1")
+    assert read.groups == [("0", 1, "median", 0.8, 3, 2, 1, 2, True)]
+    assert read.territories == [("0", 1, 0.9, "measured", 2, 1, 3, True)]
+    assert read.peers == []
+    assert read.sources == [("src", "v1", "Source", "2024", None, None, "v1", "0")]
+    group_query, group_params = next(
+        call for call in connection.calls if "unnest(g.statistic_values)" in call[0])
+    # The group read keeps the Cellule identity and the stored arrays' positions.
+    for column in ("g.bloc_key", "e.position", "g.member_count", "g.eligible_count",
+                   "g.missing_count", "g.lineage_source_count"):
+        assert column in group_query, column
+    assert group_params == ("part_passoires", "default", "commune:g1", "commune")
+    territory_query, territory_params = next(
+        call for call in connection.calls if "FROM cellule_comparison_territory t" in call[0])
+    # The one validity law, not a second copy of it.
+    assert cellule_store._TERRITORY_VALIDITY in territory_query
+    assert territory_params == ("part_passoires", "default", "commune:g1", "commune", "c1")
+    source_query, source_params = next(
+        call for call in connection.calls if "FROM cellule_comparison_source l" in call[0])
+    assert "l.content_version" in source_query
+    assert source_params == ("part_passoires", "default", "commune:g1", "commune")
+
+
+def test_comparison_peers_are_read_only_when_members_are_asked():
+    connection = ComparisonConnection(
+        group_rows=[("0", 1, "median", 0.8, 3, 2, 1, 2, True)],
+        territory_rows=[("0", 1, 0.9, "measured", 2, 1, 3, True)],
+        peer_rows=[("c1", "0", 1, "measured", 2, 1, 3, True),
+                   ("c2", "0", 1, "suppressed", None, None, None, True)])
+    without = cellule_store.read_comparison_cellules(
+        connection, "part_passoires", context="default", group_id="g",
+        cohort_type="commune", territory_id="c1")
+    assert without.peers == []
+    assert not any("t.territory_id=ANY" in query for query, _ in connection.calls)
+    with_members = cellule_store.read_comparison_cellules(
+        connection, "part_passoires", context="default", group_id="g",
+        cohort_type="commune", territory_id="c1", members=["c1", "c2"])
+    assert with_members.peers == [
+        ("c1", "0", 1, "measured", 2, 1, 3, True),
+        ("c2", "0", 1, "suppressed", None, None, None, True)]
+    peer_query, peer_params = next(
+        call for call in connection.calls if "t.territory_id=ANY" in call[0])
+    assert cellule_store._TERRITORY_VALIDITY in peer_query
+    assert peer_params == ("part_passoires", "default", "g", "commune", ["c1", "c2"])
+
+
+def test_comparison_reads_without_a_focal_territory_skip_its_position():
+    """A lineage-only caller asks for sources; no territory position is invented."""
+    connection = ComparisonConnection(
+        group_rows=[], source_rows=[("src", "v1", "Source", "2024", None, None, "v1", "0")])
+    read = cellule_store.read_comparison_cellules(
+        connection, "part_passoires", context="default", group_id="g",
+        cohort_type="commune")
+    assert read.territories == []
+    assert read.sources
+    assert not any("FROM cellule_comparison_territory t" in query
+                   for query, _ in connection.calls)
+
+
+def test_a_comparison_coordinate_selects_a_bloc_key_or_a_packed_position():
+    """#1345: the comparison read's coordinate filter has read_cellules' shape."""
+    packed_axis = [{"detail": "A", "sex": "F"}, {"detail": "G", "sex": "F"}]
+    connection = ComparisonConnection(packed_axis=packed_axis)
+    # A packed-axis coordinate filters positions through the declared axis.
+    cellule_store.read_comparison_cellules(
+        connection, "distribution_dpe", context="default", group_id="g",
+        cohort_type="commune", territory_id="c1", coordinates={"detail": "A"})
+    group_query, group_params = next(
+        call for call in connection.calls if "unnest(g.statistic_values)" in call[0])
+    assert "JOIN LATERAL jsonb_array_elements(d.packed_axis)" in group_query
+    assert "ax.entry->>%s = %s" in group_query
+    assert group_params[:4] == ("distribution_dpe", "default", "g", "commune")
+    assert group_params[4:] == ("detail", "A")
+    # A Bloc-key coordinate narrows every comparison query (lineage carries the
+    # Bloc key but no packed position).
+    connection = ComparisonConnection(packed_axis=packed_axis)
+    cellule_store.read_comparison_cellules(
+        connection, "distribution_dpe", context="default", group_id="g",
+        cohort_type="commune", territory_id="c1",
+        coordinates={"typequ": "A104"})
+    for query, params in connection.calls:
+        if "FROM cellule_comparison_source l" in query:
+            assert "l.bloc_key=%s" in query and params[-1] == "typequ:A104"
+        elif "FROM cellule_comparison_group g" in query:
+            assert "g.bloc_key = %s" in query and params[-1] == "typequ:A104"
+    # No coordinate, no axis join: a scalar's read is the plain one.
+    connection = ComparisonConnection()
+    cellule_store.read_comparison_cellules(
+        connection, "part_passoires", context="default", group_id="g",
+        cohort_type="commune", territory_id="c1")
+    assert not any("jsonb_array_elements(d.packed_axis)" in query
+                   for query, _ in connection.calls)
