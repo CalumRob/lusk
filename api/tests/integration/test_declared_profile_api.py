@@ -925,7 +925,7 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             scalar_coordinate = client.post('/api/resources/read', json={
                 **selected, "coordinates": {"detail": ["A"]}})
             assert scalar_coordinate.status_code == 200, scalar_coordinate.text
-            assert scalar_coordinate.json()["result"]["source_facet"] == {"detail": "A", "sex": None}"
+            assert scalar_coordinate.json()["result"]["source_facet"] == {"detail": "A", "sex": None}
             assert scalar_coordinate.json()["result"]["median"] == pytest.approx(.15)
             fixed_coordinate = client.post('/api/resources/read', json={
                 "resource": "distribution_dpe",
