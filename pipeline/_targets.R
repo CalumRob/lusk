@@ -686,15 +686,8 @@ profile_artifacts_themes <- function(themes = THEMES_RUN, sortie = SORTIE_RUN) {
     metadata <- as.name(paste0("metadata_", name))
     expressions <- c(expressions, list(bquote({
       if (length(profile_serving_owners(.(metadata)))) {
-        binding_ <- if (length(profile_serving_scalar_owners(.(metadata))) &&
-            profile_scalar_binding_inputs_available(.(sortie))) {
-          profile_scalar_binding(.(sortie))
-        } else {
-          NULL
-        }
-        if (!is.null(binding_)) cache_profile_scalar_binding(binding_, .(sortie))
         result_[[.(name)]] <- materialize_theme_profile_artifacts(
-          .(payload), .(metadata), vintages_, .(name), .(sortie), binding_)
+          .(payload), .(metadata), vintages_, .(name), .(sortie))
       }
     })))
   }

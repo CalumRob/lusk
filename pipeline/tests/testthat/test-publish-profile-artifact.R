@@ -109,8 +109,8 @@ test_that("DPE detail-backed profile materializes without any scalar binding (#1
   expect_true("distribution_dpe" %in% names(published))
   expect_true(all(c("mix_logements", "statut", "type", "age_du_bati") %in% names(published)))
   restored <- read_profile_serving_artifact(file.path(root, "profile-serving", "distribution_dpe"), "distribution_dpe")
-  expect_null(restored$descriptor$comparison_scalar)
-  expect_null(restored$descriptor$required_scalar_version)
+  expect_null(restored$descriptor[["comparison_scalar"]])
+  expect_null(restored$descriptor[["required_scalar_version"]])
   expect_identical(restored$descriptor$comparison_detail, "A")
 })
 
@@ -124,8 +124,8 @@ test_that("DPE profile artifact round-trips as a normal detail-backed profile wi
   restored <- read_profile_serving_artifact(directory, "distribution_dpe")
   expect_identical(restored$descriptor$indicator_id, "distribution_dpe")
   expect_identical(restored$descriptor$comparison_detail, "A")
-  expect_null(restored$descriptor$comparison_scalar)
-  expect_null(restored$descriptor$required_scalar_version)
+  expect_null(restored$descriptor[["comparison_scalar"]])
+  expect_null(restored$descriptor[["required_scalar_version"]])
   expect_identical(profile_content_version(restored), profile_content_version(projected))
 })
 

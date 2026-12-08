@@ -114,10 +114,6 @@
       lignes_attendues[[table]], colonnes_tableau[[table]])
 }
 
-.adoption_dependants_vivants <- function(con, scalaire)
-  .adoption_query(con, paste0("SELECT indicator_id,required_scalar_version FROM ",
-    "profile_descriptor WHERE comparison_scalar=$1 ORDER BY indicator_id"), list(scalaire))
-
 lire_live_scalaire <- function(con, ressource, reference, lignes_attendues, colonnes_tableau = list(),
                               colonnes_stockage = list()) {
   id <- as.character(ressource)
@@ -135,22 +131,8 @@ lire_live_scalaire <- function(con, ressource, reference, lignes_attendues, colo
   if (nrow(out$scalar_descriptor) != 1L)
     stop(paste0("adoption : descripteur scalaire absent ou multiple pour ", id), call. = FALSE)
   out <- .adoption_ajouter_sources(con, out, lignes_attendues, colonnes_stockage)
-  # The live GLOBAL comparison marker, read only to VERIFY the global-token chain
-  # (adoption_liaisons_globales.R); it is never written back into compared rows.
-  marqueur <- .adoption_query(con,
-    "SELECT content_version,scalar_content_version FROM scalar_comparison_publication WHERE singleton")
-  scalaire <- .adoption_query(con,
-    "SELECT content_version FROM table_publication WHERE table_name='scalar_observation'")
-  premier <- function(x, champ) if (nrow(x)) as.character(x[[champ]][[1L]]) else NA_character_
-  attr(out, "marqueurs_globaux") <- list(
-    comparison_content_version = premier(marqueur, "content_version"),
-    comparison_scalar_input = premier(marqueur, "scalar_content_version"),
-    scalar_content_version = premier(scalaire, "content_version"))
-  # An existing per-resource marker is read here so adoption can refuse a divergent one
+  # Existing per-resource marker is read so adoption can refuse a divergent one
   # (adoption_marqueurs.R) and never overwrite it.
-  # Live profiles bound to this scalar (profile_reads.py:52 compares their
-  # required_scalar_version with this scalar's marker), whatever the adopted subset.
-  attr(out, "dependants_vivants") <- .adoption_dependants_vivants(con, id)
   attr(out, "marqueur_existant") <- .adoption_query(con, paste0(
     "SELECT indicator_id,content_version,scalar_content_version,reference_content_version,",
     "group_row_count,territory_row_count,lineage_row_count ",
@@ -176,17 +158,6 @@ lire_live_profil_declare <- function(con, ressource, reference, lignes_attendues
   if (nrow(out$profile_descriptor) != 1L)
     stop(paste0("adoption : descripteur de profil absent ou multiple pour ", id), call. = FALSE)
   out <- .adoption_ajouter_sources(con, out, lignes_attendues, colonnes_stockage)
-  # The live GLOBAL markers, read only to VERIFY the global-token chain
-  # (adoption_liaisons_globales.R); they are never written into compared rows.
-  scalaire <- .adoption_query(con,
-    "SELECT content_version FROM table_publication WHERE table_name='scalar_observation'")
-  comparaison <- .adoption_query(con, paste0("SELECT content_version,profile_content_version ",
-    "FROM profile_comparison_publication WHERE singleton=true"))
-  premier <- function(x, champ) if (nrow(x)) as.character(x[[champ]][[1L]]) else NA_character_
-  attr(out, "marqueurs_globaux") <- list(
-    scalar_content_version = premier(scalaire, "content_version"),
-    comparison_content_version = premier(comparaison, "content_version"),
-    profile_content_version = premier(comparaison, "profile_content_version"))
   attr(out, "marqueur_existant") <- .adoption_query(con, paste0(
     "SELECT indicator_id,content_version,profile_content_version,reference_content_version,",
     "group_row_count,territory_row_count,lineage_row_count ",

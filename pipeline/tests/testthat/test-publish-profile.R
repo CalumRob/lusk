@@ -35,8 +35,8 @@ test_that("ADR-0039 comparison family inventory covers in-scope publisher famili
       type=as.character(habitat_rows$type))))
   dpe <- project_dpe_profile(habitat_canonical, habitat)
   expect_identical(dpe$descriptor$indicator_id, "distribution_dpe")
-  expect_null(dpe$descriptor$comparison_scalar)
-  expect_null(dpe$descriptor$required_scalar_version)
+  expect_null(dpe$descriptor[["comparison_scalar"]])
+  expect_null(dpe$descriptor[["required_scalar_version"]])
   expect_identical(dpe$descriptor$comparison_detail, "A")
   # DPE now produces real per-level comparisons through the normal profile path.
   expect_identical(dpe$descriptor$comparison_direction, "high")

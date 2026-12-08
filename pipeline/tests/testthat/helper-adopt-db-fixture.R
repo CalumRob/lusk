@@ -63,23 +63,9 @@
   p
 }
 
-.adopt_db_profile_projection <- function(source, id, reference, scalar_version = NULL,
-                                         comparison_scalar = NULL, scalar_descriptor = NULL) {
+.adopt_db_profile_projection <- function(source, id, reference) {
   descriptor <- source$descriptor
   descriptor$indicator_id <- id
-  descriptor$required_scalar_version <- scalar_version
-  descriptor$comparison_scalar <- comparison_scalar
-  if (!is.null(comparison_scalar)) {
-    if (is.null(scalar_descriptor) || nrow(scalar_descriptor) != 1L)
-      stop("DPE-like fixture requires its scalar descriptor", call. = FALSE)
-    scalaire <- as.list(scalar_descriptor[1L, , drop = FALSE])
-    descriptor$unit <- as.character(scalaire$unit)[[1L]]
-    descriptor$comparison_direction <- as.character(scalaire$direction)[[1L]]
-    descriptor$levels <- as.character(unlist(scalaire$allowed_levels, use.names = FALSE))
-    descriptor$comparison_scalar <- as.character(scalaire$indicator_id)[[1L]]
-    descriptor$comparison_detail <- NA_character_
-    descriptor$comparison_sex <- NA_character_
-  }
   eligible <- reference$rows[reference$rows$territory_type %in% descriptor$levels,
                             c("territory_id", "territory_type"), drop = FALSE]
   details <- source$axes$axis_key[source$axes$axis_name == "detail"]
@@ -268,10 +254,8 @@
   }
   scalar_version <- scalar_content_version(scalar)
   write_scalar_serving_artifact(scalar, file.path(sortie, "scalar-serving", "demographie"))
-  # A real kept sortie records the global scalar token the profiles were bound to
-  # (run_pipeline.R: cache_profile_scalar_binding(profile_binding, sortie)). Adoption
-  # attests the live global binding against exactly this file.
-  cache_profile_scalar_binding(scalar_version, sortie)
+
+  # #1340: no profile scalar-binding cache remains.
   snapshot <- list(scalar = scalar,
     comparison = project_scalar_comparisons(scalar, reference$rows, scalar_version,
       reference$content_version), retired_indicator_ids = character())
@@ -280,14 +264,11 @@
   habitat <- payload_habitat()
   structure_source <- project_structure_age_profile(payload, lire_theme_metadata("demographie"))
   structure_age <- .adopt_db_profile_projection(structure_source, "structure_age", reference)
-  dpe_source <- project_dpe_profile(habitat, lire_theme_metadata("habitat"), scalar_version)
-  dpe <- .adopt_db_profile_projection(dpe_source, "distribution_dpe", reference,
-    scalar_version = scalar_version, comparison_scalar = "part_passoires",
-    scalar_descriptor = passoires$descriptors)
+  dpe_source <- project_dpe_profile(habitat, lire_theme_metadata("habitat"))
+  dpe <- .adopt_db_profile_projection(dpe_source, "distribution_dpe", reference)
   write_profile_serving_artifact(structure_age,
     file.path(sortie, "profile-serving", "structure_age"))
-  write_profile_serving_artifact(dpe, file.path(sortie, "profile-serving", "distribution_dpe"),
-    scalar_binding = scalar_version)
+  write_profile_serving_artifact(dpe, file.path(sortie, "profile-serving", "distribution_dpe"))
 
   serie <- .adopt_db_series_projection(
     jsonlite::read_json(milieux_metadata_path, simplifyVector = FALSE), reference$rows)

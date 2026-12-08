@@ -8,10 +8,7 @@
 #     `resource_publication.reference_content_version` ;
 #   * `comparison_source_lineage.comparison_content_version == marker.content_version` ;
 #   * profil : `profile_comparison_group/territory.profile_content_version ==
-#     marker.profile_content_version` ;
-#   * profil lié à un scalaire : `scalar_resource_comparison_publication.
-#     scalar_content_version == profile_descriptor.required_scalar_version`
-#     (profile_reads.py:focal_profiles).
+#     marker.profile_content_version`.
 # Les lignes vivantes portent les jetons GLOBAUX d'aujourd'hui : l'adoption les REPORTE
 # tels quels dans le marqueur, par les MÊMES écrivains que `apply`, sans jamais réécrire
 # une ligne. Elle n'INVENTE jamais un jeton : sans jeton vivant à reporter (alors que la
@@ -21,10 +18,8 @@
 # (`ordered_series_comparison_publication` par dataset, `observed_collection_comparison_
 # publication` par indicateur, `aedar_comparison_publication` singleton) existent déjà.
 #
-# Un profil dont la comparaison est un simple GABARIT sans ligne (profil lié à un
-# scalaire, p. ex. distribution_dpe) n'a aucun jeton vivant à reporter et l'API ne lit
-# jamais son marqueur (profile_reads/snapshot_reads ne le demandent que pour les profils
-# sans `comparison_scalar`) : l'adoption n'en écrit pas ; le prochain `apply` l'écrit.
+# Un profil sans lignes de comparaison publiées n'a aucun jeton vivant à reporter
+# et l'API ne lit pas son marqueur : l'adoption n'en écrit pas ; le prochain `apply` l'écrit.
 
 .jeton_vivant_unique <- function(ressource, ...) {
   valeurs <- unique(as.character(unlist(list(...), use.names = FALSE)))
@@ -76,15 +71,8 @@ planifier_marqueur_adoption_scalaire <- function(ressource, artefact, live, refe
   lignage <- live$comparison_source_lineage
   jeton <- .jeton_vivant_requis(ressource, "comparison_source_lineage.comparison_content_version",
                                 lignage$comparison_content_version)
-  # La liaison du profil : `scalar_content_version` du marqueur DOIT valoir le
-  # `required_scalar_version` que portent les profils vivants qui en dépendent
-  # (profile_reads.py:focal_profiles). Ce jeton a déjà été prouvé (version des faits de
-  # l'artefact, ou chaîne globale attestée par la sortie) avant d'arriver ici.
-  # The dependents are read from the LIVE `profile_descriptor` in the same session
-  # (lire_live_scalaire), not from the artefacts of this run: whatever subset is adopted,
-  # a live dependent absent from the run still constrains the token the API will check.
-  portes <- attr(live, "dependants_vivants")$required_scalar_version
-  faits <- .jeton_vivant_unique(ressource, portes) %||% as.character(comparaison$scalar_content_version)
+  # #1340: no borrowed scalar dependency; keep the live comparison fact token as-is.
+  faits <- as.character(comparaison$scalar_content_version)
   valeurs <- list(content_version = jeton, scalar_content_version = faits,
     reference_content_version = as.character(reference$version),
     group_row_count = .nb_lignes(live$scalar_comparison_group),

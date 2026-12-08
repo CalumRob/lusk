@@ -1,9 +1,6 @@
 # Scoped retained publication plan (#995) ---------------------------------------
 # A scoped scalar publication does not republish the whole retained backend. It
-# derives the registered dependency closure from the producer metadata:
-#   - the scalar snapshot + its comparison (whole-snapshot writer);
-#   - every declared profile whose `required_scalar_version` names a scalar
-#     resource in that scope (per-resource dependency closure).
+# publishes the scalar snapshot + its comparison and the declared profiles.
 # The territory reference must match the target generation but is never
 # rewritten by this path.
 #

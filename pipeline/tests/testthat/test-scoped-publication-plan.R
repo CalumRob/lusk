@@ -62,7 +62,7 @@ scoped_marker_fixture <- function() {
       reference_content_version = "ref-v1", stringsAsFactors = FALSE),
     profile_descriptors = data.frame(
       indicator_id = "distribution_dpe", descriptor_version = "dpe-v1",
-      required_scalar_version = "scalar-base", stringsAsFactors = FALSE))
+      stringsAsFactors = FALSE))
 }
 
 scoped_plan_fixture <- function() {
@@ -75,7 +75,7 @@ scoped_plan_fixture <- function() {
     current_profile_comparison_version = "profile-comparison-base",
     current_profile_descriptors = data.frame(
       indicator_id = "distribution_dpe", descriptor_version = "dpe-v1",
-      required_scalar_version = "scalar-base", stringsAsFactors = FALSE))
+      stringsAsFactors = FALSE))
 }
 
 test_that("the scoped delta accepts exactly one side carrying the indicators", {

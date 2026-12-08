@@ -48,11 +48,8 @@ comparer_adoption_artefacts <- function(artefacts, lectures, attestations = list
     comparaison <- tryCatch({
       if (inherits(lectures[[id]], "error")) stop(lectures[[id]])
       live <- lectures[[id]]
-      # Explicit, verified global-token chains only (adoption_liaisons_globales.R):
-      # the handler names the columns the chain lets the comparison ignore; the
-      # live rows themselves are never rewritten.
-      ignorer <- if (is.function(handler$liaisons_globales))
-        handler$liaisons_globales(live, artefacts, attestations) else list()
+      # #1340: no borrowed scalar/global-token liaison mechanism remains.
+      ignorer <- list()
       attendu <- if (is.null(lignes_attendues))
         handler$lignes_persistees(artefact) else lignes_attendues[[id]]
       comparaison <- comparer_lignes_persistees(attendu, live,
@@ -259,16 +256,10 @@ adopter_ressources <- function(sortie, dry_run = FALSE, root = NULL, lock = NULL
       absent$parties, ") — zéro connexion, zéro écriture."), comparaisons = absent))
   adopter_artefacts(builds, artefacts, dry_run = dry_run, lock = lock,
     registre = registre, con = con, receipts_dir = receipts_dir, commit_sha = commit_sha,
-    attestations = attestations_sortie_adoption(sortie), attestation = attestation)
+    attestations = list(), attestation = attestation)
 }
 
-# Jetons que la SORTIE a elle-même enregistrés, lus sans connexion : la liaison
-# scalaire d'un profil (scalar-serving/binding.json). Absent => NA, et la chaîne
-# globale d'un profil ne peut alors pas être attestée.
-attestations_sortie_adoption <- function(sortie) {
-  list(scalar_binding = tryCatch(read_profile_scalar_binding(sortie),
-                                 error = function(e) NA_character_))
-}
+# #1340: no sortie scalar-binding attestation remains.
 
 imprimer_adoption <- function(resultat, con = stdout()) {
   for (i in seq_len(nrow(resultat$comparaisons))) {

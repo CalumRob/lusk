@@ -456,9 +456,6 @@ assert_bridge_markers <- function(markers, expected) {
   profile <- markers$profile_descriptor
   if (nrow(profile) != 1L) {
     add("profile_descriptor[distribution_dpe]", NA_character_, "exactly one marker")
-  } else {
-    add("profile_descriptor[distribution_dpe].required_scalar_version",
-        profile$required_scalar_version[[1L]], expected[["scalar"]])
   }
 
   result <- if (length(mismatches)) do.call(rbind, mismatches) else data.frame(
@@ -730,27 +727,7 @@ run_offre_tc_bridge <- function(mode = c("dry-run", "publish"), env = Sys.getenv
 }
 
 
-# --- Review fix 4: profile hash lineage from live-read projections ------------
-# The DPE descriptor hash, the declared_profile marker and the profile comparison
-# marker all chain from required_scalar_version. The #1068 path refreshes the
-# profile ARTIFACT metadata-only and re-runs the registered profile publisher.
-# Here the artifacts are lost, so the same producer functions run over profile
-# projections read back from the LIVE serving rows. No hash is hand-built.
-bridge_recompute_profile_descriptor_version <- function(owner, descriptor, axes,
-                                                        metadata) {
-  binding <- descriptor$required_scalar_version
-  if (is.null(binding) || length(binding) == 0L || is.na(binding))
-    return(descriptor$descriptor_version)
-  contracts <- if (!is.null(metadata$profile_contracts)) metadata$profile_contracts else metadata
-  contract <- contracts[[owner]]
-  if (!is.list(contract))
-    stop("Recomputing profile lineage requires the producer contract for ", owner,
-         call. = FALSE)
-  without_version <- descriptor
-  without_version$descriptor_version <- NULL
-  # Exactly the hash input of project_dpe_profile() / the producer owners.
-  profile_content_version(list(without_version, axes, contract))
-}
+# #1340: no scalar-backed profile dependency/rebinding remains.
 
 bridge_read_live_profile_projections <- function(con, reader = bridge_live_reader(),
                                                  metadata, new_scalar = NULL) {
@@ -779,7 +756,7 @@ bridge_read_live_profile_projections <- function(con, reader = bridge_live_reade
     owner_axes <- bridge_fresh_frame(owner_axes)
     details <- owner_axes$axis_key[owner_axes$axis_name == "detail"]
     sexes <- owner_axes$axis_key[owner_axes$axis_name == "sex"]
-    scalar_bound <- !is.na(row$required_scalar_version[[1L]])
+    scalar_bound <- FALSE
     descriptor <- list(
       indicator_id = owner, theme_id = as.character(row$theme_id[[1L]]),
       # RPostgres returns text[] as a PostgreSQL array literal ("{a,b}") —
@@ -792,14 +769,8 @@ bridge_read_live_profile_projections <- function(con, reader = bridge_live_reade
       comparison_sex = if (is.na(row$comparison_sex[[1L]])) NA_character_ else as.character(row$comparison_sex[[1L]]),
       comparison_direction = as.character(row$comparison_direction[[1L]]))
     if (scalar_bound) {
-      # Field order mirrors project_dpe_profile() exactly: the descriptor is the
-      # hash input of profile_content_version(), so order is semantic.
-      descriptor$comparison_scalar <- as.character(row$comparison_scalar[[1L]])
-      # #1340: no scalar-backed profile dependency/rebinding.
-      descriptor$required_scalar_version <- NULL
       descriptor$completeness <- as.character(row$completeness[[1L]])
-      descriptor$descriptor_version <- bridge_recompute_profile_descriptor_version(
-        owner, descriptor, owner_axes, metadata)
+      descriptor$descriptor_version <- as.character(row$descriptor_version[[1L]])
     } else {
       descriptor$completeness <- as.character(row$completeness[[1L]])
       # project_structure_age_profile() carries neither field; the detail
@@ -842,20 +813,7 @@ bridge_read_live_profile_projections <- function(con, reader = bridge_live_reade
   profiles
 }
 
-bridge_rebind_profile_lineage <- function(profiles, metadata, new_scalar) {
-  rebound <- profiles
-  for (owner in names(profiles)) {
-    descriptor <- profiles[[owner]]$descriptor
-    if (!is.null(descriptor$required_scalar_version)) {
-      # #1340: no scalar-backed profile dependency/rebinding.
-      descriptor$required_scalar_version <- NULL
-      descriptor$descriptor_version <- bridge_recompute_profile_descriptor_version(
-        owner, descriptor, profiles[[owner]]$axes, metadata)
-      rebound[[owner]]$descriptor <- descriptor
-    }
-  }
-  rebound
-}
+bridge_rebind_profile_lineage <- function(profiles, metadata, new_scalar) profiles
 
 bridge_profile_lineage_tokens <- function(profiles, reference_rows,
                                           reference_version) {

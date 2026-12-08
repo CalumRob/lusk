@@ -100,8 +100,8 @@ test_that("splitter builds DPE as an ordinary detail-backed profile with no scal
     reference = artefacts_fixture_reference(), digests = artefacts_fixture_all_digests())
   version <- resultat$version[resultat$ressource == "distribution_dpe"]
   artefact <- lire_artefact_ressource("distribution_dpe", version, root = root)
-  expect_null(artefact$contenu$descriptor$comparison_scalar)
-  expect_null(artefact$contenu$descriptor$required_scalar_version)
+  expect_null(artefact$contenu$descriptor[["comparison_scalar"]])
+  expect_null(artefact$contenu$descriptor[["required_scalar_version"]])
   expect_identical(artefact$contenu$descriptor$comparison_detail, "A")
 })
 

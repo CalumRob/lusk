@@ -602,9 +602,7 @@ The end-to-end cascade proof lives with the R code
 `LUSK_SCALAR_TEST_*` variables plus `LUSK_SCALAR_TEST_CLEANUP=1`, one random
 schema and fresh `api/schema.sql` (migrations 046/047 parity). It proves
 `apply part_passoires` republishes `part_passoires` and `distribution_dpe` in
-one transaction while every other resource stays byte-identical; that the DPE
-profile's `required_scalar_version` is rebound to the scalar's RESOURCE version
-and the retired global markers remain absent; that a forced failure
+one transaction while every other resource stays byte-identical; that a forced failure
 while publishing the profile rolls the scalar back; and that applying an
 unrelated scalar or a profile with no scalar dependency does not touch the DPE
 profile. It never connects to `lusk` and skips without the guarded variables.
@@ -668,7 +666,7 @@ that configuration and drops only its own random `it_adopt_*` schema.
 
 The fixture calls the normal `publish_retained_backend_snapshot(atomic=TRUE,
 companion_profiles=TRUE)` entry point for territory reference, scalar and declared
-profiles (including a DPE-like `comparison_scalar` binding). Owned series use
+profiles. Owned series use
 `publish_owned_series_projection`, period-detail and anchored collections use
 `publish_observed_collection`, and AEDAR uses `publish_aedar_aggregates` plus
 `publish_aedar_comparisons`. No typed-reading owner or expected serving row

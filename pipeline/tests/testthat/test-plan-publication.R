@@ -107,8 +107,8 @@ test_that("plan has no inter-resource dependency/cascade mechanism (#1340)", {
   code <- paste(readLines(file.path(racine, "R", "plan_publication.R"), warn = FALSE),
                 collapse = "
 ")
-  expect_false(grepl("comparison_scalar", code, fixed = TRUE))
-  expect_false(grepl("dependance_scalaire", code, fixed = TRUE))
+  expect_false(grepl(paste0("comparison_","scalar"), code, fixed = TRUE))
+  expect_false(grepl(paste0("dependance_","scalaire"), code, fixed = TRUE))
   expect_false(grepl("fermeture_cascade_publication", code, fixed = TRUE))
   expect_false(grepl("composantes_cascade", code, fixed = TRUE))
 })

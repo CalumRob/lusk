@@ -1,7 +1,7 @@
 # TEST ONLY — fixtures for the read-only Plan de publication (#1136).
 # Nothing here is called by production code. The projections are the #1135
 # synthetic producer projections, extended with `part_passoires` (the scalar the
-# DPE declared profile declares as its `comparison_scalar`).
+# DPE is now an ordinary detail-backed declared profile (#1340).
 
 plan_fixture_ids <- c("census_densite", "bpe_offer", "dpe_energy", "profile_source",
                       "series_source", "collection_source", "aedar_source",

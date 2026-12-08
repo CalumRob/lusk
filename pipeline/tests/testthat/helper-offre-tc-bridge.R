@@ -163,7 +163,7 @@ bridge_fixture_markers <- function(expected = bridge_fixture_expected_tokens()) 
       group_row_count = 1L, territory_row_count = 1L, stringsAsFactors = FALSE),
     profile_descriptor = data.frame(
       indicator_id = "distribution_dpe", descriptor_version = "dpe-live",
-      required_scalar_version = unname(expected[["scalar"]]), stringsAsFactors = FALSE))
+      stringsAsFactors = FALSE))
 }
 
 # Reconstruct the shape RPostgres returns for the serving tables from a
@@ -294,7 +294,6 @@ bridge_live_profile_fixture <- function(scalar_version = "scalar-live") {
     details = c("ancien", "recent"), sexes = character(), label = "DPE", unit = "%",
     source = "fixture_source", comparison_detail = NA_character_,
     comparison_sex = NA_character_, comparison_direction = "low",
-    comparison_scalar = "part_passoires", required_scalar_version = scalar_version,
     completeness = "dense_complete")
   dpe_descriptor$descriptor_version <- profile_content_version(
     list(dpe_descriptor, dpe_axes, dpe_contract))
@@ -374,8 +373,6 @@ bridge_db_rows_from_profile_projections <- function(profiles, raw_arrays = FALSE
       comparison_sex = if (is.null(d$comparison_sex)) NA_character_ else d$comparison_sex,
       comparison_direction = d$comparison_direction,
       theme_id = d$theme_id,
-      comparison_scalar = if (is.null(d$comparison_scalar)) NA_character_ else d$comparison_scalar,
-      required_scalar_version = if (is.null(d$required_scalar_version)) NA_character_ else d$required_scalar_version,
       stringsAsFactors = FALSE)
   }))
   rownames(descriptors) <- NULL

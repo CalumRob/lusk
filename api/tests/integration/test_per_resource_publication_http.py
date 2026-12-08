@@ -33,7 +33,7 @@ ADOPTED_PROFILE_COMPARISON = "global-profile-comparison-token"
 ADOPTED_PROFILE_FACTS = "global-profile-token"
 
 
-def _metadata(resource_id, *, profile=False, comparison_scalar=None):
+def _metadata(resource_id, *, profile=False):
     page = {
         "indicator": resource_id, "label": resource_id, "unit": "%" if profile else "count",
         "direction": "high", "levels": ["commune"], "sources": ["source_a"],
@@ -114,17 +114,15 @@ def _set_profile_comparison_tokens(connection, resource_id, comparison_token, fa
 
 
 def _seed_profile(connection, resource_id="profile_a", version="profile-v1", *,
-                  comparison_token=None, facts_token=None, comparison_scalar=None,
-                  required_scalar_version=None):
+                   comparison_token=None, facts_token=None):
     label = resource_id.replace("_", " ").title()
     connection.execute("""INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,
         allowed_levels,completeness,descriptor_version,comparison_detail,comparison_sex,
-        comparison_direction,comparison_scalar,required_scalar_version,denominator_semantics,
-        detail_units_required)
+        comparison_direction,denominator_semantics,detail_units_required)
         VALUES (%s,'fixture',%s,%s,ARRAY['commune'],'dense_complete',%s,
-        %s,NULL,'high',%s,%s,'stock',false)""", (
+        %s,NULL,'high','stock',false)""", (
             resource_id, label, "%", version + "-descriptor",
-            "d1", None, None))  # #1340
+            "d1"))
     connection.execute("INSERT INTO profile_descriptor_source VALUES (%s,'source_a')",
                        (resource_id,))
     connection.execute("""INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,
@@ -139,7 +137,7 @@ def _seed_profile(connection, resource_id="profile_a", version="profile-v1", *,
             connection.execute("""INSERT INTO profile_observation_source(indicator_id,
                 territory_id,detail_key,sex_key,source_id,vintage_id) VALUES (%s,%s,%s,'',
                 'source_a','v1')""", (resource_id, territory_id, detail))
-    if not comparison_scalar:
+    if True:
         connection.execute("""INSERT INTO profile_comparison_group(comparison_context,group_id,
             territory_type,indicator_id,detail_key,sex_key,statistic,median,member_count,
             eligible_count,missing_count,lineage_source_count,profile_content_version,
@@ -164,7 +162,7 @@ def _seed_profile(connection, resource_id="profile_a", version="profile-v1", *,
     publish_resource(connection, resource_id, "declared_profile", version,
                      reference_content_version="ref-v1",
                      declarations={resource_id: _metadata(
-                         resource_id, profile=True, comparison_scalar=comparison_scalar)})
+                         resource_id, profile=True)})
 
 
 def _republish_profile(connection, resource_id, version):

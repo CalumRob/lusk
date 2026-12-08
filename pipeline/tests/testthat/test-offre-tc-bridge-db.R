@@ -218,15 +218,14 @@ if (!bridge_db_proof_configured()) {
       params = list(name))$content_version[[1L]]
     verifier_expected <- list(
       reference = reference_version, scalar = plan$tokens$scalar,
-      comparison = plan$tokens$comparison, comparison_scalar = plan$tokens$scalar,
+      comparison = plan$tokens$comparison,
       series = list(dataset_id = if (nrow(written_markers$series)) written_markers$series$dataset_id[[1L]] else NA_character_,
                     content_version = if (nrow(written_markers$series)) written_markers$series$content_version[[1L]] else NA_character_),
       profile_version = plan$profile_lineage$version,
       profile_comparison_version = plan$profile_lineage$comparison_version,
       profile_descriptor_version = DBI::dbGetQuery(connection, paste(
         "SELECT descriptor_version FROM profile_descriptor",
-        "WHERE indicator_id='distribution_dpe'"))$descriptor_version[[1L]],
-      profile_required_scalar = plan$tokens$scalar)
+        "WHERE indicator_id='distribution_dpe'"))$descriptor_version[[1L]])
     verifier_mismatches <- verifier_retained_backend_baseline(written_markers, verifier_expected)
     owned_prefixes <- c("scalar_observation", "scalar_comparison_publication",
       "declared_profile", "profile_comparison_publication",
@@ -256,15 +255,15 @@ if (!bridge_db_proof_configured()) {
     expect_identical(bridge_db_query(connection,
       "SELECT content_version FROM profile_comparison_publication")$content_version[[1L]],
       after_lineage$comparison_version)
-    expect_identical(bridge_db_query(connection, paste(
-      "SELECT required_scalar_version FROM profile_descriptor WHERE indicator_id='distribution_dpe'"))$required_scalar_version[[1L]],
-      plan$tokens$scalar)
+    dpe_desc <- DBI::dbGetQuery(connection,
+      "SELECT descriptor_version FROM profile_descriptor WHERE indicator_id='distribution_dpe'")
+    expect_identical(nrow(dpe_desc), 1L)
 
     # Live-shaped addendum: this phase intentionally re-runs on the state the
     # control run left behind (retired ids gone, offre_tc freshly published),
     # which matches the real serving DB. Its expected tokens are therefore NOT
     # the seed tokens: they are re-derived from the live markers below, including
-    # the NEW declared_profile version and its scalar binding.
+    # the NEW declared_profile version.
     after_markers <- retained_backend_markers(connection)
     marker_value <- function(name) bridge_db_query(connection,
       "SELECT content_version FROM table_publication WHERE table_name=$1",

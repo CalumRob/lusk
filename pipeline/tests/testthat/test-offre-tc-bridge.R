@@ -165,8 +165,7 @@ test_that("the marker guard also checks scalar/profile input fields", {
   expect_error(assert_bridge_markers(markers, expected), "scalar_content_version")
 
   markers <- bridge_fixture_markers(expected)
-  markers$profile_descriptor$required_scalar_version <- "stale"
-  expect_error(assert_bridge_markers(markers, expected), "required_scalar_version")
+
 })
 
 test_that("expected tokens and the dump acknowledgement come only from the environment", {
@@ -389,7 +388,7 @@ test_that("the DPE descriptor version is recomputed with the producer hash funct
   dpe <- profiles$distribution_dpe
   new_scalar <- "scalar-new"
   descriptor <- dpe$descriptor
-  descriptor$required_scalar_version <- new_scalar
+
   contract <- lire_theme_metadata("habitat")$profile_contracts$distribution_dpe
   want <- profile_content_version(list(within(descriptor, rm(descriptor_version)),
                                        dpe$axes, contract))
@@ -415,7 +414,7 @@ test_that("the live profile loader rebinds only the scalar token and descriptor 
     expect_identical(loaded[[owner]]$provenance, profiles[[owner]]$provenance)
   }
   dpe <- loaded$distribution_dpe
-  expect_identical(dpe$descriptor$required_scalar_version, "scalar-new")
+  expect_null(dpe$descriptor[["required_scalar_version"]])
   contract <- lire_theme_metadata("habitat")$profile_contracts$distribution_dpe
   d <- dpe$descriptor; d$descriptor_version <- NULL
   expect_identical(dpe$descriptor$descriptor_version,
@@ -423,7 +422,7 @@ test_that("the live profile loader rebinds only the scalar token and descriptor 
   # The non-scalar-bound owner keeps its live descriptor hash.
   expect_identical(loaded$structure_age$descriptor$descriptor_version,
                    profiles$structure_age$descriptor$descriptor_version)
-  expect_null(loaded$structure_age$descriptor$required_scalar_version)
+  expect_null(loaded$structure_age$descriptor[["required_scalar_version"]])
 })
 
 test_that("profile marker and comparison tokens equal a fresh producer recompute", {

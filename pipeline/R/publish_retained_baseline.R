@@ -72,11 +72,10 @@ retained_series_expected <- function(directory) {
 # as `publier_declared_profiles_postgres()` / `publish_registered_profile()`
 # compute them for the same artifacts and scalar binding. Also returns the
 # projections for the fact-equality check.
-retained_profile_publication <- function(directory, binding, reference_version,
+retained_profile_publication <- function(directory, binding = NULL, reference_version,
                                          reference_rows = NULL) {
   owners <- declared_profile_owners()
-  profiles <- read_profile_serving_profiles(directory, owners,
-                                            scalar_binding = binding)
+  profiles <- read_profile_serving_profiles(directory, owners)
   ordered <- c(list(profiles[["structure_age"]]),
                profiles[setdiff(names(profiles), "structure_age")])
   ids <- vapply(ordered, function(profile) profile$descriptor$indicator_id,
@@ -172,40 +171,27 @@ retained_baseline_marker_expectations <- function(candidate_dir, baseline_dir,
     stop("Candidate and baseline owned-series artifacts differ; a scoped ",
          "publication must not replace unrelated owners.", call. = FALSE)
 
-  candidate_scalar_version <- scalar_content_version(candidate$scalar)
   candidate_profile <- tryCatch(
     retained_profile_publication(candidate_dir, candidate_scalar_version,
                                  reference$content_version),
     error = function(e) stop(
-      "Candidate declared-profile companion is not bound to the candidate ",
-      "scalar version: ", conditionMessage(e),
-      ". Prepare it through the normal profile owner before publishing; ",
-      "refusing with zero writes.", call. = FALSE))
+      "Candidate declared-profile companion cannot be read: ", conditionMessage(e),
+      ". Refusing with zero writes.", call. = FALSE))
   baseline_profile <- tryCatch(
-    retained_profile_publication(baseline_dir, prior_version,
-                                 reference$content_version),
+    retained_profile_publication(baseline_dir, reference$content_version),
     error = function(e) stop(
-      "Baseline declared-profile companion cannot be read under the baseline ",
-      "scalar version: ", conditionMessage(e),
+      "Baseline declared-profile companion cannot be read: ", conditionMessage(e),
       ". Retrieve the exact prior canonical generation.", call. = FALSE))
-  strip_binding <- function(profile) {
-    profile$descriptor$required_scalar_version <- NULL
-    profile
-  }
-  if (!identical(lapply(candidate_profile$profiles, strip_binding),
-                 lapply(baseline_profile$profiles, strip_binding)))
-    stop("Candidate and baseline declared-profile facts/descriptors differ ",
-         "outside the scalar binding; a scoped publication must not replace ",
+  if (!identical(candidate_profile$profiles, baseline_profile$profiles))
+    stop("Candidate and baseline declared-profile facts/descriptors differ; a scoped publication must not replace ",
          "unrelated owner facts.", call. = FALSE)
   list(reference = reference$content_version,
        scalar = prior_version,
        comparison = prior_comparison$content_version,
-       comparison_scalar = prior_version,
               series = candidate_series,
        profile_version = baseline_profile$version,
        profile_comparison_version = baseline_profile$comparison_version,
        profile_descriptor_version = baseline_profile$dpe_descriptor_version,
-       profile_required_scalar = prior_version,
        scope_ids = scope_ids)
 }
 
@@ -230,7 +216,7 @@ retained_backend_markers <- function(con) {
     "group_row_count, territory_row_count ",
     "FROM profile_comparison_publication WHERE singleton"))
   profile_descriptor <- DBI::dbGetQuery(con, paste0(
-    "SELECT indicator_id, descriptor_version, required_scalar_version ",
+    "SELECT indicator_id, descriptor_version ",
     "FROM profile_descriptor WHERE indicator_id='distribution_dpe'"))
   list(tables = tables, comparison = comparison, series = series,
        profile_comparison = profile_comparison,
@@ -282,10 +268,7 @@ verifier_retained_backend_baseline <- function(markers, expected) {
                    as.character(expected$comparison)))
       add("scalar_comparison_publication", "content_version",
           comparison$content_version[[1L]], expected$comparison)
-    if (!identical(as.character(comparison$scalar_content_version[[1L]]),
-                   as.character(expected$comparison_scalar)))
-      add("scalar_comparison_publication", "scalar_content_version",
-          comparison$scalar_content_version[[1L]], expected$comparison_scalar)
+
     if (!identical(as.character(comparison$reference_content_version[[1L]]),
                    as.character(expected$reference)))
       add("scalar_comparison_publication", "reference_content_version",
@@ -342,11 +325,6 @@ verifier_retained_backend_baseline <- function(markers, expected) {
       add("profile_descriptor[distribution_dpe]", "descriptor_version",
           profile_descriptor$descriptor_version[[1L]],
           expected$profile_descriptor_version)
-    if (!identical(as.character(profile_descriptor$required_scalar_version[[1L]]),
-                   as.character(expected$profile_required_scalar)))
-      add("profile_descriptor[distribution_dpe]", "required_scalar_version",
-          profile_descriptor$required_scalar_version[[1L]],
-          expected$profile_required_scalar)
   }
   if (!length(mismatches)) return(data.frame(
     marker = character(), field = character(), live = character(),

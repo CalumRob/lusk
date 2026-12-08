@@ -68,13 +68,12 @@ marker_fixture <- function() {
       group_row_count = 1L, territory_row_count = 1L,
       stringsAsFactors = FALSE),
     profile_descriptor = data.frame(
-      indicator_id = "distribution_dpe", descriptor_version = "dpe-v1",
-      required_scalar_version = "scalar-base", stringsAsFactors = FALSE))
+      indicator_id = "distribution_dpe", descriptor_version = "dpe-v1", stringsAsFactors = FALSE))
 }
 
 expected_fixture <- function() {
   list(reference = "ref-v1", scalar = "scalar-base",
-       comparison = "comparison-base", comparison_scalar = "scalar-base",
+       comparison = "comparison-base",
        typed = c(demographie = "demo-v1", habitat = "habitat-v1",
                  economie = "eco-v1", milieux = "milieux-v1"),
        series = list(dataset_id = "ocsge_artif_etats",
@@ -133,8 +132,6 @@ test_that("the baseline marker verifier refuses every stale owner marker", {
       m$tables$table_name == "declared_profile"] <- "newer-profile"; m },
     profile_comparison = function(m) {
       m$profile_comparison$content_version <- "newer-profile-comparison"; m },
-    profile_required = function(m) {
-      m$profile_descriptor$required_scalar_version <- "newer-scalar"; m },
     reference_binding = function(m) {
       m$tables$reference_content_version[
         m$tables$table_name == "scalar_observation"] <- "other-ref"; m },

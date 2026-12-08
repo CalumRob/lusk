@@ -18,7 +18,7 @@ pytestmark = pytest.mark.integration
 
 def _discovery_metadata(resource_id, *, theme_id, label, unit, direction, source_id,
                         source_name, allowed_levels, shape, details=(), sexes=(),
-                        comparison_detail=None, comparison_scalar=None, detail_units=None,
+                        comparison_detail=None, detail_units=None,
                         vintage_id="v1", version="2026", reference_date=None,
                         publication_date=None):
     """Build the producer declaration that the R writer attaches to a descriptor."""
@@ -47,7 +47,7 @@ def _discovery_metadata(resource_id, *, theme_id, label, unit, direction, source
             "completeness": "dense_complete",
         }}
     elif shape == "declared_profile":
-        if comparison_scalar:
+        if False:
             # #1340: scalar-backed profiles removed; keep helper tolerant by mapping to detail-backed.
             page["comparison"] = {
                 "unit": unit, "direction": direction, "details": list(details) or ["A"],
@@ -133,8 +133,8 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
                    ('epci','E1','commune','part_passoires','29001',0.3,'measured',2,1,2),
                    ('epci','E1','commune','part_passoires','29002',0.1,'measured',1,1,2)""")
         conn.execute("""INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,allowed_levels,completeness,descriptor_version,
-            comparison_detail,comparison_sex,comparison_direction,comparison_scalar,required_scalar_version) VALUES
-            ('distribution_dpe','habitat','DPE','%',ARRAY['commune'],'dense_complete','dpe-d1',NULL,NULL,'low','part_passoires','scalar-v1')""")
+            comparison_detail,comparison_sex,comparison_direction) VALUES
+            ('distribution_dpe','habitat','DPE','%',ARRAY['commune'],'dense_complete','dpe-d1',NULL,NULL,'low')""")
         conn.execute("INSERT INTO profile_descriptor_source VALUES ('distribution_dpe','dpe')")
         for ordinal, detail in enumerate('ABCDEFG'):
             conn.execute("INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,ordinal) VALUES ('distribution_dpe','detail',%s,%s,%s)", (detail, detail, ordinal))
@@ -234,14 +234,10 @@ def test_dpe_profile_read_is_focal_only_and_pins_dependency_snapshot(canonical_d
             assert profile[0]['sources'][0]['version'] == '2024'
             assert [(axis['name'], axis['key'], axis['order']) for axis in profile_metadata['axes']] == [
                 ('detail', detail, order) for order, detail in enumerate('ABCDEFG')]
-            assert profile_metadata['comparison_scalar'] == 'part_passoires'
+            assert profile_metadata['comparison_scalar'] is None
             assert all('comparison' not in row for row in profile) and '29002' not in response.text
-            assert profile_metadata['required_scalar_version'] == 'scalar-v1'
+            assert profile_metadata['required_scalar_version'] is None
             with psycopg.connect(canonical_db_env['publish_dsn'], autocommit=True) as writer:
-                writer.execute("UPDATE scalar_resource_comparison_publication SET scalar_content_version='scalar-v2' WHERE indicator_id='part_passoires'")
-            assert client.post('/api/resources/read', json=request).status_code == 503
-            with psycopg.connect(canonical_db_env['publish_dsn'], autocommit=True) as writer:
-                writer.execute("UPDATE scalar_resource_comparison_publication SET scalar_content_version='scalar-v1' WHERE indicator_id='part_passoires'")
                 writer.execute("DELETE FROM profile_observation_source WHERE territory_id='29001' AND detail_key='A'")
             assert client.post('/api/resources/read', json=request).status_code == 503
             with psycopg.connect(canonical_db_env['publish_dsn'], autocommit=True) as writer:
@@ -831,9 +827,9 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             territory_type,facet_id,source_id,vintage_id,comparison_content_version) VALUES
             ('scalar','density_class','D2','commune','part_passoires','dpe_22','dpe_22','scalar-comparison-v1')""")
         conn.execute("""INSERT INTO profile_descriptor(indicator_id,theme_id,label,unit,allowed_levels,completeness,
-            descriptor_version,comparison_direction,comparison_scalar,required_scalar_version,denominator_semantics)
+            descriptor_version,comparison_direction,denominator_semantics)
             VALUES ('distribution_dpe','habitat','Distribution DPE','%',ARRAY['commune'],'dense_complete',
-            'dpe-profile-v1','low','part_passoires','scalar-v1','diagnostics DPE')""")
+            'dpe-profile-v1','low','diagnostics DPE')""")
         conn.execute("INSERT INTO profile_descriptor_source VALUES ('distribution_dpe','dpe_22')")
         for ordinal, detail in enumerate('ABCDEFG'):
             conn.execute("""INSERT INTO profile_axis(indicator_id,axis_name,axis_key,label,ordinal)
@@ -860,7 +856,7 @@ def test_dpe_profile_comparison_projects_published_peer_ranks(canonical_db_env, 
             _discovery_metadata("distribution_dpe", theme_id="habitat", label="Distribution DPE",
                 unit="%", direction="low", source_id="dpe_22", source_name="DPE test fixture",
                 allowed_levels=["commune"], shape="declared_profile", details=tuple("ABCDEFG"),
-                comparison_scalar="part_passoires", vintage_id="dpe_22", version="2024",
+                vintage_id="dpe_22", version="2024",
                 reference_date="2024-01-01", publication_date="2026-08-06"))
 
     pool = ConnectionPool(conninfo=canonical_db_env["read_dsn"], min_size=0, max_size=1,

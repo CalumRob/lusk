@@ -69,17 +69,13 @@ profil_owners_scalaires_depuis_metadata <- function(metadata_directory = NULL) {
 lire_projections_profils_sortie <- function(sortie, metadata_directory = NULL) {
   dossier <- file.path(sortie, "profile-serving")
   if (!dir.exists(dossier)) return(list())
-  binding <- if (file.exists(file.path(sortie, "scalar-serving", "binding.json")))
-    read_profile_scalar_binding(sortie) else NULL
-  scalar_owners <- profil_owners_scalaires_depuis_metadata(metadata_directory)
   projections <- list()
   # declared_profile_owners() est l'inventaire des profils déclarés : la liste
   # fermée des Ressources sémantiques de service de cette forme.
   for (owner in declared_profile_owners()) {
     chemin <- file.path(dossier, owner)
     if (!dir.exists(chemin)) next
-    projections[[owner]] <- read_profile_serving_artifact(chemin, owner,
-      scalar_binding = if (owner %in% scalar_owners) binding else NULL)
+    projections[[owner]] <- read_profile_serving_artifact(chemin, owner)
   }
   projections
 }

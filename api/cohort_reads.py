@@ -348,14 +348,16 @@ def read_profile_cohort(conn, item, resource, cohort, fields):
                     raise HTTPException(503, "Declared profile population is incomplete")
                 cells.append(cell)
         members.append({"territory": member, "cells": cells})
+    comparison_scalar = None
+    required_scalar_version = None
     desc = {
         "indicator": descriptor[0], "label": descriptor[2], "unit": descriptor[3],
         "allowed_levels": descriptor[4], "completeness": descriptor[5],
-        "descriptor_version": descriptor[6], "comparison_scalar": descriptor[10],
-        "required_scalar_version": descriptor[11], "denominator_semantics": descriptor[12],
+        "descriptor_version": descriptor[6], "comparison_scalar": comparison_scalar,
+        "required_scalar_version": required_scalar_version, "denominator_semantics": descriptor[12],
         "axes": [{**axis, "unit": detail_units[axis["key"]] if axis["name"] == "detail" else axis["unit"]}
                  for axis in (*axes_by_name.get("detail", []), *axes_by_name.get("sex", []))],
-        "comparison_point": (None if descriptor[10] else {
+        "comparison_point": (None if not descriptor[7] and not descriptor[8] else {
             "detail": descriptor[7], "sex": descriptor[8], "direction": descriptor[9],
             "unit": detail_units.get(descriptor[7], descriptor[3])}),
     }

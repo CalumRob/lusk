@@ -35,8 +35,7 @@ tryCatch({
   dir.create(file.path(artifact_directory, "scalar-serving"), recursive=TRUE)
   file.copy(canonical_parquets, artifact_directory)
   file.copy(canonical_scalars, file.path(artifact_directory, "scalar-serving"), recursive=TRUE)
-  if (!profile_scalar_binding_inputs_available(artifact_directory))
-    stop("Declared profile scalar inputs are incomplete under ", artifact_directory, call.=FALSE)
+  # #1340: no profile scalar binding required.
   DBI::dbExecute(con,paste0("CREATE SCHEMA ",DBI::dbQuoteIdentifier(con,schema)))
   created <- TRUE
   cat("Profile smoke schema created:", schema, "\n")
@@ -66,11 +65,7 @@ tryCatch({
   reference_version <- "profile-reference-fixture-v1"
   DBI::dbExecute(con,"INSERT INTO table_publication(table_name,content_version,row_count) VALUES('territory_reference',$1,$2)",
     params=list(reference_version,nrow(reference)))
-  # The verified scalar binding the DPE generation is pinned to is recomputed
-  # from the artifact directory's canonical scalar inputs, exactly as the
-  # publisher recomputes it.
-  scalar_binding <- profile_scalar_binding(artifact_directory)
-  stopifnot(grepl("^[a-f0-9]{32}$", scalar_binding))
+  # #1340: no profile scalar binding required.
   publish_structure_age <- function(canonical) {
     materialize_theme_profile_artifacts(canonical,metadata,NULL,"demographie",artifact_directory)
     publier_declared_profiles_postgres(artifact_directory,"structure_age",con=con)
@@ -133,14 +128,14 @@ tryCatch({
       DBI::dbExecute(con, "INSERT INTO scalar_observation(indicator_id,territory_id,territory_type,value,status) VALUES ('part_passoires',$1,$2,.5,'measured')", params=unname(as.list(territories[i,])))
       DBI::dbExecute(con, "INSERT INTO scalar_observation_source VALUES ('part_passoires',$1,'dpe_22','2024/2024-01-01')", params=list(territories$territory_id[[i]]))
     }
-    DBI::dbExecute(con, "INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version) VALUES ('scalar_observation',$1,$2,$3)", params=list(scalar_binding,nrow(territories),reference_version))
+    DBI::dbExecute(con, "INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version) VALUES ('scalar_observation',$1,$2,$3)", params=list(scalar_version,nrow(territories),reference_version))
   })
   # The live scalar marker the DPE facet is cross-checked against carries the
   # binding recomputed from the artifact directory's canonical scalar inputs,
   # exactly as the pipeline's own scalar publication commits it.
   scalar_publication <- DBI::dbGetQuery(con,
     "SELECT content_version FROM table_publication WHERE table_name='scalar_observation'")
-  stopifnot(identical(scalar_publication$content_version[[1L]], scalar_binding))
+  stopifnot(identical(scalar_publication$content_version[[1L]], scalar_version))
   mobility_metadata <- lire_theme_metadata("mobilite")
   mobility_territories <- data.frame(territoire=payload$territoires$territoire,
     type=payload$territoires$type, stringsAsFactors=FALSE)
@@ -167,7 +162,7 @@ tryCatch({
   # Materialize the complete owner-scoped serving snapshot the publisher reads
   # back: the DPE generation under the verified binding, the Habitat detail
   # families, and the Mobility profiles against their merged vintage universe.
-  materialize_theme_profile_artifacts(habitat,habitat_metadata,NULL,"habitat",artifact_directory,scalar_binding)
+  materialize_theme_profile_artifacts(habitat,habitat_metadata,NULL,"habitat",artifact_directory)
   materialize_theme_profile_artifacts(mobility_payload,mobility_metadata,mobility_vintages,"mobilite",
     artifact_directory)
   owners <- unique(c(profile_serving_owners(metadata),profile_serving_owners(habitat_metadata),
@@ -268,7 +263,7 @@ tryCatch({
   stopifnot(inherits(stale,"try-error"),
     identical(combined_marker,DBI::dbGetQuery(con,"SELECT * FROM table_publication WHERE table_name='declared_profile'")))
   DBI::dbExecute(con, "UPDATE table_publication SET content_version=$1 WHERE table_name='scalar_observation'",
-    params=list(scalar_binding))
+    params=list(scalar_version))
   # A stale local DPE generation — materialized under a binding the canonical
   # scalar inputs no longer recompute — fails closed while reading the
   # generation, before any database write.

@@ -94,8 +94,8 @@ test_that("l'artefact d'un profil déclaré n'a plus de dépendance scalaire (#1
   version <- resultat$version[resultat$ressource == "distribution_dpe"]
   artefact <- lire_artefact_ressource("distribution_dpe", version, root = root)
 
-  expect_null(artefact$contenu$descriptor$comparison_scalar)
-  expect_null(artefact$contenu$descriptor$required_scalar_version)
+  expect_null(artefact$contenu$descriptor[["comparison_scalar"]])
+  expect_null(artefact$contenu$descriptor[["required_scalar_version"]])
   expect_identical(artefact$contenu$descriptor$comparison_detail, "A")
 })
 

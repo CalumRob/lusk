@@ -152,15 +152,12 @@ test_that("guarded: apply publishes a detail-backed profile and spares unrelated
   expect_equal(DBI::dbGetQuery(con,
     "SELECT count(*) AS n FROM profile_descriptor WHERE indicator_id='distribution_dpe'")$n[[1L]], 1L)
   expect_equal(nrow(DBI::dbGetQuery(con,
-    "SELECT * FROM profile_observation WHERE indicator_id='distribution_dpe'")), 4L)
+    "SELECT * FROM profile_observation WHERE indicator_id='distribution_dpe'")), 10L)
 
-  # No borrowed scalar dependency (#1340): descriptor keeps null comparison_scalar/required_scalar_version.
-  desc <- DBI::dbGetQuery(con, paste0(
-    "SELECT comparison_scalar,required_scalar_version,comparison_detail ",
-    "FROM profile_descriptor WHERE indicator_id='distribution_dpe'"))
-  expect_true(is.na(desc$comparison_scalar[[1L]]))
-  expect_true(is.na(desc$required_scalar_version[[1L]]))
-  expect_identical(desc$comparison_detail[[1L]], "d1")
+  # No borrowed scalar dependency (#1340): distribution_dpe is an ordinary detail-backed profile.
+  desc <- DBI::dbGetQuery(con,
+    "SELECT comparison_detail FROM profile_descriptor WHERE indicator_id='distribution_dpe'")
+  expect_identical(desc$comparison_detail[[1L]], "A")
 
   expect_equal(DBI::dbGetQuery(con, paste0(
     "SELECT count(*) AS n FROM profile_resource_comparison_publication ",
@@ -222,11 +219,8 @@ test_that("guarded: applying one profile does not touch another profile (#1340)"
   expect_identical(.gp_profil(con, "distribution_dpe"), avant_dpe)
   expect_identical(.gp_global(con), avant_global)
   desc <- DBI::dbGetQuery(con, paste0(
-    "SELECT indicator_id,comparison_scalar,required_scalar_version,comparison_detail ",
-    "FROM profile_descriptor WHERE indicator_id='reseaux'"))
+    "SELECT indicator_id,comparison_detail FROM profile_descriptor WHERE indicator_id='reseaux'"))
   expect_equal(nrow(desc), 1L)
-  expect_true(is.na(desc$comparison_scalar[[1L]]))
-  expect_true(is.na(desc$required_scalar_version[[1L]]))
   expect_equal(DBI::dbGetQuery(con, paste0(
     "SELECT count(*) AS n FROM profile_resource_comparison_publication ",
     "WHERE indicator_id='reseaux'"))$n[[1L]], 1L)

@@ -23,11 +23,6 @@
     params = list(table))$content_version[[1L]]
 }
 
-.baseline_db_binding <- function(con) {
-  DBI::dbGetQuery(con,
-    "SELECT required_scalar_version FROM profile_descriptor WHERE indicator_id='distribution_dpe'"
-  )$required_scalar_version[[1L]]
-}
 
 .baseline_db_scope_count <- function(con) {
   as.integer(DBI::dbGetQuery(con,

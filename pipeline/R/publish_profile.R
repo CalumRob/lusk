@@ -765,12 +765,7 @@ publier_structure_age_profile_postgres <- function(payload, metadata, sortie) {
   }, finally = DBI::dbDisconnect(con))
 }
 
-# Explicit complete snapshot from the offline declared-profile serving
-# artifacts. The verified scalar binding is recomputed from the same canonical
-# Parquet the shared scalar publisher consumes, so a stale local DPE generation
-# (its required_scalar_version no longer matching) fails closed here before any
-# database write. The DPE facet is still cross-checked against the live
-# scalar_observation marker inside publish_registered_profile().
+# Explicit complete snapshot from the offline declared-profile serving artifacts.
 publier_declared_profiles_postgres <- function(artifact_directory, owners, con = NULL) {
   # Issue #1103 : le garde est placé LÀ où la connexion de service est OUVERTE.
   # Quand `con` est fourni, c'est l'appelant (déjà gardé à son ouverture) qui en
