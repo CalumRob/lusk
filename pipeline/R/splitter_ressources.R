@@ -359,9 +359,8 @@ REGISTRE_FORMES_RESSOURCE <- list(
     remplacer = remplacer_scalaire,
     # Adoption compares the writer's own persisted row builder, table by table.
     lire_live = lire_live_scalaire,
-    liaisons_globales = liaisons_globales_scalaire,
-    planifier_marqueur_adoption = planifier_marqueur_adoption_scalaire,
     lignes_persistees = lignes_scalaires_persistees,
+    planifier_marqueur_adoption = planifier_marqueur_adoption_scalaire,
     # `colonnes_stockage` lists ONLY genuinely write-time / non-resident columns.
     # Everything else a writer persists is a fact and is compared: source_vintage
     # clocks and every comparison / content-version token. The sole write-time
@@ -386,9 +385,8 @@ REGISTRE_FORMES_RESSOURCE <- list(
     projeter = projeter_artefact_profil_declare,
     remplacer = remplacer_profil_declare,
     lire_live = lire_live_profil_declare,
-    liaisons_globales = liaisons_globales_profil,
-    planifier_marqueur_adoption = planifier_marqueur_adoption_profil,
     lignes_persistees = lignes_profil_persistees,
+    planifier_marqueur_adoption = planifier_marqueur_adoption_profil,
     colonnes_stockage = list(source_dataset = STOCKAGE_SOURCE_DATASET_NAME),
     colonnes_tableau = list(profile_descriptor = "allowed_levels")),
   owned_series = list(
