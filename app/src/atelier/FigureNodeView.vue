@@ -304,6 +304,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
             :tick-labels="modele.colourLegend.tickLabels"
             :note="modele.colourLegend.note ?? ''"
           />
+          <p v-if="modele.colourLegend.mode === 'classes' && modele.colourLegend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ modele.colourLegend.note }}</p>
         </div>
       </div>
 

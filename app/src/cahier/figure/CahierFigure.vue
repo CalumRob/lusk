@@ -302,7 +302,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
           <span v-for="(label, index) in modele.colourLegend.tickLabels" :key="`${index}-${label}`">{{ label }}</span>
         </div>
       </template>
-      <p v-if="modele.colourLegend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ modele.colourLegend.note }}</p>
+      <p v-if="modele.colourLegend.mode === 'classes' && modele.colourLegend.note" class="cahier-colour-scale__note cahier-evidence-source">{{ modele.colourLegend.note }}</p>
     </div>
     <CahierFigureLegend
       v-else-if="modele.legend.visible"
