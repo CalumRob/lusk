@@ -28,7 +28,6 @@ import { EDITORIAL_PAGE_ROLES } from '@/styles/editorialPageRoles'
  * targets. CahierPagination owns the presentation sequence. This component
  * only lays those two inputs out as the existing Cahier exploration.
  */
-import { SlidersHorizontal } from 'lucide-vue-next'
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -40,7 +39,7 @@ import type { EntreeSommaire } from '@/cahier/sommaire'
 import PaginationPages from '@/atelier/PaginationPages.vue'
 import SommairePages from '@/atelier/SommairePages.vue'
 import SommaireTelephone from '@/atelier/SommaireTelephone.vue'
-import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
+import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
 import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import PassarelleExploration from '@/components/fiche/PassarelleExploration.vue'
 import {
@@ -695,48 +694,18 @@ onBeforeUnmount(() => {
             :class="{ 'page-layout--sticky': props.presentation === 'plain' }"
           >
             <div class="page-main">
-              <header class="page-heading editorial-rule">
-                <span
-                  v-if="props.layoutVariant === 'indexed-sections'"
-                  class="page-heading-index"
-                >
-                  <span class="page-heading-sr-only">Page </span>
-                  <span>{{ String(pageEntryFor(currentUnit.key)?.page ?? pagination.currentPage).padStart(2, '0') }}</span>
-                  <small>/{{ String(pagination.totalPages).padStart(2, '0') }}</small>
-                </span>
-                <h2
-                  class="cahier-baseline-anchor editorial-page-title"
-                  :id="`${pageAnchorFor(currentUnit.key)}-title`"
-                >{{ currentUnit.label }}</h2>
-                <span
-                  v-if="props.layoutVariant === 'indexed-sections'"
-                  class="page-heading-context"
-                >
-                  <!-- #860 : les contrôles précèdent le titre de contexte aligné à droite. -->
-                  <span v-if="controleComparaison" class="page-heading-comparaison-controls">
-                    <BoutonComparaison
-                      class="page-heading-comparaison"
-                      :selection="controleComparaison.selection"
-                      :libelle-actif="controleComparaison.libelleActif"
-                      :preset-defaut="controleComparaison.presetDefaut"
-                      :presets="controleComparaison.presets"
-                      @choisir="controleComparaison.choisir"
-                      @construire="ouvrirConstructeur"
-                    />
-                    <button type="button" class="page-heading-builder-trigger"
-                      aria-label="Construire un groupe de comparaison" aria-haspopup="dialog"
-                      :aria-expanded="constructeurOuvert"
-                      @click="ouvrirConstructeur">
-                      <SlidersHorizontal :size="15" aria-hidden="true" />
-                    </button>
-                  </span>
-                  <span class="page-heading-context-title">
-                    <span class="page-heading-theme">{{ nomTheme }}</span>
-                    <span class="page-heading-context-separator" aria-hidden="true">·</span>
-                    <span class="page-heading-territory" :title="props.content.territory.name">{{ props.content.territory.name }}</span>
-                  </span>
-                </span>
-              </header>
+              <CahierPageHeader
+                :index="props.layoutVariant === 'indexed-sections' ? (pageEntryFor(currentUnit.key)?.page ?? pagination.currentPage) : null"
+                :total-pages="pagination.totalPages"
+                :titre="currentUnit.label"
+                :title-id="`${pageAnchorFor(currentUnit.key)}-title`"
+                :theme-label="nomTheme"
+                :territory-name="props.content.territory.name"
+                :comparison="controleComparaison"
+                show-builder-trigger
+                :builder-open="constructeurOuvert"
+                @construire="ouvrirConstructeur"
+              />
 
               <div class="page-copy">
                 <CahierProse class="page-subtitle" :blocks="currentUnit.introduction" />
