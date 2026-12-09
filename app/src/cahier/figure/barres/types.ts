@@ -104,6 +104,8 @@ export interface FigureBarsModel {
   repere: { value: number; label: string } | null
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
+  /** La part commune des noms, portée par le titre de l'axe des catégories. */
+  sharedName: string
   unit: string | null
   minimum: number
   maximum: number

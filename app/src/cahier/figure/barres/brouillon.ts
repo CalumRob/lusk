@@ -9,7 +9,7 @@
 import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import type { DiscoveryResource } from '@/atelier/types'
 
-import { figureUniteDifferenteLabel } from '../../content'
+import { figureUniteDifferenteLabel, figureUniteInconnueLabel } from '../../content'
 import type { FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding } from './types'
 import type { FigureCell } from '../types'
 
@@ -96,9 +96,14 @@ export function uniteVerrouillee(
   return celluleUnit(resourceForCell(discovery, premier.cell.resource), premier.cell)
 }
 
-/** La raison d'un indicateur grisé : une autre unité que celle de la première barre. */
+/**
+ * La raison d'un indicateur grisé : une autre unité que celle de la première
+ * barre, ou aucune unité déclarée. Le verrou lit la découverte, jamais la
+ * valeur lue : une unité inconnue ne le contourne pas.
+ */
 export function raisonUniteDifferente(verrouillee: string | null, unite: string | null): string | null {
-  if (!verrouillee || !unite || unite === verrouillee) return null
+  if (!unite) return figureUniteInconnueLabel(verrouillee)
+  if (!verrouillee || unite === verrouillee) return null
   return figureUniteDifferenteLabel(verrouillee)
 }
 

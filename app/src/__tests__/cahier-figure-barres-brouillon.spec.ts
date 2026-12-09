@@ -53,4 +53,11 @@ describe('brouillon de la toile de Barres', () => {
     expect(raisonUniteDifferente('%', '%')).toBeNull()
     expect(raisonUniteDifferente(null, 'ans')).toBeNull()
   })
+
+  it('une unité inconnue ne contourne jamais le verrou : refusée avec la raison', () => {
+    expect(raisonUniteDifferente('km', null)).toContain('Unité inconnue')
+    expect(raisonUniteDifferente('km', null)).toContain('km')
+    expect(raisonUniteDifferente(null, null)).toContain('Unité inconnue')
+    expect(raisonUniteDifferente('km', 'km')).toBeNull()
+  })
 })

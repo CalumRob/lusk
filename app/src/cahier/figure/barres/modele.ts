@@ -71,6 +71,27 @@ export function trierBarres(barres: readonly FigureBarModel[], sort: FigureBarsS
   })
 }
 
+/**
+ * Le préfixe commun, mot à mot, d'une liste de libellés : la part partagée
+ * d'un axe. Vide quand un seul libellé ou aucun mot commun.
+ */
+export function prefixeCommun(labels: readonly string[]): string {
+  const propres = labels.map((label) => label.trim()).filter(Boolean)
+  if (propres.length < 2) return ''
+  const mots = propres.map((label) => label.split(/\s+/))
+  const premier = mots[0]!
+  let n = 0
+  while (n < premier.length && mots.every((liste) => liste[n] === premier[n])) n += 1
+  return n ? premier.slice(0, n).join(' ') : ''
+}
+
+/** Le libellé sans son préfixe partagé, séparateurs de tête retirés. */
+export function sansPrefixe(label: string, prefixe: string): string {
+  if (!prefixe || !label.startsWith(prefixe)) return label
+  const reste = label.slice(prefixe.length).replace(/^[\s·—–-]+/, '').trim()
+  return reste || label
+}
+
 const PALETTE_BARRES: readonly string[] =
   PRESETS_PALETTES_CATEGORIELLES.find((preset) => preset.id === 'lusk')?.colors ??
   PRESETS_PALETTES_CATEGORIELLES[0]?.colors ??
@@ -187,6 +208,14 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
 
   const triees = trierBarres(barres, barsSpec.sort)
+  /** Le titre engendré : le premier libellé complet, avant le partage des noms. */
+  const titreFigure = triees[0]?.name ?? FIGURE_TITRE_VIDE
+  // Le nom d'une barre est la part qui la distingue des autres : le préfixe
+  // commun monte dans le titre de l'axe des catégories, jamais répété six fois.
+  const prefixeBarres = barsSpec.nameSource === 'cellule' ? prefixeCommun(barres.map((barre) => barre.name)) : ''
+  if (prefixeBarres) {
+    for (const barre of barres) barre.name = sansPrefixe(barre.name, prefixeBarres)
+  }
   const toutesIndisponibles = triees.every((barre) => barre.missing)
   const valeurs = triees.flatMap((barre) => (barre.total === null ? [] : [barre.total]))
   if (barsSpec.repere) valeurs.push(barsSpec.repere.value)
@@ -198,24 +227,46 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   const axeCellule = barsSpec.bars[0]?.segments[0]?.cell
   const axeResource = axeCellule ? resourceForCell(discovery, axeCellule.resource) : undefined
   const axeTitre = axeCellule ? celluleTitreAxe(axeResource, axeCellule) : (unite ?? '')
-  const axeEncoding = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
-  const axeOverride = spec.texts[axeEncoding]
-  const axes: FigureModel['axes'] = axeCellule ? {
-    [axeEncoding]: {
-      encoding: axeEncoding,
+  const valeurEncoding = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
+  const categorieEncoding = barsSpec.orientation === 'colonnes' ? 'x' : 'y'
+  const axes: FigureModel['axes'] = {}
+  if (axeCellule) {
+    const valeurOverride = spec.texts[valeurEncoding]
+    axes[valeurEncoding] = {
+      encoding: valeurEncoding,
       cell: axeCellule,
-      title: axeOverride || axeTitre,
+      title: valeurOverride || axeTitre,
       defaultTitle: axeTitre,
-      generated: !axeOverride,
+      generated: !valeurOverride,
       visible: spec.display.axisTitles,
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,
-    },
-  } : {}
+    }
+    const categorieOverride = spec.texts[categorieEncoding]
+    axes[categorieEncoding] = {
+      encoding: categorieEncoding,
+      cell: axeCellule,
+      title: categorieOverride || prefixeBarres,
+      defaultTitle: prefixeBarres,
+      generated: !categorieOverride,
+      visible: spec.display.axisTitles,
+      unit: null,
+      minimum: 0,
+      maximum: Math.max(1, barres.length),
+    }
+  }
 
   const legend = [...legendeParCle.values()]
-  const titre = triees[0]?.name ?? FIGURE_TITRE_VIDE
+  // Même règle pour la légende : la part qui distingue chaque entrée.
+  if (barsSpec.colourSource === 'cellule') {
+    const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
+    if (prefixeLegende) {
+      for (const entry of legend) entry.label = sansPrefixe(entry.label, prefixeLegende)
+    }
+  }
+
+  const titre = titreFigure
   const nonTracees = triees.filter((barre) => barre.missing).map((barre) => ({
     territory: barre.territory ?? { id: '', type: spec.rows.level, nom: barre.name },
     reasons: barre.segments.map((segment) => segment.reason).filter((raison): raison is string => Boolean(raison)),
@@ -251,6 +302,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         : null,
       nameSource: barsSpec.nameSource,
       colourSource: barsSpec.colourSource,
+      sharedName: prefixeBarres,
       unit: unite,
       minimum: domaine.minimum,
       maximum: domaine.maximum,

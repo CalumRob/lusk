@@ -11,6 +11,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
+import { prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
 import type { CahierFigureSpec, FigureBar, FigureBarsSpec } from '../cahier/figure/types'
@@ -198,7 +199,10 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
     const deux = [barre(voiture), barre(velo)]
     const parCellule = compose(spec({ bars: bars({ bars: deux, nameSource: 'cellule', colourSource: 'cellule' }) })).bars!
     const parTerritoire = compose(spec({ bars: bars({ bars: deux, nameSource: 'territoire', colourSource: 'territoire' }) })).bars!
-    expect(parCellule.bars[0]!.name).toContain('Accès en voiture')
+    // La part commune des noms monte dans le titre d'axe ; chaque barre garde la sienne.
+    expect(parCellule.sharedName).toBe('Accès')
+    expect(parCellule.bars[0]!.name).toBe('en voiture · Voiture')
+    expect(parCellule.bars[1]!.name).toBe('à vélo · Vélo')
     expect(parTerritoire.bars[0]!.name).toBe('Commune A')
     // Source Cellule : deux Cellules, deux couleurs. Source Territoire : même territoire, même couleur.
     expect(parCellule.bars[0]!.segments[0]!.fill).not.toBe(parCellule.bars[1]!.segments[0]!.fill)
@@ -239,7 +243,24 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(colonnes.bars!.orientation).toBe('colonnes')
     expect(lignes.bars!.orientation).toBe('lignes')
     expect(lignes.bars!.bars.map((b) => b.key)).toEqual(colonnes.bars!.bars.map((b) => b.key))
-    expect(lignes.axes.x).toBeTruthy()
-    expect(lignes.axes.y).toBeUndefined()
+    // En Lignes, les catégories sont sur Y et la valeur sur X ; en Colonnes, l'inverse.
+    expect(lignes.axes.y!.defaultTitle).toBe(lignes.bars!.sharedName)
+    expect(lignes.axes.x!.unit).toBe('%')
+    expect(colonnes.axes.x!.defaultTitle).toBe(colonnes.bars!.sharedName)
+    expect(colonnes.axes.y!.unit).toBe('%')
+  })
+})
+
+describe('Figure de Barres — noms partagés', () => {
+  it('le préfixe commun se calcule mot à mot, jamais au caractère près', () => {
+    expect(prefixeCommun([
+      'Réseaux à pied / vélo / voiture · Longueur — à pied ou en transports en commun',
+      'Réseaux à pied / vélo / voiture · Longueur — à vélo',
+      'Réseaux à pied / vélo / voiture · Longueur — en voiture',
+    ])).toBe('Réseaux à pied / vélo / voiture · Longueur —')
+    expect(prefixeCommun(['Un seul libellé'])).toBe('')
+    expect(prefixeCommun(['a b', 'c d'])).toBe('')
+    expect(sansPrefixe('Réseaux · Longueur — à vélo', 'Réseaux · Longueur —')).toBe('à vélo')
+    expect(sansPrefixe('Réseaux · Longueur', 'Réseaux · Longueur')).toBe('Réseaux · Longueur')
   })
 })

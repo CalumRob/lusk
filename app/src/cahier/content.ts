@@ -226,6 +226,11 @@ export const FIGURE_BARRES_MODIFIER_LABEL = 'Modifier les barres'
 export function figureUniteDifferenteLabel(unite: string): string {
   return `Unité différente : cette figure affiche « ${unite} ».`
 }
+export function figureUniteInconnueLabel(unite: string | null): string {
+  return unite
+    ? `Unité inconnue : cette figure affiche « ${unite} ».`
+    : 'Unité inconnue : choisissez un indicateur qui déclare son unité.'
+}
 
 /** Le libellé de chaque encodage demandé par un style de figure. */
 export const FIGURE_ENCODING_LABELS = {

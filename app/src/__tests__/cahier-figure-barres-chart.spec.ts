@@ -16,6 +16,7 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     repere: null,
     nameSource: 'cellule',
     colourSource: 'cellule',
+    sharedName: '',
     unit: '%',
     minimum: 0,
     maximum: 100,
@@ -67,6 +68,27 @@ describe('CahierBarChart', () => {
     expect(modeleVue.find('.cahier-barres').exists()).toBe(false)
     const lecteur = mount(CahierBarChart, { props: { bars: vide, mode: 'lecteur' } })
     expect(lecteur.text()).toContain('Données non disponibles pour ce territoire.')
+  })
+
+  it('enroule les noms sur plusieurs lignes au lieu de les couper', () => {
+    const barres = Array.from({ length: 8 }, (_, i) => ({
+      ...modele().bars[0]!, key: `b${i}`, sourceIndex: i,
+      name: 'Longueur du réseau à pied ou en transports en commun',
+    }))
+    const wrapper = mount(CahierBarChart, { props: { bars: modele({ bars: barres }) } })
+    expect(wrapper.findAll('.cahier-barres__nom tspan').length).toBeGreaterThan(8)
+  })
+
+  it('en toile, une barre est un bouton : clic et clavier la sélectionnent, + ajoute', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele(), interactive: true } })
+    const barre = wrapper.find('[data-barre="0"]')
+    expect(barre.attributes('role')).toBe('button')
+    await barre.trigger('click')
+    expect(wrapper.emitted('selectBar')![0]).toEqual([0])
+    await barre.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('selectBar')![1]).toEqual([0])
+    await wrapper.find('[data-ajouter-axe]').trigger('click')
+    expect(wrapper.emitted('addBar')).toHaveLength(1)
   })
 
   it('la légende signale « non disponible » et se cache quand Afficher la retire', () => {

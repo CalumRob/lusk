@@ -84,7 +84,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
   it('le type Barres ouvre la toile, vide, et Valider attend une barre', () => {
     const w = monter()
     expect(w.find('[data-barres-canvas]').exists()).toBe(true)
-    expect(w.text()).toContain('Aucune barre')
+    expect(w.find('[data-barres-canvas] [data-ajouter-axe]').exists()).toBe(true)
     expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
   })
 
@@ -93,8 +93,9 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-barre]')).toHaveLength(1)
-    expect(w.find('[data-barre="0"]').text()).toContain('Densité de population')
-    expect(w.find('[data-barre="0"] [data-valeur]').text()).toBe('200 hab/km²')
+    expect(w.find('[data-panneau]').text()).toContain('Densité de population')
+    expect(w.find('[data-panneau] [data-valeur]').text()).toBe('200 hab/km²')
+    expect(w.find('[data-barre="0"]').attributes('data-total')).toBe('200')
     expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeUndefined()
   })
 
@@ -106,11 +107,11 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(age.attributes('disabled')).toBeDefined()
     expect(age.text()).toContain('Unité différente')
 
-    const empiler = w.findAll('[data-barre="0"] button').find((b) => b.text() === 'Empiler')!
+    const empiler = w.findAll('[data-panneau] button').find((b) => b.text() === 'Empiler')!
     await empiler.trigger('click')
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
-    expect(w.findAll('[data-barre="0"] [data-segment]')).toHaveLength(2)
+    expect(w.findAll('[data-panneau] [data-segment]')).toHaveLength(2)
   })
 
   it('un territoire fixé se lit à son niveau, et le Cahier suit son territoire', async () => {
@@ -133,7 +134,7 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await ajouter!.trigger('click')
     await flushPromises()
     expect(w.findAll('[data-barre]')).toHaveLength(1)
-    expect(w.find('[data-barre="0"] [data-valeur]').text()).toBe('42 %')
+    expect(w.find('[data-panneau] [data-valeur]').text()).toBe('42 %')
   })
 
   it('Valider rend une part Barres complète et garde les textes de la Figure', async () => {
