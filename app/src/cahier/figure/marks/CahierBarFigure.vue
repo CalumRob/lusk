@@ -3,17 +3,22 @@
  * Le dessin de barres de l'Atelier (#1369), une marque de la grammaire.
  *
  * Il ne possède que la lecture des barres (barresFigure.ts) et leur mise en
- * place ; le cadre, le SVG, la grille, l'axe et les étiquettes viennent du
- * dessin partagé `CahierBarPlot` avec les figures de production. Quatre
- * options de présentation : orientation, séries groupées ou empilées, piste
- * 0–100 % et repère saisi. Aucun fait n'est recalculé, aucune comparaison
+ * place, dans le langage visuel du Cahier de production : cadre mesuré,
+ * étiquettes d'axes HTML, trait natif, infobulle par catégorie. Quatre looks
+ * d'un même dessin : barres groupées, segments empilés, orientation
+ * verticale/horizontale, piste 0–100 % (part + complément) et repère saisi
+ * (un objectif, en pointillés). Aucun fait n'est recalculé, aucune comparaison
  * n'est ajoutée (ADR-0053).
  */
 import { computed, ref } from 'vue'
 
-import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
+import { CAHIER_FIGURE_AXIS, CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
 import type { CahierFigureAxisTick, CahierFigureTooltipAnchor, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
-import CahierBarPlot from '@/fiche/prototype/CahierBarPlot.vue'
+import {
+  CAHIER_FIGURE_STROKE, cahierFigureStrokeVars,
+} from '@/fiche/prototype/cahierFigureNativeGeometry'
+import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
+import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import { useMeasuredCahierFigureGeometry } from '@/fiche/prototype/useMeasuredCahierFigureGeometry'
 import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
@@ -38,8 +43,9 @@ function formatValeur(value: number): string {
   return nombre.format(value)
 }
 
-const barPlot = ref<InstanceType<typeof CahierBarPlot> | null>(null)
-const plotElement = computed(() => barPlot.value?.plotElement ?? null)
+const plotElement = ref<HTMLElement | null>(null)
+/** Même propriétaire de trait que la rampe/courbe ; le SVG le lie localement (#1024). */
+const figureStrokeStyle = cahierFigureStrokeVars(CAHIER_FIGURE_STROKE)
 
 const verticale = computed(() => lecture.value.orientation === 'verticale')
 const categories = computed(() => lecture.value.categories)
@@ -66,6 +72,7 @@ const plotLeft = computed(() => geometry.value.margin.left)
 const plotTop = computed(() => geometry.value.margin.top)
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
 const plotHeight = computed(() => geometry.value.height - geometry.value.margin.top - geometry.value.margin.bottom)
+const plotBottom = computed(() => geometry.value.margin.top + plotHeight.value)
 
 const span = computed(() => {
   const lectureValue = lecture.value
@@ -101,9 +108,9 @@ function rectGroupe(categoryIndex: number, seriesIndex: number, value: number): 
   const start = debutBande(categoryIndex) + (bande.value - groupe.value) / 2 + seriesIndex * largeurBarre.value
   const valuePos = positionValeur(value)
   if (verticale.value) {
-    return { x: start, y: Math.min(valuePos, zero.value), width: largeurBarre.value, height: Math.abs(zero.value - valuePos) }
+    return { x: start, y: Math.min(valuePos, zero.value), width: largeurBarre.value, height: Math.max(1, Math.abs(zero.value - valuePos)) }
   }
-  return { x: Math.min(valuePos, zero.value), y: start, width: Math.abs(zero.value - valuePos), height: largeurBarre.value }
+  return { x: Math.min(valuePos, zero.value), y: start, width: Math.max(1, Math.abs(zero.value - valuePos)), height: largeurBarre.value }
 }
 
 interface Segment extends Rect { key: string; fill: string }
@@ -152,9 +159,8 @@ const yTicks = computed(() => verticale.value ? valueTicks.value : categoryTicks
 /* --------------------------------------------------------------- libellés */
 
 const accessibleLabel = computed(() => {
-  const titre = props.model.title
   const count = categories.value.length
-  return `${titre} — ${count} ${count === 1 ? 'catégorie' : 'catégories'}.`
+  return `${props.model.title} — ${count} ${count === 1 ? 'catégorie' : 'catégories'}.`
 })
 
 function ariaCategorie(index: number): string {
@@ -217,90 +223,103 @@ function styleHitbox(index: number): Record<string, string> {
 </script>
 
 <template>
-  <div class="cahier-bar-figure">
-    <CahierBarPlot
-      v-if="categories.length && series.length && aDesValeurs"
-      ref="barPlot"
-      block="cahier-bar-figure"
-      :geometry="geometry"
-      :x-ticks="xTicks"
-      :y-ticks="yTicks"
-      :x-title="model.axes.x?.title"
-      :y-title="model.axes.y?.title"
-      :plot-label="accessibleLabel"
-      :grid-direction="verticale ? 'horizontal' : 'vertical'"
-    >
-      <template #marks>
-        <g class="cahier-bar-figure__marques">
-          <!-- La piste 0–100 % : un fond discret sous chaque barre, jamais une valeur. -->
-          <template v-if="lecture.track">
-            <rect
-              v-for="(category, index) in categories"
-              :key="`piste-${category.key}`"
-              class="cahier-bar-figure__piste"
-              :x="verticale ? debutBande(index) + (bande - groupe) / 2 : positionValeur(0)"
-              :y="verticale ? positionValeur(100) : debutBande(index) + (bande - groupe) / 2"
-              :width="verticale ? groupe : positionValeur(100) - positionValeur(0)"
-              :height="verticale ? positionValeur(0) - positionValeur(100) : groupe"
-              aria-hidden="true"
-            />
-          </template>
-          <template v-for="(category, index) in categories" :key="`barres-${category.key}`">
-            <template v-if="lecture.seriesMode === 'empilees'">
+  <CahierFigureFrame
+    class="cahier-bar-figure"
+    size="compact"
+    :geometry="geometry"
+    :x-title="model.axes.x?.title"
+    :y-title="model.axes.y?.title"
+  >
+    <template #plot>
+      <div v-if="categories.length && series.length && aDesValeurs" ref="plotElement" class="cahier-bar-figure__plot cahier-figure-plot">
+        <svg
+          class="cahier-bar-figure__svg"
+          :style="figureStrokeStyle"
+          :viewBox="`0 0 ${geometry.width} ${geometry.height}`"
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          :aria-label="accessibleLabel"
+        >
+          <g class="cahier-bar-figure__grid" aria-hidden="true">
+            <template v-if="verticale">
+              <line v-for="tick in valueTicks" :key="`y-${tick.key}`" :x1="plotLeft" :x2="plotLeft + plotWidth" :y1="tick.position" :y2="tick.position" />
+              <line class="cahier-bar-figure__axis" :x1="plotLeft" :x2="plotLeft + plotWidth" :y1="plotBottom" :y2="plotBottom" />
+            </template>
+            <template v-else>
+              <line v-for="tick in valueTicks" :key="`x-${tick.key}`" :x1="tick.position" :x2="tick.position" :y1="plotTop" :y2="plotBottom" />
+              <line class="cahier-bar-figure__axis" :x1="plotLeft" :x2="plotLeft" :y1="plotTop" :y2="plotBottom" />
+            </template>
+          </g>
+          <g class="cahier-bar-figure__marques">
+            <!-- La piste 0–100 % : le complément en fond discret, la part en barre. -->
+            <template v-if="lecture.track">
               <rect
-                v-for="segment in segmentsEmpiles(index)"
-                :key="segment.key"
-                class="cahier-bar-figure__segment"
-                :x="segment.x"
-                :y="segment.y"
-                :width="segment.width"
-                :height="segment.height"
-                :fill="segment.fill"
+                v-for="(category, index) in categories"
+                :key="`piste-${category.key}`"
+                class="cahier-bar-figure__piste"
+                :x="verticale ? debutBande(index) + (bande - groupe) / 2 : positionValeur(0)"
+                :y="verticale ? positionValeur(lecture.maximum) : debutBande(index) + (bande - groupe) / 2"
+                :width="verticale ? groupe : positionValeur(lecture.maximum) - positionValeur(0)"
+                :height="verticale ? positionValeur(0) - positionValeur(lecture.maximum) : groupe"
                 aria-hidden="true"
               />
             </template>
-            <template v-else>
-              <template v-for="(serie, seriesIndex) in series" :key="`${serie.key}-${category.key}`">
+            <template v-for="(category, index) in categories" :key="`barres-${category.key}`">
+              <template v-if="lecture.seriesMode === 'empilees'">
                 <rect
-                  v-if="serie.values[index] !== null && serie.values[index] !== undefined && Number.isFinite(serie.values[index]!)"
-                  class="cahier-bar-figure__barre"
-                  :data-serie="serie.key"
-                  :data-categorie="category.key"
-                  :x="rectGroupe(index, seriesIndex, serie.values[index]!).x"
-                  :y="rectGroupe(index, seriesIndex, serie.values[index]!).y"
-                  :width="rectGroupe(index, seriesIndex, serie.values[index]!).width"
-                  :height="rectGroupe(index, seriesIndex, serie.values[index]!).height"
-                  :fill="couleurSerie(seriesIndex)"
+                  v-for="segment in segmentsEmpiles(index)"
+                  :key="segment.key"
+                  class="cahier-bar-figure__segment"
+                  :x="segment.x"
+                  :y="segment.y"
+                  :width="segment.width"
+                  :height="segment.height"
+                  :fill="segment.fill"
                   aria-hidden="true"
                 />
               </template>
+              <template v-else>
+                <template v-for="(serie, seriesIndex) in series" :key="`${serie.key}-${category.key}`">
+                  <rect
+                    v-if="serie.values[index] !== null && serie.values[index] !== undefined && Number.isFinite(serie.values[index]!)"
+                    class="cahier-bar-figure__barre"
+                    :data-serie="serie.key"
+                    :data-categorie="category.key"
+                    :x="rectGroupe(index, seriesIndex, serie.values[index]!).x"
+                    :y="rectGroupe(index, seriesIndex, serie.values[index]!).y"
+                    :width="rectGroupe(index, seriesIndex, serie.values[index]!).width"
+                    :height="rectGroupe(index, seriesIndex, serie.values[index]!).height"
+                    :fill="couleurSerie(seriesIndex)"
+                    aria-hidden="true"
+                  />
+                </template>
+              </template>
             </template>
-          </template>
-          <!-- Le repère saisi : une ligne droite, sa valeur écrite, jamais une comparaison. -->
-          <g v-if="lecture.reference !== null" class="cahier-bar-figure__repere" aria-hidden="true">
-            <line
-              v-if="verticale"
-              :x1="plotLeft"
-              :x2="plotLeft + plotWidth"
-              :y1="positionValeur(lecture.reference)"
-              :y2="positionValeur(lecture.reference)"
-            />
-            <line
-              v-else
-              :x1="positionValeur(lecture.reference)"
-              :x2="positionValeur(lecture.reference)"
-              :y1="plotTop"
-              :y2="plotTop + plotHeight"
-            />
-            <text
-              :x="verticale ? plotLeft + plotWidth : positionValeur(lecture.reference) + 4"
-              :y="verticale ? positionValeur(lecture.reference) - 4 : plotTop + 10"
-              text-anchor="end"
-            >{{ formatValeur(lecture.reference) }}</text>
+            <!-- Le repère saisi : une ligne en pointillés, sa valeur écrite, jamais une comparaison. -->
+            <g v-if="lecture.reference !== null" class="cahier-bar-figure__repere" aria-hidden="true">
+              <line
+                v-if="verticale"
+                :x1="plotLeft"
+                :x2="plotLeft + plotWidth"
+                :y1="positionValeur(lecture.reference)"
+                :y2="positionValeur(lecture.reference)"
+              />
+              <line
+                v-else
+                :x1="positionValeur(lecture.reference)"
+                :x2="positionValeur(lecture.reference)"
+                :y1="plotTop"
+                :y2="plotBottom"
+              />
+              <text
+                :x="verticale ? plotLeft + plotWidth : positionValeur(lecture.reference) + 4"
+                :y="verticale ? positionValeur(lecture.reference) - 4 : plotTop + 10"
+                text-anchor="end"
+              >{{ formatValeur(lecture.reference) }}</text>
+            </g>
           </g>
-        </g>
-      </template>
-      <template #overlay>
+        </svg>
+        <CahierFigureAxisLabels :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" :x-label-offset="CAHIER_FIGURE_AXIS.xLabelOffsetGrouped" />
         <div class="cahier-bar-figure__hitboxes" role="group" :aria-label="`${FIGURE_DETAILS_PAR_PREFIX} ${model.stepsAxisLabel ?? 'catégorie'}`">
           <button
             v-for="(category, index) in categories"
@@ -324,14 +343,18 @@ function styleHitbox(index: number): Record<string, string> {
           :anchor="ancreInfobulle"
           aria-live="polite"
         />
-      </template>
-    </CahierBarPlot>
-    <p v-else class="cahier-bar-figure__vide">{{ model.emptyText ?? FIGURE_AUCUNE_VALEUR_TEXT }}</p>
-  </div>
+      </div>
+      <p v-else class="cahier-bar-figure__vide">{{ model.emptyText ?? FIGURE_AUCUNE_VALEUR_TEXT }}</p>
+    </template>
+  </CahierFigureFrame>
 </template>
 
 <style scoped>
-.cahier-bar-figure { display: grid; gap: var(--space-1); min-width: 0; }
+.cahier-bar-figure { width: 100%; min-width: 0; }
+.cahier-bar-figure__plot { position: relative; width: 100%; }
+.cahier-bar-figure__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.cahier-bar-figure__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width); }
+.cahier-bar-figure__grid .cahier-bar-figure__axis { stroke: var(--cahier-theme-strong); stroke-width: var(--cahier-figure-stroke-axis-width); }
 .cahier-bar-figure__barre { fill-opacity: 0.82; shape-rendering: crispEdges; }
 .cahier-bar-figure__segment { fill-opacity: 0.9; shape-rendering: crispEdges; }
 .cahier-bar-figure__piste { fill: color-mix(in srgb, var(--cahier-theme) 10%, transparent); }
