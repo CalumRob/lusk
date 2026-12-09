@@ -692,40 +692,29 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 
 
-/* En-tǸte de territoire du Cahier : le nom en titre, la Comparaison dessous. */
-.atelier-page__territoire { display: grid; gap: var(--space-1); justify-items: start; min-width: 0; }
-.atelier-page__territoire-picker { display: grid; gap: var(--space-1); min-width: 0; max-width: 100%; }
-.atelier-page__territoire-nom { margin: 0; font: var(--type-figure-title); color: var(--cahier-theme-strong, var(--ink)); overflow-wrap: anywhere; }
-.atelier-page__territoire-label { color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
-.atelier-page__territoire-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-/* �� ordinateur, l'affordance garde le nom du territoire �� la place exacte de la
-   production : elle occupe l'espace libre �� sa gauche, jamais sa droite. */
-@media (min-width: 761px) {
-  .page-heading-context-title .atelier-page__territoire-actions { order: -1; margin-inline-end: var(--space-2); }
+/* Le dialogue de territoire : le m?me papier que le Cahier, la recherche du site
+   adapt?e par un simple conteneur, et l'action de retrait en bas. */
+.atelier-territoire-dialog { display: grid; gap: var(--space-3); }
+.atelier-territoire-dialog .global-search__champ {
+  border: 1px solid var(--red-soft);
+  background: var(--paper);
+  color: var(--cahier-default);
+  font-family: var(--font-body);
 }
-/* Au tǸlǸphone, la rangǸe de contexte peut se replier comme celle de la production. */
-@media (max-width: 760px) {
-  .page-heading-context-title { flex-wrap: wrap; }
-  .atelier-page__territoire-actions { flex-basis: 100%; justify-content: flex-end; }
-}
-.atelier-page__territoire-change,
-.atelier-page__territoire-clear,
-.atelier-page__territoire-choose {
+.atelier-territoire-dialog .global-search__dropdown { border: 1px solid var(--red-soft); background: var(--paper); }
+.atelier-page__territoire-retirer {
+  justify-self: start;
   appearance: none;
-  min-height: 1.5rem;
-  padding: 0 var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-2);
   border: 1px solid color-mix(in srgb, var(--cahier-default) 24%, transparent);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
-  font: var(--text-caption);
+  font: var(--text-body-sm);
   cursor: pointer;
 }
-.atelier-page__territoire-change:hover,
-.atelier-page__territoire-clear:hover,
-.atelier-page__territoire-choose:hover { background: var(--surface-tertiary); color: var(--text-primary); }
-.atelier-page__territoire-change:focus-visible,
-.atelier-page__territoire-clear:focus-visible,
-.atelier-page__territoire-choose:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.atelier-page__territoire-search { min-width: 0; max-width: 100%; }
-.atelier-page__comparaison-aucune { color: var(--text-secondary); font: var(--type-figure-legend); }
+.atelier-page__territoire-retirer:hover { background: var(--surface-tertiary); color: var(--text-primary); }
+.atelier-page__territoire-retirer:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.atelier-page__territoire-hint { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+ { color: var(--text-secondary); font: var(--type-figure-legend); }

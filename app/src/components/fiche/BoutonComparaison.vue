@@ -29,6 +29,7 @@ import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, ref, us
 import type { ComponentPublicInstance } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
+import './comparaisonTrigger.css'
 import type {
   PresetComparaison,
   PresetComparaisonOption,
@@ -234,53 +235,9 @@ function choisir(entree: EntreeMenu): void {
 
 /* Contrôle carré du Cahier. La bordure est incluse dans la hauteur de ligne
    existante : elle ne doit pas épaissir le heading au pointeur fin. */
-.bouton-comparaison__declencheur {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  box-sizing: border-box;
-  block-size: 1.3em;
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--cahier-theme-strong, var(--red, var(--accent-primary)));
-  font: inherit;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.bouton-comparaison__texte {
-  color: var(--muted, var(--text-tertiary));
-  font-size: 0.85em;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.bouton-comparaison__type { font-variant-numeric: tabular-nums; }
-
-.bouton-comparaison__declencheur:hover {
-  color: var(--red, var(--accent-primary));
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-.bouton-comparaison__declencheur:focus-visible,
 .bouton-comparaison__option:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
-}
-
-.bouton-comparaison__fleche {
-  flex-shrink: 0;
-  transition: transform 150ms ease;
-}
-
-.bouton-comparaison__fleche.is-open {
-  transform: rotate(180deg);
 }
 
 /* Menu papier, bordé comme le dialog du Cahier — pas de chrome générique. */

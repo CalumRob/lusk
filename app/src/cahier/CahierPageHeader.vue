@@ -82,7 +82,9 @@ const emit = defineEmits<{
       <span class="page-heading-context-title">
         <span v-if="themeLabel" class="page-heading-theme">{{ themeLabel }}</span>
         <span v-if="themeLabel" class="page-heading-context-separator" aria-hidden="true">·</span>
-        <span class="page-heading-territory" :title="territoryName ?? undefined">{{ territoryName }}</span>
+        <slot name="territoire">
+          <span class="page-heading-territory" :title="territoryName ?? undefined">{{ territoryName }}</span>
+        </slot>
         <slot name="territoire-actions" />
       </span>
     </span>

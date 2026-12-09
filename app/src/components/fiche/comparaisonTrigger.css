@@ -1,0 +1,44 @@
+/* Le déclencheur partagé « Comparaison ⌄ » / « Rennes ⌄ » (Cahier).
+ * Une seule apparence pour les deux contrôles de l'en-tête de Page. */
+.bouton-comparaison__declencheur {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  block-size: 1.3em;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cahier-theme-strong, var(--red, var(--accent-primary)));
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bouton-comparaison__texte {
+  color: var(--muted, var(--text-tertiary));
+  font-size: 0.85em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.bouton-comparaison__type { font-variant-numeric: tabular-nums; }
+.bouton-comparaison__declencheur:hover {
+  color: var(--red, var(--accent-primary));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.bouton-comparaison__declencheur:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.bouton-comparaison__fleche {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+.bouton-comparaison__fleche.is-open { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .bouton-comparaison__fleche { transition: none; }
+}
