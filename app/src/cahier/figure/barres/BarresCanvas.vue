@@ -103,6 +103,7 @@ function libelleTerritoire(binding: FigureTerritoryBinding): string {
 }
 
 const menuOuvert = ref<string | null>(null)
+const menuAncre = ref<HTMLElement | null>(null)
 
 const noteCible = computed(() => (props.cible.kind === 'segment'
   ? `Le prochain indicateur choisi s'empilera sur la barre ${props.cible.barIndex + 1}.`
@@ -171,11 +172,13 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
               aria-haspopup="menu"
               :aria-expanded="menuOuvert === `${selection}-${segmentIndex}`"
               :aria-label="`Territoire : ${libelleTerritoire(segment.territory)}`"
-              @click="menuOuvert = menuOuvert === `${selection}-${segmentIndex}` ? null : `${selection}-${segmentIndex}`"
+              @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = menuOuvert === `${selection}-${segmentIndex}` ? null : `${selection}-${segmentIndex}`"
             >{{ libelleTerritoire(segment.territory) }}</button>
             <MenuTerritoire
               v-if="menuOuvert === `${selection}-${segmentIndex}`"
               :territoires="reference"
+              teleporte
+              :ancre="menuAncre"
               :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
               :cahier-actif="segment.territory.kind === 'cahier'"
               :actif="segment.territory.kind === 'fixed' ? segment.territory.id : null"

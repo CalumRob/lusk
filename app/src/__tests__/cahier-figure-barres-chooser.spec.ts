@@ -4,7 +4,7 @@
  * aucune requête réelle.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, DOMWrapper } from '@vue/test-utils'
 
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
@@ -121,12 +121,16 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const declencheur = w.find('[data-segment="0-0"] [data-territoire-declencheur]')
     expect(declencheur.text()).toBe('Territoire du Cahier')
     await declencheur.trigger('click')
-    await w.find('.bouton-comparaison__champ').setValue('Bretagne')
+    const menu = new DOMWrapper(document.body)
+    await menu.find('.bouton-comparaison__champ').setValue('Bretagne')
     await new Promise((resolve) => setTimeout(resolve, 250))
-    await w.findAll('.bouton-comparaison__option').find((o) => o.text().includes('Bretagne'))!.trigger('click')
+    const option = [...document.querySelectorAll('.bouton-comparaison__option')]
+      .find((o) => o.textContent?.includes('Bretagne'))!
+    await new DOMWrapper(option).trigger('click')
     await flushPromises()
     expect(w.find('[data-segment="0-0"] [data-valeur]').text()).toBe('12 hab/km²')
     expect(w.find('[data-segment="0-0"] [data-territoire-declencheur]').text()).toBe('Bretagne')
+    w.unmount()
   })
 
   it('une Cellule à détails attend « Ajouter » puis entre dans la pile', async () => {
@@ -146,13 +150,18 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await flushPromises()
     expect(w.find('[data-segment="0-0"] select').exists()).toBe(false)
     await w.find('[data-segment="0-0"] [data-territoire-declencheur]').trigger('click')
-    expect(w.find('[role="menu"]').exists()).toBe(true)
-    await w.find('.bouton-comparaison__champ').setValue('Bretagne')
+    // Le menu se téléporte à la racine du dialogue : il vit hors du corps qui défile.
+    expect(document.querySelector('[role="menu"]')).toBeTruthy()
+    const menu = new DOMWrapper(document.body)
+    await menu.find('.bouton-comparaison__champ').setValue('Bretagne')
     await new Promise((resolve) => setTimeout(resolve, 250))
-    await w.findAll('.bouton-comparaison__option').find((o) => o.text().includes('Bretagne'))!.trigger('click')
+    const option = [...document.querySelectorAll('.bouton-comparaison__option')]
+      .find((o) => o.textContent?.includes('Bretagne'))!
+    await new DOMWrapper(option).trigger('click')
     await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
     const saved = w.emitted('save')![0]![0] as CahierFigureSpec
     expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    w.unmount()
   })
 
   it('Valider rend une part Barres complète et garde les textes de la Figure', async () => {
