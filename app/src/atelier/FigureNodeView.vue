@@ -147,6 +147,7 @@ let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
 let lastComparisonSig = ''
+let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
   const level = figureReadLevel(s, (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null)
   if (!level) return ''
@@ -207,12 +208,14 @@ watch(
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
     const comparisonSig = comparaisonSig()
+    const territoireSig = cahierTerritoire?.value?.territoire ?? null
     if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
-        sig === lastCohortSig && comparisonSig === lastComparisonSig) return
+        sig === lastCohortSig && comparisonSig === lastComparisonSig && territoireSig === lastTerritoireSig) return
     lastComposeKey = key
     lastComposeRefs = refs
     lastCohortSig = sig
     lastComparisonSig = comparisonSig
+    lastTerritoireSig = territoireSig
     buildModel()
   },
   { immediate: true },
