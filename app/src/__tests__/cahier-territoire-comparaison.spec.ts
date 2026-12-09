@@ -38,6 +38,44 @@ describe('Cahier territoire + comparaison (#1274)', () => {
     expect(relu).toEqual({ ok: true, cahier })
   })
 
+  it('round-trips a members selection through the same serialiser as the URL', () => {
+    const cahier: Cahier = {
+      ...cahierBase(),
+      comparaison: { etat: 'membres', membres: [
+        { territory_type: 'commune', territory_id: '35238' },
+        { territory_type: 'epci', territory_id: '243500139' },
+      ] },
+    }
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier.comparaison).toEqual(cahier.comparaison)
+  })
+
+  it('resets an invalid comparaison to the default context', () => {
+    for (const comparaison of [
+      null,
+      'epci',
+      { etat: 'preset', preset: 'inconnu' },
+      { etat: 'membres', membres: [] },
+      { etat: 'membres', membres: [{ territory_type: 'inconnu', territory_id: '1' }] },
+      { etat: 'membres', membres: 'pas-une-liste' },
+      { etat: 'autre' },
+    ]) {
+      const relu = parseCahier({ ...cahierBase(), comparaison })
+      expect(relu.ok, JSON.stringify(comparaison)).toBe(true)
+      if (!relu.ok) continue
+      expect(relu.cahier.comparaison).toEqual({ etat: 'defaut' })
+    }
+  })
+
+  it('keeps an explicit empty comparaison', () => {
+    const relu = parseCahier({ ...cahierBase(), comparaison: { etat: 'vide' } })
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier.comparaison).toEqual({ etat: 'vide' })
+  })
+
   it('accepts an open Cahier with null territoire', () => {
     const relu = parseCahier({ ...cahierBase(), territoire: null })
     expect(relu.ok).toBe(true)

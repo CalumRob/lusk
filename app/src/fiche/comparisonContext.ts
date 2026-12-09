@@ -260,6 +260,34 @@ export function lireSelectionBrute(demande: unknown): SelectionComparaison | nul
   return membres ? { etat: 'membres', membres } : null
 }
 
+/**
+ * Lit une sélection déjà désérialisée (enveloppe du Cahier) par le MÊME
+ * sérialiseur/analyseur que l'URL : la forme canonique fait foi. Null quand la
+ * valeur n'en est pas une (état inconnu, membres mal formés ou vides, clés en
+ * trop) ; l'appelant retombe alors sur le contexte par défaut.
+ */
+export function lireSelectionCanonique(valeur: unknown): SelectionComparaison | null {
+  if (!valeur || typeof valeur !== 'object' || Array.isArray(valeur)) return null
+  const candidate = valeur as SelectionComparaison
+  let brut: string | undefined
+  try {
+    brut = serialiserSelection(candidate)
+  } catch {
+    return null
+  }
+  const relu = lireSelectionBrute(brut)
+  if (!relu || relu.etat !== candidate.etat) return null
+  if (relu.etat === 'membres') {
+    const candidats = candidate.membres
+    if (!Array.isArray(candidats) || candidats.length !== relu.membres.length) return null
+    const meme = relu.membres.every((membre, index) =>
+      membre.territory_type === candidats[index]?.territory_type
+      && membre.territory_id === candidats[index]?.territory_id)
+    if (!meme) return null
+  }
+  return relu
+}
+
 export interface ResolutionSelectionComparaison {
   selection: SelectionComparaison
   /**

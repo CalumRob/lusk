@@ -12,6 +12,7 @@
  */
 
 import { isRecord } from '@/payload/semanticRows'
+import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
@@ -41,7 +42,7 @@ export interface Cahier {
   /** Le territoire auquel ce Cahier s'applique ; absent = ouvert. */
   territoire?: CahierTerritoire | null
   /** La sélection de comparaison (état URL), portée par l'en-tête. */
-  comparaison?: unknown
+  comparaison?: SelectionComparaison
 }
 
 export type CahierRejection = 'unknown-version' | 'invalid'
@@ -133,7 +134,10 @@ export function parseCahier(valeur: unknown): CahierValidation {
   } else if ('territoire' in valeur && valeur.territoire === null) {
     cahier.territoire = null
   }
-  if ('comparaison' in valeur && valeur.comparaison !== undefined) cahier.comparaison = valeur.comparaison
+  if ('comparaison' in valeur && valeur.comparaison !== undefined) {
+    // Une valeur invalide retombe sur le contexte par défaut, jamais un demi-état.
+    cahier.comparaison = lireSelectionCanonique(valeur.comparaison) ?? { etat: 'defaut' }
+  }
   return { ok: true, cahier }
 }
 

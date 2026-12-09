@@ -210,20 +210,16 @@ const territoire = computed<Territoire | null>(() => {
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id } as Territoire
 })
 function choisirTerritoire(t: Territoire) {
-  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } as SelectionComparaison }
+  cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }
 }
 function ouvrirTerritoireDialog() {
   void chargerLaReference()
 }
 function effacerTerritoire() {
-  cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } as SelectionComparaison }
+  cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } }
 }
 
-const comparaisonSelection = computed<SelectionComparaison>(() => {
-  const c = cahier.value.comparaison
-  if (c && typeof c === 'object' && 'etat' in (c as Record<string, unknown>)) return c as SelectionComparaison
-  return { etat: 'defaut' }
-})
+const comparaisonSelection = computed<SelectionComparaison>(() => cahier.value.comparaison ?? { etat: 'defaut' })
 const contextesComparaison = computed(() =>
   (territoire.value && reference.value) ? contextesDepuisReference(territoire.value, reference.value) : {},
 )
