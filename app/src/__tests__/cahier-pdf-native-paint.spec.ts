@@ -96,8 +96,6 @@ const CONTRAT_TRAIT: readonly ContratTrait[] = [
   ['src/fiche/prototype/CahierMobiliteRaccordementCurve.vue', '.mobilite-raccordement-curve__comparison', 'opacity', '--cahier-figure-stroke-comparison-opacity'],
   ['src/fiche/prototype/CahierMobiliteRaccordementCurve.vue', '.mobilite-raccordement-curve__marker-line', 'stroke-width', '--cahier-figure-stroke-marker-width'],
   ['src/fiche/prototype/CahierMobiliteRaccordementCurve.vue', '.mobilite-raccordement-curve__marker-line', 'stroke-dasharray', '--cahier-figure-stroke-marker-dash'],
-  ['src/fiche/prototype/CahierMobiliteComparisonBars.vue', '.mobilite-comparison-bars__grid line', 'stroke-width', '--cahier-figure-stroke-grid-width'],
-  ['src/fiche/prototype/CahierMobiliteComparisonBars.vue', '.mobilite-comparison-bars__grid .mobilite-comparison-bars__axis', 'stroke-width', '--cahier-figure-stroke-axis-width'],
   ['src/fiche/prototype/CahierBarPlot.vue', '.cahier-bar-plot__grid line', 'stroke-width', '--cahier-figure-stroke-grid-width'],
   ['src/fiche/prototype/CahierBarPlot.vue', '.cahier-bar-plot__grid .cahier-bar-plot__axis', 'stroke-width', '--cahier-figure-stroke-axis-width'],
 ]
@@ -208,12 +206,12 @@ describe('grammaire native des traits de figure (contrat de source)', () => {
       '--cahier-figure-stroke-marker-dash', sansTirets,
     )).toThrow()
 
-    const barsPath = 'src/fiche/prototype/CahierMobiliteComparisonBars.vue'
+    const barsPath = 'src/fiche/prototype/CahierBarPlot.vue'
     const bars = readFileSync(resolve(process.cwd(), barsPath), 'utf8')
     const supprime = bars.replace('; stroke-width: var(--cahier-figure-stroke-grid-width)', '')
     expect(supprime).not.toBe(bars)
     expect(() => exigerTrait(
-      barsPath, '.mobilite-comparison-bars__grid line', 'stroke-width',
+      barsPath, '.cahier-bar-plot__grid line', 'stroke-width',
       '--cahier-figure-stroke-grid-width', supprime,
     )).toThrow()
   })
