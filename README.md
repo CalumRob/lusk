@@ -25,9 +25,9 @@ lusk/
 └── app/            → Vue application (fiches, Pages d'indicateur, Sources) ✅ built
 ```
 
-- **`pipeline/`** — an R pipeline that downloads the source datasets (INSEE, data.gouv.fr, data.bretagne.bzh, data.ademe.fr), filters to Bretagne, computes the fiche indicators and ranks, resolves the subgroup Story readings, records each dataset's vintage (reference **and** publication dates), and publishes the result per theme — facts, histories, and theme metadata, independently refreshable. Idempotent (re-runs never duplicate; corrupt downloads are re-fetched), with a single documented entry point (`run_pipeline(theme = ...)`) and a testthat suite (4 559 expectations). All five themes are built and run end-to-end.
+- **`pipeline/`** - an R pipeline that downloads the source datasets (INSEE, data.gouv.fr, data.bretagne.bzh, data.ademe.fr), filters to Bretagne, computes the fiche indicators and ranks, resolves the subgroup Story readings and records each dataset's vintage (reference **and** publication dates). The v1 publication code is deleted (#1354): the pipeline now produces facts and their real-data locks, and the targets graph is the producer entry. Idempotent (re-runs never duplicate; corrupt downloads are re-fetched) with a testthat suite. All five themes are built and run end-to-end.
 - **`app/`** — a Vue application that renders the payload: territory pages (the fiches), the Pages d'indicateur catalogue and its pages, search, lists, and the Sources page. The app renders; the pipeline computes. Navigation: Territoires · Indicateurs · Sources · À propos; the standalone `/carte` remains routed but carries no link (PO ruling 2026-08-26).
-- **Automation** — the light themes refresh on a schedule (GitHub Actions); the flagship Mobilité analysis rebuilds on a slower clock. A vintage table is the seam that makes the freshness promise honest.
+- **Automation** - the weekly cron is disabled and no publication runs since #1354; the committed data under `public/data` is frozen. A vintage table is the seam that makes the freshness promise honest.
 
 The data is **open**: the bulk under Licence Ouverte, with OSM-derived layers under ODbL (attribution "© OpenStreetMap contributors"). The code is **public**; there are **no accounts**.
 

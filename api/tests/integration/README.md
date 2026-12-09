@@ -235,19 +235,10 @@ publication-absent outcomes, `422` statistic/field combinations, and the shared
 work bound. It does not publish fixed mean rows, change schema, run R/pipeline
 work or touch the serving database.
 
-The R publisher-to-PostgreSQL smokes are a separate opt-in path. The operator
-must provision a permanent **test-only database on the Pi server** whose name
-begins `lusk_it_`, plus dedicated publisher and read roles restricted to that
-database. Do not point them at `lusk`; each script verifies the database and
-role, creates a random schema, runs fresh `api/schema.sql`, grants only that
-schema to the read role, and cleans up only its own schema when
-`LUSK_TEST_ALLOW_SCHEMA_CLEANUP=1`. `public` and other schemas are never
-changed. Do not reuse serving credentials. The guarded R proofs cover retained
-scalar, profile, owned-series, collection, AEDAR, adoption and baseline contracts
-with bounded synthetic or producer-owned fixtures; no typed-reading owner or
-artifact participates. Programme proofs use their canonical membership/grant
-Parquets and existing R projectors for temporary test expectations. These paths
-do not copy `data/raw`, reconstruct from browser JSON, or run a pipeline build.
+The R publisher-to-PostgreSQL smokes were deleted with the v1 R publication
+code (#1354; tag `v1-publication-final`). The API guarded tests below are the
+remaining PostgreSQL proofs; the permanent test-only database on the Pi server
+and its dedicated roles are still configured the same way.
 
 
 The historical fixture name `retained_canonical_db_env` does not imply default
@@ -522,12 +513,6 @@ the test checks the summary remains visible and the typed consumer accepts its
 captured response when retried directly. This is synthetic guarded fixture
 replay, not a production-browser benchmark. The Vitest child receives only the
 artifact path, not PostgreSQL environment or credentials.
-
-The current retained publisher proofs are the guarded R files described above,
-each using a bounded fixture and a guarded random schema. The ordinary suite and
-focused R test counts do not substitute for those publisher-to-database proofs.
-Do not run the full AEDAR proof while iterating on unrelated harnesses; cite its
-pinned run and duration when reporting acceptance.
 
 The separate AEDAR summary-storage/read-path benchmark is strictly read-only;
 it requires an explicitly selected current-compatible retained schema and the

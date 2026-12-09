@@ -84,9 +84,7 @@ dispatches and reviews) does what the worker could not:
    `pgpass-prod.conf`.
 3. **Two-axis review** (Standards + Spec, `code-review` skill) on every PR; the owner's standing rule is
    no two implementations of the same operation — check new code against existing writers/readers.
-4. **Concurrent PRs** touching the same shared structures (`REGISTRE_FORMES_RESSOURCE`,
-   `helper-provenance-audit.R`, migrations): merge one, make the other rebase; migration numbers are
-   assigned at implementation time, never reserved in specs.
+4. **Concurrent PRs** touching the same shared structures (`api/schema.sql`, migrations): merge one, make the other rebase; migration numbers are assigned at implementation time, never reserved in specs.
 5. Edit GitHub issue bodies through UTF-8 files (`--body-file`) written by a UTF-8-safe tool; piping
    `gh` output through Windows PowerShell 5 corrupts accents and dashes.
 
@@ -271,21 +269,13 @@ Rscript scripts/verify-r-suite-budget.R --csv-prefix=<path-outside-repo>/r-seria
 Rscript scripts/run-slow-tests.R --for pipeline/R/example.R tests/testthat/example.R
 # Reuse an existing timing CSV pair without rerunning the default suite:
 Rscript scripts/verify-r-suite-budget.R --from-csv-prefix=<path-outside-repo>/r-serial
-
-# Slow parity audit: run for targets/orchestration changes or before a release.
-Rscript scripts/verify-targets-byte-identical.R
 ```
 
-The full default/budget run, slow tier and guarded runner share one machine-wide heavy-run lock:
+The full default/budget run and the slow tier share one machine-wide heavy-run lock:
 `Local\LuskIntegrationContractDb` on Windows, `/tmp/lusk-integration-contract-db.lock` on the Pi.
 They wait rather than overlap; a contending invocation prints that it is waiting. Filtered iteration
 runs deliberately stay lock-free. Timing evidence is taken with no other heavy run on the machine.
 
-The byte-identical parity audit lives under `pipeline/slow-tests/`, outside the default
-testthat suite. It cold-builds each theme and the full graph against `run_pipeline()` and can take
-many minutes with the real cache; it intentionally clears the local `_targets/` store between
-comparisons. Without `data/raw`, the explicit command skips its two parity tests. Use an isolated
-worktree with its own data copy for a real-data run; never link the main checkout's data.
 Whole-payload, committed-artefact and execution-only fixture contracts also live in `pipeline/slow-tests/`,
 each with the contract it protects; keep default tests on small fixtures and run `scripts/verify-r-suite-budget.R`
 for the serial 5 s/test and 15 s/file guard (reasoned exceptions are listed in that script).
