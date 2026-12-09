@@ -1,0 +1,107 @@
+/**
+ * Le schéma fermé de la part Barres d'une Figure (#1369).
+ *
+ * Les barres sont des données du document : barres ordonnées, segments
+ * ordonnés, rattachement territorial en union fermée. Le schéma refuse tout
+ * ce que l'application ne sait pas rendre, jamais un cas valide.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { documentInvalidPath } from '@/cahier/document'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { displayedByDefault } from '@/cahier/figure/types'
+
+const CELLULE = { resource: 'reseau_routier', coordinates: { detail: 'route' } }
+
+function spec(override: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
+  return {
+    prereglage: 'barres',
+    mark: 'bar',
+    rows: { kind: 'level', level: 'region' },
+    encodings: {},
+    display: displayedByDefault(),
+    texts: {},
+    bars: {
+      bars: [{ segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }],
+      orientation: 'colonnes',
+      sort: 'manuel',
+      percentScale: false,
+      nameSource: 'cellule',
+      colourSource: 'cellule',
+    },
+    ...override,
+  }
+}
+
+function doc(specValue: unknown) {
+  return {
+    type: 'doc',
+    content: [{
+      type: 'figure',
+      attrs: { spec: specValue, id: 'f1' },
+      content: [
+        { type: 'figureTitle', attrs: { auto: true } },
+        { type: 'figureSubtitle', attrs: { auto: true } },
+        { type: 'figureAxisX', attrs: { auto: true } },
+        { type: 'figureAxisY', attrs: { auto: true } },
+        { type: 'figureLegend', attrs: { auto: true } },
+        { type: 'figureSource', attrs: { auto: true } },
+      ],
+    }],
+  }
+}
+
+describe('schéma Figure Barres (#1369)', () => {
+  it('accepte une barre, une pile, le territoire du Cahier et un territoire fixé', () => {
+    expect(documentInvalidPath(doc(spec()))).toBeNull()
+    const barreEmpilee = spec({
+      bars: {
+        ...spec().bars!,
+        bars: [
+          { segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }, { cell: { resource: 'b', coordinates: {} }, territory: { kind: 'cahier' } }] },
+          { segments: [{ cell: { resource: 'c', coordinates: { x: '1' } }, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+        ],
+        orientation: 'lignes',
+        sort: 'descendant',
+        percentScale: true,
+        nameSource: 'territoire',
+        colourSource: 'territoire',
+        repere: { value: 42, label: 'Moyenne' },
+      },
+    })
+    expect(documentInvalidPath(doc(barreEmpilee))).toBeNull()
+  })
+
+  it('accepte le repère sans libellé et la liste de barres vide', () => {
+    const vide = spec({ bars: { ...spec().bars!, bars: [], repere: { value: 0 } } })
+    expect(documentInvalidPath(doc(vide))).toBeNull()
+  })
+
+  it('refuse un segment incomplet, une barre vide et un rattachement inconnu', () => {
+    const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
+    expect(avec({ ...spec().bars!, bars: [{ segments: [] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...spec().bars!, bars: [{ segments: [{ cell: CELLULE }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...spec().bars!, bars: [{ segments: [{ cell: { resource: '', coordinates: {} }, territory: { kind: 'cahier' } }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...spec().bars!, bars: [{ segments: [{ cell: CELLULE, territory: { kind: 'groupe' } }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...spec().bars!, bars: [{ segments: [{ cell: CELLULE, territory: { kind: 'fixed', type: 'commune' } }] }] })).toContain('figure.bars.bars')
+    expect(avec({ ...spec().bars!, bars: [{ segments: [{ cell: CELLULE, territory: { kind: 'fixed', type: 'pays', id: 'x' } }] }] })).toContain('figure.bars.bars')
+  })
+
+  it('refuse des options hors listes fermées et un repère non numérique', () => {
+    const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
+    expect(avec({ ...spec().bars!, orientation: 'diagonale' })).toContain('figure.bars.orientation')
+    expect(avec({ ...spec().bars!, sort: 'aleatoire' })).toContain('figure.bars.sort')
+    expect(avec({ ...spec().bars!, nameSource: 'couleur' })).toContain('figure.bars.nameSource')
+    expect(avec({ ...spec().bars!, colourSource: 'couleur' })).toContain('figure.bars.colourSource')
+    expect(avec({ ...spec().bars!, percentScale: 'oui' })).toContain('figure.bars.percentScale')
+    expect(avec({ ...spec().bars!, repere: { value: 'moyenne' } })).toContain('figure.bars.repere')
+    expect(avec({ ...spec().bars!, repere: { value: 3, label: 'x'.repeat(81) } })).toContain('figure.bars.repere')
+  })
+
+  it("refuse des barres sur un Nuage, un Nuage encodé avec des barres, et un mark bar sans encodage mais avec bars d'un autre mark", () => {
+    const nuage = spec({ mark: 'point', prereglage: 'nuage' })
+    expect(documentInvalidPath(doc(nuage))).toContain('figure.bars')
+    const mixte = spec({ encodings: { x: CELLULE } })
+    expect(documentInvalidPath(doc(mixte))).toContain('figure.bars')
+  })
+})

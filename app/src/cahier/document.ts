@@ -10,7 +10,8 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import {
-  FIGURE_ALIGNMENTS, FIGURE_COLOUR_SCALE_CLASSES,
+  FIGURE_ALIGNMENTS, FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
+  FIGURE_COLOUR_SCALE_CLASSES,
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
 import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
@@ -121,6 +122,44 @@ const isFigureCell = (value: unknown): boolean => {
 
 const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
 
+const isTerritoryBinding = (value: unknown): boolean => {
+  if (!isRecord(value)) return false
+  if (value.kind === 'cahier') return hasOnlyKeys(value, ['kind'])
+  if (value.kind === 'fixed') {
+    return hasOnlyKeys(value, ['kind', 'type', 'id']) &&
+      typeof value.type === 'string' && FIGURE_LEVELS.includes(value.type as FigureLevel) &&
+      typeof value.id === 'string' && value.id.length > 0
+  }
+  return false
+}
+
+/** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
+const figureBarsInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) ||
+      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere'])) return 'bars'
+  if (!Array.isArray(value.bars)) return 'bars.bars'
+  for (const barre of value.bars) {
+    if (!isRecord(barre) || !hasOnlyKeys(barre, ['segments'])) return 'bars.bars'
+    if (!Array.isArray(barre.segments) || barre.segments.length === 0) return 'bars.bars'
+    for (const segment of barre.segments) {
+      if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return 'bars.bars'
+      if (!isFigureCell(segment.cell)) return 'bars.bars'
+      if (!isTerritoryBinding(segment.territory)) return 'bars.bars'
+    }
+  }
+  if (typeof value.orientation !== 'string' || !(FIGURE_BAR_ORIENTATIONS as readonly string[]).includes(value.orientation)) return 'bars.orientation'
+  if (typeof value.sort !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sort)) return 'bars.sort'
+  if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'
+  if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
+  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
+  if (value.repere !== undefined) {
+    if (!isRecord(value.repere) || !hasOnlyKeys(value.repere, ['value', 'label'])) return 'bars.repere'
+    if (typeof value.repere.value !== 'number' || !Number.isFinite(value.repere.value)) return 'bars.repere'
+    if (value.repere.label !== undefined && (typeof value.repere.label !== 'string' || value.repere.label.length > 80)) return 'bars.repere'
+  }
+  return null
+}
+
 const isColourScaleCenter = (value: unknown): boolean => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'value'])) return false
   if (value.kind === 'milieu' || value.kind === 'zero') return value.value === undefined
@@ -164,7 +203,7 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
 
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -179,6 +218,12 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
     const cell = encodings[encoding]
     if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
+  }
+  // Une Figure est un Nuage (encodages) ou une Figure de Barres, jamais les deux.
+  if (value.bars !== undefined) {
+    if (value.mark !== 'bar' || Object.keys(encodings).length > 0) return 'figure.bars'
+    const barErr = figureBarsInvalidPath(value.bars)
+    if (barErr) return `figure.${barErr}`
   }
   const display = value.display
   if (!isRecord(display) ||
