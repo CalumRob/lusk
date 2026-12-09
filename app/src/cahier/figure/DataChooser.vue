@@ -115,9 +115,30 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
   draftCoords.value = { ...cell.coordinates }
 }
 
+/** Les choix en cours d'un encodage quitté sans être complets, retrouvés au retour. */
+const brouillons = ref<Partial<Record<FigureEncoding, { resource: string; coords: Record<string, string> }>>>({})
+
 function selectEncoding(enc: FigureEncoding): void {
-  activeEncoding.value = enc
-  loadEncodingIntoDetail(enc)
+  if (activeEncoding.value !== enc) {
+    const res = selectedResource.value
+    if (activeEncoding.value && res) {
+      const coords = res.cellule?.coordinates ?? []
+      const complete = coords.every((c) => !!draftCoords.value[c.name])
+      // Aucun choix perdu : complets, ils entrent dans le brouillon ; sinon ils attendent.
+      if (complete) applyCurrentToEncoding()
+      else brouillons.value = { ...brouillons.value, [activeEncoding.value]: { resource: res.resource_id, coords: { ...draftCoords.value } } }
+    }
+    activeEncoding.value = enc
+    loadEncodingIntoDetail(enc)
+    const brouillon = brouillons.value[enc]
+    if (brouillon) {
+      selectedResourceId.value = brouillon.resource
+      draftCoords.value = { ...brouillon.coords }
+      const reste = { ...brouillons.value }
+      delete reste[enc]
+      brouillons.value = reste
+    }
+  }
   mobileStep.value = 'list'
 }
 
@@ -132,6 +153,31 @@ function nextRequiredEmpty(after: FigureEncoding | null): FigureEncoding | null 
   for (let i = 0; i < start && i < req.length; i++) {
     const e = req[i]!
     if (!celluleValide(draftEncodings.value[e])) return e
+  }
+  return null
+}
+
+/** L'ordre déclaré : les encodages requis du Préréglage, puis les optionnels. */
+const ordreEncodages = computed<FigureEncoding[]>(() => {
+  const requis = requiredEncodings.value
+  return [...requis, ...FIGURE_ENCODINGS.filter((enc) => !requis.includes(enc))]
+})
+
+/**
+ * Le prochain encodage après `after` dans l'ordre déclaré : le prochain requis
+ * encore vide, sinon le prochain optionnel. Rien après le dernier.
+ */
+function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
+  const ordre = ordreEncodages.value
+  const debut = after ? ordre.indexOf(after) + 1 : 0
+  const requis = requiredEncodings.value
+  for (let i = debut; i < ordre.length; i++) {
+    const enc = ordre[i]!
+    if (requis.includes(enc) && !celluleValide(effectiveCell(enc))) return enc
+  }
+  for (let i = debut; i < ordre.length; i++) {
+    const enc = ordre[i]!
+    if (!requis.includes(enc)) return enc
   }
   return null
 }
@@ -237,14 +283,14 @@ const selectedLabel = computed(() => {
   })
 })
 
-const nextRequiredAfterActive = computed(() => nextRequiredEmpty(activeEncoding.value))
+const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
   if (!res) return FIGURE_VALIDER_LABEL
   const complete = (res.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
   if (!complete) return FIGURE_VALIDER_LABEL
-  const next = nextRequiredAfterActive.value
+  const next = nextAfterActive.value
   if (next) return `${FIGURE_SUIVANT_LABEL} : ${FIGURE_ENCODING_COURT_LABELS[next]}`
   return FIGURE_VALIDER_LABEL
 })
@@ -299,7 +345,7 @@ function applyCurrentToEncoding(): boolean {
 
 function confirmEncoding(): void {
   if (!applyCurrentToEncoding()) return
-  const next = nextRequiredEmpty(activeEncoding.value)
+  const next = nextEncoding(activeEncoding.value)
   if (next) {
     selectEncoding(next)
   } else {
