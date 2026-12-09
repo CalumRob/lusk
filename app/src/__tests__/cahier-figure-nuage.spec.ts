@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
-import { comparaisonFigure, territoireIdsGroupeComparaison } from '@/cahier/figure/groupComparison'
+import { comparaisonFigure, territoireIdsGroupeComparaison, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
@@ -45,7 +45,7 @@ describe('nuage de points - territoires du groupe de comparaison', () => {
   })
 
   it('garde les membres dune sélection personnalisée', () => {
-    const members = [{ territory_type: 'commune', territory_id: '22001' }, { territory_type: 'commune', territory_id: '29002' }]
+    const members: MembreGroupeComparaison[] = [{ territory_type: 'commune', territory_id: '22001' }, { territory_type: 'commune', territory_id: '29002' }]
     const group = territoireIdsGroupeComparaison({ membres: members, niveau: 'commune', reference, focalId: '29002' })
     expect([...group!].sort()).toEqual(['22001', '29002'])
     expect(keys(group, '29002')).toEqual(['22001', '29002'])
@@ -92,7 +92,7 @@ describe('nuage de points - territoires du groupe de comparaison', () => {
 
 describe('comparaisonFigure — le filtre suit la maille de la Figure (#1274)', () => {
   const territoireEpci = { territoire: '200000001', type: 'epci' as const }
-  const membresEpci = [{ territory_type: 'epci', territory_id: '200000001' }]
+  const membresEpci: MembreGroupeComparaison[] = [{ territory_type: 'epci', territory_id: '200000001' }]
 
   it('EPCI territory + commune nuage : no filter, no focal point', () => {
     const comparaison = comparaisonFigure({ niveauFigure: 'commune', territoire: territoireEpci, membres: membresEpci, reference })

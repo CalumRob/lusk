@@ -123,7 +123,6 @@ export interface FigureModel {
   colourLegend?: FigureColourLegend
   sources: { visible: boolean; entries: readonly CohortSource[] }
   emptyText: string | null
-  focusTerritoryId: string | null
 }
 
 interface ColourResolution {
@@ -685,7 +684,6 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     ...(colourLegend ? { colourLegend } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
-    focusTerritoryId,
   }
 }
 
@@ -727,8 +725,7 @@ export function figureSources(
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  const level = spec.rows.kind === 'level' ? spec.rows.level : 'commune'
-  return sourcesOfCells(cellulesLiees(spec), level, byKey)
+  return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
 }
 
 /**

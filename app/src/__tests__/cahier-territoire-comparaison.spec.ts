@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
-import { emptyDocument } from '../cahier/document'
+import { documentInvalidPath, emptyDocument } from '../cahier/document'
 import {
   comparaisonTerritorialeEligible,
   contextesDepuisReference,
@@ -101,5 +101,32 @@ describe('Cahier territoire + comparaison (#1274)', () => {
     const res = resoudreSelectionComparaison({ territoire: region, demande: undefined, contextes, territoires: ref })
     expect(res.membres).toBeNull()
     expect(res.preset).toBeNull()
+  })
+})
+
+describe('Rows « territoire » retirées (#1274)', () => {
+  const figure = {
+    prereglage: 'nuage',
+    mark: 'point',
+    rows: { kind: 'territoire' },
+    encodings: {},
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+  }
+
+  it('le schéma courant refuse rows.kind=territoire', () => {
+    const doc = { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] }
+    expect(documentInvalidPath(doc)).toBe('document.content[0].attrs.figure.rows')
+  })
+
+  it('la conversion legacy refuse rows.kind=territoire : même verdict', () => {
+    const legacy = {
+      schemaVersion: 2, id: 'c1', title: 'T',
+      pages: [{ id: 'p1', title: 'P', rangees: [{ id: 'r1', alignement: 'haut',
+        colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b1', figure }] }] }] }],
+    }
+    const relu = parseCahier(legacy)
+    expect(relu.ok).toBe(false)
+    if (!relu.ok) expect(relu.detail).toContain('figure.rows')
   })
 })

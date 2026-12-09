@@ -251,7 +251,7 @@ const comparaisonSelectionMembres = computed(() => {
   if (r.selection.etat === 'vide') return null
   return r.membres ?? null
 })
-const comparaisonMembres = computed<readonly { territory_type: string; territory_id: string }[] | null>(() => {
+const comparaisonMembres = computed(() => {
   if (!territoire.value || !comparaisonTerritorialeEligible(territoire.value)) return null
   return resolutionSelection.value?.membres ?? null
 })
@@ -772,7 +772,6 @@ onBeforeRouteLeave(async () => { await flush() })
                     :erreur="erreurLectures"
                     :territoire="territoire"
                     :comparaison-membres="comparaisonMembres"
-                    :comparison-label="libelleActifSelection"
 
 
 

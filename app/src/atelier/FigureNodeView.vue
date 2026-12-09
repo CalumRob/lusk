@@ -9,8 +9,9 @@ import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
-import { composeFigure, cellulesLiees, recolourFigure } from '@/cahier/figure/grammar'
-import { figureReadLevel } from '@/cahier/figure/read'
+import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
+import { figureReadLevel, figureReads } from '@/cahier/figure/read'
+import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
@@ -154,14 +155,11 @@ let lastCohortSig = ''
 
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
-  const level = figureReadLevel(s)
-  const reads = cellulesLiees(s).map((cell) => ({ cell, level }))
-  let out = ''
-  for (const r of reads) {
-    const c = cohorts.find((co) => co.level === r.level && co.cell.resource === r.cell.resource && JSON.stringify(co.cell.coordinates) === JSON.stringify(r.cell.coordinates))
-    out += c ? `${c.key}:${c.availability.status}:${c.values.length}|` : 'none|'
-  }
-  return out
+  const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
+  return figureReads(s).map((read) => {
+    const cohort = byKey.get(cohortKey(read.cell, read.level))
+    return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
+  }).join('')
 }
 function buildModel(): void {
   const s = spec.value

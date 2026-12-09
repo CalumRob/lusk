@@ -13,7 +13,6 @@ const SOURCE: CohortSource = {
 function modeleAvecSource(sources: readonly CohortSource[] = [SOURCE]): FigureModel {
   return {
     mark: 'point', level: 'commune',
-    focusTerritoryId: null,
     title: 'Structure par âge', titleGenerated: true, titleVisible: true,
     subtitle: null, subtitleVisible: false, titleAlign: 'gauche', subtitleAlign: 'gauche',
     axes: {

@@ -34,7 +34,6 @@ const props = defineProps<{
   erreur?: string | null
   territoire?: Territoire | null
   comparaisonMembres?: readonly MembreGroupeComparaison[] | null
-  comparisonLabel?: string | null
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))

@@ -84,7 +84,7 @@ function initFromProps(): void {
   const s = props.spec
   if (s) {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
-    draftLevel.value = s.rows.kind === 'level' ? s.rows.level : (props.level ?? 'commune')
+    draftLevel.value = s.rows.level
     draftEncodings.value = { ...s.encodings }
     const target = props.targetEncoding
     const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings

@@ -278,6 +278,7 @@ export function lireSelectionCanonique(valeur: unknown): SelectionComparaison | 
   const relu = lireSelectionBrute(brut)
   if (!relu || relu.etat !== candidate.etat) return null
   if (relu.etat === 'membres') {
+    if (candidate.etat !== 'membres') return null
     const candidats = candidate.membres
     if (!Array.isArray(candidats) || candidats.length !== relu.membres.length) return null
     const meme = relu.membres.every((membre, index) =>
