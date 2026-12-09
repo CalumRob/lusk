@@ -9,6 +9,7 @@ import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
+import { NodeSelection } from '@tiptap/pm/state'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
@@ -147,7 +148,25 @@ const META_AUTO_SYNC = 'cahierFigureAutoSync'
 function setFigureAttrs(ed: Editor, pos: number, attrs: Record<string, unknown>): void {
   const tr = ed.state.tr.setNodeMarkup(pos, undefined, attrs)
   tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
+  // `setNodeMarkup` replaces the node, so ProseMirror drops a NodeSelection of
+  // it (the step deletes the position it pointed at). The Figure and its
+  // toolbox group must stay selected after any option, wherever it sits.
+  tr.setSelection(NodeSelection.create(tr.doc, pos))
   ed.view.dispatch(tr)
+}
+
+/** The Figure carrying this id, anywhere in the document (a Tableau cell included). */
+function figureParId(ed: Editor, id: string): { node: PMNode; pos: number } | null {
+  let found: { node: PMNode; pos: number } | null = null
+  ed.state.doc.descendants((node, pos) => {
+    if (found) return false
+    if (node.type.name === 'figure') {
+      if ((node.attrs as { id?: string | null }).id === id) found = { node, pos }
+      return false
+    }
+    return true
+  })
+  return found
 }
 
 function syncFigureDefaults(ed: Editor | undefined = editor.value) {
@@ -227,6 +246,7 @@ const figureAttrs = computed(() => {
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
 const figureEditEncoding = ref<string | null>(null)
+let figureEnEdition: string | null = null
 watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
 
 /**
@@ -435,7 +455,13 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
   },
-  editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
+  editFigure: (encoding?: string) => {
+    // The Figure under edition is remembered by id: the modal can outlive the
+    // selection, and « Valider » must reach this very Figure wherever it sits.
+    figureEnEdition = (findFigureSelection(editor.value)?.node.attrs as { id?: string | null } | undefined)?.id ?? null
+    figureEditEncoding.value = encoding ?? null
+    emit('edit-figure-request', encoding)
+  },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
     const ed = editor.value
     if (!ed) return
@@ -458,7 +484,8 @@ const toolbarActions = {
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
     if (!ed) return
-    const found = findFigureSelection(ed)
+    const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
+    figureEnEdition = null
     if (!found) return
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
     figureEditEncoding.value = null
