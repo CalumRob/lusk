@@ -21,16 +21,10 @@
 # seam metadata. La preuve de bout en bout sur données réelles reste
 # test-targets-byte-identical.R (detecter_changement FALSE sur le même cache).
 #
-# Issue #434 : la cible metadata_<theme> lit SON fichier épinglé
+# Issue #434 : la cible metadata_<theme> lisait SON fichier épinglé
 # inst/extdata/theme-metadata/theme_<theme>.json DANS la commande (via
-# theme$metadata()) sans dépendance suivie — un changement du CANON SEUL laissait
-# donc le graphe considérer la cible à jour et ne republiait jamais le
-# descripteur public (observation 2026-08-11 #4, reproduite après 29d5277 :
-# « 1 completed, 16 skipped », contournement manuel tar_invalidate). Les quatre
-# tests du bas verrouillent le remède : chaque metadata_<theme> porte le JSON
-# épinglé comme dépendance de fichiers (format = "file", fraîcheur PAR CONTENU),
-# un changement canon-only n'invalide exactement que SA cible, et un run sans
-# changement saute toujours tout.
+# theme$metadata()) sans dépendance suivie (retiré depuis : le seam metadata
+# n'existe plus dans les descripteurs, #1354, et le canon vit dans app/, #1374).
 
 # charger_pieces_graphe est défini dans helper-targets-fixtures.R (partagé par
 # les processus parallèles de la suite targets).

@@ -150,7 +150,7 @@ test_that("construire_indicateurs_programmes : l'absence honnête — zéro fait
 
 test_that("les faits canoniques Programmes reconstruits des Parquets ne publient aucun détail inconnu de la déclaration courante", {
   ind <- lire_indicateurs_producteur_fixture("programmes")
-  meta <- lire_theme_metadata("programmes")
+  meta <- lire_metadata_app("programmes")
   # La snapshot productrice retenue porte les 43 domaines courants. La
   # normalisation SCDL et la parité inverse restent couvertes par
   # test-theme-programmes-domaines-scdl.R et le garde

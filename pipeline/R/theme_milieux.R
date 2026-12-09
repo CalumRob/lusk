@@ -1681,58 +1681,6 @@ validations_milieux <- list(
     }
     invisible(payload)
   },
-  # l'invariant ratio/delta (ADR-0017) : sign(ratio − 1) = sign(delta) où
-  # delta = artif_m3_par_habitant − artif_m2_par_habitant — le dénominateur du
-  # ratio (le M2 par habitant) est positif quand le ratio est défini : la
-  # classification et le graphe quadrant ne peuvent jamais se contredire. Où
-  # le ratio n'est pas défini (état initial nul, fenêtre incomplète), rien
-  # n'est prouvé — jamais une contradiction.
-  function(payload) {
-    h <- payload$histoires
-    defini <- !is.na(h$artif_m2_par_habitant) &
-      h$artif_m2_par_habitant > 0 & is.finite(h$artif_m2_par_habitant) &
-      !is.na(h$artif_m3_par_habitant) &
-      !is.na(h$trajectoire_artif_par_habitant)
-    if (any(defini)) {
-      ratio <- h$trajectoire_artif_par_habitant[defini]
-      delta <- h$artif_m3_par_habitant[defini] -
-        h$artif_m2_par_habitant[defini]
-      if (any(sign(ratio - 1) != sign(delta))) {
-        stop("Payload invalide : l'invariant ratio/delta est violé ",
-             "(sign(ratio − 1) = sign(delta)).", call. = FALSE)
-      }
-    }
-    invisible(payload)
-  },
-  # la garde « toute commune a un état > 0 » (amendement #243, ADR-0017) :
-  # l'état est un STOCK — une commune bâtie n'a jamais 0, et le produit
-  # millésimé couvre tout le département (une commune sans état est une
-  # corruption). La garde attrape à la fois le bug flux-et-état (un état nul
-  # publié — les 102 communes à M2 = 0 du payload différentiel) et un
-  # désalignement COG qui produirait des NA (une commune absente de
-  # l'intersection). Chemin rétro-compatible (cache sans archives OCS-GE) :
-  # AUCUN état publié -> rien à vérifier (le schéma du pivot reste présent,
-  # tout NA). Dès qu'au moins une commune porte un état, TOUTES les communes
-  # doivent porter les DEUX états, strictement positifs.
-  function(payload) {
-    communes <- payload$histoires[
-      payload$histoires$type == "commune", ]
-    if (all(is.na(communes$artif_m2))) {
-      return(invisible(payload))
-    }
-    etat <- is.na(communes$artif_m2) | is.na(communes$artif_m3)
-    defectueuses <- etat | communes$artif_m2 <= 0 |
-      communes$artif_m3 <= 0
-    if (any(defectueuses)) {
-      stop("Payload invalide : des communes sans état artificialisé ",
-           "strictement positif (le stock n'est jamais 0, une commune bâtie ",
-           "a toujours de la terre artificialisée) — le bug flux-et-état ou ",
-           "un désalignement COG : ",
-           paste(utils::head(communes$territoire[defectueuses], 5),
-                 collapse = ", "), ".", call. = FALSE)
-    }
-    invisible(payload)
-  },
   # les sources de référence PAR LIGNE de l'état (issue #243) : chaque ligne
   # d'état porte SA source de référence, et elle est soit un id du manifeste
   # (le couple département × millésime de la ligne — vérifié contre la table

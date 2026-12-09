@@ -2,5 +2,4 @@
 useDynLib(lusk, .registration = TRUE)
 importFrom(Rcpp, evalCpp)
 export(executer_graphe_cron)
-export(valider_theme_metadata)
 importFrom(magrittr, "%>%")

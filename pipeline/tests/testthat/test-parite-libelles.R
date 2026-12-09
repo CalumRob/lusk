@@ -15,8 +15,8 @@
 # vocabulaire vit dans les métadonnées, pas dans l'app.
 
 test_that("indicator_labels du fichier épinglé == la colonne libelle du registre (le pipeline déclare la vocabulaire)", {
-  for (theme in THEMES_METADATA) {
-    meta <- lire_theme_metadata(theme)
+  for (theme in themes_metadata_app()) {
+    meta <- lire_metadata_app(theme)
     registre <- get(paste0("INDICATEURS_", toupper(theme)))
     libelles_registre <- stats::setNames(registre$libelle, registre$key)
 

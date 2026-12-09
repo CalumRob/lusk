@@ -48,11 +48,7 @@ entrees_graphe_structure <- function() {
   sources <- if (dir.exists("R")) {
     list.files("R", pattern = "\\.R$", full.names = TRUE)
   } else character()
-  metadata <- if (dir.exists(file.path("inst", "extdata", "theme-metadata"))) {
-    list.files(file.path("inst", "extdata", "theme-metadata"),
-               pattern = "\\.json$", full.names = TRUE)
-  } else character()
-  fichiers <- c(cible, sources, metadata)
+  fichiers <- c(cible, sources)
   stats::setNames(unname(tools::md5sum(fichiers)),
                   sub("^\\./", "", normalizePath(fichiers, winslash = "/",
                                                   mustWork = TRUE)))

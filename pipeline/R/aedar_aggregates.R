@@ -1244,9 +1244,9 @@ validate_aedar_aggregates <- function(inputs, measure_columns=AEDAR_AGGREGATE_ME
 
 # The AEDAR producer descriptor. Its grammar identities come from the pinned
 # semantic-resource contract itself, never from a second hand-written list.
-# `valider_identite_ressource`, `.repertoire_metadata_ressource` and
-# `declarations_semantiques_publication` moved here (from the deleted v1
-# publication modules, #1354): the descriptor is their only remaining consumer.
+# `valider_identite_ressource` and `declarations_semantiques_publication` moved
+# here (from the deleted v1 publication modules, #1354): the descriptor is
+# their only remaining consumer.
 valider_identite_ressource <- function(ressource) {
   if (!is.character(ressource) || length(ressource) != 1L || is.na(ressource) ||
       !grepl("^[a-z][a-z0-9_]{0,95}$", ressource))
@@ -1254,18 +1254,12 @@ valider_identite_ressource <- function(ressource) {
   invisible(ressource)
 }
 
-.repertoire_metadata_ressource <- function(metadata_directory = NULL) {
-  if (is.null(metadata_directory))
-    system.file("extdata", "theme-metadata", package = "lusk") else metadata_directory
-}
-
 declarations_semantiques_publication <- function(publication_resource_id,
                                                  metadata_directory = NULL) {
   valider_identite_ressource(publication_resource_id)
-  repertoire <- .repertoire_metadata_ressource(metadata_directory)
   chemin <- if (is.null(metadata_directory))
     system.file("extdata", "semantic-resource-contracts.json", package = "lusk") else
-    file.path(dirname(repertoire), "semantic-resource-contracts.json")
+    file.path(metadata_directory, "semantic-resource-contracts.json")
   if (!nzchar(chemin) || !file.exists(chemin)) return(list())
   contrat <- jsonlite::fromJSON(chemin, simplifyVector = FALSE)
   # `%||%` du paquet n'est pas sûr pour une liste de longueur > 1 : la garde

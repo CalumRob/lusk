@@ -1,8 +1,8 @@
 # Le SEAM du thème Habitat : la forme tabulaire du payload (issue #17). Même
-# contrat que Démographie — deux tables de faits + la référence — PLUS la
+# contrat que Démographie — la table de faits + la référence, PLUS la
 # colonne nullable `n` sur indicateurs (le nombre d'observations des
-# indicateurs d'échantillon) et une table d'histoires au schéma de l'état
-# énergétique du parc (stub, issue #18).
+# indicateurs d'échantillon). #1374 : la table d'histoires est retirée du
+# payload ; sa couverture vit dans test-histoires-habitat.R.
 
 test_that("le payload couvre chaque territoire du fixture", {
   p <- payload_habitat()
@@ -13,7 +13,6 @@ test_that("le payload couvre chaque territoire du fixture", {
     "53"                                # région Bretagne
   )
   expect_setequal(unique(p$indicateurs$territoire), territoires_attendus)
-  expect_setequal(unique(p$histoires$territoire), territoires_attendus)
   expect_setequal(unique(p$territoires$territoire), territoires_attendus)
 })
 
@@ -30,9 +29,9 @@ test_that("chaque territoire porte les 7 clés avec leur multiplicité", {
   }
 })
 
-test_that("la forme des quatre tables est le contrat (avec la colonne n)", {
+test_that("la forme des tables est le contrat (avec la colonne n)", {
   p <- payload_habitat()
-  expect_named(p, c("indicateurs", "histoires", "territoires", "apercu"))
+  expect_named(p, c("indicateurs", "territoires", "apercu"))
   # Démographie n'a pas de n ; Habitat le publie — la colonne est là
   expect_named(p$indicateurs, c(
     "territoire", "type", "theme", "key", "detail", "value", "unit",
@@ -42,17 +41,12 @@ test_that("la forme des quatre tables est le contrat (avec la colonne n)", {
     "vintage_date_reference", "vintage_date_publication",
     "n"
   ))
-  expect_named(p$histoires, c(
-    "territoire", "type", "theme", "groupe", "story_key", "salience_reason",
-    "classification", "part_passoires", "part_abc", "n_dpe"
-  ))
   expect_named(p$territoires, c("territoire", "type", "nom", "departement", "epci"))
   # l'Aperçu : la forme du contrat est là, vide — Habitat ne déclare pas de
   # clés (gating par thème, issue #32) : la table est présente mais 0 ligne
   expect_named(p$apercu, c("territoire", "type", "key", "value", "unit"))
   expect_equal(nrow(p$apercu), 0)
   expect_true(all(p$indicateurs$theme == "habitat"))
-  expect_true(all(p$histoires$theme == "habitat"))
 })
 
 test_that("la colonne n : publiée pour DVF/DPE, NA pour les stocks", {
@@ -66,18 +60,6 @@ test_that("la colonne n : publiée pour DVF/DPE, NA pour les stocks", {
   for (cle in c("mix_logements", "statut", "age_du_bati", "type")) {
     expect_true(all(is.na(tab$n[tab$key == cle])), info = cle)
   }
-})
-
-test_that("les histoires portent le schéma de l'état énergétique du parc", {
-  p <- payload_habitat()
-  expect_true(all(p$histoires$story_key == "etat-energetique-du-parc"))
-  # le schéma (issue #18) : territoire, type, theme, story_key, classification,
-  # part_passoires, part_abc, n_dpe — la classification réelle et les parts de
-  # justification sont testées dans test-histoires-habitat.R
-  expect_named(p$histoires, c(
-    "territoire", "type", "theme", "groupe", "story_key", "salience_reason",
-    "classification", "part_passoires", "part_abc", "n_dpe"
-  ))
 })
 
 test_that("la table de référence porte les noms réels", {

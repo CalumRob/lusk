@@ -12,8 +12,8 @@
 # La discipline est celle des blocs convertis (test-passage-cog.R,
 # test-qualite-amenagements-reelles.R, test-subventions.R,
 # test-theme-milieux-*.R, test-analytics-economie-*.R,
-# test-analytics-mobilite-e2e.R, test-programmes-e2e.R,
-# test-resoudre-histoires.R) : les verrous de FORMAT sont déplacés tels quels,
+# test-analytics-mobilite-e2e.R, test-programmes-e2e.R) : les verrous de FORMAT
+# sont déplacés tels quels,
 # jamais affaiblis — une dérive de la donnée réelle ou du lecteur fait
 # ÉCHOUER la fonction (stop()), le target passe en erreur (error =
 # "continue" laisse le rapport de run s'écrire — l'alerte est le câblage
@@ -957,15 +957,9 @@ verifier_economie_e2e_reel <- function(donnees, base_epci) {
   verifier_egale(nrow(payload$indicateurs),
                  unname(comptes_payload[["indicateurs"]]),
                  "Économie e2e — le payload indicateurs")
-  # issue #428 — vérité minimale : le compte d'antan (1268) datait d'AVANT la
-  # #370, qui a retiré la lecture régionale Économie du payload. Depuis, chaque
-  # territoire SAUF la région porte exactement UNE lecture résolue — la RÈGLE
-  # remplace le compte figé (une lecture par territoire porteur).
-  sans_region <- payload$territoires[payload$territoires$type != "region", ]
-  verifier_egale(nrow(payload$histoires), nrow(sans_region),
-                 paste("Économie e2e — le payload histoires (une lecture par",
-                       "territoire porteur ; la région sans Histoire Économie",
-                       "depuis #370)"))
+  # #1374 : la table des histoires est retirée du payload avec la résolution
+  # des stories ; la règle « une lecture par territoire porteur » portait sur
+  # cette table, elle part avec elle.
   verifier_egale(nrow(payload$territoires),
                  unname(comptes_payload[["territoires"]]),
                  "Économie e2e — le payload territoires")

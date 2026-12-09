@@ -1,5 +1,5 @@
 # Slow tier (#1172): scans every committed producer payload and vintages table to protect
-# Subject files: pipeline/R, pipeline/inst/extdata/theme-metadata, pipeline/tests/testthat/helper-payload.R, public/data
+# Subject files: pipeline/R, app/src/payload/theme-metadata, pipeline/tests/testthat/helper-payload.R, public/data
 # the public source-label language contract (no pipeline artefact ids in published labels).
 # Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-contract-vintages-langue.R', package='lusk')"
 
@@ -50,12 +50,10 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
   expect_true(dir.exists(racine_public),
               info = "public/data absent — la racine du dépôt est introuvable")
 
-  producteurs <- lapply(THEMES_METADATA, function(theme) {
-    kinds <- if (identical(theme, "programmes")) "indicateurs" else
-      c("indicateurs", "histoires")
-    stats::setNames(lapply(kinds, function(kind)
-      lire_faits_producteur_fixture(theme, kind, racine_public)),
-      paste(theme, kinds, sep = "/"))
+  producteurs <- lapply(c("mobilite", "demographie", "habitat", "economie",
+                          "milieux", "programmes"), function(theme) {
+    stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
+                    paste(theme, "indicateurs", sep = "/"))
   })
   tables <- c(list(vintages=nanoparquet::read_parquet(
     file.path(racine_public, "vintages.parquet"))), unlist(producteurs, recursive=FALSE))

@@ -888,11 +888,8 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
 
   payload <- list(
     indicateurs = construire_indicateurs_mobilite(analytiques, territoires, vintages),
-    # Issue #312 : le pool de Stories se RÉSOUT ici — une lecture par
-    # (territoire, groupe), la saillance vélo remplace le défaut là où elle
-    # tire, jamais le pool dans le payload (ADR-0002)
-    histoires = resoudre_histoires(
-      compute_histoires_mobilite(analytiques, vintages), "mobilite"),
+    # #1374 : la table des histoires est retirée avec la résolution des
+    # stories ; la présentation des lectures est app-owned.
     # #1056 : la dimension canonique exigée à l'entrée, sans repli.
     territoires = reference,
     apercu = assemble_apercu(territoires, construire_apercu_mobilite(territoires))

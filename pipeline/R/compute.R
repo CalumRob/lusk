@@ -1,8 +1,8 @@
 # compute ---------------------------------------------------------------------
-# Étape 3 : calcul. Dérive les indicateurs de la fiche, les rangs-en-contexte
-# et l'Histoire. Le SEAM de test : compute_payload() — la forme tabulaire du
-# payload (quatre tables : indicateurs + histoires + territoires + apercu) est
-# le contrat (test-contract-payload.R).
+# Étape 3 : calcul. Dérive les indicateurs de la fiche, les rangs-en-contexte.
+# Le SEAM de test : compute_payload() — la forme tabulaire du payload
+# (trois tables : indicateurs + territoires + apercu) est le contrat
+# (test-contract-payload.R).
 # Issue #13 : la machinerie ici est partagée — elle ne nomme jamais le thème.
 # Tout ce qui diffère d'un thème à l'autre (la table INDICATEURS_<theme>, la
 # construction des territoires, les constructeurs d'indicateurs, les scalaires
@@ -251,11 +251,11 @@ compute_ranks <- function(territoires, indicateurs, scalaires = list(),
 }
 
 # assemble_payload ------------------------------------------------------------
-# Quatre tables, le contrat : indicateurs (une ligne par territoire x clé,
-# détail pour les multi-valeurs), histoires (une ligne par territoire), la
-# référence des territoires (les noms réels) et apercu (les stats de base de
-# l'onglet Aperçu, une ligne par territoire x clé). C'est aussi le schéma
-# Supabase — rien de plus, rien de moins (docs/architecture.md).
+# Trois tables, le contrat : indicateurs (une ligne par territoire x clé,
+# détail pour les multi-valeurs), la référence des territoires (les noms réels)
+# et apercu (les stats de base de l'onglet Aperçu, une ligne par territoire x
+# clé). C'est aussi le schéma Supabase historique de la fiche v1, moins la
+# table des histoires retirée avec la résolution des stories (#1374).
 
 # L'estampille de chaque indicateur vient du vintage de SA source de référence
 # (déclarée dans la table INDICATEURS_<theme> du thème) — jamais d'un tampon de
@@ -694,20 +694,6 @@ validate_payload <- function(payload,
          paste(inconnus_ap, collapse = ", "), ".", call. = FALSE)
   }
 
-  # 5quater. les histoires RÉSOLUES (issue #312) : une lecture par
-  # (territoire, groupe) de fiche, avec le groupe, la story choisie et la
-  # raison de saillance valides — le pool n'est jamais émis, une lecture en
-  # double ou hors registre échoue FORT (valider_histoires_resolues,
-  # resoudre_histoires.R). Un payload porte un thème unique (publish le
-  # vérifie déjà) ; la validation cible le registre de CE thème.
-  themes_payload <- unique(payload$indicateurs$theme)
-  if (length(themes_payload) != 1L) {
-    stop("Payload invalide : le payload porte ", length(themes_payload),
-         " thèmes — la résolution des histoires est par thème.",
-         call. = FALSE)
-  }
-  valider_histoires_resolues(payload$histoires, themes_payload[[1L]])
-
   # 6. les validations de valeur déclarées par le thème (issue #13)
   for (valider in validations) valider(payload)
 
@@ -755,12 +741,8 @@ compute_payload <- function(data, theme = theme_demographie(),
       indicateurs_table = theme$indicateurs,
       vintages = vintages
     ),
-    # Issue #312 : les histoires sont RÉSOLUES ici — une lecture par
-    # (territoire, groupe) de fiche, la clé choisie et la raison de saillance
-    # portées (resoudre_histoires). Le module du thème calcule les candidats,
-    # la machinerie partagée choisit — jamais le pool dans le payload.
-    histoires = resoudre_histoires(theme$compute_histoires(territoires),
-                                   theme$theme),
+    # #1374 : la table des histoires est retirée avec la résolution des
+    # stories ; la présentation des lectures est app-owned.
     # #1056 : la référence est une dimension, pas le miroir des faits du thème.
     # Elle a été exigée à l'entrée : aucune voie de repli n'est possible ici.
     territoires = reference,

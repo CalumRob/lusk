@@ -1955,7 +1955,7 @@ test_that("publier_mobilite transmet classes_littoral au payload", {
     lire_artefact_raccordement_national = function() list(),
     construire_payload_mobilite = function(analytiques, base_epci, vintages, ...) {
       vu$classes_littoral <- list(...)$classes_littoral
-      list(indicateurs = tibble::tibble(), histoires = tibble::tibble(),
+      list(indicateurs = tibble::tibble(),
            territoires = tibble::tibble(), apercu = tibble::tibble())
     },
     .package = "lusk"
@@ -1971,6 +1971,4 @@ test_that("compute_histoires_mobilite : le thème ne porte plus de lecture (#104
   vide <- compute_histoires_mobilite(list(), vintages_mobilite())
   expect_equal(nrow(vide), 0L)
   expect_true(all(c("territoire", "type", "theme", "story_key") %in% names(vide)))
-  resolu <- resoudre_histoires(vide, "mobilite")
-  expect_equal(nrow(resolu), 0L)
 })

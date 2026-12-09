@@ -378,11 +378,8 @@ construire_payload_economie <- function(analytiques, base_epci, vintages,
       analytiques, territoires, vintages,
       directions = DIRECTIONS_ECONOMIE
     ),
-    # Issue #312 : la lecture résolue par (territoire, groupe) — le top-5
-    # replié en paramètres, le groupe de fiche et la raison de saillance
-    # portés par la résolution partagée (resoudre_histoires)
-    histoires = resoudre_histoires(
-      compute_histoires_economie(analytiques, vintages), "economie"),
+    # #1374 : la table des histoires est retirée avec la résolution des
+    # stories ; la présentation des lectures est app-owned.
     # #1056 : la dimension canonique exigée à l'entrée, sans repli.
     territoires = reference,
     apercu = assemble_apercu(territoires, construire_apercu_economie(territoires))

@@ -52,7 +52,8 @@ payload_producteur_fixture <- function(
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
   if (!is.character(theme) || length(theme) != 1L || is.na(theme) || !nzchar(theme))
     stop("Producer fixture theme is required", call.=FALSE)
-  if (!theme %in% THEMES_METADATA)
+  if (!theme %in% c("mobilite", "demographie", "habitat", "economie",
+                   "milieux", "programmes"))
     stop("Unknown producer fixture theme: ", theme, call.=FALSE)
 
   switch(theme,
@@ -94,11 +95,6 @@ lire_faits_producteur_fixture <- function(
 lire_indicateurs_producteur_fixture <- function(theme, public = file.path(
     pkgload::pkg_path(), "..", "public", "data")) {
   lire_faits_producteur_fixture(theme, "indicateurs", public)
-}
-
-lire_histoires_producteur_fixture <- function(theme, public = file.path(
-    pkgload::pkg_path(), "..", "public", "data")) {
-  lire_faits_producteur_fixture(theme, "histoires", public)
 }
 
 territoires_producteur_fixture <- function(themes, public = file.path(

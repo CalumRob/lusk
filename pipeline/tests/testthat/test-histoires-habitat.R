@@ -13,9 +13,13 @@
 # n < 30 (D). Contrat déterministe : même territoire + mêmes données -> même
 # lecture, toujours.
 
+histoires_habitat <- function() {
+  compute_histoires_habitat(construire_territoires_habitat(load_fixture_habitat()))
+}
+
 test_that("les quatre lectures : une classification par territoire, dans l'ordre", {
-  p <- payload_habitat()
-  h <- function(code) p$histoires[p$histoires$territoire == code, ]
+  p <- histoires_habitat()
+  h <- function(code) p[p$territoire == code, ]
 
   expect_equal(h("22003")$classification, "parc-performant")       # 98 % A/B/C
   expect_equal(h("22004")$classification, "passoire-energetique")  # 85,7 % F/G
@@ -25,8 +29,8 @@ test_that("les quatre lectures : une classification par territoire, dans l'ordre
 })
 
 test_that("la suppression n < 30 : classification et parts NA, n publié", {
-  p <- payload_habitat()
-  h <- p$histoires[p$histoires$territoire == "22002", ]
+  p <- histoires_habitat()
+  h <- p[p$territoire == "22002", ]
   expect_true(is.na(h$classification))
   expect_true(is.na(h$part_passoires))
   expect_true(is.na(h$part_abc))
@@ -34,8 +38,8 @@ test_that("la suppression n < 30 : classification et parts NA, n publié", {
 })
 
 test_that("les parts de justification : part_passoires, part_abc, n_dpe", {
-  p <- payload_habitat()
-  h <- function(code) p$histoires[p$histoires$territoire == code, ]
+  p <- histoires_habitat()
+  h <- function(code) p[p$territoire == code, ]
 
   # E (performant) : 2/100 F/G, 98/100 A/B/C, 100 équivalents
   expect_equal(h("22003")$part_passoires, 2 / 100)
@@ -57,8 +61,8 @@ test_that("les parts de justification : part_passoires, part_abc, n_dpe", {
 })
 
 test_that("les agrégats : EPCI, départements et région suivent la même règle", {
-  p <- payload_habitat()
-  h <- function(code) p$histoires[p$histoires$territoire == code, ]
+  p <- histoires_habitat()
+  h <- function(code) p[p$territoire == code, ]
 
   # EPCI-X = A1 + D + E + F : 103/174 A/B/C -> performant
   expect_equal(h("200000001")$classification, "parc-performant")
@@ -81,34 +85,27 @@ test_that("les agrégats : EPCI, départements et région suivent la même règl
 })
 
 test_that("le schéma de la table est le contrat de l'issue #18 (étendu #312)", {
-  p <- payload_habitat()
-  expect_named(p$histoires, c(
-    "territoire", "type", "theme", "groupe", "story_key", "salience_reason",
+  p <- histoires_habitat()
+  expect_named(p, c(
+    "territoire", "type", "theme", "story_key",
     "classification", "part_passoires", "part_abc", "n_dpe"
   ))
-  expect_true(all(p$histoires$theme == "habitat"))
-  expect_true(all(p$histoires$groupe == "etat-energetique-du-parc"))
-  expect_true(all(p$histoires$salience_reason == "defaut"))
-  expect_true(all(p$histoires$story_key == "etat-energetique-du-parc"))
+  expect_true(all(p$theme == "habitat"))
+  expect_true(all(p$story_key == "etat-energetique-du-parc"))
 })
 
 test_that("déterminisme : même territoire + mêmes données -> même lecture, toujours", {
-  p1 <- payload_habitat()
-  p2 <- payload_habitat()
-  expect_identical(p1$histoires, p2$histoires)
-  # la re-computation directe du classifieur ne change rien non plus : la
-  # résolution partagée (issue #312) appliquée aux candidats du classifieur
-  # redonne exactement la table publiée
-  h1 <- p1$histoires
-  h2 <- resoudre_histoires(
-    compute_histoires_habitat(construire_territoires_habitat(load_fixture_habitat())),
-    "habitat"
-  )
-  expect_identical(h1, h2)
+  p1 <- histoires_habitat()
+  p2 <- histoires_habitat()
+  expect_identical(p1, p2)
+  # la re-computation directe du classifieur ne change rien non plus
+  h2 <- compute_histoires_habitat(construire_territoires_habitat(load_fixture_habitat()))
+  expect_identical(p1, h2)
 })
 
 test_that("l'Histoire Démographie n'est pas touchée", {
-  p <- compute_payload_test(load_fixture())
-  expect_true(all(p$histoires$story_key == "trajectoire-demographique"))
-  expect_true(all(!is.na(p$histoires$classification)))
+  theme <- theme_demographie()
+  p <- theme$compute_histoires(theme$construire_territoires(load_fixture()))
+  expect_true(all(p$story_key == "trajectoire-demographique"))
+  expect_true(all(!is.na(p$classification)))
 })

@@ -1,5 +1,5 @@
 # Slow tier (#1172): the bidirectional parity scan reads every committed producer fact; the pinned-label registry contract is back in tests/testthat/.
-# Subject files: pipeline/inst/extdata/theme-metadata, pipeline/tests/testthat/helper-payload.R, public/data
+# Subject files: app/src/payload/theme-metadata, pipeline/tests/testthat/helper-payload.R, public/data
 # Run explicitly with testthat::test_file(..., package="lusk") from pipeline/.
 
 local({
@@ -14,16 +14,16 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
   racine_public <- file.path(testthat::test_path("..", "..", ".."), "public", "data")
   expect_true(dir.exists(racine_public), info = "public/data absent — la racine du dépôt est introuvable")
 
-  for (theme in THEMES_METADATA) {
+  for (theme in themes_metadata_app()) {
     indicateurs <- lire_indicateurs_producteur_fixture(theme, racine_public)
-    meta <- lire_theme_metadata(theme)
+    meta <- lire_metadata_app(theme)
 
     # payload → métadonnées : chaque ligne publiée porte ses libellés.
     # #1048 : le Parquet Mobilité COMMIS est l'état antérieur au retrait — il
     # porte encore les 29 faits du snapshot. On le ramène au catalogue courant
     # en écartant explicitement ces clés (jamais un filtre muet).
     cles_publiees <- unique(indicateurs$key)
-    if (theme_sans_lecture(theme))
+    if (length(unlist(meta$story_keys, use.names = FALSE)) == 0L)
       cles_publiees <- setdiff(cles_publiees, INDICATEURS_MOBILITE_RETIRES)
     manquants_libelle <- setdiff(cles_publiees, names(meta$indicator_labels))
     expect_true(length(manquants_libelle) == 0L, info = paste(
