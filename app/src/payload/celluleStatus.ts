@@ -16,6 +16,16 @@ export function isCelluleStatus(value: unknown): value is CelluleStatus {
   return typeof value === 'string' && (CELLULE_STATUSES as readonly string[]).includes(value)
 }
 
+/**
+ * The one decision that a Statut de Cellule carries a value: exactly `measured`
+ * (CONTEXT.md « Statut de Cellule »: "A value exists if and only if the Cellule
+ * is mesurée"). Every adapter and the comparison law ask this, never a status
+ * comparison of their own.
+ */
+export function porteValeur(statut: CelluleStatus): boolean {
+  return statut === 'measured'
+}
+
 /** The wire status of a fact, or a refusal naming where it was read. */
 export function readCelluleStatus(value: unknown, label: string): CelluleStatus {
   if (!isCelluleStatus(value)) throw new Error(`Statut de Cellule invalide : ${label}`)
