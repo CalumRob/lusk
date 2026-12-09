@@ -12,7 +12,7 @@ lire_metadata_app <- function(theme) {
   )
 }
 
-themes_metadata_app <- function() {
+slugs_themes_app <- function() {
   fichiers <- list.files(racine_metadata_app(), pattern = "^theme_.*\\.json$")
   sub("\\.json$", "", sub("^theme_", "", fichiers))
 }

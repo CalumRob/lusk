@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 
 from api.tests.integration.resource_publication_helper import publish_resource
+from api.tests.producer_paths import THEME_METADATA_DIR
 
 
-DEFAULT_METADATA = Path(__file__).resolve().parents[3] / "app/src/payload/theme-metadata"
+DEFAULT_METADATA = THEME_METADATA_DIR
 
 
 def _named(mapping, key):

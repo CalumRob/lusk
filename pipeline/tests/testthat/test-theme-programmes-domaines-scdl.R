@@ -62,7 +62,7 @@ domaines_scdl_attendus <- function() {
 }
 
 test_that("detail_labels et list$categories sont la même énumération fermée pour chaque page liste (#1151)", {
-  for (theme in themes_metadata_app()) {
+  for (theme in slugs_themes_app()) {
     meta <- lire_metadata_app(theme)
     pages <- meta$indicator_pages %||% list()
     for (cle in names(pages)) {

@@ -8,11 +8,12 @@ from fastapi.testclient import TestClient
 
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceReadItem
 from api import main
 
 
-METADATA = Path(__file__).parents[2] / "app/src/payload/theme-metadata"
+METADATA = THEME_METADATA_DIR
 
 # Oracle indépendant du catalogue : les 36 ressources retenues et les 29 ids
 # Mobilité retirés, repris du snapshot de revue v1 supprimé avec la publication

@@ -15,9 +15,6 @@ function lire(dir: string, theme: string): unknown {
 }
 describe('métadonnées de thème — autorité canonique et snapshot public', () => {
   it('garde le snapshot public sémantiquement identique au fichier épinglé', () => {
-    // Mobilité raccordement: the incumbent public bundle intentionally remains
-    // paired with its historical metadata until publication. Candidate 73-axis
-    // metadata is validated separately against the active API descriptor.
     // Producer-side semantic_resources are discovered from /api/resources;
     // they are not app presentation metadata and must not be copied into the
     // public static theme bundle. #868 : la projection navigateur (projection_
@@ -29,7 +26,7 @@ describe('métadonnées de thème — autorité canonique et snapshot public', (
       'indicator_directions', 'comparison_scopes', 'building_comparison',
       'service_share_scalar', 'distribution_contracts', 'owned_series_routes', 'scalar_contracts',
       'profile_contracts', 'map_layers']
-    for (const theme of themes.filter((item) => item !== 'mobilite')) {
+    for (const theme of themes) {
       const canonical = lire(canonicalDir, theme) as Record<string, unknown>
       const snapshot = lire(publicDir, theme) as Record<string, unknown>
       const presentation = { ...canonical }

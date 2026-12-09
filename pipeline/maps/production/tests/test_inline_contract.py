@@ -25,7 +25,11 @@ from qgis.PyQt.QtGui import QColor, QImage
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from network import NetworkAdapter, build_full_map_set, network_recipe  # noqa: E402
+from network import NetworkAdapter, build_full_map_set, network_recipe, theme_metadata_dir  # noqa: E402
+
+
+def _theme_metadata_dir(racine):
+    return theme_metadata_dir(racine / "pipeline" / "data" / "raw")
 from approval import approval_payload  # noqa: E402
 from mainland_context import acquire_context, load_context  # noqa: E402
 from runner import Binding, MapSet, PROFILES, run_production  # noqa: E402
@@ -50,7 +54,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "app" / "src" / "payload" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
@@ -157,7 +161,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "app" / "src" / "payload" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
@@ -239,7 +243,7 @@ class InlineProfileContractTests(unittest.TestCase):
             self.assertNotEqual(changed.manifest["approval_identity"], outside.manifest["approval_identity"])
 
             citations_raw = self._raw_variant(root / "citations", car_y=55, base=raw)
-            metadata_path = citations_raw.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata" / "theme_mobilite.json"
+            metadata_path = theme_metadata_dir(citations_raw) / "theme_mobilite.json"
             citation_payload = json.loads(metadata_path.read_text(encoding="utf-8"))
             citation_payload["source_records"]["osm_reseaux"]["licence"] = "Données — ODbL modifiée"
             metadata_path.write_text(json.dumps(citation_payload), encoding="utf-8")
@@ -248,7 +252,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             unrelated_raw = self._raw_variant(root / "unrelated-metadata", car_y=55, base=citations_raw)
-            unrelated_path = unrelated_raw.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata" / "theme_mobilite.json"
+            unrelated_path = theme_metadata_dir(unrelated_raw) / "theme_mobilite.json"
             unrelated_payload = json.loads(unrelated_path.read_text(encoding="utf-8"))
             unrelated_payload["source_records"]["unconsumed-record"] = {"publisher": "Not rendered"}
             unrelated_payload["source_records"]["amenagements_cyclables"] = {
@@ -293,7 +297,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             inline_raw = self._raw_variant(root / "inline-no-inspection-inputs", car_y=55, base=raw)
-            shutil.rmtree(inline_raw.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata")
+            shutil.rmtree(theme_metadata_dir(inline_raw))
             shutil.rmtree(inline_raw / "extracted" / "ocsge")
             inline_only = run(inline_raw, profiles=("inline",), destination=output / "inline-only")
             self.assertEqual(len(inline_only.outputs), 1)
@@ -324,7 +328,7 @@ class InlineProfileContractTests(unittest.TestCase):
             raw = root / name / "pipeline" / "data" / "raw"
             raw.mkdir(parents=True)
             self._write_communes(raw / "communes_limites.geojson")
-            metadata = root / name / "app" / "src" / "payload" / "theme-metadata"
+            metadata = _theme_metadata_dir(root / name)
             metadata.mkdir(parents=True)
             self._write_source_metadata(metadata)
             layer = QgsVectorLayer(
@@ -501,7 +505,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "app" / "src" / "payload" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
@@ -615,12 +619,12 @@ class InlineProfileContractTests(unittest.TestCase):
         shutil.copy2(base / "france-20260807.parquet", directory / "france-20260807.parquet")
         shutil.copy2(base / "communes_limites.geojson", directory / "communes_limites.geojson")
         shutil.copytree(base / "extracted", directory / "extracted")
-        metadata = directory.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata"
+        metadata = theme_metadata_dir(directory)
         metadata.mkdir(parents=True)
         original_metadata = base.parent.parent / "inst" / "extdata"
         (directory.parent.parent / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
         shutil.copy2(original_metadata / "epci_geo_api.json", directory.parent.parent / "inst" / "extdata" / "epci_geo_api.json")
-        shutil.copytree(base.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata", metadata, dirs_exist_ok=True)
+        shutil.copytree(theme_metadata_dir(base), metadata, dirs_exist_ok=True)
         return directory
 
     def test_public_full_gate_uses_preacquired_output_context_and_rejects_changed_source(self):
@@ -628,7 +632,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "app" / "src" / "payload" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
         (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)

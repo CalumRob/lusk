@@ -82,8 +82,8 @@ test_that("le payload Économie complet est produit par le seam du thème", {
       info = cle)
   }
 
-  # les histoires : la résolution des stories est retirée (#1374) ; la
-  # couverture de compute_histoires_economie vit dans
+  # les histoires : la résolution des stories et la table des histoires sont
+  # retirées (#1374) ; la couverture du top-5 Économie vit dans
   # test-analytics-economie-territoires.R.
 
   # la référence des territoires : le squelette partagé, les noms réels, l'EPCI

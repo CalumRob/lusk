@@ -18,6 +18,7 @@ import pytest
 
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceBatchItem, ResourceReadItem
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +87,7 @@ def _discover(tmp_path, mutate):
         json.dumps(contract, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "aedar-typequ-universe.json").write_text(
         json.dumps(universe, ensure_ascii=False), encoding="utf-8")
-    metadata = ROOT / "app/src/payload/theme-metadata"
+    metadata = THEME_METADATA_DIR
     return discover_indicator_resources(metadata, tmp_path / "semantic-resource-contracts.json")
 
 

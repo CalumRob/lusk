@@ -696,18 +696,6 @@ construire_rangs_detail <- function(table_long, territoires,
     dplyr::arrange(code, detail)
 }
 
-# compute_histoires_mobilite ---------------------------------------------------
-# Le thème Mobilité ne porte plus de lecture (issue #1048) : la table des
-# histoires candidates est VIDE, comme pour Programmes. Les deux story keys
-# « vingt-minutes-sans-voiture » et « ce-que-le-velo-preserve » et le champ
-# classification_saillance disparaissent du payload.
-compute_histoires_mobilite <- function(analytiques, vintages) {
-  data.frame(
-    territoire = character(), type = character(), theme = character(),
-    story_key = character(), stringsAsFactors = FALSE
-  )
-}
-
 # construire_apercu_mobilite ---------------------------------------------------
 # Les stats de base de l'onglet Aperçu (ADR-0007) : AUCUNE aujourd'hui — le
 # gating par thème (APERCU_MOBILITE vide). Retourne la liste vide ; la table

@@ -50,8 +50,7 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
   expect_true(dir.exists(racine_public),
               info = "public/data absent — la racine du dépôt est introuvable")
 
-  producteurs <- lapply(c("mobilite", "demographie", "habitat", "economie",
-                          "milieux", "programmes"), function(theme) {
+  producteurs <- lapply(slugs_themes_app(), function(theme) {
     stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
                     paste(theme, "indicateurs", sep = "/"))
   })

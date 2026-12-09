@@ -52,8 +52,7 @@ payload_producteur_fixture <- function(
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
   if (!is.character(theme) || length(theme) != 1L || is.na(theme) || !nzchar(theme))
     stop("Producer fixture theme is required", call.=FALSE)
-  if (!theme %in% c("mobilite", "demographie", "habitat", "economie",
-                   "milieux", "programmes"))
+  if (!theme %in% slugs_themes_app())
     stop("Unknown producer fixture theme: ", theme, call.=FALSE)
 
   switch(theme,
@@ -65,9 +64,7 @@ payload_producteur_fixture <- function(
       communes_fixture_milieux_ocsge(), theme=theme_milieux()),
     mobilite = list(
       indicateurs=nanoparquet::read_parquet(
-        file.path(public, "indicateurs_mobilite.parquet")),
-      histoires=nanoparquet::read_parquet(
-        file.path(public, "histoires_mobilite.parquet"))),
+        file.path(public, "indicateurs_mobilite.parquet"))),
     programmes = {
       membres_path <- file.path(public, "programmes_membres.parquet")
       subventions_path <- file.path(public, "programmes_subventions.parquet")

@@ -14,7 +14,7 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
   racine_public <- file.path(testthat::test_path("..", "..", ".."), "public", "data")
   expect_true(dir.exists(racine_public), info = "public/data absent — la racine du dépôt est introuvable")
 
-  for (theme in themes_metadata_app()) {
+  for (theme in slugs_themes_app()) {
     indicateurs <- lire_indicateurs_producteur_fixture(theme, racine_public)
     meta <- lire_metadata_app(theme)
 

@@ -263,49 +263,6 @@ construire_indicateurs_economie <- function(analytiques, territoires, vintages,
                         vintages = vintages)
 }
 
-# compute_histoires_economie ---------------------------------------------------
-# L'Histoire du thème (issue #131, décision 2026-08-06 — thème à Story UNIQUE,
-# ADR-0002 : le pool de saillance se réduit à un défaut toujours allumé).
-# Le top-5 multi-lignes (une ligne par rang de la lecture « ce que la commune
-# abrite » — calculé par construire_histoires_economie_payload, LQ à référence
-# même-échelle pour les agrégats — et de la lecture régionale « ce que la
-# Bretagne abrite », présence n + part du parc) est REPLIÉ en UNE ligne par
-# (territoire, story_key) : les paramètres plats top1_*..top5_* (issue #312 —
-# l'identité (territoire × groupe) est unique, jamais le top-5 comme autant de
-# lectures). Le Story dortoir est PARKED : aucune colonne
-# classification/ratio/workplace/resident ne part dans le payload.
-# Issue #74 : les Stories portent leurs estampilles vintage — les DEUX
-# lectures sourcent le snapshot SIRENE (la LQ et la structure régionale sont
-# toutes deux la matière du parc des établissements) : chaque ligne est
-# estampillée du vintage de SA source de référence, comme les indicateurs.
-compute_histoires_economie <- function(analytiques, vintages) {
-  sirene <- vintages %>%
-    dplyr::filter(id == "sirene_snapshot")
-  if (nrow(sirene) != 1) {
-    stop("compute_histoires_economie : la source de référence « sirene_snapshot » ",
-         "est absente des vintages — les Stories ne peuvent pas être estampillées.",
-         call. = FALSE)
-  }
-
-  tampon <- sirene %>%
-    dplyr::transmute(
-      vintage_source = source,
-      vintage_version = version,
-      vintage_date_reference = date_reference,
-      vintage_date_publication = date_publication
-    )
-
-  dplyr::bind_cols(
-    # Issue #312 : le top-5 multi-lignes devient la MATIÈRE d'une lecture par
-    # (territoire, story_key) — les paramètres plats top1_*..top5_* (jamais le
-    # top-5 comme autant de lectures dans le payload, l'identité (territoire ×
-    # groupe) est unique, parent #308)
-    replier_top5_en_lecture(analytiques$histoires) %>%
-      dplyr::mutate(theme = "economie"),
-    tampon
-  )
-}
-
 # construire_apercu_economie ---------------------------------------------------
 # Les stats de base de l'onglet Aperçu (ADR-0007) : AUCUNE aujourd'hui — le
 # gating par thème (APERCU_ECONOMIE vide). Retourne la liste vide ; la table

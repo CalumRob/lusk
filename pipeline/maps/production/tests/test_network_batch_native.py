@@ -18,7 +18,7 @@ sys.path.insert(0, str(PRODUCTION))
 from approval import approval_payload
 from mainland_context import acquire_context
 from network import (NetworkAdapter, build_full_map_set, build_representative_map_set,
-    network_recipe)
+    network_recipe, theme_metadata_dir)
 from runner import PROFILES
 from inspection_frame import shared_ground_extent
 
@@ -57,7 +57,7 @@ class NetworkBatchNativeTests(unittest.TestCase):
         cls.raw = root / "data" / "raw"
         cls.raw.mkdir(parents=True)
         ext = root / "inst" / "extdata"
-        metadata = cls.root / "app" / "src" / "payload" / "theme-metadata"
+        metadata = theme_metadata_dir(cls.raw)
         metadata.mkdir(parents=True)
         (ext / "epci_geo_api.json").write_text(json.dumps({"labels": [
             {"code": "243500741", "nom": "Fixture EPCI"}]}), encoding="utf-8")

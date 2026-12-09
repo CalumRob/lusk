@@ -23,7 +23,6 @@ test_that("theme_milieux() : le descripteur porte les treize membres du contrat"
   expect_true(is.function(d$construire_indicateurs))
   expect_true(is.function(d$construire_apercu))
   expect_type(d$scalaires, "list")
-  expect_true(is.function(d$compute_histoires))
   expect_type(d$validations, "list")
   # les ids retirés du manifeste (amendement #243) : les quatre différentielles
   # OCS-GE sorties au profit des huit archives d'état millésimées
@@ -34,8 +33,8 @@ test_that("theme_milieux() : le descripteur porte les treize membres du contrat"
 
 test_that("verifier_descripteur_milieux : un descripteur incomplet échoue bruyamment", {
   d <- theme_milieux()
-  manquant <- d[setdiff(names(d), "compute_histoires")]
-  expect_error(verifier_descripteur_milieux(manquant), "compute_histoires")
+  manquant <- d[setdiff(names(d), "validations")]
+  expect_error(verifier_descripteur_milieux(manquant), "validations")
 
   # une table déclarative absente (l'aperçu) — le gating par thème ne doit
   # jamais passer à travers un descripteur incomplet

@@ -4,7 +4,6 @@ Uses the existing mutex, exact test-only database/role guards and self-cleaning
 schema fixture. No serving connection or canonical publication is performed.
 """
 import json
-from pathlib import Path
 
 import pytest
 
@@ -13,6 +12,7 @@ from api.tests.integration.resource_publication_fixtures import publish_indicato
 from api.tests.integration.test_publication_outcome_http import (
     outcome_db, _client, _close, _item, _v2,
 )
+from api.tests.producer_paths import THEME_METADATA_DIR
 
 pytestmark = pytest.mark.integration
 
@@ -23,7 +23,7 @@ CHANGED = (
     "places_stationnement_voiture_1000", "stations_service",
     "stations_service_1000", "bornes_recharge_1000", "bornes_ev_par_station_service",
 )
-METADATA = Path(__file__).parents[3] / "app/src/payload/theme-metadata"
+METADATA = THEME_METADATA_DIR
 
 
 @pytest.fixture(scope="module")

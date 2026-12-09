@@ -9,6 +9,7 @@ from api import aedar_reads, semantic_resource_reader
 from api.aedar_models import AEDAR_AGGREGATE_READINGS
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceReadItem
 
 pytestmark = pytest.mark.usefixtures("legacy_resource_catalogue")
@@ -889,7 +890,7 @@ def test_aedar_measure_facet_declaration_fails_closed_when_incomplete(tmp_path):
     import json
     import shutil
     root = Path(__file__).resolve().parents[2]
-    metadata = root / "app/src/payload/theme-metadata"
+    metadata = THEME_METADATA_DIR
     contract = json.loads((root / "pipeline/inst/extdata/semantic-resource-contracts.json")
                           .read_text(encoding="utf-8"))
     shutil.copytree(metadata, tmp_path / "theme-metadata")

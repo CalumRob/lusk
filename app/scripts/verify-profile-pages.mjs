@@ -14,6 +14,8 @@ for (const name of Object.keys(process.env)) {
 }
 const appRoot = process.cwd()
 const repoRoot = resolve(appRoot, '..')
+// Miroir unique du THEME_METADATA_DIR de l'app (#1374) : le canon app-owned.
+const themeMetadataDir = resolve(repoRoot, 'app/src/payload/theme-metadata')
 const browserArtifactDir = process.env.LUSK_BROWSER_ARTIFACT_DIR
 const headAtStart = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()
 const expectedCensus = [
@@ -467,7 +469,7 @@ try {
   const metadataByTheme = Object.fromEntries(await Promise.all(['demographie', 'habitat', 'mobilite'].map(async (theme) => {
     // Offline API-fixture construction uses the producer contract, not the
     // reduced browser projection. This does not bundle it into browser code.
-    const text = await readFile(resolve(repoRoot, 'app/src/payload/theme-metadata', `theme_${theme}.json`), 'utf8')
+    const text = await readFile(resolve(themeMetadataDir, `theme_${theme}.json`), 'utf8')
     return [theme, JSON.parse(text)]
   })))
   const specs = getSpecs(metadataByTheme, CONTENU_CATALOGUE_INDICATEURS, nativeCatalogue.resources,

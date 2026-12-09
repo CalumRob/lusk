@@ -484,6 +484,7 @@ verifier_milieux_histoires_reel <- function(donnees) {
 
   territoires <- construire_territoires_milieux(donnees)
   hist <- compute_histoires_milieux(territoires)
+  verifier_etats_milieux_positifs(hist)
 
   verifier_egale(nrow(hist), nrow(territoires),
                  "Milieux — une lecture par territoire")

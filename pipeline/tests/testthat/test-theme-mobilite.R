@@ -465,8 +465,8 @@ test_that("publier_mobilite : le seam de publication est câblé (plus un stub)"
 
 # analytiques_mobilite_fixture -------------------------------------------------
 # La liste des artefacts analytiques du fixture — assemblée par les builders
-# RÉELS (les mêmes que le chaînon) : la forme que compute_histoires_mobilite
-# consomme.
+# RÉELS (les mêmes que le chaînon) : la forme consommée par les builders du
+# thème.
 
 
 
@@ -1967,8 +1967,4 @@ test_that("publier_mobilite transmet classes_littoral au payload", {
   expect_identical(vu$classes_littoral, source)
 })
 
-test_that("compute_histoires_mobilite : le thème ne porte plus de lecture (#1048)", {
-  vide <- compute_histoires_mobilite(list(), vintages_mobilite())
-  expect_equal(nrow(vide), 0L)
-  expect_true(all(c("territoire", "type", "theme", "story_key") %in% names(vide)))
-})
+

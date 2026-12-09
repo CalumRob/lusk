@@ -16,16 +16,6 @@ territoires_fixture_indicateurs_mobilite <- function() {
   nanoparquet::read_parquet(path) %>% dplyr::rename(code = territoire)
 }
 
-histoires_fixture_indicateurs_mobilite <- function() {
-  # #1048 : le producteur n'émet plus aucune lecture — la table est VIDE.
-  # Le Parquet `histoires_mobilite.parquet` committé est l'état ANTÉRIEUR au
-  # retrait (facts non republiés en slice 2) : il ne doit plus servir de fixture.
-  data.frame(
-    territoire = character(), type = character(), theme = character(),
-    story_key = character(), stringsAsFactors = FALSE
-  )
-}
-
 # fixture_indicateurs_mobilite ---------------------------------------------------
  # La liste des artefacts analytiques pour l'assemblage des indicateurs (le seam
  # construire_indicateurs_mobilite, issue #141) : la « Taille », les 5 parts
