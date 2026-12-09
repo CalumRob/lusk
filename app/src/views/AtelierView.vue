@@ -34,7 +34,6 @@ import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
-import GlobalSearchBar from '@/components/GlobalSearchBar.vue'
 import {
   contextesDepuisReference,
   comparaisonTerritorialeEligible,
@@ -49,8 +48,6 @@ import {
   CAHIER_TERRITOIRE_A_CHOISIR_TEXT,
   CAHIER_TERRITOIRE_AUCUN_TEXT,
   CAHIER_TERRITOIRE_CONTROLE_LABEL,
-  CAHIER_TERRITOIRE_DIALOG_TITRE,
-  CAHIER_TERRITOIRE_RETIRER_TEXT,
 } from '@/cahier/content'
 
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
@@ -213,18 +210,14 @@ const territoire = computed<Territoire | null>(() => {
   }
   return { territoire: t.id, type: t.type, nom: t.nom ?? t.id } as Territoire
 })
-const territoireDialogOuvert = ref(false)
 function choisirTerritoire(t: Territoire) {
   cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } as SelectionComparaison }
-  territoireDialogOuvert.value = false
 }
 function ouvrirTerritoireDialog() {
-  territoireDialogOuvert.value = true
   void chargerLaReference()
 }
 function effacerTerritoire() {
   cahier.value = { ...cahier.value, territoire: null, comparaison: { etat: 'defaut' } as SelectionComparaison }
-  territoireDialogOuvert.value = false
 }
 
 const comparaisonSelection = computed<SelectionComparaison>(() => {
@@ -741,7 +734,11 @@ onBeforeRouteLeave(async () => { await flush() })
                       :nom="territoire?.nom ?? null"
                       :libelle-vide="CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
                       :label-accessible="territoire ? `${CAHIER_TERRITOIRE_CONTROLE_LABEL} : ${territoire.nom}` : CAHIER_TERRITOIRE_A_CHOISIR_TEXT"
+                      :territoires="reference ?? []"
+                      :actif="territoire?.territoire ?? null"
                       @ouvrir="ouvrirTerritoireDialog"
+                      @choisir="choisirTerritoire"
+                      @retirer="effacerTerritoire"
                     />
                     <span v-else class="page-heading-territory">{{ territoire?.nom ?? CAHIER_TERRITOIRE_AUCUN_TEXT }}</span>
                   </template>
@@ -759,24 +756,6 @@ onBeforeRouteLeave(async () => { await flush() })
                   @ouverte="constructeurComparaisonOuvert = $event"
                   @choisir="choisirComparaison"
                 />
-                <CahierDialog
-                  v-if="territoireDialogOuvert"
-                  :open="territoireDialogOuvert"
-                  :title="CAHIER_TERRITOIRE_DIALOG_TITRE"
-                  labelled-by="atelier-territoire-titre"
-                  @close="territoireDialogOuvert = false"
-                >
-                  <div class="atelier-territoire-dialog">
-                    <GlobalSearchBar
-                      v-if="reference"
-                      :territoires="reference"
-                      sans-navigation
-                      @select="choisirTerritoire"
-                    />
-                    <p v-else class="atelier-page__territoire-hint">{{ FIGURE_REFERENCE_INDISPONIBLE_TEXT }}</p>
-                    <button type="button" class="atelier-page__territoire-retirer" @click="effacerTerritoire">{{ CAHIER_TERRITOIRE_RETIRER_TEXT }}</button>
-                  </div>
-                </CahierDialog>
                 <div class="atelier-page__actions">
                   <IconButton :icon="Trash2" :label="retirerPageLabel(pageCourante.title || DEFAULT_PAGE_TITLE)" :disabled="pages.length === 1" @click="demanderSuppressionPage(pageCourante)" />
                 </div>
