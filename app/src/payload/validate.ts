@@ -1097,7 +1097,7 @@ export function validerHistoires(
     // la lecture résolue : la story appartient au registre du thème, vit dans
     // SON groupe de fiche et porte la raison de saillance DÉCLARÉE — jamais
     // une story hors contrat, jamais un slot déplacé, jamais une raison
-    // inventée (le miroir R de valider_histoires_resolues, #312)
+    // inventée (#312, la garde côté app)
     exiger(
       estUneDe(story_key, CLES_HISTOIRES_PAR_THEME[theme]),
       fichier,
