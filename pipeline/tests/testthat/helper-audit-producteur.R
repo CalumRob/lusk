@@ -18,10 +18,10 @@ AUTORISATIONS_RESEAU <- list(
        raison = "pull api DPE : tirer_api() -> resoudre_source() enregistre le digest .rds",
        couvert = TRUE),
   list(fichier = "^R/geometrie\\.R$", motif = "httr2::(request|req_perform)\\(",
-       raison = "publier_geometrie() enregistre un digest par couche WFS (base telechargement)",
-       couvert = TRUE),
+       raison = "acquisition geometrie (httr2) : aucun digest depuis la suppression de publier_geometrie (#1354) - #1358 decide du sort de la geometrie",
+       couvert = FALSE),
   list(fichier = "^R/aedar_aggregates\\.R$", motif = "utils::download\\.file",
-       raison = "acquisition AEDAR content-pinned by sha1 in AEDAR_SOURCE_RESOURCES / by sha256 in AEDAR_TYPEQU_METADATA_RESOURCES ÔÇö artefact separe, hors run des sept themes",
+       raison = "acquisition AEDAR content-pinned by sha1 in AEDAR_SOURCE_RESOURCES / by sha256 in AEDAR_TYPEQU_METADATA_RESOURCES — artefact separe, hors run des sept themes",
        couvert = FALSE)
 )
 
@@ -96,7 +96,7 @@ verifier_structure_reseau <- function(racine, autorisations = AUTORISATIONS_RESE
   fautes <- sites[!sites$autorise, , drop = FALSE]
   if (nrow(fautes)) {
     stop(
-      "Structural network-read audit ÔÇö ", nrow(fautes),
+      "Structural network-read audit — ", nrow(fautes),
       " undeclared network read(s):\n",
       paste0("  ", fautes$fichier, ":", fautes$ligne, "  ", fautes$source,
              collapse = "\n"),
@@ -107,10 +107,10 @@ verifier_structure_reseau <- function(racine, autorisations = AUTORISATIONS_RESE
 }
 
 # Hachage d'enveloppes WFS (issue #1119) ----------------------------------------
-# Une r├®ponse GetFeature porte un `timeStamp` volatile : la hacher rend le gel
-# de release (ADR-0048) permanent. Le scanner rep├¿re toute s├®rialisation JSON
-# hach├®e dont l'entr├®e ressemble ├á une r├®ponse/enveloppe WFS enti├¿re ; seul le
-# helper canonique (wfs_digest.R) est autoris├® ├á hacher des features WFS.
+# Une réponse GetFeature porte un `timeStamp` volatile : la hacher rend le gel
+# de release (ADR-0048) permanent. Le scanner repère toute sérialisation JSON
+# hachée dont l'entrée ressemble à une réponse/enveloppe WFS entière ; seul le
+# helper canonique (wfs_digest.R) est autorisé à hacher des features WFS.
 MOTIF_HASH_JSON <- "sha256\\s*\\(.*toJSON\\s*\\("
 MOTIF_ENVELOPPE_WFS <- "toJSON\\s*\\(\\s*(brut|reponse|response|collection|limites|enveloppe|collection_wfs)\\b"
 
@@ -169,7 +169,7 @@ verifier_structure_hachages_wfs <- function(racine) {
   fautes <- sites[sites$enveloppe & !sites$autorise, , drop = FALSE]
   if (nrow(fautes)) {
     stop(
-      "Structural WFS-hash audit ÔÇö ", nrow(fautes),
+      "Structural WFS-hash audit — ", nrow(fautes),
       " raw GetFeature envelope(s) hashed outside the canonical helper:\n",
       paste0("  ", fautes$fichier, ":", fautes$ligne, "  ", trimws(fautes$source),
              collapse = "\n"),
@@ -179,9 +179,9 @@ verifier_structure_hachages_wfs <- function(racine) {
   invisible(sites)
 }
 
-# Param├¿tres DBI positionnels (revue #1170) -----------------------------------
-# RPostgres refuse une liste `params` nomm├®e (┬½ `params` must not be named ┬╗).
-# Un test avec DBI mock├® ne le voit pas : les appels dbExecute/dbGetQuery/
-# dbSendQuery sont lus dans le parse data partag├® et exigent des param├¿tres
+# Paramètres DBI positionnels (revue #1170) -----------------------------------
+# RPostgres refuse une liste `params` nommée (« `params` must not be named »).
+# Un test avec DBI mocké ne le voit pas : les appels dbExecute/dbGetQuery/
+# dbSendQuery sont lus dans le parse data partagé et exigent des paramètres
 # positionnels : `list(a, b)` ou `unname(as.list(x))`, jamais `list(nom = ...)`
 # ni `as.list(...)` dont les noms viennent du data.frame.

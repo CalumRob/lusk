@@ -38,10 +38,12 @@
 test_that("attributs_nuls : un descripteur portant metadata = function() ne rétrécit pas l'appel (#351)", {
   env <- charger_pieces_graphe("attributs_nuls")
 
-  # Le corps du VRAI theme_demographie() porte `metadata = function() ...` — la
-  # fonction anonyme aux formals vides dont l'enfant NULL faisait dépasser le
-  # seq_along(x) précalculé (x[[i]] <- NULL retire l'élément de l'appel).
-  nu <- env$attributs_nuls(body(theme_demographie))
+  # Un corps portant une fonction anonyme aux formals vides : l'enfant NULL
+  # faisait dépasser le seq_along(x) précalculé (x[[i]] <- NULL retire
+  # l'élément de l'appel). Les descripteurs ne portent plus ce membre (#1354),
+  # la mécanique est donc éprouvée sur un porteur synthétique.
+  porteur <- function() list(metadata = function() NULL)
+  nu <- env$attributs_nuls(body(porteur))
 
   # l'arbre de parse nu : sans attributs de source, idempotent, et le membre
   # metadata a SURVÉCU au décapage (le nœud NULL reste en place — la forme de

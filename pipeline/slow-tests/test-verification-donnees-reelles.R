@@ -38,7 +38,7 @@ local({
 # fichiers qui suivent, test-vintage-*, ne mockent pas).
 
 test_that("le verrou tourne au premier make, puis saute tant que rien ne change", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   # (a) premier make : le verrou tourne
@@ -52,7 +52,7 @@ test_that("le verrou tourne au premier make, puis saute tant que rien ne change"
 })
 
 test_that("le fichier brut change -> le verrou rejoue (fraîcheur par contenu)", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
@@ -71,7 +71,7 @@ test_that("le fichier brut change -> le verrou rejoue (fraîcheur par contenu)",
 })
 
 test_that("le corps du lecteur change -> le verrou rejoue (suivi d'imports)", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
@@ -103,10 +103,6 @@ test_that("un verrou cassé fait ÉCHOUER le target — un run rouge reste bruya
 
   suppressWarnings(targets::tar_make(callr_function = NULL))
   expect_equal(targets::tar_progress(verif_toy)$progress, "errored")
-  # le rapport de run (le target indépendant réestampillé à chaque run) est
-  # écrit quand même — la sémantique « le rapport survit à l'échec d'une
-  # étape » (#8/#10) que le cron exploite
-  expect_equal(targets::tar_progress(rapport_toy)$progress, "completed")
 })
 
 })

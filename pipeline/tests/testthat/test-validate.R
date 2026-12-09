@@ -188,3 +188,13 @@ test_that("validate_payload : un doublon apercu (territoire × clé) -> erreur",
   p$apercu <- rbind(p$apercu, p$apercu[1, ])
   expect_error(validate_payload(p), "double")
 })
+
+test_that("`%||%` accepte une valeur de longueur > 1 (jamais un is.na() scalaire)", {
+  # #1354 : le `%||%` du paquet est le repli des m�tadonn�es et de la validation.
+  # R >= 4.4 fait une ERREUR d'un `is.na(a)` de longueur > 1 dans `||` : le
+  # repli doit garder la valeur enti�re.
+  expect_identical(c("a", "b") %||% "repli", c("a", "b"))
+  expect_identical(NA %||% "repli", "repli")
+  expect_identical(character() %||% "repli", "repli")
+  expect_identical(NULL %||% "repli", "repli")
+})

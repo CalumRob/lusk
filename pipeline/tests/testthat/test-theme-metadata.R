@@ -1152,12 +1152,12 @@ test_that("la page liste subventions_par_domaine valide les faits reconstruits d
   expect_identical(unlist(meta$indicator_pages$subventions_annuelles$comparison$dimension,
                           use.names = FALSE), dimension_publiee)
 
-  # la validation RÉELLE du canon : le trait `metadata` passe la porte de
+  # la validation RÉELLE du canon : la metadata du thème passe la porte de
   # validation (sources croisées contre SES vintages). L'écriture de
   # publication est retirée (#1354).
   descripteur <- theme_programmes()
   expect_no_error(
-    valider_theme_metadata(descripteur$metadata(),
+    valider_theme_metadata(lire_theme_metadata("programmes"),
                            vintages = descripteur$vintages())
   )
 })

@@ -1,7 +1,8 @@
 # Lectures réseau et provenance (issue #1103, revue) -----------------------------
 # Toute lecture réseau est couverte par un digest déclaré ou explicitement
-# autorisée. Les couches WFS du fond de carte entrent dans la couverture et le
-# gel ; les acquisitions AEDAR sont un périmètre séparé, autorisé avec raison.
+# autorisée. Les acquisitions AEDAR sont un périmètre séparé, autorisé avec
+# raison. La géométrie n'est plus couverte depuis la suppression de
+# publier_geometrie (#1354) : #1358 décide de son sort.
 
 test_that("toute lecture réseau est couverte ou autorisée", {
   racine <- normalizePath(testthat::test_path("..", ".."))
@@ -9,10 +10,6 @@ test_that("toute lecture réseau est couverte ou autorisée", {
   expect_true(nrow(sites) > 0L)
   expect_equal(nrow(sites[!sites$autorise, , drop = FALSE]), 0L)
   expect_false(any(sites$autorise & !nzchar(sites$raison)))
-  # Les trois couches WFS sont couvertes, pas seulement autorisées.
-  geom <- sites[grepl("geometrie\\.R", sites$fichier) & sites$source != "", ]
-  expect_true(nrow(geom) > 0L)
-  expect_true(all(geom$couvert))
 })
 
 test_that("toute ressource AEDAR est content-pinnée par son registre", {
@@ -39,12 +36,6 @@ test_that("toute ressource AEDAR est content-pinnée par son registre", {
   aedar <- sites[grepl("aedar_aggregates\\.R", sites$fichier), ]
   expect_true(nrow(aedar) > 0L)
   expect_true(all(grepl("content-pinned", aedar$raison)))
-})
-
-test_that("la publication AEDAR garde le répertoire de release explicite", {
-  # Le script de publication AEDAR est supprimé avec la publication v1 (#1354) :
-  # le garde de release n'a plus de site à vérifier ici.
-  skip("publish-aedar-aggregates.R est supprimé avec la publication v1 (#1354)")
 })
 
 test_that("l'audit réseau échoue sur une lecture non déclarée (preuve)", {

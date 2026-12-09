@@ -253,34 +253,30 @@ test_that("un deuxième thème se câble dans le mini-graphe par la seule liste 
 
   # les DEUX grappes ont tourné — le thème « futur » (toy2) n'a demandé aucun
   # édit à la fabrique (seulement sa pièce dans le paquet et sa ligne dans la
-  # liste des descripteurs). Le CONTENU EXACT des deux sorties prouve que
-  # CHAQUE thème a tourné avec SES propres pièces (compute/publish du
-  # descripteur — toy2 écrit son marqueur et son multiplicateur ×7, jamais les
-  # pièces de toy : c'est le seam de dispatch que le graphe réel exploite).
-  expect_identical(readLines(file.path(projet, "out", "out_toy.txt")),
-                   c("2", "4", "6"))
-  expect_identical(readLines(file.path(projet, "out", "out_toy2.txt")),
-                   c("toy2", "7", "14", "21"))
+  # liste des descripteurs). Le CONTENU EXACT des deux payloads prouve que
+  # CHAQUE thème a tourné avec SES propres pièces (compute du descripteur -
+  # toy2 applique son multiplicateur ×7, jamais les pièces de toy : c'est le
+  # seam de dispatch que le graphe réel exploite). La publication v1 est
+  # retirée (#1354) : on lit le payload, plus un fichier publié.
+  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
+  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
 })
 
 test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro édit de la fabrique — EXÉCUTÉ", {
   # la preuve « futur thème » de bout en bout : un thème de plus se câble par
-  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces —
+  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces -
   # la fabrique (grappe_mini) ne change pas. Le mini-graphe EXÉCUTE le thème :
-  # sa sortie porte SON marqueur et SON multiplicateur (×11) sur SON fichier
-  # d'entrée (entree3.txt = 10/20/30 → 110/220/330).
+  # son payload porte SON multiplicateur (×11) sur SON fichier d'entrée
+  # (entree3.txt = 10/20/30 → 110/220/330).
   projet <- installer_mini_projet_multi(themes = c("toy", "toy2", "jetable"))
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
 
-  expect_identical(readLines(file.path(projet, "out", "out_jetable.txt")),
-                   c("jetable", "110", "220", "330"))
+  expect_identical(targets::tar_read(payload_jetable)$double, c(110, 220, 330))
   # les thèmes historiques tournent toujours
-  expect_identical(readLines(file.path(projet, "out", "out_toy.txt")),
-                   c("2", "4", "6"))
-  expect_identical(readLines(file.path(projet, "out", "out_toy2.txt")),
-                   c("toy2", "7", "14", "21"))
+  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
+  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
 })
 
 test_that("sémantique de skip par thème : un changement de pièce de toy ne touche pas toy2", {
@@ -295,6 +291,6 @@ test_that("sémantique de skip par thème : un changement de pièce de toy ne to
   editer_fonction_toypkg(projet, "base = base$base,", "base = base$base + 100L,")
 
   perimes <- targets::tar_outdated(callr_function = NULL)
-  expect_true(all(c("brut_toy", "payload_toy", "publie_toy") %in% perimes))
-  expect_false(any(c("brut_toy2", "payload_toy2", "publie_toy2") %in% perimes))
+  expect_true(all(c("brut_toy", "payload_toy") %in% perimes))
+  expect_false(any(c("brut_toy2", "payload_toy2") %in% perimes))
 })
