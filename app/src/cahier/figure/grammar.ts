@@ -682,11 +682,15 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
         // Le filtre de groupe ne s'applique qu'aux lignes de niveau (#1274).
         .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
         .map((territory, index) => ({ identity: territoryIdentity(territory), territory, index }))
-    : etapes.map((etape, index) => ({
-        identity: { id: etape.value, type: spec.rows.kind === 'steps' ? spec.rows.coordinate : '', nom: etape.label },
-        step: etape.value,
-        index,
-      }))
+    // Sans territoire, une Figure à étapes n'a aucune ligne à tenter : l'état
+    // honnête est « choisir un territoire », pas des étapes en échec.
+    : cahierTerritory
+      ? etapes.map((etape, index) => ({
+          identity: { id: etape.value, type: spec.rows.kind === 'steps' ? spec.rows.coordinate : '', nom: etape.label },
+          step: etape.value,
+          index,
+        }))
+      : []
 
   for (const ligne of lignes) {
     const identity = ligne.identity

@@ -140,11 +140,19 @@ describe('lectures de Figure — étapes d’un axe (#1368)', () => {
 
   it('lit le territoire une seule fois et garde chaque étape servie, dans l’ordre', async () => {
     const { fetcher, appels } = etapesFetcher()
-    const cohorts = await acquireFigureCohorts([etapesSpec], { fetcher, discovery: etapesDiscovery, territory: commune })
+    const deuxEncodages: CahierFigureSpec = {
+      ...etapesSpec,
+      encodings: {
+        x: { resource: 'structure_age', coordinates: { sex: 'F' } },
+        y: { resource: 'structure_age', coordinates: { sex: 'M' } },
+      },
+    }
+    const cohorts = await acquireFigureCohorts([deuxEncodages], { fetcher, discovery: etapesDiscovery, territory: commune })
+    // Un seul lot HTTP pour les deux encodages de la même ressource et cible.
     expect(appels).toHaveLength(1)
-    expect(appels[0]!.items).toHaveLength(1)
+    expect(appels[0]!.items).toHaveLength(2)
     expect(appels[0]!.items[0]!.coordinates).toEqual({ sex: ['F'], detail: ['0-14', '15-29', '30-44'] })
-    expect(cohorts).toHaveLength(1)
+    expect(cohorts).toHaveLength(2)
     expect(cohorts[0]!.values.map((value) => [value.coordinates?.detail, value.value])).toEqual([
       ['0-14', 1], ['15-29', 2], ['30-44', 3],
     ])

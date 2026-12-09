@@ -111,6 +111,7 @@ describe('grammaire de Figure — lignes par étapes (#1368)', () => {
   it('sans territoire (Cahier ouvert), état honnête « choisir un territoire »', () => {
     const model = composeFigure({ spec, reference: [commune], cohorts: [], discovery })
     expect(model.points).toEqual([])
+    expect(model.nonTracees.count).toBe(0)
     expect(model.emptyText).toBe(FIGURE_ETAPES_SANS_TERRITOIRE_TEXT)
     expect(model.level).toBeNull()
     // Les étapes restent connues et ordonnées par la découverte.
