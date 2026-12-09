@@ -114,7 +114,7 @@ Run from the repository root. The source maps are authoritative; this prints dec
 ```powershell
 @'
 import json, pathlib
-files = sorted(pathlib.Path("pipeline/inst/extdata/theme-metadata").glob("theme_*.json"))
+files = sorted(pathlib.Path("app/src/payload/theme-metadata").glob("theme_*.json"))
 rows = []
 for path in files:
     metadata = json.loads(path.read_text(encoding="utf-8"))

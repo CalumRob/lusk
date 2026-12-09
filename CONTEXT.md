@@ -118,7 +118,7 @@ _Historical record 2026-08-03 → 2026-08-21:_ the tab ran on the general (brand
 _Avoid_: Vue d'ensemble, overview, accueil (the landing page, not the tab)
 
 **Story**:
-**Retired product concept (2026-08-28).** Story selection, candidate pools, and salience no longer define the fiche: every territory uses the same underlying data and the app determines the data-deterministic text that presents it. `story_key`, `salience_reason`, `histoires`, and related pipeline fields remain historical/schema vocabulary until the payload is migrated; they must not become new product-side ownership rules.
+**Retired product concept (2026-08-28).** Story selection, candidate pools, and salience no longer define the fiche: every territory uses the same underlying data and the app determines the data-deterministic text that presents it. `story_key`, `salience_reason`, `histoires`, and related pipeline fields were removed from the pipeline payload in #1374 (with `resoudre_histoires()`); they remain historical vocabulary in the frozen served copies until the app moves to v2, and must not become new product-side ownership rules.
 **Lecture**:
 **Retiring (owner, 2026-12-02):** with the **Modèle**, text no longer adapts to a territory's data; Lecture, **Marelle**, **Page rundown** and **Figure textuelle** retire with the generated readings (timing undecided; the future of **Comment lire** is open). Definition while it lasts: the block-local reading aid for a ContentSection: a **Marelle** and, where needed, a compact **Comment lire** explanation of the measure or figure. The main interpretation of a Cahier page belongs to its **Page rundown**, not by default to every block. A lecture may have figures as evidence, but it does not require every ContentSection to have a prose paragraph or every figure family to be implemented. The lecture is a presentation of data, not a pipeline-selected Story.
 _Avoid_: Story (retired product concept), récit, insight
@@ -139,7 +139,7 @@ _Avoid_: headline (generic), titre de figure (a figure title names evidence), St
 A data-deterministic arrangement of words — Marelle, prose block, emphasis, ordering, and wording — that presents facts with the same deliberate role a visual figure presents them. It is resolved by the app's lecture grammar from facts, never copied as arbitrary template prose into a Vue surface.
 _Avoid_: copy, microcopy, editorial text (too narrow or too unstructured)
 _Avoid_: Récit, histoire (too generic), insight, feature
-> _Schema note:_ the pipeline's second payload table is named `histoires` (and `compute_histoires`, `story_key`). That is legacy internal French plumbing. Do not "fix" the schema name in the same change as the lecture grammar; migrate it only when the payload seam is deliberately changed.
+> _Schema note:_ the pipeline's second payload table was named `histoires` (and `compute_histoires`, `story_key`). That is legacy internal French plumbing, removed from the pipeline payload in #1374. Do not "fix" the schema name in the app's frozen served copies; migrate it only when the app moves to v2.
 
 **Figure family**:
 A reusable semantic evidence shape shared when different content needs genuinely the same kind of figure. The prototype does not inherit a fixed list of families: families are defined case by case after surveying every theme subgroup and relevant **Page d'indicateur** need. A family describes evidence meaning and data shape, not a Cahier or indicator-page layout.
