@@ -189,6 +189,11 @@ def _metadata_path(raw_dir: Path) -> Path:
     return raw_dir.parent.parent / "inst" / "extdata" / "epci_geo_api.json"
 
 
+def theme_metadata_dir(raw_dir: Path) -> Path:
+    """The app-owned canonical theme declarations (#1374)."""
+    return raw_dir.parent.parent.parent / "app" / "src" / "payload" / "theme-metadata"
+
+
 def _projected(geometry: QgsGeometry, source_crs, project: QgsProject) -> QgsGeometry:
     result = QgsGeometry(geometry)
     result.transform(QgsCoordinateTransform(source_crs, MAP_CRS, project.transformContext()))
@@ -1065,12 +1070,12 @@ class NetworkAdapter:
         """Record source-file versions used for context, ground, and network marks."""
         source_root = self.raw_dir.parent.parent.resolve()
 
-        def record(name: str, path: Path, *, hash_content: bool = False, **details) -> dict:
+        def record(name: str, path: Path, *, hash_content: bool = False, root: Path = source_root, **details) -> dict:
             path = path.resolve()
             stat = path.stat()
             identity = {
                 "name": name,
-                "path": path.relative_to(source_root).as_posix(),
+                "path": path.relative_to(root).as_posix(),
                 "size_bytes": stat.st_size,
                 "mtime_ns": stat.st_mtime_ns,
                 **details,
@@ -1079,7 +1084,7 @@ class NetworkAdapter:
                 identity["content_sha256"] = sha256(path.read_bytes()).hexdigest()
             return identity
 
-        metadata_root = source_root / "inst" / "extdata"
+        metadata_root = theme_metadata_dir(self.raw_dir)
         modes = getattr(self, "_requested_modes", set(NETWORK_MODES))
         sources = [record("analytical-commune-geometry", self.raw_dir / "communes_limites.geojson")]
         if modes & {"car", "walk"}:
@@ -1089,9 +1094,10 @@ class NetworkAdapter:
             sources.append(record("geovelo-network", self.raw_dir / "france-20260807.parquet",
                 preparation_version=GEOVELO_PREPARATION_VERSION))
         if "inspection" in getattr(self, "_requested_profiles", ("inspection", "inline")):
+            root = self.raw_dir.parent.parent.parent.resolve()
             sources.extend((
-                record("mobility-citations", metadata_root / "theme-metadata" / "theme_mobilite.json", hash_content=True),
-                record("land-citations", metadata_root / "theme-metadata" / "theme_milieux.json", hash_content=True),
+                record("mobility-citations", metadata_root / "theme_mobilite.json", hash_content=True, root=root),
+                record("land-citations", metadata_root / "theme_milieux.json", hash_content=True, root=root),
             ))
             sources.extend(record(f"ocsge-{department}", path, layer=layer_name)
                 for department, path, layer_name in discover_ocsge_sources(self.raw_dir))
@@ -1188,8 +1194,8 @@ class NetworkAdapter:
             required.append(self.raw_dir / "france-20260807.parquet")
         if "inspection" in profiles:
             required += (
-                self.raw_dir.parent.parent / "inst" / "extdata" / "theme-metadata" / "theme_mobilite.json",
-                self.raw_dir.parent.parent / "inst" / "extdata" / "theme-metadata" / "theme_milieux.json",
+                theme_metadata_dir(self.raw_dir) / "theme_mobilite.json",
+                theme_metadata_dir(self.raw_dir) / "theme_milieux.json",
                 Path(__file__).with_name("network-palette.json"),
                 Path(__file__).with_name("assets") / "north-arrow" / "NorthArrow_11.svg",
                 *(Path(__file__).with_name("assets") / "fonts" / f"{slug}-latin-wght-normal.woff2"
@@ -1409,7 +1415,7 @@ class NetworkAdapter:
                 "territory": f"{feature['territory']['kind']}/{feature['territory']['code']}",
                 "mode": feature["mode"], "decision": ocs_decision, "features": ocs_features,
                 "seconds": round(perf_counter() - ocs_started, 6)})
-            metadata = self.raw_dir.parent.parent / "inst" / "extdata" / "theme-metadata"
+            metadata = theme_metadata_dir(self.raw_dir)
             from inspection_plate import _source_citation
             digest.update(_source_citation(metadata, feature["mode"]).encode("utf-8"))
         identity = digest.hexdigest()
@@ -1684,7 +1690,7 @@ class NetworkAdapter:
             if profile.name != "inspection":
                 raise ValueError(f"Unsupported map profile: {profile.name}")
             mode_runs, content = _title_and_content(feature["mode"], self.family_config)
-            metadata = self.raw_dir.parent.parent / "inst" / "extdata" / "theme-metadata"
+            metadata = theme_metadata_dir(self.raw_dir)
             inspection_settings = recipe.foundation.composition.get("inspection", {})
             desaturate_outside_land = (inspection_settings.get("desaturate_outside_land", True)
                 if isinstance(inspection_settings, Mapping) else True)

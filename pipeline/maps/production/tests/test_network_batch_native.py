@@ -57,7 +57,7 @@ class NetworkBatchNativeTests(unittest.TestCase):
         cls.raw = root / "data" / "raw"
         cls.raw.mkdir(parents=True)
         ext = root / "inst" / "extdata"
-        metadata = ext / "theme-metadata"
+        metadata = cls.root / "app" / "src" / "payload" / "theme-metadata"
         metadata.mkdir(parents=True)
         (ext / "epci_geo_api.json").write_text(json.dumps({"labels": [
             {"code": "243500741", "nom": "Fixture EPCI"}]}), encoding="utf-8")
