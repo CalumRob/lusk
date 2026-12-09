@@ -19,6 +19,7 @@ import type { FilArianeEntree } from '@/components/EnTeteEditorial.vue'
 import { ACCUEIL_LABEL } from '@/components/enTeteContent'
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
+import ConstructeurComparaison from '@/components/fiche/ConstructeurComparaison.vue'
 import BoutonTerritoire from '@/cahier/BoutonTerritoire.vue'
 
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
@@ -279,6 +280,15 @@ function choisirComparaison(selection: SelectionComparaison) {
   cahier.value = { ...cahier.value, comparaison: selection }
 }
 const indexPageCourante = computed(() => Math.max(0, pages.value.findIndex((page) => page.id === pageCourante.value.id) + 1))
+const demandeConstructeurAtelier = ref(0)
+const focusRetourComparaison = ref<HTMLElement | null>(null)
+const constructeurComparaisonOuvert = ref(false)
+function ouvrirConstructeurComparaison(source: HTMLButtonElement | MouseEvent | null): void {
+  if (!source) return
+  const target = source instanceof MouseEvent ? source.currentTarget : source
+  if (target instanceof HTMLElement) focusRetourComparaison.value = target
+  demandeConstructeurAtelier.value += 1
+}
 const controleComparaisonAtelier = computed<ControleComparaison | null>(() => {
   if (!controleSelectionVisible.value || !territoire.value || !resolutionDefaut.value) return null
   return {
@@ -720,6 +730,7 @@ onBeforeRouteLeave(async () => { await flush() })
                   :title-id="`page-titre-${pageCourante.id}`"
                   :comparison="controleComparaisonAtelier"
                   :territory-name="territoire?.nom ?? null"
+                  @construire="ouvrirConstructeurComparaison"
                 >
                   <template #titre>
                     <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
@@ -735,6 +746,19 @@ onBeforeRouteLeave(async () => { await flush() })
                     <span v-else class="page-heading-territory">{{ territoire?.nom ?? CAHIER_TERRITOIRE_AUCUN_TEXT }}</span>
                   </template>
                 </CahierPageHeader>
+                <ConstructeurComparaison
+                  v-if="controleComparaisonAtelier && territoire"
+                  :selection="comparaisonSelection"
+                  :focal="territoire"
+                  :territoires="reference ?? []"
+                  :presets="presetsSelection"
+                  :preset-defaut="resolutionDefaut?.preset ?? null"
+                  :demande-ouverture="demandeConstructeurAtelier"
+                  :masquer-declencheur="true"
+                  :focus-retour="focusRetourComparaison"
+                  @ouverte="constructeurComparaisonOuvert = $event"
+                  @choisir="choisirComparaison"
+                />
                 <CahierDialog
                   v-if="territoireDialogOuvert"
                   :open="territoireDialogOuvert"
