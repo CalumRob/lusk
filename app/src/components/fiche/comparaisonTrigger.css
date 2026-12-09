@@ -130,9 +130,10 @@
   .bouton-comparaison__option {
     min-block-size: 44px;
   }
+}
 
-/* Le champ de recherche du menu territoire : le mǦme papier et la mǦme
-   typographie Cahier que les autres contr��les, jamais la barre du site. */
+/* Le champ de recherche du menu territoire : le même papier et la même
+   typographie Cahier que les autres contrôles, jamais la barre du site. */
 .bouton-comparaison__champ {
   box-sizing: border-box;
   inline-size: 100%;

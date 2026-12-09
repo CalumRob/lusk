@@ -1,7 +1,7 @@
 /**
- * Les PrǸrǸglages de figure : des donnǸes sur la grammaire (CONTEXT.md
- * « PrǸrǸglage de figure »). Le constructeur les offre d'abord ; ouvrir la
- * grammaire ne change que les encodages, jamais un type de figure codǸ en dur.
+ * Les Préréglages de figure : des données sur la grammaire (CONTEXT.md
+ * « Préréglage de figure »). Le constructeur les offre d'abord ; ouvrir la
+ * grammaire ne change que les encodages, jamais un type de figure codé en dur.
  */
 
 import { displayedByDefault, type FigureEncoding, type FigureLevel, type FigureMark, type CahierFigureSpec } from './types'
@@ -11,7 +11,7 @@ export interface FigurePrereglage {
   label: string
   description: string
   mark: FigureMark
-  /** Les encodages que ce PrǸrǸglage demande de lier. */
+  /** Les encodages que ce Préréglage demande de lier. */
   encodings: readonly FigureEncoding[]
 }
 
@@ -31,7 +31,7 @@ export function prereglageParId(id: string): FigurePrereglage | undefined {
   return FIGURE_PREREGLAGES.find((prereglage) => prereglage.id === id)
 }
 
-/** Le spec de dǸpart d'un PrǸrǸglage : rien n'est encore liǸ. */
+/** Le spec de départ d'un Préréglage : rien n'est encore lié. */
 export function figurePourPrereglage(id: string, level: FigureLevel): CahierFigureSpec | null {
   const prereglage = prereglageParId(id)
   if (!prereglage) return null

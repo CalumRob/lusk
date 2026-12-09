@@ -563,7 +563,7 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 .cahier-scatter-points circle { opacity: .78; }
 .cahier-scatter-points circle.is-solid { opacity: 1; }
 .cahier-scatter-points circle.is-selected { opacity: 1; stroke: var(--ink); stroke-width: 2; }
-/* Le rep��re focal est peint APR��S le nuage, au-dessus : inerte, il ne change
+/* Le repère focal est peint APRÈS le nuage, au-dessus : inerte, il ne change
    ni l'ordre DOM ni l'interaction des points. */
 .cahier-scatter-focal-overlay { pointer-events: none; }
 .cahier-scatter-focal-overlay circle { fill: var(--accent-primary); stroke: var(--accent-primary); stroke-width: 3; opacity: 1; }

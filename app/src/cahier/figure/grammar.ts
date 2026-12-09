@@ -403,7 +403,7 @@ export interface ComposeFigureInput {
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
   focusTerritoryId?: string | null
-  /** IdentitǸs du groupe de comparaison actif ; null garde la cohorte enti��re. */
+  /** Identités du groupe de comparaison actif ; null garde la cohorte entière. */
   groupTerritoryIds?: ReadonlySet<string> | null
 }
 

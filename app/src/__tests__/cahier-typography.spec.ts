@@ -509,7 +509,7 @@ describe('shared editorial page shell', () => {
     const cahierHeading = cssRule(varianteCahierLibreSource, '.page-heading h2')
     expect(cahierHeading).not.toContain('font: var(--text-page-heading)')
     expect(cahierHeading).toContain('text-align: center')
-    // #1274 : l'en-tǦte de Page est un composant partagǸ ; le titre y vit dǸsormais.
+    // #1274 : l'en-tête de Page est un composant partagé ; le titre y vit désormais.
     expect(cahierPageHeaderSource).toMatch(/class="cahier-baseline-anchor editorial-page-title"/u)
     // The Atelier imports the same type instead of copying the declarations.
     const atelierTitle = cssRule(atelierPageCssSource, '.atelier-page-titre')
@@ -521,18 +521,18 @@ describe('shared editorial page shell', () => {
   it('owns the thin red rule once; each header keeps its own real interface', () => {
     expect(cssRule(sharedEditorialPageSource, '.editorial-rule')).toContain('border-bottom: 1px solid var(--red-soft)')
     expect(cssRule(varianteCahierLibreSource, '.page-layout--sticky .page-heading')).not.toContain('border-bottom')
-    // #1274 (dǸcision propriǸtaire 2026-12-08) : l'en-tǦte collant de Page est
-    // UN composant partagǸ par la production et l'Atelier ; l'index, la
-    // comparaison et le contexte th��me �� territoire y vivent une seule fois.
+    // #1274 (décision propriétaire 2026-12-08) : l'en-tête collant de Page est
+    // UN composant partagé par la production et l'Atelier ; l'index, la
+    // comparaison et le contexte thème · territoire y vivent une seule fois.
     expect(cahierPageHeaderSource).toContain('class="page-heading editorial-rule"')
     expect(cahierPageHeaderSource).toContain('page-heading-index')
     expect(cahierPageHeaderSource).toContain('page-heading-comparaison')
     expect(cahierPageHeaderSource).toContain('page-heading-context')
-    // Le Cahier n'a plus de bande d'en-tǦte : une ligne courante, puis les Pages.
+    // Le Cahier n'a plus de bande d'en-tête : une ligne courante, puis les Pages.
     expect(atelierViewSource).not.toContain('atelier-entete')
     expect(atelierViewSource).toContain('<CahierPageHeader')
     expect(atelierViewSource).toContain('atelier-partager')
-    // L'Atelier ne duplique pas l'interface de l'en-tǦte : il monte le composant.
+    // L'Atelier ne duplique pas l'interface de l'en-tête : il monte le composant.
     expect(atelierViewSource).not.toContain('page-heading-comparaison')
   })
 

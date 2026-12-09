@@ -6,13 +6,13 @@ export interface MembreGroupeComparaison {
 }
 
 /**
- * Les identitǸs des territoires du groupe de comparaison actif, au niveau de la
- * Figure, rǸsolues depuis la rǸfǸrence (Appartenances : une commune appartient
- * �� son EPCI, �� son dǸpartement, �� la rǸgion). Le territoire focal est toujours
- * inclus, mǦme hors du groupe, puisqu'il est tracǸ et mis en Ǹvidence.
+ * Les identités des territoires du groupe de comparaison actif, au niveau de la
+ * Figure, résolues depuis la référence (Appartenances : une commune appartient
+ * à son EPCI, à son département, à la région). Le territoire focal est toujours
+ * inclus, même hors du groupe, puisqu'il est tracé et mis en évidence.
  *
- * `null` = aucun groupe �� appliquer (Cahier ouvert, RǸgion sans comparaison,
- * sǸlection vide ou non rǸsolue) : la Figure garde sa cohorte enti��re.
+ * `null` = aucun groupe à appliquer (Cahier ouvert, Région sans comparaison,
+ * sélection vide ou non résolue) : la Figure garde sa cohorte entière.
  */
 export function territoireIdsGroupeComparaison(options: {
   membres: readonly MembreGroupeComparaison[] | null | undefined

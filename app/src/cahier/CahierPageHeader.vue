@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * L'en-tǦte de Page collant du Cahier, partagǸ par la production et l'Atelier
- * (#1274, #1285). Le composant poss��de la grille du heading, le contr��le de
- * comparaison et l'identitǸ th��me �� territoire ; l'appelant fournit le titre
- * (Ǹditable dans l'Atelier) et, s'il en a, la ligne d'index.
+ * L'en-tête de Page collant du Cahier, partagé par la production et l'Atelier
+ * (#1274, #1285). Le composant possède la grille du heading, le contrôle de
+ * comparaison et l'identité thème · territoire ; l'appelant fournit le titre
+ * (éditable dans l'Atelier) et, s'il en a, la ligne d'index.
  */
 import { SlidersHorizontal } from 'lucide-vue-next'
 
@@ -11,22 +11,22 @@ import BoutonComparaison from '@/components/fiche/BoutonComparaison.vue'
 import type { ControleComparaison } from '@/fiche/comparisonContext'
 
 withDefaults(defineProps<{
-  /** NumǸro de Page affichǸ �� gauche du titre ; null ne rend rien. */
+  /** Numéro de Page affiché à gauche du titre ; null ne rend rien. */
   index?: number | null
   totalPages?: number | null
-  /** IdentitǸ portǸe par le titre (h2) quand il n'est pas dans le slot. */
+  /** Identité portée par le titre (h2) quand il n'est pas dans le slot. */
   titre?: string
   titleId?: string | null
-  /** Th��me de la fiche : production seulement, l'Atelier n'en a pas. */
+  /** Thème de la fiche : production seulement, l'Atelier n'en a pas. */
   themeLabel?: string | null
   /** Territoire du Cahier ; null quand le Cahier est ouvert. */
   territoryName?: string | null
-  /** Le contr��le de comparaison partagǸ, exactement celui de la fiche. */
+  /** Le contrôle de comparaison partagé, exactement celui de la fiche. */
   comparison?: ControleComparaison | null
-  /** La fiche affiche le constructeur de groupe �� c��tǸ du bouton. */
+  /** La fiche affiche le constructeur de groupe à côté du bouton. */
   showBuilderTrigger?: boolean
   builderOpen?: boolean
-  /** La ligne de contexte (comparaison, th��me �� territoire) n'existe que l�� o�� la production l'affiche. */
+  /** La ligne de contexte (comparaison, thème · territoire) n'existe que là où la production l'affiche. */
   showContext?: boolean
 }>(), {
   index: null,
@@ -92,9 +92,9 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* La grille du heading de Page de la production, dǸplacǸe telle quelle du
-   composant Cahier pour que les deux surfaces partagent un seul propriǸtaire.
-   Les mesures viennent des mǦmes propriǸtǸs dǸclarǸes par .cahier--indexed-sections. */
+/* La grille du heading de Page de la production, déplacée telle quelle du
+   composant Cahier pour que les deux surfaces partagent un seul propriétaire.
+   Les mesures viennent des mêmes propriétés déclarées par .cahier--indexed-sections. */
 .page-heading {
   display: grid;
   grid-template-columns: var(--cahier-indexed-heading-index-column, 72px) minmax(0, 1fr) auto;
@@ -111,8 +111,8 @@ const emit = defineEmits<{
 .page-heading-theme { flex: none; color: var(--cahier-theme-strong); font-weight: 600; }
 .page-heading-context-separator { flex: none; color: var(--muted); }
 .page-heading-territory { min-width: 0; overflow: hidden; color: var(--accent-primary); font-weight: 600; text-align: right; text-overflow: ellipsis; }
-/* Le bouton « Comparaison » reste centrǸ dans la rangǸe du heading
-   (align-items: baseline) sans l'Ǹpaissir ; le territoire tronque �� sa droite. */
+/* Le bouton « Comparaison » reste centré dans la rangée du heading
+   (align-items: baseline) sans l'épaissir ; le territoire tronque à sa droite. */
 .page-heading-comparaison { position: static; align-self: center; flex: none; margin-inline-end: var(--space-2); }
 .page-heading-comparaison-controls { display: flex; align-items: center; flex: 0 0 auto; }
 .page-heading-builder-trigger { display: grid; place-items: center; flex: 0 0 auto; inline-size: 1.8em; block-size: 1.3em; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cahier-theme-strong); cursor: pointer; }
