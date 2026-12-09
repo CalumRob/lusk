@@ -17,6 +17,7 @@ import CahierBarPlot from '@/fiche/prototype/CahierBarPlot.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import { useMeasuredCahierFigureGeometry } from '@/fiche/prototype/useMeasuredCahierFigureGeometry'
 import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import { FIGURE_AUCUNE_VALEUR_TEXT, FIGURE_DETAILS_PAR_PREFIX, FIGURE_VALEUR_INDISPONIBLE_TEXT } from '@/cahier/content'
 import type { FigureModel } from '../grammar'
 import type { FigureBars } from '../types'
 import { lireBarres } from './barresFigure'
@@ -43,6 +44,9 @@ const plotElement = computed(() => barPlot.value?.plotElement ?? null)
 const verticale = computed(() => lecture.value.orientation === 'verticale')
 const categories = computed(() => lecture.value.categories)
 const series = computed(() => lecture.value.series)
+/** Une Figure sans aucune valeur servie dit son état honnête, jamais un tracé vide. */
+const aDesValeurs = computed(() => series.value.some((serie) =>
+  serie.values.some((value) => value !== null && Number.isFinite(value))))
 
 /** La couleur d'une série : la couleur de la Figure pour une seule, sinon la palette. */
 const palette = PRESETS_PALETTES_CATEGORIELLES.find((preset) => preset.id === 'lusk')?.colors ?? []
@@ -158,7 +162,7 @@ function ariaCategorie(index: number): string {
   if (!category) return ''
   const parts = series.value.map((serie) => {
     const value = serie.values[index]
-    const texte = value === null || value === undefined ? 'valeur indisponible' : formatValeur(value)
+    const texte = value === null || value === undefined ? FIGURE_VALEUR_INDISPONIBLE_TEXT : formatValeur(value)
     return `${serie.label} : ${texte}${serie.unit ? ` ${serie.unit}` : ''}`
   })
   return `${category.label}. ${parts.join('. ')}`
@@ -178,7 +182,7 @@ const lignesInfobulle = computed<readonly CahierTooltipRow[]>(() => {
   if (index === null) return []
   return series.value.map((serie) => ({
     label: serie.label,
-    value: `${serie.values[index] === null || serie.values[index] === undefined ? 'Indisponible' : formatValeur(serie.values[index]!)}${serie.unit ? ` ${serie.unit}` : ''}`,
+    value: `${serie.values[index] === null || serie.values[index] === undefined ? FIGURE_VALEUR_INDISPONIBLE_TEXT : formatValeur(serie.values[index]!)}${serie.unit ? ` ${serie.unit}` : ''}`,
     tone: 'neutral' as const,
   }))
 })
@@ -215,7 +219,7 @@ function styleHitbox(index: number): Record<string, string> {
 <template>
   <div class="cahier-bar-figure">
     <CahierBarPlot
-      v-if="categories.length && series.length"
+      v-if="categories.length && series.length && aDesValeurs"
       ref="barPlot"
       block="cahier-bar-figure"
       :geometry="geometry"
@@ -297,7 +301,7 @@ function styleHitbox(index: number): Record<string, string> {
         </g>
       </template>
       <template #overlay>
-        <div class="cahier-bar-figure__hitboxes" role="group" :aria-label="`Détails par ${model.stepsAxisLabel ?? 'catégorie'}`">
+        <div class="cahier-bar-figure__hitboxes" role="group" :aria-label="`${FIGURE_DETAILS_PAR_PREFIX} ${model.stepsAxisLabel ?? 'catégorie'}`">
           <button
             v-for="(category, index) in categories"
             :key="category.key"
@@ -322,7 +326,7 @@ function styleHitbox(index: number): Record<string, string> {
         />
       </template>
     </CahierBarPlot>
-    <p v-else class="cahier-bar-figure__vide">{{ model.emptyText ?? 'Aucune valeur à tracer.' }}</p>
+    <p v-else class="cahier-bar-figure__vide">{{ model.emptyText ?? FIGURE_AUCUNE_VALEUR_TEXT }}</p>
   </div>
 </template>
 

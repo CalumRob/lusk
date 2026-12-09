@@ -264,6 +264,9 @@ export const FIGURE_BARRES_EMPILEES_LABEL = 'Empilées'
 export const FIGURE_BARRES_PISTE_LABEL = 'Piste 0–100 %'
 export const FIGURE_BARRES_REPERE_LABEL = 'Repère'
 export const FIGURE_BARRES_REPERE_PLACEHOLDER = 'Valeur du repère'
+export const FIGURE_DETAILS_PAR_PREFIX = 'Détails par'
+export const FIGURE_VALEUR_INDISPONIBLE_TEXT = 'Indisponible'
+export const FIGURE_AUCUNE_VALEUR_TEXT = 'Aucune valeur à tracer.'
 
 /* --------------------------------------------- Échelles de couleur (#1336) */
 

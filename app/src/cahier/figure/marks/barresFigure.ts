@@ -63,7 +63,6 @@ export function domaineBarres(
   track: boolean,
   seriesMode: FigureBarSeries,
 ): { minimum: number; maximum: number } {
-  if (track) return { minimum: 0, maximum: 100 }
   const valeurs: number[] = []
   if (seriesMode === 'empilees') {
     for (let index = 0; index < categoriesCount; index += 1) {
@@ -80,6 +79,8 @@ export function domaineBarres(
   } else {
     for (const serie of series) valeurs.push(...valeursFinies(serie.values))
   }
+  // La piste cadre 0–100 %, sans jamais rogner une valeur qui la dépasse.
+  if (track) return { minimum: Math.min(0, ...valeurs), maximum: Math.max(100, ...valeurs) }
   const bas = Math.min(0, ...valeurs)
   const haut = Math.max(0, ...valeurs)
   if (haut === bas) return { minimum: bas, maximum: bas + 1 }
