@@ -703,6 +703,7 @@ onBeforeUnmount(() => {
                 :territory-name="props.content.territory.name"
                 :comparison="controleComparaison"
                 show-builder-trigger
+                :show-context="props.layoutVariant === 'indexed-sections'"
                 :builder-open="constructeurOuvert"
                 @construire="ouvrirConstructeur"
               />

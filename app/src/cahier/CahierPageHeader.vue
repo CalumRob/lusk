@@ -26,6 +26,8 @@ withDefaults(defineProps<{
   /** La fiche affiche le constructeur de groupe �� c��tǸ du bouton. */
   showBuilderTrigger?: boolean
   builderOpen?: boolean
+  /** La ligne de contexte (comparaison, th��me �� territoire) n'existe que l�� o�� la production l'affiche. */
+  showContext?: boolean
 }>(), {
   index: null,
   totalPages: null,
@@ -36,10 +38,11 @@ withDefaults(defineProps<{
   comparison: null,
   showBuilderTrigger: false,
   builderOpen: false,
+  showContext: true,
 })
 
 const emit = defineEmits<{
-  construire: [declencheur: HTMLButtonElement | null]
+  construire: [declencheur: HTMLButtonElement | MouseEvent | null]
 }>()
 </script>
 
@@ -53,7 +56,7 @@ const emit = defineEmits<{
     <slot name="titre">
       <h2 class="cahier-baseline-anchor editorial-page-title" :id="titleId ?? undefined">{{ titre }}</h2>
     </slot>
-    <span class="page-heading-context">
+    <span v-if="showContext" class="page-heading-context">
       <span v-if="comparison" class="page-heading-comparaison-controls">
         <BoutonComparaison
           class="page-heading-comparaison"
@@ -71,7 +74,7 @@ const emit = defineEmits<{
           aria-label="Construire un groupe de comparaison"
           aria-haspopup="dialog"
           :aria-expanded="builderOpen"
-          @click="emit('construire', null)"
+          @click="(event) => emit('construire', event)"
         >
           <SlidersHorizontal :size="15" aria-hidden="true" />
         </button>

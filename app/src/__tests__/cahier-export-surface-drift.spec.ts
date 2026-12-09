@@ -102,7 +102,7 @@ const PRODUCERS: Readonly<Record<string, readonly string[]>> = {
   '.page-main': ['VarianteCahierLibre.vue'],
   // #1271 : l'Atelier reprend l'en-tête de Page de production (index, titre,
   // filet) pour que l'édition ressemble au rendu ; c'est un émetteur réel.
-  '.page-heading': ['VarianteCahierLibre.vue', 'AtelierView.vue'],
+  '.page-heading': ['VarianteCahierLibre.vue', 'CahierPageHeader.vue', 'AtelierView.vue'],
 }
 
 /**
