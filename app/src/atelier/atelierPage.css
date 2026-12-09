@@ -694,13 +694,6 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 
 /* Le dialogue de territoire : le m?me papier que le Cahier, la recherche du site
    adapt?e par un simple conteneur, et l'action de retrait en bas. */
-.atelier-territoire-dialog { display: grid; gap: var(--space-3); }
-.atelier-territoire-dialog .global-search__champ {
-  border: 1px solid var(--red-soft);
-  background: var(--paper);
-  color: var(--cahier-default);
-  font-family: var(--font-body);
-}
 .atelier-territoire-dialog .global-search__dropdown { border: 1px solid var(--red-soft); background: var(--paper); }
 .atelier-page__territoire-retirer {
   justify-self: start;

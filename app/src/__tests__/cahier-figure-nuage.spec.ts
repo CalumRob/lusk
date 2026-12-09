@@ -69,7 +69,7 @@ describe('nuage de points - territoires du groupe de comparaison', () => {
     expect(model.nonTracees.count).toBe(0)
   })
 
-  it('calcule les bornes de l??chelle de Couleur sur le groupe affich? seulement (#1336 + #1274)', () => {
+  it('calcule les bornes de l’échelle de Couleur sur le groupe affiché seulement (#1336 + #1274)', () => {
     const specColour: CahierFigureSpec = { ...spec, encodings: { x: cell, y: cell, colour: cell },
       colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } } }
     const group = new Set(['29001', '29002'])
@@ -78,7 +78,7 @@ describe('nuage de points - territoires du groupe de comparaison', () => {
     const ticksOf = (model: ReturnType<typeof composeFigure>) => [...(model.colourLegend?.ticks ?? [])]
     expect(ticksOf(filtered).length).toBeGreaterThan(0)
     expect(Math.min(...ticksOf(all))).toBeLessThan(Math.min(...ticksOf(filtered)))
-    // Recolorer garde les points filtr?s.
+    // Recolorer garde les points filtrés.
     const recoloured = recolourFigure(filtered, { ...specColour,
       colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 4 } } })
     expect(recoloured?.points.map((point) => point.key).sort()).toEqual(['29001', '29002'])

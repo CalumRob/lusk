@@ -223,7 +223,6 @@ export const CAHIER_TERRITOIRE_MENU_LABEL = 'Territoire du Cahier'
 export const CAHIER_TERRITOIRE_RECHERCHER_LABEL = 'Rechercher un territoire'
 export const CAHIER_TERRITOIRE_RESULTATS_LABEL = 'Résultats'
 export const CAHIER_TERRITOIRE_AUCUN_RESULTAT_TEXT = 'Aucun résultat trouvé.'
-export const CAHIER_COMPARAISON_INDISPONIBLE_TEXT = 'Comparaison indisponible.'
 export const FIGURE_X_LABEL = 'Axe des abscisses'
 export const FIGURE_Y_LABEL = 'Axe des ordonnées'
 export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =
