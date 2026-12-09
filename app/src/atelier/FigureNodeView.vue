@@ -8,11 +8,10 @@ import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
-import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
+import { composeFigure, cellulesLiees, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-
-
+import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
@@ -141,6 +140,7 @@ const cahierGroupeTerritoireIds = inject<{ value: ReadonlySet<string> | null }>(
 const cahierFocusId = inject<{ value: string | null }>('cahierFocusTerritoryId', ref(null) as any)
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
+let lastColoursKey = ''
 let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
 
@@ -174,22 +174,34 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
       cahierTerritoire?.value?.territoire ?? null, cahierGroupeTerritoireIds?.value ?? null] as const
   },
   () => {
     const s = spec.value
     const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
-    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
+    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastColoursKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts])
+    const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
     const territoireSig = JSON.stringify([cahierTerritoire?.value?.territoire ?? null, cahierGroupeTerritoireIds?.value ? [...cahierGroupeTerritoireIds.value].sort() : null])
-    if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
-        sig === lastCohortSig && territoireSig === lastTerritoireSig) return
+    // Le territoire ou le groupe change les données affichées : recomposer, pas recolorer.
+    const sameData = refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
+      sig === lastCohortSig && territoireSig === lastTerritoireSig
+    if (key === lastComposeKey && sameData) {
+      if (coloursKey === lastColoursKey) return
+      lastColoursKey = coloursKey
+      // Une échelle change, pas les données : on recolore le modèle déjà composé.
+      const recoloured = modele.value ? recolourFigure(modele.value, s) : null
+      if (recoloured) { modele.value = recoloured; return }
+      buildModel()
+      return
+    }
     lastComposeKey = key
+    lastColoursKey = coloursKey
     lastComposeRefs = refs
     lastCohortSig = sig
     lastTerritoireSig = territoireSig
@@ -209,7 +221,7 @@ const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-them
 const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
-  key: point.key, x: point.x, y: point.y, isFocal: Boolean((point as any).isFocal), fill: markColor.value,
+  key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
 })))
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire: FigureTerritory | undefined = territoires.value.get(point.key)
@@ -266,6 +278,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-hide-subtitle="!display.subtitle ? '' : undefined"
     :data-hide-axes="!display.axisTitles ? '' : undefined"
     :data-hide-legend="!display.legend ? '' : undefined"
+    :data-colour-scale="modele?.colourLegend ? '' : undefined"
     :data-hide-sources="!display.sources ? '' : undefined"
     :data-mark="modele?.mark"
   >
@@ -306,6 +319,8 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
+
+      <CahierColourScaleLegend v-if="modele && display.legend && modele.colourLegend" :legend="modele.colourLegend" />
 
     </div>
     <figcaption v-else class="cahier-figure-node__placeholder">Figure</figcaption>

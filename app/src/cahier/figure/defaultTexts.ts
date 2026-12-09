@@ -60,7 +60,12 @@ export function textesParDefautDeFigure(
     figureSubtitle: ecrit.subtitle ? '' : (modele?.subtitle ?? ''),
     figureAxisX: ecrit.x ? '' : (modele?.axes?.x?.title ?? ''),
     figureAxisY: ecrit.y ? '' : (modele?.axes?.y?.title ?? ''),
-    figureLegend: ecrit.legend ? '' : (modele?.legend?.entries?.[0]?.label ?? ''),
+    // Une échelle numérique a pour titre le texte de légende de la Figure
+    // lui-même (#1336) : son défaut est l'intitulé de la variable de Couleur,
+    // unité comprise. Le texte reste éditable comme les cinq autres.
+    figureLegend: ecrit.legend ? ''
+      : modele?.colourLegend ? modele.colourLegend.title
+        : (modele?.legend?.entries?.[0]?.label ?? ''),
     figureSource: source,
   }
 }

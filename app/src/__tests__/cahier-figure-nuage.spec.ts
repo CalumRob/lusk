@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { composeFigure } from '@/cahier/figure/grammar'
+import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { territoireIdsGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
@@ -67,5 +67,20 @@ describe('nuage de points - territoires du groupe de comparaison', () => {
     expect(model.points.map((point) => point.key).sort()).toEqual(['29001', '29002'])
     expect(model.legend.entries).toEqual([{ key: 'series', label: 'Communes', marker: 'dot' }])
     expect(model.nonTracees.count).toBe(0)
+  })
+
+  it('calcule les bornes de l??chelle de Couleur sur le groupe affich? seulement (#1336 + #1274)', () => {
+    const specColour: CahierFigureSpec = { ...spec, encodings: { x: cell, y: cell, colour: cell },
+      colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } } }
+    const group = new Set(['29001', '29002'])
+    const filtered = composeFigure({ spec: specColour, reference, cohorts, discovery, groupTerritoryIds: group })
+    const all = composeFigure({ spec: specColour, reference, cohorts, discovery })
+    const ticksOf = (model: ReturnType<typeof composeFigure>) => [...(model.colourLegend?.ticks ?? [])]
+    expect(ticksOf(filtered).length).toBeGreaterThan(0)
+    expect(Math.min(...ticksOf(all))).toBeLessThan(Math.min(...ticksOf(filtered)))
+    // Recolorer garde les points filtr?s.
+    const recoloured = recolourFigure(filtered, { ...specColour,
+      colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 4 } } })
+    expect(recoloured?.points.map((point) => point.key).sort()).toEqual(['29001', '29002'])
   })
 })

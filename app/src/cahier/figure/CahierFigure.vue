@@ -17,6 +17,7 @@ import EditableText from '@/atelier/EditableText.vue'
 import type { AdmittedCohort } from '@/atelier/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import CahierColourScaleLegend from './CahierColourScaleLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
@@ -115,6 +116,9 @@ const legendMarkColors = computed(() => {
   if (byCategory) {
     for (const [k, v] of Object.entries(byCategory)) colors[k] = v
   }
+  for (const entry of modele.value.legend.entries) {
+    if (entry.color) colors[entry.key] = entry.color
+  }
   return colors
 })
 const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.map((point) => ({
@@ -122,7 +126,7 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
   x: point.x,
   y: point.y,
   isFocal: point.isFocal,
-  fill: markColor.value,
+  fill: point.fill ?? markColor.value,
 })))
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
@@ -280,8 +284,23 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
     </div>
     <p v-else-if="modele.mark !== 'point'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
 
+    <template v-if="modele.legend.visible && modele.colourLegend">
+      <EditableText
+        v-if="props.editable"
+        tag="p"
+        class="cahier-figure__legende-titre type-figure-label"
+        :label="FIGURE_LEGENDE_LIBELLE_LABEL"
+        :model-value="props.figure.texts.legend || modele.colourLegend.title"
+        :resettable="Boolean(props.figure.texts.legend)"
+        :reset-label="FIGURE_RETABLIR_LABEL"
+        @commit="ecrireTexte('legend', $event)"
+        @reset="ecrireTexte('legend', '')"
+      />
+      <p v-else class="cahier-figure__legende-titre type-figure-label">{{ props.figure.texts.legend || modele.colourLegend.title }}</p>
+      <CahierColourScaleLegend :legend="modele.colourLegend" />
+    </template>
     <CahierFigureLegend
-      v-if="modele.legend.visible"
+      v-else-if="modele.legend.visible"
       :entries="modele.legend.entries"
       :label="FIGURE_LEGENDE_LABEL"
       :mark-colors="legendMarkColors"
