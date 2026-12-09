@@ -168,7 +168,9 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
-  if (!isRecord(rows) || !hasOnlyKeys(rows, ['kind', 'level']) || rows.kind !== 'level' ||
+  if (!isRecord(rows)) return 'figure.rows'
+  if (rows.kind !== 'level') return 'figure.rows'
+  if (!hasOnlyKeys(rows, ['kind', 'level']) ||
       typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) {
     return 'figure.rows'
   }

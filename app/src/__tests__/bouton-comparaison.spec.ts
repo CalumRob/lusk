@@ -56,7 +56,8 @@ describe('BoutonComparaison — face « Comparaison » du page-heading collant (
     wrapper.unmount()
   })
   it('porte un état pressé papier sur le déclencheur et chaque option (DESIGN §6)', () => {
-    const source = readFileSync(join(process.cwd(), 'src/components/fiche/BoutonComparaison.vue'), 'utf8')
+    const source = readFileSync(join(process.cwd(), 'src/components/fiche/BoutonComparaison.vue'), 'utf8') +
+  readFileSync(join(process.cwd(), 'src/components/fiche/comparaisonTrigger.css'), 'utf8')
     expect(source).toMatch(/\.bouton-comparaison__declencheur:active,\s*\.bouton-comparaison__option:active\s*\{[^}]*background:/)
   })
   it('affiche l’identité Comparaison et le type EPCI, jamais la portée entière sur la face', () => {
@@ -224,7 +225,8 @@ describe('BoutonComparaison — face « Comparaison » du page-heading collant (
     const source = readFileSync(
       join(process.cwd(), 'src', 'components', 'fiche', 'BoutonComparaison.vue'),
       'utf8',
-    )
+    ) +
+      readFileSync(join(process.cwd(), 'src/components/fiche/comparaisonTrigger.css'), 'utf8')
     expect(source).toContain('@media (pointer: coarse)')
     expect(source).toMatch(/min-block-size:\s*44px/)
     // pas de chrome de pilule générique : pas de radius-full
@@ -279,7 +281,8 @@ describe('BoutonComparaison — face « Comparaison » du page-heading collant (
 
       // Aucune nouvelle surface : le style existant borne le menu à la viewport
       // et garde des cibles tactiles de 44px au pointeur grossier.
-      const source = readFileSync(join(process.cwd(), 'src/components/fiche/BoutonComparaison.vue'), 'utf8')
+      const source = readFileSync(join(process.cwd(), 'src/components/fiche/BoutonComparaison.vue'), 'utf8') +
+  readFileSync(join(process.cwd(), 'src/components/fiche/comparaisonTrigger.css'), 'utf8')
       expect(source).toContain('inline-size: min(20rem, calc(100vw - 2 * var(--space-4)))')
       expect(source).toContain('@media (pointer: coarse)')
       expect(source).toMatch(/min-block-size:\s*44px/)

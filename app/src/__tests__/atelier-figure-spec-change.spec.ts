@@ -70,7 +70,12 @@ describe('figure attribute changes keep automatic texts automatic (#1327)', () =
 
     const reference = ref<any>([{ territoire: 'k1', nom: 'T1', type: 'commune' }])
     const discovery = ref<any>([{ resource_id: 'rx' }, { resource_id: 'ra' }, { resource_id: 'rb' }])
-    const cohorts = ref<any[]>([{ id: 'a' }])
+    // Une cohorte réelle : la Figure planifie ses lectures par cellule + niveau.
+    const cohortAt = (resource: string) => ({
+      key: `${resource}|commune`, cell: { resource, coordinates: {} }, level: 'commune',
+      availability: { status: 'available' }, values: [],
+    })
+    const cohorts = ref<any[]>([cohortAt('rx')])
     const loading = ref(false)
     const erreur = ref<string | null>(null)
     const editable = ref(true)
@@ -112,7 +117,7 @@ describe('figure attribute changes keep automatic texts automatic (#1327)', () =
     editorVm.toolbarActions.applyFigureSpec(SPEC_B)
     loading.value = true
     await settle()
-    cohorts.value = [{ id: 'b' }]
+    cohorts.value = [cohortAt('rb')]
     loading.value = false
     await settle()
 

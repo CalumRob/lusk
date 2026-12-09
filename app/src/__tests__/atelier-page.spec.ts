@@ -360,6 +360,6 @@ describe('atelier — ordre de chargement', () => {
     expect(source).not.toMatch(/from\s+['"]@\/(indicateurs|carte)\b/)
     // Seuls le dialogue partagé, sans fait, et l'en-tête partagé sont autorisés.
     const ficheImports = [...source.matchAll(/from\s+['"]@\/fiche\/([^'"]+)['"]/gu)].map((m) => m[1])
-    expect(ficheImports).toEqual(['prototype/CahierDialog.vue'])
+    expect(ficheImports).toEqual(['prototype/CahierDialog.vue', 'comparisonContext'])
   })
 })

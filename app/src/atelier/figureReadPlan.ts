@@ -11,7 +11,7 @@ export function planifierLecturesFigures(
   specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
 ): { wantedKeys: Set<string>; missing: CelluleRefRead[]; kept: AdmittedCohort[] } {
-  const wanted = specs.flatMap(figureReads)
+  const wanted = specs.flatMap((spec) => figureReads(spec))
   const wantedKeys = new Set(wanted.map((r) => cohortKey(r.cell, r.level)))
   const have = new Set(cohorts.map((c) => cohortKey(c.cell, c.level)))
   const missing = wanted.filter((r) => !have.has(cohortKey(r.cell, r.level)))

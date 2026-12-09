@@ -32,6 +32,9 @@ export interface FigureCell {
   coordinates: Record<string, string>
 }
 
+/** Les lignes d'une Figure : une cohorte de niveau. */
+export type FigureRows = { kind: 'level'; level: FigureLevel }
+
 /** L'alignement d'un texte de Figure : à gauche ou au centre. */
 export const FIGURE_ALIGNMENTS = ['gauche', 'centre'] as const
 export type FigureAlignment = (typeof FIGURE_ALIGNMENTS)[number]
@@ -112,7 +115,7 @@ export interface CahierFigureSpec {
   /** Le Préréglage de départ, conservé comme donnée : la grammaire ne le lit pas. */
   prereglage: string
   mark: FigureMark
-  rows: { kind: 'level'; level: FigureLevel }
+  rows: FigureRows
   encodings: {
     x?: FigureCell
     y?: FigureCell

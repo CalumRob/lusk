@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+
+import { CAHIER_SCHEMA_VERSION, parseCahier, type Cahier } from '../cahier/cahier'
+import { documentInvalidPath, emptyDocument } from '../cahier/document'
+import {
+  comparaisonTerritorialeEligible,
+  contextesDepuisReference,
+  presetsDisponibles,
+  resoudreSelectionComparaison,
+  serialiserSelection,
+} from '../fiche/comparisonContext'
+import type { Territoire } from '../payload/types'
+
+function cahierBase(): Cahier {
+  return {
+    schemaVersion: CAHIER_SCHEMA_VERSION,
+    id: 'cahier-1',
+    title: 'T',
+    pages: [{ id: 'page-1', title: 'P', document: emptyDocument() }],
+  }
+}
+
+const ref: Territoire[] = [
+  { territoire: '35238', type: 'commune', nom: 'Rennes', epci: '243500139' } as Territoire,
+  { territoire: '243500139', type: 'epci', nom: 'Rennes Métropole' } as Territoire,
+  { territoire: '35', type: 'departement', nom: 'Ille-et-Vilaine' } as Territoire,
+  { territoire: '53', type: 'region', nom: 'Bretagne' } as Territoire,
+]
+
+describe('Cahier territoire + comparaison (#1274)', () => {
+  it('round-trips territoire and comparaison in the envelope', () => {
+    const cahier: Cahier = {
+      ...cahierBase(),
+      territoire: { type: 'commune', id: '35238', nom: 'Rennes' },
+      comparaison: { etat: 'preset', preset: 'epci' },
+    }
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu).toEqual({ ok: true, cahier })
+  })
+
+  it('round-trips a members selection through the same serialiser as the URL', () => {
+    const cahier: Cahier = {
+      ...cahierBase(),
+      comparaison: { etat: 'membres', membres: [
+        { territory_type: 'commune', territory_id: '35238' },
+        { territory_type: 'epci', territory_id: '243500139' },
+      ] },
+    }
+    const relu = parseCahier(JSON.parse(JSON.stringify(cahier)))
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier.comparaison).toEqual(cahier.comparaison)
+  })
+
+  it('resets an invalid comparaison to the default context', () => {
+    for (const comparaison of [
+      null,
+      'epci',
+      { etat: 'preset', preset: 'inconnu' },
+      { etat: 'membres', membres: [] },
+      { etat: 'membres', membres: [{ territory_type: 'inconnu', territory_id: '1' }] },
+      { etat: 'membres', membres: 'pas-une-liste' },
+      { etat: 'autre' },
+    ]) {
+      const relu = parseCahier({ ...cahierBase(), comparaison })
+      expect(relu.ok, JSON.stringify(comparaison)).toBe(true)
+      if (!relu.ok) continue
+      expect(relu.cahier.comparaison).toEqual({ etat: 'defaut' })
+    }
+  })
+
+  it('keeps an explicit empty comparaison', () => {
+    const relu = parseCahier({ ...cahierBase(), comparaison: { etat: 'vide' } })
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier.comparaison).toEqual({ etat: 'vide' })
+  })
+
+  it('accepts an open Cahier with null territoire', () => {
+    const relu = parseCahier({ ...cahierBase(), territoire: null })
+    expect(relu.ok).toBe(true)
+    if (!relu.ok) return
+    expect(relu.cahier.territoire).toBeNull()
+  })
+
+  it('derives the default comparison from the territory (commune => epci)', () => {
+    const commune = ref[0]!
+    const contextes = contextesDepuisReference(commune, ref)
+    const res = resoudreSelectionComparaison({ territoire: commune, demande: undefined, contextes, territoires: ref })
+    expect(res.selection.etat).toBe('defaut')
+    expect(res.preset).toBe('epci')
+    expect(serialiserSelection(res.selection)).toBeUndefined()
+    const presets = presetsDisponibles({ territoire: commune, contextes, territoires: ref })
+    expect(presets.some((p) => p.preset === 'epci')).toBe(true)
+  })
+
+  it('gives no territorial comparison for a region (Région => none)', () => {
+    const region = ref[3]!
+    expect(comparaisonTerritorialeEligible(region)).toBe(false)
+    const contextes = contextesDepuisReference(region, ref)
+    const res = resoudreSelectionComparaison({ territoire: region, demande: undefined, contextes, territoires: ref })
+    expect(res.membres).toBeNull()
+    expect(res.preset).toBeNull()
+  })
+})
+
+describe('Rows « territoire » retirées (#1274)', () => {
+  const figure = {
+    prereglage: 'nuage',
+    mark: 'point',
+    rows: { kind: 'territoire' },
+    encodings: {},
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+  }
+
+  it('le schéma courant refuse rows.kind=territoire', () => {
+    const doc = { type: 'doc', content: [{ type: 'figure', attrs: { spec: figure } }] }
+    expect(documentInvalidPath(doc)).toBe('document.content[0].attrs.figure.rows')
+  })
+
+  it('la conversion legacy refuse rows.kind=territoire : même verdict', () => {
+    const legacy = {
+      schemaVersion: 2, id: 'c1', title: 'T',
+      pages: [{ id: 'p1', title: 'P', rangees: [{ id: 'r1', alignement: 'haut',
+        colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b1', figure }] }] }] }],
+    }
+    const relu = parseCahier(legacy)
+    expect(relu.ok).toBe(false)
+    if (!relu.ok) expect(relu.detail).toContain('figure.rows')
+  })
+})

@@ -63,6 +63,7 @@ export interface FigurePoint {
   territory: FigureTerritory
   x: number
   y: number
+  isFocal: boolean
   /** Valeur numérique de Couleur (affichée) quand l'échelle numérique s'applique. */
   colourValue?: number
   fill?: string
@@ -102,6 +103,8 @@ export interface FigureColourLegend {
   tickPositions?: readonly number[]
   note?: string
 }
+
+
 
 export interface FigureModel {
   mark: FigureMark
@@ -398,6 +401,9 @@ export interface ComposeFigureInput {
   reference: readonly Territoire[]
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
+  focusTerritoryId?: string | null
+  /** Identités du groupe de comparaison actif ; null garde la cohorte entière. */
+  groupTerritoryIds?: ReadonlySet<string> | null
 }
 
 function resourceOf(
@@ -561,6 +567,10 @@ function minusculeInitiale(text: string): string {
 export function composeFigure(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
   const level = spec.rows.level
+  const focusTerritoryId = input.focusTerritoryId ?? null
+  const rows = reference
+    .filter((territory) => territory.type === level)
+    .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const index = indexCohorts(admitted)
   const xCell = spec.encodings.x
@@ -583,8 +593,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     ? (spec.colours?.scale ?? (hasCategories ? undefined : ECHELLE_COULEUR_DEFAUT))
     : undefined
 
-  for (const territory of reference) {
-    if (territory.type !== level) continue
+  for (const territory of rows) {
     const identity = territoryIdentity(territory)
     const reasons: string[] = []
     let x: number | null = null
@@ -613,7 +622,9 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     }
     if (!reasons.length && x !== null && y !== null) {
       if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(territory.territoire, colourValue)
-      points.push({ key: territory.territoire, territory: identity, x, y, ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}) })
+      points.push({ key: territory.territoire, territory: identity, x, y,
+        isFocal: focusTerritoryId === territory.territoire,
+        ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}) })
     } else {
       nonTracees.push({ territory: identity, reasons })
     }

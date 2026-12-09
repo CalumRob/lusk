@@ -215,6 +215,14 @@ export function figurePlotLabel(nombrePoints: number, titre: string): string {
 
 /** Le constructeur et ses éléments partagés. */
 export const FIGURE_NIVEAU_LABEL = 'Territoires'
+export const CAHIER_TERRITOIRE_A_CHOISIR_TEXT = 'Choisir un territoire'
+export const CAHIER_TERRITOIRE_AUCUN_TEXT = 'Aucun territoire choisi.'
+export const CAHIER_TERRITOIRE_CONTROLE_LABEL = 'Territoire'
+export const CAHIER_TERRITOIRE_RETIRER_TEXT = 'Retirer le territoire'
+export const CAHIER_TERRITOIRE_MENU_LABEL = 'Territoire du Cahier'
+export const CAHIER_TERRITOIRE_RECHERCHER_LABEL = 'Rechercher un territoire'
+export const CAHIER_TERRITOIRE_RESULTATS_LABEL = 'Résultats'
+export const CAHIER_TERRITOIRE_AUCUN_RESULTAT_TEXT = 'Aucun résultat trouvé.'
 export const FIGURE_X_LABEL = 'Axe des abscisses'
 export const FIGURE_Y_LABEL = 'Axe des ordonnées'
 export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =

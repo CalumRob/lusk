@@ -8,6 +8,8 @@ import { styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigur
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
+import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
+import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
@@ -30,6 +32,8 @@ const props = defineProps<{
   discovery: readonly FigureDiscoveryResource[]
   loading?: boolean
   erreur?: string | null
+  territoire?: Territoire | null
+  comparaisonMembres?: readonly MembreGroupeComparaison[] | null
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
@@ -50,12 +54,14 @@ function styleObjectFromString(styleStr: string): Record<string, string> {
 const CahierDocNodes = defineComponent({
   name: 'CahierDocNodes',
   props: {
-    nodes: { type: Array as PropType<any[]>, default: () => [] },
-    reference: { type: Array as PropType<any[]>, default: () => [] },
-    cohorts: { type: Array as PropType<any[]>, default: () => [] },
-    discovery: { type: Array as PropType<any[]>, default: () => [] },
+    nodes: { type: Array as PropType<readonly any[]>, default: () => [] },
+    reference: { type: Array as PropType<readonly any[]>, default: () => [] },
+    cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
+    discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
+    territoire: { type: Object as PropType<Territoire | null>, default: null },
+    comparaisonMembres: { type: Array as PropType<readonly MembreGroupeComparaison[] | null>, default: null },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -128,12 +134,23 @@ const CahierDocNodes = defineComponent({
             legend: spec.display.legend !== false,
             sources: spec.display.sources !== false,
           }
+          const comparison = comparaisonFigure({
+            niveauFigure: figureReadLevel(spec),
+            territoire: props.territoire ?? null,
+            membres: props.comparaisonMembres ?? null,
+            reference: props.reference,
+          })
           const model: FigureModel = composeFigure({
-            spec, reference: props.reference, cohorts: props.cohorts, discovery: props.discovery,
+            spec,
+            reference: props.reference,
+            cohorts: props.cohorts,
+            discovery: props.discovery,
+            focusTerritoryId: comparison.focusTerritoryId,
+            groupTerritoryIds: comparison.groupTerritoryIds,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
-            key: pt.key, x: pt.x, y: pt.y, isFocal: false, fill: pt.fill ?? markColor,
+            key: pt.key, x: pt.x, y: pt.y, isFocal: Boolean(pt.isFocal), fill: pt.fill ?? markColor,
           }))
           const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
           const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -163,7 +180,7 @@ const CahierDocNodes = defineComponent({
           const defauts = textesParDefautDeFigure(model, model.sources.entries, { loading: Boolean(props.loading), ecrit: {} })
           const yChild = children.find((child) => child.type === 'figureAxisY')
           const yText = yChild ? authoredText(yChild) : ''
-          const yAuto = ((yChild?.attrs as any)?.auto !== false)
+          const yAuto = ((yChild?.attrs as { auto?: boolean } | undefined)?.auto !== false)
           const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const textChildren = children.map((c, j) => {
@@ -224,6 +241,7 @@ const CahierDocNodes = defineComponent({
                       loadingText: FIGURE_VALEURS_CHARGEMENT_TEXT,
                       errorText: props.erreur ?? '',
                       controlsLabel: FIGURE_COMMANDES_LABEL,
+                      focalText: model.points.find((pt: FigurePoint) => pt.isFocal)?.territory.nom ?? null,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
                   : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
@@ -280,11 +298,13 @@ const CahierDocNodes = defineComponent({
   <div class="cahier-doc-root">
     <CahierDocNodes
       :nodes="content"
-      :reference="reference as any"
-      :cohorts="cohorts as any"
-      :discovery="discovery as any"
+      :reference="reference"
+      :cohorts="cohorts"
+      :discovery="discovery"
       :loading="loading"
       :erreur="erreur ?? undefined"
+      :territoire="territoire ?? null"
+      :comparaison-membres="comparaisonMembres"
     />
   </div>
 </template>

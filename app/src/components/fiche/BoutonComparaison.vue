@@ -29,6 +29,7 @@ import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, ref, us
 import type { ComponentPublicInstance } from 'vue'
 
 import AppIcon from '@/components/AppIcon.vue'
+import './comparaisonTrigger.css'
 import type {
   PresetComparaison,
   PresetComparaisonOption,
@@ -234,143 +235,9 @@ function choisir(entree: EntreeMenu): void {
 
 /* Contrôle carré du Cahier. La bordure est incluse dans la hauteur de ligne
    existante : elle ne doit pas épaissir le heading au pointeur fin. */
-.bouton-comparaison__declencheur {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  box-sizing: border-box;
-  block-size: 1.3em;
-  padding: 0 var(--space-1);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--cahier-theme-strong, var(--red, var(--accent-primary)));
-  font: inherit;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.bouton-comparaison__texte {
-  color: var(--muted, var(--text-tertiary));
-  font-size: 0.85em;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.bouton-comparaison__type { font-variant-numeric: tabular-nums; }
-
-.bouton-comparaison__declencheur:hover {
-  color: var(--red, var(--accent-primary));
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-.bouton-comparaison__declencheur:focus-visible,
 .bouton-comparaison__option:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
-}
-
-.bouton-comparaison__fleche {
-  flex-shrink: 0;
-  transition: transform 150ms ease;
-}
-
-.bouton-comparaison__fleche.is-open {
-  transform: rotate(180deg);
-}
-
-/* Menu papier, bordé comme le dialog du Cahier — pas de chrome générique. */
-.bouton-comparaison__menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  inset-inline-end: 1px;
-  z-index: var(--z-popover);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  box-sizing: border-box;
-  inline-size: min(20rem, calc(100vw - 2 * var(--space-4)));
-  padding: var(--space-2);
-  border: 1px solid var(--red-soft, color-mix(in oklab, var(--cahier-default, var(--muted)) 18%, transparent));
-  border-radius: 2px;
-  background: var(--paper, var(--surface-primary));
-  box-shadow: var(--shadow-default);
-  /* Le heading est nowrap. Le panneau possède sa propre composition de texte,
-     y compris les nœuds texte dont les boîtes seules masquaient le débordement. */
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.bouton-comparaison__option {
-  display: grid;
-  grid-template-columns: 1rem minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-2);
-  min-block-size: 36px;
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-inline-size: 0;
-  padding: var(--space-3) var(--space-2);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink, var(--text-primary));
-  font: 400 13px/1.35 var(--font-ui);
-  text-align: start;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.bouton-comparaison__option + .bouton-comparaison__option {
-  border-top: 1px solid var(--red-soft, var(--border-subtle));
-}
-
-.bouton-comparaison__option-copy {
-  display: grid;
-  min-inline-size: 0;
-  gap: var(--space-1);
-}
-
-.bouton-comparaison__option-label {
-  font: 600 11px/1.3 var(--font-ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.bouton-comparaison__option-scope {
-  color: var(--muted, var(--text-tertiary));
-  font: 400 13px/1.4 var(--font-ui);
-}
-
-.bouton-comparaison__option:hover {
-  background: color-mix(in srgb, var(--cahier-theme, var(--brand-500)) 8%, transparent);
-}
-
-.bouton-comparaison__declencheur:active,
-.bouton-comparaison__option:active {
-  color: var(--red, var(--accent-primary));
-  background: color-mix(in srgb, var(--cahier-theme, var(--brand-500)) 16%, transparent);
-}
-
-.bouton-comparaison__option[aria-checked='true'] {
-  font-weight: 700;
-}
-
-.bouton-comparaison__coche {
-  inline-size: 1rem;
-  line-height: 1.3;
-  color: var(--red, var(--accent-primary));
-}
-
-@media (pointer: coarse) {
-  .bouton-comparaison__declencheur,
-  .bouton-comparaison__option {
-    min-block-size: 44px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

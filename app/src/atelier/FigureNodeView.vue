@@ -1,14 +1,17 @@
 ﻿<script setup lang="ts">
-import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
-import { composeFigure, cellulesLiees, recolourFigure } from '@/cahier/figure/grammar'
+import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
+import { figureReadLevel, figureReads } from '@/cahier/figure/read'
+import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
@@ -76,7 +79,7 @@ function onFigureClick(event: MouseEvent): void {
 
 let boundEl: HTMLElement | null = null
 function resolveWrapperEl(): HTMLElement | null {
-  const direct = (wrapper.value as any)?.$el ?? wrapper.value
+  const direct = wrapper.value?.$el ?? wrapper.value
   if (direct instanceof HTMLElement) return direct
   const inst = getCurrentInstance()?.proxy?.$el
   if (inst instanceof HTMLElement) return inst
@@ -94,9 +97,9 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (boundEl) {
-    boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true } as any)
-    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true } as any)
-    boundEl.removeEventListener('click', onFigureClick, { capture: true } as any)
+    boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true })
+    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.removeEventListener('click', onFigureClick, { capture: true })
   }
   boundEl = null
 })
@@ -134,19 +137,29 @@ const display = computed(() => {
   }
 })
 
+const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
+const cahierComparaisonMembres = inject<Ref<readonly MembreGroupeComparaison[] | null>>('cahierComparaisonMembres', ref<readonly MembreGroupeComparaison[] | null>(null))
+// Le filtre de comparaison est décidé par la Figure : il ne s'applique que si
+// elle lit à la maille du territoire du Cahier (#1274).
+const comparaison = computed(() => comparaisonFigure({
+  niveauFigure: spec.value ? figureReadLevel(spec.value) : 'commune',
+  territoire: cahierTerritoire?.value ?? null,
+  membres: cahierComparaisonMembres?.value ?? null,
+  reference: (ctx?.reference.value ?? []) as readonly Territoire[],
+}))
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastColoursKey = ''
 let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
+
+let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
-  const reads = cellulesLiees(s).map((cell) => ({ cell, level: s.rows.level }))
-  let out = ''
-  for (const r of reads) {
-    const c = cohorts.find((co) => co.level === r.level && co.cell.resource === r.cell.resource && JSON.stringify(co.cell.coordinates) === JSON.stringify(r.cell.coordinates))
-    out += c ? `${c.key}:${c.availability.status}:${c.values.length}|` : 'none|'
-  }
-  return out
+  const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
+  return figureReads(s).map((read) => {
+    const cohort = byKey.get(cohortKey(read.cell, read.level))
+    return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
+  }).join('')
 }
 function buildModel(): void {
   const s = spec.value
@@ -154,7 +167,9 @@ function buildModel(): void {
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
-  modele.value = composeFigure({ spec: s, reference, cohorts, discovery })
+  modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
+    groupTerritoryIds: comparaison.value.groupTerritoryIds,
+    focusTerritoryId: comparaison.value.focusTerritoryId })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -165,7 +180,8 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value] as const
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null, cahierComparaisonMembres?.value ?? null] as const
   },
   () => {
     const s = spec.value
@@ -177,7 +193,13 @@ watch(
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
-    const sameData = refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] && sig === lastCohortSig
+    const territoireSig = JSON.stringify([
+      comparaison.value.focusTerritoryId,
+      comparaison.value.groupTerritoryIds ? [...comparaison.value.groupTerritoryIds].sort() : null,
+    ])
+    // Le territoire ou le groupe change les données affichées : recomposer, pas recolorer.
+    const sameData = refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
+      sig === lastCohortSig && territoireSig === lastTerritoireSig
     if (key === lastComposeKey && sameData) {
       if (coloursKey === lastColoursKey) return
       lastColoursKey = coloursKey
@@ -191,6 +213,7 @@ watch(
     lastColoursKey = coloursKey
     lastComposeRefs = refs
     lastCohortSig = sig
+    lastTerritoireSig = territoireSig
     buildModel()
   },
   { immediate: true },
@@ -207,7 +230,7 @@ const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-them
 const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
-  key: point.key, x: point.x, y: point.y, isFocal: false, fill: point.fill ?? markColor.value,
+  key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
 })))
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire: FigureTerritory | undefined = territoires.value.get(point.key)
@@ -223,6 +246,7 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 }
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
+
 function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
 
 function childText(type: string): string {
@@ -265,6 +289,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     :data-hide-legend="!display.legend ? '' : undefined"
     :data-colour-scale="modele?.colourLegend ? '' : undefined"
     :data-hide-sources="!display.sources ? '' : undefined"
+    :data-mark="modele?.mark"
   >
     <div v-if="spec" class="cahier-figure-grid">
       <NodeViewContent class="cahier-figure-texts" />
@@ -288,11 +313,12 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :uid="uid"
           :plot-height="CAHIER_SCATTER_HEIGHTS[height]"
           :plot-label="plotLabel"
-          :empty-text="modele.emptyText ?? ''"
+          :empty-text="modele?.emptyText ?? ''"
           :loading="Boolean(ctx?.loading.value) && scatterPoints.length === 0"
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
+          :focal-text="modele?.points.find((point) => point.isFocal)?.territory.nom ?? null"
           @geometry="onGeometry"
         >
           <!-- The rotated title is the editable text node; the frame reserves
@@ -309,3 +335,11 @@ const layoutStyle = computed<Record<string, string>>(() => ({
     <figcaption v-else class="cahier-figure-node__placeholder">Figure</figcaption>
   </NodeViewWrapper>
 </template>
+
+<style scoped>
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]),
+.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureAxisY"]),
+.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureLegend"]) { display: none; }
+</style>

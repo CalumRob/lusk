@@ -12,6 +12,7 @@
  */
 
 import { isRecord } from '@/payload/semanticRows'
+import { lireSelectionCanonique, type SelectionComparaison } from '@/fiche/comparisonContext'
 
 import { DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE } from './content'
 import { CAHIER_SCHEMA_VERSION, documentHasSources, documentFigures, documentInvalidPath, emptyDocument, type CahierDocument } from './document'
@@ -27,11 +28,21 @@ export interface CahierPage {
   document: CahierDocument
 }
 
+export interface CahierTerritoire {
+  type: 'commune' | 'epci' | 'departement' | 'region'
+  id: string
+  nom?: string
+}
+
 export interface Cahier {
   schemaVersion: typeof CAHIER_SCHEMA_VERSION
   id: string
   title: string
   pages: CahierPage[]
+  /** Le territoire auquel ce Cahier s'applique ; absent = ouvert. */
+  territoire?: CahierTerritoire | null
+  /** La sélection de comparaison (état URL), portée par l'en-tête. */
+  comparaison?: SelectionComparaison
 }
 
 export type CahierRejection = 'unknown-version' | 'invalid'
@@ -61,6 +72,8 @@ export function emptyCahier(
     id,
     title,
     pages: [emptyPage(undefined, pageTitle)],
+    territoire: null,
+    comparaison: { etat: 'defaut' },
   }
 }
 
@@ -91,7 +104,7 @@ export function parseCahier(valeur: unknown): CahierValidation {
   if (valeur.schemaVersion !== CAHIER_SCHEMA_VERSION) {
     return { ok: false, rejection: 'unknown-version', detail: 'schemaVersion' }
   }
-  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages'])) return invalid('cahier')
+  if (!hasOnlyKeys(valeur, ['schemaVersion', 'id', 'title', 'pages', 'territoire', 'comparaison'])) return invalid('cahier')
   if (!isId(valeur.id)) return invalid('id')
   if (typeof valeur.title !== 'string') return invalid('title')
   if (!Array.isArray(valeur.pages) || valeur.pages.length === 0) return invalid('pages')
@@ -110,7 +123,22 @@ export function parseCahier(valeur: unknown): CahierValidation {
     if (docErr) return invalid(`${pagePath}.${docErr}`)
     pages.push({ id: rawPage.id, title: rawPage.title, document: migratedDoc as CahierDocument })
   }
-  return { ok: true, cahier: { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages } }
+  const cahier: Cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: valeur.id, title: valeur.title, pages }
+  if ('territoire' in valeur && valeur.territoire !== undefined && valeur.territoire !== null) {
+    const t = valeur.territoire
+    if (!isRecord(t) || !hasOnlyKeys(t, ['type', 'id', 'nom'])) return invalid('territoire')
+    if (typeof t.type !== 'string' || !['commune','epci','departement','region'].includes(t.type)) return invalid('territoire.type')
+    if (!isId(t.id)) return invalid('territoire.id')
+    if (t.nom !== undefined && typeof t.nom !== 'string') return invalid('territoire.nom')
+    cahier.territoire = { type: t.type as CahierTerritoire['type'], id: t.id, ...(typeof t.nom === 'string' ? { nom: t.nom } : {}) }
+  } else if ('territoire' in valeur && valeur.territoire === null) {
+    cahier.territoire = null
+  }
+  if ('comparaison' in valeur && valeur.comparaison !== undefined) {
+    // Une valeur invalide retombe sur le contexte par défaut, jamais un demi-état.
+    cahier.comparaison = lireSelectionCanonique(valeur.comparaison) ?? { etat: 'defaut' }
+  }
+  return { ok: true, cahier }
 }
 
 export function pageHasContent(page: CahierPage): boolean {

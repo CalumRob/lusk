@@ -178,6 +178,7 @@ const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geomet
 watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
 onMounted(() => emit('geometry', titleBox.value))
 const focalPoint = computed(() => props.points.find((point) => point.isFocal) ?? null)
+const focalPlot = computed(() => plotted.value.find((entry) => entry.point.isFocal && entry.inside) ?? null)
 const minimumX = computed(() => props.xMinimum ?? 0)
 const minimumY = computed(() => props.yMinimum ?? 0)
 const maximumX = computed(() => props.xMaximum ?? scatterMaximum(props.domainValues, props.domainStep, props.domainStep))
@@ -501,6 +502,9 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                   :class="{ 'is-selected': selectedKey === plotPoint.point.key, 'is-solid': plotPoint.point.solid, 'is-ringed': !!plotPoint.point.ring }"
                 />
               </g>
+              <g v-if="focalPlot" class="cahier-scatter-focal-overlay" aria-hidden="true">
+                <circle :cx="focalPlot.x" :cy="focalPlot.y" r="6" />
+              </g>
             </g>
             <text
               v-if="focalLabel && focalText"
@@ -559,6 +563,10 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 .cahier-scatter-points circle { opacity: .78; }
 .cahier-scatter-points circle.is-solid { opacity: 1; }
 .cahier-scatter-points circle.is-selected { opacity: 1; stroke: var(--ink); stroke-width: 2; }
+/* Le repère focal est peint APRÈS le nuage, au-dessus : inerte, il ne change
+   ni l'ordre DOM ni l'interaction des points. */
+.cahier-scatter-focal-overlay { pointer-events: none; }
+.cahier-scatter-focal-overlay circle { fill: var(--accent-primary); stroke: var(--accent-primary); stroke-width: 3; opacity: 1; }
 .cahier-scatter-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
 .cahier-scatter-tooltip.is-above { transform: translate(-50%, -100%); }
 </style>

@@ -12,19 +12,24 @@ import {
 import type { AdmittedCohort, CelluleDemand } from '@/atelier/types'
 
 import { cellulesLiees } from './grammar'
-import type { CahierFigureSpec } from './types'
+import type { CahierFigureSpec, FigureLevel } from './types'
 
 export type { AcquisitionOptions }
 export type { CelluleRefRead }
 
+/** Niveau de lecture effectif d'une Figure (le territoire du Cahier porte son propre type). */
+export function figureReadLevel(spec: CahierFigureSpec): FigureLevel {
+  return spec.rows.level
+}
+
 /** Les lectures exactes d'une Figure, sans doublon interne. */
 export function figureReads(spec: CahierFigureSpec): CelluleRefRead[] {
-  return cellulesLiees(spec).map((cell) => ({ cell, level: spec.rows.level }))
+  return cellulesLiees(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
 }
 
 /** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */
 export function planFigureReads(specs: readonly CahierFigureSpec[]): CelluleDemand[] {
-  return planCelluleRefs(specs.flatMap(figureReads))
+  return planCelluleRefs(specs.flatMap((spec) => figureReads(spec)))
 }
 
 /** Acquiert les cohortes de toutes les Figures en une demande dédupliquée. */
@@ -32,5 +37,5 @@ export async function acquireFigureCohorts(
   specs: readonly CahierFigureSpec[],
   options: AcquisitionOptions = {},
 ): Promise<AdmittedCohort[]> {
-  return acquireCelluleRefs(specs.flatMap(figureReads), options)
+  return acquireCelluleRefs(specs.flatMap((spec) => figureReads(spec)), options)
 }

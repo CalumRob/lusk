@@ -36,6 +36,11 @@ const tokensStyles = readFileSync(join(process.cwd(), 'src', 'styles', 'tokens.c
 // #1093 — the page surface and page-heading type now live in one shared layer.
 const sharedPageStyles = readFileSync(join(process.cwd(), 'src', 'styles', 'editorialPage.css'), 'utf-8')
 const cahierShellStyles = readFileSync(join(process.cwd(), 'src', 'styles', 'cahierShell.css'), 'utf-8')
+// #1274 : l'en-tête de Page (les deux rangées, la grille indexée) est un composant partagé.
+const cahierPageHeaderStyles = readFileSync(
+  join(process.cwd(), 'src', 'cahier', 'CahierPageHeader.vue'),
+  'utf-8',
+).match(/<style scoped>([\s\S]*?)<\/style>/)?.[1] ?? ''
 
 function regleCss(css: string, selector: string): string {
   const match = css.match(new RegExp(`${selector}\\s*\\{([\\s\\S]*?)\\}`))
@@ -280,46 +285,45 @@ describe('Variante E — partage de l’espace public', () => {
     expect(pageNumberSpan).not.toMatch(/font-weight\s*:|letter-spacing\s*:/)
     expect(varianteCahierLibreStyles).not.toMatch(/\.concept-group-label\s*\{\s*font-family\s*:/)
     const mobileStyles = blocCss(varianteCahierLibreStyles, '@media (max-width: 600px)')
+    expect(mobileStyles).toContain('--cahier-indexed-heading-index-column: 36px;')
+    const headerMobileStyles = blocCss(cahierPageHeaderStyles, '@media (max-width: 600px)')
     const indexedHeading = regleCss(
-      varianteCahierLibreStyles,
-      '\\.cahier--indexed-sections \\.page-heading h2',
+      cahierPageHeaderStyles,
+      '\\.page-heading--indexed h2',
     )
     expect(indexedHeading).toContain('text-align: left;')
     expect(indexedHeading).not.toMatch(/font-(?:family|size|weight)\s*:|letter-spacing\s*:|line-height\s*:/)
-    for (const mediaBlock of mediaCssBlocks(varianteCahierLibreStyles)) {
+    for (const mediaBlock of mediaCssBlocks(cahierPageHeaderStyles)) {
       const mediaHeading = mediaBlock.match(
-        /\.cahier--indexed-sections\s+\.page-heading\s+h2\s*\{([^}]*)\}/,
+        /\.page-heading--indexed\s+h2\s*\{([^}]*)\}/,
       )?.[1] ?? ''
       expect(mediaHeading).not.toMatch(/font-size\s*:/)
     }
 
     const pageHeadingContext = regleCss(
-      varianteCahierLibreStyles,
-      '\\.cahier--indexed-sections \\.page-heading-context',
+      cahierPageHeaderStyles,
+      '\\.page-heading--indexed \\.page-heading-context',
     )
     expect(pageHeadingContext).toContain('font-size: var(--text-cahier-min-size);')
     expect(pageHeadingContext).not.toContain('--type-figure-tick-size')
     const mobilePageHeadingContext = regleCss(
-      mobileStyles,
-      '\\.cahier--indexed-sections \\.page-heading-context',
+      headerMobileStyles,
+      '\\.page-heading--indexed \\.page-heading-context',
     )
     expect(mobilePageHeadingContext).not.toMatch(/font-size\s*:/)
     expect(
-      regleCss(
-        mobileStyles,
-        '\\.cahier--indexed-sections \\.page-layout--sticky \\.page-heading',
-      ),
-    ).toContain('grid-template-columns: var(--cahier-indexed-heading-index-column) minmax(0, 1fr);')
-    expect(regleCss(mobileStyles, '\\.cahier--indexed-sections \\.page-heading-index')).toContain(
+      regleCss(headerMobileStyles, '\\.page-heading--indexed'),
+    ).toContain('grid-template-columns: var(--cahier-indexed-heading-index-column, 36px) minmax(0, 1fr);')
+    expect(regleCss(headerMobileStyles, '\\.page-heading--indexed \\.page-heading-index')).toContain(
       'grid-column: 1;',
     )
-    expect(regleCss(mobileStyles, '\\.cahier--indexed-sections \\.page-heading-index')).toContain(
+    expect(regleCss(headerMobileStyles, '\\.page-heading--indexed \\.page-heading-index')).toContain(
       'grid-row: 1;',
     )
-    expect(regleCss(mobileStyles, '\\.cahier--indexed-sections \\.page-heading h2')).toContain(
+    expect(regleCss(headerMobileStyles, '\\.page-heading--indexed h2')).toContain(
       'grid-column: 1 / -1;',
     )
-    expect(regleCss(mobileStyles, '\\.cahier--indexed-sections \\.page-heading h2')).toContain(
+    expect(regleCss(headerMobileStyles, '\\.page-heading--indexed h2')).toContain(
       'grid-row: 2;',
     )
     expect(mobilePageHeadingContext).toContain('grid-column: 2;')

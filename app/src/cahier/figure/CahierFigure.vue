@@ -125,7 +125,7 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
   key: point.key,
   x: point.x,
   y: point.y,
-  isFocal: false,
+  isFocal: point.isFocal,
   fill: point.fill ?? markColor.value,
 })))
 
@@ -214,6 +214,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       @dragend="emit('dragend')"
     />
 
+
     <CahierScatterCloud
       v-if="modele.mark === 'point'"
       class="cahier-figure__nuage"
@@ -237,6 +238,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
       :error-text="props.erreur ?? ''"
       :controls-label="FIGURE_COMMANDES_LABEL"
+      :focal-text="modele.points.find((point) => point.isFocal)?.territory.nom ?? null"
     >
 
       <template v-if="titreAxe('y')?.visible" #y-title="{ lines, titleWidth }">

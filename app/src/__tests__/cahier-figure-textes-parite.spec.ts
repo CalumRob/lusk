@@ -23,7 +23,7 @@ function modeleAvecSource(sources: readonly CohortSource[] = [SOURCE]): FigureMo
     legend: { visible: true, entries: [{ key: 'series', label: 'Communes', marker: 'dot' }] },
     sources: { visible: true, entries: sources },
     emptyText: null,
-  } as FigureModel
+  }
 }
 
 describe('textes par défaut de figure (#1325 r6)', () => {

@@ -399,7 +399,7 @@ function validate(): void {
   const spec: CahierFigureSpec = {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
-    rows: { kind: 'level', level: draftLevel.value },
+    rows: { kind: 'level' as const, level: draftLevel.value },
     encodings,
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},

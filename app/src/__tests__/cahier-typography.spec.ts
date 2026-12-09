@@ -27,6 +27,10 @@ const atelierPageCssSource = readFileSync(
   join(process.cwd(), 'src', 'atelier', 'atelierPage.css'),
   'utf8',
 )
+const cahierPageHeaderSource = readFileSync(
+  join(process.cwd(), 'src', 'cahier', 'CahierPageHeader.vue'),
+  'utf8',
+)
 const colorRolesSource = readFileSync(
   join(process.cwd(), 'src', 'styles', 'editorialPageRoles.ts'),
   'utf8',
@@ -502,10 +506,16 @@ describe('shared editorial page shell', () => {
     expect(title).toContain('color: var(--ink)')
     // The Cahier heading no longer carries the type declarations itself; it
     // opts into the shared type and keeps only its own alignment.
-    const cahierHeading = cssRule(varianteCahierLibreSource, '.page-heading h2')
+    // #1274 : l'en-tête de Page est un composant partagé qui possède ses DEUX
+    // rangées ; la rangée standard garde le titre centré, la rangée indexée
+    // l'aligne à gauche (référence Mobilité).
+    const cahierHeading = cssRule(cahierPageHeaderSource, '.page-heading--standard h2')
     expect(cahierHeading).not.toContain('font: var(--text-page-heading)')
     expect(cahierHeading).toContain('text-align: center')
-    expect(varianteCahierLibreSource).toMatch(/class="cahier-baseline-anchor editorial-page-title"/u)
+    expect(cssRule(cahierPageHeaderSource, '.page-heading--indexed h2')).toContain('text-align: left')
+    expect(cssRule(varianteCahierLibreSource, '.sources-page > .page-heading h2')).toContain('text-align: center')
+    // #1274 : l'en-tête de Page est un composant partagé ; le titre y vit désormais.
+    expect(cahierPageHeaderSource).toMatch(/class="cahier-baseline-anchor editorial-page-title"/u)
     // The Atelier imports the same type instead of copying the declarations.
     const atelierTitle = cssRule(atelierPageCssSource, '.atelier-page-titre')
     expect(atelierTitle).not.toContain('font: var(--text-page-heading)')
@@ -516,21 +526,19 @@ describe('shared editorial page shell', () => {
   it('owns the thin red rule once; each header keeps its own real interface', () => {
     expect(cssRule(sharedEditorialPageSource, '.editorial-rule')).toContain('border-bottom: 1px solid var(--red-soft)')
     expect(cssRule(varianteCahierLibreSource, '.page-layout--sticky .page-heading')).not.toContain('border-bottom')
-    expect(varianteCahierLibreSource).toContain('class="page-heading editorial-rule"')
+    // #1274 (décision propriétaire 2026-12-08) : l'en-tête collant de Page est
+    // UN composant partagé par la production et l'Atelier ; l'index, la
+    // comparaison et le contexte thème · territoire y vivent une seule fois.
+    expect(cahierPageHeaderSource).toContain('class="page-heading editorial-rule"')
+    expect(cahierPageHeaderSource).toContain('page-heading-index')
+    expect(cahierPageHeaderSource).toContain('page-heading-comparaison')
+    expect(cahierPageHeaderSource).toContain('page-heading-context')
     // Le Cahier n'a plus de bande d'en-tête : une ligne courante, puis les Pages.
     expect(atelierViewSource).not.toContain('atelier-entete')
-    expect(atelierViewSource).toContain('class="page-heading editorial-rule"')
-    // L'Atelier réutilise l'index et le filet du page-heading de production
-    // (#1283), mais garde sa propre interface : partage, pas de contrôles de
-    // comparaison ni de contexte thème↔territoire.
-    expect(varianteCahierLibreSource).toContain('page-heading-index')
-    expect(varianteCahierLibreSource).toContain('page-heading-comparaison')
+    expect(atelierViewSource).toContain('<CahierPageHeader')
     expect(atelierViewSource).toContain('atelier-partager')
-    // L'Atelier ne reprend pas l'index de Page de production : la numérotation
-    // vit dans le sommaire seulement.
-    expect(atelierViewSource).not.toContain('page-heading-index')
+    // L'Atelier ne duplique pas l'interface de l'en-tête : il monte le composant.
     expect(atelierViewSource).not.toContain('page-heading-comparaison')
-    expect(atelierViewSource).not.toContain('page-heading-context')
   })
 
   it('keeps the Atelier sheet on the clean ground of the production cahier', () => {
