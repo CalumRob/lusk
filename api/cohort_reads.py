@@ -146,7 +146,8 @@ def _cellule_cohort_rows(conn, resource_id, content_version, cohort, selected):
 
     The facts come from the one generic Cellule read; this only regroups them
     into the scalar cohort contract (one row per fact and source, the shape's
-    provenance left join included, the territory reference's name joined).
+    provenance left join included). Territory names come from ``cohort.members``,
+    the request's own territory reference rows.
     """
     names = {(member["id"], member["type"]): member["name"] for member in cohort.members}
     cells, _descriptor = cellule_store.read_cellules(

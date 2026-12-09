@@ -404,3 +404,52 @@ def test_dual_shape_projection_splits_only_the_new_explicit_scalar_facet_selecti
         ["status"], ["median", "rank", "rank_ties", "member_ranks"])
     assert main._dual_scalar_projection_fields(explicit_fields, False, True) == (
         explicit_fields, explicit_fields)
+
+
+def test_cellule_comparison_field_gates_match_the_legacy_projection(monkeypatch):
+    """#1345: a Cellule-stored scalar keeps main's field gates.
+
+    Main projected rank/rank_size in SQL: an unrequested rank read as absent,
+    and rank_size is exposed only beside it. The generic read returns every
+    stored field, so the gate lives in the response builder.
+    """
+    from api import cellule_store
+    from api.cellule_store import (ComparisonGroupRow, ComparisonRows,
+                                   ComparisonSourceRow, ComparisonTerritoryRow)
+
+    class Connection:
+        def execute(self, sql, params=None):
+            if "to_regclass('scalar_resource_comparison_publication')" in sql:
+                return Cursor(("scalar_resource_comparison_publication",))
+            raise AssertionError(sql)
+
+    monkeypatch.setattr(cellule_store, "resource_storages",
+                        lambda _conn, ids: {resource_id: "cellule" for resource_id in ids})
+    monkeypatch.setattr(cellule_store, "comparison_marker", lambda _conn, ids: {
+        resource_id: ("v1", "v1", "reference-v1", 1, 1, 1) for resource_id in ids})
+    monkeypatch.setattr(main, "live_territory_reference_version",
+                        lambda *_args, **_kwargs: "reference-v1")
+    monkeypatch.setattr(main, "live_resource_publications",
+                        lambda *_args, **_kwargs: {})
+
+    def fake_read(_conn, ids, **_kwargs):
+        return ComparisonRows(
+            groups=[ComparisonGroupRow(resource_id, "0", 1, "median", 7.5, 3, 2, 1, 1, True)
+                    for resource_id in ids],
+            territories=[ComparisonTerritoryRow(resource_id, "0", 1, 10.0, "measured",
+                                                1, 1, 3, True) for resource_id in ids],
+            peers=[],
+            sources=[ComparisonSourceRow(resource_id, "census", "2020", "Census", "2020",
+                                         None, None, "v1", "0") for resource_id in ids])
+
+    monkeypatch.setattr(cellule_store, "read_comparison_cellules", fake_read)
+    descriptor = [("population", "Population", "persons", "high", "population",
+                   ["commune"], "d-v1")]
+    only_size = main._published_scalar_comparison_results(
+        Connection(), descriptor, ("density_class", "A", "commune"), "commune",
+        ("c1", "c2", "c3"), "c1", selected_fields={"rank_size"})["population"]
+    assert only_size["rank_size"] is None and "rank" not in only_size
+    both = main._published_scalar_comparison_results(
+        Connection(), descriptor, ("density_class", "A", "commune"), "commune",
+        ("c1", "c2", "c3"), "c1", selected_fields={"rank", "rank_size"})["population"]
+    assert both["rank"] == 1 and both["rank_size"] == 3

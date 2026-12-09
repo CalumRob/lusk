@@ -35,7 +35,9 @@ def _scalar_theme_levels(conn, indicator_id):
     """``(theme_id, allowed_levels)`` from whichever store serves the resource."""
     state = cellule_store.resource_state(conn, indicator_id)
     if state is not None and state[0] == "cellule":
-        return cellule_store.theme_levels(conn, indicator_id, state[1])
+        descriptors = cellule_store.read_descriptors(conn, [indicator_id])
+        return ((descriptors[0].theme_id, tuple(descriptors[0].allowed_levels or ()))
+                if descriptors else None)
     row = conn.execute(
         "SELECT theme_id,allowed_levels FROM scalar_descriptor WHERE indicator_id=%s",
         (indicator_id,)).fetchone()
@@ -329,12 +331,15 @@ def _comparison_sources_by_indicator(rows):
 
 
 def _published_comparison_sources(conn, *, family, context, group_id, cohort_type, facets,
-                                  content_version, expected_counts, storages=None):
+                                  content_version, expected_counts, storages=None,
+                                  cellule_lineage=None):
     """Read source/vintage metadata published for one resolved comparison group.
 
     Fixed-context reads deliberately address the group/facet lineage projection;
     they must not rediscover provenance by joining the cohort's observations.
-    A facet the registry places in the Cellule store reads its own lineage rows.
+    A facet the registry places in the Cellule store reads its own lineage rows;
+    ``cellule_lineage`` is the already-read lineage of one request, so the same
+    rows are never queried twice.
     """
     if not facets:
         return {}
@@ -362,13 +367,14 @@ def _published_comparison_sources(conn, *, family, context, group_id, cohort_typ
                 raise HTTPException(503, "Published comparison provenance is unavailable") from error
             raise
     if cellule_facets:
+        if cellule_lineage is None:
+            cellule_lineage = cellule_store.read_comparison_cellules(
+                conn, cellule_facets, context=context, group_id=group_id,
+                cohort_type=cohort_type).sources
         # The one generic comparison read: lineage is per Bloc, in the row shape
         # the comparison source map reads.
-        for facet in sorted(cellule_facets):
-            rows.extend((facet, *source[:7]) for source in
-                        cellule_store.read_comparison_cellules(
-                            conn, facet, context=context, group_id=group_id,
-                            cohort_type=cohort_type).sources)
+        rows.extend(source[:8] for source in cellule_lineage
+                    if source.resource_id in cellule_facets)
     result = _comparison_sources_by_indicator(rows)
     counts = {facet: 0 for facet in facets}
     for row in rows:
@@ -1100,20 +1106,20 @@ def _published_scalar_comparison_results(conn, scalar_descriptors, fixed_context
               AND territory_id=ANY(%s) AND indicator_id=ANY(%s)
             ORDER BY indicator_id,territory_id""",
             (context, group_id, territory_type, list(members), legacy_ids)).fetchall())
+    cellule_comparison = None
     if cellule_ids:
-        for indicator_id in sorted(cellule_ids):
-            read = cellule_store.read_comparison_cellules(
-                conn, indicator_id, context=context, group_id=group_id,
-                cohort_type=territory_type, territory_id=territory_id,
-                members=members if wants_peers else None)
-            # The generic rows carry the Cellule identity first; the response
-            # builders below keep the one-resource row shape they always read.
-            groups.extend((indicator_id, *group[2:]) for group in read.groups)
-            territories.extend((indicator_id, *territory[2:])
-                               for territory in read.territories)
-            if wants_peers:
-                peer_territories.extend((indicator_id, peer.territory_id, *peer[3:])
-                                        for peer in read.peers)
+        # One read for the whole set: one query per table, not per resource.
+        cellule_comparison = cellule_store.read_comparison_cellules(
+            conn, cellule_ids, context=context, group_id=group_id,
+            cohort_type=territory_type, territory_id=territory_id,
+            members=members if wants_peers else None)
+        # The generic rows carry the resource and Cellule identity first; the
+        # response builders below keep the one-resource row shape they read.
+        groups.extend((group.resource_id, *group[3:]) for group in cellule_comparison.groups)
+        territories.extend((territory.resource_id, *territory[3:])
+                           for territory in cellule_comparison.territories)
+        peer_territories.extend((peer.resource_id, peer.territory_id, *peer[4:])
+                                for peer in cellule_comparison.peers)
     group_by_indicator = {row[0]: row[1:] for row in groups}
     territory_by_indicator = {row[0]: row[1:] for row in territories}
     peers_by_indicator = {}
@@ -1140,11 +1146,15 @@ def _published_scalar_comparison_results(conn, scalar_descriptors, fixed_context
     sources = _published_comparison_sources(conn, family="scalar", context=context,
         group_id=group_id, cohort_type=cohort_type, facets=set(indicator_ids),
         content_version=comparison_versions, expected_counts={indicator: group_by_indicator[indicator][5]
-            for indicator in indicator_ids}, storages=storages)
+            for indicator in indicator_ids}, storages=storages,
+        cellule_lineage=None if cellule_comparison is None else cellule_comparison.sources)
     results = {}
     for indicator_id in indicator_ids:
         _statistic, median_value, member_count, eligible_count, missing_count, _lineage_count, _median_valid = group_by_indicator[indicator_id]
         value, status, rank, tie_count, rank_size = territory_by_indicator[indicator_id][:5]
+        # Main projected the rank fields in SQL: an unrequested rank reads as
+        # absent, and rank_size is exposed only beside it (its one response gate).
+        rank = rank if "rank" in selected else None
         results[indicator_id] = {
             "status": "available" if eligible_count else "unavailable",
             "reason": None if eligible_count else "no_selected_comparable_values",
