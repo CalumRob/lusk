@@ -586,29 +586,53 @@ export function libelleSelectionComparaison(resolution: ResolutionSelectionCompa
 }
 
 /**
- * Développe des membres tapés en cohorte communale (voie Mobilité) : un membre
- * EPCI/département/région se résout en ses communes à la maille requise, les
- * communes passent telles quelles ; résultat trié et dédupliqué.
+ * Développe des membres tapés en cohorte du niveau demandé : un membre d'un
+ * niveau agrégé (EPCI, département, région) se résout en ses territoires du
+ * niveau, un membre du niveau passe tel quel, un membre d'un autre niveau par
+ * l'ancêtre qu'il partage avec la cible. Résultat trié et dédupliqué. La maille
+ * par défaut est la commune (voie Mobilité).
  */
+export function developperMembresNiveau(
+  membres: readonly MembreSelection[],
+  territoires: readonly Territoire[],
+  niveau: TerritoireType = 'commune',
+): MembreSelection[] {
+  const cibles = territoires.filter((candidate) => candidate.type === niveau)
+  const regionId = territoires.find((candidate) => candidate.type === 'region')?.territoire ?? null
+  const chaine = (territoire: Territoire): string[] => {
+    const ids = [territoire.territoire]
+    if (territoire.epci) ids.push(territoire.epci)
+    if (territoire.departement) ids.push(territoire.departement)
+    if (regionId) ids.push(regionId)
+    return ids
+  }
+  const ids = new Set<string>()
+  for (const membre of membres) {
+    if (membre.territory_type === 'region') {
+      for (const cible of cibles) ids.add(cible.territoire)
+      continue
+    }
+    const membreTerritoire = territoires.find((candidate) =>
+      candidate.type === membre.territory_type && candidate.territoire === membre.territory_id)
+    const membreChaine = membreTerritoire ? chaine(membreTerritoire) : [membre.territory_id]
+    for (const cible of cibles) {
+      // Deux sens : le membre est un ancêtre de la cible, ou la cible
+      // (commune) est un descendant du membre (EPCI, département).
+      if (chaine(cible).includes(membre.territory_id) || membreChaine.includes(cible.territoire)) {
+        ids.add(cible.territoire)
+      }
+    }
+  }
+  return [...ids].sort((a, b) => a.localeCompare(b))
+    .map((id) => ({ territory_type: niveau, territory_id: id }))
+}
+
+/** La cohorte communale d'une sélection (voie Mobilité). */
 export function developperMembresCommunes(
   membres: readonly MembreSelection[],
   territoires: readonly Territoire[],
 ): MembreSelection[] {
-  const communes = territoires.filter((candidate) => candidate.type === 'commune')
-  const ids = new Set<string>()
-  for (const membre of membres) {
-    if (membre.territory_type === 'commune') {
-      ids.add(membre.territory_id)
-    } else if (membre.territory_type === 'epci') {
-      for (const commune of communes) if (commune.epci === membre.territory_id) ids.add(commune.territoire)
-    } else if (membre.territory_type === 'departement') {
-      for (const commune of communes) if (commune.departement === membre.territory_id) ids.add(commune.territoire)
-    } else {
-      for (const commune of communes) ids.add(commune.territoire)
-    }
-  }
-  return [...ids].sort((a, b) => a.localeCompare(b))
-    .map((id) => ({ territory_type: 'commune' as const, territory_id: id }))
+  return developperMembresNiveau(membres, territoires, 'commune')
 }
 
 /** Keep the selected comparison scope when a graph opens another territory. */
