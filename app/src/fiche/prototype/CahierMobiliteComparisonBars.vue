@@ -36,8 +36,6 @@ import {
   mobiliteRatioValueLabel,
 } from './cahierMobiliteReadings'
 import {
-  CAHIER_FIGURE_STROKE,
-  cahierFigureStrokeVars,
   CAHIER_MOBILITE_BARS_GEOMETRY,
   mobiliteBarGeometry,
   mobiliteBarScale,
@@ -46,9 +44,8 @@ import {
   mobiliteBarXticks,
   mobiliteBarYTicks,
 } from './cahierFigureNativeGeometry'
+import CahierBarPlot from './CahierBarPlot.vue'
 import CahierComparisonValue from './CahierComparisonValue.vue'
-import CahierFigureAxisLabels from './CahierFigureAxisLabels.vue'
-import CahierFigureFrame from './CahierFigureFrame.vue'
 import CahierFigureLegend from './CahierFigureLegend.vue'
 import CahierFigureTooltip from './CahierFigureTooltip.vue'
 import { useMeasuredCahierFigureGeometry } from './useMeasuredCahierFigureGeometry'
@@ -69,8 +66,6 @@ const props = defineProps<{
 }>()
 
 const BASE_FIGURE_GEOMETRY = CAHIER_MOBILITE_BARS_GEOMETRY
-/** Same stroke owner as the ramp/curve; the SVG binds it locally (#1024). */
-const figureStrokeStyle = cahierFigureStrokeVars(CAHIER_FIGURE_STROKE)
 const UNAVAILABLE_LABEL = 'Indisponible'
 const finiteValue = mobiliteFiniteValue
 const toneColor = mobiliteBarToneColor
@@ -91,7 +86,8 @@ useCahierExportPublication(() => ({
     displayed: comparisonAligned.value,
   },
 }))
-const plotElement = ref<HTMLElement | null>(null)
+const barPlot = ref<InstanceType<typeof CahierBarPlot> | null>(null)
+const plotElement = computed(() => barPlot.value?.plotElement ?? null)
 const hoveredCategoryIndex = ref<number | null>(null)
 const pinnedCategoryIndex = ref<number | null>(null)
 const selectedCategoryIndex = computed(() => pinnedCategoryIndex.value ?? hoveredCategoryIndex.value)
@@ -153,7 +149,6 @@ const plotWidth = computed(() => figureGeometry.value.width -
   figureGeometry.value.margin.left - figureGeometry.value.margin.right)
 const plotHeight = computed(() => figureGeometry.value.height -
   figureGeometry.value.margin.top - figureGeometry.value.margin.bottom)
-const plotBottom = computed(() => figureGeometry.value.margin.top + plotHeight.value)
 const groupWidth = computed(() => plotWidth.value / Math.max(1, categoryCount.value))
 const barGeometry = computed(() => mobiliteBarGeometry(
   figureGeometry.value,
@@ -303,26 +298,18 @@ const ratioComparisonStatus = computed(() => props.comparison.status)
 
 <template>
   <div class="mobilite-comparison-bars">
-    <CahierFigureFrame
-      size="compact"
+    <CahierBarPlot
+      ref="barPlot"
+      block="mobilite-comparison-bars"
       :geometry="figureGeometry"
+      :x-ticks="xTicks"
+      :y-ticks="yAxisTicks"
       :x-title="figure.xAxisTitle"
       :y-title="figure.yAxisTitle"
+      :plot-label="accessibleLabel"
+      :x-label-offset="8"
     >
-      <template #plot>
-        <div ref="plotElement" class="mobilite-comparison-bars__plot cahier-figure-plot">
-          <svg
-            class="mobilite-comparison-bars__svg"
-            :style="figureStrokeStyle"
-            :viewBox="`0 0 ${figureGeometry.width} ${figureGeometry.height}`"
-            preserveAspectRatio="xMidYMid meet"
-            role="img"
-            :aria-label="accessibleLabel"
-          >
-            <g class="mobilite-comparison-bars__grid" aria-hidden="true">
-              <line v-for="tick in yAxisTicks" :key="`y-${tick.key}`" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="tick.position" :y2="tick.position" />
-              <line class="mobilite-comparison-bars__axis" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
-            </g>
+      <template #marks>
             <g
               v-for="(category, categoryIndex) in figure.categories"
               :key="category.key"
@@ -389,8 +376,8 @@ const ratioComparisonStatus = computed(() => props.comparison.status)
                 />
               </template>
             </g>
-          </svg>
-          <CahierFigureAxisLabels :geometry="figureGeometry" :x-ticks="xTicks" :y-ticks="yAxisTicks" :x-label-offset="8" />
+      </template>
+      <template #overlay>
           <div class="mobilite-comparison-bars__hitboxes" role="group" :aria-label="`Détails par ${figure.xAxisTitle.toLocaleLowerCase('fr-FR')}`">
             <button
               v-for="(category, index) in figure.categories"
@@ -415,9 +402,8 @@ const ratioComparisonStatus = computed(() => props.comparison.status)
             :anchor="tooltipAnchor"
             aria-live="polite"
           />
-        </div>
       </template>
-    </CahierFigureFrame>
+    </CahierBarPlot>
 
     <CahierFigureLegend
       class="mobilite-comparison-bars__legend"
@@ -473,10 +459,6 @@ const ratioComparisonStatus = computed(() => props.comparison.status)
 
 <style scoped>
 .mobilite-comparison-bars { display: grid; gap: var(--space-3); min-width: 0; }
-.mobilite-comparison-bars__plot { position: relative; width: 100%; }
-.mobilite-comparison-bars__svg { display: block; width: 100%; height: auto; overflow: visible; }
-.mobilite-comparison-bars__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width); }
-.mobilite-comparison-bars__grid .mobilite-comparison-bars__axis { stroke: var(--cahier-theme-strong); stroke-width: var(--cahier-figure-stroke-axis-width); }
 .mobilite-comparison-bars__bar { fill-opacity: .78; shape-rendering: crispEdges; }
 .mobilite-comparison-bars__segment { fill-opacity: .9; shape-rendering: crispEdges; }
 .mobilite-comparison-bars__comparison { fill-opacity: .62; shape-rendering: crispEdges; }
