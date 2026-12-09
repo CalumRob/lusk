@@ -8,12 +8,11 @@
 import EchelleCouleurBar from './EchelleCouleurBar.vue'
 import type { FigureColourLegend } from './grammar'
 
-const props = defineProps<{ legend: FigureColourLegend; afficherTitre?: boolean }>()
+const props = defineProps<{ legend: FigureColourLegend }>()
 </script>
 
 <template>
   <div class="cahier-figure__colour-scale" data-colour-scale-legend>
-    <p v-if="props.afficherTitre" class="cahier-colour-scale__title type-figure-label">{{ props.legend.title }}</p>
     <EchelleCouleurBar
       :colors="props.legend.colors"
       :tick-labels="props.legend.tickLabels"

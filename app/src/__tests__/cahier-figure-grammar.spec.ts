@@ -432,6 +432,37 @@ describe('grammaire de Figure - échelle de couleur numérique (#1336)', () => {
     }
   })
 
+  it('une étendue nulle donne une seule classe à cette valeur, jamais des bornes inventées', async () => {
+    const { computeNumericColourScale, echelleNumerique } = await import('../cahier/figure/grammar')
+    const out = computeNumericColourScale(new Map([['a', 7], ['b', 7]]), seq(), 'T')!
+    expect(out.bounds).toEqual([7, 7])
+    expect(out.legend.bands).toHaveLength(1)
+    expect(out.legend.bands[0]!.label).toBe('7')
+    expect(out.legend.ticks).toEqual([7])
+    expect(new Set(out.pointColors.values()).size).toBe(1)
+    const barre = echelleNumerique(7, 7, seq())
+    expect(barre.colors).toHaveLength(1)
+    expect(barre.tickLabels).toEqual(['7'])
+  })
+
+  it('recolorer un modèle donne le même résultat qu une recomposition complète', async () => {
+    const { composeFigure, recolourFigure } = await import('../cahier/figure/grammar')
+    const avant: CahierFigureSpec = spec({
+      encodings: { x: xCell, y: yCell, colour: xCell },
+      colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } },
+    })
+    const base = composeFigure({ spec: avant, reference: atelierReferenceFixture, cohorts, discovery })
+    const apres: CahierFigureSpec = {
+      ...avant,
+      colours: { scale: { preset: 'corail-indigo', mode: 'classes', classes: 6, center: { kind: 'zero' } } },
+    }
+    const recolore = recolourFigure(base, apres)!
+    const complet = composeFigure({ spec: apres, reference: atelierReferenceFixture, cohorts, discovery })
+    expect(recolore.points.map((point) => point.fill)).toEqual(complet.points.map((point) => point.fill))
+    expect(recolore.colourLegend).toEqual(complet.colourLegend)
+    expect(recolore.legend.entries).toEqual(complet.legend.entries)
+  })
+
   describe('divergente : le milieu est toujours une borne de classe (décision du 2026-12-08)', () => {
     it('milieu dans l\'étendue : classes réparties au prorata, milieu en borne, intervalles égaux de chaque côté', async () => {
       const { computeNumericColourScale } = await import('../cahier/figure/grammar')

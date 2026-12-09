@@ -21,6 +21,13 @@ const props = defineProps<{
 const positions = computed(() => props.tickPositions
   ?? (props.tickLabels ?? []).map((_, i, all) => (all.length <= 1 ? 0 : i / (all.length - 1))))
 const ticks = computed(() => (props.compact ? [] : (props.tickLabels ?? [])))
+/** Continu : un vrai dégradé CSS, arrêts pris à la source unique des couleurs. */
+const gradient = computed(() => {
+  const colors = props.colors
+  if (!colors.length) return 'none'
+  const last = Math.max(1, colors.length - 1)
+  return `linear-gradient(to right, ${colors.map((color, i) => `${color} ${Math.round((i / last) * 10000) / 100}%`).join(', ')})`
+})
 </script>
 
 <template>
@@ -33,7 +40,12 @@ const ticks = computed(() => (props.compact ? [] : (props.tickLabels ?? [])))
   >
     <div class="echelle-couleur__barre" aria-hidden="true">
       <span
-        v-for="(color, index) in props.colors"
+        v-if="props.mode === 'continu'"
+        class="echelle-couleur__gradient"
+        :style="{ backgroundImage: gradient }"
+      />
+      <span
+        v-for="(color, index) in props.mode === 'continu' ? [] : props.colors"
         :key="`${index}-${color}`"
         class="echelle-couleur__case"
         :style="{ backgroundColor: color }"
@@ -47,6 +59,7 @@ const ticks = computed(() => (props.compact ? [] : (props.tickLabels ?? [])))
         :class="{
           'echelle-couleur__graduation--first': index === 0,
           'echelle-couleur__graduation--last': index === ticks.length - 1,
+          'echelle-couleur__graduation--seule': ticks.length === 1,
         }"
         :style="{ left: `${(positions[index] ?? 0) * 100}%` }"
       >{{ label }}</span>
@@ -61,8 +74,10 @@ const ticks = computed(() => (props.compact ? [] : (props.tickLabels ?? [])))
 .echelle-couleur[data-compact] { max-width: none; margin-inline: 0; }
 .echelle-couleur__barre { display: flex; width: 100%; height: 10px; overflow: hidden; border-radius: 2px; }
 .echelle-couleur__case { flex: 1 1 0; min-width: 0; }
+.echelle-couleur__gradient { flex: 1 1 auto; min-width: 0; }
 .echelle-couleur__graduations { position: relative; display: block; height: 1.3em; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); }
 .echelle-couleur__graduation { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .echelle-couleur__graduation--first { transform: none; }
 .echelle-couleur__graduation--last { transform: translateX(-100%); }
+.echelle-couleur__graduation--seule { transform: translateX(-50%); }
 </style>

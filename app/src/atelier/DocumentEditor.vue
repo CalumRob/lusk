@@ -11,7 +11,8 @@ import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
-import { composeFigure } from '@/cahier/figure/grammar'
+import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
+import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
@@ -225,12 +226,14 @@ watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
 
 /**
  * Le modèle composé de la Figure sélectionnée, calculé une fois par
- * (spec, cohortes, référence) : la boîte à outils en dérive ses catégories et
- * son étendue de Couleur sans recomposer à chaque transaction.
+ * (spec sans les couleurs, cohortes, référence, découverte) : une échelle
+ * change sans relire les données, elle recolore le modèle déjà composé.
  */
-let modeleCacheCle = ''
+let modeleCacheBase = ''
+let modeleCacheCouleurs = ''
 let modeleCacheCohortes: readonly unknown[] | null = null
 let modeleCacheReference: readonly unknown[] | null = null
+let modeleCacheDiscovery: readonly unknown[] | null = null
 let modeleCache: import('@/cahier/figure/grammar').FigureModel | null = null
 function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | null {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
@@ -239,11 +242,23 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   const cohorts = figureCtx.cohorts.value as readonly unknown[]
   const discovery = figureCtx.discovery.value
   if (!reference || !discovery) return null
-  const cle = JSON.stringify(spec)
-  if (modeleCache && cle === modeleCacheCle && cohorts === modeleCacheCohortes && reference === modeleCacheReference) return modeleCache
-  modeleCacheCle = cle
+  const base = JSON.stringify({ ...spec, colours: undefined })
+  const couleurs = JSON.stringify(spec.colours ?? null)
+  const memeDonnees = modeleCache !== null && base === modeleCacheBase &&
+    cohorts === modeleCacheCohortes && reference === modeleCacheReference && discovery === modeleCacheDiscovery
+  if (memeDonnees) {
+    if (couleurs !== modeleCacheCouleurs) {
+      modeleCacheCouleurs = couleurs
+      modeleCache = recolourFigure(modeleCache!, spec)
+        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+    }
+    return modeleCache
+  }
+  modeleCacheBase = base
+  modeleCacheCouleurs = couleurs
   modeleCacheCohortes = cohorts
   modeleCacheReference = reference
+  modeleCacheDiscovery = discovery as readonly unknown[]
   modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
   return modeleCache
 }
@@ -252,32 +267,15 @@ const figureMarkColor = computed(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   return spec?.colours?.mark ?? null
 })
-const figureCategories = computed(() => {
-  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
-  if (!spec || !spec.encodings?.colour || !figureCtx) return [] as Array<{ key: string; label: string; color: string }>
-  // Les catégories sont celles que l'auteur a nommées, jamais toutes les
-  // valeurs d'une variable numérique (une commune par point).
-  const stored = spec.colours?.categories
-  if (stored && Object.keys(stored).length) {
-    return Object.entries(stored).map(([key, color]) => ({ key, label: key, color }))
-  }
-  if (spec.colours?.scale) return [] as Array<{ key: string; label: string; color: string }>
-  const modele = selectedFigureModel()
-  // Une échelle numérique (même par défaut) a sa propre légende : pas de
-  // catégories pour chacune de ses classes.
-  if (modele?.colourLegend) return [] as Array<{ key: string; label: string; color: string }>
-  const entries = modele?.legend.entries ?? []
-  // Des cases de couleur numérique (band-*) ne sont pas des catégories : la
-  // barre de l'échelle les montre déjà.
-  if (entries.some((entry) => entry.key.startsWith('band-'))) return [] as Array<{ key: string; label: string; color: string }>
-  if (!entries.length) return [] as Array<{ key: string; label: string; color: string }>
-  const palette = ['#57726f', '#b36a5e', '#6aa0a0', '#c2a13d', '#7a6a9a', '#5f8f6a']
-  return entries.map((entry, index) => ({
-    key: entry.key,
-    label: entry.label,
-    color: entry.color ?? palette[index % palette.length]!,
-  }))
-})
+const figureCategories = computed(() => categoriesFigure(
+  (figureAttrs.value?.spec ?? null) as CahierFigureSpec | null,
+  selectedFigureModel(),
+))
+/** Numérique ou catégorielle, depuis les données de la Couleur, jamais d'une liste. */
+const figureColourType = computed(() => typeCouleurFigure(
+  (figureAttrs.value?.spec ?? null) as CahierFigureSpec | null,
+  selectedFigureModel(),
+))
 
 /** L'étendue des valeurs de Couleur montrées, pour dessiner la barre identique à la légende. */
 const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
@@ -345,6 +343,7 @@ const toolbarState = computed(() => ({
   figureAttrs: figureAttrs.value,
   figureMarkColor: figureMarkColor.value,
   figureCategories: figureCategories.value,
+  figureColourType: figureColourType.value,
   figureColourDomain: figureColourDomain.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
@@ -419,19 +418,8 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    const colours: FigureColours = { ...(spec.colours ?? {}) }
-    if (change.scale !== undefined) {
-      if (change.scale) colours.scale = change.scale as FigureColours['scale']
-      else delete colours.scale
-    }
-    if (change.categories !== undefined) {
-      if (change.categories && Object.keys(change.categories).length) colours.categories = change.categories
-      else delete colours.categories
-    }
-    if (Object.keys(colours).length === 0) delete spec.colours
-    else spec.colours = colours
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specAvecCouleurs(spec, change as any) })
   },
   /** Retire une variable : la Cellule et, pour Couleur, l'échelle qui la décrit. */
   removeFigureEncoding: (encoding: FigureEncoding) => {
@@ -439,17 +427,8 @@ const toolbarActions = {
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
-    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    const encodings = { ...spec.encodings }
-    delete encodings[encoding]
-    spec.encodings = encodings
-    if (encoding === 'colour' && spec.colours) {
-      const colours: FigureColours = { ...spec.colours }
-      delete colours.scale
-      if (Object.keys(colours).length === 0) delete spec.colours
-      else spec.colours = colours
-    }
-    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
   },
   editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
@@ -508,6 +487,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-attrs="figureAttrs"
         :figure-mark-color="figureMarkColor"
         :figure-categories="figureCategories"
+        :figure-colour-type="figureColourType"
         :figure-colour-domain="figureColourDomain"
         :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
         @bold="toolbarActions.bold()"
@@ -541,8 +521,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
-        @set-figure-colours="(v: any) => toolbarActions.setFigureColours(v)"
-        @remove-figure-encoding="(enc: any) => toolbarActions.removeFigureEncoding(enc)"
+        @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => toolbarActions.setFigureColours(v)"
+        @remove-figure-encoding="(enc: FigureEncoding) => toolbarActions.removeFigureEncoding(enc)"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"

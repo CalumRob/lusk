@@ -10,8 +10,6 @@ const props = defineProps<{
   colors: readonly string[]
   ticks?: readonly number[]
   tickLabels?: readonly string[]
-  /** Optional 0–1 position of each tick along the ramp; evenly spread when absent. */
-  tickPositions?: readonly number[]
   note: string
   ariaLabel?: string
 }>()
@@ -44,13 +42,11 @@ const accessibleLabel = computed(() => props.ariaLabel ?? [
         :style="{ backgroundColor: color }"
       />
     </div>
-    <div class="cahier-map-legend__ticks" :class="{ 'cahier-map-legend__ticks--placed': Boolean(props.tickPositions) }" aria-hidden="true">
+    <div class="cahier-map-legend__ticks" aria-hidden="true">
       <span
         v-for="(label, index) in labels"
         :key="`${index}-${label}`"
         class="cahier-map-legend__tick"
-        :class="props.tickPositions ? { 'cahier-map-legend__tick--first': index === 0, 'cahier-map-legend__tick--last': index === labels.length - 1 } : undefined"
-        :style="props.tickPositions ? { left: `${(props.tickPositions[index] ?? 0) * 100}%` } : undefined"
       >{{ label }}</span>
     </div>
     <p class="cahier-map-legend__note cahier-evidence-source">{{ props.note }}</p>
@@ -67,9 +63,5 @@ const accessibleLabel = computed(() => props.ariaLabel ?? [
 .cahier-map-legend__swatch--first { border-radius: 4px 0 0 4px; }
 .cahier-map-legend__swatch--last { border-radius: 0 4px 4px 0; }
 .cahier-map-legend__ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
-.cahier-map-legend__ticks--placed { position: relative; display: block; height: 1.4em; }
-.cahier-map-legend__ticks--placed .cahier-map-legend__tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-.cahier-map-legend__ticks--placed .cahier-map-legend__tick--first { transform: none; }
-.cahier-map-legend__ticks--placed .cahier-map-legend__tick--last { transform: translateX(-100%); }
 .cahier-map-legend__note { text-align: center; }
 </style>

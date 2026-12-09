@@ -8,13 +8,15 @@ import {
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
-import type { FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel } from '@/atelier/celluleLabels'
 import {
   FIGURE_CHOISIR_LABEL,
-  FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
+  FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
+  FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
   FIGURE_ECHELLE_SEQUENTIELLE_LABEL, FIGURE_ECHELLE_DIVERGENTE_LABEL,
+  FIGURE_PALETTES_LABEL, FIGURE_PERSONNALISE_LABEL, FIGURE_TEINTES_PANEL_LABEL,
   FIGURE_RENDU_LABEL, FIGURE_TEINTES_LABEL, FIGURE_TEINTE_BAS_LABEL,
   FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL, FIGURE_TEINTE_MILIEU_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
@@ -55,6 +57,7 @@ const props = defineProps<{
   figureAttrs?: Record<string, unknown> | null
   figureMarkColor?: string | null
   figureCategories?: Array<{ key: string; label: string; color: string }>
+  figureColourType?: 'numerique' | 'categoriel' | null
   figureColourDomain?: { min: number; max: number } | null
   figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
 }>()
@@ -113,9 +116,11 @@ const figurePrereglageLabel = computed(() => {
   return FIGURE_PREREGLAGES.find((p) => p.id === id)?.label ?? ''
 })
 
+const figureSpec = computed(() => (props.figureAttrs?.spec ?? null) as CahierFigureSpec | null)
+
 const figureDisplay = computed(() => {
-  const spec = (props.figureAttrs as any)?.spec
-  const d = spec?.display ?? {}
+  const spec = figureSpec.value
+  const d: Partial<FigureDisplay> = spec?.display ?? {}
   return {
     title: d.title !== false,
     subtitle: d.subtitle !== false,
@@ -125,11 +130,10 @@ const figureDisplay = computed(() => {
   }
 })
 
-const figureSpec = computed(() => ((props.figureAttrs as any)?.spec ?? null) as any)
 /** Les encodages que le Préréglage de la Figure déclare requis : jamais retirables. */
 const encodagesRequis = computed<readonly FigureEncoding[]>(() =>
   FIGURE_PREREGLAGES.find((p) => p.id === figureSpec.value?.prereglage)?.encodings ?? [])
-const figureColourCell = computed(() => figureSpec.value?.encodings?.colour ?? null)
+const figureColourCell = computed(() => figureSpec.value?.encodings.colour ?? null)
 const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? null)
 
 /* ------------------------------------------------- échelles de couleur (#1336) */
@@ -138,8 +142,8 @@ const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? nul
 const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const paletteEchelle = computed(() => couleursEchelle(echelle.value))
-/** Le mode catégoriel : une palette choisie, aucune échelle numérique. */
-const categoriel = computed(() => !figureColourScale.value && (props.figureCategories?.length ?? 0) > 0)
+/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. */
+const categoriel = computed(() => props.figureColourType === 'categoriel')
 const teintesPerso = computed(() => teintesPersonnalisees(echelle.value))
 const teinteActive = ref(0)
 const reglagesOuverts = ref(false)
@@ -306,8 +310,8 @@ function onFontFamilyChange(ev: Event) {
 const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite', normal: 'Normale' }
 
 /** The reader-facing name of an encoding's Cellule, through the one labelling module. */
-function encodingLabel(enc: FigureEncoding): string {
-  const cell = (props.figureAttrs as any)?.spec?.encodings?.[enc]
+const encodingLabel = (enc: FigureEncoding): string => {
+  const cell = figureSpec.value?.encodings?.[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
   const res = (props.figureDiscovery ?? []).find((r) => r.resource_id === cell.resource)
   const lbl = celluleLabel(res as any, cell)
@@ -465,7 +469,7 @@ function encodingLabel(enc: FigureEncoding): string {
             </button>
             <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
               <div v-if="!figureColourCell" class="ed-group" aria-label="Couleur">
-                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" aria-label="Couleur du repère" @mousedown.prevent @click="toggle('figureColor')">Couleur du repère <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong)' }"></span></button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" :aria-label="FIGURE_COULEUR_REPERE_LABEL" @mousedown.prevent @click="toggle('figureColor')">{{ FIGURE_COULEUR_REPERE_LABEL }} <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong)' }"></span></button>
               </div>
 
               <div v-if="figureColourCell" class="ed-scale" aria-label="Échelle de couleur">
@@ -511,8 +515,8 @@ function encodingLabel(enc: FigureEncoding): string {
                 </template>
 
                 <div v-else-if="(figureCategories?.length ?? 0) > 0" class="ed-field">
-                  <span class="ed-panel__label">Catégories</span>
-                  <div class="ed-group ed-group--categories" aria-label="Couleurs des catégories">
+                  <span class="ed-panel__label">{{ FIGURE_CATEGORIES_LABEL }}</span>
+                  <div class="ed-group ed-group--categories" :aria-label="FIGURE_CATEGORIES_LABEL">
                     <button v-for="cat in figureCategories" :key="cat.key" type="button" class="ed-btn ed-btn--text ed-btn--category" :aria-pressed="ouvert === 'figureCategory' && categorieOuverte === cat.key" @mousedown.prevent @click="categorieOuverte = cat.key; toggle('figureCategory')">
                       <span class="ed-swatch ed-swatch--inline" :style="{ background: cat.color }"></span>
                       <span>{{ cat.label }}</span>
@@ -526,7 +530,7 @@ function encodingLabel(enc: FigureEncoding): string {
       </div>
     </div>
 
-    <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du repère">
+    <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
       <div class="ed-swatches">
           <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
         </div>
@@ -536,9 +540,9 @@ function encodingLabel(enc: FigureEncoding): string {
       </div>
     </div>
 
-    <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur de catégorie">
+    <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
       <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
+          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
         </div>
       <div class="ed-panel__actions">
         <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
@@ -547,7 +551,7 @@ function encodingLabel(enc: FigureEncoding): string {
     </div>
 
 
-    <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" aria-label="Préréglages d'échelle">
+    <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
       <template v-if="!categoriel">
         <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
         <div class="ed-presets">
@@ -581,7 +585,7 @@ function encodingLabel(enc: FigureEncoding): string {
         </div>
       </template>
       <template v-else>
-        <span class="ed-panel__label">Palettes</span>
+        <span class="ed-panel__label">{{ FIGURE_PALETTES_LABEL }}</span>
         <div class="ed-presets">
           <button
             v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
@@ -603,7 +607,7 @@ function encodingLabel(enc: FigureEncoding): string {
         :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
         @mousedown.prevent
         @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
-      >Personnalisé…</button>
+      >{{ FIGURE_PERSONNALISE_LABEL }}</button>
       <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
         <div class="ed-swatches">
           <button

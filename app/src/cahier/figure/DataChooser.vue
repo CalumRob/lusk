@@ -12,7 +12,7 @@ import { computed, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import {
-  ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT, FIGURE_AUCUNE_LABEL,
+  ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT,
   FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
   FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_CHARGEMENT_COURT_TEXT,
@@ -554,13 +554,12 @@ function onLevelChange(next: FigureLevel): void {
 
           <div class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL">
             <button
-              v-if="activeEncoding && !isRequired(activeEncoding)"
+              v-if="activeEncoding && !isRequired(activeEncoding) && draftEncodings[activeEncoding]"
               type="button"
               class="choix-donnees__item choix-donnees__item--aucune"
-              :aria-pressed="!draftEncodings[activeEncoding]"
-              @click="clearEncoding(activeEncoding!); const n = nextRequiredEmpty(activeEncoding); if (n) selectEncoding(n)"
+              @click="retirerEncodage(activeEncoding!)"
             >
-              <span class="choix-donnees__item-label">{{ FIGURE_AUCUNE_LABEL }}</span>
+              <span class="choix-donnees__item-label">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</span>
             </button>
             <div v-for="group in filteredGroups" :key="group.id" class="choix-donnees__groupe">
               <p class="choix-donnees__theme">{{ group.label }}</p>
@@ -620,13 +619,13 @@ function onLevelChange(next: FigureLevel): void {
             <div class="choix-donnees__detail-actions">
               <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
               <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
-              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
+              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
             </div>
           </template>
 
           <template v-else>
             <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
-            <button v-if="activeEncoding && !isRequired(activeEncoding)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
+            <button v-if="activeEncoding && !isRequired(activeEncoding) && draftEncodings[activeEncoding]" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
           </template>
         </div>
       </template>

@@ -33,7 +33,7 @@ import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureEncoding } from '@/cahier/figure/types'
 import { nextFigureId } from '@/cahier/document'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
@@ -546,6 +546,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-attrs="editorRef!.toolbarState.figureAttrs"
                 :figure-mark-color="editorRef!.toolbarState.figureMarkColor"
                 :figure-categories="editorRef!.toolbarState.figureCategories"
+                :figure-colour-type="editorRef!.toolbarState.figureColourType"
                 :figure-colour-domain="editorRef!.toolbarState.figureColourDomain"
                 :figure-discovery="(discovery ?? []) as any"
                 @bold="editorRef!.toolbarActions.bold()"
@@ -579,8 +580,8 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-attr="(name: string, value: unknown) => editorRef!.toolbarActions.setFigureAttr(name, value)"
                 @set-figure-mark-color="(v: string | null) => editorRef!.toolbarActions.setFigureMarkColor(v)"
                 @set-figure-category-color="(key: string, v: string | null) => editorRef!.toolbarActions.setFigureCategoryColor(key, v)"
-                @set-figure-colours="(v: any) => editorRef!.toolbarActions.setFigureColours(v)"
-                @remove-figure-encoding="(enc: any) => editorRef!.toolbarActions.removeFigureEncoding(enc)"
+                @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => editorRef!.toolbarActions.setFigureColours(v)"
+                @remove-figure-encoding="(enc: FigureEncoding) => editorRef!.toolbarActions.removeFigureEncoding(enc)"
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"

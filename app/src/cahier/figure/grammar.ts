@@ -13,6 +13,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
 import { valeurAffichage } from '@/payload/selectors'
+import { melangerOklab } from '@/carte/couleurs'
 import { celluleStatusReason } from '@/payload/celluleStatus'
 import type { ThemeMetadata, Territoire } from '@/payload/types'
 import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
@@ -153,21 +154,20 @@ function hexToRgb(color: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-function rgbToHex([r, g, b]: [number, number, number]): string {
-  const h = (n: number) => Math.round(n).toString(16).padStart(2, '0')
-  return `#${h(r)}${h(g)}${h(b)}`
-}
-
 function mixColors(a: string, b: string, t: number): string {
   const ca = hexToRgb(a)
   const cb = hexToRgb(b)
   if (!ca || !cb) return t < 0.5 ? a : b
   const p = clamp01(t)
-  return rgbToHex([
-    ca[0] + (cb[0] - ca[0]) * p,
-    ca[1] + (cb[1] - ca[1]) * p,
-    ca[2] + (cb[2] - ca[2]) * p,
-  ])
+  // Le mélange des jetons est en OKLab (DESIGN.md §2) : le même helper que la carte.
+  return melangerOklab(normaliserHex(b), normaliserHex(a), p)
+}
+
+/** Un hex à 6 chiffres (le helper de la carte n'accepte que celui-là). */
+function normaliserHex(color: string): string {
+  const propre = color.trim().replace(/^#/, '')
+  if (propre.length === 3) return '#' + propre.split('').map((c) => c + c).join('')
+  return '#' + propre
 }
 
 function interpolateColors(colors: readonly string[], t: number): string {
@@ -196,10 +196,9 @@ function formatBound(value: number): string {
 }
 
 function equalIntervalBounds(min: number, max: number, classes: number): number[] {
+  // Étendue nulle : une seule classe, à la valeur montrée (jamais des bornes inventées).
+  if (max === min) return [min, min]
   if (classes <= 1) return [min, max]
-  if (max === min) {
-    return Array.from({ length: classes + 1 }, (_, i) => min + i)
-  }
   const step = (max - min) / classes
   return Array.from({ length: classes + 1 }, (_, i) => min + step * i)
 }
@@ -292,30 +291,41 @@ export function echelleNumerique(
   const scale = echelleEffective(scaleIn)
   const kind = typeEchelle(scale)
   const palette = couleursEchelle(scale)
-  const center = milieuEchelle(scale, min, max)
+  const etendueNulle = max === min
+  const center = etendueNulle ? null : milieuEchelle(scale, min, max)
   const centerFraction = center === null || max === min ? null : clamp01((center - min) / (max - min))
   const fraction = centerFraction ?? 0.5
-  const bounds = classBounds(min, max, scale.classes, center)
+  const classes = etendueNulle ? 1 : scale.classes
+  const bounds = classBounds(min, max, classes, center)
   const ramp = rampeContinu(palette, centerFraction)
   const colors = scale.mode === 'continu'
     ? ramp
-    : Array.from({ length: scale.classes }, (_, i) => couleurAuRang(palette, fraction, (i + 0.5) / scale.classes))
+    : Array.from({ length: classes }, (_, i) => couleurAuRang(palette, fraction, (i + 0.5) / classes))
   const milieuInterieur = centerFraction !== null && centerFraction > 0 && centerFraction < 1
-  const ticks = scale.mode === 'classes'
-    ? bounds
-    : milieuInterieur ? [min, center!, max] : [min, max]
-  const tickPositions = scale.mode === 'classes'
-    ? bounds.map((_, i) => i / scale.classes)
-    : milieuInterieur ? [0, centerFraction!, 1] : undefined
-  const note = scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
-    ? figureSeuilChoisiLabel(formatBound(scale.center.value))
-    : undefined
+  const ticks = etendueNulle
+    ? [min]
+    : scale.mode === 'classes'
+      ? bounds
+      : milieuInterieur ? [min, center!, max] : [min, max]
+  const tickPositions = etendueNulle
+    ? [0.5]
+    : scale.mode === 'classes'
+      ? bounds.map((_, i) => i / classes)
+      : milieuInterieur ? [0, centerFraction!, 1] : undefined
+  const note = noteSeuil(scale)
   return {
     kind, mode: scale.mode, min, max, center, centerFraction, bounds, colors, ramp, ticks,
     tickLabels: ticks.map(formatBound),
     ...(tickPositions ? { tickPositions } : {}),
     ...(note ? { note } : {}),
   }
+}
+
+/** « Seuil choisi : … » pour un milieu saisi seulement (une seule formule). */
+function noteSeuil(scale: FigureColourScale, unit?: string | null): string | undefined {
+  if (scale.center?.kind !== 'value' || !Number.isFinite(scale.center.value)) return undefined
+  const valeur = formatBound(scale.center.value)
+  return figureSeuilChoisiLabel(unit ? `${valeur} ${unit}` : valeur)
 }
 
 export interface FigureColourScaleComputation {
@@ -354,15 +364,15 @@ export function computeNumericColourScale(
   }
   const bands: FigureColourBand[] = echelle.mode === 'continu' ? [] : Array.from({ length: echelle.colors.length }, (_, i) => ({
     key: `band-${i}`,
-    label: `${formatBound(echelle.bounds[i]!)} → ${formatBound(echelle.bounds[i + 1]!)}`,
+    label: echelle.bounds[i] === echelle.bounds[i + 1]
+      ? formatBound(echelle.bounds[i]!)
+      : `${formatBound(echelle.bounds[i]!)} → ${formatBound(echelle.bounds[i + 1]!)}`,
     color: echelle.colors[i]!,
     from: echelle.bounds[i]!,
     to: echelle.bounds[i + 1]!,
   }))
 
-  const note = echelle.center !== null && scale.center?.kind === 'value' && Number.isFinite(scale.center.value)
-    ? figureSeuilChoisiLabel(unit ? `${formatBound(scale.center.value)} ${unit}` : formatBound(scale.center.value))
-    : undefined
+  const note = noteSeuil(scale, unit)
   return {
     bounds: echelle.bounds,
     colors: echelle.colors,

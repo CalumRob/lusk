@@ -12,6 +12,7 @@
  */
 
 import { GROUPES_COULEURS_PREDEFINIES } from '../palettesCouleurs'
+import { ANCRAGES_THEMES, COULEUR_CORAL, COULEUR_NEUTRE_ZERO, rolesRampesTheme } from '@/carte/couleurs'
 import type { FigureColourScale, FigureColourScaleKind } from './types'
 
 export interface PresetEchelleCouleur {
@@ -25,22 +26,31 @@ export interface PresetEchelleCouleur {
 /** Le préréglage des teintes libres, écrites par l'auteur. */
 export const PRESET_PERSONNALISE = 'personnalise'
 
+/** La rampe d'un thème : ses rôles lavis → fort, les mêmes que les jetons. */
+function rampeTheme(ancre: string): [string, string] {
+  const { wash, strong } = rolesRampesTheme(ancre)
+  return [wash, strong]
+}
+
+/** Le pôle négatif de toute rampe divergente (corail, ADR-0019), au rôle fort. */
+const POLE_CORAL = rolesRampesTheme(COULEUR_CORAL).strong
+
 /**
- * Les rampes séquentielles : le clair des rôles éditoriaux puis leur teinte
- * pleine. Miroir des ancrages de thème (`carte/couleurs.ts`) et des jetons.
+ * Les rampes séquentielles : le lavis puis la teinte forte des ancrages de
+ * thème, comme les jetons de `tokens.css` (aucune teinte écrite ici).
  */
 export const PRESETS_ECHELLES_SEQUENTIELLES: readonly PresetEchelleCouleur[] = [
-  { id: 'terracotta', label: 'Terracotta', kind: 'sequentielle', colors: ['#f5f2ef', '#7c604c'] },
-  { id: 'indigo', label: 'Indigo', kind: 'sequentielle', colors: ['#eff1f7', '#595a7d'] },
-  { id: 'vert-bleu', label: 'Vert-bleu', kind: 'sequentielle', colors: ['#eef6f7', '#3f6b76'] },
-  { id: 'ambre', label: 'Ambre', kind: 'sequentielle', colors: ['#fbf7ee', '#8a6a24'] },
+  { id: 'terracotta', label: 'Terracotta', kind: 'sequentielle', colors: rampeTheme(ANCRAGES_THEMES.habitat) },
+  { id: 'indigo', label: 'Indigo', kind: 'sequentielle', colors: rampeTheme(ANCRAGES_THEMES.demographie) },
+  { id: 'vert-bleu', label: 'Vert-bleu', kind: 'sequentielle', colors: rampeTheme(ANCRAGES_THEMES.mobilite) },
+  { id: 'ambre', label: 'Ambre', kind: 'sequentielle', colors: rampeTheme(ANCRAGES_THEMES.economie) },
 ]
 
 /** Les rampes divergentes : corail (bas), neutre au milieu, teinte (haut). */
 export const PRESETS_ECHELLES_DIVERGENTES: readonly PresetEchelleCouleur[] = [
-  { id: 'corail-indigo', label: 'Corail ↔ Indigo', kind: 'divergente', colors: ['#6b3745', '#f2f5f4', '#595a7d'] },
-  { id: 'corail-terracotta', label: 'Corail ↔ Terracotta', kind: 'divergente', colors: ['#6b3745', '#f2f5f4', '#7c604c'] },
-  { id: 'corail-vert-bleu', label: 'Corail ↔ Vert-bleu', kind: 'divergente', colors: ['#6b3745', '#f2f5f4', '#3f6b76'] },
+  { id: 'corail-indigo', label: 'Corail ↔ Indigo', kind: 'divergente', colors: [POLE_CORAL, COULEUR_NEUTRE_ZERO, rampeTheme(ANCRAGES_THEMES.demographie)[1]] },
+  { id: 'corail-terracotta', label: 'Corail ↔ Terracotta', kind: 'divergente', colors: [POLE_CORAL, COULEUR_NEUTRE_ZERO, rampeTheme(ANCRAGES_THEMES.habitat)[1]] },
+  { id: 'corail-vert-bleu', label: 'Corail ↔ Vert-bleu', kind: 'divergente', colors: [POLE_CORAL, COULEUR_NEUTRE_ZERO, rampeTheme(ANCRAGES_THEMES.mobilite)[1]] },
 ]
 
 export const PRESETS_ECHELLES: readonly PresetEchelleCouleur[] = [
@@ -89,16 +99,14 @@ export function presetEchelle(id: string | undefined): PresetEchelleCouleur | un
 
 /** Le type d'une échelle : un préréglage le porte, un personnalisé le tient de ses 3 couleurs. */
 export function typeEchelle(scale: FigureColourScale): FigureColourScaleKind {
-  const preset = presetEchelle(scale.preset)
-  if (preset) return preset.kind
-  return (scale.colors?.length ?? 0) >= 3 ? 'divergente' : 'sequentielle'
+  return typeEchelleDepuisPreset(scale.preset, scale.colors)
 }
 
 export function estDivergente(scale: FigureColourScale): boolean {
   return typeEchelle(scale) === 'divergente'
 }
 
-/** Le type d'une échelle depuis son seul préréglage (schéma du document). */
+/** Le type d'une échelle depuis son seul préréglage (schéma du document) : l'unique règle. */
 export function typeEchelleDepuisPreset(preset: string, colors?: readonly unknown[]): FigureColourScaleKind {
   const p = presetEchelle(preset)
   if (p) return p.kind
@@ -109,7 +117,8 @@ export function typeEchelleDepuisPreset(preset: string, colors?: readonly unknow
 export function couleursEchelle(scale: FigureColourScale): readonly string[] {
   const preset = presetEchelle(scale.preset)
   if (preset) return preset.colors
-  return scale.colors?.length ? scale.colors : ECHELLE_COULEUR_DEFAUT.colors ?? ['#f5f2ef', '#7c604c']
+  if (scale.colors?.length) return scale.colors
+  return PRESETS_ECHELLES_SEQUENTIELLES[0]!.colors
 }
 
 /** Une échelle complète : les défauts comblent ce que le document ne porte pas. */
