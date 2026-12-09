@@ -96,7 +96,7 @@ def test_production_api_and_producer_grammar_have_no_typed_reading_registration(
         source = path.read_text(encoding="utf-8")
         assert "typed_reading" not in source, path
         assert "selected_reading" not in source, path
-    for path in (ROOT / "pipeline/inst/extdata/theme-metadata").glob("theme_*.json"):
+    for path in (ROOT / "app/src/payload/theme-metadata").glob("theme_*.json"):
         source = path.read_text(encoding="utf-8")
         assert "typed_reading" not in source, path
         assert "selected_reading" not in source, path

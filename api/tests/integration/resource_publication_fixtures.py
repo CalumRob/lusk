@@ -8,7 +8,7 @@ from pathlib import Path
 from api.tests.integration.resource_publication_helper import publish_resource
 
 
-DEFAULT_METADATA = Path(__file__).resolve().parents[3] / "pipeline/inst/extdata/theme-metadata"
+DEFAULT_METADATA = Path(__file__).resolve().parents[3] / "app/src/payload/theme-metadata"
 
 
 def _named(mapping, key):

@@ -23,7 +23,7 @@ CHANGED = (
     "places_stationnement_voiture_1000", "stations_service",
     "stations_service_1000", "bornes_recharge_1000", "bornes_ev_par_station_service",
 )
-METADATA = Path(__file__).parents[3] / "pipeline/inst/extdata/theme-metadata"
+METADATA = Path(__file__).parents[3] / "app/src/payload/theme-metadata"
 
 
 @pytest.fixture(scope="module")

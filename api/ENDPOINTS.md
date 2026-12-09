@@ -33,7 +33,8 @@ malformed or unknown request are never conflated.
 live, non-retired `resource_publication` rows × version-bound
 `resource_publication_descriptor` rows. It opens a read-only repeatable-read
 PostgreSQL snapshot. Retirement or a new publication appears on the next request
-without rebuilding the image; `theme-metadata` is not an API image input. A
+without rebuilding the image; the theme metadata is app-owned (#1374) and is
+not an API image input. A
 retired resource is omitted from discovery but remains admissible by name so its
 read returns the classified `503` above. Each resource's `sources` contains its
 declared native source identities, including producer-declared vintage IDs when

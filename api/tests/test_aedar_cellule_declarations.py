@@ -86,7 +86,7 @@ def _discover(tmp_path, mutate):
         json.dumps(contract, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "aedar-typequ-universe.json").write_text(
         json.dumps(universe, ensure_ascii=False), encoding="utf-8")
-    metadata = ROOT / "pipeline/inst/extdata/theme-metadata"
+    metadata = ROOT / "app/src/payload/theme-metadata"
     return discover_indicator_resources(metadata, tmp_path / "semantic-resource-contracts.json")
 
 

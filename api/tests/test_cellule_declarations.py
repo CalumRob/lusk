@@ -21,7 +21,7 @@ from api.tests.resource_catalogue_fixtures import default_resource_catalogue, di
 from api.resource_requests import ResourceReadItem
 from api.semantic_resource_reader import SemanticResourceReader
 
-METADATA = Path(__file__).parents[2] / "pipeline/inst/extdata/theme-metadata"
+METADATA = Path(__file__).parents[2] / "app/src/payload/theme-metadata"
 
 
 def _public(resource_id):

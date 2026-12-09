@@ -889,7 +889,7 @@ def test_aedar_measure_facet_declaration_fails_closed_when_incomplete(tmp_path):
     import json
     import shutil
     root = Path(__file__).resolve().parents[2]
-    metadata = root / "pipeline/inst/extdata/theme-metadata"
+    metadata = root / "app/src/payload/theme-metadata"
     contract = json.loads((root / "pipeline/inst/extdata/semantic-resource-contracts.json")
                           .read_text(encoding="utf-8"))
     shutil.copytree(metadata, tmp_path / "theme-metadata")

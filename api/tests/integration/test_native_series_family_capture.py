@@ -23,7 +23,7 @@ def test_native_series_family_capture(canonical_db_env, tmp_path, theme, indicat
     from fastapi.testclient import TestClient
     from api import main
 
-    metadata = json.loads((ROOT / f'pipeline/inst/extdata/theme-metadata/theme_{theme}.json').read_text(encoding='utf-8'))
+    metadata = json.loads((ROOT / f'app/src/payload/theme-metadata/theme_{theme}.json').read_text(encoding='utf-8'))
     page = metadata['indicator_pages'][indicator]
     route = metadata.get('owned_series_routes', {}).get(indicator, {})
     mean = route.get('comparison_contract', {}).get('statistic') == 'mean'

@@ -7,7 +7,7 @@ from api.tests.resource_catalogue_fixtures import default_resource_catalogue
 
 
 def test_mobility_producer_pages_declare_retained_levels_and_canonical_curve():
-    metadata_path = Path(__file__).parents[2] / "pipeline/inst/extdata/theme-metadata/theme_mobilite.json"
+    metadata_path = Path(__file__).parents[2] / "app/src/payload/theme-metadata/theme_mobilite.json"
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     published_path = Path(__file__).parents[2] / "public/data/theme_mobilite.json"
     published = json.loads(published_path.read_text(encoding="utf-8"))
@@ -29,7 +29,7 @@ def test_mobility_producer_pages_declare_retained_levels_and_canonical_curve():
 def test_owned_series_and_named_reference_are_producer_derived_resources():
     catalogue = default_resource_catalogue()
     metadata = json.loads((Path(__file__).parents[2] /
-        "pipeline/inst/extdata/theme-metadata/theme_mobilite.json").read_text(encoding="utf-8"))
+        "app/src/payload/theme-metadata/theme_mobilite.json").read_text(encoding="utf-8"))
     route = metadata["owned_series_routes"]["raccordement_courbe"]
     series = catalogue.resources_by_id["raccordement_courbe"]
     reference = catalogue.resources_by_id["raccordement_reference"]
