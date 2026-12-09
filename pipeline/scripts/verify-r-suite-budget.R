@@ -13,42 +13,21 @@ BUDGET_FILE_SECONDS <- 15
 
 EXCEPTIONS_BUDGET <- data.frame(
   fichier = c(
-    "test-apply-seam.R",
-    "test-apply-seam.R",
-    "test-apply-seam.R",
     "test-lock-attribution.R",
     "test-targets-raccordement.R",
-    "test-targets-raccordement.R",
-    "test-offre-tc-bridge.R",
-    "test-release-freeze.R",
-    "test-publish-scalar.R",
-    "test-splitter-aedar-canonical.R"
+    "test-targets-raccordement.R"
   ),
   test = c(
     NA_character_,
-    "real repo passes both seam audits (apply guarded, not allowlisted)",
-    "every DBI params list in R/ is positional (RPostgres contract)",
-    NA_character_,
     "discipline de cue : un second appel SAUTE tout, une entrée touchée n'invalide que la chaîne",
-    "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul",
-    NA_character_,
-    NA_character_,
-    "raccordement scalar projection binds its producer metadata, source vintage, and trajectory t0090",
-    NA_character_
+    "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul"
   ),
   raison = c(
-    "initial whole-repo parse-data seam and DBI audits; later structural audits reuse the cache",
-    "first structural audit parses its connection/write candidates and proves apply is guarded",
-    "first DBI-candidate parse-data audit; the positional contract covers every R source",
-    "one full targets network construction for report dependency edges; later files reuse it",
+    "one full targets network construction; later files reuse it",
     "execution is the contract: cue discipline across repeated makes; expires with #1129",
-    "execution is the contract: cron never recomputes after bootstrap; expires with #1129",
-    "ADR-0049 step 4 retires the offre_tc bridge; expires with ADR-0049 step 4",
-    "real digests_run dependency-edge assertion requires the distinct DB+profile network",
-    "#1163 committed-payload raccordement refusal; assertion intentionally unchanged",
-    "#1185 requires the real 235-TYPEQU canonical AEDAR writer/reader and its 470-part Parquet round-trip"
+    "execution is the contract: cron never recomputes after bootstrap; expires with #1129"
   ),
-  expiration = c(rep(NA_character_, 4L), "#1129", "#1129", "ADR-0049 step 4", NA_character_, NA_character_, NA_character_),
+  expiration = c(NA_character_, "#1129", "#1129"),
   stringsAsFactors = FALSE
 )
 
