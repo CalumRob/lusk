@@ -442,7 +442,7 @@ publier_economie <- function(donnees, cache = "data/raw", vintages = NULL,
 # un descripteur incomplet échoue FORT, en nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_ECONOMIE <- c(
   "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "directions", "metadata"
+  "construire_analytiques", "publier", "directions"
 )
 
 # verifier_descripteur_economie -------------------------------------------------
@@ -493,11 +493,7 @@ theme_economie <- function() {
     # la désirabilité par clé — la constante DIRECTIONS_ECONOMIE (l'audit
     # ordinal de l'issue #368 : aucune clé ne se repose sur le défaut
     # high-is-good, le chômage est low-is-good)
-    directions = DIRECTIONS_ECONOMIE,
-    # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("economie")
+    directions = DIRECTIONS_ECONOMIE
   )
   verifier_descripteur_economie(descripteur)
   descripteur

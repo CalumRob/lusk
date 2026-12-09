@@ -235,22 +235,18 @@ symbole_ns <- function(piece, paquet = "lusk") {
 }
 
 # grappe_theme ------------------------------------------------------------------
-# La grappe d'UN thème — construite depuis SON descripteur : download (mode
+# La grappe d'UN thème - construite depuis SON descripteur : download (mode
 # full/cron préservé, idempotent) -> fichiers du cache brut (fraîcheur par
-# contenu) -> construire -> vintages -> [compute] -> [métadonnées]. La
-# publication (publie_theme), la fusion partagée (fusion_themes) et le
-# rapport de run (rapport_theme) vivent dans le câblage commun ci-dessous —
-# les fichiers partagés qu'ils écrivent doivent être déterministes (chaînes).
+# contenu) -> construire -> vintages -> [compute] -> [raccordement].
+# Depuis #1354 aucune publication n'est câblée ici (payloads, métadonnées,
+# rapports) : le graphe ne produit plus que des faits et leurs verrous.
 # Les seams se dispatchent sur les TRAITS du descripteur, jamais sur les noms
 # de thèmes :
-#   - `metadata` (issue #311) : un target publie theme_<theme>.json quand le
-#     descripteur le déclare ;
-#   - `publier` (issue #97) : dispatché par publie_theme — un thème qui
-#     expose `publier` n'a PAS de target compute ici : son seam produit le
-#     payload lui-même, à l'identique de run_pipeline ;
+#   - `publier` (issue #97) : un thème qui l'expose n'a PAS de target compute
+#     ici : son seam produit le payload lui-même (sans écriture depuis #1354) ;
 #   - la SIGNATURE de `vintages` (issue #19) : le cache atteint le builder
 #     qui le déclare (vintages_habitat lit la date de pull des DPE sur le
-#     mtime du cache) — le même dispatch sur formals() que run_pipeline.
+#     mtime du cache) - le même dispatch sur formals().
 grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
                          cache = CACHE_RUN) {
   nom <- theme$theme
@@ -321,13 +317,13 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   )
 
   # compute : le payload de la fiche. Un thème qui expose `publier` (issue
-  # #97 — Économie, Mobilité) n'a PAS de target compute : son seam de
-  # publication produit le payload lui-même (publie_theme), à l'identique de
-  # run_pipeline — le dispatch est PAR TRAIT (is.function(theme$publier)),
-  # jamais un nom de thème. Le descripteur est reconstruit par son
-  # constructeur (theme_<slug>(), la convention des modules de thème) — le
-  # corps du constructeur référence TOUTES les pièces du thème : le hash
-  # transitif des imports couvre chacune, sans liste déclarée à maintenir.
+  # #97 - Économie, Mobilité, Programmes) n'a PAS de target compute : son seam
+  # produit le payload lui-même (sans écriture depuis #1354) - le dispatch est
+  # PAR TRAIT (is.function(theme$publier)), jamais un nom de thème. Le
+  # descripteur est reconstruit par son constructeur (theme_<slug>(), la
+  # convention des modules de thème) - le corps du constructeur référence
+  # TOUTES les pièces du thème : le hash transitif des imports couvre chacune,
+  # sans liste déclarée à maintenir.
   if (!is.function(theme$publier)) {
     grappe <- c(grappe, list(
       tar_target_raw(
@@ -419,7 +415,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # PAR LEURS ENTRÉES ; LUSK_RUN_REAL est supprimé (variable, helper de skip,
 # câblage cron). Chaque verrou = UN target LEAF `verif_<slug>` :
 #   - RIEN en aval : l'identité byte-identique du payload est préservée
-#     (test-targets-byte-identical.R est la porte — un verrou n'écrit rien) ;
+#     (un verrou n'écrit rien) ;
 #   - il rejoue quand (a) SES fichiers bruts changent (les cibles
 #     format = "file" à hash de contenu, trust_timestamps = FALSE — le
 #     download d'un fichier corrompu ou d'une source modifiée change le hash)

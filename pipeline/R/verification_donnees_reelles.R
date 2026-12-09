@@ -47,8 +47,7 @@
 #
 # NB : les verrous « byte-identical » / déterminisme des runs de bout en bout
 # (un second run produit les mêmes octets) ne sont PAS re-verrouillés ici —
-# la propriété est déjà la porte de test-targets-byte-identical.R, hors de la
-# portée d'un target (un target est un run unique).
+# la propriété est hors de la portée d'un target (un target est un run unique).
 #
 # POLITIQUE DES VERROUS DE VALEUR (issue #380) : les verrous de VALEUR des
 # couches dérivées de sources VIVANTES (les modes t/c de l'extrait OSM
@@ -897,7 +896,7 @@ verifier_rangs_economie_reel <- function(donnees, base_epci) {
 # RÈGLES du grain A17 depuis l'issue #428 ; les autres artefacts aux comptes
 # de leurs runs) et du payload publié (les trois clés de l'issue #131, une
 # ligne par territoire). La stabilité octet-pour-octet entre deux runs reste la
-# porte de test-targets-byte-identical.R (un target est un run unique). Les
+# hors de la portée d'un target (un target est un run unique). Les
 # artefacts analytiques sont écrits dans un répertoire TEMPORAIRE (jamais la
 # sortie analytique du run — pas de course avec publie_economie).
 verifier_economie_e2e_reel <- function(donnees, base_epci) {

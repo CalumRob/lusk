@@ -1268,8 +1268,8 @@ declarations_semantiques_publication <- function(publication_resource_id,
     file.path(dirname(repertoire), "semantic-resource-contracts.json")
   if (!nzchar(chemin) || !file.exists(chemin)) return(list())
   contrat <- jsonlite::fromJSON(chemin, simplifyVector = FALSE)
-  # `%||%` du paquet n'est pas s\u00fbr pour une liste de longueur > 1 : la garde
-  # explicite garde la m\u00eame intention (NULL ou vide -> liste vide).
+  # `%||%` du paquet n'est pas sûr pour une liste de longueur > 1 : la garde
+  # explicite garde la même intention (NULL ou vide -> liste vide).
   ressources <- contrat$resources
   if (is.null(ressources) || length(ressources) == 0L) ressources <- list()
   noms <- vapply(ressources, `[[`, character(1), "resource_id")
@@ -2274,20 +2274,8 @@ serialize_aedar_json_rows <- function(x) {
   list(aedar_territorial_aggregate = aggregate, aedar_territory_summary = summary_rows)
 }
 
-read_aedar_aggregate_projection <- function(raw_dir=file.path("data","raw"))
-  {
-    resource_paths<-download_aedar_sources(raw_dir)
-    metadata_paths <- download_aedar_typequ_metadata(raw_dir)
-    metadata <- project_aedar_typequ_metadata(metadata_paths[[1L]],metadata_paths[[2L]])
-    projection<-project_aedar_aggregates(read_aedar_aggregate_inputs(download_aedar_aggregates(raw_dir)),metadata)
-    address_resources<-AEDAR_SOURCE_RESOURCES[AEDAR_SOURCE_RESOURCES$kind=="address",,drop=FALSE]
-    projection$address_resource_paths<-stats::setNames(unname(resource_paths[address_resources$filename]),address_resources$mode)
-    projection
-  }
-
 # UNE empreinte canonique du résumé (#1294 B). `serialize()` dépend de la
-# session R, du locale et des marques d'encodage de chaînes (cf.
-# pipeline/slow-tests/test-adoption-aedar-golden-rows.R) : le jeton n'était pas
+# session R, du locale et des marques d'encodage de chaînes : le jeton n'était pas
 # reproductible entre deux sessions. `empreinte_resume_canonique` produit une
 # forme canonique INDÉPENDANTE de la session : lignes triées par clé
 # (territory_type,territory_id,measure), colonnes dans un ordre DÉCLARÉ, chaînes

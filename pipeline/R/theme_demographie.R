@@ -828,10 +828,6 @@ theme_demographie <- function() {
       taille_menages = "high"
     ),
     compute_histoires = compute_histoires_demographie,
-    validations = validations_demographie,
-    # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("demographie")
+    validations = validations_demographie
   )
 }

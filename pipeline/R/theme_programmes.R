@@ -587,7 +587,7 @@ publier_programmes <- function(donnees, cache = "data/raw", vintages = NULL,
 # incomplet échoue FORT, en nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_PROGRAMMES <- c(
   "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "metadata"
+  "construire_analytiques", "publier"
 )
 
 # verifier_descripteur_programmes ------------------------------------------------
@@ -620,10 +620,7 @@ theme_programmes <- function() {
     vintages = vintages_programmes,
     construire_donnees = construire_donnees_programmes,
     construire_analytiques = construire_analytiques_programmes,
-    publier = publier_programmes,
-    # inst/extdata/theme-metadata/ — publiées par run_pipeline après le seam
-    # `publier` (le même trait que les cinq autres thèmes)
-    metadata = function() lire_theme_metadata("programmes")
+    publier = publier_programmes
   )
   verifier_descripteur_programmes(descripteur)
   descripteur

@@ -11,7 +11,7 @@
 # analytique est au ticket #138, l'assemblage des clés au #141 — les parts
 # d'isolation sont CALCULÉES par le chaînon et ASSEMBLÉES ici), aucune
 # modification de theme_demographie / theme_economie / theme_habitat ni du
-# cœur partagé (compute.R, publish.R).
+# cœur partagé (compute.R).
 
 # construire_donnees_mobilite --------------------------------------------------
 # L'acte « trouver la donnée » du thème (issue #1048) : le snapshot porté et la
@@ -958,7 +958,7 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
 # nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_MOBILITE <- c(
   "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "directions", "metadata",
+  "construire_analytiques", "publier", "directions",
   "retire_vintages", "raccordement"
 )
 
@@ -1036,9 +1036,6 @@ theme_mobilite <- function() {
     # high-is-good)
     directions = DIRECTIONS_MOBILITE,
     # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("mobilite"),
     # L'export bâtiment retiré ne doit pas subsister dans les vintages partagés
     # issus d'une publication antérieure. Les faits conservés citent leurs
     # propres sources (le snapshot retiré n'est plus l'une d'elles).

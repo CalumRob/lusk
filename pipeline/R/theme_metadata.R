@@ -388,18 +388,6 @@ valider_template <- function(template, params, cle, manquer) {
   invisible(NULL)
 }
 
-# valider_projection_navigateur ---------------------------------------------------
-# #868 — point d'entrée DÉLIBÉRÉ du contrat navigateur servi (public/data/theme_*.json,
-# la projection écrite par projection_navigateur) : contexte "navigateur" explicite,
-# jamais une inférence « champ absent = mode navigateur ». Le canon producteur se valide
-# toujours avec le contexte producteur strict (défaut).
-valider_projection_navigateur <- function(metadata, vintages = NULL,
-                                          directions_module = NULL) {
-  valider_theme_metadata(metadata, vintages = vintages,
-                         directions_module = directions_module,
-                         contexte = "navigateur")
-}
-
 # valider_theme_metadata --------------------------------------------------------
 # Le garde-fou du contrat theme_<theme>.json. Entrée : le fichier lu (la forme
 # jsonlite :: fromJSON(simplifyVector = FALSE) — des listes imbriquées).
