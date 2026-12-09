@@ -218,13 +218,13 @@
 .atelier-page__actions {
   display: flex;
   align-items: center;
-  justify-self: end;
+  justify-content: flex-end;
   gap: 2px;
   opacity: 0;
   transition: opacity 120ms ease-out;
 }
-.atelier-page:hover > .page-heading > .atelier-page__actions,
-.atelier-page:focus-within > .page-heading > .atelier-page__actions { opacity: 1; }
+.atelier-page:hover > .atelier-page__actions,
+.atelier-page:focus-within > .atelier-page__actions { opacity: 1; }
 
 /* --------------------------------------------------------- Rangées, Blocs */
 
