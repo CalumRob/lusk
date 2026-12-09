@@ -771,7 +771,7 @@ export interface TerritoryComparisonReadResult {
   target: { type: TerritoireType; id: string } | undefined
 }
 
-/** Validate and normalize one territory comparison read (shared by theme and figure comparison). */
+/** Validate and normalize one territory comparison read (the fiche's semantic comparison). */
 export function parseTerritoryComparisonRead(read: unknown, expectedTarget?: { type: TerritoireType; id: string }, focalReads?: unknown,
   requireFocalSeries = false): TerritoryComparisonReadResult {
   if (!isRecord(read) || !texteNonVide(read.resource) || !isRecord(read.data) || !isRecord(read.data.result)) {
@@ -806,9 +806,6 @@ export function semanticComparisonForTheme(response: unknown, _reference?: unkno
     ? { type: _reference.target.type as TerritoireType, id: _reference.target.territoire } : undefined
   const comparisonTarget = expectedTarget ?? legacyReferenceTarget
   for (const item of response.comparison_reads) {
-    if (!isRecord(item) || !texteNonVide(item.resource) || !isRecord(item.data) || !isRecord(item.data.result)) {
-      throw new Error('Résultat de comparaison sémantique invalide')
-    }
     const parsed = parseTerritoryComparisonRead(item, comparisonTarget, focalReads, focalReads !== undefined)
     const result = parsed.result
     scopes.push(parsed.scope)

@@ -157,6 +157,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', handleDocument
       </div>
       <button
         v-if="nom"
+        :id="menuId + '-option-' + resultats.length"
         type="button"
         role="menuitem"
         class="bouton-comparaison__option bouton-territoire__retirer"

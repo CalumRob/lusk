@@ -837,7 +837,7 @@ function territoryItem(resource: string, type: string, id: string, intent: Seman
   return { resource, target: { kind: 'territory', type: type as SemanticTerritoryTarget['type'], id }, intent }
 }
 
-/** Build comparison read items for one resource (shared by theme and figure comparison reads). */
+/** Build comparison read items for one resource (the fiche's comparison reads). */
 export function buildTerritoryComparisonItems(
   resource: SemanticResourceDeclaration,
   type: string,

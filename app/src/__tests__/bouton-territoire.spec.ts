@@ -46,6 +46,20 @@ describe('BoutonTerritoire - menu du territoire (#1274)', () => {
     wrapper.unmount()
   })
 
+  it('résout aria-activedescendant sur l’action de retrait', async () => {
+    const wrapper = await ouvrir()
+    const champ = wrapper.get('.bouton-comparaison__champ')
+    await champ.setValue('Commune')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    await wrapper.vm.$nextTick()
+    const retirer = wrapper.get('.bouton-territoire__retirer')
+    await retirer.trigger('mouseenter')
+    const cible = champ.attributes('aria-activedescendant')
+    expect(cible).toBeTruthy()
+    expect(document.getElementById(cible!)).toBe(retirer.element)
+    wrapper.unmount()
+  })
+
   it('choisit au clavier et ferme sur Échap en rendant le focus au nom', async () => {
     const wrapper = await ouvrir()
     const champ = wrapper.get('.bouton-comparaison__champ')
