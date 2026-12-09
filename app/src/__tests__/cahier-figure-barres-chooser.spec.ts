@@ -118,12 +118,15 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter()
     await itemParTexte(w, 'Densité de population')!.trigger('click')
     await flushPromises()
-    const select = w.find('[data-segment="0-0"] select')
-    expect((select.element as HTMLSelectElement).value).toBe('cahier')
-    await select.setValue('region:53')
+    const declencheur = w.find('[data-segment="0-0"] [data-territoire-declencheur]')
+    expect(declencheur.text()).toBe('Territoire du Cahier')
+    await declencheur.trigger('click')
+    await w.find('.bouton-comparaison__champ').setValue('Bretagne')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    await w.findAll('.bouton-comparaison__option').find((o) => o.text().includes('Bretagne'))!.trigger('click')
     await flushPromises()
     expect(w.find('[data-segment="0-0"] [data-valeur]').text()).toBe('12 hab/km²')
-    expect((w.find('[data-segment="0-0"] select').element as HTMLSelectElement).value).toBe('region:53')
+    expect(w.find('[data-segment="0-0"] [data-territoire-declencheur]').text()).toBe('Bretagne')
   })
 
   it('une Cellule à détails attend « Ajouter » puis entre dans la pile', async () => {
@@ -135,6 +138,21 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     await flushPromises()
     expect(w.findAll('[data-barre]')).toHaveLength(1)
     expect(w.find('[data-panneau] [data-valeur]').text()).toBe('42 %')
+  })
+
+  it('le territoire d’un segment se cherche dans le même menu que l’en-tête', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Densité de population')!.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-segment="0-0"] select').exists()).toBe(false)
+    await w.find('[data-segment="0-0"] [data-territoire-declencheur]').trigger('click')
+    expect(w.find('[role="menu"]').exists()).toBe(true)
+    await w.find('.bouton-comparaison__champ').setValue('Bretagne')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    await w.findAll('.bouton-comparaison__option').find((o) => o.text().includes('Bretagne'))!.trigger('click')
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const saved = w.emitted('save')![0]![0] as CahierFigureSpec
+    expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
   })
 
   it('Valider rend une part Barres complète et garde les textes de la Figure', async () => {

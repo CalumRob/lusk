@@ -15,12 +15,12 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
   FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_SANS_UNITE_TEXT,
 } from '@/cahier/content'
-import { NOMS_TYPES } from '@/fiche/onglets'
-import { TYPES_TERRITOIRE, type Territoire } from '@/payload/types'
+import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
 import { definirTerritoire, deplacerBarre, retirerSegment } from '@/cahier/figure/barres/brouillon'
 import type { FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
-import type { FigureBarsSpec, FigureLevel } from '@/cahier/figure/types'
+import type { FigureBarsSpec } from '@/cahier/figure/types'
 
 const props = defineProps<{
   spec: FigureBarsSpec
@@ -87,23 +87,22 @@ function surRetrait(barIndex: number, segmentIndex: number): void {
   if (derniere) selection.value = null
 }
 
-function onTerritoire(barIndex: number, segmentIndex: number, valeur: string): void {
-  const binding: FigureTerritoryBinding = valeur === 'cahier'
-    ? { kind: 'cahier' }
-    : (() => {
-        const [type, ...reste] = valeur.split(':')
-        return { kind: 'fixed' as const, type: type as FigureLevel, id: reste.join(':') }
-      })()
+function onTerritoire(barIndex: number | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
+  if (barIndex === null) return
   emit('update:spec', definirTerritoire(props.spec, barIndex, segmentIndex, binding))
 }
 
-function valeurTerritoire(binding: FigureTerritoryBinding): string {
-  return binding.kind === 'fixed' ? `${binding.type}:${binding.id}` : 'cahier'
+function onTerritoireChoisi(barIndex: number | null, segmentIndex: number, territoire: Territoire): void {
+  onTerritoire(barIndex, segmentIndex, { kind: 'fixed', type: territoire.type, id: territoire.territoire })
 }
 
-function territoiresParType(type: string): Territoire[] {
-  return props.reference.filter((territoire) => territoire.type === type)
+/** Le nom du territoire d'un segment, pour le déclencheur du menu. */
+function libelleTerritoire(binding: FigureTerritoryBinding): string {
+  if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
+  return props.reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
 }
+
+const menuOuvert = ref<string | null>(null)
 
 const noteCible = computed(() => (props.cible.kind === 'segment'
   ? `Le prochain indicateur choisi s'empilera sur la barre ${props.cible.barIndex + 1}.`
@@ -164,21 +163,27 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
         >
           <span class="barres-canvas__segment-nom">{{ modeleChoisi?.segments[segmentIndex]?.cellLabel ?? '' }}</span>
           <span class="barres-canvas__segment-valeur" data-valeur>{{ valeurDe(segmentIndex) }}</span>
-          <label class="barres-canvas__territoire">
-            <span class="barres-canvas__territoire-label">Territoire</span>
-            <select
-              class="barres-canvas__select"
-              :value="valeurTerritoire(segment.territory)"
-              @change="onTerritoire(selection, segmentIndex, ($event.target as HTMLSelectElement).value)"
-            >
-              <option value="cahier">{{ FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL }}{{ cahier ? ` (${cahier.nom})` : '' }}</option>
-              <optgroup v-for="type in TYPES_TERRITOIRE" :key="type" :label="NOMS_TYPES[type]">
-                <option v-for="territoire in territoiresParType(type)" :key="`${type}:${territoire.territoire}`" :value="`${type}:${territoire.territoire}`">
-                  {{ territoire.nom }}
-                </option>
-              </optgroup>
-            </select>
-          </label>
+          <span class="barres-canvas__territoire">
+            <button
+              type="button"
+              class="barres-canvas__territoire-bouton"
+              data-territoire-declencheur
+              aria-haspopup="menu"
+              :aria-expanded="menuOuvert === `${selection}-${segmentIndex}`"
+              :aria-label="`Territoire : ${libelleTerritoire(segment.territory)}`"
+              @click="menuOuvert = menuOuvert === `${selection}-${segmentIndex}` ? null : `${selection}-${segmentIndex}`"
+            >{{ libelleTerritoire(segment.territory) }}</button>
+            <MenuTerritoire
+              v-if="menuOuvert === `${selection}-${segmentIndex}`"
+              :territoires="reference"
+              :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
+              :cahier-actif="segment.territory.kind === 'cahier'"
+              :actif="segment.territory.kind === 'fixed' ? segment.territory.id : null"
+              @choisir-cahier="onTerritoire(selection, segmentIndex, { kind: 'cahier' })"
+              @choisir="(territoire: Territoire) => onTerritoireChoisi(selection, segmentIndex, territoire)"
+              @fermer="menuOuvert = null"
+            />
+          </span>
           <button
             type="button"
             class="barres-canvas__action"
@@ -210,13 +215,12 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
 .barres-canvas__segment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
 .barres-canvas__segment-nom { font: 400 0.82rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 7rem; }
 .barres-canvas__segment-valeur { font: 500 0.82rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.barres-canvas__territoire { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.barres-canvas__territoire-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.barres-canvas__select { max-width: 12rem; min-height: 1.8rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); }
+.barres-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.barres-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .barres-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
 .barres-canvas__action:hover { color: var(--red); border-color: var(--red); }
 .barres-canvas__hint, .barres-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 @media (max-width: 760px) {
-  .barres-canvas__select { max-width: 100%; }
+  .barres-canvas__territoire-bouton { max-width: 100%; }
 }
 </style>
