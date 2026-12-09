@@ -23,8 +23,8 @@ import CahierPageHeader from '@/cahier/CahierPageHeader.vue'
 import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
-import { acquireFigureComparisons, type FigureComparisonState } from '@/atelier/figureComparison'
-import { planifierLecturesFigures, cohortKey, planifierComparaisonsFigures } from '@/atelier/figureReadPlan'
+
+import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -283,10 +283,6 @@ const catalogueErreur = ref<string | null>(null)
 const cohorts = ref<AdmittedCohort[]>([])
 const lecturesEnChargement = ref(false)
 const erreurLectures = ref<string | null>(null)
-const figureComparisons = ref<Map<string, FigureComparisonState>>(new Map())
-const figureComparisonErreur = ref<string | null>(null)
-let controleurComparaisons: AbortController | null = null
-let sequenceComparaisons = 0
 let controleurFigures: AbortController | null = null
 let sequenceFigures = 0
 let lectureFiguresSignature = ''
@@ -297,8 +293,8 @@ const figureEditable = computed(() => mode.value === 'modifier')
 provide('cahierTerritoire', territoire)
 provide('cahierFocusTerritoryId', computed(() => territoire.value?.territoire ?? null))
 
-const figureComparisonSelectionValue = computed(() => comparaisonSelectionMembres.value === null ? undefined : comparaisonSelectionMembres.value)
-provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable, comparisons: figureComparisons, comparisonSelection: figureComparisonSelectionValue, comparisonScopeLabel: libelleActifSelection, retryComparisons: () => { void lireComparaisonsFigures() } })
+
+provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable })
 
 async function chargerLaReference(): Promise<void> {
   if (reference.value || referenceErreur.value) return
@@ -315,41 +311,6 @@ async function chargerCatalogue(): Promise<void> {
   if (!detruit && discovery.value) void assurerDonneesFigures()
 }
 
-async function lireComparaisonsFigures(): Promise<void> {
-  const specs = figuresDuCahier.value as CahierFigureSpec[]
-  const territoireActuel = territoire.value
-  const niveau = territoireNiveau.value
-  const selection = comparaisonSelectionMembres.value
-  if (!territoireActuel || !niveau || !specs.length || selection === null || !discovery.value) {
-    controleurComparaisons?.abort(); controleurComparaisons = null; figureComparisonErreur.value = null;
-    if (selection === null) figureComparisons.value = new Map()
-    return
-  }
-  const { missing } = planifierComparaisonsFigures(specs, niveau, selection === undefined ? undefined : selection, figureComparisons.value, discovery.value ?? [])
-  if (missing.length === 0) return
-  controleurComparaisons?.abort()
-  const controleur = new AbortController()
-  controleurComparaisons = controleur
-  const sequence = ++sequenceComparaisons
-  figureComparisonErreur.value = null
-  try {
-    const nouveaux = await acquireFigureComparisons(missing, {
-      target: { type: niveau as any, id: territoireActuel.territoire },
-      selection: selection === undefined ? undefined : selection,
-      scopeLabel: libelleActifSelection.value,
-      discovery: discovery.value as any,
-      signal: controleur.signal,
-    })
-    if (detruit || sequence !== sequenceComparaisons) return
-    const merged = new Map(figureComparisons.value)
-    for (const [k, v] of nouveaux) merged.set(k, v)
-    figureComparisons.value = merged
-  } catch (e) {
-    if (detruit || sequence !== sequenceComparaisons || controleur.signal.aborted) return
-    figureComparisonErreur.value = e instanceof Error ? e.message : String(e)
-    // keep existing comparison states/values visible
-  }
-}
 
 async function lireFigures(): Promise<void> {
   const specs = figuresDuCahier.value
@@ -360,7 +321,7 @@ async function lireFigures(): Promise<void> {
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value, discovery.value ?? [])
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value)
   if (missing.length === 0) {
     cohorts.value = kept
     lectureFiguresSignature = signature
@@ -395,13 +356,13 @@ async function lireFigures(): Promise<void> {
 
 async function assurerDonneesFigures(): Promise<void> {
   if (detruit) return
-  if (!figuresDuCahier.value.length) { await lireFigures(); await lireComparaisonsFigures(); return }
+  if (!figuresDuCahier.value.length) { await lireFigures(); return }
   if (!reference.value) await chargerLaReference()
   if (detruit) return
   if (!discovery.value) await chargerCatalogue()
   if (detruit) return
   await lireFigures()
-  await lireComparaisonsFigures()
+
 }
 
 const signatureFigures = computed(() => JSON.stringify(figuresDuCahier.value))
@@ -785,9 +746,9 @@ onBeforeRouteLeave(async () => { await flush() })
                     :territoire="territoire"
                     :focus-territory-id="territoire?.territoire ?? null"
                     :comparison-label="libelleActifSelection"
-                    :figure-comparisons="figureComparisons"
-                    :comparison-selection="figureComparisonSelectionValue"
-                    :retry-comparisons="() => { void lireComparaisonsFigures() }"
+
+
+
                   />
                 </div>
 

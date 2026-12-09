@@ -32,10 +32,8 @@ export interface FigureCell {
   coordinates: Record<string, string>
 }
 
-/** Les lignes d'une Figure : une cohorte de niveau, ou le territoire du Cahier. */
-export type FigureRows =
-  | { kind: 'level'; level: FigureLevel }
-  | { kind: 'territoire' }
+/** Les lignes d'une Figure : une cohorte de niveau. */
+export type FigureRows = { kind: 'level'; level: FigureLevel }
 
 /** L'alignement d'un texte de Figure : à gauche ou au centre. */
 export const FIGURE_ALIGNMENTS = ['gauche', 'centre'] as const

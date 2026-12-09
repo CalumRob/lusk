@@ -11,9 +11,8 @@ import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/
 import { composeFigure, cellulesLiees } from '@/cahier/figure/grammar'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
-import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
-import { comparaisonPourFigure, type FigureComparisonState } from '@/atelier/figureComparison'
-import type { FigureLevel } from '@/cahier/figure/types'
+
+
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
@@ -33,9 +32,6 @@ export interface FigureContext {
   loading: { value: boolean }
   erreur: { value: string | null }
   editable: { value: boolean }
-  comparisons?: { value: ReadonlyMap<string, FigureComparisonState> }
-  comparisonSelection?: { value: readonly import('@/payload/themeAcquisition').ThemeSelectionMember[] | undefined }
-  retryComparisons?: () => void
 }
 
 const props = defineProps(nodeViewProps)
@@ -146,11 +142,10 @@ const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastComposeRefs: readonly unknown[] = []
 let lastCohortSig = ''
-let lastComparisonSig = ''
+
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
-  const level = figureReadLevel(s, (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null)
-  if (!level) return ''
+  const level = figureReadLevel(s)
   const reads = cellulesLiees(s).map((cell) => ({ cell, level }))
   let out = ''
   for (const r of reads) {
@@ -159,32 +154,14 @@ function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): str
   }
   return out
 }
-/** La comparaison servie de la Cellule territoire, lue par la mǦme clǸ que les deux rendus. */
-function comparaisonCourante(): FigureComparisonState | null {
-  const s = spec.value
-  if (!s || s.rows.kind !== 'territoire' || (s.mark !== 'number' && s.mark !== 'bar')) return null
-  const cell = s.encodings.y
-  if (!cell) return null
-  const level: FigureLevel | null = (cahierTerritoire?.value?.type as FigureLevel | undefined) ?? null
-  if (!level) return null
-  return comparaisonPourFigure(cell, level, ctx?.comparisonSelection?.value, ctx?.comparisons?.value ?? new Map())
-}
-function comparaisonSig(): string {
-  const state = comparaisonCourante()
-  return state ? `${state.status}:${JSON.stringify(state.result ?? null)}` : 'none'
-}
 function buildModel(): void {
   const s = spec.value
   const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
   const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
-  const comparaison = comparaisonCourante()
-  modele.value = composeFigure({ spec: s, reference, cohorts, discovery, territory: cahierTerritoire?.value ?? null,
-    focusTerritoryId: cahierFocusId?.value ?? null,
-    comparison: comparaison?.result ?? null,
-    comparisonState: comparaison?.status ?? 'idle',
-    comparisonError: comparaison?.error })
+  modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
+    focusTerritoryId: cahierFocusId?.value ?? null })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -196,25 +173,23 @@ watch(
     const s = spec.value
     if (!s || !ctx) return null
     return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
-      cahierTerritoire?.value?.territoire ?? null, ctx.comparisons?.value, ctx.comparisonSelection?.value] as const
+      cahierTerritoire?.value?.territoire ?? null] as const
   },
   () => {
     const s = spec.value
     const reference = ctx?.reference.value as readonly Territoire[] | null | undefined
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
-    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; lastComparisonSig = ''; return }
+    if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
     const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
-    const comparisonSig = comparaisonSig()
     const territoireSig = cahierTerritoire?.value?.territoire ?? null
     if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
-        sig === lastCohortSig && comparisonSig === lastComparisonSig && territoireSig === lastTerritoireSig) return
+        sig === lastCohortSig && territoireSig === lastTerritoireSig) return
     lastComposeKey = key
     lastComposeRefs = refs
     lastCohortSig = sig
-    lastComparisonSig = comparisonSig
     lastTerritoireSig = territoireSig
     buildModel()
   },
@@ -249,8 +224,6 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
 const plotLabel = computed(() => figurePlotLabel(modele.value?.points.length ?? 0, modele.value?.title ?? 'Figure'))
 
-const primaryComparison = computed(() => modele.value?.primary?.comparison ?? null)
-const primaryComparisonState = computed(() => modele.value?.primary?.comparisonState ?? 'idle')
 function axe(encoding: 'x' | 'y') { return modele.value?.axes?.[encoding] }
 
 function childText(type: string): string {
@@ -298,22 +271,8 @@ const layoutStyle = computed<Record<string, string>>(() => ({
       <NodeViewContent class="cahier-figure-texts" />
 
       <div class="cahier-figure-chart-area">
-        <CahierFigureTerritoireValue
-          v-if="modele && modele.primary && (modele.mark === 'number' || modele.mark === 'bar')"
-          :mode="modele.mark === 'number' ? 'number' : 'bar'"
-          :title="modele.title"
-          :value="modele.primary.value"
-          :unit="modele.primary.unit"
-          :reason="modele.primary.reason"
-          :comparison="primaryComparison"
-          :comparison-state="primaryComparisonState"
-          :comparison-error="modele.comparisonError ?? null"
-          :retry="ctx?.retryComparisons ?? null"
-          :territory-label="modele.primary.territory.nom"
-        />
-        <template v-else-if="modele?.primaryAbsent" />
         <CahierScatterCloud
-          v-else-if="modele && modele.mark === 'point'"
+          v-if="modele && modele.mark === 'point'"
           class="cahier-figure__nuage"
           :points="scatterPoints"
           title=""
@@ -330,12 +289,12 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :uid="uid"
           :plot-height="CAHIER_SCATTER_HEIGHTS[height]"
           :plot-label="plotLabel"
-          :empty-text="modele.emptyText ?? ''"
+          :empty-text="modele?.emptyText ?? ''"
           :loading="Boolean(ctx?.loading.value) && scatterPoints.length === 0"
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
-          :focal-text="modele.points.find((point) => point.isFocal)?.territory.nom ?? null"
+          :focal-text="modele?.points.find((point) => point.isFocal)?.territory.nom ?? null"
           @geometry="onGeometry"
         >
           <!-- The rotated title is the editable text node; the frame reserves

@@ -18,27 +18,24 @@ export type { AcquisitionOptions }
 export type { CelluleRefRead }
 
 /** Niveau de lecture effectif d'une Figure (le territoire du Cahier porte son propre type). */
-export function figureReadLevel(spec: CahierFigureSpec, territoireLevel: FigureLevel | null): FigureLevel | null {
-  return spec.rows.kind === 'level' ? spec.rows.level : territoireLevel
+export function figureReadLevel(spec: CahierFigureSpec): FigureLevel {
+  return spec.rows.level
 }
 
 /** Les lectures exactes d'une Figure, sans doublon interne. */
-export function figureReads(spec: CahierFigureSpec, territoireLevel: FigureLevel | null = null): CelluleRefRead[] {
-  const level = figureReadLevel(spec, territoireLevel)
-  if (!level) return []
-  return cellulesLiees(spec).map((cell) => ({ cell, level }))
+export function figureReads(spec: CahierFigureSpec): CelluleRefRead[] {
+  return cellulesLiees(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
 }
 
 /** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */
-export function planFigureReads(specs: readonly CahierFigureSpec[], territoireLevel: FigureLevel | null = null): CelluleDemand[] {
-  return planCelluleRefs(specs.flatMap((spec) => figureReads(spec, territoireLevel)))
+export function planFigureReads(specs: readonly CahierFigureSpec[]): CelluleDemand[] {
+  return planCelluleRefs(specs.flatMap((spec) => figureReads(spec)))
 }
 
 /** Acquiert les cohortes de toutes les Figures en une demande dédupliquée. */
 export async function acquireFigureCohorts(
   specs: readonly CahierFigureSpec[],
-  options: AcquisitionOptions & { territoireLevel?: FigureLevel | null } = {},
+  options: AcquisitionOptions = {},
 ): Promise<AdmittedCohort[]> {
-  const { territoireLevel = null, ...rest } = options
-  return acquireCelluleRefs(specs.flatMap((spec) => figureReads(spec, territoireLevel)), rest)
+  return acquireCelluleRefs(specs.flatMap((spec) => figureReads(spec)), options)
 }

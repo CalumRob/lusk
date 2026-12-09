@@ -93,8 +93,9 @@ describe('copie des Figures — aucun vocabulaire interne', () => {
   it('nomme les styles de figure en lecteur, sans lien vers la grammaire', () => {
     const noms = prereglages.FIGURE_PREREGLAGES.map((p) => p.label)
     expect(noms).toContain('Nuage de points')
-    expect(noms).toContain('Nombre')
-    expect(noms).toContain('Barres comparées')
+    // « Nombre » et « Barres comparées » sont repartis en #1086 (décision propriétaire 2026-12-09).
+    expect(noms).not.toContain('Nombre')
+    expect(noms).not.toContain('Barres comparées')
     const nuage = prereglages.FIGURE_PREREGLAGES.find((p) => p.id === 'nuage')!
     expect(nuage.description).toBe('Comparer deux indicateurs : chaque territoire est un point.')
   })

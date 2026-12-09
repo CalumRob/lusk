@@ -27,7 +27,7 @@ import { THEMES_CANONIQUES } from '@/payload/types'
 import { NOMS_TYPES } from '@/fiche/onglets'
 import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
-import { FIGURE_PREREGLAGES, PREREGLAGE_BARRES_COMPAREES, PREREGLAGE_NOMBRE, type FigurePrereglage } from './prereglages'
+import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
 import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 
@@ -344,9 +344,7 @@ function validate(): void {
   const spec: CahierFigureSpec = {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
-    rows: (draftPrereglageId.value === PREREGLAGE_NOMBRE || draftPrereglageId.value === PREREGLAGE_BARRES_COMPAREES)
-      ? { kind: 'territoire' as const }
-      : { kind: 'level' as const, level: draftLevel.value },
+    rows: { kind: 'level' as const, level: draftLevel.value },
     encodings,
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},

@@ -8,8 +8,6 @@ import { styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigur
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
-import CahierFigureTerritoireValue from '@/cahier/figure/CahierFigureTerritoireValue.vue'
-import { comparaisonPourFigure, type FigureComparisonState } from '@/atelier/figureComparison'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
@@ -34,9 +32,6 @@ const props = defineProps<{
   territoire?: Territoire | null
   focusTerritoryId?: string | null
   comparisonLabel?: string | null
-  figureComparisons?: ReadonlyMap<string, FigureComparisonState>
-  comparisonSelection?: readonly import('@/payload/themeAcquisition').ThemeSelectionMember[] | undefined
-  retryComparisons?: (() => void) | null
 }>()
 
 const content = computed(() => (Array.isArray(props.document?.content) ? props.document.content : []))
@@ -63,9 +58,6 @@ const CahierDocNodes = defineComponent({
     discovery: { type: Array as PropType<any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
-    figureComparisons: { type: Object as PropType<ReadonlyMap<string, FigureComparisonState>>, default: () => new Map() },
-    comparisonSelection: { type: Array as PropType<readonly any[]>, default: undefined },
-    retryComparisons: { type: Function as PropType<() => void>, default: undefined },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
     focusTerritoryId: { type: String as PropType<string | null>, default: null },
   },
@@ -145,7 +137,6 @@ const CahierDocNodes = defineComponent({
             reference: props.reference,
             cohorts: props.cohorts,
             discovery: props.discovery,
-            territory: (props as any).territoire ?? null,
             focusTerritoryId: (props as any).focusTerritoryId ?? null,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
@@ -171,29 +162,6 @@ const CahierDocNodes = defineComponent({
             }
           }
           const uid = `r-${i}-${spec.prereglage ?? 'f'}`
-          let primaryRender: any = null
-          if ((model.mark === 'number' || model.mark === 'bar') && model.primary) {
-            const primaryCell = spec.encodings.y
-            let comparisonState: FigureComparisonState | undefined
-            if (primaryCell) {
-              const level = spec.rows.kind === 'level'
-                ? spec.rows.level
-                : ((props.territoire?.type as any) ?? 'commune')
-              comparisonState = comparaisonPourFigure(primaryCell, level, props.comparisonSelection, props.figureComparisons) ?? undefined
-            }
-            primaryRender = h(CahierFigureTerritoireValue, {
-              mode: model.mark === 'number' ? 'number' : 'bar',
-              title: model.title,
-              value: model.primary.value,
-              unit: model.primary.unit,
-              reason: model.primary.reason,
-              comparison: comparisonState?.result ?? model.primary.comparison ?? null,
-              comparisonState: comparisonState?.status ?? model.primary.comparisonState ?? 'idle',
-              comparisonError: comparisonState?.error ?? null,
-              retry: props.retryComparisons ?? null,
-              territoryLabel: model.primary.territory.nom,
-            })
-          }
           const rawChildren = (figureNode.content ?? []) as CahierNode[]
           const children = rawChildren.length
             ? rawChildren
@@ -210,12 +178,8 @@ const CahierDocNodes = defineComponent({
           const yAuto = ((yChild?.attrs as any)?.auto !== false)
           const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
-          const hiddenText = (type: string): boolean =>
-            (model.mark === 'number' && ['figureAxisX', 'figureAxisY', 'figureLegend'].includes(type)) ||
-            (model.mark === 'bar' && ['figureAxisY', 'figureLegend'].includes(type))
           const textChildren = children.map((c, j) => {
             if (!c) return null
-            if (hiddenText(c.type)) return null
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
@@ -274,7 +238,7 @@ const CahierDocNodes = defineComponent({
                       focalText: model.points.find((pt: FigurePoint) => pt.isFocal)?.territory.nom ?? null,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
-                  : (model.primaryAbsent ? null : (primaryRender ?? h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")))
+                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")
               ]),
             ])
           ])
@@ -330,9 +294,6 @@ const CahierDocNodes = defineComponent({
       :discovery="discovery as any"
       :loading="loading"
       :erreur="erreur ?? undefined"
-      :figure-comparisons="figureComparisons"
-      :comparison-selection="comparisonSelection"
-      :retry-comparisons="retryComparisons ?? undefined"
       :territoire="territoire ?? null"
       :focus-territory-id="focusTerritoryId"
     />
