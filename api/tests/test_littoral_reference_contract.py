@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 API = ROOT / "api"
 MIGRATION = API / "migrations/043_littoral_territory_reference.sql"
 SCHEMA = API / "schema.sql"
-PROJECTOR = ROOT / "pipeline/R/publish_territory_reference.R"
 PRODUCER = ROOT / "pipeline/R/classes_littoral.R"
 APP_TYPES = ROOT / "app/src/payload/types.ts"
 APP_VALIDATE = ROOT / "app/src/payload/validate.ts"
@@ -119,19 +118,13 @@ def test_littoral_domain_is_closed_and_non_communes_stay_unclassified():
 
 
 def test_producer_and_app_share_the_same_reference_fields():
-    projector = PROJECTOR.read_text(encoding="utf-8")
     producer = PRODUCER.read_text(encoding="utf-8")
     app_types = APP_TYPES.read_text(encoding="utf-8")
     app_validate = APP_VALIDATE.read_text(encoding="utf-8")
 
-    for source in (projector, producer, app_types, app_validate):
+    for source in (producer, app_types, app_validate):
         assert "littoral_code" in source
         assert "littoral_classement_source" in source
-
-    # The PostgreSQL writer names both columns and never writes a partial row.
-    for column in ("littoral_code", "littoral_classement_source"):
-        assert f",{column}" in projector
-        assert f"{column}=EXCLUDED.{column}" in projector
 
     # The producer owns the closed C/NC protocol AND the upstream source
     # classification modalities (Mer/Estuaire). The app consumes the served

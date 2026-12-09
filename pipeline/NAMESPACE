@@ -1,11 +1,6 @@
 # Package: lusk — light package, no roxygen. Exports are declared by hand.
 useDynLib(lusk, .registration = TRUE)
 importFrom(Rcpp, evalCpp)
-export(run_pipeline)
-export(publish)
-export(publier_geometrie)
-export(ecrire_rapport_run)
-export(detecter_changement)
 export(executer_graphe_cron)
 export(valider_theme_metadata)
 importFrom(magrittr, "%>%")

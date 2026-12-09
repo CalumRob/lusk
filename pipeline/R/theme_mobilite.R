@@ -11,7 +11,7 @@
 # analytique est au ticket #138, l'assemblage des clés au #141 — les parts
 # d'isolation sont CALCULÉES par le chaînon et ASSEMBLÉES ici), aucune
 # modification de theme_demographie / theme_economie / theme_habitat ni du
-# cœur partagé (compute.R, publish.R).
+# cœur partagé (compute.R).
 
 # construire_donnees_mobilite --------------------------------------------------
 # L'acte « trouver la donnée » du thème (issue #1048) : le snapshot porté et la
@@ -907,18 +907,10 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
 }
 
 # publier_mobilite -------------------------------------------------------------
-# Le seam de publication du thème : lit le référentiel partagé (base_epci du
-# cache), enchaîne le calcul (construire_analytiques_mobilite — les artefacts
-# sont régénérés sous data/processed/mobilite/), LIT l'artefact du
-# RACCORDEMENT calculé (issue #486 — `raccordement` : le chemin de l'enveloppe
-# passée par la cible du graphe, ou à défaut le répertoire analytique
-# conventionnel ; absent ou périmé, la lecture s'arrête bruyamment — les parts
-# ne se recalculent QUE quand leurs entrées figées changent, jamais au fil des
-# republications), assemble le payload, le valide et le publie via la
-# machinerie PARTAGÉE publish (backend "static" par défaut — Parquets Mobilité,
-# ressources partagées et vintages ; les projections numériques JSON sont
-# retirées). Retourne le payload, comme run_pipeline
-# l'attend.
+# Le seam du thème : lit le référentiel partagé (base_epci du cache), enchaîne le
+# calcul (construire_analytiques_mobilite), LIT l'artefact du RACCORDEMENT
+# calculé, assemble le payload et le valide. Depuis #1354 il ne publie plus
+# (l'écriture v1 est retirée) : il retourne le payload.
 publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
                              sortie = "public/data",
                              sortie_analytiques = file.path(dirname(cache),
@@ -950,7 +942,8 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
     classes_littoral = classes_littoral,
     reference = reference
   )
-  publish(payload, sortie)
+  # L'écriture de publication v1 est retirée (#1354) : ce seam ne produit plus
+  # que le payload.
   payload
 }
 
@@ -965,7 +958,7 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
 # nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_MOBILITE <- c(
   "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "directions", "metadata",
+  "construire_analytiques", "publier", "directions",
   "retire_vintages", "raccordement"
 )
 
@@ -1043,9 +1036,6 @@ theme_mobilite <- function() {
     # high-is-good)
     directions = DIRECTIONS_MOBILITE,
     # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("mobilite"),
     # L'export bâtiment retiré ne doit pas subsister dans les vintages partagés
     # issus d'une publication antérieure. Les faits conservés citent leurs
     # propres sources (le snapshot retiré n'est plus l'une d'elles).

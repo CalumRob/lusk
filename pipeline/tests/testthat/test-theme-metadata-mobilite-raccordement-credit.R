@@ -56,22 +56,3 @@ test_that("le crédit éditorial ne déplace AUCUN fait de provenance du raccord
     paste0("t", sprintf("%04d", grille)))
 })
 
-test_that("la projection navigateur publiée porte le crédit du canon, à l'octet", {
-  racine_repo <- testthat::test_path("..", "..", "..")
-  publie <- file.path(racine_repo, "public", "data", "theme_mobilite.json")
-  skip_if_not(file.exists(publie), "public/data absent - la racine du dépôt est introuvable")
-
-  meta <- lire_theme_metadata("mobilite")
-  projection <- projection_navigateur(meta)
-  snapshot <- jsonlite::fromJSON(publie, simplifyVector = FALSE)
-
-  expect_identical(
-    projection$source_records$raccordement_gtfs_national,
-    meta$source_records$raccordement_gtfs_national)
-  expect_identical(
-    snapshot$source_records$raccordement_gtfs_national,
-    projection$source_records$raccordement_gtfs_national)
-  expect_identical(
-    snapshot$source_records$raccordement_gtfs_national$licence,
-    CREDIT_RACCORDEMENT_ATTENDU)
-})

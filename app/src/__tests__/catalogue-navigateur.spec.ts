@@ -21,9 +21,10 @@ import { validerCatalogueNavigateur, validerThemeMetadata } from '../payload/val
  * cadrages #827, libellés, source_records, indicator_pages, sources) restent servies.
  */
 
-// Miroir de CHAMPS_HORS_NAVIGATEUR (pipeline/R/publier_theme_metadata.R) : champs
-// producer-only retirés de la projection servie — aucun lecteur navigateur, et les
-// lecteurs pipeline du payload committé les lisent dans le canon extdata.
+// Miroir de CHAMPS_HORS_NAVIGATEUR (l'ancien seam de publication, retiré avec
+// la publication v1, #1354) : champs producer-only retirés de la projection
+// servie — aucun lecteur navigateur, et les lecteurs pipeline du payload
+// committé les lisent dans le canon extdata.
 const CHAMPS_HORS_NAVIGATEUR = [
   'semantic_resources',
   'story_keys',

@@ -49,10 +49,3 @@ test_that("chaque script d'exploitation se parse", {
     expect_null(message_erreur, info = basename(script))
   }
 })
-
-test_that("le garde de release lui-même se parse", {
-  # release_freeze.R est chargé par pkgload : un BOM y passait inaperçu, mais il
-  # rend le fichier illisible pour tout outil qui l'exécute directement.
-  racine <- racine_paquet()
-  expect_false(commence_par_bom(file.path(racine, "R", "release_freeze.R")))
-})

@@ -77,19 +77,14 @@ dispatches and reviews) does what the worker could not:
    - No scheduled/nightly guarded runs (owner decision 2026-11-26).
    - Slow tier: orchestrator once before merge, `--for` changed files (unchanged).
 
-   Receipts: `pipeline/scripts/run-guarded-r.ps1` writes a log and a JSON receipt; verify exact HEAD,
-   empty `git status --porcelain`, filter, testthat summary, `Leftover schemas: none`, start/end time
-   and runner version with `Assert-GuardedRReceipt` **without** `-AllowTestStub`; that switch is only for the DB-free stub execution test. Test-only runner seams use isolated per-test mutex names, refuse real DB environment, and cap lock waits at 10 seconds; they never produce merge evidence. A receipt guards against mistakes, not forgery:
-   the same Windows identity can write it. The orchestrator reruns when in doubt (unreliable model,
-   suspicious diff, receipt mismatch). A skip is not a pass; mocked DB-free tests have repeatedly
-   hidden real failures. #1140 was merged after running only its 4 new files and silently turned 114
-   older guarded API tests red (#1181) - hence the whole-suite comparison with main. The Python guarded tests require `PGPASSFILE` set explicitly to the default test
-   passfile (`%APPDATA%\PostgreSQL\pgpass.conf`), never `pgpass-prod.conf`.
+   Receipts: the guarded R runner (`run-guarded-r.ps1`) was deleted with the v1
+   R publication code (#1354); `heavy-test-lock.*` stays for the slow, budget and
+   volume runners. The Python guarded tests require `PGPASSFILE` set explicitly
+   to the default test passfile (`%APPDATA%\PostgreSQL\pgpass.conf`), never
+   `pgpass-prod.conf`.
 3. **Two-axis review** (Standards + Spec, `code-review` skill) on every PR; the owner's standing rule is
    no two implementations of the same operation — check new code against existing writers/readers.
-4. **Concurrent PRs** touching the same shared structures (`REGISTRE_FORMES_RESSOURCE`,
-   `helper-provenance-audit.R`, migrations): merge one, make the other rebase; migration numbers are
-   assigned at implementation time, never reserved in specs.
+4. **Concurrent PRs** touching the same shared structures (`api/schema.sql`, migrations): merge one, make the other rebase; migration numbers are assigned at implementation time, never reserved in specs.
 5. Edit GitHub issue bodies through UTF-8 files (`--body-file`) written by a UTF-8-safe tool; piping
    `gh` output through Windows PowerShell 5 corrupts accents and dashes.
 
@@ -265,32 +260,22 @@ Rscript -e "testthat::test_local(filter = 'distribution-acces-batiments|modeles-
 # the serial budget: no test > 5 s and no file > 15 s unless listed with a reason.
 Rscript scripts/verify-r-suite-budget.R --csv-prefix=<path-outside-repo>/r-serial
 
-# Guarded DB tests follow the owner policy above: non-DB PRs run none. While
-# iterating on a DB-touching PR, run at most the single guarded file needed.
-# At handoff of a DB-touching PR, run ONE full touched-layer suite via the repo
-# runner on the clean final head; it writes the log and JSON receipt.
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-guarded-r.ps1 -PipelineDir (Get-Location).Path -Filter '<full R *-db filter for the touched layer>'
+# Guarded R tests are gone with the v1 R publication code (#1354) : the runner
+# and its receipt tooling were deleted; the heavy-run lock stays for the slow,
+# budget and volume runners.
 
 # Workers do not run the slow tier unless the dispatch explicitly requires it.
 # The orchestrator owns the normal pre-merge slow-tier gate and receipt verification:
 Rscript scripts/run-slow-tests.R --for pipeline/R/example.R tests/testthat/example.R
 # Reuse an existing timing CSV pair without rerunning the default suite:
 Rscript scripts/verify-r-suite-budget.R --from-csv-prefix=<path-outside-repo>/r-serial
-
-# Slow parity audit: run for targets/orchestration changes or before a release.
-Rscript scripts/verify-targets-byte-identical.R
 ```
 
-The full default/budget run, slow tier and guarded runner share one machine-wide heavy-run lock:
+The full default/budget run and the slow tier share one machine-wide heavy-run lock:
 `Local\LuskIntegrationContractDb` on Windows, `/tmp/lusk-integration-contract-db.lock` on the Pi.
 They wait rather than overlap; a contending invocation prints that it is waiting. Filtered iteration
 runs deliberately stay lock-free. Timing evidence is taken with no other heavy run on the machine.
 
-The byte-identical parity audit lives under `pipeline/slow-tests/`, outside the default
-testthat suite. It cold-builds each theme and the full graph against `run_pipeline()` and can take
-many minutes with the real cache; it intentionally clears the local `_targets/` store between
-comparisons. Without `data/raw`, the explicit command skips its two parity tests. Use an isolated
-worktree with its own data copy for a real-data run; never link the main checkout's data.
 Whole-payload, committed-artefact and execution-only fixture contracts also live in `pipeline/slow-tests/`,
 each with the contract it protects; keep default tests on small fixtures and run `scripts/verify-r-suite-budget.R`
 for the serial 5 s/test and 15 s/file guard (reasoned exceptions are listed in that script).

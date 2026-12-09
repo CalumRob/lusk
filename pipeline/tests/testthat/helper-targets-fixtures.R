@@ -79,8 +79,7 @@ ecrire_source_toypkg <- function(projet, scenario) {
     "    construire_donnees = construire_fake,",
     "    vintages = vintages_fake,",
     "    compute = compute_fake,",
-    "    publish = publish_fake,",
-    '    metadata = function() lire_metadata_fake("toy")',
+    "    publish = publish_fake",
     "  )",
     "}",
     "# Le SECOND thème du mini-paquet (issue #341) : un thème « futur » avec SES",
@@ -113,8 +112,7 @@ ecrire_source_toypkg <- function(projet, scenario) {
     "    construire_donnees = construire_fake2,",
     "    vintages = vintages_fake2,",
     "    compute = compute_fake2,",
-    "    publish = publish_fake2,",
-    '    metadata = function() lire_metadata_fake("toy2")',
+    "    publish = publish_fake2",
     "  )",
     "}",
     "# Le TROISIÈME thème du mini-paquet (revue #341, finding 5) : le thème",
@@ -137,24 +135,6 @@ ecrire_source_toypkg <- function(projet, scenario) {
     "}",
     "vintages_fake_jetable <- function() {",
     "  data.frame(id = \"c\", version = \"2023\", stringsAsFactors = FALSE)",
-    "}",
-    "# Le seam métadonnées du mini-graphe (issue #434) : le lecteur du fichier",
-    "# épinglé inst/extdata/theme-metadata/theme_<theme>.json (la même forme que",
-    "# lire_theme_metadata du paquet — system.file, résolu aussi sous pkgload)",
-    "# et le seam de publication qui écrit theme_<theme>.txt à côté des faits.",
-    "lire_metadata_fake <- function(theme, chemin = NULL) {",
-    "  if (is.null(chemin)) {",
-    "    chemin <- system.file(\"extdata\", \"theme-metadata\",",
-    "                          paste0(\"theme_\", theme, \".json\"),",
-    "                          package = \"toypkg\")",
-    "  }",
-    "  list(theme = theme, label = readLines(chemin, warn = FALSE))",
-    "}",
-    "publier_metadata_fake <- function(metadata, sortie = \"out\") {",
-    "  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)",
-    "  cible <- file.path(sortie, paste0(\"theme_\", metadata$theme, \".txt\"))",
-    "  writeLines(metadata$label, cible)",
-    "  invisible(cible)",
     "}",
     "theme_jetable <- function() {",
     "  list(",
@@ -228,13 +208,7 @@ editer_fonction_toypkg <- function(projet, motif, remplacement) {
 # Les commandes appellent les fonctions du thème PAR SYMBOLE (le suivi
 # d'imports les hashe) ; le manifeste et les chemins sont des variables du
 # script (hashées par valeur).
-# `avec_rapport = FALSE` sert au test de skip qui n'a pas besoin du rapport.
-ecrire_mini_graphe <- function(projet, avec_rapport = TRUE) {
-  rapport <- c(
-    '  tar_target(rapport_toy, { writeLines(format(Sys.time(), "%Y-%m-%dT%H:%M:%OS6Z", tz = "UTC"), ',
-    'file.path(SORTIE_RUN, "rapport.txt")); file.path(SORTIE_RUN, "rapport.txt") }, ',
-    'format = "file", cue = tar_cue(mode = "always"))'
-  )
+ecrire_mini_graphe <- function(projet) {
   lignes <- c(
     sprintf('if (!requireNamespace("toypkg", quietly = TRUE)) pkgload::load_all("%s", quiet = TRUE)',
             gsub("\\\\", "/", file.path(projet, "toypkg"))),
@@ -250,25 +224,8 @@ ecrire_mini_graphe <- function(projet, avec_rapport = TRUE) {
     "  tar_target(brut_toy, { fichiers_toy; construire_fake(cache = CACHE_RUN) }),",
     "  tar_target(vintages_toy, vintages_fake()),",
     "  tar_target(payload_toy, compute_fake(brut_toy)),",
-    '  tar_target(publie_toy, publish_fake(payload_toy, file.path(SORTIE_RUN, "out.txt")), format = "file"),'
-  )
-  if (avec_rapport) {
-    # le verrou porte la virgule — le rapport ferme la liste. Le verrou
-    # reçoit SON entrée en ARGUMENT (la cible de fichiers, comme le graphe
-    # réel passe ses fichier_<theme>_<id> aux verifier_*_reel)
-    lignes <- c(
-      lignes,
-      '  tar_target(verif_toy, verifier_toy(entree = fichiers_toy)),',
-      rapport
-    )
-  } else {
-    # pas de virgule finale — R évalue un argument vide en erreur
-    lignes <- c(
-      lignes,
-      '  tar_target(verif_toy, verifier_toy(entree = fichiers_toy))'
-    )
-  }
-  lignes <- c(lignes, ")")
+    '  tar_target(verif_toy, verifier_toy(entree = fichiers_toy))',
+    ")")
   writeLines(lignes, file.path(projet, "_targets.R"))
   invisible(projet)
 }
@@ -279,7 +236,7 @@ ecrire_mini_graphe <- function(projet, avec_rapport = TRUE) {
 # mini-graphe. Retourne le chemin du projet — le test se place dedans
 # (withr::local_dir) : tar_make()/tar_outdated() y trouvent _targets.R et le
 # store, sans jamais toucher au graphe ni au store du pipeline.
-installer_mini_projet <- function(avec_rapport = TRUE) {
+installer_mini_projet <- function() {
   projet <- tempfile("mini-graphe-")
   dir.create(file.path(projet, "toypkg", "R"), recursive = TRUE)
   dir.create(file.path(projet, "data", "raw"), recursive = TRUE)
@@ -291,17 +248,12 @@ installer_mini_projet <- function(avec_rapport = TRUE) {
              file.path(projet, "data", "raw", "entree.txt"))
 
   ecrire_source_toypkg(projet, "base")
-  ecrire_mini_graphe(projet, avec_rapport = avec_rapport)
+  ecrire_mini_graphe(projet)
   projet
 }
 
 # lire_rapport ------------------------------------------------------------------
-# Lit le rapport du mini-graphe (NULL s'il n'a jamais été écrit).
-lire_rapport <- function(projet) {
-  chemin <- file.path(projet, "out", "rapport.txt")
-  if (!file.exists(chemin)) return(NULL)
-  readLines(chemin, warn = FALSE)
-}
+# Le rapport de run est retiré avec la publication statique (#1354).
 
 # charger_pieces_graphe ---------------------------------------------------------
 # Charge les fonctions de MÉCANIQUE de _targets.R (jamais le graphe entier)
@@ -362,13 +314,11 @@ ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
     "  construire <- trouver(theme$construire_donnees)",
     "  vintages_fn <- trouver(theme$vintages)",
     "  compute_fn <- trouver(theme$compute)",
-    "  publish_fn <- trouver(theme$publish)",
     "  sources <- as.name(paste0(\"sources_\", nom))",
     "  fichiers <- as.name(paste0(\"fichiers_\", nom))",
     "  brut <- as.name(paste0(\"brut_\", nom))",
     "  vintages <- as.name(paste0(\"vintages_table_\", nom))",
     "  payload <- as.name(paste0(\"payload_\", nom))",
-    "  publie <- as.name(paste0(\"publie_\", nom))",
     "  grappe <- list(",
     "    tar_target_raw(as.character(sources),",
     "               bquote(download_fake(.(theme$manifest), cache = .(cache),",
@@ -379,33 +329,8 @@ ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
     "    tar_target_raw(as.character(brut),",
     "               bquote({ .(fichiers); .(construire)(cache = .(cache)) })),",
     "    tar_target_raw(as.character(vintages), bquote(.(vintages_fn)())),",
-    "    tar_target_raw(as.character(payload), bquote(.(compute_fn)(.(brut)))),",
-    "    tar_target_raw(as.character(publie),",
-    "               bquote(.(publish_fn)(.(payload),",
-    '                                     file.path(.(sortie),',
-    '                                              .(paste0("out_", nom, ".txt"))))),',
-    '               format = "file")',
+    "    tar_target_raw(as.character(payload), bquote(.(compute_fn)(.(brut))))",
     "  )",
-    "  # le seam métadonnées (issue #434) : dispatch PAR TRAIT comme la vraie",
-    "  # grappe_theme — le descripteur est reconstruit par SON constructeur et",
-    "  # SON membre metadata lit le fichier épinglé inst/extdata/theme-metadata/.",
-    "  # Le canon épinglé est une DÉPENDANCE SUIVIE : fichier_metadata_<nom> est",
-    "  # une cible format = \"file\" (fraîcheur PAR CONTENU) référencée par la",
-    "  # cible metadata_ — un changement du canon SEUL n'invalide qu'ELLE et SA",
-    "  # cible ; sans changement tout reste frais.",
-    "  if (\"metadata\" %in% names(theme)) {",
-    "    canon <- as.name(paste0(\"fichier_metadata_\", nom))",
-    "    constructeur <- as.name(paste0(\"theme_\", nom))",
-    "    fichier_canon <- paste0(\"theme_\", nom, \".json\")",
-    "    grappe <- c(grappe, list(",
-    "      tar_target_raw(as.character(canon),",
-    "        bquote(system.file(\"extdata\", \"theme-metadata\", .(fichier_canon),",
-    "                           package = \"toypkg\")), format = \"file\"),",
-    "      tar_target_raw(as.character(paste0(\"metadata_\", nom)),",
-    "        bquote({ .(canon)",
-    "                 theme_ <- .(constructeur)()",
-    "                 publier_metadata_fake(theme_$metadata(), .(sortie)) }))))",
-    "  }",
     "  grappe",
     "}",
     paste0("THEMES <- list(", noms_themes, ")"),
@@ -419,15 +344,10 @@ ecrire_mini_graphe_multi <- function(projet, themes = c("toy", "toy2")) {
 # La variante PLURITHÈME d'installer_mini_projet : le mini-paquet porte toy ET
 # toy2 (ecrire_source_toypkg les écrit tous les deux), le fichier d'entrée du
 # second thème est créé, et le mini-graphe est construit par la fabrique sur
-# la liste des descripteurs. Les DEUX thèmes déclarent le seam metadata
-# (issue #434) : chacun a SON fichier épinglé inst/extdata/theme-metadata/
-# (un contenu DISTINCT par thème — un changement du canon de l'un ne doit
-# jamais invalider l'autre).
+# la liste des descripteurs.
 installer_mini_projet_multi <- function(themes = c("toy", "toy2")) {
   projet <- tempfile("mini-multi-")
   dir.create(file.path(projet, "toypkg", "R"), recursive = TRUE)
-  dir.create(file.path(projet, "toypkg", "inst", "extdata", "theme-metadata"),
-             recursive = TRUE)
   dir.create(file.path(projet, "data", "raw"), recursive = TRUE)
   dir.create(file.path(projet, "out"), recursive = TRUE)
 
@@ -441,13 +361,6 @@ installer_mini_projet_multi <- function(themes = c("toy", "toy2")) {
              file.path(projet, "data", "raw", "entree3.txt"))
 
   ecrire_source_toypkg(projet, "base")
-  # les canons épinglés du seam metadata (#434) — un par thème déclarant
-  for (t in themes) {
-    if (!t %in% c("toy", "toy2")) next
-    writeLines(paste0("canon-", t, "-v1"),
-               file.path(projet, "toypkg", "inst", "extdata", "theme-metadata",
-                         paste0("theme_", t, ".json")))
-  }
   ecrire_mini_graphe_multi(projet, themes = themes)
   projet
 }

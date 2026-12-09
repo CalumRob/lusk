@@ -96,17 +96,6 @@ digests_raccordement_lus <- function() {
     date_reference = reference[[id]])), names(paths))
 }
 
-verifier_digests_couvrent_lectures_reseau <- function(digests) {
-  manquants <- setdiff(names(LECTURES_RESEAU), names(digests))
-  if (length(manquants)) {
-    stop(
-      "Contrat lectures réseau : couche lue sans empreinte — ",
-      paste(manquants, collapse = ", "), ".", call. = FALSE
-    )
-  }
-  invisible(TRUE)
-}
-
 # ids_digests_publication / filtrer_digests_ids ---------------------------------
 # Le cache agrégé survit aux runs : une source retirée ne doit pas rester dans
 # source-digests.json — le garde la refuserait ensuite avec `sans_reference`

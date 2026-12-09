@@ -37,9 +37,7 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   for (theme in c("demographie", "habitat", "economie", "mobilite", "milieux")) {
     expect_true(
       all(c(paste0("sources_", theme), paste0("fichiers_", theme),
-            paste0("brut_", theme), paste0("vintages_table_", theme),
-            paste0("publie_", theme), paste0("metadata_", theme),
-            paste0("rapport_", theme)) %in% noms),
+            paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
     )
   }
@@ -65,26 +63,14 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
     manifeste$command
   )))
 
-  # La chaîne Programmes du run complet reste câblée telle quelle — sa
-  # projection (projection_programmes) est une feuille depuis #890, rien des
-  # CINQ thèmes n'en dépend.
-  expect_true(all(c("sources_programmes", "publie_programmes",
-                    "metadata_programmes", "projection_programmes",
-                    "rapport_programmes") %in% noms))
+  # La chaîne Programmes du run complet : le calcul du sixième thème est
+  # câblé ; la publication (metadata, projection) est retirée (#1354).
+  expect_true(all(c("sources_programmes", "publie_programmes") %in% noms))
 
   # les entrées partagées de la référence territoriale : densité ET littoral
   expect_true(all(c("sources_classes_densite", "fichier_classes_densite",
                     "classes_densite", "sources_classes_littoral",
                     "fichier_classes_littoral", "classes_littoral") %in% noms))
-
-  # les artefacts partagés du run
-  expect_true("fusion_vintages" %in% noms)
-  expect_true("scalar_serving_artifacts" %in% noms)
-  scalar_command <- manifeste$command[manifeste$name == "scalar_serving_artifacts"]
-  expect_true(grepl("publie_economie", scalar_command, fixed=TRUE))
-  expect_true(grepl("metadata_economie", scalar_command, fixed=TRUE))
-  expect_true(grepl("fusion_vintages", scalar_command, fixed=TRUE))
-  expect_true("geometrie" %in% noms)
 })
 
 test_that("les seams se dispatchent sur les traits du descripteur, jamais sur les noms de thèmes", {
@@ -97,21 +83,11 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  # publier : Économie et Mobilité publient PAR leur seam (theme$publier),
-  # les thèmes classiques par la machinerie partagée — le dispatch est
-  # is.function(theme$publier), jamais un nom de thème
-  expect_true(grepl("publier_economie", commande("publie_economie"), fixed = TRUE))
-  expect_true(grepl("publier_mobilite", commande("publie_mobilite"), fixed = TRUE))
-  expect_true(grepl("publish(", commande("publie_demographie"), fixed = TRUE))
-  expect_true(grepl("publish(", commande("publie_habitat"), fixed = TRUE))
-  expect_true(grepl("publish(", commande("publie_milieux"), fixed = TRUE))
-  expect_false(grepl("publier_", commande("publie_demographie"), fixed = TRUE))
-
   # #1041 : la classification littorale est réellement CÂBLÉE dans les
   # commandes, pas seulement nommée dans le manifeste. Tous les producteurs de
-  # référence la reçoivent ; les seams publier l'admettent explicitement.
+  # référence la reçoivent.
   for (cible in c("payload_demographie", "payload_habitat",
-                  "payload_milieux", "publie_economie", "publie_mobilite")) {
+                  "payload_milieux")) {
     expect_true(grepl("classes_littoral", commande(cible), fixed = TRUE),
                 info = cible)
   }
@@ -127,20 +103,6 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
   expect_true(grepl("vintages_habitat(cache =", commande("vintages_table_habitat"),
                     fixed = TRUE))
   expect_true(grepl("vintages_demographie()", commande("vintages_table_demographie"),
-                    fixed = TRUE))
-
-  # couverture : le diagnostic voyage dans le rapport quand le BRUT du thème
-  # le porte (le seam names(brut) de run_pipeline — Mobilité, un fait de
-  # première classe du rapport de run)
-  expect_true(grepl("brut_mobilite", commande("rapport_mobilite"), fixed = TRUE))
-  expect_true(grepl("couverture", commande("rapport_mobilite"), fixed = TRUE))
-
-  # retire_vintages : la fusion PARTAGÉE applique les ids retirés que le
-  # descripteur déclare (les différentielles OCS-GE de Milieux, #243) ; les
-  # thèmes sans trait retirent rien
-  expect_true(grepl("ocsge_artificialisation_22", commande("fusion_vintages"),
-                    fixed = TRUE))
-  expect_true(grepl("retires = character(0)", commande("fusion_vintages"),
                     fixed = TRUE))
 })
 
@@ -162,19 +124,14 @@ test_that("la sélection partielle du cron ne câble aucune cible de modèle de 
   expect_false(any(grepl("modeles_lecture|modeles_territoire", manifeste$command)))
 
   # les cibles non liées conservent leur reachability : les familles des trois
-  # thèmes sélectionnés, les artefacts de serving et les horloges du run
+  # thèmes sélectionnés
   for (theme in c("demographie", "habitat", "economie")) {
     expect_true(
       all(c(paste0("sources_", theme), paste0("fichiers_", theme),
-            paste0("brut_", theme), paste0("vintages_table_", theme),
-            paste0("publie_", theme), paste0("metadata_", theme),
-            paste0("rapport_", theme)) %in% noms),
+            paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
     )
   }
-  expect_true(all(c("fusion_vintages", "scalar_serving_artifacts",
-                    "profile_serving_artifacts",
-                    "geometrie") %in% noms))
   # la publication Programmes reste réservée au run complet (sélection vide)
   expect_false("projection_programmes" %in% noms)
   expect_false("publie_programmes" %in% noms)
@@ -189,14 +146,12 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   # régression ci-dessous.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
-  partages <- c("fusion_vintages", "geometrie")
+  partages <- character(0)
 
   # les targets de DONNÉES par thème : sources/fichiers/brut/vintages_table/
-  # payload/metadata — leur voisinage ne traverse JAMAIS la frontière d'un
-  # autre thème (les chaînes publie_/rapport_ et la fusion partagée sont des
-  # artefacts partagés, explicitement câblés — hors du périmètre de la
-  # preuve). Un changement de compute d'un thème ne peut donc pas invalider
-  # les étapes de données d'un autre.
+  # payload/metadata (metadata n'existe plus depuis #1354) — leur voisinage ne
+  # traverse JAMAIS la frontière d'un autre thème. Un changement de compute
+  # d'un thème ne peut donc pas invalider les étapes de données d'un autre.
   prefixe_donnees <- "^(sources|fichiers|brut|vintages_table|payload|metadata)_"
   # Le graphe targets porte aussi les FONCTIONS/objets appelés (leurs noms
   # peuvent partager le préfixe metadata_*). La preuve porte sur les cibles de
@@ -258,7 +213,7 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
 
 test_that("la fabrique réelle construit la famille de cibles d'un descripteur arbitraire (la structure « futur thème »)", {
   env <- charger_pieces_graphe(c("attributs_nuls", "meme_fonction_paquet",
-                                 "symbole_ns", "grappe_theme", "publie_theme"))
+                                 "symbole_ns", "grappe_theme"))
   # les pièces targets (hors baseenv — l'environnement de charger_pieces_graphe)
   env$tar_target_raw <- targets::tar_target_raw
 
@@ -276,19 +231,12 @@ test_that("la fabrique réelle construit la famille de cibles d'un descripteur a
     vintages = theme_demographie()$vintages
   )
 
-  grappe <- env$grappe_theme(jetable, mode = "full", cache = "data/raw",
-                             sortie = "out")
+  grappe <- env$grappe_theme(jetable, mode = "full", cache = "data/raw")
   noms <- vapply(grappe, function(t) t$settings$name, character(1))
   expect_true(all(
     c("sources_jetable", "fichiers_jetable", "brut_jetable",
       "vintages_table_jetable", "payload_jetable") %in% noms
   ))
-
-  # la publication, câblée par publie_theme : le seam publier se dispatch par
-  # TRAIT — ce jetable ne l'expose pas → la branche compute_payload + publish,
-  # à l'identique de run_pipeline (le jetable a un target compute, pas un seam)
-  publie <- env$publie_theme(jetable, cache = "data/raw", sortie = "out")
-  expect_identical(publie$settings$name, "publie_jetable")
 })
 
 # Les deux portes FIXTURES ------------------------------------------------------
@@ -305,34 +253,30 @@ test_that("un deuxième thème se câble dans le mini-graphe par la seule liste 
 
   # les DEUX grappes ont tourné — le thème « futur » (toy2) n'a demandé aucun
   # édit à la fabrique (seulement sa pièce dans le paquet et sa ligne dans la
-  # liste des descripteurs). Le CONTENU EXACT des deux sorties prouve que
-  # CHAQUE thème a tourné avec SES propres pièces (compute/publish du
-  # descripteur — toy2 écrit son marqueur et son multiplicateur ×7, jamais les
-  # pièces de toy : c'est le seam de dispatch que le graphe réel exploite).
-  expect_identical(readLines(file.path(projet, "out", "out_toy.txt")),
-                   c("2", "4", "6"))
-  expect_identical(readLines(file.path(projet, "out", "out_toy2.txt")),
-                   c("toy2", "7", "14", "21"))
+  # liste des descripteurs). Le CONTENU EXACT des deux payloads prouve que
+  # CHAQUE thème a tourné avec SES propres pièces (compute du descripteur -
+  # toy2 applique son multiplicateur ×7, jamais les pièces de toy : c'est le
+  # seam de dispatch que le graphe réel exploite). La publication v1 est
+  # retirée (#1354) : on lit le payload, plus un fichier publié.
+  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
+  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
 })
 
 test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro édit de la fabrique — EXÉCUTÉ", {
   # la preuve « futur thème » de bout en bout : un thème de plus se câble par
-  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces —
+  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces -
   # la fabrique (grappe_mini) ne change pas. Le mini-graphe EXÉCUTE le thème :
-  # sa sortie porte SON marqueur et SON multiplicateur (×11) sur SON fichier
-  # d'entrée (entree3.txt = 10/20/30 → 110/220/330).
+  # son payload porte SON multiplicateur (×11) sur SON fichier d'entrée
+  # (entree3.txt = 10/20/30 → 110/220/330).
   projet <- installer_mini_projet_multi(themes = c("toy", "toy2", "jetable"))
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
 
-  expect_identical(readLines(file.path(projet, "out", "out_jetable.txt")),
-                   c("jetable", "110", "220", "330"))
+  expect_identical(targets::tar_read(payload_jetable)$double, c(110, 220, 330))
   # les thèmes historiques tournent toujours
-  expect_identical(readLines(file.path(projet, "out", "out_toy.txt")),
-                   c("2", "4", "6"))
-  expect_identical(readLines(file.path(projet, "out", "out_toy2.txt")),
-                   c("toy2", "7", "14", "21"))
+  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
+  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
 })
 
 test_that("sémantique de skip par thème : un changement de pièce de toy ne touche pas toy2", {
@@ -347,6 +291,6 @@ test_that("sémantique de skip par thème : un changement de pièce de toy ne to
   editer_fonction_toypkg(projet, "base = base$base,", "base = base$base + 100L,")
 
   perimes <- targets::tar_outdated(callr_function = NULL)
-  expect_true(all(c("brut_toy", "payload_toy", "publie_toy") %in% perimes))
-  expect_false(any(c("brut_toy2", "payload_toy2", "publie_toy2") %in% perimes))
+  expect_true(all(c("brut_toy", "payload_toy") %in% perimes))
+  expect_false(any(c("brut_toy2", "payload_toy2") %in% perimes))
 })

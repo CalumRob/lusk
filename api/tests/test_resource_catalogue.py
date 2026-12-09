@@ -13,7 +13,33 @@ from api import main
 
 
 METADATA = Path(__file__).parents[2] / "pipeline/inst/extdata/theme-metadata"
-SNAPSHOT = Path(__file__).parents[2] / "docs/design/serving-resource-catalogue-snapshot.md"
+
+# Oracle indépendant du catalogue : les 36 ressources retenues et les 29 ids
+# Mobilité retirés, repris du snapshot de revue v1 supprimé avec la publication
+# v1 (#1354). C'est une donnée de test figée, jamais dérivée du catalogue
+# qu'elle contrôle.
+SNAPSHOT_RETAINED = {
+    "age_du_bati", "artif_par_habitant", "bornes_ev_par_station_service",
+    "bornes_recharge", "bornes_recharge_1000", "chomage", "conso_enaf_annuel",
+    "couverture_programmes", "densite", "distribution_dpe", "eco_activites",
+    "effectifs_salaries", "evolution_1968", "mix_logements", "offre_cyclable",
+    "offre_tc", "part_passoires", "places_stationnement_velo_1000",
+    "places_stationnement_voiture_1000", "prix_m2", "raccordement_courbe",
+    "raccordement_reference", "raccordement_tc", "reseaux",
+    "reseaux_par_habitant", "stationnement_velo_par_voiture", "stations_service",
+    "stations_service_1000", "statut", "structure_age", "subventions_annuelles",
+    "subventions_par_domaine", "surface_reseaux_routiers", "taille_menages",
+    "type", "voitures_menage",
+}
+SNAPSHOT_RETIRED = {
+    "avg_div_b", "avg_div_car", "avg_div_t", "avg_tot_b", "avg_tot_car",
+    "avg_tot_t", "iso_administration", "iso_alimentation", "iso_banque",
+    "iso_ecole", "iso_sante", "nb_buildings", "share_admin_b", "share_admin_c",
+    "share_admin_t", "share_bank_b", "share_bank_c", "share_bank_t",
+    "share_food_b", "share_food_c", "share_food_t", "share_health_b",
+    "share_health_c", "share_health_t", "share_school_b", "share_school_c",
+    "share_school_t", "tot_loss_b", "tot_loss_t",
+}
 
 
 @pytest.mark.parametrize("indicator_id", [
@@ -53,22 +79,7 @@ def test_only_scalar_serving_levels_replace_page_admission_and_other_capabilitie
 
 
 def _snapshot_indicator_ids():
-    retained = set()
-    excluded = set()
-    for line in SNAPSHOT.read_text(encoding="utf-8").splitlines():
-        if not line.startswith("| "):
-            continue
-        columns = [part.strip() for part in line.strip().strip("|").split("|")]
-        if len(columns) < 6 or columns[0] not in {
-            "demographie", "economie", "habitat", "milieux", "mobilite", "programmes",
-        }:
-            continue
-        indicator_id, classification, target = columns[1], columns[4], columns[5]
-        if classification.startswith("EXCLUDED -"):
-            excluded.add(indicator_id)
-        elif target.startswith("indicator:"):
-            retained.add(indicator_id)
-    return retained, excluded
+    return set(SNAPSHOT_RETAINED), set(SNAPSHOT_RETIRED)
 
 
 def test_discovery_accounts_for_every_theme_indicator_and_excludes_legacy_source():

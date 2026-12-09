@@ -11,7 +11,7 @@
 # tempdir(), la suite fixtures reste rapide et complète en CI.
 
 test_that("rien changé : rien à rejouer", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
@@ -20,7 +20,7 @@ test_that("rien changé : rien à rejouer", {
 })
 
 test_that("changement de compute seul : construire reste frais (Q1)", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
@@ -32,11 +32,10 @@ test_that("changement de compute seul : construire reste frais (Q1)", {
   perimes <- targets::tar_outdated(callr_function = NULL)
   expect_false("brut_toy" %in% perimes)      # construire SAUTÉ
   expect_true("payload_toy" %in% perimes)    # compute relancé
-  expect_true("publie_toy" %in% perimes)     # et son aval
 })
 
 test_that("changement de corps du builder : tout l'aval invalidé, entrées inchangées (Q2)", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
@@ -47,11 +46,11 @@ test_that("changement de corps du builder : tout l'aval invalidé, entrées inch
   editer_fonction_toypkg(projet, "base = base$base,", "base = base$base + 100L,")
 
   perimes <- targets::tar_outdated(callr_function = NULL)
-  expect_true(all(c("brut_toy", "payload_toy", "publie_toy") %in% perimes))
+  expect_true(all(c("brut_toy", "payload_toy") %in% perimes))
 })
 
 test_that("entrée touchée : invalidation (fichier)", {
-  projet <- installer_mini_projet(avec_rapport = FALSE)
+  projet <- installer_mini_projet()
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)

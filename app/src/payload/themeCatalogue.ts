@@ -2,9 +2,9 @@
  * The browser theme catalogue seam (#868).
  *
  * The served `theme_<theme>.json` (public/data — nginx in production, Vite
- * dev/build via copy-payload-build) is the REDUCED browser projection produced
- * by the pipeline publish seam (`projection_navigateur`, pipeline/R/
- * publier_theme_metadata.R): producer-only top-level fields (story_keys,
+ * dev/build via copy-payload-build) is the REDUCED browser projection formerly
+ * produced by the pipeline publish seam (`projection_navigateur`, removed with
+ * the v1 publication code in #1354): producer-only top-level fields (story_keys,
  * observed_collection_contracts, semantic_resources) are not shipped; the
  * full canonical declarations stay pinned under pipeline/inst/extdata/
  * theme-metadata/. What the browser still reads — factual labels, source

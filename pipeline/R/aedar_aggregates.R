@@ -1242,9 +1242,45 @@ validate_aedar_aggregates <- function(inputs, measure_columns=AEDAR_AGGREGATE_ME
   out
 }
 
-# The AEDAR Artefact de ressource descriptor is produced by the same projector as
-# the facts consumed by the shape adapter and adoption. Its grammar identities
-# come from the discovery contract itself, never from a second hand-written list.
+# The AEDAR producer descriptor. Its grammar identities come from the pinned
+# semantic-resource contract itself, never from a second hand-written list.
+# `valider_identite_ressource`, `.repertoire_metadata_ressource` and
+# `declarations_semantiques_publication` moved here (from the deleted v1
+# publication modules, #1354): the descriptor is their only remaining consumer.
+valider_identite_ressource <- function(ressource) {
+  if (!is.character(ressource) || length(ressource) != 1L || is.na(ressource) ||
+      !grepl("^[a-z][a-z0-9_]{0,95}$", ressource))
+    stop("Ressource identity is invalid: expected a stable semantic resource id", call. = FALSE)
+  invisible(ressource)
+}
+
+.repertoire_metadata_ressource <- function(metadata_directory = NULL) {
+  if (is.null(metadata_directory))
+    system.file("extdata", "theme-metadata", package = "lusk") else metadata_directory
+}
+
+declarations_semantiques_publication <- function(publication_resource_id,
+                                                 metadata_directory = NULL) {
+  valider_identite_ressource(publication_resource_id)
+  repertoire <- .repertoire_metadata_ressource(metadata_directory)
+  chemin <- if (is.null(metadata_directory))
+    system.file("extdata", "semantic-resource-contracts.json", package = "lusk") else
+    file.path(dirname(repertoire), "semantic-resource-contracts.json")
+  if (!nzchar(chemin) || !file.exists(chemin)) return(list())
+  contrat <- jsonlite::fromJSON(chemin, simplifyVector = FALSE)
+  # `%||%` du paquet n'est pas sûr pour une liste de longueur > 1 : la garde
+  # explicite garde la même intention (NULL ou vide -> liste vide).
+  ressources <- contrat$resources
+  if (is.null(ressources) || length(ressources) == 0L) ressources <- list()
+  noms <- vapply(ressources, `[[`, character(1), "resource_id")
+  garder <- vapply(ressources, function(declaration)
+    identical(declaration$publication_resource_id %||% declaration$resource_id,
+              publication_resource_id), logical(1))
+  declarations <- ressources[garder]
+  stats::setNames(lapply(declarations, function(declaration)
+    list(kind = declaration$kind, declaration = declaration)), noms[garder])
+}
+
 descripteur_aedar <- function(source, metadata_directory=NULL) {
   declarations <- declarations_semantiques_publication(AEDAR_RESOURCE_ID, metadata_directory)
   semantic_resources <- names(declarations)
@@ -2034,7 +2070,7 @@ write_aedar_comparison_canonical <- function(part_builder,directory=file.path("d
 validate_aedar_comparison_manifest <- function(manifest,directory,verify_parts=TRUE) {
   if(!is.list(manifest)||is.null(manifest$schema_version)||as.integer(manifest$schema_version)!=3L||
      !identical(manifest$publication_mode,"reference_only"))
-    stop("Legacy AEDAR peer/rank artifact is incompatible; regenerate the reference-only manifest with scripts/publish-aedar-aggregates.R --check",call.=FALSE)
+    stop("Legacy AEDAR peer/rank artifact is incompatible; regenerate the reference-only manifest with the AEDAR producer",call.=FALSE)
   required<-c("schema_version","publication_mode","source_snapshot_id","aedar_content_version","reference_content_version",
      "input_content_version","input_identity","typequ_axis","typequ_axis_sha256","group_columns",
      "territory_columns","membership","group_row_count","territory_row_count","density_class_summaries","littoral_summaries","parts","content_version")
@@ -2165,65 +2201,6 @@ validate_aedar_comparison_manifest_file <- function(path,directory,verify_parts=
   manifest
 }
 
-# ADR-0049 step 2 (#1139) : matérialiser la comparaison canonique en mémoire
-# dans l'Artefact de ressource `aedar`. Le producteur garde ses Parquets ; le
-# splitter attache cette structure immuable, liée à la référence territoriale
-# de la sortie. Les chemins de génération (`tempfile()` du producteur) sont
-# des données d'exécution volatiles : ils servent à LIRE les Parquets ici mais
-# ne font JAMAIS partie du contenu haché de l'Artefact, sinon un rebuild identique
-# changerait la version publiée.
-descripteurs_artefact_aedar <- function(descripteur) {
-  if (is.null(descripteur)) return(NULL)
-  descripteur[setdiff(names(descripteur), "path")]
-}
-
-comparaison_aedar_pour_artefact <- function(directory, reference) {
-  manifest <- read_aedar_comparison_canonical(directory, verify_parts = FALSE)
-  if (!identical(as.character(manifest$reference_content_version),
-                 as.character(reference$content_version)))
-    stop("AEDAR comparison reference version differs from the sortie reference", call. = FALSE)
-  groups <- do.call(rbind, lapply(manifest$parts, function(part) {
-    g <- as.data.frame(nanoparquet::read_parquet(
-      file.path(manifest$directory, part$groups)), stringsAsFactors = FALSE)
-    names(g)[names(g) == "TYPEQU"] <- "typequ"
-    g
-  }))
-  density <- as.data.frame(nanoparquet::read_parquet(
-    file.path(manifest$directory, manifest$density_class_summaries$path)), stringsAsFactors = FALSE)
-  littoral <- NULL
-  desc <- manifest$littoral_summaries
-  if (!is.null(desc) && isTRUE(desc$row_count > 0L))
-    littoral <- as.data.frame(nanoparquet::read_parquet(
-      file.path(manifest$directory, desc$path)), stringsAsFactors = FALSE)
-  # A declared pooled preset whose summaries are missing fails loudly, never a
-  # silently-NULL / "pre-extension generation" (#1300).
-  pooled <- !is.na(groups$statistic) & as.character(groups$statistic) == "pooled"
-  pooled_contexts <- unique(as.character(groups$comparison_context[pooled]))
-  if ("density_class" %in% pooled_contexts) {
-    if (is.null(manifest$density_class_summaries) ||
-        !isTRUE(manifest$density_class_summaries$row_count > 0L) || !nrow(density))
-      stop("AEDAR density_class preset is declared but its summary publication is missing", call. = FALSE)
-  }
-  if ("littoral" %in% pooled_contexts) {
-    if (is.null(desc) || !isTRUE(desc$row_count > 0L) || is.null(littoral) || !nrow(littoral))
-      stop("AEDAR littoral preset is declared but its summary publication is missing", call. = FALSE)
-  }
-  list(content_version = manifest$content_version,
-    aedar_content_version = manifest$aedar_content_version,
-    reference_content_version = manifest$reference_content_version,
-    input_content_version = manifest$input_content_version,
-    input_identity = manifest$input_identity,
-    source_snapshot_id = manifest$source_snapshot_id,
-    publication_mode = manifest$publication_mode,
-    group_row_count = manifest$group_row_count,
-    territory_row_count = manifest$territory_row_count,
-    groups = groups, density_rows = density, littoral_rows = littoral,
-    density_class_summaries = descripteurs_artefact_aedar(
-      manifest$density_class_summaries),
-    littoral_summaries = descripteurs_artefact_aedar(manifest$littoral_summaries),
-    membership = manifest$membership)
-}
-
 # Deliberately separate small-fixture round trips; production canonical files
 # are manifest/partition based and never reassemble the full territory table.
 write_aedar_comparison_fixture <- function(x,directory) {
@@ -2243,171 +2220,6 @@ read_aedar_comparison_fixture <- function(directory) {
   x$content_version<-versions$content_version; x$aedar_content_version<-versions$aedar_content_version
   x$reference_content_version<-versions$reference_content_version; x$input_content_version<-versions$input_content_version
   x$input_identity<-versions$input_identity; validate_aedar_comparison_projection(x); x
-}
-
-validate_aedar_comparison_manifest_membership <- function(manifest,territory_reference) {
-  actual<-aedar_comparison_membership_rows(territory_reference)
-  expected<-as.data.frame(manifest$membership,stringsAsFactors=FALSE)
-  keycols<-c("comparison_context","group_id","territory_type")
-  sort_rows<-function(x) {x<-unique(x[keycols]);x<-x[do.call(order,x),keycols,drop=FALSE];rownames(x)<-NULL;x}
-  if(!isTRUE(all.equal(sort_rows(actual),sort_rows(expected),check.attributes=FALSE)))
-    stop("AEDAR comparison manifest membership is stale relative to published territory reference",call.=FALSE)
-  invisible(TRUE)
-}
-
-# ADR-0049 step 2 (#1139) : UN seul écrivain des tables de comparaison AEDAR.
-# Le producteur lit ses Parquets puis appelle cette fonction ; l'adaptateur de
-# forme lui fournit les mêmes lignes depuis l'Artefact de ressource (aucune
-# lecture de territory_reference vivante, aucun SQL dupliqué).
-ecrire_aedar_comparaison_rows <- function(con, x, groups, density_rows,
-                                           littoral_rows = NULL, chunk_size = 20000L) {
-  DBI::dbExecute(con,"DELETE FROM aedar_comparison_territory")
-  DBI::dbExecute(con,"DELETE FROM aedar_density_class_summary")
-  DBI::dbExecute(con,"DELETE FROM aedar_littoral_summary")
-  DBI::dbExecute(con,"DELETE FROM aedar_comparison_group")
-  lignes <- .lignes_comparaison_aedar(x, groups, density_rows, littoral_rows)
-  groups <- lignes$aedar_comparison_group
-  if (nrow(groups)) for (debut in seq.int(1L,nrow(groups),by=chunk_size)) {
-    fin <- min(debut+chunk_size-1L,nrow(groups))
-    DBI::dbWriteTable(con,"aedar_comparison_group",groups[debut:fin,,drop=FALSE],
-      append=TRUE,row.names=FALSE)
-  } else DBI::dbWriteTable(con,"aedar_comparison_group",groups,append=TRUE,row.names=FALSE)
-  DBI::dbWriteTable(con,"aedar_density_class_summary",
-    lignes$aedar_density_class_summary,append=TRUE,row.names=FALSE)
-  if (nrow(lignes$aedar_littoral_summary))
-    DBI::dbWriteTable(con,"aedar_littoral_summary",
-      lignes$aedar_littoral_summary,append=TRUE,row.names=FALSE)
-  # Aucun fait figé ici : mode, snapshot et nombre de territoires viennent du
-  # contrat du producteur / de l'Artefact, pas d'un littéral du writer partagé.
-  contrat <- function(champ) {
-    v <- x[[champ]]
-    if (is.null(v) || length(v) != 1L || is.na(v)) stop("AEDAR comparison contract is missing ", champ, call.=FALSE)
-    v
-  }
-  mode <- as.character(contrat("publication_mode"))
-  snapshot <- as.character(contrat("source_snapshot_id"))
-  territoires <- contrat("territory_row_count")
-  DBI::dbExecute(con,paste0("INSERT INTO aedar_comparison_publication(singleton,content_version,",
-    "publication_mode,source_snapshot_id,aedar_content_version,reference_content_version,",
-    "input_content_version,input_identity,group_row_count,territory_row_count,",
-    "density_summary_class_count,density_summary_measure_count,density_summary_typequ_count,",
-    "density_summary_row_count,littoral_summary_status_count,littoral_summary_measure_count,",
-    "littoral_summary_row_count,published_at) VALUES(true,$1,$2,$3,$4,$5,$6,$7::jsonb,",
-    "$8,$9,$10,$11,$12,$13,$14,$15,$16,now()) ON CONFLICT(singleton) DO UPDATE SET ",
-    "content_version=EXCLUDED.content_version,publication_mode=EXCLUDED.publication_mode,",
-    "source_snapshot_id=EXCLUDED.source_snapshot_id,aedar_content_version=EXCLUDED.aedar_content_version,",
-    "reference_content_version=EXCLUDED.reference_content_version,input_content_version=EXCLUDED.input_content_version,",
-    "input_identity=EXCLUDED.input_identity,group_row_count=EXCLUDED.group_row_count,",
-    "territory_row_count=EXCLUDED.territory_row_count,",
-    "density_summary_class_count=EXCLUDED.density_summary_class_count,",
-    "density_summary_measure_count=EXCLUDED.density_summary_measure_count,",
-    "density_summary_typequ_count=EXCLUDED.density_summary_typequ_count,",
-    "density_summary_row_count=EXCLUDED.density_summary_row_count,",
-    "littoral_summary_status_count=EXCLUDED.littoral_summary_status_count,",
-    "littoral_summary_measure_count=EXCLUDED.littoral_summary_measure_count,",
-    "littoral_summary_row_count=EXCLUDED.littoral_summary_row_count,published_at=EXCLUDED.published_at"),
-    params=list(x$content_version,mode,snapshot,x$aedar_content_version,
-      x$reference_content_version,x$input_content_version,as.character(x$input_identity),
-      x$group_row_count,territoires,
-      x$density_class_summaries$class_count,x$density_class_summaries$measure_count,
-      x$density_class_summaries$typequ_count,x$density_class_summaries$row_count,
-      x$littoral_summaries$status_count,x$littoral_summaries$measure_count,
-      x$littoral_summaries$row_count))
-  invisible(TRUE)
-}
-
-publish_aedar_comparisons <- function(x,con) {
-  progress_started <- proc.time()[[3L]]
-  progress <- function(stage,...) if (identical(Sys.getenv("LUSK_AEDAR_PUBLISH_PROGRESS"),"1"))
-    {cat(sprintf("AEDAR_PUBLISH elapsed=%.3fs stage=%s %s\n",proc.time()[[3L]]-progress_started,
-      stage,paste(...,collapse=" ")));flush.console()}
-  progress("validate-canonical")
-  if(!is.list(x)||is.null(x$parts)||is.null(x$manifest_path))
-    stop("AEDAR comparison publication requires the bounded canonical manifest",call.=FALSE)
-  validate_aedar_comparison_manifest(x,x$directory,verify_parts=FALSE)
-  read_density_summaries<-function() {
-    path<-file.path(x$directory,x$density_class_summaries$path)
-    summaries<-as.data.frame(nanoparquet::read_parquet(path),stringsAsFactors=FALSE)
-    rownames(summaries)<-NULL
-    validate_aedar_density_class_summary(summaries,x$membership,x$density_class_summaries$measure_count)
-    if(nrow(summaries)!=x$density_class_summaries$row_count||
-       length(unique(summaries$group_id))!=x$density_class_summaries$class_count||
-       !identical(aedar_density_class_summary_content_hash(summaries),x$density_class_summaries$content_sha256))
-      stop("AEDAR density-class summary changed before database publication",call.=FALSE)
-    summaries
-  }
-  density_summaries<-read_density_summaries()
-  read_littoral_summaries<-function() {
-    desc<-x$littoral_summaries
-    if(is.null(desc)||desc$row_count<1L) return(NULL)
-    path<-file.path(x$directory,desc$path)
-    summaries<-as.data.frame(nanoparquet::read_parquet(path),stringsAsFactors=FALSE)
-    rownames(summaries)<-NULL
-    validate_aedar_littoral_summary(summaries,x$membership,desc$measure_count)
-    if(nrow(summaries)!=desc$row_count||
-       length(unique(summaries$group_id))!=desc$status_count||
-       !identical(aedar_littoral_summary_content_hash(summaries),desc$content_sha256))
-      stop("AEDAR littoral summary changed before database publication",call.=FALSE)
-    summaries
-  }
-  littoral_summaries<-read_littoral_summaries()
-  progress("begin-transaction")
-  result <- DBI::dbWithTransaction(con, {
-    DBI::dbExecute(con,"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-    DBI::dbGetQuery(con,"SELECT pg_advisory_xact_lock(594, 756)")
-    deps<-DBI::dbGetQuery(con,"SELECT a.content_version aedar_content_version,r.content_version reference_content_version FROM table_publication a CROSS JOIN table_publication r WHERE a.table_name='aedar_territorial_aggregate' AND r.table_name='territory_reference' FOR SHARE OF a,r")
-    if(nrow(deps)!=1L||deps$aedar_content_version[[1]]!=x$aedar_content_version||deps$reference_content_version[[1]]!=x$reference_content_version)
-      stop("AEDAR comparison dependencies are stale",call.=FALSE)
-    reference<-DBI::dbGetQuery(con,"SELECT territory_type,territory_id,epci_id,density_class_code,littoral_code FROM territory_reference")
-    if(!"littoral_code"%in%names(reference))
-      stop("Published territory reference has no littoral classification; republish it before AEDAR comparisons",call.=FALSE)
-    validate_aedar_comparison_manifest_membership(x,reference)
-    validate_aedar_comparison_manifest(x,x$directory,verify_parts=FALSE)
-      current<-DBI::dbGetQuery(con,"SELECT content_version,input_content_version,group_row_count,territory_row_count,publication_mode,density_summary_class_count,density_summary_measure_count,density_summary_typequ_count,density_summary_row_count,littoral_summary_status_count,littoral_summary_measure_count,littoral_summary_row_count FROM aedar_comparison_publication WHERE singleton")
-     unchanged<-nrow(current)==1L&&identical(as.character(current$content_version[[1L]]),x$content_version)&&
-         identical(as.character(current$input_content_version[[1L]]),x$input_content_version)&&
-          current$group_row_count[[1L]]==x$group_row_count&&current$territory_row_count[[1L]]==0L&&current$publication_mode[[1L]]=="reference_only"&&
-          current$density_summary_class_count[[1L]]==x$density_class_summaries$class_count&&
-          current$density_summary_measure_count[[1L]]==x$density_class_summaries$measure_count&&
-          current$density_summary_typequ_count[[1L]]==x$density_class_summaries$typequ_count&&
-          current$density_summary_row_count[[1L]]==x$density_class_summaries$row_count&&
-           current$littoral_summary_status_count[[1L]]==x$littoral_summaries$status_count&&
-           current$littoral_summary_measure_count[[1L]]==x$littoral_summaries$measure_count&&
-           current$littoral_summary_row_count[[1L]]==x$littoral_summaries$row_count
-    if(unchanged) {
-      validate_aedar_comparison_manifest(x,x$directory,verify_parts=TRUE)
-       transaction_result <- list(changed=FALSE,content_version=x$content_version,group_row_count=x$group_row_count,
-         territory_row_count=x$territory_row_count,density_summary_row_count=x$density_class_summaries$row_count)
-     } else {
-       progress("begin-replacement",groups=x$group_row_count,territories=x$territory_row_count,
-         density_summaries=x$density_class_summaries$row_count)
-      group_buffer<-list()
-      for(part_index in seq_along(x$parts)) {
-        part <- x$parts[[part_index]]
-        groups<-as.data.frame(nanoparquet::read_parquet(file.path(x$directory,part$groups)),stringsAsFactors=FALSE)
-        territories<-as.data.frame(nanoparquet::read_parquet(file.path(x$directory,part$territories)),stringsAsFactors=FALSE)
-        validate_aedar_comparison_part(groups,territories,part$TYPEQU,x$membership)
-        if(nrow(groups)!=part$group_rows||nrow(territories)!=part$territory_rows||
-           !identical(aedar_comparison_part_content_hash(groups,territories),part$content_sha256))
-          stop("AEDAR comparison partition changed before database publication",call.=FALSE)
-        names(groups)[names(groups)=="TYPEQU"]<-"typequ"
-        names(territories)[names(territories)=="TYPEQU"]<-"typequ"
-        group_buffer[[length(group_buffer)+1L]]<-groups
-        if(part_index %% 25L == 0L) progress("replacement-partitions",done=part_index,total=length(x$parts))
-       }
-       group_payload <- if(length(group_buffer)) do.call(rbind,group_buffer) else data.frame()
-       chunk_size<-20000L
-       ecrire_aedar_comparaison_rows(con, x, group_payload, read_density_summaries(),
-         littoral_summaries, chunk_size=chunk_size)
-       transaction_result <- list(changed=TRUE,content_version=x$content_version,group_row_count=x$group_row_count,
-         territory_row_count=x$territory_row_count,density_summary_row_count=x$density_class_summaries$row_count,
-         littoral_summary_row_count=x$littoral_summaries$row_count)
-    }
-     progress("before-transaction-commit")
-     transaction_result
-  })
-  progress("transaction-committed")
-  result
 }
 
 serialize_aedar_json_rows <- function(x) {
@@ -2462,66 +2274,8 @@ serialize_aedar_json_rows <- function(x) {
   list(aedar_territorial_aggregate = aggregate, aedar_territory_summary = summary_rows)
 }
 
-.lignes_comparaison_aedar <- function(x, groups, density_rows, littoral_rows = NULL) {
-  tokens <- c(comparison_content_version=x$content_version,
-    aedar_content_version=x$aedar_content_version,
-    reference_content_version=x$reference_content_version,
-    input_content_version=x$input_content_version)
-  colonnes <- c("group_id","measure","value","status","n_typequ","n_addresses",
-                "n_observed","coverage_status")
-  summariser <- function(rows) {
-    payload <- rows[colonnes]
-    for (nom in names(tokens)) payload[[nom]] <- unname(tokens[[nom]])
-    payload
-  }
-  summary_vide <- data.frame(group_id = character(), measure = character(),
-    value = numeric(), status = character(), n_typequ = integer(),
-    n_addresses = integer(), n_observed = integer(), coverage_status = character(),
-    comparison_content_version = character(), aedar_content_version = character(),
-    reference_content_version = character(), input_content_version = character(),
-    stringsAsFactors = FALSE)
-  territories <- if (is.null(x$territories)) data.frame(
-    comparison_context = character(), group_id = character(), territory_type = character(),
-    territory_id = character(), typequ = character(), measure = character(), value = numeric(),
-    status = character(), n_addresses = integer(), n_observed = integer(),
-    coverage_status = character(), rank = integer(), rank_size = integer(),
-    stringsAsFactors = FALSE) else x$territories
-  list(aedar_comparison_group = groups,
-    aedar_comparison_territory = territories,
-    aedar_density_class_summary = summariser(density_rows),
-    aedar_littoral_summary = if (is.null(littoral_rows)) summary_vide else
-      summariser(littoral_rows))
-}
-
-lignes_aedar_persistees <- function(artefact) {
-  rows <- projeter_artefact_aedar(artefact)
-  source <- rows$projection$source
-  c(.lignes_aedar_agregat(rows$projection),
-    .lignes_comparaison_aedar(rows$comparison, rows$comparison$groups,
-      rows$comparison$density_rows, rows$comparison$littoral_rows),
-    list(source_dataset = data.frame(source_id = source$source_id, name = source$name,
-      stringsAsFactors = FALSE),
-      source_vintage = data.frame(source_id = source$source_id, vintage_id = source$vintage,
-        version = source$vintage, reference_date = as.Date(source$reference_date),
-        publication_date = as.Date(source$publication_date),
-        url = source$url, licence = source$licence, attribution = source$attribution,
-        stringsAsFactors = FALSE)))
-}
-
-read_aedar_aggregate_projection <- function(raw_dir=file.path("data","raw"))
-  {
-    resource_paths<-download_aedar_sources(raw_dir)
-    metadata_paths <- download_aedar_typequ_metadata(raw_dir)
-    metadata <- project_aedar_typequ_metadata(metadata_paths[[1L]],metadata_paths[[2L]])
-    projection<-project_aedar_aggregates(read_aedar_aggregate_inputs(download_aedar_aggregates(raw_dir)),metadata)
-    address_resources<-AEDAR_SOURCE_RESOURCES[AEDAR_SOURCE_RESOURCES$kind=="address",,drop=FALSE]
-    projection$address_resource_paths<-stats::setNames(unname(resource_paths[address_resources$filename]),address_resources$mode)
-    projection
-  }
-
 # UNE empreinte canonique du résumé (#1294 B). `serialize()` dépend de la
-# session R, du locale et des marques d'encodage de chaînes (cf.
-# pipeline/slow-tests/test-adoption-aedar-golden-rows.R) : le jeton n'était pas
+# session R, du locale et des marques d'encodage de chaînes : le jeton n'était pas
 # reproductible entre deux sessions. `empreinte_resume_canonique` produit une
 # forme canonique INDÉPENDANTE de la session : lignes triées par clé
 # (territory_type,territory_id,measure), colonnes dans un ordre DÉCLARÉ, chaînes
@@ -2565,167 +2319,3 @@ empreinte_resume_canonique <- function(summary_facts) {
   paste(as.character(openssl::sha256(enc2utf8(as.character(json)))), collapse = "")
 }
 
-# ADR-0049 step 2 (#1139): `reference_version` / `reference_pairs` may be
-# injected by the aedar shape adapter from the artefact's bound reference. The
-# adapter never reads the live territory_reference for its comparison; the
-# expand-phase producer path still reads it here and stays allowlisted.
-publish_aedar_aggregates <- function(projection, db, reference_version = NULL,
-                                     reference_pairs = NULL, version = NULL) {
-  progress_started <- proc.time()[[3L]]
-  timing <- new.env(parent=emptyenv())
-  timing$commit_started <- NA_real_
-  progress <- function(stage,...) if (identical(Sys.getenv("LUSK_AEDAR_PUBLISH_PROGRESS"),"1")) {
-    cat(sprintf("AEDAR_PUBLISH elapsed=%.3fs stage=%s %s\n",proc.time()[[3L]]-progress_started,
-      stage,paste(...,collapse=" ")))
-    flush.console()
-  }
-  progress("validate-canonical-facts")
-  if (is.null(projection$typequ_metadata)) stop("AEDAR publication requires canonical TYPEQU metadata",call.=FALSE)
-  projection$typequ_metadata <- validate_aedar_published_typequ_metadata(projection$typequ_metadata)
-  facts <- projection$facts
-  if (!is.data.frame(facts) || !nrow(facts)) stop("AEDAR publication requires a non-empty complete canonical fact snapshot",call.=FALSE)
-  required_fact_columns <- unique(c("territory_type","territory_id",unlist(AEDAR_AGGREGATE_LEVEL_COLUMNS),AEDAR_AGGREGATE_MEASURES))
-  if (!setequal(required_fact_columns,names(facts)) || ncol(facts)!=length(required_fact_columns))
-    stop("AEDAR publication fact snapshot has unexpected or incomplete canonical columns",call.=FALSE)
-  keys <- facts[c("territory_type","territory_id","TYPEQU")]
-  if (anyNA(keys) || anyDuplicated(keys) || any(!keys$territory_type%in%AEDAR_AGGREGATE_LEVELS))
-    stop("AEDAR publication fact snapshot has invalid or duplicate keys",call.=FALSE)
-  typequ_axis <- projection$typequ_metadata$TYPEQU
-  for (level in AEDAR_AGGREGATE_LEVELS) {
-    level_keys <- keys[keys$territory_type==level,c("territory_id","TYPEQU"),drop=FALSE]
-    if (!nrow(level_keys) || any(!level_keys$TYPEQU%in%typequ_axis))
-      stop(paste("AEDAR territory × TYPEQU coverage is not dense at",level),call.=FALSE)
-    by_territory <- split(level_keys$TYPEQU,level_keys$territory_id,drop=TRUE)
-    if (any(!vapply(by_territory,function(axis) length(axis)==length(typequ_axis)&&setequal(axis,typequ_axis),logical(1))))
-      stop(paste("AEDAR territory × TYPEQU coverage is not dense at",level),call.=FALSE)
-  }
-  version <- if (is.null(version)) aedar_aggregate_content_version(projection) else
-    as.character(version)[[1L]]
-  summary_facts <- project_aedar_territory_summary(facts,projection$source)
-  summary_version <- empreinte_resume_canonique(summary_facts)
-  published_columns <- c("territory_type","territory_id","typequ","typequ_label","typequ_hierarchy_label",
-    "typequ_description","typequ_domain_code","typequ_domain_label","typequ_subdomain_code","typequ_subdomain_label",
-    "typequ_gamme","typequ_gamme_status","typequ_source_order","identity","n_addresses","n_observed",
-    "coverage_status","measures","source_id","vintage_id","source_url","licence","attribution",
-    "reference_date","publication_date")
-  payload_columns <- setdiff(published_columns,c("territory_type","territory_id","typequ"))
-  record_fields <- paste(c("territory_type text","territory_id text","typequ text","typequ_label text",
-    "typequ_hierarchy_label text","typequ_description text","typequ_domain_code text","typequ_domain_label text",
-    "typequ_subdomain_code text","typequ_subdomain_label text","typequ_gamme text","typequ_gamme_status text",
-    "typequ_source_order integer","identity text","n_addresses bigint","n_observed bigint","coverage_status text",
-    "measures text","source_id text","vintage_id text","source_url text","licence text","attribution text",
-    "reference_date date","publication_date date"),collapse=",")
-  source_columns <- paste(published_columns,collapse=",")
-  update_assignments <- paste0(payload_columns,"=EXCLUDED.",payload_columns)
-  # Preserve unchanged JSONB datums during metadata-only reconciliation to avoid rewriting TOAST values.
-  json_columns <- c("identity","measures")
-  json_assignment_indices <- match(json_columns,payload_columns)
-  update_assignments[json_assignment_indices] <- paste0(json_columns,
-    "=CASE WHEN stored.",json_columns," IS DISTINCT FROM EXCLUDED.",json_columns,
-    " THEN EXCLUDED.",json_columns," ELSE stored.",json_columns," END")
-  update_columns <- paste(update_assignments,collapse=",")
-  stored_row <- paste(paste0("stored.",payload_columns),collapse=",")
-  incoming_row <- paste(paste0("EXCLUDED.",payload_columns),collapse=",")
-  incoming_columns <- published_columns
-  incoming_columns[match(c("identity","measures"),incoming_columns)] <- c("identity::jsonb AS identity","measures::jsonb AS measures")
-  incoming_select <- paste(incoming_columns,collapse=",")
-  upsert_sql <- paste0("WITH incoming AS MATERIALIZED (SELECT ",incoming_select,
-    " FROM jsonb_to_recordset($1::jsonb) AS batch(",record_fields,")) ",
-    "INSERT INTO aedar_territorial_aggregate AS stored(",source_columns,") ",
-    "SELECT ",source_columns," FROM incoming ",
-    "ON CONFLICT(territory_type,territory_id,typequ) DO UPDATE SET ",update_columns,
-    " WHERE ROW(",stored_row,") IS DISTINCT FROM ROW(",incoming_row,")")
-  delete_sql <- paste0("WITH expected AS MATERIALIZED (SELECT territory_type,territory_id,typequ ",
-    "FROM jsonb_to_recordset($1::jsonb) AS expected_keys(territory_type text,territory_id text,typequ text)) ",
-    "DELETE FROM aedar_territorial_aggregate AS stored WHERE NOT EXISTS (SELECT 1 FROM expected ",
-    "WHERE expected.territory_type=stored.territory_type AND expected.territory_id=stored.territory_id ",
-    "AND expected.typequ=stored.typequ)")
-  result <- publication_transaction(db, {
-    progress("begin-transaction")
-    injecte <- !is.null(reference_version)
-    if (!injecte) DBI::dbExecute(db,"SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-    reference <- if (!injecte) DBI::dbGetQuery(db,"SELECT content_version FROM table_publication WHERE table_name='territory_reference'") else
-      data.frame(content_version=as.character(reference_version)[[1L]],stringsAsFactors=FALSE)
-    if (nrow(reference)!=1L) stop("AEDAR publication requires published territory reference",call.=FALSE)
-    ref_version <- reference$content_version[[1L]]
-    if (!injecte) {
-      paires <- DBI::dbGetQuery(db,"SELECT territory_type,territory_id FROM territory_reference")
-      validate_aedar_territory_reference(facts,paires)
-    } else if (!is.null(reference_pairs)) {
-      validate_aedar_territory_reference(facts,reference_pairs)
-    }
-    existing <- DBI::dbGetQuery(db,"SELECT content_version,reference_content_version FROM table_publication WHERE table_name='aedar_territorial_aggregate'")
-    unchanged <- nrow(existing) && identical(existing$content_version[[1L]],version) && identical(existing$reference_content_version[[1L]],ref_version)
-    if (!unchanged) {
-      chunk_size <- 2000L
-      attempted_rows <- 0L
-      affected_rows <- 0L
-      batch_number <- 0L
-      progress("begin-fact-upsert",rows=nrow(facts),chunk_size=chunk_size)
-      for (level in AEDAR_AGGREGATE_LEVELS) {
-        level_indices <- which(facts$territory_type==level)
-        identity_columns <- setdiff(AEDAR_AGGREGATE_LEVEL_COLUMNS[[level]],
-          c("TYPEQU","LIB_TYPEQU","n_addresses","n_observed","coverage_status"))
-        for (start in seq.int(1L,length(level_indices),by=chunk_size)) {
-          selected <- level_indices[start:min(start+chunk_size-1L,length(level_indices))]
-          x <- facts[selected,,drop=FALSE]
-          typequ_metadata <- projection$typequ_metadata[match(x$TYPEQU,projection$typequ_metadata$TYPEQU),,drop=FALSE]
-          rows <- .lignes_aedar_agregat(list(facts=x,
-            typequ_metadata=projection$typequ_metadata,source=projection$source),
-            summary=FALSE)$aedar_territorial_aggregate
-          batch_json <- as.character(jsonlite::toJSON(rows,dataframe="rows",auto_unbox=TRUE,na="null",digits=17))
-          affected <- DBI::dbExecute(db,upsert_sql,params=list(batch_json))
-          attempted_rows <- attempted_rows+nrow(rows)
-          affected_rows <- affected_rows+as.integer(affected)
-          batch_number <- batch_number+1L
-          progress("fact-upsert-batch",level=level,batch=batch_number,attempted=nrow(rows),affected=affected,
-            attempted_total=attempted_rows,affected_total=affected_rows)
-        }
-      }
-      expected_keys <- facts[c("territory_type","territory_id","TYPEQU")]
-      names(expected_keys)[[3L]] <- "typequ"
-      expected_json <- as.character(jsonlite::toJSON(expected_keys,dataframe="rows",auto_unbox=TRUE,na="null"))
-      delete_started <- proc.time()[[3L]]
-      progress("obsolete-key-delete-start",expected_keys=nrow(expected_keys))
-      deleted_rows <- DBI::dbExecute(db,delete_sql,params=list(expected_json))
-      progress("obsolete-key-delete-complete",deleted=deleted_rows,elapsed=sprintf("%.3fs",proc.time()[[3L]]-delete_started))
-      progress("fact-reconciliation-complete",attempted=attempted_rows,affected=affected_rows,deleted=deleted_rows)
-      .ecrire_sources_serveur(db,
-        data.frame(source_id=projection$source$source_id,name=projection$source$name,
-          stringsAsFactors=FALSE), vintages=NULL, conflict="update")
-      .ecrire_sources_serveur(db, datasets=NULL,
-        data.frame(source_id=projection$source$source_id,vintage_id=projection$source$vintage,
-          version=projection$source$vintage,
-          reference_date=as.Date(projection$source$reference_date),
-          publication_date=as.Date(projection$source$publication_date),
-          stringsAsFactors=FALSE), conflict="nothing")
-      stored_source <- DBI::dbGetQuery(db,"SELECT version,reference_date,publication_date FROM source_vintage WHERE source_id=$1 AND vintage_id=$2",params=list(projection$source$source_id,projection$source$vintage))
-      if (nrow(stored_source)!=1L || stored_source$version[[1L]]!=projection$source$vintage ||
-          !identical(as.character(stored_source$reference_date[[1L]]),projection$source$reference_date) ||
-         !identical(as.character(stored_source$publication_date[[1L]]),projection$source$publication_date))
-        stop("AEDAR source vintage conflicts with stored provenance",call.=FALSE)
-      progress("before-publication-marker",rows=nrow(facts),reference=ref_version)
-      DBI::dbExecute(db,"INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version,published_at) VALUES('aedar_territorial_aggregate',$1,$2,$3,now()) ON CONFLICT(table_name) DO UPDATE SET content_version=EXCLUDED.content_version,row_count=EXCLUDED.row_count,reference_content_version=EXCLUDED.reference_content_version,published_at=EXCLUDED.published_at",params=list(version,nrow(facts),ref_version))
-    } else {
-      progress("unchanged-publication",rows=nrow(facts),content_version=version,reference=ref_version)
-    }
-    summary_existing <- DBI::dbGetQuery(db,"SELECT content_version,reference_content_version,aedar_source_content_version FROM table_publication WHERE table_name='aedar_territory_summary'")
-    summary_unchanged <- nrow(summary_existing)==1L && nrow(existing)==1L &&
-      identical(summary_existing$content_version[[1L]],summary_version) &&
-      identical(summary_existing$reference_content_version[[1L]],ref_version) &&
-      identical(summary_existing$aedar_source_content_version[[1L]],version) &&
-      identical(existing$content_version[[1L]],version)
-    if (!summary_unchanged) {
-      payload <- .lignes_aedar_agregat(projection)$aedar_territory_summary
-      json <- as.character(jsonlite::toJSON(payload,dataframe="rows",auto_unbox=TRUE,na="null",digits=17))
-      DBI::dbExecute(db,"DELETE FROM aedar_territory_summary")
-      DBI::dbExecute(db,"INSERT INTO aedar_territory_summary(territory_type,territory_id,measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date) SELECT territory_type,territory_id,measure,value,status,n_typequ,n_addresses,n_observed,coverage_status,source_id,vintage_id,source_url,licence,attribution,reference_date,publication_date FROM jsonb_to_recordset($1::jsonb) AS x(territory_type text,territory_id text,measure text,value double precision,status text,n_typequ integer,n_addresses bigint,n_observed bigint,coverage_status text,source_id text,vintage_id text,source_url text,licence text,attribution text,reference_date date,publication_date date)",params=list(json))
-      DBI::dbExecute(db,"INSERT INTO table_publication(table_name,content_version,row_count,reference_content_version,aedar_source_content_version,published_at) VALUES('aedar_territory_summary',$1,$2,$3,$4,now()) ON CONFLICT(table_name) DO UPDATE SET content_version=EXCLUDED.content_version,row_count=EXCLUDED.row_count,reference_content_version=EXCLUDED.reference_content_version,aedar_source_content_version=EXCLUDED.aedar_source_content_version,published_at=EXCLUDED.published_at",params=list(summary_version,nrow(summary_facts),ref_version,version))
-    }
-    timing$commit_started <- proc.time()[[3L]]
-    progress("before-transaction-commit")
-    list(changed=!unchanged,content_version=version,row_count=nrow(facts),summary_changed=!summary_unchanged,summary_content_version=summary_version,summary_row_count=nrow(summary_facts))
-  })
-  progress("transaction-committed",commit_elapsed=sprintf("%.3fs",proc.time()[[3L]]-timing$commit_started))
-  result
-}

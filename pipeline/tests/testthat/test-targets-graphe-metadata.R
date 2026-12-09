@@ -38,10 +38,12 @@
 test_that("attributs_nuls : un descripteur portant metadata = function() ne rétrécit pas l'appel (#351)", {
   env <- charger_pieces_graphe("attributs_nuls")
 
-  # Le corps du VRAI theme_demographie() porte `metadata = function() ...` — la
-  # fonction anonyme aux formals vides dont l'enfant NULL faisait dépasser le
-  # seq_along(x) précalculé (x[[i]] <- NULL retire l'élément de l'appel).
-  nu <- env$attributs_nuls(body(theme_demographie))
+  # Un corps portant une fonction anonyme aux formals vides : l'enfant NULL
+  # faisait dépasser le seq_along(x) précalculé (x[[i]] <- NULL retire
+  # l'élément de l'appel). Les descripteurs ne portent plus ce membre (#1354),
+  # la mécanique est donc éprouvée sur un porteur synthétique.
+  porteur <- function() list(metadata = function() NULL)
+  nu <- env$attributs_nuls(body(porteur))
 
   # l'arbre de parse nu : sans attributs de source, idempotent, et le membre
   # metadata a SURVÉCU au décapage (le nœud NULL reste en place — la forme de
@@ -119,72 +121,3 @@ test_that("attributs_nuls : la srcref embarquée d'une fonction anonyme est reti
   expect_true(appel_function(nu))
 })
 
-# Issue #434 — le canon épinglé comme dépendance suivie -------------------------
-
-# deparse_1 : le texte d'une commande sur UNE ligne (deparse vecteurise par
-# lignes — grepl dessus renverrait un vecteur)
-deparse_1 <- function(expr) paste(deparse(expr), collapse = "\n")
-
-test_that("grappe_theme câble le JSON épinglé comme cible de fichiers suivie par metadata (#434)", {
-  env <- charger_pieces_graphe(c("attributs_nuls", "meme_fonction_paquet",
-                                 "symbole_ns", "grappe_theme"))
-  env$tar_target_raw <- targets::tar_target_raw
-
-  grappe <- env$grappe_theme(theme_economie(), mode = "full",
-                             cache = "data/raw", sortie = "out")
-  noms <- vapply(grappe, function(t) t$settings$name, character(1))
-  canon <- grappe[[which(noms == "fichier_metadata_economie")]]
-  meta <- grappe[[which(noms == "metadata_economie")]]
-
-  # le canon : une cible format = "file" (la fraîcheur PAR CONTENU du graphe,
-  # trust_timestamps = FALSE) résolue depuis la ressource épinglée du paquet —
-  # SON fichier theme_economie.json, jamais celui d'un autre thème
-  expect_identical(canon$settings$format, "file")
-  expect_true(grepl('"theme_economie.json"', deparse_1(canon$command$expr), fixed = TRUE),
-              info = deparse_1(canon$command$expr))
-
-  # la dépendance : la commande metadata_ référence le canon (l'arête existe —
-  # un changement du canon seul invalide la cible au prochain run)
-  expect_true(grepl("fichier_metadata_economie", deparse_1(meta$command$expr), fixed = TRUE),
-              info = deparse_1(meta$command$expr))
-})
-
-test_that("le graphe réel porte le canon épinglé des cinq thèmes comme dépendance suivie (#434)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  # tar_manifest ne lit JAMAIS le store réel (la structure vient du script
-  # _targets.R) — pas de unlink, le store d'un worker concurrent reste intact
-  # (la règle #341)
-  withr::local_envvar(LUSK_THEMES = "")
-
-  manifeste <- manifeste_graphe()
-  noms <- manifeste$name
-  commande <- function(nom) manifeste$command[manifeste$name == nom]
-
-  for (t in c("demographie", "habitat", "economie", "mobilite", "milieux")) {
-    canon <- paste0("fichier_metadata_", t)
-    # la cible de fichiers du canon existe et résout SON fichier épinglé
-    expect_true(canon %in% noms, info = canon)
-    expect_true(grepl(sprintf('"theme_%s.json"', t), commande(canon), fixed = TRUE),
-                info = commande(canon))
-    # metadata_<theme> référence le canon — la dépendance suivie est câblée
-    expect_true(grepl(canon, commande(paste0("metadata_", t)), fixed = TRUE),
-                info = paste0("metadata_", t))
-  }
-})
-
-test_that("le canon épinglé d'un thème n'a aucun aval hors SA cible metadata (#434)", {
-  racine <- pkgload::pkg_path()
-  withr::local_dir(racine)
-  withr::local_envvar(LUSK_THEMES = "")
-  # Issue #341 (course en parallèle) : la vérification de structure lit un
-  # store ISOLÉ (jamais le store réel, jamais de unlink)
-  aretes <- reseau_graphe()$edges
-  for (t in c("demographie", "habitat", "economie", "mobilite", "milieux")) {
-    # un changement du canon SEUL ne peut invalider QUE la publication des
-    # métadonnées de SON thème — jamais les étapes de données ni un autre thème
-    aval <- unique(aretes$to[aretes$from == paste0("fichier_metadata_", t)])
-    expect_identical(sort(aval), paste0("metadata_", t),
-                     info = paste("aval du canon", t))
-  }
-})

@@ -1,44 +1,23 @@
 # _targets.R --------------------------------------------------------------------
-# Le graphe targets du pipeline (#329) — généralisé aux CINQ thèmes (#341) :
-# une grappe par thème, construite depuis SON descripteur (issue #13, jamais
-# un nom de thème en dur, jamais une liste de pas par thème), plus les
-# artefacts PARTAGÉS du run (la fusion des vintages #124/#243, le rapport de
-# run, la géométrie ADR-0008). Remplace la séquence d'orchestration de
-# run_pipeline() (download -> construire -> vintages -> compute -> publish ->
-# géométrie -> fusion des vintages -> rapport) par un DAG :
+# Le graphe targets du pipeline (#329) - generalise aux CINQ themes (#341) :
+# une grappe par theme, construite depuis SON descripteur (issue #13), plus les
+# entrees PARTAGEES du run (classifications, reference territoriale, verrous de
+# donnees reelles). Depuis #1354 la publication v1 (payloads, metadonnees,
+# vintages fusionnes, rapports de run, geometrie) est retiree : le graphe ne
+# produit plus que des faits, leurs verrous et leurs entrees.
 #
-#   - la régénération devient chirurgicale : un changement de compute ne
-#     rejoue pas la couche construire lourde (Q1) — et la frontière du skip
-#     suit la frontière des DESCRIPTEURS : les étapes de données d'un thème
-#     ne dépendent jamais de celles d'un autre (test-targets-graphe-cinq-themes) ;
-#   - un changement de corps d'un builder invalide tout l'aval même sans
-#     changement d'entrées — le « piège de la fraîcheur » (#325) est géré
-#     nativement par le hash des fonctions importées (Q2) ;
-#   - la fraîcheur des entrées est PAR CONTENU (trust_timestamps = FALSE) —
-#     une modification masquée d'un fichier source est détectée (Q3) ;
-#   - le rapport de run est un target INDÉPENDANT des étapes aval,
-#     réestampillé à CHAQUE run (tar_cue mode = "always"), même quand la
-#     chaîne saute, et survivant à l'échec d'une étape aval (error =
-#     "continue") — la sémantique #8/#10 du cron (Q4).
+#   - la regeneration reste chirurgicale : un changement de compute ne rejoue
+#     pas la couche construire lourde (Q1) - et la frontiere du skip suit la
+#     frontiere des DESCRIPTEURS : les etapes de donnees d'un theme ne
+#     dependent jamais de celles d'un autre (test-targets-graphe-cinq-themes) ;
+#   - un changement de corps d'un builder invalide tout l'aval meme sans
+#     changement d'entrees - le piege de la fraicheur (#325) est gere
+#     nativement par le hash des fonctions importees (Q2) ;
+#   - la fraicheur des entrees est PAR CONTENU (trust_timestamps = FALSE) -
+#     une modification masquee d'un fichier source est detectee (Q3).
 #
-# run_pipeline() reste l'ORACLE inchangé (le test byte-identical le prouve,
-# test-targets-byte-identical.R) ; les fonctions métier ne sont pas touchées —
-# seule la couche d'orchestration change. Le store _targets/ (gitignoré)
-# remplace data/processed/*.rds comme cache intermédiaire.
-#
-# Les fichiers PARTAGÉS du home public (territoires.*, vintages.*,
-# run-report.json) sont écrits par des cibles chaînées ou uniques — le DAG
-# produit la MÊME sortie que six run_pipeline() séquentiels (le cron : les
-# CINQ thèmes + le payload partagé Programmes, #343) :
-#   - la référence des territoires est écrite par chaque publish ; le dernier
-#     thème de la chaîne publie_* gagne (comme le dernier appel du cron) ;
-#   - la table des vintages est FUSIONNÉE par UN target unique (fusion_vintages)
-#     qui upsert séquentiellement les tables des thèmes du run — les CINQ
-#     grappes + Programmes sur le run complet (issue #178) — dans la table
-#     partagée sur disque, ids retirés du thème compris (retire_vintages, #243) ;
-#   - run-report.json est écrit par les rapports de run chaînés, le dernier
-#     thème gagne (Programmes sur le run complet — le même dernier appel que
-#     le cron).
+# run_pipeline() est supprime avec la publication (#1354) : le graphe est
+# l'unique entree producteur.
 
 library(targets)
 # Le workflow de dev : le paquet est chargé par pkgload::load_all ICI (dans
@@ -86,23 +65,6 @@ if (nzchar(selection)) {
   THEMES_RUN <- THEMES_RUN[selection]
 }
 for (t in THEMES_RUN) assign(paste0("manifeste_", t$theme), t$manifest)
-
-# La génération scalaire CIBLÉE (#989) : une sélection ENREGISTRÉE
-# "<thème>:<id1>,<id2>…" matérialise uniquement ces indicateurs depuis LEURS
-# sources légères, puis les fusionne dans l'artefact canonique courant. La
-# cible ne dépend que des cibles de fichiers de ces sources (+ le référentiel
-# EPCI et la référence territoriale) : elle n'atteint JAMAIS brut_<thème>,
-# publie_<thème>, raccordement_<thème> ni une source OSM/OCS-GE. Absente par
-# défaut : le graphe normal ne change pas.
-scalar_scope_selection <- Sys.getenv("LUSK_SCALAR_SCOPE", unset = "")
-scalar_scope <- NULL
-if (nzchar(scalar_scope_selection)) {
-  scalar_scope <- parse_scalar_scope(scalar_scope_selection)
-  if (!scalar_scope$theme %in% names(THEMES_RUN)) {
-    stop("LUSK_SCALAR_SCOPE exige un thème présent dans le run : ",
-         scalar_scope$theme, call. = FALSE)
-  }
-}
 
 # Le canon des noms publics EPCI — une épingle suivie PAR CONTENU, partagée par
 # tous les thèmes. Chaque target de compute/publication qui rend la référence
@@ -273,24 +235,20 @@ symbole_ns <- function(piece, paquet = "lusk") {
 }
 
 # grappe_theme ------------------------------------------------------------------
-# La grappe d'UN thème — construite depuis SON descripteur : download (mode
+# La grappe d'UN thème - construite depuis SON descripteur : download (mode
 # full/cron préservé, idempotent) -> fichiers du cache brut (fraîcheur par
-# contenu) -> construire -> vintages -> [compute] -> [métadonnées]. La
-# publication (publie_theme), la fusion partagée (fusion_themes) et le
-# rapport de run (rapport_theme) vivent dans le câblage commun ci-dessous —
-# les fichiers partagés qu'ils écrivent doivent être déterministes (chaînes).
+# contenu) -> construire -> vintages -> [compute] -> [raccordement].
+# Depuis #1354 aucune publication n'est câblée ici (payloads, métadonnées,
+# rapports) : le graphe ne produit plus que des faits et leurs verrous.
 # Les seams se dispatchent sur les TRAITS du descripteur, jamais sur les noms
 # de thèmes :
-#   - `metadata` (issue #311) : un target publie theme_<theme>.json quand le
-#     descripteur le déclare ;
-#   - `publier` (issue #97) : dispatché par publie_theme — un thème qui
-#     expose `publier` n'a PAS de target compute ici : son seam produit le
-#     payload lui-même, à l'identique de run_pipeline ;
+#   - `publier` (issue #97) : un thème qui l'expose n'a PAS de target compute
+#     ici : son seam produit le payload lui-même (sans écriture depuis #1354) ;
 #   - la SIGNATURE de `vintages` (issue #19) : le cache atteint le builder
 #     qui le déclare (vintages_habitat lit la date de pull des DPE sur le
-#     mtime du cache) — le même dispatch sur formals() que run_pipeline.
+#     mtime du cache) - le même dispatch sur formals().
 grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
-                         cache = CACHE_RUN, sortie = SORTIE_RUN) {
+                         cache = CACHE_RUN) {
   nom <- theme$theme
   fichier_epci_geo_api_sym <- as.name("fichier_epci_geo_api")
   classes_densite_sym <- as.name("classes_densite")
@@ -307,13 +265,8 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   brut <- as.name(paste0("brut_", nom))
   vintages <- as.name(paste0("vintages_table_", nom))
   payload <- as.name(paste0("payload_", nom))
-  metadata <- as.name(paste0("metadata_", nom))
-  # Every theme exposes the same publication target to the downstream
-  # artifacts (serving, rapports). `publie_<theme>` normalizes both the custom
-  # `publier` seam and the shared `publish()` seam to the payload returned by
-  # publication.
 
-  # vintages : le builder du thème prend le cache seulement s'il le déclare —
+  # vintages : le builder du thème prend le cache seulement s'il le déclare -
   # le dispatch sur la signature, à l'identique de run_pipeline (Démographie
   # n'en prend pas, Habitat lit les dates de pull DPE sur le cache).
   appel_vintages <- if ("cache" %in% names(formals(theme$vintages))) {
@@ -364,13 +317,13 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   )
 
   # compute : le payload de la fiche. Un thème qui expose `publier` (issue
-  # #97 — Économie, Mobilité) n'a PAS de target compute : son seam de
-  # publication produit le payload lui-même (publie_theme), à l'identique de
-  # run_pipeline — le dispatch est PAR TRAIT (is.function(theme$publier)),
-  # jamais un nom de thème. Le descripteur est reconstruit par son
-  # constructeur (theme_<slug>(), la convention des modules de thème) — le
-  # corps du constructeur référence TOUTES les pièces du thème : le hash
-  # transitif des imports couvre chacune, sans liste déclarée à maintenir.
+  # #97 - Économie, Mobilité, Programmes) n'a PAS de target compute : son seam
+  # produit le payload lui-même (sans écriture depuis #1354) - le dispatch est
+  # PAR TRAIT (is.function(theme$publier)), jamais un nom de thème. Le
+  # descripteur est reconstruit par son constructeur (theme_<slug>(), la
+  # convention des modules de thème) - le corps du constructeur référence
+  # TOUTES les pièces du thème : le hash transitif des imports couvre chacune,
+  # sans liste déclarée à maintenir.
   if (!is.function(theme$publier)) {
     grappe <- c(grappe, list(
       tar_target_raw(
@@ -391,55 +344,6 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
         })
       )
     ))
-  }
-
-  # les métadonnées du thème (issue #311) : le seam metadata de run_pipeline —
-  # un thème qui déclare `metadata` (la fonction qui lit son fichier épinglé
-  # inst/extdata/theme-metadata/) publie SON theme_<theme>.json à côté des
-  # faits ; le dispatch est PAR TRAIT et un thème sans membre n'écrit NI
-  # n'écrase rien. Publier les métadonnées ne recompute JAMAIS les tables de
-  # faits : le target n'écrit que theme_<theme>.json, validé contre les
-  # vintages du thème (publier_theme_metadata — la garde theme_attendu refuse
-  # la collision).
-  #
-  # Le CANON ÉPINGLÉ est une DÉPENDANCE SUIVIE (issue #434) : fichier_metadata_
-  # <thème> est une cible format = "file" qui résout la ressource du paquet
-  # (system.file — résolue aussi sous pkgload, le précédent artefact_egss.R) ;
-  # la fraîcheur est PAR CONTENU (trust_timestamps = FALSE) — un changement du
-  # canon SEUL change le hash de la cible et invalide exactement metadata_
-  # <thème> au run suivant (l'observation 2026-08-11 #4 : sans suivi, la
-  # publication sautait silencieusement après l'édition d'un seul JSON —
-  # 29d5277, contournement manuel tar_invalidate). La cible canon est LEAF :
-  # rien d'autre du graphe ne la référence, le reste du thème ne bouge pas ;
-  # un run sans changement garde tout frais (pas de fausse invalidation).
-  if ("metadata" %in% names(theme)) {
-    canon <- as.name(paste0("fichier_metadata_", nom))
-    fichier_canon <- paste0("theme_", nom, ".json")
-    grappe <- c(grappe, list(
-      tar_target_raw(
-        as.character(canon),
-        bquote(system.file("extdata", "theme-metadata", .(fichier_canon),
-                           package = "lusk")),
-        format = "file"
-      ),
-      tar_target_raw(
-        as.character(metadata),
-        bquote({
-          .(canon)
-          theme_ <- .(theme_descripteur)
-          publier_theme_metadata(theme_$metadata(), .(sortie),
-                                 vintages = .(vintages),
-                                 theme_attendu = theme_$theme,
-                                 directions_module = theme_$directions)
-        })
-      )
-    ))
-
-    # Issues #890/#900 : la projection de lecture par Page d'indicateur
-    # (modeles_lecture_<thème>, pilotée par l'ancien registre read_model de la
-    # métadonnée) n'est plus câblée ici — la génération planifiée des modèles
-    # de lecture est retirée du graphe, et le champ read_model comme les
-    # artefacts publiés modeles-lecture/** sont retirés en #900.
   }
 
   # LE RACCORDEMENT NATIONAL (#728) : les pins versionnés du package (enveloppe,
@@ -505,261 +409,13 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   grappe
 }
 
-# publie_theme ------------------------------------------------------------------
-# La publication d'UN thème — le seam `publier` du descripteur quand il
-# l'expose (issue #97 : Économie, Mobilité — theme$publier(brut, cache,
-# vintages, sortie), à l'identique de run_pipeline) ; la machinerie partagée
-# (compute_payload + publish) sinon (Démographie, Habitat, Milieux).
-# `precedent` CHAÎNE les écritures de la référence partagée des territoires
-# (territoires.* est écrit par chaque publish, le dernier thème gagne — comme
-# cinq run_pipeline séquentiels) : sans chaîne, cinq cibles indépendantes
-# écriraient le fichier partagé en parallèle (course, vainqueur non
-# déterministe). La chaîne est construite depuis THEMES_RUN, jamais une
-# décision par thème.
-publie_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN,
-                         precedent = NULL) {
-  nom <- theme$theme
-  fichier_epci_geo_api_sym <- as.name("fichier_epci_geo_api")
-  classes_densite_sym <- as.name("classes_densite")
-  classes_littoral_sym <- as.name("classes_littoral")
-  reference_canonique_sym <- as.name("reference_canonique")
-  if (is.function(theme$publier)) {
-    publier_fn <- symbole_ns(theme$publier)
-    accepte_noms_epci <- "noms_epci_geo_api" %in% names(formals(theme$publier))
-    accepte_classes_densite <- "classes_densite" %in% names(formals(theme$publier))
-    accepte_classes_littoral <- "classes_littoral" %in% names(formals(theme$publier))
-    accepte_reference <- "reference" %in% names(formals(theme$publier))
-    # Les deux classifications communales voyagent ensemble dans le référentiel
-    # territorial : un seam qui en accepte une doit accepter l'autre. Un jour où
-    # un thème voudrait seulement l'une, le graphe doit le dire explicitement —
-    # jamais passer un argument non déclaré à l'exécution.
-    if (accepte_classes_littoral != accepte_classes_densite) {
-      stop("Un seam publier doit accepter classes_densite ET classes_littoral, ou aucune des deux",
-           call. = FALSE)
-    }
-    if (accepte_noms_epci && accepte_classes_densite) {
-      command <- bquote(
-        {
-          .(fichier_epci_geo_api_sym)
-          .(classes_densite_sym)
-          .(classes_littoral_sym)
-          .(publier_fn)(.(as.name(paste0("brut_", nom))), cache = .(cache),
-                        vintages = .(as.name(paste0("vintages_table_", nom))),
-                        sortie = .(sortie),
-                        classes_densite = .(classes_densite_sym),
-                        classes_littoral = .(classes_littoral_sym),
-                        noms_epci_geo_api = lire_noms_epci_geo_api(
-                          .(fichier_epci_geo_api_sym)))
-        }
-      )
-    } else if (accepte_noms_epci) {
-      command <- bquote(
-        {
-          .(fichier_epci_geo_api_sym)
-          .(publier_fn)(.(as.name(paste0("brut_", nom))), cache = .(cache),
-                        vintages = .(as.name(paste0("vintages_table_", nom))),
-                        sortie = .(sortie),
-                        noms_epci_geo_api = lire_noms_epci_geo_api(
-                          .(fichier_epci_geo_api_sym)))
-        }
-      )
-    } else if (accepte_classes_densite) {
-      command <- bquote(
-        {
-          .(classes_densite_sym)
-          .(classes_littoral_sym)
-          .(publier_fn)(.(as.name(paste0("brut_", nom))), cache = .(cache),
-                        vintages = .(as.name(paste0("vintages_table_", nom))),
-                        sortie = .(sortie),
-                        classes_densite = .(classes_densite_sym),
-                        classes_littoral = .(classes_littoral_sym))
-        }
-      )
-    } else {
-      command <- bquote(
-        {
-          .(publier_fn)(.(as.name(paste0("brut_", nom))), cache = .(cache),
-                        vintages = .(as.name(paste0("vintages_table_", nom))),
-                        sortie = .(sortie))
-        }
-      )
-    }
-    # #1056 : le seam publier reçoit la dimension canonique partagée. On
-    # l'ajoute à l'appel final (quelque soit le branchement de signature ci-
-    # dessus) pour que la référence ne dépende jamais des faits du thème.
-    if (accepte_reference) {
-      appell <- command[[length(command)]]
-      command[[length(command)]] <- as.call(c(
-        as.list(appell),
-        list(reference = reference_canonique_sym)
-      ))
-    }
-    # LE RACCORDEMENT (issue #486) : le trait du descripteur CHAÎNE la
-    # publication derrière la cible de calcul — elle lit une enveloppe fraîche
-    # (ou refuse une périmée), jamais un recalcul au fil des republications.
-    if (!is.null(theme$raccordement)) {
-      command <- bquote({
-        .(as.name(paste0("raccordement_", nom)))
-        .(command)
-      })
-    }
-  } else {
-    command <- bquote(
-      publish(.(as.name(paste0("payload_", nom))), .(sortie))
-    )
-  }
-  if (!is.null(precedent)) {
-    command <- bquote({ .(precedent); .(command) })
-  }
-  tar_target_raw(paste0("publie_", nom), command)
-}
-
-# fusion_themes -----------------------------------------------------------------
-# La fusion PARTAGÉE des vintages (issue #124, amendée #243) : UN target pour
-# les thèmes du run — chaque table du thème est upsertée SÉQUENTIELLEMENT dans
-# la table partagée déjà sur disque (parquet écrit entre deux fusions, la même
-# accumulation que cinq run_pipeline successifs), puis les projections
-# parquet/JSON. `retire_vintages` (issue #243) : les ids que le thème ne
-# déclare plus, retirés de la table partagée à SON étape (les différentielles
-# OCS-GE de Milieux) — dispatché par trait, jamais un nom de thème.
-fusion_themes <- function(themes = THEMES_RUN, sortie = SORTIE_RUN) {
-  corps <- list(bquote(v <- NULL))
-  for (t in themes) {
-    retires <- if ("retire_vintages" %in% names(t)) {
-      t$retire_vintages
-    } else {
-      character(0)
-    }
-    table <- as.name(paste0("vintages_table_", t$theme))
-    corps <- c(corps, list(bquote({
-      v <- fusionner_vintages(.(table), .(sortie), retires = .(retires))
-       ecrire_parquet_si_modifie(v, file.path(.(sortie), "vintages.parquet"))
-    })))
-  }
-  corps <- c(corps, list(
-    # Issue #73 : la table des vintages est aussi projetée en JSON — la table
-    # partagée que l'app lit pour citer les sources d'un bloc.
-     bquote(ecrire_json_si_modifie(v, file.path(.(sortie), "vintages.json"),
-                                   dataframe = "rows", na = "null",
-                                   digits = 17, pretty = TRUE)),
-    bquote(v)
-  ))
-  tar_target_raw("fusion_vintages", as.call(c(list(as.name("{")), corps)))
-}
-
-# Canonical scalar serving artifacts are built from each theme's in-memory
-# publication result, its validated metadata target, and the coherent merged
-# vintage target. This keeps legacy theme Parquets out of the scalar reader
-# path while preserving independent per-theme owner generations.
-scalar_artifacts_themes <- function(themes = THEMES_RUN, sortie = SORTIE_RUN) {
-  expressions <- list(bquote(vintages_ <- fusion_vintages), bquote(result_ <- list()))
-  for (theme in themes) {
-    if (!"metadata" %in% names(theme)) next
-    name <- theme$theme
-    payload <- as.name(paste0("publie_", name))
-    metadata <- as.name(paste0("metadata_", name))
-    expressions <- c(expressions, list(bquote({
-      result_[[.(name)]] <- materialize_theme_scalar_artifact(
-        .(payload), .(metadata), vintages_, .(name), .(sortie))
-      materialize_theme_series_artifacts(.(payload), .(metadata), vintages_, .(name), .(sortie))
-    })))
-  }
-  expressions <- c(expressions, list(bquote(unlist(result_, use.names=TRUE))))
-  tar_target_raw("scalar_serving_artifacts",
-    as.call(c(list(as.name("{")), expressions)))
-}
-
-# Declared-profile serving artifacts are built from the same in-memory theme
-# publication results, validated metadata and merged vintages as the scalar and
-# series grains. The DPE owner is scalar-backed: it is materialized only when
-# the full scalar universe is locally available (the same guard the direct
-# publisher uses), so a partial or cron run degrades to the declared detail
-# profiles instead of failing.
-profile_artifacts_themes <- function(themes = THEMES_RUN, sortie = SORTIE_RUN) {
-  expressions <- list(bquote(vintages_ <- fusion_vintages),
-                      bquote(scalar_artifacts_ <- scalar_serving_artifacts),
-                      bquote(result_ <- list()))
-  for (theme in themes) {
-    if (!"metadata" %in% names(theme)) next
-    name <- theme$theme
-    payload <- as.name(paste0("publie_", name))
-    metadata <- as.name(paste0("metadata_", name))
-    expressions <- c(expressions, list(bquote({
-      if (length(profile_serving_owners(.(metadata)))) {
-        binding_ <- if (length(profile_serving_scalar_owners(.(metadata))) &&
-            profile_scalar_binding_inputs_available(.(sortie))) {
-          profile_scalar_binding(.(sortie))
-        } else {
-          NULL
-        }
-        if (!is.null(binding_)) cache_profile_scalar_binding(binding_, .(sortie))
-        result_[[.(name)]] <- materialize_theme_profile_artifacts(
-          .(payload), .(metadata), vintages_, .(name), .(sortie), binding_)
-      }
-    })))
-  }
-  expressions <- c(expressions, list(bquote(unlist(result_, use.names=TRUE))))
-  tar_target_raw("profile_serving_artifacts",
-    as.call(c(list(as.name("{")), expressions)))
-}
-
-# rapport_theme -----------------------------------------------------------------
-# Le rapport de run d'UN thème : un target INDÉPENDANT des étapes aval
-# (aucune dépendance sur payload/publie/fusion), réestampillé à CHAQUE run
-# (tar_cue mode = "always") même quand la chaîne saute, et survivant à
-# l'échec d'une étape aval (error = "continue") — la sémantique #8/#10 du
-# cron (Q4). Le diagnostic de couverture (issue #233) y voyage quand le BRUT
-# du thème le porte — le même seam `names(brut)` que run_pipeline (Mobilité,
-# jamais un nom de thème en dur ; NULL pour les autres, jamais une clé vide).
-# `precedent` CHAÎNE les écritures du fichier PARTAGÉ run-report.json (le
-# dernier thème gagne, comme cinq run_pipeline séquentiels).
-# NB : sur un échec du TÉLÉCHARGEMENT lui-même, les statuts sont portés par
-# l'erreur (issue #8) — le rapport d'échec est une responsabilité de l'étape
-# de câblage cron (étape 5 du port), pas du DAG.
-rapport_theme <- function(theme, mode = MODE_RUN, sortie = SORTIE_RUN, verifs = character(0),
-                          precedent = NULL) {
-  nom <- theme$theme
-  brut <- as.name(paste0("brut_", nom))
-  sources <- as.name(paste0("sources_", nom))
-  # Issue #1103 (revue) : le rapport dépend DES verrous du même run ; chaque
-  # verrou retourne son attribution (ou list()), agrégée dans le rapport.
-  deps_verif <- lapply(verifs, as.name)
-  expr_attributions <- if (length(verifs)) {
-    as.call(c(list(as.name("c")), deps_verif))
-  } else {
-    quote(list())
-  }
-  corps <- list(
-    bquote(brut_ <- .(brut)),
-    bquote(couverture <- if ("couverture" %in% names(brut_)) {
-      brut_$couverture
-    } else {
-      NULL
-    }),
-    bquote(ecrire_rapport_run(.(sources), .(mode), .(sortie),
-                              couverture = couverture,
-                              attributions = .(expr_attributions))),
-    bquote(file.path(.(sortie), "run-report.json"))
-  )
-  if (!is.null(precedent)) {
-    corps <- c(list(bquote(.(precedent))), corps)
-  }
-  corps <- c(deps_verif, corps)
-  tar_target_raw(
-    paste0("rapport_", nom),
-    as.call(c(list(as.name("{")), corps)),
-    format = "file",
-    cue = tar_cue(mode = "always")
-  )
-}
-
 # Les verrous « données réelles » (issue #329 US 13/14 — ticket #342) ----------
 # Les blocs « données réelles » de la suite testthat (les verrous de FORMAT
 # sur les vrais fichiers du cache, gitignorés) deviennent des targets PILOTÉS
 # PAR LEURS ENTRÉES ; LUSK_RUN_REAL est supprimé (variable, helper de skip,
 # câblage cron). Chaque verrou = UN target LEAF `verif_<slug>` :
 #   - RIEN en aval : l'identité byte-identique du payload est préservée
-#     (test-targets-byte-identical.R est la porte — un verrou n'écrit rien) ;
+#     (un verrou n'écrit rien) ;
 #   - il rejoue quand (a) SES fichiers bruts changent (les cibles
 #     format = "file" à hash de contenu, trust_timestamps = FALSE — le
 #     download d'un fichier corrompu ou d'une source modifiée change le hash)
@@ -914,13 +570,13 @@ fichier_source <- function(theme_nom, id, manifeste, sources,
 
 # verifications_theme -----------------------------------------------------------
 # Les cibles de vérification d'UN thème du graphe (la REGISTRE) : le verrou
-# reçoit SES entrées en ARGUMENTS — les cibles de fichiers PAR SOURCE
+# reçoit SES entrées en ARGUMENTS - les cibles de fichiers PAR SOURCE
 # (fichier_<theme>_<id>, dédupliquées entre verrous du thème, ordonnées
 # après le téléchargement), ou le brut du thème (`sur_brut`), ou le
-# référentiel partagé (la sentinelle "epci") ou l'artefact produit conservé
-# (la sentinelle "published"). Passer la cible en argument EST la dépendance —
-# le manifeste résout les sources ; le contrat de publication indique quels
-# thèmes ont encore un Parquet de faits par thème.
+# référentiel partagé (la sentinelle "epci"), ou le Parquet de faits COMMIS
+# (la sentinelle "published", lue sans dépendre d'un écrivain depuis #1354).
+# Passer la cible en argument EST la dépendance - le manifeste résout les
+# sources.
 verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
   spec <- VERIFICATIONS_RUN[[theme$theme]]
   if (is.null(spec)) return(list())
@@ -944,31 +600,9 @@ verifications_theme <- function(theme, cache = CACHE_RUN, sortie = SORTIE_RUN) {
         # fraîcheur.
         appels[[param]] <- as.name(paste0("raccordement_", theme$theme))
       } else if (identical(id, "published")) {
-        # Seuls les propriétaires qui conservent leur Parquet de faits par
-        # thème peuvent fournir cette entrée. Échouer ici, plutôt que de
-        # fabriquer un chemin plausible vers un artefact retiré.
-        if (!theme$theme %in% THEMES_METADATA ||
-            theme_parquet_retire(theme$theme)) {
-          stop("Verification 'published' has no retained theme artifact for owner ",
-               theme$theme, call. = FALSE)
-        }
-        # La cible de fichiers est ordonnée après publie_<theme> : toute
-        # modification de l'artefact publié réexécute le verrou.
-        cible_payload <- as.name(paste0("fichier_payload_", theme$theme))
-        if (!id %in% deja) {
-          cibles <- c(cibles, list(
-            tar_target_raw(
-              as.character(cible_payload),
-              bquote({
-                .(as.name(paste0("publie_", theme$theme)))
-                .(file.path(sortie, paste0("indicateurs_", theme$theme, ".parquet")))
-              }),
-              format = "file"
-            )
-          ))
-          deja <- c(deja, id)
-        }
-        appels[[param]] <- cible_payload
+        # La cible de publication n'existe plus (#1354) : le verrou lit le
+        # Parquet Mobilite COMMIS et fige, sans dependre d'un ecrivain.
+        appels[[param]] <- file.path(sortie, paste0("indicateurs_", theme$theme, ".parquet"))
       } else {
         if (!id %in% deja) {
           cibles <- c(cibles, list(fichier_source(
@@ -1084,8 +718,7 @@ verifications_programmes <- function(cache = CACHE_RUN, mode = MODE_RUN,
 # trait que les verrous VERIFICATIONS_PROGRAMMES : un run restreint ne force
 # rien de tout cela. La chaîne est LEAF : rien des CINQ thèmes n'en dépend —
 # la publication programmes ne peut pas invalider le payload des cinq thèmes.
-programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN,
-                                   payload_reference = as.name("publie_demographie")) {
+programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN) {
   theme <- theme_programmes()
   construire <- symbole_ns(theme$construire_donnees)
   vintages_fn <- symbole_ns(theme$vintages)
@@ -1125,42 +758,6 @@ programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN,
         .(publier_fn)(brut_programmes, cache = .(cache),
                       vintages = vintages_table_programmes,
                       sortie = .(sortie))
-      })
-    ),
-    # les métadonnées du sixième thème (#408) : le canon épinglé est une
-    # DÉPENDANCE SUIVIE (format = "file", fraîcheur par contenu — la même
-    # mécanique que fichier_metadata_<thème> des cinq thèmes), la publication
-    # passe par le trait `metadata` du descripteur et la garde theme_attendu.
-    # Chaînée sur publie_programmes : les écritures de la cible partagée se
-    # sérialisent, jamais une course entre deux targets du bloc.
-    tar_target_raw(
-      "fichier_metadata_programmes",
-      bquote(system.file("extdata", "theme-metadata", "theme_programmes.json",
-                         package = "lusk")),
-      format = "file"
-    ),
-    tar_target_raw(
-      "metadata_programmes",
-      bquote({
-        publie_programmes
-        fichier_metadata_programmes
-        # directions_module : theme_programmes() n'expose PAS de registre de
-        # directions (le thème ne classe pas, ses rangs sont tous NA — la
-        # croisée #506 ne vit que là où les deux déclarations existent) ;
-        # l'expression reste le point de câblage si un jour il en gagne un.
-        publier_theme_metadata(theme_programmes()$metadata(), .(sortie),
-                               vintages = vintages_table_programmes,
-                               theme_attendu = theme_programmes()$theme,
-                               directions_module = theme_programmes()$directions)
-      })
-    ),
-    tar_target_raw(
-      "projection_programmes",
-      bquote({
-        metadata_programmes
-        construire_payload_territoire_programmes(
-          publie_programmes, .(payload_reference)$territoires
-        )
       })
     )
   )
@@ -1227,28 +824,10 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
 }
 
 # Le graphe ---------------------------------------------------------------------
-# Les grappes des thèmes du run, puis les artefacts partagés : les
-# publications chaînées (la référence des territoires est déterministe), la
-# fusion partagée des vintages, les rapports de run chaînés, et la géométrie
-# du fond de carte — un artefact PARTAGÉ du run (issue #60, ADR-0008), pas
-# une table du thème : publiée vers la même cible que le payload, upsert
-# comme lui.
+# Les grappes des thèmes du run. La publication v1 (payloads, métadonnées,
+# vintages fusionnés, rapports de run, géométrie) est retirée avec #1354 : le
+# graphe ne produit plus que des faits et leurs verrous.
 grappes <- unlist(lapply(THEMES_RUN, grappe_theme), recursive = FALSE)
-
-publies <- list()
-precedent <- NULL
-for (t in THEMES_RUN) {
-  publies <- c(publies, list(publie_theme(t, precedent = precedent)))
-  precedent <- as.name(paste0("publie_", t$theme))
-}
-
-# Issues #890/#891/#900 : les modèles de lecture ne sont plus générés du tout
-# — la voie planifiée (cible agrégée modeles_territoire, manifeste_modeles_
-# lecture et cibles par thème modeles_lecture_<thème> dans grappe_theme) comme
-# la voie manuelle (script publish-territory-models.R et son aide JSON) sont
-# retirées, et les artefacts publiés modeles-lecture/** supprimés en #900.
-# Aucun chemin n'écrit plus sous modeles-lecture/**. La chaîne Programmes
-# ci-dessus (projection_programmes comprise) garde sa reachability inchangée.
 
 # `paste0("verif_", character(0))` recyclerait le préfixe en une cible
 # « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
@@ -1262,24 +841,6 @@ deps_verifs <- function(specs) {
   if (!length(slugs)) character(0) else paste0("verif_", slugs[nzchar(slugs)])
 }
 
-rapports <- list()
-precedent <- NULL
-for (t in THEMES_RUN) {
-  rapports <- c(rapports, list(rapport_theme(
-    t, precedent = precedent,
-    verifs = deps_verifs(VERIFICATIONS_RUN[[t$theme]])
-  )))
-  precedent <- as.name(paste0("rapport_", t$theme))
-}
-# Le run COMPLET (le cron, #343) : le rapport de run du thème Programmes,
-# chaîné DERNIER — le rapport final porte les statuts du thème Programmes,
-# exactement comme six run_pipeline séquentiels (le dernier thème gagne).
-if (selection_complete) {
-  rapports <- c(rapports, list(rapport_theme(
-    theme_programmes(), precedent = precedent,
-    verifs = deps_verifs(VERIFICATIONS_PROGRAMMES)
-  )))
-}
 
 # Les verrous « données réelles » du run : par thème du graphe, plus (sur le
 # run COMPLET — LUSK_THEMES vide, le cron) les verrous du thème Programmes.
@@ -1303,8 +864,6 @@ for (t in THEMES_RUN) {
   }
   if (!is.null(t$raccordement)) besoin_epci <- TRUE
 }
-# La matérialisation scalaire ciblée lit le référentiel EPCI extrait du cache.
-if (!is.null(scalar_scope)) besoin_epci <- TRUE
 publication_programmes <- list()
 if (selection_complete) {
   # le manifeste COMPLET du thème Programmes (les six sources ANCT/DGALN +
@@ -1312,16 +871,10 @@ if (selection_complete) {
   # même convention que les manifeste_<thème> du graphe)
   assign("manifeste_programmes", MANIFEST_PROGRAMMES_COMPLET)
   verifications <- c(verifications, verifications_programmes())
-  # la publication des parquets programmes (ADR-0013) : le run COMPLET
-  # (le cron) publie les parquets par table (pas de programmes.json depuis
-  # #893) — le même rang
-  # que le SIXIÈME appel run_pipeline(theme = theme_programmes()) de l'oracle
-  # (test-targets-byte-identical). LEAF : rien des CINQ thèmes n'en dépend.
-  publication_programmes <- programmes_publication(
-    payload_reference = as.name(paste0(
-      "publie_", THEMES_RUN[[length(THEMES_RUN)]]$theme
-    ))
-  )
+  # les parquets programmes : le calcul du thème Programmes (ADR-0013) reste
+  # dans le graphe ; l'écriture de publication est retirée (#1354). LEAF :
+  # rien des CINQ thèmes n'en dépend.
+  publication_programmes <- programmes_publication()
   if (any(vapply(VERIFICATIONS_PROGRAMMES,
                  function(v) "epci" %in% unlist(v$args), logical(1)))) {
     besoin_epci <- TRUE
@@ -1331,203 +884,6 @@ if (besoin_epci) {
   verifications <- c(verifications, list(construire_fichier_epci_extrait()))
 }
 
-# La cible de matérialisation scalaire CIBLÉE (#989) : construite depuis le
-# contrat ENREGISTRÉ et les cibles de fichiers de SES sources. La fermeture de
-# dépendances est donc explicite et fermée : tar_network ne peut atteindre ni
-# brut_<thème>, ni publie_<thème>, ni raccordement_<thème>, ni une source
-# OSM/OCS-GE. `format = "file"` suit le pointeur de l'artefact réécrit.
-scalar_scope_targets <- function(scope, cache = CACHE_RUN, sortie = SORTIE_RUN,
-                                 mode = MODE_RUN) {
-  manifeste_scope <- as.name(paste0("manifeste_", scope$theme))
-  sources_scope <- as.name("sources_scalar_scope")
-  # La colonne vertébrale AEDAR n'est pas une source du manifeste : c'est un
-  # fichier épinglé lu directement dans le cache par le producteur Offre TC.
-  # Elle est donc UNE cible `format = "file"` à part entière — un changement du
-  # spine invalide la matérialisation et le garde de baseline compare toujours
-  # contre cet intrant suivi — et reste exclue du téléchargement manifesté et
-  # de la résolution `manifeste_scope$fichier`.
-  spine_declared <- AEDAR_ADDRESS_ORIGIN_FILE %in% scope$sources
-  sources_manifeste <- setdiff(scope$sources, AEDAR_ADDRESS_ORIGIN_FILE)
-  suffixes <- gsub("[^A-Za-z0-9_]", "_", sources_manifeste)
-  fichiers_scope <- lapply(seq_along(sources_manifeste), function(i) {
-    id <- sources_manifeste[[i]]
-    tar_target_raw(
-      paste0("fichier_scalar_scope_", suffixes[[i]]),
-      bquote({
-        .(sources_scope)
-        fichier <- .(manifeste_scope)$fichier[.(manifeste_scope)$id == .(id)]
-        stopifnot(length(fichier) == 1L)
-        file.path(.(cache), fichier)
-      }),
-      format = "file"
-    )
-  })
-  fichier_spine <- if (isTRUE(spine_declared)) list(
-    tar_target_raw(
-      "fichier_scalar_scope_aedar_address_spine",
-      bquote(file.path(.(cache), .(AEDAR_ADDRESS_ORIGIN_FILE))),
-      format = "file"
-    )
-  ) else list()
-  noms_fichiers_scope <- c(paste0("fichier_scalar_scope_", suffixes),
-                           if (isTRUE(spine_declared))
-                             "fichier_scalar_scope_aedar_address_spine" else character())
-  vintages_scope <- as.name(paste0("vintages_table_", scope$theme))
-  c(
-    list(
-      tar_target_raw(
-        "sources_scalar_scope",
-        bquote(download_sources(
-          .(manifeste_scope)[.(manifeste_scope)$id %in% .(sources_manifeste), ,
-                             drop = FALSE],
-          cache = .(cache), mode = .(mode)
-        ))
-      )
-    ),
-    fichiers_scope,
-    fichier_spine,
-    list(
-      tar_target_raw(
-        "fichier_scalar_base",
-        bquote(file.path(.(sortie), "scalar-serving", .(scope$theme),
-                         "scalar-current.json")),
-        format = "file"
-      ),
-      tar_target_raw(
-        "fichier_scalar_scope_territoires",
-        bquote(file.path(.(sortie), "territoires.parquet")),
-        format = "file"
-      ),
-      tar_target_raw(
-        "scalar_serving_scope",
-        as.call(c(
-          list(as.name("{")),
-          lapply(noms_fichiers_scope, as.name),
-          list(
-            as.name("fichier_epci_extrait"),
-            as.name("fichier_scalar_base"),
-            as.name("fichier_scalar_scope_territoires"),
-            vintages_scope,
-            bquote(materialize_scoped_scalar_artifact(
-              theme = .(scope$theme),
-              indicator_ids = .(scope$indicators),
-              cache = .(cache),
-              metadata = lire_theme_metadata(.(scope$theme)),
-              vintages = .(vintages_scope),
-              reference_rows = project_territory_reference(
-                nanoparquet::read_parquet(fichier_scalar_scope_territoires))$rows,
-              directory = .(sortie)
-            )),
-            bquote(file.path(.(sortie), "scalar-serving",
-                             .(scope$theme), "scalar-current.json"))
-          )
-        )),
-        format = "file"
-      )
-    )
-  )
-}
-scalar_scope_graph <- if (!is.null(scalar_scope)) {
-  scalar_scope_targets(scalar_scope)
-} else {
-  list()
-}
-
-# La fusion PARTAGÉE des vintages : les CINQ thèmes du run — plus, sur le run
-# COMPLET (le cron, #343), le thème Programmes : la table partagée porte
-# aussi les SIX sources du module, SCDL comprise (issue #178 — l'upsert par
-# id, le même rang que six run_pipeline séquentiels).
-themes_fusion <- if (selection_complete) {
-  c(THEMES_RUN, list(programmes = theme_programmes()))
-} else {
-  THEMES_RUN
-}
-
-# Publication SQL explicite depuis le PC : jamais dans le cron/static par
-# défaut. Le leaf attend les artefacts scalaires et lectures canoniques retenus.
-# Il ne dépend d'aucun parquet de partage, profil BPE ou accessibilité bâtimentière. Un marqueur DB en
-# retard doit être retenté même quand tous les upstream targets sont à jour :
-# seul ce LEAF a cue=always, pas les calculs coûteux en amont.
-publication_retained_backend <- list()
-if (identical(Sys.getenv("LUSK_PUBLISH_DB", unset = ""), "1")) {
-  scalar_owners <- retained_scalar_artifact_owners()
-  if (identical(MODE_RUN, "cron") || !all(scalar_owners %in% names(THEMES_RUN))) {
-    stop("LUSK_PUBLISH_DB exige un run local couvrant tous les propriétaires scalaires déclarés; cron interdit.",
-         call. = FALSE)
-  }
-  publication_dependencies <- c(
-    lapply(paste0("publie_", scalar_owners), as.name),
-    # Issue #1103 (revue) : le garde doit lire les empreintes de CE run —
-    # dépendance explicite à la cible qui les publie (jamais un fichier périmé).
-    list(as.name("digests_run"), as.name("fusion_vintages"),
-      as.name("scalar_serving_artifacts")))
-  publication_command <- as.call(c(list(as.name("{")), publication_dependencies,
-    list(as.call(c(list(as.name("publish_retained_backend_from_parquet"), SORTIE_RUN))))))
-  publication_retained_backend <- list(tar_target_raw(
-    "publie_backend_retained", publication_command,
-    cue = tar_cue(mode = "always")
-  ))
-}
-
-# Profile tables are an explicit opt-in and share the scalar publication run.
-publication_profile <- list()
-if (identical(Sys.getenv("LUSK_PUBLISH_PROFILE", unset = ""), "1")) {
-  profile_themes <- c("demographie", "habitat", "mobilite")
-  if (!identical(Sys.getenv("LUSK_PUBLISH_DB", unset = ""), "1") || identical(MODE_RUN, "cron") ||
-      !all(profile_themes %in% names(THEMES_RUN))) {
-    stop("LUSK_PUBLISH_PROFILE exige LUSK_PUBLISH_DB=1 et un run local incluant Démographie, Habitat et Mobilité.", call. = FALSE)
-  }
-  publication_profile <- list(tar_target_raw(
-    "publie_profiles_declares",
-    bquote({
-      publie_demographie
-      publie_habitat
-      publie_mobilite
-      publie_backend_retained
-      digests_run
-      profile_serving_artifacts
-      verifier_gel_release(SORTIE_RUN)  # garde au point d'ouverture de la publication
-      publier_declared_profiles_postgres(SORTIE_RUN,
-        unique(c(profile_serving_owners(metadata_demographie),
-                 profile_serving_owners(metadata_habitat),
-                 profile_serving_owners(metadata_mobilite))))
-    }),
-    cue = tar_cue(mode = "always")
-  ))
-}
-
-# Issue #1103 / #1109 : publier les empreintes de TOUTES les sources lues à
-# côté du payload. Chaque `download_sources` porte ses digests sur ses statuts
-# et écrit l'agrégat du cache ; cette cible projette UNE fois l'union des
-# lectures du run (thèmes, classifications, Programmes, géométrie) vers
-# <sortie>/source-digests.json (exclu du diff-skip) et vérifie le fichier publié.
-digests_run_cible <- function(themes = THEMES_RUN, cache = CACHE_RUN,
-                              sortie = SORTIE_RUN,
-                              complete = selection_complete) {
-  # #1109 : les ids publiés viennent des statuts des TÉLÉCHARGEMENTS du graphe,
-  # pas d'une liste dérivée de THEMES_RUN seulement. On attend donc toutes les
-  # cibles sources réellement câblées : les thèmes, les deux classifications
-  # partagées du référentiel, Programmes sur le run complet, et la géométrie.
-  telechargements <- c(
-    paste0("sources_", names(themes)),
-    "sources_classes_densite", "sources_classes_littoral",
-    if (complete) "sources_programmes"
-  )
-  statuts <- lapply(telechargements, as.name)
-  deps <- c(statuts, list(as.name("geometrie")))
-  tar_target_raw(
-    "digests_run",
-    as.call(c(
-      list(as.name("{")), deps,
-      # `..()` n'est remplacé que si `splice = TRUE` : sans lui la commande
-      # contiendrait l'appel littéral `..(statuts)` et échouerait au build.
-      list(bquote(publier_digests_run(
-        list(..(statuts)), cache = .(cache), sortie = .(sortie)
-      ), splice = TRUE))
-    )),
-    cue = tar_cue(mode = "always")
-  )
-}
 
 list(
   fichier_epci_geo_api_cible,
@@ -1539,16 +895,6 @@ list(
   classes_littoral_cible,
   reference_canonique_cible,
   grappes,
-  publies,
-  fusion_themes(themes_fusion),
-  scalar_artifacts_themes(),
-  profile_artifacts_themes(),
-  publication_retained_backend,
-  publication_profile,
-  rapports,
-  digests_run_cible(),
-  tar_target(geometrie, publier_geometrie(SORTIE_RUN)),
   verifications,
-  publication_programmes,
-  scalar_scope_graph
+  publication_programmes
 )

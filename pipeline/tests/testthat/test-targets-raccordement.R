@@ -27,7 +27,7 @@
 pieces_graphe_raccordement <- function() {
   arbres <- parse(file.path(pkgload::pkg_path(), "_targets.R"))
   noms <- c("attributs_nuls", "meme_fonction_paquet", "symbole_ns",
-            "fichier_source", "grappe_theme", "publie_theme",
+            "fichier_source", "grappe_theme",
             "VERIFICATIONS_RUN", "verifications_theme")
   defs <- arbres[vapply(arbres, function(a) {
     is.call(a) && identical(a[[1]], as.name("<-")) &&
@@ -50,11 +50,10 @@ cue_de <- function(cibles, nom) {
   cible$cue$mode
 }
 
-test_that("structure : le trait câble les épingles, la cible de calcul et la chaîne de publication", {
+test_that("structure : le trait câble les épingles et la cible de calcul", {
   env <- pieces_graphe_raccordement()
   grappe <- env$grappe_theme(theme = theme_mobilite(), mode = "full",
-                                  cache = tempfile("cache-struct-"),
-                                  sortie = tempfile("sortie-struct-"))
+                                  cache = tempfile("cache-struct-"))
   noms <- vapply(grappe, function(t) t$name, character(1))
 
   # les épingles du package + la cible de calcul (format = "file")
@@ -67,35 +66,16 @@ test_that("structure : le trait câble les épingles, la cible de calcul et la c
                         fixed = TRUE)))
   expect_true("raccordement_mobilite" %in% noms)
 
-  # la publication est CHAÎNÉE derrière le calcul — sa commande référence la
-  # cible (elle lit une enveloppe fraîche, jamais un recalcul au fil des
-  # republications)
-  publie <- env$publie_theme(theme = theme_mobilite(),
-                             cache = tempfile("cache-struct-"),
-                             sortie = tempfile("sortie-struct-"))
-  expect_true(any(grepl("raccordement_mobilite",
-                        deparse(publie$command$expr), fixed = TRUE)))
-
   sortie <- tempfile("sortie-struct-")
   verifs <- env$verifications_theme(theme = theme_mobilite(),
                                     cache = tempfile("cache-struct-"),
                                     sortie = sortie)
   noms_verifs <- vapply(verifs, function(t) t$name, character(1))
-  expect_true("fichier_payload_mobilite" %in% noms_verifs)
-  expect_identical(verifs[[which(noms_verifs == "fichier_payload_mobilite")]]$settings$format,
-                   "file")
   verif <- verifs[[which(noms_verifs == "verif_mobilite_raccordement")]]
-  expect_true(any(grepl("fichier_payload_mobilite",
+  # La cible de publication est retirée (#1354) : le verrou lit le Parquet
+  # commis et figé, par un chemin littéral.
+  expect_true(any(grepl("indicateurs_mobilite.parquet",
                         deparse(verif$command$expr), fixed = TRUE)))
-
-  # Le chemin est le Parquet conservé par le contrat publish et le target le
-  # résout après la cible de publication, afin que targets suive son contenu.
-  cible_payload <- verifs[[which(noms_verifs == "fichier_payload_mobilite")]]
-  chemin <- eval(cible_payload$command$expr,
-                 envir = list2env(list(publie_mobilite = TRUE)))
-  expect_identical(chemin, file.path(sortie, "indicateurs_mobilite.parquet"))
-  expect_lt(which(noms_verifs == "fichier_payload_mobilite"),
-            which(noms_verifs == "verif_mobilite_raccordement"))
 
   published_owners <- names(Filter(function(registry) {
     any(vapply(registry, function(entry) "published" %in% unlist(entry$args),
@@ -104,7 +84,7 @@ test_that("structure : le trait câble les épingles, la cible de calcul et la c
   expect_identical(published_owners, "mobilite")
 })
 
-test_that("structure : published échoue pour un propriétaire sans Parquet conservé", {
+test_that("structure : published est un chemin littéral, sans cible de publication", {
   env <- pieces_graphe_raccordement()
   env$VERIFICATIONS_RUN$economie <- list(list(
     slug = "economie_published_fixture",
@@ -112,33 +92,33 @@ test_that("structure : published échoue pour un propriétaire sans Parquet cons
     args = list(payload = "published")
   ))
 
-  expect_error(
-    env$verifications_theme(theme = theme_economie(),
-                            cache = tempfile("cache-struct-"),
-                            sortie = tempfile("sortie-struct-")),
-    "no retained theme artifact for owner economie"
-  )
+  sortie <- tempfile("sortie-struct-")
+  verifs <- env$verifications_theme(theme = theme_economie(),
+                                    cache = tempfile("cache-struct-"),
+                                    sortie = sortie)
+  noms_verifs <- vapply(verifs, function(t) t$name, character(1))
+  expect_false(any(grepl("^fichier_payload_", noms_verifs)))
+  verif <- verifs[[which(noms_verifs == "verif_economie_published_fixture")]]
+  expect_true(any(grepl("indicateurs_economie.parquet",
+                        deparse(verif$command$expr), fixed = TRUE)))
 })
 
 test_that("structure : le mode cron pose cue = never, le mode full non", {
   env <- pieces_graphe_raccordement()
   # le cron : la chaîne du raccordement n'est JAMAIS évaluée
   grappe_cron <- env$grappe_theme(theme = theme_mobilite(), mode = "cron",
-                                  cache = tempfile("cache-struct-"),
-                                  sortie = tempfile("sortie-struct-"))
+                                  cache = tempfile("cache-struct-"))
   expect_identical(cue_de(grappe_cron, "raccordement_mobilite"), "never")
   # le full (manuel / desktop) : la cue normale — le skip suit ses entrées
   grappe_full <- env$grappe_theme(theme = theme_mobilite(), mode = "full",
-                                  cache = tempfile("cache-struct-"),
-                                  sortie = tempfile("sortie-struct-"))
+                                  cache = tempfile("cache-struct-"))
   expect_false(identical(cue_de(grappe_full, "raccordement_mobilite"),
                          "never"))
   # le dispatch est PAR TRAIT : un thème sans le membre raccordement ne
   # porte AUCUNE cible du bloc
   grappe_demo <- env$grappe_theme(theme = theme_demographie(),
                                   mode = "cron",
-                                  cache = tempfile("cache-struct-"),
-                                  sortie = tempfile("sortie-struct-"))
+                                  cache = tempfile("cache-struct-"))
   noms_demo <- vapply(grappe_demo, function(t) t$name, character(1))
   expect_false(any(grepl("^pin_", noms_demo)))
   expect_false("raccordement_demographie" %in% noms_demo)

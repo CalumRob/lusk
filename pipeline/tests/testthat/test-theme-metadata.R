@@ -576,28 +576,6 @@ test_that("valider_theme_metadata : la croisée de la facette lit la CLÉ de la 
   expect_match(conditionMessage(erreur), "clé « part_passoires »", fixed = TRUE)
 })
 
-test_that("une facette résumée concordante publie à l'identique — octets stables (#516)", {
-  cible_sans <- tempfile("pub-meta-facette-sans-")
-  cible_avec <- tempfile("pub-meta-facette-avec-")
-  on.exit(unlink(c(cible_sans, cible_avec), recursive = TRUE))
-
-  # le canon Habitat épinglé porte DEUX facettes résumées qui déclarent leur
-  # direction (« part_passoires », « low » — concordantes du module) : publié
-  # avec et sans la croisée, le happy path reste BIT À BIT identique — la
-  # garde n'ajoute rien au payload publié
-  meta <- lire_theme_metadata("habitat")
-  publier_theme_metadata(meta, cible_sans)
-  publier_theme_metadata(meta, cible_avec,
-                         directions_module = theme_habitat()$directions)
-
-  octets <- function(chemin) {
-    readBin(chemin, "raw", n = file.info(chemin)$size)
-  }
-  expect_identical(
-    octets(file.path(cible_avec, "theme_habitat.json")),
-    octets(file.path(cible_sans, "theme_habitat.json")))
-})
-
 test_that("valider_theme_metadata : sans facette ou sans direction déclarée, la croisée ne s'applique pas (#516)", {
   # une page SANS comparison (le scalaire « densite » de la fixture
   # Démographie) traverse la porte inchangée
@@ -743,10 +721,11 @@ test_that("le catalogue Mobilité ne porte plus aucune référence au snapshot r
   expect_false(any(vapply(meta$subgroups, function(g) !is.null(g$reading), logical(1))))
   expect_length(meta$indicator_directions, 0L)
   # Les 29 reçus de retrait restent, eux, déclarés dans scalar_contracts.
-  expect_setequal(
-    scalar_indicators_with_serving_disposition(meta,
-      SERVING_DISPOSITION_EXCLUDED_LEGACY),
-    INDICATEURS_MOBILITE_RETIRES)
+  retires <- names(Filter(
+    function(contrat) identical(contrat$serving_disposition,
+                               "excluded_legacy_accessibility"),
+    meta$scalar_contracts %||% list()))
+  expect_setequal(retires, INDICATEURS_MOBILITE_RETIRES)
 })
 
 test_that("sous-groupes : structure-verte ne déclare AUCUNE lecture — le sous-groupe silencieux (#370)", {
@@ -956,26 +935,17 @@ test_that("valider_theme_metadata : des bornes de trajectoire incomplètes ou ho
   expect_error(valider_theme_metadata(meta), "requis pour une trajectoire")
 })
 
-test_that("publier_theme_metadata : les bornes structurales sont câblées à la publication (#438)", {
+test_that("valider_theme_metadata : les bornes structurales sont contrôlées (#438)", {
   meta <- lire_theme_metadata("milieux")
   meta_casse <- lire_theme_metadata("milieux")
   meta_casse$indicator_pages$conso_enaf_annuel$trajectory$endpoints <-
     list("2011", "2099")
 
-  sortie <- file.path(tempdir(), "bornes-trajectoires")
-  dir.create(sortie, showWarnings = FALSE)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  # un descripteur qui annonce une borne hors de son axe échoue FORT
+  expect_error(valider_theme_metadata(meta_casse), "2099")
 
-  # un descripteur qui annonce une borne hors de son axe échoue FORT sans rien écrire
-  expect_error(
-    publier_theme_metadata(meta_casse, sortie, theme_attendu = "milieux"),
-    "2099"
-  )
-  expect_false(file.exists(file.path(sortie, "theme_milieux.json")))
-
-  # le canon épinglé passe la même porte et écrit son fichier
-  expect_no_error(publier_theme_metadata(meta, sortie, theme_attendu = "milieux"))
-  expect_true(file.exists(file.path(sortie, "theme_milieux.json")))
+  # le canon épinglé passe la même porte
+  expect_no_error(valider_theme_metadata(meta))
 })
 
 # La parité distributions ↔ faits publiés (issue #440) : les pages de famille
@@ -1058,25 +1028,16 @@ test_that("valider_theme_metadata : une distribution sans facette résumée comp
   expect_error(valider_theme_metadata(meta), "libellé canonical")
 })
 
-test_that("publier_theme_metadata : les règles structurales des distributions sont câblées à la publication (#440)", {
+test_that("valider_theme_metadata : les règles structurales des distributions sont contrôlées (#440)", {
   meta <- lire_theme_metadata("habitat")
   meta_casse <- lire_theme_metadata("habitat")
   meta_casse$indicator_pages$distribution_dpe$comparison$label <- NULL
 
-  sortie <- file.path(tempdir(), "distributions-publication")
-  dir.create(sortie, showWarnings = FALSE)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  # un descripteur dont la facette résumée est muette échoue FORT
+  expect_error(valider_theme_metadata(meta_casse), "visible du visiteur")
 
-  # un descripteur dont la facette résumée est muette échoue FORT sans rien écrire
-  expect_error(
-    publier_theme_metadata(meta_casse, sortie, theme_attendu = "habitat"),
-    "visible du visiteur"
-  )
-  expect_false(file.exists(file.path(sortie, "theme_habitat.json")))
-
-  # le canon épinglé passe la même porte et écrit son fichier
-  expect_no_error(publier_theme_metadata(meta, sortie, theme_attendu = "habitat"))
-  expect_true(file.exists(file.path(sortie, "theme_habitat.json")))
+  # le canon épinglé passe la même porte
+  expect_no_error(valider_theme_metadata(meta))
 })
 
 # La parité listes ↔ faits publiés (issue #439) : les pages de famille
@@ -1191,34 +1152,13 @@ test_that("la page liste subventions_par_domaine valide les faits reconstruits d
   expect_identical(unlist(meta$indicator_pages$subventions_annuelles$comparison$dimension,
                           use.names = FALSE), dimension_publiee)
 
-  # la publication RÉELLE du canon : le trait `metadata` passe la porte de
-  # validation (sources croisées contre SES vintages) et écrit SON fichier
+  # la validation RÉELLE du canon : la metadata du thème passe la porte de
+  # validation (sources croisées contre SES vintages). L'écriture de
+  # publication est retirée (#1354).
   descripteur <- theme_programmes()
-  sortie <- file.path(tempdir(), "programmes-pages-462")
-  dir.create(sortie, showWarnings = FALSE)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
   expect_no_error(
-    publier_theme_metadata(descripteur$metadata(), sortie,
-                           vintages = descripteur$vintages(),
-                           theme_attendu = "programmes")
-  )
-  relu <- jsonlite::fromJSON(file.path(sortie, "theme_programmes.json"),
-                             simplifyVector = FALSE)
-  expect_error(valider_projection_navigateur(relu), NA)
-
-  # la stabilité BYTE du contrat (#462) : le canon republié par le trait
-  # `metadata` est BIT À BIT l'artefact COMMITTÉ que l'app fetch — jamais un
-  # écart de sérialisation entre ce qui est validé et ce qui est publié
-  publie <- readBin(file.path(sortie, "theme_programmes.json"), "raw",
-                    n = file.info(file.path(sortie, "theme_programmes.json"))$size)
-  commis <- readBin(file.path(racine_public, "theme_programmes.json"), "raw",
-                    n = file.info(file.path(racine_public, "theme_programmes.json"))$size)
-  expect_identical(
-    publie, commis,
-    info = paste0("Programmes — le canon republié n'est PAS bit à bit ",
-                  "public/data/theme_programmes.json : régénérer l'artefact ",
-                  "committé par le seam (publier_theme_metadata, trait ",
-                  "`metadata`) après toute modification du canon épinglé")
+    valider_theme_metadata(lire_theme_metadata("programmes"),
+                           vintages = descripteur$vintages())
   )
 })
 
@@ -1239,27 +1179,18 @@ test_that("valider_theme_metadata : une liste sans libellé canonical ou hors ax
   expect_error(valider_theme_metadata(meta), "couvertes")
 })
 
-test_that("publier_theme_metadata : les règles structurales des listes sont câblées à la publication (#439)", {
+test_that("valider_theme_metadata : les règles structurales des listes sont contrôlées (#439)", {
   meta <- lire_theme_metadata("mobilite")
   meta_casse <- lire_theme_metadata("mobilite")
   meta_casse$indicator_pages$reseaux$list$categories <-
     as.list(c(unlist(meta_casse$indicator_pages$reseaux$list$categories,
                       use.names = FALSE), "Z"))
 
-  sortie <- file.path(tempdir(), "listes-publication")
-  dir.create(sortie, showWarnings = FALSE)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
+  # un descripteur avec une catégorie morte échoue FORT
+  expect_error(valider_theme_metadata(meta_casse), "libellé canonical")
 
-  # un descripteur avec une catégorie morte échoue FORT sans rien écrire
-  expect_error(
-    publier_theme_metadata(meta_casse, sortie, theme_attendu = "mobilite"),
-    "libellé canonical"
-  )
-  expect_false(file.exists(file.path(sortie, "theme_mobilite.json")))
-
-  # le canon épinglé passe la même porte et écrit son fichier
-  expect_no_error(publier_theme_metadata(meta, sortie, theme_attendu = "mobilite"))
-  expect_true(file.exists(file.path(sortie, "theme_mobilite.json")))
+  # le canon épinglé passe la même porte
+  expect_no_error(valider_theme_metadata(meta))
 })
 
 # La grammaire Repères des relations (issue #441) : la facette scalaire est

@@ -1,6 +1,9 @@
 # PostgreSQL migration history
 
-## Operator window — source nomenclature changes (issue #1151)
+> The v1 R publication tooling cited in this document was deleted in #1354; it
+> lives at tag `v1-publication-final`. This file is kept as v1 history.
+
+## Operator window - source nomenclature changes (issue #1151)
 
 A new SCDL domain nomenclature (`programme_libl`) is a **metadata** change, not
 an app rebuild or a database migration. Before `--programme-publish`, align the
