@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
-import { moyenneDesValeurs, moyennePoolee, porteValeur, rangs, valeurComposante, valeursDesComposantes, type ComposantesAlignees, type RangMembre } from '@/comparaison/loi'
-import { CELLULE_STATUSES, type CelluleStatus } from '@/payload/celluleStatus'
+import { moyenneDesValeurs, moyennePoolee, rangs, valeurComposante, valeursDesComposantes, type ComposantesAlignees, type RangMembre } from '@/comparaison/loi'
+import { CELLULE_STATUSES, porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
 
 const M: CelluleStatus = 'measured'
 const S: CelluleStatus = 'suppressed'
 const NA: CelluleStatus = 'not_available'
 const U: CelluleStatus = 'unsupported'
 const NP: CelluleStatus = 'not_published'
+
+const STATUTS_ATTENDUS = [
+  ['measured', true],
+  ['suppressed', false],
+  ['not_available', false],
+  ['unsupported', false],
+  ['not_published', false],
+] as const
 
 const composantes = (
   numerateurs: (number | null)[],
@@ -19,8 +27,12 @@ const valeurs = (liste: (number | null)[], statuts: CelluleStatus[] = liste.map(
   ({ valeurs: liste, statuts })
 
 describe('porteValeur', () => {
-  it.each(CELLULE_STATUSES)('reads the upstream Statut de Cellule %s', (statut) => {
-    expect(porteValeur(statut)).toBe(statut === 'measured')
+  it.each(STATUTS_ATTENDUS)('%s -> %s', (statut, attendu) => {
+    expect(porteValeur(statut)).toBe(attendu)
+  })
+
+  it('lists every upstream status exactly once', () => {
+    expect(STATUTS_ATTENDUS.map(([statut]) => statut)).toEqual([...CELLULE_STATUSES])
   })
 })
 
@@ -32,6 +44,7 @@ describe('valeurComposante', () => {
     ['a negative denominator', 5, -1, null],
     ['a non-finite numerator', Number.NaN, 10, null],
     ['a non-finite denominator', 10, Number.POSITIVE_INFINITY, null],
+    ['an overflowing ratio', 1e308, 1e-308, null],
     ['a missing numerator', null, 10, null],
     ['a missing denominator', 10, null, null],
   ])('%s', (_label, numerateur, denominateur, expected) => {
@@ -40,12 +53,26 @@ describe('valeurComposante', () => {
 })
 
 describe('valeursDesComposantes', () => {
-  it('maps one aligned row to per-target values, keeping the alignment', () => {
+  it('maps one aligned row, applying the one value rule per slot', () => {
     expect(valeursDesComposantes({
       numerateurs: [10, null, 5, 0],
       denominateurs: [100, 10, 0, 40],
-      statuts: [M, M, M, 'suppressed'],
-    })).toEqual([0.1, null, null, 0])
+      statuts: [M, M, M, S],
+    })).toEqual({ valeurs: [0.1, null, null, null], statuts: [M, M, M, S] })
+  })
+
+  it('feeds the ranks of a composable Indicateur', () => {
+    const ligne = { numerateurs: [10, 40, 20], denominateurs: [100, 100, 0], statuts: [M, M, M] }
+    expect(rangs(valeursDesComposantes(ligne), [0, 1, 2])).toEqual({
+      rangs: [{ position: 2, exAequo: 1 }, { position: 1, exAequo: 1 }, { position: null, exAequo: null }],
+      eligibles: 2,
+      manquants: 1,
+    })
+  })
+
+  it('refuses misaligned arrays', () => {
+    expect(() => valeursDesComposantes({ numerateurs: [1, 2], denominateurs: [1], statuts: [M, M] }))
+      .toThrow(RangeError)
   })
 })
 
@@ -97,6 +124,13 @@ describe('moyennePoolee', () => {
       .toEqual({ valeur: 0.2, eligibles: 1, manquants: 2, raison: null })
   })
 
+  it('reports an overflowing sum, never a false zero', () => {
+    expect(moyennePoolee(composantes([1, 1], [Number.MAX_VALUE, Number.MAX_VALUE]), [0, 1]))
+      .toEqual({ valeur: null, eligibles: 2, manquants: 0, raison: 'valeur-non-finie' })
+    expect(moyennePoolee(composantes([Number.MAX_VALUE, Number.MAX_VALUE], [1, 1]), [0, 1]))
+      .toEqual({ valeur: null, eligibles: 2, manquants: 0, raison: 'valeur-non-finie' })
+  })
+
   it('returns null with aucune-valeur for an empty group', () => {
     expect(moyennePoolee(composantes([], []), []))
       .toEqual({ valeur: null, eligibles: 0, manquants: 0, raison: 'aucune-valeur' })
@@ -146,6 +180,11 @@ describe('moyenneDesValeurs', () => {
   it('treats a non-finite value as missing', () => {
     expect(moyenneDesValeurs(valeurs([Number.NaN, 5, Number.POSITIVE_INFINITY]), [0, 1, 2]))
       .toEqual({ valeur: 5, eligibles: 1, manquants: 2, raison: null })
+  })
+
+  it('reports an overflowing sum', () => {
+    expect(moyenneDesValeurs(valeurs([Number.MAX_VALUE, Number.MAX_VALUE]), [0, 1]))
+      .toEqual({ valeur: null, eligibles: 2, manquants: 0, raison: 'valeur-non-finie' })
   })
 })
 
@@ -361,8 +400,8 @@ describe('propriétés', () => {
       const melange = melangeAleatoire(groupe, mulberry32(5000 + cas))
       expect(moyennePoolee(ligne, melange), `cas ${cas}`).toEqual(moyennePoolee(ligne, groupe))
       const valeursLigne = valeursDesComposantes(ligne)
-      const trie = rangs({ valeurs: valeursLigne, statuts: ligne.statuts }, groupe)
-      const melange2 = rangs({ valeurs: valeursLigne, statuts: ligne.statuts }, melange)
+      const trie = rangs(valeursLigne, groupe)
+      const melange2 = rangs(valeursLigne, melange)
       expect(melange2.eligibles, `cas ${cas}`).toBe(trie.eligibles)
       melange.forEach((index, position) => expect(melange2.rangs[position], `cas ${cas}`).toEqual(trie.rangs[index]))
     }
@@ -420,8 +459,7 @@ describe('propriétés', () => {
       const index = Math.floor(mulberry32(9000 + cas)() * ligne.numerateurs.length)
       const attendu = (ligne.numerateurs[index] as number) / (ligne.denominateurs[index] as number)
       expect(moyennePoolee(ligne, [index]).valeur as number, `cas ${cas}`).toBeCloseTo(attendu, 12)
-      expect(rangs({ valeurs: valeursDesComposantes(ligne), statuts: ligne.statuts }, [index]).rangs[0])
-        .toEqual({ position: 1, exAequo: 1 })
+      expect(rangs(valeursDesComposantes(ligne), [index]).rangs[0]).toEqual({ position: 1, exAequo: 1 })
     }
   })
 })

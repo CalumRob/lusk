@@ -1,27 +1,23 @@
-import type { CelluleStatus } from '@/payload/celluleStatus'
+import { porteValeur, type CelluleStatus } from '@/payload/celluleStatus'
 
 /**
- * The one decision that a Statut de Cellule carries a value: exactly `measured`
- * (CONTEXT.md « Statut de Cellule »: "A value exists if and only if the Cellule
- * is mesurée"). The five-word set is an upstream fact, mirrored once in
- * payload/celluleStatus.ts; this module keeps no set of its own.
+ * The one "has a value" predicate of the law (owner decision 2026-12-09): the
+ * Statut de Cellule carries a value and the slot's number is finite.
  */
-export function porteValeur(statut: CelluleStatus): boolean {
-  return statut === 'measured'
-}
-
-/** A finite number, never null, NaN or ±Infinity. */
-function estFini(nombre: number | null): nombre is number {
-  return typeof nombre === 'number' && Number.isFinite(nombre)
+function aValeur(statut: CelluleStatus, nombre: number | null): nombre is number {
+  return porteValeur(statut) && typeof nombre === 'number' && Number.isFinite(nombre)
 }
 
 /**
- * The numeric half of the one "has a value" rule (owner decision 2026-12-09):
- * the number is finite and, for a composable slot, its denominator is strictly
- * positive. Shared by `valeurComposante` and by every group statistic.
+ * The numeric rule of a composable slot: both components finite, the
+ * denominator strictly positive and the ratio finite. Returns the two numbers,
+ * or null. Shared by `valeurComposante` and by every group statistic.
  */
-function nombresOntValeur(nombre: number | null, denominateur?: number | null): nombre is number {
-  return estFini(nombre) && (denominateur === undefined || (estFini(denominateur) && denominateur > 0))
+function composanteAValeur(numerateur: number | null, denominateur: number | null):
+  { readonly numerateur: number; readonly denominateur: number } | null {
+  if (typeof numerateur !== 'number' || !Number.isFinite(numerateur)) return null
+  if (typeof denominateur !== 'number' || !Number.isFinite(denominateur) || denominateur <= 0) return null
+  return Number.isFinite(numerateur / denominateur) ? { numerateur, denominateur } : null
 }
 
 /** API v2 aligned arrays of a composable Indicateur: Composantes + one Statut per slot. */
@@ -51,22 +47,27 @@ export type Groupe = readonly number[]
  * A per-member division; the Moyenne poolée never divides per member.
  */
 export function valeurComposante(numerateur: number | null, denominateur: number | null): number | null {
-  return nombresOntValeur(numerateur, denominateur) ? numerateur / (denominateur as number) : null
-}
-
-/** `valeurComposante` over one aligned row, for ranking a composable Indicateur. */
-export function valeursDesComposantes(composantes: ComposantesAlignees): readonly (number | null)[] {
-  return composantes.numerateurs.map((numerateur, index) =>
-    valeurComposante(numerateur, composantes.denominateurs[index] ?? null))
+  const composante = composanteAValeur(numerateur, denominateur)
+  return composante === null ? null : composante.numerateur / composante.denominateur
 }
 
 /**
- * The one "has a value" predicate of the law (owner decision 2026-12-09):
- * a value-bearing Statut de Cellule, a finite number and, for a composable
- * slot, a strictly positive denominator. Every group function reads it.
+ * The aligned per-target values of one composable row, with the row's statuses:
+ * a slot gets a value only under the one value rule (value-bearing Statut,
+ * finite components, positive denominator, finite ratio), null otherwise.
+ * `rangs(valeursDesComposantes(row), groupe)` ranks a composable Indicateur.
  */
-function aValeur(statut: CelluleStatus, nombre: number | null, denominateur?: number | null): nombre is number {
-  return porteValeur(statut) && nombresOntValeur(nombre, denominateur)
+export function valeursDesComposantes(composantes: ComposantesAlignees): ValeursAlignees {
+  verifierAlignement([composantes.numerateurs, composantes.denominateurs, composantes.statuts])
+  return {
+    valeurs: composantes.numerateurs.map((numerateur, index) => {
+      const composante = composanteAValeur(numerateur, composantes.denominateurs[index] ?? null)
+      return composante !== null && aValeur(composantes.statuts[index], composante.numerateur)
+        ? composante.numerateur / composante.denominateur
+        : null
+    }),
+    statuts: composantes.statuts,
+  }
 }
 
 /** Why a group statistic has no value. */
@@ -118,17 +119,18 @@ export function moyennePoolee(composantes: ComposantesAlignees, groupe: Groupe):
   let sommeDenominateurs = 0
   let eligibles = 0
   for (const index of groupe) {
-    const numerateur = composantes.numerateurs[index]
-    const denominateur = composantes.denominateurs[index]
-    if (!aValeur(composantes.statuts[index], numerateur, denominateur)) continue
-    sommeNumerateurs += numerateur
-    // The predicate checked the denominator; only the numerator is a type predicate target.
-    sommeDenominateurs += denominateur as number
+    const composante = composanteAValeur(composantes.numerateurs[index], composantes.denominateurs[index])
+    if (composante === null || !aValeur(composantes.statuts[index], composante.numerateur)) continue
+    sommeNumerateurs += composante.numerateur
+    sommeDenominateurs += composante.denominateur
     eligibles += 1
   }
   const manquants = groupe.length - eligibles
   if (eligibles === 0) return { valeur: null, eligibles, manquants, raison: 'aucune-valeur' }
-  // Every eligible denominator is > 0, so the sum is > 0: no zero/negative division.
+  // Every eligible denominator is > 0, but a sum can still overflow: report it, never divide Infinity.
+  if (!Number.isFinite(sommeNumerateurs) || !Number.isFinite(sommeDenominateurs)) {
+    return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
+  }
   const valeur = sommeNumerateurs / sommeDenominateurs
   if (!Number.isFinite(valeur)) return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
   return { valeur, eligibles, manquants, raison: null }
@@ -151,6 +153,7 @@ export function moyenneDesValeurs(valeurs: ValeursAlignees, groupe: Groupe): Sta
   }
   const manquants = groupe.length - eligibles
   if (eligibles === 0) return { valeur: null, eligibles, manquants, raison: 'aucune-valeur' }
+  // An overflowing sum is reported, never averaged into a finite-looking number.
   const moyenne = somme / eligibles
   if (!Number.isFinite(moyenne)) return { valeur: null, eligibles, manquants, raison: 'valeur-non-finie' }
   return { valeur: moyenne, eligibles, manquants, raison: null }
