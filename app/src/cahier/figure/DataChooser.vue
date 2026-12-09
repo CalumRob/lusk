@@ -129,7 +129,7 @@ function selectEncoding(enc: FigureEncoding): void {
   if (activeEncoding.value !== enc) {
     const res = selectedResource.value
     if (activeEncoding.value && res) {
-      const coords = res.cellule?.coordinates ?? []
+      const coords = coordonneesChoisies(res)
       const complete = coords.every((c) => !!draftCoords.value[c.name])
       // Aucun choix perdu : complets, ils entrent dans le brouillon ; sinon ils attendent.
       if (complete) applyCurrentToEncoding()
@@ -194,8 +194,8 @@ function celluleValide(cell: FigureCell | null | undefined): boolean {
   const resource = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!resource) return false
   if (!niveauAutorise(resource, draftLevel.value)) return false
-  // must have all declared coordinates
-  const coords = resource.cellule?.coordinates ?? []
+  // must have all declared coordinates (the rows axis excepted)
+  const coords = coordonneesChoisies(resource)
   return coords.every((c) => typeof cell.coordinates[c.name] === 'string' && cell.coordinates[c.name] !== '')
 }
 
@@ -258,7 +258,7 @@ function chooseResource(hit: ResourceHit): void {
   const r = hit.resource
   selectedResourceId.value = r.resource_id
   const coords: Record<string, string> = {}
-  for (const coord of r.cellule?.coordinates ?? []) {
+  for (const coord of coordonneesChoisies(r)) {
     const fromSearch = hit.preselect && hit.preselect.coordinate === coord.name ? hit.preselect.value : null
     const fromDefault = r.cellule?.default_point?.[coord.name]
     const fromFirst = coord.values[0]?.value
@@ -269,7 +269,7 @@ function chooseResource(hit: ResourceHit): void {
   detailFilters.value = {}
   // Indicators with details: stay and show details (defaults preselected).
   // Indicators without details: apply and move on at once.
-  const hasDetails = (r.cellule?.coordinates ?? []).length > 0
+  const hasDetails = coordonneesChoisies(r).length > 0
   const enc = activeEncoding.value
   if (enc && !hasDetails) {
     draftEncodings.value = { ...draftEncodings.value, [enc]: { resource: r.resource_id, coordinates: { ...coords } } }
@@ -310,12 +310,34 @@ function choisirLignes(value: string): void {
   }
 }
 
+/**
+ * Les coordonnées que l'encodage choisit : l'axe des lignes n'en fait pas
+ * partie quand les lignes sont ses étapes (#1368) : il est développé à la
+ * lecture, jamais figé dans la Cellule.
+ */
+function coordonneesChoisies(resource: FigureDiscoveryResource) {
+  const coords = resource.cellule?.coordinates ?? []
+  const rows = draftRows.value
+  if (rows?.kind === 'steps' && rows.resource === resource.resource_id) {
+    return coords.filter((coord) => coord.name !== rows.coordinate)
+  }
+  return coords
+}
+
+/** Les coordonnées écrites dans la Cellule : l'axe des lignes n'y est jamais figé. */
+function coordonneesCellule(resource: FigureDiscoveryResource): Record<string, string> {
+  const coords = { ...draftCoords.value }
+  const rows = draftRows.value
+  if (rows?.kind === 'steps' && rows.resource === resource.resource_id) delete coords[rows.coordinate]
+  return coords
+}
+
 const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
   if (!res) return FIGURE_VALIDER_LABEL
-  const complete = (res.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
+  const complete = coordonneesChoisies(res).every((c) => !!draftCoords.value[c.name])
   if (!complete) return FIGURE_VALIDER_LABEL
   const next = nextAfterActive.value
   if (next) return `${FIGURE_SUIVANT_LABEL} : ${FIGURE_ENCODING_COURT_LABELS[next]}`
@@ -324,7 +346,7 @@ const primaryActionLabel = computed(() => {
 
 function detailValues(coordName: string) {
   const res = selectedResource.value
-  const coord = res?.cellule?.coordinates.find((c) => c.name === coordName)
+  const coord = res ? coordonneesChoisies(res).find((c) => c.name === coordName) : undefined
   if (!coord) return []
   const q = detailFilters.value[coordName] ?? ''
   if (!q.trim()) return coord.values
@@ -358,14 +380,14 @@ function applyCurrentToEncoding(): boolean {
   if (!enc) return false
   const res = selectedResource.value
   if (!res) return false
-  // all coordinates must be selected
-  const coords = res.cellule?.coordinates ?? []
+  // all chosen coordinates must be selected
+  const coords = coordonneesChoisies(res)
   for (const c of coords) {
     if (!draftCoords.value[c.name]) return false
   }
   draftEncodings.value = {
     ...draftEncodings.value,
-    [enc]: { resource: res.resource_id, coordinates: { ...draftCoords.value } },
+    [enc]: { resource: res.resource_id, coordinates: coordonneesCellule(res) },
   }
   return true
 }
@@ -386,9 +408,9 @@ function effectiveCell(enc: FigureEncoding): FigureCell | null | undefined {
   // pending selection on the active encoding counts as filled when complete
   if (enc === activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
-    const coords = res.cellule?.coordinates ?? []
+    const coords = coordonneesChoisies(res)
     if (coords.every((c) => !!draftCoords.value[c.name])) {
-      return { resource: res.resource_id, coordinates: { ...draftCoords.value } }
+      return { resource: res.resource_id, coordinates: coordonneesCellule(res) }
     }
   }
   return cell
@@ -408,12 +430,12 @@ function validate(): void {
   // if there is a pending selection in detail for the active encoding, apply it first when valid
   if (activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
-    const coords = res.cellule?.coordinates ?? []
+    const coords = coordonneesChoisies(res)
     const complete = coords.every((c) => !!draftCoords.value[c.name])
     if (complete) {
       draftEncodings.value = {
         ...draftEncodings.value,
-        [activeEncoding.value]: { resource: res.resource_id, coordinates: { ...draftCoords.value } },
+        [activeEncoding.value]: { resource: res.resource_id, coordinates: coordonneesCellule(res) },
       }
     }
   }
@@ -633,7 +655,7 @@ function onLevelChange(next: FigureLevel): void {
 
             <div class="choix-donnees__details">
               <p class="choix-donnees__label">{{ FIGURE_DETAILS_LABEL }}</p>
-              <div v-for="coord in (selectedResource.cellule?.coordinates ?? [])" :key="coord.name" class="choix-donnees__detail">
+              <div v-for="coord in coordonneesChoisies(selectedResource)" :key="coord.name" class="choix-donnees__detail">
                 <label class="choix-donnees__detail-label" :for="`detail-filter-${coord.name}`">{{ celluleCoordinateName(selectedResource, coord.name) || FIGURE_DETAILS_LABEL }}</label>
                 <input
                   :id="`detail-filter-${coord.name}`"

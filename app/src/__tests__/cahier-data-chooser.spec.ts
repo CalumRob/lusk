@@ -332,3 +332,33 @@ describe('DataChooser (#1327)', () => {
     })
   })
 })
+
+describe('DataChooser — lignes par étapes (#1369)', () => {
+  const specEtapes = {
+    prereglage: 'barres',
+    mark: 'bar' as const,
+    rows: { kind: 'steps' as const, resource: 'structure_age', coordinate: 'detail' },
+    encodings: { y: { resource: 'structure_age', coordinates: { sex: 'F' } } },
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+  }
+
+  it('montre l’axe des étapes comme lignes et ne le redemande pas dans les détails', () => {
+    const w = mountChooser({ spec: specEtapes, targetEncoding: 'y' })
+    const options = w.findAll('.choix-donnees__lignes option').map((option) => option.text())
+    expect(options.join(' ')).toContain('Étapes')
+    const details = w.findAll('.choix-donnees__detail-label').map((label) => label.text())
+    expect(details).not.toContain('Tranche')
+    expect(details).toContain('Sexe')
+  })
+
+  it('garde les lignes par étapes dans la Figure validée', async () => {
+    const w = mountChooser({ spec: specEtapes, targetEncoding: 'y' })
+    const valider = w.findAll('button').find((b) => b.text() === 'Valider')!
+    expect(valider.attributes('disabled')).toBeUndefined()
+    await valider.trigger('click')
+    const saved = w.emitted('save')?.[0]?.[0] as CahierFigureSpec
+    expect(saved.rows).toEqual({ kind: 'steps', resource: 'structure_age', coordinate: 'detail' })
+    expect(saved.encodings.y).toEqual({ resource: 'structure_age', coordinates: { sex: 'F' } })
+  })
+})
