@@ -15,19 +15,34 @@ EXCEPTIONS_BUDGET <- data.frame(
   fichier = c(
     "test-lock-attribution.R",
     "test-targets-raccordement.R",
-    "test-targets-raccordement.R"
+    "test-targets-raccordement.R",
+    "test-targets-graphe-cinq-themes.R",
+    "test-targets-graphe-cinq-themes.R",
+    "test-wfs-digest.R",
+    "test-wfs-digest.R",
+    "test-heavy-run-lock.R"
   ),
   test = c(
     NA_character_,
     "discipline de cue : un second appel SAUTE tout, une entrée touchée n'invalide que la chaîne",
-    "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul"
+    "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul",
+    "les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème)",
+    NA_character_,
+    "aucun site ne hache une enveloppe WFS brute (#1119)",
+    NA_character_,
+    "the PowerShell 5.1 heavy wrapper executes R on an isolated test lock"
   ),
   raison = c(
     "one full targets network construction; later files reuse it",
     "execution is the contract: cue discipline across repeated makes; expires with #1129",
-    "execution is the contract: cron never recomputes after bootstrap; expires with #1129"
+    "execution is the contract: cron never recomputes after bootstrap; expires with #1129",
+    "one full targets network construction for the per-theme isolation proof",
+    "one full targets network construction for the per-theme isolation proof",
+    "one whole-repo structural audit parse; later structural audits reuse the cache",
+    "one whole-repo structural audit parse; later structural audits reuse the cache",
+    "PowerShell process startup dominates the isolated-lock execution"
   ),
-  expiration = c(NA_character_, "#1129", "#1129"),
+  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE
 )
 
