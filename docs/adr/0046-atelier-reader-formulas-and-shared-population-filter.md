@@ -1,6 +1,8 @@
 # ADR-0046: Atelier — reader formulas computed in the browser, one shared population filter
 
 - **Status:** accepted — product owner, 2026-11-20 (grilling session); implementation tickets to follow
+- **Amended by ADR-0053** (2026-12-09): browser computation is no longer an Atelier-only exception.
+  The app computes every group statistic and rank from published components; Formules remain reader-owned.
 - **Related:** ADR-0033, ADR-0035, ADR-0038, ADR-0040, ADR-0024; CONTEXT.md « Atelier », « Cellule », « Formule », « Filtre de population »
 
 ## Context
