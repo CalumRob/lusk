@@ -86,6 +86,12 @@ artefacts_fixture_profile_projections <- function(reference_version = "reference
 # A declared-profile artefact with the FULL serving projection shape (descriptor,
 # axes, facts, provenance, datasets, vintages and one comparison) so the shape
 # adapter can be exercised up to the DBI boundary. Test-only, synthetic.
+#
+# `territories` (and `sexes`) widen the synthetic profile: facts are then the
+# dense grid of those territories x details x sexes, and the comparison is the
+# producer's own (`comparaison_profil_ressource`) against the fixture reference
+# instead of the hand-written placeholder. Both default to today's artefact:
+# goldens depend on its exact bytes.
 artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
                                                owner = "distribution_dpe",
                                                comparison_scalar = "part_passoires",
@@ -93,29 +99,57 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
                                                reference_version = "reference-v1",
                                                label = "DPE distribution",
                                                source_id = "profile_source",
-                                               discovery = FALSE) {
+                                               discovery = FALSE,
+                                               territories = NULL,
+                                               sexes = character()) {
+  etendu <- !is.null(territories) || length(sexes)
+  if (etendu && is.null(territories))
+    territories <- artefacts_fixture_reference()$rows[
+      artefacts_fixture_reference()$rows$territory_type == "commune",
+      c("territory_id", "territory_type")]
   descriptor <- list(indicator_id = owner, theme_id = "habitat", label = label,
     unit = "kWh", direction = "none", comparison_direction = "high",
     levels = c("commune"), completeness = "dense_complete",
     descriptor_version = paste0(owner, "-descriptor-v1"),
     comparison_detail = if (is.null(comparison_scalar)) "d1" else NULL,
-    comparison_sex = NULL,
+    comparison_sex = if (length(sexes)) sexes[[1L]] else
+      if (etendu) NA_character_ else NULL,
     comparison_scalar = comparison_scalar,
     required_scalar_version = required_scalar_version,
     denominator_semantics = "count", detail_units_required = FALSE,
-    sexes = character(), source = source_id)
+    sexes = sexes, source = source_id)
   if (isTRUE(discovery)) {
     # The producer's discovery declaration, attached exactly as the splitter does
     # it: the API admits a semantic identity from it (never from a shape table).
     descriptor <- attacher_declaration_ressource(descriptor, owner)
   }
-  axes <- data.frame(axis_name = c("detail", "detail"), axis_key = c("d1", "d2"),
-    label = c("D1", "D2"), ordinal = c(0L, 1L), unit = c("kWh", "kWh"),
+  axes <- data.frame(axis_name = c("detail", "detail", rep("sex", length(sexes))),
+    axis_key = c("d1", "d2", as.character(sexes)),
+    label = c("D1", "D2", as.character(sexes)),
+    ordinal = c(0L, 1L, seq_along(sexes) - 1L),
+    unit = rep("kWh", 2L + length(sexes)),
     stringsAsFactors = FALSE)
-  facts <- data.frame(territory_id = rep(c("c1", "c2"), each = 2L),
-    territory_type = rep("commune", 4L), detail = rep(c("d1", "d2"), 2L),
-    sex = rep("", 4L), value = c(1, 2, 3, 4), status = rep("measured", 4L),
-    stringsAsFactors = FALSE)
+  facts <- if (!etendu) {
+    data.frame(territory_id = rep(c("c1", "c2"), each = 2L),
+      territory_type = rep("commune", 4L), detail = rep(c("d1", "d2"), 2L),
+      sex = rep("", 4L), value = c(1, 2, 3, 4), status = rep("measured", 4L),
+      stringsAsFactors = FALSE)
+  } else {
+    grille <- do.call(rbind, lapply(seq_len(nrow(territories)), function(i) {
+      g <- expand.grid(sex = if (length(sexes)) as.character(sexes) else "",
+                       detail = c("d1", "d2"), stringsAsFactors = FALSE)
+      g$territory_id <- rep(as.character(territories$territory_id[[i]]), nrow(g))
+      g$territory_type <- rep(as.character(territories$territory_type[[i]]), nrow(g))
+      g
+    }))
+    grille <- grille[c("territory_id", "territory_type", "detail", "sex")]
+    grille$value <- as.numeric(seq_len(nrow(grille))) * 2
+    grille$status <- rep("measured", nrow(grille))
+    manquants <- seq(3L, nrow(grille), by = 5L)
+    grille$value[manquants] <- NA_real_
+    grille$status[manquants] <- "not_available"
+    grille
+  }
   provenance <- data.frame(indicator_id = rep(owner, nrow(facts)),
     territory_id = facts$territory_id, detail_key = facts$detail,
     sex_key = facts$sex, source_id = rep(source_id, nrow(facts)),
@@ -125,29 +159,36 @@ artefacts_fixture_profile_artefact <- function(root = artefacts_fixture_root(),
   vintages <- data.frame(source_id = source_id, vintage_id = "v1",
     version = "2020", reference_date = NA_character_,
     publication_date = NA_character_, stringsAsFactors = FALSE)
+  eligible <- if (etendu) unique(territories[c("territory_id", "territory_type")]) else
+    artefacts_fixture_territories()
   faits <- list(facts = facts, axes = axes, datasets = datasets, vintages = vintages,
-    eligible_territories = artefacts_fixture_territories())
-  cmp_content <- "profile-cmp-v1"
-  cmp_facts <- "profile-facts-v1"
-  groups <- data.frame(comparison_context = "same_level", group_id = "g1",
-    territory_type = "commune", indicator_id = owner, detail_key = "d1",
-    sex_key = "", statistic = "median", median = 2.5, member_count = 2L,
-    eligible_count = 2L, missing_count = 0L, lineage_source_count = 1L,
-    profile_content_version = cmp_facts,
-    reference_content_version = reference_version, stringsAsFactors = FALSE)
-  territories <- data.frame(comparison_context = "same_level", group_id = "g1",
-    territory_type = "commune", indicator_id = owner, detail_key = "d1",
-    sex_key = "", territory_id = "c1", value = 1, status = "measured",
-    rank = 1L, tie_count = 1L, rank_size = 2L,
-    profile_content_version = cmp_facts,
-    reference_content_version = reference_version, stringsAsFactors = FALSE)
-  lineage <- data.frame(comparison_context = "same_level", group_id = "g1",
-    territory_type = "commune", facet_id = owner, source_id = source_id,
-    vintage_id = "v1", stringsAsFactors = FALSE)
-  comparison <- list(content_version = cmp_content,
-    profile_content_version = cmp_facts,
-    reference_content_version = reference_version,
-    groups = groups, territories = territories, lineage = lineage)
+    eligible_territories = eligible)
+  comparison <- if (!etendu) {
+    cmp_content <- "profile-cmp-v1"
+    cmp_facts <- "profile-facts-v1"
+    groups <- data.frame(comparison_context = "same_level", group_id = "g1",
+      territory_type = "commune", indicator_id = owner, detail_key = "d1",
+      sex_key = "", statistic = "median", median = 2.5, member_count = 2L,
+      eligible_count = 2L, missing_count = 0L, lineage_source_count = 1L,
+      profile_content_version = cmp_facts,
+      reference_content_version = reference_version, stringsAsFactors = FALSE)
+    territories_cmp <- data.frame(comparison_context = "same_level", group_id = "g1",
+      territory_type = "commune", indicator_id = owner, detail_key = "d1",
+      sex_key = "", territory_id = "c1", value = 1, status = "measured",
+      rank = 1L, tie_count = 1L, rank_size = 2L,
+      profile_content_version = cmp_facts,
+      reference_content_version = reference_version, stringsAsFactors = FALSE)
+    lineage <- data.frame(comparison_context = "same_level", group_id = "g1",
+      territory_type = "commune", facet_id = owner, source_id = source_id,
+      vintage_id = "v1", stringsAsFactors = FALSE)
+    list(content_version = cmp_content,
+      profile_content_version = cmp_facts,
+      reference_content_version = reference_version,
+      groups = groups, territories = territories_cmp, lineage = lineage)
+  } else {
+    comparaison_profil_ressource(c(faits, list(descriptor = descriptor,
+      provenance = provenance)), owner, artefacts_fixture_reference())
+  }
   contenu <- contenu_artefact(faits, descriptor, provenance, comparison)
   digests <- artefacts_fixture_digests(source_id)
   ecrit <- ecrire_artefact_ressource(owner, "declared_profile", contenu,

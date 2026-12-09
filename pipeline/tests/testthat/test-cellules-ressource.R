@@ -132,7 +132,6 @@ test_that("le convertisseur scalaire projette les lignes de la forme dans les Bl
 
 test_that("une forme sans convertisseur ne produit aucun Bloc", {
   expect_null(cellules_artefact("prix_m2", "owned_series", "v1", list()))
-  expect_null(cellules_artefact("distribution_dpe", "declared_profile", "v1", list()))
 })
 
 test_that("l'artefact porte ses Blocs sans changer la Version de ressource publiée", {

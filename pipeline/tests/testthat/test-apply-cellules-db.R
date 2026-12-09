@@ -89,6 +89,25 @@
   as.numeric(valeur[[1L]][[1L]])
 }
 
+# ONE declared profile (structure_age, detail x sex) built exactly as the
+# splitter builds it: the dense fixture over the reference communes, the
+# producer's own comparison, and the Cellule grain derived by the artefact
+# writer. The grain is added to the already written artefact (add-only).
+.guarded_profil_artefact <- function(root) {
+  reference <- artefacts_fixture_reference()
+  communes <- reference$rows[reference$rows$territory_type == "commune",
+    c("territory_id", "territory_type")]
+  fixture <- artefacts_fixture_profile_artefact(root = root, owner = "structure_age",
+    comparison_scalar = NULL, territories = communes, sexes = c("F", "M"),
+    label = "Structure par âge")
+  cellules <- cellules_artefact(fixture$ressource, "declared_profile",
+                               fixture$version, fixture$artefact$contenu)
+  ecrire_artefact_ressource(fixture$ressource, "declared_profile",
+    fixture$artefact$contenu, digests_lignage = fixture$artefact$digests_lignage,
+    root = root, cellules = cellules)
+  c(fixture, list(cellules = cellules))
+}
+
 # The scalar shape's OWN serving row sets, indicator-scoped, with the columns a
 # writer stamps (never a fact of the version: `published_at`) left out. Two
 # publications of the SAME artefact must leave this list identical — that is what
@@ -289,6 +308,154 @@ test_that("guarded: apply publishes the artefact into the Cellule store, fact fo
     "SELECT count(*) FROM scalar_observation"), 0)
   expect_equal(nrow(DBI::dbGetQuery(con,
     "SELECT * FROM resource_publication_event WHERE resource_id='densite'")), 1L)
+})
+
+test_that("guarded: apply publishes a declared profile into the Cellule store, position for position", {
+  con <- .guarded_cellules_connect()
+  on.exit(DBI::dbDisconnect(con), add = TRUE)
+  schema <- .guarded_cellules_schema(con)
+  on.exit(DBI::dbExecute(con, paste0('DROP SCHEMA IF EXISTS "', schema, '" CASCADE')),
+          add = TRUE, after = FALSE)
+  root <- artefacts_fixture_root()
+  on.exit(unlink(root, recursive = TRUE), add = TRUE, after = FALSE)
+  fixture <- .guarded_profil_artefact(root)
+  expect_true(is.list(fixture$cellules))
+
+  apply_publication("structure_age", root = root, registre = fixture$lock, con = con,
+                    to_cellules = "structure_age")
+
+  registre <- DBI::dbGetQuery(con, paste0(
+    "SELECT shape,storage,content_version FROM resource_publication ",
+    "WHERE resource_id='structure_age'"))
+  expect_identical(registre$shape[[1L]], "declared_profile")
+  expect_identical(registre$storage[[1L]], "cellule")
+  expect_identical(registre$content_version[[1L]], fixture$version)
+
+  # The declared packed axis: detail x sex, one entry per position.
+  descripteur <- DBI::dbGetQuery(con, paste0(
+    "SELECT axis_length,packed_axis::text AS packed_axis,descriptor::text AS descriptor ",
+    "FROM cellule_resource_descriptor WHERE resource_id='structure_age'"))
+  expect_identical(descripteur$axis_length[[1L]], 4L)
+  axe <- jsonlite::fromJSON(descripteur$packed_axis[[1L]], simplifyVector = FALSE)
+  expect_identical(axe, list(list(detail = "d1", sex = "F"),
+    list(detail = "d1", sex = "M"), list(detail = "d2", sex = "F"),
+    list(detail = "d2", sex = "M")))
+  lu <- jsonlite::fromJSON(descripteur$descriptor[[1L]])
+  expect_identical(lu$detail_axis$detail, c("d1", "d2"))
+  expect_identical(lu$sex_axis$sex, c("F", "M"))
+
+  # Every Bloc position is written, exactly as the converter built it.
+  blocs_db <- DBI::dbGetQuery(con, paste0(
+    "SELECT f.target_id,f.target_type,f.bloc_key,f.axis_length,e.ord::int AS position,",
+    "e.value,cellule_statut_nom(e.code) AS status FROM cellule_bloc f ",
+    "CROSS JOIN LATERAL unnest(f.values,f.statuses) WITH ORDINALITY AS e(value,code,ord) ",
+    "WHERE f.resource_id='structure_age' ORDER BY f.target_id,position"))
+  blocs <- fixture$cellules$cellule_bloc
+  blocs_attendus <- do.call(rbind, lapply(seq_len(nrow(blocs)), function(i)
+    data.frame(target_id = blocs$target_id[[i]], target_type = blocs$target_type[[i]],
+      bloc_key = blocs$bloc_key[[i]], axis_length = blocs$axis_length[[i]],
+      position = seq_along(blocs$values[[i]]),
+      value = as.numeric(blocs$values[[i]]),
+      status = names(CELLULE_STATUT_CODES)[as.integer(blocs$statuses[[i]])],
+      stringsAsFactors = FALSE)))
+  blocs_attendus <- blocs_attendus[order(blocs_attendus$target_id,
+                                        blocs_attendus$position), , drop = FALSE]
+  rownames(blocs_attendus) <- NULL
+  rownames(blocs_db) <- NULL
+  expect_identical(blocs_db$target_id, blocs_attendus$target_id)
+  expect_identical(blocs_db$target_type, blocs_attendus$target_type)
+  expect_identical(blocs_db$bloc_key, blocs_attendus$bloc_key)
+  expect_equal(blocs_db$axis_length, blocs_attendus$axis_length)
+  expect_equal(blocs_db$value, blocs_attendus$value)
+  expect_identical(blocs_db$status, blocs_attendus$status)
+
+  # Every group position is written (statistic array per declared position).
+  groupes_db <- DBI::dbGetQuery(con, paste0(
+    "SELECT g.comparison_context,g.group_id,g.cohort_type,e.ord::int AS position,",
+    "e.value,g.member_count,g.eligible_count,g.missing_count,g.lineage_source_count ",
+    "FROM cellule_comparison_group g ",
+    "CROSS JOIN LATERAL unnest(g.statistic_values) WITH ORDINALITY AS e(value,ord) ",
+    "WHERE g.resource_id='structure_age' ",
+    "ORDER BY g.comparison_context,g.group_id,g.cohort_type,position"))
+  groupes <- fixture$cellules$cellule_comparison_group
+  groupes_attendus <- do.call(rbind, lapply(seq_len(nrow(groupes)), function(i)
+    data.frame(comparison_context = groupes$comparison_context[[i]],
+      group_id = groupes$group_id[[i]], cohort_type = groupes$cohort_type[[i]],
+      position = seq_along(groupes$statistic_values[[i]]),
+      value = as.numeric(groupes$statistic_values[[i]]),
+      member_count = groupes$member_count[[i]],
+      eligible_count = groupes$eligible_count[[i]],
+      missing_count = groupes$missing_count[[i]],
+      lineage_source_count = groupes$lineage_source_count[[i]])))
+  groupes_attendus <- groupes_attendus[order(groupes_attendus$comparison_context,
+    groupes_attendus$group_id, groupes_attendus$cohort_type,
+    groupes_attendus$position), , drop = FALSE]
+  rownames(groupes_attendus) <- NULL
+  rownames(groupes_db) <- NULL
+  expect_identical(groupes_db$comparison_context, groupes_attendus$comparison_context)
+  expect_identical(groupes_db$group_id, groupes_attendus$group_id)
+  expect_identical(groupes_db$cohort_type, groupes_attendus$cohort_type)
+  expect_identical(groupes_db$position, groupes_attendus$position)
+  expect_equal(groupes_db$value, groupes_attendus$value)
+  expect_equal(groupes_db$member_count, groupes_attendus$member_count)
+  expect_equal(groupes_db$eligible_count, groupes_attendus$eligible_count)
+  expect_equal(groupes_db$missing_count, groupes_attendus$missing_count)
+  expect_equal(groupes_db$lineage_source_count, groupes_attendus$lineage_source_count)
+
+  # Every territory position is written, all five arrays aligned.
+  territoires_db <- DBI::dbGetQuery(con, paste0(
+    "SELECT t.comparison_context,t.group_id,t.cohort_type,t.territory_id,",
+    "e.ord::int AS position,e.value,cellule_statut_nom(e.code) AS status,e.rank,",
+    "e.tie_count,e.rank_size FROM cellule_comparison_territory t ",
+    "CROSS JOIN LATERAL unnest(t.values,t.statuses,t.ranks,t.tie_counts,t.rank_sizes) ",
+    "WITH ORDINALITY AS e(value,code,rank,tie_count,rank_size,ord) ",
+    "WHERE t.resource_id='structure_age' ",
+    "ORDER BY t.comparison_context,t.group_id,t.cohort_type,t.territory_id,position"))
+  territoires <- fixture$cellules$cellule_comparison_territory
+  territoires_attendus <- do.call(rbind, lapply(seq_len(nrow(territoires)), function(i)
+    data.frame(comparison_context = territoires$comparison_context[[i]],
+      group_id = territoires$group_id[[i]], cohort_type = territoires$cohort_type[[i]],
+      territory_id = territoires$territory_id[[i]],
+      position = seq_along(territoires$values[[i]]),
+      value = as.numeric(territoires$values[[i]]),
+      status = names(CELLULE_STATUT_CODES)[as.integer(territoires$statuses[[i]])],
+      rank = as.integer(territoires$ranks[[i]]),
+      tie_count = as.integer(territoires$tie_counts[[i]]),
+      rank_size = as.integer(territoires$rank_sizes[[i]]))))
+  ordre <- order(territoires_attendus$comparison_context, territoires_attendus$group_id,
+    territoires_attendus$cohort_type, territoires_attendus$territory_id,
+    territoires_attendus$position)
+  territoires_attendus <- territoires_attendus[ordre, , drop = FALSE]
+  rownames(territoires_attendus) <- NULL
+  rownames(territoires_db) <- NULL
+  expect_identical(territoires_db$territory_id, territoires_attendus$territory_id)
+  expect_identical(territoires_db$position, territoires_attendus$position)
+  expect_equal(territoires_db$value, territoires_attendus$value)
+  expect_identical(territoires_db$status, territoires_attendus$status)
+  expect_equal(territoires_db$rank, territoires_attendus$rank)
+  expect_equal(territoires_db$tie_count, territoires_attendus$tie_count)
+  expect_equal(territoires_db$rank_size, territoires_attendus$rank_size)
+
+  # Lineage is stored per Bloc, one row per source/vintage.
+  lignage_db <- DBI::dbGetQuery(con, paste0(
+    "SELECT comparison_context,group_id,cohort_type,source_id,vintage_id ",
+    "FROM cellule_comparison_source WHERE resource_id='structure_age'"))
+  lignage <- fixture$cellules$cellule_comparison_source
+  expect_setequal(paste(lignage_db$comparison_context, lignage_db$group_id,
+                        lignage_db$cohort_type, lignage_db$source_id,
+                        lignage_db$vintage_id),
+                  paste(lignage$comparison_context, lignage$group_id,
+                        lignage$cohort_type, lignage$source_id, lignage$vintage_id))
+
+  # The registry decided the store: the profile's legacy tables stay empty.
+  for (table in c("profile_descriptor", "profile_descriptor_source", "profile_axis",
+                  "profile_observation", "profile_observation_source",
+                  "profile_comparison_group", "profile_comparison_territory",
+                  "profile_resource_comparison_publication"))
+    expect_equal(.guarded_cellules_nombre(con,
+      paste0("SELECT count(*) FROM ", table)), 0, info = table)
+  expect_equal(.guarded_cellules_nombre(con,
+    "SELECT count(*) FROM comparison_source_lineage WHERE comparison_family='profile'"), 0)
 })
 
 test_that("guarded: only the live version is stored", {

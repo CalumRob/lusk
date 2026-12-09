@@ -834,6 +834,536 @@ convertir_aedar_cellules <- function(artefact) {
     vintages = vintages)
 }
 
+# --- Declared profiles -------------------------------------------------------
+# Un profil déclaré est une grille DENSE territoire x détail x sexe. L'axe packé
+# de la version est le produit déclaré détail x sexe (le sexe seulement quand le
+# profil déclare des sexes), dans l'ordre des `ordinal` : le détail varie le plus
+# lentement, le sexe le plus vite. Un Bloc de territoire porte donc une valeur et
+# un état par position déclarée.
+#
+# Un Bloc = un territoire, sauf quand les positions d'un même territoire n'ont
+# pas la même provenance : l'amendement D refuse de les paquer ensemble. Elles
+# vont alors dans des Blocs séparés (clés `bloc:<n>`), chacun complet sur l'axe,
+# les positions qu'il ne possède pas étant « non publiées » : une position n'est
+# mesurée que dans un seul Bloc.
+#
+# La comparaison est celle du projecteur EXISTANT, une fois par position
+# (`project_declared_profile_comparisons`), packée sur le même axe : aucune
+# seconde statistique ni loi de rang n'est écrite ici. Le point de comparaison
+# déclaré est PROUVÉ : le paquet y est identique à la comparaison que l'artefact
+# porte déjà, sinon la conversion s'arrête.
+
+.profil_axe <- function(axes, nom) {
+  x <- axes[as.character(axes$axis_name) == nom, , drop = FALSE]
+  if (!nrow(x)) return(x)
+  x <- x[order(as.integer(x$ordinal)), , drop = FALSE]
+  rownames(x) <- NULL
+  if (!identical(as.integer(x$ordinal), seq_len(nrow(x)) - 1L) ||
+      anyNA(x$axis_key) || any(!nzchar(as.character(x$axis_key))) ||
+      anyDuplicated(as.character(x$axis_key)))
+    stop("Profile ", nom, " axis is not a declared ordered list", call. = FALSE)
+  x
+}
+
+# Les positions de l'axe, dans l'ordre déclaré : détail (ordinal), puis sexe
+# (ordinal) pour chaque détail.
+.profil_positions <- function(details, sexes) {
+  if (!nrow(sexes))
+    return(lapply(as.character(details$axis_key), function(d) list(detail = d)))
+  do.call(c, lapply(as.character(details$axis_key), function(d)
+    lapply(as.character(sexes$axis_key), function(s) list(detail = d, sex = s))))
+}
+
+# Une entrée d'axe publiée : sa clé, son libellé, son ordinal et son unité.
+.profil_entree_axe <- function(x, champ, i) {
+  entree <- list()
+  entree[[champ]] <- as.character(x$axis_key[[i]])
+  label <- if ("label" %in% names(x)) x$label[[i]] else NA_character_
+  entree$label <- if (is.na(label)) as.character(x$axis_key[[i]]) else as.character(label)
+  entree$ordinal <- as.integer(x$ordinal[[i]])
+  if ("unit" %in% names(x) && !is.na(x$unit[[i]])) entree$unit <- as.character(x$unit[[i]])
+  entree
+}
+
+.profil_blocs_vides <- function() .cellules_vide(
+  c("resource_id", "content_version", "bloc_key", "target_id", "target_type",
+    "axis_length", "values", "values_boolean", "statuses", "reasons",
+    "support_count", "denominator_count"),
+  c(rep("character", 5L), "integer", rep("liste", 4L), rep("numeric", 2L)))
+
+.profil_bloc_sources_vides <- function() .cellules_vide(
+  c("resource_id", "content_version", "target_type", "target_id", "bloc_key",
+    "source_id", "vintage_id"))
+
+.profil_groupes_vides <- function() .cellules_vide(
+  c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
+    "cohort_type", "statistic", "statistic_values", "statuses", "member_count",
+    "eligible_count", "missing_count", "lineage_source_count", "axis_length"),
+  c(rep("character", 7L), "liste", "liste", rep("integer", 5L)))
+
+.profil_territoires_comparaison_vides <- function() .cellules_vide(
+  c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
+    "cohort_type", "territory_id", "values", "statuses", "ranks", "tie_counts",
+    "rank_sizes", "axis_length"),
+  c(rep("character", 7L), rep("liste", 5L), "integer"))
+
+.profil_lignage_vide <- function() .cellules_vide(
+  c("resource_id", "content_version", "bloc_key", "comparison_context", "group_id",
+    "cohort_type", "source_id", "vintage_id"))
+
+# La référence territoriale n'est pas un grain de l'Artefact de ressource : le
+# projecteur existant la lit pour dériver l'appartenance aux cohortes de
+# comparaison. On la reconstruit depuis la SEULE chose que l'artefact en garde :
+# la comparaison qu'il porte (ses groupes, leurs membres et leurs positions).
+# Chaque groupe nomme son contexte et ses membres, donc epci, classe de densité
+# et statut littoral sont exactement ceux que la publication a utilisés. Une
+# comparaison portée qui ne se reconstruit pas est refusée, jamais devinée.
+.reference_depuis_comparaison_profil <- function(comparaison) {
+  groupes <- comparaison$groups
+  territoires <- comparaison$territories
+  if (!is.data.frame(groupes) || !nrow(groupes)) return(NULL)
+  if (!is.data.frame(territoires) || !nrow(territoires))
+    stop("Profile comparison carries groups without territory positions", call. = FALSE)
+  cle <- paste(groupes$comparison_context, groupes$group_id,
+               groupes$territory_type, sep = "\r")
+  cle_t <- paste(territoires$comparison_context, territoires$group_id,
+                 territoires$territory_type, sep = "\r")
+  if (any(!cle_t %in% cle))
+    stop("Profile comparison territory position names an unknown group", call. = FALSE)
+  membres <- split(as.character(territoires$territory_id),
+                   factor(cle_t, levels = unique(cle)))
+  if (any(!lengths(membres)))
+    stop("Profile comparison group has no territory positions", call. = FALSE)
+  contexte <- as.character(groupes$comparison_context)
+  cohorte <- as.character(groupes$territory_type)
+  groupe <- as.character(groupes$group_id)
+  region <- unique(groupe[contexte %in% c("bretagne", "same_level")])
+  if (length(region) != 1L)
+    stop("Profile comparison does not name exactly one region", call. = FALSE)
+  lignes <- do.call(rbind, lapply(seq_along(membres), function(i) data.frame(
+    contexte = contexte[[i]], groupe = groupe[[i]], cohorte = cohorte[[i]],
+    territory_id = as.character(membres[[i]]), stringsAsFactors = FALSE)))
+  attribut <- function(ctx) {
+    x <- lignes[lignes$contexte == ctx, , drop = FALSE]
+    if (!nrow(x)) return(stats::setNames(character(), character()))
+    if (anyDuplicated(x$territory_id))
+      stop("Profile comparison puts a territory in several ", ctx, " groups",
+           call. = FALSE)
+    stats::setNames(as.character(x$groupe), as.character(x$territory_id))
+  }
+  epci <- attribut("epci")
+  densite <- attribut("density_class")
+  littoral <- attribut("littoral")
+  communes <- unique(lignes$territory_id[lignes$cohorte == "commune"])
+  autres <- unique(lignes[lignes$cohorte != "commune", c("cohorte", "territory_id")])
+  reference <- rbind(
+    data.frame(territory_id = communes, territory_type = "commune",
+      epci_id = unname(epci[communes]),
+      density_class_code = unname(densite[communes]), stringsAsFactors = FALSE),
+    data.frame(territory_id = as.character(autres$territory_id),
+      territory_type = as.character(autres$cohorte),
+      epci_id = rep(NA_character_, nrow(autres)),
+      density_class_code = rep(NA_character_, nrow(autres)),
+      stringsAsFactors = FALSE),
+    data.frame(territory_id = region, territory_type = "region",
+      epci_id = NA_character_, density_class_code = NA_character_,
+      stringsAsFactors = FALSE))
+  if (length(littoral)) {
+    reference$littoral_code <- NA_character_
+    reference$littoral_code[match(communes, reference$territory_id)] <-
+      unname(littoral[communes])
+    reference$littoral_classement_source <- NA_character_
+  }
+  reference
+}
+
+# Les groupes de comparaison sont packés sur l'axe : une ligne par groupe et
+# par Bloc, `statistic_values` et `statuses` dans l'ordre de l'axe. Les comptes
+# scalaires de la ligne sont ceux du point de comparaison déclaré (le seul que
+# la preuve couvre) ; les positions non mesurées portent un statut explicite.
+.paquet_groupes_profil <- function(projections, longueur, pos0, id, version) {
+  cle_de <- function(p) if (is.data.frame(p$groups) && nrow(p$groups))
+    paste(p$groups$comparison_context, p$groups$group_id,
+          p$groups$territory_type, sep = "\r") else character()
+  cles <- lapply(projections, cle_de)
+  for (i in seq_along(cles)) if (!identical(cles[[i]], cles[[1L]]))
+    stop("Profile comparison groups differ between packed positions", call. = FALSE)
+  if (!length(cles[[1L]])) return(.profil_groupes_vides())
+  lignes <- lapply(seq_along(cles[[1L]]), function(k) {
+    a <- lapply(projections, function(p) p$groups[match(cles[[1L]][[k]],
+      cle_de(p)), , drop = FALSE])
+    medianes <- vapply(a, function(x) as.numeric(x$median[[1L]]), numeric(1))
+    statistiques <- unique(vapply(a, function(x) as.character(x$statistic[[1L]]),
+                                 character(1)))
+    membres <- unique(vapply(a, function(x) as.integer(x$member_count[[1L]]),
+                             integer(1)))
+    if (length(statistiques) != 1L || length(membres) != 1L)
+      stop("Profile comparison group differs between packed positions", call. = FALSE)
+    data.frame(
+      resource_id = id, content_version = version, bloc_key = "0",
+      comparison_context = as.character(a[[1L]]$comparison_context[[1L]]),
+      group_id = as.character(a[[1L]]$group_id[[1L]]),
+      cohort_type = as.character(a[[1L]]$territory_type[[1L]]),
+      statistic = statistiques,
+      statistic_values = I(list(unname(medianes))),
+      statuses = I(list(unname(ifelse(is.na(medianes),
+        CELLULE_STATUT_CODES[["not_available"]],
+        CELLULE_STATUT_CODES[["measured"]])))),
+      member_count = membres,
+      eligible_count = as.integer(a[[pos0]]$eligible_count[[1L]]),
+      missing_count = as.integer(a[[pos0]]$missing_count[[1L]]),
+      lineage_source_count = as.integer(a[[pos0]]$lineage_source_count[[1L]]),
+      axis_length = as.integer(longueur), stringsAsFactors = FALSE)
+  })
+  do.call(rbind, lignes)
+}
+
+.paquet_territoires_profil <- function(projections, longueur, pos0, id, version) {
+  cle_de <- function(p) if (is.data.frame(p$territories) && nrow(p$territories))
+    paste(p$territories$comparison_context, p$territories$group_id,
+          p$territories$territory_type, p$territories$territory_id,
+          sep = "\r") else character()
+  cles <- lapply(projections, cle_de)
+  for (i in seq_along(cles)) if (!identical(cles[[i]], cles[[1L]]))
+    stop("Profile comparison territory positions differ between packed positions",
+         call. = FALSE)
+  if (!length(cles[[1L]])) return(.profil_territoires_comparaison_vides())
+  lignes <- lapply(seq_along(cles[[1L]]), function(k) {
+    a <- lapply(projections, function(p) p$territories[match(cles[[1L]][[k]],
+      cle_de(p)), , drop = FALSE])
+    valeurs <- vapply(a, function(x) as.numeric(x$value[[1L]]), numeric(1))
+    statuts <- vapply(a, function(x) as.character(x$status[[1L]]), character(1))
+    if (any(!statuts %in% CELLULE_STATUTS))
+      stop("Profile comparison status is outside the Statut de Cellule set",
+           call. = FALSE)
+    rangs <- vapply(a, function(x) as.integer(x$rank[[1L]]), integer(1))
+    exaequo <- vapply(a, function(x) as.integer(x$tie_count[[1L]]), integer(1))
+    tailles <- vapply(a, function(x) as.integer(x$rank_size[[1L]]), integer(1))
+    mesure <- statuts == "measured"
+    if (any(mesure != !is.na(valeurs)) || any(mesure != !is.na(rangs)) ||
+        any(mesure != !is.na(exaequo)) || any(mesure != !is.na(tailles)))
+      stop("Profile comparison position violates the Cellule position law",
+           call. = FALSE)
+    data.frame(
+      resource_id = id, content_version = version, bloc_key = "0",
+      comparison_context = as.character(a[[1L]]$comparison_context[[1L]]),
+      group_id = as.character(a[[1L]]$group_id[[1L]]),
+      cohort_type = as.character(a[[1L]]$territory_type[[1L]]),
+      territory_id = as.character(a[[1L]]$territory_id[[1L]]),
+      values = I(list(unname(valeurs))),
+      statuses = I(list(unname(as.integer(CELLULE_STATUT_CODES[statuts])))),
+      ranks = I(list(unname(rangs))),
+      tie_counts = I(list(unname(exaequo))),
+      rank_sizes = I(list(unname(tailles))),
+      axis_length = as.integer(longueur), stringsAsFactors = FALSE)
+  })
+  do.call(rbind, lignes)
+}
+
+# Le lignage d'un groupe est partagé par l'axe (la table n'a pas de position) :
+# c'est l'union des sources/vintages de toutes les positions, exactement ce que
+# la forme historique écrivait déjà en unique.
+.paquet_lignage_profil <- function(projections, id, version) {
+  lignes <- Filter(function(x) is.data.frame(x) && nrow(x),
+    lapply(projections, function(p) p$lineage))
+  if (!length(lignes)) return(.profil_lignage_vide())
+  lignage <- unique(do.call(rbind, lapply(lignes, function(x) x[
+    c("comparison_context", "group_id", "territory_type", "facet_id",
+      "source_id", "vintage_id")])))
+  data.frame(
+    resource_id = rep(id, nrow(lignage)),
+    content_version = rep(version, nrow(lignage)),
+    bloc_key = rep("0", nrow(lignage)),
+    comparison_context = as.character(lignage$comparison_context),
+    group_id = as.character(lignage$group_id),
+    cohort_type = as.character(lignage$territory_type),
+    source_id = as.character(lignage$source_id),
+    vintage_id = as.character(lignage$vintage_id),
+    stringsAsFactors = FALSE)
+}
+
+# La preuve : au point de comparaison déclaré, le paquet est identique à la
+# comparaison que l'artefact porte déjà (groupe, comptes, positions, lignage).
+.preuve_point_declare_profil <- function(comparaison, groupes, territoires,
+                                        lignage, pos0, point, id) {
+  echec <- function(partie)
+    stop("Packed profile comparison at the declared point differs from the ",
+         "comparison the artefact carries (", partie, "): ", id, call. = FALSE)
+  attendus <- comparaison$groups
+  if (is.data.frame(attendus) && nrow(attendus)) {
+    if (any(as.character(attendus$detail_key) != point$detail) ||
+        any(attendus$sex_key != point$sex))
+      echec("declared point")
+    cles <- paste(attendus$comparison_context, attendus$group_id,
+                  attendus$territory_type, sep = "\r")
+    paquet <- groupes[match(cles, paste(groupes$comparison_context,
+      groupes$group_id, groupes$cohort_type, sep = "\r")), , drop = FALSE]
+    if (anyNA(paquet$group_id) || anyDuplicated(cles) ||
+        nrow(groupes) != length(unique(cles)) ||
+        !identical(as.character(attendus$statistic), as.character(paquet$statistic)) ||
+        !identical(as.numeric(attendus$median),
+                   vapply(paquet$statistic_values, function(v) as.numeric(v[[pos0]]),
+                          numeric(1))) ||
+        !identical(as.integer(attendus$member_count), as.integer(paquet$member_count)) ||
+        !identical(as.integer(attendus$eligible_count), as.integer(paquet$eligible_count)) ||
+        !identical(as.integer(attendus$missing_count), as.integer(paquet$missing_count)) ||
+        !identical(as.integer(attendus$lineage_source_count),
+                   as.integer(paquet$lineage_source_count)))
+      echec("groups")
+  } else if (nrow(groupes)) echec("groups")
+  attendus <- comparaison$territories
+  if (is.data.frame(attendus) && nrow(attendus)) {
+    if (any(as.character(attendus$detail_key) != point$detail) ||
+        any(attendus$sex_key != point$sex))
+      echec("declared point")
+    cles <- paste(attendus$comparison_context, attendus$group_id,
+                  attendus$territory_type, attendus$territory_id, sep = "\r")
+    paquet <- territoires[match(cles, paste(territoires$comparison_context,
+      territoires$group_id, territoires$cohort_type, territoires$territory_id,
+      sep = "\r")), , drop = FALSE]
+    extraire <- function(colonne, type) vapply(paquet[[colonne]],
+      function(v) type(v[[pos0]]), type(1))
+    if (anyNA(paquet$territory_id) || anyDuplicated(cles) ||
+        nrow(territoires) != length(unique(cles)) ||
+        !identical(as.numeric(attendus$value), extraire("values", as.numeric)) ||
+        !identical(as.character(attendus$status),
+                   CELLULE_STATUTS[extraire("statuses", as.integer)]) ||
+        !identical(as.integer(attendus$rank), extraire("ranks", as.integer)) ||
+        !identical(as.integer(attendus$tie_count), extraire("tie_counts", as.integer)) ||
+        !identical(as.integer(attendus$rank_size), extraire("rank_sizes", as.integer)))
+      echec("territories")
+  } else if (nrow(territoires)) echec("territories")
+  attendus <- comparaison$lineage
+  cles_attendues <- if (is.data.frame(attendus) && nrow(attendus))
+    paste(attendus$comparison_context, attendus$group_id, attendus$territory_type,
+          attendus$facet_id, attendus$source_id, attendus$vintage_id, sep = "\r") else
+    character()
+  cles_paquet <- paste(lignage$comparison_context, lignage$group_id,
+                       lignage$cohort_type, id, lignage$source_id,
+                       lignage$vintage_id, sep = "\r")
+  if (!setequal(cles_attendues, cles_paquet) || anyDuplicated(cles_paquet))
+    echec("lineage")
+  invisible(TRUE)
+}
+
+convertir_profil_cellules <- function(artefact) {
+  if (!is.list(artefact) ||
+      !identical(as.character(artefact$forme), "declared_profile") ||
+      !is.list(artefact$contenu))
+    stop("The declared-profile Cellule converter requires a declared_profile ",
+         "Artefact de ressource", call. = FALSE)
+  id <- as.character(artefact$ressource)
+  version <- as.character(artefact$version)
+  valider_identite_ressource(id)
+  if (!is.character(version) || length(version) != 1L || is.na(version) || !nzchar(version))
+    stop("The Cellule converter requires a published resource version", call. = FALSE)
+  contenu <- artefact$contenu
+  descripteur <- .profil_liste(contenu$descriptor, id)
+  # Un profil emprunté n'a pas de comparaison propre : il ne porte aucun Bloc,
+  # comme une forme sans convertisseur, et `apply --to-cellules` le refuse alors
+  # avec `cellules_absentes` au lieu d'écrire un magasin incomplet. Le DPE est
+  # traité par PR C (#1340), jamais stocké en emprunt.
+  emprunt <- descripteur$comparison_scalar
+  if (length(emprunt) && !is.na(emprunt[[1L]]) && nzchar(as.character(emprunt[[1L]])))
+    return(NULL)
+
+  faits_artefact <- contenu$faits
+  if (!is.list(faits_artefact) || !is.data.frame(faits_artefact$facts) ||
+      !is.data.frame(faits_artefact$axes))
+    stop("Declared profile artefact is missing its facts or axes grain",
+         call. = FALSE)
+  facts <- faits_artefact$facts
+  requis <- c("territory_id", "territory_type", "detail", "sex", "value", "status")
+  if (!all(requis %in% names(facts)))
+    stop("Declared profile facts are missing: ",
+         paste(setdiff(requis, names(facts)), collapse = ", "), call. = FALSE)
+  details <- .profil_axe(faits_artefact$axes, "detail")
+  sexes <- .profil_axe(faits_artefact$axes, "sex")
+  if (!nrow(details)) stop("Declared profile declares no detail axis", call. = FALSE)
+  autres <- setdiff(unique(as.character(faits_artefact$axes$axis_name)),
+                    c("detail", "sex"))
+  if (length(autres))
+    stop("Declared profile axis is neither detail nor sex: ",
+         paste(autres, collapse = ", "), call. = FALSE)
+  positions <- .profil_positions(details, sexes)
+  longueur <- length(positions)
+  position_detail <- vapply(positions, function(p) as.character(p$detail), character(1))
+  position_sexe <- vapply(positions, function(p) as.character(p$sex %||% ""), character(1))
+  position_cle <- paste(position_detail, position_sexe, sep = "\r")
+  if (anyDuplicated(position_cle))
+    stop("Declared profile axis repeats a position", call. = FALSE)
+  position_cellule <- vapply(positions, cle_cellule, character(1))
+
+  facts$territory_id <- as.character(facts$territory_id)
+  facts$territory_type <- as.character(facts$territory_type)
+  facts$detail <- as.character(facts$detail)
+  facts$sex <- as.character(facts$sex)
+  if (anyNA(facts[c("territory_id", "territory_type", "detail", "sex")]))
+    stop("Declared profile fact has an incomplete coordinate", call. = FALSE)
+  if (any(!facts$detail %in% position_detail))
+    stop("Declared profile fact refers to an undeclared detail", call. = FALSE)
+  if (any(!facts$sex %in% (if (nrow(sexes)) position_sexe else "")))
+    stop("Declared profile fact refers to an undeclared sex", call. = FALSE)
+  statuts <- as.character(facts$status)
+  if (anyNA(statuts) || any(!statuts %in% CELLULE_STATUTS))
+    stop("Profile fact status is outside the Statut de Cellule set", call. = FALSE)
+  if (any((statuts == "measured") != !is.na(facts$value)))
+    stop("A profile value must exist if and only if the Cellule is measured",
+         call. = FALSE)
+  position_de <- match(paste(facts$detail, facts$sex, sep = "\r"), position_cle)
+  # Grille dense : chaque territoire porte EXACTEMENT une ligne par position.
+  cle_territoire <- paste(facts$territory_type, facts$territory_id, sep = "\r")
+  par_territoire <- split(seq_len(nrow(facts)), cle_territoire)
+  for (indices in par_territoire) {
+    if (length(indices) != longueur ||
+        !setequal(position_de[indices], seq_len(longueur)))
+      stop("Dense profile has missing or extra coordinates for territory ",
+           facts$territory_id[[indices[[1L]]]], call. = FALSE)
+  }
+
+  provenance <- contenu$provenance
+  if (!is.data.frame(provenance) ||
+      !all(c("indicator_id", "territory_id", "detail_key", "sex_key",
+             "source_id", "vintage_id") %in% names(provenance)))
+    stop("Declared profile artefact is missing its provenance grain",
+         call. = FALSE)
+  provenance_par_cellule <- split(
+    paste(provenance$source_id, provenance$vintage_id, sep = "\r"),
+    paste(provenance$territory_id, provenance$detail_key, provenance$sex_key,
+          sep = "\r"))
+
+  blocs <- list(); sources_blocs <- list(); verif_provenance <- list()
+  for (indices in par_territoire) {
+    indices <- indices[order(position_de[indices])]
+    signature <- vapply(indices, function(i) {
+      paires <- provenance_par_cellule[[paste(facts$territory_id[[i]],
+        facts$detail[[i]], facts$sex[[i]], sep = "\r")]]
+      if (is.null(paires) || !length(paires))
+        stop("Declared profile Cellule has no provenance: ",
+             facts$territory_id[[i]], call. = FALSE)
+      paste(sort(unique(paires)), collapse = "\n")
+    }, character(1))
+    ensembles <- unique(signature)
+    for (g in seq_along(ensembles)) {
+      possedes <- which(signature == ensembles[[g]])
+      bloc_key <- if (length(ensembles) == 1L) "0" else
+        cle_cellule(list(bloc = as.character(g)))
+      valeurs <- rep(NA_real_, longueur)
+      etats <- rep(unname(CELLULE_STATUT_CODES[["not_published"]]), longueur)
+      for (pos in possedes) {
+        i <- indices[[pos]]
+        valeurs[[pos]] <- as.numeric(facts$value[[i]])
+        etats[[pos]] <- unname(CELLULE_STATUT_CODES[[statuts[[i]]]])
+      }
+      blocs[[length(blocs) + 1L]] <- data.frame(
+        resource_id = id, content_version = version, bloc_key = bloc_key,
+        target_id = facts$territory_id[[indices[[1L]]]],
+        target_type = facts$territory_type[[indices[[1L]]]],
+        axis_length = as.integer(longueur),
+        values = I(list(valeurs)),
+        values_boolean = I(list(NULL)),
+        statuses = I(list(unname(as.integer(etats)))),
+        reasons = I(list(NULL)),
+        support_count = NA_real_, denominator_count = NA_real_,
+        stringsAsFactors = FALSE)
+      paires <- strsplit(ensembles[[g]], "\n", fixed = TRUE)[[1L]]
+      sources_blocs[[length(sources_blocs) + 1L]] <- data.frame(
+        resource_id = id, content_version = version,
+        target_type = facts$territory_type[[indices[[1L]]]],
+        target_id = facts$territory_id[[indices[[1L]]]],
+        bloc_key = bloc_key,
+        source_id = sub("\r.*$", "", paires),
+        vintage_id = sub("^.*\r", "", paires),
+        stringsAsFactors = FALSE)
+      for (pos in possedes) verif_provenance[[length(verif_provenance) + 1L]] <-
+        data.frame(target_id = facts$territory_id[[indices[[pos]]]],
+          cellule_key = position_cellule[[pos]], bloc_key = bloc_key,
+          source_id = sub("\r.*$", "", provenance_par_cellule[[paste(
+            facts$territory_id[[indices[[pos]]]], facts$detail[[indices[[pos]]]],
+            facts$sex[[indices[[pos]]]], sep = "\r")]]),
+          vintage_id = sub("^.*\r", "", provenance_par_cellule[[paste(
+            facts$territory_id[[indices[[pos]]]], facts$detail[[indices[[pos]]]],
+            facts$sex[[indices[[pos]]]], sep = "\r")]]),
+          stringsAsFactors = FALSE)
+    }
+  }
+  exiger_provenance_unique(if (length(verif_provenance)) do.call(rbind, verif_provenance) else NULL)
+  cellule_bloc <- if (length(blocs)) do.call(rbind, blocs) else .profil_blocs_vides()
+  cellule_bloc_source <- if (length(sources_blocs)) do.call(rbind, sources_blocs) else
+    .profil_bloc_sources_vides()
+
+  comparaison <- contenu$comparison
+  if (!is.list(comparaison))
+    stop("Declared profile artefact carries no comparison", call. = FALSE)
+  point_detail <- if (length(descripteur$comparison_detail) == 1L)
+    as.character(descripteur$comparison_detail) else NA_character_
+  point_sexe <- if (!nrow(sexes)) "" else if (length(descripteur$comparison_sex) == 1L)
+    as.character(descripteur$comparison_sex) else NA_character_
+  pos0 <- if (is.na(point_detail) || is.na(point_sexe)) NA_integer_ else
+    match(paste(point_detail, point_sexe, sep = "\r"), position_cle)
+  reference <- .reference_depuis_comparaison_profil(comparaison)
+  if (is.null(reference)) {
+    groupes <- .profil_groupes_vides()
+    territoires_comp <- .profil_territoires_comparaison_vides()
+    lignage <- .profil_lignage_vide()
+  } else {
+    if (is.na(pos0))
+      stop("Declared profile comparison point is not a declared axis position",
+           call. = FALSE)
+    projections <- lapply(seq_len(longueur), function(pos) {
+      desc <- descripteur
+      desc$comparison_detail <- position_detail[[pos]]
+      desc$comparison_sex <- if (nrow(sexes)) position_sexe[[pos]] else NA_character_
+      project_declared_profile_comparisons(
+        list(list(descriptor = desc, facts = facts, provenance = provenance)),
+        reference,
+        profile_content_version = as.character(
+          comparaison$profile_content_version %||% NA_character_),
+        reference_content_version = as.character(
+          comparaison$reference_content_version %||% NA_character_))
+    })
+    groupes <- .paquet_groupes_profil(projections, longueur, pos0, id, version)
+    territoires_comp <- .paquet_territoires_profil(projections, longueur, pos0,
+                                                  id, version)
+    lignage <- .paquet_lignage_profil(projections, id, version)
+    .preuve_point_declare_profil(comparaison, groupes, territoires_comp, lignage,
+      pos0, list(detail = point_detail, sex = point_sexe), id)
+  }
+
+  detail_axis <- lapply(seq_len(nrow(details)),
+    function(i) .profil_entree_axe(details, "detail", i))
+  sex_axis <- if (nrow(sexes)) lapply(seq_len(nrow(sexes)),
+    function(i) .profil_entree_axe(sexes, "sex", i)) else NULL
+  descripteur_publie <- descripteur
+  # Les axes publiés remplacent leurs copies dans le descripteur : rien de
+  # spécifique au profil dans le magasin.
+  descripteur_publie$details <- NULL
+  descripteur_publie$sexes <- NULL
+  descripteur_publie$detail_axis <- detail_axis
+  if (!is.null(sex_axis)) descripteur_publie$sex_axis <- sex_axis
+  axe <- lapply(seq_len(longueur), function(pos) {
+    entree <- list(detail = position_detail[[pos]])
+    if (nrow(sexes)) entree$sex <- position_sexe[[pos]]
+    entree
+  })
+  cellule_resource_descriptor <- data.frame(
+    resource_id = id, content_version = version, absence_rule = "missing",
+    descriptor = as.character(descripteur_cellules(descripteur_publie)),
+    axis_length = as.integer(longueur),
+    packed_axis = as.character(.axe_json(axe)),
+    filterable_measures = "{}", stringsAsFactors = FALSE)
+
+  list(
+    cellule_bloc = cellule_bloc,
+    cellule_bloc_source = cellule_bloc_source,
+    cellule_comparison_group = groupes,
+    cellule_comparison_territory = territoires_comp,
+    cellule_comparison_source = lignage,
+    cellule_resource_descriptor = cellule_resource_descriptor,
+    sources = faits_artefact$datasets,
+    vintages = faits_artefact$vintages)
+}
+
 # --- Observed collections ---------------------------------------------------
 # Two observed collections (ADR-0050, #1225): memberships are yes-valued
 # Cellules with absence rule "no" (a territory not listed is not a member);
@@ -1123,6 +1653,7 @@ convertir_collection_cellules <- function(artefact) {
 # Une entrée par forme, quand sa conversion existe. Ajouter une ressource à ce
 # magasin = ajouter son convertisseur ici ; rien d'autre ne change.
 CONVERTISSEURS_CELLULES <- list(scalar = convertir_scalaire_cellules,
+                                declared_profile = convertir_profil_cellules,
                                 aedar = convertir_aedar_cellules,
                                 observed_collection = convertir_collection_cellules)
 
