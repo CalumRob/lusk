@@ -93,6 +93,8 @@ export interface ComposeFigureInput {
   cohorts: readonly AdmittedCohort[]
   discovery: readonly FigureDiscoveryResource[]
   focusTerritoryId?: string | null
+  /** IdentitǸs du groupe de comparaison actif ; null garde la cohorte enti��re. */
+  groupTerritoryIds?: ReadonlySet<string> | null
 }
 
 function resourceOf(
@@ -239,7 +241,9 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
   const level = spec.rows.level
   const focusTerritoryId = input.focusTerritoryId ?? null
-  const rows = reference.filter((territory) => territory.type === level)
+  const rows = reference
+    .filter((territory) => territory.type === level)
+    .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y

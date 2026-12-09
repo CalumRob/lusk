@@ -31,6 +31,7 @@ const props = defineProps<{
   erreur?: string | null
   territoire?: Territoire | null
   focusTerritoryId?: string | null
+  groupTerritoryIds?: ReadonlySet<string> | null
   comparisonLabel?: string | null
 }>()
 
@@ -60,6 +61,7 @@ const CahierDocNodes = defineComponent({
     erreur: { type: String, default: undefined as any },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
     focusTerritoryId: { type: String as PropType<string | null>, default: null },
+    groupTerritoryIds: { type: Object as PropType<ReadonlySet<string> | null>, default: null },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -138,6 +140,7 @@ const CahierDocNodes = defineComponent({
             cohorts: props.cohorts,
             discovery: props.discovery,
             focusTerritoryId: (props as any).focusTerritoryId ?? null,
+            groupTerritoryIds: (props as any).groupTerritoryIds ?? null,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
@@ -296,6 +299,7 @@ const CahierDocNodes = defineComponent({
       :erreur="erreur ?? undefined"
       :territoire="territoire ?? null"
       :focus-territory-id="focusTerritoryId"
+      :group-territory-ids="groupTerritoryIds"
     />
   </div>
 </template>

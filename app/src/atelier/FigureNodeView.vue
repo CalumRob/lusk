@@ -137,6 +137,7 @@ const display = computed(() => {
 })
 
 const cahierTerritoire = inject<{ value: Territoire | null }>('cahierTerritoire', ref(null) as any)
+const cahierGroupeTerritoireIds = inject<{ value: ReadonlySet<string> | null }>('cahierGroupeTerritoireIds', ref(null) as any)
 const cahierFocusId = inject<{ value: string | null }>('cahierFocusTerritoryId', ref(null) as any)
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
@@ -161,6 +162,7 @@ function buildModel(): void {
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
+    groupTerritoryIds: cahierGroupeTerritoireIds?.value ?? null,
     focusTerritoryId: cahierFocusId?.value ?? null })
 }
 const myCohortSig = computed(() => {
@@ -173,7 +175,7 @@ watch(
     const s = spec.value
     if (!s || !ctx) return null
     return [s.prereglage, s.mark, s.rows, s.encodings, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
-      cahierTerritoire?.value?.territoire ?? null] as const
+      cahierTerritoire?.value?.territoire ?? null, cahierGroupeTerritoireIds?.value ?? null] as const
   },
   () => {
     const s = spec.value
@@ -184,7 +186,7 @@ watch(
     const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings])
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
-    const territoireSig = cahierTerritoire?.value?.territoire ?? null
+    const territoireSig = JSON.stringify([cahierTerritoire?.value?.territoire ?? null, cahierGroupeTerritoireIds?.value ? [...cahierGroupeTerritoireIds.value].sort() : null])
     if (key === lastComposeKey && refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
         sig === lastCohortSig && territoireSig === lastTerritoireSig) return
     lastComposeKey = key

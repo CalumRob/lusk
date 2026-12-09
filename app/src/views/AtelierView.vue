@@ -25,6 +25,7 @@ import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/t
 import { acquireCelluleRefs } from '@/atelier/acquisition'
 
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
+import { territoireIdsGroupeComparaison } from '@/cahier/figure/groupComparison'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -256,6 +257,16 @@ const comparaisonSelectionMembres = computed(() => {
   if (r.selection.etat === 'vide') return null
   return r.membres ?? null
 })
+const groupeTerritoireIds = computed<Set<string> | null>(() => {
+  if (!territoire.value || !comparaisonTerritorialeEligible(territoire.value)) return null
+  return territoireIdsGroupeComparaison({
+    membres: resolutionSelection.value?.membres,
+    niveau: territoire.value.type,
+    reference: reference.value ?? [],
+    focalId: territoire.value.territoire,
+  })
+})
+provide('cahierGroupeTerritoireIds', groupeTerritoireIds)
 const controleSelectionVisible = computed(() =>
   Boolean(comparaisonTerritorialeEligible(territoire.value) && reference.value),
 )
@@ -745,6 +756,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     :erreur="erreurLectures"
                     :territoire="territoire"
                     :focus-territory-id="territoire?.territoire ?? null"
+                    :group-territory-ids="groupeTerritoireIds"
                     :comparison-label="libelleActifSelection"
 
 
