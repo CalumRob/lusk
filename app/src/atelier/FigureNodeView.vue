@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
@@ -79,7 +79,7 @@ function onFigureClick(event: MouseEvent): void {
 
 let boundEl: HTMLElement | null = null
 function resolveWrapperEl(): HTMLElement | null {
-  const direct = (wrapper.value as any)?.$el ?? wrapper.value
+  const direct = wrapper.value?.$el ?? wrapper.value
   if (direct instanceof HTMLElement) return direct
   const inst = getCurrentInstance()?.proxy?.$el
   if (inst instanceof HTMLElement) return inst
@@ -97,9 +97,9 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (boundEl) {
-    boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true } as any)
-    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true } as any)
-    boundEl.removeEventListener('click', onFigureClick, { capture: true } as any)
+    boundEl.removeEventListener('pointerdown', onFigurePointerDown, { capture: true })
+    boundEl.removeEventListener('mousedown', onFigureMouseDown, { capture: true })
+    boundEl.removeEventListener('click', onFigureClick, { capture: true })
   }
   boundEl = null
 })
@@ -137,8 +137,8 @@ const display = computed(() => {
   }
 })
 
-const cahierTerritoire = inject<{ value: Territoire | null }>('cahierTerritoire', ref(null) as any)
-const cahierComparaisonMembres = inject<{ value: readonly MembreGroupeComparaison[] | null }>('cahierComparaisonMembres', ref(null) as any)
+const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
+const cahierComparaisonMembres = inject<Ref<readonly MembreGroupeComparaison[] | null>>('cahierComparaisonMembres', ref<readonly MembreGroupeComparaison[] | null>(null))
 // Le filtre de comparaison est décidé par la Figure : il ne s'applique que si
 // elle lit à la maille du territoire du Cahier (#1274).
 const comparaison = computed(() => comparaisonFigure({

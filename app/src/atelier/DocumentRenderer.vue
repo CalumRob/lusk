@@ -54,10 +54,10 @@ function styleObjectFromString(styleStr: string): Record<string, string> {
 const CahierDocNodes = defineComponent({
   name: 'CahierDocNodes',
   props: {
-    nodes: { type: Array as PropType<any[]>, default: () => [] },
-    reference: { type: Array as PropType<any[]>, default: () => [] },
-    cohorts: { type: Array as PropType<any[]>, default: () => [] },
-    discovery: { type: Array as PropType<any[]>, default: () => [] },
+    nodes: { type: Array as PropType<readonly any[]>, default: () => [] },
+    reference: { type: Array as PropType<readonly any[]>, default: () => [] },
+    cohorts: { type: Array as PropType<readonly any[]>, default: () => [] },
+    discovery: { type: Array as PropType<readonly any[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
@@ -150,7 +150,7 @@ const CahierDocNodes = defineComponent({
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
-            key: pt.key, x: pt.x, y: pt.y, isFocal: Boolean((pt as any).isFocal), fill: pt.fill ?? markColor,
+            key: pt.key, x: pt.x, y: pt.y, isFocal: Boolean(pt.isFocal), fill: pt.fill ?? markColor,
           }))
           const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
           const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -180,7 +180,7 @@ const CahierDocNodes = defineComponent({
           const defauts = textesParDefautDeFigure(model, model.sources.entries, { loading: Boolean(props.loading), ecrit: {} })
           const yChild = children.find((child) => child.type === 'figureAxisY')
           const yText = yChild ? authoredText(yChild) : ''
-          const yAuto = ((yChild?.attrs as any)?.auto !== false)
+          const yAuto = ((yChild?.attrs as { auto?: boolean } | undefined)?.auto !== false)
           const axisYText = yText || (yAuto ? (defauts.figureAxisY ?? '') : '')
           const titleBox = titleBoxes.value[i] ?? scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[figureAttrs.height ?? 'normal'])
           const textChildren = children.map((c, j) => {
@@ -298,9 +298,9 @@ const CahierDocNodes = defineComponent({
   <div class="cahier-doc-root">
     <CahierDocNodes
       :nodes="content"
-      :reference="reference as any"
-      :cohorts="cohorts as any"
-      :discovery="discovery as any"
+      :reference="reference"
+      :cohorts="cohorts"
+      :discovery="discovery"
       :loading="loading"
       :erreur="erreur ?? undefined"
       :territoire="territoire ?? null"

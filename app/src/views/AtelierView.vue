@@ -207,7 +207,7 @@ const territoire = computed<Territoire | null>(() => {
     const found = refList.find((r) => r.type === t.type && r.territoire === t.id)
     if (found) return found
   }
-  return { territoire: t.id, type: t.type, nom: t.nom ?? t.id } as Territoire
+  return { territoire: t.id, type: t.type, nom: t.nom ?? t.id, departement: null, epci: null }
 })
 function choisirTerritoire(t: Territoire) {
   cahier.value = { ...cahier.value, territoire: { type: t.type, id: t.territoire, nom: t.nom }, comparaison: { etat: 'defaut' } }
@@ -287,7 +287,7 @@ const controleComparaisonAtelier = computed<ControleComparaison | null>(() => {
   }
 })
 
-const territoireNiveau = computed(() => (territoire.value?.type as any) ?? null)
+const territoireNiveau = computed(() => territoire.value?.type ?? null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
