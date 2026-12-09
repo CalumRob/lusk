@@ -103,6 +103,26 @@ export function couleurBarre(index: number): string {
   return PALETTE_BARRES[index % PALETTE_BARRES.length]!
 }
 
+const PUCE = 10
+const PUCE_ECART = 3
+
+/**
+ * Les teintes du texte de légende : une puce par entrée, dans l'ordre du
+ * texte, peintes par le CSS devant lui (le texte de légende reste du texte).
+ * Rien pour une légende vide.
+ */
+export function pucesLegende(legend: readonly FigureBarLegendEntry[]): Record<string, string> {
+  if (!legend.length) return {}
+  const arrets = legend.map((entree, i) => {
+    const debut = i * (PUCE + PUCE_ECART)
+    return `${entree.color} ${debut}px ${debut + PUCE}px, transparent ${debut + PUCE}px ${debut + PUCE + PUCE_ECART}px`
+  })
+  return {
+    '--figure-legend-chips': `linear-gradient(to right, ${arrets.join(', ')})`,
+    '--figure-legend-chips-width': `${legend.length * (PUCE + PUCE_ECART) - PUCE_ECART}px`,
+  }
+}
+
 /** Les Cellules d'une spec de barres, une fois chacune. */
 export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
   const seen = new Set<string>()

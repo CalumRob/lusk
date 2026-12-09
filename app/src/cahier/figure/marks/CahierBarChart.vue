@@ -2,23 +2,43 @@
 /**
  * Le dessin d'une Figure de Barres (#1369), partagé par Modifier et Aperçu.
  *
+ * Même cadre que le nuage : `CahierFigureFrame` pour la boîte, `CahierFigureAxes`
+ * et `CahierFigureAxisLabels` pour les axes, `CahierFigureTooltip` pour les
+ * valeurs. Le titre de l'axe des valeurs et la légende sont des textes de
+ * Figure (nœuds du document), jamais redessinés ici.
+ *
  * Barres verticales (Colonnes) ou horizontales (Lignes), piles ordonnées,
- * repère en pointillés, échelle 0–100 % sur fond pâle. Une barre sans valeur
+ * repère en pointillés, échelle 0–100 % sur fond pâle. Aucune valeur n'est
+ * imprimée sur une barre : elle vit dans l'infobulle. Une barre sans valeur
  * garde sa place et son nom, marquée « non disponible » : jamais un zéro.
  *
  * La largeur est MESURÉE : le viewBox vaut la largeur réelle en pixels CSS,
- * donc les jetons de typographie du Cahier gardent leur taille et les libellés
+ * donc les jetons de typographie du Cahier gardent leur taille et les noms
  * s'enroulent selon la place (jamais réduits à une ellipse).
  *
  * `interactive` en fait la toile de l'Atelier : chaque barre est un bouton
  * (sélection au clic/clavier, glisser pour réordonner) et « + » ferme l'axe.
  * Aucune règle de composition ici : le modèle est déjà composé.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
+import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
+import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
+import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
+import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
+import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
+import {
+  FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
+} from '@/cahier/content'
+import { sansPrefixe } from '@/cahier/figure/barres/modele'
 import type { FigureBarsModel } from '@/cahier/figure/barres/types'
 import type { HauteurFigure } from '@/cahier/document'
+import { measureAxisTitle } from '@/cahier/figure/cahierAxisTitleMesure'
+import { rotatedAxisTitleRail, wrapRotatedAxisTitle } from '@/cahier/figure/cahierAxisTitle'
+import {
+  CAHIER_SCATTER_HEIGHTS, scatterTooltipAnchor, type ScatterTitleBox,
+} from './cahierScatterGeometry'
 
 const props = withDefaults(defineProps<{
   bars: FigureBarsModel
@@ -27,7 +47,8 @@ const props = withDefaults(defineProps<{
   /** « modele » : l'atelier (Modèle) ; « lecteur » : le Cahier du lecteur. */
   mode?: 'modele' | 'lecteur'
   loading?: boolean
-  showLegend?: boolean
+  /** Le titre de l'axe tourné (le texte de Figure) : il réserve son rail à gauche. */
+  yTitle?: string
   /** La toile de l'Atelier : barres cliquables, réordonnables, « + » sur l'axe. */
   interactive?: boolean
   selectedBar?: number | null
@@ -36,7 +57,7 @@ const props = withDefaults(defineProps<{
   height: 'normal',
   mode: 'lecteur',
   loading: false,
-  showLegend: true,
+  yTitle: '',
   interactive: false,
   selectedBar: null,
 })
@@ -45,51 +66,128 @@ const emit = defineEmits<{
   selectBar: [index: number]
   reorder: [from: number, to: number]
   addBar: []
+  geometry: [box: ScatterTitleBox]
 }>()
 
-const HAUTEURS: Record<HauteurFigure, number> = { compact: 220, normal: 300, tall: 400 }
-
 /* ------------------------------------------------ largeur mesurée */
-const conteneur = ref<HTMLElement | null>(null)
+const trace = ref<HTMLElement | null>(null)
 const largeur = ref(640)
 let observateur: ResizeObserver | null = null
-onMounted(() => {
-  const el = conteneur.value
+/** Le dessin n'existe pas toujours (rien à tracer) : on mesure dès qu'il paraît. */
+watch(trace, (el) => {
+  observateur?.disconnect()
+  observateur = null
   if (!el) return
   largeur.value = el.clientWidth || 640
   if (typeof ResizeObserver !== 'undefined') {
-    observateur = new ResizeObserver(() => { largeur.value = conteneur.value?.clientWidth || 640 })
+    observateur = new ResizeObserver(() => { largeur.value = trace.value?.clientWidth || 640 })
     observateur.observe(el)
   }
+}, { flush: 'post' })
+onMounted(() => {
+  if (trace.value) largeur.value = trace.value.clientWidth || 640
 })
 onBeforeUnmount(() => observateur?.disconnect())
 
-const hauteur = computed(() => HAUTEURS[props.height])
 const horizontale = computed(() => props.bars.orientation === 'lignes')
 const nombre = computed(() => props.bars.bars.length)
 const emplacements = computed(() => Math.max(1, nombre.value + (props.interactive ? 1 : 0)))
-const etroite = computed(() => largeur.value < 480)
+const hauteurTotale = computed(() => CAHIER_SCATTER_HEIGHTS[props.height])
 
-const basLabels = computed(() => {
-  if (horizontale.value) return 22
-  const gauche = etroite.value ? 34 : 50
-  const droite = etroite.value ? 8 : 14
-  const creneau = Math.max(1, largeur.value - gauche - droite) / emplacements.value
-  return creneau < 52 ? 96 : 56
+/* ------------------------------------------------ géométrie : celle du nuage */
+const MARGE = CAHIER_FIGURE_GEOMETRY.margin
+const HAUT = 16
+const LARGEUR_CARACTERE = 7.4
+const INTERLIGNE = 13
+
+const titreTourne = computed(() => wrapRotatedAxisTitle(
+  props.yTitle, Math.max(1, hauteurTotale.value - HAUT - MARGE.bottom - 12), measureAxisTitle,
+))
+
+/** La part gauche des noms (Lignes) : de quoi enrouler, jamais une ellipse. */
+const zoneNoms = computed(() => Math.min(180, Math.max(104, Math.round(largeur.value * 0.34))))
+
+const creneauColonnes = computed(() => {
+  const gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
+  return Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
 })
-const marges = computed(() => {
-  if (horizontale.value) {
-    return { haut: 10, droite: 36, bas: 22, gauche: etroite.value ? Math.min(120, Math.round(largeur.value * 0.32)) : 140 }
+const tourner = computed(() => !horizontale.value && creneauColonnes.value < 52)
+
+const maxLignes = computed(() => (horizontale.value
+  ? Math.max(6, Math.floor((zoneNoms.value - 16) / LARGEUR_CARACTERE))
+  : Math.max(4, Math.floor((creneauColonnes.value - 12) / LARGEUR_CARACTERE))))
+
+function couper(texte: string, max: number): string {
+  if (texte.length <= max) return texte
+  return `${texte.slice(0, Math.max(1, max - 1)).trimEnd()}…`
+}
+
+/** Enroule un nom ; au-delà du maximum, la dernière ligne est coupée. */
+function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[] {
+  const mots = texte.split(/\s+/).filter(Boolean)
+  const lignes: string[] = []
+  let courant = ''
+  for (const mot of mots) {
+    const essai = courant ? `${courant} ${mot}` : mot
+    if (essai.length <= maxChars || !courant) { courant = essai; continue }
+    lignes.push(courant)
+    courant = mot
   }
-  return { haut: 14, droite: etroite.value ? 8 : 14, bas: basLabels.value, gauche: etroite.value ? 46 : 50 }
+  if (courant) lignes.push(courant)
+  if (lignes.length <= maxLignesNom) return lignes
+  const garde = lignes.slice(0, maxLignesNom - 1)
+  garde.push(couper(lignes.slice(maxLignesNom - 1).join(' '), maxChars))
+  return garde
+}
+
+function lignesNom(index: number): string[] {
+  const nom = props.bars.bars[index]?.name ?? ''
+  if (horizontale.value) return envelopper(nom, maxLignes.value, 3)
+  // Un nom incliné file vers le bas et la gauche : il ne sort ni du cadre
+  // (la place à gauche de sa barre) ni du bas de la figure.
+  if (tourner.value) return [couper(nom, Math.max(6, Math.min(20, Math.floor(centre(index) / 5.4))))]
+  return envelopper(nom, maxLignes.value, 3)
+}
+
+const basNoms = computed(() => {
+  if (horizontale.value) return MARGE.bottom
+  if (tourner.value) return 96
+  const lignes = Math.max(1, ...props.bars.bars.map((_, i) => lignesNom(i).length))
+  return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
 })
+
+const marges = computed<CahierFigureGeometry['margin']>(() => {
+  if (horizontale.value) {
+    const rail = rotatedAxisTitleRail(titreTourne.value, 0)
+    return { top: HAUT, right: MARGE.right, bottom: MARGE.bottom, left: zoneNoms.value + rail }
+  }
+  return {
+    top: HAUT,
+    right: MARGE.right,
+    bottom: basNoms.value,
+    left: Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)),
+  }
+})
+const geometrie = computed<CahierFigureGeometry>(() => ({
+  width: largeur.value,
+  height: hauteurTotale.value,
+  margin: marges.value,
+}))
 const zone = computed(() => ({
-  largeur: Math.max(40, largeur.value - marges.value.gauche - marges.value.droite),
-  hauteur: Math.max(40, hauteur.value - marges.value.haut - marges.value.bas),
+  largeur: Math.max(40, largeur.value - marges.value.left - marges.value.right),
+  hauteur: Math.max(40, hauteurTotale.value - marges.value.top - marges.value.bottom),
 }))
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
-const epaisseur = computed(() => Math.min(horizontale.value ? 22 : 40, Math.max(8, creneau.value * 0.55)))
-const tourner = computed(() => !horizontale.value && creneau.value < 52)
+const epaisseur = computed(() => Math.min(horizontale.value ? 26 : 44, Math.max(8, creneau.value * 0.55)))
+
+/** La boîte du titre tourné : celle de la géométrie réelle (le texte la suit par CSS). */
+const boite = computed<ScatterTitleBox>(() => ({
+  plotHeight: zone.value.hauteur,
+  bottomMargin: marges.value.bottom,
+  centreFromTop: marges.value.top + zone.value.hauteur / 2,
+}))
+watch(boite, (b) => emit('geometry', b), { flush: 'post' })
+onMounted(() => emit('geometry', boite.value))
 
 /* ------------------------------------------------ échelle des valeurs */
 const minimum = computed(() => props.bars.minimum)
@@ -97,18 +195,33 @@ const maximum = computed(() => Math.max(props.bars.maximum, minimum.value + 1e-9
 
 const nombreFr = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombreFr.format(valeur) }
+function valeurAvecUnite(valeur: number): string {
+  return props.bars.unit ? `${format(valeur)} ${props.bars.unit}` : format(valeur)
+}
 
 function pos(valeur: number): number {
   const t = Math.max(0, Math.min(1, (valeur - minimum.value) / (maximum.value - minimum.value)))
   return horizontale.value
-    ? marges.value.gauche + t * zone.value.largeur
-    : marges.value.haut + (1 - t) * zone.value.hauteur
+    ? marges.value.left + t * zone.value.largeur
+    : marges.value.top + (1 - t) * zone.value.hauteur
 }
 const base = computed(() => pos(Math.max(0, minimum.value)))
 
 function centre(i: number): number {
-  return (horizontale.value ? marges.value.haut : marges.value.gauche) + creneau.value * (i + 0.5)
+  return (horizontale.value ? marges.value.top : marges.value.left) + creneau.value * (i + 0.5)
 }
+
+/** Les graduations de valeur (étiquetées) et de catégorie (traits seuls) : celles du cadre partagé. */
+const graduationsValeur = computed<CahierFigureAxisTick[]>(() => props.bars.ticks.map((tick) => ({
+  key: `v-${tick}`, position: pos(tick), label: format(tick),
+})))
+const graduationsCategorie = computed<CahierFigureAxisTick[]>(() => props.bars.bars.map((barre, i) => ({
+  key: `c-${barre.key}`, position: centre(i), label: null,
+})))
+const xTicks = computed(() => (horizontale.value ? graduationsValeur.value : graduationsCategorie.value))
+const yTicks = computed(() => (horizontale.value ? graduationsCategorie.value : graduationsValeur.value))
+const etiquettesX = computed(() => (horizontale.value ? graduationsValeur.value : []))
+const etiquettesY = computed(() => (horizontale.value ? [] : graduationsValeur.value))
 
 /* ------------------------------------------------ rectangles d'une barre */
 interface Rectangle { key: string; x: number; y: number; width: number; height: number; fill: string }
@@ -133,44 +246,46 @@ function rectangles(index: number): Rectangle[] {
   return out
 }
 
-/* ------------------------------------------------ textes */
-function couper(texte: string, max: number): string {
-  if (texte.length <= max) return texte
-  return `${texte.slice(0, Math.max(1, max - 1)).trimEnd()}…`
-}
+/** Le repère dans le cadre : « Objectif » (ou la valeur) toujours lisible. */
+const repere = computed(() => props.bars.repere)
 
-/** Enroule un libellé ; au-delà du maximum, la dernière ligne est coupée. */
-function envelopper(texte: string, maxChars: number, maxLignes = 3): string[] {
-  const mots = texte.split(/\s+/).filter(Boolean)
-  const lignes: string[] = []
-  let courant = ''
-  for (const mot of mots) {
-    const essai = courant ? `${courant} ${mot}` : mot
-    if (essai.length <= maxChars || !courant) { courant = essai; continue }
-    lignes.push(courant)
-    courant = mot
-  }
-  if (courant) lignes.push(courant)
-  if (lignes.length <= maxLignes) return lignes
-  const garde = lignes.slice(0, maxLignes - 1)
-  garde.push(couper(lignes.slice(maxLignes - 1).join(' '), maxChars))
-  return garde
-}
-
-const largeurCaractere = 7
-const maxLignes = computed(() => (horizontale.value ? Math.max(6, Math.floor((marges.value.gauche - 10) / largeurCaractere)) : Math.max(4, Math.floor(creneau.value / largeurCaractere))))
-function lignesNom(index: number): string[] {
-  const nom = props.bars.bars[index]?.name ?? ''
-  if (horizontale.value) return envelopper(nom, maxLignes.value, 2)
-  if (tourner.value) return [couper(nom, 34)]
-  return envelopper(nom, maxLignes.value, 3)
-}
 function yNom(index: number): number {
-  if (horizontale.value) return centre(index) + 4
-  return marges.value.haut + zone.value.hauteur + 14
+  if (horizontale.value) return centre(index) + 4 - (lignesNom(index).length - 1) * (INTERLIGNE / 2)
+  return marges.value.top + zone.value.hauteur + 22
+}
+function xNom(index: number): number {
+  return horizontale.value ? marges.value.left - 14 : centre(index)
 }
 
-/* ------------------------------------------------ interaction (toile) */
+/* ------------------------------------------------ infobulle (le mécanisme partagé) */
+const actif = ref<number | null>(null)
+const tooltipId = `cahier-barres-tooltip-${Math.random().toString(36).slice(2, 9)}`
+
+const contenu = computed<{ title: string; subtitle?: string; rows: CahierTooltipRow[] } | null>(() => {
+  const barre = actif.value === null ? null : props.bars.bars[actif.value]
+  if (!barre) return null
+  const rows: CahierTooltipRow[] = barre.segments.map((segment) => ({
+    label: sansPrefixe(segment.cellLabel, props.bars.sharedName),
+    value: segment.value === null ? FIGURE_BARRES_NON_DISPONIBLE_LABEL : valeurAvecUnite(segment.value),
+    tone: 'neutral',
+    markerColor: segment.fill,
+  }))
+  if (barre.segments.length > 1 && barre.total !== null) {
+    rows.push({ label: FIGURE_BARRES_TOTAL_LABEL, value: valeurAvecUnite(barre.total), tone: 'neutral' })
+  }
+  return { title: barre.name, subtitle: barre.territory?.nom, rows }
+})
+
+const ancre = computed(() => {
+  const index = actif.value
+  const barre = index === null ? null : props.bars.bars[index]
+  if (index === null || !barre) return { x: '50%', y: '8px', above: false }
+  const fin = pos(barre.total ?? 0)
+  const point = horizontale.value ? { x: fin, y: centre(index) } : { x: centre(index), y: fin }
+  return scatterTooltipAnchor(point, geometrie.value, largeur.value, 0)
+})
+
+/* ------------------------------------------------ interaction */
 const svg = ref<SVGSVGElement | null>(null)
 const glissee = ref<number | null>(null)
 const survolee = ref<number | null>(null)
@@ -182,7 +297,7 @@ function indexDepuisPointeur(e: PointerEvent): number | null {
   if (!rect.width || !rect.height) return null
   const echelle = rect.width / largeur.value
   const position = horizontale.value ? (e.clientY - rect.top) / echelle : (e.clientX - rect.left) / echelle
-  const depart = horizontale.value ? marges.value.haut : marges.value.gauche
+  const depart = horizontale.value ? marges.value.top : marges.value.left
   const index = Math.floor((position - depart) / creneau.value)
   return Math.max(0, Math.min(nombre.value - 1, index))
 }
@@ -206,6 +321,26 @@ function onPointerUp(): void {
 function selectionner(index: number): void {
   if (props.interactive) emit('selectBar', index)
 }
+function survol(index: number | null): void {
+  if (glissee.value === null) actif.value = index
+}
+/** Au toucher, l'infobulle reste après le doigt : un second appui la ferme. */
+let typePointeur = 'mouse'
+function pointeurPose(e: PointerEvent): void { typePointeur = e.pointerType }
+function quitter(e: PointerEvent): void { if (e.pointerType === 'mouse') survol(null) }
+function toucher(index: number): void {
+  if (props.interactive || typePointeur === 'mouse') return
+  actif.value = actif.value === index ? null : index
+}
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape') { actif.value = null; return }
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  if (!nombre.value) return
+  e.preventDefault()
+  const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1
+  actif.value = ((actif.value ?? (delta > 0 ? -1 : 0)) + delta + nombre.value) % nombre.value
+}
+watch(() => props.bars, () => { actif.value = null })
 
 /* ------------------------------------------------ états */
 const dessinerSvg = computed(() => props.interactive || (props.bars.bars.length > 0 && !props.bars.toutesIndisponibles))
@@ -219,232 +354,223 @@ const description = computed(() => {
   if (props.bars.toutesIndisponibles) parties.push(FIGURE_BARRES_NON_DISPONIBLE_LABEL)
   return parties.join(' · ')
 })
-
-const legende = computed(() => props.bars.legend)
 </script>
 
 <template>
   <div
     v-if="!absentAuModele"
-    ref="conteneur"
     class="cahier-barres"
     :data-orientation="bars.orientation"
     :data-echelle-pourcent="bars.percentScale ? '' : undefined"
     :data-chargement="loading ? '' : undefined"
     :data-interactive="interactive ? '' : undefined"
   >
-    <svg
-      v-if="dessinerSvg"
-      ref="svg"
-      class="cahier-barres__svg"
-      :viewBox="`0 0 ${largeur} ${hauteur}`"
-      preserveAspectRatio="xMidYMid meet"
-      :role="interactive ? 'group' : 'img'"
-      :aria-label="description"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
-    >
-      <!-- Échelle 0–100 % : le fond pâle porte l'étendue complète. -->
-      <rect
-        v-if="bars.percentScale"
-        class="cahier-barres__piste"
-        data-piste="100"
-        :x="horizontale ? pos(0) : marges.gauche"
-        :y="horizontale ? marges.haut : pos(100)"
-        :width="horizontale ? pos(100) - pos(0) : zone.largeur"
-        :height="horizontale ? zone.hauteur : pos(0) - pos(100)"
-      />
+    <CahierFigureFrame v-if="dessinerSvg" size="wide" :geometry="geometrie" class="cahier-barres__cadre">
+      <template #plot>
+        <div ref="trace" class="cahier-barres__trace" :style="{ aspectRatio: `${geometrie.width} / ${geometrie.height}` }">
+          <svg
+            ref="svg"
+            class="cahier-barres__svg"
+            :viewBox="`0 0 ${geometrie.width} ${geometrie.height}`"
+            :role="interactive ? 'group' : 'img'"
+            :tabindex="interactive ? undefined : 0"
+            :aria-label="description"
+            :aria-describedby="actif !== null && !interactive ? tooltipId : undefined"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
+            @keydown="onKeydown"
+            @blur="survol(null)"
+          >
+            <!-- Échelle 0–100 % : le fond pâle porte l'étendue complète. -->
+            <rect
+              v-if="bars.percentScale"
+              class="cahier-barres__piste"
+              data-piste="100"
+              :x="horizontale ? pos(0) : marges.left"
+              :y="horizontale ? marges.top : pos(100)"
+              :width="horizontale ? pos(100) - pos(0) : zone.largeur"
+              :height="horizontale ? zone.hauteur : pos(0) - pos(100)"
+            />
 
-      <g class="cahier-barres__grille" aria-hidden="true">
-        <template v-for="tick in bars.ticks" :key="`t-${tick}`">
-          <line
-            v-if="horizontale"
-            :x1="pos(tick)" :x2="pos(tick)" :y1="marges.haut" :y2="marges.haut + zone.hauteur"
+            <g class="cahier-barres__grille" aria-hidden="true">
+              <template v-for="tick in bars.ticks" :key="`t-${tick}`">
+                <line
+                  v-if="horizontale"
+                  :x1="pos(tick)" :x2="pos(tick)" :y1="marges.top" :y2="marges.top + zone.hauteur"
+                />
+                <line
+                  v-else
+                  :x1="marges.left" :x2="marges.left + zone.largeur" :y1="pos(tick)" :y2="pos(tick)"
+                />
+              </template>
+            </g>
+
+            <!-- Les axes et leurs graduations : ceux du cadre partagé, comme le nuage. -->
+            <CahierFigureAxes :geometry="geometrie" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
+
+            <!-- Repère : une ligne en pointillés, son libellé toujours DANS le cadre. -->
+            <g v-if="repere" class="cahier-barres__repere" data-repere aria-hidden="true">
+              <line
+                v-if="horizontale"
+                :x1="pos(repere.value)" :x2="pos(repere.value)"
+                :y1="marges.top" :y2="marges.top + zone.hauteur"
+              />
+              <line
+                v-else
+                :x1="marges.left" :x2="marges.left + zone.largeur"
+                :y1="pos(repere.value)" :y2="pos(repere.value)"
+              />
+              <text
+                v-if="horizontale"
+                :x="Math.min(pos(repere.value) + 4, largeur - 4)"
+                :y="marges.top + 10"
+                :text-anchor="pos(repere.value) > marges.left + zone.largeur / 2 ? 'end' : 'start'"
+              >{{ repere.label || format(repere.value) }}</text>
+              <text
+                v-else
+                :x="marges.left + zone.largeur - 2"
+                :y="pos(repere.value) - 4 < marges.top + 10 ? pos(repere.value) + 13 : pos(repere.value) - 4"
+                text-anchor="end"
+              >{{ repere.label || format(repere.value) }}</text>
+            </g>
+
+            <g
+              v-for="(barre, index) in bars.bars"
+              :key="barre.key"
+              class="cahier-barres__barre"
+              :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === index, 'cahier-barres__barre--glissee': interactive && glissee === index, 'cahier-barres__barre--active': actif === index }"
+              :data-barre="index"
+              :data-nom="barre.name"
+              :data-total="barre.total ?? 'absent'"
+              :data-indisponible="barre.missing ? '' : undefined"
+              :tabindex="interactive ? 0 : undefined"
+              :role="interactive ? 'button' : undefined"
+              :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
+              :aria-pressed="interactive ? selectedBar === index : undefined"
+              @click="selectionner(index); toucher(index)"
+              @keydown.enter.prevent="selectionner(index)"
+              @keydown.space.prevent="selectionner(index)"
+              @pointerdown="pointeurPose($event); onPointerDown(index, $event)"
+              @pointerenter="$event.pointerType === 'mouse' && survol(index)"
+              @pointerleave="quitter($event)"
+              @focus="survol(index)"
+              @blur="survol(null)"
+            >
+              <!-- Toute la tranche de la barre se survole, pas seulement son trait. -->
+              <rect
+                class="cahier-barres__zone"
+                :x="horizontale ? marges.left : centre(index) - creneau / 2"
+                :y="horizontale ? centre(index) - creneau / 2 : marges.top"
+                :width="horizontale ? zone.largeur : creneau"
+                :height="horizontale ? creneau : zone.hauteur"
+              />
+              <rect
+                v-if="interactive && selectedBar === index"
+                class="cahier-barres__choix"
+                :x="horizontale ? marges.left : centre(index) - epaisseur / 2 - 4"
+                :y="horizontale ? centre(index) - epaisseur / 2 - 4 : marges.top"
+                :width="horizontale ? zone.largeur : epaisseur + 8"
+                :height="horizontale ? epaisseur + 8 : zone.hauteur"
+              />
+              <template v-if="!barre.missing">
+                <rect
+                  v-for="rect in rectangles(index)"
+                  :key="rect.key"
+                  class="cahier-barres__segment"
+                  :data-segment="rect.key"
+                  :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
+                  :fill="rect.fill"
+                />
+              </template>
+              <text
+                v-else
+                class="cahier-barres__indisponible"
+                :x="horizontale ? base + 6 : centre(index)"
+                :y="horizontale ? centre(index) + 4 : base - 6"
+                :text-anchor="horizontale ? 'start' : 'middle'"
+                data-etat="indisponible"
+              >{{ loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL }}</text>
+
+              <text
+                class="cahier-barres__nom cahier-figure-tick-label"
+                :x="xNom(index)"
+                :y="yNom(index)"
+                :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
+                :transform="!horizontale && tourner ? `rotate(-40 ${centre(index)} ${yNom(index)})` : undefined"
+              >
+                <tspan
+                  v-for="(ligne, i) in lignesNom(index)"
+                  :key="i"
+                  :x="xNom(index)"
+                  :dy="i === 0 ? 0 : INTERLIGNE"
+                >{{ ligne }}</tspan>
+                <title>{{ barre.name }}</title>
+              </text>
+            </g>
+
+            <!-- « + » au bout de l'axe : après la dernière barre, ou sous la dernière ligne. -->
+            <g
+              v-if="interactive"
+              class="cahier-barres__ajout"
+              role="button"
+              tabindex="0"
+              :aria-label="FIGURE_BARRES_AJOUTER_LABEL"
+              data-ajouter-axe
+              @click="emit('addBar')"
+              @keydown.enter.prevent="emit('addBar')"
+              @keydown.space.prevent="emit('addBar')"
+            >
+              <circle
+                :cx="horizontale ? marges.left : centre(nombre)"
+                :cy="horizontale ? centre(nombre) : base"
+                r="9"
+              />
+              <text
+                :x="horizontale ? marges.left : centre(nombre)"
+                :y="horizontale ? centre(nombre) + 4 : base + 4"
+                text-anchor="middle"
+                aria-hidden="true"
+              >+</text>
+            </g>
+          </svg>
+          <CahierFigureAxisLabels :geometry="geometrie" :x-ticks="etiquettesX" :y-ticks="etiquettesY" />
+          <CahierFigureTooltip
+            v-if="contenu"
+            :id="tooltipId"
+            class="cahier-figure-tooltip--chart cahier-barres__infobulle"
+            :class="{ 'is-above': ancre.above }"
+            :style="{ pointerEvents: 'none', maxWidth: `${Math.max(0, largeur - 24)}px` }"
+            :title="contenu.title"
+            :subtitle="contenu.subtitle"
+            :anchor="{ x: ancre.x, y: ancre.y }"
+            aria-live="polite"
+            :rows="contenu.rows"
           />
-          <line
-            v-else
-            :x1="marges.gauche" :x2="marges.gauche + zone.largeur" :y1="pos(tick)" :y2="pos(tick)"
-          />
-          <text
-            v-if="horizontale"
-            class="cahier-barres__tick"
-            :x="pos(tick)"
-            :y="marges.haut + zone.hauteur + 16"
-            text-anchor="middle"
-          >{{ format(tick) }}</text>
-          <text
-            v-else
-            class="cahier-barres__tick"
-            :x="marges.gauche - 6"
-            :y="pos(tick) + 3.5"
-            text-anchor="end"
-          >{{ format(tick) }}</text>
-        </template>
-        <line
-          class="cahier-barres__axe"
-          v-if="horizontale"
-          :x1="base" :x2="base" :y1="marges.haut" :y2="marges.haut + zone.hauteur"
-        />
-        <line
-          class="cahier-barres__axe"
-          v-else
-          :x1="marges.gauche" :x2="marges.gauche + zone.largeur" :y1="base" :y2="base"
-        />
-      </g>
-
-      <!-- Repère : une ligne en pointillés, son libellé toujours DANS le cadre. -->
-      <g v-if="bars.repere" class="cahier-barres__repere" aria-hidden="true">
-        <line
-          v-if="horizontale"
-          :x1="pos(bars.repere.value)" :x2="pos(bars.repere.value)"
-          :y1="marges.haut" :y2="marges.haut + zone.hauteur"
-        />
-        <line
-          v-else
-          :x1="marges.gauche" :x2="marges.gauche + zone.largeur"
-          :y1="pos(bars.repere.value)" :y2="pos(bars.repere.value)"
-        />
-        <text
-          v-if="horizontale"
-          :x="Math.min(pos(bars.repere.value) + 4, largeur - 4)"
-          :y="marges.haut + 9"
-          :text-anchor="pos(bars.repere.value) > marges.gauche + zone.largeur / 2 ? 'end' : 'start'"
-        >{{ bars.repere.label || format(bars.repere.value) }}</text>
-        <text
-          v-else
-          :x="marges.gauche + zone.largeur - 2"
-          :y="pos(bars.repere.value) - 4 < marges.haut + 9 ? pos(bars.repere.value) + 12 : pos(bars.repere.value) - 4"
-          text-anchor="end"
-        >{{ bars.repere.label || format(bars.repere.value) }}</text>
-      </g>
-
-      <g
-        v-for="(barre, index) in bars.bars"
-        :key="barre.key"
-        class="cahier-barres__barre"
-        :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === index, 'cahier-barres__barre--glissee': interactive && glissee === index }"
-        :data-barre="index"
-        :data-nom="barre.name"
-        :data-total="barre.total ?? 'absent'"
-        :data-indisponible="barre.missing ? '' : undefined"
-        :tabindex="interactive ? 0 : undefined"
-        :role="interactive ? 'button' : undefined"
-        :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
-        :aria-pressed="interactive ? selectedBar === index : undefined"
-        @click="selectionner(index)"
-        @keydown.enter.prevent="selectionner(index)"
-        @keydown.space.prevent="selectionner(index)"
-        @pointerdown="onPointerDown(index, $event)"
-      >
-        <rect
-          v-if="interactive && selectedBar === index"
-          class="cahier-barres__choix"
-          :x="horizontale ? marges.gauche : centre(index) - epaisseur / 2 - 4"
-          :y="horizontale ? centre(index) - epaisseur / 2 - 4 : marges.haut"
-          :width="horizontale ? zone.largeur : epaisseur + 8"
-          :height="horizontale ? epaisseur + 8 : zone.hauteur"
-        />
-        <template v-if="!barre.missing">
-          <rect
-            v-for="rect in rectangles(index)"
-            :key="rect.key"
-            class="cahier-barres__segment"
-            :data-segment="rect.key"
-            :x="rect.x" :y="rect.y" :width="rect.width" :height="rect.height"
-            :fill="rect.fill"
-          />
-          <text
-            v-if="barre.total !== null"
-            class="cahier-barres__valeur"
-            :x="horizontale ? pos(barre.total) + 4 : centre(index)"
-            :y="horizontale ? centre(index) + 3.5 : pos(barre.total) - 4"
-            :text-anchor="horizontale ? 'start' : 'middle'"
-          >{{ format(barre.total) }}</text>
-        </template>
-        <text
-          v-else
-          class="cahier-barres__indisponible"
-          :x="horizontale ? base + 4 : centre(index)"
-          :y="horizontale ? centre(index) + 3.5 : base - 4"
-          :text-anchor="horizontale ? 'start' : 'middle'"
-          data-etat="indisponible"
-        >{{ loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL }}</text>
-
-        <text
-          class="cahier-barres__nom"
-          :x="horizontale ? marges.gauche - 8 : centre(index)"
-          :y="yNom(index)"
-          :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
-          :transform="!horizontale && tourner ? `rotate(-40 ${centre(index)} ${yNom(index)})` : undefined"
-        >
-          <tspan
-            v-for="(ligne, i) in lignesNom(index)"
-            :key="i"
-            :x="horizontale ? marges.gauche - 8 : centre(index)"
-            :dy="i === 0 ? 0 : 13"
-          >{{ ligne }}</tspan>
-          <title>{{ barre.name }}</title>
-        </text>
-      </g>
-
-      <!-- « + » au bout de l'axe : après la dernière barre, ou sous la dernière ligne. -->
-      <g
-        v-if="interactive"
-        class="cahier-barres__ajout"
-        role="button"
-        tabindex="0"
-        :aria-label="FIGURE_BARRES_AJOUTER_LABEL"
-        data-ajouter-axe
-        @click="emit('addBar')"
-        @keydown.enter.prevent="emit('addBar')"
-        @keydown.space.prevent="emit('addBar')"
-      >
-        <circle
-          :cx="horizontale ? marges.gauche : centre(nombre)"
-          :cy="horizontale ? centre(nombre) : base"
-          r="9"
-        />
-        <text
-          :x="horizontale ? marges.gauche : centre(nombre)"
-          :y="horizontale ? centre(nombre) + 4 : base + 4"
-          text-anchor="middle"
-          aria-hidden="true"
-        >+</text>
-      </g>
-    </svg>
+        </div>
+      </template>
+    </CahierFigureFrame>
 
     <p v-if="montrerMessage" class="cahier-barres__vide" role="status">
       {{ loading ? 'Chargement des valeurs…' : (bars.emptyText ?? FIGURE_BARRES_NON_DISPONIBLE_LABEL) }}
     </p>
-
-    <ul v-if="showLegend && legende.length" class="cahier-barres__legende">
-      <li
-        v-for="entree in legende"
-        :key="entree.key"
-        class="cahier-barres__legende-entree"
-        :data-indisponible="entree.missing ? '' : undefined"
-      >
-        <span class="cahier-barres__pastille" :style="{ background: entree.color }" aria-hidden="true" />
-        <span>{{ entree.label }}<template v-if="entree.missing"> · {{ FIGURE_BARRES_NON_DISPONIBLE_LABEL }}</template></span>
-      </li>
-    </ul>
   </div>
 </template>
 
 <style scoped>
-.cahier-barres { display: grid; gap: var(--space-2, 8px); min-width: 0; width: 100%; }
-.cahier-barres__svg { display: block; width: 100%; height: auto; overflow: visible; }
+.cahier-barres { min-width: 0; width: 100%; }
+.cahier-barres__trace { position: relative; width: 100%; -webkit-tap-highlight-color: transparent; }
+.cahier-barres__svg { display: block; width: 100%; height: 100%; overflow: visible; user-select: none; }
+.cahier-barres__svg:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .cahier-barres__vide { margin: 0; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); }
 .cahier-barres__grille line { stroke: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width, 1); }
-.cahier-barres__grille .cahier-barres__axe { stroke: var(--cahier-theme-strong, var(--cahier-default)); stroke-width: var(--cahier-figure-stroke-axis-width, 1.2); }
-.cahier-barres__tick { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); font-variant-numeric: tabular-nums; }
+.cahier-barres__zone { fill: transparent; }
 .cahier-barres__segment { shape-rendering: crispEdges; fill-opacity: 0.86; }
-.cahier-barres__valeur { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-comparison); font-variant-numeric: tabular-nums; }
-.cahier-barres__nom { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
+.cahier-barres__barre--active .cahier-barres__segment { fill-opacity: 1; }
+.cahier-barres__nom { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
 .cahier-barres__indisponible { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); font-style: italic; }
-.cahier-barres__repere line { stroke: var(--cahier-default, var(--editorial-muted)); stroke-width: 1.2; stroke-dasharray: 5 4; opacity: 0.8; }
-.cahier-barres__repere text { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); }
+.cahier-barres__repere line { stroke: var(--ink, var(--cahier-default)); stroke-width: 1.8; stroke-dasharray: 7 5; opacity: 0.85; }
+.cahier-barres__repere text { fill: var(--ink, var(--cahier-default)); stroke: var(--paper, #fff); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); font-size: var(--type-figure-tick-size); }
 .cahier-barres__piste { fill: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 7%, transparent); }
 .cahier-barres__choix { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 45%, transparent); stroke-width: 1; }
 .cahier-barres__barre[role="button"] { cursor: pointer; outline: none; }
@@ -454,8 +580,5 @@ const legende = computed(() => props.bars.legend)
 .cahier-barres__ajout circle { fill: transparent; stroke: var(--red, var(--accent-primary)); stroke-dasharray: 3 2; }
 .cahier-barres__ajout text { fill: var(--red, var(--accent-primary)); font: 600 0.75rem/1 var(--font-figure-label, var(--font-body)); }
 .cahier-barres__ajout:focus-visible circle { stroke-width: 2; }
-.cahier-barres__legende { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.cahier-barres__legende-entree { display: inline-flex; align-items: center; gap: 6px; color: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-legend); min-width: 0; overflow-wrap: anywhere; }
-.cahier-barres__legende-entree[data-indisponible] { font-style: italic; }
-.cahier-barres__pastille { inline-size: 0.62rem; block-size: 0.62rem; flex: none; border-radius: 2px; }
+.cahier-barres__infobulle.is-above { transform: translate(-50%, -100%); }
 </style>

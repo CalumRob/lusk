@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -11,7 +11,7 @@ import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleUnit } from '@/atelier/celluleLabels'
-import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { repereParDefaut, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import {
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
@@ -26,6 +26,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LIBELLE_PLACEHOLDER, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_REPERE_LABEL, FIGURE_BARRES_REPERE_LIBELLE_LABEL, FIGURE_BARRES_REPERE_VALEUR_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
@@ -66,6 +67,8 @@ const props = defineProps<{
   figureColourType?: 'numerique' | 'categoriel' | null
   figureColourDomain?: { min: number; max: number } | null
   figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
+  /** L'étendue de l'axe des valeurs d'une Figure de Barres : la ligne de repère naît dedans. */
+  figureBarsAxis?: { minimum: number; maximum: number } | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -92,7 +95,7 @@ const emit = defineEmits<{
 }>()
 
 const ouvert = ref('')
-const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees']))
+const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees', 'barres']))
 const figurePanelOpen = ref(false)
 const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
@@ -143,7 +146,8 @@ function changerBarres(change: ChangementBarres): void { emit('setFigureBars', c
 
 function onRepereValeur(ev: Event): void {
   const brut = (ev.target as HTMLInputElement).value
-  if (brut === '') { changerBarres({ repere: null }); return }
+  // Un champ vidé ne retire pas la ligne : seule la case le fait.
+  if (brut === '') { (ev.target as HTMLInputElement).value = String(repere.value?.value ?? ''); return }
   const value = Number(brut)
   if (!Number.isFinite(value)) return
   changerBarres({ repere: { value, ...(repere.value?.label ? { label: repere.value.label } : {}) } })
@@ -153,11 +157,9 @@ function onRepereLibelle(ev: Event): void {
   const libelle = (ev.target as HTMLInputElement).value.trim()
   changerBarres({ repere: { value: repere.value.value, ...(libelle ? { label: libelle } : {}) } })
 }
-function onNomSource(ev: Event): void {
-  changerBarres({ nameSource: (ev.target as HTMLSelectElement).value as NonNullable<CahierFigureSpec['bars']>['nameSource'] })
-}
-function onCouleurSource(ev: Event): void {
-  changerBarres({ colourSource: (ev.target as HTMLSelectElement).value as NonNullable<CahierFigureSpec['bars']>['colourSource'] })
+/** « Ligne de repère » : éteinte par défaut ; allumée, elle paraît tout de suite sur le dessin. */
+function basculerRepere(actif: boolean): void {
+  changerBarres({ repere: actif ? { value: repereParDefaut(props.figureBarsAxis ?? null) } : null })
 }
 
 const figureDisplay = computed(() => {
@@ -435,44 +437,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
               <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
-              <template v-if="estFigureBarres">
-                <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
-                <div class="ed-group" aria-label="Orientation">
-                  <span class="ed-panel__label">Orientation</span>
-                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'lignes'" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })">{{ FIGURE_BARRES_LIGNES_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'colonnes'" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })">{{ FIGURE_BARRES_COLONNES_LABEL }}</button>
-                </div>
-                <div class="ed-field">
-                  <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
-                  <div class="ed-segmented ed-segmented--three">
-                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.sort === 'descendant'" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })">{{ FIGURE_BARRES_TRI_DESCENDANT_LABEL }}</button>
-                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.sort === 'ascendant'" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })">{{ FIGURE_BARRES_TRI_ASCENDANT_LABEL }}</button>
-                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.sort === 'manuel'" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })">{{ FIGURE_BARRES_TRI_MANUEL_LABEL }}</button>
-                  </div>
-                </div>
-                <div v-if="echellePourcentDisponible" class="ed-field">
-                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.percentScale" @mousedown.prevent @click="changerBarres({ percentScale: !barsSpec?.percentScale })">{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
-                </div>
-                <div class="ed-field">
-                  <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LABEL }}</span>
-                  <label class="ed-pop__row">{{ FIGURE_BARRES_REPERE_VALEUR_LABEL }} <input data-repere="valeur" type="number" step="any" :value="repere?.value ?? ''" @change="onRepereValeur" /></label>
-                  <label class="ed-pop__row">{{ FIGURE_BARRES_REPERE_LIBELLE_LABEL }} <input data-repere="libelle" type="text" maxlength="80" :value="repere?.label ?? ''" :disabled="!repere" @change="onRepereLibelle" /></label>
-                </div>
-                <div class="ed-field">
-                  <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
-                  <select class="ed-field__input" :value="barsSpec?.nameSource" @change="onNomSource">
-                    <option value="cellule">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</option>
-                    <option value="territoire">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</option>
-                  </select>
-                </div>
-                <div class="ed-field">
-                  <span class="ed-panel__label">{{ FIGURE_BARRES_COULEUR_SOURCE_LABEL }}</span>
-                  <select class="ed-field__input" :value="barsSpec?.colourSource" @change="onCouleurSource">
-                    <option value="cellule">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</option>
-                    <option value="territoire">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</option>
-                  </select>
-                </div>
-              </template>
+              <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text ed-btn--bloc" data-barres-modifier @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
               <template v-else>
               <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="ed-figure-row-wrap">
                 <button
@@ -496,6 +461,70 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
               </div>
               </template>
+            </div>
+          </div>
+
+          <div v-if="estFigureBarres" class="ed-figure-section-wrap" data-section-barres>
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('barres')" @mousedown.prevent @click="basculerSection('barres')">
+              <ChartColumn :size="14" />
+              <span class="ed-section-name">{{ FIGURE_SECTION_BARRES_LABEL }}</span>
+              <component :is="sectionOuverte('barres') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('barres')" class="ed-figure-section ed-figure-section--colonne" role="group" :aria-label="FIGURE_SECTION_BARRES_LABEL">
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_ORIENTATION_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'colonnes'" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })">{{ FIGURE_BARRES_COLONNES_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'lignes'" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })">{{ FIGURE_BARRES_LIGNES_LABEL }}</button>
+                </div>
+              </div>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
+                <div class="ed-segmented ed-segmented--pile" role="group" :aria-label="FIGURE_BARRES_TRIER_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-tri="descendant" :aria-pressed="barsSpec?.sort === 'descendant'" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })">{{ FIGURE_BARRES_TRI_DESCENDANT_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-tri="ascendant" :aria-pressed="barsSpec?.sort === 'ascendant'" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })">{{ FIGURE_BARRES_TRI_ASCENDANT_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-tri="manuel" :aria-pressed="barsSpec?.sort === 'manuel'" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })">{{ FIGURE_BARRES_TRI_MANUEL_LABEL }}</button>
+                </div>
+              </div>
+
+              <label v-if="echellePourcentDisponible" class="ed-check">
+                <input type="checkbox" data-echelle-pourcent :checked="barsSpec?.percentScale" @change="changerBarres({ percentScale: ($event.target as HTMLInputElement).checked })" />
+                {{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}
+              </label>
+
+              <div class="ed-field">
+                <label class="ed-check">
+                  <input type="checkbox" data-repere-actif :checked="repere !== null" @change="basculerRepere(($event.target as HTMLInputElement).checked)" />
+                  {{ FIGURE_BARRES_REPERE_LABEL }}
+                </label>
+                <div v-if="repere" class="ed-repere">
+                  <label class="ed-field">
+                    <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_VALEUR_LABEL }}{{ uniteBarres ? ` (${uniteBarres})` : '' }}</span>
+                    <input class="ed-field__input ed-field__input--fluide" data-repere="valeur" type="number" step="any" :value="repere.value" @change="onRepereValeur" />
+                  </label>
+                  <label class="ed-field">
+                    <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LIBELLE_LABEL }}</span>
+                    <input class="ed-field__input ed-field__input--fluide" data-repere="libelle" type="text" maxlength="80" :placeholder="FIGURE_BARRES_REPERE_LIBELLE_PLACEHOLDER" :value="repere.label ?? ''" @change="onRepereLibelle" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_NOM_SOURCE_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="cellule" :aria-pressed="barsSpec?.nameSource === 'cellule'" @mousedown.prevent @click="changerBarres({ nameSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="barsSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerBarres({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
+                </div>
+              </div>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_COULEUR_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_COULEUR_SOURCE_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="cellule" :aria-pressed="barsSpec?.colourSource === 'cellule'" @mousedown.prevent @click="changerBarres({ colourSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="barsSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerBarres({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -899,9 +928,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-field { display: grid; gap: 4px; min-width: 0; }
 .ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* La section Barres : une colonne, chaque champ dans les 210 px de la boîte. */
+.ed-figure-section--colonne { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; }
+.ed-segmented--pile { grid-auto-flow: row; grid-auto-columns: auto; }
+.ed-btn--bloc { justify-content: flex-start; width: 100%; box-sizing: border-box; }
+.ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-segmented--three { grid-auto-columns: auto; }
 .ed-segmented--three .ed-btn { padding: 0 2px; font-size: 11px; letter-spacing: -0.01em; }
-.ed-field__input { width: 64px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
+.ed-field__input { width: 64px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
+.ed-field__input--fluide { width: 100%; max-width: 100%; }
 .ed-scale__colors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .ed-scale__colors .ed-custom-color { display: grid; gap: 2px; justify-items: start; font-size: 12px; color: var(--editorial-muted, var(--muted, #666)); }
 @media (max-width: 760px) {

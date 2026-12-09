@@ -11,7 +11,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
-import { prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
+import { prefixeCommun, pucesLegende, sansPrefixe } from '../cahier/figure/barres/modele'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
@@ -278,9 +278,26 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(model.legend.entries).toHaveLength(1)
   })
 
-  it('le nœud de légende est vide par défaut : la légende est dessinée', () => {
+  it('le texte de légende liste les entrées, éditable comme les autres : auto tant qu\'il n\'est pas écrit', () => {
     const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
-    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toBe('')
+    const defaut = textesParDefautDeFigure(model, [], { loading: false }).figureLegend
+    expect(defaut).toBe(model.bars!.legend.map((entree) => entree.label).join(' · '))
+    expect(defaut).toContain('·')
+    expect(textesParDefautDeFigure(model, [], { loading: false, ecrit: { legend: true } }).figureLegend).toBe('')
+  })
+
+  it('une entrée absente est signalée dans le texte de légende', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
+    model.bars!.legend[1]!.missing = true
+    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toContain('(non disponible)')
+  })
+
+  it('les puces de légende suivent l\'ordre des entrées', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
+    const style = pucesLegende(model.bars!.legend)
+    for (const entree of model.bars!.legend) expect(style['--figure-legend-chips']).toContain(entree.color)
+    expect(style['--figure-legend-chips-width']).toBe('23px')
+    expect(pucesLegende([])).toEqual({})
   })
 })
 

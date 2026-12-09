@@ -29,6 +29,17 @@ export function changerBarres(spec: FigureBarsSpec, change: ChangementBarres): F
   return next
 }
 
+/**
+ * La valeur d'une ligne de repère qui vient d'être allumée : le milieu de
+ * l'axe, à deux chiffres significatifs. Un point de départ que l'auteur
+ * remplace, jamais une statistique des données (ADR-0053).
+ */
+export function repereParDefaut(axe: { minimum: number; maximum: number } | null): number {
+  if (!axe) return 1
+  const milieu = (axe.minimum + axe.maximum) / 2
+  return Number.isFinite(milieu) && milieu !== 0 ? Number(milieu.toPrecision(2)) : 1
+}
+
 /** La part Barres d'une nouvelle Figure : vide, en colonnes, dans l'ordre de l'auteur. */
 export function barresVides(): FigureBarsSpec {
   return { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' }

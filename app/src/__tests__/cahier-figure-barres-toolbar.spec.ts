@@ -47,9 +47,10 @@ beforeEach(() => {
 describe('EditorToolbar — Figure de Barres (#1369)', () => {
   it('montre les options de barres et cache les rangées d’encodages', () => {
     const w = monter(specBarres())
-    expect(w.text()).toContain('Modifier les barres')
+    expect(w.find('[data-barres-modifier]').text()).toBe('Modifier')
+    expect(w.text()).not.toContain('Modifier les barres')
     expect(w.text()).toContain('Trier par valeur')
-    expect(w.text()).toContain('Repère')
+    expect(w.text()).toContain('Ligne de repère')
     expect(w.text()).toContain('Nom des barres')
     expect(w.text()).toContain('Couleur des barres')
     expect(w.text()).not.toContain('X :')
@@ -64,18 +65,56 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')![1]).toEqual([{ sort: 'descendant' }])
   })
 
-  it('écrit et retire le repère', async () => {
+  it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe, puis l\'éteint', async () => {
     const w = monter(specBarres())
+    expect(w.find('[data-repere="valeur"]').exists()).toBe(false)
+    expect(w.find('[data-repere="libelle"]').exists()).toBe(false)
+    await w.setProps({ figureBarsAxis: { minimum: 0, maximum: 100 } })
+    await w.find('[data-repere-actif]').setValue(true)
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 50 } }])
+    const allumee = monter(specBarres({ repere: { value: 7 } }))
+    await allumee.find('[data-repere-actif]').setValue(false)
+    expect(allumee.emitted('setFigureBars')![0]).toEqual([{ repere: null }])
+  })
+
+  it('allumée, la ligne montre la valeur avec l\'unité et un libellé avec son exemple', async () => {
+    const w = monter(specBarres({ repere: { value: 7, label: 'Cible' } }))
+    expect((w.find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.text()).toContain('Valeur (%)')
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = '42'
     await champ.trigger('change')
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 42 } }])
-    const avec = monter(specBarres({ repere: { value: 7, label: 'Cible' } }))
-    const libelle = avec.find('[data-repere="libelle"]')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 42, label: 'Cible' } }])
+    const libelle = w.find('[data-repere="libelle"]')
+    expect(libelle.attributes('placeholder')).toBe('Objectif')
     expect((libelle.element as HTMLInputElement).value).toBe('Cible')
-    ;(libelle.element as HTMLInputElement).value = 'Objectif'
+    ;(libelle.element as HTMLInputElement).value = 'But'
     await libelle.trigger('change')
-    expect(avec.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 7, label: 'Objectif' } }])
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ repere: { value: 7, label: 'But' } }])
+  })
+
+  it('un champ de valeur vidé ne retire pas la ligne', async () => {
+    const w = monter(specBarres({ repere: { value: 7 } }))
+    const champ = w.find('[data-repere="valeur"]')
+    ;(champ.element as HTMLInputElement).value = ''
+    await champ.trigger('change')
+    expect(w.emitted('setFigureBars')).toBeUndefined()
+  })
+
+  it('le nom et la couleur des barres se choisissent par boutons segmentés, sans liste native', async () => {
+    const w = monter(specBarres())
+    expect(w.find('[data-section-barres] select').exists()).toBe(false)
+    await w.find('[data-nom-source="territoire"]').trigger('click')
+    await w.find('[data-couleur-source="territoire"]').trigger('click')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ nameSource: 'territoire' }])
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ colourSource: 'territoire' }])
+    expect(w.find('[data-nom-source="cellule"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('chaque mode de tri émet son changement', async () => {
+    const w = monter(specBarres())
+    for (const tri of ['descendant', 'ascendant', 'manuel']) await w.find(`[data-tri="${tri}"]`).trigger('click')
+    expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).sort)).toEqual(['descendant', 'ascendant', 'manuel'])
   })
 
   it('n’offre l’échelle 0–100 % que pour une unité « % »', () => {

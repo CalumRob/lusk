@@ -53,9 +53,10 @@ async function settle() {
 
 async function monter(content: unknown[]) {
   const ctx = { reference: ref<any>([]), cohorts: ref<any[]>([]), discovery: ref<any>([]), loading: ref(false), erreur: ref<string | null>(null), editable: ref(true) }
+  const doc = ref({ type: 'doc', content } as any)
   const Harness = defineComponent({
     components: { DocumentEditor },
-    setup() { return { doc: ref({ type: 'doc', content } as any) } },
+    setup() { return { doc } },
     template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
   })
   const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
@@ -68,7 +69,7 @@ async function monter(content: unknown[]) {
     return out
   }
   const selectionner = (index: number) => ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, figures()[index]!.pos)))
-  return { wrapper, vm, ed, figures, selectionner }
+  return { wrapper, vm, ed, figures, selectionner, doc }
 }
 
 describe('la Figure reste sélectionnée après une option (#1369)', () => {
@@ -103,6 +104,31 @@ describe('la Figure reste sélectionnée après une option (#1369)', () => {
     await settle()
     expect(vm.toolbarState.isFigure).toBe(true)
     expect(vm.toolbarState.figureMarkColor).toBe('#112233')
+    wrapper.unmount()
+  })
+
+  it('l\'écho tardif d\'un document déjà émis ne rembobine pas l\'éditeur ni la sélection', async () => {
+    const { wrapper, vm, ed, selectionner, doc } = await monter([figure(SPEC_BARRES, 'fig-b')])
+    selectionner(0)
+    vm.toolbarActions.setFigureBars({ nameSource: 'territoire' })
+    await settle()
+    const premier = JSON.parse(JSON.stringify(doc.value))
+    vm.toolbarActions.setFigureDisplay('legend', false)
+    await settle()
+    // Le parent renvoie le premier document émis, après que l'éditeur a avancé.
+    doc.value = premier
+    await settle()
+    expect((ed.state.selection as NodeSelection).node.type.name).toBe('figure')
+    expect(vm.toolbarState.figureSpec.display.legend).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('un document réellement différent venu du parent remplace toujours le contenu', async () => {
+    const { wrapper, vm, doc } = await monter([figure(SPEC_BARRES, 'fig-b')])
+    doc.value = { type: 'doc', content: [figure(SPEC_NUAGE, 'fig-autre')] }
+    await settle()
+    const figureSpec = (vm.editor.state.doc.firstChild as any).attrs.spec
+    expect(figureSpec.prereglage).toBe('nuage')
     wrapper.unmount()
   })
 

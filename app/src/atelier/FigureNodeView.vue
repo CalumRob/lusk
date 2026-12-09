@@ -14,6 +14,7 @@ import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import { pucesLegende } from '@/cahier/figure/barres/modele'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -229,7 +230,10 @@ function valeur(value: number, unite: string | null): string {
 }
 
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
-const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
+const markStyle = computed<Record<string, string>>(() => ({
+  '--cahier-figure-mark-color': markColor.value,
+  ...(modele.value?.bars ? pucesLegende(modele.value.bars.legend) : {}),
+}))
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
   key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
@@ -335,7 +339,8 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :height="height"
           mode="modele"
           :loading="Boolean(ctx?.loading.value)"
-          :show-legend="display.legend"
+          :y-title="axisYText"
+          @geometry="onGeometry"
         />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>

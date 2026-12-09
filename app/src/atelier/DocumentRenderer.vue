@@ -12,6 +12,7 @@ import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import { pucesLegende } from '@/cahier/figure/barres/modele'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
@@ -208,6 +209,7 @@ const CahierDocNodes = defineComponent({
             style: {
               ...sizeStyle,
               '--cahier-figure-mark-color': markColor,
+              ...(model.bars ? pucesLegende(model.bars.legend) : {}),
               '--figure-plot-height': `${titleBox.plotHeight}px`,
               '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
             },
@@ -255,7 +257,8 @@ const CahierDocNodes = defineComponent({
                         height: figureAttrs.height ?? 'normal',
                         mode: 'lecteur',
                         loading: Boolean(props.loading),
-                        showLegend: show.legend,
+                        yTitle: axisYText,
+                        onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                       })
                     : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),

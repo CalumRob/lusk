@@ -75,6 +75,9 @@ function filterSlice(slice: Slice): Slice {
   return new (slice.constructor as new (content: Fragment, openStart: number, openEnd: number) => Slice)(filterFragment(slice.content), slice.openStart, slice.openEnd)
 }
 
+/** The documents this editor emitted lately, to recognise their echo coming back as `modelValue`. */
+const emisRecemment: string[] = []
+
 const editor = useEditor({
   content: props.modelValue as JSONContent,
   extensions: extensionsCahier(),
@@ -91,7 +94,12 @@ const editor = useEditor({
   },
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
-  onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument) },
+  onUpdate: ({ editor: ed }) => {
+    const json = ed.getJSON()
+    emisRecemment.push(JSON.stringify(json))
+    if (emisRecemment.length > 12) emisRecemment.shift()
+    emit('update:modelValue', json as CahierDocument)
+  },
 })
 
 watch(() => props.editable, (v) => { editor.value?.setEditable(v) })
@@ -100,7 +108,10 @@ watch(() => props.modelValue, (v) => {
   if (!ed) return
   const current = JSON.stringify(ed.getJSON())
   const next = JSON.stringify(v)
-  if (current !== next) {
+  // The parent hands back what the editor itself emitted, possibly after the
+  // editor moved on (an automatic text synced in between). Replaying that echo
+  // with `setContent` would rewind the document and drop the Figure selection.
+  if (current !== next && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.commands.setContent(v as JSONContent, { emitUpdate: false })
@@ -313,6 +324,12 @@ const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
   return { min: Math.min(...values), max: Math.max(...values) }
 })
 
+/** L'étendue de l'axe des valeurs de la Figure de Barres sélectionnée. */
+const figureBarsAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const barres = selectedFigureModel()?.bars
+  return barres ? { minimum: barres.minimum, maximum: barres.maximum } : null
+})
+
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
@@ -370,6 +387,7 @@ const toolbarState = computed(() => ({
   figureCategories: figureCategories.value,
   figureColourType: figureColourType.value,
   figureColourDomain: figureColourDomain.value,
+  figureBarsAxis: figureBarsAxis.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -531,6 +549,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-categories="figureCategories"
         :figure-colour-type="figureColourType"
         :figure-colour-domain="figureColourDomain"
+        :figure-bars-axis="figureBarsAxis"
         :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"

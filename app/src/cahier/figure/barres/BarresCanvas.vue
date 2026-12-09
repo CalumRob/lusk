@@ -133,10 +133,9 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
     <div class="barres-canvas__dessin" data-dessin>
       <CahierBarChart
         :bars="modeleAffiche"
-        height="compact"
+        height="normal"
         mode="lecteur"
         interactive
-        :show-legend="false"
         :loading="loading"
         :selected-bar="selection"
         @select-bar="selection = $event"

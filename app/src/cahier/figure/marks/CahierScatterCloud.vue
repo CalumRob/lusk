@@ -20,6 +20,7 @@ import {
   rotatedAxisTitleRail,
   wrapRotatedAxisTitle,
 } from '../cahierAxisTitle'
+import { measureAxisTitle } from '../cahierAxisTitleMesure'
 import {
   nearestScatterPoint,
   scatterAxisTitleGeometry,
@@ -130,32 +131,6 @@ onBeforeUnmount(() => observer?.disconnect())
 
 const baseGeometry = computed(() => scatterGeometry(renderedWidth.value, props.plotHeight))
 const plotHeight = computed(() => baseGeometry.value.height - baseGeometry.value.margin.top - baseGeometry.value.margin.bottom)
-
-let titleContext: CanvasRenderingContext2D | null | undefined
-let titleTracking = 0
-let titleMeasuresTracking = false
-/** Measured in the figure-label font; a stable estimate where canvas is absent. */
-function measureAxisTitle(text: string): number {
-  if (titleContext === undefined) {
-    const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
-    titleContext = canvas?.getContext('2d') ?? null
-    if (titleContext && typeof getComputedStyle === 'function') {
-      const style = getComputedStyle(document.documentElement)
-      const family = style.getPropertyValue('--font-figure-label').trim() || 'sans-serif'
-      titleContext.font = `400 12px ${family}`
-      const tracking = style.getPropertyValue('--type-figure-label-tracking').trim()
-      const em = Number.parseFloat(tracking)
-      if (tracking.endsWith('em') && Number.isFinite(em)) titleTracking = em * 12
-      titleMeasuresTracking = 'letterSpacing' in titleContext
-      if (titleMeasuresTracking) {
-        (titleContext as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${titleTracking}px`
-      }
-    }
-  }
-  if (!titleContext) return text.length * 7.2
-  const measured = titleContext.measureText(text).width
-  return measured + (titleMeasuresTracking ? 0 : text.length * titleTracking)
-}
 
 const yTitleLayout = computed(() => wrapRotatedAxisTitle(
   props.yTitle,

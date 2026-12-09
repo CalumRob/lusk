@@ -91,10 +91,54 @@ describe('CahierBarChart', () => {
     expect(wrapper.emitted('addBar')).toHaveLength(1)
   })
 
-  it('la légende signale « non disponible » et se cache quand Afficher la retire', () => {
+  it('n\'imprime aucune valeur sur les barres : elle vit dans l\'infobulle partagée', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele() } })
-    expect(wrapper.find('.cahier-barres__legende').text()).toContain('Accès à vélo · non disponible')
-    const sansLegende = mount(CahierBarChart, { props: { bars: modele(), showLegend: false } })
-    expect(sansLegende.find('.cahier-barres__legende').exists()).toBe(false)
+    expect(wrapper.find('.cahier-barres__valeur').exists()).toBe(false)
+    expect(wrapper.find('[data-barre="0"]').text()).not.toContain('50')
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    const infobulle = wrapper.find('.cahier-figure-tooltip')
+    expect(infobulle.exists()).toBe(true)
+    expect(infobulle.text()).toContain('Accès en voiture')
+    expect(infobulle.text()).toContain('50 %')
+    await wrapper.find('[data-barre="0"]').trigger('pointerleave', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').exists()).toBe(false)
+  })
+
+  it('l\'infobulle d\'une pile liste ses segments et leur total ; une barre absente se dit non disponible', async () => {
+    const pile = modele({ bars: [{
+      key: 'p', name: 'Pile', territory: null, total: 70, missing: false, sourceIndex: 0,
+      segments: [
+        { key: 'a', cellLabel: 'Voiture', value: 50, reason: null, unit: '%', fill: '#111111', fraction: 0.7 },
+        { key: 'b', cellLabel: 'Vélo', value: 20, reason: null, unit: '%', fill: '#222222', fraction: 0.3 },
+      ],
+    }, modele().bars[1]!] })
+    const wrapper = mount(CahierBarChart, { props: { bars: pile } })
+    await wrapper.find('[data-barre="0"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain('Total')
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain('70 %')
+    await wrapper.find('[data-barre="1"]').trigger('pointerenter', { pointerType: 'mouse' })
+    expect(wrapper.find('.cahier-figure-tooltip').text()).toContain('non disponible')
+  })
+
+  it('en Lignes, les barres sont dessinées horizontalement avec le cadre partagé', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele({ orientation: 'lignes' }) } })
+    const segment = wrapper.find('[data-segment]')
+    expect(Number(segment.attributes('height'))).toBeGreaterThan(0)
+    expect(Number(segment.attributes('width'))).toBeGreaterThan(Number(segment.attributes('height')) / 4)
+    expect(wrapper.find('.cahier-figure-axes').exists()).toBe(true)
+    expect(wrapper.find('.cahier-figure-axis-labels').exists()).toBe(true)
+  })
+
+  it('la légende n\'est plus dessinée ici : c\'est le texte de légende de la Figure', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele() } })
+    expect(wrapper.find('.cahier-barres__legende').exists()).toBe(false)
+  })
+
+  it('annonce sa boîte de titre tourné, celle de la géométrie réelle', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele(), height: 'normal', yTitle: 'Unité' } })
+    const boite = wrapper.emitted('geometry')!.at(-1)![0] as { plotHeight: number; bottomMargin: number }
+    expect(boite.plotHeight).toBeGreaterThan(100)
+    expect(boite.bottomMargin).toBeGreaterThanOrEqual(58)
   })
 })
