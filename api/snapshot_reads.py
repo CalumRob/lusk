@@ -2722,7 +2722,7 @@ def _scalar_facet_comparison_preflight(conn, territory_type, territory_id, indic
         if stored == "cellule":
             # The store's own published comparison, in the same counts.
             read = cellule_store.read_comparison_cellules(
-                conn, indicator_id, context=context, group_id=group_id,
+                conn, [indicator_id], context=context, group_id=group_id,
                 cohort_type=fixed_level, territory_id=territory_id)
             member_count = read.groups[0].member_count if len(read.groups) == 1 else None
             lineage_count = (read.groups[0].lineage_source_count
