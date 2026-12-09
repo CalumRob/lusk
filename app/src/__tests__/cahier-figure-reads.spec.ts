@@ -109,6 +109,7 @@ const etapesSpec: CahierFigureSpec = {
 const commune = { id: '22001', type: 'commune' as const }
 
 describe('lectures de Figure — étapes d’un axe (#1368)', () => {
+  const VALEURS: Record<string, number> = { '0-14': 0.18, '15-29': 0.2, '30-44': 0.25 }
   type EtapesBody = {
     contract: string
     items: Array<{ id: string; resource: string; target: Record<string, unknown>; coordinates?: Record<string, string[]> }>
@@ -119,17 +120,20 @@ describe('lectures de Figure — étapes d’un axe (#1368)', () => {
       const body = JSON.parse(String(init?.body)) as EtapesBody
       appels.push(body)
       const results = body.items.map((item) => {
-        const details = item.coordinates?.detail ?? []
+        const detail = item.coordinates?.detail?.[0] ?? ''
+        const cellule = Object.fromEntries(
+          Object.entries(item.coordinates ?? {}).map(([axis, values]) => [axis, values[0]]),
+        )
         return {
           id: item.id, resource: item.resource, status: 'available',
           data: {
             resource: item.resource,
-            target: { kind: 'territory', type: 'commune', id: '22001' },
-            result: details.map((detail, index) => ({
+            target: item.target,
+            result: [{
               territory: { id: '22001', type: 'commune', name: 'Commune A' },
-              cellule: { detail, sex: 'F' }, value: index + 1, status: 'measured',
+              cellule, value: VALEURS[detail] ?? null, status: 'measured',
               sources: [],
-            })),
+            }],
           },
         }
       })
@@ -138,7 +142,7 @@ describe('lectures de Figure — étapes d’un axe (#1368)', () => {
     return { fetcher, appels }
   }
 
-  it('lit le territoire une seule fois et garde chaque étape servie, dans l’ordre', async () => {
+  it('lit une Cellule exacte par étape, le tout en une seule requête', async () => {
     const { fetcher, appels } = etapesFetcher()
     const deuxEncodages: CahierFigureSpec = {
       ...etapesSpec,
@@ -148,14 +152,18 @@ describe('lectures de Figure — étapes d’un axe (#1368)', () => {
       },
     }
     const cohorts = await acquireFigureCohorts([deuxEncodages], { fetcher, discovery: etapesDiscovery, territory: commune })
-    // Un seul lot HTTP pour les deux encodages de la même ressource et cible.
+    // Un seul lot HTTP pour les deux encodages et les trois étapes.
     expect(appels).toHaveLength(1)
-    expect(appels[0]!.items).toHaveLength(2)
-    expect(appels[0]!.items[0]!.coordinates).toEqual({ sex: ['F'], detail: ['0-14', '15-29', '30-44'] })
-    expect(cohorts).toHaveLength(2)
-    expect(cohorts[0]!.values.map((value) => [value.coordinates?.detail, value.value])).toEqual([
-      ['0-14', 1], ['15-29', 2], ['30-44', 3],
+    expect(appels[0]!.items).toHaveLength(6)
+    expect(appels[0]!.items.slice(0, 3).map((item) => item.coordinates)).toEqual([
+      { sex: ['F'], detail: ['0-14'] },
+      { sex: ['F'], detail: ['15-29'] },
+      { sex: ['F'], detail: ['30-44'] },
     ])
+    expect(cohorts.map((cohort) => cohort.values[0]!.coordinates?.detail)).toEqual([
+      '0-14', '15-29', '30-44', '0-14', '15-29', '30-44',
+    ])
+    expect(cohorts.slice(0, 3).map((cohort) => cohort.values[0]!.value)).toEqual([0.18, 0.2, 0.25])
   })
 
   it('sans territoire, ne demande rien', async () => {

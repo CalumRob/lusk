@@ -161,7 +161,7 @@ const CahierDocNodes = defineComponent({
             const val = (value: number, unite: string | null) => { const t = fmt.format(value); return unite ? t + ' ' + unite : t }
             return {
               title: terr?.nom ?? pt.key,
-              subtitle: model.stepsAxis?.label ?? (model.level ? NOMS_TYPES[model.level] ?? '' : ''),
+              subtitle: model.stepsAxisLabel ?? (model.level ? NOMS_TYPES[model.level] ?? '' : ''),
               rows: [
                 { label: FIGURE_X_LABEL, value: val(pt.x, model.axes.x?.unit ?? null), tone: 'neutral' },
                 { label: FIGURE_Y_LABEL, value: val(pt.y, model.axes.y?.unit ?? null), tone: 'neutral' },

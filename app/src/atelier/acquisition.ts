@@ -14,10 +14,11 @@ import {
   type SemanticReadOutcome,
 } from '@/payload/semanticResourceClient'
 
-import { cellKey, type AtelierState, type Binding, type CellRef, type FigureSpec } from './state'
+import type { AtelierState, Binding, CellRef, FigureSpec } from './state'
 import type {
   AdmittedCohort, CelluleDemand, CelluleLevel, CohortSource, CohortValue, DiscoveryResource,
 } from './types'
+import { readKey } from './celluleReadKey'
 import { readCelluleStatus } from '@/payload/celluleStatus'
 
 type Raw = Record<string, unknown>
@@ -51,23 +52,10 @@ export interface CelluleRefRead {
   cell: CellRef
   level: CelluleLevel
   /**
-   * Une lecture d'UN territoire aux coordonnées multi-valeurs (#1368) : les
-   * étapes d'un axe. `coordinates` est la carte complète envoyée à l'API
-   * (coordonnées fixes de la Cellule + l'axe développé dans l'ordre producteur).
+   * Une lecture d'UN territoire (#1368), par exemple une étape d'un axe : la
+   * Cellule est exacte et la cible est ce territoire, pas la cohorte entière.
    */
-  steps?: { territory: string; coordinates: Record<string, string[]> }
-}
-
-/**
- * L'identité d'une lecture : la Cellule et son niveau, plus la cible quand la
- * lecture porte sur un territoire et des étapes. Une lecture d'étapes ne se
- * confond jamais avec la cohorte de la même Cellule au même niveau.
- */
-export function readKey(read: CelluleRefRead): string {
-  const base = `${cellKey(read.cell)}|${read.level}`
-  if (!read.steps) return base
-  const axes = Object.keys(read.steps.coordinates).sort()
-  return `${base}|territory:${read.steps.territory}|${JSON.stringify(axes.map((axis) => [axis, read.steps!.coordinates[axis]]))}`
+  territory?: string
 }
 
 export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand[] {
@@ -76,23 +64,25 @@ export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand
     const { cell, level } = read
     const key = readKey(read)
     if (demand.has(key)) continue
-    if (read.steps) {
+    const coordinates = Object.fromEntries(
+      Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]]),
+    )
+    if (read.territory) {
       demand.set(key, {
         key,
         cell,
         level,
         item: {
           resource: cell.resource,
-          target: { kind: 'territory', type: level, id: read.steps.territory },
-          coordinates: read.steps.coordinates,
+          target: { kind: 'territory', type: level, id: read.territory },
+          // A Cellule with no declared coordinate is read unaddressed; sending
+          // `{}` is refused by the API (422), so the axis map is omitted.
+          ...(Object.keys(coordinates).length ? { coordinates } : {}),
           intent: { kind: 'facts' },
         },
       })
       continue
     }
-    const coordinates = Object.fromEntries(
-      Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]]),
-    )
     demand.set(key, {
       key,
       cell,
@@ -163,8 +153,10 @@ function territoryOf(entry: Raw): { id: string; type: string; nom: string } | nu
   if (!isRecord(territory)) return null
   const id = territory.id ?? territory.territoire
   const nom = territory.name ?? territory.nom
-  if (typeof id !== 'string' || typeof nom !== 'string') return null
-  return { id, type: typeof territory.type === 'string' ? territory.type : '', nom }
+  if (typeof id !== 'string') return null
+  // Une lecture focale nomme le territoire par son identité ; le nom peut être
+  // absent de la ligne servie (l'app le résout par la référence).
+  return { id, type: typeof territory.type === 'string' ? territory.type : '', nom: typeof nom === 'string' ? nom : id }
 }
 
 function valueOf(entry: Raw): number | null {

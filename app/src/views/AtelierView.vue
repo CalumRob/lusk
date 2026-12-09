@@ -429,7 +429,7 @@ watch([discovery, signatureFigures, retryMetadonneesThemes], () => {
   void chargerMetadonneesDesThemes(themesDesFigures(discovery.value as any))
 }, { immediate: true })
 
-const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, metadataThemes.value as any))
+const sourcesCahier = computed(() => sourcesDesFigures(figuresDuCahier.value, cohorts.value as any, (discovery.value ?? []) as any, metadataThemes.value as any, territoire.value))
 const sourcesMetadonneesEnEchec = computed(() => metadonneesThemesErreur.value.length > 0)
 const erreurSourcesMetadonnees = computed(() => sourcesMetadonneesEnEchec.value && !erreurLectures.value && !referenceErreur.value && !catalogueErreur.value)
 function retrySourcesMetadonnees(): void { metadonneesThemesErreur.value = []; retryMetadonneesThemes.value += 1 }

@@ -55,6 +55,8 @@ const emit = defineEmits<{
 
 const draftPrereglageId = ref<string>(FIGURE_PREREGLAGES[0]!.id)
 const draftLevel = ref<FigureLevel>('commune')
+/** Une figure à étapes n'a pas de niveau à choisir : ses lignes sont les valeurs d'un axe. */
+const rowsParEtapes = computed(() => props.spec?.rows.kind === 'steps')
 const draftEncodings = ref<Partial<Record<FigureEncoding, FigureCell | null>>>({})
 const activeEncoding = ref<FigureEncoding | null>(null)
 
@@ -520,7 +522,7 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <label class="choix-donnees__niveau">
+      <label v-if="!rowsParEtapes" class="choix-donnees__niveau">
         <span>{{ FIGURE_NIVEAU_LABEL }}</span>
         <select :value="draftLevel" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
           <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>

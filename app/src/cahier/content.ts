@@ -195,6 +195,8 @@ export const FIGURE_REASON_ABSENT = 'Valeur absente.'
 export const FIGURE_AUCUN_POINT_TEXT = 'Aucun territoire ne porte les deux valeurs.'
 /** #1368 : une figure d'étapes sans territoire ne lit rien et le dit. */
 export const FIGURE_ETAPES_SANS_TERRITOIRE_TEXT = 'Choisir un territoire pour afficher les étapes de cette figure.'
+/** #1368 : la ressource des lignes ne déclare pas l'axe demandé. */
+export const FIGURE_ETAPES_AXE_INDECLARE_TEXT = 'Cet axe n’est pas déclaré pour cette ressource.'
 export const FIGURE_SANS_UNITE_TEXT = 'sans unité'
 export const FIGURE_MARQUE_NON_RENDUE_TEXT = 'Ce type de figure n’est pas encore disponible.'
 

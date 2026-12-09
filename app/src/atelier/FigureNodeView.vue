@@ -247,7 +247,7 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const axes = modele.value?.axes
   return {
     title: territoire?.nom ?? point.key,
-    subtitle: modele.value?.stepsAxis?.label ?? (modele.value?.level ? NOMS_TYPES[modele.value.level] ?? '' : ''),
+    subtitle: modele.value?.stepsAxisLabel ?? (modele.value?.level ? NOMS_TYPES[modele.value.level] ?? '' : ''),
     rows: [
       { label: FIGURE_X_LABEL, value: valeur(point.x, axes?.x?.unit ?? null), tone: 'neutral' },
       { label: FIGURE_Y_LABEL, value: valeur(point.y, axes?.y?.unit ?? null), tone: 'neutral' },

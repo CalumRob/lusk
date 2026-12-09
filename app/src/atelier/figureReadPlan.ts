@@ -1,12 +1,12 @@
 import type { AdmittedCohort } from '@/atelier/types'
-import { figureReads, readKey, type FigureReadContext } from '@/cahier/figure/read'
+import { figureReads, type FigureReadContext } from '@/cahier/figure/read'
 import type { CelluleRefRead } from '@/cahier/figure/read'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { cohortKey, readKey, territoryKey } from './celluleReadKey'
 
-/** L'identité d'une cohorte de niveau : la Cellule et son niveau. */
-export function cohortKey(cell: { resource: string; coordinates: Record<string, string> }, level: string): string {
-  return cell.resource + String.fromCharCode(0) + JSON.stringify(cell.coordinates) + String.fromCharCode(0) + level
-}
+// L'identité d'une lecture a UN propriétaire (celluleReadKey) ; le plan la
+// ré-exporte comme le seam public de l'Atelier.
+export { cohortKey, readKey, territoryKey }
 
 /**
  * Ne relit que ce qui a changé (#1327) : les lectures voulues par les Figures,
@@ -18,17 +18,11 @@ export function planifierLecturesFigures(
   specs: readonly CahierFigureSpec[],
   cohorts: readonly AdmittedCohort[],
   context: FigureReadContext = {},
-): { wantedKeys: Set<string>; missing: CelluleRefRead[]; kept: AdmittedCohort[] } {
+): { missing: CelluleRefRead[]; kept: AdmittedCohort[] } {
   const wanted = specs.flatMap((spec) => figureReads(spec, context))
-  const wantedLevelKeys = new Set(wanted.filter((read) => !read.steps).map((read) => cohortKey(read.cell, read.level)))
-  const wantedStepKeys = new Set(wanted.filter((read) => read.steps).map(readKey))
-  const wantedKeys = new Set([...wantedLevelKeys, ...wantedStepKeys])
+  const wantedKeys = new Set(wanted.map(readKey))
   const haveKeys = new Set(cohorts.map((cohort) => cohort.key))
-  const haveLevelKeys = new Set(cohorts.map((cohort) => cohortKey(cohort.cell, cohort.level)))
-  const missing = wanted.filter((read) => read.steps
-    ? !haveKeys.has(readKey(read))
-    : !haveLevelKeys.has(cohortKey(read.cell, read.level)))
-  const kept = cohorts.filter((cohort) =>
-    wantedLevelKeys.has(cohortKey(cohort.cell, cohort.level)) || wantedStepKeys.has(cohort.key))
-  return { wantedKeys, missing, kept }
+  const missing = wanted.filter((read) => !haveKeys.has(readKey(read)))
+  const kept = cohorts.filter((cohort) => wantedKeys.has(cohort.key))
+  return { missing, kept }
 }

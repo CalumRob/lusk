@@ -85,11 +85,10 @@ export function celluleCoordinateLabel(
   return sentenceCaseLabel(declared?.label ?? value)
 }
 
-/** Une étape d'un axe déclaré : sa valeur producteur, son intitulé, son unité. */
+/** Une étape d'un axe déclaré : sa valeur producteur et son intitulé lecteur. */
 export interface CelluleEtape {
   value: string
   label: string
-  unit: string | null
 }
 
 /**
@@ -105,7 +104,6 @@ export function celluleEtapes(
   return coordinate.values.map((value) => ({
     value: value.value,
     label: celluleCoordinateLabel(resource, coordinateName, value.value),
-    unit: value.unit ?? resource?.unit ?? null,
   }))
 }
 

@@ -54,15 +54,12 @@ const props = withDefaults(defineProps<{
   erreur?: string | null
   /** Hauteur de la figure (compacte / normale / haute). */
   height?: 'compact' | 'normal' | 'tall'
-  /** Le territoire du Cahier : les Figures à étapes le lisent (#1368). */
-  territory?: Territoire | null
 }>(), {
   position: () => ({ nom: 'Bloc', position: 1, total: 1 }),
   editable: true,
   loading: false,
   erreur: null,
   height: 'normal',
-  territory: null,
 })
 
 const emit = defineEmits<{
@@ -81,7 +78,6 @@ const modele = computed<FigureModel>(() => composeFigure({
   reference: props.reference,
   cohorts: props.cohorts,
   discovery: props.discovery,
-  territory: props.territory,
 }))
 
 const regionId = computed(() => `${props.uid}-nuage`)
@@ -137,7 +133,7 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire = territoires.value.get(point.key)
   return {
     title: territoire?.nom ?? point.key,
-    subtitle: modele.value.stepsAxis?.label ?? (modele.value.level ? NOMS_TYPES[modele.value.level] : ''),
+    subtitle: modele.value.stepsAxisLabel ?? (modele.value.level ? NOMS_TYPES[modele.value.level] : ''),
     rows: [
       { label: FIGURE_X_LABEL, value: valeur(point.x, modele.value.axes.x?.unit ?? null), tone: 'neutral' },
       { label: FIGURE_Y_LABEL, value: valeur(point.y, modele.value.axes.y?.unit ?? null), tone: 'neutral' },

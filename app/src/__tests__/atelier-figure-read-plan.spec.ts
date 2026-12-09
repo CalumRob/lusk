@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
+import { cohortKey, planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { planFigureReads } from '@/cahier/figure/read'
@@ -13,7 +13,7 @@ function spec(enc: Partial<CahierFigureSpec['encodings']>): CahierFigureSpec {
   return { prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' }, encodings: enc, display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {} }
 }
 function cohort(resource: string, coordinates: Record<string, string>, level: 'commune' | 'epci' = 'commune'): AdmittedCohort {
-  return { key: 'k', cell: { resource, coordinates }, level, availability: { status: 'available' }, values: [] }
+  return { key: cohortKey({ resource, coordinates }, level), cell: { resource, coordinates }, level, availability: { status: 'available' }, values: [] }
 }
 
 describe('planifierLecturesFigures', () => {
@@ -26,7 +26,6 @@ describe('planifierLecturesFigures', () => {
     const plan = planifierLecturesFigures(after, existing)
     expect(plan.missing).toEqual([{ level: 'commune', cell: y2 }])
     expect(plan.kept.map((c) => c.cell)).toEqual([x, { resource: 'c', coordinates: { k: '1' } }, { resource: 'd', coordinates: { k: '2' } }])
-    expect(plan.wantedKeys.size).toBe(4)
   })
 
   it('ne relit rien et retire la cohorte obsolete quand un encodage est retire', () => {
@@ -80,41 +79,74 @@ function admitted(key: string, cell: { resource: string; coordinates: Record<str
 }
 
 describe('planifierLecturesFigures — lignes par étapes (#1368)', () => {
-  it('développe l’axe des étapes en une lecture du territoire, dans l’ordre producteur', () => {
+  const ETAPES = ['0-14', '15-29', '30-44']
+
+  it('lit une Cellule exacte par étape du territoire, dans l’ordre producteur', () => {
     const demand = planFigureReads([stepsSpec], { territory: commune, discovery })
-    expect(demand).toHaveLength(1)
-    expect(demand[0]!.item.target).toEqual({ kind: 'territory', type: 'commune', id: '22001' })
-    expect(demand[0]!.item.coordinates).toEqual({ sex: ['F'], detail: ['0-14', '15-29', '30-44'] })
+    expect(demand.map((entry) => entry.item.coordinates?.detail)).toEqual(ETAPES.map((detail) => [detail]))
+    expect(demand.every((entry) => JSON.stringify(entry.item.target) ===
+      JSON.stringify({ kind: 'territory', type: 'commune', id: '22001' }))).toBe(true)
+    expect(demand[0]!.item.coordinates).toEqual({ sex: ['F'], detail: ['0-14'] })
   })
 
   it('sans territoire, une figure d’étapes ne lit rien', () => {
     expect(planFigureReads([stepsSpec], { territory: null, discovery })).toEqual([])
     const plan = planifierLecturesFigures([stepsSpec], [], { territory: null, discovery })
     expect(plan.missing).toEqual([])
-    expect(plan.wantedKeys.size).toBe(0)
-  })
-
-  it('changer de territoire change la clé de lecture : l’ancienne cohorte part, la nouvelle est relue', () => {
-    const [first] = planFigureReads([stepsSpec], { territory: commune, discovery })
-    const plan = planifierLecturesFigures([stepsSpec], [admitted(first!.key, first!.cell)], { territory: autreCommune, discovery })
-    expect(plan.missing).toHaveLength(1)
-    expect(plan.missing[0]!.steps?.territory).toBe('22002')
     expect(plan.kept).toEqual([])
   })
 
-  it('recharger la même figure ne relit rien', () => {
-    const [first] = planFigureReads([stepsSpec], { territory: commune, discovery })
-    const plan = planifierLecturesFigures([stepsSpec], [admitted(first!.key, first!.cell)], { territory: commune, discovery })
-    expect(plan.missing).toEqual([])
-    expect(plan.kept).toHaveLength(1)
-    expect(plan.kept[0]!.key).toBe(first!.key)
+  it('ne confond pas la cohorte de niveau et les lectures d’étapes de la même Cellule', () => {
+    const levelCohort = admitted(cohortKey({ resource: 'structure_age', coordinates: { sex: 'F' } }, 'commune'),
+      { resource: 'structure_age', coordinates: { sex: 'F' } })
+    const plan = planifierLecturesFigures([stepsSpec], [levelCohort], { territory: commune, discovery })
+    expect(plan.missing).toHaveLength(ETAPES.length)
+    expect(plan.kept).toEqual([])
   })
 
-  it('ne relit que l’encodage ajouté', () => {
-    const [first] = planFigureReads([stepsSpec], { territory: commune, discovery })
+  it('changer de territoire change la clé de lecture : les anciennes cohortes partent, les nouvelles sont relues', () => {
+    const initial = planFigureReads([stepsSpec], { territory: commune, discovery })
+    const plan = planifierLecturesFigures([stepsSpec],
+      initial.map((read) => admitted(read.key, read.cell)),
+      { territory: autreCommune, discovery })
+    expect(plan.missing).toHaveLength(ETAPES.length)
+    expect(plan.kept).toEqual([])
+    expect(plan.missing.every((read) => read.territory === '22002')).toBe(true)
+  })
+
+  it('recharger la même figure ne relit rien', () => {
+    const initial = planFigureReads([stepsSpec], { territory: commune, discovery })
+    const plan = planifierLecturesFigures([stepsSpec],
+      initial.map((read) => admitted(read.key, read.cell)),
+      { territory: commune, discovery })
+    expect(plan.missing).toEqual([])
+    expect(plan.kept).toHaveLength(ETAPES.length)
+  })
+
+  it('n’envoie l’axe qu’aux ressources qui le déclarent ; l’autre reste comptée', () => {
+    const densite: FigureDiscoveryResource = {
+      resource_id: 'densite', label: 'Densité', unit: 'hab/km²', allowed_levels: ['commune'],
+      cellule: { coordinates: [{ name: 'annee', values: [{ value: '2022', label: '2022' }] }] },
+    }
+    const specDeux: CahierFigureSpec = {
+      ...stepsSpec,
+      encodings: {
+        x: { resource: 'densite', coordinates: { annee: '2022' } },
+        y: { resource: 'structure_age', coordinates: { sex: 'F' } },
+      },
+    }
+    const demand = planFigureReads([specDeux], { territory: commune, discovery: [...discovery, densite] })
+    expect(demand).toHaveLength(ETAPES.length)
+    expect(demand.every((entry) => entry.cell.resource === 'structure_age')).toBe(true)
+  })
+
+  it('ne relit que le nouvel encodage', () => {
+    const initial = planFigureReads([stepsSpec], { territory: commune, discovery })
     const avecX: CahierFigureSpec = { ...stepsSpec, encodings: { ...stepsSpec.encodings, x: { resource: 'structure_age', coordinates: { sex: 'M' } } } }
-    const plan = planifierLecturesFigures([avecX], [admitted(first!.key, first!.cell)], { territory: commune, discovery })
-    expect(plan.missing).toHaveLength(1)
-    expect(plan.kept).toHaveLength(1)
+    const plan = planifierLecturesFigures([avecX],
+      initial.map((read) => admitted(read.key, read.cell)),
+      { territory: commune, discovery })
+    expect(plan.missing).toHaveLength(ETAPES.length)
+    expect(plan.kept).toHaveLength(ETAPES.length)
   })
 })
