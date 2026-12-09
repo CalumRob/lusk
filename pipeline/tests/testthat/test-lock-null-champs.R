@@ -72,7 +72,7 @@ test_that("relock DPE à date_reference null : lockfile null, résolution et vin
 
 test_that("aucun champ d'enregistrement de lockfile n'est lu en direct hors du normaliseur (#1121)", {
   racine <- pkgload::pkg_path()
-  modules <- c("source_lock.R", "vintage.R", "lock_attribution.R", "release_freeze.R")
+  modules <- c("source_lock.R", "vintage.R", "lock_attribution.R")
   # `verrouille` / `verrou` : enregistrement lu par le résolveur, l'attribution
   # et le gel ; `d` : empreinte du run que relock_sources recopie dans le lock.
   motif <- paste0(

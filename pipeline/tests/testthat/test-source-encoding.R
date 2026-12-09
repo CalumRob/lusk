@@ -51,8 +51,7 @@ test_that("chaque script d'exploitation se parse", {
 })
 
 test_that("le garde de release lui-même se parse", {
-  # release_freeze.R est chargé par pkgload : un BOM y passait inaperçu, mais il
-  # rend le fichier illisible pour tout outil qui l'exécute directement.
-  racine <- racine_paquet()
-  expect_false(commence_par_bom(file.path(racine, "R", "release_freeze.R")))
+  # release_freeze.R a été supprimé avec la publication v1 (#1354) : le garde
+  # n'existe plus, il n'y a plus de fichier à parser.
+  skip("release_freeze.R est supprimé avec la publication v1 (#1354)")
 })

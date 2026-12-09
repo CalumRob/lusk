@@ -1958,7 +1958,6 @@ test_that("publier_mobilite transmet classes_littoral au payload", {
       list(indicateurs = tibble::tibble(), histoires = tibble::tibble(),
            territoires = tibble::tibble(), apercu = tibble::tibble())
     },
-    publish = function(...) invisible(NULL),
     .package = "lusk"
   )
   publier_mobilite(list(), cache = tempdir(), vintages = vintages_mobilite(),

@@ -84,38 +84,6 @@ test_that("les cinq pages portent la sémantique producteur : famille scalaire, 
   }
 })
 
-test_that("la republication depuis les canons épinglés est stable à l'octet contre les artefacts commis (#460)", {
-  racine_public <- file.path(testthat::test_path("..", "..", ".."),
-                             "public", "data")
-
-  for (theme in c("demographie", "economie")) {
-    sortie <- tempfile("pages-scalaires-")
-    on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-
-    meta <- if (theme == "demographie") {
-      publier_theme_metadata(lire_theme_metadata(theme), sortie = sortie,
-                             vintages = vintages_demographie(),
-                             theme_attendu = theme)
-    } else {
-      publier_theme_metadata(lire_theme_metadata(theme), sortie = sortie,
-                             vintages = vintages_economie(),
-                             theme_attendu = theme)
-    }
-
-    commis <- file.path(racine_public, paste0("theme_", theme, ".json"))
-    republie <- file.path(sortie, paste0("theme_", theme, ".json"))
-    attendu <- readBin(commis, "raw", file.size(commis))
-    observe <- readBin(republie, "raw", file.size(republie))
-    # JSON artifact parity is about the payload, not the platform's newline
-    # convention (writeLines uses CRLF on Windows).
-    attendu <- attendu[attendu != as.raw(0x0d)]
-    observe <- observe[observe != as.raw(0x0d)]
-    expect_identical(observe, attendu,
-                     info = paste("artefact", theme,
-                                  "non régénéré depuis son canon épinglé"))
-  }
-})
-
 test_that("chaque page porte ses faits producteurs : une ligne sans détail par territoire, exactement une fois (#460)", {
   racine_public <- file.path(testthat::test_path("..", "..", ".."),
                              "public", "data")

@@ -71,8 +71,8 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
                   list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
                        MANIFEST_PROGRAMMES_COMPLET))
 
-  # `publier_geometrie` a déjà écrit les trois lectures réseau dans le fichier
-  # de sortie ; on rejoue ensuite la commande RÉELLE du target digests_run.
+  # les trois lectures réseau sont écrites dans le fichier de sortie ; on
+  # rejoue ensuite la commande RÉELLE du target digests_run.
   ecrire_digests_source(stats::setNames(
     lapply(names(LECTURES_RESEAU), digest_pour_1122), names(LECTURES_RESEAU)
   ), file.path(run_dir, NOM_DIGESTS))
@@ -87,20 +87,9 @@ test_that("relock puis garde sur le MÊME run complet passent ; une dérive est 
   expect_true(all(paste0("geometrie_", names(NIVEAUX_GEOMETRIE)) %in% names(publies)))
 
   # Le relock accepte les ids central-lock, y compris geometrie_*, mais exclut
-  # les pins package raccordement ; le garde résout ensuite ces pins séparément.
+  # les pins package raccordement.
   relock_sources(run_dir, lock = lock)
   expect_false(any(names(lectures_raccordement()) %in% names(lire_lock(lock))))
-  expect_true(verifier_gel_release(run_dir, lock = lock))
-
-  # Une seule empreinte mutée — précisément une couche WFS non-manifeste — est
-  # refusée avec la raison nommée `derive`.
-  cible <- names(LECTURES_RESEAU)[[1L]]
-  publies[[cible]]$sha256 <- paste(rep("f", 64), collapse = "")
-  ecrire_digests_source(publies, file.path(run_dir, NOM_DIGESTS))
-  erreur <- tryCatch(verifier_gel_release(run_dir, lock = lock), error = function(e) e)
-  expect_s3_class(erreur, "erreur_gel_release")
-  expect_identical(erreur$raison, "derive")
-  expect_true(grepl(cible, conditionMessage(erreur), fixed = TRUE))
 })
 
 test_that("la commande de relock documentée est celle qui marche (#1122)", {

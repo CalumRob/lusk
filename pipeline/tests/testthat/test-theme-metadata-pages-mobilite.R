@@ -28,15 +28,6 @@ PAGES_SCALAIRES_MOBILITE_EN_ATTENTE_DE_PUBLICATION <- character()
 
 racine_public <- file.path(testthat::test_path("..", "..", ".."), "public", "data")
 
-test_that("le périmètre régional publié reflète le résolveur canonique", {
-  meta <- lire_theme_metadata("mobilite")
-  reference <- data.frame(territoire = c("22001", "22003"),
-                          type = c("commune", "commune"), stringsAsFactors = FALSE)
-  resolu <- resoudre_contextes_comparaison(reference, reference[1, ], "commune")$bretagne
-  expect_identical(meta$comparison_scopes$bretagne$kind, resolu$kind)
-  expect_identical(meta$comparison_scopes$bretagne$label, resolu$label)
-})
-
 test_that("le registre de directions d'accès du snapshot retiré a disparu du catalogue (#569, #1048)", {
   meta <- lire_theme_metadata("mobilite")
   # Les 15 clés `share_*` n'étaient que des directions : le slice 2 retire le
@@ -209,54 +200,6 @@ test_that("les deux copies de métadonnées portent les mêmes entrées de ravit
   expect_false("scalar_contracts" %in% names(public))
 })
 
-test_that("public/data/theme_mobilite.json est EXACTEMENT la projection navigateur du canon épinglé (#953)", {
-  skip_if_not(dir.exists(racine_public), "public/data absent — la racine du dépôt est introuvable")
-  canon <- lire_theme_metadata("mobilite")
-  sortie <- tempfile("mobilite-projection-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  # le seam RÉEL de publication, avec les vintages et le registre des
-  # directions du thème — jamais une copie éditée à la main
-  expect_no_error(publier_theme_metadata(
-    canon, sortie = sortie, vintages = vintages_mobilite(),
-    theme_attendu = "mobilite", directions_module = DIRECTIONS_MOBILITE
-  ))
-  republie <- file.path(sortie, "theme_mobilite.json")
-  commis <- file.path(racine_public, "theme_mobilite.json")
-  octets <- function(chemin) {
-    taille <- file.info(chemin)$size
-    brut <- readBin(chemin, "raw", n = taille)
-    brut[brut != as.raw(0x0d)]
-  }
-  expect_identical(
-    octets(republie), octets(commis),
-    info = paste0("public/data/theme_mobilite.json n'est pas la projection ",
-                  "du canon épinglé : régénérer par publier_theme_metadata")
-  )
-  # la parité STRUCTURELLE complète, pas seulement les trois nouvelles clés :
-  # le fichier commis est le list() que projette le seam, champ pour champ
-  expect_identical(
-    projection_navigateur(canon),
-    jsonlite::fromJSON(commis, simplifyVector = FALSE)
-  )
-  publie <- jsonlite::fromJSON(commis, simplifyVector = FALSE)
-  producteur_seulement <- c(
-    "semantic_resources", "story_keys", "observed_collection_contracts",
-    "indicator_directions", "comparison_scopes",
-    "building_comparison", "service_share_scalar", "distribution_contracts",
-    "scalar_contracts", "profile_contracts", "map_layers", "owned_series_routes"
-  )
-  expect_false(any(producteur_seulement %in% names(publie)))
-  # les enregistrements de source et les libellés de trajectoire suivent le
-  # canon COURANT (la dérive BPE 2024 / matrice_temps_mairies est morte)
-  expect_identical(publie$source_records, projection_navigateur(canon)$source_records)
-  expect_identical(publie$indicator_labels$raccordement_tc,
-                   "Population bretonne jointe en 90 minutes en transports en commun")
-  expect_identical(publie$sources$raccordement_tc,
-                   "raccordement_gtfs_national")
-  expect_length(publie$detail_labels$raccordement_courbe, 73L)
-})
-
 test_that("la trajectoire raccordement déclare exactement la grille publiée et ses repères humains", {
   meta <- lire_theme_metadata("mobilite")
   page <- meta$indicator_pages$raccordement_courbe
@@ -313,45 +256,6 @@ test_that("les profils Mobilité Bretagne sont déclarés complets pour les agr�
                                   use.names = FALSE))
   expect_true("region" %in% unlist(meta$scalar_contracts$stationnement_velo_par_voiture$allowed_levels,
                                   use.names = FALSE))
-})
-
-test_that("publier_theme_metadata : les onze pages passent le seam et survivent au round-trip (#461, #1048)", {
-  meta <- lire_theme_metadata("mobilite")
-  sortie <- file.path(tempdir(), "pages-scalaires-mobilite")
-  dir.create(sortie, showWarnings = FALSE)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-
-  expect_no_error(publier_theme_metadata(meta, sortie, theme_attendu = "mobilite"))
-  relu <- jsonlite::fromJSON(file.path(sortie, "theme_mobilite.json"),
-                             simplifyVector = FALSE)
-  for (cle in PAGES_SCALAIRES_MOBILITE) {
-    page <- relu$indicator_pages[[cle]]
-    expect_identical(page$family, "scalar", info = cle)
-    expect_true(page$direction %in% c("high", "low"), info = cle)
-  }
-  # #1048 : 11 contrats de page retenus + 29 reçus de retrait (dont les 15
-  # `share_*` qui n'ont jamais eu de page scalaire).
-  expect_length(meta$scalar_contracts,
-                length(PAGES_SCALAIRES_MOBILITE) + length(INDICATEURS_MOBILITE_RETIRES))
-  expect_setequal(
-    setdiff(names(meta$scalar_contracts), INDICATEURS_MOBILITE_RETIRES),
-    PAGES_SCALAIRES_MOBILITE)
-  expect_length(meta$profile_contracts, 4L)
-  expect_identical(meta$map_layers, list(
-    offre_tc = TRUE,
-    raccordement_tc = TRUE,
-    raccordement_courbe = FALSE,
-    raccordement_reference = FALSE
-  ))
-  expect_false(any(c("scalar_contracts", "profile_contracts", "map_layers") %in% names(relu)))
-  expect_identical(relu$indicator_pages, meta$indicator_pages)
-  checked_in <- jsonlite::fromJSON(file.path(racine_public, "theme_mobilite.json"),
-                                   simplifyVector = FALSE)
-  expect_false(any(c("scalar_contracts", "profile_contracts", "map_layers") %in% names(checked_in)))
-  expect_true("raccordement_tc" %in% names(checked_in$indicator_pages))
-  expect_identical(unlist(checked_in$indicator_pages$raccordement_tc$levels,
-                          use.names = FALSE),
-                   c("commune", "epci", "departement", "region"))
 })
 
 test_that("parité pages scalaires ↔ Parquet Mobilité conservé : niveaux, unité et direction (#461)", {

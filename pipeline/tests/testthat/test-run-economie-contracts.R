@@ -185,10 +185,6 @@ test_that("la phase source-table de bout en bout : quatre tables + preuves profi
   local_mocked_bindings(
     download_sources = fabriquer_telechargement_contrats(),
     lire_epci = function(chemin) reference_contrats,
-    # la garde du contrat : publish() est interdit pendant la phase source-table
-    publish = function(...) {
-      stop("publish ne doit jamais être appelé pendant la phase source-table.", call. = FALSE)
-    },
     .package = "lusk"
   )
 

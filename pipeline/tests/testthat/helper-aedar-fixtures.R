@@ -12,7 +12,7 @@ make_aedar_test_typequ_metadata <- function() {
   data.frame(TYPEQU=axis$TYPEQU,LIB_TYPEQU=axis$LIB_TYPEQU,description=paste("Description",i),
     domain_code=paste0("D",domain),domain_label=paste("Domain",domain),
     subdomain_code=paste0("S",((i-1L) %% 27L)+1L),subdomain_label=paste("Subdomain",((i-1L) %% 27L)+1L),
-    GAMME=c("Proximité","Hors Gamme",rep(NA_character_,length(i)-2L)),
+    GAMME=c("Proximit├®","Hors Gamme",rep(NA_character_,length(i)-2L)),
     gamme_status=c("classified","hors_gamme",rep("absent",length(i)-2L)),
     source_order=i,stringsAsFactors=FALSE)
 }
@@ -23,7 +23,7 @@ make_aedar_test_inputs <- function() {
     x <- as.data.frame(matrix(0,nrow=nrow(axis),ncol=length(AEDAR_AGGREGATE_MEASURES),
       dimnames=list(NULL,AEDAR_AGGREGATE_MEASURES)))
     x$code_insee <- "22001"; x$epci_code <- "200000001"; x$code_departement <- "22"; x$code_region <- "53"
-    x$nom_commune <- "Essai"; x$nom_epci <- "EPCI"; x$nom_departement <- "Département"; x$nom_region <- "Bretagne"
+    x$nom_commune <- "Essai"; x$nom_epci <- "EPCI"; x$nom_departement <- "D├®partement"; x$nom_region <- "Bretagne"
     x$TYPEQU <- axis$TYPEQU; x$LIB_TYPEQU <- axis$LIB_TYPEQU
     x$n_addresses <- 2L; x$n_observed <- 1L; x$coverage_status <- "covered"
     x$count_5_walk_share <- NA_real_
@@ -98,4 +98,67 @@ aedar_littoral_test_source_artifact <- function(communes=c("22001","22002")) {
   list(facts=facts,littoral_reference=ref,input_hashes=hashes,crosswalk=ref$crosswalk,
     input_content_version=facts$input_content_version[[1L]],content_version=facts$content_version[[1L]],
     artifact_sha256=paste(rep("c",64),collapse=""),source_snapshot_id=AEDAR_AGGREGATE_VINTAGE)
+}
+
+# Producer fixtures kept from the deleted v1 publication test helpers (#1354):
+# the AEDAR density source and the bounded territory reference it reads.
+
+artefacts_fixture_reference <- function(version = "reference-v1") {
+  territories <- data.frame(
+    territory_id = c("c1", "c2", "c3", "c4", "c5", "e1", "e2", "d1", "d2", "r1"),
+    territory_type = c(rep("commune", 5), "epci", "epci", "departement", "departement", "region"),
+    epci_id = c("e1", "e1", "e2", NA, "e2", NA, NA, NA, NA, NA),
+    density_class_code = c("A", "A", "B", "A", "B", NA, NA, NA, NA, NA),
+    stringsAsFactors = FALSE
+  )
+  list(rows = territories, content_version = version)
+}
+
+# Materialized density aggregate for a REAL canonical comparison manifest
+# (including its tempfile generation paths), following the producer's contract.
+adaptateur_aedar_density_source <- function() {
+  axis <- read_aedar_typequ_registry()
+  reference <- artefacts_fixture_reference()$rows
+  communes <- reference[reference$territory_type == "commune", , drop = FALSE]
+  codes <- unique(as.character(communes$density_class_code))
+  ref <- list(crosswalk = data.frame(code_insee = communes$territory_id,
+    density_class_code = communes$density_class_code,
+    density_class_label = communes$density_class_code,
+    stringsAsFactors = FALSE),
+    identity = MANIFEST_CLASSES_DENSITE[["id"]][[1L]],
+    sha256 = MANIFEST_CLASSES_DENSITE[["sha256"]][[1L]],
+    vintage = MANIFEST_CLASSES_DENSITE[["vintage"]][[1L]])
+  grid <- expand.grid(density_class_code = codes, TYPEQU = axis$TYPEQU, stringsAsFactors = FALSE)
+  density <- data.frame(territory_type = "density_class",
+    territory_id = grid$density_class_code, density_class_code = grid$density_class_code,
+    density_class_label = ref$crosswalk$density_class_label[
+      match(grid$density_class_code, ref$crosswalk$density_class_code)],
+    TYPEQU = grid$TYPEQU, LIB_TYPEQU = axis$LIB_TYPEQU[match(grid$TYPEQU, axis$TYPEQU)],
+    n_addresses = 1L, n_observed = 1L, coverage_status = "covered",
+    source_snapshot_id = AEDAR_AGGREGATE_VINTAGE,
+    density_reference_identity = ref$identity,
+    density_reference_sha256 = ref$sha256,
+    density_reference_vintage = ref$vintage,
+    input_content_version = "", input_identity = "",
+    content_version = paste(rep("b", 64), collapse = ""), stringsAsFactors = FALSE)
+  for (measure in AEDAR_AGGREGATE_MEASURES) density[[measure]] <- 1
+  hashes <- c(stats::setNames(rep(paste(rep("1", 64), collapse = ""),
+    length(AEDAR_ADDRESS_SOURCE_MODES)), paste0("mode:", AEDAR_ADDRESS_SOURCE_MODES)),
+    address_origins = paste(rep("2", 64), collapse = ""), density_reference = ref$sha256)
+  density$input_identity <- as.character(jsonlite::toJSON(as.list(hashes), auto_unbox = TRUE))
+  density$input_content_version <- paste(as.character(openssl::sha256(
+    charToRaw(density$input_identity[[1L]]))), collapse = "")
+  colonnes <- c("territory_type", "territory_id", "density_class_code",
+    "density_class_label", "TYPEQU", "LIB_TYPEQU", "n_addresses", "n_observed",
+    "coverage_status", AEDAR_AGGREGATE_MEASURES, "source_snapshot_id",
+    "density_reference_identity", "density_reference_sha256",
+    "density_reference_vintage", "input_content_version", "input_identity")
+  density$content_version <- paste(as.character(openssl::sha256(
+    serialize(density[colonnes], NULL))), collapse = "")
+  list(facts = density, density_reference = ref, input_hashes = hashes,
+    crosswalk = ref$crosswalk,
+    input_content_version = density$input_content_version[[1L]],
+    content_version = density$content_version[[1L]],
+    artifact_sha256 = paste(rep("c", 64), collapse = ""),
+    source_snapshot_id = AEDAR_AGGREGATE_VINTAGE)
 }

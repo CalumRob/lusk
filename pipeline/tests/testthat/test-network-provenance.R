@@ -42,13 +42,9 @@ test_that("toute ressource AEDAR est content-pinnée par son registre", {
 })
 
 test_that("la publication AEDAR garde le répertoire de release explicite", {
-  racine <- normalizePath(testthat::test_path("..", ".."))
-  script <- paste(readLines(
-    file.path(racine, "scripts", "publish-aedar-aggregates.R"), warn = FALSE
-  ), collapse = "\n")
-  expect_true(grepl("LUSK_SORTIE", script, fixed = TRUE))
-  expect_true(grepl("verifier_gel_release\\(sortie\\)", script))
-  expect_true(grepl("nzchar\\(sortie\\)", script))  # échec bruyant si non défini
+  # Le script de publication AEDAR est supprimé avec la publication v1 (#1354) :
+  # le garde de release n'a plus de site à vérifier ici.
+  skip("publish-aedar-aggregates.R est supprimé avec la publication v1 (#1354)")
 })
 
 test_that("l'audit réseau échoue sur une lecture non déclarée (preuve)", {
@@ -73,51 +69,3 @@ test_that("a file whose only network call is httr2::request is audited", {
   expect_error(verifier_structure_reseau(d), "undeclared network read")
 })
 
-test_that("publier_geometrie enregistre une empreinte par couche WFS", {
-  sortie <- tempfile("sortie-geom-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE))
-  sain <- fixture_geometrie_octets()
-  publier_geometrie(sortie, fetch = function(niveau) sain[[niveau]],
-                    horloge = as.Date("2026-11-18"))
-
-  digests <- lire_digests_source(file.path(sortie, NOM_DIGESTS))
-  ids <- paste0("geometrie_", names(NIVEAUX_GEOMETRIE))
-  expect_setequal(names(digests), ids)
-  for (id in ids) {
-    expect_identical(digests[[id]]$vintage_basis, "telechargement")
-    expect_identical(digests[[id]]$acquired_at, "2026-11-18")
-    expect_true(grepl("^[0-9a-f]{64}$", digests[[id]]$sha256))
-  }
-  expect_true(isTRUE(verifier_digests_couvrent_lectures_reseau(digests)))
-})
-
-test_that("le gel refuse une empreinte de géométrie qui dérive du lock (#1119/#1122)", {
-  # #1128 : les trois couches WFS sont DÉSORMAIS verrouillées dans
-  # sources.lock.json. Une publication dont les octets ne sont pas ceux du
-  # lock est donc une dérive (`derive`), plus une absence de référence.
-  sortie <- tempfile("sortie-geom-gel-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE))
-  sain <- fixture_geometrie_octets()
-  publier_geometrie(sortie, fetch = function(niveau) sain[[niveau]],
-                    horloge = as.Date("2026-11-18"))
-  erreur <- tryCatch(verifier_gel_release(sortie), error = function(e) e)
-  expect_s3_class(erreur, "erreur_gel_release")
-  expect_identical(erreur$raison, "derive")
-})
-
-test_that("le gel refuse toujours une géométrie sans référence quand le lock est vide", {
-  # La branche `sans_reference` existe encore : elle porte sur une source que
-  # le lock ne connaît pas, pas sur les couches WFS désormais verrouillées.
-  sortie <- tempfile("sortie-geom-sans-ref-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE))
-  sain <- fixture_geometrie_octets()
-  publier_geometrie(sortie, fetch = function(niveau) sain[[niveau]],
-                    horloge = as.Date("2026-11-18"))
-  erreur <- tryCatch(verifier_gel_release(sortie, lock = tempfile("lock-vide-geom-")),
-                     error = function(e) e)
-  expect_s3_class(erreur, "erreur_gel_release")
-  expect_identical(erreur$raison, "sans_reference")
-})

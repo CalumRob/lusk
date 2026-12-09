@@ -46,25 +46,11 @@ test_that("le run complet câble la publication du payload partagé programmes",
   # la famille programmes : le téléchargement du bloc des verrous
   # (sources_programmes), les fichiers à fraîcheur par contenu
   # (fichiers_programmes), le brut (brut_programmes), la table des vintages
-  # (vintages_table_programmes), la publication (publie_programmes) et le
-  # rapport de run chaîné DERNIER (rapport_programmes)
+  # (vintages_table_programmes) et le seam de calcul (publie_programmes).
   expect_true(all(
     c("sources_programmes", "fichiers_programmes", "brut_programmes",
-      "vintages_table_programmes", "publie_programmes",
-      "rapport_programmes") %in% noms
+      "vintages_table_programmes", "publie_programmes") %in% noms
   ))
-
-  # la fusion PARTAGÉE des vintages upsert aussi le module (issue #178) — le
-  # même rang que six run_pipeline séquentiels
-  commande_fusion <- manifeste$command[manifeste$name == "fusion_vintages"]
-  expect_true(grepl("vintages_table_programmes", commande_fusion, fixed = TRUE))
-
-  # le rapport de run du thème Programmes est chaîné APRÈS le dernier des cinq
-  # (rapport_milieux) : le rapport final porte ses statuts, comme le dernier
-  # appel du cron
-  commande_rapport <- manifeste$command[manifeste$name == "rapport_programmes"]
-  expect_true(grepl("rapport_milieux", commande_rapport, fixed = TRUE))
-  expect_true(grepl("sources_programmes", commande_rapport, fixed = TRUE))
 })
 
 test_that("le seam publier_programmes est appelé PAR SYMBOLE, la forme d'appel de publie_theme", {
@@ -111,15 +97,12 @@ test_that("un run restreint ne câble RIEN du thème Programmes", {
   manifeste <- manifeste_graphe()
   noms <- manifeste$name
 
-  # ni la publication, ni le brut, ni les vintages, ni le rapport, ni même le
+  # ni la publication, ni le brut, ni les vintages, ni même le
   # téléchargement des six sources (le même trait que les verrous
   # VERIFICATIONS_PROGRAMMES) — un run restreint ne force rien du module
   expect_false(any(c("publie_programmes", "brut_programmes",
-                     "vintages_table_programmes", "rapport_programmes",
+                     "vintages_table_programmes",
                      "sources_programmes") %in% noms))
-  # la fusion restreinte ne porte pas les vintages du module
-  commande_fusion <- manifeste$command[manifeste$name == "fusion_vintages"]
-  expect_false(grepl("vintages_table_programmes", commande_fusion, fixed = TRUE))
 })
 
 test_that("la chaîne programmes est LEAF : rien des CINQ thèmes n'en dépend", {
