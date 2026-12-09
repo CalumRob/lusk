@@ -137,10 +137,11 @@ def resource_state(conn, resource_id):
 # version's descriptor (packed axis, declared reference metadata and provenance).
 # They know no resource, no shape and no legacy table.
 
-_POSITION_ELEMENTS = (
-    _PACKED_ELEMENTS + """
+_PACKED_AXIS_ELEMENTS = """
     JOIN LATERAL jsonb_array_elements(d.packed_axis)
-      WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position""")
+      WITH ORDINALITY AS ax(entry, position) ON ax.position = e.position"""
+
+_POSITION_ELEMENTS = _PACKED_ELEMENTS + _PACKED_AXIS_ELEMENTS
 
 
 class PackedPositionRow(NamedTuple):
@@ -300,10 +301,14 @@ def provenance_rows(conn, resource_id):
            LIMIT 1""", (resource_id,)).fetchall()
 
 
-def provenance_rows_all(conn, resource_id, target_type=None, target_ids=None):
-    """All provenance rows for a resource, optionally filtered to targets."""
+def provenance_rows_all(conn, resource_id, target_type=None, target_ids=None,
+                        content_version=None):
+    """All provenance rows for a resource, optionally filtered to targets/version."""
     clauses = ["fs.resource_id=%s"]
     params = [resource_id]
+    if content_version is not None:
+        clauses.append("fs.content_version=%s")
+        params.append(content_version)
     if target_type is not None:
         clauses.append("fs.target_type=%s")
         params.append(target_type)
@@ -403,17 +408,8 @@ def bloc_keys_present(conn, resource_id, content_version, bloc_keys):
         (keys, resource_id, content_version)).fetchall()}
 
 
-def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
-                  target_ids=None, coordinates=None):
-    """The Cellules of resource R at its live version, for targets T.
-
-    Optionally restricted to coordinates C. Unpacks Blocs into one row per
-    Cellule using the descriptor's packed axis and positions. Values, statuses,
-    units, and sources are returned per Cellule (sources carried by the Bloc).
-    Generic: it knows only resources, versions, targets, coordinates, packed
-    axes and positions, statuses, the absence rule and provenance, all read
-    from the descriptor and the store.
-    """
+def _live_descriptor_row(conn, resource_id, content_version=None):
+    """The descriptor at the resource's live version, or at an exact version."""
     if content_version is None:
         row = conn.execute(
             """SELECT d.resource_id,d.content_version,d.axis_length,d.packed_axis,
@@ -433,18 +429,40 @@ def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
                WHERE d.resource_id=%s AND d.content_version=%s""",
             (resource_id, content_version)).fetchone()
     if not row:
-        return [], None
-    descriptor = dict(zip(
+        return None
+    return dict(zip(
         ("resource_id", "content_version", "axis_length", "packed_axis",
          "absence_rule", "descriptor", "publication_content_version",
          "reference_content_version"), row))
-    version = descriptor["content_version"]
-    packed_axis = descriptor["packed_axis"] or []
-    absence = descriptor["absence_rule"]
-    axis_keys = set().union(*(entry.keys() for entry in packed_axis if isinstance(entry, dict)))
+
+
+def _split_coordinates(packed_axis, coordinates):
+    """Bloc-key coordinates and packed-position coordinates, by the declared axis."""
+    axis_keys = set().union(
+        *(entry.keys() for entry in (packed_axis or []) if isinstance(entry, dict)))
     coord_filters = dict(coordinates or {})
-    bloc_coord_filters = {k: v for k, v in coord_filters.items() if k not in axis_keys}
-    position_coord_filters = {k: v for k, v in coord_filters.items() if k in axis_keys}
+    return ({key: value for key, value in coord_filters.items() if key not in axis_keys},
+            {key: value for key, value in coord_filters.items() if key in axis_keys})
+
+
+def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
+                  target_ids=None, coordinates=None):
+    """The Cellules of resource R at its live version, for targets T.
+
+    Optionally restricted to coordinates C. Unpacks Blocs into one row per
+    Cellule using the descriptor's packed axis and positions. Values, statuses,
+    units, and sources are returned per Cellule (sources carried by the Bloc).
+    Generic: it knows only resources, versions, targets, coordinates, packed
+    axes and positions, statuses, the absence rule and provenance, all read
+    from the descriptor and the store.
+    """
+    descriptor = _live_descriptor_row(conn, resource_id, content_version)
+    if not descriptor:
+        return [], None
+    version = descriptor["content_version"]
+    absence = descriptor["absence_rule"]
+    bloc_coord_filters, position_coord_filters = _split_coordinates(
+        descriptor["packed_axis"], coordinates)
     bloc_key_filter = encode_bloc_key(bloc_coord_filters) if bloc_coord_filters else None
 
     clauses, params = _bloc_where(resource_id, version, target_type, target_ids,
@@ -476,7 +494,7 @@ def read_cellules(conn, resource_id, *, content_version=None, target_type=None,
 
     sources_by_bloc = {}
     for source in provenance_rows_all(conn, resource_id, target_type=target_type,
-                                      target_ids=target_ids):
+                                      target_ids=target_ids, content_version=version):
         key = (source[0], source[1], source[2])
         sources_by_bloc.setdefault(key, []).append({
             "source_id": source[3], "name": source[5], "vintage_id": source[4],
@@ -530,20 +548,45 @@ def cellule_resource_ids(conn, shape="scalar"):
 DESCRIPTOR_RELATION = "cellule_resource_descriptor"
 
 
-def scalar_descriptor(conn, resource_id):
-    """The live Cellule descriptor in ``scalar_descriptor``'s column order."""
-    row = conn.execute(
-        """SELECT d.descriptor->>'indicator_id',d.descriptor->>'theme_id',
-                  d.descriptor->>'label',d.descriptor->>'unit',
-                  d.descriptor->>'direction',d.descriptor->>'comparison_facet',
+class DescriptorRow(NamedTuple):
+    """One live Cellule descriptor, in the scalar response contract's order."""
+    resource_id: str
+    theme_id: str
+    label: str
+    unit: str
+    direction: str
+    comparison_facet: str
+    allowed_levels: tuple
+    denominator_semantics: str
+    completeness: str
+    descriptor_version: str
+
+
+def read_descriptors(conn, resource_ids, *, theme_id=None, indicator_id=None):
+    """The live Cellule descriptors of these resources, one row per resource.
+
+    Generic: the store's descriptor is read by resource identity, optionally
+    narrowed to one theme (a descriptor fact) or one indicator. No shape or
+    family is known here.
+    """
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return []
+    return [DescriptorRow(*row) for row in conn.execute(
+        """SELECT d.resource_id,d.descriptor->>'theme_id',d.descriptor->>'label',
+                  d.descriptor->>'unit',d.descriptor->>'direction',
+                  d.descriptor->>'comparison_facet',
                   """ + _ALLOWED_LEVELS_ARRAY + """,
                   d.descriptor->>'denominator_semantics',
                   d.descriptor->>'completeness',d.descriptor->>'descriptor_version'
            FROM cellule_resource_descriptor d
            JOIN resource_publication p ON p.resource_id=d.resource_id
              AND p.content_version=d.content_version AND NOT p.retired
-           WHERE d.resource_id=%s""", (resource_id,)).fetchone()
-    return tuple(row) if row else None
+           WHERE d.resource_id=ANY(%s)
+             AND (%s::text IS NULL OR d.descriptor->>'theme_id'=%s)
+             AND (%s::text IS NULL OR d.resource_id=%s)
+           ORDER BY d.resource_id""",
+        (ids, theme_id, theme_id, indicator_id, indicator_id)).fetchall()]
 
 
 def descriptor_for(conn, resource_id, shape):
@@ -554,75 +597,20 @@ def descriptor_for(conn, resource_id, shape):
     """
     if str(shape) != "scalar":
         return None
-    return scalar_descriptor(conn, resource_id)
+    rows = read_descriptors(conn, [resource_id])
+    return rows[0] if rows else None
 
 
-def theme_levels(conn, resource_id, shape):
-    """``(theme_id, allowed_levels)`` for the comparison dispatch, or ``None``."""
-    descriptor = descriptor_for(conn, resource_id, shape)
-    if descriptor is None:
-        return None
-    return (descriptor[1], tuple(descriptor[6] or ()))
-
-
-def scalar_theme_levels(conn, resource_id):
-    return theme_levels(conn, resource_id, "scalar")
-
-
-def scalar_descriptor_rows(conn, resource_ids, theme_id=None, indicator_id=None):
-    """Cellule-stored scalar descriptors, in the theme query's column order."""
-    ids = sorted({str(resource_id) for resource_id in resource_ids})
-    if not ids:
-        return []
-    rows = conn.execute(
-        """SELECT d.resource_id,d.descriptor->>'label',d.descriptor->>'unit',
-                  d.descriptor->>'direction',d.descriptor->>'comparison_facet',
-                  """ + _ALLOWED_LEVELS_ARRAY + """,
-                  d.descriptor->>'descriptor_version'
-           FROM cellule_resource_descriptor d
-           JOIN resource_publication p ON p.resource_id=d.resource_id
-             AND p.content_version=d.content_version AND NOT p.retired
-           WHERE d.resource_id=ANY(%s)
-             AND (%s::text IS NULL OR d.descriptor->>'theme_id'=%s)
-             AND (%s::text IS NULL OR d.resource_id=%s)""",
-        (ids, theme_id, theme_id, indicator_id, indicator_id)).fetchall()
-    return [tuple(row) for row in rows]
-
-
-def scalar_descriptor_facets(conn, resource_ids):
+def descriptor_facets(conn, resource_ids):
     """``{resource_id: (unit,direction,allowed_levels,comparison_facet)}``.
 
     The projection a declared profile requires of the scalar it compares through
     (``profile_descriptor.comparison_scalar``), so the dependency is checked
     against the store the registry names rather than a shape table it left.
     """
-    return {row[0]: (row[2], row[3], row[5], row[4])
-            for row in scalar_descriptor_rows(conn, resource_ids)}
-
-
-def merge_scalar_descriptors(conn, rows, theme_id, indicator_id=None):
-    """Legacy scalar descriptor rows plus the Cellule-stored ones, by identity.
-
-    The registry decides which store represents a resource: a legacy descriptor
-    row for a resource the registry places in the Cellule store is ignored, never
-    served twice.
-    """
-    cellule_ids = cellule_resource_ids(conn, "scalar")
-    if not cellule_ids:
-        return list(rows)
-    moved = set(cellule_ids)
-    merged = [row for row in rows if row[0] not in moved]
-    merged += scalar_descriptor_rows(conn, cellule_ids, theme_id, indicator_id)
-    return sorted(merged, key=lambda row: row[0])
-
-
-def scalar_resources(conn, theme_id, indicator_id=None):
-    """Cellule-stored scalar identities of one theme (the registry's answer)."""
-    cellule_ids = cellule_resource_ids(conn, "scalar")
-    if not cellule_ids:
-        return []
-    return [row[0] for row in scalar_descriptor_rows(
-        conn, cellule_ids, theme_id, indicator_id)]
+    return {row.resource_id: (row.unit, row.direction, row.allowed_levels,
+                              row.comparison_facet)
+            for row in read_descriptors(conn, resource_ids)}
 
 
 def scalar_observation_rows(conn, resource_ids, cohort_type, members, territory_id,
@@ -676,7 +664,8 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
     ids = sorted({str(scalar) for scalar in dependencies.values()})
     if not ids:
         return []
-    descriptors = {row[0]: row for row in scalar_descriptor_rows(conn, ids)}
+    descriptors = {row[0]: (row[0], *row[2:7], row[9])
+                   for row in read_descriptors(conn, ids)}
     targets = sorted({str(territory) for territory in territory_ids})
     facts = {}
     if targets:
@@ -704,6 +693,12 @@ def scalar_dependency_rows(conn, dependencies, cohort_type, territory_ids):
     return rows
 
 
+_GROUP_STATISTIC_VALIDITY = """((g.eligible_count=0 AND e.value IS NULL) OR
+           (g.eligible_count>0 AND e.value IS NOT NULL AND
+            e.value NOT IN ('Infinity'::float8,'-Infinity'::float8,
+              'NaN'::float8)))"""
+
+
 def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
                       with_statistic, bloc_key=None):
     """Published group statistics, in ``_published_scalar_comparison_results``' shape."""
@@ -715,10 +710,7 @@ def comparison_groups(conn, resource_ids, context, group_id, cohort_type,
                   CASE WHEN %s THEN e.value ELSE NULL::double precision END,
                   g.member_count,g.eligible_count,g.missing_count,
                   g.lineage_source_count,
-                  ((g.eligible_count=0 AND e.value IS NULL) OR
-                   (g.eligible_count>0 AND e.value IS NOT NULL AND
-                    e.value NOT IN ('Infinity'::float8,'-Infinity'::float8,
-                      'NaN'::float8))) AS statistic_valid
+                  """ + _GROUP_STATISTIC_VALIDITY + """ AS statistic_valid
            FROM cellule_comparison_group g
            CROSS JOIN LATERAL unnest(g.statistic_values)
              WITH ORDINALITY AS e(value, position)
@@ -769,27 +761,6 @@ def comparison_territory(conn, resource_ids, context, group_id, cohort_type,
          territory_id, position, position, bloc_key, bloc_key)).fetchall()
 
 
-def comparison_peers(conn, resource_ids, context, group_id, cohort_type, members,
-                    position=None):
-    """Every selected member's published position, for ``member_ranks``."""
-    ids = sorted({str(resource_id) for resource_id in resource_ids})
-    if not ids:
-        return []
-    return conn.execute(
-        """SELECT t.resource_id,t.territory_id,cellule_statut_nom(e.code),e.rank,e.tie_count,
-                  e.rank_size,
-                  """ + _TERRITORY_VALIDITY + """ AS result_valid
-           FROM cellule_comparison_territory t
-           """ + _TERRITORY_ELEMENTS + """
-           JOIN resource_publication p ON p.resource_id=t.resource_id
-             AND p.content_version=t.content_version AND NOT p.retired
-           WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s AND t.group_id=%s
-             AND t.cohort_type=%s AND t.territory_id=ANY(%s)
-             AND (%s::int IS NULL OR e.position=%s)
-           ORDER BY t.resource_id,t.territory_id""",
-        (ids, context, group_id, cohort_type, list(members), position, position)).fetchall()
-
-
 def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, bloc_key=None):
     """Comparison lineage rows, in ``comparison_source_lineage``'s read shape."""
     ids = sorted({str(resource_id) for resource_id in resource_ids})
@@ -809,40 +780,191 @@ def comparison_source_rows(conn, resource_ids, context, group_id, cohort_type, b
         (ids, context, group_id, cohort_type, bloc_key, bloc_key)).fetchall()
 
 
+class ComparisonGroupRow(NamedTuple):
+    """One Cellule's published group statistic and its evidence counts."""
+    resource_id: str
+    bloc_key: str
+    position: int
+    statistic: str
+    value: float | None
+    member_count: int
+    eligible_count: int
+    missing_count: int
+    lineage_source_count: int
+    statistic_valid: bool
 
 
-def cohort_fact_rows(conn, resource_id, content_version, territory_type,
-                     territory_ids, selected):
-    """A cohort's facts, in ``read_scalar_cohort``'s row layout."""
-    optional = {"value": "e.value AS value",
-                "support_count": "f.support_count AS support_count",
-                "denominator_count": "f.denominator_count AS denominator_count"}
-    projection = ["f.target_id AS territory_id", "f.target_type AS territory_type",
-                  "t.name AS territory_name"]
-    projection.extend(optional[field] for field in ("value", "support_count",
-                                                    "denominator_count")
-                      if field in selected)
-    projection.extend(("cellule_statut_nom(e.code) AS status", "s.source_id",
-                       "sd.name AS source_name", "s.vintage_id", "sv.version",
-                       "sv.reference_date", "sv.publication_date"))
-    return conn.execute(
-        "SELECT " + ",".join(projection) + """
-           FROM cellule_bloc f
-           """ + _PACKED_ELEMENTS + """
-           
-           JOIN territory_reference t ON t.territory_id=f.target_id
-             AND t.territory_type=f.target_type
-           LEFT JOIN cellule_bloc_source s ON s.resource_id=f.resource_id
-             AND s.content_version=f.content_version AND s.target_type=f.target_type
-             AND s.target_id=f.target_id AND s.bloc_key=f.bloc_key
-           LEFT JOIN source_dataset sd ON sd.source_id=s.source_id
-           LEFT JOIN source_vintage sv ON sv.source_id=s.source_id
-             AND sv.vintage_id=s.vintage_id
-          WHERE f.resource_id=%s AND f.content_version=%s
-            AND f.target_type=%s AND f.target_id=ANY(%s::text[])
-          ORDER BY f.target_id,s.source_id,s.vintage_id""",
-        (resource_id, content_version, territory_type,
-         list(territory_ids))).fetchall()
+class ComparisonTerritoryRow(NamedTuple):
+    """One Cellule of one territory's published position."""
+    resource_id: str
+    bloc_key: str
+    position: int
+    value: float | None
+    status: str | None
+    rank: int | None
+    tie_count: int | None
+    rank_size: int | None
+    result_valid: bool
+
+
+class ComparisonPeerRow(NamedTuple):
+    """One Cellule of one selected member's published position."""
+    resource_id: str
+    territory_id: str
+    bloc_key: str
+    position: int
+    status: str | None
+    rank: int | None
+    tie_count: int | None
+    rank_size: int | None
+    result_valid: bool
+
+
+class ComparisonSourceRow(NamedTuple):
+    """One Bloc's lineage record (lineage is stored per Bloc, not per position)."""
+    resource_id: str
+    source_id: str
+    vintage_id: str
+    name: str
+    version: str
+    reference_date: str | None
+    publication_date: str | None
+    content_version: str
+    bloc_key: str
+
+
+class ComparisonRows(NamedTuple):
+    """The listed resources' published comparison, every part per Cellule."""
+    groups: list
+    territories: list
+    peers: list
+    sources: list
+
+
+def _comparison_coordinate_filter(alias, bloc_key, position_filters):
+    """SQL narrowing a comparison's packed unnest to one Cellule, and its params.
+
+    The filter has ``read_cellules``' shape: a Bloc-key coordinate selects the
+    Bloc, a packed-axis coordinate selects positions of it through the declared
+    axis. Lineage carries no position, so its reader applies the Bloc part only.
+    """
+    join = ""
+    clauses = []
+    params = []
+    if position_filters:
+        join = ("""
+            JOIN cellule_resource_descriptor d
+              ON d.resource_id=""" + alias + """.resource_id
+             AND d.content_version=""" + alias + """.content_version""" +
+                _PACKED_AXIS_ELEMENTS)
+        for key, value in position_filters.items():
+            clauses.append("ax.entry->>%s = %s")
+            params.extend([key, str(value)])
+    if bloc_key is not None:
+        clauses.append(alias + ".bloc_key = %s")
+        params.append(bloc_key)
+    where = "".join("\n              AND " + clause for clause in clauses)
+    return join, where, params
+
+
+def _comparison_coordinates(conn, resource_id, coordinates):
+    """The Bloc-key and packed-position filters of a comparison read."""
+    if not coordinates:
+        return None, {}
+    descriptor = _live_descriptor_row(conn, resource_id)
+    bloc_filters, position_filters = _split_coordinates(
+        descriptor["packed_axis"] if descriptor else [], coordinates)
+    return (encode_bloc_key(bloc_filters) if bloc_filters else None), position_filters
+
+
+def read_comparison_cellules(conn, resource_ids, *, context, group_id, cohort_type,
+                             territory_id=None, members=None, coordinates=None):
+    """Every listed resource's published comparison for one context, per Cellule.
+
+    Generic comparison read: it knows only resources, contexts, groups, cohorts,
+    Cellules (Bloc key and packed position), members and the stored comparison
+    arrays -- no shape and no family. It returns the group statistic, the focal
+    territory's position (when ``territory_id`` is given), every listed member's
+    position (when ``members`` is given) and the Bloc lineage rows.
+
+    The set is read once per table (``resource_id=ANY(...)``), so the query count
+    does not grow with the number of resources. ``coordinates`` has
+    ``read_cellules``' filter shape (Bloc-key coordinates select a Bloc,
+    packed-axis coordinates select positions of it), but it addresses ONE
+    resource's packed axis, so it is accepted only with a single resource id.
+    Lineage is stored per Bloc, so a position coordinate does not narrow it.
+    """
+    ids = sorted({str(resource_id) for resource_id in resource_ids})
+    if not ids:
+        return ComparisonRows([], [], [], [])
+    if coordinates and len(ids) != 1:
+        raise ValueError("A Cellule coordinate filter addresses one resource")
+    bloc_key, position_filters = _comparison_coordinates(conn, ids[0], coordinates)
+    group_join, group_where, group_params = _comparison_coordinate_filter(
+        "g", bloc_key, position_filters)
+    groups = [ComparisonGroupRow(*row) for row in conn.execute(
+        """SELECT g.resource_id,g.bloc_key,e.position,g.statistic,e.value,
+                  g.member_count,g.eligible_count,g.missing_count,
+                  g.lineage_source_count,
+                  """ + _GROUP_STATISTIC_VALIDITY + """ AS statistic_valid
+           FROM cellule_comparison_group g
+           CROSS JOIN LATERAL unnest(g.statistic_values)
+             WITH ORDINALITY AS e(value, position)
+           JOIN resource_publication p ON p.resource_id=g.resource_id
+             AND p.content_version=g.content_version AND NOT p.retired""" + group_join + """
+           WHERE g.resource_id=ANY(%s) AND g.comparison_context=%s
+             AND g.group_id=%s AND g.cohort_type=%s""" + group_where + """
+           ORDER BY g.resource_id,g.bloc_key,e.position""",
+        (ids, context, group_id, cohort_type, *group_params)).fetchall()]
+    territory_join, territory_where, territory_params = _comparison_coordinate_filter(
+        "t", bloc_key, position_filters)
+    territories = [] if territory_id is None else [ComparisonTerritoryRow(*row)
+        for row in conn.execute(
+            """SELECT t.resource_id,t.bloc_key,e.position,e.value,
+                      cellule_statut_nom(e.code),e.rank,e.tie_count,e.rank_size,
+                      """ + _TERRITORY_VALIDITY + """ AS result_valid
+               FROM cellule_comparison_territory t
+               """ + _TERRITORY_ELEMENTS + """
+               JOIN resource_publication p ON p.resource_id=t.resource_id
+                 AND p.content_version=t.content_version AND NOT p.retired""" + territory_join + """
+               WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
+                 AND t.group_id=%s AND t.cohort_type=%s AND t.territory_id=%s""" + territory_where + """
+               ORDER BY t.resource_id,t.bloc_key,e.position""",
+            (ids, context, group_id, cohort_type, territory_id,
+             *territory_params)).fetchall()]
+    peer_join, peer_where, peer_params = _comparison_coordinate_filter(
+        "t", bloc_key, position_filters)
+    peers = [] if members is None else [ComparisonPeerRow(*row)
+        for row in conn.execute(
+            """SELECT t.resource_id,t.territory_id,t.bloc_key,e.position,
+                      cellule_statut_nom(e.code),e.rank,e.tie_count,e.rank_size,
+                      """ + _TERRITORY_VALIDITY + """ AS result_valid
+               FROM cellule_comparison_territory t
+               """ + _TERRITORY_ELEMENTS + """
+               JOIN resource_publication p ON p.resource_id=t.resource_id
+                 AND p.content_version=t.content_version AND NOT p.retired""" + peer_join + """
+               WHERE t.resource_id=ANY(%s) AND t.comparison_context=%s
+                 AND t.group_id=%s AND t.cohort_type=%s
+                 AND t.territory_id=ANY(%s::text[])""" + peer_where + """
+               ORDER BY t.resource_id,t.territory_id,t.bloc_key,e.position""",
+            (ids, context, group_id, cohort_type, list(members),
+             *peer_params)).fetchall()]
+    sources = [ComparisonSourceRow(*row) for row in conn.execute(
+        """SELECT l.resource_id,l.source_id,l.vintage_id,sd.name,sv.version,
+                  sv.reference_date,sv.publication_date,l.content_version,l.bloc_key
+           FROM cellule_comparison_source l
+           JOIN source_dataset sd ON sd.source_id=l.source_id
+           JOIN source_vintage sv ON sv.source_id=l.source_id
+             AND sv.vintage_id=l.vintage_id
+           WHERE l.resource_id=ANY(%s) AND l.comparison_context=%s
+             AND l.group_id=%s AND l.cohort_type=%s""" +
+        ("" if bloc_key is None else "\n             AND l.bloc_key=%s") + """
+           ORDER BY l.resource_id,l.source_id,l.vintage_id""",
+        ((ids, context, group_id, cohort_type)
+         + (() if bloc_key is None else (bloc_key,)))).fetchall()]
+    return ComparisonRows(groups, territories, peers, sources)
+
+
 
 
 def cohort_counts(conn, resource_id, content_version, territory_type, territory_ids):
@@ -875,33 +997,6 @@ def comparison_input_counts(conn, resource_id, content_version, territory_ids):
              AND s.target_id=ANY(%s::text[])""",
         (resource_id, content_version, ids)).fetchone()[0]
     return int(facts), int(provenance)
-
-
-def facet_comparison_counts(conn, resource_id, content_version, cohort_type, members,
-                            territory_id, territory_type):
-    """``(blocs, distinct source/vintages)`` the scalar facet's dynamic budget reads.
-
-    The cohort filter is the facet comparison's own: the selected members at the
-    cohort level, or the focal territory at its own level. Provenance is counted
-    as distinct source/vintages over the cohort, as the published lineage is.
-    """
-    ids = list(members)
-    facts = conn.execute(
-        """SELECT count(*) FROM cellule_bloc f WHERE f.resource_id=%s
-             AND f.content_version=%s
-             AND ((f.target_type=%s AND f.target_id=ANY(%s::text[]))
-               OR (f.target_id=%s AND f.target_type=%s))""",
-        (resource_id, content_version, cohort_type, ids, territory_id,
-         territory_type)).fetchone()[0]
-    lineage = conn.execute(
-        """SELECT count(*) FROM (
-             SELECT DISTINCT fs.source_id,fs.vintage_id FROM cellule_bloc_source fs
-             JOIN territory_reference t ON t.territory_id=fs.target_id AND t.territory_type=fs.target_type
-             WHERE fs.resource_id=%s AND fs.content_version=%s
-               AND fs.target_id=ANY(%s::text[]) AND t.territory_type=%s
-           ) source_vintages""",
-        (resource_id, content_version, ids, cohort_type)).fetchone()[0] if ids else 0
-    return int(facts), int(lineage)
 
 
 def comparison_marker(conn, resource_ids):

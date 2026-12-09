@@ -59,7 +59,7 @@ def focal_profiles(conn, territory_type, territory_id, *, theme_id=None, indicat
         scalar_descriptors = {row[0]: row[1:] for row in conn.execute("""SELECT indicator_id,unit,direction,
             allowed_levels,comparison_facet FROM scalar_descriptor WHERE indicator_id=ANY(%s)""",
             (retained,)).fetchall()} if retained else {}
-        scalar_descriptors.update(cellule_store.scalar_descriptor_facets(conn, moved))
+        scalar_descriptors.update(cellule_store.descriptor_facets(conn, moved))
         for d in descriptors:
             if d[8] is None:
                 continue
