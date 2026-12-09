@@ -562,9 +562,8 @@ export interface Payload {
  * theme_programmes.json; its story registry is empty (a theme may hold
  * categorical and numeric indicators and no lecture).
  *
- * Mirrored in R (CLES_HISTOIRES_PAR_THEME + valider_theme_metadata,
- * pipeline/R/theme_metadata.R) — the same shape, the same rules, loud errors
- * on both sides.
+ * The TypeScript validator is the only implementation since #1374 (the R
+ * mirror and its parity test were deleted).
  */
 
 /** The eight figure families of the shared figure grammar (ADR-0023, #370). */
@@ -583,9 +582,8 @@ export type FamilleFigure = (typeof FAMILLES_FIGURE)[number]
 
 /**
  * La vocabulaire sémantique fermé des SIX familles de Repères (#437) :
- * scalar · composition · trajectory · distribution · relationship · list —
- * le miroir exact de FAMILLES_SEMANTIQUES (pipeline/R/theme_metadata.R), la
- * parité étant prouvée par test (theme-metadata-parity.spec.ts). C'est LA
+ * scalar · composition · trajectory · distribution · relationship · list.
+ * C'est LA
  * liste sur laquelle les quatre tickets de grammaire Repères se branchent
  * (#438 trajectoires, #439 profils/listes, #440 distributions, #441
  * relations) ; les familles pyramid et comparison-bars partagent la mécanique
@@ -620,7 +618,6 @@ export type TypeNoeudTexteRiche = (typeof TYPES_NOEUD_TEXTE_RICHE)[number]
  * Programmes et subventions owns NONE (#408): a theme may legitimately hold
  * categorical and numeric indicators and no lecture — the registry is empty,
  * the theme's fiche subgroups declare no reading, none is invented.
- * Mirrored in R (CLES_HISTOIRES_PAR_THEME, pipeline/R/theme_metadata.R).
  */
 export const CLES_HISTOIRES_PAR_THEME: Record<Theme, readonly string[]> = {
   // #1048 slice 3 — le snapshot Mobilité est retiré : le thème reste canonique
@@ -637,16 +634,14 @@ export const CLES_HISTOIRES_PAR_THEME: Record<Theme, readonly string[]> = {
  * The closed salience-reason vocabulary (issue #312): « defaut » for the
  * always-on reading. The retired Mobilité bike-delta salience reason
  * was dropped with its story (#1048 slice 3); the
- * validator refuses any other value — never an invented reason. Mirrors
- * SALIENCE_DEFAUT in pipeline/R/theme_metadata.R.
+ * validator refuses any other value — never an invented reason.
  */
 export const RAISONS_SAILLANCE = ['defaut'] as const
 
 export type RaisonSaillance = (typeof RAISONS_SAILLANCE)[number]
 
 /**
- * The fiche subgroup per story (issue #312) — the TS mirror of
- * STORIES_RESOLUES_PAR_THEME (pipeline/R/theme_metadata.R): the groupe each
+ * The fiche subgroup per story (issue #312): the groupe each
  * story resolves into, the explicit join the app never infers. Mobilité's
  * snapshot pool is retired (#1048 slice 3) — the theme declares no reading;
  * Économie's readings live in their own groups.

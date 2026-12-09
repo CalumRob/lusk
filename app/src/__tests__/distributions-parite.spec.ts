@@ -5,8 +5,7 @@ import { PayloadError, verifierPariteDistributions } from '../payload/validate'
 import type { DistributionPageMetadata, Payload } from '../payload/types'
 
 /**
- * La garde de parité distributions ↔ faits publiés (#440) — le miroir TS de
- * verifier_parite_distributions (theme_metadata.R), appelée au chargement :
+ * La garde de parité distributions ↔ faits publiés (#440), appelée au chargement :
  * la signature déclarée couvre EXACTEMENT les détails publiés de sa clé.
  * Le cas miroir le plus important : un détail de signature déclaré jamais
  * publié échoue FORT — jamais une barre morte dans les Repères.

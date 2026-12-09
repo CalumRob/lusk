@@ -467,7 +467,7 @@ try {
   const metadataByTheme = Object.fromEntries(await Promise.all(['demographie', 'habitat', 'mobilite'].map(async (theme) => {
     // Offline API-fixture construction uses the producer contract, not the
     // reduced browser projection. This does not bundle it into browser code.
-    const text = await readFile(resolve(repoRoot, 'pipeline/inst/extdata/theme-metadata', `theme_${theme}.json`), 'utf8')
+    const text = await readFile(resolve(repoRoot, 'app/src/payload/theme-metadata', `theme_${theme}.json`), 'utf8')
     return [theme, JSON.parse(text)]
   })))
   const specs = getSpecs(metadataByTheme, CONTENU_CATALOGUE_INDICATEURS, nativeCatalogue.resources,

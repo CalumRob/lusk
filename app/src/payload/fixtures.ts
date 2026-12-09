@@ -1176,8 +1176,9 @@ export function chargerAvec(payload: Payload): (fichier: Fichier) => Promise<unk
 }
 
 /**
- * Les fixtures VALIDES du contrat theme_<theme>.json (issue #309) — le miroir
- * TypeScript des fixtures R (pipeline/tests/testthat/fixtures/theme-metadata/).
+ * Les fixtures VALIDES du contrat theme_<theme>.json (issue #309) sont
+ * app-owned (#1374, les fixtures R miroir ont été supprimées avec le
+ * validateur R).
  * Un sous-groupe par histoire résolue (la bijection du contrat) : Démographie,
  * Habitat, Milieux et Mobilité ont une story unique → un sous-groupe ;
  * Économie a deux stories → deux sous-groupes (l'ordre des sous-groupes est

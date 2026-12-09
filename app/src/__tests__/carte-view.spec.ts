@@ -38,6 +38,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { NATIVE_API_FIXTURE_NOTICE } from './fixtures/nativeApiScenarios'
 import { nativeResources } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
 // These ids keep the browser proof bounded; every declaration fact comes from
 // the producer-derived API discovery fixture below.
@@ -136,8 +137,7 @@ async function fetchCarteApiFixture(p: Payload, usePublishedTerritoryReference =
   const loadProducerMetadata = async (theme: string) => {
     let metadata = producerMetadataByTheme.get(theme)
     if (!metadata) {
-      metadata = JSON.parse(await readFile(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata',
-        'theme-metadata', `theme_${theme}.json`), 'utf8'))
+      metadata = readThemeMetadata(theme)
       if (!metadata) throw new Error(`Missing producer metadata for ${theme}`)
       producerMetadataByTheme.set(theme, metadata)
     }
@@ -552,8 +552,7 @@ describe('CarteView — les états (chargement / erreur / fond indisponible)', (
 describe('CarteView — la carte avec fond publié', () => {
   it('masque le scalaire statique tant que le cohort est indisponible puis récupère via le retry', async () => {
     const metadata = JSON.parse(await (await import('node:fs/promises')).readFile('../public/data/theme_demographie.json', 'utf8'))
-    const producer = JSON.parse(await readFile(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata',
-      'theme-metadata', 'theme_demographie.json'), 'utf8'))
+    const producer = readThemeMetadata('demographie')
     const scalar = producer.scalar_contracts.densite
     const resource = nativeResources('demographie').find((candidate) => candidate.resource_id === 'densite')
     if (!resource) throw new Error('Densité map fixture is not producer-declared')

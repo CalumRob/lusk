@@ -8,8 +8,8 @@ import { GROUPES_PAR_STORY } from '../payload/types'
 import { PayloadError, validerCatalogueNavigateur, validerThemeMetadata } from '../payload/validate'
 
 /**
- * Le contrat de métadonnées par thème (issue #309, parent #308) — le miroir
- * TypeScript de test-theme-metadata.R : le fichier theme_<theme>.json doit
+ * Le contrat de métadonnées par thème (issue #309, parent #308) : le fichier
+ * theme_<theme>.json doit
  * déclarer l'ordre des sous-groupes, leurs labels et cadrages, les familles
  * de figures, le texte riche TYPÉ (jamais de HTML brut), le lien vers
  * l'histoire résolue de chaque sous-groupe et la politique de source de
@@ -453,10 +453,9 @@ describe('validerThemeMetadata — la 4e carte, les libellés des classification
   })
 })
 
-// La symétrie stricte de la facette comparison (issue #431) — le miroir des
-// fixtures R (test-theme-metadata.R) : une page AVEC comparison suivie d'une
-// SANS, dans les DEUX ordres. Le verdict ne dépend jamais de l'ordre des pages
-// et reste identique au validateur R pour les mêmes descripteurs.
+// La symétrie stricte de la facette comparison (issue #431) : une page AVEC
+// comparison suivie d'une SANS, dans les DEUX ordres. Le verdict ne dépend
+// jamais de l'ordre des pages.
 describe('validerThemeMetadata — la validation des pages ne dépend jamais de leur ordre (#431)', () => {
   function pageBase(indicator: string): Record<string, unknown> {
     return {

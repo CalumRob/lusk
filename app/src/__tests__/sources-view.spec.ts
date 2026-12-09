@@ -12,6 +12,7 @@ import type { Payload } from '../payload/types'
 import { histoiresDemographieFixture, indicateursDemographieFixture, territoiresFixture, vintagesFixture } from '../payload/fixtures'
 import { routes } from '../router'
 import { PAYLOAD_CHARGER_KEY } from '../payload/usePayload'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
 const payload: Payload = { territoires: territoiresFixture, indicateurs: indicateursDemographieFixture, histoires: histoiresDemographieFixture, runReport: null, vintages: vintagesFixture, programmes: null }
 
@@ -112,7 +113,7 @@ describe('SourcesView — route dataset-centric', () => {
   })
 
   it('applique le repli ADR-0022 aux jeux à fraîcheur partagée, mais garde les lignes OCS-GE', async () => {
-    const habitatMetadata = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_habitat.json'), 'utf8'))
+    const habitatMetadata = readThemeMetadata('habitat')
     const habitatPayload: Payload = {
       ...payload,
       indicateurs: [...payload.indicateurs, ...indicateursHabitatFixture],

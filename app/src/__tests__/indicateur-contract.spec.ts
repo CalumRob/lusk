@@ -188,12 +188,11 @@ describe('contrat des pages d’indicateur', () => {
   })
 })
 
-// La parité négative stricte R/app des descripteurs composition/pyramid
+// La parité négative stricte des descripteurs composition/pyramid
 // (issue #431) : libellés de détail, parts, dimensions detail/sex et sexes
-// sont requis SANS CONDITION — le miroir exact de valider_theme_metadata
-// (pipeline/R/theme_metadata.R), jamais un verdict qui dépend de la présence
+// sont requis SANS CONDITION, jamais un verdict qui dépend de la présence
 // d'une carte detail_labels pour la clé.
-describe('contrat des pages composition/pyramid — le miroir strict de R (#431)', () => {
+describe('contrat des pages composition/pyramid (#431)', () => {
   function pageEvolution(extra: Record<string, unknown>): any {
     return {
       indicator: 'evolution_1968', detail: null,

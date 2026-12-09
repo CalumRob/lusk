@@ -1604,8 +1604,8 @@ export function validerVintages(brut: unknown, fichier: string): Vintage[] | nul
 }
 
 /**
- * The theme metadata file (theme_<theme>.json, issue #309) — the app's half
- * of valider_theme_metadata() (pipeline/R/theme_metadata.R): subgroup order,
+ * The theme metadata file (theme_<theme>.json, issue #309) - the app's own
+ * validator (the only one since #1374): subgroup order,
  * labels/framing, figure families, typed rich text, the resolved-histoire
  * linkage and the source-reference policy. Raw JSON in, typed ThemeMetadata
  * out; drift is a loud, typed PayloadError — never silent wrong figures.
@@ -2090,7 +2090,7 @@ export function validerThemeMetadata(
       }
           if (extension !== undefined && (family === 'composition' || family === 'pyramid')) {
             const declared = family === 'composition' ? lireExtensionChaines('parts') : lireExtensionChaines('dimensions')
-            // Issue #431 : le miroir strict de valider_theme_metadata — les
+            // Issue #431 : la règle stricte des métadonnées de thème - les
             // libellés canonical des parts, les dimensions detail/sex et les
             // sexes de la pyramide sont requis SANS CONDITION (jamais une
             // dérive silencieuse quand detail_labels est absent pour la clé).
@@ -2114,7 +2114,7 @@ export function validerThemeMetadata(
             // deux détails distincts, toutes déclarées dans l'axe, et tout
             // détail non annuel (les états OCS-GE M2/M3) est une borne —
             // l'échelle proportionnelle aux années ne sait pas le positionner.
-            // Le miroir exact vit dans valider_theme_metadata (theme_metadata.R).
+            // La règle est verrouillée par les tests de ce validateur.
             const endpoints = lireExtensionChaines('endpoints')
             exiger(comparison !== undefined && Array.isArray(comparison['details']) && (comparison['details'] as unknown[]).length > 0, fichier, 0, `« indicator_pages.${key}.comparison.details » est requis pour une trajectoire (l'axe fermé du chemin)`)
             const detailsDeclarees = comparison !== undefined ? (comparison['details'] as unknown[] as string[]) : []
@@ -2195,8 +2195,8 @@ export function validerThemeMetadata(
             // nomme SA clé publiée et son libellé public (souvent une AUTRE
             // clé que la page : part_passoires résume distribution_dpe), et
             // chaque détail de la signature possède son libellé canonical
-            // (#431, le miroir des parts composition). Le miroir exact vit
-            // dans valider_theme_metadata (theme_metadata.R).
+            // (#431, le miroir des parts composition). La règle est verrouillée
+            // par les tests de ce validateur.
             const signature = lireExtensionChaines('signature')
             exiger(comparison !== undefined && estChaineNonVide(comparison['indicator']), fichier, 0, `« indicator_pages.${key}.distribution » requiert la clé de sa facette résumée « comparison.indicator »`)
             exiger(estChaineNonVide(comparison?.['label']), fichier, 0, `« indicator_pages.${key}.comparison.label » est requis : la facette résumée est visible du visiteur`)
@@ -2211,8 +2211,8 @@ export function validerThemeMetadata(
             // clé publiée et son libellé public (le miroir des distributions
             // #440) — et les deux rôles du nuage référencent des clés
             // publiées en portant leurs libellés et unités propres (ADR-0023 :
-            // payload-owned, jamais une clé brute au rendu). Le miroir exact
-            // vit dans valider_theme_metadata (theme_metadata.R).
+            // payload-owned, jamais une clé brute au rendu). La règle est
+            // verrouillée par les tests de ce validateur.
             exiger(comparison !== undefined && estChaineNonVide(comparison['indicator']), fichier, 0, `« indicator_pages.${key}.relationship » requiert la clé publiée de sa facette scalaire « comparison.indicator »`)
             exiger(estChaineNonVide(comparison?.['label']), fichier, 0, `« indicator_pages.${key}.comparison.label » est requis : la facette scalaire est visible du visiteur`)
             const rolesBrut = extension?.['roles']
@@ -2234,7 +2234,7 @@ export function validerThemeMetadata(
             // l'axe des catégories sélectionnables (comparison.details) les
             // couvre quand la facette est déclarée — jamais une catégorie
             // morte dans le profil, jamais une catégorie muette au rendu.
-            // Le miroir exact vit dans valider_theme_metadata (theme_metadata.R).
+            // La règle est verrouillée par les tests de ce validateur.
             const categories = lireExtensionChaines('categories')
             const labelsCategories = detail_labels[key] ?? {}
             exiger(categories.every((value) => Object.prototype.hasOwnProperty.call(labelsCategories, value)), fichier, 0, `« indicator_pages.${key}.list » référence une catégorie sans libellé canonical`)
@@ -2367,9 +2367,7 @@ export function verifierPariteLibelles(payload: Payload): void {
  * publiés de la clé — hors la ligne poolée sans détail (le scalaire classé,
  * hors chemin). Jamais une année morte déclarée, jamais une année publiée
  * absente du chemin. Les règles STRUCTURELLES des bornes (≥ 2, ⊆ details,
- * non annuel = borne) vivent dans validerThemeMetadata ; leur miroir R
- * (verifier_parite_trajectoires) exécute la même couverture sur les
- * artefacts committés (le contrat de payload committé). Une dérive échoue
+ * non annuel = borne) vivent dans validerThemeMetadata. Une dérive échoue
  * FORT au chargement — jamais un chemin qui ment.
  */
 export function verifierPariteTrajectoires(payload: Payload): void {
@@ -2400,8 +2398,8 @@ export function verifierPariteTrajectoires(payload: Payload): void {
 }
 
 /**
- * La parité distributions ↔ faits publiés (#440) — la garde de chargement
- * miroir de verifier_parite_distributions (theme_metadata.R) : pour chaque
+ * La parité distributions ↔ faits publiés (#440) - la garde de chargement :
+ * pour chaque
  * page de famille « distribution », la signature déclarée couvre EXACTEMENT
  * les détails publiés de la clé — hors la ligne poolée sans détail. Jamais un
  * détail de signature mort, jamais une étiquette publiée absente de la
@@ -2436,8 +2434,8 @@ export function verifierPariteDistributions(payload: Payload): void {
 }
 
 /**
- * La parité listes ↔ faits publiés (#439) — la garde de chargement miroir de
- * verifier_parite_listes (theme_metadata.R) : pour chaque page de famille
+ * La parité listes ↔ faits publiés (#439) - la garde de chargement :
+ * pour chaque page de famille
  * « list », les catégories déclarées couvrent EXACTEMENT les détails publiés
  * de la clé — hors la ligne poolée sans détail. Jamais une catégorie morte
  * dans le profil, jamais un détail publié amputé du profil en silence. Le

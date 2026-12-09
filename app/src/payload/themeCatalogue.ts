@@ -6,8 +6,8 @@
  * produced by the pipeline publish seam (`projection_navigateur`, removed with
  * the v1 publication code in #1354): producer-only top-level fields (story_keys,
  * observed_collection_contracts, semantic_resources) are not shipped; the
- * full canonical declarations stay pinned under pipeline/inst/extdata/
- * theme-metadata/. What the browser still reads — factual labels, source
+ * full canonical declarations live app-owned under
+ * app/src/payload/theme-metadata/ (#1374). What the browser still reads — factual labels, source
  * records, indicator-page contracts, sources map, and the two retained framing
  * clauses (transport thresholds in Mobilité, grant-eligibility scope in
  * Programmes et subventions) — is served and validated here (validerThemeMetadata,
