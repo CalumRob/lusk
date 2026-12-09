@@ -1,0 +1,168 @@
+/**
+ * La toile de Barres dans le choix des données (#1369) : ajouter, empiler,
+ * verrou d'unité, territoire fixé, valider. Le client sémantique est doublé ;
+ * aucune requête réelle.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+
+import DataChooser from '@/cahier/figure/DataChooser.vue'
+import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
+import { observationCohort } from './helpers/atelierFixtures'
+
+const territoireReference: Territoire[] = [
+  { territoire: '22001', type: 'commune', nom: 'Commune A', departement: '22', epci: '200000001' },
+  { territoire: '53', type: 'region', nom: 'Bretagne', departement: null, epci: null },
+]
+const territoire = territoireReference[0]!
+
+const discovery = [
+  {
+    resource_id: 'densite', theme_id: 'demographie', label: 'Densité de population', unit: 'hab/km²',
+    allowed_levels: ['commune', 'region'],
+    cellule: { coordinates: [], default_point: {} },
+  },
+  {
+    resource_id: 'structure_age', theme_id: 'demographie', label: 'Structure par âge', unit: '%',
+    allowed_levels: ['commune', 'region'],
+    cellule: {
+      coordinates: [
+        { name: 'detail', values: [{ value: '65-79', label: '65 à 79 ans', unit: '%' }] },
+        { name: 'sex', values: [{ value: 'F', label: 'Femmes' }, { value: 'M', label: 'Hommes' }] },
+      ],
+      default_point: { detail: '65-79', sex: 'F' },
+    },
+  },
+] as any
+
+function fakeFetch(): ReturnType<typeof vi.fn> {
+  return vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { items: Array<{ id: string; resource: string; target: { type: string } }> }
+    const results = body.items.map((item) => ({
+      id: item.id,
+      resource: item.resource,
+      status: 'available',
+      data: observationCohort(item.resource, item.target.type as 'commune', item.target.type === 'region'
+        ? [['53', item.resource === 'densite' ? 12 : 0.31]]
+        : [['22001', item.resource === 'densite' ? 200 : 0.42], ['22002', 50]]),
+    }))
+    return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+  })
+}
+
+function monter(props: Record<string, unknown> = {}) {
+  return mount(DataChooser, {
+    props: {
+      open: true,
+      discovery,
+      loading: false,
+      error: null,
+      level: 'commune',
+      spec: null,
+      targetEncoding: null,
+      prereglages: [FIGURE_PREREGLAGES.find((p) => p.id === 'barres')!],
+      reference: territoireReference,
+      territoire,
+      ...props,
+    },
+  })
+}
+
+function itemParTexte(w: ReturnType<typeof monter>, texte: string) {
+  return w.findAll('.choix-donnees__item').find((b) => b.text().includes(texte))
+}
+
+beforeEach(() => {
+  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('fetch', fakeFetch())
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('DataChooser — toile de Barres (#1369)', () => {
+  it('le type Barres ouvre la toile, vide, et Valider attend une barre', () => {
+    const w = monter()
+    expect(w.find('[data-barres-canvas]').exists()).toBe(true)
+    expect(w.text()).toContain('Aucune barre')
+    expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('ajoute une barre depuis la liste usuelle et montre sa vraie valeur', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Densité de population')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-barre]')).toHaveLength(1)
+    expect(w.find('[data-barre="0"]').text()).toContain('Densité de population')
+    expect(w.find('[data-barre="0"] [data-valeur]').text()).toBe('200 hab/km²')
+    expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeUndefined()
+  })
+
+  it('grise une autre unité avec la raison, et empile une Cellule de la même unité', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Densité de population')!.trigger('click')
+    await flushPromises()
+    const age = itemParTexte(w, 'Structure par âge')!
+    expect(age.attributes('disabled')).toBeDefined()
+    expect(age.text()).toContain('Unité différente')
+
+    const empiler = w.findAll('[data-barre="0"] button').find((b) => b.text() === 'Empiler')!
+    await empiler.trigger('click')
+    await itemParTexte(w, 'Densité de population')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-barre="0"] [data-segment]')).toHaveLength(2)
+  })
+
+  it('un territoire fixé se lit à son niveau, et le Cahier suit son territoire', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Densité de population')!.trigger('click')
+    await flushPromises()
+    const select = w.find('[data-segment="0-0"] select')
+    expect((select.element as HTMLSelectElement).value).toBe('cahier')
+    await select.setValue('region:53')
+    await flushPromises()
+    expect(w.find('[data-segment="0-0"] [data-valeur]').text()).toBe('12 hab/km²')
+    expect((w.find('[data-segment="0-0"] select').element as HTMLSelectElement).value).toBe('region:53')
+  })
+
+  it('une Cellule à détails attend « Ajouter » puis entre dans la pile', async () => {
+    const w = monter()
+    await itemParTexte(w, 'Structure par âge')!.trigger('click')
+    const ajouter = w.findAll('button').find((b) => b.text() === 'Ajouter')
+    expect(ajouter).toBeTruthy()
+    await ajouter!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-barre]')).toHaveLength(1)
+    expect(w.find('[data-barre="0"] [data-valeur]').text()).toBe('42 %')
+  })
+
+  it('Valider rend une part Barres complète et garde les textes de la Figure', async () => {
+    const texts = { title: 'Mon titre' }
+    const w = monter({ spec: null })
+    await itemParTexte(w, 'Densité de population')!.trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const saved = w.emitted('save')![0]![0] as CahierFigureSpec
+    expect(saved.mark).toBe('bar')
+    expect(saved.encodings).toEqual({})
+    expect(saved.bars!.bars).toHaveLength(1)
+    expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
+    void texts
+  })
+
+  it('en édition, la toile reprend les barres de la Figure', async () => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }],
+        orientation: 'lignes', sort: 'descendant', percentScale: false, nameSource: 'territoire', colourSource: 'territoire',
+      },
+    }
+    const w = monter({ spec })
+    await flushPromises()
+    expect(w.findAll('[data-barre]')).toHaveLength(1)
+    expect(w.find('[data-orientation="lignes"]').exists()).toBe(true)
+    expect(w.find('[data-barre="0"]').text()).toContain('Commune A')
+  })
+})

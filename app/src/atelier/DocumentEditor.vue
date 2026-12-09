@@ -15,6 +15,7 @@ import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
@@ -444,6 +445,16 @@ const toolbarActions = {
     spec.display = { ...spec.display, [key]: value }
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
+  /** Les options de Barres de la boîte à outils (#1369) : la part, jamais les Cellules. */
+  setFigureBars: (change: ChangementBarres) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    if (!spec.bars) return
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, change) } })
+  },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
     if (!ed) return
@@ -530,6 +541,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
+        @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
       />
     </div>
   </div>

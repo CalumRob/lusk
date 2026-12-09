@@ -10,7 +10,8 @@ import {
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
-import { celluleLabel } from '@/atelier/celluleLabels'
+import { celluleLabel, celluleUnit } from '@/atelier/celluleLabels'
+import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import {
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
@@ -23,6 +24,11 @@ import {
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
+  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
+  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_REPERE_LABEL, FIGURE_BARRES_REPERE_LIBELLE_LABEL, FIGURE_BARRES_REPERE_VALEUR_LABEL,
+  FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
+  FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
@@ -82,6 +88,7 @@ const emit = defineEmits<{
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
+  setFigureBars: [change: ChangementBarres]
 }>()
 
 const ouvert = ref('')
@@ -117,6 +124,41 @@ const figurePrereglageLabel = computed(() => {
 })
 
 const figureSpec = computed(() => (props.figureAttrs?.spec ?? null) as CahierFigureSpec | null)
+
+/* ------------------------------------------------- barres (#1369) */
+
+const barsSpec = computed(() => figureSpec.value?.bars ?? null)
+const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
+/** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
+const uniteBarres = computed(() => {
+  const premier = barsSpec.value?.bars[0]?.segments[0]
+  if (!premier) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premier.cell.resource)
+  return celluleUnit(ressource as any, premier.cell)
+})
+const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
+const repere = computed(() => barsSpec.value?.repere ?? null)
+
+function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
+
+function onRepereValeur(ev: Event): void {
+  const brut = (ev.target as HTMLInputElement).value
+  if (brut === '') { changerBarres({ repere: null }); return }
+  const value = Number(brut)
+  if (!Number.isFinite(value)) return
+  changerBarres({ repere: { value, ...(repere.value?.label ? { label: repere.value.label } : {}) } })
+}
+function onRepereLibelle(ev: Event): void {
+  if (!repere.value) return
+  const libelle = (ev.target as HTMLInputElement).value.trim()
+  changerBarres({ repere: { value: repere.value.value, ...(libelle ? { label: libelle } : {}) } })
+}
+function onNomSource(ev: Event): void {
+  changerBarres({ nameSource: (ev.target as HTMLSelectElement).value as NonNullable<CahierFigureSpec['bars']>['nameSource'] })
+}
+function onCouleurSource(ev: Event): void {
+  changerBarres({ colourSource: (ev.target as HTMLSelectElement).value as NonNullable<CahierFigureSpec['bars']>['colourSource'] })
+}
 
 const figureDisplay = computed(() => {
   const spec = figureSpec.value
@@ -393,6 +435,45 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
               <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
+              <template v-if="estFigureBarres">
+                <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
+                <div class="ed-group" aria-label="Orientation">
+                  <span class="ed-panel__label">Orientation</span>
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'lignes'" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })">{{ FIGURE_BARRES_LIGNES_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'colonnes'" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })">{{ FIGURE_BARRES_COLONNES_LABEL }}</button>
+                </div>
+                <div class="ed-field">
+                  <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
+                  <div class="ed-segmented ed-segmented--three">
+                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.sort === 'descendant'" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })">{{ FIGURE_BARRES_TRI_DESCENDANT_LABEL }}</button>
+                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.sort === 'ascendant'" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })">{{ FIGURE_BARRES_TRI_ASCENDANT_LABEL }}</button>
+                    <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.sort === 'manuel'" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })">{{ FIGURE_BARRES_TRI_MANUEL_LABEL }}</button>
+                  </div>
+                </div>
+                <div v-if="echellePourcentDisponible" class="ed-field">
+                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.percentScale" @mousedown.prevent @click="changerBarres({ percentScale: !barsSpec?.percentScale })">{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
+                </div>
+                <div class="ed-field">
+                  <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LABEL }}</span>
+                  <label class="ed-pop__row">{{ FIGURE_BARRES_REPERE_VALEUR_LABEL }} <input data-repere="valeur" type="number" step="any" :value="repere?.value ?? ''" @change="onRepereValeur" /></label>
+                  <label class="ed-pop__row">{{ FIGURE_BARRES_REPERE_LIBELLE_LABEL }} <input data-repere="libelle" type="text" maxlength="80" :value="repere?.label ?? ''" :disabled="!repere" @change="onRepereLibelle" /></label>
+                </div>
+                <div class="ed-field">
+                  <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
+                  <select class="ed-field__input" :value="barsSpec?.nameSource" @change="onNomSource">
+                    <option value="cellule">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</option>
+                    <option value="territoire">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</option>
+                  </select>
+                </div>
+                <div class="ed-field">
+                  <span class="ed-panel__label">{{ FIGURE_BARRES_COULEUR_SOURCE_LABEL }}</span>
+                  <select class="ed-field__input" :value="barsSpec?.colourSource" @change="onCouleurSource">
+                    <option value="cellule">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</option>
+                    <option value="territoire">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</option>
+                  </select>
+                </div>
+              </template>
+              <template v-else>
               <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="ed-figure-row-wrap">
                 <button
                   type="button"
@@ -414,6 +495,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   @click="emit('removeFigureEncoding', enc as FigureEncoding)"
                 >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
               </div>
+              </template>
             </div>
           </div>
 

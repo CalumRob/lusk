@@ -11,6 +11,10 @@
 import { computed, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
+import { acquireCelluleRefs } from '@/atelier/acquisition'
+import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
 import {
   ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT,
   FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
@@ -21,6 +25,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
+  FIGURE_AJOUTER_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_VIDE_TEXT,
 } from '@/cahier/content'
 import { NOMS_THEMES } from '@/fiche/onglets'
 import { THEMES_CANONIQUES } from '@/payload/types'
@@ -28,8 +33,14 @@ import { NOMS_TYPES } from '@/fiche/onglets'
 import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
-import type { CahierFigureSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
+import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
+import { composeFigure, type FigureModel } from './grammar'
+import BarresCanvas from './barres/BarresCanvas.vue'
+import {
+  ajouterBarre, barresVides, empilerSegment, raisonUniteDifferente, segmentDe,
+  uniteIndicateur, uniteVerrouillee,
+} from './barres/brouillon'
 
 const props = withDefaults(defineProps<{
   open: boolean
@@ -43,7 +54,11 @@ const props = withDefaults(defineProps<{
   /** Encodage à ouvrir en premier (clic sur une rangée). */
   targetEncoding?: FigureEncoding | null
   prereglages?: readonly FigurePrereglage[]
-}>(), { spec: null, targetEncoding: null, prereglages: () => FIGURE_PREREGLAGES })
+  /** La référence des territoires : libellés et territoire fixé des barres. */
+  reference?: readonly Territoire[]
+  /** Le territoire du Cahier : défaut des barres et niveau de lecture. */
+  territoire?: Territoire | null
+}>(), { spec: null, targetEncoding: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null })
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec]
@@ -72,6 +87,99 @@ const prereglage = computed<FigurePrereglage>(() =>
 const requiredEncodings = computed<readonly FigureEncoding[]>(() => prereglage.value.encodings)
 function isRequired(enc: FigureEncoding): boolean { return requiredEncodings.value.includes(enc) }
 
+/* ---------------------------------------------- barres : toile et valeurs */
+
+const estBarres = computed(() => prereglage.value.mark === 'bar')
+const draftBars = ref<FigureBarsSpec>(barresVides())
+/** Ce que le prochain choix de Cellule remplira : une nouvelle barre ou une pile. */
+const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barIndex: number }>({ kind: 'nouvelle' })
+const draftCohorts = ref<AdmittedCohort[]>([])
+const valeursChargement = ref(false)
+/** L'unité de la première barre : toute autre unité est grisée, avec la raison. */
+const uniteBarres = computed(() => uniteVerrouillee(draftBars.value, props.discovery as any))
+
+function specBrouillon(): CahierFigureSpec {
+  return {
+    prereglage: prereglage.value.id,
+    mark: prereglage.value.mark,
+    rows: { kind: 'level', level: draftLevel.value },
+    encodings: {},
+    display: props.spec?.display ?? displayedByDefault(),
+    texts: props.spec?.texts ?? {},
+    ...(props.spec?.alignments ? { alignments: props.spec.alignments } : {}),
+    bars: draftBars.value,
+  }
+}
+
+/** Le modèle rendu du brouillon : la toile montre de vraies valeurs, triées, jamais un zéro. */
+const modeleBrouillon = computed<FigureModel | null>(() => {
+  if (!estBarres.value) return null
+  return composeFigure({
+    spec: specBrouillon(),
+    reference: props.reference,
+    cohorts: draftCohorts.value,
+    discovery: props.discovery,
+    cahierTerritory: props.territoire,
+  })
+})
+
+let controleurValeurs: AbortController | null = null
+let sequenceValeurs = 0
+async function acquerirValeurs(): Promise<void> {
+  if (!estBarres.value) return
+  const { missing, kept } = planifierLecturesFigures(
+    [specBrouillon()], draftCohorts.value, props.territoire?.type ?? 'region',
+  )
+  draftCohorts.value = kept
+  if (!missing.length) return
+  controleurValeurs?.abort()
+  const controleur = new AbortController()
+  controleurValeurs = controleur
+  const sequence = ++sequenceValeurs
+  valeursChargement.value = true
+  try {
+    const nouveaux = await acquireCelluleRefs(missing, { discovery: props.discovery as any, signal: controleur.signal })
+    if (sequence !== sequenceValeurs) return
+    draftCohorts.value = [...draftCohorts.value, ...nouveaux]
+  } catch {
+    // Une lecture partielle garde les valeurs déjà lues ; la toile montre l'absence.
+  } finally {
+    if (sequence === sequenceValeurs) valeursChargement.value = false
+  }
+}
+
+watch(
+  () => [JSON.stringify(draftBars.value), props.discovery, props.reference, props.territoire?.territoire, props.open] as const,
+  () => { if (props.open && estBarres.value) void acquerirValeurs() },
+)
+
+/** La raison de griser un indicateur de la liste, ou null quand son unité convient. */
+function raisonUnite(hit: { resource: FigureDiscoveryResource }): string | null {
+  const unite = uniteIndicateur(hit.resource as any, hit.resource.resource_id, hit.resource.cellule?.default_point)
+  return raisonUniteDifferente(uniteBarres.value, unite)
+}
+
+/** Entre la Cellule choisie (coordonnées complètes) dans la toile. */
+function commettreSegment(): boolean {
+  const res = selectedResource.value
+  if (!res) return false
+  const coords = res.cellule?.coordinates ?? []
+  if (!coords.every((c) => !!draftCoords.value[c.name])) return false
+  const segment = segmentDe({ resource: res.resource_id, coordinates: { ...draftCoords.value } })
+  draftBars.value = cibleBarre.value.kind === 'nouvelle'
+    ? ajouterBarre(draftBars.value, segment)
+    : empilerSegment(draftBars.value, cibleBarre.value.barIndex, segment)
+  cibleBarre.value = { kind: 'nouvelle' }
+  resetDetail()
+  return true
+}
+
+function coordonneesCompletes(): boolean {
+  const res = selectedResource.value
+  if (!res) return false
+  return (res.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
+}
+
 function resetDetail(): void {
   selectedResourceId.value = null
   draftCoords.value = {}
@@ -82,24 +190,36 @@ function resetDetail(): void {
 
 function initFromProps(): void {
   const s = props.spec
+  cibleBarre.value = { kind: 'nouvelle' }
   if (s) {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
     draftLevel.value = s.rows.level
     draftEncodings.value = { ...s.encodings }
-    const target = props.targetEncoding
-    const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings
-    activeEncoding.value = target ?? (req[0] ?? 'x')
+    draftBars.value = s.bars ?? barresVides()
+    if (estBarres.value) {
+      activeEncoding.value = null
+    } else {
+      const target = props.targetEncoding
+      const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings
+      activeEncoding.value = target ?? (req[0] ?? 'x')
+    }
   } else {
     const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
     draftPrereglageId.value = first.id
-    draftLevel.value = props.level ?? 'commune'
+    draftBars.value = barresVides()
     draftEncodings.value = {}
-    // insertion : type d'abord, puis premier encodage requis
-    activeEncoding.value = (props.targetEncoding ?? first.encodings[0] ?? 'x') as FigureEncoding
+    if (first.mark === 'bar') {
+      draftLevel.value = props.territoire?.type ?? 'region'
+      activeEncoding.value = null
+    } else {
+      draftLevel.value = props.level ?? 'commune'
+      // insertion : type d'abord, puis premier encodage requis
+      activeEncoding.value = (props.targetEncoding ?? first.encodings[0] ?? 'x') as FigureEncoding
+    }
   }
   resetDetail()
   // if editing, load the active encoding's current cell into detail
-  if (s) loadEncodingIntoDetail(activeEncoding.value)
+  if (s && !estBarres.value) loadEncodingIntoDetail(activeEncoding.value)
 }
 
 watch(() => props.open, (open) => { if (open) initFromProps() }, { immediate: true })
@@ -263,6 +383,11 @@ function chooseResource(hit: ResourceHit): void {
   // Indicators with details: stay and show details (defaults preselected).
   // Indicators without details: apply and move on at once.
   const hasDetails = (r.cellule?.coordinates ?? []).length > 0
+  if (estBarres.value) {
+    if (!hasDetails) commettreSegment()
+    else if (isPhone()) mobileStep.value = 'details'
+    return
+  }
   const enc = activeEncoding.value
   if (enc && !hasDetails) {
     draftEncodings.value = { ...draftEncodings.value, [enc]: { resource: r.resource_id, coordinates: { ...coords } } }
@@ -285,6 +410,10 @@ const selectedLabel = computed(() => {
 
 const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
+  if (estBarres.value) {
+    if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
+    return cibleBarre.value.kind === 'nouvelle' ? FIGURE_AJOUTER_LABEL : FIGURE_BARRES_EMPILER_LABEL
+  }
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
   if (!res) return FIGURE_VALIDER_LABEL
@@ -344,6 +473,7 @@ function applyCurrentToEncoding(): boolean {
 }
 
 function confirmEncoding(): void {
+  if (estBarres.value) { commettreSegment(); return }
   if (!applyCurrentToEncoding()) return
   const next = nextEncoding(activeEncoding.value)
   if (next) {
@@ -370,14 +500,26 @@ function effectiveCell(enc: FigureEncoding): FigureCell | null | undefined {
 const missingRequired = computed<FigureEncoding[]>(() =>
   requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
-const canValidate = computed(() => missingRequired.value.length === 0)
+const canValidate = computed(() => (estBarres.value
+  ? draftBars.value.bars.length > 0
+  : missingRequired.value.length === 0))
 
 const validationReason = computed(() => {
+  if (estBarres.value) return draftBars.value.bars.length ? null : FIGURE_BARRES_VIDE_TEXT
   const m = missingRequired.value[0]
   return m ? figureManqueLabel(m) : null
 })
 
 function validate(): void {
+  if (estBarres.value) {
+    if (selectedResource.value && coordonneesCompletes()) commettreSegment()
+    if (!draftBars.value.bars.length) return
+    emit('save', {
+      ...specBrouillon(),
+      ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
+    })
+    return
+  }
   // if there is a pending selection in detail for the active encoding, apply it first when valid
   if (activeEncoding.value && selectedResource.value) {
     const res = selectedResource.value
@@ -423,6 +565,16 @@ function onCancel(): void { emit('cancel') }
 function onPrereglageChange(id: string): void {
   draftPrereglageId.value = id
   const next = props.prereglages.find((p) => p.id === id) ?? props.prereglages[0]!
+  if (next.mark === 'bar') {
+    draftEncodings.value = {}
+    draftBars.value = props.spec?.bars ?? barresVides()
+    draftLevel.value = props.territoire?.type ?? 'region'
+    activeEncoding.value = null
+    cibleBarre.value = { kind: 'nouvelle' }
+    resetDetail()
+    return
+  }
+  draftBars.value = barresVides()
   // keep encodings that still apply
   const kept: Partial<Record<FigureEncoding, FigureCell | null>> = {}
   for (const enc of next.encodings) {
@@ -461,7 +613,7 @@ function startInsert(): void {
   selectEncoding(first)
 }
 
-const isInsertStart = computed(() => !props.spec && activeEncoding.value === null)
+const isInsertStart = computed(() => !props.spec && activeEncoding.value === null && !estBarres.value)
 
 function onLevelChange(next: FigureLevel): void {
   draftLevel.value = next
@@ -494,7 +646,21 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <div class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+      <BarresCanvas
+        v-if="estBarres"
+        :spec="draftBars"
+        :modele="modeleBrouillon?.bars ?? null"
+        :reference="props.reference"
+        :cahier="props.territoire"
+        :unite="uniteBarres"
+        :loading="valeursChargement"
+        :cible="cibleBarre"
+        @update:spec="draftBars = $event"
+        @ajouter="cibleBarre = { kind: 'nouvelle' }"
+        @empiler="(index: number) => (cibleBarre = { kind: 'segment', barIndex: index })"
+      />
+
+      <div v-else class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
         <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="choix-donnees__enc-cell">
           <button
             type="button"
@@ -519,7 +685,7 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <label class="choix-donnees__niveau">
+      <label v-if="!estBarres" class="choix-donnees__niveau">
         <span>{{ FIGURE_NIVEAU_LABEL }}</span>
         <select :value="draftLevel" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
           <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
@@ -568,11 +734,15 @@ function onLevelChange(next: FigureLevel): void {
                   <button
                     type="button"
                     class="choix-donnees__item"
+                    :class="{ 'choix-donnees__item--grise': Boolean(raisonUnite(hit)) }"
                     :aria-pressed="selectedResourceId === hit.resource.resource_id"
+                    :disabled="Boolean(raisonUnite(hit))"
+                    :title="raisonUnite(hit) ?? undefined"
                     @click="chooseResource(hit)"
                   >
                     <span class="choix-donnees__item-label">{{ (() => { const lbl = celluleLabel(hit.resource, { resource: hit.resource.resource_id, coordinates: hit.resource.cellule?.default_point ?? {} }); return lbl.resourceLabel || lbl.coordinateLabels.join(' · '); })() }}</span>
                     <span v-if="hit.matchedDetail" class="choix-donnees__item-detail">{{ hit.matchedDetail }}</span>
+                    <span v-if="raisonUnite(hit)" class="choix-donnees__item-raison">{{ raisonUnite(hit) }}</span>
                   </button>
                 </li>
               </ul>
@@ -671,6 +841,8 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__item:hover, .choix-donnees__item:focus-visible { background: color-mix(in srgb, var(--ink) 5%, transparent); outline: none; }
 .choix-donnees__item[aria-pressed="true"] { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .choix-donnees__item-label { font: 500 0.92rem/1.3 var(--font-body); }
+.choix-donnees__item--grise, .choix-donnees__item:disabled { color: var(--text-secondary); cursor: not-allowed; opacity: 0.6; }
+.choix-donnees__item-raison { font: 400 0.78rem/1.3 var(--font-body); color: var(--text-secondary); font-style: italic; }
 .choix-donnees__item-detail { font: 400 0.8rem/1.3 var(--font-body); color: var(--text-secondary); }
 .choix-donnees__vide { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
 .choix-donnees__resultat { display: grid; gap: 2px; padding: 0.5rem 0.6rem; border: 1px solid var(--red-soft); }

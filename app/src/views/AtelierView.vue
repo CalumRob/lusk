@@ -701,6 +701,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
+                @set-figure-bars="(change: any) => editorRef!.toolbarActions.setFigureBars(change)"
               />
             </div>
           </aside>
@@ -812,6 +813,8 @@ onBeforeRouteLeave(async () => { await flush() })
         :level="'commune'"
         :spec="null"
         :target-encoding="null"
+        :reference="reference ?? []"
+        :territoire="territoire"
         @retry="() => void chargerCatalogue()"
         @save="enregistrerFigure"
         @cancel="constructeurOuvert = false"
@@ -827,6 +830,8 @@ onBeforeRouteLeave(async () => { await flush() })
         :level="((editorRef?.toolbarState?.figureSpec as any)?.rows?.level ?? 'commune')"
         :spec="(editorRef?.toolbarState?.figureSpec as any) ?? null"
         :target-encoding="(figureEditEncoding as any)"
+        :reference="reference ?? []"
+        :territoire="territoire"
         @retry="() => void chargerCatalogue()"
         @save="appliquerFigure"
         @cancel="figureEditOuvert = false; figureEditEncoding = null"

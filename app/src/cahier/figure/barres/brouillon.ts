@@ -13,6 +13,22 @@ import { figureUniteDifferenteLabel } from '../../content'
 import type { FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding } from './types'
 import type { FigureCell } from '../types'
 
+/** Un changement de la part Barres depuis la boîte à outils ; `repere: null` le retire. */
+export type ChangementBarres = Partial<Omit<FigureBarsSpec, 'repere'>> & {
+  repere?: FigureBarsSpec['repere'] | null
+}
+
+/** Applique un changement de la boîte à outils à la part Barres. */
+export function changerBarres(spec: FigureBarsSpec, change: ChangementBarres): FigureBarsSpec {
+  const { repere, ...reste } = change
+  const next: FigureBarsSpec = { ...spec, ...reste }
+  if ('repere' in change) {
+    if (repere) next.repere = repere
+    else delete next.repere
+  }
+  return next
+}
+
 /** La part Barres d'une nouvelle Figure : vide, en colonnes, dans l'ordre de l'auteur. */
 export function barresVides(): FigureBarsSpec {
   return { bars: [], orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule' }
@@ -90,7 +106,7 @@ export function raisonUniteDifferente(verrouillee: string | null, unite: string 
 export function uniteIndicateur(
   resource: DiscoveryResource | undefined,
   resourceId: string,
-  defaultPoint: Record<string, string> | undefined,
+  defaultPoint: Record<string, string> | null | undefined,
 ): string | null {
   if (!resource) return null
   return celluleUnit(resource, { resource: resourceId, coordinates: defaultPoint ?? {} })

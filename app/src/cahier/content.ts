@@ -200,8 +200,8 @@ export const FIGURE_MARQUE_NON_RENDUE_TEXT = 'Ce type de figure n’est pas enco
 /* --------------------------------------------------- Barres (#1369) */
 
 export const FIGURE_BARRES_LABEL = 'Barres'
-export const FIGURE_BARRES_DESCRIPTION = 'Comparer des indicateurs de même unité : une barre par Cellule, ou une pile.'
-export const FIGURE_BARRES_VIDE_TEXT = 'Aucune barre : ajoutez une Cellule.'
+export const FIGURE_BARRES_DESCRIPTION = 'Comparer des indicateurs de même unité : une barre par indicateur, ou une pile.'
+export const FIGURE_BARRES_VIDE_TEXT = 'Aucune barre : ajoutez un indicateur.'
 export const FIGURE_BARRES_AJOUTER_LABEL = 'Ajouter une barre'
 export const FIGURE_BARRES_EMPILER_LABEL = 'Empiler'
 export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
@@ -218,7 +218,7 @@ export const FIGURE_BARRES_REPERE_LIBELLE_LABEL = 'Libellé court du repère'
 export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
 export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
 export const FIGURE_BARRES_COULEUR_SOURCE_LABEL = 'Couleur des barres'
-export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Cellule'
+export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Indicateur'
 export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
 export const FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL = 'Territoire du Cahier'
 export const FIGURE_BARRES_NON_DISPONIBLE_LABEL = 'non disponible'
@@ -310,6 +310,7 @@ export function figureSeuilChoisiLabel(valeur: string): string {
   return `${FIGURE_SEUIL_CHOISI_PREFIX} ${valeur}`
 }
 export const FIGURE_CHOISIR_LABEL = 'Choisir…'
+export const FIGURE_AJOUTER_LABEL = 'Ajouter'
 export const FIGURE_AUCUNE_LABEL = 'Aucune'
 export const FIGURE_VALIDER_LABEL = 'Valider'
 export const FIGURE_SUIVANT_LABEL = 'Suivant'
