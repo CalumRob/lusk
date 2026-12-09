@@ -85,11 +85,28 @@ THEMES_SANS_LECTURE <- c("mobilite", "programmes")
 # le producteur et les tests — jamais un `if (theme == "mobilite")` recopié.
 theme_sans_lecture <- function(theme) theme %in% THEMES_SANS_LECTURE
 
-# lire_theme_metadata / publier_theme_metadata ---------------------------------
-# Le lecteur du fichier épinglé et le seam de publication vivent dans
-# publier_theme_metadata.R — le contrat (valider_theme_metadata, les registres
-# ci-dessus) est ici, la publication est là (la même séparation que
-# theme_programmes.R : le contrat d'un côté, publier_programmes de l'autre).
+# lire_theme_metadata -----------------------------------------------------------
+# Le lecteur du fichier épinglé de métadonnées du thème : le JSON canonique
+# sous inst/extdata/theme-metadata/theme_<theme>.json. Déplacé ici depuis
+# publier_theme_metadata.R avec la suppression de la publication v1 (#1354).
+lire_theme_metadata <- function(theme, chemin = NULL) {
+  if (is.null(chemin)) {
+    chemin <- system.file("extdata", "theme-metadata",
+                          paste0("theme_", theme, ".json"),
+                          package = "lusk")
+  }
+  if (is.na(chemin) || !nzchar(chemin) || !file.exists(chemin)) {
+    stop(sprintf(
+      paste0(
+        "Métadonnées du thème — « %s » : fichier épinglé theme_%s.json ",
+        "introuvable sous inst/extdata/theme-metadata/ — jamais un fichier de ",
+        "métadonnées fabriqué à la volée."
+      ),
+      theme, theme
+    ), call. = FALSE)
+  }
+  jsonlite::fromJSON(chemin, simplifyVector = FALSE)
+}
 
 # verifier_parite_trajectoires ---------------------------------------------------
 # La parité trajectoires ↔ faits COMMITTÉS (#438) — le miroir exact de

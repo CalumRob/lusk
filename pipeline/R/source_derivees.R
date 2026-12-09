@@ -3,6 +3,42 @@
 # surrogate raw id. Its producer declares the ordered inputs; the shared freeze
 # resolver reads each fingerprint where it already lives and records each leaf.
 
+# Producer-side lineage helpers moved out of the deleted v1 publication
+# modules (#1354): the AEDAR manifest lookup, the provenance source reader and
+# the typed release-freeze error remain the single implementation.
+
+NOM_MANIFESTE_COMPARAISON_AEDAR <- "aedar_comparison_manifest.json"
+
+# Où la sortie porte ses fichiers canoniques AEDAR : le PREMIER répertoire
+# candidat qui les a tous, sinon NULL.
+localiser_aedar_sortie <- function(sortie) {
+  candidats <- c(file.path(sortie, "aedar"),
+                 file.path(sortie, "aedar", "canonical"),
+                 file.path(sortie, "data", "processed", "aedar"),
+                 Sys.getenv("LUSK_AEDAR_CANONICAL_DIR", unset = file.path("data", "processed", "aedar")))
+  for (candidat in candidats)
+    if (all(file.exists(file.path(candidat, AEDAR_CANONICAL_FILES)))) return(candidat)
+  NULL
+}
+
+sources_provenance_ressource <- function(provenance) {
+  if (is.null(provenance)) return(character())
+  if (is.data.frame(provenance)) {
+    if (!"source_id" %in% names(provenance)) return(character())
+    ids <- as.character(provenance$source_id)
+  } else if (is.list(provenance) && !is.null(provenance$source_id)) {
+    ids <- as.character(unlist(provenance$source_id, use.names = FALSE))
+  } else return(character())
+  unique(ids[!is.na(ids) & nzchar(ids)])
+}
+
+erreur_gel_release <- function(raison, message) {
+  structure(
+    list(message = message, call = NULL, raison = raison),
+    class = c("erreur_gel_release", "error", "condition")
+  )
+}
+
 declarations_sources_derivees <- function() stats::setNames(list(
   ocsge_reseaux_routiers = declaration_source_derivee_ocsge(),
   raccordement_gtfs_national = declaration_source_derivee_raccordement(),
