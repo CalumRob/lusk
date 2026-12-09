@@ -201,6 +201,7 @@ const CahierDocNodes = defineComponent({
             key: i,
             class: 'cahier-figure-node cahier-figure',
             'data-cahier-figure': '',
+            'data-mark': model.mark,
             'data-largeur': String(figureAttrs.width ?? 'full'),
             'data-align': String(figureAttrs.align ?? 'left'),
             'data-hauteur': String(figureAttrs.height ?? 'normal'),
