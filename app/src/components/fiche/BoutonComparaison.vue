@@ -240,9 +240,6 @@ function choisir(entree: EntreeMenu): void {
   outline-offset: 2px;
 }
 
-/* Menu papier, bordé comme le dialog du Cahier — pas de chrome générique. */
-}
-
 @media (prefers-reduced-motion: reduce) {
   .bouton-comparaison__fleche {
     transition: none;
