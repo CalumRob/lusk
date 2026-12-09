@@ -97,3 +97,66 @@ describe('Schema document - image et marques (1316/1317)', () => {
     expect(documentInvalidPath(doc)).not.toBeNull()
   })
 })
+
+describe('Schema document - figure couleurs.scale (#1336)', () => {
+  const figure = {
+    type: 'figure',
+    attrs: {
+      spec: {
+        prereglage: 'nuage',
+        mark: 'point',
+        rows: { kind: 'level', level: 'commune' },
+        encodings: {
+          x: { resource: 'a', coordinates: { c: '1' } },
+          y: { resource: 'b', coordinates: { c: '2' } },
+          colour: { resource: 'c', coordinates: { c: '3' } },
+        },
+        display: { title: true, axisTitles: true, legend: true, sources: true },
+        texts: {},
+        colours: {
+          scale: { preset: 'terracotta', mode: 'classes', classes: 5 },
+        },
+      },
+      id: 'f1',
+    },
+    content: [
+      { type: 'figureTitle', attrs: { auto: true } },
+      { type: 'figureSubtitle', attrs: { auto: true } },
+      { type: 'figureAxisX', attrs: { auto: true } },
+      { type: 'figureAxisY', attrs: { auto: true } },
+      { type: 'figureLegend', attrs: { auto: true } },
+      { type: 'figureSource', attrs: { auto: true } },
+    ],
+  }
+
+  it('accepte une échelle séquentielle', () => {
+    const doc = { type: 'doc', content: [figure] }
+    expect(documentInvalidPath(doc)).toBeNull()
+  })
+
+  it('accepte une échelle divergente avec seuil choisi', () => {
+    const doc = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { preset: 'corail-indigo', mode: 'continu', classes: 4, center: { kind: 'value', value: 50 } } } } } }] }
+    expect(documentInvalidPath(doc)).toBeNull()
+  })
+
+  it('accepte une échelle personnalisée à 2 ou 3 teintes et le milieu de l\'étendue', () => {
+    const withScale = (scale: unknown) => ({ type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale } } } }] })
+    expect(documentInvalidPath(withScale({ preset: 'personnalise', mode: 'classes', classes: 6, colors: ['#fff', '#000'] }))).toBeNull()
+    expect(documentInvalidPath(withScale({ preset: 'personnalise', mode: 'classes', classes: 4, colors: ['#00f', '#fff', '#f00'], center: { kind: 'milieu' } }))).toBeNull()
+    expect(documentInvalidPath(withScale({ preset: 'corail-indigo', mode: 'classes', classes: 5, center: { kind: 'zero' } }))).toBeNull()
+  })
+
+  it('refuse une échelle avec mauvaises bornes/couleurs', () => {
+    const bad = { type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 3 } } } } }] }
+    expect(documentInvalidPath(bad)).toContain('colours.scale.classes')
+  })
+
+  it('refuse un préréglage inconnu, des couleurs hors personnalisé, un centre sur une séquentielle', () => {
+    const withScale = (scale: unknown) => ({ type: 'doc', content: [{ ...figure, attrs: { ...figure.attrs, spec: { ...figure.attrs.spec, colours: { scale } } } }] })
+    expect(documentInvalidPath(withScale({ preset: 'inconnu', mode: 'classes', classes: 5 }))).toContain('colours.scale.preset')
+    expect(documentInvalidPath(withScale({ preset: 'personnalise', mode: 'classes', classes: 5 }))).toContain('colours.scale.colors')
+    expect(documentInvalidPath(withScale({ preset: 'terracotta', mode: 'classes', classes: 5, colors: ['#fff', '#000'] }))).toContain('colours.scale.colors')
+    expect(documentInvalidPath(withScale({ preset: 'terracotta', mode: 'classes', classes: 5, center: { kind: 'zero' } }))).toContain('colours.scale.center')
+    expect(documentInvalidPath(withScale({ preset: 'corail-indigo', mode: 'classes', classes: 5, center: { kind: 'zero', value: 3 } }))).toContain('colours.scale.center')
+  })
+})

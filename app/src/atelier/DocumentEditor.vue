@@ -11,10 +11,11 @@ import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
 import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
-import { composeFigure } from '@/cahier/figure/grammar'
+import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
+import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
-import type { CahierFigureSpec, FigureColours, FigureDisplay } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
@@ -222,49 +223,69 @@ const figureAttrs = computed(() => {
 })
 const figureEditEncoding = ref<string | null>(null)
 watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
+
+/**
+ * Le modèle composé de la Figure sélectionnée, calculé une fois par
+ * (spec sans les couleurs, cohortes, référence, découverte) : une échelle
+ * change sans relire les données, elle recolore le modèle déjà composé.
+ */
+let modeleCacheBase = ''
+let modeleCacheCouleurs = ''
+let modeleCacheCohortes: readonly unknown[] | null = null
+let modeleCacheReference: readonly unknown[] | null = null
+let modeleCacheDiscovery: readonly unknown[] | null = null
+let modeleCache: import('@/cahier/figure/grammar').FigureModel | null = null
+function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | null {
+  const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
+  if (!spec || !figureCtx) return null
+  const reference = figureCtx.reference.value as readonly unknown[] | null
+  const cohorts = figureCtx.cohorts.value as readonly unknown[]
+  const discovery = figureCtx.discovery.value
+  if (!reference || !discovery) return null
+  const base = JSON.stringify({ ...spec, colours: undefined })
+  const couleurs = JSON.stringify(spec.colours ?? null)
+  const memeDonnees = modeleCache !== null && base === modeleCacheBase &&
+    cohorts === modeleCacheCohortes && reference === modeleCacheReference && discovery === modeleCacheDiscovery
+  if (memeDonnees) {
+    if (couleurs !== modeleCacheCouleurs) {
+      modeleCacheCouleurs = couleurs
+      modeleCache = recolourFigure(modeleCache!, spec)
+        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+    }
+    return modeleCache
+  }
+  modeleCacheBase = base
+  modeleCacheCouleurs = couleurs
+  modeleCacheCohortes = cohorts
+  modeleCacheReference = reference
+  modeleCacheDiscovery = discovery as readonly unknown[]
+  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+  return modeleCache
+}
+
 const figureMarkColor = computed(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   return spec?.colours?.mark ?? null
 })
-const figureCategories = computed(() => {
+const figureCategories = computed(() => categoriesFigure(
+  (figureAttrs.value?.spec ?? null) as CahierFigureSpec | null,
+  selectedFigureModel(),
+))
+/** Numérique ou catégorielle, depuis les données de la Couleur, jamais d'une liste. */
+const figureColourType = computed(() => typeCouleurFigure(
+  (figureAttrs.value?.spec ?? null) as CahierFigureSpec | null,
+  selectedFigureModel(),
+))
+
+/** L'étendue des valeurs de Couleur montrées, pour dessiner la barre identique à la légende. */
+const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
-  if (!spec || !spec.encodings?.colour || !figureCtx) return [] as Array<{ key: string; label: string; color: string }>
-  const colourCell = spec.encodings.colour
-  try {
-    const model = composeFigure({
-      spec,
-      reference: (figureCtx.reference.value ?? []) as any,
-      cohorts: (figureCtx.cohorts.value ?? []) as any,
-      discovery: (figureCtx.discovery.value ?? []) as any,
-    }) as any
-    // try model colour domain/palette
-    const colour = model?.colour
-    const domain = Array.isArray(colour?.domain) ? colour.domain : []
-    const palette = Array.isArray(colour?.palette) ? colour.palette : []
-    let labels: string[] = domain.map((v: unknown) => String(v))
-    // fallback: distinct values from cohort rows for the colour cell
-    if (!labels.length) {
-      const cell = colourCell
-      const cohorts = (figureCtx.cohorts.value ?? []) as any[]
-      const match = cohorts.find((c: any) => c?.cell?.resource === cell.resource && JSON.stringify(c?.cell?.coordinates ?? {}) === JSON.stringify(cell.coordinates ?? {}))
-      const rows = Array.isArray(match?.rows) ? match.rows : []
-      const vals = rows.map((r: any) => r?.value).filter((v: any) => v !== null && v !== undefined) as unknown[]
-      const uniq: string[] = [...new Set(vals.map((v: any) => String(v)))] as string[]
-      labels = uniq
-    }
-    // final fallback: if colour encoding exists but no data, show the encoding's own label as a single category
-    if (!labels.length) {
-      const res = ((figureCtx.discovery.value ?? []) as any[]).find((r: any) => r.resource_id === colourCell.resource)
-      labels = [res?.label ?? colourCell.resource]
-    }
-    return labels.map((label: string, i: number) => ({
-      key: String(label),
-      label: String(label),
-      color: spec?.colours?.categories?.[String(label)] ?? palette[i % Math.max(1, palette.length)] ?? ['#57726f','#b36a5e','#6aa0a0','#c2a13d','#7a6a9a','#5f8f6a'][i % 6],
-    }))
-  } catch {
-    return [] as Array<{ key: string; label: string; color: string }>
-  }
+  if (!spec?.encodings?.colour) return null
+  const values = (selectedFigureModel()?.points ?? [])
+    .map((point) => point.colourValue)
+    .filter((value): value is number => value !== undefined && Number.isFinite(value))
+  if (!values.length) return null
+  return { min: Math.min(...values), max: Math.max(...values) }
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
@@ -322,6 +343,8 @@ const toolbarState = computed(() => ({
   figureAttrs: figureAttrs.value,
   figureMarkColor: figureMarkColor.value,
   figureCategories: figureCategories.value,
+  figureColourType: figureColourType.value,
+  figureColourDomain: figureColourDomain.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -390,6 +413,23 @@ const toolbarActions = {
     else spec.colours = colours
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
+  setFigureColours: (change: { scale?: unknown | null; categories?: Record<string, string> | null }) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specAvecCouleurs(spec, change as any) })
+  },
+  /** Retire une variable : la Cellule et, pour Couleur, l'échelle qui la décrit. */
+  removeFigureEncoding: (encoding: FigureEncoding) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
+  },
   editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
     const ed = editor.value
@@ -447,6 +487,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-attrs="figureAttrs"
         :figure-mark-color="figureMarkColor"
         :figure-categories="figureCategories"
+        :figure-colour-type="figureColourType"
+        :figure-colour-domain="figureColourDomain"
         :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
@@ -479,6 +521,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
         @set-figure-category-color="(key: string, v: string | null) => toolbarActions.setFigureCategoryColor(key, v)"
+        @set-figure-colours="(v: { scale?: unknown | null; categories?: Record<string, string> | null }) => toolbarActions.setFigureColours(v)"
+        @remove-figure-encoding="(enc: FigureEncoding) => toolbarActions.removeFigureEncoding(enc)"
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"

@@ -236,6 +236,40 @@ export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
 export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
 export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
+
+/* --------------------------------------------- Échelles de couleur (#1336) */
+
+export const FIGURE_ECHELLE_SEQUENTIELLE_LABEL = 'Séquentielle'
+export const FIGURE_ECHELLE_DIVERGENTE_LABEL = 'Divergente'
+export const FIGURE_PALETTES_LABEL = 'Palettes'
+export const FIGURE_PERSONNALISE_LABEL = 'Personnalisé…'
+export const FIGURE_TEINTES_PANEL_LABEL = 'Teintes de l’échelle'
+export const FIGURE_CATEGORIES_LABEL = 'Catégories'
+export const FIGURE_COULEUR_REPERE_LABEL = 'Couleur du repère'
+export const FIGURE_COULEUR_CATEGORIE_LABEL = 'Couleur de catégorie'
+export const FIGURE_CLASSES_LABEL = 'Classes'
+export const FIGURE_CONTINU_LABEL = 'Continu'
+export const FIGURE_RENDU_LABEL = 'Rendu'
+export const FIGURE_CLASSES_NOMBRE_LABEL = 'Nombre de classes'
+export const FIGURE_TEINTES_LABEL = 'Teintes'
+export const FIGURE_TEINTE_DEBUT_LABEL = 'Début'
+export const FIGURE_TEINTE_FIN_LABEL = 'Fin'
+export const FIGURE_TEINTE_BAS_LABEL = 'Bas'
+export const FIGURE_TEINTE_MILIEU_LABEL = 'Milieu'
+export const FIGURE_TEINTE_HAUT_LABEL = 'Haut'
+export const FIGURE_MILIEU_LABEL = 'Centre'
+export const FIGURE_MILIEU_ETENDUE_LABEL = 'Milieu de l’étendue'
+export const FIGURE_MILIEU_ZERO_LABEL = 'Zéro'
+export const FIGURE_MILIEU_VALEUR_LABEL = 'Valeur'
+export const FIGURE_REGLAGES_AVANCES_LABEL = 'Réglages avancés'
+export const FIGURE_SEUIL_CHOISI_PREFIX = 'Seuil choisi :'
+export const FIGURE_VALEUR_SEUIL_LABEL = 'Valeur du seuil'
+/** L'action qui retire une variable d'une Figure (la Couleur comprise). */
+export const FIGURE_RETIRER_VARIABLE_LABEL = '× Retirer'
+
+export function figureSeuilChoisiLabel(valeur: string): string {
+  return `${FIGURE_SEUIL_CHOISI_PREFIX} ${valeur}`
+}
 export const FIGURE_CHOISIR_LABEL = 'Choisir…'
 export const FIGURE_AUCUNE_LABEL = 'Aucune'
 export const FIGURE_VALIDER_LABEL = 'Valider'

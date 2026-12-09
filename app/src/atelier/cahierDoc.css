@@ -105,6 +105,7 @@
     "chart"
     "axisx"
     "legend"
+    "colourscale"
     "source";
   row-gap: 0;
   align-items: start;
@@ -141,6 +142,11 @@
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
 /* ProseMirror's empty-block break is a flex item here; it would add a second gap. */
 .cahier-doc .cahier-figure-text--legend > br.ProseMirror-trailingBreak { display: none; }
+.cahier-doc .cahier-figure__colour-scale { grid-area: colourscale; }
+/* Le titre de la légende numérique est le texte de légende éditable : plus de
+   pastille de série devant lui, et la barre garde sa propre rangée. */
+.cahier-doc [data-colour-scale] .cahier-figure-text--legend { padding-inline-start: 0; }
+.cahier-doc [data-colour-scale] .cahier-figure-text--legend::before { display: none; }
 .cahier-doc .cahier-figure-text--source {
   grid-area: source;
   margin-top: 8px;
@@ -166,6 +172,7 @@
 .cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-x,
 .cahier-doc [data-cahier-figure][data-hide-axes] .cahier-figure-text--axis-y,
 .cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-text--legend,
+.cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure__colour-scale,
 .cahier-doc [data-cahier-figure][data-hide-legend] .cahier-figure-legend-area,
 .cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-text--source,
 .cahier-doc [data-cahier-figure][data-hide-sources] .cahier-figure-sources-area { display: none !important; }

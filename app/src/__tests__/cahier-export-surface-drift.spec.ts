@@ -94,6 +94,7 @@ const PRODUCERS: Readonly<Record<string, readonly string[]>> = {
   '.cahier-evidence-source': [
     'CahierEvidenceSource.vue', 'CahierBlankMapSlots.vue',
     'CahierContinuousMapLegend.vue', 'CahierMobiliteSection.vue',
+    'CahierColourScaleLegend.vue',
   ],
   // neutralised presentation containers
   '.concept-group': ['VarianteCahierLibre.vue'],

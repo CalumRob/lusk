@@ -222,4 +222,113 @@ describe('DataChooser (#1327)', () => {
     const validate = w.findAll('button').find((b) => b.text() === 'Valider')!
     expect(validate.attributes('disabled')).toBeUndefined()
   })
+
+  it('« × Retirer » seulement sur les encodages optionnels du Prereglage (#1336)', async () => {
+    const spec: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: {
+        x: { resource: 'densite', coordinates: {} },
+        y: { resource: 'densite', coordinates: {} },
+        colour: { resource: 'densite', coordinates: {} },
+      },
+      display: { title: true, axisTitles: true, legend: true, sources: true },
+      texts: {},
+    }
+    const parEncodage = (w: ReturnType<typeof mountChooser>, nom: string) =>
+      w.findAll('.choix-donnees__enc-cell').find((cell) => cell.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+
+    const w = mountChooser({ spec, targetEncoding: 'x' })
+    // nuage : X et Y requis (jamais retirables), Taille et Couleur optionnels.
+    expect(parEncodage(w, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+    expect(parEncodage(w, 'Taille').find('.choix-donnees__enc-retirer').exists()).toBe(false) // pas de valeur
+    expect(parEncodage(w, 'Couleur').find('.choix-donnees__enc-retirer').exists()).toBe(true)
+
+    // Le même document avec un Prereglage qui ne requiert que Y : X devient optionnel.
+    const customPrereglage = { id: 'custom', label: 'Perso', description: 'desc', mark: 'point' as const, encodings: ['y'] as const }
+    const w2 = mountChooser({ spec: { ...spec, prereglage: 'custom' }, prereglages: [customPrereglage], targetEncoding: 'x' })
+    expect(parEncodage(w2, 'X').find('.choix-donnees__enc-retirer').exists()).toBe(true)
+    expect(parEncodage(w2, 'Y').find('.choix-donnees__enc-retirer').exists()).toBe(false)
+  })
+
+  describe('« Suivant » pour tous les encodages (ordre déclaré du Prereglage)', () => {
+    const specXrempli: CahierFigureSpec = {
+      prereglage: 'nuage',
+      mark: 'point',
+      rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { resource: 'densite', coordinates: {} } },
+      display: { title: true, axisTitles: true, legend: true, sources: true },
+      texts: {},
+    }
+    const suivant = (w: ReturnType<typeof mountChooser>) => w.findAll('button').find((b) => b.text().startsWith('Suivant'))
+    const encBouton = (w: ReturnType<typeof mountChooser>, nom: string) =>
+      w.findAll('.choix-donnees__enc').find((b) => b.find('.choix-donnees__enc-nom').text().startsWith(nom))!
+    async function choisirAedar(w: ReturnType<typeof mountChooser>) {
+      const item = w.findAll('.choix-donnees__item').find((b) => b.text().toLowerCase().includes('quipements') || b.text().toLowerCase().includes('boulangerie'))
+      expect(item, 'aedar item').toBeTruthy()
+      await item!.trigger('click')
+    }
+    async function choisirPharmacie(w: ReturnType<typeof mountChooser>) {
+      const pharmacie = w.findAll('.choix-donnees__valeur').find((b) => b.text().includes('Pharmacie'))
+      expect(pharmacie, 'Pharmacie').toBeTruthy()
+      await pharmacie!.trigger('click')
+    }
+
+    it('Y avec details offre « Suivant : Taille » et applique les details de Y', async () => {
+      const w = mountChooser({ spec: specXrempli, targetEncoding: 'y' })
+      await choisirAedar(w)
+      await choisirPharmacie(w)
+      expect(suivant(w)?.text()).toBe('Suivant : Taille')
+      await suivant(w)!.trigger('click')
+      // Les details de Y sont entrés dans le brouillon : Valider les porte.
+      const valider = w.findAll('button').find((b) => b.text() === 'Valider')!
+      expect(valider.attributes('disabled')).toBeUndefined()
+      await valider.trigger('click')
+      const saved = (w.emitted('save') as [CahierFigureSpec][])[0]![0]
+      expect(saved.encodings.y?.resource).toBe('aedar_territorial_aggregates')
+      expect(saved.encodings.y?.coordinates.typequ).toBe('PHARMACIE')
+    })
+
+    it('un clic dans la bande garde les choix en cours', async () => {
+      const w = mountChooser({ spec: specXrempli, targetEncoding: 'y' })
+      await choisirAedar(w)
+      await choisirPharmacie(w)
+      await encBouton(w, 'Couleur').trigger('click')
+      await encBouton(w, 'Y').trigger('click')
+      const pressed = w.findAll('.choix-donnees__valeur').find((b) => b.attributes('aria-pressed') === 'true')
+      expect(pressed?.text()).toContain('Pharmacie')
+    })
+
+    it('le dernier encodage n offre pas « Suivant », seulement Valider', async () => {
+      const spec: CahierFigureSpec = {
+        ...specXrempli,
+        encodings: {
+          x: { resource: 'densite', coordinates: {} },
+          y: { resource: 'densite', coordinates: {} },
+          size: { resource: 'densite', coordinates: {} },
+          colour: { resource: 'densite', coordinates: {} },
+        },
+      }
+      const w = mountChooser({ spec, targetEncoding: 'colour' })
+      expect(suivant(w)).toBeUndefined()
+      expect(w.findAll('button').some((b) => b.text() === 'Valider')).toBe(true)
+    })
+
+    it('un indicateur sans details montre aussi « Suivant : Taille »', async () => {
+      const w = mountChooser({ spec: specXrempli, targetEncoding: 'y' })
+      await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
+      expect(suivant(w)?.text()).toBe('Suivant : Taille')
+    })
+
+    it('la garde des encodages requis pour Valider ne change pas', async () => {
+      const w = mountChooser({ targetEncoding: 'y' })
+      await choisirAedar(w)
+      await choisirPharmacie(w)
+      const valider = w.findAll('button').find((b) => b.text() === 'Valider')!
+      expect(valider.attributes('disabled')).toBeDefined() // X manque toujours
+      expect(w.text()).toContain('Choisissez X')
+    })
+  })
 })

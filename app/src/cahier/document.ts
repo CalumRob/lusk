@@ -9,7 +9,11 @@
 
 import { isRecord } from '@/payload/semanticRows'
 
-import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
+import {
+  FIGURE_ALIGNMENTS, FIGURE_COLOUR_SCALE_CLASSES,
+  FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
+} from './figure/types'
+import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
 
@@ -115,9 +119,52 @@ const isFigureCell = (value: unknown): boolean => {
   return Object.values(value.coordinates).every((entry) => typeof entry === 'string')
 }
 
+const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
+
+const isColourScaleCenter = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'value'])) return false
+  if (value.kind === 'milieu' || value.kind === 'zero') return value.value === undefined
+  if (value.kind === 'value') return typeof value.value === 'number' && Number.isFinite(value.value)
+  return false
+}
+
+const figureColourScaleInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['preset', 'mode', 'classes', 'colors', 'center'])) return 'scale'
+  if (typeof value.preset !== 'string' || !IDS_PRESETS_ECHELLES.includes(value.preset)) return 'scale.preset'
+  if (typeof value.mode !== 'string' || !(FIGURE_COLOUR_SCALE_MODES as readonly string[]).includes(value.mode)) return 'scale.mode'
+  if (!(FIGURE_COLOUR_SCALE_CLASSES as readonly unknown[]).includes(value.classes)) return 'scale.classes'
+  if (value.preset === PRESET_PERSONNALISE) {
+    if (!Array.isArray(value.colors) || (value.colors.length !== 2 && value.colors.length !== 3) || !value.colors.every(isCssColor)) return 'scale.colors'
+  } else if (value.colors !== undefined) {
+    return 'scale.colors'
+  }
+  const divergente = typeEchelleDepuisPreset(
+    value.preset,
+    Array.isArray(value.colors) ? value.colors : undefined,
+  ) === 'divergente'
+  if (value.center !== undefined) {
+    if (!divergente || !isColourScaleCenter(value.center)) return 'scale.center'
+  }
+  return null
+}
+
+const figureColoursInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['mark', 'categories', 'scale'])) return 'colours'
+  if (value.mark !== undefined && !isCssColor(value.mark)) return 'colours.mark'
+  if (value.categories !== undefined) {
+    if (!isRecord(value.categories)) return 'colours.categories'
+    if (!Object.values(value.categories).every(isCssColor)) return 'colours.categories'
+  }
+  if (value.scale !== undefined) {
+    const err = figureColourScaleInvalidPath(value.scale)
+    if (err) return `colours.${err}`
+  }
+  return null
+}
+
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -154,6 +201,10 @@ export function figureSpecInvalidPath(value: unknown): string | null {
         })) {
       return 'figure.alignments'
     }
+  }
+  if (value.colours !== undefined) {
+    const err = figureColoursInvalidPath(value.colours)
+    if (err) return `figure.${err}`
   }
   return null
 }

@@ -1,0 +1,89 @@
+/**
+ * Le type d'une Couleur et ses catégories (#1336) : une seule règle, lue par la
+ * boîte à outils. Aucune catégorie inventée, aucune échelle perdue.
+ */
+import { describe, expect, it } from 'vitest'
+
+import type { FigureModel } from '@/cahier/figure/grammar'
+import {
+  categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure,
+} from '@/cahier/figure/couleurFigure'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+
+const cell = { resource: 'chomage', coordinates: { sex: 'F' } }
+
+function spec(overrides: Partial<CahierFigureSpec> = {}): CahierFigureSpec {
+  return {
+    prereglage: 'nuage',
+    mark: 'point',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: { x: cell, y: cell, colour: cell },
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+    ...overrides,
+  }
+}
+
+function modele(overrides: Partial<FigureModel> = {}): FigureModel {
+  return {
+    legend: { visible: true, entries: [] },
+    ...overrides,
+  } as unknown as FigureModel
+}
+
+const LEGENDE_NUMERIQUE = {
+  kind: 'sequentielle' as const,
+  mode: 'classes' as const,
+  title: 'Chômage (%)',
+  bands: [],
+  colors: ['#eee', '#633'],
+  ticks: [0, 10],
+  tickLabels: ['0', '10'],
+}
+
+describe('couleurFigure (#1336)', () => {
+  it('est numérique quand le modèle porte une échelle de couleur', () => {
+    expect(typeCouleurFigure(spec(), modele({ colourLegend: LEGENDE_NUMERIQUE }))).toBe('numerique')
+    expect(typeCouleurFigure(spec({ colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } } }), modele())).toBe('numerique')
+  })
+
+  it('est catégorielle quand le modèle ne porte que des catégories nommées', () => {
+    const model = modele({ legend: { visible: true, entries: [{ key: 'Femmes', label: 'Femmes', marker: 'dot', color: '#57726f' }] } })
+    expect(typeCouleurFigure(spec(), model)).toBe('categoriel')
+  })
+
+  it('ne fabrique jamais une catégorie « Communes » depuis la légende de série', () => {
+    const model = modele({ legend: { visible: true, entries: [{ key: 'series', label: 'Communes', marker: 'dot' }] } })
+    expect(categoriesFigure(spec(), model)).toEqual([])
+    expect(typeCouleurFigure(spec(), model)).toBe('numerique')
+  })
+
+  it('liste les catégories nommées par l auteur, jamais celles d une échelle numérique', () => {
+    const stored = spec({ colours: { categories: { 'Secteur A': '#57726f', 'Secteur B': '#b36a5e' } } })
+    expect(categoriesFigure(stored, modele()).map((c) => c.label)).toEqual(['Secteur A', 'Secteur B'])
+    expect(categoriesFigure(spec(), modele({ colourLegend: LEGENDE_NUMERIQUE }))).toEqual([])
+    expect(categoriesFigure(spec({ encodings: { x: cell, y: cell } }), modele())).toEqual([])
+  })
+
+  it('specAvecCouleurs écrit puis retire échelle et catégories', () => {
+    const base = spec()
+    const avecEchelle = specAvecCouleurs(base, { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } })
+    expect(avecEchelle.colours?.scale?.preset).toBe('terracotta')
+    const avecCategories = specAvecCouleurs(avecEchelle, { scale: null, categories: { A: '#000' } })
+    expect(avecCategories.colours).toEqual({ categories: { A: '#000' } })
+    const vide = specAvecCouleurs(avecCategories, { categories: null })
+    expect(vide.colours).toBeUndefined()
+    expect(base.colours).toBeUndefined() // aucune mutation de l'entrée
+  })
+
+  it('specSansEncodage retire la Couleur et son échelle, pas celles des autres', () => {
+    const base = spec({ colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 }, mark: '#000' } })
+    const sansX = specSansEncodage(base, 'x')
+    expect(sansX.encodings.x).toBeUndefined()
+    expect(sansX.colours?.scale).toBeDefined()
+    const sansCouleur = specSansEncodage(base, 'colour')
+    expect(sansCouleur.encodings.colour).toBeUndefined()
+    expect(sansCouleur.colours).toEqual({ mark: '#000' })
+    expect(base.encodings.colour).toBeDefined()
+  })
+})

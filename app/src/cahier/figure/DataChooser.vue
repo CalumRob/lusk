@@ -12,12 +12,12 @@ import { computed, ref, watch } from 'vue'
 
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import {
-  ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT, FIGURE_AUCUNE_LABEL,
+  ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT,
   FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
   FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_CHARGEMENT_COURT_TEXT,
 
-  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL,
+  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
@@ -115,9 +115,30 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
   draftCoords.value = { ...cell.coordinates }
 }
 
+/** Les choix en cours d'un encodage quitté sans être complets, retrouvés au retour. */
+const brouillons = ref<Partial<Record<FigureEncoding, { resource: string; coords: Record<string, string> }>>>({})
+
 function selectEncoding(enc: FigureEncoding): void {
-  activeEncoding.value = enc
-  loadEncodingIntoDetail(enc)
+  if (activeEncoding.value !== enc) {
+    const res = selectedResource.value
+    if (activeEncoding.value && res) {
+      const coords = res.cellule?.coordinates ?? []
+      const complete = coords.every((c) => !!draftCoords.value[c.name])
+      // Aucun choix perdu : complets, ils entrent dans le brouillon ; sinon ils attendent.
+      if (complete) applyCurrentToEncoding()
+      else brouillons.value = { ...brouillons.value, [activeEncoding.value]: { resource: res.resource_id, coords: { ...draftCoords.value } } }
+    }
+    activeEncoding.value = enc
+    loadEncodingIntoDetail(enc)
+    const brouillon = brouillons.value[enc]
+    if (brouillon) {
+      selectedResourceId.value = brouillon.resource
+      draftCoords.value = { ...brouillon.coords }
+      const reste = { ...brouillons.value }
+      delete reste[enc]
+      brouillons.value = reste
+    }
+  }
   mobileStep.value = 'list'
 }
 
@@ -132,6 +153,31 @@ function nextRequiredEmpty(after: FigureEncoding | null): FigureEncoding | null 
   for (let i = 0; i < start && i < req.length; i++) {
     const e = req[i]!
     if (!celluleValide(draftEncodings.value[e])) return e
+  }
+  return null
+}
+
+/** L'ordre déclaré : les encodages requis du Préréglage, puis les optionnels. */
+const ordreEncodages = computed<FigureEncoding[]>(() => {
+  const requis = requiredEncodings.value
+  return [...requis, ...FIGURE_ENCODINGS.filter((enc) => !requis.includes(enc))]
+})
+
+/**
+ * Le prochain encodage après `after` dans l'ordre déclaré : le prochain requis
+ * encore vide, sinon le prochain optionnel. Rien après le dernier.
+ */
+function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
+  const ordre = ordreEncodages.value
+  const debut = after ? ordre.indexOf(after) + 1 : 0
+  const requis = requiredEncodings.value
+  for (let i = debut; i < ordre.length; i++) {
+    const enc = ordre[i]!
+    if (requis.includes(enc) && !celluleValide(effectiveCell(enc))) return enc
+  }
+  for (let i = debut; i < ordre.length; i++) {
+    const enc = ordre[i]!
+    if (!requis.includes(enc)) return enc
   }
   return null
 }
@@ -237,14 +283,14 @@ const selectedLabel = computed(() => {
   })
 })
 
-const nextRequiredAfterActive = computed(() => nextRequiredEmpty(activeEncoding.value))
+const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
   const res = selectedResource.value
   if (!res) return FIGURE_VALIDER_LABEL
   const complete = (res.cellule?.coordinates ?? []).every((c) => !!draftCoords.value[c.name])
   if (!complete) return FIGURE_VALIDER_LABEL
-  const next = nextRequiredAfterActive.value
+  const next = nextAfterActive.value
   if (next) return `${FIGURE_SUIVANT_LABEL} : ${FIGURE_ENCODING_COURT_LABELS[next]}`
   return FIGURE_VALIDER_LABEL
 })
@@ -269,6 +315,15 @@ function clearEncoding(enc: FigureEncoding): void {
   }
 }
 
+/** L'action « × Retirer » d'une variable dans la bande des encodages. */
+function retirerEncodage(enc: FigureEncoding): void {
+  clearEncoding(enc)
+  if (activeEncoding.value === enc) {
+    const next = nextRequiredEmpty(enc)
+    if (next) selectEncoding(next)
+  }
+}
+
 /* ---------------------------------------------- appliquer / valider */
 
 function applyCurrentToEncoding(): boolean {
@@ -290,7 +345,7 @@ function applyCurrentToEncoding(): boolean {
 
 function confirmEncoding(): void {
   if (!applyCurrentToEncoding()) return
-  const next = nextRequiredEmpty(activeEncoding.value)
+  const next = nextEncoding(activeEncoding.value)
   if (next) {
     selectEncoding(next)
   } else {
@@ -349,9 +404,18 @@ function validate(): void {
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},
     alignments: props.spec?.alignments,
-    colours: props.spec?.colours,
+    colours: sansCouleurRetiree(props.spec?.colours, Boolean(encodings.colour)),
   }
   emit('save', spec)
+}
+
+/** Retirer la variable Couleur retire l'échelle qui la décrit (#1336). */
+function sansCouleurRetiree(colours: CahierFigureSpec['colours'], gardeCouleur: boolean): CahierFigureSpec['colours'] {
+  if (!colours) return undefined
+  if (gardeCouleur || !colours.scale) return colours
+  const next = { ...colours }
+  delete next.scale
+  return Object.keys(next).length ? next : undefined
 }
 
 function onCancel(): void { emit('cancel') }
@@ -431,21 +495,28 @@ function onLevelChange(next: FigureLevel): void {
       </div>
 
       <div class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
-        <button
-          v-for="enc in FIGURE_ENCODINGS"
-          :key="enc"
-          type="button"
-          class="choix-donnees__enc"
-          :class="{ 'choix-donnees__enc--actif': activeEncoding === enc, 'choix-donnees__enc--rempli': celluleValide(draftEncodings[enc]) }"
-          :aria-pressed="activeEncoding === enc"
-          @click="selectEncoding(enc)"
-        >
-          <span class="choix-donnees__enc-nom">
-            {{ FIGURE_ENCODING_COURT_LABELS[enc] }}
-            <span v-if="isRequired(enc)" class="choix-donnees__requis" aria-hidden="true">*</span>
-          </span>
-          <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
-        </button>
+        <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="choix-donnees__enc-cell">
+          <button
+            type="button"
+            class="choix-donnees__enc"
+            :class="{ 'choix-donnees__enc--actif': activeEncoding === enc, 'choix-donnees__enc--rempli': celluleValide(draftEncodings[enc]) }"
+            :aria-pressed="activeEncoding === enc"
+            @click="selectEncoding(enc)"
+          >
+            <span class="choix-donnees__enc-nom">
+              {{ FIGURE_ENCODING_COURT_LABELS[enc] }}
+              <span v-if="isRequired(enc)" class="choix-donnees__requis" aria-hidden="true">*</span>
+            </span>
+            <span class="choix-donnees__enc-valeur">{{ encodingStateLabel(enc) }}</span>
+          </button>
+          <button
+            v-if="draftEncodings[enc] !== undefined && draftEncodings[enc] !== null && !isRequired(enc)"
+            type="button"
+            class="choix-donnees__enc-retirer"
+            :aria-label="`${FIGURE_RETIRER_VARIABLE_LABEL} ${FIGURE_ENCODING_COURT_LABELS[enc]}`"
+            @click="retirerEncodage(enc)"
+          >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
+        </div>
       </div>
 
       <label class="choix-donnees__niveau">
@@ -483,13 +554,12 @@ function onLevelChange(next: FigureLevel): void {
 
           <div class="choix-donnees__liste" :aria-label="FIGURE_INDICATEURS_LABEL">
             <button
-              v-if="activeEncoding && !isRequired(activeEncoding)"
+              v-if="activeEncoding && !isRequired(activeEncoding) && draftEncodings[activeEncoding]"
               type="button"
               class="choix-donnees__item choix-donnees__item--aucune"
-              :aria-pressed="!draftEncodings[activeEncoding]"
-              @click="clearEncoding(activeEncoding!); const n = nextRequiredEmpty(activeEncoding); if (n) selectEncoding(n)"
+              @click="retirerEncodage(activeEncoding!)"
             >
-              <span class="choix-donnees__item-label">{{ FIGURE_AUCUNE_LABEL }}</span>
+              <span class="choix-donnees__item-label">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</span>
             </button>
             <div v-for="group in filteredGroups" :key="group.id" class="choix-donnees__groupe">
               <p class="choix-donnees__theme">{{ group.label }}</p>
@@ -549,13 +619,13 @@ function onLevelChange(next: FigureLevel): void {
             <div class="choix-donnees__detail-actions">
               <!-- Only « Suivant : … » lives here; « Valider » is the footer's one button, which applies pending details. -->
               <button v-if="primaryActionLabel !== FIGURE_VALIDER_LABEL" type="button" class="choix-donnees__btn" @click="confirmEncoding">{{ primaryActionLabel }}</button>
-              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
+              <button v-if="activeEncoding && !isRequired(activeEncoding) && celluleValide(draftEncodings[activeEncoding])" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
             </div>
           </template>
 
           <template v-else>
             <p class="choix-donnees__vide">{{ FIGURE_INDICATEUR_LABEL }}</p>
-            <button v-if="activeEncoding && !isRequired(activeEncoding)" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="clearEncoding(activeEncoding!)">{{ FIGURE_AUCUNE_LABEL }}</button>
+            <button v-if="activeEncoding && !isRequired(activeEncoding) && draftEncodings[activeEncoding]" type="button" class="choix-donnees__btn choix-donnees__btn--secondaire" @click="retirerEncodage(activeEncoding!)">{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
           </template>
         </div>
       </template>
@@ -579,6 +649,9 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__type-btn { min-height: 2rem; padding: 0.25rem 0.7rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.9rem/1.3 var(--font-body); cursor: pointer; }
 .choix-donnees__type-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .choix-donnees__strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.choix-donnees__enc-cell { display: grid; gap: 2px; min-width: 0; }
+.choix-donnees__enc-retirer { justify-self: start; padding: 0 2px; border: 0; background: transparent; color: var(--text-secondary); font: 400 0.75rem/1.3 var(--font-body); cursor: pointer; }
+.choix-donnees__enc-retirer:hover { color: var(--red); text-decoration: underline; }
 .choix-donnees__enc { display: grid; gap: 2px; text-align: left; padding: 0.4rem 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
 .choix-donnees__enc--actif { outline: 2px solid var(--red); outline-offset: 1px; }
 .choix-donnees__enc--rempli .choix-donnees__enc-valeur { color: var(--editorial-ink, var(--ink)); }

@@ -9,6 +9,7 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
@@ -132,7 +133,7 @@ const CahierDocNodes = defineComponent({
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
-            key: pt.key, x: pt.x, y: pt.y, isFocal: false, fill: markColor,
+            key: pt.key, x: pt.x, y: pt.y, isFocal: false, fill: pt.fill ?? markColor,
           }))
           const territoires = new Map<string, FigureTerritory>(model.points.map((pt) => [pt.key, pt.territory]))
           const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
@@ -194,6 +195,7 @@ const CahierDocNodes = defineComponent({
             'data-hide-subtitle': !show.subtitle ? '' : undefined,
             'data-hide-axes': !show.axisTitles ? '' : undefined,
             'data-hide-legend': !show.legend ? '' : undefined,
+            'data-colour-scale': model.colourLegend ? '' : undefined,
             'data-hide-sources': !show.sources ? '' : undefined,
           }, [
             h('div', { class: 'cahier-figure-grid' }, [
@@ -224,8 +226,11 @@ const CahierDocNodes = defineComponent({
                       controlsLabel: FIGURE_COMMANDES_LABEL,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
-                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible.")
+                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
+              (show.legend && model.colourLegend)
+                ? h(CahierColourScaleLegend, { legend: model.colourLegend })
+                : null,
             ])
           ])
         }
