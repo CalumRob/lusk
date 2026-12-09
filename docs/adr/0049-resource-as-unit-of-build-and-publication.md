@@ -1,6 +1,8 @@
 # ADR-0049: The resource is the unit of build and publication
 
-- **Status:** accepted — decision 2026-11-23 (owner grilling session). Not yet implemented; the
+- **Superseded by ADR-0053** (2026-12-09), except "the resource is the unit of publication":
+  artefacts, plan/apply, lineage freeze and the migration order below are abandoned.
+- **Status:** superseded in part; was accepted — decision 2026-11-23 (owner grilling session). Not yet implemented; the
   migration order is part of the decision (below).
 - **Supersedes:** ADR-0044 (indicator-scoped canonical scalar materialization) once migration
   step 4 lands. **Amends:** ADR-0048 decision 5 (the release freeze is scoped to the lineage of
