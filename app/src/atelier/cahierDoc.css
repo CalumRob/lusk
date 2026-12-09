@@ -163,6 +163,10 @@
   line-height: 1.3;
   margin-top: 6px;
 }
+/* La légende d'une Figure de Barres est dessinée : le nœud de légende est un
+   titre, sans pastille de série. */
+.cahier-doc [data-mark="bar"] .cahier-figure-text--legend { padding-inline-start: 0; }
+.cahier-doc [data-mark="bar"] .cahier-figure-text--legend::before { display: none; }
 .cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: 8px; padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
 /* ProseMirror's empty-block break is a flex item here; it would add a second gap. */

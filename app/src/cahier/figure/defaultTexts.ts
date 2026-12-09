@@ -63,9 +63,12 @@ export function textesParDefautDeFigure(
     // Une échelle numérique a pour titre le texte de légende de la Figure
     // lui-même (#1336) : son défaut est l'intitulé de la variable de Couleur,
     // unité comprise. Le texte reste éditable comme les cinq autres.
+    // Une Figure de Barres porte sa légende dans son dessin : le nœud de
+    // légende est un titre, vide par défaut (#1369).
     figureLegend: ecrit.legend ? ''
-      : modele?.colourLegend ? modele.colourLegend.title
-        : (modele?.legend?.entries?.[0]?.label ?? ''),
+      : modele?.bars ? ''
+        : modele?.colourLegend ? modele.colourLegend.title
+          : (modele?.legend?.entries?.[0]?.label ?? ''),
     figureSource: source,
   }
 }

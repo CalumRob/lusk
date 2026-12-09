@@ -12,6 +12,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import { prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
+import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
 import type { CahierFigureSpec, FigureBar, FigureBarsSpec } from '../cahier/figure/types'
@@ -244,10 +245,42 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(lignes.bars!.orientation).toBe('lignes')
     expect(lignes.bars!.bars.map((b) => b.key)).toEqual(colonnes.bars!.bars.map((b) => b.key))
     // En Lignes, les catégories sont sur Y et la valeur sur X ; en Colonnes, l'inverse.
-    expect(lignes.axes.y!.defaultTitle).toBe(lignes.bars!.sharedName)
-    expect(lignes.axes.x!.unit).toBe('%')
-    expect(colonnes.axes.x!.defaultTitle).toBe(colonnes.bars!.sharedName)
-    expect(colonnes.axes.y!.unit).toBe('%')
+    expect(lignes.axes.y!.defaultTitle).toBe('')
+    expect(lignes.axes.x!.defaultTitle).toBe('%')
+    expect(colonnes.axes.x!.defaultTitle).toBe('')
+    expect(colonnes.axes.y!.defaultTitle).toBe('%')
+  })
+
+  it('le titre par défaut est la part commune des libellés, sans séparateur de fin', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
+    expect(model.title).toBe('Accès')
+    expect(model.bars!.sharedName).toBe('Accès')
+  })
+
+  it('deux barres au même nom se distinguent par leur territoire, et seulement celles-là', () => {
+    const model = compose(spec({ bars: bars({ bars: [
+      barre(voiture),
+      barre(velo),
+      barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+    ] }) }))
+    const noms = model.bars!.bars.map((b) => b.name)
+    expect(noms).toContain('en voiture · Voiture · Commune A')
+    expect(noms).toContain('en voiture · Voiture · Bretagne')
+    expect(noms).toContain('à vélo · Vélo')
+  })
+
+  it('la légende ne répète pas une couleur : une entrée par Cellule', () => {
+    const model = compose(spec({ bars: bars({ bars: [
+      barre(voiture),
+      barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+    ] }) }))
+    expect(model.bars!.legend).toHaveLength(1)
+    expect(model.legend.entries).toHaveLength(1)
+  })
+
+  it('le nœud de légende est vide par défaut : la légende est dessinée', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
+    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toBe('')
   })
 })
 
@@ -257,10 +290,10 @@ describe('Figure de Barres — noms partagés', () => {
       'Réseaux à pied / vélo / voiture · Longueur — à pied ou en transports en commun',
       'Réseaux à pied / vélo / voiture · Longueur — à vélo',
       'Réseaux à pied / vélo / voiture · Longueur — en voiture',
-    ])).toBe('Réseaux à pied / vélo / voiture · Longueur —')
+    ])).toBe('Réseaux à pied / vélo / voiture · Longueur')
     expect(prefixeCommun(['Un seul libellé'])).toBe('')
     expect(prefixeCommun(['a b', 'c d'])).toBe('')
-    expect(sansPrefixe('Réseaux · Longueur — à vélo', 'Réseaux · Longueur —')).toBe('à vélo')
+    expect(sansPrefixe('Réseaux · Longueur — à vélo', 'Réseaux · Longueur')).toBe('à vélo')
     expect(sansPrefixe('Réseaux · Longueur', 'Réseaux · Longueur')).toBe('Réseaux · Longueur')
   })
 })
