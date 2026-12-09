@@ -169,11 +169,15 @@ artefacts_fixture_series_projections <- function() {
       stringsAsFactors = FALSE)))
 }
 
+# Fixes the #1329 regression: the collection Cellule converter requires a category descriptor.
 artefacts_fixture_collection_projections <- function() {
   list(acv = list(
     descriptor = list(indicator_id = "acv", theme_id = "programmes", kind = "anchored_membership"),
-    facts = data.frame(indicator_id = "acv", territory_id = "c1", detail_key = "ACV",
+    categories = data.frame(detail_key = "ACV", ordinal = 1L, label = "ACV",
       stringsAsFactors = FALSE),
+    facts = data.frame(indicator_id = "acv", territory_id = "c1", territory_type = "commune",
+      detail_key = "ACV", convention_valant_ort = FALSE, source_id = "collection_source",
+      vintage_id = "v1", stringsAsFactors = FALSE),
     provenance = data.frame(source_id = "collection_source", vintage_id = "v1",
       stringsAsFactors = FALSE)))
 }
