@@ -119,6 +119,8 @@ const MENTION_ONLY: Readonly<Record<string, readonly string[]>> = {
     'cahierPdfPalette.ts', 'useCahierBaselineGrid.ts',
   ],
   '.cahier-page': ['CahierAedarOverviewSection.vue', 'useCahierBaselineGrid.ts', 'AtelierView.vue', 'FiligraneFiche.vue'], // `cahier-pages` + watermark avoidance selector
+  // #1274 : le composant d'en-tête cible `:global(.page-layout--sticky)` en CSS, sans émettre la classe.
+  '.page-layout': ['CahierPageHeader.vue'],
   '.page-heading': [
     'BoutonComparaison.vue', 'TerritoireView.vue', 'comparisonContext.ts',
     'cahierPdfComposer.ts', 'cahierPdfGrammaire.ts', 'cahierPdfPalette.ts',

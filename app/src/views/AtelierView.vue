@@ -718,6 +718,7 @@ onBeforeRouteLeave(async () => { await flush() })
                   :title-id="`page-titre-${pageCourante.id}`"
                   :comparison="controleComparaisonAtelier"
                   :territory-name="territoire?.nom ?? null"
+                  indexed
                   @construire="ouvrirConstructeurComparaison"
                 >
                   <template #titre>

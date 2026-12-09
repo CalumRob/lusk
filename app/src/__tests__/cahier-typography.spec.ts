@@ -506,9 +506,14 @@ describe('shared editorial page shell', () => {
     expect(title).toContain('color: var(--ink)')
     // The Cahier heading no longer carries the type declarations itself; it
     // opts into the shared type and keeps only its own alignment.
-    const cahierHeading = cssRule(varianteCahierLibreSource, '.page-heading h2')
+    // #1274 : l'en-tête de Page est un composant partagé qui possède ses DEUX
+    // rangées ; la rangée standard garde le titre centré, la rangée indexée
+    // l'aligne à gauche (référence Mobilité).
+    const cahierHeading = cssRule(cahierPageHeaderSource, '.page-heading--standard h2')
     expect(cahierHeading).not.toContain('font: var(--text-page-heading)')
     expect(cahierHeading).toContain('text-align: center')
+    expect(cssRule(cahierPageHeaderSource, '.page-heading--indexed h2')).toContain('text-align: left')
+    expect(cssRule(varianteCahierLibreSource, '.sources-page > .page-heading h2')).toContain('text-align: center')
     // #1274 : l'en-tête de Page est un composant partagé ; le titre y vit désormais.
     expect(cahierPageHeaderSource).toMatch(/class="cahier-baseline-anchor editorial-page-title"/u)
     // The Atelier imports the same type instead of copying the declarations.

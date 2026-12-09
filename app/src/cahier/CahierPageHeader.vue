@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * L'en-tête de Page collant du Cahier, partagé par la production et l'Atelier
- * (#1274, #1285). Le composant possède la grille du heading, le contrôle de
- * comparaison et l'identité thème · territoire ; l'appelant fournit le titre
- * (éditable dans l'Atelier) et, s'il en a, la ligne d'index.
+ * (#1274, #1285). Le composant possède les DEUX mises en page du heading de
+ * Page : la rangée standard (bloc simple, titre centré) et la rangée indexée
+ * (grille de la référence Mobilité), choisie par `indexed`. L'appelant fournit
+ * le titre (éditable dans l'Atelier) et, s'il en a, la ligne d'index.
  */
 import { SlidersHorizontal } from 'lucide-vue-next'
 
@@ -28,6 +29,11 @@ withDefaults(defineProps<{
   builderOpen?: boolean
   /** La ligne de contexte (comparaison, thème · territoire) n'existe que là où la production l'affiche. */
   showContext?: boolean
+  /**
+   * La mise en page indexée (`cahier--indexed-sections`) : grille du heading,
+   * index et contexte. Faux = la rangée standard de la production ordinaire.
+   */
+  indexed?: boolean
 }>(), {
   index: null,
   totalPages: null,
@@ -39,6 +45,7 @@ withDefaults(defineProps<{
   showBuilderTrigger: false,
   builderOpen: false,
   showContext: true,
+  indexed: false,
 })
 
 const emit = defineEmits<{
@@ -47,7 +54,10 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <header class="page-heading editorial-rule">
+  <header
+    class="page-heading editorial-rule"
+    :class="indexed ? 'page-heading--indexed' : 'page-heading--standard'"
+  >
     <span v-if="index !== null" class="page-heading-index">
       <span class="page-heading-sr-only">Page </span>
       <span>{{ String(index).padStart(2, '0') }}</span>
@@ -92,10 +102,30 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-/* La grille du heading de Page de la production, déplacée telle quelle du
-   composant Cahier pour que les deux surfaces partagent un seul propriétaire.
-   Les mesures viennent des mêmes propriétés déclarées par .cahier--indexed-sections. */
-.page-heading {
+/* ── Rangée standard (production hors indexed-sections) ────────────────────
+   Déplacée de VarianteCahierLibre.vue (#1274) : le heading est un bloc simple,
+   son retrait droit suit les marges de Page et le titre est centré ; sur la
+   mise en page collante, les retraits sont annulés et le titre descend sous le
+   bord supérieur de la carte. */
+.page-heading--standard {
+  padding-right: calc(var(--page-left-inset) - var(--page-right-inset));
+}
+.page-heading--standard h2 { max-width: none; margin: 0; text-align: center; }
+.page-heading--standard :slotted(h2) { max-width: none; margin: 0; text-align: center; }
+.page-layout--sticky .page-heading--standard {
+  padding-right: 0;
+  padding-left: 0;
+  padding-bottom: var(--space-2);
+}
+@media (min-width: 761px) {
+  .page-layout--sticky .page-heading--standard { padding-top: var(--space-12); }
+}
+
+/* ── Rangée indexée (la référence Mobilité ; l'Atelier garde celle-ci) ─────
+   La grille du heading de Page de la production, déplacée telle quelle pour
+   que les deux surfaces partagent un seul propriétaire. Les mesures viennent
+   des propriétés déclarées par .cahier--indexed-sections. */
+.page-heading--indexed {
   display: grid;
   grid-template-columns: var(--cahier-indexed-heading-index-column, 72px) minmax(0, 1fr) auto;
   align-items: baseline;
@@ -103,37 +133,37 @@ const emit = defineEmits<{
   margin-bottom: var(--cahier-indexed-heading-margin-block-end, calc(var(--space-6) + var(--space-1)));
   padding: var(--cahier-indexed-heading-padding-block-start, var(--space-4)) 0 var(--cahier-indexed-heading-padding-block-end, 14px);
 }
-.page-heading-index { color: var(--red); font: 500 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; }
-.page-heading-index small { margin-left: 3px; color: var(--muted); font: var(--text-overline); letter-spacing: var(--text-overline-tracking); }
-.page-heading-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.page-heading-context { position: relative; inline-size: min(42vw, 24rem); display: flex; align-items: center; justify-self: end; justify-content: space-between; gap: 6px; max-width: min(42vw, 24rem); min-width: 0; font-family: var(--font-ui); font-size: var(--text-cahier-min-size); line-height: 1.3; white-space: nowrap; }
-.page-heading-context-title { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-inline-start: auto; text-align: right; }
-.page-heading-theme { flex: none; color: var(--cahier-theme-strong); font-weight: 600; }
-.page-heading-context-separator { flex: none; color: var(--muted); }
-.page-heading-territory { min-width: 0; overflow: hidden; color: var(--accent-primary); font-weight: 600; text-align: right; text-overflow: ellipsis; }
+.page-heading--indexed h2 { max-width: none; margin: 0; text-align: left; }
+.page-heading--indexed :slotted(h2) { max-width: none; margin: 0; text-align: left; }
+.page-heading--indexed .page-heading-index { color: var(--red); font: 500 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums; }
+.page-heading--indexed .page-heading-index small { margin-left: 3px; color: var(--muted); font: var(--text-overline); letter-spacing: var(--text-overline-tracking); }
+.page-heading--indexed .page-heading-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.page-heading--indexed .page-heading-context { position: relative; inline-size: min(42vw, 24rem); display: flex; align-items: center; justify-self: end; justify-content: space-between; gap: 6px; max-width: min(42vw, 24rem); min-width: 0; font-family: var(--font-ui); font-size: var(--text-cahier-min-size); line-height: 1.3; white-space: nowrap; }
+.page-heading--indexed .page-heading-context-title { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; margin-inline-start: auto; text-align: right; }
+.page-heading--indexed .page-heading-theme { flex: none; color: var(--cahier-theme-strong); font-weight: 600; }
+.page-heading--indexed .page-heading-context-separator { flex: none; color: var(--muted); }
+.page-heading--indexed .page-heading-territory { min-width: 0; overflow: hidden; color: var(--accent-primary); font-weight: 600; text-align: right; text-overflow: ellipsis; }
 /* Le bouton « Comparaison » reste centré dans la rangée du heading
    (align-items: baseline) sans l'épaissir ; le territoire tronque à sa droite. */
-.page-heading-comparaison { position: static; align-self: center; flex: none; margin-inline-end: var(--space-2); }
-.page-heading-comparaison-controls { display: flex; align-items: center; flex: 0 0 auto; }
+.page-heading--indexed .page-heading-comparaison { position: static; align-self: center; flex: none; margin-inline-end: var(--space-2); }
+.page-heading--indexed .page-heading-comparaison-controls { display: flex; align-items: center; flex: 0 0 auto; }
 .page-heading-builder-trigger { display: grid; place-items: center; flex: 0 0 auto; inline-size: 1.8em; block-size: 1.3em; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cahier-theme-strong); cursor: pointer; }
 .page-heading-builder-trigger:hover { background: color-mix(in srgb, var(--cahier-theme) 8%, transparent); }
 .page-heading-builder-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.page-heading h2,
-.page-heading :slotted(h2) { max-width: none; margin: 0; text-align: left; }
-@media (max-width: 760px) {
-  .page-heading {
+@media (max-width: 600px) {
+  .page-heading--indexed {
     grid-template-columns: var(--cahier-indexed-heading-index-column, 36px) minmax(0, 1fr);
   }
-  .page-heading-index { grid-column: 1; grid-row: 1; }
-  .page-heading h2,
-  .page-heading :slotted(h2) { grid-column: 1 / -1; grid-row: 2; }
-  .page-heading-context { grid-column: 2; grid-row: 1; gap: 0; max-width: 100%; inline-size: 100%; }
-  .page-heading-theme { margin-inline-start: 4px; }
+  .page-heading--indexed .page-heading-index { grid-column: 1; grid-row: 1; }
+  .page-heading--indexed h2 { grid-column: 1 / -1; grid-row: 2; }
+  .page-heading--indexed :slotted(h2) { grid-column: 1 / -1; grid-row: 2; }
+  .page-heading--indexed .page-heading-context { grid-column: 2; grid-row: 1; gap: 0; max-width: 100%; inline-size: 100%; }
+  .page-heading--indexed .page-heading-theme { margin-inline-start: 4px; }
 }
 @media (max-width: 639px) {
-  .page-heading-context-separator { display: none; }
-  .page-heading-context-title { flex: 1 1 auto; min-width: 0; }
-  .page-heading-theme { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .page-heading--indexed .page-heading-context-separator { display: none; }
+  .page-heading--indexed .page-heading-context-title { flex: 1 1 auto; min-width: 0; }
+  .page-heading--indexed .page-heading-theme { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .page-heading-builder-trigger { inline-size: 44px; block-size: 44px; }
 }
 </style>
