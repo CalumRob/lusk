@@ -201,22 +201,6 @@
   background-image: none;
 }
 
-.atelier-page > .page-heading {
-  /* Le filet rouge de production, explicite à chaque Page (Sources incluse),
-     quel que soit l'état d'édition ou la position. Le pas supérieur vient de
-     la coquille partagée (`cahierShell.css`), comme le Cahier de production. */
-  border-bottom: 1px solid var(--red-soft);
-  margin-bottom: var(--space-5);
-  padding-inline: 0;
-  padding-bottom: 10px;
-}
-/* Titre et actions sur la même rangée ; la Page Sources n'a pas d'actions. */
-.atelier-page:not(.atelier-sources) > .page-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: var(--space-3);
-}
 .atelier-page-titre {
   margin: 0;
   min-width: 0;
@@ -226,9 +210,6 @@
      sur ordinateur, via le pas partagé de l'échelle. */
   text-align: left;
   overflow-wrap: anywhere;
-}
-@media (min-width: 761px) {
-  .atelier-page-titre { font-size: var(--text-h1-size); }
 }
 /* Un titre de 200 caractères sans espace ne déborde jamais la carte ; l'éditeur
    en ligne garde la largeur de sa colonne au lieu de forcer 16rem. */
@@ -716,18 +697,28 @@ dialog.cahier-dialog.atelier-dialog-suppression {
 .atelier-page__territoire-picker { display: grid; gap: var(--space-1); min-width: 0; max-width: 100%; }
 .atelier-page__territoire-nom { margin: 0; font: var(--type-figure-title); color: var(--cahier-theme-strong, var(--ink)); overflow-wrap: anywhere; }
 .atelier-page__territoire-label { color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); }
-.atelier-page__territoire-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.atelier-page__territoire-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+/* �� ordinateur, l'affordance garde le nom du territoire �� la place exacte de la
+   production : elle occupe l'espace libre �� sa gauche, jamais sa droite. */
+@media (min-width: 761px) {
+  .page-heading-context-title .atelier-page__territoire-actions { order: -1; margin-inline-end: var(--space-2); }
+}
+/* Au tǸlǸphone, la rangǸe de contexte peut se replier comme celle de la production. */
+@media (max-width: 760px) {
+  .page-heading-context-title { flex-wrap: wrap; }
+  .atelier-page__territoire-actions { flex-basis: 100%; justify-content: flex-end; }
+}
 .atelier-page__territoire-change,
 .atelier-page__territoire-clear,
 .atelier-page__territoire-choose {
   appearance: none;
-  min-height: 2rem;
-  padding: 0 var(--space-2);
+  min-height: 1.5rem;
+  padding: 0 var(--space-1);
   border: 1px solid color-mix(in srgb, var(--cahier-default) 24%, transparent);
   border-radius: var(--radius-md);
-  background: var(--paper);
+  background: transparent;
   color: var(--text-secondary);
-  font: var(--type-figure-legend);
+  font: var(--text-caption);
   cursor: pointer;
 }
 .atelier-page__territoire-change:hover,

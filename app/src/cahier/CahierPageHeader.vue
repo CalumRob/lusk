@@ -116,13 +116,15 @@ const emit = defineEmits<{
 .page-heading-builder-trigger { display: grid; place-items: center; flex: 0 0 auto; inline-size: 1.8em; block-size: 1.3em; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--cahier-theme-strong); cursor: pointer; }
 .page-heading-builder-trigger:hover { background: color-mix(in srgb, var(--cahier-theme) 8%, transparent); }
 .page-heading-builder-trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.page-heading h2 { max-width: none; margin: 0; text-align: left; }
+.page-heading h2,
+.page-heading :slotted(h2) { max-width: none; margin: 0; text-align: left; }
 @media (max-width: 760px) {
   .page-heading {
     grid-template-columns: var(--cahier-indexed-heading-index-column, 36px) minmax(0, 1fr);
   }
   .page-heading-index { grid-column: 1; grid-row: 1; }
-  .page-heading h2 { grid-column: 1 / -1; grid-row: 2; }
+  .page-heading h2,
+  .page-heading :slotted(h2) { grid-column: 1 / -1; grid-row: 2; }
   .page-heading-context { grid-column: 2; grid-row: 1; gap: 0; max-width: 100%; inline-size: 100%; }
   .page-heading-theme { margin-inline-start: 4px; }
 }

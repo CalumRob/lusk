@@ -744,10 +744,10 @@ onBeforeRouteLeave(async () => { await flush() })
                     <EditableText :id="`page-titre-${pageCourante.id}`" class="atelier-page-titre editorial-page-title" tag="h2" :label="'Titre de la page'" :model-value="pageCourante.title" @commit="titrerPage(pageCourante.id, $event)" />
                   </template>
                   <template #territoire-actions>
-                    <template v-if="territoire && mode === 'modifier'">
+                    <span v-if="territoire && mode === 'modifier'" class="atelier-page__territoire-actions">
                       <button type="button" class="atelier-page__territoire-change" @click="basculerTerritoirePicker">Changer</button>
                       <button type="button" class="atelier-page__territoire-clear" @click="effacerTerritoire">Retirer</button>
-                    </template>
+                    </span>
                     <button v-if="!territoire" type="button" class="atelier-page__territoire-choose" @click="basculerTerritoirePicker">{{ CAHIER_TERRITOIRE_A_CHOISIR_TEXT }}</button>
                   </template>
                 </CahierPageHeader>
