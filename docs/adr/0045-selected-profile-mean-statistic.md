@@ -1,6 +1,8 @@
 # ADR-0045: Explicit equal-weight means for selected declared-profile comparisons
 
-- **Status:** accepted — owner decision in #979, implemented by #996
+- **Superseded by ADR-0053** (2026-12-09): a composable indicator's group statistic is always the
+  pooled mean (Σ numerator / Σ denominator); no equal-weight exception.
+- **Status:** superseded; was accepted — owner decision in #979, implemented by #996
 - **Date:** 2026-11-12
 - **Related:** #979 (PRD), #996 (API), ADR-0039, ADR-0041, ADR-0043
 

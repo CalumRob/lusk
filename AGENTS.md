@@ -16,6 +16,9 @@ Single-context layout: `CONTEXT.md` at the repo root, ADRs in `docs/adr/`. See `
 
 ### PostgreSQL integration tests
 
+**Since ADR-0053 this section governs v1 only** (API v1 until it is dropped). v2's database tests
+run on the owner's PC's local PostgreSQL, never on the Pi; see « Publication rebuild » below.
+
 Before running database-backed API tests, read `api/tests/integration/README.md` for the guarded
 test-only database, dedicated roles, and private passfile setup. The persistent target is
 `lusk_it_contract`; per-run random schemas are disposable. Never point tests at the serving
@@ -146,22 +149,30 @@ exactly these 11 (no new file/rule/line), and the debt remains open for the #511
 owner actually resolves it. The default engine pass scans `.css`/`.mjs`/`.ts`/`.vue` with regex rules
 only (rendered/element rules are not exercised by that pass).
 
-### Resource-shape freeze (owner decision 2026-11-30)
+### Publication rebuild (ADR-0053, owner decision 2026-12-09) — READ BEFORE ANY DATA/API WORK
 
-The five publication shapes (`scalar`, `declared_profile`, `owned_series`,
-`observed_collection`, `aedar`) and their per-shape adapters are **frozen** until the
-storage unification (#1202) replaces them with one way to store and publish every
-resource. Until then:
+Publication is rebuilt beside the current one. **Old code is a question, never a constraint:**
+do not adapt, polish or extend v1 to make new work fit; if v1 seems to require it, stop and ask.
 
-- No new shape, no new shape adapter, no new per-shape branch in publication, adoption,
-  plan, apply, listing, discovery or readers. New indicators and themes go into an
-  existing shape unchanged.
-- Fixes to existing adapters are allowed (bugs, performance, contract mismatches); they
-  must not add shape-specific concepts. If a fix seems to need one, stop and ask the owner.
-- Work on the unification itself follows #1202 and **ADR-0050** (one Cellule store for
-  every resource; design accepted 2026-12-01): `densite` first, then `aedar`, then one
-  resource at a time through the per-resource registry. A storage switch-over must leave
-  every fact identical; API/app contract changes are separate tickets.
+- **v1 (database `lusk`, API v1, the five shapes, Blocs, artefacts, plan/apply/adopt) is frozen
+  and no longer fed.** Its R publication code is deleted (tag `v1-publication-final` for an
+  emergency checkout). API v1 and its tests stay only until the app has moved to v2; then
+  `DROP DATABASE lusk`, API v1 and its tests go. No new work targets v1.
+- **v2:** database `lusk_v2`. Producers write one **Forme commune** file per resource
+  (Composantes or a value, a Statut de Cellule, source + vintage + observation date per target
+  and coordinate; a descriptor of facts only). `publish <resource>` replaces that resource in
+  one transaction. One row per (resource, coordinate, Ensemble de cibles), arrays aligned to
+  the one **Référence territoriale vivante**. No shapes, no per-shape branch anywhere.
+- **No producer computes a comparison.** Group statistics (Moyenne poolée, else Moyenne des
+  valeurs) and ranks are computed by the app, by ONE law shared with the Atelier.
+- **API v2:** three cacheable `GET` routes (`catalogue`, `targets/{set}`, `values/{resource}`).
+- **Proof:** the exact producer → v2 round trip and the law's own tests are the gates; a v1/v2
+  fact comparison is a report the owner signs off — v1 is not an authority.
+- **Tests, prototypes and rehearsals for v2 run on the owner's PC's local PostgreSQL,** never on
+  the Pi. Only live publishing touches the Pi; AEDAR's publication may be a heavy operation
+  there (owner exception), in one transaction unless a measurement proves otherwise.
+- The sections below on guarded DB tests, receipts and the slow tier apply to **v1 code only**
+  (API v1 until it is dropped).
 
 ### General implementation rule — derive facts from contracts; own presentation in the app
 
@@ -177,12 +188,16 @@ resource. Until then:
 - Before adding a domain-looking literal, identify whether it is stable app presentation or a fact
   owned upstream, and put it in that owner's layer. Add or update a contract test proving factual
   consumers use the source contract rather than silently duplicating it.
-- **Sole exception — the Atelier (`/atelier`, ADR-0046):** reader-written **Formules**, population
-  filters and value filters are evaluated in the browser over published Cellules. A Formule is the
-  reader's computation (labelled by its expression, marked computed, no direction/rank, missing ⇒
-  not plotted and counted, never zero), not a published fact. The exception does not extend to any
-  other surface, and Atelier code must not feed derived values back into fiche, indicator-page or
-  map readings.
+- **Computed in the app (ADR-0053):** group statistics (Moyenne poolée for a composable
+  Indicateur, else Moyenne des valeurs) and ranks are computed in the browser from published
+  Composantes / values, by ONE law (tested alone on hand-computed cases) shared by fiches, map and
+  Atelier. The app never recomputes a published fact itself (a value, a status, a provenance).
+  Direction ("higher is better") is app presentation.
+- **The Atelier (`/atelier`, ADR-0046):** reader-written **Formules**, population filters and value
+  filters are evaluated in the browser over published Cellules. A Formule is the reader's
+  computation (labelled by its expression, marked computed, no direction/rank, missing ⇒ not
+  plotted and counted, never zero), not a published fact, and is never fed back into fiche or map
+  readings.
 
 ### Theme acquisition contract
 

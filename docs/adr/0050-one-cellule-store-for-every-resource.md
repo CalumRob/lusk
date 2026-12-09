@@ -1,6 +1,8 @@
 # ADR-0050: One Cellule store for every resource
 
-- **Status:** accepted — decision 2026-12-01 (owner grilling session, #1202); physical layout
+- **Superseded by ADR-0053** (2026-12-09): publication is rebuilt beside v1; Blocs, the per-shape
+  converters and the migration below are abandoned.
+- **Status:** superseded; was accepted — decision 2026-12-01 (owner grilling session, #1202); physical layout
   amended 2026-12-02 (« Blocs de Cellules », below, after #1219/#1254); read side amended
   2026-12-07 (« one generic read », below, #1223 grilling). Implementation
   started: #1216 lands the store (migration 050), the temporary shape→Cellules converter at
