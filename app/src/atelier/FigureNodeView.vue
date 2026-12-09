@@ -4,6 +4,7 @@ import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 
 import type { AdmittedCohort } from '@/atelier/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
@@ -136,8 +137,15 @@ const display = computed(() => {
 })
 
 const cahierTerritoire = inject<{ value: Territoire | null }>('cahierTerritoire', ref(null) as any)
-const cahierGroupeTerritoireIds = inject<{ value: ReadonlySet<string> | null }>('cahierGroupeTerritoireIds', ref(null) as any)
-const cahierFocusId = inject<{ value: string | null }>('cahierFocusTerritoryId', ref(null) as any)
+const cahierComparaisonMembres = inject<{ value: readonly MembreGroupeComparaison[] | null }>('cahierComparaisonMembres', ref(null) as any)
+// Le filtre de comparaison est décidé par la Figure : il ne s'applique que si
+// elle lit à la maille du territoire du Cahier (#1274).
+const comparaison = computed(() => comparaisonFigure({
+  niveauFigure: spec.value ? figureReadLevel(spec.value) : 'commune',
+  territoire: cahierTerritoire?.value ?? null,
+  membres: cahierComparaisonMembres?.value ?? null,
+  reference: (ctx?.reference.value ?? []) as readonly Territoire[],
+}))
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastColoursKey = ''
@@ -162,8 +170,8 @@ function buildModel(): void {
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
-    groupTerritoryIds: cahierGroupeTerritoireIds?.value ?? null,
-    focusTerritoryId: cahierFocusId?.value ?? null })
+    groupTerritoryIds: comparaison.value.groupTerritoryIds,
+    focusTerritoryId: comparaison.value.focusTerritoryId })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -175,7 +183,7 @@ watch(
     const s = spec.value
     if (!s || !ctx) return null
     return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
-      cahierTerritoire?.value?.territoire ?? null, cahierGroupeTerritoireIds?.value ?? null] as const
+      cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null, cahierComparaisonMembres?.value ?? null] as const
   },
   () => {
     const s = spec.value
@@ -187,7 +195,10 @@ watch(
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
-    const territoireSig = JSON.stringify([cahierTerritoire?.value?.territoire ?? null, cahierGroupeTerritoireIds?.value ? [...cahierGroupeTerritoireIds.value].sort() : null])
+    const territoireSig = JSON.stringify([
+      comparaison.value.focusTerritoryId,
+      comparaison.value.groupTerritoryIds ? [...comparaison.value.groupTerritoryIds].sort() : null,
+    ])
     // Le territoire ou le groupe change les données affichées : recomposer, pas recolorer.
     const sameData = refs[0] === lastComposeRefs[0] && refs[1] === lastComposeRefs[1] &&
       sig === lastCohortSig && territoireSig === lastTerritoireSig

@@ -8,6 +8,8 @@ import { styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigur
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
+import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
+import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
@@ -31,8 +33,7 @@ const props = defineProps<{
   loading?: boolean
   erreur?: string | null
   territoire?: Territoire | null
-  focusTerritoryId?: string | null
-  groupTerritoryIds?: ReadonlySet<string> | null
+  comparaisonMembres?: readonly MembreGroupeComparaison[] | null
   comparisonLabel?: string | null
 }>()
 
@@ -61,8 +62,7 @@ const CahierDocNodes = defineComponent({
     loading: { type: Boolean, default: false },
     erreur: { type: String, default: undefined as any },
     territoire: { type: Object as PropType<Territoire | null>, default: null },
-    focusTerritoryId: { type: String as PropType<string | null>, default: null },
-    groupTerritoryIds: { type: Object as PropType<ReadonlySet<string> | null>, default: null },
+    comparaisonMembres: { type: Array as PropType<readonly MembreGroupeComparaison[] | null>, default: null },
   },
   setup(props) {
     const figureSizeStyle = (attrs: any) => {
@@ -135,13 +135,19 @@ const CahierDocNodes = defineComponent({
             legend: spec.display.legend !== false,
             sources: spec.display.sources !== false,
           }
+          const comparison = comparaisonFigure({
+            niveauFigure: figureReadLevel(spec),
+            territoire: props.territoire ?? null,
+            membres: props.comparaisonMembres ?? null,
+            reference: props.reference,
+          })
           const model: FigureModel = composeFigure({
             spec,
             reference: props.reference,
             cohorts: props.cohorts,
             discovery: props.discovery,
-            focusTerritoryId: (props as any).focusTerritoryId ?? null,
-            groupTerritoryIds: (props as any).groupTerritoryIds ?? null,
+            focusTerritoryId: comparison.focusTerritoryId,
+            groupTerritoryIds: comparison.groupTerritoryIds,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
@@ -299,8 +305,7 @@ const CahierDocNodes = defineComponent({
       :loading="loading"
       :erreur="erreur ?? undefined"
       :territoire="territoire ?? null"
-      :focus-territory-id="focusTerritoryId"
-      :group-territory-ids="groupTerritoryIds"
+      :comparaison-membres="comparaisonMembres"
     />
   </div>
 </template>

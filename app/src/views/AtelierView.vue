@@ -27,7 +27,6 @@ import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/t
 import { acquireCelluleRefs } from '@/atelier/acquisition'
 
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
-import { territoireIdsGroupeComparaison } from '@/cahier/figure/groupComparison'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -256,16 +255,13 @@ const comparaisonSelectionMembres = computed(() => {
   if (r.selection.etat === 'vide') return null
   return r.membres ?? null
 })
-const groupeTerritoireIds = computed<Set<string> | null>(() => {
+const comparaisonMembres = computed<readonly { territory_type: string; territory_id: string }[] | null>(() => {
   if (!territoire.value || !comparaisonTerritorialeEligible(territoire.value)) return null
-  return territoireIdsGroupeComparaison({
-    membres: resolutionSelection.value?.membres,
-    niveau: territoire.value.type,
-    reference: reference.value ?? [],
-    focalId: territoire.value.territoire,
-  })
+  return resolutionSelection.value?.membres ?? null
 })
-provide('cahierGroupeTerritoireIds', groupeTerritoireIds)
+// Chaque Figure décide d'appliquer le groupe : seulement si elle lit à la
+// maille du territoire (#1274). La sélection descend donc telle quelle.
+provide('cahierComparaisonMembres', comparaisonMembres)
 const controleSelectionVisible = computed(() =>
   Boolean(comparaisonTerritorialeEligible(territoire.value) && reference.value),
 )
@@ -310,7 +306,6 @@ let detruit = false
 const figureEditable = computed(() => mode.value === 'modifier')
 
 provide('cahierTerritoire', territoire)
-provide('cahierFocusTerritoryId', computed(() => territoire.value?.territoire ?? null))
 
 
 provide('cahierFigureContext', { reference, cohorts, discovery, loading: lecturesEnChargement, erreur: erreurLectures, editable: figureEditable })
@@ -779,8 +774,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     :loading="lecturesEnChargement"
                     :erreur="erreurLectures"
                     :territoire="territoire"
-                    :focus-territory-id="territoire?.territoire ?? null"
-                    :group-territory-ids="groupeTerritoireIds"
+                    :comparaison-membres="comparaisonMembres"
                     :comparison-label="libelleActifSelection"
 
 

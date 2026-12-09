@@ -1,5 +1,7 @@
 import type { Territoire, TerritoireType } from '@/payload/types'
 
+import type { FigureLevel } from './types'
+
 export interface MembreGroupeComparaison {
   territory_type: string
   territory_id: string
@@ -54,4 +56,37 @@ export function territoireIdsGroupeComparaison(options: {
   }
   if (focalId) ids.add(focalId)
   return ids
+}
+
+export interface ComparaisonFigure {
+  /** Identités du groupe à la maille de la Figure ; null garde la cohorte entière. */
+  groupTerritoryIds: Set<string> | null
+  /** Le territoire focal, marqué seulement quand il est une ligne de la Figure. */
+  focusTerritoryId: string | null
+}
+
+/**
+ * Le groupe et le point focal d'une Figure, décidés À LA FIGURE (#1274) : ils ne
+ * s'appliquent que quand la Figure lit à la maille du territoire du Cahier. Un
+ * nuage des communes sous un territoire EPCI garde sa cohorte entière et n'a
+ * pas de point focal : les identités du groupe EPCI ne sont pas des lignes
+ * communales. Chaque Figure décide donc pour elle-même, jamais une fois pour
+ * toutes les Pages.
+ */
+export function comparaisonFigure(options: {
+  niveauFigure: FigureLevel
+  territoire: Pick<Territoire, 'territoire' | 'type'> | null | undefined
+  membres: readonly MembreGroupeComparaison[] | null | undefined
+  reference: readonly Territoire[]
+}): ComparaisonFigure {
+  const { niveauFigure, territoire, membres, reference } = options
+  if (!territoire || territoire.type !== niveauFigure) {
+    return { groupTerritoryIds: null, focusTerritoryId: null }
+  }
+  return {
+    groupTerritoryIds: territoireIdsGroupeComparaison({
+      membres, niveau: niveauFigure, reference, focalId: territoire.territoire,
+    }),
+    focusTerritoryId: territoire.territoire,
+  }
 }
