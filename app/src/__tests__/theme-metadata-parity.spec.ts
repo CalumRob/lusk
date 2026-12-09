@@ -22,7 +22,7 @@ describe('métadonnées de thème — autorité canonique et snapshot public', (
     // Producer-side semantic_resources are discovered from /api/resources;
     // they are not app presentation metadata and must not be copied into the
     // public static theme bundle. #868 : la projection navigateur (projection_
-    // navigateur, pipeline/R/publier_theme_metadata.R) exclut aussi story_keys et
+    // navigateur, retirée avec la publication v1, #1354) excluait aussi story_keys et
     // observed_collection_contracts, scalar_contracts, profile_contracts, et
     // map_layers du snapshot public — registres producer-only
     // que ni le navigateur ni les lecteurs du payload committé ne lisent.
