@@ -907,18 +907,10 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
 }
 
 # publier_mobilite -------------------------------------------------------------
-# Le seam de publication du thème : lit le référentiel partagé (base_epci du
-# cache), enchaîne le calcul (construire_analytiques_mobilite — les artefacts
-# sont régénérés sous data/processed/mobilite/), LIT l'artefact du
-# RACCORDEMENT calculé (issue #486 — `raccordement` : le chemin de l'enveloppe
-# passée par la cible du graphe, ou à défaut le répertoire analytique
-# conventionnel ; absent ou périmé, la lecture s'arrête bruyamment — les parts
-# ne se recalculent QUE quand leurs entrées figées changent, jamais au fil des
-# republications), assemble le payload, le valide et le publie via la
-# machinerie PARTAGÉE publish (backend "static" par défaut — Parquets Mobilité,
-# ressources partagées et vintages ; les projections numériques JSON sont
-# retirées). Retourne le payload, comme run_pipeline
-# l'attend.
+# Le seam du thème : lit le référentiel partagé (base_epci du cache), enchaîne le
+# calcul (construire_analytiques_mobilite), LIT l'artefact du RACCORDEMENT
+# calculé, assemble le payload et le valide. Depuis #1354 il ne publie plus
+# (l'écriture v1 est retirée) : il retourne le payload.
 publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
                              sortie = "public/data",
                              sortie_analytiques = file.path(dirname(cache),
@@ -950,7 +942,8 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
     classes_littoral = classes_littoral,
     reference = reference
   )
-  publish(payload, sortie)
+  # L'écriture de publication v1 est retirée (#1354) : ce seam ne produit plus
+  # que le payload.
   payload
 }
 

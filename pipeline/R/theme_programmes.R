@@ -534,22 +534,17 @@ construire_analytiques_programmes <- function(donnees, base_epci,
 }
 
 # publier_programmes -----------------------------------------------------------
-# Le seam de publication du thème (issue #178) : lit le référentiel partagé
-# (base_epci du cache), enchaîne les DEUX calculs du payload `programmes`
-# (ADR-0013) —
+# Le seam du thème (issue #178) : lit le référentiel partagé (base_epci du
+# cache), enchaîne les DEUX calculs du payload `programmes` (ADR-0013) —
 #   - les LIGNES D'ADHÉSION (ticket #175) : construire_analytiques_programmes
 #     (le chaînon, validé, persisté sous data/processed/programmes/) ;
 #   - les AGRÉGATS DE SUBVENTIONS (ticket #176) : les signatures documentées de
 #     subventions.R — construire_donnees_subventions (l'ingestion SCDL depuis
 #     le cache, par l'id du manifeste) puis construire_analytiques_subventions
 #     (le calcul, estampillé hebdomadaire) ;
-# — assemble le payload `list(membres, subventions)`, publie les parquets PAR
-# TABLE (ecrire_parquets_programmes — le contrat « 404 = table absente », le
-# précédent apercu #116 ; les projections numériques programmes.json et
-# indicateurs_programmes.json sont retirées), calcule les faits du sixième
-# thème (#408) en mémoire et retourne le payload, comme
-# run_pipeline l'attend. Les métadonnées (theme_programmes.json) sont publiées
-# par run_pipeline via le trait `metadata` du descripteur.
+# — assemble le payload `list(membres, subventions)` et calcule les faits du
+# sixième thème (#408) en mémoire. Depuis #1354 il ne publie plus les parquets
+# (l'écriture v1 est retirée) : il retourne le payload.
 publier_programmes <- function(donnees, cache = "data/raw", vintages = NULL,
                                sortie = "public/data",
                                sortie_analytiques = file.path(dirname(cache),
@@ -573,48 +568,15 @@ publier_programmes <- function(donnees, cache = "data/raw", vintages = NULL,
 
   payload <- list(membres = membres, subventions = subventions)
 
-  # le seam de publication du run crée la cible comme publish() — le rapport de
-  # run et les vintages partagés y sont écrits par la machinerie (même pour un
-  # run à tables vides : la trace du run ne disparaît jamais)
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-
-  # les parquets PAR TABLE : écrits SEULEMENT quand une table porte des lignes
-  # — un run vide ne doit JAMAIS clobber la publication existante (issue #178)
-  ecrire_parquets_programmes(payload, sortie)
+  # L'écriture de publication v1 est retirée (#1354) : ce seam ne produit plus
+  # que le payload.
 
   # les faits du sixième thème (#408) restent disponibles dans le payload en
-  # mémoire et dans les parquets canoniques ; aucune projection navigateur.
+  # mémoire ; aucune projection navigateur.
   indicateurs_theme <- construire_indicateurs_programmes(membres, subventions)
   payload$indicateurs <- indicateurs_theme
 
   payload
-}
-
-# ecrire_parquets_programmes ----------------------------------------------------
-# La publication des parquets canoniques PAR TABLE (issue #178, le précédent
-# apercu #116 — le contrat « 404 = table absente ») :
-#   - un parquet PAR TABLE (le format parquet ne tient qu'une table) :
-#     programmes_membres.parquet / programmes_subventions.parquet — les
-#     artefacts canoniques téléchargeables (ADR-0004) et les entrées du
-#     publisher des tables Programmes ;
-#   - les projections navigateur programmes.json et
-#     indicateurs_programmes.json ne sont PLUS écrites (source-only : le
-#     navigateur lit les faits du sixième thème via l'API) ; des artefacts
-#     périmés restent intacts, aucun cleanup n'est du ressort du run ;
-#   - la sentinelle : un payload dont AUCUNE table ne porte de lignes n'écrit
-#     RIEN et ne touche à aucun fichier existant — un run vide n'écrase jamais
-#     la publication précédente (le motif de test-publish.R, issue #116).
-ecrire_parquets_programmes <- function(payload, sortie = "public/data") {
-  if (nrow(payload$membres) == 0 && nrow(payload$subventions) == 0) {
-    return(invisible(payload))
-  }
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-
-  nanoparquet::write_parquet(payload$membres,
-                             file.path(sortie, "programmes_membres.parquet"))
-  nanoparquet::write_parquet(payload$subventions,
-                             file.path(sortie, "programmes_subventions.parquet"))
-  invisible(payload)
 }
 
 # MEMBRES_DESCRIPTEUR_PROGRAMMES ------------------------------------------------

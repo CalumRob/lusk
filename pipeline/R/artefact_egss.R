@@ -194,4 +194,4 @@ verifier_contrat_egss <- function(artefact) {
 # %||% --------------------------------------------------------------------------
 # L'opérateur de repli : la première valeur non NULL (utilisé pour nommer
 # l'artefact même quand son id est corrompu).
-`%||%` <- function(a, b) if (is.null(a) || length(a) == 0 || is.na(a)) b else a
+`%||%` <- function(a, b) if (is.null(a) || length(a) == 0 || all(is.na(a))) b else a
