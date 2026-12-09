@@ -42,9 +42,16 @@ function legacyFigureInvalidPath(value: unknown): string | null {
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
   if (!isRecord(rows)) return 'figure.rows'
-  if (rows.kind !== 'level') return 'figure.rows'
-  if (!hasOnlyKeys(rows, ['kind', 'level']) ||
-      typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) return 'figure.rows'
+  if (rows.kind === 'level') {
+    if (!hasOnlyKeys(rows, ['kind', 'level']) ||
+        typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) return 'figure.rows'
+  } else if (rows.kind === 'steps') {
+    if (!hasOnlyKeys(rows, ['kind', 'resource', 'coordinate']) ||
+        typeof rows.resource !== 'string' || rows.resource.length === 0 ||
+        typeof rows.coordinate !== 'string' || rows.coordinate.length === 0) return 'figure.rows'
+  } else {
+    return 'figure.rows'
+  }
   const encodings = value.encodings
   if (!isRecord(encodings) || !hasOnlyKeys(encodings, ['x', 'y', 'size', 'colour'])) return 'figure.encodings'
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {

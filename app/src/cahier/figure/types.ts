@@ -32,8 +32,15 @@ export interface FigureCell {
   coordinates: Record<string, string>
 }
 
-/** Les lignes d'une Figure : une cohorte de niveau. */
-export type FigureRows = { kind: 'level'; level: FigureLevel }
+/** Les lignes d'une Figure : une cohorte de niveau, ou les étapes d'un axe d'une ressource. */
+export type FigureRows =
+  | { kind: 'level'; level: FigureLevel }
+  /**
+   * Les étapes d'UN axe déclaré d'une ressource (#1368), pour le territoire du
+   * Cahier, dans l'ordre du producteur. L'axe porte le nom de coordonnée
+   * producteur ; ses valeurs viennent de la découverte, jamais du document.
+   */
+  | { kind: 'steps'; resource: string; coordinate: string }
 
 /** L'alignement d'un texte de Figure : à gauche ou au centre. */
 export const FIGURE_ALIGNMENTS = ['gauche', 'centre'] as const

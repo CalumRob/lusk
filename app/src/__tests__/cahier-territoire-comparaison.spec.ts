@@ -130,3 +130,52 @@ describe('Rows « territoire » retirées (#1274)', () => {
     if (!relu.ok) expect(relu.detail).toContain('figure.rows')
   })
 })
+
+describe('Rows par étapes d’un axe (#1368)', () => {
+  const etapes = { kind: 'steps', resource: 'structure_age', coordinate: 'detail' }
+  const figure = {
+    prereglage: 'barres',
+    mark: 'bar',
+    rows: etapes,
+    encodings: { y: { resource: 'structure_age', coordinates: { sex: 'F' } } },
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+  }
+  const doc = (rows: unknown) => ({ type: 'doc', content: [{ type: 'figure', attrs: { spec: { ...figure, rows } } }] })
+  const legacy = (rows: unknown) => ({
+    schemaVersion: 2, id: 'c1', title: 'T',
+    pages: [{ id: 'p1', title: 'P', rangees: [{ id: 'r1', alignement: 'haut',
+      colonnes: [{ poids: 1, blocs: [{ kind: 'figure', id: 'b1', figure: { ...figure, rows } }] }] }] }],
+  })
+
+  it('accepte une figure dont les lignes sont les étapes d’un axe déclaré', () => {
+    expect(documentInvalidPath(doc(etapes))).toBeNull()
+    const cahier = { schemaVersion: CAHIER_SCHEMA_VERSION, id: 'c1', title: 'T',
+      pages: [{ id: 'p1', title: 'P', document: doc(etapes) }] }
+    expect(parseCahier(cahier).ok).toBe(true)
+  })
+
+  it('refuse une étape sans ressource, sans coordonnée, ou une clé inconnue', () => {
+    for (const rows of [
+      { kind: 'steps', coordinate: 'detail' },
+      { kind: 'steps', resource: 'structure_age' },
+      { kind: 'steps', resource: '', coordinate: 'detail' },
+      { kind: 'steps', resource: 'structure_age', coordinate: 'detail', extra: 1 },
+      { kind: 'steps', resource: 42, coordinate: 'detail' },
+    ]) {
+      expect(documentInvalidPath(doc(rows))).toBe('document.content[0].attrs.figure.rows')
+    }
+  })
+
+  it('la conversion legacy rend le même verdict pour chaque forme', () => {
+    for (const rows of [etapes, { kind: 'steps', resource: 'structure_age' }, { kind: 'steps', coordinate: 'detail' }]) {
+      const courant = documentInvalidPath(doc(rows))
+      const relu = parseCahier(legacy(rows))
+      if (courant === null) expect(relu.ok).toBe(true)
+      else {
+        expect(relu.ok).toBe(false)
+        if (!relu.ok) expect(relu.detail).toContain('figure.rows')
+      }
+    }
+  })
+})

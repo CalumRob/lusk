@@ -50,13 +50,46 @@ function cellRefsOf(figure: FigureSpec): CellRef[] {
 export interface CelluleRefRead {
   cell: CellRef
   level: CelluleLevel
+  /**
+   * Une lecture d'UN territoire aux coordonnées multi-valeurs (#1368) : les
+   * étapes d'un axe. `coordinates` est la carte complète envoyée à l'API
+   * (coordonnées fixes de la Cellule + l'axe développé dans l'ordre producteur).
+   */
+  steps?: { territory: string; coordinates: Record<string, string[]> }
+}
+
+/**
+ * L'identité d'une lecture : la Cellule et son niveau, plus la cible quand la
+ * lecture porte sur un territoire et des étapes. Une lecture d'étapes ne se
+ * confond jamais avec la cohorte de la même Cellule au même niveau.
+ */
+export function readKey(read: CelluleRefRead): string {
+  const base = `${cellKey(read.cell)}|${read.level}`
+  if (!read.steps) return base
+  const axes = Object.keys(read.steps.coordinates).sort()
+  return `${base}|territory:${read.steps.territory}|${JSON.stringify(axes.map((axis) => [axis, read.steps!.coordinates[axis]]))}`
 }
 
 export function planCelluleRefs(reads: readonly CelluleRefRead[]): CelluleDemand[] {
   const demand = new Map<string, CelluleDemand>()
-  for (const { cell, level } of reads) {
-    const key = `${cellKey(cell)}|${level}`
+  for (const read of reads) {
+    const { cell, level } = read
+    const key = readKey(read)
     if (demand.has(key)) continue
+    if (read.steps) {
+      demand.set(key, {
+        key,
+        cell,
+        level,
+        item: {
+          resource: cell.resource,
+          target: { kind: 'territory', type: level, id: read.steps.territory },
+          coordinates: read.steps.coordinates,
+          intent: { kind: 'facts' },
+        },
+      })
+      continue
+    }
     const coordinates = Object.fromEntries(
       Object.entries(cell.coordinates).map(([axis, value]) => [axis, [value]]),
     )
@@ -139,10 +172,19 @@ function valueOf(entry: Raw): number | null {
   return finite(entry.value)
 }
 
+function coordinatesOf(entry: Raw): Record<string, string> | undefined {
+  const cellule = entry.cellule
+  if (!isRecord(cellule)) return undefined
+  const coordinates = Object.entries(cellule)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  return coordinates.length ? Object.fromEntries(coordinates) : undefined
+}
+
 function normaliseEntry(entry: unknown): CohortValue | null {
   if (!isRecord(entry)) return null
   const territory = territoryOf(entry)
   if (!territory) return null
+  const coordinates = coordinatesOf(entry)
   return {
     territory: territory.id,
     type: territory.type,
@@ -150,19 +192,26 @@ function normaliseEntry(entry: unknown): CohortValue | null {
     value: valueOf(entry),
     status: readCelluleStatus(entry.status, 'atelier.cohort'),
     sources: sourcesOf(entry),
+    ...(coordinates ? { coordinates } : {}),
   }
 }
 
-/** One row per territory from the single read row schema; the first row wins. */
+/**
+ * One row per Cellule: territory AND its served coordinates. A one-territory
+ * read with several coordinate values (#1368) returns several rows for the
+ * same territory; keeping only the first would silently lose the steps.
+ */
 function normaliseValues(data: Raw): { values: CohortValue[] } | null {
   if (!Array.isArray(data.result)) return null
-  const byTerritory = new Map<string, CohortValue>()
+  const byCellule = new Map<string, CohortValue>()
   for (const row of data.result) {
     const entry = normaliseEntry(row)
-    if (!entry || byTerritory.has(entry.territory)) continue
-    byTerritory.set(entry.territory, entry)
+    if (!entry) continue
+    const identity = `${entry.territory}\u0000${JSON.stringify(entry.coordinates ?? {})}`
+    if (byCellule.has(identity)) continue
+    byCellule.set(identity, entry)
   }
-  return { values: [...byTerritory.values()] }
+  return { values: [...byCellule.values()] }
 }
 
 function toCohort(demand: CelluleDemand, outcome: SemanticReadOutcome): AdmittedCohort {

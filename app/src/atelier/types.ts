@@ -44,6 +44,12 @@ export interface CohortValue {
   /** The published Statut de Cellule; a value exists if and only if it is `measured`. */
   status: CelluleStatus
   sources: CohortSource[]
+  /**
+   * The Cellule's own coordinates as served (#1368): one territory read with
+   * several coordinate values returns one row per value, and these tell them
+   * apart. Absent when the producer serves no coordinate.
+   */
+  coordinates?: Record<string, string>
 }
 
 export type CohortAvailability =
@@ -71,7 +77,10 @@ export interface CelluleDemand {
   level: CelluleLevel
   item: {
     resource: string
-    target: { kind: 'territory_cohort'; type: CelluleLevel }
+    /** Une cohorte de niveau, ou UN territoire aux coordonnées multi-valeurs (#1368). */
+    target:
+      | { kind: 'territory_cohort'; type: CelluleLevel }
+      | { kind: 'territory'; type: CelluleLevel; id: string }
     /** Omitted when the Cellule declares no coordinate (the API refuses `{}`). */
     coordinates?: Record<string, string[]>
     intent: { kind: 'facts' }

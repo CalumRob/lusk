@@ -84,7 +84,7 @@ function initFromProps(): void {
   const s = props.spec
   if (s) {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
-    draftLevel.value = s.rows.level
+    draftLevel.value = s.rows.kind === 'level' ? s.rows.level : props.level
     draftEncodings.value = { ...s.encodings }
     const target = props.targetEncoding
     const req = (props.prereglages.find((p) => p.id === (s.prereglage || FIGURE_PREREGLAGES[0]!.id)) ?? props.prereglages[0]!).encodings
@@ -399,7 +399,8 @@ function validate(): void {
   const spec: CahierFigureSpec = {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
-    rows: { kind: 'level' as const, level: draftLevel.value },
+    // Un Préréglage à étapes ne se réécrit pas en lignes de niveau par le choix des données.
+    rows: props.spec?.rows.kind === 'steps' ? props.spec.rows : { kind: 'level' as const, level: draftLevel.value },
     encodings,
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},

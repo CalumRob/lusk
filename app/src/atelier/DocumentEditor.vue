@@ -3,7 +3,7 @@
  * Tiptap editor for one Cahier Page (Modifier mode). Imports Tiptap - must be
  * lazy-loaded so Aperçu never pulls Tiptap into its path.
  */
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
@@ -16,6 +16,7 @@ import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { Territoire } from '@/payload/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
@@ -131,6 +132,8 @@ const textAlign = computed(() => {
   return String(attrs || 'left')
 })
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
+/** Le territoire du Cahier : les Figures à étapes le lisent (#1368). */
+const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 
@@ -160,7 +163,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
     if (!spec) return
-    const model = composeFigure({ spec, reference, cohorts, discovery })
+    const model = composeFigure({ spec, reference, cohorts, discovery, territory: cahierTerritoire.value })
     if (!model) return
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     node.forEach((child, offset) => {
@@ -250,7 +253,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
     if (couleurs !== modeleCacheCouleurs) {
       modeleCacheCouleurs = couleurs
       modeleCache = recolourFigure(modeleCache!, spec)
-        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any, territory: cahierTerritoire.value })
     }
     return modeleCache
   }
@@ -259,7 +262,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   modeleCacheCohortes = cohorts
   modeleCacheReference = reference
   modeleCacheDiscovery = discovery as readonly unknown[]
-  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any, territory: cahierTerritoire.value })
   return modeleCache
 }
 

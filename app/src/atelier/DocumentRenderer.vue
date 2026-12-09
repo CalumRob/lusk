@@ -9,7 +9,6 @@ import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
 import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
-import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
@@ -134,17 +133,20 @@ const CahierDocNodes = defineComponent({
             legend: spec.display.legend !== false,
             sources: spec.display.sources !== false,
           }
-          const comparison = comparaisonFigure({
-            niveauFigure: figureReadLevel(spec),
-            territoire: props.territoire ?? null,
-            membres: props.comparaisonMembres ?? null,
-            reference: props.reference,
-          })
+          const comparison = spec.rows.kind === 'level'
+            ? comparaisonFigure({
+                niveauFigure: spec.rows.level,
+                territoire: props.territoire ?? null,
+                membres: props.comparaisonMembres ?? null,
+                reference: props.reference,
+              })
+            : { groupTerritoryIds: null, focusTerritoryId: null }
           const model: FigureModel = composeFigure({
             spec,
             reference: props.reference,
             cohorts: props.cohorts,
             discovery: props.discovery,
+            territory: props.territoire ?? null,
             focusTerritoryId: comparison.focusTerritoryId,
             groupTerritoryIds: comparison.groupTerritoryIds,
           })
@@ -159,7 +161,7 @@ const CahierDocNodes = defineComponent({
             const val = (value: number, unite: string | null) => { const t = fmt.format(value); return unite ? t + ' ' + unite : t }
             return {
               title: terr?.nom ?? pt.key,
-              subtitle: NOMS_TYPES[model.level] ?? '',
+              subtitle: model.stepsAxis?.label ?? (model.level ? NOMS_TYPES[model.level] ?? '' : ''),
               rows: [
                 { label: FIGURE_X_LABEL, value: val(pt.x, model.axes.x?.unit ?? null), tone: 'neutral' },
                 { label: FIGURE_Y_LABEL, value: val(pt.y, model.axes.y?.unit ?? null), tone: 'neutral' },

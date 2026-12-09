@@ -11,7 +11,7 @@
 
 import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort, CohortSource } from '@/atelier/types'
-import { celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
+import { celluleCoordinateName, celluleEtapes, celluleTexte, celluleTitreAxe, celluleTitreFigure, celluleUnit } from '@/atelier/celluleLabels'
 import { valeurAffichage } from '@/payload/selectors'
 import { melangerOklab } from '@/carte/couleurs'
 import { celluleStatusReason } from '@/payload/celluleStatus'
@@ -19,7 +19,7 @@ import type { ThemeMetadata, Territoire } from '@/payload/types'
 import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
 
 import {
-  FIGURE_AUCUN_POINT_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
+  FIGURE_AUCUN_POINT_TEXT, FIGURE_ETAPES_SANS_TERRITOIRE_TEXT, FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW,
   FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX, figureSeuilChoisiLabel,
 } from '../content'
@@ -33,7 +33,7 @@ import {
 } from './echellesCouleur'
 import type {
   FigureAlignment, FigureColourScale, FigureColourScaleKind, FigureColourScaleMode, FigureEncoding,
-  FigureLevel, FigureMark, CahierFigureSpec,
+  FigureLevel, FigureMark, FigureRows, CahierFigureSpec,
 } from './types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from './types'
 
@@ -104,11 +104,28 @@ export interface FigureColourLegend {
   note?: string
 }
 
+/** Une catégorie d'une Figure à étapes, dans l'ordre producteur (#1368). */
+export interface FigureCategory {
+  /** La valeur producteur de l'étape. */
+  key: string
+  /** L'intitulé lecteur (celluleLabels). */
+  label: string
+  /** La place dans l'ordre déclaré. */
+  index: number
+}
 
+/** L'axe qui se décline en étapes (#1368). */
+export interface FigureStepsAxis {
+  resource: string
+  coordinate: string
+  /** L'intitulé lecteur de l'axe (celluleLabels). */
+  label: string
+}
 
 export interface FigureModel {
   mark: FigureMark
-  level: FigureLevel
+  /** Le niveau lu ; null pour des étapes sans territoire (Cahier ouvert). */
+  level: FigureLevel | null
   title: string
   titleGenerated: boolean
   titleVisible: boolean
@@ -123,6 +140,10 @@ export interface FigureModel {
   colourLegend?: FigureColourLegend
   sources: { visible: boolean; entries: readonly CohortSource[] }
   emptyText: string | null
+  /** Les étapes déclarées, dans l'ordre producteur ; absent pour des lignes de niveau. */
+  categories?: readonly FigureCategory[]
+  /** L'axe des étapes ; absent pour des lignes de niveau. */
+  stepsAxis?: FigureStepsAxis
 }
 
 interface ColourResolution {
@@ -136,14 +157,23 @@ function resolveColour(
   territory: { territoire: string },
   cohorts: CohortIndexMap,
 ): ColourResolution {
-  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
-  if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
-  if (cohort.availability.status === 'publication_unavailable') return { value: null, reason: FIGURE_REASON_PUBLICATION }
-  if (cohort.availability.status === 'unsupported_shape') return { value: null, reason: FIGURE_REASON_SHAPE }
-  const row = cohort.rows.get(territory.territoire)
-  if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
-  if (row.value === null) return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
-  return { value: row.value, reason: null }
+  return colourFrom(resolve(cell, level, territory, cohorts))
+}
+
+function resolveColourStep(
+  cell: NonNullable<CahierFigureSpec['encodings']['colour']>,
+  level: FigureLevel,
+  axis: string,
+  step: string,
+  cohorts: CohortIndexMap,
+): ColourResolution {
+  return colourFrom(resolveStep(cell, level, axis, step, cohorts))
+}
+
+function colourFrom(resolution: Resolution): ColourResolution {
+  return resolution.value === null
+    ? { value: null, reason: resolution.reason }
+    : { value: resolution.value, reason: null }
 }
 
 function clamp01(v: number): number { return Math.max(0, Math.min(1, v)) }
@@ -404,6 +434,8 @@ export interface ComposeFigureInput {
   focusTerritoryId?: string | null
   /** Identités du groupe de comparaison actif ; null garde la cohorte entière. */
   groupTerritoryIds?: ReadonlySet<string> | null
+  /** Le territoire du Cahier : lu par les Figures dont les lignes sont des étapes (#1368). */
+  territory?: Territoire | null
 }
 
 function resourceOf(
@@ -451,6 +483,7 @@ interface Resolution {
 interface CohortIndex {
   availability: AdmittedCohort['availability']
   rows: ReadonlyMap<string, AdmittedCohort['values'][number]>
+  values: readonly AdmittedCohort['values'][number][]
 }
 export type CohortIndexMap = ReadonlyMap<string, CohortIndex>
 
@@ -460,18 +493,16 @@ export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap
     index.set(cohort.key, {
       availability: cohort.availability,
       rows: new Map(cohort.values.map((value) => [value.territory, value])),
+      values: cohort.values,
     })
   }
   return index
 }
 
-function resolve(
-  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
-  level: FigureLevel,
-  territory: Territoire,
-  cohorts: CohortIndexMap,
+function resolutionFrom(
+  cohort: CohortIndex | undefined,
+  row: AdmittedCohort['values'][number] | undefined,
 ): Resolution {
-  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
   if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
   if (cohort.availability.status === 'publication_unavailable') {
     return { value: null, reason: FIGURE_REASON_PUBLICATION }
@@ -479,7 +510,6 @@ function resolve(
   if (cohort.availability.status === 'unsupported_shape') {
     return { value: null, reason: FIGURE_REASON_SHAPE }
   }
-  const row = cohort.rows.get(territory.territoire)
   if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
   if (row.value === null) {
     return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
@@ -487,15 +517,45 @@ function resolve(
   return { value: row.value, reason: null }
 }
 
+function resolve(
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
+  level: FigureLevel,
+  territory: { territoire: string },
+  cohorts: CohortIndexMap,
+): Resolution {
+  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+  return resolutionFrom(cohort, cohort?.rows.get(territory.territoire))
+}
+
+/**
+ * La valeur d'une étape (#1368) : la ligne servie qui porte cette valeur sur
+ * l'axe des lignes. Une étape sans ligne est « non tracée », jamais zéro.
+ */
+function resolveStep(
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
+  level: FigureLevel,
+  axis: string,
+  step: string,
+  cohorts: CohortIndexMap,
+): Resolution {
+  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+  const row = cohort?.values.find((value) => value.coordinates?.[axis] === step)
+  return resolutionFrom(cohort, row)
+}
+
 function sourcesOfCells(
   cells: readonly NonNullable<CahierFigureSpec['encodings'][FigureEncoding]>[],
-  level: FigureLevel,
+  rows: FigureRows,
   cohorts: ReadonlyMap<string, AdmittedCohort>,
 ): CohortSource[] {
   const seen = new Set<string>()
   const sources: CohortSource[] = []
   for (const cell of cells) {
-    const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
+    const cohort = rows.kind === 'level'
+      ? cohorts.get(`${cellKey(cell)}|${rows.level}`)
+      // Les lectures d'étapes portent une clé propre (territoire, axe) : on
+      // retrouve la cohorte par l'identité de la Cellule.
+      : [...cohorts.values()].find((candidate) => cellKey(candidate.cell) === cellKey(cell))
     if (!cohort || cohort.availability.status !== 'available') continue
     for (const value of cohort.values) {
       for (const source of value.sources) {
@@ -566,11 +626,26 @@ function minusculeInitiale(text: string): string {
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
   const { spec, reference, cohorts: admitted, discovery } = input
-  const level = spec.rows.level
   const focusTerritoryId = input.focusTerritoryId ?? null
-  const rows = reference
-    .filter((territory) => territory.type === level)
-    .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
+  const cahierTerritory = input.territory ?? null
+  const rowsKind = spec.rows.kind
+  // Une Figure à étapes lit le territoire du Cahier ; sans lui, aucun niveau
+  // n'est supposé et rien n'est lu.
+  const level: FigureLevel | null = rowsKind === 'level'
+    ? spec.rows.level
+    : cahierTerritory ? (cahierTerritory.type as FigureLevel) : null
+  const etapesResource = rowsKind === 'steps' ? resourceOf(discovery, spec.rows.resource) : undefined
+  const etapes = rowsKind === 'steps' ? celluleEtapes(etapesResource, spec.rows.coordinate) : []
+  const stepsAxis: FigureStepsAxis | undefined = rowsKind === 'steps'
+    ? {
+        resource: spec.rows.resource,
+        coordinate: spec.rows.coordinate,
+        label: celluleCoordinateName(etapesResource, spec.rows.coordinate),
+      }
+    : undefined
+  const categories: FigureCategory[] | undefined = rowsKind === 'steps'
+    ? etapes.map((etape, index) => ({ key: etape.value, label: etape.label, index }))
+    : undefined
   const cohorts = new Map(admitted.map((cohort) => [cohort.key, cohort]))
   const index = indexCohorts(admitted)
   const xCell = spec.encodings.x
@@ -587,43 +662,76 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const colourValuesByKey = new Map<string, number>()
   // Une échelle de couleur existe dès que Couleur est posée : l'échelle
   // enregistrée, sinon le défaut (une palette catégorielle choisie l'emporte).
-  const categories = spec.colours?.categories
-  const hasCategories = Boolean(categories && Object.keys(categories).length)
+  const categoriesCouleur = spec.colours?.categories
+  const hasCategories = Boolean(categoriesCouleur && Object.keys(categoriesCouleur).length)
   const colourScale = colourCell
     ? (spec.colours?.scale ?? (hasCategories ? undefined : ECHELLE_COULEUR_DEFAUT))
     : undefined
 
-  for (const territory of rows) {
-    const identity = territoryIdentity(territory)
+  interface LigneFigure {
+    identity: FigureTerritory
+    /** La ligne d'un niveau est un territoire. */
+    territory?: Territoire
+    /** La ligne d'étapes est une valeur de l'axe. */
+    step?: string
+    index: number
+  }
+  const lignes: LigneFigure[] = rowsKind === 'level'
+    ? reference
+        .filter((territory) => territory.type === level)
+        // Le filtre de groupe ne s'applique qu'aux lignes de niveau (#1274).
+        .filter((territory) => !input.groupTerritoryIds || input.groupTerritoryIds.has(territory.territoire))
+        .map((territory, index) => ({ identity: territoryIdentity(territory), territory, index }))
+    : etapes.map((etape, index) => ({
+        identity: { id: etape.value, type: spec.rows.kind === 'steps' ? spec.rows.coordinate : '', nom: etape.label },
+        step: etape.value,
+        index,
+      }))
+
+  for (const ligne of lignes) {
+    const identity = ligne.identity
     const reasons: string[] = []
     let x: number | null = null
     let y: number | null = null
     let colourValue: number | undefined
+    const resolveCell = (cell: NonNullable<CahierFigureSpec['encodings']['x']>): Resolution => {
+      if (level === null) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
+      if (ligne.step !== undefined && spec.rows.kind === 'steps') {
+        return resolveStep(cell, level, spec.rows.coordinate, ligne.step, index)
+      }
+      return resolve(cell, level, ligne.territory!, index)
+    }
     if (xCell) {
-      const resolved = resolve(xCell, level, territory, index)
+      const resolved = resolveCell(xCell)
       x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
       if (resolved.reason) {
         reasons.push(`${celluleTexte(xResource, xCell)} : ${resolved.reason}`)
       }
+    } else if (ligne.step !== undefined) {
+      // Une Figure à étapes sans axe X range ses catégories dans l'ordre producteur.
+      x = ligne.index
     }
     if (yCell) {
-      const resolved = resolve(yCell, level, territory, index)
+      const resolved = resolveCell(yCell)
       y = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
       if (resolved.reason) {
         reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
       }
     }
-    if (colourCell && colourScale) {
-      const resolved = resolveColour(colourCell, level, territory, index)
+    if (colourCell && colourScale && level !== null) {
+      const resolved = ligne.step !== undefined && spec.rows.kind === 'steps'
+        ? resolveColourStep(colourCell, level, spec.rows.coordinate, ligne.step, index)
+        : resolveColour(colourCell, level, ligne.territory!, index)
       if (resolved.value !== null && Number.isFinite(resolved.value)) {
         colourValue = valeurAffichage(resolved.value, colourUnit)
       }
       // Missing/non-numeric colour value must not exclude a plotted x/y point (#1336).
     }
+    const key = ligne.step ?? ligne.territory!.territoire
     if (!reasons.length && x !== null && y !== null) {
-      if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(territory.territoire, colourValue)
-      points.push({ key: territory.territoire, territory: identity, x, y,
-        isFocal: focusTerritoryId === territory.territoire,
+      if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(key, colourValue)
+      points.push({ key, territory: identity, x, y,
+        isFocal: ligne.territory ? focusTerritoryId === ligne.territory.territoire : false,
         ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}) })
     } else {
       nonTracees.push({ territory: identity, reasons })
@@ -641,8 +749,10 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     : yText ?? xText ?? FIGURE_TITRE_VIDE
   const titleOverride = spec.texts.title
   const subtitleTexte = spec.texts.subtitle?.trim() || null
-  const legende = spec.texts.legend?.trim() || PLURIELS_NIVEAUX[level]
-  const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)
+  const legende = spec.texts.legend?.trim() || (rowsKind === 'steps'
+    ? stepsAxis!.label
+    : level ? PLURIELS_NIVEAUX[level] : '')
+  const sources = sourcesOfCells(cellulesLiees(spec), spec.rows, cohorts)
 
   let colourLegend: FigureColourLegend | undefined
   const legendEntries: FigureLegendEntry[] = []
@@ -682,8 +792,12 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       entries: legendEntries,
     },
     ...(colourLegend ? { colourLegend } : {}),
+    ...(categories ? { categories } : {}),
+    ...(stepsAxis ? { stepsAxis } : {}),
     sources: { visible: spec.display.sources, entries: sources },
-    emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
+    emptyText: points.length ? null
+      : rowsKind === 'steps' && !cahierTerritory ? FIGURE_ETAPES_SANS_TERRITOIRE_TEXT
+        : FIGURE_AUCUN_POINT_TEXT,
   }
 }
 
@@ -725,7 +839,7 @@ export function figureSources(
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
+  return sourcesOfCells(cellulesLiees(spec), spec.rows, byKey)
 }
 
 /**

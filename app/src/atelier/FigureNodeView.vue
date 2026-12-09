@@ -10,8 +10,7 @@ import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFi
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
-import { figureReadLevel, figureReads } from '@/cahier/figure/read'
-import { cohortKey } from '@/atelier/figureReadPlan'
+import { figureReads, readKey } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
@@ -139,14 +138,23 @@ const display = computed(() => {
 
 const cahierTerritoire = inject<Ref<Territoire | null>>('cahierTerritoire', ref<Territoire | null>(null))
 const cahierComparaisonMembres = inject<Ref<readonly MembreGroupeComparaison[] | null>>('cahierComparaisonMembres', ref<readonly MembreGroupeComparaison[] | null>(null))
-// Le filtre de comparaison est décidé par la Figure : il ne s'applique que si
-// elle lit à la maille du territoire du Cahier (#1274).
-const comparaison = computed(() => comparaisonFigure({
-  niveauFigure: spec.value ? figureReadLevel(spec.value) : 'commune',
-  territoire: cahierTerritoire?.value ?? null,
-  membres: cahierComparaisonMembres?.value ?? null,
-  reference: (ctx?.reference.value ?? []) as readonly Territoire[],
-}))
+/** Le territoire tel que les lectures l'identifient (id producteur + type). */
+const territoireLecture = computed(() => {
+  const territoire = cahierTerritoire?.value
+  return territoire ? { id: territoire.territoire, type: territoire.type } : null
+})
+// Le filtre de comparaison est décidé par la Figure : il ne s'applique qu'aux
+// lignes de niveau, à la maille du territoire du Cahier (#1274, #1368).
+const comparaison = computed(() => {
+  const s = spec.value
+  if (!s || s.rows.kind !== 'level') return { groupTerritoryIds: null, focusTerritoryId: null }
+  return comparaisonFigure({
+    niveauFigure: s.rows.level,
+    territoire: cahierTerritoire?.value ?? null,
+    membres: cahierComparaisonMembres?.value ?? null,
+    reference: (ctx?.reference.value ?? []) as readonly Territoire[],
+  })
+})
 const modele = shallowRef<FigureModel | null>(null)
 let lastComposeKey = ''
 let lastColoursKey = ''
@@ -155,9 +163,10 @@ let lastCohortSig = ''
 
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
-  const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
-  return figureReads(s).map((read) => {
-    const cohort = byKey.get(cohortKey(read.cell, read.level))
+  const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
+  const context = { territory: territoireLecture.value, discovery: ctx?.discovery.value ?? null }
+  return figureReads(s, context).map((read) => {
+    const cohort = byKey.get(readKey(read))
     return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
   }).join('')
 }
@@ -168,6 +177,7 @@ function buildModel(): void {
   const cohorts = (ctx?.cohorts.value ?? []) as readonly AdmittedCohort[]
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
+    territory: cahierTerritoire?.value ?? null,
     groupTerritoryIds: comparaison.value.groupTerritoryIds,
     focusTerritoryId: comparaison.value.focusTerritoryId })
 }
@@ -237,7 +247,7 @@ function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const axes = modele.value?.axes
   return {
     title: territoire?.nom ?? point.key,
-    subtitle: modele.value ? NOMS_TYPES[modele.value.level] ?? '' : '',
+    subtitle: modele.value?.stepsAxis?.label ?? (modele.value?.level ? NOMS_TYPES[modele.value.level] ?? '' : ''),
     rows: [
       { label: FIGURE_X_LABEL, value: valeur(point.x, axes?.x?.unit ?? null), tone: 'neutral' },
       { label: FIGURE_Y_LABEL, value: valeur(point.y, axes?.y?.unit ?? null), tone: 'neutral' },

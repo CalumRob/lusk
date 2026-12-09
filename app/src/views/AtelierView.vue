@@ -26,7 +26,7 @@ import { chargerCatalogueRessources } from '@/payload/semanticResourceClient'
 import { chargerMetadonneesTheme, THEME_METADATA_CHARGER_KEY } from '@/payload/themeCatalogue'
 import { acquireCelluleRefs } from '@/atelier/acquisition'
 
-import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
+import { planifierLecturesFigures } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
@@ -288,6 +288,10 @@ const controleComparaisonAtelier = computed<ControleComparaison | null>(() => {
 })
 
 const territoireNiveau = computed(() => territoire.value?.type ?? null)
+/** Le territoire tel que les lectures l'identifient (id producteur + type). */
+const territoireLecture = computed(() => territoire.value
+  ? { id: territoire.value.territoire, type: territoire.value.type }
+  : null)
 const discovery = ref<FigureDiscoveryResource[] | null>(null)
 const catalogueChargement = ref(false)
 const catalogueErreur = ref<string | null>(null)
@@ -326,12 +330,16 @@ async function lireFigures(): Promise<void> {
   const specs = figuresDuCahier.value
   if (!specs.length) { controleurFigures?.abort(); controleurFigures = null; lectureFiguresSignature = ''; cohorts.value = []; erreurLectures.value = null; lecturesEnChargement.value = false; return }
   if (!reference.value || !discovery.value) return
-  // Le niveau fait partie de l'identité de lecture : changer de territoire relit les Cellules à son niveau.
-  const signature = JSON.stringify([specs, territoireNiveau.value])
+  // Le niveau ET le territoire font partie de l'identité de lecture : changer de
+  // territoire relit les Cellules à son niveau, et les étapes de son axe (#1368).
+  const signature = JSON.stringify([specs, territoireNiveau.value, territoire.value?.territoire ?? null])
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value)
+  const { missing, kept } = planifierLecturesFigures(
+    specs as CahierFigureSpec[], cohorts.value,
+    { territory: territoireLecture.value, discovery: discovery.value },
+  )
   if (missing.length === 0) {
     cohorts.value = kept
     lectureFiguresSignature = signature
@@ -347,13 +355,12 @@ async function lireFigures(): Promise<void> {
   try {
     const nouveaux = await acquireCelluleRefs(missing, { discovery: discovery.value as any, signal: controleur.signal })
     if (detruit || sequence !== sequenceFigures) return
-    const merged = [...cohorts.value]
+    const merged = [...kept]
     for (const c of nouveaux) {
-      const k = cohortKey(c.cell, c.level)
-      const idx = merged.findIndex((m) => cohortKey(m.cell, m.level) === k)
+      const idx = merged.findIndex((m) => m.key === c.key)
       if (idx >= 0) merged[idx] = c; else merged.push(c)
     }
-    cohorts.value = merged.filter((c) => wantedKeys.has(cohortKey(c.cell, c.level)))
+    cohorts.value = merged
   } catch {
     if (detruit || sequence !== sequenceFigures || controleur.signal.aborted) return
     lectureFiguresSignature = ''

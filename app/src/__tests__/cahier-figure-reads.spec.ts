@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
+import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import type { FigureCell, CahierFigureSpec } from '../cahier/figure/types'
 import { acquireFigureCohorts, planFigureReads } from '../cahier/figure/read'
 import { atelierDiscoveryFixture, observationCohort } from './helpers/atelierFixtures'
@@ -83,5 +84,76 @@ describe('lectures de Figure — client partagé et déduplication', () => {
       figure('commune', { resource: 'densite', coordinates: {} }, age),
     ])
     expect(demand!.item.coordinates).toBeUndefined()
+  })
+})
+
+/* ---------------------------------------------------------------- #1368 */
+
+const etapesDiscovery: FigureDiscoveryResource[] = [{
+  resource_id: 'structure_age', label: 'Structure par âge', unit: '%', allowed_levels: ['commune'],
+  cellule: { coordinates: [
+    { name: 'detail', values: [
+      { value: '0-14', label: '0 à 14 ans', unit: '%' },
+      { value: '15-29', label: '15 à 29 ans', unit: '%' },
+      { value: '30-44', label: '30 à 44 ans', unit: '%' },
+    ] },
+    { name: 'sex', values: [{ value: 'F', label: 'Femmes' }] },
+  ] },
+}]
+const etapesSpec: CahierFigureSpec = {
+  prereglage: 'barres', mark: 'bar',
+  rows: { kind: 'steps', resource: 'structure_age', coordinate: 'detail' },
+  encodings: { y: { resource: 'structure_age', coordinates: { sex: 'F' } } },
+  display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+}
+const commune = { id: '22001', type: 'commune' as const }
+
+describe('lectures de Figure — étapes d’un axe (#1368)', () => {
+  type EtapesBody = {
+    contract: string
+    items: Array<{ id: string; resource: string; target: Record<string, unknown>; coordinates?: Record<string, string[]> }>
+  }
+  function etapesFetcher() {
+    const appels: EtapesBody[] = []
+    const fetcher = async (_url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const body = JSON.parse(String(init?.body)) as EtapesBody
+      appels.push(body)
+      const results = body.items.map((item) => {
+        const details = item.coordinates?.detail ?? []
+        return {
+          id: item.id, resource: item.resource, status: 'available',
+          data: {
+            resource: item.resource,
+            target: { kind: 'territory', type: 'commune', id: '22001' },
+            result: details.map((detail, index) => ({
+              territory: { id: '22001', type: 'commune', name: 'Commune A' },
+              cellule: { detail, sex: 'F' }, value: index + 1, status: 'measured',
+              sources: [],
+            })),
+          },
+        }
+      })
+      return new Response(JSON.stringify({ contract: 'semantic-read-batch-v2', results }), { status: 200 })
+    }
+    return { fetcher, appels }
+  }
+
+  it('lit le territoire une seule fois et garde chaque étape servie, dans l’ordre', async () => {
+    const { fetcher, appels } = etapesFetcher()
+    const cohorts = await acquireFigureCohorts([etapesSpec], { fetcher, discovery: etapesDiscovery, territory: commune })
+    expect(appels).toHaveLength(1)
+    expect(appels[0]!.items).toHaveLength(1)
+    expect(appels[0]!.items[0]!.coordinates).toEqual({ sex: ['F'], detail: ['0-14', '15-29', '30-44'] })
+    expect(cohorts).toHaveLength(1)
+    expect(cohorts[0]!.values.map((value) => [value.coordinates?.detail, value.value])).toEqual([
+      ['0-14', 1], ['15-29', 2], ['30-44', 3],
+    ])
+  })
+
+  it('sans territoire, ne demande rien', async () => {
+    const { fetcher, appels } = etapesFetcher()
+    const cohorts = await acquireFigureCohorts([etapesSpec], { fetcher, discovery: etapesDiscovery })
+    expect(cohorts).toEqual([])
+    expect(appels).toHaveLength(0)
   })
 })
