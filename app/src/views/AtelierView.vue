@@ -861,15 +861,20 @@ onBeforeRouteLeave(async () => { await flush() })
 }
 .atelier-page-body { min-width: 0; }
 .atelier-dialog-figure { max-width: min(760px, calc(100vw - 2rem)); width: min(760px, calc(100vw - 2rem)); }
-/* Le dialogue de Figure garde son en-tête et son pied visibles : seul le corps défile. */
+/* Le dialogue de Figure borne sa hauteur : l'en-tête garde sa taille, la rangée
+   du choix des données est `minmax(0, 1fr)` et peut donc rétrécir sous son
+   contenu. Le pied reste hors du flux qui grandit (rangée auto du choix), et le
+   corps seul défile. Rien ne dépend de la hauteur du contenu. */
 .atelier-dialog-figure :deep(.cahier-dialog__content) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
   height: min(88dvh, 900px);
-  display: flex;
-  flex-direction: column;
-  align-content: normal;
+  min-height: 0;
+  overflow: hidden;
 }
-.atelier-dialog-figure :deep(.cahier-dialog__header) { flex: 0 0 auto; }
-.atelier-dialog-figure :deep(.choix-donnees) { flex: 1 1 auto; min-height: 0; height: auto; }
+.atelier-dialog-figure :deep(.cahier-dialog__header) { min-height: 0; }
+.atelier-dialog-figure :deep(.choix-donnees) { height: 100%; min-height: 0; }
 @media (max-width: 520px) {
   .atelier-dialog-figure :deep(.cahier-dialog__content) { height: 94dvh; }
 }
