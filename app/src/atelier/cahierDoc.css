@@ -141,7 +141,7 @@
 /* Une Figure de Barres suit la grille du nuage : titre d'axe tourné dans le rail
    de gauche, titre X sous le dessin. Sa légende est le texte de légende : une
    puce par entrée, peinte devant le texte à la place de la pastille unique. */
-.cahier-doc [data-mark="bar"] .cahier-figure-text--legend { flex-wrap: nowrap; align-items: flex-start; }
+.cahier-doc [data-mark="bar"] .cahier-figure-text--legend { flex-wrap: nowrap; align-items: flex-start; padding-inline-start: 0; }
 .cahier-doc [data-mark="bar"] .cahier-figure-text--legend::before {
   margin-top: 0.4em;
   width: var(--figure-legend-chips-width, 8px);
