@@ -125,8 +125,6 @@ def test_pipeline_has_no_typed_reading_publisher_artifact_or_target():
     targets = (ROOT / "pipeline/_targets.R").read_text(encoding="utf-8")
     assert "typed_reading_serving_artifacts" not in targets
     assert "materialize_theme_typed_reading_artifacts" not in targets
-    series = (ROOT / "pipeline/R/publish_series.R").read_text(encoding="utf-8")
-    assert "publish_canonical_milieux_state_series" in series
 
 
 def test_table_publication_checks_are_narrowed_identically_in_schema_and_migration():

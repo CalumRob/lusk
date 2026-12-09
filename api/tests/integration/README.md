@@ -249,82 +249,6 @@ artifact participates. Programme proofs use their canonical membership/grant
 Parquets and existing R projectors for temporary test expectations. These paths
 do not copy `data/raw`, reconstruct from browser JSON, or run a pipeline build.
 
-Run focused files from `pipeline/` on the trusted workstation during iteration.
-Store credentials in a private libpq passfile (not the repository or shell
-history) and set `PGPASSFILE` to its path; use a separate test role from the
-serving publisher. The role name is the only credential passed in process
-environment. At handoff, run the full touched-layer suite through
-`pipeline/scripts/run-guarded-r.ps1` so cleanup, identity and serialization are
-guarded and a receipt is written:
-
-```powershell
-$env:LUSK_SCALAR_TEST_HOST = "192.168.1.120"
-$env:LUSK_SCALAR_TEST_PORT = "5432"
-$env:LUSK_SCALAR_TEST_DATABASE = "lusk_it_contract"
-$env:LUSK_SCALAR_TEST_USER = "lusk_it_contract_pub"
-$env:PGPASSFILE = Join-Path $env:APPDATA 'PostgreSQL\pgpass.conf'
-$env:LUSK_SCALAR_TEST_CLEANUP = "1"
-Rscript scripts/smoke-scalar-postgres.R
-```
-
-The AEDAR producer-to-public-HTTP proof is a single-schema run and requires the
-cleanup opt-in. It records a sanitized run receipt under its own
-`E:\Temp\opencode\aedar-it-*` directory, then drops only its generated
-`it_aedar_<uuid>` schema in `finally` (including after assertion failures). A
-failed drop is recorded in the receipt; do not use a broad schema janitor.
-Set `R_LIBS_USER` to the populated project library reported by `.libPaths()[1]`
-when running `Rscript` from `pipeline/`, then run only this focused command:
-
-```powershell
-$env:PGPASSFILE = Join-Path $env:APPDATA 'PostgreSQL\pgpass.conf'
-$env:LUSK_TEST_DATABASE_PREFIX = 'lusk_it_'
-$env:LUSK_TEST_DATABASE_NAME = 'lusk_it_contract'
-$env:LUSK_TEST_PUBLISH_DSN = 'postgresql://lusk_it_contract_pub@192.168.1.120:5432/lusk_it_contract'
-$env:LUSK_TEST_READ_DSN = 'postgresql://lusk_it_contract_read@192.168.1.120:5432/lusk_it_contract'
-$env:LUSK_TEST_READ_USER = 'lusk_it_contract_read'
-$env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
-$env:PYTHONPATH = '.'
-$env:TESTTHAT_PARALLEL = 'FALSE'
-$env:PGCONNECT_TIMEOUT = '5'
-$env:PGOPTIONS = '-c statement_timeout=45000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000'
-python -m pytest api/tests/integration/test_aedar_publisher_http.py -q -s
-```
-
-The scalar smoke retains its random schema by default. It drops only its own
-schema when `LUSK_SCALAR_TEST_CLEANUP=1`; inspect ownership before manual cleanup.
-It checks canonical fact/status, descriptor and versions, source associations,
-no-op behavior, dependency-only marker rebinding, DB-behind-local retry, and
-transaction rollback after an injected insert failure.
-
-The comparison-lineage checkpoint has a synthetic publisher-to-API-reader
-test. It invokes the real R publishers and PostgreSQL adapters for scalar,
-declared-profile, ordered-series, and numeric period/detail collection
-comparisons, then reads them through the API using the dedicated read role.
-It checks source/vintage parity (including mixed collection vintages), no-op
-publication, stale/truncated fail-closed behavior, rollback of a changed source
-label when the collection's immutable vintage clock conflicts, and rollback/retry
-after an injected collection-lineage write failure. It needs no canonical artifact
-directory or pipeline data:
-
-```powershell
-$env:PGPASSFILE = Join-Path $env:APPDATA 'PostgreSQL\pgpass.conf'
-$env:LUSK_TEST_DATABASE_PREFIX = 'lusk_it_'
-$env:LUSK_TEST_DATABASE_NAME = 'lusk_it_contract'
-$env:LUSK_TEST_PUBLISH_DSN = 'postgresql://lusk_it_contract_pub@192.168.1.120:5432/lusk_it_contract'
-$env:LUSK_TEST_READ_DSN = 'postgresql://lusk_it_contract_read@192.168.1.120:5432/lusk_it_contract'
-# Optional: set an existing, populated R library. The Python preflight derives
-# the worktree library when R_LIBS_USER is unset; no renv restore/install runs.
-Remove-Item Env:LUSK_TEST_RETAIN_SCHEMA -ErrorAction SilentlyContinue
-$env:PYTHONPATH = '.'
-python -m pytest api/tests/integration/test_postgres_publication.py -k synthetic_r_comparison_lineage_publish_to_api_reader -q
-```
-
-The test creates a random `it_*` schema and drops it after the module. Set
-`LUSK_TEST_RETAIN_SCHEMA=1` only for deliberate inspection; evidence is then
-retained alongside the schema. It does not modify any benchmark schema or
-publish to the serving database. Evidence is written under
-`LUSK_TEST_EVIDENCE_DIR` when configured; otherwise it uses a pytest temporary
-directory.
 
 The historical fixture name `retained_canonical_db_env` does not imply default
 retention. It and the generic `canonical_db_env` both honor the same explicit
@@ -388,33 +312,6 @@ documented in [`migrations/README.md`](../../migrations/README.md#migration-039-
 This is a populated comparison-storage upgrade rehearsal, not a
 restored production-database or deployed-API rehearsal. The pinned Git object
 must be available locally; no network fetch or pipeline data is needed.
-
-### Littoral reference publisher proof (#1041)
-
-The pre-043 migration rehearsal was retired with #1240 (migration 043 is
-applied live); the current `territory_reference` contract is covered by the
-schema template and the publisher proof below.
-
-The real-adapter proof is
-`test_littoral_reference_publisher.py`: it applies a fresh `api/schema.sql` in
-one random schema, runs `pipeline/scripts/smoke-littoral-reference.R` against a
-small synthetic classified reference (valid publish, marker, no-op,
-ON CONFLICT update, rollback of an invalid classification), verifies values
-externally, and drops only its own schema. It does not need any
-scalar/profile serving artifact.
-
-```powershell
-$env:PGPASSFILE = Join-Path $env:APPDATA 'PostgreSQL\pgpass.conf'
-$env:LUSK_TEST_DATABASE_PREFIX = 'lusk_it_'
-$env:LUSK_TEST_DATABASE_NAME = 'lusk_it_contract'
-$env:LUSK_TEST_PUBLISH_DSN = 'postgresql://lusk_it_contract_pub@192.168.1.120:5432/lusk_it_contract'
-$env:LUSK_TEST_READ_DSN = 'postgresql://lusk_it_contract_read@192.168.1.120:5432/lusk_it_contract'
-$env:PYTHONPATH = '.'
-$env:PGCONNECT_TIMEOUT = '5'
-$env:PGOPTIONS = '-c statement_timeout=45000 -c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000'
-$env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
-python -m pytest api/tests/integration/test_littoral_reference_publisher.py -q
-```
 
 ### AEDAR littoral summary trigger proof (#1043)
 
@@ -545,74 +442,11 @@ functions, triggers, and table/schema/function/sequence grants (non-owner
 entries, with grant option). Identity sequences are created per clone and
 verified per schema. It does **not** clone data, standalone sequences, views,
 materialized views, domains/enums/standalone composites, procedures/aggregates,
-foreign tables or partitioned tables. `test_schema_template.py` and
-`test-schema-template-db.R` fail loudly if `schema.sql` introduces an object
-kind outside that list, compare every cloned object and grant with a fresh
-`schema.sql` install, and fail if any cloned definition still points at the
-template (`lusk_tpl_*`) or if an identity sequence is not owned by its own
-schema.
-
-### Per-resource publication (migration 046 and scalar apply, #1137)
-
-Two focused, non-retained proofs cover ADR-0049 step 2. Both require the exact
-documented `lusk_it_contract` DSNs, dedicated roles, private `PGPASSFILE`,
-`Local\LuskIntegrationContractDb` mutex, cleanup opt-in and runtime identity
-checks; both skip before any connection without the `LUSK_TEST_*` variables.
-
-`test_resource_publication_migration.py` upgrades a populated pre-046 schema,
-checks every pre-existing row and both global scalar/comparison markers survive,
-verifies the three new relations and their fresh-`schema.sql` parity, replays 046
-as a no-op, and proves the receipt is append-only (UPDATE/DELETE refused).
-
-```powershell
-python -m pytest api/tests/integration/test_resource_publication_migration.py -q
-```
-
-The end-to-end `apply` proof lives with the R code
-(`pipeline/tests/testthat/test-apply-scalar-db.R`). It uses the
-`LUSK_SCALAR_TEST_*` variables from the R smoke section above plus
-`LUSK_SCALAR_TEST_CLEANUP=1`, one random schema and fresh `api/schema.sql`. It
-proves applying scalar A leaves every other scalar's facts, descriptors,
-provenance and comparison byte-identical; a forced failure mid-apply rolls back
-everything (registry and receipts unchanged); applying the previous version
-restores A exactly; retirement removes A's rows and leaves a receipt; and a
-definition change refuses with zero writes unless confirmed. It never connects
-to the serving database `lusk`.
-
-```powershell
-$env:TESTTHAT_PARALLEL = 'FALSE'
-Rscript -e "testthat::test_local(filter='apply-scalar-db', stop_on_failure=TRUE)"
-```
-
-### Declared-profile cascade proof (#1138)
-
-The migration-047 rehearsal was retired with #1240 (047 is applied live); the
-per-resource profile comparison contract is covered by `api/schema.sql` and the
-template clone. The end-to-end apply proof below remains.
-
-**Retirement boundary (#1141).** The expand-phase coexistence ended with
-migration 049: typed readings and the global scalar/profile markers are gone,
-and every legacy whole-snapshot publisher refuses a post-049 schema before
-reading a dropped marker. Consequently **adopt must complete before 049**, and
-per-resource `apply` must not be used on the serving database before the #1143
-rollout; no worker applies it to `lusk`.
-
-The end-to-end cascade proof lives with the R code
-(`pipeline/tests/testthat/test-apply-profile-db.R`). It uses the
-`LUSK_SCALAR_TEST_*` variables plus `LUSK_SCALAR_TEST_CLEANUP=1`, one random
-schema and fresh `api/schema.sql` (migrations 046/047 parity). It proves
-`apply part_passoires` republishes `part_passoires` and `distribution_dpe` in
-one transaction while every other resource stays byte-identical; that the DPE
-profile's `required_scalar_version` is rebound to the scalar's RESOURCE version
-and the retired global markers remain absent; that a forced failure
-while publishing the profile rolls the scalar back; and that applying an
-unrelated scalar or a profile with no scalar dependency does not touch the DPE
-profile. It never connects to `lusk` and skips without the guarded variables.
-
-```powershell
-$env:TESTTHAT_PARALLEL = 'FALSE'
-Rscript -e "testthat::test_local(filter='apply-profile-db', stop_on_failure=TRUE)"
-```
+foreign tables or partitioned tables. `test_schema_template.py` fails loudly
+if `schema.sql` introduces an object kind outside that list, compares every
+cloned object and grant with a fresh `schema.sql` install, and fails if any
+cloned definition still points at the template (`lusk_tpl_*`) or if an identity
+sequence is not owned by its own schema.
 
 ### Per-resource API readers and database discovery (#1140)
 
@@ -632,109 +466,6 @@ connection.
 ```powershell
 python -m pytest api/tests/integration/test_per_resource_publication_http.py -q
 ```
-
-### Owned series, observed collection and AEDAR adapters (#1139)
-
-The companion shape-adapter proof (`pipeline/tests/testthat/test-apply-shapes-db.R`,
-#1139) uses the same `LUSK_SCALAR_TEST_*` variables, cleanup opt-in, mutex and
-random schema. Each snapshot is scoped to one resource (never a whole table):
-
-- applying one owned series leaves the other series byte-identical, and a
-  cross-shape proof seeds scalar, collection and AEDAR first and shows their
-  rows and markers byte-identical after applying another series;
-- applying one observed collection leaves the other collections byte-identical,
-  with the symmetric cross-shape proof against scalar, series and AEDAR;
-- AEDAR `apply` passes the deferred `check_aedar_comparison_publication`
-  validator both with and without littoral summaries, and leaves seeded scalar,
-  series and collection rows byte-identical.
-
-AEDAR reads the live `territory_reference` rows ONCE inside apply's transaction
-(shared with the series and collection adapters) and validates dense territory ×
-TYPEQU coverage with them; its comparison facts come from the artefact. Without
-the opt-in the module skips before any connection.
-
-```powershell
-$env:TESTTHAT_PARALLEL = 'FALSE'
-Rscript -e "testthat::test_local(filter='apply-shapes-db', stop_on_failure=TRUE)"
-```
-
-### Registry adoption (#1142)
-
-`pipeline/tests/testthat/test-adopt-db.R` is the guarded, non-retained adoption
-proof. It uses the same `LUSK_SCALAR_TEST_*` variables, exact
-`lusk_it_contract` target and publisher role, private `PGPASSFILE`, cleanup
-opt-in and runtime identity checks as the shape proofs. It skips before any connection without
-that configuration and drops only its own random `it_adopt_*` schema.
-
-The fixture calls the normal `publish_retained_backend_snapshot(atomic=TRUE,
-companion_profiles=TRUE)` entry point for territory reference, scalar and declared
-profiles (including a DPE-like `comparison_scalar` binding). Owned series use
-`publish_owned_series_projection`, period-detail and anchored collections use
-`publish_observed_collection`, and AEDAR uses `publish_aedar_aggregates` plus
-`publish_aedar_comparisons`. No typed-reading owner or expected serving row
-participates. The proof adopts all eight retained resources,
-requires the whole-schema data digest to stay byte-identical apart from
-registry/receipt/descriptor rows, asserts one version-bound discovery descriptor per
-resource, refuses one altered live row in each shape with zero writes and the
-resource/table named, checks `plan` reports every resource unchanged, and forces a
-receipt failure to prove transaction rollback.
-
-```powershell
-$env:TESTTHAT_PARALLEL = 'FALSE'
-Rscript -e "testthat::test_local(filter='adopt-db', stop_on_failure=TRUE)"
-```
-
-The default-suite persisted-row comparison/orchestration contracts live in
-`test-adoption.R`. The real-writer proof is the guarded DB tier above, not an
-artefact-vs-itself comparison. A skip is not a guarded pass. Under the owner
-policy in `AGENTS.md`, only DB-touching PRs run guarded tests: at most one focused
-file while iterating, then one full touched-layer suite at handoff through the
-repo runner with a receipt. The orchestrator verifies that receipt against the
-PR head and clean tree and compares the same suite with `origin/main`; there are
-no scheduled/nightly guarded runs.
-
-### The Cellule store, tracer bullet on `densite` (#1216, ADR-0050)
-
-Two guarded proofs, both non-retained and disposable:
-
-- `pipeline/tests/testthat/test-apply-cellules-db.R` (run with
-  `filter='apply-cellules-db'` and the `LUSK_SCALAR_TEST_*` configuration) builds
-  one `densite` artefact, applies it, and compares the Cellule store fact for
-  fact with the shape's own row builder: facts, per-Cellule provenance, group
-  statistics, territory positions, lineage and descriptor. It also proves the
-  store keeps only the live version, that retirement empties it with a receipt,
-  that `--to-legacy` returns the same version to the shape's own row sets with no
-  Cellule left and refuses an already-legacy resource with `deja_legacy`, and that
-  the schema refuses an undeclared Cellule, a value without « mesurée », a status
-  outside the closed set and a Cellule without a source vintage.
-- `api/tests/integration/test_cellule_store_http.py` creates one guarded schema and
-  lets `pipeline/scripts/cellule-store-guarded-postgres.R` run the pipeline's own
-  `apply` one step per invocation (`prepare` → `--to-cellules` → `--to-legacy`,
-  #1241). It flips `resource_publication.storage` and requires byte-identical API
-  answers for every intent and level the read-only sweep uses (facts at four
-  levels, fixed and selected comparisons, batch, catalogue); then it proves the
-  ROUND TRIP: after `--to-legacy` the registry is back on `legacy`, no Cellule row
-  survives, the shape's tables hold the artefact's own facts again (the abandoned
-  rows are made stale first, so a silent no-op cannot pass) and every answer is
-  byte-identical to the pre-switch state. The R child needs `Rscript` on `PATH`
-  and inherits `PGPASSFILE`; it connects with the same publish DSN the Python test
-  uses.
-  The same schema publishes three resources (#1222): `densite`, plus the scalar
-  `part_passoires` and the declared profile `distribution_dpe` that compares
-  through it. One test proves the cross-resource read: with only the scalar moved,
-  the profile's facts, fixed comparison and dynamic comparison must answer
-  byte-identically to the pre-switch state **after** the scalar's abandoned shape
-  rows (facts, descriptor facet and provenance) are made stale, and again after
-  `--to-legacy` rewrites them. `prix_m2`'s scalar facet is bound to the registry
-  too (unit-tested in `api/tests/test_cellule_store.py`) but cannot be exercised
-  here until its dual read identity has one stored resource (T4, #1232).
-
-```powershell
-$env:LUSK_TEST_ALLOW_SCHEMA_CLEANUP = '1'
-python -m pytest api/tests/integration/test_cellule_store_http.py -q
-```
-
-Neither proof switches a real database: the live switch-over is #1217.
 
 ### Native bridge captures (#857, #1252)
 
@@ -771,16 +502,10 @@ python -m pytest api/tests/integration/test_resource_publication_migration.py -q
 python -m pytest api/tests/integration/test_typed_reading_retirement_migration.py -q
 python -m pytest api/tests/integration/test_schema_template.py -q
 
-# Migration 037 is part of this comprehensive AEDAR proof (about 8 minutes).
-# Do not run it as part of quick harness iteration.
-python -m pytest api/tests/integration/test_aedar_publisher_http.py -k test_aedar_r_publication_is_read_through_bounded_http -q
-
 # Ordinary API suite is not DB proof; report its guarded skips separately.
 python -m pytest api/tests -q
 
-# From pipeline/; focused default files while iterating, then ONE budget run at handoff.
-$env:TESTTHAT_PARALLEL = 'FALSE'
-Rscript -e "testthat::test_local(filter='publish-series|scoped-publication-plan', stop_on_failure=TRUE)"
+# From pipeline/; ONE budget run at handoff (the heavy-run lock is shared).
 Rscript scripts/verify-r-suite-budget.R --csv-prefix=<path-outside-repo>/r-serial
 ```
 
