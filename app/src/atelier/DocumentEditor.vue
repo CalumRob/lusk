@@ -4,6 +4,8 @@
  * lazy-loaded so Aperçu never pulls Tiptap into its path.
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { Ref } from 'vue'
+import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
@@ -131,6 +133,8 @@ const textAlign = computed(() => {
   return String(attrs || 'left')
 })
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
+const cahierTerritoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
+function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 
@@ -160,7 +164,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
     if (!spec) return
-    const model = composeFigure({ spec, reference, cohorts, discovery })
+    const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     if (!model) return
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     node.forEach((child, offset) => {
@@ -250,7 +254,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
     if (couleurs !== modeleCacheCouleurs) {
       modeleCacheCouleurs = couleurs
       modeleCache = recolourFigure(modeleCache!, spec)
-        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any, cahierTerritory: territoireDuCahier() as any })
     }
     return modeleCache
   }
@@ -259,7 +263,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   modeleCacheCohortes = cohorts
   modeleCacheReference = reference
   modeleCacheDiscovery = discovery as readonly unknown[]
-  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any, cahierTerritory: territoireDuCahier() as any })
   return modeleCache
 }
 

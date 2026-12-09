@@ -11,6 +11,7 @@ import { composeFigure } from '@/cahier/figure/grammar'
 import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
@@ -147,6 +148,7 @@ const CahierDocNodes = defineComponent({
             discovery: props.discovery,
             focusTerritoryId: comparison.focusTerritoryId,
             groupTerritoryIds: comparison.groupTerritoryIds,
+            cahierTerritory: props.territoire ?? null,
           })
           const markColor = spec.colours?.mark ?? 'var(--cahier-theme-strong)'
           const points: CahierScatterPoint[] = model.points.map((pt: FigurePoint) => ({
@@ -244,7 +246,17 @@ const CahierDocNodes = defineComponent({
                       focalText: model.points.find((pt: FigurePoint) => pt.isFocal)?.territory.nom ?? null,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
-                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
+                  : model.bars
+                    ? h(CahierBarChart, {
+                        class: 'cahier-figure__barres',
+                        bars: model.bars,
+                        title: model.title,
+                        height: figureAttrs.height ?? 'normal',
+                        mode: 'lecteur',
+                        loading: Boolean(props.loading),
+                        showLegend: show.legend,
+                      })
+                    : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
               (show.legend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })

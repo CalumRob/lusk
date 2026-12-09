@@ -13,6 +13,7 @@ import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -156,7 +157,7 @@ let lastCohortSig = ''
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
   const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
-  return figureReads(s).map((read) => {
+  return figureReads(s, cahierTerritoire?.value?.type ?? null).map((read) => {
     const cohort = byKey.get(cohortKey(read.cell, read.level))
     return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
   }).join('')
@@ -169,7 +170,8 @@ function buildModel(): void {
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
     groupTerritoryIds: comparaison.value.groupTerritoryIds,
-    focusTerritoryId: comparaison.value.focusTerritoryId })
+    focusTerritoryId: comparaison.value.focusTerritoryId,
+    cahierTerritory: cahierTerritoire?.value ?? null })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -325,6 +327,16 @@ const layoutStyle = computed<Record<string, string>>(() => ({
                its rail from `y-title` but draws no second copy. -->
           <template #y-title />
         </CahierScatterCloud>
+        <CahierBarChart
+          v-else-if="modele && modele.bars"
+          class="cahier-figure__barres"
+          :bars="modele.bars"
+          :title="modele.title"
+          :height="height"
+          mode="modele"
+          :loading="Boolean(ctx?.loading.value)"
+          :show-legend="display.legend"
+        />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>

@@ -112,53 +112,15 @@ export interface FigureAlignments {
 
 /* ------------------------------------------------------- Barres (#1369) */
 
-/**
- * Le rattachement territorial d'un segment de barre. Une union fermée,
- * extensible : « Groupe comparé » (ADR-0053) s'y ajoutera comme un troisième
- * cas, jamais comme une exception ailleurs.
- */
-export type FigureTerritoryBinding =
-  | { kind: 'cahier' }
-  | { kind: 'fixed'; type: FigureLevel; id: string }
-
-export const FIGURE_BAR_ORIENTATIONS = ['colonnes', 'lignes'] as const
-export type FigureBarOrientation = (typeof FIGURE_BAR_ORIENTATIONS)[number]
-
-export const FIGURE_BAR_SORTS = ['manuel', 'descendant', 'ascendant'] as const
-export type FigureBarSort = (typeof FIGURE_BAR_SORTS)[number]
-
-/** Ce qui donne aux barres leur nom et leur couleur (essai #1369). */
-export const FIGURE_BAR_NAME_SOURCES = ['cellule', 'territoire'] as const
-export type FigureBarNameSource = (typeof FIGURE_BAR_NAME_SOURCES)[number]
-
-/** Un segment : une Cellule et le territoire où elle se lit. */
-export interface FigureBarSegment {
-  cell: FigureCell
-  territory: FigureTerritoryBinding
-}
-
-/** Une barre : une Cellule, ou une pile de segments. */
-export interface FigureBar {
-  segments: FigureBarSegment[]
-}
-
-/** Le repère : une valeur saisie par l'auteur, en pointillés, un court libellé. */
-export interface FigureRepere {
-  value: number
-  label?: string
-}
-
-/** La part Barres d'une Figure : les barres et les options qui les décrivent. */
-export interface FigureBarsSpec {
-  bars: FigureBar[]
-  orientation: FigureBarOrientation
-  sort: FigureBarSort
-  /** Échelle fixée 0–100 %, offerte seulement pour une unité « % ». */
-  percentScale: boolean
-  nameSource: FigureBarNameSource
-  colourSource: FigureBarNameSource
-  repere?: FigureRepere
-}
+// La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
+export {
+  FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
+} from './barres/types'
+export type {
+  FigureBar, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
+  FigureBarSort, FigureBarsSpec, FigureRepere, FigureTerritoryBinding,
+} from './barres/types'
+import type { FigureBarsSpec } from './barres/types'
 
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
 export interface CahierFigureSpec {

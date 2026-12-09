@@ -1,0 +1,245 @@
+/**
+ * La Figure de Barres (#1369) : modèle composé depuis ses entrées seulement.
+ *
+ * Une barre est une Cellule ou une pile ; chaque Cellule se lit au territoire
+ * qu'elle déclare (le Cahier par défaut, sa région sans Cahier, un fixe choisi).
+ * Une absence n'est jamais un zéro : la barre garde sa place et son nom.
+ */
+import { describe, expect, it } from 'vitest'
+
+import { cellKey } from '@/atelier/state'
+import type { AdmittedCohort } from '@/atelier/types'
+import type { Territoire } from '@/payload/types'
+import { composeFigure } from '../cahier/figure/grammar'
+import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
+import { figurePourPrereglage } from '../cahier/figure/prereglages'
+import type { CahierFigureSpec, FigureBar, FigureBarsSpec } from '../cahier/figure/types'
+import { atelierReferenceFixture } from './helpers/atelierFixtures'
+
+const voiture = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
+const velo = { resource: 'acces_velo', coordinates: { mode: 'velo' } }
+const age = { resource: 'structure_age', coordinates: { detail: '65-79' } }
+
+const discovery: FigureDiscoveryResource[] = [
+  {
+    resource_id: 'acces_voiture', label: 'Accès en voiture', unit: '%',
+    cellule: {
+      coordinates: [{ name: 'mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }] }],
+      default_point: { mode: 'voiture' },
+    },
+  },
+  {
+    resource_id: 'acces_velo', label: 'Accès à vélo', unit: '%',
+    cellule: {
+      coordinates: [{ name: 'mode', values: [{ value: 'velo', label: 'Vélo', unit: '%' }] }],
+      default_point: { mode: 'velo' },
+    },
+  },
+  {
+    resource_id: 'structure_age', label: 'Structure par âge', unit: 'ans',
+    cellule: {
+      coordinates: [{ name: 'detail', values: [{ value: '65-79', label: '65 à 79 ans', unit: 'ans' }] }],
+      default_point: { detail: '65-79' },
+    },
+  },
+]
+
+function cohorte(
+  cell: { resource: string; coordinates: Record<string, string> },
+  level: string,
+  rows: Array<[string, number | null]>,
+): AdmittedCohort {
+  return {
+    key: `${cellKey(cell)}|${level}`,
+    cell,
+    level: level as AdmittedCohort['level'],
+    availability: { status: 'available' },
+    values: rows.map(([territory, value]) => ({
+      territory,
+      type: level,
+      nom: territory,
+      value,
+      status: value === null ? 'not_available' : 'measured',
+      sources: [{ sourceId: 'src', name: 'Source de test', vintageId: '2026-v1' }],
+    })),
+  }
+}
+
+const cohorts: AdmittedCohort[] = [
+  cohorte(voiture, 'commune', [['22001', 0.5], ['22002', 0.25], ['29001', null]]),
+  cohorte(velo, 'commune', [['22001', 0.2], ['22002', 0.1], ['29001', null]]),
+  cohorte(age, 'commune', [['22001', 40], ['22002', 30]]),
+  cohorte(voiture, 'region', [['53', 0.6]]),
+]
+
+const cahier: Territoire = atelierReferenceFixture.find((t) => t.territoire === '22001')!
+
+function barre(cell: FigureBar['segments'][number]['cell'], territory?: FigureBar['segments'][number]['territory']): FigureBar {
+  return { segments: [{ cell, territory: territory ?? { kind: 'cahier' } }] }
+}
+
+function bars(override: Partial<FigureBarsSpec> = {}): FigureBarsSpec {
+  return {
+    bars: [barre(voiture)],
+    orientation: 'colonnes',
+    sort: 'manuel',
+    percentScale: false,
+    nameSource: 'cellule',
+    colourSource: 'cellule',
+    ...override,
+  }
+}
+
+function spec(override: Partial<CahierFigureSpec> = {}, barsOverride: Partial<FigureBarsSpec> = {}): CahierFigureSpec {
+  return {
+    ...figurePourPrereglage('barres', 'commune')!,
+    bars: bars(barsOverride),
+    ...override,
+  }
+}
+
+function compose(
+  specValue: CahierFigureSpec = spec(),
+  options: { cahierTerritory?: Territoire | null; cohorts?: AdmittedCohort[] } = {},
+) {
+  return composeFigure({
+    spec: specValue,
+    reference: atelierReferenceFixture,
+    cohorts: options.cohorts ?? cohorts,
+    discovery,
+    cahierTerritory: options.cahierTerritory === undefined ? cahier : options.cahierTerritory,
+  })
+}
+
+describe('Figure de Barres — valeurs et territoires', () => {
+  it('lit chaque Cellule au territoire du Cahier, en affichage (un % reste un %)', () => {
+    const model = compose()
+    expect(model.bars!.bars).toHaveLength(1)
+    expect(model.bars!.bars[0]).toMatchObject({ name: 'Accès en voiture · Voiture', total: 50, missing: false })
+    expect(model.bars!.bars[0]!.segments[0]).toMatchObject({ value: 50, reason: null, unit: '%' })
+    expect(model.bars!.unit).toBe('%')
+    expect(model.mark).toBe('bar')
+  })
+
+  it('suit le Cahier : changer son territoire change la valeur, sans Cahier c’est la région de la référence', () => {
+    const communeB = atelierReferenceFixture.find((t) => t.territoire === '22002')!
+    expect(compose(spec(), { cahierTerritory: communeB }).bars!.bars[0]!.total).toBe(25)
+    const sansCahier = compose(spec(), { cahierTerritory: null })
+    expect(sansCahier.bars!.bars[0]!.total).toBe(60)
+    expect(sansCahier.bars!.bars[0]!.territory).toMatchObject({ id: '53', nom: 'Bretagne', type: 'region' })
+  })
+
+  it('un territoire fixé ne suit pas le Cahier, et se lit à son niveau', () => {
+    const fixe = barre(voiture, { kind: 'fixed', type: 'region', id: '53' })
+    const model = compose(spec({ bars: bars({ bars: [fixe, barre(velo)] }) }))
+    expect(model.bars!.bars.map((b) => [b.territory?.id, b.total])).toEqual([['53', 60], ['22001', 20]])
+  })
+
+  it('une barre sans valeur garde sa place et son nom, jamais un zéro', () => {
+    const model = compose(
+      spec({ bars: bars({ bars: [barre(voiture), barre(age)] }) }),
+      { cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '29001')! },
+    )
+    const seconde = model.bars!.bars[1]!
+    expect(seconde.missing).toBe(true)
+    expect(seconde.total).toBeNull()
+    expect(seconde.name).toContain('Structure par âge')
+    expect(seconde.segments[0]!.value).toBeNull()
+    expect(seconde.segments[0]!.reason).toBeTruthy()
+    expect(model.nonTracees.count).toBe(2)
+  })
+
+  it('une valeur masquée reste absente, jamais zéro', () => {
+    const modele = compose(spec(), { cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '29001')! })
+    expect(modele.bars!.bars[0]!.missing).toBe(true)
+    expect(modele.bars!.bars[0]!.segments[0]!.value).toBeNull()
+  })
+
+  it('rien d’available : toutesIndisponibles et le texte honnête du Cahier', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre({ resource: 'inconnu', coordinates: {} })] }) }))
+    expect(model.bars!.toutesIndisponibles).toBe(true)
+    expect(model.bars!.emptyText).toBe('Données non disponibles pour ce territoire.')
+    expect(model.emptyText).toBe('Données non disponibles pour ce territoire.')
+  })
+})
+
+describe('Figure de Barres — piles, tri, noms et couleurs', () => {
+  it('une pile additionne ses segments et chaque part est du total', () => {
+    const pile: FigureBar = { segments: [{ cell: voiture, territory: { kind: 'cahier' } }, { cell: velo, territory: { kind: 'cahier' } }] }
+    const model = compose(spec({ bars: bars({ bars: [pile] }) }))
+    const modelBarre = model.bars!.bars[0]!
+    expect(modelBarre.total).toBe(70)
+    expect(modelBarre.segments.map((s) => s.value)).toEqual([50, 20])
+    expect(modelBarre.segments[0]!.fraction).toBeCloseTo(50 / 70)
+    expect(modelBarre.segments[1]!.fraction).toBeCloseTo(20 / 70)
+  })
+
+  it('un segment absent n’est pas dessiné mais il est signalé dans la légende', () => {
+    const pile: FigureBar = { segments: [{ cell: voiture, territory: { kind: 'cahier' } }, { cell: age, territory: { kind: 'cahier' } }] }
+    const model = compose(spec({ bars: bars({ bars: [pile] }) }), { cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '29001')! })
+    const segment = model.bars!.bars[0]!.segments[1]!
+    expect(segment.value).toBeNull()
+    expect(model.bars!.bars[0]!.total).toBeNull()
+    const legende = model.bars!.legend.find((entry) => entry.key === segment.key)!
+    expect(legende.missing).toBe(true)
+  })
+
+  it('trie par total décroissant puis croissant, les barres sans valeur toujours en dernier', () => {
+    const liste = [barre(velo), barre({ resource: 'inconnu', coordinates: {} }), barre(voiture)]
+    const descendant = compose(spec({ bars: bars({ bars: liste, sort: 'descendant' }) })).bars!.bars
+    expect(descendant.map((b) => b.total)).toEqual([50, 20, null])
+    const ascendant = compose(spec({ bars: bars({ bars: liste, sort: 'ascendant' }) })).bars!.bars
+    expect(ascendant.map((b) => b.total)).toEqual([20, 50, null])
+    const manuel = compose(spec({ bars: bars({ bars: liste, sort: 'manuel' }) })).bars!.bars
+    expect(manuel.map((b) => b.sourceIndex)).toEqual([0, 1, 2])
+  })
+
+  it('le nom vient de la Cellule ou du Territoire, la couleur suit la même source', () => {
+    const deux = [barre(voiture), barre(velo)]
+    const parCellule = compose(spec({ bars: bars({ bars: deux, nameSource: 'cellule', colourSource: 'cellule' }) })).bars!
+    const parTerritoire = compose(spec({ bars: bars({ bars: deux, nameSource: 'territoire', colourSource: 'territoire' }) })).bars!
+    expect(parCellule.bars[0]!.name).toContain('Accès en voiture')
+    expect(parTerritoire.bars[0]!.name).toBe('Commune A')
+    // Source Cellule : deux Cellules, deux couleurs. Source Territoire : même territoire, même couleur.
+    expect(parCellule.bars[0]!.segments[0]!.fill).not.toBe(parCellule.bars[1]!.segments[0]!.fill)
+    expect(parTerritoire.bars[0]!.segments[0]!.fill).toBe(parTerritoire.bars[1]!.segments[0]!.fill)
+  })
+
+  it('deux Cellules de même unité ont deux couleurs ; la légende porte le nom de chaque segment', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
+    const [a, b] = model.bars!.bars
+    expect(a!.segments[0]!.fill).not.toBe(b!.segments[0]!.fill)
+    expect(model.bars!.legend).toHaveLength(2)
+  })
+})
+
+describe('Figure de Barres — échelle, repère et options', () => {
+  it('l’échelle 0–100 % fixe l’axe et ses graduations', () => {
+    const model = compose(spec({}, { percentScale: true }))
+    expect(model.bars!.maximum).toBe(100)
+    expect(model.bars!.minimum).toBe(0)
+    expect(model.bars!.ticks).toEqual([0, 25, 50, 75, 100])
+  })
+
+  it('sans échelle pourcent, l’axe couvre les totaux et le repère', () => {
+    const model = compose(spec({}, { repere: { value: 180, label: 'Cible' } }))
+    expect(model.bars!.maximum).toBeGreaterThanOrEqual(180)
+    expect(model.bars!.maximum).toBeLessThan(1000)
+  })
+
+  it('le repère rend sa valeur et son court libellé', () => {
+    const model = compose(spec({}, { repere: { value: 42, label: ' Moyenne ' } }))
+    expect(model.bars!.repere).toEqual({ value: 42, label: 'Moyenne' })
+    expect(compose(spec()).bars!.repere).toBeNull()
+  })
+
+  it('les lignes gardent toutes les barres ; seule l’orientation change', () => {
+    const colonnes = compose(spec({}, { orientation: 'colonnes' }))
+    const lignes = compose(spec({}, { orientation: 'lignes' }))
+    expect(colonnes.bars!.orientation).toBe('colonnes')
+    expect(lignes.bars!.orientation).toBe('lignes')
+    expect(lignes.bars!.bars.map((b) => b.key)).toEqual(colonnes.bars!.bars.map((b) => b.key))
+    expect(lignes.axes.x).toBeTruthy()
+    expect(lignes.axes.y).toBeUndefined()
+  })
+})

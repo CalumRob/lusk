@@ -193,8 +193,39 @@ export const FIGURE_REASON_MISSING_ROW = 'Absence de donnée.'
 export const FIGURE_REASON_ABSENT = 'Valeur absente.'
 
 export const FIGURE_AUCUN_POINT_TEXT = 'Aucun territoire ne porte les deux valeurs.'
+export const FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT = 'Données non disponibles pour ce territoire.'
 export const FIGURE_SANS_UNITE_TEXT = 'sans unité'
 export const FIGURE_MARQUE_NON_RENDUE_TEXT = 'Ce type de figure n’est pas encore disponible.'
+
+/* --------------------------------------------------- Barres (#1369) */
+
+export const FIGURE_BARRES_LABEL = 'Barres'
+export const FIGURE_BARRES_DESCRIPTION = 'Comparer des indicateurs de même unité : une barre par Cellule, ou une pile.'
+export const FIGURE_BARRES_VIDE_TEXT = 'Aucune barre : ajoutez une Cellule.'
+export const FIGURE_BARRES_AJOUTER_LABEL = 'Ajouter une barre'
+export const FIGURE_BARRES_EMPILER_LABEL = 'Empiler'
+export const FIGURE_BARRES_RETIRER_LABEL = 'Retirer'
+export const FIGURE_BARRES_DEPLACER_LABEL = 'Déplacer la barre'
+export const FIGURE_BARRES_LIGNES_LABEL = 'Lignes'
+export const FIGURE_BARRES_COLONNES_LABEL = 'Colonnes'
+export const FIGURE_BARRES_TRIER_LABEL = 'Trier par valeur'
+export const FIGURE_BARRES_TRI_MANUEL_LABEL = 'Ordre manuel'
+export const FIGURE_BARRES_TRI_DESCENDANT_LABEL = 'Décroissant'
+export const FIGURE_BARRES_TRI_ASCENDANT_LABEL = 'Croissant'
+export const FIGURE_BARRES_REPERE_LABEL = 'Repère'
+export const FIGURE_BARRES_REPERE_VALEUR_LABEL = 'Valeur du repère'
+export const FIGURE_BARRES_REPERE_LIBELLE_LABEL = 'Libellé court du repère'
+export const FIGURE_BARRES_ECHELLE_POURCENT_LABEL = 'Échelle 0–100 %'
+export const FIGURE_BARRES_NOM_SOURCE_LABEL = 'Nom des barres'
+export const FIGURE_BARRES_COULEUR_SOURCE_LABEL = 'Couleur des barres'
+export const FIGURE_BARRES_SOURCE_CELLULE_LABEL = 'Cellule'
+export const FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL = 'Territoire'
+export const FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL = 'Territoire du Cahier'
+export const FIGURE_BARRES_NON_DISPONIBLE_LABEL = 'non disponible'
+export const FIGURE_BARRES_MODIFIER_LABEL = 'Modifier les barres'
+export function figureUniteDifferenteLabel(unite: string): string {
+  return `Unité différente : cette figure affiche « ${unite} ».`
+}
 
 /** Le libellé de chaque encodage demandé par un style de figure. */
 export const FIGURE_ENCODING_LABELS = {

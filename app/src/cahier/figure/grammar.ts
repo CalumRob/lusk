@@ -23,7 +23,13 @@ import {
   FIGURE_REASON_NOT_ACQUIRED, FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX, figureSeuilChoisiLabel,
 } from '../content'
+import type { FigureBarsModel } from './barres/types'
 import type { FigureDiscoveryResource } from './discovery'
+import { cellulesDesBarres, composeFigureBarres, sourcesDesBarres } from './barres/modele'
+import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from './modelePartage'
+import type { CohortIndexMap } from './modelePartage'
+export { indexCohorts } from './modelePartage'
+export type { CohortIndexMap } from './modelePartage'
 import {
   couleursEchelle,
   ECHELLE_COULEUR_DEFAUT,
@@ -32,7 +38,7 @@ import {
   typeEchelle,
 } from './echellesCouleur'
 import type {
-  FigureAlignment, FigureColourScale, FigureColourScaleKind, FigureColourScaleMode, FigureEncoding,
+  FigureAlignment, FigureColourScale, FigureColourScaleKind, FigureColourScaleMode,
   FigureLevel, FigureMark, CahierFigureSpec,
 } from './types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from './types'
@@ -123,6 +129,8 @@ export interface FigureModel {
   colourLegend?: FigureColourLegend
   sources: { visible: boolean; entries: readonly CohortSource[] }
   emptyText: string | null
+  /** La part Barres quand la Figure en est une (#1369) ; absente pour un Nuage. */
+  bars?: FigureBarsModel
 }
 
 interface ColourResolution {
@@ -404,6 +412,8 @@ export interface ComposeFigureInput {
   focusTerritoryId?: string | null
   /** Identités du groupe de comparaison actif ; null garde la cohorte entière. */
   groupTerritoryIds?: ReadonlySet<string> | null
+  /** Le territoire du Cahier : défaut des segments liés au Cahier (#1369). */
+  cahierTerritory?: Territoire | null
 }
 
 function resourceOf(
@@ -417,100 +427,9 @@ function territoryIdentity(territory: Territoire): FigureTerritory {
   return { id: territory.territoire, type: territory.type, nom: territory.nom }
 }
 
-/** Un pas « rond » (1, 2, 2,5, 5 ou 10 × une puissance de dix). */
-function pasRond(rough: number): number {
-  const exponent = 10 ** Math.floor(Math.log10(rough))
-  return [1, 2, 2.5, 5, 10]
-    .map((multiple) => multiple * exponent)
-    .find((step) => step >= rough) ?? 10 * exponent
-}
-
-/**
- * Le domaine d'un axe depuis les valeurs réellement tracées, zéro compris.
- * Une valeur absente n'élargit jamais l'axe : elle n'est pas tracée.
- */
-function domaineIncluantZero(values: readonly number[]): { minimum: number; maximum: number } {
-  const finies = values.filter((value) => Number.isFinite(value))
-  if (!finies.length) return { minimum: 0, maximum: 1 }
-  const low = Math.min(0, ...finies)
-  const high = Math.max(0, ...finies)
-  if (high === low) return { minimum: low, maximum: low + 1 }
-  const step = pasRond((high - low) / 4)
-  const minimum = Math.floor(low / step) * step
-  let maximum = Math.ceil(high / step) * step
-  if (maximum <= minimum) maximum = minimum + step
-  return { minimum: Number(minimum.toFixed(10)), maximum: Number(maximum.toFixed(10)) }
-}
-
-interface Resolution {
-  value: number | null
-  reason: string | null
-}
-
-/** Une cohorte indexée une fois : la résolution d'un point est O(1), pas O(n). */
-interface CohortIndex {
-  availability: AdmittedCohort['availability']
-  rows: ReadonlyMap<string, AdmittedCohort['values'][number]>
-}
-export type CohortIndexMap = ReadonlyMap<string, CohortIndex>
-
-export function indexCohorts(cohorts: readonly AdmittedCohort[]): CohortIndexMap {
-  const index = new Map<string, CohortIndex>()
-  for (const cohort of cohorts) {
-    index.set(cohort.key, {
-      availability: cohort.availability,
-      rows: new Map(cohort.values.map((value) => [value.territory, value])),
-    })
-  }
-  return index
-}
-
-function resolve(
-  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
-  level: FigureLevel,
-  territory: Territoire,
-  cohorts: CohortIndexMap,
-): Resolution {
-  const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
-  if (!cohort) return { value: null, reason: FIGURE_REASON_NOT_ACQUIRED }
-  if (cohort.availability.status === 'publication_unavailable') {
-    return { value: null, reason: FIGURE_REASON_PUBLICATION }
-  }
-  if (cohort.availability.status === 'unsupported_shape') {
-    return { value: null, reason: FIGURE_REASON_SHAPE }
-  }
-  const row = cohort.rows.get(territory.territoire)
-  if (!row) return { value: null, reason: FIGURE_REASON_MISSING_ROW }
-  if (row.value === null) {
-    return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
-  }
-  return { value: row.value, reason: null }
-}
-
-function sourcesOfCells(
-  cells: readonly NonNullable<CahierFigureSpec['encodings'][FigureEncoding]>[],
-  level: FigureLevel,
-  cohorts: ReadonlyMap<string, AdmittedCohort>,
-): CohortSource[] {
-  const seen = new Set<string>()
-  const sources: CohortSource[] = []
-  for (const cell of cells) {
-    const cohort = cohorts.get(`${cellKey(cell)}|${level}`)
-    if (!cohort || cohort.availability.status !== 'available') continue
-    for (const value of cohort.values) {
-      for (const source of value.sources) {
-        const key = `${source.sourceId}|${source.vintageId ?? ''}|${source.version ?? ''}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        sources.push(source)
-      }
-    }
-  }
-  return sources
-}
-
 /** Toutes les Cellules liées, dans un ordre stable, sans doublon. */
 export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+  if (spec.bars) return cellulesDesBarres(spec.bars)
   const cells: NonNullable<CahierFigureSpec['encodings']['x']>[] = []
   const seen = new Set<string>()
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
@@ -565,6 +484,9 @@ function minusculeInitiale(text: string): string {
  * données au-dessus de la grammaire.
  */
 export function composeFigure(input: ComposeFigureInput): FigureModel {
+  // Un seul point de dispatch par type de Figure : la composition Barres vit
+  // dans son module (#1369).
+  if (input.spec.mark === 'bar' && input.spec.bars) return composeFigureBarres(input)
   const { spec, reference, cohorts: admitted, discovery } = input
   const level = spec.rows.level
   const focusTerritoryId = input.focusTerritoryId ?? null
@@ -600,14 +522,14 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     let y: number | null = null
     let colourValue: number | undefined
     if (xCell) {
-      const resolved = resolve(xCell, level, territory, index)
+      const resolved = resolveCohortValue(xCell, level, territory.territoire, index)
       x = resolved.value === null ? null : valeurAffichage(resolved.value, xUnit)
       if (resolved.reason) {
         reasons.push(`${celluleTexte(xResource, xCell)} : ${resolved.reason}`)
       }
     }
     if (yCell) {
-      const resolved = resolve(yCell, level, territory, index)
+      const resolved = resolveCohortValue(yCell, level, territory.territoire, index)
       y = resolved.value === null ? null : valeurAffichage(resolved.value, yUnit)
       if (resolved.reason) {
         reasons.push(`${celluleTexte(yResource, yCell)} : ${resolved.reason}`)
@@ -724,6 +646,7 @@ export function figureSources(
   spec: CahierFigureSpec,
   cohorts: readonly AdmittedCohort[],
 ): CohortSource[] {
+  if (spec.bars) return sourcesDesBarres(spec, cohorts)
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
   return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
 }
