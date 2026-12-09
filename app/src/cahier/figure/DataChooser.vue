@@ -646,21 +646,7 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <BarresCanvas
-        v-if="estBarres"
-        :spec="draftBars"
-        :modele="modeleBrouillon?.bars ?? null"
-        :reference="props.reference"
-        :cahier="props.territoire"
-        :unite="uniteBarres"
-        :loading="valeursChargement"
-        :cible="cibleBarre"
-        @update:spec="draftBars = $event"
-        @ajouter="cibleBarre = { kind: 'nouvelle' }"
-        @empiler="(index: number) => (cibleBarre = { kind: 'segment', barIndex: index })"
-      />
-
-      <div v-else class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+      <div v-if="!estBarres" class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
         <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="choix-donnees__enc-cell">
           <button
             type="button"
@@ -706,6 +692,20 @@ function onLevelChange(next: FigureLevel): void {
       </div>
 
       <template v-else>
+        <BarresCanvas
+          v-if="estBarres"
+          class="choix-donnees__barres"
+          :spec="draftBars"
+          :modele="modeleBrouillon?.bars ?? null"
+          :reference="props.reference"
+          :cahier="props.territoire"
+          :unite="uniteBarres"
+          :loading="valeursChargement"
+          :cible="cibleBarre"
+          @update:spec="draftBars = $event"
+          @ajouter="cibleBarre = { kind: 'nouvelle' }"
+          @empiler="(index: number) => (cibleBarre = { kind: 'segment', barIndex: index })"
+        />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
           <label class="choix-donnees__recherche">
             <span class="choix-donnees__label">{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
@@ -812,7 +812,7 @@ function onLevelChange(next: FigureLevel): void {
 </template>
 
 <style scoped>
-.choix-donnees { display: grid; gap: var(--space-3); width: min(720px, 100%); max-width: 100%; color: var(--editorial-ink, var(--ink)); }
+.choix-donnees { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-3); width: min(720px, 100%); max-width: 100%; min-height: 0; height: 100%; color: var(--editorial-ink, var(--ink)); }
 .choix-donnees__entete { display: grid; gap: var(--space-3); }
 .choix-donnees__label { display: block; color: var(--text-secondary); font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); margin-bottom: 4px; }
 .choix-donnees__types { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -830,8 +830,10 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__requis { color: var(--red); margin-left: 2px; }
 .choix-donnees__niveau { display: inline-grid; gap: 2px; justify-self: start; font: var(--type-figure-label); color: var(--text-secondary); }
 .choix-donnees__niveau select { min-height: 2rem; padding: 0.2rem 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: var(--cahier-default); font: 500 0.9rem/1.3 var(--font-body); }
-.choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; align-items: start; }
+.choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; align-items: start; }
+.choix-donnees__etat { min-height: 0; overflow-y: auto; }
 .choix-donnees__gauche, .choix-donnees__droite { min-width: 0; display: grid; gap: var(--space-3); }
+.choix-donnees__barres { grid-column: 1 / -1; }
 .choix-donnees__champ { box-sizing: border-box; width: 100%; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .choix-donnees__champ--detail { min-height: 2rem; font-size: 0.85rem; }
 .choix-donnees__liste { max-height: 360px; overflow: auto; border-top: 1px solid var(--red-soft); padding-top: 4px; }

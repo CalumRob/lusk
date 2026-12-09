@@ -861,6 +861,18 @@ onBeforeRouteLeave(async () => { await flush() })
 }
 .atelier-page-body { min-width: 0; }
 .atelier-dialog-figure { max-width: min(760px, calc(100vw - 2rem)); width: min(760px, calc(100vw - 2rem)); }
+/* Le dialogue de Figure garde son en-tête et son pied visibles : seul le corps défile. */
+.atelier-dialog-figure :deep(.cahier-dialog__content) {
+  height: min(88dvh, 900px);
+  display: flex;
+  flex-direction: column;
+  align-content: normal;
+}
+.atelier-dialog-figure :deep(.cahier-dialog__header) { flex: 0 0 auto; }
+.atelier-dialog-figure :deep(.choix-donnees) { flex: 1 1 auto; min-height: 0; height: auto; }
+@media (max-width: 520px) {
+  .atelier-dialog-figure :deep(.cahier-dialog__content) { height: 94dvh; }
+}
 @media (max-width: 760px) {
   .atelier-dialog-figure { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--space-3); box-sizing: border-box; }
 }
