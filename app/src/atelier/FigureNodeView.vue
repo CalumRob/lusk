@@ -351,7 +351,5 @@ const layoutStyle = computed<Record<string, string>>(() => ({
 <style scoped>
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
-.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]),
-.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureAxisY"]),
-.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureLegend"]) { display: none; }
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]) { display: none; }
 </style>

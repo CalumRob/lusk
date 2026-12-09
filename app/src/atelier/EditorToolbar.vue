@@ -543,7 +543,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </div>
           </div>
 
-          <div class="ed-figure-section-wrap">
+          <div v-if="!estFigureBarres" class="ed-figure-section-wrap">
             <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('couleurs')" @mousedown.prevent @click="basculerSection('couleurs')">
               <Palette :size="14" />
               <span class="ed-section-name">{{ FIGURE_SECTION_COULEURS_LABEL }}</span>
