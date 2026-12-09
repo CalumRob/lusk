@@ -9,8 +9,6 @@ import type {
 import { CAHIER_FIGURE_AXIS } from '@/fiche/cahierFigureGrammaire'
 import {
   CAHIER_AEDAR_FIGURE_GEOMETRY,
-  CAHIER_FIGURE_STROKE,
-  cahierFigureStrokeVars,
   groupedBarGeometry,
   groupedBarScale,
   groupedBarTickLabel,
@@ -22,8 +20,7 @@ import {
   groupedBarTooltipRows,
   visibleGroupedBarSeries,
 } from './cahierFigureReadings'
-import CahierFigureAxisLabels from './CahierFigureAxisLabels.vue'
-import CahierFigureFrame from './CahierFigureFrame.vue'
+import CahierBarPlot from './CahierBarPlot.vue'
 import CahierFigureTooltip from './CahierFigureTooltip.vue'
 import { useMeasuredCahierFigureGeometry } from './useMeasuredCahierFigureGeometry'
 
@@ -31,9 +28,9 @@ const props = withDefaults(defineProps<{ figure: CahierGroupedVerticalBarFigureD
   hiddenSeriesKeys: () => [],
 })
 
-const plotElement = ref<HTMLElement | null>(null)
-/** Same stroke owner as the ramp/curve; the SVG binds it locally (#1024). */
-const figureStrokeStyle = cahierFigureStrokeVars(CAHIER_FIGURE_STROKE)
+/** The shared drawing owns the plot element; the rail is measured from it. */
+const barPlot = ref<InstanceType<typeof CahierBarPlot> | null>(null)
+const plotElement = computed(() => barPlot.value?.plotElement ?? null)
 
 function formatAxisTick(value: number): string {
   return groupedBarTickLabel(props.figure, value)
@@ -66,7 +63,6 @@ const plotWidth = computed(() => figureGeometry.value.width -
   figureGeometry.value.margin.left - figureGeometry.value.margin.right)
 const plotHeight = computed(() => figureGeometry.value.height -
   figureGeometry.value.margin.top - figureGeometry.value.margin.bottom)
-const plotBottom = computed(() => figureGeometry.value.margin.top + plotHeight.value)
 
 function yFor(value: number): number {
   const span = yDomain.value.maximum - yDomain.value.minimum
@@ -138,78 +134,65 @@ function categoryHitboxStyle(index: number): Record<string, string> {
 </script>
 
 <template>
-  <CahierFigureFrame
+  <CahierBarPlot
+    ref="barPlot"
     class="cahier-grouped-vertical-bar-chart"
-    size="compact"
+    block="cahier-grouped-vertical-bar-chart"
     :geometry="figureGeometry"
+    :x-ticks="xTicks"
+    :y-ticks="yTicks"
     :x-title="figure.xAxisTitle"
     :y-title="figure.yAxisTitle"
+    :aria-label="accessibleLabel"
+    :x-label-offset="CAHIER_FIGURE_AXIS.xLabelOffsetGrouped"
   >
-    <template #plot>
-      <div ref="plotElement" class="cahier-grouped-vertical-bar-chart__plot cahier-figure-plot">
-        <svg
-          class="cahier-grouped-vertical-bar-chart__svg"
-          :style="figureStrokeStyle"
-          :viewBox="`0 0 ${figureGeometry.width} ${figureGeometry.height}`"
-          preserveAspectRatio="xMidYMid meet"
-          role="img"
-          :aria-label="accessibleLabel"
-        >
-          <g class="cahier-grouped-vertical-bar-chart__grid" aria-hidden="true">
-            <line v-for="tick in yTicks" :key="`y-${tick.key}`" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="tick.position" :y2="tick.position" />
-            <line class="cahier-grouped-vertical-bar-chart__axis" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
-          </g>
-          <g v-for="(series, seriesIndex) in visibleSeries" :key="series.key">
-            <template v-for="(category, categoryIndex) in figure.categories" :key="`${series.key}-${category.key}`">
-              <template v-if="series.values[categoryIndex] !== null && series.values[categoryIndex] !== undefined && Number.isFinite(series.values[categoryIndex])">
-              <rect
-                class="cahier-grouped-vertical-bar-chart__bar"
-                :x="barX(categoryIndex, seriesIndex)"
-                :y="Math.min(yFor(series.values[categoryIndex]!), yFor(0))"
-                :width="barWidth()"
-                :height="barHeight(series.values[categoryIndex]!)"
-                :fill="series.color"
-                aria-hidden="true"
-              />
-              </template>
-            </template>
-          </g>
-        </svg>
-        <CahierFigureAxisLabels :geometry="figureGeometry" :x-ticks="xTicks" :y-ticks="yTicks" :x-label-offset="CAHIER_FIGURE_AXIS.xLabelOffsetGrouped" />
-        <div class="cahier-grouped-vertical-bar-chart__hitboxes" role="group" :aria-label="`Détails par ${figure.xAxisTitle.toLocaleLowerCase('fr-FR')}`">
-          <button
-            v-for="(category, index) in figure.categories"
-            :key="category.key"
-            class="cahier-grouped-vertical-bar-chart__category-hitbox"
-            type="button"
-            :style="categoryHitboxStyle(index)"
-            :aria-label="categoryLabel(index)"
-            @mouseenter="selectCategory(index)"
-            @mouseleave="clearCategory(index)"
-            @focus="selectCategory(index)"
-            @blur="clearCategory(index)"
-            @click="selectCategory(index)"
+    <template #marks>
+      <g v-for="(series, seriesIndex) in visibleSeries" :key="series.key">
+        <template v-for="(category, categoryIndex) in figure.categories" :key="`${series.key}-${category.key}`">
+          <template v-if="series.values[categoryIndex] !== null && series.values[categoryIndex] !== undefined && Number.isFinite(series.values[categoryIndex])">
+          <rect
+            class="cahier-grouped-vertical-bar-chart__bar"
+            :x="barX(categoryIndex, seriesIndex)"
+            :y="Math.min(yFor(series.values[categoryIndex]!), yFor(0))"
+            :width="barWidth()"
+            :height="barHeight(series.values[categoryIndex]!)"
+            :fill="series.color"
+            aria-hidden="true"
           />
-        </div>
-        <CahierFigureTooltip
-          v-if="selectedCategoryIndex !== null"
-          class="cahier-grouped-vertical-bar-chart__tooltip cahier-figure-tooltip--chart"
-          :title="selectedCategoryTitle"
-          :rows="tooltipRows"
-          :anchor="tooltipAnchor"
-          aria-live="polite"
+          </template>
+        </template>
+      </g>
+    </template>
+    <template #overlay>
+      <div class="cahier-grouped-vertical-bar-chart__hitboxes" role="group" :aria-label="`Détails par ${figure.xAxisTitle.toLocaleLowerCase('fr-FR')}`">
+        <button
+          v-for="(category, index) in figure.categories"
+          :key="category.key"
+          class="cahier-grouped-vertical-bar-chart__category-hitbox"
+          type="button"
+          :style="categoryHitboxStyle(index)"
+          :aria-label="categoryLabel(index)"
+          @mouseenter="selectCategory(index)"
+          @mouseleave="clearCategory(index)"
+          @focus="selectCategory(index)"
+          @blur="clearCategory(index)"
+          @click="selectCategory(index)"
         />
       </div>
+      <CahierFigureTooltip
+        v-if="selectedCategoryIndex !== null"
+        class="cahier-grouped-vertical-bar-chart__tooltip cahier-figure-tooltip--chart"
+        :title="selectedCategoryTitle"
+        :rows="tooltipRows"
+        :anchor="tooltipAnchor"
+        aria-live="polite"
+      />
     </template>
-  </CahierFigureFrame>
+  </CahierBarPlot>
 </template>
 
 <style scoped>
 .cahier-grouped-vertical-bar-chart { width: 100%; min-width: 0; }
-.cahier-grouped-vertical-bar-chart__plot { position: relative; width: 100%; }
-.cahier-grouped-vertical-bar-chart__svg { display: block; width: 100%; height: auto; overflow: visible; }
-.cahier-grouped-vertical-bar-chart__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: var(--cahier-figure-stroke-grid-width); }
-.cahier-grouped-vertical-bar-chart__grid .cahier-grouped-vertical-bar-chart__axis { stroke: var(--cahier-theme-strong); stroke-width: var(--cahier-figure-stroke-axis-width); }
 .cahier-grouped-vertical-bar-chart__bar { fill-opacity: 0.78; shape-rendering: crispEdges; }
 .cahier-grouped-vertical-bar-chart__hitboxes { position: absolute; inset: 0; }
 .cahier-grouped-vertical-bar-chart__category-hitbox { position: absolute; display: block; margin: 0; padding: 0; border: 0; background: transparent; cursor: help; }

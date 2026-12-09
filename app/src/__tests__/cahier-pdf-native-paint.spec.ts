@@ -98,8 +98,8 @@ const CONTRAT_TRAIT: readonly ContratTrait[] = [
   ['src/fiche/prototype/CahierMobiliteRaccordementCurve.vue', '.mobilite-raccordement-curve__marker-line', 'stroke-dasharray', '--cahier-figure-stroke-marker-dash'],
   ['src/fiche/prototype/CahierMobiliteComparisonBars.vue', '.mobilite-comparison-bars__grid line', 'stroke-width', '--cahier-figure-stroke-grid-width'],
   ['src/fiche/prototype/CahierMobiliteComparisonBars.vue', '.mobilite-comparison-bars__grid .mobilite-comparison-bars__axis', 'stroke-width', '--cahier-figure-stroke-axis-width'],
-  ['src/fiche/prototype/CahierGroupedVerticalBarChart.vue', '.cahier-grouped-vertical-bar-chart__grid line', 'stroke-width', '--cahier-figure-stroke-grid-width'],
-  ['src/fiche/prototype/CahierGroupedVerticalBarChart.vue', '.cahier-grouped-vertical-bar-chart__grid .cahier-grouped-vertical-bar-chart__axis', 'stroke-width', '--cahier-figure-stroke-axis-width'],
+  ['src/fiche/prototype/CahierBarPlot.vue', '.cahier-bar-plot__grid line', 'stroke-width', '--cahier-figure-stroke-grid-width'],
+  ['src/fiche/prototype/CahierBarPlot.vue', '.cahier-bar-plot__grid .cahier-bar-plot__axis', 'stroke-width', '--cahier-figure-stroke-axis-width'],
 ]
 
 /** Inline `style` attribute of a mounted SVG -> exact custom-property map. */
@@ -127,7 +127,7 @@ function declarationsSfc(source: string, selector: string): Map<string, string> 
     }
     return declarations
   }
-  throw new Error(`S+�lecteur de trait introuvable : ${selector}`)
+  throw new Error(`Sélecteur de trait introuvable : ${selector}`)
 }
 
 /** Assert `selector { property: var(--variable) }`; `source` is injectable so

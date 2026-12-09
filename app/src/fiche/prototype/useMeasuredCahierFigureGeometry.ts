@@ -9,7 +9,7 @@ import type { CahierFigureGeometry } from '@/fiche/cahierFigureGrammaire'
 
 /** Measure rendered HTML or SVG y ticks and keep every rail consumer aligned. */
 export function useMeasuredCahierFigureGeometry(
-  plotElement: Ref<HTMLElement | null>,
+  plotElement: Readonly<Ref<HTMLElement | null>>,
   yTickLabels: ComputedRef<readonly (string | null)[]>,
   baseGeometry: CahierFigureGeometry = CAHIER_FIGURE_GEOMETRY,
 ) {
