@@ -16,6 +16,7 @@ export interface FigurePrereglage {
 }
 
 export const PREREGLAGE_NUAGE = 'nuage'
+export const PREREGLAGE_BARRES = 'barres'
 
 export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   {
@@ -24,6 +25,13 @@ export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
     description: 'Comparer deux indicateurs : chaque territoire est un point.',
     mark: 'point',
     encodings: ['x', 'y'],
+  },
+  {
+    id: PREREGLAGE_BARRES,
+    label: 'Barres',
+    description: 'Comparer des catégories ou des étapes : chaque valeur est une barre.',
+    mark: 'bar',
+    encodings: ['y'],
   },
 ]
 

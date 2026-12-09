@@ -13,6 +13,7 @@ import { computed, ref, watch } from 'vue'
 import { celluleCoordinateLabel, celluleCoordinateName, celluleLabel } from '@/atelier/celluleLabels'
 import {
   ANNULER_LABEL, FIGURE_AUCUN_INDICATEUR_TEXT,
+  FIGURE_BARRES_ETAPES_PREFIX, FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_TERRITOIRES_LABEL,
   FIGURE_CHOISIR_LABEL, FIGURE_DETAILS_LABEL, FIGURE_ENCODING_COURT_LABELS,
   FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_CHARGEMENT_COURT_TEXT,
@@ -55,8 +56,10 @@ const emit = defineEmits<{
 
 const draftPrereglageId = ref<string>(FIGURE_PREREGLAGES[0]!.id)
 const draftLevel = ref<FigureLevel>('commune')
+/** Les lignes du brouillon : un niveau, ou les étapes d'un axe (#1368, #1369). */
+const draftRows = ref<CahierFigureSpec['rows'] | null>(null)
 /** Une figure à étapes n'a pas de niveau à choisir : ses lignes sont les valeurs d'un axe. */
-const rowsParEtapes = computed(() => props.spec?.rows.kind === 'steps')
+const rowsParEtapes = computed(() => draftRows.value?.kind === 'steps')
 const draftEncodings = ref<Partial<Record<FigureEncoding, FigureCell | null>>>({})
 const activeEncoding = ref<FigureEncoding | null>(null)
 
@@ -86,6 +89,7 @@ function initFromProps(): void {
   const s = props.spec
   if (s) {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
+    draftRows.value = s.rows
     draftLevel.value = s.rows.kind === 'level' ? s.rows.level : props.level
     draftEncodings.value = { ...s.encodings }
     const target = props.targetEncoding
@@ -95,6 +99,7 @@ function initFromProps(): void {
     const first = props.prereglages[0] ?? FIGURE_PREREGLAGES[0]!
     draftPrereglageId.value = first.id
     draftLevel.value = props.level ?? 'commune'
+    draftRows.value = { kind: 'level', level: draftLevel.value }
     draftEncodings.value = {}
     // insertion : type d'abord, puis premier encodage requis
     activeEncoding.value = (props.targetEncoding ?? first.encodings[0] ?? 'x') as FigureEncoding
@@ -285,6 +290,26 @@ const selectedLabel = computed(() => {
   })
 })
 
+/** Les axes multi-valeurs de l'indicateur choisi : candidats à des lignes par étapes. */
+const etapesDisponibles = computed<Array<{ coordinate: string; label: string }>>(() => {
+  const res = selectedResource.value
+  if (!res) return []
+  return (res.cellule?.coordinates ?? [])
+    .filter((coord) => coord.values.length > 1)
+    .map((coord) => ({ coordinate: coord.name, label: celluleCoordinateName(res, coord.name) }))
+})
+
+const lignesValue = computed(() => draftRows.value?.kind === 'steps' ? draftRows.value.coordinate : 'territoires')
+
+function choisirLignes(value: string): void {
+  const res = selectedResource.value
+  if (value === 'territoires' || !res) {
+    draftRows.value = { kind: 'level', level: draftLevel.value }
+  } else {
+    draftRows.value = { kind: 'steps', resource: res.resource_id, coordinate: value }
+  }
+}
+
 const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
   if (!activeEncoding.value) return FIGURE_VALIDER_LABEL
@@ -401,13 +426,14 @@ function validate(): void {
   const spec: CahierFigureSpec = {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
-    // Un Préréglage à étapes ne se réécrit pas en lignes de niveau par le choix des données.
-    rows: props.spec?.rows.kind === 'steps' ? props.spec.rows : { kind: 'level' as const, level: draftLevel.value },
+    // Les lignes choisies (niveau ou étapes) ne se réécrivent pas par le choix des données.
+    rows: draftRows.value ?? { kind: 'level' as const, level: draftLevel.value },
     encodings,
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},
     alignments: props.spec?.alignments,
     colours: sansCouleurRetiree(props.spec?.colours, Boolean(encodings.colour)),
+    ...(props.spec?.bars ? { bars: props.spec.bars } : {}),
   }
   emit('save', spec)
 }
@@ -522,12 +548,23 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <label v-if="!rowsParEtapes" class="choix-donnees__niveau">
-        <span>{{ FIGURE_NIVEAU_LABEL }}</span>
-        <select :value="draftLevel" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
-          <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
-        </select>
-      </label>
+      <div class="choix-donnees__lignes">
+        <label v-if="!rowsParEtapes" class="choix-donnees__niveau">
+          <span>{{ FIGURE_NIVEAU_LABEL }}</span>
+          <select :value="draftLevel" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
+            <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
+          </select>
+        </label>
+        <label v-if="selectedResource && etapesDisponibles.length" class="choix-donnees__niveau">
+          <span>{{ FIGURE_BARRES_LIGNES_LABEL }}</span>
+          <select :value="lignesValue" @change="choisirLignes(($event.target as HTMLSelectElement).value)">
+            <option value="territoires">{{ FIGURE_BARRES_TERRITOIRES_LABEL }}</option>
+            <option v-for="etape in etapesDisponibles" :key="etape.coordinate" :value="etape.coordinate">
+              {{ FIGURE_BARRES_ETAPES_PREFIX }} {{ etape.label }}
+            </option>
+          </select>
+        </label>
+      </div>
     </div>
 
     <p v-if="props.loading" class="choix-donnees__etat" role="status">{{ FIGURE_CHARGEMENT_COURT_TEXT }}</p>

@@ -708,6 +708,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
+                @set-figure-bars="(v: any) => editorRef!.toolbarActions.setFigureBars(v)"
               />
             </div>
           </aside>

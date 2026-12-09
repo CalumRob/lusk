@@ -10,6 +10,7 @@ import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/
 import { composeFigure } from '@/cahier/figure/grammar'
 import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierBarFigure from '@/cahier/figure/marks/CahierBarFigure.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
@@ -246,7 +247,9 @@ const CahierDocNodes = defineComponent({
                       focalText: model.points.find((pt: FigurePoint) => pt.isFocal)?.territory.nom ?? null,
                       onGeometry: (box: ScatterTitleBox) => { titleBoxes.value[i] = box },
                     }, { 'y-title': () => null })
-                  : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
+                  : model.mark === 'bar'
+                    ? h(CahierBarFigure, { class: 'cahier-figure__barres', model, bars: spec.bars, markColor })
+                    : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
               (show.legend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })

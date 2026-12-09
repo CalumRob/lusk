@@ -117,6 +117,27 @@ export interface FigureAlignments {
   subtitle?: FigureAlignment
 }
 
+/** L'orientation d'un dessin de barres (#1369). */
+export const FIGURE_BAR_ORIENTATIONS = ['verticale', 'horizontale'] as const
+export type FigureBarOrientation = (typeof FIGURE_BAR_ORIENTATIONS)[number]
+
+/** Les séries d'un dessin de barres : côte à côte ou empilées (#1369). */
+export const FIGURE_BAR_SERIES = ['groupees', 'empilees'] as const
+export type FigureBarSeries = (typeof FIGURE_BAR_SERIES)[number]
+
+/**
+ * Les options d'un Préréglage de barres (#1369) : de la présentation, jamais
+ * un fait. Absentes, le dessin garde ses défauts (verticale, groupées).
+ */
+export interface FigureBars {
+  orientation?: FigureBarOrientation
+  series?: FigureBarSeries
+  /** Un fond 0–100 % sous chaque barre (une part, une couverture). */
+  track?: boolean
+  /** Un repère saisi par l'auteur, dans l'unité de l'axe des valeurs. */
+  reference?: number
+}
+
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
 export interface CahierFigureSpec {
   /** Le Préréglage de départ, conservé comme donnée : la grammaire ne le lit pas. */
@@ -135,6 +156,8 @@ export interface CahierFigureSpec {
   alignments?: FigureAlignments
   /** Facultatif : couleurs choisies par l'auteur. */
   colours?: FigureColours
+  /** Facultatif : les options d'un dessin de barres (#1369). */
+  bars?: FigureBars
 }
 
 /** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */

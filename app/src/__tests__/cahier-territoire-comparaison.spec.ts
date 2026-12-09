@@ -131,6 +131,36 @@ describe('Rows « territoire » retirées (#1274)', () => {
   })
 })
 
+describe('Options de barres (#1369)', () => {
+  const figure = {
+    prereglage: 'barres',
+    mark: 'bar',
+    rows: { kind: 'level', level: 'commune' },
+    encodings: { y: { resource: 'structure_age', coordinates: { sex: 'F' } } },
+    display: { title: true, axisTitles: true, legend: true, sources: true },
+    texts: {},
+  }
+  const doc = (bars: unknown) => ({ type: 'doc', content: [{ type: 'figure', attrs: { spec: { ...figure, bars } } }] })
+
+  it('accepte les options connues, toutes facultatives', () => {
+    expect(documentInvalidPath(doc({ orientation: 'horizontale', series: 'empilees', track: true, reference: 12 }))).toBeNull()
+    expect(documentInvalidPath(doc({}))).toBeNull()
+  })
+
+  it('refuse une option inconnue ou mal typée', () => {
+    for (const [bars, chemin] of [
+      [{ orientation: 'diagonale' }, 'bars.orientation'],
+      [{ series: 'superposees' }, 'bars.series'],
+      [{ track: 'oui' }, 'bars.track'],
+      [{ reference: 'douze' }, 'bars.reference'],
+      [{ reference: Number.NaN }, 'bars.reference'],
+      [{ extra: 1 }, 'bars'],
+    ] as const) {
+      expect(documentInvalidPath(doc(bars))).toBe(`document.content[0].attrs.figure.${chemin}`)
+    }
+  })
+})
+
 describe('Rows par étapes d’un axe (#1368)', () => {
   const etapes = { kind: 'steps', resource: 'structure_age', coordinate: 'detail' }
   const figure = {

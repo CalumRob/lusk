@@ -3,15 +3,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
+  Baseline, Bold, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureBars, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel } from '@/atelier/celluleLabels'
 import {
+  FIGURE_BARRES_EMPILEES_LABEL, FIGURE_BARRES_GROUPEES_LABEL, FIGURE_BARRES_HORIZONTALE_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_PISTE_LABEL, FIGURE_BARRES_REPERE_LABEL,
+  FIGURE_BARRES_REPERE_PLACEHOLDER, FIGURE_BARRES_SERIES_LABEL, FIGURE_BARRES_VERTICALE_LABEL,
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
@@ -21,7 +24,7 @@ import {
   FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL, FIGURE_TEINTE_MILIEU_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
-  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
+  FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_BARRES_LABEL, FIGURE_SECTION_COULEURS_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
@@ -82,6 +85,7 @@ const emit = defineEmits<{
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
+  setFigureBars: [change: FigureBars]
 }>()
 
 const ouvert = ref('')
@@ -129,6 +133,17 @@ const figureDisplay = computed(() => {
     sources: d.sources !== false,
   }
 })
+
+/** Un dessin de barres : ses options de présentation (#1369). */
+const figureEstBarres = computed(() => figureSpec.value?.mark === 'bar')
+const figureBars = computed<FigureBars>(() => figureSpec.value?.bars ?? {})
+function changerBarres(change: FigureBars): void {
+  const next: FigureBars = { ...figureBars.value, ...change }
+  for (const key of Object.keys(next) as Array<keyof FigureBars>) {
+    if (next[key] === undefined) delete next[key]
+  }
+  emit('setFigureBars', next)
+}
 
 /** Les encodages que le Préréglage de la Figure déclare requis : jamais retirables. */
 const encodagesRequis = computed<readonly FigureEncoding[]>(() =>
@@ -414,6 +429,37 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   @click="emit('removeFigureEncoding', enc as FigureEncoding)"
                 >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
               </div>
+            </div>
+          </div>
+
+          <div v-if="figureEstBarres" class="ed-figure-section-wrap">
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('barres')" @mousedown.prevent @click="basculerSection('barres')">
+              <ChartColumn :size="14" />
+              <span class="ed-section-name">{{ FIGURE_SECTION_BARRES_LABEL }}</span>
+              <component :is="sectionOuverte('barres') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('barres')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_BARRES_LABEL">
+              <div class="ed-group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_ORIENTATION_LABEL }}</span>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureBars.orientation ?? 'verticale') === 'verticale'" @mousedown.prevent @click="changerBarres({ orientation: 'verticale' })">{{ FIGURE_BARRES_VERTICALE_LABEL }}</button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureBars.orientation === 'horizontale'" @mousedown.prevent @click="changerBarres({ orientation: 'horizontale' })">{{ FIGURE_BARRES_HORIZONTALE_LABEL }}</button>
+              </div>
+              <div class="ed-group" :aria-label="FIGURE_BARRES_SERIES_LABEL">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_SERIES_LABEL }}</span>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="(figureBars.series ?? 'groupees') === 'groupees'" @mousedown.prevent @click="changerBarres({ series: 'groupees' })">{{ FIGURE_BARRES_GROUPEES_LABEL }}</button>
+                <button type="button" class="ed-btn ed-btn--text" :aria-pressed="figureBars.series === 'empilees'" @mousedown.prevent @click="changerBarres({ series: 'empilees' })">{{ FIGURE_BARRES_EMPILEES_LABEL }}</button>
+              </div>
+              <label class="ed-check"><input type="checkbox" :checked="figureBars.track === true" @change="changerBarres({ track: ($event.target as HTMLInputElement).checked ? true : undefined })" /> {{ FIGURE_BARRES_PISTE_LABEL }}</label>
+              <label class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LABEL }}</span>
+                <input
+                  type="number"
+                  step="any"
+                  :value="figureBars.reference ?? ''"
+                  :placeholder="FIGURE_BARRES_REPERE_PLACEHOLDER"
+                  @change="changerBarres({ reference: ($event.target as HTMLInputElement).value === '' ? undefined : Number(($event.target as HTMLInputElement).value) })"
+                />
+              </label>
             </div>
           </div>
 

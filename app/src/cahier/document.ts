@@ -10,7 +10,7 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import {
-  FIGURE_ALIGNMENTS, FIGURE_COLOUR_SCALE_CLASSES,
+  FIGURE_ALIGNMENTS, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SERIES, FIGURE_COLOUR_SCALE_CLASSES,
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
 import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
@@ -162,9 +162,21 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
   return null
 }
 
+const figureBarsInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['orientation', 'series', 'track', 'reference'])) return 'bars'
+  if (value.orientation !== undefined &&
+      !(FIGURE_BAR_ORIENTATIONS as readonly unknown[]).includes(value.orientation)) return 'bars.orientation'
+  if (value.series !== undefined &&
+      !(FIGURE_BAR_SERIES as readonly unknown[]).includes(value.series)) return 'bars.series'
+  if (value.track !== undefined && typeof value.track !== 'boolean') return 'bars.track'
+  if (value.reference !== undefined &&
+      (typeof value.reference !== 'number' || !Number.isFinite(value.reference))) return 'bars.reference'
+  return null
+}
+
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -215,6 +227,10 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   }
   if (value.colours !== undefined) {
     const err = figureColoursInvalidPath(value.colours)
+    if (err) return `figure.${err}`
+  }
+  if (value.bars !== undefined) {
+    const err = figureBarsInvalidPath(value.bars)
     if (err) return `figure.${err}`
   }
   return null

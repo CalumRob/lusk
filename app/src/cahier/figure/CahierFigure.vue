@@ -21,6 +21,7 @@ import CahierColourScaleLegend from './CahierColourScaleLegend.vue'
 import CahierEvidenceSource from '@/fiche/prototype/CahierEvidenceSource.vue'
 import type { CahierScatterPoint, CahierScatterTooltipContent } from './marks/cahierScatterGeometry'
 import CahierScatterCloud from './marks/CahierScatterCloud.vue'
+import CahierBarFigure from './marks/CahierBarFigure.vue'
 import type { CahierFigureSpec } from './types'
 import type { FigureDiscoveryResource } from './discovery'
 import {
@@ -266,6 +267,14 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       </template>
     </CahierScatterCloud>
 
+    <CahierBarFigure
+      v-if="modele.mark === 'bar'"
+      class="cahier-figure__barres"
+      :model="modele"
+      :bars="props.figure.bars"
+      :mark-color="markColor"
+    />
+
     <div
       v-if="modele.mark === 'point' && titreAxe('x')?.visible"
       class="cahier-figure__axe-titre-x type-figure-label"
@@ -282,7 +291,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       />
       <template v-else>{{ titreAxe('x')!.title }}</template>
     </div>
-    <p v-else-if="modele.mark !== 'point'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
+    <p v-else-if="modele.mark !== 'point' && modele.mark !== 'bar'" class="cahier-figure__non-rendue">{{ FIGURE_MARQUE_NON_RENDUE_TEXT }}</p>
 
     <template v-if="modele.legend.visible && modele.colourLegend">
       <EditableText

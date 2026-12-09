@@ -8,8 +8,9 @@ import AccessRampFigureCahier from '@/fiche/prototype/AccessRampFigureCahier.vue
 import AedarEquipmentQuantileFigureCahier from '@/fiche/prototype/AedarEquipmentQuantileFigureCahier.vue'
 import CahierMobiliteRaccordementCurve from '@/fiche/prototype/CahierMobiliteRaccordementCurve.vue'
 import CahierMobiliteComparisonBars from '@/fiche/prototype/CahierMobiliteComparisonBars.vue'
+import CahierMobiliteShareTrack from '@/fiche/prototype/CahierMobiliteShareTrack.vue'
 import type { CahierPagination } from '@/fiche/prototype/cahierPagination'
-import type { ContentFact, MobiliteBarsFigureEvidence, MobiliteRaccordementEvidence, ThemeContent } from '@/fiche/content/themeContent'
+import type { ContentFact, MobiliteBarsFigureEvidence, MobiliteRaccordementEvidence, MobiliteShareEvidence, ThemeContent } from '@/fiche/content/themeContent'
 import type { TimeRampFigureData } from '@/fiche/content/territoryFacts'
 import type { ThemeMetadata } from '@/payload/types'
 import { routes } from '@/router'
@@ -260,6 +261,39 @@ export function mobiliteNetworkMeanFigure(
         rawValue: fact('reseaux', 'c_longueur', 30, 'km', 30), segments: [], splitNote: null },
     ],
   }
+}
+
+/** The Mobilité share track (a 0–100 % track with a served reference), for the browser proof. */
+export async function mountMobiliteShareTrack(container: Element) {
+  const members = ['22001', '22002']
+  const figure: MobiliteShareEvidence = {
+    kind: 'mobilite-share',
+    figureTitle: 'Part des habitants à moins de 300 m d’un arrêt',
+    territoryName: 'Rennes',
+    value: {
+      label: 'share',
+      fact: {
+        key: 'couverture', detail: 'share', value: 0.9957355, unit: '%', availability: 'complete',
+        provenance: null,
+        comparison: {
+          direction: 'plus-est-mieux',
+          scope: { kind: 'communes-epci', label: 'communes de EPCI X' },
+          rank: { position: 1, size: 2 },
+          reference: { kind: 'mean', value: 0.62, eligibleMembers: members },
+        },
+        comparisonBasis: 'territory-mean',
+        reason: null,
+      },
+    },
+    unit: '%',
+    comparisonLabel: 'Moyenne des communes de EPCI X',
+    prose: [],
+    sources: [],
+  }
+  const app = createApp(CahierMobiliteShareTrack, { figure, comparison: { status: 'ready' } })
+  app.mount(container)
+  await nextTick()
+  return app
 }
 
 export async function mountMobiliteNetworkMeans(

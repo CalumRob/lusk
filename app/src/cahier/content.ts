@@ -249,6 +249,22 @@ export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
 export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 
+/* ------------------------------------------------------------ Barres (#1369) */
+
+export const FIGURE_BARRES_LIGNES_LABEL = 'Lignes'
+export const FIGURE_BARRES_TERRITOIRES_LABEL = 'Territoires'
+export const FIGURE_BARRES_ETAPES_PREFIX = 'Étapes :'
+export const FIGURE_SECTION_BARRES_LABEL = 'Barres'
+export const FIGURE_BARRES_ORIENTATION_LABEL = 'Orientation'
+export const FIGURE_BARRES_VERTICALE_LABEL = 'Verticale'
+export const FIGURE_BARRES_HORIZONTALE_LABEL = 'Horizontale'
+export const FIGURE_BARRES_SERIES_LABEL = 'Séries'
+export const FIGURE_BARRES_GROUPEES_LABEL = 'Groupées'
+export const FIGURE_BARRES_EMPILEES_LABEL = 'Empilées'
+export const FIGURE_BARRES_PISTE_LABEL = 'Piste 0–100 %'
+export const FIGURE_BARRES_REPERE_LABEL = 'Repère'
+export const FIGURE_BARRES_REPERE_PLACEHOLDER = 'Valeur du repère'
+
 /* --------------------------------------------- Échelles de couleur (#1336) */
 
 export const FIGURE_ECHELLE_SEQUENTIELLE_LABEL = 'Séquentielle'

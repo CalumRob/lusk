@@ -25,7 +25,8 @@ const props = withDefaults(defineProps<{
   /** Where the horizontal axis line and the value gridlines are drawn. */
   xTitle?: string
   yTitle?: string
-  ariaLabel: string
+  /** The accessible name of the drawing. */
+  plotLabel: string
   xLabelOffset?: number
   /** Gridlines run across (horizontal bars have vertical gridlines). */
   gridDirection?: 'horizontal' | 'vertical'
@@ -63,7 +64,7 @@ defineExpose({ plotElement })
           :viewBox="`0 0 ${geometry.width} ${geometry.height}`"
           preserveAspectRatio="xMidYMid meet"
           role="img"
-          :aria-label="ariaLabel"
+          :aria-label="plotLabel"
         >
           <g class="cahier-bar-plot__grid" :class="`${block}__grid`" aria-hidden="true">
             <template v-if="gridDirection === 'horizontal'">

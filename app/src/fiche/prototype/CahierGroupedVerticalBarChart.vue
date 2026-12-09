@@ -143,7 +143,7 @@ function categoryHitboxStyle(index: number): Record<string, string> {
     :y-ticks="yTicks"
     :x-title="figure.xAxisTitle"
     :y-title="figure.yAxisTitle"
-    :aria-label="accessibleLabel"
+    :plot-label="accessibleLabel"
     :x-label-offset="CAHIER_FIGURE_AXIS.xLabelOffsetGrouped"
   >
     <template #marks>

@@ -15,7 +15,7 @@ import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
-import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureBars, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { sanitizePastedHtml } from './pasteSanitize'
@@ -441,6 +441,20 @@ const toolbarActions = {
     if (!found) return
     const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
     spec.display = { ...spec.display, [key]: value }
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+  },
+  setFigureBars: (change: FigureBars) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    const bars: FigureBars = { ...(spec.bars ?? {}), ...change }
+    for (const key of Object.keys(bars) as Array<keyof FigureBars>) {
+      if (bars[key] === undefined) delete bars[key]
+    }
+    if (Object.keys(bars).length === 0) delete spec.bars
+    else spec.bars = bars
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
   applyFigureSpec: (spec: CahierFigureSpec) => {

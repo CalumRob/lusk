@@ -12,6 +12,7 @@ import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReads, readKey } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierBarFigure from '@/cahier/figure/marks/CahierBarFigure.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -335,6 +336,13 @@ const layoutStyle = computed<Record<string, string>>(() => ({
                its rail from `y-title` but draws no second copy. -->
           <template #y-title />
         </CahierScatterCloud>
+        <CahierBarFigure
+          v-else-if="modele && modele.mark === 'bar'"
+          class="cahier-figure__barres"
+          :model="modele"
+          :bars="spec?.bars"
+          :mark-color="markColor"
+        />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
