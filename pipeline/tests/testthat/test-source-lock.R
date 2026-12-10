@@ -401,3 +401,28 @@ test_that("une écriture atomique du lockfile qui échoue laisse l'ancien fichie
   expect_s3_class(err, "error")
   expect_identical(readLines(p, warn = FALSE), avant)
 })
+
+test_that("resoudre_source refuse bruyamment de remplacer un fichier corrompu existant (#1381)", {
+  cache <- tempfile("cache-verrou-")
+  dir.create(cache)
+  on.exit(unlink(cache, recursive = TRUE))
+  cible <- file.path(cache, "fichier.zip")
+  writeLines("corrompu", cible)
+  avant <- readBin(cible, "raw", n = file.size(cible))
+
+  appels <- 0
+  expect_error(
+    resoudre_source(
+      id = "flux", url = "https://example.invalid/flux", fichier = "fichier.zip",
+      cache = cache, lock = lock_fixture(), horloge = as.Date("2026-11-18"),
+      vintage_basis = "telechargement",
+      tirer = function(url, cible) {
+        appels <<- appels + 1
+        writeBin(octets_fixture("octets frais"), cible)
+      }
+    ),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_equal(appels, 0)  # tirer jamais appelé : aucun unlink silencieux
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
+})

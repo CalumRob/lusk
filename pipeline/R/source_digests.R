@@ -2,8 +2,8 @@
 # Every run records {source_id, url, sha256, bytes, acquired_at, vintage_basis,
 # vintage, date_reference} for every source it actually reads, in
 # `source-digests.json` beside the payload (issue #1103). The same records are
-# aggregated at cache level (<cache>/source-digests.json) so the per-theme
-# targets of the DAG can be combined into one run-level file.
+# aggregated beside the cache (<parent-de-cache>/.digests-cache/, #1381) so the
+# per-theme targets of the DAG can be combined into one run-level file.
 
 NOM_DIGESTS <- "source-digests.json"
 
@@ -48,7 +48,7 @@ ecrire_digests_source <- function(digests, chemin = file.path("public", "data", 
 }
 
 chemin_digests_cache <- function(cache = "data/raw") {
-  file.path(cache, NOM_DIGESTS)
+  file.path(dossier_digests_cache(cache), NOM_DIGESTS)
 }
 
 lire_digests_cache_aggregate <- function(cache = "data/raw") {
