@@ -365,7 +365,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   # TRAIT (is.function(theme$publier)), jamais un nom de thème. Même dispatch
   # pour le trait `forme_commune_v2` (#1361 PR3 — Habitat) : le thème.v2 n'a
   # PAS de target payload, ses ressources sont publiées comme formes communes
-  # (grappe_habitat_formes) ; le trait absent vaut FALSE (isTRUE), donc les
+  # (grappe_formes_communes) ; le trait absent vaut FALSE (isTRUE), donc les
   # thèmes historiques — et les descripteurs jouets des tests — gardent leur
   # payload. Le descripteur est reconstruit par son constructeur
   # (theme_<slug>(), la convention des modules de thème) - le corps du
@@ -456,43 +456,48 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   grappe
 }
 
-# grappe_habitat_formes ------------------------------------------------------------
-# #1361 PR2 (ADR-0053) : les formes communes v2 du thème Habitat, en deux
-# couches comme le producteur (#1356 Q8 révisé) :
-#   - `agregats_habitat` : l'intermédiaire territorial PARTAGÉ
-#     (`construire_territoires_habitat(brut_habitat)`), calculé UNE fois par
-#     symbole — un changement de corps d'un agrégateur invalide lui seul,
-#     jamais les téléchargements amont ;
+# grappe_formes_communes ---------------------------------------------------------
+# #1361 PR2 (ADR-0053), généralisée #1359 PR2 : les formes communes v2 d'un
+# thème producteur, en deux couches comme le producteur (#1356 Q8 révisé) :
+#   - `agregats_<theme>` : l'intermédiaire territorial PARTAGÉ, calculé UNE
+#     fois par symbole depuis `brut_<theme>` — un changement de corps de
+#     l'agrégateur invalide lui seul, jamais les téléchargements amont ;
 #   - une cible de fichier `forme_<resource_id>` par ressource du registre
-#     `RESSOURCES_HABITAT` (ressources_habitat.R, PR1) : la commande nomme
-#     ses trois entrées comme symboles (`agregats_habitat`,
-#     `forme_reference_territoires`, `vintages_table_habitat`), lit le jeu
+#     du thème (`RESSOURCES_HABITAT`, `RESSOURCES_DEMOGRAPHIE`) : la
+#     commande nomme ses trois entrées comme symboles (`agregats_<theme>`,
+#     `forme_reference_territoires`, `vintages_table_<theme>`), lit le jeu
 #     d'alignement dans le FICHIER de référence publié
 #     (`lire_reference_v2_jeu`), appelle le builder de la ressource PAR
 #     SYMBOLE (`ressource_<id>`, inséré par bquote comme l'appel payload de
 #     grappe_theme — le suivi d'imports hashe son corps), puis l'écrivain
-#     unique `ecrire_forme_commune()`. La publication en base n'est PAS une
-#     cible : `publish` reste une commande explicite de l'owner, pour que
-#     `tar_make()` n'écrive jamais en base (même discipline que
-#     `forme_reference_territoires` ci-dessus). Le target payload v1
-#     d'habitat n'existe plus : le descripteur déclare le trait
-#     `forme_commune_v2` et `grappe_theme` le saute (#1361 PR3).
-# Câblée seulement quand habitat est dans le run (`"habitat" %in%
-# names(THEMES_RUN)`) : un run restreint aux autres thèmes ne traîne ni
-# l'intermédiaire ni les formes habitat.
-grappe_habitat_formes <- function() {
-  agregats <- as.name("agregats_habitat")
-  brut <- as.name("brut_habitat")
+#     unique `ecrire_forme_commune()` (data/formes_communes/<id>/). La
+#     publication en base n'est PAS une cible : `publish` reste une commande
+#     explicite de l'owner, pour que `tar_make()` n'écrive jamais en base
+#     (même discipline que `forme_reference_territoires` ci-dessus).
+# Habitat (#1361) et Démographie (#1359) ont exactement cette forme — seuls
+# le slug (préfixes des cibles), le SYMBOLE de l'agrégateur couche 1
+# (`construire_territoires_habitat` / `build_territoires`, tous deux un
+# argument : le brut du thème) et le registre des ressources varient. Une
+# seule grappe paramétrée par ces trois faits : aucun second mécanisme.
+# Le target payload v1 d'habitat n'existe plus : le descripteur déclare le
+# trait `forme_commune_v2` et `grappe_theme` le saute (#1361 PR3). Celui de
+# démographie reste câblé en PR2 (#1359) — son retrait est PR3.
+# Chaque grappe n'est câblée que quand son thème est dans le run
+# (`"<theme>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
+# restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
+grappe_formes_communes <- function(theme, agregateur, ressources) {
+  agregats <- as.name(paste0("agregats_", theme))
+  brut <- as.name(paste0("brut_", theme))
   forme_reference <- as.name("forme_reference_territoires")
-  vintages <- as.name("vintages_table_habitat")
+  vintages <- as.name(paste0("vintages_table_", theme))
 
   cibles <- list(
     tar_target_raw(
       as.character(agregats),
-      bquote({ .(brut); construire_territoires_habitat(.(brut)) })
+      bquote({ .(brut); .(agregateur)(.(brut)) })
     )
   )
-  for (id in RESSOURCES_HABITAT) {
+  for (id in ressources) {
     builder <- as.name(paste0("ressource_", id))
     cibles <- c(cibles, list(
       tar_target_raw(
@@ -511,6 +516,22 @@ grappe_habitat_formes <- function() {
     ))
   }
   cibles
+}
+
+# Habitat : `construire_territoires_habitat(brut_habitat)` (#1361 PR2).
+grappe_habitat_formes <- function() {
+  grappe_formes_communes("habitat",
+                         as.name("construire_territoires_habitat"),
+                         RESSOURCES_HABITAT)
+}
+
+# Démographie (#1359 PR2) : `build_territoires(brut_demographie)` — la
+# sortie couche 1 existante de theme_demographie.R, appelée par symbole,
+# aucun nouveau calcul.
+grappe_demographie_formes <- function() {
+  grappe_formes_communes("demographie",
+                         as.name("build_territoires"),
+                         RESSOURCES_DEMOGRAPHIE)
 }
 
 # Les verrous « données réelles » (issue #329 US 13/14 — ticket #342) ----------
@@ -941,6 +962,15 @@ grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
   list()
 }
 
+# #1359 PR2 : les formes communes démographie, même grappe partagée —
+# seulement quand démographie est dans le run. Le payload v1 démographie
+# reste câblé par grappe_theme en PR2 (retrait PR3).
+grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
+  grappe_demographie_formes()
+} else {
+  list()
+}
+
 # `paste0("verif_", character(0))` recyclerait le préfixe en une cible
 # « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
 # de ce type. Le même helper sert au thème Programmes du run complet.
@@ -1011,6 +1041,7 @@ list(
   forme_reference_cible,
   grappes,
   grappes_habitat_formes,
+  grappes_demographie_formes,
   verifications,
   publication_programmes
 )
