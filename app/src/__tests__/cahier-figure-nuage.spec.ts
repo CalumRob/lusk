@@ -47,6 +47,22 @@ describe('nuage — repères par axe (#1369 r15)', () => {
     expect(model.reperes!.y!.label).toBeUndefined()
     expect(composeFigure({ spec, reference, cohorts, discovery }).reperes).toBeUndefined()
   })
+
+  it('un repère variable se lit sur le territoire du Cahier et le suit (#1369 r16)', () => {
+    const specVariable: CahierFigureSpec = { ...spec, reperes: { y: { cellule: cell } } }
+    const communeB = reference.find((t) => t.territoire === '22002')!
+    const communeA = reference.find((t) => t.territoire === '22001')!
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: communeB }).reperes)
+      .toEqual({ y: { value: 2, axis: 'y' } })
+    // Changer le territoire du Cahier déplace la ligne.
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: communeA }).reperes)
+      .toEqual({ y: { value: 1, axis: 'y' } })
+    // Sans territoire : aucune lecture, aucune ligne.
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: null }).reperes).toBeUndefined()
+    // Territoire sans cohorte à son niveau : valeur absente, rien dessiné.
+    const bretagne = reference.find((t) => t.territoire === '53')!
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: bretagne }).reperes).toBeUndefined()
+  })
 })
 
 describe('nuage de points - territoires du groupe de comparaison', () => {

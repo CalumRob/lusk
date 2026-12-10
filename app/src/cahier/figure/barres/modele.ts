@@ -22,6 +22,7 @@ import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../grammar'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../modelePartage'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
+import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
 import type {
   FigureBar, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
@@ -251,10 +252,26 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   const toutesIndisponibles = triees.every((barre) => barre.missing)
   const valeurs = triees.flatMap((barre) => (barre.total === null ? [] : [barre.total]))
-  // Le repère dessiné est celui de l'axe de mesure (#1369 r15).
-  const axeMesure = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
+  // Le repère dessiné est celui de l'axe de mesure (#1369 r15). Variable
+  // (#1369 r16) : lu comme un segment lié au Cahier (région par défaut) ;
+  // valeur absente → aucun repère dessiné.
+  const axeMesure: FigureRepereAxis = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
   const repereMesure = barsSpec.reperes?.[axeMesure]
-  if (repereMesure) valeurs.push(repereMesure.value)
+  const repereResoluBarres = (() => {
+    if (!repereMesure) return null
+    const libelle = repereMesure.label?.trim()
+    if ('value' in repereMesure) {
+      return { value: repereMesure.value, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
+    }
+    const resolu = resoudreTerritoire({ kind: 'cahier' }, cahier, reference)
+    if (!resolu) return null
+    const lecture = resolveCohortValue(repereMesure.cellule, resolu.niveau, resolu.territoire.territoire, index)
+    if (lecture.value === null || !Number.isFinite(lecture.value)) return null
+    const ressource = resourceForCell(discovery, repereMesure.cellule.resource)
+    const valeur = valeurAffichage(lecture.value, celluleUnit(ressource, repereMesure.cellule))
+    return { value: valeur, ...(libelle ? { label: libelle } : {}), axis: axeMesure }
+  })()
+  if (repereResoluBarres) valeurs.push(repereResoluBarres.value)
   const domaine = barsSpec.percentScale ? { minimum: 0, maximum: 100 } : domaineIncluantZero(valeurs)
   const ticks = barsSpec.percentScale
     ? [0, 25, 50, 75, 100]
@@ -348,13 +365,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       percentScale: barsSpec.percentScale,
       inclineLabels: barsSpec.inclineLabels ?? false,
       barWidth: barsSpec.barWidth ?? 'moyenne',
-      repere: repereMesure
-        ? {
-          value: repereMesure.value,
-          ...(repereMesure.label?.trim() ? { label: repereMesure.label.trim() } : {}),
-          axis: axeMesure,
-        }
-        : null,
+      repere: repereResoluBarres,
       nameSource: barsSpec.nameSource,
       colourSource: barsSpec.colourSource,
       sharedName: prefixeBarres,

@@ -319,4 +319,20 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(barres.find('[data-repere-bloc="y"]').exists()).toBe(true)
     expect(barres.find('[data-repere-bloc="x"]').exists()).toBe(false)
   })
+
+  it('un repère variable montre sa Cellule, se retire en fixe, et « Variable » ouvre le choix (#1369 r16)', async () => {
+    const w = monter(specBarres({ reperes: { y: { cellule: cell, label: 'Cible' } } }), { figureBarsAxis: { minimum: 0, maximum: 100 } })
+    const bloc = w.find('[data-repere-bloc="y"]')
+    expect(bloc.text()).toContain('Accès en voiture')
+    expect(bloc.find('[data-repere="valeur"]').exists()).toBe(false)
+    expect(bloc.find('[data-repere-source="variable"]').attributes('aria-pressed')).toBe('true')
+    expect(bloc.find('[data-repere-source="fixe"]').attributes('aria-pressed')).toBe('false')
+    await bloc.find('[data-repere-retirer]').trigger('click')
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ reperes: { y: { value: 50, label: 'Cible', axis: 'y' } } }])
+
+    const fixe = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await fixe.find('[data-repere-bloc="y"] [data-repere-source="variable"]').trigger('click')
+    expect(fixe.emitted('choisirVariableRepere')![0]).toEqual(['y'])
+    expect(fixe.emitted('setFigureBars')).toBeUndefined()
+  })
 })

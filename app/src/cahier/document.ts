@@ -138,8 +138,13 @@ const isTerritoryBinding = (value: unknown): boolean => {
 
 /** Le repère partagé (#1369) : même forme fermée pour les Barres et le Nuage. */
 const validateRepereObject = (value: unknown, path: string): string | null => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['value', 'label', 'axis'])) return path
-  if (typeof value.value !== 'number' || !Number.isFinite(value.value)) return `${path}.value`
+  if (!isRecord(value) || !hasOnlyKeys(value, ['value', 'cellule', 'label', 'axis'])) return path
+  // Exactement une source (#1369 r16) : valeur fixe OU Cellule variable.
+  const aValeur = value.value !== undefined
+  const aCellule = value.cellule !== undefined
+  if (aValeur === aCellule) return path
+  if (aValeur && (typeof value.value !== 'number' || !Number.isFinite(value.value))) return `${path}.value`
+  if (aCellule && !isFigureCell(value.cellule)) return `${path}.cellule`
   if (value.label !== undefined && (typeof value.label !== 'string' || value.label.length > 80)) return `${path}.label`
   if (value.axis !== undefined && value.axis !== 'x' && value.axis !== 'y') return `${path}.axis`
   return null

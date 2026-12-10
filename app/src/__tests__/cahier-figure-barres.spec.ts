@@ -315,6 +315,18 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(compose(spec({}, { reperes: { y: { value: 60, label: '   ' } } })).bars!.repere!.label).toBeUndefined()
   })
 
+  it('un repère variable se lit comme un segment lié au Cahier, région par défaut comprise (#1369 r16)', () => {
+    // Cahier = 22001 : voiture y vaut 0,5 → 50 en affichage %.
+    expect(compose(spec({}, { reperes: { y: { cellule: voiture } } })).bars!.repere)
+      .toEqual({ value: 50, axis: 'y' })
+    // Sans Cahier : la région de la référence (53) fait foi, comme les barres.
+    expect(compose(spec({}, { reperes: { y: { cellule: voiture } } }), { cahierTerritory: null }).bars!.repere)
+      .toEqual({ value: 60, axis: 'y' })
+    // Valeur absente sur le territoire focal : rien n'est dessiné.
+    const communeC = atelierReferenceFixture.find((t) => t.territoire === '29001')!
+    expect(compose(spec({}, { reperes: { y: { cellule: velo } } }), { cahierTerritory: communeC }).bars!.repere).toBeNull()
+  })
+
   it('les lignes gardent toutes les barres ; seule l’orientation change', () => {
     const colonnes = compose(spec({}, { orientation: 'colonnes' }))
     const lignes = compose(spec({}, { orientation: 'lignes' }))

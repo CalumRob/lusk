@@ -593,10 +593,23 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
 
   // Les repères par axe (#1369 r15) : aucun libellé par défaut — sans libellé
   // écrit, seule la ligne se dessine ; l'emplacement fait foi pour l'axe.
+  // Variable (#1369 r16) : lu sur le territoire du Cahier ; sans territoire ou
+  // sans valeur servie, aucun repère — jamais une constante de repli.
   const resoudreRepere = (repere: FigureRepere | undefined, axe: FigureRepereAxis) => {
     if (!repere) return undefined
     const libelle = repere.label?.trim()
-    return { value: repere.value, ...(libelle ? { label: libelle } : {}), axis: axe }
+    let value: number
+    if ('value' in repere) {
+      value = repere.value
+    } else {
+      const focal = input.cahierTerritory ?? null
+      if (!focal) return undefined
+      const lecture = resolveCohortValue(repere.cellule, focal.type as FigureLevel, focal.territoire, index)
+      if (lecture.value === null || !Number.isFinite(lecture.value)) return undefined
+      const ressource = resourceOf(discovery, repere.cellule.resource)
+      value = valeurAffichage(lecture.value, celluleUnit(ressource, repere.cellule))
+    }
+    return { value, ...(libelle ? { label: libelle } : {}), axis: axe }
   }
   const repereX = resoudreRepere(spec.reperes?.x, 'x')
   const repereY = resoudreRepere(spec.reperes?.y, 'y')

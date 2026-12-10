@@ -42,6 +42,7 @@ const emit = defineEmits<{
   'update:modelValue': [doc: CahierDocument]
   'insert-figure-request': []
   'edit-figure-request': [encoding?: string]
+  'choisir-variable-repere-request': [axe: 'x' | 'y']
   'editor-ready': [editor: Editor]
 }>()
 
@@ -657,6 +658,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
         @set-figure-repere="(axe: any, repere: any) => toolbarActions.setFigureRepere(axe, repere)"
+        @choisir-variable-repere="(axe: any) => emit('choisir-variable-repere-request', axe)"
       />
     </div>
   </div>

@@ -9,11 +9,12 @@
  * n'en utilisent que celui de leur axe de mesure.
  */
 
+import type { FigureCell } from '../types'
+
 /** L'axe des valeurs sur lequel le repère se place : `y` (Colonnes) ou `x` (Lignes). */
 export type FigureRepereAxis = 'x' | 'y'
 
-export interface FigureRepere {
-  value: number
+interface FigureRepereBase {
   /** Absent ou blanc : la ligne seule se dessine, aucun texte. */
   label?: string
   /**
@@ -22,6 +23,23 @@ export interface FigureRepere {
    */
   axis?: FigureRepereAxis
 }
+
+/** Valeur fixe écrite par l'auteur (#1369 r16). */
+export interface FigureRepereFixe extends FigureRepereBase {
+  value: number
+}
+
+/**
+ * Valeur lue sur le territoire focal (#1369 r16) : la Cellule désigne la
+ * variable, jamais le territoire — il suit toujours le territoire du Cahier
+ * (défaut Bretagne pour les Barres, comme leurs segments liés au Cahier).
+ */
+export interface FigureRepereVariable extends FigureRepereBase {
+  cellule: FigureCell
+}
+
+/** Exactement une des deux sources : `value` (fixe) ou `cellule` (variable). */
+export type FigureRepere = FigureRepereFixe | FigureRepereVariable
 
 /** Jusqu'à un repère par axe, chacun indépendant (#1369 r15). */
 export interface FigureReperes {

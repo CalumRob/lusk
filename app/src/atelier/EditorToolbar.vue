@@ -11,7 +11,7 @@ import {
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
-import { celluleLabel, celluleUnit } from '@/atelier/celluleLabels'
+import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
@@ -102,6 +102,7 @@ const emit = defineEmits<{
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
   setFigureBars: [change: ChangementBarres]
   setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
+  choisirVariableRepere: [axe: 'x' | 'y']
 }>()
 
 const ouvert = ref('')
@@ -173,6 +174,17 @@ function repereEtenduePourAxe(axe: 'x' | 'y') {
 function onRepereChange(axe: 'x' | 'y', valeur: FigureRepere | null): void {
   if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
   else emit('setFigureRepere', axe, valeur)
+}
+/** Le libellé de la Cellule variable d'un axe, ou null en mode fixe (#1369 r16). */
+function repereCelluleLabel(axe: 'x' | 'y'): string | null {
+  const repere = reperePourAxe(axe)
+  if (!repere || !('cellule' in repere)) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === repere.cellule.resource)
+  return celluleTexte(ressource as any, repere.cellule)
+}
+/** « Choisir une variable… » remonte : le dialogue vit dans la vue (#1369 r16). */
+function onChoisirVariableRepere(axe: 'x' | 'y'): void {
+  emit('choisirVariableRepere', axe)
 }
 /** Bascule d'un axe (#1369 r16) : bouton toggle, l'allumage naît au milieu de l'axe. */
 function basculerRepere(axe: 'x' | 'y'): void {
@@ -789,7 +801,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 :unite="repereUnitePourAxe(axe)"
                 :axe="repereEtenduePourAxe(axe)"
                 :axis="axe"
+                :libelle-cellule="repereCelluleLabel(axe)"
                 @change="onRepereChange(axe, $event)"
+                @choisir-variable="onChoisirVariableRepere(axe)"
               />
             </div>
           </div>

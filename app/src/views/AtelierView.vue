@@ -59,7 +59,7 @@ import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStor
 import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
 import { deplacerElementParDelta, deplacerSurElement } from '@/cahier/deplacement'
 import {
-  AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
+  AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
   FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT, FIGURE_RETENTER_LABEL, APERCU_LABEL, MODIFIER_LABEL,
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
@@ -99,6 +99,8 @@ const panneauOuvert = ref(false)
 const constructeurOuvert = ref(false)
 const figureEditOuvert = ref(false)
 const figureEditEncoding = ref<string | null>(null)
+const variableRepereOuvert = ref(false)
+const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
 const restauree = ref(false)
 let cahierPropre = true
@@ -468,6 +470,45 @@ function appliquerFigure(spec: CahierFigureSpec) {
   figureEditOuvert.value = false
   figureEditEncoding.value = null
 }
+/**
+ * « Choisir une variable… » d'un repère (#1369 r16) : le dialogue de données
+ * lui-même, sur une spec synthèse dont l'emplacement Couleur reçoit le choix —
+ * aucune seconde recherche, aucun changement au dialogue.
+ */
+function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
+  variableRepereAxe.value = axe
+  variableRepereOuvert.value = true
+  if (!discovery.value) void chargerCatalogue()
+  void chargerLaReference()
+}
+const specChoixVariable = computed<CahierFigureSpec | null>(() => {
+  const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
+  if (!spec) return null
+  const slot = spec.reperes?.[variableRepereAxe.value]
+  const cellulePreferee = slot && 'cellule' in slot ? slot.cellule : undefined
+  if (spec.bars) {
+    const premiere = spec.bars.bars[0]?.segments[0]?.cell
+    return {
+      prereglage: 'nuage', mark: 'point', rows: spec.rows,
+      encodings: { ...(premiere ? { x: premiere, y: premiere } : {}), ...(cellulePreferee ? { colour: cellulePreferee } : {}) },
+      display: spec.display, texts: {},
+    }
+  }
+  return { ...spec, encodings: { ...spec.encodings, ...(cellulePreferee ? { colour: cellulePreferee } : {}) } }
+})
+function appliquerVariableRepere(spec: CahierFigureSpec) {
+  const cellule = spec.encodings.colour
+  const axe = variableRepereAxe.value
+  variableRepereOuvert.value = false
+  if (!cellule) return
+  const courant = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
+  const slot = courant?.reperes?.[axe]
+  editorRef.value?.toolbarActions.setFigureRepere(axe, {
+    cellule,
+    ...(slot?.label ? { label: slot.label } : {}),
+    axis: axe,
+  })
+}
 
 /* ----------------------------------------------------------- persistence */
 
@@ -706,6 +747,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
                 @set-figure-bars="(change: any) => editorRef!.toolbarActions.setFigureBars(change)"
                 @set-figure-repere="(axe: any, repere: any) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
+                @choisir-variable-repere="(axe: any) => ouvrirChoixVariableRepere(axe)"
               />
             </div>
           </aside>
@@ -766,6 +808,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @update:model-value="surDocumentChange"
                     @insert-figure-request="ouvrirConstructeur"
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
+                    @choisir-variable-repere-request="(axe: any) => ouvrirChoixVariableRepere(axe)"
                   />
                   <DocumentRenderer
                     v-else
@@ -839,6 +882,23 @@ onBeforeRouteLeave(async () => { await flush() })
         @retry="() => void chargerCatalogue()"
         @save="appliquerFigure"
         @cancel="figureEditOuvert = false; figureEditEncoding = null"
+      />
+    </CahierDialog>
+
+    <CahierDialog v-if="variableRepereOuvert" class="atelier-dialog-figure" :open="variableRepereOuvert" :title="FIGURE_REPERE_CHOISIR_VARIABLE_LABEL" labelled-by="atelier-variable-repere-titre" @close="variableRepereOuvert = false">
+      <DataChooser
+        :open="variableRepereOuvert"
+        :discovery="(discovery ?? []) as any"
+        :loading="catalogueChargement"
+        :error="catalogueErreur ?? referenceErreur"
+        :level="(specChoixVariable?.rows.level ?? 'commune')"
+        :spec="specChoixVariable"
+        target-encoding="colour"
+        :reference="reference ?? []"
+        :territoire="territoire"
+        @retry="() => void chargerCatalogue()"
+        @save="appliquerVariableRepere"
+        @cancel="variableRepereOuvert = false"
       />
     </CahierDialog>
 

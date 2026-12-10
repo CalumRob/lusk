@@ -41,9 +41,29 @@ export function figureReads(spec: CahierFigureSpec, niveauCahier?: FigureLevel |
         reads.push({ cell: segment.cell, level })
       }
     }
+    // Le repère variable se lit comme un segment lié au Cahier (#1369 r16).
+    const repereVariable = [spec.bars.reperes?.x, spec.bars.reperes?.y]
+      .find((repere) => repere && 'cellule' in repere)
+    if (repereVariable && 'cellule' in repereVariable) {
+      const key = `${cellKey(repereVariable.cellule)}|${niveauDefaut}`
+      if (!seen.has(key)) reads.push({ cell: repereVariable.cellule, level: niveauDefaut })
+    }
     return reads
   }
-  return cellulesLiees(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
+  const reads = cellulesLiees(spec).map((cell) => ({ cell, level: figureReadLevel(spec) }))
+  // Repères variables (#1369 r16) : lus au niveau du territoire focal, jamais
+  // sans territoire — pas de lecture, pas de ligne.
+  if (niveauCahier) {
+    const vus = new Set(reads.map((r) => `${cellKey(r.cell)}|${r.level}`))
+    for (const repere of [spec.reperes?.x, spec.reperes?.y]) {
+      if (!repere || !('cellule' in repere)) continue
+      const key = `${cellKey(repere.cellule)}|${niveauCahier}`
+      if (vus.has(key)) continue
+      vus.add(key)
+      reads.push({ cell: repere.cellule, level: niveauCahier })
+    }
+  }
+  return reads
 }
 
 /** Toutes les lectures d'un ensemble de Figures, une Cellule par niveau. */
