@@ -133,6 +133,12 @@ COLS_STRUCTURE_AGE_SEXE <- paste0(
 # OBS_STATUS = "A" écarte les lignes K/W (doublons d'inclusion) ; on ne garde
 # que les mesures et périodes du contrat.
 
+# PERIODE_TRAJECTOIRE : la fenêtre inter-recensement que l'Histoire lit — les
+# DEUX mêmes millésimes (POP 2017 -> POP 2023, 6 ans) que le taux / 6 et la
+# population moyenne d'ADR-0011. Publiée à côté des taux, pour que l'app date
+# le titre de la trajectoire depuis le payload (jamais un littéral de l'app).
+PERIODE_TRAJECTOIRE <- "2017-2023"
+
 pivoter_serie <- function(long) {
   long %>%
     dplyr::filter(
@@ -570,6 +576,59 @@ scalaires_demographie <- list(
   }
 )
 
+# compute_histoires_demographie -----------------------------------------------
+# L'Histoire « Trajectoire démographique » — une décomposition, une lecture
+# par quadrant de taux (ADR-0011, docs/themes/demographie.md).
+#
+# Décompose la variation récente de population en deux soldes :
+#   solde naturel    = naissances - décès
+#   solde migratoire = variation totale - solde naturel (le résidu)
+# puis exprime chacun en taux annuel pour mille habitants :
+#   taux_solde = solde / 6 ans / population moyenne x 1000
+#   (population moyenne = (POP 2017 + POP 2023) / 2, convention INSEE).
+# La lecture est le signe seul des deux taux — les quatre quadrants du plan
+# (zéro compte négatif), rien de relatif à la région :
+#   attire-renouvelle  (naturel > 0  × migratoire > 0)
+#   attire-meurt       (naturel <= 0 × migratoire > 0)
+#   vide-meurt         (naturel <= 0 × migratoire <= 0)
+#   vide-renouvelle    (naturel > 0  × migratoire <= 0)
+# Les soldes bruts restent publiés à côté des taux. Règle déterministe
+# documentée (Méthodes).
+compute_histoires_demographie <- function(territoires) {
+  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
+  soldes <- territoires %>%
+    dplyr::mutate(
+      solde_naturel = naissances - deces,
+      solde_migratoire = (population - population_precedente) - (naissances - deces),
+      population_moyenne = (population_precedente + population) / 2,
+      # Les deux forces lues par l'histoire sont des TAUX annuels pour mille
+      # habitants (INSEE) — solde / 6 ans / population moyenne x 1000 — jamais
+      # les soldes bruts (ADR-0011).
+      taux_solde_naturel = solde_naturel / 6 / population_moyenne * 1000,
+      taux_solde_migratoire = solde_migratoire / 6 / population_moyenne * 1000,
+      # Quatre lectures = les quatre quadrants du plan des deux taux ; signe
+      # seul (zéro compte négatif), rien de relatif à la région (ADR-0011).
+      classification = dplyr::case_when(
+        taux_solde_naturel > 0 & taux_solde_migratoire > 0 ~ "attire-renouvelle",
+        taux_solde_naturel <= 0 & taux_solde_migratoire > 0 ~ "attire-meurt",
+        taux_solde_naturel <= 0 & taux_solde_migratoire <= 0 ~ "vide-meurt",
+        taux_solde_naturel > 0 & taux_solde_migratoire <= 0 ~ "vide-renouvelle"
+      )
+    ) %>%
+    dplyr::transmute(
+      territoire = code,
+      type = type,
+      theme = "demographie",
+      story_key = "trajectoire-demographique",
+      periode = PERIODE_TRAJECTOIRE,
+      solde_naturel,
+      solde_migratoire,
+      taux_solde_naturel,
+      taux_solde_migratoire,
+      classification
+    )
+}
+
 # Les validations spécifiques au thème ----------------------------------------
 # Les vérifications de valeur propres à Démographie (point 7) : le thème les
 # déclare, validate_payload() les exécute après ses vérifications génériques.
@@ -769,6 +828,7 @@ theme_demographie <- function() {
       evolution_1968 = "high",
       taille_menages = "high"
     ),
+    compute_histoires = compute_histoires_demographie,
     validations = validations_demographie
   )
 }

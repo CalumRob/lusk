@@ -574,6 +574,54 @@ scalaires_habitat <- list(
   }
 )
 
+# compute_histoires_habitat ---------------------------------------------------
+# L'Histoire « L'état énergétique du parc » — la classification DÉTERMINISTE de
+# la distribution DPE du territoire (spec #12, issue #18) : exactement une des
+# quatre lectures, calculées DANS L'ORDRE :
+#   1. parc-heterogene      — A/B/C >= 25 % ET F/G >= 25 % (bimodal : un
+#                              territoire à deux visages — vérifié EN PREMIER) ;
+#   2. passoire-energetique — sinon F/G >= 30 % (la queue F/G domine) ;
+#   3. parc-performant      — sinon A/B/C >= 50 % (concentré sur le bon bout) ;
+#   4. parc-intermediaire   — le résidu : un stock du milieu (C/D/E).
+# Les parts viennent des colonnes d'agrégation #17 de la table des territoires
+# (dpe_share_A..G, part_fg — la part F/G = F + G, part_abc = A + B + C) ; elles
+# sont déjà supprimées sous n < 30 (la même règle que l'indicateur) : quand
+# n_dpe < 30, la classification ET les parts de justification sont NA — le n,
+# lui, est publié. Seuils 25 / 30 / 50 % PROVISOIRES : fixés au premier run
+# réel (point de contrôle documenté, spec #12 « Further Notes » — si une
+# lecture s'effondre ou qu'un département entier tombe dans une, revoir).
+# Contrat déterministe : même territoire + mêmes données -> même lecture,
+# toujours.
+compute_histoires_habitat <- function(territoires) {
+  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
+  territoires %>%
+    dplyr::mutate(
+      part_abc = dpe_share_A + dpe_share_B + dpe_share_C,
+      classification = dplyr::case_when(
+        # suppression (n < 30) : les parts sont NA — la classification aussi
+        is.na(part_fg) | is.na(part_abc) ~ NA_character_,
+        # 1. parc hétérogène : les deux extrémités présentes (vérifié 1er)
+        part_abc >= 0.25 & part_fg >= 0.25 ~ "parc-heterogene",
+        # 2. sinon passoire énergétique : la queue F/G >= 30 %
+        part_fg >= 0.30 ~ "passoire-energetique",
+        # 3. sinon parc performant : A/B/C >= 50 %
+        part_abc >= 0.50 ~ "parc-performant",
+        # 4. sinon le résidu : un stock du milieu (C/D/E)
+        TRUE ~ "parc-intermediaire"
+      )
+    ) %>%
+    dplyr::transmute(
+      territoire = code,
+      type = type,
+      theme = "habitat",
+      story_key = "etat-energetique-du-parc",
+      classification,
+      part_passoires = part_fg,
+      part_abc,
+      n_dpe = dpe_n
+    )
+}
+
 # Les validations spécifiques au thème ----------------------------------------
 # Les vérifications de valeur propres à Habitat (point 7) : le thème les
 # déclare, validate_payload() les exécute après ses vérifications génériques.
@@ -716,6 +764,7 @@ theme_habitat <- function() {
       part_passoires = "low",
       distribution_dpe = "low"
     ),
+    compute_histoires = compute_histoires_habitat,
     validations = validations_habitat
   )
 }
