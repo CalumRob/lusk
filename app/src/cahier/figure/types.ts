@@ -32,6 +32,18 @@ export interface FigureCell {
   coordinates: Record<string, string>
 }
 
+/**
+ * Une couleur par attribut de la référence territoriale (#1369 r17) : jamais
+ * de Cellule, jamais de lecture — la catégorie vient du territoire lui-même.
+ */
+export interface FigureColourReference {
+  kind: 'reference'
+  attribute: string
+}
+
+/** La source de Couleur d'un Nuage : une Cellule, ou un attribut de référence. */
+export type FigureColourSource = FigureCell | FigureColourReference
+
 /** Les lignes d'une Figure : une cohorte de niveau. */
 export type FigureRows = { kind: 'level'; level: FigureLevel }
 
@@ -134,7 +146,7 @@ export interface CahierFigureSpec {
     x?: FigureCell
     y?: FigureCell
     size?: FigureCell
-    colour?: FigureCell
+    colour?: FigureColourSource
   }
   display: FigureDisplay
   texts: FigureTexts

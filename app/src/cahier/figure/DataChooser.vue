@@ -21,7 +21,7 @@ import {
   FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_CHARGEMENT_COURT_TEXT,
 
-  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
+  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_REFERENCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
@@ -33,7 +33,8 @@ import { NOMS_TYPES } from '@/fiche/onglets'
 import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
-import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureEncoding, FigureLevel } from './types'
+import type { CahierFigureSpec, FigureBarsSpec, FigureColourSource, FigureEncoding, FigureLevel } from './types'
+import { attributReference, attributsDisponibles } from './referencesCouleur'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 import { composeFigure, type FigureModel } from './grammar'
 import BarresCanvas from './barres/BarresCanvas.vue'
@@ -70,7 +71,7 @@ const emit = defineEmits<{
 
 const draftPrereglageId = ref<string>(FIGURE_PREREGLAGES[0]!.id)
 const draftLevel = ref<FigureLevel>('commune')
-const draftEncodings = ref<Partial<Record<FigureEncoding, FigureCell | null>>>({})
+const draftEncodings = ref<Partial<Record<FigureEncoding, FigureColourSource | null>>>({})
 const activeEncoding = ref<FigureEncoding | null>(null)
 
 /* détail : ressource choisie + valeurs de coordonnées en cours */
@@ -229,11 +230,22 @@ function loadEncodingIntoDetail(enc: FigureEncoding | null): void {
   resetDetail()
   if (!enc) return
   const cell = draftEncodings.value[enc]
-  if (!cell) return
+  if (!cell || 'kind' in cell) return
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res || !niveauAutorise(res, draftLevel.value)) return
   selectedResourceId.value = res.resource_id
   draftCoords.value = { ...cell.coordinates }
+}
+
+/** Les attributs de référence offerts pour la Couleur au niveau courant (#1369 r17). */
+const referencesDisponibles = computed(() => attributsDisponibles(props.reference, draftLevel.value))
+const referenceChoisie = computed(() => {
+  const cell = draftEncodings.value.colour
+  return cell && 'kind' in cell ? cell.attribute : null
+})
+function choisirReference(attribute: string): void {
+  draftEncodings.value = { ...draftEncodings.value, colour: { kind: 'reference', attribute } }
+  resetDetail()
 }
 
 /** Les choix en cours d'un encodage quitté sans être complets, retrouvés au retour. */
@@ -303,8 +315,13 @@ function nextEncoding(after: FigureEncoding | null): FigureEncoding | null {
   return null
 }
 
-function celluleValide(cell: FigureCell | null | undefined): boolean {
+function celluleValide(cell: FigureColourSource | null | undefined): boolean {
   if (!cell) return false
+  // Une référence vaut par son attribut du registre, au niveau courant (#1369 r17).
+  if ('kind' in cell) {
+    const attribut = attributReference(cell.attribute)
+    return Boolean(attribut && attribut.niveaux.includes(draftLevel.value))
+  }
   const resource = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!resource) return false
   if (!niveauAutorise(resource, draftLevel.value)) return false
@@ -498,7 +515,7 @@ function confirmEncoding(): void {
   }
 }
 
-function effectiveCell(enc: FigureEncoding): FigureCell | null | undefined {
+function effectiveCell(enc: FigureEncoding): FigureColourSource | null | undefined {
   const cell = draftEncodings.value[enc]
   if (cell && celluleValide(cell)) return cell
   // pending selection on the active encoding counts as filled when complete
@@ -548,7 +565,7 @@ function validate(): void {
     }
   }
   if (!canValidate.value) return
-  const encodings: Partial<Record<FigureEncoding, FigureCell>> = {}
+  const encodings: Partial<Record<FigureEncoding, FigureColourSource>> = {}
   for (const enc of FIGURE_ENCODINGS) {
     const cell = draftEncodings.value[enc]
     if (cell && celluleValide(cell)) encodings[enc] = cell
@@ -557,7 +574,7 @@ function validate(): void {
     prereglage: prereglage.value.id,
     mark: prereglage.value.mark,
     rows: { kind: 'level' as const, level: draftLevel.value },
-    encodings,
+    encodings: encodings as CahierFigureSpec['encodings'],
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},
     alignments: props.spec?.alignments,
@@ -591,7 +608,7 @@ function onPrereglageChange(id: string): void {
   }
   draftBars.value = barresVides()
   // keep encodings that still apply
-  const kept: Partial<Record<FigureEncoding, FigureCell | null>> = {}
+  const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
   for (const enc of next.encodings) {
     const cell = draftEncodings.value[enc]
     if (cell && celluleValideFor(cell, next)) kept[enc] = cell
@@ -609,13 +626,14 @@ function onPrereglageChange(id: string): void {
   loadEncodingIntoDetail(activeEncoding.value)
 }
 
-function celluleValideFor(cell: FigureCell | null | undefined, _p: FigurePrereglage): boolean {
+function celluleValideFor(cell: FigureColourSource | null | undefined, _p: FigurePrereglage): boolean {
   return celluleValide(cell)
 }
 
 function encodingStateLabel(enc: FigureEncoding): string {
   const cell = draftEncodings.value[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
+  if ('kind' in cell) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
   const res = props.discovery.find((r) => r.resource_id === cell.resource)
   if (!res) return FIGURE_CHOISIR_LABEL
   const lbl = celluleLabel(res, cell)
@@ -633,7 +651,7 @@ const isInsertStart = computed(() => !props.spec && activeEncoding.value === nul
 function onLevelChange(next: FigureLevel): void {
   draftLevel.value = next
   // drop invalid cells
-  const kept: Partial<Record<FigureEncoding, FigureCell | null>> = {}
+  const kept: Partial<Record<FigureEncoding, FigureColourSource | null>> = {}
   for (const enc of FIGURE_ENCODINGS) {
     const cell = draftEncodings.value[enc]
     if (cell && celluleValide(cell)) kept[enc] = cell
@@ -722,6 +740,20 @@ function onLevelChange(next: FigureLevel): void {
           @empiler="(barId: string) => (cibleBarre = { kind: 'segment', barId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
+          <div v-if="!estBarres && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
+            <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
+            <button
+              v-for="attribut in referencesDisponibles"
+              :key="attribut.key"
+              type="button"
+              class="choix-donnees__item"
+              :data-reference-attribute="attribut.key"
+              :aria-pressed="referenceChoisie === attribut.key"
+              @click="choisirReference(attribut.key)"
+            >
+              <span class="choix-donnees__item-label">{{ attribut.label }}</span>
+            </button>
+          </div>
           <label class="choix-donnees__recherche">
             <span class="choix-donnees__label">{{ FIGURE_RECHERCHER_INDICATEUR_LABEL }}</span>
             <input
@@ -848,6 +880,7 @@ function onLevelChange(next: FigureLevel): void {
 .choix-donnees__corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); min-width: 0; min-height: 0; overflow-y: auto; align-items: start; }
 .choix-donnees__etat { min-height: 0; overflow-y: auto; }
 .choix-donnees__gauche, .choix-donnees__droite { min-width: 0; display: grid; gap: var(--space-3); }
+.choix-donnees__references { display: grid; gap: 4px; }
 .choix-donnees__barres { grid-column: 1 / -1; }
 .choix-donnees__champ { box-sizing: border-box; width: 100%; min-height: 2.4rem; padding: 0.4rem 0.55rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 400 0.95rem/1.35 var(--font-body); }
 .choix-donnees__champ--detail { min-height: 2rem; font-size: 0.85rem; }

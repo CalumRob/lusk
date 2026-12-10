@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { documentInvalidPath } from '@/cahier/document'
+import { parseLegacyV1V2 } from '@/cahier/conversion'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 
@@ -151,6 +152,53 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(nuage({ value: 42 })).toContain('figure.reperes')
     const avecBars = spec({ reperes: { y: { value: 1 } } } as never)
     expect(documentInvalidPath(doc(avecBars))).toContain('figure.reperes')
+  })
+
+  it('la Couleur admet un attribut de référence du registre, rien d’autre (#1369 r17)', () => {
+    const nuage = (colour: unknown) => documentInvalidPath(doc({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: CELLULE, y: CELLULE, colour },
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    } as never))
+    expect(nuage(CELLULE)).toBeNull()
+    expect(nuage({ kind: 'reference', attribute: 'littoral' })).toBeNull()
+    expect(nuage({ kind: 'reference', attribute: 'classe-densite' })).toBeNull()
+    expect(nuage({ kind: 'reference', attribute: 'inconnu' })).toContain('figure.encodings.colour')
+    expect(nuage({ kind: 'autre', attribute: 'littoral' })).toContain('figure.encodings.colour')
+    expect(nuage({ kind: 'reference', attribute: 'littoral', extra: 1 })).toContain('figure.encodings.colour')
+    // Une référence n'est pas une Cellule : refusée sur X.
+    const surX = documentInvalidPath(doc({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: { kind: 'reference', attribute: 'littoral' }, y: CELLULE },
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+    } as never))
+    expect(surX).toContain('figure.encodings.x')
+  })
+
+  it('parité conversion : la Couleur héritée reste une Cellule, la référence suit la même règle (#1369 r17)', () => {
+    const legacy = (colour: unknown) => parseLegacyV1V2({
+      schemaVersion: 2, id: 'c1', title: 'T',
+      pages: [{
+        id: 'p1', title: 'P',
+        rangees: [{
+          id: 'r1', alignement: 'haut',
+          colonnes: [{
+            poids: 1,
+            blocs: [{
+              kind: 'figure', id: 'f1',
+              figure: {
+                prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+                encodings: { x: CELLULE, y: CELLULE, colour },
+                display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+              },
+            }],
+          }],
+        }],
+      }],
+    })
+    expect(legacy(CELLULE).ok).toBe(true)
+    expect(legacy({ kind: 'reference', attribute: 'epci' }).ok).toBe(true)
+    expect(legacy({ kind: 'reference', attribute: 'inconnu' }).ok).toBe(false)
   })
 
   it('refuse un segment incomplet, une barre vide et un rattachement inconnu', () => {

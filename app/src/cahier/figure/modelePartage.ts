@@ -14,7 +14,7 @@ import {
   FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW, FIGURE_REASON_NOT_ACQUIRED,
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
 } from '../content'
-import type { CahierFigureSpec, FigureEncoding, FigureLevel } from './types'
+import type { CahierFigureSpec, FigureCell, FigureLevel } from './types'
 
 /** La résolution d'une Cellule : sa valeur, ou la raison de son absence. */
 export interface Resolution {
@@ -65,7 +65,7 @@ export function resolveCohortValue(
 
 /** Toutes les sources servies par les cohortes de ces Cellules, à ce niveau. */
 export function sourcesOfCells(
-  cells: readonly NonNullable<CahierFigureSpec['encodings'][FigureEncoding]>[],
+  cells: readonly FigureCell[],
   level: FigureLevel,
   cohorts: ReadonlyMap<string, AdmittedCohort>,
 ): CohortSource[] {

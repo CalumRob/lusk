@@ -70,6 +70,9 @@ export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureM
   if (!spec || (!spec.encodings.colour && !spec.bars)) return null
   // Une Figure de Barres n'a que des catégories de couleur (#1369).
   if (spec.bars) return 'categoriel'
+  // Une source référence est catégorielle par construction (#1369 r17).
+  const sourceCouleur = spec.encodings.colour
+  if (sourceCouleur && 'kind' in sourceCouleur) return 'categoriel'
   if (spec.colours?.scale) return 'numerique'
   if (modele?.colourLegend) return 'numerique'
   if (categoriesFigure(spec, modele).length) return 'categoriel'

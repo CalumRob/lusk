@@ -12,6 +12,7 @@ import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
+import { attributReference } from '@/cahier/figure/referencesCouleur'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
@@ -389,6 +390,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 const encodingLabel = (enc: FigureEncoding): string => {
   const cell = figureSpec.value?.encodings?.[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
+  if ('kind' in cell) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
   const res = (props.figureDiscovery ?? []).find((r) => r.resource_id === cell.resource)
   const lbl = celluleLabel(res as any, cell)
   return [lbl.resourceLabel, ...lbl.coordinateLabels].filter(Boolean).join(' · ') || FIGURE_CHOISIR_LABEL

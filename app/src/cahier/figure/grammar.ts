@@ -32,12 +32,14 @@ import type { CohortIndexMap } from './modelePartage'
 export { indexCohorts } from './modelePartage'
 export type { CohortIndexMap } from './modelePartage'
 import {
+  PRESETS_PALETTES_CATEGORIELLES,
   couleursEchelle,
   ECHELLE_COULEUR_DEFAUT,
   echelleEffective,
   milieuEchelle,
   typeEchelle,
 } from './echellesCouleur'
+import { attributReference, categoriesReference, indexReference, type CategorieReference } from './referencesCouleur'
 import type {
   FigureAlignment, FigureColourScale, FigureColourScaleKind, FigureColourScaleMode,
   FigureLevel, FigureMark, CahierFigureSpec,
@@ -142,7 +144,7 @@ interface ColourResolution {
 }
 
 function resolveColour(
-  cell: NonNullable<CahierFigureSpec['encodings']['colour']>,
+  cell: NonNullable<CahierFigureSpec['encodings']['x']>,
   level: FigureLevel,
   territory: { territoire: string },
   cohorts: CohortIndexMap,
@@ -438,6 +440,8 @@ export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureS
   for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
     const cell = spec.encodings[encoding]
     if (!cell) continue
+    // Une Couleur référence ne se lit pas : aucune cohorte à planifier (#1369 r17).
+    if ('kind' in cell) continue
     const key = cellKey(cell)
     if (seen.has(key)) continue
     seen.add(key)
@@ -500,7 +504,9 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const index = indexCohorts(admitted)
   const xCell = spec.encodings.x
   const yCell = spec.encodings.y
-  const colourCell = spec.encodings.colour
+  const colourSource = spec.encodings.colour
+  const colourReference = colourSource && 'kind' in colourSource ? attributReference(colourSource.attribute) : undefined
+  const colourCell = colourSource && !('kind' in colourSource) ? colourSource : undefined
   const xResource = xCell ? resourceOf(discovery, xCell.resource) : undefined
   const yResource = yCell ? resourceOf(discovery, yCell.resource) : undefined
   const colourResource = colourCell ? resourceOf(discovery, colourCell.resource) : undefined
@@ -510,6 +516,9 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const points: FigurePoint[] = []
   const nonTracees: FigureNonTracee[] = []
   const colourValuesByKey = new Map<string, number>()
+  // Couleur référence (#1369 r17) : catégorie résolue par territoire, sans lecture.
+  const referenceParId = colourReference ? indexReference(reference) : null
+  const colourCategoryByKey = new Map<string, CategorieReference>()
   // Une échelle de couleur existe dès que Couleur est posée : l'échelle
   // enregistrée, sinon le défaut (une palette catégorielle choisie l'emporte).
   // Des catégories stockées ne peuvent viser que la variable courante : éditer
@@ -549,6 +558,10 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     }
     if (!reasons.length && x !== null && y !== null) {
       if (colourValue !== undefined && Number.isFinite(colourValue)) colourValuesByKey.set(territory.territoire, colourValue)
+      if (colourReference && referenceParId) {
+        const categorie = colourReference.resolve(territory, referenceParId)
+        if (categorie) colourCategoryByKey.set(territory.territoire, categorie)
+      }
       points.push({ key: territory.territoire, territory: identity, x, y,
         isFocal: focusTerritoryId === territory.territoire,
         ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}) })
@@ -584,6 +597,29 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       colourLegend = computed.legend
       for (const band of computed.legend.bands) {
         legendEntries.push({ key: band.key, label: band.label, marker: 'dot', color: band.color })
+      }
+    }
+  }
+  if (colourReference && !colourLegend) {
+    // Une branche, un mécanisme (#1369 r17) : catégories présentes dans l'ordre
+    // du registre, palette catégorielle partagée par rang, couleurs choisies
+    // par clé quand l'auteur les a nommées. Sans attribut résolu : pas de remplissage.
+    const presentes = categoriesReference(colourReference, reference, level)
+      .filter((categorie) => [...colourCategoryByKey.values()].some((v) => v.key === categorie.key))
+    if (presentes.length) {
+      const palette = PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
+      const personnalisees = spec.colours?.categories ?? {}
+      const couleurDe = new Map(presentes.map((categorie, rang) => [
+        categorie.key,
+        personnalisees[categorie.key] ?? palette[rang % Math.max(1, palette.length)] ?? '',
+      ]))
+      for (const point of points) {
+        const categorie = colourCategoryByKey.get(point.key)
+        const couleur = categorie ? couleurDe.get(categorie.key) : undefined
+        if (couleur) point.fill = couleur
+      }
+      for (const categorie of presentes) {
+        legendEntries.push({ key: categorie.key, label: categorie.label, marker: 'dot', color: couleurDe.get(categorie.key) })
       }
     }
   }

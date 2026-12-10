@@ -130,6 +130,14 @@ describe('couleurFigure (#1336)', () => {
     expect(base.colours?.categories).toEqual({ A: '#111111' })
   })
 
+  it('est catégorielle pour une source référence, toujours (#1369 r17)', () => {
+    const ref = spec({ encodings: { x: cell, y: cell, colour: { kind: 'reference', attribute: 'littoral' } } })
+    expect(typeCouleurFigure(ref, modele())).toBe('categoriel')
+    expect(categoriesFigure(ref, modele({
+      legend: { visible: true, entries: [{ key: 'C', label: 'Littorale', marker: 'dot', color: '#111111' }] },
+    })).map((c) => c.key)).toEqual(['C'])
+  })
+
   it('changer la Cellule de Couleur par édition purge les couleurs héritées (#1369 r15)', () => {
     const autreCellule = { resource: 'revenu', coordinates: { detail: 'median' } }
     const avant = spec({ colours: { categories: { A: '#111111', B: '#222222' } } })

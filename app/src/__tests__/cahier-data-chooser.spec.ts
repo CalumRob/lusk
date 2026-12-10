@@ -330,5 +330,34 @@ describe('DataChooser (#1327)', () => {
       expect(valider.attributes('disabled')).toBeDefined() // X manque toujours
       expect(w.text()).toContain('Choisissez X')
     })
+
+    it('Couleur : le bloc Références offre les attributs portés par la donnée, et le choix s’enregistre (#1369 r17)', async () => {
+      const reference = [
+        { territoire: '22001', type: 'commune', nom: 'A', departement: '22', epci: '200000001', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' },
+        { territoire: '22002', type: 'commune', nom: 'B', departement: '22', epci: '200000001', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
+        { territoire: '200000001', type: 'epci', nom: 'EPCI X', departement: '22', epci: null },
+        { territoire: '22', type: 'departement', nom: 'Département 22', departement: null, epci: null },
+      ] as any
+      const specNuage: CahierFigureSpec = {
+        prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+        encodings: { x: { resource: 'densite', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
+        display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      }
+      const w = mountChooser({ spec: specNuage, targetEncoding: 'colour', reference })
+      expect(w.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))
+        .toEqual(['classe-densite', 'littoral', 'epci', 'departement'])
+      expect(w.text()).toContain('Références')
+      await w.find('[data-reference-attribute="classe-densite"]').trigger('click')
+      expect(w.find('[data-reference-attribute="classe-densite"]').attributes('aria-pressed')).toBe('true')
+      await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+      const saved = (w.emitted('save')![0][0] as CahierFigureSpec)
+      expect(saved.encodings.colour).toEqual({ kind: 'reference', attribute: 'classe-densite' })
+
+      // Sans donnée portée (aucun littoral), l'attribut n'est pas offert.
+      const sansLittoral = reference.map((t: any) => ({ ...t, littoral_code: null }))
+      const w2 = mountChooser({ spec: specNuage, targetEncoding: 'colour', reference: sansLittoral })
+      expect(w2.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))
+        .not.toContain('littoral')
+    })
   })
 })

@@ -15,6 +15,7 @@ import {
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
 import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
+import { attributReference } from './figure/referencesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
 
@@ -121,6 +122,12 @@ const isFigureCell = (value: unknown): boolean => {
   if (typeof value.resource !== 'string' || value.resource.length === 0) return false
   if (!isRecord(value.coordinates)) return false
   return Object.values(value.coordinates).every((entry) => typeof entry === 'string')
+}
+
+/** Un attribut de référence connu du registre (#1369 r17) ; inconnu refusé. */
+const isColourReference = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'attribute'])) return false
+  return value.kind === 'reference' && typeof value.attribute === 'string' && attributReference(value.attribute) !== undefined
 }
 
 const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
@@ -254,9 +261,13 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   }
   const encodings = value.encodings
   if (!isRecord(encodings) || !hasOnlyKeys(encodings, ['x', 'y', 'size', 'colour'])) return 'figure.encodings'
-  for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
+  for (const encoding of ['x', 'y', 'size'] as const) {
     const cell = encodings[encoding]
     if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
+  }
+  // La Couleur admet aussi un attribut de référence (#1369 r17), fermé par le registre.
+  if (encodings.colour !== undefined && !isFigureCell(encodings.colour) && !isColourReference(encodings.colour)) {
+    return 'figure.encodings.colour'
   }
   // Une Figure est un Nuage (encodages) ou une Figure de Barres, jamais les deux.
   if (value.bars !== undefined) {
