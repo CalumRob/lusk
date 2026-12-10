@@ -104,7 +104,7 @@ const CahierDocNodes = defineComponent({
     })
     const block = (n: any, i: number): any => {
       if (!n) return null
-      const ta = n.attrs?.textAlign && n.attrs.textAlign !== 'left' ? { textAlign: n.attrs.textAlign } : {}
+      const ta: Record<string, string> = n.attrs?.textAlign && n.attrs.textAlign !== 'left' ? { textAlign: String(n.attrs.textAlign) } : {}
       switch (n.type) {
         case 'paragraph': {
           const children = inline(n.content)
