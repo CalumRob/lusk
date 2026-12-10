@@ -361,7 +361,7 @@ ressource_statut <- function(agregats, jeu_reference, vintages) {
 # age_du_bati : parts des six tranches sur le stock dont la période est
 # CONNUE (la somme des six tranches — le résidu « période inconnue » du
 # RP, ~2,3 %, est un fait de la donnée, jamais une part sur un total qui
-# ne ferme pas ; theme_habitat.R, indicator_age_du_bati).
+# ne ferme pas).
 ressource_age_du_bati <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference_habitat(jeu_reference)
   cles <- cles_stock_habitat("bati_")
@@ -379,7 +379,7 @@ ressource_age_du_bati <- function(agregats, jeu_reference, vintages) {
 
 # type : parts maison/appartement sur leur univers (la famille
 # « autres logements » 3T6 est écartée du dénominateur, comme les
-# dépendances côté DVF ; theme_habitat.R, indicator_type).
+# dépendances côté DVF).
 ressource_type <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference_habitat(jeu_reference)
   cles <- cles_stock_habitat("type_")

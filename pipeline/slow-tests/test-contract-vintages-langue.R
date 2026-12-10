@@ -50,7 +50,10 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
   expect_true(dir.exists(racine_public),
               info = "public/data absent — la racine du dépôt est introuvable")
 
-  producteurs <- lapply(slugs_themes_app(), function(theme) {
+  # #1361 PR3 : Habitat n'a plus de payload producteur v1 à scanner (ses
+  # faits sont des formes communes v2, descripteur fermé) — exclusion
+  # explicite, jamais un trou silencieux dans le scan.
+  producteurs <- lapply(setdiff(slugs_themes_app(), "habitat"), function(theme) {
     stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
                     paste(theme, "indicateurs", sep = "/"))
   })

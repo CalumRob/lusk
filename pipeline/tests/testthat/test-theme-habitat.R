@@ -26,66 +26,28 @@ test_that("MANIFEST_HABITAT : les trois fragments + la base des EPCI partagée",
   expect_equal(m$mode[m$id == "logements"], "cron")
 })
 
-test_that("INDICATEURS_HABITAT : les 7 clés, multiplicité comprise", {
-  tab <- INDICATEURS_HABITAT
-  expect_named(tab, c("key", "libelle", "sources", "source_reference",
-                      "multiplicite"))
-  expect_setequal(tab$key, c("mix_logements", "statut", "age_du_bati",
-                             "type", "prix_m2", "part_passoires",
-                             "distribution_dpe"))
-  # 3 catégories ; 4 statuts (dont le HLM) ; 6 tranches d'âge ; 2 types ;
-  # poolé + 5 années ; scalaire ; 7 étiquettes A-G — l'ancienne clé à 14
-  # modalités est SPLIT (issue #368), la taille n'est plus publiée
-  expect_equal(tab$multiplicite[tab$key == "mix_logements"], 3L)
-  expect_equal(tab$multiplicite[tab$key == "statut"], 4L)
-  expect_equal(tab$multiplicite[tab$key == "age_du_bati"], 6L)
-  expect_equal(tab$multiplicite[tab$key == "type"], 2L)
-  expect_equal(tab$multiplicite[tab$key == "prix_m2"], 1L + length(ANNEE_DVF))
-  expect_equal(tab$multiplicite[tab$key == "part_passoires"], 1L)
-  expect_equal(tab$multiplicite[tab$key == "distribution_dpe"], 7L)
-})
+# #1361 PR3 : l'ancienne table INDICATEURS_HABITAT (clés, multiplicités,
+# source de référence unique) est supprimée avec le payload v1. Ses faits
+# vivent désormais dans le registre RESSOURCES_HABITAT et les descripteurs
+# v2 (sources par cellule, axes) — assertés dans
+# test-ressources-habitat-v2.R ; les multiplicités y sont relues comme
+# nombres de lignes par cible sur la grille dense.
 
-test_that("INDICATEURS_HABITAT : chaque clé déclare sa source de référence", {
-  tab <- INDICATEURS_HABITAT
-  # la source de référence est le composant signature : RP pour les quatre
-  # indicateurs de stock (dont le split #368), DVF (le millésime le plus
-  # récent de la fenêtre) pour le prix, DPE pour l'énergie
-  for (cle in c("mix_logements", "statut", "age_du_bati", "type")) {
-    expect_equal(tab$source_reference[tab$key == cle], "logements")
-  }
-  expect_equal(tab$source_reference[tab$key == "prix_m2"], "dvf_2025_dep22")
-  expect_equal(tab$source_reference[tab$key == "part_passoires"], "dpe_22")
-  expect_equal(tab$source_reference[tab$key == "distribution_dpe"], "dpe_22")
-
-  ids_manifest <- MANIFEST_HABITAT$id
-  for (i in seq_len(nrow(tab))) {
-    # la référence est toujours parmi les sources, et toutes les sources
-    # citées existent dans le manifeste
-    expect_true(tab$source_reference[i] %in% tab$sources[[i]], info = tab$key[i])
-    expect_true(all(tab$sources[[i]] %in% ids_manifest), info = tab$key[i])
-  }
-})
-
-test_that("theme_habitat : le descripteur porte toutes les pièces du contrat", {
+test_that("theme_habitat : le descripteur v2 porte les pièces du graphe + le trait", {
   th <- theme_habitat()
-  expect_named(th, c("theme", "manifest", "indicateurs", "apercu", "vintages",
-                     "construire_donnees", "construire_territoires",
-                     "construire_indicateurs", "construire_apercu", "scalaires",
-                     "directions",
-                     "compute_histoires", "validations"))
+  expect_named(th, c("theme", "manifest", "vintages", "construire_donnees",
+                     "construire_territoires", "forme_commune_v2"))
   expect_equal(th$theme, "habitat")
   expect_identical(th$manifest, MANIFEST_HABITAT)
-  expect_identical(th$indicateurs, INDICATEURS_HABITAT)
-  # l'Aperçu : le thème déclare SA table déclarative (vide — gating par thème)
-  expect_identical(th$apercu, APERCU_HABITAT)
-  # toutes les clés multi-valeurs déclarent un scalaire de classement — et
-  # CHAQUE clé classée déclare SA direction (issue #368 : aucun défaut
-  # silencieux high-is-good)
-  expect_setequal(names(th$scalaires), c("mix_logements", "statut",
-                                         "age_du_bati", "type", "prix_m2",
-                                         "part_passoires", "distribution_dpe"))
-  expect_setequal(names(th$directions), INDICATEURS_HABITAT$key)
-  expect_true(all(unlist(th$directions) %in% c("high", "low")))
+  expect_identical(th$vintages, vintages_habitat)
+  expect_identical(th$construire_donnees, construire_donnees_habitat)
+  expect_identical(th$construire_territoires, construire_territoires_habitat)
+  # Le trait qui retire le target payload_habitat de grappe_theme (#1361 PR3).
+  expect_true(isTRUE(th$forme_commune_v2))
+  # Aucune pièce payload v1 ne subsiste dans le descripteur.
+  expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",
+                     "construire_apercu", "scalaires", "directions",
+                     "compute_histoires", "validations") %in% names(th)))
 })
 
 test_that("vintages_habitat : une ligne par source, dates de référence DVF", {

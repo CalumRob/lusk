@@ -1,8 +1,9 @@
 # test-regression-sans-objet ---------------------------------------------------
 # LE GATE DE RÉGRESSION du fix « Sans objet » (issue #131, décision 2026-08-06).
 #
-# Ce que le gate certifie : les payloads Démographie et Habitat ne changent
-# QUE par le retrait des lignes « Sans objet » — rien d'autre. Le fix touche la
+# Ce que le gate certifie : le payload Démographie et les agregats Habitat
+# (#1361 PR3 : plus de payload habitat) ne changent QUE par le retrait des
+# lignes « Sans objet » — rien d'autre. Le fix touche la
 # machinerie PARTAGÉE (lire_epci normalise le code « ZZZZZZZZZ » de la base
 # INSEE en NA — theme_demographie.R ; squelette_territoires refuse de fabriquer
 # un EPCI fantôme — compute.R ; validate_payload §5bis inverse la règle —
@@ -27,9 +28,9 @@
 #      TOUT le reste — communes, EPCIs réels, départements, région, colonnes
 #      de mesure — est octet-pour-octet identique à l'ancien monde débarrassé
 #      du fantôme ;
-#   3. le payload post-change (normalisation + compute + validation, le chemin
-#      réel) ne laisse traîner nulle part « Sans objet » / « ZZZZZZZZZ » et
-#      porte les îles en communes sans EPCI.
+#   3. le post-change (payload Démographie ; agregats Habitat) ne laisse
+#      traîner nulle part « Sans objet » / « ZZZZZZZZZ » et porte les îles
+#      en communes sans EPCI.
 # Les lignes non-îles sont comparées au niveau de la TABLE DES TERRITOIRES du
 # thème (build_territoires / construire_territoires_habitat) : c'est l'unique
 # source dont dérivent indicateurs, histoires et aperçu — leur identité
@@ -207,7 +208,7 @@ test_that("Démographie : le payload ne change que par le retrait du fantôme «
 
 # --- 3. Le gate Habitat --------------------------------------------------------
 
-test_that("Habitat : le payload ne change que par le retrait du fantôme « Sans objet » (issue #131)", {
+test_that("Habitat : les agregats ne changent que par le retrait du fantôme « Sans objet » (issue #131, #1361 PR3)", {
   fx <- load_fixture_habitat()
   brutes <- list(
     communes = dplyr::bind_rows(fx$communes, iles_habitat()),
@@ -220,7 +221,7 @@ test_that("Habitat : le payload ne change que par le retrait du fantôme « Sans
     dpe = fx$dpe
   )
 
-  # le delta au niveau de la table des territoires Habitat (squelette partagé
+  # le delta au niveau de la table des intermédiaire Habitat (squelette partagé
   # + agrégats RP/DVF/DPE) : identique, à l'exception du fantôme retiré
   ancien <- construire_territoires_habitat(brutes)
   nouveau <- construire_territoires_habitat(normalisees)
@@ -231,20 +232,25 @@ test_that("Habitat : le payload ne change que par le retrait du fantôme « Sans
     dplyr::arrange(code)
   expect_identical(delta, nouveau %>% dplyr::arrange(code))
 
-  # le payload post-change (le chemin réel) — valide, sans trace du fantôme
-  payload <- compute_payload_test(normalisees, theme = theme_habitat())
-
-  expect_false(any(grepl("Sans objet|ZZZZZZZZZ", unlist(payload))))
+  # #1361 PR3 : Habitat n'a plus de payload v1 — le gate se lit sur
+  # l'intermédiaire `agregats_habitat` (source des ressources v2), sans
+  # trace du fantôme et avec les îles en communes sans EPCI.
+  tab <- nouveau
+  expect_false(any(grepl("Sans objet|ZZZZZZZZZ", unlist(tab))))
   for (ile in ILES_BRETAGNE) {
-    ligne <- payload$territoires[payload$territoires$territoire == ile, ]
+    ligne <- tab[tab$code == ile, ]
+    expect_equal(nrow(ligne), 1L, info = ile)
     expect_equal(ligne$type, "commune", info = ile)
     expect_true(is.na(ligne$epci), info = ile)
   }
   # les EPCIs réels du fixture Habitat (200000001, 200000002), jamais le fantôme
-  expect_setequal(payload$territoires$territoire[payload$territoires$type == "epci"],
+  expect_setequal(tab$code[tab$type == "epci"],
                   c("200000001", "200000002"))
-  expect_equal(sum(payload$territoires$type == "commune"),
+  expect_equal(sum(tab$type == "commune"),
                nrow(fx$communes) + length(ILES_BRETAGNE))
-  # une île porte ses indicateurs de stock (jamais un trou de ligne)
-  expect_true(all(valeur_payload(payload, "22016", "mix_logements")$value >= 0))
+  # une île porte son stock RP (jamais un trou de ligne) : les comptes qui
+  # nourrissent mix_logements sont présents et positifs.
+  ile <- tab[tab$code == "22016", ]
+  expect_true(ile$logements > 0 && ile$logements_principales > 0 &&
+                ile$logements_secondaires >= 0 && ile$logements_vacants >= 0)
 })

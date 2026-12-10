@@ -261,6 +261,10 @@ symbole_ns <- function(piece, paquet = "lusk") {
 # de thèmes :
 #   - `publier` (issue #97) : un thème qui l'expose n'a PAS de target compute
 #     ici : son seam produit le payload lui-même (sans écriture depuis #1354) ;
+#   - `forme_commune_v2` (#1361 PR3) : un thème qui le déclare TRUE n'a pas
+#     de target compute non plus — ses faits vivent dans les formes communes
+#     v2 (forme_<resource>), le payload v1 est retiré ; défaut FALSE (champ
+#     absent = payload classique, thèmes historiques inchangés) ;
 #   - la SIGNATURE de `vintages` (issue #19) : le cache atteint le builder
 #     qui le déclare (vintages_habitat lit la date de pull des DPE sur le
 #     mtime du cache) - le même dispatch sur formals().
@@ -335,13 +339,17 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 
   # compute : le payload de la fiche. Un thème qui expose `publier` (issue
   # #97 - Économie, Mobilité, Programmes) n'a PAS de target compute : son seam
-  # produit le payload lui-même (sans écriture depuis #1354) - le dispatch est
-  # PAR TRAIT (is.function(theme$publier)), jamais un nom de thème. Le
-  # descripteur est reconstruit par son constructeur (theme_<slug>(), la
-  # convention des modules de thème) - le corps du constructeur référence
-  # TOUTES les pièces du thème : le hash transitif des imports couvre chacune,
-  # sans liste déclarée à maintenir.
-  if (!is.function(theme$publier)) {
+  # produit le payload lui-même (sans écriture depuis #1354) — dispatch PAR
+  # TRAIT (is.function(theme$publier)), jamais un nom de thème. Même dispatch
+  # pour le trait `forme_commune_v2` (#1361 PR3 — Habitat) : le thème.v2 n'a
+  # PAS de target payload, ses ressources sont publiées comme formes communes
+  # (grappe_habitat_formes) ; le trait absent vaut FALSE (isTRUE), donc les
+  # thèmes historiques — et les descripteurs jouets des tests — gardent leur
+  # payload. Le descripteur est reconstruit par son constructeur
+  # (theme_<slug>(), la convention des modules de thème) - le corps du
+  # constructeur référence TOUTES les pièces du thème : le hash transitif des
+  # imports couvre chacune, sans liste déclarée à maintenir.
+  if (!is.function(theme$publier) && !isTRUE(theme$forme_commune_v2)) {
     grappe <- c(grappe, list(
       tar_target_raw(
         as.character(payload),
@@ -444,8 +452,9 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 #     unique `ecrire_forme_commune()`. La publication en base n'est PAS une
 #     cible : `publish` reste une commande explicite de l'owner, pour que
 #     `tar_make()` n'écrive jamais en base (même discipline que
-#     `forme_reference_territoires` ci-dessus). `payload_habitat` est
-#     INCHANGÉ ici — son retrait (trait du descripteur) est PR3.
+#     `forme_reference_territoires` ci-dessus). Le target payload v1
+#     d'habitat n'existe plus : le descripteur déclare le trait
+#     `forme_commune_v2` et `grappe_theme` le saute (#1361 PR3).
 # Câblée seulement quand habitat est dans le run (`"habitat" %in%
 # names(THEMES_RUN)`) : un run restreint aux autres thèmes ne traîne ni
 # l'intermédiaire ni les formes habitat.

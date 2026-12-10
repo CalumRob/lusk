@@ -15,7 +15,11 @@
 # vocabulaire vit dans les métadonnées, pas dans l'app.
 
 test_that("indicator_labels du fichier épinglé == la colonne libelle du registre (le pipeline déclare la vocabulaire)", {
-  for (theme in slugs_themes_app()) {
+  # #1361 PR3 : Habitat n'a plus de registre pipeline INDICATEURS_HABITAT —
+  # ses libellés sont app-owned (le descripteur v2 est facts-only, testé dans
+  # test-ressources-habitat-v2.R). Exclusion explicite, jamais un skip muet :
+  # la parité registre↔JSON ne porte que sur les thèmes encore en payload v1.
+  for (theme in setdiff(slugs_themes_app(), "habitat")) {
     meta <- lire_metadata_app(theme)
     registre <- get(paste0("INDICATEURS_", toupper(theme)))
     libelles_registre <- stats::setNames(registre$libelle, registre$key)

@@ -16,9 +16,10 @@
 # Le jeu couvre : un ex æquo de médiane prix/m² (A1/C), un cas n < 10 (D),
 # un cas poolé-vs-année (B), un cas n < 30 (D), un immeuble pondéré poids > 1
 # (IMM-B1 poids 20, IMM-B2 10 - 1), un dédoublonnage (M-C1 remplacé par M-C2) —
-# et, depuis l'issue #18, les QUATRE lectures de l'état énergétique du parc :
-# A1 intermédiaire, B hétérogène, E (22003) performant, F (22004) passoire,
-# D (22002) le cas n < 30 supprimé.
+# et, depuis l'issue #18, les cas de ratios DPE des anciennes quatre
+# lectures de l'état énergétique du parc (relus comme ratios de
+# Composantes depuis #1361 PR3) : A1 (22001), B (29001), E (22003)
+# performant, F (22004) passoire, D (22002) le cas n < 30 supprimé.
 
 load_fixture_habitat <- function() {
   communes <- readr::read_csv(
@@ -57,7 +58,3 @@ load_fixture_habitat <- function() {
   )
 }
 
-# Le payload Habitat du fixture — la valeur par défaut des tests du thème.
-payload_habitat <- function() {
-  compute_payload_test(load_fixture_habitat(), theme = theme_habitat())
-}
