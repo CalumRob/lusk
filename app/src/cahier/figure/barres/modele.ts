@@ -345,6 +345,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       sort: barsSpec.sort,
       percentScale: barsSpec.percentScale,
       inclineLabels: barsSpec.inclineLabels ?? false,
+      barWidth: barsSpec.barWidth ?? 'moyenne',
       repere: barsSpec.repere
         ? {
           value: barsSpec.repere.value,

@@ -124,6 +124,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')).toBeUndefined()
   })
 
+  it('la largeur des barres se règle en trois presets, Moyennes par défaut (#1369)', async () => {
+    const w = monter(specBarres())
+    expect(w.find('[data-largeur-barre="moyenne"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-largeur-barre="large"]').trigger('click')
+    await w.find('[data-largeur-barre="fine"]').trigger('click')
+    expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
+  })
+
   it('le nom et la couleur des barres se choisissent par boutons segmentés, sans liste native', async () => {
     const w = monter(specBarres())
     expect(w.find('[data-section-barres] select').exists()).toBe(false)

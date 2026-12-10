@@ -212,7 +212,14 @@ const zone = computed(() => ({
   hauteur: Math.max(40, hauteurTotale.value - marges.value.top - marges.value.bottom),
 }))
 const creneau = computed(() => (horizontale.value ? zone.value.hauteur : zone.value.largeur) / emplacements.value)
-const epaisseur = computed(() => Math.min(horizontale.value ? 26 : 44, Math.max(8, creneau.value * 0.55)))
+/** L'épaisseur : « moyenne » garde exactement l'ancienne épaisseur (#1369). */
+const epaisseur = computed(() => {
+  const plafond = horizontale.value ? 26 : 44
+  const moyenne = Math.min(plafond, Math.max(8, creneau.value * 0.55))
+  if (props.bars.barWidth === 'fine') return Math.max(6, moyenne * 0.55)
+  if (props.bars.barWidth === 'large') return Math.min(Math.max(8, creneau.value * 0.82), plafond * 1.6)
+  return moyenne
+})
 
 /** La boîte du titre tourné : celle de la géométrie réelle (le texte la suit par CSS). */
 const boite = computed<ScatterTitleBox>(() => ({

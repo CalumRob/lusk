@@ -139,7 +139,7 @@ const isTerritoryBinding = (value: unknown): boolean => {
 /** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
 const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!isRecord(value) ||
-      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere', 'labels', 'inclineLabels'])) return 'bars'
+      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
   for (const barre of value.bars) {
     if (!isRecord(barre) || !hasOnlyKeys(barre, ['id', 'segments'])) return 'bars.bars'
@@ -171,6 +171,7 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
     }
   }
   if (value.inclineLabels !== undefined && typeof value.inclineLabels !== 'boolean') return 'bars.inclineLabels'
+  if (value.barWidth !== undefined && value.barWidth !== 'fine' && value.barWidth !== 'moyenne' && value.barWidth !== 'large') return 'bars.barWidth'
   return null
 }
 

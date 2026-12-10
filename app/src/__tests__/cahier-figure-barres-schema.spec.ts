@@ -153,6 +153,8 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avec({ ...spec().bars!, repere: { value: 3, label: 'x'.repeat(81) } })).toContain('figure.bars.repere')
     expect(avec({ ...spec().bars!, repere: { value: 3, axis: 'z' } })).toContain('figure.bars.repere')
     expect(avec({ ...spec().bars!, repere: { value: 3, axis: 'y' } })).toBeNull()
+    expect(avec({ ...spec().bars!, barWidth: 'geante' })).toContain('figure.bars.barWidth')
+    expect(avec({ ...spec().bars!, barWidth: 'large' })).toBeNull()
   })
 
   it("refuse des barres sur un Nuage, un Nuage encodé avec des barres, et un mark bar sans encodage mais avec bars d'un autre mark", () => {

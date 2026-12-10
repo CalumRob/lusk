@@ -14,6 +14,7 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     sort: 'manuel',
     percentScale: false,
     inclineLabels: false,
+    barWidth: 'moyenne',
     repere: null,
     nameSource: 'cellule',
     colourSource: 'cellule',
@@ -186,6 +187,18 @@ describe('CahierBarChart', () => {
     await etiquette.trigger('click')
     expect(wrapper.find('[data-edition-nom]').exists()).toBe(true)
     expect(wrapper.emitted('reorder')).toBeUndefined()
+  })
+
+  it('la largeur réglée change l’épaisseur des barres, en Colonnes comme en Lignes (#1369)', () => {
+    const largeurDe = (barWidth: 'fine' | 'moyenne' | 'large', orientation: 'colonnes' | 'lignes') => {
+      const w = mount(CahierBarChart, { props: { bars: modele({ barWidth, orientation }) } })
+      const segment = w.find('[data-segment]')
+      return Number(segment.attributes(orientation === 'colonnes' ? 'width' : 'height'))
+    }
+    for (const orientation of ['colonnes', 'lignes'] as const) {
+      expect(largeurDe('fine', orientation)).toBeLessThan(largeurDe('moyenne', orientation))
+      expect(largeurDe('moyenne', orientation)).toBeLessThan(largeurDe('large', orientation))
+    }
   })
 
   it('annonce sa boîte de titre tourné, celle de la géométrie réelle', () => {

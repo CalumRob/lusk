@@ -25,6 +25,10 @@ export type FigureBarOrientation = (typeof FIGURE_BAR_ORIENTATIONS)[number]
 export const FIGURE_BAR_SORTS = ['manuel', 'descendant', 'ascendant'] as const
 export type FigureBarSort = (typeof FIGURE_BAR_SORTS)[number]
 
+/** La largeur des barres dans leur créneau (#1369) : fine, moyenne (défaut), large. */
+export const FIGURE_BAR_WIDTHS = ['fine', 'moyenne', 'large'] as const
+export type FigureBarWidth = (typeof FIGURE_BAR_WIDTHS)[number]
+
 /** Ce qui donne aux barres leur nom et leur couleur (essai #1369). */
 export const FIGURE_BAR_NAME_SOURCES = ['cellule', 'territoire'] as const
 export type FigureBarNameSource = (typeof FIGURE_BAR_NAME_SOURCES)[number]
@@ -67,6 +71,8 @@ export interface FigureBarsSpec {
   labels?: Record<string, string>
   /** Étiquettes des catégories inclinées à 45° (Colonnes seulement). */
   inclineLabels?: boolean
+  /** La largeur des barres dans leur créneau ; absente = moyenne. */
+  barWidth?: FigureBarWidth
   repere?: FigureRepere
 }
 
@@ -121,6 +127,7 @@ export interface FigureBarsModel {
   sort: FigureBarSort
   percentScale: boolean
   inclineLabels: boolean
+  barWidth: FigureBarWidth
   repere: { value: number; label: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource

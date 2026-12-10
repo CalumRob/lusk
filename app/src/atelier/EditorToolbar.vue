@@ -32,6 +32,7 @@ import {
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
+  FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
@@ -482,6 +483,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 <input type="checkbox" data-etiquettes-inclinees :checked="barsSpec?.inclineLabels ?? false" @change="changerBarres({ inclineLabels: ($event.target as HTMLInputElement).checked })" />
                 {{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}
               </label>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_LARGEUR_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_LARGEUR_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="fine" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'fine'" @mousedown.prevent @click="changerBarres({ barWidth: 'fine' })">{{ FIGURE_BARRES_LARGEUR_FINE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="moyenne" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'moyenne'" @mousedown.prevent @click="changerBarres({ barWidth: 'moyenne' })">{{ FIGURE_BARRES_LARGEUR_MOYENNE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="large" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'large'" @mousedown.prevent @click="changerBarres({ barWidth: 'large' })">{{ FIGURE_BARRES_LARGEUR_LARGE_LABEL }}</button>
+                </div>
+              </div>
 
               <BlocRepere
                 :repere="repere"

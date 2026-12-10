@@ -42,7 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const MODELE_VIDE: FigureBarsModel = {
-  orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, repere: null,
+  orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne', repere: null,
   nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: null,
   minimum: 0, maximum: 1, ticks: [0, 1], bars: [], legend: [], emptyText: null,
   toutesIndisponibles: true,
