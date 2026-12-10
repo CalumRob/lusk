@@ -25,7 +25,11 @@
 # injectable pour tester l'échec en cours d'écriture. Sur Windows, file.rename
 # ne remplace pas une cible existante : on ne la retire qu'après un premier
 # échec, la nouvelle copie étant déjà complète.
-ecrire_atomique <- function(ecrire, cible) {
+ecrire_atomique <- function(ecrire, cible, ecraser = TRUE) {
+  if (!ecraser && file.exists(cible)) {
+    # Mode jamais écraser (#1356) : la cible fait foi, `ecrire` n'est pas appelé.
+    return(invisible(cible))
+  }
   dossier <- dirname(cible)
   dir.create(dossier, recursive = TRUE, showWarnings = FALSE)
   temporaire <- tempfile(pattern = ".ecriture-", tmpdir = dossier)
