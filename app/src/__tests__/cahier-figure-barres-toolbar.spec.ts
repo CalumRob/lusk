@@ -116,12 +116,29 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ repere: { value: 7, axis: 'y' } }])
   })
 
-  it('un champ de valeur vidé ne retire pas la ligne', async () => {
+  it('un champ de valeur vidé ne retire pas la ligne et restaure la valeur (#1369)', async () => {
     const w = monter(specBarres({ repere: { value: 7 } }))
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = ''
     await champ.trigger('change')
     expect(w.emitted('setFigureBars')).toBeUndefined()
+    expect((champ.element as HTMLInputElement).value).toBe('7')
+  })
+
+  it('la valeur est un champ texte libre fr-FR : virgule et espaces commettent, le reste restaure (#1369)', async () => {
+    const w = monter(specBarres({ repere: { value: 7, label: 'Cible' } }))
+    const champ = w.find('[data-repere="valeur"]')
+    expect(champ.attributes('type')).toBe('text')
+    expect(champ.attributes('inputmode')).toBe('decimal')
+    ;(champ.element as HTMLInputElement).value = '1 234,5'
+    await champ.trigger('change')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 1234.5, label: 'Cible', axis: 'y' } }])
+    const w2 = monter(specBarres({ repere: { value: 7 } }))
+    const champ2 = w2.find('[data-repere="valeur"]')
+    ;(champ2.element as HTMLInputElement).value = 'abc'
+    await champ2.trigger('change')
+    expect(w2.emitted('setFigureBars')).toBeUndefined()
+    expect((champ2.element as HTMLInputElement).value).toBe('7')
   })
 
   it('la largeur des barres se règle en trois presets, Moyennes par défaut (#1369)', async () => {

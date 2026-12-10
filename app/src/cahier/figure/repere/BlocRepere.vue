@@ -8,7 +8,7 @@
 import {
   FIGURE_BARRES_REPERE_LABEL, FIGURE_BARRES_REPERE_LIBELLE_LABEL, FIGURE_BARRES_REPERE_VALEUR_LABEL,
 } from '@/cahier/content'
-import { valeurRepereParDefaut } from './libelle'
+import { analyserSaisieValeurRepere, formaterValeurRepere, valeurRepereParDefaut } from './libelle'
 import type { FigureRepere, FigureRepereAxis } from './types'
 
 const props = defineProps<{
@@ -31,14 +31,15 @@ function basculer(actif: boolean): void {
 }
 
 function onValeur(ev: Event): void {
-  const brut = (ev.target as HTMLInputElement).value
-  // Un champ vidé ne retire pas la ligne : seule la case le fait.
-  if (brut === '' || !props.repere) {
-    if (props.repere) (ev.target as HTMLInputElement).value = String(props.repere.value)
+  const champ = ev.target as HTMLInputElement
+  if (!props.repere) return
+  // Champ brut (#1369) : la saisie ne commet qu'au change ; vide ou invalide,
+  // la valeur précédente est restaurée — seule la case retire la ligne.
+  const value = analyserSaisieValeurRepere(champ.value)
+  if (value === null) {
+    champ.value = formaterValeurRepere(props.repere.value)
     return
   }
-  const value = Number(brut)
-  if (!Number.isFinite(value)) return
   emit('change', {
     value,
     axis: avec(props.axis),
@@ -66,7 +67,7 @@ function onLibelle(ev: Event): void {
     <div v-if="repere" class="ed-repere">
       <label class="ed-field">
         <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_VALEUR_LABEL }}{{ unite ? ` (${unite})` : '' }}</span>
-        <input class="ed-field__input" data-repere="valeur" type="number" step="any" :value="repere.value" @change="onValeur" />
+        <input class="ed-field__input" data-repere="valeur" type="text" inputmode="decimal" :value="formaterValeurRepere(repere.value)" @change="onValeur" />
       </label>
       <label class="ed-field">
         <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LIBELLE_LABEL }}</span>
