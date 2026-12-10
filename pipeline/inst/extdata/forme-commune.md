@@ -67,20 +67,50 @@ JSON, faits seuls :
 - `reference_version` — la version de la Référence territoriale vivante sur
   laquelle les listes sont alignées.
 
-Côté producteur, la table longue porte cette provenance en colonne liste
-`provenance` : un tableau par cellule (au moins une ligne : `source_id`,
-`vintage_id`, `observation_date`, plus les faits optionnels), jamais vide.
-Le lecteur `lire_forme_commune()` reconstruit cette table longue et lui
-applique la même validation que l'écrivain.
+## La forme canonique en mémoire : alignée
+
+En mémoire comme au fichier et en base, la forme de travail est **alignée** :
+une ligne par combinaison (ordre déclaré), les nombres en matrices
+(combinaisons × cibles, dans l'ordre du jeu), les statuts en matrice de mots,
+les index de jeux en matrice d'entiers, et le descripteur complet dont les
+`sources` sont un tableau (une ligne par version) et les `source_sets` une
+liste de vecteurs d'index. La validation (`valider_forme_commune()`) travaille
+sur cette forme, vectoriellement sur les cellules délistées — c'est ce qui
+rend la taille AEDAR (93 M cellules) tenable. `lire_forme_commune()` rend
+cette forme alignée ; `forme_longue()` la déplie en table longue pour les
+petits consommateurs et les tests seulement.
+
+L'écrivain accepte trois entrées, une seule validation derrière :
+
+- la **forme alignée directe** (liste canonique ci-dessus, ou tableau à
+  colonnes matricielles/listées aux noms français canoniques — les seuls
+  acceptés : une colonne par axe, puis `valeurs` (ou `numerateurs` +
+  `denominators`), `statuts`, `source_set_indexes`. Les noms anglais sont
+  ceux du seul fichier Parquet et ne sont pas acceptés en tableau aligné) —
+  le chemin des gros volumes ;
+- une **table longue** de convenance producteur (une ligne par cible ×
+  combinaison), pivotée une seule fois par tri vectoriel. Sa provenance est
+  déclarée vectoriellement : le descripteur d'entrée porte `sources`
+  (tableau, une ligne par version) et `source_sets` (liste de vecteurs
+  d'index dans `sources`, éventuellement nommée), et chaque ligne nomme son
+  jeu dans la colonne `jeu` : un entier (index 1-based dans `source_sets`)
+  ou, si `source_sets` est une liste nommée, le nom du jeu. Jamais de
+  tableau par cellule.
 
 Ni libellés, ni thèmes, ni direction, ni wording : ce sont des choix de
 l'application. Aucun nom de forme de stockage.
 
 ## En base v2
 
-`publish` (PR2) remplace la ressource en une transaction : il ajoute le
-préfixe d'axe aux clés (`typequ:A104`) pour `coordinate text[]`, traduit les
-mots de statut en codes `smallint` et les jeux de sources en ids du
-dictionnaire (`source_version` + `source_set`/`source_set_member`, jeux
-identiques dédupliqués). Le schéma canonique est
-`pipeline/inst/extdata/v2-schema.sql`.
+`publish` (PR2) remplace la ressource en une transaction sérialisée par un
+verrou advisory pris en premier énoncé : il ajoute le préfixe d'axe aux clés
+(`typequ:A104`) pour `coordinate text[]`, traduit les mots de statut en
+codes `smallint` et les jeux de sources en ids du dictionnaire
+(`source_version` + `source_set`/`source_set_member`, jeux identiques
+dédupliqués, ids alloués par `max()` des tables sous le verrou). Le schéma
+canonique est `pipeline/inst/extdata/v2-schema.sql`.
+
+`lire_ressource_v2(con, resource_id)` est l'unique lecteur de la base
+publiée : il rend la forme alignée canonique relue en base (même validation
+que le fichier), le descripteur JSON stocké et le `content_hash` — la forme
+exacte à comparer au fichier (note §7).

@@ -1,10 +1,12 @@
-# Forme commune (#1356 PR1 + revue) : l'écrivain, le lecteur, sans base.
+# Forme commune (#1356 PR1, refondue alignée PR2) : l'écrivain, le lecteur,
+# sans base. Forme canonique = alignée (matrices) ; l'entrée longue déclare
+# sa provenance vectoriellement (descripteur$sources + colonne `jeu`).
 
 ordre_mini <- c("22001", "22002", "200000001", "22", "53")
 
-version_prov <- function(source_id, vintage_id, observation_date = NA,
-                         publication_date = NA, license = NA_character_,
-                         attribution = NA_character_) {
+v_source <- function(source_id, vintage_id, observation_date = NA,
+                     publication_date = NA, license = NA_character_,
+                     attribution = NA_character_) {
   data.frame(source_id = source_id, vintage_id = vintage_id,
              observation_date = as.Date(observation_date),
              publication_date = as.Date(publication_date),
@@ -12,19 +14,14 @@ version_prov <- function(source_id, vintage_id, observation_date = NA,
              stringsAsFactors = FALSE)
 }
 
-v_dpe <- version_prov("dpe_22", "2026-11", publication_date = "2026-11-17")
-v_rp <- version_prov("rp_insee", "2023", observation_date = "2023-01-01")
-jeu_dpe_rp <- data.frame(
-  source_id = c("dpe_22", "rp_insee"), vintage_id = c("2026-11", "2023"),
-  observation_date = as.Date(c(NA, "2023-01-01")),
-  publication_date = as.Date(c("2026-11-17", NA)),
-  license = NA_character_, attribution = NA_character_,
-  stringsAsFactors = FALSE
-)
+v_dpe <- v_source("dpe_22", "2026-11", publication_date = "2026-11-17")
+v_rp <- v_source("rp_insee", "2023", observation_date = "2023-01-01")
+sources_2 <- rbind(v_dpe, v_rp)
+rownames(sources_2) <- NULL
+jeux_2 <- list(c(1L, 2L), 1L)
 
-avec_source <- function(df, versions = v_dpe) {
-  if (is.data.frame(versions)) versions <- rep(list(versions), nrow(df))
-  df$provenance <- versions
+avec_jeu <- function(df, jeu = 1L) {
+  df$jeu <- if (length(jeu) == 1L) rep(jeu, nrow(df)) else jeu
   df
 }
 
@@ -35,73 +32,84 @@ desc_simple <- function(resource_id = "densite", composable = FALSE, axes = list
        target_set = target_set, reference_version = "test-v1")
 }
 
+desc_complet <- function(base = desc_simple(), sources = v_dpe,
+                         source_sets = list(1L)) {
+  c(base, list(sources = sources, source_sets = source_sets))
+}
+
+long_simple <- function(valeur, statut) {
+  avec_jeu(tibble::tibble(cible = ordre_mini, valeur = valeur, statut = statut))
+}
+
+mat_attendu <- function(v, ncol = length(ordre_mini)) {
+  matrix(v, ncol = ncol, byrow = TRUE)
+}
+
 test_that("plain value without axis round-trips exactly (densite miniature)", {
   rep <- file.path(tempdir(), "forme-plain")
-  cellules <- avec_source(tibble::tibble(
-    cible = ordre_mini,
-    valeur = c(10.5, 20.25, 30, NA_real_, 40),
-    statut = c("measured", "measured", "measured", "suppressed", "measured")
-  ))
-  res <- ecrire_forme_commune(cellules, desc_simple(), ordre_mini, rep)
+  cellules <- long_simple(c(10.5, 20.25, 30, NA_real_, 40),
+                          c("measured", "measured", "measured", "suppressed",
+                            "measured"))
+  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep)
   expect_true(file.exists(res$chemin))
   expect_true(file.exists(res$descripteur_chemin))
   expect_identical(res$lignes, 1L)
   expect_identical(res$elements, 5L)
-  attendu <- tibble::tibble(
-    cible = c("22001", "22002", "200000001", "22", "53"),
-    valeur = c(10.5, 20.25, 30, NA_real_, 40),
-    statut = c("measured", "measured", "measured", "suppressed", "measured"),
-    provenance = list(v_dpe, v_dpe, v_dpe, v_dpe, v_dpe)
-  )
-  expect_identical(lire_forme_commune(res$chemin, ordre_mini), attendu)
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_identical(lu$valeurs,
+                   mat_attendu(c(10.5, 20.25, 30, NA_real_, 40)))
+  expect_identical(lu$statuts, mat_attendu(
+    c("measured", "measured", "measured", "suppressed", "measured")))
+  expect_identical(lu$source_set_indexes, matrix(1L, 1, 5))
+  expect_identical(lu$descripteur$sources, v_dpe)
+  expect_identical(lu$descripteur$source_sets, list(1L))
+  expect_identical(lu$combos, data.frame(row.names = 1L))
+  # dépliage long de contrôle (petit cas seulement)
+  lg <- forme_longue(lu)
+  expect_identical(lg$cible, ordre_mini)
+  expect_identical(lg$valeur, c(10.5, 20.25, 30, NA_real_, 40))
+  expect_identical(lg$jeu, rep(1L, 5))
+  expect_identical(attr(lg, "sources"), v_dpe)
 })
 
 test_that("composable with a real numerator round-trips exactly", {
   rep <- file.path(tempdir(), "forme-composable")
-  cellules <- avec_source(tibble::tibble(
+  cellules <- avec_jeu(tibble::tibble(
     cible = ordre_mini,
     numerateur = c(12.5, 0, NA_real_, 7, 100),
     denominateur = c(50, 30, NA_real_, 35, 1000),
-    statut = c("measured", "measured", "suppressed", "measured", "measured")
-  ))
-  desc <- desc_simple("part_passoires", composable = TRUE)
+    statut = c("measured", "measured", "suppressed", "measured", "measured")))
+  desc <- desc_complet(desc_simple("part_passoires", composable = TRUE))
   res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
-  attendu <- tibble::tibble(
-    cible = c("22001", "22002", "200000001", "22", "53"),
-    numerateur = c(12.5, 0, NA_real_, 7, 100),
-    denominateur = c(50, 30, NA_real_, 35, 1000),
-    statut = c("measured", "measured", "suppressed", "measured", "measured"),
-    provenance = list(v_dpe, v_dpe, v_dpe, v_dpe, v_dpe)
-  )
   lu <- lire_forme_commune(res$chemin, ordre_mini)
-  expect_identical(lu, attendu)
-  expect_identical(lu$numerateur[lu$statut == "measured"] /
-                     lu$denominateur[lu$statut == "measured"],
+  expect_identical(lu$numerateurs,
+                   mat_attendu(c(12.5, 0, NA_real_, 7, 100)))
+  expect_identical(lu$denominators,
+                   mat_attendu(c(50, 30, NA_real_, 35, 1000)))
+  expect_true(is.null(lu$valeurs))
+  mesure <- lu$statuts[1, ] == "measured"
+  expect_identical(lu$numerateurs[1, mesure] / lu$denominators[1, mesure],
                    c(0.25, 0, 0.2, 0.1))
 })
 
-test_that("combined sources: a slot can carry a two-source set", {
+test_that("combined sources: a cell can carry a two-source set (jeu column)", {
   rep <- file.path(tempdir(), "forme-sources-combinees")
-  cellules <- tibble::tibble(
+  cellules <- avec_jeu(tibble::tibble(
     cible = ordre_mini,
     numerateur = c(12.5, 0, NA_real_, 7, 100),
     denominateur = c(50, 30, NA_real_, 35, 1000),
-    statut = c("measured", "measured", "suppressed", "measured", "measured")
-  )
-  cellules$provenance <- list(jeu_dpe_rp, jeu_dpe_rp, v_rp, jeu_dpe_rp, jeu_dpe_rp)
-  desc <- desc_simple("logements_par_habitant", composable = TRUE)
+    statut = c("measured", "measured", "suppressed", "measured", "measured")),
+    jeu = c(1L, 1L, 2L, 1L, 1L))
+  desc <- desc_complet(desc_simple("logements_par_habitant", composable = TRUE),
+                       sources = sources_2, source_sets = list(1L, c(1L, 2L)))
   res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
-  attendu <- tibble::tibble(
-    cible = c("22001", "22002", "200000001", "22", "53"),
-    numerateur = c(12.5, 0, NA_real_, 7, 100),
-    denominateur = c(50, 30, NA_real_, 35, 1000),
-    statut = c("measured", "measured", "suppressed", "measured", "measured"),
-    provenance = list(jeu_dpe_rp, jeu_dpe_rp, v_rp, jeu_dpe_rp, jeu_dpe_rp)
-  )
-  expect_identical(lire_forme_commune(res$chemin, ordre_mini), attendu)
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_identical(lu$descripteur$sources, sources_2)
+  # ordre canonique : première apparition en lecture par ligne (jeu 1 d'abord)
+  expect_identical(lu$descripteur$source_sets, list(1L, c(1L, 2L)))
+  expect_identical(as.vector(lu$source_set_indexes), c(1L, 1L, 2L, 1L, 1L))
   desc_json <- jsonlite::fromJSON(res$descripteur_chemin, simplifyVector = FALSE)
   expect_length(desc_json$sources, 2L)
-  # les jeux restent des tableaux JSON, même à un seul membre
   expect_true(any(vapply(desc_json$source_sets,
                          function(s) length(unlist(s)) == 2L, TRUE)))
   expect_true(any(vapply(desc_json$source_sets,
@@ -111,50 +119,38 @@ test_that("combined sources: a slot can carry a two-source set", {
 test_that("one-axis distribution round-trips exactly (classes A-C)", {
   rep <- file.path(tempdir(), "forme-distribution")
   axes <- list(list(name = "classe_dpe", keys = c("A", "B", "C")))
-  cellules <- avec_source(tibble::tibble(
+  cellules <- avec_jeu(tibble::tibble(
     cible = rep(ordre_mini, 3),
     classe_dpe = rep(c("A", "B", "C"), each = 5),
     valeur = c(1, 2, 3, 4, 5, 6, NA_real_, 8, 9, 10, 11, 12, 13, 14, 15),
-    statut = c(rep("measured", 6), "not_available", rep("measured", 8))
-  ))
-  desc <- desc_simple("distribution_dpe", axes = axes)
-  res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
+    statut = c(rep("measured", 6), "not_available", rep("measured", 8))))
+  res <- ecrire_forme_commune(cellules,
+                              desc_complet(desc_simple("distribution_dpe", axes = axes)),
+                              ordre_mini, rep)
   expect_identical(res$lignes, 3L)
-  attendu <- tibble::tibble(
-    cible = rep(c("22001", "22002", "200000001", "22", "53"), 3),
-    classe_dpe = rep(c("A", "B", "C"), each = 5),
-    valeur = c(1, 2, 3, 4, 5, 6, NA_real_, 8, 9, 10, 11, 12, 13, 14, 15),
-    statut = c(rep("measured", 6), "not_available", rep("measured", 8)),
-    provenance = list(v_dpe, v_dpe, v_dpe, v_dpe, v_dpe, v_dpe, v_dpe, v_dpe,
-                      v_dpe, v_dpe, v_dpe, v_dpe, v_dpe, v_dpe, v_dpe)
-  )
-  expect_identical(lire_forme_commune(res$chemin, ordre_mini), attendu)
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_identical(lu$combos$classe_dpe, c("A", "B", "C"))
+  expect_identical(lu$valeurs, mat_attendu(
+    c(1, 2, 3, 4, 5, 6, NA_real_, 8, 9, 10, 11, 12, 13, 14, 15), ncol = 5))
 })
 
 test_that("annual series round-trips exactly (annees 2022-2024)", {
   rep <- file.path(tempdir(), "forme-serie")
   axes <- list(list(name = "annee", keys = c("2022", "2023", "2024")))
-  v_conso <- version_prov("consoenaf", "2025", observation_date = "2025-01-01")
-  cellules <- avec_source(
-    tibble::tibble(
-      cible = rep(ordre_mini, 3),
-      annee = rep(c("2022", "2023", "2024"), each = 5),
-      valeur = as.numeric(1:15),
-      statut = rep("measured", 15)
-    ),
-    versions = v_conso
-  )
-  desc <- desc_simple("conso_enaf_annuel", axes = axes)
-  desc$unit <- "ha"
-  res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
-  attendu <- tibble::tibble(
-    cible = rep(c("22001", "22002", "200000001", "22", "53"), 3),
+  v_conso <- v_source("consoenaf", "2025", observation_date = "2025-01-01")
+  cellules <- avec_jeu(tibble::tibble(
+    cible = rep(ordre_mini, 3),
     annee = rep(c("2022", "2023", "2024"), each = 5),
     valeur = as.numeric(1:15),
-    statut = rep("measured", 15),
-    provenance = lapply(seq_len(15), function(i) v_conso)
-  )
-  expect_identical(lire_forme_commune(res$chemin, ordre_mini), attendu)
+    statut = rep("measured", 15)))
+  d <- desc_simple("conso_enaf_annuel", axes = axes); d$unit <- "ha"
+  res <- ecrire_forme_commune(cellules,
+                              desc_complet(d, sources = v_conso),
+                              ordre_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_identical(lu$combos$annee, c("2022", "2023", "2024"))
+  expect_identical(lu$valeurs, mat_attendu(as.numeric(1:15), ncol = 5))
+  expect_identical(lu$descripteur$sources, v_conso)
 })
 
 test_that("two-block combinations round-trip exactly (AEDAR miniature)", {
@@ -169,62 +165,72 @@ test_that("two-block combinations round-trip exactly (AEDAR miniature)", {
   )
   combos <- list(c("A104", "m1"), c("A104", "m2"), c("B201", "m1"),
                  c("B201", "m2"), c("ensemble", "s1"), c("ensemble", "s2"))
-  cellules <- avec_source(tibble::tibble(
+  cellules <- avec_jeu(tibble::tibble(
     cible = rep(ordre_mini, 6),
     typequ = rep(vapply(combos, `[[`, "", 1), each = 5),
     measure = rep(vapply(combos, `[[`, "", 2), each = 5),
     valeur = as.numeric(1:30),
-    statut = rep("measured", 30)
-  ))
-  desc <- desc_simple("aedar", axes = axes, valid_combinations = blocs)
-  desc$unit <- "count"
-  res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
+    statut = rep("measured", 30)))
+  d <- desc_simple("aedar", axes = axes, valid_combinations = blocs)
+  d$unit <- "count"
+  res <- ecrire_forme_commune(cellules, desc_complet(d), ordre_mini, rep)
   expect_identical(res$lignes, 6L)
-  brut <- nanoparquet::read_parquet(res$chemin)
-  expect_identical(sort(unique(brut$typequ)), c("A104", "B201", "ensemble"))
-  expect_identical(sort(unique(brut$measure)), c("m1", "m2", "s1", "s2"))
-  attendu <- tibble::tibble(
-    cible = rep(c("22001", "22002", "200000001", "22", "53"), 6),
-    typequ = rep(c("A104", "A104", "B201", "B201", "ensemble", "ensemble"), each = 5),
-    measure = rep(c("m1", "m2", "m1", "m2", "s1", "s2"), each = 5),
-    valeur = as.numeric(1:30),
-    statut = rep("measured", 30),
-    provenance = lapply(seq_len(30), function(i) v_dpe)
-  )
-  expect_identical(lire_forme_commune(res$chemin, ordre_mini), attendu)
-  # JSON : axes, clés et sous-ensembles de blocs restent des tableaux
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_identical(lu$combos$typequ,
+                   c("A104", "A104", "B201", "B201", "ensemble", "ensemble"))
+  expect_identical(lu$combos$measure, c("m1", "m2", "m1", "m2", "s1", "s2"))
+  expect_identical(lu$valeurs, mat_attendu(as.numeric(1:30), ncol = 5))
   desc_json <- jsonlite::fromJSON(res$descripteur_chemin, simplifyVector = FALSE)
   expect_identical(desc_json$axes[[1]]$keys, list("A104", "B201", "ensemble"))
   expect_identical(desc_json$valid_combinations[[2]]$typequ, list("ensemble"))
   expect_identical(desc_json$valid_combinations[[2]]$measure, list("s1", "s2"))
 })
 
-test_that("same input gives the same hash, shuffled input too, existing kept", {
+test_that("aligned direct input gives the same hash as the long pivot", {
+  rep1 <- file.path(tempdir(), "forme-na-long")
+  rep2 <- file.path(tempdir(), "forme-na-align")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  r1 <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep1)
+  lu <- lire_forme_commune(r1$chemin, ordre_mini)
+  r2 <- ecrire_forme_commune(lu, repertoire = rep2)
+  expect_identical(r2$hash, r1$hash)
+  expect_identical(lire_forme_commune(r2$chemin, ordre_mini), lu)
+  # tableau aligné (colonnes matricielles) : même forme canonique
+  tab <- data.frame(row.names = 1L, stringsAsFactors = FALSE)
+  tab$valeurs <- I(lu$valeurs)
+  tab$statuts <- I(lu$statuts)
+  tab$source_set_indexes <- I(lu$source_set_indexes)
+  r3 <- ecrire_forme_commune(tab, lu$descripteur, ordre_mini,
+                             file.path(tempdir(), "forme-na-tab"))
+  expect_identical(r3$hash, r1$hash)
+})
+
+test_that("same input gives the same hash, shuffled long input too, existing kept", {
   rep1 <- file.path(tempdir(), "forme-determinisme-1")
   rep2 <- file.path(tempdir(), "forme-determinisme-2")
-  cellules <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = c(1, 2, 3, 4, 5), statut = rep("measured", 5)))
-  desc <- desc_simple("densite")
-  r1 <- ecrire_forme_commune(cellules, desc, ordre_mini, rep1)
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  r1 <- ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
+                             ordre_mini, rep1)
   octets1 <- readBin(r1$chemin, "raw", file.info(r1$chemin)$size)
-  r1bis <- ecrire_forme_commune(cellules, desc, ordre_mini, rep1)
+  r1bis <- ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
+                                ordre_mini, rep1)
   expect_identical(r1bis$hash, r1$hash)
   expect_identical(readBin(r1$chemin, "raw", file.info(r1$chemin)$size), octets1)
   expect_identical(length(list.files(dirname(r1$chemin), pattern = "\\.parquet$")), 1L)
   melange <- cellules[c(3, 1, 5, 2, 4), ]
-  r2 <- ecrire_forme_commune(melange, desc, ordre_mini, rep2)
+  r2 <- ecrire_forme_commune(melange, desc_complet(desc_simple("densite")),
+                             ordre_mini, rep2)
   expect_identical(r2$hash, r1$hash)
   expect_identical(readLines(file.path(rep1, "densite", "courant.txt"))[[1]], r1$hash)
 })
 
 test_that("a changed descriptor gives a new hash (hash covers both files)", {
   rep <- file.path(tempdir(), "forme-hash-descripteur")
-  cellules <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = c(1, 2, 3, 4, 5), statut = rep("measured", 5)))
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   d1 <- desc_simple("densite")
-  r1 <- ecrire_forme_commune(cellules, d1, ordre_mini, rep)
+  r1 <- ecrire_forme_commune(cellules, desc_complet(d1), ordre_mini, rep)
   d2 <- d1; d2$unit <- "pour mille"
-  r2 <- ecrire_forme_commune(cellules, d2, ordre_mini, rep)
+  r2 <- ecrire_forme_commune(cellules, desc_complet(d2), ordre_mini, rep)
   expect_false(identical(r2$hash, r1$hash))
   expect_true(file.exists(r1$chemin))
   expect_true(file.exists(r2$chemin))
@@ -233,30 +239,33 @@ test_that("a changed descriptor gives a new hash (hash covers both files)", {
 
 test_that("no staging file survives a refusal on an inconsistent existing file", {
   rep <- file.path(tempdir(), "forme-staging")
-  cellules <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = c(1, 2, 3, 4, 5), statut = rep("measured", 5)))
-  r1 <- ecrire_forme_commune(cellules, desc_simple("densite"), ordre_mini, rep)
-  # corrompt le fichier publié dans le répertoire temporaire de test
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  r1 <- ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
+                             ordre_mini, rep)
   writeBin(charToRaw("corrompu"), r1$chemin)
-  expect_error(ecrire_forme_commune(cellules, desc_simple("densite"), ordre_mini, rep),
+  expect_error(ecrire_forme_commune(cellules, desc_complet(desc_simple("densite")),
+                                    ordre_mini, rep),
                "incohérent")
   restants <- list.files(dirname(r1$chemin), all.files = TRUE)
-  expect_false(any(grepl("temporaire|ecriture|staging", restants)))
   expect_identical(sort(setdiff(restants, c(".", ".."))),
                    sort(c(basename(r1$chemin), basename(r1$descripteur_chemin),
                           "courant.txt")))
 })
 
+complet_si_absent <- function(d) {
+  if (!is.null(d$sources)) return(d)
+  c(d, list(sources = v_dpe, source_sets = list(1L)))
+}
 refus_attendu <- function(cellules, desc, motif) {
   expect_error(
-    ecrire_forme_commune(cellules, desc, ordre_mini, file.path(tempdir(), "forme-refus")),
+    ecrire_forme_commune(cellules, complet_si_absent(desc), ordre_mini,
+                         file.path(tempdir(), "forme-refus")),
     motif
   )
 }
 
 test_that("descriptor refusals: shape, axes, blocks", {
-  cellules <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = 1:5, statut = rep("measured", 5)))
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   d <- desc_simple(); d$composable <- NA; refus_attendu(cellules, d, "composable")
   d <- desc_simple(); d$inconnu <- 1; refus_attendu(cellules, d, "inconnu")
   d <- desc_simple(resource_id = "PAS UN SLUG"); refus_attendu(cellules, d, "resource_id")
@@ -284,9 +293,8 @@ test_that("descriptor refusals: shape, axes, blocks", {
   refus_attendu(cellules, d, "aucun axe")
 })
 
-test_that("cell refusals: targets, grid, statuses, numerics, sources", {
-  base <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = c(1, 2, 3, 4, 5), statut = rep("measured", 5)))
+test_that("long cell refusals: targets, grid, statuses, numerics, jeu/sources", {
+  base <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   desc <- desc_simple()
   c1 <- base; c1$cible[1] <- "99999"; refus_attendu(c1, desc, "hors de l'ordre")
   c1 <- base[-1, ]; refus_attendu(c1, desc, "grille")
@@ -296,32 +304,27 @@ test_that("cell refusals: targets, grid, statuses, numerics, sources", {
   c1 <- base; c1$valeur[1] <- NA_real_; refus_attendu(c1, desc, "measured")
   c1 <- base; c1$valeur[1] <- Inf; refus_attendu(c1, desc, "measured")
   c1 <- base; c1$statut[1] <- "suppressed"; refus_attendu(c1, desc, "non mesuré")
-  c1 <- base
-  mauvais <- base$provenance[[1]]; mauvais$source_id <- NA_character_
-  c1$provenance[[1]] <- mauvais; refus_attendu(c1, desc, "source_id")
-  c1 <- base; c1$provenance[[2]] <- base$provenance[[1]][0, ]
-  refus_attendu(c1, desc, "non vide")
-  c1 <- base; c1$provenance <- NULL; refus_attendu(c1, desc, "provenance")
+  c1 <- base; c1$jeu <- NULL; refus_attendu(c1, desc, "manquante")
+  c1 <- base; c1$jeu <- NA_integer_; refus_attendu(c1, desc, "jeu")
+  c1 <- base; c1$jeu <- 99L; refus_attendu(c1, desc, "jeu")
   c1 <- base; c1$colonne_inconnue <- 1; refus_attendu(c1, desc, "inconnue")
-  # provenance incohérente pour un même (source, vintage) : date, puis licence
-  c1 <- base
-  v1 <- base$provenance[[1]]; v1$observation_date <- as.Date("2026-01-01")
-  v2 <- v1; v2$observation_date <- as.Date("2026-02-02")
-  c1$provenance <- list(v1, v2, v1, v1, v1)
-  refus_attendu(c1, desc, "incohérente")
-  c1 <- base
-  v1 <- base$provenance[[1]]; v1$license <- "ODbL"
-  v2 <- v1; v2$license <- "Etalab"
-  c1$provenance <- list(v1, v2, v1, v1, v1)
-  refus_attendu(c1, desc, "incohérente")
-  # XOR des colonnes numériques, dans les deux sens
-  c1 <- base; c1$numerateur <- 1; refus_attendu(c1, desc_simple(composable = TRUE), "numerateur")
-  c2 <- avec_source(tibble::tibble(
+  # provenance déclarée : absente, version en double, jeu vide, index hors sources
+  expect_error(ecrire_forme_commune(base, desc_simple(), ordre_mini,
+                                    file.path(tempdir(), "forme-refus-sans-src")),
+               "sources")
+  d2 <- desc_complet(sources = rbind(v_dpe, v_dpe))
+  refus_attendu(base, d2, "double")
+  d3 <- desc_complet(source_sets = list(integer(0)))
+  refus_attendu(base, d3, "non vide")
+  d4 <- desc_complet(source_sets = list(99L))
+  refus_attendu(base, d4, "hors du dictionnaire")
+  # XOR des colonnes numériques (long)
+  c1 <- base; c1$numerateur <- 1; refus_attendu(c1, desc_simple(composable = TRUE), "manquante|numerateur")
+  c2 <- avec_jeu(tibble::tibble(
     cible = ordre_mini, numerateur = rep(1, 5), denominateur = rep(2, 5),
     statut = rep("measured", 5)))
   refus_attendu(c2, desc, "inconnue")
-  # dénominateur nul en composable mesuré
-  comp <- avec_source(tibble::tibble(
+  comp <- avec_jeu(tibble::tibble(
     cible = ordre_mini, numerateur = rep(1, 5), denominateur = c(2, 0, 2, 2, 2),
     statut = rep("measured", 5)))
   refus_attendu(comp, desc_simple("part_passoires", composable = TRUE), "dénominateur")
@@ -330,7 +333,7 @@ test_that("cell refusals: targets, grid, statuses, numerics, sources", {
                list(name = "measure", keys = c("m1", "s1")))
   blocs <- list(list(typequ = "A104", measure = "m1"),
                 list(typequ = "ensemble", measure = "s1"))
-  hors <- avec_source(tibble::tibble(
+  hors <- avec_jeu(tibble::tibble(
     cible = rep(ordre_mini, 2), typequ = rep(c("A104", "ensemble"), each = 5),
     measure = rep(c("s1", "m1"), each = 5), valeur = 1:10,
     statut = rep("measured", 10)))
@@ -342,19 +345,18 @@ test_that("cell refusals: targets, grid, statuses, numerics, sources", {
 
 test_that("NaN is refused everywhere; a measured ratio must be finite", {
   desc <- desc_simple()
-  base <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = c(1, 2, 3, 4, 5), statut = rep("measured", 5)))
+  base <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
   c1 <- base; c1$valeur[1] <- NaN; refus_attendu(c1, desc, "NaN")
   c1 <- base; c1$statut[1] <- "suppressed"; c1$valeur[1] <- NaN
   refus_attendu(c1, desc, "NaN")
   desc_c <- desc_simple("part_passoires", composable = TRUE)
-  comp <- avec_source(tibble::tibble(
+  comp <- avec_jeu(tibble::tibble(
     cible = ordre_mini,
     numerateur = c(1e308, 1, 1, 1, 1),
     denominateur = c(1e-308, 2, 2, 2, 2),
     statut = rep("measured", 5)))
   refus_attendu(comp, desc_c, "ratio")
-  comp2 <- avec_source(tibble::tibble(
+  comp2 <- avec_jeu(tibble::tibble(
     cible = ordre_mini,
     numerateur = c(NaN, 1, 1, 1, 1),
     denominateur = c(2, 2, NA_real_, 2, 2),
@@ -362,11 +364,51 @@ test_that("NaN is refused everywhere; a measured ratio must be finite", {
   refus_attendu(comp2, desc_c, "NaN")
 })
 
+test_that("aligned refusals: duplicate/missing combination, words, numerics", {
+  rep <- file.path(tempdir(), "forme-align-refus")
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  r1 <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep)
+  lu <- lire_forme_commune(r1$chemin, ordre_mini)
+  ecrire_refus <- function(modifier, motif) {
+    f <- modifier(lu)
+    expect_error(ecrire_forme_commune(f, repertoire = file.path(
+      tempdir(), "forme-align-refus-w")), motif)
+  }
+  # doublon : deux lignes de combinaisonidentiques (sans axe, grille = 1 ligne)
+  ecrire_refus(function(f) {
+    f$valeurs <- rbind(f$valeurs, f$valeurs)
+    f$statuts <- rbind(f$statuts, f$statuts)
+    f$source_set_indexes <- rbind(f$source_set_indexes, f$source_set_indexes)
+    f
+  }, "lignes incohérentes|grille")
+  # mot invalide, mesuré sans valeur, non-mesuré avec valeur, NaN
+  ecrire_refus(function(f) { f$statuts[1, 1] <- "bogus"; f }, "Statut")
+  ecrire_refus(function(f) { f$valeurs[1, 1] <- NA_real_; f }, "measured")
+  ecrire_refus(function(f) {
+    f$statuts[1, 1] <- "suppressed"; f
+  }, "non mesuré")
+  ecrire_refus(function(f) { f$valeurs[1, 1] <- NaN; f }, "NaN")
+  # index de jeu hors descripteur
+  ecrire_refus(function(f) { f$source_set_indexes[1, 1] <- 99L; f }, "jeux")
+})
+
+test_that("named source sets: jeu as character names (long input)", {
+  rep <- file.path(tempdir(), "forme-jeux-nommes")
+  cellules <- avec_jeu(long_simple(c(1, 2, 3, 4, 5), rep("measured", 5)),
+                       jeu = c("a", "b", "a", "b", "a"))
+  cellules$jeu <- c("a", "b", "a", "b", "a")
+  d <- desc_complet(sources = sources_2,
+                    source_sets = list(a = 1L, b = c(1L, 2L)))
+  res <- ecrire_forme_commune(cellules, d, ordre_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_identical(as.vector(lu$source_set_indexes), c(1L, 2L, 1L, 2L, 1L))
+  expect_identical(lu$descripteur$source_sets, list(1L, c(1L, 2L)))
+})
+
 test_that("reader refusals on tampered files and wrong target order", {
   rep <- file.path(tempdir(), "forme-tampered")
-  cellules <- avec_source(tibble::tibble(
-    cible = ordre_mini, valeur = c(1, 2, 3, 4, 5), statut = rep("measured", 5)))
-  res <- ecrire_forme_commune(cellules, desc_simple(), ordre_mini, rep)
+  cellules <- long_simple(c(1, 2, 3, 4, 5), rep("measured", 5))
+  res <- ecrire_forme_commune(cellules, desc_complet(), ordre_mini, rep)
   expect_error(lire_forme_commune(res$chemin, ordre_mini[-1]), "alignées")
   expect_error(lire_forme_commune(file.path(rep, "absent.parquet"), ordre_mini), "introuvable")
 
@@ -411,10 +453,8 @@ test_that("v2-schema.sql seeds cellule_status and declares the §1 tables", {
   }
   expect_false(grepl("cellule_bloc|scalar_observation|profile_observation|ordered_series", sql))
   expect_true(grepl("typequ:A104", sql, fixed = TRUE))
-  # exactement une forme par ligne de cellule
   expect_true(grepl("values IS NOT NULL AND numerators IS NULL AND denominators IS NULL", sql, fixed = TRUE))
   expect_true(grepl("values IS NULL AND numerators IS NOT NULL AND denominators IS NOT NULL", sql, fixed = TRUE))
-  # les graines de statuts, dans l'ordre de l'app, sont le vocabulaire R
   bloc <- regmatches(sql, regexpr("(?s)INSERT INTO cellule_status.*?;",
                                   sql, perl = TRUE))
   paires <- regmatches(bloc, gregexpr("\\([0-9]+,\\s*'[a-z_]+'\\)", bloc))[[1]]

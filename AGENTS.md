@@ -70,7 +70,7 @@ dispatches and reviews) does what the worker could not:
 2. **Guarded DB tests — owner policy (2026-11-26).**
    - Guarded DB tests are NOT part of the work loop. A PR runs them only if it touches database-facing code: R publishers/adapters/adopt/apply/serving writers, `api/schema.sql`, `api/migrations/`, or API code that issues SQL (readers, gates, catalogue). Other PRs (app UI, docs, pure pipeline computation, non-DB tests) run none.
    - While iterating on a DB-touching PR: at most the single guarded file covering the code being changed, only when needed.
-   - At handoff of a DB-touching PR: ONE full run of the guarded suite of each touched layer (R `*-db` filter via the repo runner; `python -m pytest api/tests/integration` for API/schema changes), producing the receipt.
+   - At handoff of a DB-touching PR: ONE full run of the guarded suite of each touched layer (for v2 R code the opt-in tier-2 file `test-publication-v2-db.R` with `LUSK_V2_TEST_DB=1` on local `lusk_it_v2`, see « Publication rebuild »; `python -m pytest api/tests/integration` for API/schema changes), producing the receipt.
    - **Retirement rule (owner, 2026-12-01).** A migration's own tests are retired once that migration is applied live; every migration up to and including 049 is applied on `lusk`. Current behaviour keeps its coverage against `api/schema.sql`; only proofs about past states (replaying a migration, rebuilding an old schema) go. Migrations not yet applied live (050 onward) keep their tests. When a rehearsal also carries a current-behaviour or not-yet-live check (for example the #1239 050 additions in the 046/049/adopt files), keep that check.
    - **One template schema per guarded run (since #1240).** Each layer builds the current `api/schema.sql` once into a private `lusk_tpl_<epoch>_<hex>` schema and clones it per test (catalog-driven `schema_clone.sql`; `CREATE DATABASE ... TEMPLATE` is unavailable on the shared two-role `lusk_it_contract`). The template is dropped at session exit, so `Leftover schemas: none` still holds; only templates older than 12 hours are swept as abandoned, never a concurrent live one. The clone's exact object scope and its loud unsupported-kind guard are documented in `api/tests/integration/README.md`.
    - Orchestrator before merge: verify the receipt against the PR head + clean tree, and compare with a baseline of the same suite on `origin/main` (rerun the baseline only when main changed in DB-facing files since the last baseline); any test green on main and red on the PR blocks the merge. Rerun the PR suite only when in doubt.
@@ -166,6 +166,19 @@ do not adapt, polish or extend v1 to make new work fit; if v1 seems to require i
 - **Tests, prototypes and rehearsals for v2 run on the owner's PC's local PostgreSQL,** never on
   the Pi. Only live publishing touches the Pi; AEDAR's publication may be a heavy operation
   there (owner exception), in one transaction unless a measurement proves otherwise.
+- **v2 test tiers (#1356 PR2).** Default suite: no DB — writer/reader validation and tampered-file
+  refusals, plus the pure (no-connection) publication tests (PG array-literal formatting,
+  canonical-descriptor equality, schema-name validation); the DB-tier refusals (live reference,
+  target-set and status-dictionary mismatches, fast-path condition, transactional rollback,
+  concurrent-publish serialization) live only in the tier-2 file, which skips instantly there.
+  Opt-in local tier: `LUSK_V2_TEST_DB=1` runs `pipeline/tests/testthat/test-publication-v2-db.R`
+  against the owner's PC local PostgreSQL database `lusk_it_v2` (host `127.0.0.1`/`localhost`
+  and a `lusk_it_*` database are hard requirements, refused otherwise; per-test `v2t_*` schemas
+  are dropped and their absence asserted). The code never sets `PGPASSFILE`: libpq uses the
+  owner's default test passfile (`%APPDATA%\PostgreSQL\pgpass.conf`, local `lusk_it_*` entries
+  only); agents never point `PGPASSFILE` at `pgpass-prod.conf`. Real-size proofs go through
+  `pipeline/scripts/run-volume.ps1` (AEDAR). The deleted guarded R runner (`run-guarded-r.ps1`)
+  is not used for new v2 work.
 - The sections below on guarded DB tests, receipts and the slow tier apply to **v1 code only**
   (API v1 until it is dropped).
 

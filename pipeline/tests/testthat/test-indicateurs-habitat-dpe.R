@@ -66,6 +66,20 @@ test_that("distribution_dpe : la suppression suit part_passoires (n < 30)", {
   expect_equal(unique(v$n), 6)
 })
 
+test_that("agreger_dpe_par_territoire publie dpe_fg_n (Σ poids F+G, #1356 PR2)", {
+  donnees <- load_fixture_habitat()
+  agg <- agreger_dpe_par_territoire(donnees$dpe, donnees$communes)
+  expect_true("dpe_fg_n" %in% names(agg))
+  fg <- function(code) agg$dpe_fg_n[agg$code == code]
+  # mêmes comptes que les tests part_passoires ci-dessus : poids F+G bruts,
+  # indépendamment de la suppression de la part (n < 30 laisse la part NA).
+  expect_equal(fg("22001"), 2)
+  expect_equal(fg("29001"), 12)
+  expect_equal(fg("53"), 52) # région : F = 36 + G = 16
+  mesure <- agg[!is.na(agg$part_fg), ]
+  expect_equal(mesure$part_fg, mesure$dpe_fg_n / mesure$dpe_n)
+})
+
 test_that("distribution_dpe : le dédoublonnage du fixture change la distribution", {
   p <- payload_habitat()
   # C : M-C1 (F, 2023) et M-C2 (B, 2025) partagent le même logement (RNB-C1) —
