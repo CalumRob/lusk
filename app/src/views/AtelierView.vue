@@ -31,6 +31,7 @@ import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figu
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
+import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 import {
@@ -52,14 +53,14 @@ import {
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
 import { nextFigureId } from '@/cahier/document'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
 import { construireSommaire, type EntreeSommaireBrute } from '@/cahier/sommaire'
 import { deplacerElementParDelta, deplacerSurElement } from '@/cahier/deplacement'
 import {
-  AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
+  AJOUTER_FIGURE_LABEL, ATELIER_LABEL, DEFAULT_CAHIER_TITLE, DEFAULT_PAGE_TITLE,
   FIGURE_RECHERCHE_INDISPONIBLE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_VALEURS_INDISPONIBLES_TEXT, FIGURE_RETENTER_LABEL, APERCU_LABEL, MODIFIER_LABEL,
   FIGURE_REFERENCE_INDISPONIBLE_TEXT,
   FORMATS, FORMAT_BIENTOT_LABEL, FORMAT_LABEL,
@@ -471,9 +472,9 @@ function appliquerFigure(spec: CahierFigureSpec) {
   figureEditEncoding.value = null
 }
 /**
- * « Choisir une variable… » d'un repère (#1369 r16) : le dialogue de données
- * lui-même, sur une spec synthèse dont l'emplacement Couleur reçoit le choix —
- * aucune seconde recherche, aucun changement au dialogue.
+ * « Choisir une variable… » d'un repère (#1369 r18) : le dialogue dédié à une
+ * seule Cellule (mode variable du dialogue de données) — la Couleur de la
+ * figure n'est jamais touchée, seul le repère reçoit la Cellule.
  */
 function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
   variableRepereAxe.value = axe
@@ -481,26 +482,14 @@ function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
   if (!discovery.value) void chargerCatalogue()
   void chargerLaReference()
 }
-const specChoixVariable = computed<CahierFigureSpec | null>(() => {
+const initialeVariableRepere = computed<FigureCell | null>(() => {
   const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
-  if (!spec) return null
-  const slot = spec.reperes?.[variableRepereAxe.value]
-  const cellulePreferee = slot && 'cellule' in slot ? slot.cellule : undefined
-  if (spec.bars) {
-    const premiere = spec.bars.bars[0]?.segments[0]?.cell
-    return {
-      prereglage: 'nuage', mark: 'point', rows: spec.rows,
-      encodings: { ...(premiere ? { x: premiere, y: premiere } : {}), ...(cellulePreferee ? { colour: cellulePreferee } : {}) },
-      display: spec.display, texts: {},
-    }
-  }
-  return { ...spec, encodings: { ...spec.encodings, ...(cellulePreferee ? { colour: cellulePreferee } : {}) } }
+  const slot = spec?.reperes?.[variableRepereAxe.value]
+  return slot && 'cellule' in slot ? slot.cellule : null
 })
-function appliquerVariableRepere(spec: CahierFigureSpec) {
-  const cellule = spec.encodings.colour
+function appliquerVariableRepere(cellule: FigureCell) {
   const axe = variableRepereAxe.value
   variableRepereOuvert.value = false
-  if (!cellule) return
   const courant = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
   const slot = courant?.reperes?.[axe]
   editorRef.value?.toolbarActions.setFigureRepere(axe, {
@@ -885,22 +874,20 @@ onBeforeRouteLeave(async () => { await flush() })
       />
     </CahierDialog>
 
-    <CahierDialog v-if="variableRepereOuvert" class="atelier-dialog-figure" :open="variableRepereOuvert" :title="FIGURE_REPERE_CHOISIR_VARIABLE_LABEL" labelled-by="atelier-variable-repere-titre" @close="variableRepereOuvert = false">
-      <DataChooser
-        :open="variableRepereOuvert"
-        :discovery="(discovery ?? []) as any"
-        :loading="catalogueChargement"
-        :error="catalogueErreur ?? referenceErreur"
-        :level="(specChoixVariable?.rows.level ?? 'commune')"
-        :spec="specChoixVariable"
-        target-encoding="colour"
-        :reference="reference ?? []"
-        :territoire="territoire"
-        @retry="() => void chargerCatalogue()"
-        @save="appliquerVariableRepere"
-        @cancel="variableRepereOuvert = false"
-      />
-    </CahierDialog>
+    <ChoixVariableRepere
+      v-if="variableRepereOuvert"
+      :open="variableRepereOuvert"
+      :discovery="(discovery ?? []) as any"
+      :loading="catalogueChargement"
+      :error="catalogueErreur ?? referenceErreur"
+      :level="((editorRef?.toolbarState?.figureSpec as any)?.rows?.level ?? 'commune')"
+      :initiale="initialeVariableRepere"
+      :reference="reference ?? []"
+      :territoire="territoire"
+      @retry="() => void chargerCatalogue()"
+      @choisir="appliquerVariableRepere"
+      @cancel="variableRepereOuvert = false"
+    />
 
     <CahierDialog class="atelier-dialog-suppression" :open="suppression !== null" :title="titreSuppression" labelled-by="atelier-supprimer-page-titre" @close="annulerSuppression">
       <p v-if="detailSuppression" class="atelier-dialog__detail">{{ detailSuppression }}</p>

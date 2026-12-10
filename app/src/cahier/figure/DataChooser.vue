@@ -21,7 +21,7 @@ import {
   FIGURE_INDICATEUR_LABEL, FIGURE_INDICATEURS_LABEL, FIGURE_NIVEAU_LABEL, FIGURE_RECHERCHER_INDICATEUR_LABEL,
   FIGURE_CHARGEMENT_COURT_TEXT,
 
-  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_REFERENCES_LABEL,
+  FIGURE_RESULTAT_LABEL, FIGURE_RETENTER_LABEL, FIGURE_RETIRER_VARIABLE_LABEL, FIGURE_REFERENCES_LABEL, FIGURE_REPERE_CHOISIR_VARIABLE_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_THEME_AUTRES_LABEL, FIGURE_TYPE_LABEL,
   FIGURE_SANS_UNITE_TEXT,
   FIGURE_SUIVANT_LABEL, FIGURE_VALIDER_LABEL, figureManqueLabel,
@@ -33,7 +33,7 @@ import { NOMS_TYPES } from '@/fiche/onglets'
 import { matchesText } from './search'
 import { niveauAutorise, type FigureDiscoveryResource } from './discovery'
 import { FIGURE_PREREGLAGES, type FigurePrereglage } from './prereglages'
-import type { CahierFigureSpec, FigureBarsSpec, FigureColourSource, FigureEncoding, FigureLevel } from './types'
+import type { CahierFigureSpec, FigureBarsSpec, FigureCell, FigureColourSource, FigureEncoding, FigureLevel } from './types'
 import { attributReference, attributsDisponibles } from './referencesCouleur'
 import { FIGURE_ENCODINGS, FIGURE_LEVELS, displayedByDefault } from './types'
 import { composeFigure, type FigureModel } from './grammar'
@@ -54,12 +54,20 @@ const props = withDefaults(defineProps<{
   spec?: CahierFigureSpec | null
   /** Encodage à ouvrir en premier (clic sur une rangée). */
   targetEncoding?: FigureEncoding | null
+  /**
+   * Mode variable unique (#1369 r18) : aucun type ni bande d'encodages — le
+   * dialogue ne choisit qu'UNE Cellule (emplacement Couleur interne, jamais
+   * montré), pour un repère variable. Défaut = dialogue de Figure inchangé.
+   */
+  mode?: 'figure' | 'variable'
+  /** La Cellule déjà choisie en mode variable, rouverte dans le détail. */
+  initiale?: FigureCell | null
   prereglages?: readonly FigurePrereglage[]
   /** La référence des territoires : libellés et territoire fixé des barres. */
   reference?: readonly Territoire[]
   /** Le territoire du Cahier : défaut des barres et niveau de lecture. */
   territoire?: Territoire | null
-}>(), { spec: null, targetEncoding: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null })
+}>(), { spec: null, targetEncoding: null, mode: 'figure', initiale: null, prereglages: () => FIGURE_PREREGLAGES, reference: () => [], territoire: null })
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec]
@@ -192,6 +200,18 @@ function resetDetail(): void {
 
 function initFromProps(): void {
   const s = props.spec
+  // Mode variable (#1369 r18) : une seule Cellule, aucun type ni encodage montré.
+  if (props.mode === 'variable') {
+    draftPrereglageId.value = props.prereglages.find((p) => p.mark === 'point')?.id ?? FIGURE_PREREGLAGES[0]!.id
+    draftLevel.value = props.level
+    draftEncodings.value = { colour: props.initiale ?? null }
+    draftBars.value = barresVides()
+    cibleBarre.value = { kind: 'nouvelle' }
+    activeEncoding.value = 'colour'
+    resetDetail()
+    loadEncodingIntoDetail('colour')
+    return
+  }
   cibleBarre.value = { kind: 'nouvelle' }
   if (s) {
     draftPrereglageId.value = s.prereglage || FIGURE_PREREGLAGES[0]!.id
@@ -442,6 +462,7 @@ const selectedLabel = computed(() => {
 
 const nextAfterActive = computed(() => nextEncoding(activeEncoding.value))
 const primaryActionLabel = computed(() => {
+  if (props.mode === 'variable') return FIGURE_VALIDER_LABEL
   if (estBarres.value) {
     if (!selectedResource.value || !coordonneesCompletes()) return FIGURE_VALIDER_LABEL
     return cibleBarre.value.kind === 'nouvelle' ? FIGURE_AJOUTER_LABEL : FIGURE_BARRES_EMPILER_LABEL
@@ -532,17 +553,45 @@ function effectiveCell(enc: FigureEncoding): FigureColourSource | null | undefin
 const missingRequired = computed<FigureEncoding[]>(() =>
   requiredEncodings.value.filter((e) => !celluleValide(effectiveCell(e))))
 
-const canValidate = computed(() => (estBarres.value
-  ? draftBars.value.bars.length > 0
-  : missingRequired.value.length === 0))
+const canValidate = computed(() => (props.mode === 'variable'
+  ? celluleValide(effectiveCell('colour'))
+  : estBarres.value
+    ? draftBars.value.bars.length > 0
+    : missingRequired.value.length === 0))
 
 const validationReason = computed(() => {
+  if (props.mode === 'variable') return canValidate.value ? null : FIGURE_REPERE_CHOISIR_VARIABLE_LABEL
   if (estBarres.value) return draftBars.value.bars.length ? null : FIGURE_BARRES_VIDE_TEXT
   const m = missingRequired.value[0]
   return m ? figureManqueLabel(m) : null
 })
 
 function validate(): void {
+  // Mode variable (#1369 r18) : la sélection en cours s'applique, puis la
+  // Cellule choisie seule est rendue — jamais une Figure.
+  if (props.mode === 'variable') {
+    if (activeEncoding.value && selectedResource.value) {
+      const res = selectedResource.value
+      const coords = res.cellule?.coordinates ?? []
+      if (coords.every((c) => !!draftCoords.value[c.name])) {
+        draftEncodings.value = {
+          ...draftEncodings.value,
+          colour: { resource: res.resource_id, coordinates: { ...draftCoords.value } },
+        }
+      }
+    }
+    const cell = draftEncodings.value.colour
+    if (!cell || 'kind' in cell || !celluleValide(cell)) return
+    emit('save', {
+      prereglage: prereglage.value.id,
+      mark: 'point',
+      rows: { kind: 'level', level: draftLevel.value },
+      encodings: { colour: cell },
+      display: displayedByDefault(),
+      texts: {},
+    } as CahierFigureSpec)
+    return
+  }
   if (estBarres.value) {
     if (selectedResource.value && coordonneesCompletes()) commettreSegment()
     if (!draftBars.value.bars.length) return
@@ -665,7 +714,7 @@ function onLevelChange(next: FigureLevel): void {
 <template>
   <div v-if="open" class="choix-donnees" role="dialog" aria-modal="true" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
     <div class="choix-donnees__entete">
-      <div class="choix-donnees__type">
+      <div v-if="mode !== 'variable'" class="choix-donnees__type">
         <span class="choix-donnees__label">{{ FIGURE_TYPE_LABEL }}</span>
         <div class="choix-donnees__types">
           <button
@@ -679,7 +728,7 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <div v-if="!estBarres" class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
+      <div v-if="!estBarres && mode !== 'variable'" class="choix-donnees__strip" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
         <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="choix-donnees__enc-cell">
           <button
             type="button"
@@ -704,7 +753,7 @@ function onLevelChange(next: FigureLevel): void {
         </div>
       </div>
 
-      <label v-if="!estBarres" class="choix-donnees__niveau">
+      <label v-if="!estBarres && mode !== 'variable'" class="choix-donnees__niveau">
         <span>{{ FIGURE_NIVEAU_LABEL }}</span>
         <select :value="draftLevel" @change="onLevelChange(($event.target as HTMLSelectElement).value as FigureLevel)">
           <option v-for="n in FIGURE_LEVELS" :key="n" :value="n">{{ NOMS_TYPES[n] }}</option>
@@ -740,7 +789,7 @@ function onLevelChange(next: FigureLevel): void {
           @empiler="(barId: string) => (cibleBarre = { kind: 'segment', barId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
-          <div v-if="!estBarres && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
+          <div v-if="!estBarres && mode !== 'variable' && activeEncoding === 'colour' && referencesDisponibles.length" class="choix-donnees__references">
             <span class="choix-donnees__label">{{ FIGURE_REFERENCES_LABEL }}</span>
             <button
               v-for="attribut in referencesDisponibles"

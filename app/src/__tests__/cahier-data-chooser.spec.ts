@@ -359,5 +359,29 @@ describe('DataChooser (#1327)', () => {
       expect(w2.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))
         .not.toContain('littoral')
     })
+
+    it('mode variable : ni type, ni bande d’encodages, ni « Couleur » ; Valider rend la seule Cellule (#1369 r18)', async () => {
+      const w = mountChooser({ mode: 'variable', spec: null, targetEncoding: null, initiale: null })
+      expect(w.find('.choix-donnees__types').exists()).toBe(false)
+      expect(w.find('.choix-donnees__strip').exists()).toBe(false)
+      expect(w.find('.choix-donnees__references').exists()).toBe(false)
+      expect(w.text()).not.toContain('Couleur')
+      const valider = () => w.findAll('button').find((b) => b.text() === 'Valider')!
+      expect(valider().attributes('disabled')).toBeDefined()
+      // Choisir un indicateur sans détail : complet d'emblée.
+      await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
+      expect(valider().attributes('disabled')).toBeUndefined()
+      await valider().trigger('click')
+      const saved = (w.emitted('save')![0][0] as CahierFigureSpec)
+      expect(saved.encodings.colour).toEqual({ resource: 'densite', coordinates: {} })
+      expect(saved.encodings.x).toBeUndefined()
+      expect(saved.encodings.y).toBeUndefined()
+
+      // Annuler ne rend rien.
+      const w2 = mountChooser({ mode: 'variable', spec: null, targetEncoding: null })
+      await w2.findAll('button').find((b) => b.text() === 'Annuler')!.trigger('click')
+      expect(w2.emitted('cancel')).toHaveLength(1)
+      expect(w2.emitted('save')).toBeUndefined()
+    })
   })
 })
