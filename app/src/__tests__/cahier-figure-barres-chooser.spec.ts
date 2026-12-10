@@ -194,6 +194,49 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(w.find('[data-barre="0"]').text()).toContain('Commune A')
   })
 
+  it('les Cellules utilisables ouvrent la liste, les grisées suivent avec leur raison — aussi en recherche (#1369)', async () => {
+    const decouverte = [
+      ...discovery,
+      {
+        resource_id: 'ailleurs', theme_id: 'demographie', label: 'Denrées en années', unit: 'ans',
+        allowed_levels: ['commune', 'region'],
+        cellule: { coordinates: [], default_point: {} },
+      },
+      {
+        resource_id: 'zele', theme_id: 'demographie', label: 'Zèle en pour cent', unit: '%',
+        allowed_levels: ['commune', 'region'],
+        cellule: { coordinates: [], default_point: {} },
+      },
+    ] as any
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }
+    const w = monter({ spec, discovery: decouverte })
+    await flushPromises()
+    const libelles = () => w.findAll('.choix-donnees__item').map((b) => b.text())
+    const avant = libelles()
+    // « Denrées… » précède alphabétiquement, mais son unité est grisée : elle suit.
+    expect(avant[0]).toContain('Densité de population')
+    expect(w.findAll('.choix-donnees__item')[0]!.attributes('disabled')).toBeUndefined()
+    expect(avant[1]).toContain('Denrées en années')
+    expect(avant[1]).toContain('Unité différente')
+    expect(w.findAll('.choix-donnees__item')[1]!.attributes('disabled')).toBeDefined()
+    expect(avant.at(-1)).toContain('Zèle en pour cent')
+
+    await w.find('.choix-donnees__recherche input').setValue('de')
+    await flushPromises()
+    const apresRecherche = libelles()
+    expect(apresRecherche[0]).toContain('Densité de population')
+    expect(apresRecherche[0]).not.toContain('Unité différente')
+    expect(apresRecherche[1]).toContain('Denrées en années')
+    w.unmount()
+  })
+
   it('triée décroissante, cliquer la première barre dessinée édite cette barre-là, jamais la première de la spec (#1369)', async () => {
     // Spec : [fixé Commune B (50), Cahier (200)]. Dessin décroissant : la barre
     // du Cahier (200) est dessinée en premier. Le clic sur la place dessinée 0

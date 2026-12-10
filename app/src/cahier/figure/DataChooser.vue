@@ -364,7 +364,20 @@ const filteredGroups = computed(() => {
   }
   const autres = byTheme.get('__autres__')
   if (autres?.length) groups.push({ id: '__autres__', label: FIGURE_THEME_AUTRES_LABEL, items: autres })
-  return groups
+  if (!estBarres.value) return groups
+  // Barres (#1369) : les Cellules utilisables (même unité que la première
+  // barre, ou toutes quand la Figure est vide) d'abord, dans leur ordre de
+  // parcours habituel ; les grisées suivent dessous, avec leur raison.
+  // La recherche trie de la même façon.
+  const utilisables: typeof groups = []
+  const grisees: typeof groups = []
+  for (const group of groups) {
+    const ok = group.items.filter((hit) => !raisonUnite(hit))
+    const non = group.items.filter((hit) => raisonUnite(hit))
+    if (ok.length) utilisables.push({ ...group, items: ok })
+    if (non.length) grisees.push({ ...group, id: `${group.id}__grisees`, items: non })
+  }
+  return [...utilisables, ...grisees]
 })
 
 function chooseResource(hit: ResourceHit): void {
