@@ -41,7 +41,7 @@ export const SNAPSHOT_GROUP: readonly HlmCommune[] = [
   snapshotCommune({ code: '35003', name: 'Exemptée', inventory: 200, legalRate: 20, target: 20, x: 20, y: 18, exempt: true, compliance: 'exempt' }),
   snapshotCommune({ code: '35004', name: 'Proche', inventory: null, legalRate: null, target: null, scope: false, deficit: null, carence: null, exempt: null, near: true, rpls: 40, x: 2.5, y: 2.2, compliance: 'not_in_scope', entry: 'not_in_scope' }),
   snapshotCommune({ code: '35005', name: 'Hors champ', inventory: null, legalRate: null, target: null, scope: false, deficit: null, carence: null, exempt: null, near: false, rpls: 0, x: 0, y: 0, compliance: 'not_in_scope', entry: 'not_in_scope' }),
-  snapshotCommune({ code: '35150', name: 'Lécousse', inventory: null, legalRate: null, target: 20, rpls: 122, x: 7.84, y: 7.76, deficit: false, compliance: 'unknown_inventory_missing', entry: 'new_2026' }),
+  snapshotCommune({ code: '35150', name: 'Lécousse', inventory: null, legalRate: null, target: 20, rpls: 122, x: 7.84, y: 7.76, deficit: false, compliance: 'unknown_inventory_missing', entry: 'new_2026', entryYear: 2026 }),
   snapshotCommune({
     code: '35006',
     name: 'Discordante',

@@ -81,6 +81,11 @@ const CATEGORY_LABELS: readonly {
     definition: 'Déficit prononcé au sens de la loi SRU, distinct du déficit simple.',
   },
   { key: 'exempt', label: 'Exemptées', definition: null },
+  {
+    key: 'entrant',
+    label: 'Nouveaux entrants',
+    definition: 'Commune soumise au dispositif SRU depuis moins de quatre ans, exonérée du prélèvement pendant ses trois premiers exercices (art. L. 302-7 CCH) ; elle reste soumise au rattrapage triennal.',
+  },
   { key: 'near', label: 'Proches*', definition: null },
   { key: 'outside', label: 'Non concerné', definition: null },
 ]
@@ -91,7 +96,7 @@ function omittedNote(counts: Record<HabitatSruStatus, number>): string | null {
 
 function displayCounts(communes: readonly HlmCommune[]) {
   const counts = snapshotCategories(communes)
-  return { ...counts, near: counts.near + counts.discordant, discordant: 0, entrant: 0 }
+  return { ...counts, near: counts.near + counts.discordant, discordant: 0 }
 }
 
 function categoriesFor(counts: ReturnType<typeof displayCounts>): readonly HabitatSruCategoryEvidence[] {
@@ -369,7 +374,11 @@ function metricFor(
     focalValue: valueFor(focal, key),
     comparisonMean: comparisonNone ? null : comparison.mean,
     comparisonRank: comparisonNone ? null : comparison.rank,
-    objectiveVisible: focal.target !== null && (key === 'virtual' || focal.legalRate !== null),
+    // The legal target is drawn on BOTH bases whenever the focal has one —
+    // including the résidences-principales fallback (RPLS value) of a subject
+    // commune with no published legal rate (e.g. Lécousse, target 20 %).
+    // Non-subject focals have target null, so still no marker.
+    objectiveVisible: focal.target !== null,
     unavailableNote: comparisonNone
       ? null
       : comparison.mean === null
@@ -430,12 +439,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
   const points = ordered
     .map((commune) => cloudPointFor(commune, focal.code))
     .filter((point): point is HabitatSruCloudPointEvidence => point !== null)
-  // Badge situation: a nouvel entrant inside the L. 302-7 exemption window
-  // reads « Nouvel entrant » instead of its underlying deficit/met situation.
-  // Category counts and cloud points keep statusOf (unchanged behaviour):
-  // the entrant is still counted in its deficit/met column and coloured there.
-  const nouvelEntrant = isNouvelEntrant(focal)
-  const status = nouvelEntrant ? 'entrant' as const : statusOf(focal)
+  const status = statusOf(focal)
 
   return {
     key: 'parc-social-communal',
@@ -447,7 +451,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
       territory: input.territory,
       focalName: focal.name,
       status,
-      statusLabel: nouvelEntrant ? HABITAT_SRU_COPY.levy.entrantLabel : statusLabels[status],
+      statusLabel: statusLabels[status],
       levy: communeLevy(focal, group, input.comparisonNone),
       target: focal.target,
       entry: focal.entry ?? null,

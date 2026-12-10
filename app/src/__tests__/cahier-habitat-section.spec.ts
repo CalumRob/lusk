@@ -67,8 +67,8 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     // The focal title above the scalars identifies that table: no duplicate caption.
     expect(tables[0]!.find('caption').exists()).toBe(false)
     expect(tables[1]!.get('caption').text()).toBe(GROUPE_COMPARE_LABEL)
-    expect(tables[0]!.findAll('td').map((cell) => cell.text())).toEqual(['2', '1', '1', '1', '2', '1'])
-    expect(tables[1]!.findAll('td').map((cell) => cell.text())).toEqual(['1', '0', '0', '0', '0', '0'])
+    expect(tables[0]!.findAll('td').map((cell) => cell.text())).toEqual(['2', '1', '1', '1', '1', '2', '1'])
+    expect(tables[1]!.findAll('td').map((cell) => cell.text())).toEqual(['1', '0', '0', '0', '0', '0', '0'])
     const plot = wrapper.get('.cahier-scatter-svg')
     expect(plot.attributes('aria-label')).toContain('2 EPCI')
     expect(wrapper.find('.snapshot-cloud .cahier-figure-legend').exists()).toBe(false)
@@ -155,10 +155,10 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     expect(habitatStatusBadge(habitatSection().evidence!)).toBe('Objectif : 20 % — Objectif atteint')
     const lecousse = snapshotCommune({
       code: '35150', name: 'Lécousse', inventory: null, legalRate: null, target: 20, rpls: 122,
-      x: 7.84, y: 7.76, compliance: 'unknown_inventory_missing', entry: 'new_2026',
+      x: 7.84, y: 7.76, compliance: 'unknown_inventory_missing', entry: 'new_2026', entryYear: 2026,
     })
     expect(habitatStatusBadge(habitatSection({ focal: lecousse, group: [lecousse] }).evidence!))
-      .toBe('Objectif : 20 % — Inventaire non disponible')
+      .toBe('Objectif : 20 % — Nouvel entrant')
     const ferel = snapshotCommune({
       code: '56058', name: 'Férel', inventory: null, legalRate: null, target: null, scope: false,
       deficit: null, carence: null, exempt: null, near: true, rpls: 31, x: 2.04, y: 1.73,
@@ -264,14 +264,15 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     const wrapper = await render()
     const headers = wrapper.findAll('.snapshot-categories th')
     expect(headers.map((header) => header.attributes('data-category'))).toEqual([
-      'met', 'deficit', 'carence', 'exempt', 'near', 'outside',
+      'met', 'deficit', 'carence', 'exempt', 'entrant', 'near', 'outside',
     ])
     expect(headers[1]!.text()).toBe('Déficit')
     expect(headers[1]!.text()).not.toContain('hors carence')
     expect(headers[2]!.attributes('title')).toContain('Déficit prononcé au sens de la loi SRU')
-    expect(headers[5]!.text().replace(/\u00AD/gu, '')).toBe('Non concerné')
+    expect(headers[4]!.text()).toContain('Nouveaux entrants')
+    expect(headers[6]!.text().replace(/\u00AD/gu, '')).toBe('Non concerné')
     expect(wrapper.get('.snapshot-categories tbody').findAll('td').map((cell) => cell.text()))
-      .toEqual(['2', '1', '1', '1', '2', '1'])
+      .toEqual(['2', '1', '1', '1', '1', '2', '1'])
     expect(wrapper.get('.snapshot-status-col').text()).toContain('Commune hors champ, mais tous les seuils de la loi SRU sont atteints ou à moins de 10 % en dessous.')
     expect(wrapper.text()).not.toMatch(/sans inventaire|inventaire non disponible|statut et taux discordants/i)
     wrapper.unmount()

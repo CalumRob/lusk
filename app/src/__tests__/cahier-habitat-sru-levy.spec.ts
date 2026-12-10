@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import CahierHabitatSruSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatSruSection.vue'
 import { buildHabitatAggregateSection, buildHabitatSruSection, habitatStatusBadge } from '@/fiche/prototype/hlm-snapshot/section'
-import { isNouvelEntrant } from '@/fiche/prototype/hlm-snapshot/model'
+import { isNouvelEntrant, statusOf } from '@/fiche/prototype/hlm-snapshot/model'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import { formatServedRank } from '@/fiche/figureGrammaire'
@@ -336,20 +336,62 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     expect(plouigneau.group!.scalars[0]!.rank).not.toBeNull()
   })
 
-  it('category counts unchanged: entrants still count in their underlying situation column', () => {
-    // Melesse is Déficitaire underneath its Nouvel entrant badge: its EPCI
-    // comparison table still counts it in Déficit (no seventh column).
+  it('statusOf precedence: exempt and carence win, then entrant over deficit/met (no window carencée in fixture)', () => {
+    expect(statusOf(byCode('35173'))).toBe('entrant') // deficit underneath
+    expect(statusOf(byCode('29151'))).toBe('entrant') // met underneath (Morlaix)
+    expect(statusOf(byCode('35150'))).toBe('entrant')
+    expect(statusOf(byCode('29140'))).toBe('exempt') // exemptée wins over entrant
+    expect(statusOf({ ...byCode('35173'), carence: true })).toBe('carence')
+    expect(statusOf(byCode('22001'))).toBe('outside')
+    expect(statusOf(byCode('35189'))).toBe('deficit') // 2022 cohort: window closed
+    expect(communes.some((commune) => isNouvelEntrant(commune) && commune.carence === true)).toBe(false)
+  })
+
+  it('tables: Nouveaux entrants is its own 7th category in compared and focal member tables', () => {
+    const melesse = communeEvidence('35173')
+    expect(melesse.categories.map((category) => category.key)).toEqual([
+      'met', 'deficit', 'carence', 'exempt', 'entrant', 'near', 'outside',
+    ])
+    expect(melesse.categories.find((category) => category.key === 'entrant')!.count).toBe(1)
+    expect(melesse.categories.find((category) => category.key === 'deficit')!.count).toBe(0)
+
+    // Aggregate focal table (member communes): Fougères agglo holds Lécousse.
+    const epci = aggregateEvidence('epci', '200072452', communes.filter((c) => c.epciCode === '200072452'), [], true)
+    expect(epci.memberStatuses?.find((category) => category.key === 'entrant')!.count).toBe(1)
+    // Compared table for département 35: the five Finistère window entrants.
+    const dept = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), departementPeers(), false)
+    expect(dept.categories.find((category) => category.key === 'entrant')!.count).toBe(5)
+    const wrapper = render(communeEvidence('35173'))
+    expect(wrapper.findAll('.snapshot-categories th').map((header) => header.attributes('data-category')))
+      .toContain('entrant')
+    expect(wrapper.get('.snapshot-categories').text()).toContain('Nouveaux entrants')
+    wrapper.unmount()
+  })
+
+  it('cloud: entrant points take the entrant token, legend names « Nouvel entrant », tooltip label follows', () => {
     const evidence = communeEvidence('35173')
-    const deficit = evidence.categories.find((category) => category.key === 'deficit')!
-    const group = communes.filter((commune) => commune.epciCode === byCode('35173').epciCode)
-    const underlying = group.filter((commune) => {
-      if (!commune.scope) return false
-      if (commune.exempt) return false
-      if (commune.carence) return false
-      return commune.deficit === true
-    }).length
-    expect(deficit.count).toBe(underlying)
-    expect(deficit.count).toBeGreaterThan(0)
+    const focalPoint = evidence.points.find((point) => point.isFocal)!
+    expect(focalPoint).toMatchObject({ status: 'entrant', statusLabel: 'Nouvel entrant' })
+    const wrapper = render(evidence)
+    expect(wrapper.get('.snapshot-cloud .cahier-figure-legend').text()).toContain('Nouvel entrant')
+    expect(wrapper.get('.snapshot-cloud').html()).toContain('var(--hlm-status-entrant)')
+    wrapper.unmount()
+  })
+
+  it('OBJECTIF pointer: drawn on BOTH bases whenever a legal target exists, absent without one', () => {
+    const lecousse = communeEvidence('35150')
+    // Résidences-principales (actual, RPLS fallback) AND virtual bases.
+    expect(lecousse.metrics.map((metric) => metric.objectiveVisible)).toEqual([true, true])
+    const wrapper = render(lecousse)
+    expect(wrapper.get('.snapshot-bars').text()).toContain('Objectif 20,0 %')
+    expect(wrapper.findAll('.snapshot-objective').length).toBeGreaterThanOrEqual(2)
+    wrapper.unmount()
+
+    const horsChamp = communeEvidence('22001')
+    expect(horsChamp.metrics.map((metric) => metric.objectiveVisible)).toEqual([false, false])
+    const wrapper2 = render(horsChamp)
+    expect(wrapper2.get('.snapshot-bars').text()).not.toContain('Objectif')
+    wrapper2.unmount()
   })
 
   it('places ranks with the shared CahierRank component in each scalar reference slot', () => {

@@ -44,7 +44,7 @@ const title = computed(() => props.evidence.figureTitles.cloud)
 const focalPoint = computed(() => points.value.find((point) => point.isFocal) ?? null)
 
 function displayStatus(status: HabitatSruStatus | null): HabitatSruStatus | null {
-  return status === 'discordant' ? 'near' : status === 'entrant' ? null : status
+  return status === 'discordant' ? 'near' : status
 }
 function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
   if (status === null) return isFocal ? 'var(--ink)' : 'var(--cahier-theme-strong)'
@@ -99,7 +99,7 @@ function describe(point: HabitatScatterPoint): CahierScatterTooltipContent {
   const source = point.evidence
   return {
     title: source.name,
-    subtitle: source.status === 'discordant' ? `Proches* · ${source.sourceLabel}` : !source.statusLabel || source.status === 'entrant' ? source.sourceLabel : `${source.statusLabel} · ${source.sourceLabel}`,
+    subtitle: source.status === 'discordant' ? `Proches* · ${source.sourceLabel}` : !source.statusLabel ? source.sourceLabel : `${source.statusLabel} · ${source.sourceLabel}`,
     rows: [
       { label: source.actualLabel, value: percent(source.x), tone: 'neutral' as const },
       { label: 'Base virtuelle', value: percent(source.y), tone: 'neutral' as const },

@@ -33,7 +33,7 @@ export interface HabitatSruMetricEvidence {
     direction: 'plus-est-mieux'
     key: string
   } | null
-  /** The dashed objective is drawn only where the base carries the legal target. */
+  /** The dashed objective is drawn wherever the focal carries a legal target, on both bases. */
   objectiveVisible: boolean
   /** Honest state when the comparison cannot draw a mean or a rank. */
   unavailableNote: string | null
@@ -58,7 +58,7 @@ export interface HabitatSruCloudPointEvidence {
 }
 
 export interface HabitatSruCategoryEvidence {
-  key: 'met' | 'deficit' | 'carence' | 'exempt' | 'near' | 'outside'
+  key: 'met' | 'deficit' | 'carence' | 'exempt' | 'entrant' | 'near' | 'outside'
   label: string
   count: number
   /** Accessible/visible-tooltip definition, never a new visible paragraph. */

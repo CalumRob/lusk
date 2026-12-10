@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
-import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
@@ -20,9 +19,7 @@ const statusIcons = { met: Check, deficit: X, carence: X }
 
 const status = computed(() => {
   const kind = props.evidence.status
-  // Inventory-missing entrants have no badge; a « Nouvel entrant » (L. 302-7
-  // exemption window) does, with the shared dot marker of non-deficit states.
-  if (!kind || (kind === 'entrant' && props.evidence.statusLabel !== HABITAT_SRU_COPY.levy.entrantLabel)) return null
+  if (!kind) return null
   return kind === 'discordant'
     ? { key: 'near', label: 'Proches*', marker: 'dot' as const }
     : { key: kind, label: habitatStatusBadge(props.evidence), ...(kind in statusIcons
@@ -212,14 +209,15 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
 @media (max-width: 760px) {
   .snapshot-opening { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 }
-/* Six owner labels cannot share one row inside the narrow status column without
- * touching. Keep the real table (name, headers, definitions, comparison counts)
- * and lay its cells out as three columns of two label-above-count pairs. The
- * wide breakpoint below 1280 keeps the original single header + count row. */
+/* Seven owner labels cannot share one row inside the narrow status column
+ * without touching. Keep the real table (name, headers, definitions,
+ * comparison counts) and lay its cells out as four columns of label-above-
+ * count pairs (4 + 3). Above 1280 the original single header + count row
+ * keeps all seven columns (labels wrap inside their own column). */
 @media (max-width: 1279px) {
   .snapshot-categories {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     column-gap: var(--space-3);
     row-gap: var(--space-2);
   }
@@ -235,12 +233,14 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   .snapshot-categories td:nth-child(2) { grid-area: 3 / 2; }
   .snapshot-categories th:nth-child(3) { grid-area: 2 / 3; }
   .snapshot-categories td:nth-child(3) { grid-area: 3 / 3; }
-  .snapshot-categories th:nth-child(4) { grid-area: 4 / 1; }
-  .snapshot-categories td:nth-child(4) { grid-area: 5 / 1; }
-  .snapshot-categories th:nth-child(5) { grid-area: 4 / 2; }
-  .snapshot-categories td:nth-child(5) { grid-area: 5 / 2; }
-  .snapshot-categories th:nth-child(6) { grid-area: 4 / 3; }
-  .snapshot-categories td:nth-child(6) { grid-area: 5 / 3; }
+  .snapshot-categories th:nth-child(4) { grid-area: 2 / 4; }
+  .snapshot-categories td:nth-child(4) { grid-area: 3 / 4; }
+  .snapshot-categories th:nth-child(5) { grid-area: 4 / 1; }
+  .snapshot-categories td:nth-child(5) { grid-area: 5 / 1; }
+  .snapshot-categories th:nth-child(6) { grid-area: 4 / 2; }
+  .snapshot-categories td:nth-child(6) { grid-area: 5 / 2; }
+  .snapshot-categories th:nth-child(7) { grid-area: 4 / 3; }
+  .snapshot-categories td:nth-child(7) { grid-area: 5 / 3; }
 }
 </style>
 <style>

@@ -60,7 +60,7 @@ export function isNouvelEntrant(c: HlmCommune, levyYear: number = SRU_LEVY_YEAR)
 }
 export const statusLabels: Record<HlmStatus, string> = {
   met: 'Objectif atteint', deficit: 'Déficitaire', carence: 'Carencée', exempt: 'Exemptée',
-  entrant: 'Inventaire non disponible', near: 'Proche du champ SRU', outside: 'Hors champ SRU',
+  entrant: 'Nouvel entrant', near: 'Proche du champ SRU', outside: 'Hors champ SRU',
   unknown: 'Proximité à vérifier', discordant: 'Statut et taux discordants',
 }
 export const statusOrder: HlmStatus[] = ['met', 'deficit', 'carence', 'exempt', 'entrant', 'discordant', 'near', 'outside', 'unknown']
@@ -68,6 +68,10 @@ export function statusOf(c: HlmCommune): HlmStatus {
   if (!c.scope) return c.near === true ? 'near' : c.near === false ? 'outside' : 'unknown'
   if (c.exempt) return 'exempt'
   if (c.carence) return 'carence'
+  // Nouvel entrant (L. 302-7 window) wins over deficit/met: no window
+  // entrant is carencée in the fixture, and carence above still wins if one
+  // ever were. The residual inventory-missing fallback also lands here.
+  if (isNouvelEntrant(c)) return 'entrant'
   if (c.compliance === 'conforme_flag_below_published_target') return 'discordant'
   if (c.deficit === true) return 'deficit'
   if (c.deficit === false && c.legalRate !== null) return 'met'
