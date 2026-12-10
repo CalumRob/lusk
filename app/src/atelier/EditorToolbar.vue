@@ -583,12 +583,109 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" :aria-label="FIGURE_COULEUR_REPERE_LABEL" @mousedown.prevent @click="toggle('figureColor')">{{ FIGURE_COULEUR_REPERE_LABEL }} <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong)' }"></span></button>
               </div>
 
+              <!-- Panneaux de couleur DANS la section (#1369) : jamais flottants au pied
+                   de la boîte, où le défilement propre les cachait sous le pli. -->
+              <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
+                <div class="ed-swatches">
+                  <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
+                </div>
+                <div class="ed-panel__actions">
+                  <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
+                  <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @change="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
+                </div>
+              </div>
+
               <div v-if="figureColourCell || estFigureBarres" class="ed-scale" aria-label="Échelle de couleur">
                 <div class="ed-field">
                   <span class="ed-panel__label">{{ FIGURE_TEINTES_LABEL }}</span>
                   <button type="button" class="ed-scale__barre" :aria-expanded="ouvert === 'figureScale'" :aria-label="FIGURE_TEINTES_LABEL" @mousedown.prevent @click="toggle('figureScale')">
                     <EchelleCouleurBar :colors="barreCouleurs" :mode="echelle.mode" compact />
                   </button>
+                </div>
+
+                <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
+                  <template v-if="!categoriel">
+                    <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
+                    <div class="ed-presets">
+                      <button
+                        v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
+                        :key="preset.id"
+                        type="button"
+                        class="ed-preset"
+                        :aria-pressed="echelle.preset === preset.id"
+                        @mousedown.prevent
+                        @click="choisirPreset(preset)"
+                      >
+                        <span class="ed-preset__label">{{ preset.label }}</span>
+                        <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
+                      </button>
+                    </div>
+                    <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
+                    <div class="ed-presets">
+                      <button
+                        v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
+                        :key="preset.id"
+                        type="button"
+                        class="ed-preset"
+                        :aria-pressed="echelle.preset === preset.id"
+                        @mousedown.prevent
+                        @click="choisirPreset(preset)"
+                      >
+                        <span class="ed-preset__label">{{ preset.label }}</span>
+                        <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
+                      </button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <span class="ed-panel__label">{{ FIGURE_PALETTES_LABEL }}</span>
+                    <div class="ed-presets">
+                      <button
+                        v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
+                        :key="palette.id"
+                        type="button"
+                        class="ed-preset"
+                        @mousedown.prevent
+                        @click="choisirPalette(palette.id)"
+                      >
+                        <span class="ed-preset__label">{{ palette.label }}</span>
+                        <EchelleCouleurBar :colors="palette.colors" compact />
+                      </button>
+                    </div>
+                  </template>
+
+                  <button
+                    type="button"
+                    class="ed-preset ed-preset--custom"
+                    :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
+                    @mousedown.prevent
+                    @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
+                  >{{ FIGURE_PERSONNALISE_LABEL }}</button>
+                  <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
+                    <div class="ed-swatches">
+                      <button
+                        v-for="c in COULEURS_PREDEFINIES"
+                        :key="c.value"
+                        type="button"
+                        class="ed-swatch"
+                        :style="{ background: c.value }"
+                        :title="c.label"
+                        :aria-label="`${libelleTeinte(teinteActive)} : ${c.label}`"
+                        @mousedown.prevent
+                        @click="setTeinte(teinteActive, c.value)"
+                      />
+                    </div>
+                    <div class="ed-segmented ed-segmented--three">
+                      <button v-for="(teinte, index) in teintesPerso" :key="index" type="button" class="ed-btn ed-btn--text" :aria-pressed="teinteActive === index" @mousedown.prevent @click="teinteActive = index">
+                        {{ libelleTeinte(index) }} <span class="ed-swatch ed-swatch--inline" :style="{ background: teinte }"></span>
+                      </button>
+                    </div>
+                    <div class="ed-scale__colors">
+                      <label v-for="(teinte, index) in teintesPerso" :key="index" class="ed-custom-color">
+                        {{ libelleTeinte(index) }}
+                        <input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" />
+                      </label>
+                    </div>
+                  </template>
                 </div>
 
                 <template v-if="!categoriel">
@@ -633,6 +730,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
                       <span>{{ cat.label }}</span>
                     </button>
                   </div>
+                  <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
+                    <div class="ed-swatches">
+                      <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
+                    </div>
+                    <div class="ed-panel__actions">
+                      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
+                      <label class="ed-custom-color">Personnalisée… <input type="color" @change="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -657,112 +763,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
           </div>
         </div>
       </div>
-    </div>
-
-    <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
-      <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
-        </div>
-      <div class="ed-panel__actions">
-        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @change="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
-      </div>
-    </div>
-
-    <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
-      <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
-        </div>
-      <div class="ed-panel__actions">
-        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" @change="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
-      </div>
-    </div>
-
-
-    <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
-      <template v-if="!categoriel">
-        <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
-        <div class="ed-presets">
-          <button
-            v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
-            :key="preset.id"
-            type="button"
-            class="ed-preset"
-            :aria-pressed="echelle.preset === preset.id"
-            @mousedown.prevent
-            @click="choisirPreset(preset)"
-          >
-            <span class="ed-preset__label">{{ preset.label }}</span>
-            <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-          </button>
-        </div>
-        <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
-        <div class="ed-presets">
-          <button
-            v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
-            :key="preset.id"
-            type="button"
-            class="ed-preset"
-            :aria-pressed="echelle.preset === preset.id"
-            @mousedown.prevent
-            @click="choisirPreset(preset)"
-          >
-            <span class="ed-preset__label">{{ preset.label }}</span>
-            <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-          </button>
-        </div>
-      </template>
-      <template v-else>
-        <span class="ed-panel__label">{{ FIGURE_PALETTES_LABEL }}</span>
-        <div class="ed-presets">
-          <button
-            v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
-            :key="palette.id"
-            type="button"
-            class="ed-preset"
-            @mousedown.prevent
-            @click="choisirPalette(palette.id)"
-          >
-            <span class="ed-preset__label">{{ palette.label }}</span>
-            <EchelleCouleurBar :colors="palette.colors" compact />
-          </button>
-        </div>
-      </template>
-
-      <button
-        type="button"
-        class="ed-preset ed-preset--custom"
-        :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
-        @mousedown.prevent
-        @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
-      >{{ FIGURE_PERSONNALISE_LABEL }}</button>
-      <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
-        <div class="ed-swatches">
-          <button
-            v-for="c in COULEURS_PREDEFINIES"
-            :key="c.value"
-            type="button"
-            class="ed-swatch"
-            :style="{ background: c.value }"
-            :title="c.label"
-            :aria-label="`${libelleTeinte(teinteActive)} : ${c.label}`"
-            @mousedown.prevent
-            @click="setTeinte(teinteActive, c.value)"
-          />
-        </div>
-        <div class="ed-segmented ed-segmented--three">
-          <button v-for="(teinte, index) in teintesPerso" :key="index" type="button" class="ed-btn ed-btn--text" :aria-pressed="teinteActive === index" @mousedown.prevent @click="teinteActive = index">
-            {{ libelleTeinte(index) }} <span class="ed-swatch ed-swatch--inline" :style="{ background: teinte }"></span>
-          </button>
-        </div>
-        <div class="ed-scale__colors">
-          <label v-for="(teinte, index) in teintesPerso" :key="index" class="ed-custom-color">
-            {{ libelleTeinte(index) }}
-            <input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" />
-          </label>
-        </div>
-      </template>
     </div>
 
     <div v-if="ouvert === 'textColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du texte">

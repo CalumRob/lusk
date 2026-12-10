@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
-import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import { PRESETS_ECHELLES_DIVERGENTES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 
@@ -201,6 +201,43 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     ;(personnalisee.element as HTMLInputElement).value = '#abcdef'
     await personnalisee.trigger('change')
     expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#abcdef'])
+    // Le panneau de catégorie vit DANS la section Couleurs, jamais flottant (#1369).
+    const section = w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
+    expect(section.find('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
+  })
+
+  it('les panneaux de couleur sont DANS la section Couleurs ; divergent et Continu se règlent sur un Nuage numérique (#1369)', async () => {
+    const nuageCouleur: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell, colour: cell }, display: displayedByDefault(), texts: {},
+    }
+    const w = monter(nuageCouleur, { figureColourType: 'numerique', figureColourDomain: { min: 0, max: 100 } })
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
+    const sectionCouleurs = () => w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
+    await w.find('.ed-scale__barre').trigger('click')
+    expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
+
+    const divergent = PRESETS_ECHELLES_DIVERGENTES.find((p) => p.id === 'corail-indigo')!
+    await w.findAll('.ed-preset').find((b) => b.text().includes(divergent.label))!.trigger('click')
+    const apresPreset = (w.emitted('setFigureColours')!.at(-1)![0] as any)
+    expect(apresPreset.categories).toBeNull()
+    expect(apresPreset.scale).toMatchObject({ preset: 'corail-indigo', mode: 'classes' })
+    // Le panneau se referme sur le choix, la section reste la place des réglages.
+    expect(w.find('.ed-panel--echelle').exists()).toBe(false)
+
+    await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresPreset.scale } } } })
+    await w.findAll('.ed-segmented button').find((b) => b.text().trim() === 'Continu')!.trigger('click')
+    const apresContinu = (w.emitted('setFigureColours')!.at(-1)![0] as any)
+    expect(apresContinu.scale).toMatchObject({ preset: 'corail-indigo', mode: 'continu' })
+
+    await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresContinu.scale } } } })
+    await w.find('button.ed-reglages').trigger('click')
+    await w.findAll('.ed-segmented button').find((b) => b.text().trim().startsWith('Zéro'))!.trigger('click')
+    const apresCentre = (w.emitted('setFigureColours')!.at(-1)![0] as any)
+    expect(apresCentre.scale).toMatchObject({ preset: 'corail-indigo', mode: 'continu', center: { kind: 'zero' } })
+    // Aucun panneau de couleur hors de la section.
+    expect(w.findAll('.ed-panel--colors').every((p) => p.exists())).toBe(true)
+    expect(sectionCouleurs().findAll('.ed-panel--colors').length).toBeGreaterThanOrEqual(w.findAll('.ed-panel--colors').length)
   })
 
   it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
