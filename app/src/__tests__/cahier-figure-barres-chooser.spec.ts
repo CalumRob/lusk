@@ -170,6 +170,35 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     w.unmount()
   })
 
+  it('une Cellule sans défaut déclaré exige le choix de chaque coordonnée (#1369 r10)', async () => {
+    const decouverte = [
+      ...discovery,
+      {
+        resource_id: 'sans_defaut', theme_id: 'demographie', label: 'Indicateur sans défaut', unit: '%',
+        allowed_levels: ['commune', 'region'],
+        cellule: {
+          coordinates: [
+            { name: 'detail', values: [{ value: 'a', label: 'Choix A' }, { value: 'b', label: 'Choix B' }] },
+          ],
+          // pas de default_point : rien n'est présélectionné
+        },
+      },
+    ] as any
+    const w = monter({ discovery: decouverte })
+    await flushPromises()
+    await itemParTexte(w, 'Indicateur sans défaut')!.trigger('click')
+    await flushPromises()
+    const boutonsAjouter = () => w.findAll('.choix-donnees__detail-actions button').filter((b) => b.text() === 'Ajouter')
+    expect(boutonsAjouter()).toHaveLength(0)
+    await w.findAll('.choix-donnees__valeur').find((b) => b.text() === 'Choix B')!.trigger('click')
+    expect(boutonsAjouter()).toHaveLength(1)
+    await boutonsAjouter()[0]!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-barre]')).toHaveLength(1)
+    expect(w.find('[data-panneau] [data-valeur]').text()).toBe('42 %')
+    w.unmount()
+  })
+
   it('une Cellule à détails attend « Ajouter » puis entre dans la pile', async () => {
     const w = monter()
     await itemParTexte(w, 'Structure par âge')!.trigger('click')

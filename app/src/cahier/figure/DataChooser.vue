@@ -388,13 +388,14 @@ function chooseResource(hit: ResourceHit): void {
   for (const coord of r.cellule?.coordinates ?? []) {
     const fromSearch = hit.preselect && hit.preselect.coordinate === coord.name ? hit.preselect.value : null
     const fromDefault = r.cellule?.default_point?.[coord.name]
-    const fromFirst = coord.values[0]?.value
-    const chosen = fromSearch ?? fromDefault ?? fromFirst
+    // Sans défaut déclaré (ex. AEDAR, `default_point: null`), rien n'est
+    // présélectionné : l'auteur choisit chaque coordonnée (#1369).
+    const chosen = fromSearch ?? fromDefault ?? null
     if (chosen) coords[coord.name] = chosen
   }
   draftCoords.value = coords
   detailFilters.value = {}
-  // Indicators with details: stay and show details (defaults preselected).
+  // Indicators with details: stay and show details (declared defaults preselected).
   // Indicators without details: apply and move on at once.
   const hasDetails = (r.cellule?.coordinates ?? []).length > 0
   if (estBarres.value) {
