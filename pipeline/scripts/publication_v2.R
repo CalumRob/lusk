@@ -23,6 +23,32 @@ usage <- paste0(
   "[--hash=<sha256>] [--dry-run] [--repertoire=<dossier>]\n",
   "Connexion : LUSK_V2_HOST/PORT/DB/USER/SCHEMA, mot de passe par libpq ")
 
+# Les options communes de `publish` et `publish-reference` : un seul
+# parseur (hash collé ou séparé, dry-run, répertoire). Toute autre option
+# est un refus bruyant avec l'usage.
+lire_options_publication <- function(reste, usage) {
+  hash <- NULL
+  dry_run <- FALSE
+  repertoire <- repertoire_formes_v2()
+  i <- 1L
+  while (i <= length(reste)) {
+    a <- reste[[i]]
+    if (startsWith(a, "--hash=")) {
+      hash <- sub("^--hash=", "", a)
+    } else if (identical(a, "--hash") && i < length(reste)) {
+      i <- i + 1L; hash <- reste[[i]]
+    } else if (identical(a, "--dry-run")) {
+      dry_run <- TRUE
+    } else if (startsWith(a, "--repertoire=")) {
+      repertoire <- sub("^--repertoire=", "", a)
+    } else {
+      stop("option inconnue : ", a, "\n", usage, call. = FALSE)
+    }
+    i <- i + 1L
+  }
+  list(hash = hash, dry_run = dry_run, repertoire = repertoire)
+}
+
 if (!length(args)) stop(usage, call. = FALSE)
 
 if (identical(args[[1]], "install-schema")) {
@@ -37,54 +63,16 @@ if (identical(args[[1]], "install-schema")) {
 } else if (identical(args[[1]], "publish")) {
   if (length(args) < 2L) stop(usage, call. = FALSE)
   resource_id <- args[[2]]
-  reste <- args[-c(1L, 2L)]
-  hash <- NULL
-  dry_run <- FALSE
-  repertoire <- repertoire_formes_v2()
-  i <- 1L
-  while (i <= length(reste)) {
-    a <- reste[[i]]
-    if (startsWith(a, "--hash=")) {
-      hash <- sub("^--hash=", "", a)
-    } else if (identical(a, "--hash") && i < length(reste)) {
-      i <- i + 1L; hash <- reste[[i]]
-    } else if (identical(a, "--dry-run")) {
-      dry_run <- TRUE
-    } else if (startsWith(a, "--repertoire=")) {
-      repertoire <- sub("^--repertoire=", "", a)
-    } else {
-      stop("option inconnue : ", a, "\n", usage, call. = FALSE)
-    }
-    i <- i + 1L
-  }
-  publier_ressource_v2(resource_id, hash = hash, repertoire = repertoire,
-                       dry_run = dry_run)
+  opt <- lire_options_publication(args[-c(1L, 2L)], usage)
+  publier_ressource_v2(resource_id, hash = opt$hash,
+                       repertoire = opt$repertoire, dry_run = opt$dry_run)
 } else if (identical(args[[1]], "publish-reference")) {
-  reste <- args[-1L]
-  hash <- NULL
-  dry_run <- FALSE
-  repertoire <- repertoire_formes_v2()
-  i <- 1L
-  while (i <= length(reste)) {
-    a <- reste[[i]]
-    if (startsWith(a, "--hash=")) {
-      hash <- sub("^--hash=", "", a)
-    } else if (identical(a, "--hash") && i < length(reste)) {
-      i <- i + 1L; hash <- reste[[i]]
-    } else if (identical(a, "--dry-run")) {
-      dry_run <- TRUE
-    } else if (startsWith(a, "--repertoire=")) {
-      repertoire <- sub("^--repertoire=", "", a)
-    } else {
-      stop("option inconnue : ", a, "\n", usage, call. = FALSE)
-    }
-    i <- i + 1L
-  }
-  res <- resoudre_reference_v2(hash = hash, repertoire = repertoire)
+  opt <- lire_options_publication(args[-1L], usage)
+  res <- resoudre_reference_v2(hash = opt$hash, repertoire = opt$repertoire)
   con <- connexion_v2()
   on.exit(DBI::dbDisconnect(con))
   publier_reference_v2(con, res$chemin, res$descripteur_chemin,
-                       hash_attendu = res$hash, dry_run = dry_run)
+                       hash_attendu = res$hash, dry_run = opt$dry_run)
 } else {
   stop("sous-commande inconnue : ", args[[1]], "\n", usage, call. = FALSE)
 }
