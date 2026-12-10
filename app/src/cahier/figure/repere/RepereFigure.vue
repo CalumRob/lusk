@@ -15,7 +15,8 @@ const props = defineProps<{
   axis: FigureRepereAxis
   /** La position du repère le long de son axe, en coordonnées du tracé. */
   at: number
-  label: string
+  /** Le libellé écrit par l'auteur ; absent ou blanc = la ligne seule. */
+  label?: string
   /** Les bornes du tracé, en coordonnées du tracé. */
   plot: { left: number; top: number; right: number; bottom: number }
 }>()
@@ -52,7 +53,7 @@ const texte = computed(() => {
 <template>
   <g class="cahier-repere" data-repere aria-hidden="true">
     <line v-bind="ligne" />
-    <text :x="texte.x" :y="texte.y" :text-anchor="texte.anchor">{{ label }}</text>
+    <text v-if="label?.trim()" :x="texte.x" :y="texte.y" :text-anchor="texte.anchor">{{ label.trim() }}</text>
   </g>
 </template>
 

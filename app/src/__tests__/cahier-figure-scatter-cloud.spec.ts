@@ -54,7 +54,7 @@ const POINTS: readonly CahierScatterPoint[] = [
 interface MountOptions {
   points?: readonly CahierScatterPoint[]
   references?: readonly { axis: 'x' | 'y'; value: number }[]
-  repere?: { axis: 'x' | 'y'; value: number; label: string } | null
+  repere?: { axis: 'x' | 'y'; value: number; label?: string } | null
   focalText?: string | null
   domainValues?: readonly number[]
   xMaximum?: number
@@ -389,6 +389,15 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     const sans = mountCloud()
     expect(sans.wrapper.find('[data-repere]').exists()).toBe(false)
     sans.wrapper.unmount()
+  })
+
+  it('un repère sans libellé dessine la ligne seule, aucun texte (#1369)', () => {
+    const { wrapper } = mountCloud({ repere: { axis: 'y', value: 20 } })
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    expect(repere.find('line').exists()).toBe(true)
+    expect(repere.find('text').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {

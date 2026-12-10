@@ -104,13 +104,13 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await champ.trigger('change')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 42, label: 'Cible', axis: 'y' } }])
     const libelle = w.find('[data-repere="libelle"]')
-    // Sans libellé écrit, le placeholder est le libellé par défaut (valeur + unité).
-    expect(libelle.attributes('placeholder')).toBe('7 %')
+    // Sans libellé écrit, aucun placeholder : le libellé naît vide (#1369).
+    expect(libelle.attributes('placeholder')).toBeUndefined()
     expect((libelle.element as HTMLInputElement).value).toBe('Cible')
     ;(libelle.element as HTMLInputElement).value = 'But'
     await libelle.trigger('change')
     expect(w.emitted('setFigureBars')![1]).toEqual([{ repere: { value: 7, label: 'But', axis: 'y' } }])
-    // Vider le champ retire le libellé : retour au libellé par défaut.
+    // Vider le champ retire le libellé stocké : la ligne seule se dessine.
     ;(libelle.element as HTMLInputElement).value = '  '
     await libelle.trigger('change')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ repere: { value: 7, axis: 'y' } }])
@@ -217,7 +217,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     const libelle = w.find('[data-repere="libelle"]')
     // Même largeur de champ que les autres valeurs numériques de la boîte.
     expect(w.find('[data-repere="valeur"]').classes()).not.toContain('ed-field__input--fluide')
-    expect(libelle.attributes('placeholder')).toBe('50 %')
+    expect(libelle.attributes('placeholder')).toBeUndefined()
     ;(libelle.element as HTMLInputElement).value = 'Seuil'
     await libelle.trigger('change')
     expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 50, label: 'Seuil', axis: 'y' }])

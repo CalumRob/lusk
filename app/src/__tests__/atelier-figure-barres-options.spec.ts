@@ -122,7 +122,12 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     await settle()
     const repere = wrapper.find('[data-repere]')
     expect(repere.exists()).toBe(true)
-    expect(repere.text()).toContain('7')
+    // Sans libellé écrit : la ligne seule, aucun texte (#1369).
+    expect(repere.find('line').exists()).toBe(true)
+    expect(repere.find('text').exists()).toBe(false)
+    vm.toolbarActions.setFigureRepere({ value: 7, label: 'Seuil', axis: 'y' })
+    await settle()
+    expect(wrapper.find('[data-repere] text').text()).toBe('Seuil')
     vm.toolbarActions.setFigureRepere(null)
     await settle()
     expect(wrapper.find('[data-repere]').exists()).toBe(false)

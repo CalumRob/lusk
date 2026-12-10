@@ -18,7 +18,6 @@ import {
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_MISSING_ROW,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
-import { libelleRepereParDefaut } from '../repere/libelle'
 import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../grammar'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../modelePartage'
@@ -349,7 +348,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       repere: barsSpec.repere
         ? {
           value: barsSpec.repere.value,
-          label: barsSpec.repere.label?.trim() || libelleRepereParDefaut(barsSpec.repere.value, unite),
+          ...(barsSpec.repere.label?.trim() ? { label: barsSpec.repere.label.trim() } : {}),
           axis: barsSpec.repere.axis ?? (barsSpec.orientation === 'colonnes' ? 'y' : 'x'),
         }
         : null,

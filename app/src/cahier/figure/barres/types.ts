@@ -128,7 +128,7 @@ export interface FigureBarsModel {
   percentScale: boolean
   inclineLabels: boolean
   barWidth: FigureBarWidth
-  repere: { value: number; label: string; axis: FigureRepereAxis } | null
+  repere: { value: number; label?: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
   /** La part commune des noms, portée par le titre de l'axe des catégories. */

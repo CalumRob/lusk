@@ -38,9 +38,10 @@ const keys = (group: Set<string> | null, focal: string | null = null) => compose
   .points.map((point) => point.key).sort()
 
 describe('nuage — repère partagé (#1369)', () => {
-  it('résout le repère : libellé par défaut = valeur formatée, axe Y par défaut', () => {
+  it('résout le repère : aucun libellé par défaut (ligne seule), axe Y par défaut', () => {
     const model = composeFigure({ spec: { ...spec, repere: { value: 2 } }, reference, cohorts, discovery })
-    expect(model.repere).toEqual({ value: 2, label: '2', axis: 'y' })
+    expect(model.repere).toEqual({ value: 2, axis: 'y' })
+    expect(model.repere!.label).toBeUndefined()
     const personnalise = composeFigure({ spec: { ...spec, repere: { value: 2, label: ' Seuil ', axis: 'x' } }, reference, cohorts, discovery })
     expect(personnalise.repere).toEqual({ value: 2, label: 'Seuil', axis: 'x' })
     expect(composeFigure({ spec, reference, cohorts, discovery }).repere).toBeUndefined()

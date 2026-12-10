@@ -63,7 +63,7 @@ const props = withDefaults(defineProps<{
   /** Reference lines at data values, drawn clipped to the plot. */
   references?: readonly CahierScatterReference[]
   /** Le repère partagé (#1369) : une ligne sur l'axe des valeurs, au-dessus des points. */
-  repere?: { axis: FigureRepereAxis; value: number; label: string } | null
+  repere?: { axis: FigureRepereAxis; value: number; label?: string } | null
   /** Text drawn beside the first focal point; null draws none. */
   focalText?: string | null
   /** Values the full-view domain must contain. */

@@ -1,16 +1,14 @@
 <script setup lang="ts">
 /**
  * Le bloc « Ligne de repère » de la boîte à outils (#1369), partagé : case
- * d'activation, valeur, libellé. Sans libellé écrit, le champ montre le
- * libellé par défaut (valeur formatée avec son unité) en placeholder ; le
- * vider y revient. Émet le repère complet, ou `null` pour le retirer.
+ * d'activation, valeur, libellé. Le libellé naît VIDE : sans texte écrit, la
+ * ligne seule se dessine ; vider le champ retire le libellé stocké. Émet le
+ * repère complet, ou `null` pour le retirer.
  */
-import { computed } from 'vue'
-
 import {
   FIGURE_BARRES_REPERE_LABEL, FIGURE_BARRES_REPERE_LIBELLE_LABEL, FIGURE_BARRES_REPERE_VALEUR_LABEL,
 } from '@/cahier/content'
-import { libelleRepereParDefaut, valeurRepereParDefaut } from './libelle'
+import { valeurRepereParDefaut } from './libelle'
 import type { FigureRepere, FigureRepereAxis } from './types'
 
 const props = defineProps<{
@@ -23,9 +21,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ change: [repere: FigureRepere | null] }>()
-
-const libelleParDefaut = computed(() =>
-  props.repere ? libelleRepereParDefaut(props.repere.value, props.unite) : '')
 
 function avec(axisDefaut: FigureRepereAxis): FigureRepere['axis'] {
   return props.repere?.axis ?? axisDefaut
@@ -80,7 +75,6 @@ function onLibelle(ev: Event): void {
           data-repere="libelle"
           type="text"
           maxlength="80"
-          :placeholder="libelleParDefaut"
           :value="repere.label ?? ''"
           @change="onLibelle"
         />
