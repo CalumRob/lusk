@@ -143,6 +143,9 @@ class V2ConfigError(ValueError):
 # (`publication_v2.R: parametres_connexion_v2`); password only via libpq passfile.
 
 _SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+_SLUG_RE = re.compile(r"^[a-z0-9_]+$")
+_SOURCE_FIELDS = {"source_id", "vintage_id", "observation_date",
+                  "publication_date", "license", "attribution"}
 
 
 @dataclass(frozen=True)
@@ -202,8 +205,16 @@ def create_pool(config: Optional[V2Config] = None) -> ConnectionPool:
 
 @lru_cache(maxsize=1)
 def pool() -> ConnectionPool:
-    """The process pool, built lazily on first use (import touches no DB/config)."""
-    return create_pool()
+    """The process pool, built lazily on first use (import touches no DB/config).
+
+    An invalid ``LUSK_V2_*`` environment surfaces here — at first use, never at
+    import — as the typed 503 ``database_unavailable`` the routes will answer.
+    """
+    try:
+        return create_pool()
+    except V2ConfigError as exc:
+        raise DatabaseUnavailableError(
+            "the v2 database configuration is invalid") from exc
 
 
 def get_reader() -> "V2Reader":
@@ -262,6 +273,24 @@ def etag_targets(set_id: str, reference_version: str,
     return _quoted_sha256("\n".join(lines))
 
 
+def validate_filter_pairs(pairs: Iterable[tuple]) -> tuple:
+    """Validate ``(axis, key)`` filter pairs: each axis at most once.
+
+    PR2 calls this on the raw query params before building a dict (a dict would
+    silently drop a repeated axis); the reader calls it on its canonical pairs.
+    A repeated axis is the typed 422 ``axis_not_declared`` error.
+    """
+    seen = set()
+    validated = []
+    for axis, key in pairs:
+        if axis in seen:
+            raise AxisNotDeclaredError(
+                f"duplicate axis filter: {axis!r}", axis=axis)
+        seen.add(axis)
+        validated.append((axis, key))
+    return tuple(validated)
+
+
 def etag_values(content_hash: str, target_set: str,
                 selected_filters: Iterable[tuple]) -> str:
     """Strong ETag for a values body, computable *before* fetching any cell.
@@ -269,14 +298,11 @@ def etag_values(content_hash: str, target_set: str,
     ``selected_filters`` is an iterable of ``(axis, key)`` pairs already in
     descriptor-axis order (see :meth:`V2Reader.resolve_values`); the same content
     hash with the same canonical request yields the same representation because
-    ``publish`` replaces rows and hash atomically. Duplicate axes are rejected.
+    ``publish`` replaces rows and hash atomically. Duplicate axes are rejected
+    with the typed axis error (:func:`validate_filter_pairs`).
     """
     parts = [content_hash, target_set]
-    seen = set()
-    for axis, key in selected_filters:
-        if axis in seen:
-            raise ValueError(f"duplicate axis filter: {axis!r}")
-        seen.add(axis)
+    for axis, key in validate_filter_pairs(selected_filters):
         parts.append(f"{axis}={key}")
     return _quoted_sha256("|".join(parts))
 
@@ -305,23 +331,29 @@ def containment_keys(selected_filters: Iterable[tuple]) -> tuple:
     return tuple(f"{axis}:{key}" for axis, key in selected_filters)
 
 
-def parse_coordinate(raw_coordinate: Sequence[str],
-                     axis_names: Sequence[str]) -> dict:
-    """Strip ``axis:`` prefixes, verifying the exact declared axis sequence.
+def parse_coordinate(raw_coordinate: Sequence[str], axes: Sequence[Mapping]) -> dict:
+    """Strip ``axis:`` prefixes, verifying axis order *and* key membership.
 
+    ``axes`` is the descriptor's axes list (``{"name", "keys"}`` entries).
     Containment on prefixed keys is already exact (axis names unique, keys cannot
-    contain ``:``); this is the shaping-time integrity assertion on detoasted rows.
+    contain ``:``); this is the shaping-time integrity assertion on detoasted rows:
+    prefix sequence equals the declared axes and every bare key is declared for
+    its axis, so row sorting downstream can never KeyError.
     """
-    if len(raw_coordinate) != len(axis_names):
+    if len(raw_coordinate) != len(axes):
         raise V2IntegrityError(
-            f"coordinate {list(raw_coordinate)!r} does not match {len(axis_names)} axes")
+            f"coordinate {list(raw_coordinate)!r} does not match {len(axes)} axes")
     coordinate = {}
-    for raw, axis in zip(raw_coordinate, axis_names):
+    for raw, axis in zip(raw_coordinate, axes):
+        name = axis["name"]
         prefix, sep, key = raw.partition(":")
-        if not sep or prefix != axis or not key:
+        if not sep or prefix != name or not key:
             raise V2IntegrityError(
-                f"coordinate key {raw!r} is not prefixed by declared axis {axis!r}")
-        coordinate[axis] = key
+                f"coordinate key {raw!r} is not prefixed by declared axis {name!r}")
+        if key not in axis["keys"]:
+            raise V2IntegrityError(
+                f"coordinate key {raw!r} is not a declared key of axis {name!r}")
+        coordinate[name] = key
     return coordinate
 
 
@@ -423,8 +455,6 @@ ORDER BY r.resource_id
 
 _SQL_TARGET_SET = "SELECT target_set_id, set_id FROM target_set WHERE set_id = %s"
 
-_SQL_TARGET_SET_BY_ID = "SELECT target_set_id, set_id FROM target_set WHERE target_set_id = %s"
-
 _SQL_MEMBERS = """
 SELECT t.territory_type, t.territory_id, t.name, t.department_id, t.epci_id,
        t.density_class_code, t.littoral_code
@@ -464,8 +494,11 @@ WHERE source_set_id = ANY(%s)
 
 _SQL_SOURCE_VERSIONS = """
 SELECT source_version_id, source_id, vintage_id FROM source_version
-WHERE source_version_id = ANY(%s)
 """
+# NB: the whole source-version dictionary, like the R reader
+# (`lire_ressource_v2` reads every source_version row). The dictionary is small,
+# and resolution must cover *every* descriptor set — a filtered read serving only
+# set 1 of [[1], [2]] would otherwise false-503 on set 2's unused version.
 
 _MEMBER_FIELDS = ("territory_type", "territory_id", "name", "department_id",
                   "epci_id", "density_class_code", "littoral_code")
@@ -523,8 +556,11 @@ class V2Reader:
         for row in connection.execute(_SQL_CATALOGUE).fetchall():
             (resource_id, descriptor, content_hash, reference_version,
              row_count, element_count, published_at, target_set) = row
+            parsed = _as_descriptor(descriptor)
+            self._cross_check_descriptor(parsed, resource_id,
+                                         reference_version, target_set)
             resources.append({
-                "descriptor": _as_descriptor(descriptor),
+                "descriptor": parsed,
                 "content_hash": content_hash,
                 "reference_version": reference_version,
                 "target_set": target_set,
@@ -558,9 +594,10 @@ class V2Reader:
                        filters: Optional[Mapping[str, str]] = None) -> PreparedValues:
         """Validate a values request without touching any ``cell`` array.
 
-        Order: resource (404) → descriptor cross-checks (503) → live reference
-        present (503) → stale refusal (409) → set resolution (404) → axis/key
-        validation (422/404). The returned object carries the request's ETag.
+        Order (design §5): resource (404) → descriptor cross-checks (503) →
+        set resolution (404) → axis/key validation (422/404) → live reference
+        present (503) → stale refusal (409). The returned object carries the
+        request's ETag.
         """
         with self._transaction() as connection:
             return self._resolve_values(connection, resource_id,
@@ -574,17 +611,9 @@ class V2Reader:
         descriptor = _as_descriptor(raw_descriptor)
         self._cross_check_descriptor(descriptor, resource_id, reference_version, set_slug)
 
-        version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
-        if version_row is None:
-            raise DatabaseUnavailableError("no live territory reference is published")
-        live_version = version_row[0]
-        if reference_version != live_version:
-            raise StaleReferenceError(
-                f"resource {resource_id!r} is aligned to reference "
-                f"{reference_version!r}, the live reference is {live_version!r}",
-                resource_reference_version=reference_version,
-                reference_version=live_version)
-
+        # Precedence (design §5): resource → descriptor → set → axes/keys →
+        # stale → ETag. A malformed request is refused as malformed even when
+        # the resource also happens to be stale.
         if target_set is None:
             resolved_set_id, resolved_slug = set_id_db, set_slug
         else:
@@ -617,6 +646,18 @@ class V2Reader:
                         axis=axis["name"], key=key)
                 selected.append((axis["name"], key))
         selected = tuple(selected)
+
+        version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
+        if version_row is None:
+            raise DatabaseUnavailableError("no live territory reference is published")
+        live_version = version_row[0]
+        if reference_version != live_version:
+            raise StaleReferenceError(
+                f"resource {resource_id!r} is aligned to reference "
+                f"{reference_version!r}, the live reference is {live_version!r}",
+                resource_reference_version=reference_version,
+                reference_version=live_version)
+
         return PreparedValues(
             resource_id=resource_id, content_hash=content_hash,
             reference_version=reference_version,
@@ -627,32 +668,79 @@ class V2Reader:
 
     @staticmethod
     def _cross_check_descriptor(descriptor, resource_id, reference_version, set_slug):
-        """The identity checks ``lire_ressource_v2`` makes: row ↔ descriptor."""
+        """Structural validation of everything the reader relies on, then the
+        identity checks ``lire_ressource_v2`` makes: row ↔ descriptor.
+
+        A published DB can only hold descriptors ``publish`` validated, so any
+        failure here is corruption — always :class:`V2IntegrityError`, never a
+        KeyError/TypeError leaking into shaping or sorting.
+        """
+        def fail(message):
+            raise V2IntegrityError(f"descriptor of {resource_id!r}: {message}")
+
         if not isinstance(descriptor, dict):
             raise V2IntegrityError(f"descriptor of {resource_id!r} is not an object")
-        if descriptor.get("resource_id") != resource_id:
+        for field in ("resource_id", "target_set", "reference_version"):
+            value = descriptor.get(field)
+            if not isinstance(value, str) or not value:
+                fail(f"{field} must be a non-empty string")
+        for field in ("resource_id", "target_set"):
+            if not _SLUG_RE.match(descriptor[field]):
+                fail(f"{field} must be a slug [a-z0-9_]: {descriptor[field]!r}")
+        if type(descriptor.get("composable")) is not bool:
+            fail("composable must be a boolean")
+        axes = descriptor.get("axes")
+        if not isinstance(axes, list):
+            fail("axes must be a list")
+        seen_axes = set()
+        for axis in axes:
+            if not isinstance(axis, dict) or set(axis) != {"name", "keys"}:
+                fail("each axis must be exactly {name, keys}")
+            if not isinstance(axis["name"], str) or not _SLUG_RE.match(axis["name"]):
+                fail(f"axis name must be a slug [a-z0-9_]: {axis['name']!r}")
+            if axis["name"] in seen_axes:
+                fail(f"duplicate axis name {axis['name']!r}")
+            seen_axes.add(axis["name"])
+            keys = axis["keys"]
+            if not isinstance(keys, list) or not keys or any(
+                    not isinstance(key, str) or not key or ":" in key
+                    for key in keys) or len(set(keys)) != len(keys):
+                fail(f"axis {axis['name']!r} keys must be a non-empty list "
+                     "of unique strings without ':'")
+        sources = descriptor.get("sources")
+        if not isinstance(sources, list) or not sources:
+            fail("sources must be a non-empty list")
+        for entry in sources:
+            if not isinstance(entry, dict) or set(entry) != _SOURCE_FIELDS:
+                fail(f"each source must carry exactly {sorted(_SOURCE_FIELDS)}")
+            for field in ("source_id", "vintage_id"):
+                if not isinstance(entry[field], str) or not entry[field]:
+                    fail(f"source {field} must be a non-empty string")
+            for field in ("observation_date", "publication_date",
+                          "license", "attribution"):
+                if entry[field] is not None and not isinstance(entry[field], str):
+                    fail(f"source {field} must be a string or null")
+        source_sets = descriptor.get("source_sets")
+        if not isinstance(source_sets, list) or not source_sets:
+            fail("source_sets must be a non-empty list")
+        for members in source_sets:
+            if not isinstance(members, list) or not members or any(
+                    type(index) is not int for index in members):
+                fail("each source set must be a non-empty list of integers")
+            if any(not 1 <= index <= len(sources) for index in members):
+                fail("a source set names an index outside sources[]")
+        if descriptor["resource_id"] != resource_id:
             raise V2IntegrityError(
-                f"descriptor resource_id {descriptor.get('resource_id')!r} "
+                f"descriptor resource_id {descriptor['resource_id']!r} "
                 f"disagrees with the resource row {resource_id!r}")
-        if descriptor.get("reference_version") != reference_version:
+        if descriptor["reference_version"] != reference_version:
             raise V2IntegrityError(
                 f"descriptor reference_version of {resource_id!r} disagrees "
                 "with the resource row")
-        if descriptor.get("target_set") != set_slug:
+        if descriptor["target_set"] != set_slug:
             raise V2IntegrityError(
                 f"descriptor target_set of {resource_id!r} disagrees "
                 "with the resource row")
-        if not isinstance(descriptor.get("composable"), bool):
-            raise V2IntegrityError(f"descriptor of {resource_id!r} has no composable flag")
-        axes = descriptor.get("axes")
-        if not isinstance(axes, list) or any(
-                not isinstance(axis, dict) or "name" not in axis or "keys" not in axis
-                for axis in axes):
-            raise V2IntegrityError(f"descriptor of {resource_id!r} has malformed axes")
-        for field in ("sources", "source_sets"):
-            if not isinstance(descriptor.get(field), list):
-                raise V2IntegrityError(
-                    f"descriptor of {resource_id!r} has no {field} list")
 
     def preflight_values(self, prepared: PreparedValues) -> PreparedValues:
         """Count matching rows and estimate the body size — no detoast.
@@ -702,12 +790,53 @@ class V2Reader:
         with self._transaction() as connection:
             return self._fetch_values(connection, prepared)
 
+    def values_body(self, prepared: PreparedValues) -> bytes:
+        """The final size stage, wired: fetch, serialize, authoritative check.
+
+        Serializes with :func:`serialize_body` (``allow_nan=False`` — a non-finite
+        number anywhere in the body is an integrity error, never invalid JSON on
+        the wire) and runs :func:`check_serialized_size`, so the 32 MiB limit is
+        enforced on the exact bytes PR2 will send. Returns the body bytes.
+        """
+        if prepared.estimated_bytes is None:
+            prepared = self.preflight_values(prepared)
+        payload = self.fetch_values(prepared)
+        try:
+            body = serialize_body(payload)
+        except ValueError as exc:
+            raise V2IntegrityError(
+                f"non-finite number in the serialized body of "
+                f"{prepared.resource_id!r}") from exc
+        elements = prepared.matched_rows * prepared.set_size
+        check_serialized_size(body, rows=prepared.matched_rows,
+                              elements=elements, axes=prepared.axis_names)
+        return body
+
     def _fetch_values(self, connection, prepared: PreparedValues) -> dict:
+        # Revalidate inside THIS transaction: fetch_values is PR2's post-304
+        # path and may run in a later snapshot than resolve/preflight. A
+        # republish or a new live reference landing in between must refuse
+        # here, never serve rows under a stale validator. (In values() the
+        # whole read is one snapshot and these rechecks are free.)
         row = connection.execute(_SQL_RESOURCE, (prepared.resource_id,)).fetchone()
-        if row is None or row[3] != prepared.content_hash \
-                or row[4] != prepared.reference_version:
+        if row is None:
             raise V2IntegrityError(
                 f"resource {prepared.resource_id!r} changed during the read; retry")
+        self._cross_check_descriptor(_as_descriptor(row[2]),
+                                     prepared.resource_id, row[4], row[1])
+        if row[3] != prepared.content_hash or row[4] != prepared.reference_version:
+            raise V2IntegrityError(
+                f"resource {prepared.resource_id!r} changed during the read; retry")
+        version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
+        if version_row is None:
+            raise DatabaseUnavailableError("no live territory reference is published")
+        if version_row[0] != prepared.reference_version:
+            raise StaleReferenceError(
+                f"resource {prepared.resource_id!r} is aligned to reference "
+                f"{prepared.reference_version!r}, the live reference is "
+                f"{version_row[0]!r}",
+                resource_reference_version=prepared.reference_version,
+                reference_version=version_row[0])
         if prepared.estimated_bytes is None:
             prepared = self._preflight_values(connection, prepared)
 
@@ -725,15 +854,16 @@ class V2Reader:
         composable = prepared.descriptor["composable"]
         shapes = []
         for coordinate_raw, values, numerators, denominators, codes, db_set_ids in cell_rows:
-            coordinate = parse_coordinate(coordinate_raw, prepared.axis_names)
+            coordinate = parse_coordinate(coordinate_raw,
+                                          prepared.descriptor["axes"])
             shape = {"coordinate": coordinate}
             if composable:
-                shape["numerators"] = self._numerics(numerators, codes, words,
+                shape["numerators"] = self._numerics(numerators, codes,
                                                      prepared.resource_id)
-                shape["denominators"] = self._numerics(denominators, codes, words,
+                shape["denominators"] = self._numerics(denominators, codes,
                                                        prepared.resource_id)
             else:
-                shape["values"] = self._numerics(values, codes, words,
+                shape["values"] = self._numerics(values, codes,
                                                  prepared.resource_id)
             try:
                 shape["statuses"] = [words[code] for code in codes]
@@ -766,7 +896,7 @@ class V2Reader:
         }
 
     @staticmethod
-    def _numerics(array, codes, _words, resource_id):
+    def _numerics(array, codes, resource_id):
         if array is None or len(array) != len(codes):
             raise V2IntegrityError(
                 f"misaligned numeric/status arrays in resource {resource_id!r}")
@@ -782,9 +912,9 @@ class V2Reader:
             return {}
         member_rows = connection.execute(
             _SQL_SOURCE_MEMBERS, (used_set_ids,)).fetchall()
-        version_ids = sorted({version_id for _set_id, version_id in member_rows})
-        version_rows = connection.execute(
-            _SQL_SOURCE_VERSIONS, (version_ids,)).fetchall()
+        # Whole dictionary (R parity in lire_ressource_v2): resolution covers
+        # every descriptor set, not only the sets this read happened to serve.
+        version_rows = connection.execute(_SQL_SOURCE_VERSIONS).fetchall()
         return source_set_index_by_db_id(descriptor, version_rows, member_rows)
 
     def values(self, resource_id: str, *, target_set: Optional[str] = None,

@@ -86,6 +86,7 @@ def build_world():
                 ("commune", "29001", "Alpha", "29", "242900077", None, "C"),
                 ("commune", "29002", "Beta", "29", None, "2", None),
             ]},
+            "vide": {"id": 3, "size": 0, "members": []},
         },
         "resources": {
             "densite": {
@@ -93,7 +94,6 @@ def build_world():
                 "content_hash": "aa" * 32, "reference_version": REF,
                 "row_count": 1, "element_count": 3,
                 "published_at": datetime(2026, 12, 1, 10, 30, tzinfo=timezone.utc),
-                "matched": 1,
                 "cells": [([], [12.5, None, 0.0], None, None, [1, 3, 1], [11, 11, 11])],
             },
             "part_passoires": {
@@ -102,7 +102,6 @@ def build_world():
                 "content_hash": "bb" * 32, "reference_version": REF,
                 "row_count": 1, "element_count": 3,
                 "published_at": "2026-12-02T09:00:00+00:00",
-                "matched": 1,
                 "cells": [([], None, [30.0, None, 7.0], [100.0, None, 10.0],
                            [1, 2, 1], [31, 32, 31])],
             },
@@ -112,7 +111,6 @@ def build_world():
                 "content_hash": "cc" * 32, "reference_version": REF,
                 "row_count": 3, "element_count": 9,
                 "published_at": "2026-12-03T09:00:00+00:00",
-                "matched": 3,
                 # deliberately undeclared order: the reader sorts C, A, B -> A, B, C
                 "cells": [
                     (["classe_dpe:C"], [3.0, 3.0, 3.0], None, None, [1, 1, 1], [11, 11, 11]),
@@ -126,7 +124,6 @@ def build_world():
                 "content_hash": "dd" * 32, "reference_version": REF,
                 "row_count": 4, "element_count": 12,
                 "published_at": "2026-12-04T09:00:00+00:00",
-                "matched": 2,  # the two A104 rows a ?typequ=A104 read would count
                 "cells": [
                     (["typequ:A104", "measure:m2"], [20.0, 20.0, 20.0], None, None,
                      [1, 1, 1], [11, 11, 11]),
@@ -135,9 +132,10 @@ def build_world():
                 ],
             },
         },
-        "source_versions": {7: ("insee", "2024"), 21: ("dpe", "2026-v1"),
-                            22: ("insee", "2024")},
-        "source_members": {11: [7], 31: [21, 22], 32: [21]},
+        # (source_id, vintage_id) is UNIQUE in the DB: insee/2024 is version 7
+        # for every resource (densite and part_passoires alike).
+        "source_versions": {7: ("insee", "2024"), 21: ("dpe", "2026-v1")},
+        "source_members": {11: [7], 31: [21, 7], 32: [21]},
     }
 
 
@@ -187,10 +185,12 @@ class FakeConnection:
             return Result(row=(res["set_id"], res["set_slug"], res["descriptor"],
                                res["content_hash"], res["reference_version"]))
         if "count(*) FROM cell" in query:
-            return Result(row=(world["resources"][params[0]]["matched"],))
+            matched = self._matching_cells(params)
+            return Result(row=(matched if isinstance(matched, int)
+                               else len(matched),))
         if "FROM cell c" in query:
             self.cell_fetch_calls.append((query, params))
-            return Result(rows=world["resources"][params[0]]["cells"])
+            return Result(rows=self._matching_cells(params))
         if "count(*) FROM target_set_member" in query:
             for known in world["sets"].values():
                 if known["id"] == params[0]:
@@ -213,11 +213,28 @@ class FakeConnection:
                     for version_id in version_ids]
             return Result(rows=rows)
         if "FROM source_version" in query:
-            wanted = set(params[0])
+            # The reader fetches the whole (small) dictionary, like the R reader:
+            # every descriptor source must resolve, used by this read or not.
             rows = [(vid, src, vin) for vid, (src, vin)
-                    in world["source_versions"].items() if vid in wanted]
+                    in world["source_versions"].items()]
             return Result(rows=rows)
         raise AssertionError(query)
+
+    def _matching_cells(self, params):
+        """Apply (resource_id, target_set_id, containment[]) like the real query.
+
+        ``matched_override`` remains as an explicit escape hatch for scale counts
+        that cannot be canned as rows (the oversize pre-flight fixture).
+        """
+        resource_id, set_id, containment = params
+        resource = self.world["resources"][resource_id]
+        if resource.get("matched_override") is not None:
+            return resource["matched_override"]
+        if set_id != resource["set_id"]:
+            return []
+        wanted = set(containment)
+        return [cell for cell in resource["cells"]
+                if wanted <= set(cell[0])]
 
 
 class FakePool:
@@ -403,10 +420,19 @@ def test_values_rows_sorted_in_declared_axis_key_order():
 def test_values_two_axis_filters_select_by_containment_and_sort():
     reader, conn, _world = make_reader()
     body = reader.values("aedar_mini", filters={"typequ": "A104"})
-    assert [row["coordinate"] for row in body["rows"]] == [
-        {"typequ": "A104", "measure": "m1"},
-        {"typequ": "A104", "measure": "m2"},
+    assert body["rows"] == [
+        {"coordinate": {"typequ": "A104", "measure": "m1"},
+         "values": [10.0, 10.0, 10.0],
+         "statuses": ["measured", "measured", "measured"],
+         "source_set_indexes": [1, 1, 1]},
+        {"coordinate": {"typequ": "A104", "measure": "m2"},
+         "values": [20.0, 20.0, 20.0],
+         "statuses": ["measured", "measured", "measured"],
+         "source_set_indexes": [1, 1, 1]},
     ]
+    (preflight_query, preflight_params), = [
+        call for call in conn.calls if "count(*) FROM cell" in call[0]]
+    assert preflight_params == ("aedar_mini", 1, ["typequ:A104"])
     (_query, params), = [call for call in conn.calls if "FROM cell c" in call[0]]
     assert params == ("aedar_mini", 1, ["typequ:A104"])
 
@@ -462,10 +488,9 @@ def test_values_unknown_key_on_a_declared_axis_is_404():
 
 
 def test_values_invalid_combination_matching_zero_rows_is_404():
-    world = build_world()
-    world["resources"]["aedar_mini"]["matched"] = 0
-    world["resources"]["aedar_mini"]["cells"] = []
-    reader, conn, _world = make_reader(world)
+    # No preset count: the fake applies the containment params itself, and no
+    # canned AEDAR-mini row is (ensemble, m1) — the 404 arises naturally.
+    reader, conn, _world = make_reader()
     with pytest.raises(CoordinateNotFoundError):
         reader.values("aedar_mini",
                       filters={"typequ": "ensemble", "measure": "m1"})
@@ -568,7 +593,7 @@ def test_estimate_arithmetic_is_the_documented_budget():
 
 def test_oversize_preflight_refuses_before_fetching_cells():
     world = build_world()
-    world["resources"]["aedar_mini"]["matched"] = 73_360
+    world["resources"]["aedar_mini"]["matched_override"] = 73_360
     world["sets"]["tous_territoires"]["size"] = 1_268
     reader, conn, _world = make_reader(world)
     with pytest.raises(ResponseTooLargeError) as caught:
@@ -621,9 +646,23 @@ def test_etag_values_is_deterministic_and_filter_order_is_canonical():
     assert len(forward) == 66  # quoted sha256 hex
     assert forward != reversed_order  # caller canonicalises in descriptor order
     assert forward != other_hash
-    with pytest.raises(ValueError):
+    # pinned exact value for this fixed fixture (preimage "ab…|tous_territoires|typequ=A104|measure=m1")
+    assert forward == '"e2a8b58ce71de7ca34e2b22c598bc7294bfe43463fd8e7053e4456156d9cc7c2"'
+    with pytest.raises(AxisNotDeclaredError):
         v2_reads.etag_values("ab" * 32, "tous_territoires",
                              [("typequ", "A104"), ("typequ", "A105")])
+
+
+def test_validate_filter_pairs_rejects_a_repeated_axis_typed():
+    pairs = v2_reads.validate_filter_pairs(
+        [("typequ", "A104"), ("measure", "m1")])
+    assert pairs == (("typequ", "A104"), ("measure", "m1"))
+    with pytest.raises(AxisNotDeclaredError) as caught:
+        v2_reads.validate_filter_pairs(
+            [("typequ", "A104"), ("measure", "m1"), ("typequ", "A105")])
+    assert caught.value.status == 422
+    assert caught.value.code == "axis_not_declared"
+    assert caught.value.axis == "typequ"
 
 
 def test_etag_catalogue_and_targets_move_with_their_facts():
@@ -659,18 +698,23 @@ def test_if_none_match_weak_comparison():
     assert not v2_reads.if_none_match_matches("", etag)
 
 
+AXES_TWO = [{"name": "typequ", "keys": ["A104", "A105"]},
+            {"name": "measure", "keys": ["m1", "m2"]}]
+
+
 def test_parse_coordinate_strips_prefixes_exactly():
     assert v2_reads.parse_coordinate(
-        ["typequ:A104", "measure:m1"], ["typequ", "measure"]) == \
+        ["typequ:A104", "measure:m1"], AXES_TWO) == \
         {"typequ": "A104", "measure": "m1"}
     assert v2_reads.parse_coordinate([], []) == {}
     with pytest.raises(V2IntegrityError):
-        v2_reads.parse_coordinate(["measure:m1", "typequ:A104"],
-                                  ["typequ", "measure"])
+        v2_reads.parse_coordinate(["measure:m1", "typequ:A104"], AXES_TWO)
     with pytest.raises(V2IntegrityError):
-        v2_reads.parse_coordinate(["A104"], ["typequ"])
+        v2_reads.parse_coordinate(["A104"], AXES_TWO[:1])
     with pytest.raises(V2IntegrityError):
-        v2_reads.parse_coordinate(["typequ:A104"], ["typequ", "measure"])
+        v2_reads.parse_coordinate(["typequ:A104"], AXES_TWO)
+    with pytest.raises(V2IntegrityError):  # key not declared for its axis
+        v2_reads.parse_coordinate(["typequ:ZZZ", "measure:m1"], AXES_TWO)
 
 
 def test_resolve_is_the_304_ready_stage_and_fetches_no_cells():
@@ -686,9 +730,153 @@ def test_resolve_is_the_304_ready_stage_and_fetches_no_cells():
     assert conn.cell_fetch_calls == []
 
     prepared = reader.preflight_values(prepared)
-    assert prepared.matched_rows == 2
+    # the fake applies both containment keys: only the (A104, m1) canned row matches
+    assert prepared.matched_rows == 1
     assert prepared.set_size == 3
-    assert prepared.estimated_bytes == v2_reads.estimate_response_bytes(2, 6)
+    assert prepared.estimated_bytes == v2_reads.estimate_response_bytes(1, 3)
 
     body = reader.fetch_values(prepared)
     assert body["rows"][0]["coordinate"] == {"typequ": "A104", "measure": "m1"}
+
+
+# --- Review round (PR #1386): items 1–8 ---------------------------------------------
+
+
+def test_filtered_read_resolves_unused_descriptor_sets_without_error():
+    # Item 1: descriptor declares sets [[1], [2]] (insee-only, dpe-only) but the
+    # served slots use only set 1. Resolving every descriptor set must not need
+    # version rows fetched only for used sets — the whole dictionary is fetched.
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["sources"] = [
+        source("insee", "2024"), source("dpe", "2026-v1")]
+    world["resources"]["densite"]["descriptor"]["source_sets"] = [[1], [2]]
+    world["source_members"] = {11: [7], 12: [21]}
+    reader, _conn, _world = make_reader(world)
+    body = reader.values("densite")
+    assert body["rows"][0]["source_set_indexes"] == [1, 1, 1]
+
+
+def test_fetch_revalidates_the_live_reference_inside_its_transaction():
+    # Item 2: the version moves between preflight and fetch (PR2's resolved
+    # 304 path runs several transactions) — fetch must refuse stale, serve nothing.
+    reader, conn, world = make_reader()
+    prepared = reader.resolve_values("densite")
+    prepared = reader.preflight_values(prepared)
+    world["live_version"] = "ref-2"
+    with pytest.raises(StaleReferenceError) as caught:
+        reader.fetch_values(prepared)
+    assert caught.value.resource_reference_version == REF
+    assert caught.value.reference_version == "ref-2"
+    assert conn.cell_fetch_calls == []
+
+
+def test_stored_coordinate_with_undeclared_key_is_an_integrity_error():
+    world = build_world()
+    world["resources"]["distribution_dpe"]["cells"][0] = (
+        ["classe_dpe:Z"], [1.0, 1.0, 1.0], None, None, [1, 1, 1], [11, 11, 11])
+    reader, _conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError):
+        reader.values("distribution_dpe")
+
+
+def test_string_shaped_axis_keys_are_an_integrity_error():
+    world = build_world()
+    world["resources"]["distribution_dpe"]["descriptor"]["axes"][0]["keys"] = "ABC"
+    reader, conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError):
+        reader.values("distribution_dpe")
+    assert conn.cell_fetch_calls == []
+
+
+def test_source_entry_missing_a_key_is_an_integrity_error():
+    world = build_world()
+    del world["resources"]["densite"]["descriptor"]["sources"][0]["license"]
+    reader, conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError):
+        reader.values("densite")
+    assert conn.cell_fetch_calls == []
+
+
+def test_pool_wraps_invalid_config_into_typed_unavailable(monkeypatch):
+    # Item 4: bad env surfaces as the typed 503 at first use, never at import.
+    monkeypatch.setenv("LUSK_V2_SCHEMA", "x; DROP TABLE cell")
+    v2_reads.pool.cache_clear()
+    try:
+        with pytest.raises(DatabaseUnavailableError) as caught:
+            v2_reads.pool()
+        assert caught.value.status == 503
+        assert caught.value.code == "database_unavailable"
+        with pytest.raises(DatabaseUnavailableError):
+            v2_reads.get_reader()
+    finally:
+        v2_reads.pool.cache_clear()
+
+
+def test_values_body_preserves_negative_zero_sign():
+    # Item 6: -0.0 stays -0.0 in the serialized body.
+    import json as _json
+    import math as _math
+    reader, _conn, world = make_reader()
+    world["resources"]["densite"]["cells"][0] = (
+        [], [-0.0, None, 0.0], None, None, [1, 3, 1], [11, 11, 11])
+    prepared = reader.preflight_values(reader.resolve_values("densite"))
+    body = reader.values_body(prepared)
+    assert b"-0.0" in body
+    values = _json.loads(body)["rows"][0]["values"]
+    assert values[0] == 0.0 and _math.copysign(1.0, values[0]) == -1.0
+
+
+def test_values_body_final_stage_refuses_a_body_over_the_limit():
+    # Item 6: estimate passes (counts are small) but the serialized body does not.
+    reader, _conn, world = make_reader()
+    big = 1.2345678901234567
+    world["resources"]["densite"]["cells"] = [(
+        [], [big] * 2_000_000, None, None,
+        [1] * 2_000_000, [11] * 2_000_000)]
+    prepared = reader.preflight_values(reader.resolve_values("densite"))
+    assert prepared.estimated_bytes <= v2_reads.LIMIT_BYTES
+    with pytest.raises(ResponseTooLargeError) as caught:
+        reader.values_body(prepared)
+    assert caught.value.actual_bytes > v2_reads.LIMIT_BYTES
+    assert caught.value.limit_bytes == v2_reads.LIMIT_BYTES
+
+
+def test_catalogue_descriptor_reference_mismatch_is_an_integrity_error():
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["reference_version"] = "ref-other"
+    reader, _conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError):
+        reader.catalogue()
+
+
+def test_catalogue_descriptor_target_set_mismatch_is_an_integrity_error():
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["target_set"] = "communes"
+    reader, _conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError):
+        reader.catalogue()
+
+
+def test_resolution_precedence_axis_and_set_before_stale():
+    # Item 8 order: resource → descriptor → set → axes/keys → stale → ETag.
+    world = build_world()
+    world["resources"]["densite"]["reference_version"] = "ref-old"
+    world["resources"]["densite"]["descriptor"]["reference_version"] = "ref-old"
+    reader, conn, _world = make_reader(world)
+    with pytest.raises(TargetSetNotFoundError):
+        reader.values("densite", target_set="nowhere")
+    with pytest.raises(AxisNotDeclaredError):
+        reader.values("densite", filters={"bogus": "x"})
+    assert conn.cell_fetch_calls == []
+
+
+def test_malformed_if_none_match_neither_crashes_nor_matches():
+    etag = '"abc123"'
+    for garbage in ('"unclosed', "W/", ",,,", "not-an-etag", 'W/"unclosed'):
+        assert not v2_reads.if_none_match_matches(garbage, etag)
+
+
+def test_targets_existing_empty_set_serves_no_members():
+    reader, _conn, _world = make_reader()
+    assert reader.targets("vide") == {
+        "set_id": "vide", "reference_version": REF, "members": []}
