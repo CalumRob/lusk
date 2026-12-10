@@ -1,0 +1,471 @@
+# Ressources habitat en Forme commune (#1361 PR1, ADR-0053) : les
+# définitions par ressource (pipeline/R/ressources_habitat.R) sur le
+# fixture habitat commité, sans base — l'aller-retour complet vers la
+# base est PR2 (palier 2), la preuve données réelles suit PR2.
+# Les nombres attendus sont ceux déjà épinglés par les tests
+# d'indicateurs v1 (même fixture) : les assertions migrent, elles ne
+# s'affaiblissent pas — numérateur ET dénominateur sont vérifiés
+# séparément, plus le Statut de Cellule de chaque cellule.
+
+# --- Le jeu de test : agregats du fixture + référence mini publiée en
+# fichier (seam de test référence_territoires_theme_test -> adaptateur
+# v2 -> ecrire_reference_v2 -> lire_reference_v2_jeu). Les deux colonnes
+# de classification sont posées à valeur constante : l'adaptateur v2
+# les exige (R4, #1358), le fixture habitat n'en porte pas — ce sont des
+# faits de la référence mini, pas des faits habitat.
+habitat_v2_fixture <- local({
+  cache <- NULL
+  function() {
+    if (!is.null(cache)) return(cache)
+    agregats <- construire_territoires_habitat(load_fixture_habitat())
+    ref <- reference_territoires_theme_test(agregats)
+    ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
+                                      NA_character_)
+    ref$littoral_code <- ifelse(ref$type == "commune", "NC",
+                                NA_character_)
+    recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
+                                    repertoire = tempfile("ref-habitat-"))
+    cache <<- list(
+      agregats = agregats,
+      jeu = lire_reference_v2_jeu(recu_ref$chemin),
+      vintages = vintages_habitat()
+    )
+    cache
+  }
+})
+
+# Une cellule du long produit par un builder.
+cellule_habitat_v2 <- function(res, cible, axe = NULL, cle = NULL) {
+  cellules <- res$cellules
+  sel <- cellules$cible == cible
+  if (!is.null(axe)) sel <- sel & cellules[[axe]] == cle
+  bloc <- cellules[sel, , drop = FALSE]
+  expect_equal(nrow(bloc), 1L)
+  bloc
+}
+
+# L'aller-retour écrivain/lecteur : la forme canonique relue du fichier
+# est identique à celle rendue par l'écrivain (même validation, un seul
+# chemin — la forme fichier, jamais une seconde copie).
+ronde_habitat_v2 <- function(res, jeu) {
+  recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                               jeu$ordre_cibles,
+                               repertoire = tempfile("formes-habitat-"))
+  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
+                   recu$forme)
+  recu
+}
+
+# Le jeu de sources résolu d'une cellule de la forme canonique relue.
+jeu_resolu_v2 <- function(canon, ligne, cible) {
+  j <- match(cible, canon$ordre_cibles)
+  idx <- canon$source_set_indexes[ligne, j]
+  canon$descripteur$sources[canon$descripteur$source_sets[[idx]], ,
+                            drop = FALSE]
+}
+
+test_that("le registre déclare les 7 ressources dans l'ordre de l'inventaire", {
+  expect_identical(RESSOURCES_HABITAT,
+                   c("mix_logements", "statut", "age_du_bati", "type",
+                     "part_passoires", "distribution_dpe", "prix_m2"))
+})
+
+test_that("mix_logements : composantes du stock, dénominateur total répété", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_mix_logements(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_identical(res$descripteur$resource_id, "mix_logements")
+  expect_identical(res$descripteur$unit, "%")
+  expect_true(res$descripteur$composable)
+  expect_identical(res$descripteur$axes,
+                   list(list(name = "categorie",
+                             keys = c("principales", "secondaires", "vacants"))))
+
+  a1p <- cellule_habitat_v2(res, "22001", "categorie", "principales")
+  expect_equal(a1p$numerateur, 850)
+  expect_equal(a1p$denominateur, 1000)
+  expect_equal(a1p$statut, "measured")
+  expect_equal(cellule_habitat_v2(res, "22001", "categorie", "secondaires")$numerateur, 50)
+  expect_equal(cellule_habitat_v2(res, "22001", "categorie", "vacants")$numerateur, 100)
+  # Le dénominateur est le même sur les trois clés.
+  expect_equal(unique(res$cellules$denominateur[res$cellules$cible == "22001"]), 1000)
+  # La région : 3990 / 4900 résidences principales.
+  region <- cellule_habitat_v2(res, "53", "categorie", "principales")
+  expect_equal(region$numerateur, 3990)
+  expect_equal(region$denominateur, 4900)
+
+  recu <- ronde_habitat_v2(res, fx$jeu)
+  expect_equal(recu$lignes, 3L)
+  expect_equal(recu$elements, 3L * 11L)
+})
+
+test_that("statut : les quatre parts sur les résidences principales", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_statut(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_identical(res$descripteur$axes[[1]]$name, "categorie")
+  expect_identical(res$descripteur$axes[[1]]$keys,
+                   c("proprietaire", "hlm", "locataire_prive", "loge_gratuit"))
+  hlm <- cellule_habitat_v2(res, "22001", "categorie", "hlm")
+  expect_equal(hlm$numerateur, 100)
+  expect_equal(hlm$denominateur, 850)
+  expect_equal(cellule_habitat_v2(res, "22001", "categorie", "proprietaire")$numerateur, 500)
+  expect_equal(cellule_habitat_v2(res, "22001", "categorie", "locataire_prive")$numerateur, 150)
+  expect_equal(cellule_habitat_v2(res, "22001", "categorie", "loge_gratuit")$numerateur, 100)
+
+  ronde_habitat_v2(res, fx$jeu)
+})
+
+test_that("age_du_bati : six tranches sur le stock connu", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_age_du_bati(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_identical(res$descripteur$axes[[1]]$name, "tranche")
+  expect_identical(res$descripteur$axes[[1]]$keys,
+                   c("lt1919", "1919_1945", "1946_1970", "1971_1990",
+                     "1991_2005", "2006_plus"))
+  # A1 : connu = 100+150+200+200+100+100 = 850 sur le fixture.
+  lt <- cellule_habitat_v2(res, "22001", "tranche", "lt1919")
+  expect_equal(lt$numerateur, 100)
+  expect_equal(lt$denominateur, 850)
+  expect_equal(cellule_habitat_v2(res, "22001", "tranche", "2006_plus")$numerateur, 100)
+
+  ronde_habitat_v2(res, fx$jeu)
+})
+
+test_that("type : maison/appartement sur l'univers des deux", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_type(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_identical(res$descripteur$axes[[1]]$keys, c("maison", "appartement"))
+  app <- cellule_habitat_v2(res, "22001", "categorie", "appartement")
+  expect_equal(app$numerateur, 300)
+  expect_equal(app$denominateur, 850)
+  expect_equal(cellule_habitat_v2(res, "22001", "categorie", "maison")$numerateur, 550)
+
+  ronde_habitat_v2(res, fx$jeu)
+})
+
+test_that("part_passoires : numérateur F+G, dénominateur dpe_n, suppression < 30", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_part_passoires(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_named(res$cellules,
+               c("cible", "numerateur", "denominateur", "statut", "jeu"))
+  expect_length(res$descripteur$axes, 0L)
+  expect_true(res$descripteur$composable)
+
+  a1 <- cellule_habitat_v2(res, "22001")
+  expect_equal(a1$numerateur, 2)
+  expect_equal(a1$denominateur, 33)
+  expect_equal(a1$statut, "measured")
+  b <- cellule_habitat_v2(res, "29001")
+  expect_equal(b$numerateur, 12)
+  expect_equal(b$denominateur, 33)
+  region <- cellule_habitat_v2(res, "53")
+  expect_equal(region$numerateur, 52)
+  expect_equal(region$denominateur, 239)
+
+  # Commune D : dpe_n = 6 < 30 -> suppressed, aucun nombre publié.
+  d <- cellule_habitat_v2(res, "22002")
+  expect_equal(d$statut, "suppressed")
+  expect_true(is.na(d$numerateur))
+  expect_true(is.na(d$denominateur))
+
+  ronde_habitat_v2(res, fx$jeu)
+})
+
+test_that("distribution_dpe : composantes par niveau A-G, même suppression", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_distribution_dpe(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_identical(res$descripteur$axes,
+                   list(list(name = "classe_dpe",
+                             keys = c("A", "B", "C", "D", "E", "F", "G"))))
+  # A1 : E=30, B/F/G=1, A/C/D=0 — sur le dénominateur total 33, répété.
+  attendu <- c(A = 0, B = 1, C = 0, D = 0, E = 30, F = 1, G = 1)
+  for (cle in names(attendu)) {
+    cell <- cellule_habitat_v2(res, "22001", "classe_dpe", cle)
+    expect_equal(cell$numerateur, attendu[[cle]], info = cle)
+    expect_equal(cell$denominateur, 33, info = cle)
+    expect_equal(cell$statut, "measured", info = cle)
+  }
+  # Région : F=36, G=16 sur 239.
+  expect_equal(cellule_habitat_v2(res, "53", "classe_dpe", "F")$numerateur, 36)
+  expect_equal(cellule_habitat_v2(res, "53", "classe_dpe", "G")$numerateur, 16)
+  expect_equal(cellule_habitat_v2(res, "53", "classe_dpe", "F")$denominateur, 239)
+
+  # Commune D (n=6) : les sept niveaux suppressed, sans nombres.
+  d <- res$cellules[res$cellules$cible == "22002", ]
+  expect_equal(nrow(d), 7L)
+  expect_true(all(d$statut == "suppressed"))
+  expect_true(all(is.na(d$numerateur)))
+  expect_true(all(is.na(d$denominateur)))
+
+  # part_abc est dérivable des composantes (extraction #1374, §3 de la
+  # note) : A+B+C numérateur sur le dénominateur commun.
+  abc <- function(cible) {
+    bloc <- res$cellules[res$cellules$cible == cible &
+                           res$cellules$classe_dpe %in% c("A", "B", "C"), ]
+    sum(bloc$numerateur) / bloc$denominateur[1]
+  }
+  expect_equal(abc("22001"), 1 / 33)
+  expect_equal(abc("22003"), 98 / 100)
+
+  recu <- ronde_habitat_v2(res, fx$jeu)
+  expect_equal(recu$lignes, 7L)
+})
+
+test_that("prix_m2 : valeur seule, pool puis années, suppression par coordonnée", {
+  fx <- habitat_v2_fixture()
+  res <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
+
+  expect_false(res$descripteur$composable)
+  expect_identical(res$descripteur$unit, "€/m²")
+  expect_identical(res$descripteur$axes,
+                   list(list(name = "annee",
+                             keys = c("pool", as.character(ANNEE_DVF)))))
+  expect_named(res$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+
+  pool_a1 <- cellule_habitat_v2(res, "22001", "annee", "pool")
+  expect_equal(pool_a1$valeur, 525)
+  expect_equal(pool_a1$statut, "measured")
+  # A1 n'a rien vendu en 2024 : n=0 -> not_available, jamais suppressed.
+  expect_equal(cellule_habitat_v2(res, "22001", "annee", "2024")$statut,
+               "not_available")
+  expect_true(is.na(cellule_habitat_v2(res, "22001", "annee", "2024")$valeur))
+  # B : poolée 750 ≠ 2025 (550) ; 2024 n=4 -> suppressed ; 2025 n=10 mesurée.
+  expect_equal(cellule_habitat_v2(res, "29001", "annee", "pool")$valeur, 750)
+  expect_equal(cellule_habitat_v2(res, "29001", "annee", "2025")$valeur, 550)
+  expect_equal(cellule_habitat_v2(res, "29001", "annee", "2024")$statut,
+               "suppressed")
+  expect_equal(cellule_habitat_v2(res, "29001", "annee", "2025")$statut,
+               "measured")
+  # D : 3 mutations au total -> poolée suppressed, sans valeur.
+  pool_d <- cellule_habitat_v2(res, "22002", "annee", "pool")
+  expect_equal(pool_d$statut, "suppressed")
+  expect_true(is.na(pool_d$valeur))
+  # Agrégats et région.
+  expect_equal(cellule_habitat_v2(res, "200000001", "annee", "pool")$valeur, 550)
+  expect_equal(cellule_habitat_v2(res, "53", "annee", "pool")$valeur, 550)
+
+  recu <- ronde_habitat_v2(res, fx$jeu)
+  expect_equal(recu$lignes, 6L)
+})
+
+test_that("les descripteurs ne portent que des faits (champs exacts)", {
+  fx <- habitat_v2_fixture()
+  builders <- list(
+    mix_logements = ressource_mix_logements,
+    statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati,
+    type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe,
+    prix_m2 = ressource_prix_m2
+  )
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    expect_true(setequal(names(res$descripteur),
+                         c("resource_id", "unit", "composable", "axes",
+                           "valid_combinations", "target_set", "sources",
+                           "source_sets", "reference_version")),
+                info = id)
+    expect_false(any(grepl("label|theme|direction",
+                           names(res$descripteur))), info = id)
+    expect_identical(res$descripteur$resource_id, id, info = id)
+    expect_identical(res$descripteur$target_set, "tous_territoires",
+                     info = id)
+    expect_identical(res$descripteur$reference_version,
+                     fx$jeu$reference_version, info = id)
+    expect_null(res$descripteur$valid_combinations, info = id)
+    expect_named(res$descripteur$sources,
+                 c("source_id", "vintage_id", "observation_date",
+                   "publication_date", "license", "attribution"),
+                 info = id)
+  }
+})
+
+test_that("sources et jeux : RP unique, DPE par département, DVF par année", {
+  fx <- habitat_v2_fixture()
+
+  # RP : une version logements 2023, partout.
+  res_mix <- ressource_mix_logements(fx$agregats, fx$jeu, fx$vintages)
+  expect_equal(nrow(res_mix$descripteur$sources), 1L)
+  expect_identical(res_mix$descripteur$sources$source_id, "logements")
+  expect_identical(res_mix$descripteur$sources$vintage_id, "2023")
+  expect_identical(as.character(res_mix$descripteur$sources$observation_date),
+                   "2023-01-01")
+  expect_identical(as.character(res_mix$descripteur$sources$publication_date),
+                   "2026-06-30")
+  expect_true(all(res_mix$cellules$jeu == 1L))
+
+  # DPE : le dictionnaire porte les 4 pulls départementaux (vintage =
+  # mois du pull, observation absente — base roulante), et chaque
+  # territoire résout vers SES départements contributeurs.
+  res_dpe <- ressource_distribution_dpe(fx$agregats, fx$jeu, fx$vintages)
+  expect_equal(nrow(res_dpe$descripteur$sources), 4L)
+  expect_setequal(res_dpe$descripteur$sources$source_id,
+                  c("dpe_22", "dpe_29", "dpe_35", "dpe_56"))
+  expect_true(all(grepl("^\\d{4}-\\d{2}$",
+                        res_dpe$descripteur$sources$vintage_id)))
+  expect_true(all(is.na(res_dpe$descripteur$sources$observation_date)))
+  canon <- ronde_habitat_v2(res_dpe, fx$jeu)$forme
+  # Ligne 1 = combinaison A ; la région (dernière cible du jeu fixture :
+  # départements présents 22 et 29 dans ce mini-univers).
+  expect_identical(jeu_resolu_v2(canon, 1L, "22001")$source_id, "dpe_22")
+  expect_identical(jeu_resolu_v2(canon, 1L, "29001")$source_id, "dpe_29")
+  expect_identical(jeu_resolu_v2(canon, 1L, "53")$source_id,
+                   c("dpe_22", "dpe_29"))
+  expect_identical(jeu_resolu_v2(canon, 1L, "200000002")$source_id, "dpe_29")
+
+  # DVF : 20 versions au dictionnaire ; pool d'une commune = ses 5
+  # millésimes de son département, année = le seul millésime.
+  res_prix <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
+  expect_equal(nrow(res_prix$descripteur$sources), 20L)
+  canon_prix <- ronde_habitat_v2(res_prix, fx$jeu)$forme
+  # Ligne 1 = pool, ligne 6 = 2025 (clés pool, 2021..2025).
+  expect_setequal(jeu_resolu_v2(canon_prix, 1L, "22001")$source_id,
+                  paste0("dvf_", ANNEE_DVF, "_dep22"))
+  expect_identical(jeu_resolu_v2(canon_prix, 6L, "22001")$source_id,
+                   "dvf_2025_dep22")
+  expect_setequal(jeu_resolu_v2(canon_prix, 1L, "53")$source_id,
+                  paste0("dvf_", rep(ANNEE_DVF, each = 2L), "_dep",
+                         rep(c(22, 29), 5L)))
+})
+
+test_that("deps_par_territoire : départements contributeurs, jamais la pluralité", {
+  agregats <- tibble::tibble(
+    code = c("22001", "29001", "35001", "200000001", "22", "53"),
+    type = c("commune", "commune", "commune", "epci", "departement", "region"),
+    departement = c("22", "29", "35", "29", "22", NA),
+    epci = c("200000001", "200000001", "200000002", NA, NA, NA)
+  )
+  ordre <- c("22001", "29001", "35001", "200000001", "22", "53", "99999")
+  deps <- deps_par_territoire(agregats, ordre)
+  expect_identical(deps$`22001`, "22")
+  # L'EPCI couvre 22 et 29 : les deux, pas sa pluralité (29).
+  expect_identical(deps$`200000001`, c("22", "29"))
+  expect_identical(deps$`22`, "22")
+  # Région et cible absente des agregats : tous les départements présents.
+  expect_identical(deps$`53`, c("22", "29", "35"))
+  expect_identical(deps$`99999`, c("22", "29", "35"))
+})
+
+test_that("dénominateurs nuls et cible absente : not_available dense, jamais fabriqués", {
+  # Agregats synthétiques minimaux : 99001 tout à zéro, 99002 dont les
+  # quatre univers divergent (total 100, RP 50, connu 0, type 0) —
+  # chaque dénominateur est épinglé séparément de sa définition.
+  agregats <- tibble::tibble(
+    code = c("99001", "99002"),
+    type = c("commune", "commune"),
+    departement = c("99", "99"),
+    epci = c("990000001", "990000001"),
+    logements = c(0, 100),
+    logements_principales = c(0, 50),
+    logements_secondaires = c(0, 30),
+    logements_vacants = c(0, 20),
+    statut_proprietaire = c(0, 0), statut_hlm = c(0, 0),
+    statut_locataire_prive = c(0, 0), statut_loge_gratuit = c(0, 0),
+    bati_lt1919 = c(0, 0), bati_1919_1945 = c(0, 0), bati_1946_1970 = c(0, 0),
+    bati_1971_1990 = c(0, 0), bati_1991_2005 = c(0, 0), bati_2006_plus = c(0, 0),
+    type_maison = c(0, 0), type_appartement = c(0, 0),
+    dpe_n = c(0, 10), dpe_fg_n = c(0, 3),
+    dpe_poids_A = c(0, 0), dpe_poids_B = c(0, 0), dpe_poids_C = c(0, 0),
+    dpe_poids_D = c(0, 0), dpe_poids_E = c(0, 7), dpe_poids_F = c(0, 3),
+    dpe_poids_G = c(0, 0),
+    prix_m2_median = c(NA_real_, NA_real_), prix_m2_n = c(0L, 0L),
+    prix_m2_2021_median = NA_real_, prix_m2_2021_n = 0L,
+    prix_m2_2022_median = NA_real_, prix_m2_2022_n = 0L,
+    prix_m2_2023_median = NA_real_, prix_m2_2023_n = 0L,
+    prix_m2_2024_median = NA_real_, prix_m2_2024_n = 0L,
+    prix_m2_2025_median = NA_real_, prix_m2_2025_n = 0L
+  )
+  # 99003 est dans le jeu mais absente des agregats.
+  jeu <- list(ordre_cibles = c("99001", "99002", "99003"),
+              reference_version = "test-v1")
+  vintages <- vintages_habitat()
+
+  mix <- ressource_mix_logements(agregats, jeu, vintages)
+  expect_equal(cellule_habitat_v2(mix, "99002", "categorie", "principales")$denominateur, 100)
+  expect_equal(cellule_habitat_v2(mix, "99002", "categorie", "principales")$statut, "measured")
+  expect_equal(cellule_habitat_v2(mix, "99001", "categorie", "principales")$statut, "not_available")
+  expect_true(is.na(cellule_habitat_v2(mix, "99001", "categorie", "principales")$numerateur))
+
+  statut <- ressource_statut(agregats, jeu, vintages)
+  # Dénominateur = RP (50), même quand les quatre parts sont à 0.
+  cell <- cellule_habitat_v2(statut, "99002", "categorie", "hlm")
+  expect_equal(cell$numerateur, 0)
+  expect_equal(cell$denominateur, 50)
+  expect_equal(cell$statut, "measured")
+
+  age <- ressource_age_du_bati(agregats, jeu, vintages)
+  # Connu = 0 alors que RP = 50 : not_available (pas le dénominateur RP).
+  expect_equal(cellule_habitat_v2(age, "99002", "tranche", "lt1919")$statut,
+               "not_available")
+
+  type_res <- ressource_type(agregats, jeu, vintages)
+  # Univers type = 0 alors que RP = 50 : not_available.
+  expect_equal(cellule_habitat_v2(type_res, "99002", "categorie", "maison")$statut,
+               "not_available")
+
+  # DPE : n=0 -> not_available ; 0<n<30 -> suppressed.
+  pp <- ressource_part_passoires(agregats, jeu, vintages)
+  expect_equal(cellule_habitat_v2(pp, "99001")$statut, "not_available")
+  expect_equal(cellule_habitat_v2(pp, "99002")$statut, "suppressed")
+  expect_true(is.na(cellule_habitat_v2(pp, "99002")$numerateur))
+
+  dist <- ressource_distribution_dpe(agregats, jeu, vintages)
+  expect_true(all(dist$cellules$statut[dist$cellules$cible == "99001"] ==
+                    "not_available"))
+  expect_true(all(dist$cellules$statut[dist$cellules$cible == "99002"] ==
+                    "suppressed"))
+
+  prix <- ressource_prix_m2(agregats, jeu, vintages)
+  expect_true(all(prix$cellules$statut[prix$cellules$cible == "99001"] ==
+                    "not_available"))
+
+  # La cible absente est partout présente, dense, not_available.
+  for (res in list(mix, statut, age, type_res, pp, dist, prix)) {
+    bloc <- res$cellules[res$cellules$cible == "99003", ]
+    expect_true(nrow(bloc) >= 1L)
+    expect_true(all(bloc$statut == "not_available"))
+  }
+  expect_equal(nrow(dist$cellules), 7L * 3L)
+  expect_equal(nrow(prix$cellules), 6L * 3L)
+})
+
+test_that("région synthétique quatre départements : jeux DPE (4) et DVF pool (20)", {
+  agregats <- tibble::tibble(
+    code = c("22001", "29001", "35001", "56001", "53"),
+    type = c(rep("commune", 4L), "region"),
+    departement = c("22", "29", "35", "56", NA),
+    epci = c(NA_character_, NA_character_, NA_character_, NA_character_, NA),
+    dpe_n = c(40, 40, 40, 40, 160), dpe_fg_n = c(4, 4, 4, 4, 16),
+    dpe_poids_A = 36, dpe_poids_B = 0, dpe_poids_C = 0, dpe_poids_D = 0,
+    dpe_poids_E = 0, dpe_poids_F = 16, dpe_poids_G = 0,
+    prix_m2_median = c(500, 600, 700, 800, 650),
+    prix_m2_n = c(20, 20, 20, 20, 80),
+    prix_m2_2021_median = 500, prix_m2_2021_n = 20,
+    prix_m2_2022_median = 500, prix_m2_2022_n = 20,
+    prix_m2_2023_median = 500, prix_m2_2023_n = 20,
+    prix_m2_2024_median = 500, prix_m2_2024_n = 20,
+    prix_m2_2025_median = 500, prix_m2_2025_n = 20
+  )
+  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  vintages <- vintages_habitat()
+
+  # Résolution d'un jeu depuis le descripteur du builder (sans écrire).
+  resolu <- function(res, cible) {
+    lignes <- res$cellules[res$cellules$cible == cible, ]
+    idx <- res$descripteur$source_sets[[lignes$jeu[1]]]
+    res$descripteur$sources$source_id[idx]
+  }
+  pp <- ressource_part_passoires(agregats, jeu, vintages)
+  expect_setequal(resolu(pp, "53"),
+                  c("dpe_22", "dpe_29", "dpe_35", "dpe_56"))
+  prix <- ressource_prix_m2(agregats, jeu, vintages)
+  expect_length(resolu(prix, "53"), 20L)
+  expect_setequal(resolu(prix, "22001"),
+                  paste0("dvf_", ANNEE_DVF, "_dep22"))
+})
