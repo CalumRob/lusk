@@ -161,6 +161,34 @@ function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | nu
 }
 const fontSize = computed(() => textStyleAttrSurSelection('fontSize'))
 const fontFamily = computed(() => textStyleAttrSurSelection('fontFamily'))
+/**
+ * L'interligne des paragraphes touchés (#1400) : la valeur commune, ou rien
+ * quand les paragraphes posent des valeurs différentes (sélection mélangée).
+ * Sans paragraphe touché (titre, Figure…), l'état est mélangé : rien n'est pressé.
+ */
+const lineHeightState = computed((): { lineHeight: string | null; mixed: boolean } => {
+  const ed = editor.value
+  if (!ed) return { lineHeight: null, mixed: true }
+  const sel = ed.state.selection
+  const paragraphes: PMNode[] = []
+  if (sel.empty) {
+    for (let d = sel.$from.depth; d > 0; d--) {
+      const node = sel.$from.node(d)
+      if (node.type.name === 'paragraph') { paragraphes.push(node); break }
+    }
+  } else {
+    ed.state.doc.nodesBetween(sel.from, sel.to, (node) => {
+      if (node.type.name === 'paragraph') paragraphes.push(node)
+      return true
+    })
+  }
+  if (!paragraphes.length) return { lineHeight: null, mixed: true }
+  const valeurs = new Set(paragraphes.map((p) => (p.attrs.lineHeight as string | null | undefined) ?? null))
+  if (valeurs.size !== 1) return { lineHeight: null, mixed: true }
+  return { lineHeight: [...valeurs][0] ?? null, mixed: false }
+})
+const lineHeight = computed(() => lineHeightState.value.lineHeight)
+const lineHeightMixed = computed(() => lineHeightState.value.mixed)
 const textAlign = computed(() => {
   const ed = editor.value
   if (!ed) return 'left'
@@ -445,6 +473,8 @@ const toolbarState = computed(() => ({
   highlightColor: highlightColor.value,
   fontSize: fontSize.value,
   fontFamily: fontFamily.value,
+  lineHeight: lineHeight.value,
+  lineHeightMixed: lineHeightMixed.value,
   textAlign: textAlign.value,
   isFigure: isFigure.value,
   figureAttrs: figureAttrs.value,
@@ -485,6 +515,7 @@ const toolbarActions = {
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
   setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
+  setLineHeight: (lh: string | null) => (editor.value?.chain().focus() as any).setLineHeight(lh).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
     const ed = editor.value
@@ -636,6 +667,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :highlight-color="highlightColor"
         :font-size="fontSize"
         :font-family="fontFamily"
+        :line-height="lineHeight"
+        :line-height-mixed="lineHeightMixed"
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
@@ -673,6 +706,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @set-highlight="(v) => toolbarActions.setHighlight(v)"
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
         @set-font-family="(v) => toolbarActions.setFontFamily(v)"
+        @set-line-height="(v) => toolbarActions.setLineHeight(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"

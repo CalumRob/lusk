@@ -6,7 +6,7 @@ import {
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
   Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
-  Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
+  Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
@@ -19,7 +19,7 @@ import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
-  POLICE_LABEL, TAILLE_TEXTE_LABEL, tailleTexteLabel,
+  INTERLIGNE_AUCUNE_LABEL, INTERLIGNE_LABEL, POLICE_LABEL, TAILLE_TEXTE_LABEL, interligneLabel, tailleTexteLabel,
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
@@ -51,7 +51,7 @@ import {
 } from '@/cahier/figure/echellesCouleur'
 import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
-import { PADDINGS_CELLULE } from '@/cahier/document'
+import { INTERLIGNES, PADDINGS_CELLULE } from '@/cahier/document'
 import { POLICES_DECLAREES } from '@/cahier/fonts'
 
 const props = defineProps<{
@@ -68,6 +68,8 @@ const props = defineProps<{
   highlightColor?: string | null
   fontSize?: string | null
   fontFamily?: string | null
+  lineHeight?: string | null
+  lineHeightMixed?: boolean
   textAlign?: string
   isFigure?: boolean
   figureAttrs?: Record<string, unknown> | null
@@ -94,6 +96,7 @@ const emit = defineEmits<{
   setHighlight: [color: string | null]
   setFontSize: [px: number]
   setFontFamily: [family: string | null]
+  setLineHeight: [lineHeight: string | null]
   setTextAlign: [align: string]
   setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
@@ -439,6 +442,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'center'" title="Centrer" aria-label="Centrer" @mousedown.prevent @click="emit('setTextAlign', 'center')"><AlignCenter :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'right'" title="Aligner à droite" aria-label="Aligner à droite" @mousedown.prevent @click="emit('setTextAlign', 'right')"><AlignRight :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'justify'" title="Justifier" aria-label="Justifier" @mousedown.prevent @click="emit('setTextAlign', 'justify')"><AlignJustify :size="16" /></button>
+        <button type="button" class="ed-btn" :aria-pressed="ouvert === 'lineHeight'" aria-haspopup="true" :aria-expanded="ouvert === 'lineHeight'" :title="INTERLIGNE_LABEL" :aria-label="INTERLIGNE_LABEL" @mousedown.prevent @click="basculer('lineHeight')"><LetterText :size="16" /></button>
       </div>
 
       <div class="ed-group">
@@ -837,6 +841,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
       <span class="ed-panel__label">{{ TAILLE_TEXTE_LABEL }}</span>
       <div class="ed-group">
         <button v-for="px in TAILLES_TEXTE" :key="px" type="button" class="ed-btn ed-btn--text" :data-taille-option="px" :aria-pressed="tailleCourante === px" :title="tailleTexteLabel(px)" :aria-label="tailleTexteLabel(px)" @mousedown.prevent @click="pick(() => emit('setFontSize', px))">{{ px }}</button>
+      </div>
+    </div>
+
+    <div v-if="ouvert === 'lineHeight'" class="ed-panel" role="group" :aria-label="INTERLIGNE_LABEL">
+      <span class="ed-panel__label">{{ INTERLIGNE_LABEL }}</span>
+      <div class="ed-group">
+        <button type="button" class="ed-btn ed-btn--text" data-interligne-option="" :aria-pressed="!lineHeightMixed && !lineHeight" :title="interligneLabel(null)" :aria-label="interligneLabel(null)" @mousedown.prevent @click="pick(() => emit('setLineHeight', null))">{{ INTERLIGNE_AUCUNE_LABEL }}</button>
+        <button v-for="lh in INTERLIGNES" :key="lh" type="button" class="ed-btn ed-btn--text" :data-interligne-option="lh" :aria-pressed="!lineHeightMixed && lineHeight === lh" :title="interligneLabel(lh)" :aria-label="interligneLabel(lh)" @mousedown.prevent @click="pick(() => emit('setLineHeight', lh))">{{ lh.replace('.', ',') }}</button>
       </div>
     </div>
 

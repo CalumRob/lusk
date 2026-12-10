@@ -7,6 +7,9 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
+import { documentInvalidPath, INTERLIGNES } from '@/cahier/document'
+import { convertLegacyCahier } from '@/cahier/conversion'
 
 vi.mock('@/cahier/figure/grammar', () => ({
   composeFigure: () => null,
@@ -134,14 +137,134 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
 
   it('le bouton taille est juste à côté de la boîte de police', () => {
     const w = monterToolbar()
+    const boutons = w.findAll('button').map((b) => b.attributes('aria-label') ?? '')
+    const taille = boutons.indexOf('Taille du texte')
     const main = w.find('.ed-toolbar__main')
+    expect(taille).toBeGreaterThan(-1)
+    // La boîte Police suit immédiatement le bouton dans le flux de la boîte à outils.
     const enfants = main.element.children
     let idxTaille = -1; let idxPolice = -1
     Array.from(enfants).forEach((el, i) => {
       if ((el as HTMLElement).querySelector?.('[aria-label="Taille du texte"]')) idxTaille = i
       if ((el as HTMLElement).classList?.contains('ed-font')) idxPolice = i
     })
-    expect(idxTaille).toBeGreaterThan(-1)
     expect(idxPolice).toBe(idxTaille + 1)
+  })
+})
+
+describe('Boîte à outils — interligne (#1400)', () => {
+  it('le bouton est juste après « Justifier », dans le groupe d’alignement', () => {
+    const w = monterToolbar()
+    const boutons = w.findAll('.ed-toolbar__main button').map((b) => b.attributes('aria-label') ?? '')
+    const justifier = boutons.indexOf('Justifier')
+    const interligne = boutons.indexOf('Interligne')
+    expect(interligne).toBe(justifier + 1)
+    const bouton = w.find('[aria-label="Interligne"]')
+    expect(bouton.attributes('title')).toBe('Interligne')
+    expect(bouton.classes()).toContain('ed-btn')
+    expect(bouton.find('svg').exists()).toBe(true)
+  })
+
+  it('le panneau énumère l’échelle, marque la valeur courante et émet le choix', async () => {
+    const w = monterToolbar({ lineHeight: '1.5' })
+    await w.find('[aria-label="Interligne"]').trigger('click')
+    const options = w.findAll('[data-interligne-option]')
+    expect(options.map((o) => o.attributes('data-interligne-option'))).toEqual(['', '1', '1.15', '1.3', '1.5', '2'])
+    expect(options[0].text()).toBe('Aucune')
+    expect(options.find((o) => o.attributes('data-interligne-option') === '1.5')!.attributes('aria-pressed')).toBe('true')
+    expect(options[0].attributes('aria-pressed')).toBe('false')
+    await options.find((o) => o.attributes('data-interligne-option') === '2')!.trigger('click')
+    expect(w.emitted('setLineHeight')![0]).toEqual(['2'])
+    expect(w.findAll('[data-interligne-option]')).toHaveLength(0)
+  })
+
+  it('« Aucune » émet null ; en sélection mélangée, aucune option n’est pressée', async () => {
+    const w = monterToolbar({ lineHeight: null })
+    await w.find('[aria-label="Interligne"]').trigger('click')
+    const aucune = w.find('[data-interligne-option=""]')
+    expect(aucune.attributes('aria-pressed')).toBe('true')
+    await aucune.trigger('click')
+    expect(w.emitted('setLineHeight')![0]).toEqual([null])
+
+    const mixte = monterToolbar({ lineHeight: null, lineHeightMixed: true })
+    await mixte.find('[aria-label="Interligne"]').trigger('click')
+    for (const o of mixte.findAll('[data-interligne-option]')) {
+      expect(o.attributes('aria-pressed')).toBe('false')
+    }
+  })
+
+  it('l’échelle est fermée dans le schéma du document', () => {
+    expect(INTERLIGNES).toEqual(['1', '1.15', '1.3', '1.5', '2'])
+    const avec = (lh: unknown) => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', attrs: { lineHeight: lh }, content: [{ type: 'text', text: 'Bonjour' }] }],
+    })
+    expect(documentInvalidPath(avec('1.5'))).toBeNull()
+    expect(documentInvalidPath(avec(undefined))).toBeNull()
+    expect(documentInvalidPath(avec('9'))).toContain('attrs.lineHeight')
+    expect(documentInvalidPath(avec(1.5))).toContain('attrs.lineHeight')
+    expect(documentInvalidPath({ type: 'doc', content: [{ type: 'heading', attrs: { level: 2, lineHeight: '1.5' }, content: [{ type: 'text', text: 'Titre' }] }] })).toContain('attrs')
+  })
+
+  it('conversion v1/v2 : les paragraphes convertis restent sans interligne et valides', () => {
+    const legacy = { schemaVersion: 2, id: 'c1', title: 'T', pages: [{ id: 'p1', title: 'P', rangees: [{ id: 'r1', alignement: 'haut', colonnes: [{ poids: 1, blocs: [{ kind: 'text', id: 'b1', markdown: 'Bonjour' }] }] }] }] }
+    const r = convertLegacyCahier(legacy as any) as any
+    expect(documentInvalidPath(r.pages[0].document)).toBeNull()
+    expect(JSON.stringify(r.pages[0].document)).not.toContain('lineHeight')
+  })
+
+  it('dans l’éditeur : l’interligne s’applique aux paragraphes de la sélection, se lit et se retire', async () => {
+    const { wrapper, vm, ed, doc } = await monterEditeur(docTexte())
+    const paras = () => (doc.value.content as any[]).map((p) => p.attrs?.lineHeight ?? null)
+
+    // Curseur dans Alpha : aucune valeur posée → « Aucune », non mélangé.
+    ed.commands.setTextSelection({ from: 3, to: 3 })
+    await settle()
+    expect(vm.toolbarState.lineHeight).toBeNull()
+    expect(vm.toolbarState.lineHeightMixed).toBe(false)
+
+    vm.toolbarActions.setLineHeight('1.5')
+    await settle()
+    expect(paras()).toEqual(['1.5', null, null])
+    expect(vm.toolbarState.lineHeight).toBe('1.5')
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    // Modifier rend la même valeur sur le <p>.
+    const pRendus = wrapper.findAll('.ProseMirror p')
+    expect((pRendus[0]!.element as HTMLElement).style.lineHeight).toBe('1.5')
+
+    // Sélection à cheval sur Alpha (1.5) et Beta (rien) : mélangé.
+    ed.commands.setTextSelection({ from: 1, to: 10 })
+    await settle()
+    expect(vm.toolbarState.lineHeightMixed).toBe(true)
+    expect(vm.toolbarState.lineHeight).toBeNull()
+
+    // Le choix s’applique aux deux paragraphes touchés.
+    vm.toolbarActions.setLineHeight('2')
+    await settle()
+    expect(paras()).toEqual(['2', '2', null])
+
+    // « Aucune » retire l’attribut des paragraphes de la sélection.
+    vm.toolbarActions.setLineHeight(null)
+    await settle()
+    expect(paras()).toEqual([null, null, null])
+    expect(vm.toolbarState.lineHeight).toBeNull()
+    expect(vm.toolbarState.lineHeightMixed).toBe(false)
+    expect(documentInvalidPath(doc.value)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('Aperçu rend le même interligne, et rien quand il n’est pas posé', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', attrs: { lineHeight: '1.5', textAlign: 'center' }, content: [{ type: 'text', text: 'Un' }, { type: 'hardBreak' }, { type: 'text', text: 'Deux' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Trois' }] },
+      ],
+    } as any
+    const w = mount(DocumentRenderer, { props: { document: doc, reference: [], cohorts: [], discovery: [] } })
+    const ps = w.findAll('p')
+    expect((ps[0]!.element as HTMLElement).style.lineHeight).toBe('1.5')
+    expect((ps[0]!.element as HTMLElement).style.textAlign).toBe('center')
+    expect((ps[1]!.element as HTMLElement).style.lineHeight).toBe('')
   })
 })
