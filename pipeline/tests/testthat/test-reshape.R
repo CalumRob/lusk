@@ -269,3 +269,58 @@ test_that("assembler_communes : la forme du contrat, Bretagne seulement", {
   expect_equal(brut$age_lt20[brut$code == "22001"], 500)
   expect_true(all(c("age_lt15", "age_65_79", "naissances", "deces") %in% names(brut)))
 })
+
+# Millésimes POP supplémentaires (#1359 PR1) : le pivot doit conserver TOUT
+# millésime POP présent dans le fichier (colonnes population_<année>), les
+# trois colonnes épinglées (1968/2017/2023) inchangées — c'est la matière de
+# la ressource v2 `population` (axe `annee`). Les années ci-dessous sont
+# SYNTHÉTIQUES (le pivot est générique sur les millésimes présents) : la
+# liste réelle du fichier épinglé s'atteste à la preuve données réelles de
+# l'orchestrateur, jamais supposée ici.
+serie_mini_pop_extra <- tibble::tribble(
+  ~GEO, ~GEO_OBJECT, ~RP_MEASURE, ~OBS_STATUS, ~TIME_PERIOD, ~OBS_VALUE,
+  "22001", "COM", "POP", "A", 1975, 1600,
+  "22001", "COM", "POP", "A", 1982, 1700,
+  "29001", "COM", "POP", "A", 1975, 2500
+)
+
+test_that("pivoter_serie : tout millésime POP présent est conservé, épingles inchangées (#1359)", {
+  p <- pivoter_serie(dplyr::bind_rows(serie_mini, serie_mini_pop_extra))
+
+  expect_equal(p$population_1975[p$GEO == "22001"], 1600)
+  expect_equal(p$population_1982[p$GEO == "22001"], 1700)
+  expect_equal(p$population_1975[p$GEO == "29001"], 2500)
+  # Une commune sans le millésime porte NA — jamais une valeur inventée.
+  expect_true(is.na(p$population_1975[p$GEO == "44001"]))
+  # Les colonnes du contrat historique ne bougent pas.
+  expect_equal(p$population[p$GEO == "22001"], 2000)
+  expect_equal(p$population_1968[p$GEO == "22001"], 1500)
+  expect_equal(p$population_precedente[p$GEO == "22001"], 1900)
+  expect_setequal(names(p), c("GEO", "population", "population_1968",
+                             "population_precedente", "superficie_km2",
+                             "naissances", "deces",
+                             "population_1975", "population_1982"))
+})
+
+test_that("pivoter_serie : un millésime épinglé absent de la source -> erreur nommée (#1359)", {
+  sans_1968 <- serie_mini[serie_mini$TIME_PERIOD != 1968, ]
+  expect_error(pivoter_serie(sans_1968), "POP_1968")
+})
+
+test_that("assembler_communes + build_territoires : les millésimes POP extra voyagent jusqu'aux agrégats (#1359)", {
+  brut <- assembler_communes(
+    pivoter_serie(dplyr::bind_rows(serie_mini, serie_mini_pop_extra)),
+    pivoter_menages(menages_mini),
+    pivoter_age(age_mini),
+    epci_mini
+  )
+  expect_equal(brut$population_1975[brut$code == "22001"], 1600)
+
+  agg <- build_territoires(brut)
+  # Région = somme des communes bretonnes du millésime extra.
+  expect_equal(agg$population_1975[agg$code == "53"], 1600 + 2500)
+  # 29001 n'a pas le millésime 1982 : la somme propage NA, jamais un partiel.
+  expect_true(is.na(agg$population_1982[agg$code == "53"]))
+  # Les colonnes historiques sont inchangées.
+  expect_equal(agg$population[agg$code == "22001"], 2000)
+})
