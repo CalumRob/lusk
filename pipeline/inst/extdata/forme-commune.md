@@ -114,3 +114,68 @@ canonique est `pipeline/inst/extdata/v2-schema.sql`.
 publiée : il rend la forme alignée canonique relue en base (même validation
 que le fichier), le descripteur JSON stocké et le `content_hash` — la forme
 exacte à comparer au fichier (note §7).
+
+## La référence territoriale
+
+La Référence territoriale vivante voyage dans SA Forme (issue #1358,
+ADR-0053 décision 4) : publiée avant toute ressource, elle est l'ordre et
+les appartenances auxquels chaque ressource s'aligne. Ce n'est pas
+une ressource alignée (aucune coordonnée, aucune Cellule) : même mécanique
+de paire, autre contenu. L'écrivain est `ecrire_reference_v2()`, le lecteur
+`lire_reference_v2()` (`pipeline/R/reference_v2.R`) ; un producteur ne
+l'écrit jamais à la main — il passe par l'adaptateur
+`reference_v2_depuis_canonique()`, qui emballe la sortie du producteur
+canonique (`reference_territoires()`) sans rien recalculer.
+
+La paire vit sous `data/formes_communes/reference_territoires/`
+(gitignorée, même répertoire que les ressources), adressée par le même
+hash de contenu (SHA-256 Paquet ‖ descripteur), posée jamais-écraser,
+avec son `courant.txt`.
+
+Le Parquet : une ligne par territoire, dans l'ordre canonique (blocs de
+type `commune`, `epci`, `departement`, `region`, puis `territory_id` en
+collation C), colonnes dans l'ordre :
+
+| colonne | type | sens |
+|---|---|---|
+| `reference_position` | entier | position 0-based dense — l'ordre d'alignement |
+| `territory_type` | chaîne | `commune`, `epci`, `departement`, `region` |
+| `territory_id` | chaîne | code communal, SIREN d'EPCI, code de département, `53` |
+| `name` | chaîne | Nom de référence (fait versionné : un renommage est une nouvelle version) |
+| `department_id` | chaîne ou `NULL` | département d'appartenance (pour un EPCI : sa pluralité de population) |
+| `epci_id` | chaîne ou `NULL` | EPCI de la commune ; `NULL` pour les communes sans EPCI (les îles) et les non-communes |
+| `density_class_code` | chaîne ou `NULL` | classe de densité 1–7, obligatoire sur les communes, `NULL` ailleurs |
+| `littoral_code` | chaîne ou `NULL` | `C`/`NC`, obligatoire sur les communes, `NULL` ailleurs |
+
+Ce sont exactement les colonnes de la table `territory` (v2-schema.sql).
+Ni les libellés de densité ni le classement source littoral ne sont portés :
+les libellés sont de la présentation liée au code par l'application, le
+classement est un détail de la source.
+
+Le descripteur JSON : `format_version` (1), `reference_version`,
+`territory_count`, `sets` — chaque Ensemble de cibles : `set_id` et
+`members` dans l'ordre du jeu (l'ordre de la référence restreint au jeu) ;
+les cinq jeux publiés : `tous_territoires`, `communes`, `epci`,
+`departements`, `region` — et `sources` : les cinq versions d'entrée
+(base INSEE des EPCI, grille de densité, liste littorale DREAL, snapshot
+des noms Geo-API, épingle de population RP2023), chacune
+`{source_id, vintage_id, observation_date, publication_date, license,
+attribution}` comme pour une ressource. Les sources documentent les faits
+dans le sidecar seul ; elles ne vivent pas en base.
+
+La version (`reference_version`, stockée dans `reference_info.version`) est
+le SHA-256 hex du flux canonique : en-tête `lusk-reference-v2`, une ligne
+`T` par territoire (position, type, id, nom, les quatre appartenances —
+`NULL` = champ vide), puis par jeu une ligne `S` et une ligne `M` par
+membre (positions dans le jeu et dans la référence), en UTF-8, TAB comme
+séparateur, LF partout. Elle ne dépend que des faits : deux constructions
+de la même référence donnent la même version, tout changement de fait en
+donne une nouvelle. La version v1 `ec2d980c…` du tableau
+`territory_reference` n'est jamais réutilisée.
+
+`valider_reference_v2()` est l'unique validation (positions denses, ids
+uniques, contrat d'appartenance par type avec classifications obligatoires
+des communes, intégrité des appartenances dans le fichier, jeux dans
+l'ordre de la référence, version recalculée). La publication en base
+(`publish-reference`, même script que `publish`, une transaction) est
+l'objet de PR2 (#1358) ; ce contrat fige le fichier qu'elle lira.
