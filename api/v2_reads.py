@@ -457,7 +457,9 @@ _SQL_TARGET_SET = "SELECT target_set_id, set_id FROM target_set WHERE set_id = %
 
 _SQL_MEMBERS = """
 SELECT t.territory_type, t.territory_id, t.name, t.department_id, t.epci_id,
-       t.density_class_code, t.littoral_code
+       t.density_class_code, t.littoral_code,
+       t.aav_id, t.aav_category_code, t.uu_id, t.uu_category_code,
+       t.bv_id, t.bv_category_code, t.ze_id
 FROM target_set_member m
 JOIN territory t ON t.reference_position = m.reference_position
 WHERE m.target_set_id = %s
@@ -501,7 +503,9 @@ SELECT source_version_id, source_id, vintage_id FROM source_version
 # set 1 of [[1], [2]] would otherwise false-503 on set 2's unused version.
 
 _MEMBER_FIELDS = ("territory_type", "territory_id", "name", "department_id",
-                  "epci_id", "density_class_code", "littoral_code")
+                  "epci_id", "density_class_code", "littoral_code",
+                  "aav_id", "aav_category_code", "uu_id", "uu_category_code",
+                  "bv_id", "bv_category_code", "ze_id")
 
 
 def _as_descriptor(raw) -> dict:
