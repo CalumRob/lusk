@@ -464,6 +464,46 @@ test_that("v2-schema.sql seeds cellule_status and declares the §1 tables", {
   expect_identical(mots, STATUTS_DE_CELLULE)
 })
 
+test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
+  chemin <- system.file("extdata", "v2-schema.sql", package = "lusk")
+  if (!nzchar(chemin)) chemin <- file.path("inst", "extdata", "v2-schema.sql")
+  sql <- paste(readLines(chemin, warn = FALSE), collapse = "\n")
+  bloc <- regmatches(sql, regexpr("(?s)CREATE TABLE territory \\(.*?\\);",
+                                  sql, perl = TRUE))
+  expect_length(bloc, 1L)
+  # EXACTEMENT les colonnes de la référence, dans l'ordre (forme-commune.md :
+  # « Ce sont exactement les colonnes de la table `territory` ») : ni colonne
+  # en trop ni manquante dans le DDL. Analyse : le corps de la table, la
+  # contrainte UNIQUE retirée (sa virgule interne fausserait le découpage),
+  # puis une entrée par colonne — premier mot = nom, reste = définition.
+  corps <- sub("(?s).*CREATE TABLE territory \\(", "",
+               sub("\\);\\s*$", "", bloc), perl = TRUE)
+  corps <- sub("UNIQUE\\s*\\([^)]*\\)", "", corps, perl = TRUE)
+  entrees <- trimws(strsplit(corps, ",", fixed = TRUE)[[1]])
+  entrees <- entrees[nzchar(entrees)]
+  noms_ddl <- sub("\\s+.*$", "", entrees)
+  expect_identical(noms_ddl, REFERENCE_V2_COLONNES)
+  # Types : position entière (PK), le reste en text — et les sept
+  # appartenances sont NULLABLE (aucun NOT NULL), sans CHECK nulle part
+  # dans le bloc : le validateur R est le seul propriétaire du contrat,
+  # comme densité/littoral.
+  expect_true(grepl("^reference_position\\s+int\\b", entrees[[1]],
+                    perl = TRUE))
+  for (entree in entrees[-1]) {
+    expect_true(grepl("\\s+text(\\s|$)", entree, perl = TRUE),
+                info = entree)
+  }
+  for (colonne in COLONNES_APPARTENANCES) {
+    definition <- entrees[noms_ddl == colonne]
+    expect_length(definition, 1L)
+    expect_false(grepl("\\bNOT\\s+NULL\\b", definition, perl = TRUE),
+                 info = colonne)
+  }
+  expect_false(grepl("\\bCHECK\\b", bloc))
+  # La tranche appartenances vient de l'unique déclaration (#1397).
+  expect_identical(REFERENCE_V2_COLONNES[-(1:8)], COLONNES_APPARTENANCES)
+})
+
 test_that("R's status words are the app's CELLULE_STATUSES", {
   candidats <- c("app/src/payload/celluleStatus.ts",
                  "../app/src/payload/celluleStatus.ts",

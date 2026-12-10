@@ -21,7 +21,8 @@
 # porte l'état hors. BV et ZE n'ont pas d'état hors : le code est obligatoire
 # sur chaque commune — un code absent est une épingle cassée, jamais un NULL.
 
-# Les sept colonnes de la référence v2 (#1397 PR1 ; le schéma SQL est PR2).
+# Les sept colonnes de la référence v2 (#1397 PR1 ; v2-schema.sql les porte
+# depuis PR2, dans cet ordre, sans CHECK — le validateur R fait foi).
 # Nommage `*_id` et non `*_code` (décision propriétaire) : un zonage est un
 # LIEU auquel une commune appartient — comme `department_id`/`epci_id`, pas
 # une classe de la commune comme `density_class_code`/`littoral_code`. Le

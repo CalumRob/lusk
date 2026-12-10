@@ -455,9 +455,16 @@ ORDER BY r.resource_id
 
 _SQL_TARGET_SET = "SELECT target_set_id, set_id FROM target_set WHERE set_id = %s"
 
-_SQL_MEMBERS = """
-SELECT t.territory_type, t.territory_id, t.name, t.department_id, t.epci_id,
-       t.density_class_code, t.littoral_code
+# The one declaration of a member's fields: _SQL_MEMBERS' select list is
+# built from this tuple, so the SQL columns and the dict(zip(...)) keys in
+# _targets can never diverge (a silent field shift on the wire).
+_MEMBER_FIELDS = ("territory_type", "territory_id", "name", "department_id",
+                  "epci_id", "density_class_code", "littoral_code",
+                  "aav_id", "aav_category_code", "uu_id", "uu_category_code",
+                  "bv_id", "bv_category_code", "ze_id")
+
+_SQL_MEMBERS = f"""
+SELECT {", ".join(f"t.{c}" for c in _MEMBER_FIELDS)}
 FROM target_set_member m
 JOIN territory t ON t.reference_position = m.reference_position
 WHERE m.target_set_id = %s
@@ -499,10 +506,6 @@ SELECT source_version_id, source_id, vintage_id FROM source_version
 # (`lire_ressource_v2` reads every source_version row). The dictionary is small,
 # and resolution must cover *every* descriptor set — a filtered read serving only
 # set 1 of [[1], [2]] would otherwise false-503 on set 2's unused version.
-
-_MEMBER_FIELDS = ("territory_type", "territory_id", "name", "department_id",
-                  "epci_id", "density_class_code", "littoral_code")
-
 
 def _as_descriptor(raw) -> dict:
     """psycopg returns jsonb as a dict; tolerate a JSON string from other drivers."""
