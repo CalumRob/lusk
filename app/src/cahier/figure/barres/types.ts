@@ -36,7 +36,18 @@ export interface FigureBarSegment {
 
 /** Une barre : une Cellule, ou une pile de segments. */
 export interface FigureBar {
+  /**
+   * L'identité stable de la barre (#1369, retour du propriétaire) : la sélection,
+   * l'édition et le glisser la nomment par cet id, jamais par sa place dessinée
+   * (le tri peut la déplacer). Absent dans les anciens documents : dérivé.
+   */
+  id?: string
   segments: FigureBarSegment[]
+}
+
+/** L'id d'une barre de la spec : le sien, sinon sa place écrite (anciens documents). */
+export function idBarre(barre: FigureBar, index: number): string {
+  return barre.id?.trim() ? barre.id : `barre-${index}`
 }
 
 /** Le repère : une valeur saisie par l'auteur, en pointillés, un court libellé. */
@@ -78,6 +89,8 @@ export interface FigureBarSegmentModel {
 
 /** Une barre rendue : garde sa place même sans valeur. */
 export interface FigureBarModel {
+  /** L'identité stable de la barre (celle de la spec, dérivée sinon) : jamais sa place dessinée. */
+  id: string
   key: string
   name: string
   territory: FigureBarTerritory | null

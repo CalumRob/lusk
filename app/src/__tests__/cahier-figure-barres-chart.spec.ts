@@ -22,9 +22,9 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     maximum: 100,
     ticks: [0, 50, 100],
     bars: [
-      { key: 'b1', name: 'Accès en voiture', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, total: 50, missing: false, sourceIndex: 0,
+      { id: 'b1', key: 'b1', name: 'Accès en voiture', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, total: 50, missing: false, sourceIndex: 0,
         segments: [{ key: 's1', cellLabel: 'Accès en voiture', value: 50, reason: null, unit: '%', fill: '#111111', fraction: 1 }] },
-      { key: 'b2', name: 'Accès à vélo', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, total: null, missing: true, sourceIndex: 1,
+      { id: 'b2', key: 'b2', name: 'Accès à vélo', territory: { id: '22001', type: 'commune', nom: 'Commune A' }, total: null, missing: true, sourceIndex: 1,
         segments: [{ key: 's2', cellLabel: 'Accès à vélo', value: null, reason: 'Valeur absente.', unit: '%', fill: '#222222', fraction: 0 }] },
     ],
     legend: [
@@ -72,23 +72,34 @@ describe('CahierBarChart', () => {
 
   it('enroule les noms sur plusieurs lignes au lieu de les couper', () => {
     const barres = Array.from({ length: 8 }, (_, i) => ({
-      ...modele().bars[0]!, key: `b${i}`, sourceIndex: i,
+      ...modele().bars[0]!, id: `b${i}`, key: `b${i}`, sourceIndex: i,
       name: 'Longueur du réseau à pied ou en transports en commun',
     }))
     const wrapper = mount(CahierBarChart, { props: { bars: modele({ bars: barres }) } })
     expect(wrapper.findAll('.cahier-barres__nom tspan').length).toBeGreaterThan(8)
   })
 
-  it('en toile, une barre est un bouton : clic et clavier la sélectionnent, + ajoute', async () => {
+  it('en toile, une barre est un bouton : clic et clavier la sélectionnent par son id, + ajoute', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), interactive: true } })
     const barre = wrapper.find('[data-barre="0"]')
     expect(barre.attributes('role')).toBe('button')
+    expect(barre.attributes('data-barre-id')).toBe('b1')
     await barre.trigger('click')
-    expect(wrapper.emitted('selectBar')![0]).toEqual([0])
+    expect(wrapper.emitted('selectBar')![0]).toEqual(['b1'])
     await barre.trigger('keydown', { key: 'Enter' })
-    expect(wrapper.emitted('selectBar')![1]).toEqual([0])
+    expect(wrapper.emitted('selectBar')![1]).toEqual(['b1'])
     await wrapper.find('[data-ajouter-axe]').trigger('click')
     expect(wrapper.emitted('addBar')).toHaveLength(1)
+  })
+
+  it('sous un tri, le glisser nomme les barres par leur id, jamais par leur place dessinée', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele({ sort: 'descendant' }), interactive: true } })
+    const svg = wrapper.find('.cahier-barres__svg').element as unknown as HTMLElement
+    svg.getBoundingClientRect = () => ({ width: 640, height: 340, left: 0, top: 0, right: 640, bottom: 340, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    await wrapper.find('[data-barre="0"]').trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointermove', { clientX: 600, clientY: 0 })
+    await wrapper.find('.cahier-barres__svg').trigger('pointerup')
+    expect(wrapper.emitted('reorder')!.at(-1)).toEqual(['b1', 'b2'])
   })
 
   it('n\'imprime aucune valeur sur les barres : elle vit dans l\'infobulle partagée', async () => {
@@ -107,7 +118,7 @@ describe('CahierBarChart', () => {
 
   it('l\'infobulle d\'une pile liste ses segments et leur total ; une barre absente se dit non disponible', async () => {
     const pile = modele({ bars: [{
-      key: 'p', name: 'Pile', territory: null, total: 70, missing: false, sourceIndex: 0,
+      key: 'p', id: 'p', name: 'Pile', territory: null, total: 70, missing: false, sourceIndex: 0,
       segments: [
         { key: 'a', cellLabel: 'Voiture', value: 50, reason: null, unit: '%', fill: '#111111', fraction: 0.7 },
         { key: 'b', cellLabel: 'Vélo', value: 20, reason: null, unit: '%', fill: '#222222', fraction: 0.3 },

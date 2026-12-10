@@ -51,7 +51,8 @@ const props = withDefaults(defineProps<{
   yTitle?: string
   /** La toile de l'Atelier : barres cliquables, réordonnables, « + » sur l'axe. */
   interactive?: boolean
-  selectedBar?: number | null
+  /** La barre choisie, nommée par son id stable — jamais par sa place dessinée. */
+  selectedBar?: string | null
 }>(), {
   title: '',
   height: 'normal',
@@ -63,11 +64,17 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  selectBar: [index: number]
-  reorder: [from: number, to: number]
+  selectBar: [barId: string]
+  reorder: [fromId: string, toId: string]
   addBar: []
   geometry: [box: ScatterTitleBox]
 }>()
+
+/** L'id stable d'une barre dessinée (repli : sa clé de modèle). */
+function idDe(index: number): string {
+  const barre = props.bars.bars[index]
+  return barre?.id ?? barre?.key ?? `barre-${index}`
+}
 
 /* ------------------------------------------------ largeur mesurée */
 const trace = ref<HTMLElement | null>(null)
@@ -302,7 +309,9 @@ function indexDepuisPointeur(e: PointerEvent): number | null {
   return Math.max(0, Math.min(nombre.value - 1, index))
 }
 function onPointerDown(index: number, e: PointerEvent): void {
-  if (!props.interactive || props.bars.sort !== 'manuel') return
+  // Le glisser vaut sous tout tri : la toile passe alors en « Ordre manuel »
+  // en gardant l'ordre dessiné (voir `deplacerBarreParIds`).
+  if (!props.interactive) return
   glissee.value = index
   survolee.value = index
   ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
@@ -316,10 +325,10 @@ function onPointerUp(): void {
   const vers = survolee.value
   glissee.value = null
   survolee.value = null
-  if (de !== null && vers !== null && de !== vers) emit('reorder', de, vers)
+  if (de !== null && vers !== null && de !== vers) emit('reorder', idDe(de), idDe(vers))
 }
 function selectionner(index: number): void {
-  if (props.interactive) emit('selectBar', index)
+  if (props.interactive) emit('selectBar', idDe(index))
 }
 function survol(index: number | null): void {
   if (glissee.value === null) actif.value = index
@@ -439,15 +448,16 @@ const description = computed(() => {
               v-for="(barre, index) in bars.bars"
               :key="barre.key"
               class="cahier-barres__barre"
-              :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === index, 'cahier-barres__barre--glissee': interactive && glissee === index, 'cahier-barres__barre--active': actif === index }"
+              :class="{ 'cahier-barres__barre--choisie': interactive && selectedBar === idDe(index), 'cahier-barres__barre--glissee': interactive && glissee === index, 'cahier-barres__barre--active': actif === index }"
               :data-barre="index"
+              :data-barre-id="idDe(index)"
               :data-nom="barre.name"
               :data-total="barre.total ?? 'absent'"
               :data-indisponible="barre.missing ? '' : undefined"
               :tabindex="interactive ? 0 : undefined"
               :role="interactive ? 'button' : undefined"
               :aria-label="interactive ? `${barre.name}${barre.missing ? ` : ${FIGURE_BARRES_NON_DISPONIBLE_LABEL}` : ''}` : undefined"
-              :aria-pressed="interactive ? selectedBar === index : undefined"
+              :aria-pressed="interactive ? selectedBar === idDe(index) : undefined"
               @click="selectionner(index); toucher(index)"
               @keydown.enter.prevent="selectionner(index)"
               @keydown.space.prevent="selectionner(index)"
@@ -466,7 +476,7 @@ const description = computed(() => {
                 :height="horizontale ? creneau : zone.hauteur"
               />
               <rect
-                v-if="interactive && selectedBar === index"
+                v-if="interactive && selectedBar === idDe(index)"
                 class="cahier-barres__choix"
                 :x="horizontale ? marges.left : centre(index) - epaisseur / 2 - 4"
                 :y="horizontale ? centre(index) - epaisseur / 2 - 4 : marges.top"

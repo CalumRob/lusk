@@ -193,4 +193,50 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(w.find('[data-orientation="lignes"]').exists()).toBe(true)
     expect(w.find('[data-barre="0"]').text()).toContain('Commune A')
   })
+
+  it('triée décroissante, cliquer la première barre dessinée édite cette barre-là, jamais la première de la spec (#1369)', async () => {
+    // Spec : [fixé Commune B (50), Cahier (200)]. Dessin décroissant : la barre
+    // du Cahier (200) est dessinée en premier. Le clic sur la place dessinée 0
+    // doit ouvrir le panneau de la seconde barre de la spec.
+    const spec: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [
+          { segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '22002' } }] },
+          { segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] },
+        ],
+        orientation: 'colonnes', sort: 'descendant', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+      },
+    }
+    const w = monter({ spec })
+    await flushPromises()
+    const dessinee = w.findAll('[data-barre]')
+    expect(dessinee.map((b) => b.attributes('data-total'))).toEqual(['200', '50'])
+    await dessinee[0]!.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-segment="1-0"] [data-valeur]').text()).toBe('200 hab/km²')
+    expect(w.find('[data-segment="1-0"] [data-territoire-declencheur]').text()).toBe('Territoire du Cahier')
+
+    await w.find('[data-segment="1-0"] [data-territoire-declencheur]').trigger('click')
+    const menu = new DOMWrapper(document.body)
+    await menu.find('.bouton-comparaison__champ').setValue('Bretagne')
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const option = [...document.querySelectorAll('.bouton-comparaison__option')]
+      .find((o) => o.textContent?.includes('Bretagne'))!
+    await new DOMWrapper(option).trigger('click')
+    await flushPromises()
+    for (let i = 0; i < 30 && w.find('[data-segment="1-0"] [data-valeur]').text() !== '12 hab/km²'; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      await flushPromises()
+    }
+    expect(w.find('[data-segment="1-0"] [data-valeur]').text()).toBe('12 hab/km²')
+
+    await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+    const saved = w.emitted('save')![0]![0] as CahierFigureSpec
+    // C'est la seconde barre de la spec qui a changé ; la première est intacte.
+    expect(saved.bars!.bars[1]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
+    expect(saved.bars!.bars[0]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'commune', id: '22002' })
+    w.unmount()
+  })
 })

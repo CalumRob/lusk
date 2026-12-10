@@ -92,7 +92,7 @@ function isRequired(enc: FigureEncoding): boolean { return requiredEncodings.val
 const estBarres = computed(() => prereglage.value.mark === 'bar')
 const draftBars = ref<FigureBarsSpec>(barresVides())
 /** Ce que le prochain choix de Cellule remplira : une nouvelle barre ou une pile. */
-const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barIndex: number }>({ kind: 'nouvelle' })
+const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string }>({ kind: 'nouvelle' })
 const draftCohorts = ref<AdmittedCohort[]>([])
 const valeursChargement = ref(false)
 /** L'unité de la première barre : toute autre unité est grisée, avec la raison. */
@@ -168,7 +168,7 @@ function commettreSegment(): boolean {
   const segment = segmentDe({ resource: res.resource_id, coordinates: { ...draftCoords.value } })
   draftBars.value = cibleBarre.value.kind === 'nouvelle'
     ? ajouterBarre(draftBars.value, segment)
-    : empilerSegment(draftBars.value, cibleBarre.value.barIndex, segment)
+    : empilerSegment(draftBars.value, cibleBarre.value.barId, segment)
   cibleBarre.value = { kind: 'nouvelle' }
   resetDetail()
   return true
@@ -704,7 +704,7 @@ function onLevelChange(next: FigureLevel): void {
           :cible="cibleBarre"
           @update:spec="draftBars = $event"
           @ajouter="cibleBarre = { kind: 'nouvelle' }"
-          @empiler="(index: number) => (cibleBarre = { kind: 'segment', barIndex: index })"
+          @empiler="(barId: string) => (cibleBarre = { kind: 'segment', barId })"
         />
         <div class="choix-donnees__gauche" :class="{ 'choix-donnees__pane--hidden-mobile': mobileStep === 'details' }">
           <label class="choix-donnees__recherche">

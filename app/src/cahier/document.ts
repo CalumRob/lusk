@@ -139,7 +139,8 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
       !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
   for (const barre of value.bars) {
-    if (!isRecord(barre) || !hasOnlyKeys(barre, ['segments'])) return 'bars.bars'
+    if (!isRecord(barre) || !hasOnlyKeys(barre, ['id', 'segments'])) return 'bars.bars'
+    if (barre.id !== undefined && (typeof barre.id !== 'string' || barre.id.trim() === '' || barre.id.length > 120)) return 'bars.bars'
     if (!Array.isArray(barre.segments) || barre.segments.length === 0) return 'bars.bars'
     for (const segment of barre.segments) {
       if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return 'bars.bars'
@@ -147,6 +148,8 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
       if (!isTerritoryBinding(segment.territory)) return 'bars.bars'
     }
   }
+  const ids = value.bars.map((barre) => (barre as { id?: unknown }).id).filter((id) => typeof id === 'string')
+  if (new Set(ids).size !== ids.length) return 'bars.bars'
   if (typeof value.orientation !== 'string' || !(FIGURE_BAR_ORIENTATIONS as readonly string[]).includes(value.orientation)) return 'bars.orientation'
   if (typeof value.sort !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sort)) return 'bars.sort'
   if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'

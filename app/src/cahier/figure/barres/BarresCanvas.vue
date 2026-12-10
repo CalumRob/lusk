@@ -18,7 +18,8 @@ import {
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
-import { definirTerritoire, deplacerBarre, retirerSegment } from '@/cahier/figure/barres/brouillon'
+import { definirTerritoire, deplacerBarreParIds, retirerSegment } from '@/cahier/figure/barres/brouillon'
+import { idBarre } from '@/cahier/figure/barres/types'
 import type { FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
 
@@ -29,14 +30,14 @@ const props = defineProps<{
   cahier: Territoire | null
   unite: string | null
   loading: boolean
-  /** La barre que le prochain choix de Cellule remplira. */
-  cible: { kind: 'nouvelle' } | { kind: 'segment'; barIndex: number }
+  /** La barre que le prochain choix de Cellule remplira, nommée par son id. */
+  cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string }
 }>()
 
 const emit = defineEmits<{
   'update:spec': [spec: FigureBarsSpec]
   ajouter: []
-  empiler: [barIndex: number]
+  empiler: [barId: string]
 }>()
 
 const MODELE_VIDE: FigureBarsModel = {
@@ -46,21 +47,25 @@ const MODELE_VIDE: FigureBarsModel = {
   toutesIndisponibles: true,
 }
 
-const selection = ref<number | null>(null)
+/** La sélection est un id de barre : le tri dessiné ne la déplace jamais. */
+const selection = ref<string | null>(null)
 watch(
-  () => props.spec.bars.length,
-  (nombre) => {
-    if (!nombre) { selection.value = null; return }
-    if (selection.value === null || selection.value >= nombre) selection.value = nombre - 1
+  () => props.spec.bars.map((barre, index) => idBarre(barre, index)),
+  (ids) => {
+    if (!ids.length) { selection.value = null; return }
+    if (selection.value === null || !ids.includes(selection.value)) selection.value = ids[ids.length - 1]!
   },
   { immediate: true },
 )
 
 const modeleAffiche = computed<FigureBarsModel>(() => props.modele ?? MODELE_VIDE)
-const barreChoisie = computed(() => (selection.value === null ? null : props.spec.bars[selection.value] ?? null))
+const indexChoisi = computed(() => (selection.value === null
+  ? -1
+  : props.spec.bars.findIndex((barre, index) => idBarre(barre, index) === selection.value)))
+const barreChoisie = computed(() => (indexChoisi.value < 0 ? null : props.spec.bars[indexChoisi.value] ?? null))
 const modeleChoisi = computed(() => (selection.value === null
   ? null
-  : props.modele?.bars.find((barre) => barre.sourceIndex === selection.value) ?? null))
+  : props.modele?.bars.find((barre) => (barre.id ?? barre.key) === selection.value) ?? null))
 
 const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 function format(valeur: number): string { return nombre.format(valeur) }
@@ -76,24 +81,25 @@ function choisirOrientation(orientation: FigureBarsSpec['orientation']): void {
   emit('update:spec', { ...props.spec, orientation })
 }
 
-function surReordonnancement(de: number, vers: number): void {
-  emit('update:spec', deplacerBarre(props.spec, de, vers))
-  selection.value = vers
+function surReordonnancement(deId: string, versId: string): void {
+  const ordreDessine = modeleAffiche.value.bars.map((barre) => barre.id ?? barre.key)
+  emit('update:spec', deplacerBarreParIds(props.spec, ordreDessine, deId, versId))
+  selection.value = deId
 }
 
-function surRetrait(barIndex: number, segmentIndex: number): void {
-  const derniere = (props.spec.bars[barIndex]?.segments.length ?? 0) === 1
-  emit('update:spec', retirerSegment(props.spec, barIndex, segmentIndex))
+function surRetrait(barId: string, segmentIndex: number): void {
+  const derniere = ((indexChoisi.value >= 0 ? props.spec.bars[indexChoisi.value] : null)?.segments.length ?? 0) === 1
+  emit('update:spec', retirerSegment(props.spec, barId, segmentIndex))
   if (derniere) selection.value = null
 }
 
-function onTerritoire(barIndex: number | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
-  if (barIndex === null) return
-  emit('update:spec', definirTerritoire(props.spec, barIndex, segmentIndex, binding))
+function onTerritoire(barId: string | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
+  if (barId === null) return
+  emit('update:spec', definirTerritoire(props.spec, barId, segmentIndex, binding))
 }
 
-function onTerritoireChoisi(barIndex: number | null, segmentIndex: number, territoire: Territoire): void {
-  onTerritoire(barIndex, segmentIndex, { kind: 'fixed', type: territoire.type, id: territoire.territoire })
+function onTerritoireChoisi(barId: string | null, segmentIndex: number, territoire: Territoire): void {
+  onTerritoire(barId, segmentIndex, { kind: 'fixed', type: territoire.type, id: territoire.territoire })
 }
 
 /** Le nom du territoire d'un segment, pour le déclencheur du menu. */
@@ -105,9 +111,14 @@ function libelleTerritoire(binding: FigureTerritoryBinding): string {
 const menuOuvert = ref<string | null>(null)
 const menuAncre = ref<HTMLElement | null>(null)
 
-const noteCible = computed(() => (props.cible.kind === 'segment'
-  ? `Le prochain indicateur choisi s'empilera sur la barre ${props.cible.barIndex + 1}.`
-  : "Le prochain indicateur choisi s'ajoutera au bout de l'axe."))
+const noteCible = computed(() => {
+  const cible = props.cible
+  if (cible.kind !== 'segment') return "Le prochain indicateur choisi s'ajoutera au bout de l'axe."
+  const nom = props.modele?.bars.find((barre) => (barre.id ?? barre.key) === cible.barId)?.name
+  return nom
+    ? `Le prochain indicateur choisi s'empilera sur « ${nom} ».`
+    : 'Le prochain indicateur choisi s’empilera sur la barre choisie.'
+})
 </script>
 
 <template>
@@ -144,9 +155,9 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
       />
     </div>
 
-    <section v-if="barreChoisie && selection !== null" class="barres-canvas__panneau" data-panneau :aria-label="`Barre ${selection + 1}`">
+    <section v-if="barreChoisie && selection !== null" class="barres-canvas__panneau" data-panneau :aria-label="`Barre ${indexChoisi + 1}`">
       <header class="barres-canvas__panneau-entete">
-        <span class="barres-canvas__panneau-titre">{{ modeleChoisi?.name || `Barre ${selection + 1}` }}</span>
+        <span class="barres-canvas__panneau-titre">{{ modeleChoisi?.name || `Barre ${indexChoisi + 1}` }}</span>
         <span class="barres-canvas__panneau-total" data-total>
           {{ modeleChoisi?.total === null || modeleChoisi?.total === undefined
             ? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL)
@@ -159,7 +170,7 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
           v-for="(segment, segmentIndex) in barreChoisie.segments"
           :key="segmentIndex"
           class="barres-canvas__segment"
-          :data-segment="`${selection}-${segmentIndex}`"
+          :data-segment="`${indexChoisi}-${segmentIndex}`"
         >
           <span class="barres-canvas__segment-nom">{{ modeleChoisi?.segments[segmentIndex]?.cellLabel ?? '' }}</span>
           <span class="barres-canvas__segment-valeur" data-valeur>{{ valeurDe(segmentIndex) }}</span>
@@ -169,12 +180,12 @@ const noteCible = computed(() => (props.cible.kind === 'segment'
               class="barres-canvas__territoire-bouton"
               data-territoire-declencheur
               aria-haspopup="menu"
-              :aria-expanded="menuOuvert === `${selection}-${segmentIndex}`"
+              :aria-expanded="menuOuvert === `${selection}:${segmentIndex}`"
               :aria-label="`Territoire : ${libelleTerritoire(segment.territory)}`"
-              @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = menuOuvert === `${selection}-${segmentIndex}` ? null : `${selection}-${segmentIndex}`"
+              @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = menuOuvert === `${selection}:${segmentIndex}` ? null : `${selection}:${segmentIndex}`"
             >{{ libelleTerritoire(segment.territory) }}</button>
             <MenuTerritoire
-              v-if="menuOuvert === `${selection}-${segmentIndex}`"
+              v-if="menuOuvert === `${selection}:${segmentIndex}`"
               :territoires="reference"
               teleporte
               :ancre="menuAncre"

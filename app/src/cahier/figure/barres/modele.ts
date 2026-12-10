@@ -27,6 +27,7 @@ import type {
   FigureBar, FigureBarLegendEntry, FigureBarModel, FigureBarSegmentModel, FigureBarTerritory,
   FigureBarsSpec, FigureTerritoryBinding,
 } from './types'
+import { idBarre } from './types'
 
 /**
  * Le territoire que la référence porte : sa région, jamais un identifiant ou
@@ -227,7 +228,8 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     const name = barsSpec.nameSource === 'cellule'
       ? (segments[0]?.cellLabel ?? '')
       : (territoireBarre?.nom ?? '')
-    barres.push({ key: `barre-${sourceIndex}`, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex })
+    const id = idBarre(barre, sourceIndex)
+    barres.push({ id, key: id, name, territory: territoireBarre, segments, total, missing: total === null, sourceIndex })
   }
 
   const triees = trierBarres(barres, barsSpec.sort)

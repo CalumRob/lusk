@@ -5,9 +5,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  ajouterBarre, barresVides, definirTerritoire, deplacerBarre, empilerSegment,
+  ajouterBarre, assurerIdsBarres, barresVides, definirTerritoire, deplacerBarre, deplacerBarreParIds, empilerSegment,
   raisonUniteDifferente, retirerSegment, segmentDe, uniteVerrouillee,
 } from '@/cahier/figure/barres/brouillon'
+import { idBarre } from '@/cahier/figure/barres/types'
+import type { FigureBarsSpec } from '@/cahier/figure/barres/types'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 
 const cellA = { resource: 'a', coordinates: { x: '1' } }
@@ -19,16 +21,28 @@ const discovery: FigureDiscoveryResource[] = [
 ]
 
 describe('brouillon de la toile de Barres', () => {
+  const idDe = (spec: ReturnType<typeof barresVides>, index: number) => idBarre(spec.bars[index]!, index)
+
   it('ajoute une barre, empile un segment, retire le dernier segment avec la barre', () => {
     let spec = barresVides()
     spec = ajouterBarre(spec, segmentDe(cellA))
-    spec = empilerSegment(spec, 0, segmentDe(cellB))
+    spec = empilerSegment(spec, idDe(spec, 0), segmentDe(cellB))
     expect(spec.bars).toHaveLength(1)
     expect(spec.bars[0]!.segments.map((s) => s.cell)).toEqual([cellA, cellB])
-    spec = retirerSegment(spec, 0, 1)
+    spec = retirerSegment(spec, idDe(spec, 0), 1)
     expect(spec.bars[0]!.segments).toHaveLength(1)
-    spec = retirerSegment(spec, 0, 0)
+    spec = retirerSegment(spec, idDe(spec, 0), 0)
     expect(spec.bars).toHaveLength(0)
+  })
+
+  it('chaque barre ajoutée reçoit un id stable, écrit dans la spec', () => {
+    const spec = ajouterBarre(ajouterBarre(barresVides(), segmentDe(cellA)), segmentDe(cellB))
+    expect(spec.bars.map((b) => b.id)).toEqual([expect.any(String), expect.any(String)])
+    expect(new Set(spec.bars.map((b) => b.id)).size).toBe(2)
+    // Un ancien document sans id reçoit des id dérivés de sa place écrite, puis écrits.
+    const ancien = { ...barresVides(), bars: [{ segments: [segmentDe(cellA)] }] }
+    expect(idBarre(ancien.bars[0]!, 0)).toBe('barre-0')
+    expect(assurerIdsBarres(ancien).bars[0]!.id).toBe('barre-0')
   })
 
   it('déplace une barre et garde les autres', () => {
@@ -38,9 +52,20 @@ describe('brouillon de la toile de Barres', () => {
     expect(deplacerBarre(spec, 0, 5)).toBe(spec)
   })
 
+  it('glisser sous un tri passe en « Ordre manuel » en gardant l’ordre dessiné', () => {
+    // Spec : A, B, C. Dessin trié décroissant : C, A, B. On glisse B (dernière
+    // dessinée) sur C (première dessinée) : l'ordre écrit devient B, C, A.
+    let spec: FigureBarsSpec = { ...barresVides(), sort: 'descendant' }
+    spec = ajouterBarre(ajouterBarre(ajouterBarre(spec, segmentDe(cellA)), segmentDe(cellB)), segmentDe(cellA))
+    const [a, b, c] = spec.bars.map((barre, i) => idBarre(barre, i))
+    const next = deplacerBarreParIds(spec, [c!, a!, b!], b!, c!)
+    expect(next.sort).toBe('manuel')
+    expect(next.bars.map((barre) => barre.id)).toEqual([b, c, a])
+  })
+
   it('change le rattachement territorial d’un seul segment', () => {
     const spec = ajouterBarre(ajouterBarre(barresVides(), segmentDe(cellA)), segmentDe(cellB))
-    const next = definirTerritoire(spec, 1, 0, { kind: 'fixed', type: 'region', id: '53' })
+    const next = definirTerritoire(spec, idDe(spec, 1), 0, { kind: 'fixed', type: 'region', id: '53' })
     expect(next.bars[0]!.segments[0]!.territory).toEqual({ kind: 'cahier' })
     expect(next.bars[1]!.segments[0]!.territory).toEqual({ kind: 'fixed', type: 'region', id: '53' })
   })
