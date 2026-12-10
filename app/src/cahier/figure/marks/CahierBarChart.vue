@@ -44,6 +44,8 @@ const props = withDefaults(defineProps<{
   bars: FigureBarsModel
   title?: string
   height?: HauteurFigure
+  /** Hauteur explicite en unités du viewBox (la toile de l'Atelier : un aperçu, moitié de la figure). */
+  heightPx?: number
   /** « modele » : l'atelier (Modèle) ; « lecteur » : le Cahier du lecteur. */
   mode?: 'modele' | 'lecteur'
   loading?: boolean
@@ -99,7 +101,7 @@ onBeforeUnmount(() => observateur?.disconnect())
 const horizontale = computed(() => props.bars.orientation === 'lignes')
 const nombre = computed(() => props.bars.bars.length)
 const emplacements = computed(() => Math.max(1, nombre.value + (props.interactive ? 1 : 0)))
-const hauteurTotale = computed(() => CAHIER_SCATTER_HEIGHTS[props.height])
+const hauteurTotale = computed(() => props.heightPx ?? CAHIER_SCATTER_HEIGHTS[props.height])
 
 /* ------------------------------------------------ géométrie : celle du nuage */
 const MARGE = CAHIER_FIGURE_GEOMETRY.margin

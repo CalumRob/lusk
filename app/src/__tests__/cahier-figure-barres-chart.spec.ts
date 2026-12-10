@@ -146,6 +146,13 @@ describe('CahierBarChart', () => {
     expect(wrapper.find('.cahier-barres__legende').exists()).toBe(false)
   })
 
+  it('une hauteur explicite dessine un aperçu moitié moindre que la figure normale', () => {
+    const normale = mount(CahierBarChart, { props: { bars: modele(), height: 'normal' } })
+    const apercu = mount(CahierBarChart, { props: { bars: modele(), height: 'normal', heightPx: 170 } })
+    expect(normale.find('svg').attributes('viewBox')).toContain('0 0 640 340')
+    expect(apercu.find('svg').attributes('viewBox')).toContain('0 0 640 170')
+  })
+
   it('annonce sa boîte de titre tourné, celle de la géométrie réelle', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), height: 'normal', yTitle: 'Unité' } })
     const boite = wrapper.emitted('geometry')!.at(-1)![0] as { plotHeight: number; bottomMargin: number }

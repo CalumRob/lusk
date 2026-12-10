@@ -145,6 +145,7 @@ const noteCible = computed(() => {
       <CahierBarChart
         :bars="modeleAffiche"
         height="normal"
+        :height-px="170"
         mode="lecteur"
         interactive
         :loading="loading"
