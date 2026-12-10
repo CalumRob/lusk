@@ -940,6 +940,87 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
                    sort(RESSOURCES_HABITAT))
 })
 
+test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que la cible forme_<id> du graphe (PR2) : les agregats
+  # du fixture commité (`build_territoires(load_fixture())` — la sortie
+  # couche 1 que le target `agregats_demographie` calcule par symbole sur
+  # `brut_demographie`), le jeu lu dans le fichier de référence mini (via
+  # lire_reference_v2_jeu), la table des vintages du thème, le builder de
+  # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
+  # couvre exactement les 9 territoires du fixture (4 communes, 2 EPCI,
+  # 2 départements, région) — les deux colonnes de classification sont
+  # posées à valeur constante, comme dans test-ressources-demographie-v2.R :
+  # ce sont des faits de la référence mini, pas des faits démographie.
+  agregats <- build_territoires(load_fixture())
+  ref <- reference_territoires_theme_test(agregats)
+  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
+                                    NA_character_)
+  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
+  f_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
+                               repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+  vintages <- vintages_demographie()
+
+  builders <- list(
+    densite = ressource_densite,
+    structure_age = ressource_structure_age,
+    evolution_population = ressource_evolution_population,
+    taille_menages = ressource_taille_menages,
+    taux_solde_naturel = ressource_taux_solde_naturel,
+    taux_solde_migratoire = ressource_taux_solde_migratoire,
+    population = ressource_population
+  )
+  # Chaque ressource réelle du producteur : fichier relu contre base relue —
+  # forme alignée identique (identical()), descripteur canoniquement égal,
+  # hash de contenu égal, reference_version égale (v2t_verifier, l'égalité
+  # §7 du fichier — réaffirmée ici sur le hash et la version rendus par le
+  # lecteur publié). Les refus/idempotence/rollback sont prouvés par le
+  # palier fondation ci-dessus — pas dupliqués ici.
+  resultats <- list()
+  for (id in RESSOURCES_DEMOGRAPHIE) {
+    res <- builders[[id]](agregats, jeu, vintages)
+    resultats[[id]] <- res
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, repertoire = rep)
+    expect_identical(recu$resource_id, id)
+    publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+    lu <- v2t_verifier(s$con, recu, jeu$ordre_cibles)
+    expect_identical(lu$content_hash, recu$hash, info = id)
+    expect_identical(lu$reference_version, res$descripteur$reference_version,
+                     info = id)
+  }
+
+  # Les faits démographie propres à ce palier, au-delà de l'égalité
+  # fichier ↔ base : `population` est la ressource VALEUR à axe `annee`
+  # (trois millésimes sur le fixture), et les composables à différence
+  # portent des numérateurs NÉGATIFS mesurés (déclin, soldes négatifs —
+  # Q1 du #1359), que ni l'écrivain ni la publication ne refusent.
+  pop <- resultats$population
+  expect_false(pop$descripteur$composable)
+  expect_identical(pop$descripteur$axes,
+                   list(list(name = "annee",
+                             keys = c("1968", "2017", "2023"))))
+  expect_named(pop$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  for (id in c("evolution_population", "taux_solde_naturel",
+               "taux_solde_migratoire")) {
+    cellules <- resultats[[id]]$cellules
+    expect_true(any(cellules$statut == "measured" &
+                      !is.na(cellules$numerateur) &
+                      cellules$numerateur < 0),
+                info = id)
+  }
+
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id),
+                   sort(RESSOURCES_DEMOGRAPHIE))
+})
+
 test_that("aucun schéma v2t_* ne survit au fichier", {
   v2_garde_locale()
   admin <- v2_connexion_test("public")
