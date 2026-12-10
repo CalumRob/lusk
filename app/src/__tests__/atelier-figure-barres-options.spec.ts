@@ -53,6 +53,14 @@ const specTerritoires = {
 }
 const figureTerritoires = { type: 'figure', attrs: { spec: specTerritoires, width: 'full', align: 'left', height: 'normal', id: 'fig-t' }, content: textes() }
 const figure = { type: 'figure', attrs: { spec: SPEC, width: 'full', align: 'left', height: 'normal', id: 'fig-o' }, content: textes() }
+const specNuage = {
+  prereglage: 'nuage', mark: 'point',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: { x: cell, y: cell },
+  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  texts: {},
+}
+const figureNuage = { type: 'figure', attrs: { spec: specNuage, width: 'full', align: 'left', height: 'normal', id: 'fig-n' }, content: textes() }
 const dansTableau = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [figure] }] }] }
 
 async function settle() {
@@ -104,6 +112,20 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     vm.toolbarActions.setFigureBars({ percentScale: true })
     await settle()
     expect(wrapper.find('.cahier-barres').attributes('data-echelle-pourcent')).toBe('')
+    wrapper.unmount()
+  })
+
+  it('le repère du Nuage branché sur la page se dessine (et se retire) sans remonter la figure (#1369)', async () => {
+    const { wrapper, vm } = await monter([figureNuage])
+    expect(wrapper.find('[data-repere]').exists()).toBe(false)
+    vm.toolbarActions.setFigureRepere({ value: 7, axis: 'y' })
+    await settle()
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    expect(repere.text()).toContain('7')
+    vm.toolbarActions.setFigureRepere(null)
+    await settle()
+    expect(wrapper.find('[data-repere]').exists()).toBe(false)
     wrapper.unmount()
   })
 
