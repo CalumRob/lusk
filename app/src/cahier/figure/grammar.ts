@@ -83,7 +83,7 @@ export interface FigureNonTracee {
 export interface FigureLegendEntry {
   key: string
   label: string
-  marker: 'dot'
+  marker: 'dot' | 'square'
   color?: string
 }
 

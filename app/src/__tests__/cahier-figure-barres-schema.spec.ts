@@ -87,7 +87,12 @@ describe('schéma Figure Barres (#1369)', () => {
       },
     })
     expect(documentInvalidPath(doc(avecNoms))).toBeNull()
+    const avecLegende = spec({
+      bars: { ...spec().bars!, legendLabels: { 'ma-cle': 'Mon libellé' } },
+    })
+    expect(documentInvalidPath(doc(avecLegende))).toBeNull()
     const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
+    expect(avec({ ...spec().bars!, legendLabels: { 'ma-cle': '  ' } })).toContain('figure.bars.legendLabels')
     expect(avec({ ...spec().bars!, labels: { 'ma-barre': '   ' } })).toContain('figure.bars.labels')
     expect(avec({ ...spec().bars!, labels: { x: 'y'.repeat(121) } })).toContain('figure.bars.labels')
     expect(avec({ ...spec().bars!, inclineLabels: 'oui' })).toContain('figure.bars.inclineLabels')

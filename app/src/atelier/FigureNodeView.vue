@@ -17,7 +17,11 @@ import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import { pucesLegende } from '@/cahier/figure/barres/modele'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import EditableText from './EditableText.vue'
+import { couleursLegendeBarres, entreesLegendeBarres } from '@/cahier/figure/barres/modele'
+import { definirLibelleLegende } from '@/cahier/figure/barres/brouillon'
+import { FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_RETABLIR_LABEL } from '@/cahier/content'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -237,8 +241,23 @@ function valeur(value: number, unite: string | null): string {
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
 const markStyle = computed<Record<string, string>>(() => ({
   '--cahier-figure-mark-color': markColor.value,
-  ...(modele.value?.bars ? pucesLegende(modele.value.bars.legend) : {}),
 }))
+/** La légende des Barres : celle du Nuage, glyphe carré par entrée (#1369 r7). */
+const barLegendEntries = computed(() => (modele.value?.bars ? entreesLegendeBarres(modele.value.bars.legend) : []))
+const barLegendColors = computed(() => (modele.value?.bars ? couleursLegendeBarres(modele.value.bars.legend) : {}))
+function barLegendEntry(key: string) {
+  return modele.value?.bars?.legend.find((entree) => entree.key === key) ?? null
+}
+function onLegendCommit(key: string, libelle: string): void {
+  const current = spec.value
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleLegende(current.bars, key, libelle || null) })
+}
+function onLegendReset(key: string): void {
+  const current = spec.value
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleLegende(current.bars, key, null) })
+}
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
   key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
@@ -370,6 +389,32 @@ const layoutStyle = computed<Record<string, string>>(() => ({
         />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
+      </div>
+
+      <div
+        v-if="modele?.bars && display.legend && modele.bars.legend.length"
+        class="cahier-figure-barres-legend"
+        data-barres-legende
+      >
+        <CahierFigureLegend
+          :entries="barLegendEntries"
+          :label="FIGURE_LEGENDE_LABEL"
+          :mark-colors="barLegendColors"
+        >
+          <template v-if="ctx?.editable.value" #label="{ entry }">
+            <EditableText
+              tag="span"
+              class="cahier-figure-legend-label"
+              :label="FIGURE_LEGENDE_LIBELLE_LABEL"
+              :model-value="barLegendEntry(entry.key)?.label ?? entry.label"
+              :resettable="Boolean(barLegendEntry(entry.key)?.customLabel)"
+              :reset-label="FIGURE_RETABLIR_LABEL"
+              @commit="onLegendCommit(entry.key, $event)"
+              @reset="onLegendReset(entry.key)"
+            />
+            <span v-if="barLegendEntry(entry.key)?.missing" class="cahier-figure-legend-label"> ({{ FIGURE_BARRES_NON_DISPONIBLE_LABEL }})</span>
+          </template>
+        </CahierFigureLegend>
       </div>
 
       <CahierColourScaleLegend v-if="modele && display.legend && modele.colourLegend" :legend="modele.colourLegend" />

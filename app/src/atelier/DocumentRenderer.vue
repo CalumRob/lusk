@@ -12,14 +12,15 @@ import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import { pucesLegende } from '@/cahier/figure/barres/modele'
+import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
+import { couleursLegendeBarres, entreesLegendeBarres } from '@/cahier/figure/barres/modele'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
@@ -209,7 +210,6 @@ const CahierDocNodes = defineComponent({
             style: {
               ...sizeStyle,
               '--cahier-figure-mark-color': markColor,
-              ...(model.bars ? pucesLegende(model.bars.legend) : {}),
               '--figure-plot-height': `${titleBox.plotHeight}px`,
               '--figure-axis-y-bottom': `${titleBox.bottomMargin}px`,
             },
@@ -262,6 +262,15 @@ const CahierDocNodes = defineComponent({
                       })
                     : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
+              (show.legend && model.bars?.legend.length)
+                ? h('div', { class: 'cahier-figure-barres-legend', 'data-barres-legende': '' }, [
+                    h(CahierFigureLegend, {
+                      entries: entreesLegendeBarres(model.bars.legend),
+                      label: FIGURE_LEGENDE_LABEL,
+                      markColors: couleursLegendeBarres(model.bars.legend),
+                    }),
+                  ])
+                : null,
               (show.legend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })
                 : null,

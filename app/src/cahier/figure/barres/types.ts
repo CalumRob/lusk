@@ -66,6 +66,11 @@ export interface FigureBarsSpec {
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
   /**
+   * Les libellés de légende écrits par l'auteur, par clé de légende (#1369 r7) :
+   * absent tant qu'une entrée n'a pas été éditée — elle reste alors en « auto ».
+   */
+  legendLabels?: Record<string, string>
+  /**
    * Les noms écrits par l'auteur, par id de barre (#1369) : absent tant qu'une
    * barre n'a pas été nommée à la main — elle reste alors en « auto ».
    */
@@ -118,6 +123,8 @@ export interface FigureBarLegendEntry {
   label: string
   color: string
   missing: boolean
+  /** Vrai quand l'auteur a écrit le libellé de cette entrée. */
+  customLabel?: boolean
 }
 
 /** Le modèle rendu d'une Figure de Barres. */

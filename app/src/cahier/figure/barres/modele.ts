@@ -15,11 +15,11 @@ import { valeurAffichage } from '@/payload/selectors'
 import type { Territoire } from '@/payload/types'
 
 import {
-  FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_MISSING_ROW,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_MISSING_ROW,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
-import type { ComposeFigureInput, FigureModel } from '../grammar'
+import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../grammar'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../modelePartage'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'
@@ -94,24 +94,23 @@ export function sansPrefixe(label: string, prefixe: string): string {
   return reste || label
 }
 
-const PUCE = 10
-const PUCE_ECART = 3
-
 /**
- * Les teintes du texte de légende : une puce par entrée, dans l'ordre du
- * texte, peintes par le CSS devant lui (le texte de légende reste du texte).
- * Rien pour une légende vide.
+ * La légende des Barres est celle du Nuage (#1369 r7) : une entrée = son glyphe
+ * (un carré, la teinte de sa clé) suivi de SON texte, dans l'ordre dessiné.
+ * Le libellé propre ne porte pas le suffixe d'absence ; les entrées rendues,
+ * si. Aucun texte de légende joint.
  */
-export function pucesLegende(legend: readonly FigureBarLegendEntry[]): Record<string, string> {
-  if (!legend.length) return {}
-  const arrets = legend.map((entree, i) => {
-    const debut = i * (PUCE + PUCE_ECART)
-    return `${entree.color} ${debut}px ${debut + PUCE}px, transparent ${debut + PUCE}px ${debut + PUCE + PUCE_ECART}px`
-  })
-  return {
-    '--figure-legend-chips': `linear-gradient(to right, ${arrets.join(', ')})`,
-    '--figure-legend-chips-width': `${legend.length * (PUCE + PUCE_ECART) - PUCE_ECART}px`,
-  }
+export function entreesLegendeBarres(legend: readonly FigureBarLegendEntry[]): FigureLegendEntry[] {
+  return legend.map((entree) => ({
+    key: entree.key,
+    label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label,
+    marker: 'square' as const,
+  }))
+}
+
+/** Les teintes par clé, pour les glyphes de `CahierFigureLegend`. */
+export function couleursLegendeBarres(legend: readonly FigureBarLegendEntry[]): Record<string, string> {
+  return Object.fromEntries(legend.map((entree) => [entree.key, entree.color]))
 }
 
 /** Les Cellules d'une spec de barres, une fois chacune. */
@@ -297,12 +296,32 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     }
   }
 
-  const legend = [...legendeParCle.values()]
+  // La légende suit l'ordre DESSINÉ des barres (#1369 r7) : première
+  // apparition de chaque clé dans les barres triées.
+  const ordreDessine: string[] = []
+  for (const barre of triees) {
+    for (const segment of barre.segments) {
+      if (!ordreDessine.includes(segment.key)) ordreDessine.push(segment.key)
+    }
+  }
+  const legend = [...legendeParCle.values()].sort((a, b) => {
+    const rangA = ordreDessine.indexOf(a.key)
+    const rangB = ordreDessine.indexOf(b.key)
+    return (rangA < 0 ? Number.MAX_SAFE_INTEGER : rangA) - (rangB < 0 ? Number.MAX_SAFE_INTEGER : rangB)
+  })
   // Même règle pour la légende : la part qui distingue chaque entrée.
   if (barsSpec.colourSource === 'cellule') {
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
     if (prefixeLegende) {
       for (const entry of legend) entry.label = sansPrefixe(entry.label, prefixeLegende)
+    }
+  }
+  // Le libellé écrit par l'auteur sur une entrée (par clé) remplace l'auto.
+  for (const entry of legend) {
+    const ecrit = barsSpec.legendLabels?.[entry.key]?.trim()
+    if (ecrit) {
+      entry.label = ecrit
+      entry.customLabel = true
     }
   }
 
@@ -328,7 +347,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     legend: {
       visible: spec.display.legend,
       entries: legend.length
-        ? legend.map((entry) => ({ key: entry.key, label: entry.label, marker: 'dot' as const, color: entry.color }))
+        ? entreesLegendeBarres(legend).map((entree, i) => ({ ...entree, color: legend[i]!.color }))
         : [{ key: 'series', label: PLURIELS_NIVEAUX[spec.rows.level], marker: 'dot' as const }],
     },
     sources: { visible: spec.display.sources, entries: sources },

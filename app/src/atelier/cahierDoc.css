@@ -139,16 +139,11 @@
 }
 .cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; margin-top: 4px; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
 /* Une Figure de Barres suit la grille du nuage : titre d'axe tourné dans le rail
-   de gauche, titre X sous le dessin. Sa légende est le texte de légende : une
-   puce par entrée, peinte devant le texte à la place de la pastille unique. */
-.cahier-doc [data-mark="bar"] .cahier-figure-text--legend { flex-wrap: nowrap; align-items: flex-start; padding-inline-start: 0; }
-.cahier-doc [data-mark="bar"] .cahier-figure-text--legend::before {
-  margin-top: 0.4em;
-  width: var(--figure-legend-chips-width, 8px);
-  height: 10px;
-  border-radius: 0;
-  background: var(--figure-legend-chips, var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)));
-}
+   de gauche, titre X sous le dessin. Sa légende n'est plus le texte de légende :
+   elle est rendue entrée par entrée (glyphe carré + libellé), comme celle du
+   Nuage (#1369 r7) — le nœud de texte reste dans le document, masqué ici. */
+.cahier-doc [data-mark="bar"] .cahier-figure-text--legend { display: none; }
+.cahier-doc .cahier-figure-barres-legend { grid-area: legend; margin-top: 8px; }
 .cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: 8px; padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
 /* ProseMirror's empty-block break is a flex item here; it would add a second gap. */

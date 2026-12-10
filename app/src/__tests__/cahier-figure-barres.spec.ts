@@ -11,7 +11,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
-import { prefixeCommun, pucesLegende, sansPrefixe } from '../cahier/figure/barres/modele'
+import { couleursLegendeBarres, entreesLegendeBarres, prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
 import { paletteCategorielleFigure } from '../cahier/figure/couleurFigure'
 import { categoriesFigure } from '../cahier/figure/couleurFigure'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
@@ -347,26 +347,45 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(model.legend.entries).toHaveLength(1)
   })
 
-  it('le texte de légende liste les entrées, éditable comme les autres : auto tant qu\'il n\'est pas écrit', () => {
+  it('pas de texte de légende joint pour les Barres (#1369 r7) : la légende est rendue entrée par entrée', () => {
     const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
-    const defaut = textesParDefautDeFigure(model, [], { loading: false }).figureLegend
-    expect(defaut).toBe(model.bars!.legend.map((entree) => entree.label).join(' · '))
-    expect(defaut).toContain('·')
-    expect(textesParDefautDeFigure(model, [], { loading: false, ecrit: { legend: true } }).figureLegend).toBe('')
+    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toBe('')
+    const entrees = entreesLegendeBarres(model.bars!.legend)
+    expect(entrees).toHaveLength(2)
+    expect(entrees.every((e) => e.marker === 'square')).toBe(true)
+    expect(couleursLegendeBarres(model.bars!.legend)).toEqual({
+      [cellKey(voiture)]: model.bars!.legend[0]!.color,
+      [cellKey(velo)]: model.bars!.legend[1]!.color,
+    })
   })
 
-  it('une entrée absente est signalée dans le texte de légende', () => {
-    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
-    model.bars!.legend[1]!.missing = true
-    expect(textesParDefautDeFigure(model, [], { loading: false }).figureLegend).toContain('(non disponible)')
+  it('une entrée absente est signalée dans SON libellé de légende', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }),
+      { cahierTerritory: atelierReferenceFixture.find((t) => t.territoire === '29001')! })
+    const absente = model.legend.entries.find((e) => e.key === cellKey(velo))!
+    expect(absente.label).toContain('Vélo')
+    expect(absente.label).toContain('(non disponible)')
+    expect(model.bars!.legend.find((e) => e.key === cellKey(velo))!.label).not.toContain('non disponible')
   })
 
-  it('les puces de légende suivent l\'ordre des entrées', () => {
-    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
-    const style = pucesLegende(model.bars!.legend)
-    for (const entree of model.bars!.legend) expect(style['--figure-legend-chips']).toContain(entree.color)
-    expect(style['--figure-legend-chips-width']).toBe('23px')
-    expect(pucesLegende([])).toEqual({})
+  it('sous un tri, la légende suit l’ordre dessiné des barres (#1369 r7)', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(velo), barre(voiture)], sort: 'descendant' }) }))
+    expect(model.bars!.bars.map((b) => b.segments[0]!.key)).toEqual([cellKey(voiture), cellKey(velo)])
+    expect(model.bars!.legend.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
+    expect(model.legend.entries.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
+  })
+
+  it('le libellé écrit sur une entrée de légende (par clé) remplace l’auto', () => {
+    const model = compose(spec({
+      bars: bars({
+        bars: [barre(voiture), barre(velo)],
+        legendLabels: { [cellKey(velo)]: 'Mon vélo' },
+      }),
+    }))
+    const entree = model.bars!.legend.find((e) => e.key === cellKey(velo))!
+    expect(entree.label).toBe('Mon vélo')
+    expect(entree.customLabel).toBe(true)
+    expect(model.legend.entries.find((e) => e.key === cellKey(velo))!.label).toBe('Mon vélo')
   })
 })
 

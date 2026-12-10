@@ -139,6 +139,21 @@ export function definirLibelleBarre(spec: FigureBarsSpec, barId: string, libelle
   return next
 }
 
+/**
+ * Écrit (ou rend à l'auto) le libellé d'une entrée de légende, par sa clé
+ * (#1369 r7). Les clés d'une autre source de couleur restent dans la spec.
+ */
+export function definirLibelleLegende(spec: FigureBarsSpec, cle: string, libelle: string | null): FigureBarsSpec {
+  const legendLabels = { ...(spec.legendLabels ?? {}) }
+  const texte = libelle?.trim()
+  if (texte) legendLabels[cle] = texte
+  else delete legendLabels[cle]
+  const next: FigureBarsSpec = { ...spec }
+  if (Object.keys(legendLabels).length) next.legendLabels = legendLabels
+  else delete next.legendLabels
+  return next
+}
+
 /** Déplace une barre (la poignée de glisser-déposer), par places écrites. */
 export function deplacerBarre(spec: FigureBarsSpec, from: number, to: number): FigureBarsSpec {
   if (from === to || !spec.bars[from] || !spec.bars[to]) return spec
