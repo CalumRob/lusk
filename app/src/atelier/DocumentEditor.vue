@@ -17,7 +17,7 @@ import { setFigureAttrs } from './figureAttrs'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
-import type { FigureRepere } from '@/cahier/figure/repere/types'
+import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
@@ -170,9 +170,9 @@ function figureParId(ed: Editor, id: string): { node: PMNode; pos: number } | nu
 
 function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   if (!ed || !figureCtx) return
-  const reference = figureCtx.reference.value as any
-  const cohorts = figureCtx.cohorts.value as any
-  const discovery = figureCtx.discovery.value as any
+  const reference = figureCtx.reference.value
+  const cohorts = figureCtx.cohorts.value
+  const discovery = figureCtx.discovery.value
   const loading = figureCtx.loading.value
   // Don't compose/sync while context is not ready or while data is still loading.
   // Composing with empty cohorts wipes auto texts to empty/"loading" defaults on reload.
@@ -302,15 +302,15 @@ watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
  */
 let modeleCacheBase = ''
 let modeleCacheCouleurs = ''
-let modeleCacheCohortes: readonly unknown[] | null = null
-let modeleCacheReference: readonly unknown[] | null = null
-let modeleCacheDiscovery: readonly unknown[] | null = null
+let modeleCacheCohortes: FigureContext['cohorts']['value'] | null = null
+let modeleCacheReference: FigureContext['reference']['value'] | null = null
+let modeleCacheDiscovery: FigureContext['discovery']['value'] | null = null
 let modeleCache: import('@/cahier/figure/grammar').FigureModel | null = null
 function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | null {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   if (!spec || !figureCtx) return null
-  const reference = figureCtx.reference.value as readonly unknown[] | null
-  const cohorts = figureCtx.cohorts.value as readonly unknown[]
+  const reference = figureCtx.reference.value
+  const cohorts = figureCtx.cohorts.value
   const discovery = figureCtx.discovery.value
   if (!reference || !discovery) return null
   const base = JSON.stringify({ ...spec, colours: undefined })
@@ -321,7 +321,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
     if (couleurs !== modeleCacheCouleurs) {
       modeleCacheCouleurs = couleurs
       modeleCache = recolourFigure(modeleCache!, spec)
-        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any, cahierTerritory: territoireDuCahier() as any })
+        ?? composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     }
     return modeleCache
   }
@@ -329,8 +329,8 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   modeleCacheCouleurs = couleurs
   modeleCacheCohortes = cohorts
   modeleCacheReference = reference
-  modeleCacheDiscovery = discovery as readonly unknown[]
-  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any, cahierTerritory: territoireDuCahier() as any })
+  modeleCacheDiscovery = discovery
+  modeleCache = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
   return modeleCache
 }
 
@@ -633,7 +633,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-bars-axis="figureBarsAxis"
         :figure-y-axis="figureYAxis"
         :figure-x-axis="figureXAxis"
-        :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
+        :figure-discovery="figureCtx?.discovery.value ?? []"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -671,8 +671,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
-        @set-figure-repere="(axe: any, repere: any) => toolbarActions.setFigureRepere(axe, repere)"
-        @choisir-variable-repere="(axe: any) => emit('choisir-variable-repere-request', axe)"
+        @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
+        @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
       />
     </div>
   </div>

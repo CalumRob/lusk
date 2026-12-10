@@ -105,7 +105,7 @@ const cibleBarre = ref<{ kind: 'nouvelle' } | { kind: 'segment'; barId: string }
 const draftCohorts = ref<AdmittedCohort[]>([])
 const valeursChargement = ref(false)
 /** L'unité de la première barre : toute autre unité est grisée, avec la raison. */
-const uniteBarres = computed(() => uniteVerrouillee(draftBars.value, props.discovery as any))
+const uniteBarres = computed(() => uniteVerrouillee(draftBars.value, props.discovery))
 
 function specBrouillon(): CahierFigureSpec {
   return {
@@ -148,7 +148,7 @@ async function acquerirValeurs(): Promise<void> {
   const sequence = ++sequenceValeurs
   valeursChargement.value = true
   try {
-    const nouveaux = await acquireCelluleRefs(missing, { discovery: props.discovery as any, signal: controleur.signal })
+    const nouveaux = await acquireCelluleRefs(missing, { discovery: props.discovery, signal: controleur.signal })
     if (sequence !== sequenceValeurs) return
     draftCohorts.value = [...draftCohorts.value, ...nouveaux]
   } catch {

@@ -29,6 +29,8 @@ import { acquireCelluleRefs } from '@/atelier/acquisition'
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
+import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
@@ -734,9 +736,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
-                @set-figure-bars="(change: any) => editorRef!.toolbarActions.setFigureBars(change)"
-                @set-figure-repere="(axe: any, repere: any) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
-                @choisir-variable-repere="(axe: any) => ouvrirChoixVariableRepere(axe)"
+                @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
+                @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
+                @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
               />
             </div>
           </aside>
@@ -797,7 +799,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @update:model-value="surDocumentChange"
                     @insert-figure-request="ouvrirConstructeur"
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
-                    @choisir-variable-repere-request="(axe: any) => ouvrirChoixVariableRepere(axe)"
+                    @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                   />
                   <DocumentRenderer
                     v-else
@@ -877,10 +879,10 @@ onBeforeRouteLeave(async () => { await flush() })
     <ChoixVariableRepere
       v-if="variableRepereOuvert"
       :open="variableRepereOuvert"
-      :discovery="(discovery ?? []) as any"
+      :discovery="discovery ?? []"
       :loading="catalogueChargement"
       :error="catalogueErreur ?? referenceErreur"
-      :level="((editorRef?.toolbarState?.figureSpec as any)?.rows?.level ?? 'commune')"
+      :level="((editorRef?.toolbarState?.figureSpec as CahierFigureSpec | undefined)?.rows?.level ?? 'commune')"
       :initiale="initialeVariableRepere"
       :reference="reference ?? []"
       :territoire="territoire"

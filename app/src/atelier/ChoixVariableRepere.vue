@@ -8,12 +8,13 @@
 import CahierDialog from '@/fiche/prototype/CahierDialog.vue'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
 import { FIGURE_REPERE_CHOISIR_VARIABLE_LABEL } from '@/cahier/content'
+import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import type { FigureCell, FigureLevel } from '@/cahier/figure/types'
 import type { Territoire } from '@/payload/types'
 
 const props = withDefaults(defineProps<{
   open: boolean
-  discovery: readonly unknown[]
+  discovery: readonly FigureDiscoveryResource[]
   loading: boolean
   error: string | null
   level: FigureLevel
@@ -48,7 +49,7 @@ function onSave(spec: unknown): void {
     <DataChooser
       :open="open"
       mode="variable"
-      :discovery="discovery as any"
+      :discovery="discovery"
       :loading="loading"
       :error="error"
       :level="level"
