@@ -12,23 +12,19 @@
 
 # --- Tests purs (aucune base) --------------------------------------------------
 
-test_that("formatage des tableaux PG : nombres exacts, clés échappées", {
-  v <- c(0.010752688172043012, 1/3, 2.5, NA_real_, -0.0)
-  txt <- formater_tableau_float8(v)
-  expect_true(grepl("NULL", txt, fixed = TRUE))
-  bruts <- strsplit(gsub("[{}]", "", txt), ",", fixed = TRUE)[[1]]
-  relus <- unname(vapply(bruts,
-                         function(t) if (t == "NULL") NA_real_ else as.numeric(t),
-                         numeric(1)))
-  expect_identical(relus, v)
-  m <- matrix(v[1:4], nrow = 2, byrow = TRUE)
+test_that("formatage matriciel des tableaux PG : nombres exacts, clés échappées", {
+  v <- c(0.010752688172043012, 1/3, 2.5, NA_real_, -0.0, 7)
+  m <- matrix(v, nrow = 2, byrow = TRUE)
   relue <- matrice_depuis_litteraux(
-    vapply(formater_matrice_float8(m), identity, ""), 2L, "test")
+    vapply(formater_matrice_float8(m), identity, ""), 3L, "test")
   expect_identical(relue, m)
-  expect_identical(formater_tableau_texte(character(0)), "{}")
-  expect_identical(formater_tableau_texte(c("A104", "a,b", 'x"y', "a\\b")),
-                   '{"A104","a,b","x\\"y","a\\\\b"}')
-  expect_identical(formater_tableau_entier(c(1L, 2L)), "{1,2}")
+  expect_true(any(grepl("NULL", formater_matrice_float8(m), fixed = TRUE)))
+  expect_identical(formater_matrice_texte(matrix(character(0), nrow = 1, ncol = 0)),
+                   "{}")
+  expect_identical(
+    formater_matrice_texte(matrix(c("A104", "a,b", 'x"y', "a\\b"), nrow = 1)),
+    '{"A104","a,b","x\\"y","a\\\\b"}')
+  expect_identical(formater_matrice_entier(matrix(c(1L, 2L), nrow = 1)), "{1,2}")
 })
 
 test_that("égalité canonique des descripteurs : ordre des clés libre", {
@@ -49,38 +45,20 @@ test_that("le nom de schéma v2 est validé avant tout SQL", {
 
 # --- Palier 2 (base locale opt-in) ---------------------------------------------
 
-v2t_garde <- function() {
-  testthat::skip_if_not(identical(Sys.getenv("LUSK_V2_TEST_DB"), "1"),
-                        "palier 2 : LUSK_V2_TEST_DB=1 requis (base locale lusk_it_v2)")
-  hote <- Sys.getenv("LUSK_V2_HOST", "127.0.0.1")
-  base <- Sys.getenv("LUSK_V2_DB", "lusk_it_v2")
-  port <- Sys.getenv("LUSK_V2_PORT", "5432")
-  utilisateur <- Sys.getenv("LUSK_V2_USER", "lusk_it_v2")
-  if (!hote %in% c("127.0.0.1", "localhost") || !grepl("^lusk_it_", base)) {
-    stop("Refus palier 2 : hôte local et base lusk_it_* requis, reçu ",
-         hote, "/", base, call. = FALSE)
-  }
-  Sys.setenv(LUSK_V2_HOST = hote, LUSK_V2_PORT = port, LUSK_V2_DB = base,
-             LUSK_V2_USER = utilisateur)
-  invisible(TRUE)
-}
-
-v2t_connexion <- function(schema) {
-  Sys.setenv(LUSK_V2_SCHEMA = schema)
-  connexion_v2()
-}
+# Garde locale + connexion de test : helper-garde-v2.R (une implémentation,
+# partagée avec le palier lent volume).
 
 v2t_schemas <- list()
 
 nouveau_schema_v2t <- function() {
-  v2t_garde()
+  v2_garde_locale()
   schema <- paste0("v2t_", gsub("[^a-z0-9]", "",
                                 tolower(basename(tempfile("")))))
-  admin <- v2t_connexion("public")
+  admin <- v2_connexion_test("public")
   on.exit(DBI::dbDisconnect(admin))
   DBI::dbExecute(admin, DBI::SQL(paste0("CREATE SCHEMA ",
                                         DBI::dbQuoteIdentifier(admin, schema))))
-  con <- v2t_connexion(schema)
+  con <- v2_connexion_test(schema)
   installer_schema_v2(con)
   charger_reference_v2(con, v2t_territoire(), "test-v1", v2t_ensembles())
   v2t_schemas <<- c(v2t_schemas, list(list(schema = schema, con = con)))
@@ -89,7 +67,7 @@ nouveau_schema_v2t <- function() {
 
 supprimer_schema_v2t <- function(s) {
   try(DBI::dbDisconnect(s$con), silent = TRUE)
-  admin <- v2t_connexion("public")
+  admin <- v2_connexion_test("public")
   on.exit(DBI::dbDisconnect(admin))
   DBI::dbExecute(admin, DBI::SQL(paste0(
     "DROP SCHEMA IF EXISTS ",
@@ -333,7 +311,17 @@ test_that("un échec en pleine transaction laisse les lignes vivantes intactes",
     cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
   r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
-  r2 <- ecrire_forme_commune(mk(as.numeric(201:206)), v2t_desc_complet(), v2t_tous, rep)
+  # r2 exige une NOUVELLE version de source : si la transaction échoue, ses
+  # entrées de dictionnaire ne doivent pas survivre au rollback.
+  nouvelle <- v2t_version("nouvelle_source", "v1")
+  r2 <- ecrire_forme_commune(mk(as.numeric(201:206)),
+                             v2t_desc_complet(sources = nouvelle),
+                             v2t_tous, rep)
+  nb_versions <- function() as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM source_version")$n)
+  nb_sets <- function() as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM source_set")$n)
+  versions_avant <- nb_versions(); sets_avant <- nb_sets()
   DBI::dbExecute(s$con, paste(
     "CREATE OR REPLACE FUNCTION v2t_boum() RETURNS trigger AS $$",
     "BEGIN RAISE EXCEPTION 'sabotage test'; END; $$ LANGUAGE plpgsql"))
@@ -343,7 +331,139 @@ test_that("un échec en pleine transaction laisse les lignes vivantes intactes",
   expect_error(publier_forme_v2(s$con, r2$chemin), "sabotage test")
   DBI::dbExecute(s$con, "DROP TRIGGER IF EXISTS v2t_sabotage ON cell")
   DBI::dbExecute(s$con, "DROP FUNCTION IF EXISTS v2t_boum()")
+  expect_identical(nb_versions(), versions_avant)
+  expect_identical(nb_sets(), sets_avant)
+  expect_identical(as.integer(DBI::dbGetQuery(s$con, paste0(
+    "SELECT count(*)::int n FROM source_version ",
+    "WHERE source_id = 'nouvelle_source'"))$n), 0L)
   v2t_verifier(s$con, r1, v2t_tous)
+})
+
+test_that("chemin rapide exige aussi target_set_id et reference_version égaux", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  cellules <- v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, valeur = as.numeric(1:6),
+    statut = rep("measured", 6)))
+  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, rep)
+  publier_forme_v2(s$con, r1$chemin)
+  # Même hash et même descripteur, mais ligne resource falsifiée en base :
+  # le chemin rapide ne doit pas court-circuiter.
+  DBI::dbExecute(s$con, paste0(
+    "UPDATE resource SET reference_version = 'falsifiee' ",
+    "WHERE resource_id = 'densite'"))
+  recu <- publier_forme_v2(s$con, r1$chemin)
+  expect_false(isTRUE(recu$deja_publie))
+  v2t_verifier(s$con, r1, v2t_tous)
+  DBI::dbExecute(s$con, paste0(
+    "UPDATE resource SET target_set_id = ",
+    "(SELECT target_set_id FROM target_set WHERE set_id = 'communes') ",
+    "WHERE resource_id = 'densite'"))
+  recu <- publier_forme_v2(s$con, r1$chemin)
+  expect_false(isTRUE(recu$deja_publie))
+  lu <- v2t_verifier(s$con, r1, v2t_tous)
+  expect_identical(lu$reference_version, "test-v1")
+})
+
+test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
+  publier_forme_v2(s$con, r1$chemin)
+  # Jeu orphelin (aucun membre) au prochain id libre vu depuis les membres :
+  # l'ancien calcul (max sur la jointure des membres) le réallouerait.
+  orphelin <- as.integer(DBI::dbGetQuery(s$con, paste0(
+    "SELECT COALESCE(max(source_set_id), 0) + 1 AS n FROM source_set"))$n)
+  DBI::dbExecute(s$con, sprintf("INSERT INTO source_set VALUES (%d)", orphelin))
+  r2 <- ecrire_forme_commune(
+    mk(as.numeric(11:16)),
+    v2t_desc_complet(v2t_desc("autre_ressource"), sources = v2t_sources2,
+                     source_sets = list(c(1L, 2L))),
+    v2t_tous, rep)
+  publier_forme_v2(s$con, r2$chemin)
+  v2t_verifier(s$con, r2, v2t_tous)
+  reste <- as.integer(DBI::dbGetQuery(s$con, sprintf(
+    "SELECT count(*)::int n FROM source_set WHERE source_set_id = %d", orphelin))$n)
+  expect_identical(reste, 1L)
+})
+
+test_that("bords float8 : -0, 5e-324, xmax, 1e308, 1/3 identiques après base", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  bords <- c(-0.0, 5e-324, .Machine$double.xmax, 1e308, 1/3, 2.5)
+  cellules <- v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, valeur = bords, statut = rep("measured", 6)))
+  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(v2t_desc("bords_float")),
+                             v2t_tous, rep)
+  publier_forme_v2(s$con, r1$chemin)
+  lu <- v2t_verifier(s$con, r1, v2t_tous)
+  expect_identical(lu$forme$valeurs[1, ], bords)
+})
+
+test_that("publishes concurrents sérialisés : le second attend le verrou, les deux réussissent", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
+  rA <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
+  src_b <- v2t_version("source_concurrente", "v2")
+  rB <- ecrire_forme_commune(
+    mk(as.numeric(21:26)),
+    v2t_desc_complet(v2t_desc("concurrente_b"), sources = src_b),
+    v2t_tous, rep)
+  # Connexion 1 : transaction ouverte qui tient le verrou de publication.
+  con1 <- v2_connexion_test(s$schema)
+  on.exit(try(DBI::dbDisconnect(con1), silent = TRUE), add = TRUE)
+  DBI::dbBegin(con1)
+  DBI::dbExecute(con1, sprintf("SELECT pg_advisory_xact_lock(%d)",
+                               cle_verrou_publication_v2()))
+  candidats_pipeline <- c(".", "..", "../..",
+                          file.path(testthat::test_path(), "..", ".."))
+  dossier_pipeline <- normalizePath(
+    candidats_pipeline[file.exists(file.path(
+      candidats_pipeline, "R", "publication_v2.R"))][1], winslash = "/")
+  marqueur <- tempfile(pattern = "v2t-bg-")
+  bg <- callr::r_bg(
+    function(pipeline_dir, schema, chemin, hash, marqueur) {
+      pkgload::load_all(pipeline_dir, quiet = TRUE)
+      Sys.setenv(LUSK_V2_HOST = "127.0.0.1", LUSK_V2_PORT = "5432",
+                 LUSK_V2_DB = "lusk_it_v2", LUSK_V2_USER = "lusk_it_v2",
+                 LUSK_V2_SCHEMA = schema)
+      writeLines("pret", marqueur)
+      con <- connexion_v2()
+      on.exit(DBI::dbDisconnect(con))
+      publier_forme_v2(con, chemin, hash_attendu = hash)
+      TRUE
+    },
+    args = list(pipeline_dir = dossier_pipeline, schema = s$schema,
+                chemin = rB$chemin, hash = rB$hash, marqueur = marqueur),
+    env = c(RENV_PATHS_LIBRARY = Sys.getenv("RENV_PATHS_LIBRARY"),
+            PGPASSFILE = Sys.getenv("PGPASSFILE")))
+  on.exit(if (bg$is_alive()) bg$kill(), add = TRUE)
+  # Attendre que le processus d'arrière-plan soit prêt à publier...
+  attente <- 0
+  while (!file.exists(marqueur) && attente < 90) {
+    Sys.sleep(0.2); attente <- attente + 0.2
+  }
+  expect_true(file.exists(marqueur))
+  Sys.sleep(3)
+  # ...alors qu'il doit encore attendre le verrou tenu par con1.
+  expect_true(bg$is_alive())
+  expect_identical(as.integer(DBI::dbGetQuery(s$con, paste0(
+    "SELECT count(*)::int n FROM resource ",
+    "WHERE resource_id = 'concurrente_b'"))$n), 0L)
+  DBI::dbCommit(con1)
+  attente <- 0
+  while (bg$is_alive() && attente < 120) {
+    Sys.sleep(0.5); attente <- attente + 0.5
+  }
+  expect_false(bg$is_alive())
+  expect_true(isTRUE(bg$get_result()))
+  v2t_verifier(s$con, rB, v2t_tous)
+  publier_forme_v2(s$con, rA$chemin, hash_attendu = rA$hash)
+  v2t_verifier(s$con, rA, v2t_tous)
 })
 
 test_that("installer_schema_v2 refuse une seconde installation", {
@@ -352,8 +472,8 @@ test_that("installer_schema_v2 refuse une seconde installation", {
 })
 
 test_that("aucun schéma v2t_* ne survit au fichier", {
-  v2t_garde()
-  admin <- v2t_connexion("public")
+  v2_garde_locale()
+  admin <- v2_connexion_test("public")
   on.exit(DBI::dbDisconnect(admin))
   restants <- DBI::dbGetQuery(admin, paste(
     "SELECT schema_name FROM information_schema.schemata",

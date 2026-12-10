@@ -104,29 +104,14 @@ installer_schema_v2 <- function(con, chemin = chemin_schema_v2()) {
 }
 
 # --- Littéraux de tableaux PostgreSQL (staging COPY) ---------------------------
-# Versions vectorielles (un vecteur) et matricielles (une chaîne par ligne).
-# La version matricielle tokenise la matrice entière en un appel sprintf,
-# puis recolle chaque ligne — jamais de boucle par cellule.
+# Une seule implémentation du formatage : matricielle (une chaîne par ligne).
+# Elle tokenise la matrice entière en un appel sprintf, puis recolle chaque
+# ligne — jamais de boucle par cellule.
 
-formater_tableau_float8 <- function(v) {
-  if (!length(v)) return("{}")
-  fmt <- ifelse(is.na(v), "NULL", sprintf("%.17g", as.numeric(v)))
-  paste0("{", paste(fmt, collapse = ","), "}")
-}
-
-formater_tableau_entier <- function(v) {
-  if (!length(v)) return("{}")
-  fmt <- ifelse(is.na(v), "NULL", sprintf("%d", as.integer(v)))
-  paste0("{", paste(fmt, collapse = ","), "}")
-}
-
-formater_tableau_texte <- function(v) {
-  if (!length(v)) return("{}")
-  echappe <- gsub("\\", "\\\\", v, fixed = TRUE)
-  echappe <- gsub('"', '\\"', echappe, fixed = TRUE)
-  fmt <- ifelse(is.na(v), "NULL", paste0('"', echappe, '"'))
-  paste0("{", paste(fmt, collapse = ","), "}")
-}
+# Clé du verrou advisory de publication (une seule pour toutes les
+# ressources : un propriétaire, des publications rares — le choix le plus
+# simple et correct, voir publier_forme_v2).
+cle_verrou_publication_v2 <- function() 13561356L
 
 lignes_litteral <- function(tokens_m) {
   # tokens_m : matrice de chaînes déjà formatées (une par cellule).
@@ -216,32 +201,64 @@ resoudre_forme_v2 <- function(resource_id, hash = NULL,
 
 # --- Faits vivants lus en base --------------------------------------------------
 
-contexte_v2 <- function(con, descripteur) {
+# Lectures vivantes PARTAGÉES publish/lecteur (une implémentation chacune).
+
+v2_lire_reference_info <- function(con) {
   ref <- v2_lire(con, "SELECT version FROM reference_info WHERE id = 1")
   if (nrow(ref) != 1L) {
     fail_v2("reference_info absente ou multiple : la Référence territoriale ",
             "vivante n'est pas publiée dans ce schéma")
   }
-  version_vivante <- as.character(ref$version[[1]])
-  jeu <- v2_lire(con,
-                 "SELECT target_set_id FROM target_set WHERE set_id = $1",
-                 list(descripteur$target_set))
-  if (nrow(jeu) != 1L) {
-    fail_v2("Ensemble de cibles inconnu en base : « ",
-            descripteur$target_set, " »")
-  }
+  as.character(ref$version[[1]])
+}
+
+v2_lire_membres_jeu <- function(con, target_set_id) {
   membres <- v2_lire(con, paste0(
     "SELECT t.territory_id FROM target_set_member m ",
     "JOIN territory t ON t.reference_position = m.reference_position ",
     "WHERE m.target_set_id = $1 ORDER BY m.set_position"),
-    list(as.integer(jeu$target_set_id[[1]])))
+    list(as.integer(target_set_id)))
+  as.character(membres$territory_id)
+}
+
+v2_lire_jeu_par_slug <- function(con, set_id) {
+  jeu <- v2_lire(con,
+                 "SELECT target_set_id FROM target_set WHERE set_id = $1",
+                 list(set_id))
+  if (nrow(jeu) != 1L) {
+    fail_v2("Ensemble de cibles inconnu en base : « ", set_id, " »")
+  }
+  id <- as.integer(jeu$target_set_id[[1]])
+  list(target_set_id = id, ordre_cibles = v2_lire_membres_jeu(con, id))
+}
+
+v2_lire_jeu_par_id <- function(con, target_set_id) {
+  jeu <- v2_lire(con,
+                 "SELECT set_id FROM target_set WHERE target_set_id = $1",
+                 list(as.integer(target_set_id)))
+  if (nrow(jeu) != 1L) {
+    fail_v2("Ensemble de cibles introuvable en base : id ",
+            target_set_id)
+  }
+  list(set_id = as.character(jeu$set_id[[1]]),
+       ordre_cibles = v2_lire_membres_jeu(con, target_set_id))
+}
+
+v2_lire_statuts <- function(con) {
   statuts <- v2_lire(con,
                      "SELECT code, label FROM cellule_status ORDER BY code")
-  list(version_vivante = version_vivante,
-       target_set_id = as.integer(jeu$target_set_id[[1]]),
-       ordre_cibles = as.character(membres$territory_id),
-       codes_statut = stats::setNames(as.integer(statuts$code),
-                                      as.character(statuts$label)))
+  data.frame(code = as.integer(statuts$code),
+             label = as.character(statuts$label),
+             stringsAsFactors = FALSE)
+}
+
+contexte_v2 <- function(con, descripteur) {
+  jeu <- v2_lire_jeu_par_slug(con, descripteur$target_set)
+  statuts <- v2_lire_statuts(con)
+  list(version_vivante = v2_lire_reference_info(con),
+       target_set_id = jeu$target_set_id,
+       ordre_cibles = jeu$ordre_cibles,
+       codes_statut = stats::setNames(statuts$code, statuts$label))
 }
 
 date_texte_v2 <- function(x) {
@@ -255,12 +272,15 @@ date_texte_v2 <- function(x) {
 
 # --- Publish --------------------------------------------------------------------
 # Publie le fichier Forme commune `chemin` (connexion déjà ouverte, schéma
-# déjà en search_path). Étapes : hash des octets, descripteur PR1, faits
-# vivants, lecture+validation PR1 (forme alignée) contre l'ordre vivant,
-# chemin rapide, puis UNE transaction (dictionnaires de sources sur les
-# jeux distincts, matrice des codes, ressource, DELETE + staging COPY par
-# tranches de lignes + INSERT des cellules). `dry_run` s'arrête avant toute
-# écriture. Retour : reçu (list).
+# déjà en search_path). Étapes : hash des octets et descripteur PR1 (fichier
+# seul), puis UNE transaction dont le PREMIER énoncé est le verrou advisory
+# de publication : sous ce verrou (un propriétaire, publications rares —
+# choix retenu plutôt que des séquences, le schéma reste inchangé), les
+# faits vivants sont lus, le fichier est validé contre l'ordre vivant,
+# le chemin rapide est tranché, et les dictionnaires/ressource/cellules
+# sont remplacés. Aucune lecture vivante avant BEGIN. `dry_run` fait les
+# mêmes lectures sous le verrou puis annule (rollback), sans écriture.
+# Retour : reçu (list).
 publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
                              resource_id_attendu = NULL, dry_run = FALSE) {
   t0 <- proc.time()[["elapsed"]]
@@ -295,63 +315,67 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     fail_v2("le descripteur annonce « ", descripteur$resource_id,
             " », pas « ", resource_id_attendu, " »")
   }
-  ctx <- contexte_v2(con, descripteur)
-  if (!identical(descripteur$reference_version, ctx$version_vivante)) {
-    fail_v2("version de référence incompatible : le fichier est aligné sur « ",
-            descripteur$reference_version,
-            " », la base vivante sur « ", ctx$version_vivante, " »")
-  }
-  # La validation complète du fichier, contre l'ordre vivant du jeu :
-  # c'est lire_forme_commune (forme alignée) qui tranche, rien d'autre.
-  canon <- lire_forme_commune(chemin, ctx$ordre_cibles)
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
-  nb_cibles <- length(ctx$ordre_cibles)
-  ncombo <- nrow(canon$combos)
-  recu <- list(resource_id = descripteur$resource_id, hash = hash,
-               chemin = chemin, lignes = ncombo,
-               elements = ncombo * nb_cibles,
-               reference_version = descripteur$reference_version,
-               dry_run = isTRUE(dry_run), deja_publie = FALSE)
-  # Statuts : codes matriciels lus dans le dictionnaire vivant.
-  codes_m <- matrix(unname(ctx$codes_statut[as.vector(canon$statuts)]),
-                    nrow = nrow(canon$statuts), ncol = ncol(canon$statuts))
-  if (anyNA(codes_m)) {
-    mot <- unique(as.vector(canon$statuts)[is.na(as.vector(codes_m))])[[1]]
-    fail_v2("Statut de Cellule « ", mot,
-            " » absent du dictionnaire cellule_status de la base")
-  }
-  # Chemin rapide : même hash ET même descripteur déjà en base.
-  existant <- v2_lire(con, paste0(
-    "SELECT content_hash, descriptor::text AS d FROM resource ",
-    "WHERE resource_id = $1"), list(descripteur$resource_id))
-  if (nrow(existant) == 1L &&
+  DBI::dbBegin(con)
+  ouverte <- TRUE
+  recu <- tryCatch({
+    # PREMIER énoncé de la transaction : sérialiser les publications. Tout
+    # le reste (faits vivants, validation contre l'ordre vivant, chemin
+    # rapide, allocations d'ids par max() des tables) se fait sous ce verrou.
+    v2_lire(con, sprintf("SELECT pg_advisory_xact_lock(%d)",
+                         cle_verrou_publication_v2()))
+    ctx <- contexte_v2(con, descripteur)
+    if (!identical(descripteur$reference_version, ctx$version_vivante)) {
+      fail_v2("version de référence incompatible : le fichier est aligné sur « ",
+              descripteur$reference_version,
+              " », la base vivante sur « ", ctx$version_vivante, " »")
+    }
+    # La validation complète du fichier, contre l'ordre vivant du jeu :
+    # c'est lire_forme_commune (forme alignée) qui tranche, rien d'autre.
+    canon <- lire_forme_commune(chemin, ctx$ordre_cibles)
+    nb_cibles <- length(ctx$ordre_cibles)
+    ncombo <- nrow(canon$combos)
+    recu_local <- list(resource_id = descripteur$resource_id, hash = hash,
+                       chemin = chemin, lignes = ncombo,
+                       elements = ncombo * nb_cibles,
+                       reference_version = descripteur$reference_version,
+                       dry_run = isTRUE(dry_run), deja_publie = FALSE)
+    # Statuts : codes matriciels lus dans le dictionnaire vivant.
+    codes_m <- matrix(unname(ctx$codes_statut[as.vector(canon$statuts)]),
+                      nrow = nrow(canon$statuts), ncol = ncol(canon$statuts))
+    if (anyNA(codes_m)) {
+      mot <- unique(as.vector(canon$statuts)[is.na(as.vector(codes_m))])[[1]]
+      fail_v2("Statut de Cellule « ", mot,
+              " » absent du dictionnaire cellule_status de la base")
+    }
+    # Chemin rapide : même hash, même descripteur, même jeu de cibles et
+    # même version de référence déjà en base.
+    existant <- v2_lire(con, paste0(
+      "SELECT content_hash, descriptor::text AS d, target_set_id, ",
+      "reference_version FROM resource WHERE resource_id = $1"),
+      list(descripteur$resource_id))
+    deja <- nrow(existant) == 1L &&
       identical(as.character(existant$content_hash[[1]]), hash) &&
       descripteurs_forme_egaux(
         jsonlite::fromJSON(as.character(existant$d[[1]]),
                            simplifyVector = FALSE),
-        desc_brut)) {
-    recu$deja_publie <- TRUE
-    recu$duree_secondes <- proc.time()[["elapsed"]] - t0
-    cat("publish ", recu$resource_id, " ", substr(hash, 1, 12),
-        " déjà publié (lignes=", ncombo, " éléments=",
-        ncombo * nb_cibles, ", référence=", recu$reference_version, ")\n",
-        sep = "")
-    return(invisible(recu))
-  }
-  if (isTRUE(dry_run)) {
-    recu$duree_secondes <- proc.time()[["elapsed"]] - t0
-    cat("publish (dry-run) ", recu$resource_id, " ", substr(hash, 1, 12),
-        " lignes=", ncombo, " éléments=", ncombo * nb_cibles,
-        " référence=", recu$reference_version, "\n", sep = "")
-    return(invisible(recu))
-  }
-
-  sources_canon <- canon$descripteur$sources
-  jeux_canon <- canon$descripteur$source_sets
-
-  DBI::dbBegin(con)
-  ouverte <- TRUE
-  recu <- tryCatch({
+        desc_brut) &&
+      identical(as.integer(existant$target_set_id[[1]]),
+                ctx$target_set_id) &&
+      identical(as.character(existant$reference_version[[1]]),
+                descripteur$reference_version)
+    if (deja) {
+      recu_local$deja_publie <- TRUE
+      DBI::dbCommit(con)
+      ouverte <- FALSE
+      recu_local
+    } else if (isTRUE(dry_run)) {
+      DBI::dbRollback(con)
+      ouverte <- FALSE
+      recu_local
+    } else {
+    sources_canon <- canon$descripteur$sources
+    jeux_canon <- canon$descripteur$source_sets
     # Versions de sources : upsert par (source_id, vintage_id), faits vérifiés.
     existant_v <- v2_lire(con, paste0(
       "SELECT source_version_id, source_id, vintage_id, ",
@@ -419,7 +443,13 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
         map_jeu[[cle_jeu(par_jeu[[nm]])]] <- as.integer(nm)
       }
     }
-    prochain_jeu <- if (length(map_jeu)) max(unlist(map_jeu)) else 0L
+    # Allocations par max() lu dans les tables elles-mêmes, sous le verrou
+    # advisory (pas de séquences au schéma) : un jeu orphelin sans membre
+    # garde son id et ne peut pas être réalloué — les jeux vides ne sont
+    # jamais créés ici (chaque jeu inséré reçoit ses membres dans la même
+    # transaction), mais un orphelin manuel ne casse rien.
+    prochain_jeu <- as.integer(v2_lire(con, paste0(
+      "SELECT COALESCE(max(source_set_id), 0)::int n FROM source_set"))$n[[1]])
     id_jeu_canon <- integer(length(jeux_canon))
     for (j in seq_along(jeux_canon)) {
       ids_db <- sort(id_version_canon[jeux_canon[[j]]])
@@ -520,16 +550,28 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     }
     DBI::dbCommit(con)
     ouverte <- FALSE
-    recu
+    recu_local
+    }
   }, error = function(e) {
     if (isTRUE(ouverte)) try(DBI::dbRollback(con), silent = TRUE)
     stop(conditionMessage(e), call. = FALSE)
   })
   recu$duree_secondes <- proc.time()[["elapsed"]] - t0
-  cat("publish ", recu$resource_id, " ", substr(hash, 1, 12),
-      " lignes=", ncombo, " éléments=", ncombo * nb_cibles,
-      " référence=", recu$reference_version,
-      sprintf(" (%.2fs)\n", recu$duree_secondes), sep = "")
+  if (isTRUE(recu$deja_publie)) {
+    cat("publish ", recu$resource_id, " ", substr(hash, 1, 12),
+        " déjà publié (lignes=", recu$lignes, " éléments=",
+        recu$elements, ", référence=", recu$reference_version, ")\n",
+        sep = "")
+  } else if (isTRUE(recu$dry_run)) {
+    cat("publish (dry-run) ", recu$resource_id, " ", substr(hash, 1, 12),
+        " lignes=", recu$lignes, " éléments=", recu$elements,
+        " référence=", recu$reference_version, "\n", sep = "")
+  } else {
+    cat("publish ", recu$resource_id, " ", substr(hash, 1, 12),
+        " lignes=", recu$lignes, " éléments=", recu$elements,
+        " référence=", recu$reference_version,
+        sprintf(" (%.2fs)\n", recu$duree_secondes), sep = "")
+  }
   invisible(recu)
 }
 
@@ -599,25 +641,18 @@ lire_ressource_v2 <- function(con, resource_id) {
                  descripteur$reference_version)) {
     fail_v2("resource incohérente en base pour « ", resource_id, " »")
   }
-  jeu <- v2_lire(con, "SELECT set_id FROM target_set WHERE target_set_id = $1",
-                 list(as.integer(res$target_set_id[[1]])))
-  if (nrow(jeu) != 1L ||
-      !identical(as.character(jeu$set_id[[1]]),
-                 descripteur$target_set)) {
+  jeu <- tryCatch(
+    v2_lire_jeu_par_id(con, as.integer(res$target_set_id[[1]])),
+    error = function(e) fail_v2("Ensemble de cibles incohérent en base pour « ",
+                                resource_id, " »"))
+  if (!identical(jeu$set_id, descripteur$target_set)) {
     fail_v2("Ensemble de cibles incohérent en base pour « ",
             resource_id, " »")
   }
-  membres <- v2_lire(con, paste0(
-    "SELECT t.territory_id FROM target_set_member m ",
-    "JOIN territory t ON t.reference_position = m.reference_position ",
-    "WHERE m.target_set_id = $1 ORDER BY m.set_position"),
-    list(as.integer(res$target_set_id[[1]])))
-  ordre_cibles <- as.character(membres$territory_id)
+  ordre_cibles <- jeu$ordre_cibles
   nb <- length(ordre_cibles)
-  statuts_db <- v2_lire(con,
-                        "SELECT code, label FROM cellule_status ORDER BY code")
-  label_de <- stats::setNames(as.character(statuts_db$label),
-                              as.integer(statuts_db$code))
+  statuts_db <- v2_lire_statuts(con)
+  label_de <- stats::setNames(statuts_db$label, statuts_db$code)
   cellules <- v2_lire(con, paste0(
     "SELECT to_json(c.coordinate) AS coord, ",
     "c.\"values\"::text AS vals, c.numerators::text AS nums, ",

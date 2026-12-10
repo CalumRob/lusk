@@ -26,16 +26,11 @@ charger_reference_v2 <- function(con, territoire, version, ensembles) {
     stop("charger_reference_v2 : le schéma porte déjà des ensembles de cibles",
          call. = FALSE)
   }
-  exec <- function(sql, params = list()) {
-    q <- DBI::dbSendQuery(con, sql)
-    on.exit(DBI::dbClearResult(q))
-    if (length(params)) DBI::dbBind(q, params = params)
-    invisible(TRUE)
-  }
   DBI::dbBegin(con)
   ferme <- FALSE
   on.exit(if (!ferme) DBI::dbRollback(con), add = TRUE)
-  exec("INSERT INTO reference_info (id, version) VALUES (1, $1)", list(version))
+  v2_executer(con, "INSERT INTO reference_info (id, version) VALUES (1, $1)",
+              list(version))
   DBI::dbWriteTable(con, "territory", territoire[, colonnes],
                     append = TRUE, row.names = FALSE)
   position_de <- stats::setNames(territoire$reference_position,
@@ -48,8 +43,8 @@ charger_reference_v2 <- function(con, territoire, version, ensembles) {
       stop("charger_reference_v2 : membres inconnus ou en doublon dans « ",
            jeu$set_id, " »", call. = FALSE)
     }
-    exec("INSERT INTO target_set (target_set_id, set_id) VALUES ($1, $2)",
-         list(as.integer(i), jeu$set_id))
+    v2_executer(con, "INSERT INTO target_set (target_set_id, set_id) VALUES ($1, $2)",
+                list(as.integer(i), jeu$set_id))
     DBI::dbWriteTable(
       con, "target_set_member",
       data.frame(target_set_id = as.integer(i),

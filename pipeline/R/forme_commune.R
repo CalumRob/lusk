@@ -346,6 +346,14 @@ normaliser_sources_forme <- function(sources) {
   norm
 }
 
+# Suffixe « (première cellule : combinaison i, cible j) » des refus de
+# règles numériques — la validation nomme l'emplacement fautif.
+slot_suffixe <- function(cond) {
+  idx <- which(cond, arr.ind = TRUE)
+  if (!nrow(idx)) return("")
+  sprintf(" (première cellule : combinaison %d, cible %d)", idx[1, 1], idx[1, 2])
+}
+
 # --- LA validation : forme ALIGNÉE contre descripteur de base + cibles -------
 # `forme` : liste alignée brute
 #   list(descripteur = list(sources = <tableau>, source_sets = <liste>),
@@ -366,7 +374,7 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles) {
     fail_forme("forme alignée attendue (liste) : voir forme-commune.md")
   }
   champs_autorises <- c("descripteur", "combos", "valeurs", "numerateurs",
-                        "denominateur", "denominators", "statuts",
+                        "denominators", "statuts",
                         "source_set_indexes", "ordre_cibles")
   inconnus <- setdiff(names(forme), champs_autorises)
   if (length(inconnus)) {
@@ -384,10 +392,10 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles) {
     fail_forme("en composable, numerateurs et denominateurs sont requis")
   }
   if (!comp && num_present) {
-    fail_forme("valeurs requist, numerateurs/denominators absents")
+    fail_forme("valeurs requis, numerateurs/denominators absents")
   }
   if (!comp && !val_present) {
-    fail_forme("valeurs requist pour une ressource non composable")
+    fail_forme("valeurs requis pour une ressource non composable")
   }
   if (is.null(forme$statuts) || is.null(forme$source_set_indexes) ||
       is.null(forme$descripteur$sources) ||
@@ -449,31 +457,42 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles) {
     numerateurs_m <- materiel(forme$numerateurs, "numerateurs", "nombre")
     denominateurs_m <- materiel(forme$denominators, "denominators", "nombre")
     if (any(is.nan(numerateurs_m)) || any(is.nan(denominateurs_m))) {
-      fail_forme("NaN interdit dans les Composantes")
+      fail_forme("NaN interdit dans les Composantes",
+                 slot_suffixe(is.nan(numerateurs_m) | is.nan(denominateurs_m)))
     }
     if (any(mesure & (!is.finite(numerateurs_m) |
                       !is.finite(denominateurs_m)))) {
-      fail_forme("measured exige numerateur et denominateur finis")
+      fail_forme("measured exige numerateur et denominateur finis",
+                 slot_suffixe(mesure & (!is.finite(numerateurs_m) |
+                                        !is.finite(denominateurs_m))))
     }
     if (any(mesure & denominateurs_m <= 0)) {
-      fail_forme("measured exige un dénominateur > 0")
+      fail_forme("measured exige un dénominateur > 0",
+                 slot_suffixe(mesure & denominateurs_m <= 0))
     }
     if (any(mesure & !is.finite(numerateurs_m / denominateurs_m))) {
-      fail_forme("measured exige un ratio fini (numerateur/denominateur)")
+      fail_forme("measured exige un ratio fini (numerateur/denominateur)",
+                 slot_suffixe(mesure &
+                                !is.finite(numerateurs_m / denominateurs_m)))
     }
     if (any(!mesure & (!is.na(numerateurs_m) | !is.na(denominateurs_m)))) {
-      fail_forme("cellule non mesuré avec des Composantes présentes")
+      fail_forme("cellule non mesuré avec des Composantes présentes",
+                 slot_suffixe(!mesure & (!is.na(numerateurs_m) |
+                                           !is.na(denominateurs_m))))
     }
   } else {
     valeurs_m <- materiel(forme$valeurs, "valeurs", "nombre")
     if (any(is.nan(valeurs_m))) {
-      fail_forme("NaN interdit dans les valeurs")
+      fail_forme("NaN interdit dans les valeurs",
+                 slot_suffixe(is.nan(valeurs_m)))
     }
     if (any(mesure & !is.finite(valeurs_m))) {
-      fail_forme("measured exige une valeur finie")
+      fail_forme("measured exige une valeur finie",
+                 slot_suffixe(mesure & !is.finite(valeurs_m)))
     }
     if (any(!mesure & !is.na(valeurs_m))) {
-      fail_forme("cellule non mesuré avec une valeur présente")
+      fail_forme("cellule non mesuré avec une valeur présente",
+                 slot_suffixe(!mesure & !is.na(valeurs_m)))
     }
   }
   # Provenance : sources triées ; jeux normalisés (index triés uniques) ;
@@ -601,42 +620,18 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles) {
       fail_forme("valeur d'axe hors des clés déclarées dans « ", axe$name, " »")
     }
   }
+  # Le pivot ne fait que reshaper : aucune règle de statut ni de nombre ici.
+  # Toutes vivent dans valider_forme_commune() sur la forme alignée pivotée
+  # (qui nomme la première cellule fautive). Seules restent les mécaniques
+  # du pivot : colonnes, cible ∈ ordre (rang), clés d'axes déclarées (rang
+  # des combinaisons), grille complète, conversion de `jeu`.
   statut <- colonne_caractere(cellules, "statut")
-  if (anyNA(statut) || !all(statut %in% STATUTS_DE_CELLULE)) {
-    fail_forme("Statut de Cellule invalide : attendre l'un des cinq mots ",
-               "(measured, suppressed, not_available, unsupported, not_published)")
-  }
-  mesure <- statut == "measured"
   if (isTRUE(descripteur$composable)) {
     num <- colonne_numerique(cellules, "numerateur")
     den <- colonne_numerique(cellules, "denominateur")
-    if (any(is.nan(num)) || any(is.nan(den))) {
-      fail_forme("NaN interdit dans les Composantes")
-    }
-    if (any(mesure & (!is.finite(num) | !is.finite(den)))) {
-      fail_forme("measured exige numerateur et denominateur finis")
-    }
-    if (any(mesure & den <= 0)) {
-      fail_forme("measured exige un dénominateur > 0")
-    }
-    if (any(mesure & !is.finite(num / den))) {
-      fail_forme("measured exige un ratio fini (numerateur/denominateur)")
-    }
-    if (any(!mesure & (!is.na(num) | !is.na(den)))) {
-      fail_forme("cellule non mesuré avec des Composantes présentes")
-    }
   } else {
     num <- colonne_numerique(cellules, "valeur")
     den <- NULL
-    if (any(is.nan(num))) {
-      fail_forme("NaN interdit dans les valeurs")
-    }
-    if (any(mesure & !is.finite(num))) {
-      fail_forme("measured exige une valeur finie")
-    }
-    if (any(!mesure & !is.na(num))) {
-      fail_forme("cellule non mesuré avec une valeur présente")
-    }
   }
   # Jeu de chaque cellule : entier (index) ou nom (liste nommée).
   jeux_definis <- descripteur_complet$source_sets
@@ -699,17 +694,14 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles) {
 }
 
 # --- Forme alignée depuis un tableau aligné ------------------------------------
-# Colonnes : axes, valeurs|numerators+denominators (matrices ou listes de
-# lignes — les noms du Parquet sont acceptés), statuts|statuses,
-# source_set_indexes. La provenance vient du descripteur complet d'entrée.
+# Colonnes (noms français canoniques UNIQUES — les noms anglais sont ceux du
+# seul fichier Parquet, jamais acceptés ici) : axes,
+# valeurs | numerateurs+denominators (matrices ou listes de lignes),
+# statuts, source_set_indexes. La provenance vient du descripteur complet.
 forme_alignee_depuis_tableau <- function(cellules, descripteur_complet,
                                          ordre_cibles) {
   descripteur <- descripteur_complet$base
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
-  prendre <- function(...) {
-    for (nm in c(...)) if (nm %in% names(cellules)) return(cellules[[nm]])
-    NULL
-  }
   if (is.null(descripteur_complet$sources) ||
       is.null(descripteur_complet$source_sets)) {
     fail_forme("forme alignée en tableau : descripteur$sources et ",
@@ -719,17 +711,16 @@ forme_alignee_depuis_tableau <- function(cellules, descripteur_complet,
     descripteur = list(sources = descripteur_complet$sources,
                        source_sets = descripteur_complet$source_sets),
     combos = if (length(noms_axes)) cellules[noms_axes] else NULL,
-    statuts = prendre("statuts", "statuses"),
-    source_set_indexes = prendre("source_set_indexes"))
+    statuts = cellules$statuts,
+    source_set_indexes = cellules$source_set_indexes)
   if (isTRUE(descripteur$composable)) {
-    forme$numerateurs <- prendre("numerateurs", "numerators")
-    forme$denominators <- prendre("denominateurs", "denominators")
+    forme$numerateurs <- cellules$numerateurs
+    forme$denominators <- cellules$denominators
   } else {
-    forme$valeurs <- prendre("valeurs", "values")
+    forme$valeurs <- cellules$valeurs
   }
   inconnues <- setdiff(names(cellules),
-    c(noms_axes, "valeurs", "values", "numerateurs", "numerators",
-      "denominateurs", "denominators", "statuts", "statuses",
+    c(noms_axes, "valeurs", "numerateurs", "denominators", "statuts",
       "source_set_indexes"))
   if (length(inconnues)) {
     fail_forme("colonne(s) inconnue(s) dans la forme alignée : ",

@@ -5,10 +5,12 @@
 # reads it back, validates — and, only with LUSK_V2_TEST_DB=1 on the local
 # lusk_it_v2, publishes it and reads it back from the database.
 # Wall times are printed ([slow-v2] lines) for the receipt. Measured on the
-# owner's PC (2026-12-10, PR2 receipt): write 4.3s, file read+validate 3.1s,
-# publish 33s, DB read-back 7.9s at this 1/10 scale — full AEDAR extrapolates
-# linearly to ~43s / ~31s / ~5.5min / ~1.3min, i.e. minutes, not hours.
-# Ceilings below are generous multiples (~5-15x) of those measurements.
+# owner's PC (official run): write 8.0s, file read+validate 6.3s, publish
+# 42.1s, DB read-back 16.8s at this 1/10 scale (quieter iteration: 4.3 / 3.1 /
+# 33 / 7.9s). Ceilings below are ~2.5x the official run: 20 / 20 / 110 / 45s.
+# They allow a full-AEDAR extrapolation (x10) of <= 200s / 200s / ~18min /
+# 450s; measured values extrapolate to ~80s / 63s / ~7min / ~2.8min —
+# minutes, not hours.
 # Subject files: pipeline/R/forme_commune.R, pipeline/R/publication_v2.R, pipeline/tests/testthat/helper-reference-v2.R
 # Run from pipeline/:
 #   Rscript scripts/run-slow-tests.R --for pipeline/R/forme_commune.R pipeline/R/publication_v2.R
@@ -71,42 +73,50 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
   res <- t_ecriture$valeur
   expect_identical(res$lignes, ncombo)
   expect_identical(as.numeric(res$elements), as.numeric(ncells))
-  expect_lt(t_ecriture$duree, 60)
+  expect_lt(t_ecriture$duree, 20)
 
   t_lecture <- chronometre("relecture fichier + validation",
                     lire_forme_commune(res$chemin, ordre))
   lu <- t_lecture$valeur
   expect_identical(lu, res$forme)
-  expect_lt(t_lecture$duree, 60)
+  expect_lt(t_lecture$duree, 20)
 
   # --- Base locale opt-in -----------------------------------------------------
-  testthat::skip_if_not(identical(Sys.getenv("LUSK_V2_TEST_DB"), "1"),
-                        "palier lent DB : LUSK_V2_TEST_DB=1 requis")
-  hote <- Sys.getenv("LUSK_V2_HOST", "127.0.0.1")
-  base <- Sys.getenv("LUSK_V2_DB", "lusk_it_v2")
-  if (!hote %in% c("127.0.0.1", "localhost") || !grepl("^lusk_it_", base)) {
-    stop("Refus palier lent DB : hôte local et base lusk_it_* requis, reçu ",
-         hote, "/", base, call. = FALSE)
-  }
-  Sys.setenv(LUSK_V2_HOST = hote, LUSK_V2_PORT = Sys.getenv("LUSK_V2_PORT", "5432"),
-             LUSK_V2_DB = base, LUSK_V2_USER = Sys.getenv("LUSK_V2_USER", "lusk_it_v2"))
-  candidats_helper <- c("tests/testthat/helper-reference-v2.R",
-                        "../tests/testthat/helper-reference-v2.R",
+  # Garde locale partagée (helper-garde-v2.R, même implémentation que le
+  # palier 2) : drapeau, hôte local, base lusk_it_*.
+  candidats_helper <- c("tests/testthat/helper-garde-v2.R",
+                        "../tests/testthat/helper-garde-v2.R",
                         file.path("pipeline", "tests", "testthat",
-                                  "helper-reference-v2.R"))
-  helper <- candidats_helper[file.exists(candidats_helper)][1]
-  if (is.na(helper)) stop("helper-reference-v2.R introuvable", call. = FALSE)
-  source(helper)
+                                  "helper-garde-v2.R"))
+  helper_garde <- candidats_helper[file.exists(candidats_helper)][1]
+  if (is.na(helper_garde)) stop("helper-garde-v2.R introuvable", call. = FALSE)
+  source(helper_garde)
+  v2_garde_locale()
+  candidats_ref <- c("tests/testthat/helper-reference-v2.R",
+                     "../tests/testthat/helper-reference-v2.R",
+                     file.path("pipeline", "tests", "testthat",
+                               "helper-reference-v2.R"))
+  helper_ref <- candidats_ref[file.exists(candidats_ref)][1]
+  if (is.na(helper_ref)) stop("helper-reference-v2.R introuvable", call. = FALSE)
+  source(helper_ref)
 
   schema <- paste0("v2t_slow",
                    gsub("[^a-z0-9]", "", tolower(basename(tempfile("")))))
-  Sys.setenv(LUSK_V2_SCHEMA = "public")
-  admin <- connexion_v2()
-  on.exit(try(DBI::dbDisconnect(admin), silent = TRUE))
+  con <- NULL
+  admin <- v2_connexion_test("public")
+  # Un seul on.exit, évalué en fin de test (succès comme échec) : il ferme
+  # les connexions et supprime le schéma (nom toujours cité, jamais en
+  # concaténation nue). Le DROP explicite de fin de test reste vérifié.
+  on.exit({
+    if (!is.null(con)) try(DBI::dbDisconnect(con), silent = TRUE)
+    try(DBI::dbExecute(admin, DBI::SQL(paste0(
+      "DROP SCHEMA IF EXISTS ",
+      DBI::dbQuoteIdentifier(admin, schema), " CASCADE"))), silent = TRUE)
+    try(DBI::dbDisconnect(admin), silent = TRUE)
+  })
   DBI::dbExecute(admin, DBI::SQL(paste0(
     "CREATE SCHEMA ", DBI::dbQuoteIdentifier(admin, schema))))
-  Sys.setenv(LUSK_V2_SCHEMA = schema)
-  con <- connexion_v2()
+  con <- v2_connexion_test(schema)
   installer_schema_v2(con)
   territoire <- data.frame(
     reference_position = seq.int(0L, nb - 1L),
@@ -119,19 +129,20 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
                        list(list(set_id = "tous_territoires", membres = ordre)))
   t_publish <- chronometre("publish en base (une transaction)",
                       publier_forme_v2(con, res$chemin, hash_attendu = res$hash))
-  expect_lt(t_publish$duree, 180)
+  expect_lt(t_publish$duree, 110)
   t_lu_db <- chronometre("relecture base (forme alignée)",
                        lire_ressource_v2(con, "aedar_dixieme"))
   lu_db <- t_lu_db$valeur
   expect_identical(lu_db$forme, lu)
   expect_identical(lu_db$content_hash, res$hash)
-  expect_lt(t_lu_db$duree, 180)
+  expect_lt(t_lu_db$duree, 45)
 
   DBI::dbDisconnect(con)
+  con <- NULL
   DBI::dbExecute(admin, DBI::SQL(paste0(
     "DROP SCHEMA ", DBI::dbQuoteIdentifier(admin, schema), " CASCADE")))
-  restants <- as.integer(DBI::dbGetQuery(admin, paste0(
+  restants <- as.integer(v2_lire(admin, paste0(
     "SELECT count(*)::int n FROM information_schema.schemata ",
-    "WHERE schema_name = '", schema, "'"))$n[[1]])
+    "WHERE schema_name = $1"), list(schema))$n[[1]])
   expect_identical(restants, 0L)
 })

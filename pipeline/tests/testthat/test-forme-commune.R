@@ -234,6 +234,7 @@ test_that("a changed descriptor gives a new hash (hash covers both files)", {
   expect_false(identical(r2$hash, r1$hash))
   expect_true(file.exists(r1$chemin))
   expect_true(file.exists(r2$chemin))
+  expect_identical(readLines(file.path(rep, "densite", "courant.txt"))[[1]], r2$hash)
 })
 
 test_that("no staging file survives a refusal on an inconsistent existing file", {
