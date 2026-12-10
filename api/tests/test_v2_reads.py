@@ -880,3 +880,42 @@ def test_targets_existing_empty_set_serves_no_members():
     reader, _conn, _world = make_reader()
     assert reader.targets("vide") == {
         "set_id": "vide", "reference_version": REF, "members": []}
+
+
+# --- axis_names (PR2 review round: duplicate-axis enrichment) -----------------------
+
+
+def test_axis_names_returns_declared_axes_in_descriptor_order():
+    reader, conn, _world = make_reader()
+    assert reader.axis_names("aedar_mini") == ["typequ", "measure"]
+    assert reader.axis_names("densite") == []
+    assert conn.cell_fetch_calls == []
+
+
+def test_axis_names_unknown_resource_is_typed_404():
+    reader, _conn, _world = make_reader()
+    with pytest.raises(ResourceNotFoundError) as caught:
+        reader.axis_names("inconnue")
+    assert caught.value.status == 404
+    assert caught.value.code == "resource_not_found"
+
+
+def test_axis_names_descriptor_mismatch_is_typed_503():
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["resource_id"] = "autre"
+    reader, _conn, _world = make_reader(world)
+    with pytest.raises(V2IntegrityError) as caught:
+        reader.axis_names("densite")
+    assert caught.value.status == 503
+    assert caught.value.code == "integrity_error"
+
+
+def test_axis_names_has_no_stale_gate():
+    # No stale check (and no set gate): a stale resource still yields its
+    # declared axes, so PR2 can answer the duplicate-axis 422 with them.
+    world = build_world()
+    world["resources"]["aedar_mini"]["reference_version"] = "ref-old"
+    world["resources"]["aedar_mini"]["descriptor"]["reference_version"] = "ref-old"
+    reader, conn, _world = make_reader(world)
+    assert reader.axis_names("aedar_mini") == ["typequ", "measure"]
+    assert conn.cell_fetch_calls == []

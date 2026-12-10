@@ -603,13 +603,38 @@ class V2Reader:
             return self._resolve_values(connection, resource_id,
                                         target_set=target_set, filters=filters)
 
-    def _resolve_values(self, connection, resource_id, *, target_set, filters):
+    def _resource_identity(self, connection, resource_id):
+        """The resource row + cross-checked descriptor, or the typed refusal.
+
+        Shared by :meth:`resolve_values` and :meth:`axis_names`: resource
+        resolution (404) then descriptor cross-checks (503), nothing else.
+        """
         row = connection.execute(_SQL_RESOURCE, (resource_id,)).fetchone()
         if row is None:
             raise ResourceNotFoundError(f"unpublished resource: {resource_id!r}")
         set_id_db, set_slug, raw_descriptor, content_hash, reference_version = row
         descriptor = _as_descriptor(raw_descriptor)
         self._cross_check_descriptor(descriptor, resource_id, reference_version, set_slug)
+        return set_id_db, set_slug, descriptor, content_hash, reference_version
+
+    def axis_names(self, resource_id: str) -> list:
+        """The resource's declared axis names, in descriptor order.
+
+        Resource resolution only (404 ``resource_not_found``, descriptor
+        cross-checks 503 ``integrity_error``) — deliberately **no stale gate
+        and no set gate**: PR2 calls this to enrich a duplicate-axis 422
+        with ``declared_axes`` *after* resource resolution (§5 order: a
+        duplicate on an unknown resource answers 404, on a stale resource
+        still answers the 422 with its declared axes).
+        """
+        with self._transaction() as connection:
+            _set_id, _set_slug, descriptor, _hash, _version = \
+                self._resource_identity(connection, resource_id)
+            return [axis["name"] for axis in descriptor["axes"]]
+
+    def _resolve_values(self, connection, resource_id, *, target_set, filters):
+        (set_id_db, set_slug, descriptor, content_hash,
+         reference_version) = self._resource_identity(connection, resource_id)
 
         # Precedence (design §5): resource → descriptor → set → axes/keys →
         # stale → ETag. A malformed request is refused as malformed even when

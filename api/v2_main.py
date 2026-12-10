@@ -10,12 +10,16 @@ Contracts (design-1357 as amended by the owner decisions on #1357):
   must-revalidate`` plus a strong ETag on all three routes — *not* the design
   note's ``no-cache``. Up to five minutes of staleness after a publish is the
   accepted trade-off; revalidation then answers 304 from the preimage ETag.
-- **Values order (§5):** raw multi-value query params →
-  ``validate_filter_pairs`` (a repeated axis is the typed 422, before any DB
-  work) → ``resolve_values`` (resource 404 → descriptor cross-check 503 →
-  set 404s → unknown axis 422 / unknown key 404 → stale 409) → ETag →
-  ``If-None-Match`` ⇒ 304 (empty body, ETag + Cache-Control; only *after*
-  stale validation, so a stale resource never 304s) → ``values_body``
+- **Values order (§5):** raw multi-value query params → repeated ``set``
+  param check (422 ``duplicate_parameter``, handler-level, never
+  first/last-wins) → ``validate_filter_pairs`` (a repeated axis is a typed
+  422, but enriched with ``declared_axes`` via the reader's ``axis_names``
+  — resource resolution *first*, so an unknown resource answers 404 and a
+  descriptor mismatch 503 before the 422) → ``resolve_values`` (resource
+  404 → descriptor cross-check 503 → set 404s → unknown axis 422 / unknown
+  key 404 → stale 409) → ETag → ``If-None-Match`` ⇒ 304 (empty body, ETag +
+  Cache-Control, no Content-Type/Content-Length; only *after* stale
+  validation, so a stale resource never 304s) → ``values_body``
   (pre-flight estimate and the authoritative serialized-size check, 413;
   its fetch revalidates inside its own transaction, so a stale reference
   landing there surfaces as the same typed 409) → 200 with ETag +
@@ -52,6 +56,13 @@ __all__ = ["CACHE_CONTROL", "app", "create_app_v2"]
 
 #: Owner decision Q5 on #1357 (over the design note's ``no-cache``).
 CACHE_CONTROL = "public, max-age=300, must-revalidate"
+
+
+class DuplicateParameterError(V2ReadError):
+    """A repeated non-axis query parameter (``set``) — HTTP-layer refusal."""
+
+    status = 422
+    code = "duplicate_parameter"
 
 
 def _error_response(error: V2ReadError) -> JSONResponse:
@@ -99,7 +110,6 @@ def create_app_v2(pool_factory=None) -> FastAPI:
                 pool_factory.cache_clear()
 
     app = FastAPI(title="Lusk read API v2", lifespan=lifespan)
-    app.state.pool_factory = pool_factory
 
     def make_reader() -> V2Reader:
         try:
@@ -137,9 +147,10 @@ def create_app_v2(pool_factory=None) -> FastAPI:
                     request.headers.get("if-none-match"), etag):
                 return _not_modified(etag)
             return _ok(serialize(payload, "the catalogue"), etag)
-        except V2ReadError as error:
-            return _error_response(error)
-        except Exception:
+        except Exception as exc:
+            # Typed reader errors are mapped by the registered handler.
+            if isinstance(exc, V2ReadError):
+                raise
             return _error_response(_unavailable())
 
     @app.api_route("/api/v2/targets/{set_id}", methods=["GET", "HEAD"])
@@ -153,36 +164,35 @@ def create_app_v2(pool_factory=None) -> FastAPI:
                     request.headers.get("if-none-match"), etag):
                 return _not_modified(etag)
             return _ok(serialize(payload, f"target set {set_id!r}"), etag)
-        except V2ReadError as error:
-            return _error_response(error)
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc, V2ReadError):
+                raise
             return _error_response(_unavailable())
 
     @app.api_route("/api/v2/values/{resource_id}", methods=["GET", "HEAD"])
     def values(resource_id: str, request: Request):
         try:
-            raw_pairs = [(name, value)
-                         for name, value in request.query_params.multi_items()
-                         if name != "set"]
-            target_set = request.query_params.get("set")
+            raw_pairs = list(request.query_params.multi_items())
+            set_values = [value for name, value in raw_pairs if name == "set"]
+            if len(set_values) > 1:
+                raise DuplicateParameterError(
+                    "duplicate query parameter: 'set'", parameter="set")
+            target_set = set_values[0] if set_values else None
+            axis_pairs = [(name, value) for name, value in raw_pairs
+                          if name != "set"]
             try:
-                selected = validate_filter_pairs(raw_pairs)
+                selected = validate_filter_pairs(axis_pairs)
             except AxisNotDeclaredError as duplicate:
-                # §6 gives the repeated-axis 422 a ``declared_axes`` field,
-                # which the pre-DB duplicate check cannot know. Enrich it
-                # best-effort from the descriptor without changing the
-                # outcome: the duplicate 422 still wins over every reader
-                # refusal (unknown resource/set, unknown key, stale), even
-                # when the enrichment lookup itself fails.
-                try:
-                    prepared = make_reader().resolve_values(resource_id)
-                    declared = list(prepared.axis_names)
-                except Exception:
-                    declared = None
-                if declared is not None:
-                    duplicate.fields["declared_axes"] = declared
-                    duplicate.declared_axes = declared
-                raise
+                # §5 order: resource resolution BEFORE axis validation.
+                # ``axis_names`` answers the typed 404/503 for an unknown
+                # or incoherent resource (those propagate, taking
+                # precedence); only a resolved resource's duplicate axis
+                # answers the 422, carrying its exact declared axes. No
+                # stale/set gate on this path (see V2Reader.axis_names).
+                declared = make_reader().axis_names(resource_id)
+                raise AxisNotDeclaredError(
+                    duplicate.message, axis=duplicate.axis,
+                    declared_axes=declared) from duplicate
 
             reader = make_reader()
             prepared = reader.resolve_values(
@@ -192,9 +202,9 @@ def create_app_v2(pool_factory=None) -> FastAPI:
                 return _not_modified(prepared.etag)
             body = reader.values_body(prepared)
             return _ok(body, prepared.etag)
-        except V2ReadError as error:
-            return _error_response(error)
-        except Exception:
+        except Exception as exc:
+            if isinstance(exc, V2ReadError):
+                raise
             return _error_response(_unavailable())
 
     return app

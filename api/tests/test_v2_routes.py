@@ -41,6 +41,13 @@ def assert_cache_and_etag(response, etag):
     assert response.headers["etag"] == etag
 
 
+def assert_not_modified(response, etag):
+    assert_cache_and_etag(response, etag)
+    assert response.content == b""
+    assert "content-type" not in response.headers
+    assert "content-length" not in response.headers
+
+
 def detail(response):
     return response.json()["detail"]
 
@@ -59,11 +66,13 @@ def test_health_never_calls_the_pool_factory():
 
 
 def test_import_without_env_connects_to_nothing():
-    code = ("from api import v2_main, v2_reads; "
-            "print(v2_reads.pool.cache_info().currsize); "
-            "print(v2_main.CACHE_CONTROL); "
-            "print(sorted(r.path for r in v2_main.app.routes "
-            "if getattr(r, 'path', '').startswith('/api/v2')))")
+    code = (
+        "from api import v2_main, v2_reads\n"
+        "print(v2_reads.pool.cache_info().currsize)\n"
+        "print(v2_main.CACHE_CONTROL)\n"
+        "for r in sorted((r for r in v2_main.app.routes "
+        "if getattr(r, 'path', '').startswith('/api/v2')), key=lambda r: r.path):\n"
+        "    print(r.path, ' '.join(sorted(getattr(r, 'methods', None) or ())))\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("LUSK_V2")}
     result = subprocess.run(
         [sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parents[2]),
@@ -72,8 +81,11 @@ def test_import_without_env_connects_to_nothing():
     lines = result.stdout.strip().splitlines()
     assert lines[0] == "0"
     assert lines[1] == CACHE
-    assert "/api/v2/catalogue" in lines[2]
-    assert "/api/v2/values/{resource}" in lines[2] or "/api/v2/values/{resource_id}" in lines[2]
+    # Route table, path-param spelling per Starlette, GET among methods.
+    assert "/api/v2/catalogue GET HEAD" in lines
+    assert "/api/v2/targets/{set_id} GET HEAD" in lines
+    assert "/api/v2/values/{resource_id} GET HEAD" in lines
+    assert "/api/v2/health GET HEAD" in lines
 
 
 def test_cache_control_constant_is_the_owner_q5_choice():
@@ -135,8 +147,7 @@ def test_catalogue_if_none_match_variants_answer_304_empty():
         response = client.get("/api/v2/catalogue",
                               headers={"if-none-match": header})
         assert response.status_code == 304, header
-        assert response.content == b""
-        assert_cache_and_etag(response, etag)
+        assert_not_modified(response, etag)
 
 
 def test_catalogue_nonmatching_and_malformed_if_none_match_serve_200():
@@ -155,7 +166,10 @@ def test_catalogue_descriptor_mismatch_is_503_integrity():
     client, _pool, _conn, _world = make_client(world)
     response = client.get("/api/v2/catalogue")
     assert response.status_code == 503
-    assert detail(response)["code"] == "integrity_error"
+    assert detail(response) == {
+        "code": "integrity_error",
+        "message": "descriptor resource_id 'autre' disagrees with the "
+                   "resource row 'densite'"}
 
 
 # --- Targets -----------------------------------------------------------------------
@@ -189,15 +203,15 @@ def test_targets_body_pinned_field_by_field_with_cache_headers():
     again = client.get("/api/v2/targets/tous_territoires",
                        headers={"if-none-match": expected_etag})
     assert again.status_code == 304
-    assert again.content == b""
-    assert_cache_and_etag(again, expected_etag)
+    assert_not_modified(again, expected_etag)
 
 
 def test_targets_unknown_set_is_404_and_empty_set_is_200():
     client, _pool, _conn, _world = make_client()
     missing = client.get("/api/v2/targets/nowhere")
     assert missing.status_code == 404
-    assert detail(missing)["code"] == "target_set_not_found"
+    assert detail(missing) == {"code": "target_set_not_found",
+                                "message": "unknown target set: 'nowhere'"}
 
     empty = client.get("/api/v2/targets/vide")
     assert empty.status_code == 200
@@ -271,8 +285,7 @@ def test_values_if_none_match_answers_304_without_fetching_cells(make_header):
     response = client.get("/api/v2/values/densite",
                           headers={"if-none-match": make_header(etag)})
     assert response.status_code == 304
-    assert response.content == b""
-    assert_cache_and_etag(response, etag)
+    assert_not_modified(response, etag)
     assert conn.cell_fetch_calls == []
 
 
@@ -282,6 +295,8 @@ def test_values_malformed_if_none_match_serves_200():
                           headers={"if-none-match": '"unclosed'})
     assert response.status_code == 200
     assert response.json()["resource_id"] == "densite"
+    assert_cache_and_etag(
+        response, v2_reads.etag_values("aa" * 32, "tous_territoires", []))
 
 
 def stale_world():
@@ -301,6 +316,8 @@ def test_values_stale_reference_is_409_with_both_versions_never_304():
         assert found["code"] == "stale_reference"
         assert found["resource_reference_version"] == "ref-old"
         assert found["reference_version"] == REF
+        assert set(found) == {"code", "message", "resource_reference_version",
+                              "reference_version"}
         assert isinstance(found["message"], str) and found["message"]
     assert conn.cell_fetch_calls == []
     # …but the stale resource stays listed in the catalogue (design §2.4).
@@ -327,13 +344,15 @@ def test_values_unknown_set_and_resource_not_for_set_are_distinct_404s():
     client, _pool, _conn, _world = make_client()
     unknown = client.get("/api/v2/values/densite", params={"set": "nowhere"})
     assert unknown.status_code == 404
-    assert detail(unknown)["code"] == "target_set_not_found"
+    assert detail(unknown) == {"code": "target_set_not_found",
+                                "message": "unknown target set: 'nowhere'"}
 
     wrong = client.get("/api/v2/values/densite", params={"set": "communes"})
     assert wrong.status_code == 404
     found = detail(wrong)
     assert found["code"] == "resource_not_for_set"
     assert found["target_set"] == "tous_territoires"
+    assert set(found) == {"code", "message", "target_set"}
 
 
 def test_values_unknown_axis_is_422_listing_declared_axes():
@@ -344,6 +363,7 @@ def test_values_unknown_axis_is_422_listing_declared_axes():
     assert found["code"] == "axis_not_declared"
     assert found["axis"] == "bogus"
     assert found["declared_axes"] == ["typequ", "measure"]
+    assert set(found) == {"code", "message", "axis", "declared_axes"}
     assert conn.cell_fetch_calls == []
 
 
@@ -357,19 +377,52 @@ def test_values_duplicate_axis_param_is_422_with_declared_axes():
     assert found["code"] == "axis_not_declared"
     assert found["axis"] == "typequ"
     assert found["declared_axes"] == ["typequ", "measure"]
+    assert set(found) == {"code", "message", "axis", "declared_axes"}
     assert conn.cell_fetch_calls == []
 
 
-def test_values_duplicate_axis_beats_unknown_resource():
-    # Task order: raw duplicate validation precedes the reader preflight
-    # (resource 404 included), so the 422 wins even for an unknown resource.
+def test_values_duplicate_axis_on_unknown_resource_is_404_first():
+    # Design §5 order restored (review round): resource resolution (404)
+    # precedes axis validation, so an unknown resource answers 404 even
+    # when the axis param is duplicated — NOT the old 422-first behaviour.
     client, _pool, _conn, _world = make_client()
     response = client.get(
         "/api/v2/values/inconnue",
         params=[("typequ", "A104"), ("typequ", "A105")])
+    assert response.status_code == 404
+    assert detail(response) == {
+        "code": "resource_not_found",
+        "message": "unpublished resource: 'inconnue'"}
+
+
+def test_values_duplicate_axis_on_stale_resource_is_422_with_declared_axes():
+    # The duplicate-axis enrichment (reader.axis_names) has NO stale gate:
+    # a stale resource with a duplicated axis answers the 422 carrying the
+    # exact declared axes, not the 409.
+    client, _pool, conn, _world = make_client(stale_world())
+    response = client.get(
+        "/api/v2/values/densite",
+        params=[("typequ", "A104"), ("typequ", "A105")])
     assert response.status_code == 422
-    assert detail(response)["code"] == "axis_not_declared"
-    assert detail(response)["axis"] == "typequ"
+    found = detail(response)
+    assert found["code"] == "axis_not_declared"
+    assert found["axis"] == "typequ"
+    assert found["declared_axes"] == []
+    assert set(found) == {"code", "message", "axis", "declared_axes"}
+    assert conn.cell_fetch_calls == []
+
+
+def test_values_repeated_set_param_is_422_duplicate_parameter():
+    client, _pool, conn, _world = make_client()
+    for params in ([("set", "tous_territoires"), ("set", "communes")],
+                   [("set", "tous_territoires"), ("set", "tous_territoires")]):
+        response = client.get("/api/v2/values/densite", params=params)
+        assert response.status_code == 422, params
+        found = detail(response)
+        assert found["code"] == "duplicate_parameter"
+        assert found["parameter"] == "set"
+        assert set(found) == {"code", "message", "parameter"}
+    assert conn.cell_fetch_calls == []
 
 
 def test_values_unknown_key_and_invalid_combination_are_404():
@@ -380,12 +433,18 @@ def test_values_unknown_key_and_invalid_combination_are_404():
     found = detail(unknown_key)
     assert found["code"] == "coordinate_not_found"
     assert found["axis"] == "typequ" and found["key"] == "ZZZ"
+    assert set(found) == {"code", "message", "axis", "key"}
 
     invalid_combo = client.get(
         "/api/v2/values/aedar_mini",
         params={"typequ": "ensemble", "measure": "m1"})
     assert invalid_combo.status_code == 404
-    assert detail(invalid_combo)["code"] == "coordinate_not_found"
+    # Zero matching rows: the reader names the last selected filter.
+    assert detail(invalid_combo) == {
+        "code": "coordinate_not_found",
+        "message": "no published coordinate matches the filters of "
+                   "'aedar_mini'",
+        "axis": "measure", "key": "m1"}
     assert conn.cell_fetch_calls == []
 
 
@@ -395,7 +454,10 @@ def test_values_descriptor_mismatch_is_503_integrity():
     client, _pool, conn, _world = make_client(world)
     response = client.get("/api/v2/values/densite")
     assert response.status_code == 503
-    assert detail(response)["code"] == "integrity_error"
+    assert detail(response) == {
+        "code": "integrity_error",
+        "message": "descriptor resource_id 'autre' disagrees with the "
+                   "resource row 'densite'"}
     assert conn.cell_fetch_calls == []
 
 
@@ -453,6 +515,7 @@ def test_unexpected_pool_failure_is_503_database_unavailable_without_leak():
         response = client.get(path)
         assert response.status_code == 503, path
         assert detail(response)["code"] == "database_unavailable"
+        assert set(detail(response)) == {"code", "message"}
         assert secret not in response.text
         assert "RuntimeError" not in response.text
         assert "Traceback" not in response.text
@@ -468,3 +531,24 @@ def test_head_works_via_the_get_routes_with_identical_headers():
         assert head_response.content == b""
         assert head_response.headers["etag"] == get_response.headers["etag"]
         assert head_response.headers["cache-control"] == CACHE
+        assert head_response.headers["content-length"] == \
+            get_response.headers["content-length"], path
+        assert head_response.headers["content-type"] == \
+            get_response.headers["content-type"], path
+
+
+def test_values_etag_and_body_are_canonical_for_set_and_filter_order():
+    client, _pool, _conn, _world = make_client()
+    omitted = client.get("/api/v2/values/densite")
+    explicit = client.get("/api/v2/values/densite",
+                          params={"set": "tous_territoires"})
+    assert explicit.headers["etag"] == omitted.headers["etag"]
+    assert explicit.content == omitted.content
+
+    forward = client.get("/api/v2/values/aedar_mini",
+                         params=[("typequ", "A104"), ("measure", "m1")])
+    reversed_order = client.get("/api/v2/values/aedar_mini",
+                                params=[("measure", "m1"), ("typequ", "A104")])
+    assert forward.status_code == reversed_order.status_code == 200
+    assert reversed_order.headers["etag"] == forward.headers["etag"]
+    assert reversed_order.content == forward.content
