@@ -431,13 +431,6 @@ function setFontSizePx(px: number) {
   const clamped = Math.max(10, Math.min(72, Math.round(px)))
   ;(editor.value?.chain().focus() as any).setFontSize(`${clamped}px`).run()
 }
-function stepFontSize(delta: number) {
-  const current = String(fontSize.value || '').trim()
-  const m = current.match(/^(\d+(?:\.\d+)?)px$/)
-  const base = m ? Number(m[1]) : 16
-  setFontSizePx(base + delta)
-}
-
 const toolbarState = computed(() => ({
   editor: editor.value,
   inTable: inTable.value,
@@ -491,7 +484,6 @@ const toolbarActions = {
   setTextColor: (color: string | null) => (editor.value?.chain().focus() as any).setTextColor(color).run(),
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
-  stepFontSize: (delta: number) => stepFontSize(delta),
   setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
@@ -679,7 +671,6 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @insert-image="toolbarActions.insertImage()"
         @set-text-color="(v) => toolbarActions.setTextColor(v)"
         @set-highlight="(v) => toolbarActions.setHighlight(v)"
-        @step-font-size="(d) => toolbarActions.stepFontSize(d)"
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
         @set-font-family="(v) => toolbarActions.setFontFamily(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"

@@ -96,3 +96,52 @@ describe('Boîte à outils — police courante (#1400)', () => {
     wrapper.unmount()
   })
 })
+
+describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
+  it('aucun champ numérique ni pas à pas ne subsiste ; le bouton A/A ouvre le panneau', async () => {
+    const w = monterToolbar({ fontSize: '20px' })
+    expect(w.find('.ed-size__input').exists()).toBe(false)
+    expect(w.find('[aria-label="Réduire la taille"]').exists()).toBe(false)
+    expect(w.find('[aria-label="Augmenter la taille"]').exists()).toBe(false)
+    const bouton = w.find('[aria-label="Taille du texte"]')
+    expect(bouton.exists()).toBe(true)
+    expect(bouton.attributes('title')).toBe('Taille du texte')
+    expect(bouton.classes()).toContain('ed-btn')
+    expect(bouton.find('svg').exists()).toBe(true)
+    await bouton.trigger('click')
+    const options = w.findAll('[data-taille-option]')
+    expect(options.map((o) => o.attributes('data-taille-option'))).toEqual(['12', '14', '16', '18', '20', '24', '28', '36', '48', '72'])
+    expect(options.find((o) => o.attributes('data-taille-option') === '20')!.attributes('aria-pressed')).toBe('true')
+    expect(options.find((o) => o.attributes('data-taille-option') === '24')!.attributes('aria-pressed')).toBe('false')
+    await options.find((o) => o.attributes('data-taille-option') === '24')!.trigger('click')
+    expect(w.emitted('setFontSize')![0]).toEqual([24])
+    expect(w.findAll('[data-taille-option]')).toHaveLength(0)
+  })
+
+  it('le panneau se referme à Échap et au clic extérieur', async () => {
+    const w = monterToolbar({ fontSize: null })
+    const bouton = w.find('[aria-label="Taille du texte"]')
+    await bouton.trigger('click')
+    expect(w.findAll('[data-taille-option]').length).toBeGreaterThan(0)
+    await w.find('.ed-toolbar').trigger('keydown', { key: 'Escape' })
+    expect(w.findAll('[data-taille-option]')).toHaveLength(0)
+    await bouton.trigger('click')
+    expect(w.findAll('[data-taille-option]').length).toBeGreaterThan(0)
+    document.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    expect(w.findAll('[data-taille-option]')).toHaveLength(0)
+  })
+
+  it('le bouton taille est juste à côté de la boîte de police', () => {
+    const w = monterToolbar()
+    const main = w.find('.ed-toolbar__main')
+    const enfants = main.element.children
+    let idxTaille = -1; let idxPolice = -1
+    Array.from(enfants).forEach((el, i) => {
+      if ((el as HTMLElement).querySelector?.('[aria-label="Taille du texte"]')) idxTaille = i
+      if ((el as HTMLElement).classList?.contains('ed-font')) idxPolice = i
+    })
+    expect(idxTaille).toBeGreaterThan(-1)
+    expect(idxPolice).toBe(idxTaille + 1)
+  })
+})

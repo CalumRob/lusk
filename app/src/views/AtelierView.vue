@@ -724,7 +724,6 @@ onBeforeRouteLeave(async () => { await flush() })
                 @insert-image="editorRef!.toolbarActions.insertImage()"
                 @set-text-color="(v: string | null) => editorRef!.toolbarActions.setTextColor(v)"
                 @set-highlight="(v: string | null) => editorRef!.toolbarActions.setHighlight(v)"
-                @step-font-size="(d: number) => editorRef!.toolbarActions.stepFontSize(d)"
                 @set-font-size="(v: number) => editorRef!.toolbarActions.setFontSize(v)"
                 @set-font-family="(v: string | null) => editorRef!.toolbarActions.setFontFamily(v)"
                 @set-text-align="(v: string) => editorRef!.toolbarActions.setTextAlign(v)"

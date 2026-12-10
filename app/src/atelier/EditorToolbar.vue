@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
+  ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
   Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
-  Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
+  Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
@@ -18,7 +19,7 @@ import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
-  POLICE_LABEL,
+  POLICE_LABEL, TAILLE_TEXTE_LABEL, tailleTexteLabel,
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
@@ -91,7 +92,6 @@ const emit = defineEmits<{
   insertFigure: []; insertImage: []
   setTextColor: [color: string | null]
   setHighlight: [color: string | null]
-  stepFontSize: [delta: number]
   setFontSize: [px: number]
   setFontFamily: [family: string | null]
   setTextAlign: [align: string]
@@ -115,8 +115,13 @@ const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
 let mediaQuery: MediaQueryList | null = null
 function syncPhone() { isPhone.value = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches }
-onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhone(); mediaQuery.addEventListener('change', syncPhone) })
-onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncPhone))
+const toolbarRoot = ref<HTMLElement | null>(null)
+/** Un clic hors de la boîte referme son panneau ouvert (#1400) : les panneaux vivent dans la boîte, tout le reste est « dehors ». */
+function onDocumentClick(ev: MouseEvent) {
+  if (!toolbarRoot.value?.contains(ev.target as Node)) ouvert.value = ''
+}
+onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhone(); mediaQuery.addEventListener('change', syncPhone); document.addEventListener('click', onDocumentClick) })
+onBeforeUnmount(() => { mediaQuery?.removeEventListener('change', syncPhone); document.removeEventListener('click', onDocumentClick) })
 const rows = ref(2)
 const cols = ref(2)
 function basculerFigurePanneau() {
@@ -372,14 +377,13 @@ function onBorderSide(side: 'borderTop' | 'borderRight' | 'borderBottom' | 'bord
   emit('setCell', side, (ev.target as HTMLInputElement).checked)
 }
 
-const fontSizeLabel = computed(() => {
+/** L'échelle de tailles du panneau (#1400), dans le clamp 10–72 px de `setFontSize`. */
+const TAILLES_TEXTE = [12, 14, 16, 18, 20, 24, 28, 36, 48, 72] as const
+/** La taille posée à la sélection, ou rien quand elle n'est pas posée/mélangée. */
+const tailleCourante = computed(() => {
   const m = String(props.fontSize || '').match(/^(\d+(?:\.\d+)?)px$/)
-  return m ? String(Math.round(Number(m[1]))) : '16'
+  return m ? Math.round(Number(m[1])) : null
 })
-function onFontSizeInput(ev: Event) {
-  const v = Number((ev.target as HTMLInputElement).value)
-  if (Number.isFinite(v) && v > 0) emit('setFontSize', v)
-}
 
 function onFontFamilyChange(ev: Event) {
   const v = (ev.target as HTMLSelectElement).value
@@ -400,7 +404,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 </script>
 
 <template>
-  <div class="ed-toolbar" role="toolbar" aria-label="Mise en forme" @keydown.escape="ouvert = ''">
+  <div ref="toolbarRoot" class="ed-toolbar" role="toolbar" aria-label="Mise en forme" @keydown.escape="ouvert = ''">
     <div class="ed-toolbar__main">
       <div class="ed-group">
         <button type="button" class="ed-btn" :aria-pressed="isBold" title="Gras" aria-label="Gras" @mousedown.prevent @click="emit('bold')"><Bold :size="16" /></button>
@@ -419,10 +423,8 @@ const encodingLabel = (enc: FigureEncoding): string => {
         </button>
       </div>
 
-      <div class="ed-group ed-size" aria-label="Taille du texte">
-        <button type="button" class="ed-btn" title="Réduire la taille" aria-label="Réduire la taille" @mousedown.prevent @click="emit('stepFontSize', -1)"><Minus :size="14" /></button>
-        <input class="ed-size__input" type="number" min="10" max="72" :value="fontSizeLabel" title="Taille du texte" aria-label="Taille du texte" @change="onFontSizeInput" />
-        <button type="button" class="ed-btn" title="Augmenter la taille" aria-label="Augmenter la taille" @mousedown.prevent @click="emit('stepFontSize', 1)"><Plus :size="14" /></button>
+      <div class="ed-group">
+        <button type="button" class="ed-btn" :aria-pressed="ouvert === 'fontSize'" aria-haspopup="true" :aria-expanded="ouvert === 'fontSize'" :title="TAILLE_TEXTE_LABEL" :aria-label="TAILLE_TEXTE_LABEL" @mousedown.prevent @click="basculer('fontSize')"><ALargeSmall :size="16" /></button>
       </div>
 
       <div class="ed-group ed-font" :aria-label="POLICE_LABEL">
@@ -831,6 +833,13 @@ const encodingLabel = (enc: FigureEncoding): string => {
       </div>
     </div>
 
+    <div v-if="ouvert === 'fontSize'" class="ed-panel" role="group" :aria-label="TAILLE_TEXTE_LABEL">
+      <span class="ed-panel__label">{{ TAILLE_TEXTE_LABEL }}</span>
+      <div class="ed-group">
+        <button v-for="px in TAILLES_TEXTE" :key="px" type="button" class="ed-btn ed-btn--text" :data-taille-option="px" :aria-pressed="tailleCourante === px" :title="tailleTexteLabel(px)" :aria-label="tailleTexteLabel(px)" @mousedown.prevent @click="pick(() => emit('setFontSize', px))">{{ px }}</button>
+      </div>
+    </div>
+
     <div v-if="ouvert === 'table'" class="ed-panel" role="group" aria-label="Insérer un tableau">
       <span class="ed-panel__label">Insérer un tableau</span>
       <label class="ed-pop__row">Lignes <input type="number" min="1" max="10" v-model.number="rows" /></label>
@@ -955,8 +964,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-btn--danger { color: var(--red, #b3261e); }
 .ed-btn--color { flex-direction: column; gap: 2px; padding-top: 4px; padding-bottom: 3px; }
 .ed-color-bar { width: 16px; height: 3px; border-radius: 1px; display: block; }
-.ed-size { gap: 2px; }
-.ed-size__input { width: 48px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-font__select { min-height: 32px; max-width: 160px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-font__select option { font-size: 14px; }
 .ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
@@ -1005,7 +1012,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
   .ed-panel { flex: 0 0 auto; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); padding: 0 0 0 8px; max-width: 320px; }
   .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-btn { min-height: 44px; min-width: 44px; }
-  .ed-size__input { min-height: 44px; }
   .ed-scale { width: 100%; }
 }
 </style>
