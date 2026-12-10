@@ -142,6 +142,145 @@ test_that("forme_reference_territoires : la commande du graphe s'exécute — ad
                    adaptee$descripteur$reference_version)
 })
 
+test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblés sur leurs entrées", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  # L'intermédiaire partagé + une cible de fichier par ressource du registre
+  # habitat (PR1) : le graphe les génère toutes quand habitat est sélectionné.
+  expect_true(all(c("agregats_habitat",
+                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+  # payload_habitat est INCHANGÉ en PR2 — son retrait est PR3.
+  expect_true("payload_habitat" %in% noms)
+
+  # Dépendances (même lecture que test-targets-vintages-dag.R : from =
+  # dépendance, to = cible dépendante).
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+
+  expect_true("brut_habitat" %in% dependances("agregats_habitat"),
+              info = "agregats_habitat ne dépend pas de brut_habitat")
+  for (id in RESSOURCES_HABITAT) {
+    cible <- paste0("forme_", id)
+    for (dep in c("agregats_habitat", "forme_reference_territoires",
+                  "vintages_table_habitat")) {
+      expect_true(dep %in% dependances(cible),
+                  info = paste(cible, "ne dépend pas de", dep))
+    }
+  }
+})
+
+test_that("habitat non sélectionné : aucune cible forme habitat (#1361 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "demographie")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  expect_false("agregats_habitat" %in% noms)
+  expect_false(any(paste0("forme_", RESSOURCES_HABITAT) %in% noms))
+  # La référence v2 reste publiée quel que soit le thème sélectionné.
+  expect_true("forme_reference_territoires" %in% noms)
+})
+
+test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+
+  # (a) Structure : l'intermédiaire appelle construire_territoires_habitat
+  # PAR SYMBOLE sur brut_habitat ; chaque forme lit le jeu dans le fichier
+  # de référence, appelle SON builder par symbole sur les trois entrées
+  # nommées, puis l'écrivain unique — la composition exacte de la note §2.2.
+  expect_true(grepl("construire_territoires_habitat(brut_habitat)",
+                    gsub("\\s+", "", commande("agregats_habitat")),
+                    fixed = TRUE))
+  for (id in RESSOURCES_HABITAT) {
+    cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
+    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(paste0("ressource_", id,
+                             "(agregats_habitat,jeu,vintages_table_habitat)"),
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles)$chemin",
+      cmd, fixed = TRUE), info = id)
+  }
+
+  # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
+  # le fixture habitat (même patron que forme_reference_territoires
+  # ci-dessus, #1394). Le fixture se charge depuis le répertoire des tests
+  # (test_path y est relatif — le graphe ci-dessus a mis le cwd à la racine)
+  # et toutes les entrées sont résolues AVANT de changer de répertoire
+  # (cache des vintages) ; l'écrivain par défaut du graphe écrit sous
+  # data/formes_communes (relatif) : l'évaluation tourne depuis un
+  # répertoire temporaire — jamais le cache du dépôt.
+  brut_habitat <- withr::with_dir(file.path(racine, "tests", "testthat"),
+                                  load_fixture_habitat())
+
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$brut_habitat <- brut_habitat
+  invisible(capture.output(
+    agregats <- eval(parse(text = commande("agregats_habitat"))[[1L]],
+                     envir = environnement)
+  ))
+  expect_identical(agregats, construire_territoires_habitat(brut_habitat))
+
+  ref <- reference_territoires_theme_test(agregats)
+  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
+                                    NA_character_)
+  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
+  recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
+                                  repertoire = tempfile("ref-habitat-graphe-"))
+  environnement$agregats_habitat <- agregats
+  environnement$forme_reference_territoires <- recu_ref$chemin
+  environnement$vintages_table_habitat <- vintages_habitat()
+  jeu <- lire_reference_v2_jeu(recu_ref$chemin)
+
+  dossier_travail <- tempfile("graphe-habitat-")
+  dir.create(dossier_travail, recursive = TRUE)
+  withr::local_dir(dossier_travail)
+
+  builders <- list(
+    mix_logements = ressource_mix_logements,
+    statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati,
+    type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe,
+    prix_m2 = ressource_prix_m2
+  )
+  for (id in RESSOURCES_HABITAT) {
+    invisible(capture.output(
+      chemin <- eval(
+        parse(text = commande(paste0("forme_", id)))[[1L]],
+        envir = environnement)
+    ))
+    expect_length(chemin, 1L)
+    expect_true(file.exists(chemin), info = id)
+
+    # La forme produite par la commande du graphe est IDENTIQUE à celle de
+    # la composition directe builder + écrivain unique (mêmes entrées).
+    res <- builders[[id]](agregats, jeu,
+                          environnement$vintages_table_habitat)
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles,
+                                 repertoire = tempfile("formes-directes-"))
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles)
+    expect_identical(forme_graphe, recu$forme, info = id)
+    expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
+  }
+})
+
 test_that("les seams se dispatchent sur les traits du descripteur, jamais sur les noms de thèmes", {
   racine <- pkgload::pkg_path()
   withr::local_dir(racine)
