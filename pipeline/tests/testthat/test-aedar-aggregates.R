@@ -245,7 +245,7 @@ test_that("materialized density artifact is pinned, complete, and carries its by
   expect_equal(nrow(loaded$facts),7L*AEDAR_TYPEQU_REGISTRY_COUNT)
   expect_equal(loaded$artifact_sha256,sha256_aedar_file(path))
   expect_equal(loaded$content_version,unique(facts$content_version))
-  expect_error(read_aedar_density_aggregate(file.path(dirname(path),"missing.parquet"),local_reference),"missing or empty")
+  expect_error(read_aedar_density_aggregate(file.path(dirname(path),"missing.parquet"),local_reference),"manquant ou vide")
   expect_error(read_aedar_density_aggregate(path,local_reference,paste(rep("c",64),collapse="")),"checksum mismatch")
   tampered <- facts[-1,,drop=FALSE]
   tampered_path <- tempfile(fileext=".parquet"); on.exit(unlink(tampered_path),add=TRUE)

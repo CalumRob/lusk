@@ -706,9 +706,8 @@ build_aedar_preset_aggregate <- function(mode_paths,origins_path,crosswalk,prese
 }
 
 sha256_aedar_file <- function(path) {
-  if(!file.exists(path)||is.na(file.info(path)$size)||file.info(path)$size<1L)
-    stop(paste("AEDAR input file is missing or empty:",basename(path)),call.=FALSE)
-  paste(as.character(openssl::sha256(readBin(path,"raw",n=file.info(path)$size))),collapse="")
+  # One implementation of sha256-of-file: sha256_fichier (ecriture_fichiers.R).
+  sha256_fichier(path)
 }
 
 read_aedar_density_reference <- function(path=file.path("data","raw",MANIFEST_CLASSES_DENSITE[["fichier"]][[1L]])) {
