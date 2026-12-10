@@ -27,6 +27,16 @@ const rows: readonly CahierTooltipRow[] = [
 ]
 
 describe('CahierFigureTooltip', () => {
+  it('mode ancré : le transform porte l’ancrage et le côté (above = -100 %) (#1369 r20)', () => {
+    const above = mount(CahierFigureTooltip, { props: { title: 'T', rows, anchor: { x: '80%', y: '20%', above: true } } })
+    expect(above.get('[role="tooltip"]').attributes('style')).toContain('-100%')
+    expect(above.get('[role="tooltip"]').attributes('style')).toContain('--cahier-figure-tooltip-anchor-x: 80%')
+    const below = mount(CahierFigureTooltip, { props: { title: 'T', rows, anchor: { x: '10%', y: '90%' } } })
+    expect(below.get('[role="tooltip"]').attributes('style')).toContain('0%')
+    const libre = mount(CahierFigureTooltip, { props: { title: 'T', rows } })
+    expect(libre.get('[role="tooltip"]').attributes('style') ?? '').not.toContain('translate')
+  })
+
   it('attaches the compared reading directly beneath its own focal row', () => {
     const wrapper = mount(CahierFigureTooltip, { props: { title: '15 min', rows } })
     const focalRows = wrapper.findAll('.cahier-figure-tooltip-row')

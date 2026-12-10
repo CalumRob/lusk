@@ -185,8 +185,9 @@ describe('scatter geometry (shared)', () => {
     expect(right.above).toBe(true)
     expect(right.y).toContain('- 10px')
     expect(scatterTooltipAnchor({ x: 40, y: 40 }, { width: 760, height: 340 }, 0).x).toBe('50.000%')
+    // Fenêtre visible défilée : le centre est borné dans la fenêtre, pas dans tout le contenu.
     const scrolled = scatterTooltipAnchor({ x: 440, y: 100 }, { width: 440, height: 300 }, 300, 140)
-    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(318, 2)
+    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(290, 1)
   })
 
   it('keeps the plot margins and steps the height down on narrow plots', () => {

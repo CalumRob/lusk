@@ -657,10 +657,10 @@ const description = computed(() => {
             :id="tooltipId"
             class="cahier-figure-tooltip--chart cahier-barres__infobulle"
             :class="{ 'is-above': ancre.above }"
-            :style="{ pointerEvents: 'none', maxWidth: `${Math.max(0, largeur - 24)}px` }"
+            :style="{ pointerEvents: 'none' }"
             :title="contenu.title"
             :subtitle="contenu.subtitle"
-            :anchor="{ x: ancre.x, y: ancre.y }"
+            :anchor="{ x: ancre.x, y: ancre.y, above: ancre.above }"
             aria-live="polite"
             :rows="contenu.rows"
           />

@@ -540,10 +540,10 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
             :id="tooltipId"
             class="cahier-figure-tooltip--chart cahier-scatter-tooltip"
             :class="{ 'is-above': tooltipAnchor.above }"
-            :style="{ pointerEvents: 'none', maxWidth: `${Math.max(0, viewportWidth - 24)}px` }"
+            :style="{ pointerEvents: 'none' }"
             :title="content.title"
             :subtitle="content.subtitle"
-            :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y }"
+            :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y, above: tooltipAnchor.above }"
             aria-live="polite"
             :rows="content.rows"
           />
