@@ -22,7 +22,7 @@ import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
-import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -227,7 +227,24 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
             libelle ? [state.schema.text(libelle)] : [],
           )
         })
-        const fragment = Fragment.fromArray(nouvelles)
+        // Titre de la légende de couleur (#1369 r17) : le texte propre du nœud,
+        // avant les entrées. Auto = défaut selon la source de couleur courante ;
+        // édité = conservé tel quel quand les entrées se re-synchronisent.
+        let titreActuel = ''
+        let vuEntree = false
+        child.forEach((petit) => {
+          if (petit.type.name === 'figureLegendEntry') vuEntree = true
+          else if (!vuEntree && petit.type.name === 'text') titreActuel += petit.text ?? ''
+        })
+        const legendeAuto = (child.attrs as { auto?: boolean }).auto !== false
+        const titreDefaut = spec.bars.colourSource === 'territoire'
+          ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
+          : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
+        const titre = legendeAuto ? titreDefaut : titreActuel.trim()
+        const fragmentTitre = nouvelles.length && titre
+          ? [state.schema.text(titre), state.schema.nodes.hardBreak.create()]
+          : []
+        const fragment = Fragment.fromArray([...fragmentTitre, ...nouvelles])
         if (!child.content.eq(fragment)) replacements.push({ from, to, text: '', frag: fragment })
         return
       }

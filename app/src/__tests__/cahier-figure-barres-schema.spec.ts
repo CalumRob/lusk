@@ -121,6 +121,12 @@ describe('schéma Figure Barres (#1369)', () => {
       ({ type: 'figureLegendEntry', attrs, content })
     expect(avecEntrees([entree({ key: 'cle-voiture', auto: true })])).toBeNull()
     expect(avecEntrees([entree({ key: 'cle-voiture', auto: false })])).toBeNull()
+    // Titre de la légende de couleur (#1369 r17) : texte propre + rupture + entrées.
+    expect(avecEntrees([
+      { type: 'text', text: 'Variable' },
+      { type: 'hardBreak' },
+      entree({ key: 'cle-voiture', auto: true }),
+    ])).toBeNull()
     expect(avecEntrees([{ type: 'text', text: 'Texte libre du Nuage' }])).toBeNull()
     expect(avecEntrees([entree({ auto: true })])).toContain('attrs.key')
     expect(avecEntrees([entree({ key: '  ', auto: true })])).toContain('attrs.key')

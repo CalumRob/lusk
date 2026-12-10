@@ -19,7 +19,7 @@ import {
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
@@ -218,7 +218,20 @@ const CahierDocNodes = defineComponent({
                 ))
                 : entreesLegendeBarres(model.bars.legend).map((entree, rang) =>
                   spanEntree(entree.key, entree.label, rang))
-              return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, rendus.length ? rendus : [h('br')])
+              // Titre de la légende de couleur (#1369 r17) : le texte propre du
+              // nœud, avant les entrées ; repli = défaut selon la source courante.
+              let titreDoc = ''
+              let vuEntree = false
+              for (const enfant of (c.content ?? []) as CahierNode[]) {
+                if (enfant.type === 'figureLegendEntry') vuEntree = true
+                else if (!vuEntree && enfant.type === 'text') titreDoc += String(enfant.text ?? '')
+              }
+              const titreDefaut = model.bars.colourSource === 'territoire'
+                ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
+                : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
+              const titre = docEntries.length ? titreDoc.trim() : titreDefaut
+              const rendusAvecTitre = rendus.length && titre ? [titre, h('br'), ...rendus] : rendus
+              return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, rendusAvecTitre.length ? rendusAvecTitre : [h('br')])
             }
             const inner = inline(c.content as CahierNode[])
             const isAuto = figureTextAttrs?.auto !== false

@@ -160,6 +160,43 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('le titre de la légende de couleur suit la source quand il est auto, et survit édité (#1369 r17)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    const titreLegende = () => {
+      let titre = ''
+      vm.editor.state.doc.descendants((n: any) => {
+        if (n.type.name === 'figureLegend') {
+          let vuEntree = false
+          n.forEach((petit: any) => {
+            if (petit.type.name === 'figureLegendEntry') vuEntree = true
+            else if (!vuEntree && petit.type.name === 'text') titre += petit.text ?? ''
+          })
+        }
+      })
+      return titre.trim()
+    }
+    // Source Cellule par défaut (SPEC) : titre « Variable ».
+    expect(titreLegende()).toBe('Variable')
+    expect(entreesLegende(vm.editor).length).toBeGreaterThan(0)
+    // Basculer la source met à jour le titre auto.
+    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    await settle()
+    expect(titreLegende()).toBe('Territoire')
+    // Éditer le titre le fige (auto: false par le plugin), puis la source ne l'écrase plus.
+    let posLegende = -1
+    vm.editor.state.doc.descendants((n: any, p: number) => {
+      if (n.type.name === 'figureLegend' && posLegende < 0) posLegende = p
+    })
+    vm.editor.view.dispatch(vm.editor.state.tr.insertText('Mes modes', posLegende + 1))
+    await settle()
+    expect(titreLegende()).toContain('Mes modes')
+    vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
+    await settle()
+    expect(titreLegende()).toContain('Mes modes')
+    expect(titreLegende()).not.toBe('Variable')
+    wrapper.unmount()
+  })
+
   it('un « Valider » qui change la Couleur purge ses couleurs héritées ; la même Cellule les garde (#1369 r15)', async () => {
     const { wrapper, vm } = await monter([figureNuage])
     const specDe = () => {

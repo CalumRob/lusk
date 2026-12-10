@@ -154,6 +154,9 @@
 /* Une légende qui porte des entrées (#1369) n'a pas la pastille du texte de
    légende ordinaire du Nuage : chaque entrée a son glyphe. */
 .cahier-doc .cahier-figure-text--legend:has(.cahier-figure-legend-entry)::before { display: none; }
+/* Le titre de la légende de couleur des Barres (#1369 r17) occupe sa rangée,
+   centrée comme le titre de l'échelle du Nuage ; les entrées suivent. */
+.cahier-doc .cahier-figure-text--legend:has(.cahier-figure-legend-entry) > br { flex-basis: 100%; height: 0; }
 .cahier-doc .cahier-figure-text--legend { grid-area: legend; margin-top: 8px; padding-inline-start: 1.4em; font: var(--text-caption); letter-spacing: normal; color: var(--cahier-default, var(--editorial-muted)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .cahier-doc .cahier-figure-text--legend::before { content: ''; width: 8px; height: 8px; border-radius: 999px; background: var(--cahier-figure-mark-color, var(--cahier-theme-strong, #57726f)); flex: 0 0 auto; }
 /* ProseMirror's empty-block break is a flex item here; it would add a second gap. */
