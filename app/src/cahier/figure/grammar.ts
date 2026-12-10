@@ -26,6 +26,8 @@ import {
 import type { FigureBarsModel } from './barres/types'
 import type { FigureDiscoveryResource } from './discovery'
 import { cellulesDesBarres, composeFigureBarres, sourcesDesBarres } from './barres/modele'
+import { libelleRepereParDefaut } from './repere/libelle'
+import type { FigureRepereAxis } from './repere/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from './modelePartage'
 import type { CohortIndexMap } from './modelePartage'
 export { indexCohorts } from './modelePartage'
@@ -131,6 +133,8 @@ export interface FigureModel {
   emptyText: string | null
   /** La part Barres quand la Figure en est une (#1369) ; absente pour un Nuage. */
   bars?: FigureBarsModel
+  /** Le repère partagé résolu du Nuage (#1369) ; libellé par défaut déjà formaté. */
+  repere?: { value: number; label: string; axis: FigureRepereAxis }
 }
 
 interface ColourResolution {
@@ -586,6 +590,14 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     legendEntries.push({ key: 'series', label: legende, marker: 'dot' })
   }
 
+  // Le repère partagé (#1369) : libellé par défaut = valeur formatée avec
+  // l'unité de l'axe des Y quand elle est connue.
+  const repereResolu = spec.repere ? {
+    value: spec.repere.value,
+    label: spec.repere.label?.trim() || libelleRepereParDefaut(spec.repere.value, axes.y?.unit ?? null),
+    axis: (spec.repere.axis ?? 'y') as FigureRepereAxis,
+  } : undefined
+
   return {
     mark: spec.mark,
     level,
@@ -604,6 +616,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       entries: legendEntries,
     },
     ...(colourLegend ? { colourLegend } : {}),
+    ...(repereResolu ? { repere: repereResolu } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
   }

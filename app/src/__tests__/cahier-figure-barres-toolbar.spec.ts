@@ -203,4 +203,21 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).toContain('X :')
     expect(w.text()).not.toContain('Trier par valeur')
   })
+
+  it('le repère du Nuage se branche dans la même section que les Barres (#1369)', async () => {
+    const nuage: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
+    }
+    const w = monter(nuage, { figureYAxis: { minimum: 0, maximum: 100 } })
+    expect(w.find('[data-section-repere]').exists()).toBe(true)
+    await w.find('[data-repere-actif]').setValue(true)
+    expect(w.emitted('setFigureRepere')![0]).toEqual([{ value: 50, axis: 'y' }])
+    await w.setProps({ figureAttrs: { spec: { ...nuage, repere: { value: 50, axis: 'y' } } } })
+    const libelle = w.find('[data-repere="libelle"]')
+    expect(libelle.attributes('placeholder')).toBe('50 %')
+    ;(libelle.element as HTMLInputElement).value = 'Seuil'
+    await libelle.trigger('change')
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 50, label: 'Seuil', axis: 'y' }])
+  })
 })

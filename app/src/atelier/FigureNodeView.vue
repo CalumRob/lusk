@@ -354,6 +354,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
+          :repere="modele?.repere ?? null"
           :focal-text="modele?.points.find((point) => point.isFocal)?.territory.nom ?? null"
           @geometry="onGeometry"
         >

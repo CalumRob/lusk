@@ -54,6 +54,7 @@ const POINTS: readonly CahierScatterPoint[] = [
 interface MountOptions {
   points?: readonly CahierScatterPoint[]
   references?: readonly { axis: 'x' | 'y'; value: number }[]
+  repere?: { axis: 'x' | 'y'; value: number; label: string } | null
   focalText?: string | null
   domainValues?: readonly number[]
   xMaximum?: number
@@ -80,6 +81,7 @@ function mountCloud(options: MountOptions = {}) {
         rows: [{ label: 'Abscisse', value: String(point.x), tone: 'neutral' as const }],
       }),
       references: options.references ?? [],
+      repere: options.repere ?? null,
       focalText: options.focalText ?? null,
       domainValues: options.domainValues ?? [0, 30],
       xMaximum: options.xMaximum,
@@ -357,6 +359,27 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     const none = mountCloud()
     expect(none.wrapper.find('.cahier-scatter-focal-label').exists()).toBe(false)
     none.wrapper.unmount()
+  })
+
+  it('le repère partagé se dessine au-dessus des points (#1369)', () => {
+    const { wrapper, svg } = mountCloud({ repere: { axis: 'y', value: 20, label: 'Seuil 20' } })
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    expect(repere.text()).toContain('Seuil 20')
+    const html = svg.html()
+    expect(html.indexOf('cahier-scatter-points')).toBeLessThan(html.indexOf('data-repere'))
+    wrapper.unmount()
+    const sans = mountCloud()
+    expect(sans.wrapper.find('[data-repere]').exists()).toBe(false)
+    sans.wrapper.unmount()
+  })
+
+  it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {
+    const { wrapper } = mountCloud({ repere: { axis: 'y', value: 9999, label: 'Trop haut' } })
+    const y1 = Number(wrapper.find('[data-repere] line').attributes('y1'))
+    expect(y1).toBeGreaterThanOrEqual(0)
+    expect(y1).toBeLessThanOrEqual(300)
+    wrapper.unmount()
   })
 
   it('resets zoom and the inspected point when the domain key changes', async () => {

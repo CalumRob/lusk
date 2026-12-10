@@ -132,6 +132,21 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avecEntrees([], [entree({ key: 'k', auto: true })])).toContain('content')
   })
 
+  it('le repère partagé du Nuage vit au niveau de la Figure ; jamais avec la part Barres (#1369)', () => {
+    const nuage = (repere: unknown) => documentInvalidPath(doc({
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: CELLULE, y: CELLULE },
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      repere,
+    } as never))
+    expect(nuage({ value: 42, axis: 'y' })).toBeNull()
+    expect(nuage({ value: 42 })).toBeNull()
+    expect(nuage({ value: 'seuil' })).toContain('figure.repere.value')
+    expect(nuage({ value: 42, axis: 'z' })).toContain('figure.repere.axis')
+    const avecBars = spec({ repere: { value: 1 } } as never)
+    expect(documentInvalidPath(doc(avecBars))).toContain('figure.repere')
+  })
+
   it('refuse un segment incomplet, une barre vide et un rattachement inconnu', () => {
     const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
     expect(avec({ ...spec().bars!, bars: [{ segments: [] }] })).toContain('figure.bars.bars')

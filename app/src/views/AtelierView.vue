@@ -665,6 +665,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-colour-type="editorRef!.toolbarState.figureColourType"
                 :figure-colour-domain="editorRef!.toolbarState.figureColourDomain"
 :figure-bars-axis="editorRef!.toolbarState.figureBarsAxis"
+                :figure-y-axis="editorRef!.toolbarState.figureYAxis"
                 :figure-discovery="(discovery ?? []) as any"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
@@ -703,6 +704,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
                 @set-figure-bars="(change: any) => editorRef!.toolbarActions.setFigureBars(change)"
+                @set-figure-repere="(repere: any) => editorRef!.toolbarActions.setFigureRepere(repere)"
               />
             </div>
           </aside>

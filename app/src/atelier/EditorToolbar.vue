@@ -14,6 +14,7 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleUnit } from '@/atelier/celluleLabels'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
+import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
@@ -28,7 +29,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
-  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_SECTION_BARRES_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
@@ -72,6 +73,8 @@ const props = defineProps<{
   figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
   /** L'étendue de l'axe des valeurs d'une Figure de Barres : la ligne de repère naît dedans. */
   figureBarsAxis?: { minimum: number; maximum: number } | null
+  /** L'étendue de l'axe Y d'un Nuage : son repère naît en son milieu (#1369). */
+  figureYAxis?: { minimum: number; maximum: number } | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -95,10 +98,11 @@ const emit = defineEmits<{
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
   setFigureBars: [change: ChangementBarres]
+  setFigureRepere: [repere: FigureRepere | null]
 }>()
 
 const ouvert = ref('')
-const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees', 'barres']))
+const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees', 'barres', 'repere']))
 const figurePanelOpen = ref(false)
 const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
@@ -143,8 +147,21 @@ const uniteBarres = computed(() => {
   return celluleUnit(ressource as any, premier.cell)
 })
 const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
-const repere = computed(() => barsSpec.value?.repere ?? null)
-const axeRepere = computed(() => (barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
+const repere = computed(() => (estFigureBarres.value ? barsSpec.value?.repere ?? null : figureSpec.value?.repere ?? null))
+const axeRepere = computed(() => (estFigureBarres.value && barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
+/** L'unité affichée à côté de la valeur du repère : les Barres, sinon l'encodage Y du Nuage. */
+const repereUnite = computed(() => {
+  if (estFigureBarres.value) return uniteBarres.value
+  const celluleY = figureSpec.value?.encodings.y
+  if (!celluleY) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleY.resource)
+  return celluleUnit(ressource as any, celluleY)
+})
+const repereAxe = computed(() => (estFigureBarres.value ? props.figureBarsAxis ?? null : props.figureYAxis ?? null))
+function onRepereChange(valeur: FigureRepere | null): void {
+  if (estFigureBarres.value) changerBarres({ repere: valeur })
+  else emit('setFigureRepere', valeur)
+}
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
 
@@ -493,14 +510,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 </div>
               </div>
 
-              <BlocRepere
-                :repere="repere"
-                :unite="uniteBarres"
-                :axe="figureBarsAxis ?? null"
-                :axis="axeRepere"
-                @change="changerBarres({ repere: $event })"
-              />
-
               <div class="ed-field">
                 <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
                 <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_NOM_SOURCE_LABEL">
@@ -626,6 +635,24 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- Le repère partagé vit au même endroit pour tous les types de Figure (#1369). -->
+          <div class="ed-figure-section-wrap" data-section-repere>
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('repere')" @mousedown.prevent @click="basculerSection('repere')">
+              <Minus :size="14" />
+              <span class="ed-section-name">{{ FIGURE_BARRES_REPERE_LABEL }}</span>
+              <component :is="sectionOuverte('repere') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('repere')" class="ed-figure-section" role="group" :aria-label="FIGURE_BARRES_REPERE_LABEL">
+              <BlocRepere
+                :repere="repere"
+                :unite="repereUnite"
+                :axe="repereAxe"
+                :axis="axeRepere"
+                @change="onRepereChange"
+              />
             </div>
           </div>
         </div>

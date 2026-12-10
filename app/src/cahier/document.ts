@@ -136,6 +136,15 @@ const isTerritoryBinding = (value: unknown): boolean => {
   return false
 }
 
+/** Le repère partagé (#1369) : même forme fermée pour les Barres et le Nuage. */
+const validateRepereObject = (value: unknown, path: string): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['value', 'label', 'axis'])) return path
+  if (typeof value.value !== 'number' || !Number.isFinite(value.value)) return `${path}.value`
+  if (value.label !== undefined && (typeof value.label !== 'string' || value.label.length > 80)) return `${path}.label`
+  if (value.axis !== undefined && value.axis !== 'x' && value.axis !== 'y') return `${path}.axis`
+  return null
+}
+
 /** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
 const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!isRecord(value) ||
@@ -159,10 +168,8 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
   if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
   if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
   if (value.repere !== undefined) {
-    if (!isRecord(value.repere) || !hasOnlyKeys(value.repere, ['value', 'label', 'axis'])) return 'bars.repere'
-    if (typeof value.repere.value !== 'number' || !Number.isFinite(value.repere.value)) return 'bars.repere'
-    if (value.repere.label !== undefined && (typeof value.repere.label !== 'string' || value.repere.label.length > 80)) return 'bars.repere'
-    if (value.repere.axis !== undefined && value.repere.axis !== 'x' && value.repere.axis !== 'y') return 'bars.repere'
+    const err = validateRepereObject(value.repere, 'bars.repere')
+    if (err) return err
   }
   if (value.labels !== undefined) {
     if (!isRecord(value.labels)) return 'bars.labels'
@@ -218,7 +225,7 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
 
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'repere'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -239,6 +246,13 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     if (value.mark !== 'bar' || Object.keys(encodings).length > 0) return 'figure.bars'
     const barErr = figureBarsInvalidPath(value.bars)
     if (barErr) return `figure.${barErr}`
+  }
+  // Le repère partagé vit au niveau de la Figure pour le Nuage ; les Barres
+  // portent le leur dans leur part — jamais les deux à la fois (#1369).
+  if (value.repere !== undefined) {
+    if (value.bars !== undefined) return 'figure.repere'
+    const repErr = validateRepereObject(value.repere, 'figure.repere')
+    if (repErr) return repErr
   }
   const display = value.display
   if (!isRecord(display) ||

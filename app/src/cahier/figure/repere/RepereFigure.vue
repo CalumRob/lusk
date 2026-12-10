@@ -21,26 +21,30 @@ const props = defineProps<{
 }>()
 
 const horizontale = computed(() => props.axis === 'y')
+/** Hors domaine : la ligne se plaque au bord du tracé, libellé toujours dedans. */
+const atPlaque = computed(() => horizontale.value
+  ? Math.min(props.plot.bottom, Math.max(props.plot.top, props.at))
+  : Math.min(props.plot.right, Math.max(props.plot.left, props.at)))
 const ligne = computed(() => (
   horizontale.value
-    ? { x1: props.plot.left, x2: props.plot.right, y1: props.at, y2: props.at }
-    : { x1: props.at, x2: props.at, y1: props.plot.top, y2: props.plot.bottom }
+    ? { x1: props.plot.left, x2: props.plot.right, y1: atPlaque.value, y2: atPlaque.value }
+    : { x1: atPlaque.value, x2: atPlaque.value, y1: props.plot.top, y2: props.plot.bottom }
 ))
 /** Le libellé reste dans le tracé : à droite de la ligne horizontale, à côté de la verticale. */
 const texte = computed(() => {
   if (horizontale.value) {
-    const presDuHaut = props.at - 4 < props.plot.top + 10
+    const presDuHaut = atPlaque.value - 4 < props.plot.top + 10
     return {
       x: props.plot.right - 2,
-      y: presDuHaut ? props.at + 13 : props.at - 4,
+      y: presDuHaut ? atPlaque.value + 13 : atPlaque.value - 4,
       anchor: 'end' as const,
     }
   }
   const milieu = (props.plot.left + props.plot.right) / 2
   return {
-    x: Math.min(props.at + 4, props.plot.right - 4),
+    x: Math.min(atPlaque.value + 4, props.plot.right - 4),
     y: props.plot.top + 10,
-    anchor: props.at > milieu ? ('end' as const) : ('start' as const),
+    anchor: atPlaque.value > milieu ? ('end' as const) : ('start' as const),
   }
 })
 </script>

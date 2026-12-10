@@ -17,6 +17,7 @@ import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './edit
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import type { FigureRepere } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
@@ -357,6 +358,14 @@ const figureBarsAxis = computed<{ minimum: number; maximum: number } | null>(() 
   return barres ? { minimum: barres.minimum, maximum: barres.maximum } : null
 })
 
+/** L'étendue de l'axe Y du Nuage sélectionné : son repère naît en son milieu (#1369). */
+const figureYAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const axeY = selectedFigureModel()?.axes?.y
+  return axeY && typeof axeY.minimum === 'number' && typeof axeY.maximum === 'number'
+    ? { minimum: axeY.minimum, maximum: axeY.maximum }
+    : null
+})
+
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
@@ -415,6 +424,7 @@ const toolbarState = computed(() => ({
   figureColourType: figureColourType.value,
   figureColourDomain: figureColourDomain.value,
   figureBarsAxis: figureBarsAxis.value,
+  figureYAxis: figureYAxis.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -529,6 +539,17 @@ const toolbarActions = {
     // entrées du document se resynchronisent comme les textes auto (#1369).
     syncFigureDefaults(ed)
   },
+  /** Le repère partagé d'un Nuage (#1369) : la part repère de la spec, jamais les encodages. */
+  setFigureRepere: (repere: FigureRepere | null) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    if (repere) spec.repere = repere
+    else delete spec.repere
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+  },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value
     if (!ed) return
@@ -580,6 +601,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-colour-type="figureColourType"
         :figure-colour-domain="figureColourDomain"
         :figure-bars-axis="figureBarsAxis"
+        :figure-y-axis="figureYAxis"
         :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
@@ -618,6 +640,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
+        @set-figure-repere="(repere: FigureRepere | null) => toolbarActions.setFigureRepere(repere)"
       />
     </div>
   </div>
