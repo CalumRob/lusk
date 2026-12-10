@@ -250,23 +250,11 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
   ))
   expect_identical(agregats, construire_territoires_habitat(brut_habitat))
 
-  ref <- reference_territoires_theme_test(agregats)
-  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                    NA_character_)
-  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
-  # #1397 PR1 : constantes sur les communes, NA ailleurs (fait de la
-  # référence mini, pas un fait habitat).
-  ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
-  ref$aav_category_code <- ifelse(ref$type == "commune", "20",
-                                  NA_character_)
-  ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
-  ref$uu_category_code <- ifelse(ref$type == "commune", "C", NA_character_)
-  ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
-  ref$bv_category_code <- ifelse(ref$type == "commune", "00",
-                                 NA_character_)
-  ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
-  recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                                  repertoire = tempfile("ref-habitat-graphe-"))
+  # La référence mini vient du seam partagé (helper-reference-canonique.R,
+  # celui de `habitat_v2_fixture`) : aucun fixture de référence propre à
+  # ce fichier.
+  recu_ref <- reference_v2_theme_test(
+    agregats, repertoire = tempfile("ref-habitat-graphe-"))
   environnement$agregats_habitat <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
   environnement$vintages_table_habitat <- vintages_habitat()
@@ -298,6 +286,156 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
     # la composition directe builder + écrivain unique (mêmes entrées).
     res <- builders[[id]](agregats, jeu,
                           environnement$vintages_table_habitat)
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles,
+                                 repertoire = tempfile("formes-directes-"))
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles)
+    expect_identical(forme_graphe, recu$forme, info = id)
+    expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
+  }
+})
+
+test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id> câblés sur leurs entrées", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  # L'intermédiaire partagé + une cible de fichier par ressource du registre
+  # démographie (PR1) : le graphe les génère toutes quand démographie est
+  # sélectionnée. Le payload v1 démographie est INCHANGÉ en PR2 — son
+  # retrait est PR3 (trait `forme_commune_v2`).
+  expect_true(all(c("agregats_demographie",
+                    paste0("forme_", RESSOURCES_DEMOGRAPHIE)) %in% noms))
+  expect_true("payload_demographie" %in% noms)
+
+  # Dépendances (même lecture que le bloc habitat ci-dessus).
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+
+  expect_true("brut_demographie" %in% dependances("agregats_demographie"),
+              info = "agregats_demographie ne dépend pas de brut_demographie")
+  for (id in RESSOURCES_DEMOGRAPHIE) {
+    cible <- paste0("forme_", id)
+    for (dep in c("agregats_demographie", "forme_reference_territoires",
+                  "vintages_table_demographie")) {
+      expect_true(dep %in% dependances(cible),
+                  info = paste(cible, "ne dépend pas de", dep))
+    }
+  }
+
+  # Aucune collision de nom forme_<id> entre thèmes : les 7 ids démographie,
+  # les 7 ids habitat et `reference_territoires` sont disjoints, et ce sont
+  # EXACTEMENT les cibles forme_ du graphe complet.
+  expect_length(intersect(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT), 0L)
+  expect_false("reference_territoires" %in%
+                 c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT))
+  id_formes <- paste0("forme_", c(RESSOURCES_DEMOGRAPHIE, RESSOURCES_HABITAT,
+                                 "reference_territoires"))
+  expect_identical(anyDuplicated(id_formes), 0L)
+  expect_identical(anyDuplicated(noms), 0L)
+  expect_setequal(grep("^forme_", noms, value = TRUE), id_formes)
+})
+
+test_that("démographie non sélectionnée : aucune cible forme démographie (#1359 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "habitat")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  expect_false("agregats_demographie" %in% noms)
+  expect_false(any(paste0("forme_", RESSOURCES_DEMOGRAPHIE) %in% noms))
+  # La sélection habitat seule câble toujours ses formes, et la référence
+  # v2 reste publiée quel que soit le thème sélectionné.
+  expect_true(all(c("agregats_habitat",
+                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+  expect_true("forme_reference_territoires" %in% noms)
+})
+
+test_that("les commandes forme démographie du graphe s'exécutent — builder par symbole, écrivain unique (#1359 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+
+  # (a) Structure : l'intermédiaire appelle build_territoires PAR SYMBOLE
+  # sur brut_demographie (sortie couche 1, aucun nouveau calcul) ; chaque
+  # forme lit le jeu dans le fichier de référence, appelle SON builder par
+  # symbole sur les trois entrées nommées, puis l'écrivain unique — la même
+  # composition que la grappe habitat.
+  expect_true(grepl("build_territoires(brut_demographie)",
+                    gsub("\\s+", "", commande("agregats_demographie")),
+                    fixed = TRUE))
+  for (id in RESSOURCES_DEMOGRAPHIE) {
+    cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
+    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(paste0("ressource_", id,
+                             "(agregats_demographie,jeu,vintages_table_demographie)"),
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles)$chemin",
+      cmd, fixed = TRUE), info = id)
+  }
+
+  # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
+  # le fixture démographie commité (même patron que le bloc habitat
+  # ci-dessus) : l'évaluation tourne depuis un répertoire temporaire —
+  # jamais le cache du dépôt.
+  brut_demographie <- withr::with_dir(file.path(racine, "tests", "testthat"),
+                                      load_fixture())
+
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$brut_demographie <- brut_demographie
+  invisible(capture.output(
+    agregats <- eval(parse(text = commande("agregats_demographie"))[[1L]],
+                     envir = environnement)
+  ))
+  expect_identical(agregats, build_territoires(brut_demographie))
+
+  # La référence mini vient du seam partagé (helper-reference-canonique.R,
+  # celui de `demographie_v2_fixture`) : aucun fixture de référence propre
+  # à ce fichier.
+  recu_ref <- reference_v2_theme_test(
+    agregats, repertoire = tempfile("ref-demographie-graphe-"))
+  environnement$agregats_demographie <- agregats
+  environnement$forme_reference_territoires <- recu_ref$chemin
+  environnement$vintages_table_demographie <- vintages_demographie()
+  jeu <- lire_reference_v2_jeu(recu_ref$chemin)
+
+  dossier_travail <- tempfile("graphe-demographie-")
+  dir.create(dossier_travail, recursive = TRUE)
+  withr::local_dir(dossier_travail)
+
+  builders <- list(
+    densite = ressource_densite,
+    structure_age = ressource_structure_age,
+    evolution_population = ressource_evolution_population,
+    taille_menages = ressource_taille_menages,
+    taux_solde_naturel = ressource_taux_solde_naturel,
+    taux_solde_migratoire = ressource_taux_solde_migratoire,
+    population = ressource_population
+  )
+  for (id in RESSOURCES_DEMOGRAPHIE) {
+    invisible(capture.output(
+      chemin <- eval(
+        parse(text = commande(paste0("forme_", id)))[[1L]],
+        envir = environnement)
+    ))
+    expect_length(chemin, 1L)
+    expect_true(file.exists(chemin), info = id)
+
+    # La forme produite par la commande du graphe est IDENTIQUE à celle de
+    # la composition directe builder + écrivain unique (mêmes entrées).
+    res <- builders[[id]](agregats, jeu,
+                          environnement$vintages_table_demographie)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
                                  jeu$ordre_cibles,
                                  repertoire = tempfile("formes-directes-"))

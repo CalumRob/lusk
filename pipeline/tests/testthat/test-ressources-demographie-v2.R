@@ -13,33 +13,16 @@
 # (theme_demographie.R), jamais de littéraux recopiés (Q2).
 
 # --- Le jeu de test : agregats du fixture + référence mini publiée en
-# fichier (même seam que test-ressources-habitat-v2.R). Les neuf colonnes
-# de classification (densité, littoral, sept appartenances #1397) sont
-# posées à valeur constante : l'adaptateur v2 les exige (R4, #1358),
-# ce sont des faits de la référence mini.
+# fichier via le seam partagé `reference_v2_theme_test`
+# (helper-reference-canonique.R — le seul endroit qui pose les neuf
+# colonnes de classification de la référence mini, #1359 PR2/#1397).
 demographie_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
     agregats <- build_territoires(load_fixture())
-    ref <- reference_territoires_theme_test(agregats)
-    ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                      NA_character_)
-    ref$littoral_code <- ifelse(ref$type == "commune", "NC",
-                                NA_character_)
-    # #1397 PR1 : constantes sur les communes, NA ailleurs (ZE sans catégorie).
-    ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
-    ref$aav_category_code <- ifelse(ref$type == "commune", "20",
-                                    NA_character_)
-    ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
-    ref$uu_category_code <- ifelse(ref$type == "commune", "C",
-                                   NA_character_)
-    ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
-    ref$bv_category_code <- ifelse(ref$type == "commune", "00",
-                                   NA_character_)
-    ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
-    recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                                    repertoire = tempfile("ref-demographie-"))
+    recu_ref <- reference_v2_theme_test(
+      agregats, repertoire = tempfile("ref-demographie-"))
     cache <<- list(
       agregats = agregats,
       jeu = lire_reference_v2_jeu(recu_ref$chemin),
