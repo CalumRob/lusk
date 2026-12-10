@@ -1,0 +1,312 @@
+#!/usr/bin/env Rscript
+# v2_fixture_formes.R — helper TEST-ONLY du tier B (#1357 PR3), lance par
+# test_v2_roundtrip.py en sous-processus depuis pipeline/ :
+#
+#   Rscript ../api/tests/integration/v2_fixture_formes.R <repertoire>
+#
+# Il construit les Formes communes fixture avec le VRAI écrivain
+# (`ecrire_forme_commune()`, une seule implémentation), installe le schéma
+# v2 dans le schéma cible (installer_schema_v2) et y charge la référence
+# fixture via le chargeur test-only existant (`charger_reference_v2()` de
+# tests/testthat/helper-reference-v2.R, sourcé tel quel — aucune copie).
+# Il écrit enfin `<repertoire>/expected.json` : pour chaque ressource, le
+# descripteur du fichier, son hash et ses lignes attendues slot par slot
+# (coordonnée, numériques, statut, index de jeu de sources et triplets de
+# sources résolus par slot), plus l'ordre attendu de chaque Ensemble de
+# cibles. Les numériques du manifeste sont des jetons "%.17g" (null = pas
+# de valeur) : seule représentation exacte bit à bit, indépendante des
+# chiffres d'un encodeur JSON.
+#
+# Connexion : LUSK_V2_HOST/PORT/DB/USER/SCHEMA (mot de passe par libpq
+# uniquement). La garde locale est revérifiée ici avant toute connexion :
+# LUSK_V2_TEST_DB=1 requis (même drapeau que le palier 2 R), puis hôte local
+# + base lusk_it_* ; le test Python la contrôle avant de lancer ce processus.
+
+if (!identical(Sys.getenv("LUSK_V2_TEST_DB"), "1")) {
+  stop("Refus tier-B : LUSK_V2_TEST_DB=1 requis (base locale lusk_it_v2)",
+       call. = FALSE)
+}
+
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args) != 1L) {
+  stop("usage : Rscript v2_fixture_formes.R <repertoire>", call. = FALSE)
+}
+repertoire <- args[[1]]
+dir.create(repertoire, recursive = TRUE, showWarnings = FALSE)
+if (!file.exists(file.path("R", "publication_v2.R"))) {
+  stop("lancer depuis pipeline/ (pkgload::load_all('.') introuvable)",
+       call. = FALSE)
+}
+
+pkgload::load_all(".", quiet = TRUE)
+
+hote <- Sys.getenv("LUSK_V2_HOST", "127.0.0.1")
+base <- Sys.getenv("LUSK_V2_DB", "lusk_it_v2")
+if (!hote %in% c("127.0.0.1", "localhost") || !grepl("^lusk_it_", base)) {
+  stop("Refus tier-B : hôte local et base lusk_it_* requis, reçu ",
+       hote, "/", base, call. = FALSE)
+}
+schema <- valider_nom_schema_v2(Sys.getenv("LUSK_V2_SCHEMA", "public"))
+source(file.path("tests", "testthat", "helper-reference-v2.R"))
+
+# --- Schéma cible + référence fixture -------------------------------------------
+
+territoire <- data.frame(
+  reference_position = 0:5,
+  territory_type = c("commune", "commune", "commune", "epci",
+                     "departement", "region"),
+  territory_id = c("22001", "22002", "29001", "200000001", "22", "53"),
+  name = c("Allineuc", "Andel", "Brest", "CC Test", "Côtes-d'Armor", "Bretagne"),
+  department_id = c("22", "22", "29", "22", "22", NA_character_),
+  epci_id = c("200067460", "200067460", "242900074", NA_character_,
+              NA_character_, NA_character_),
+  density_class_code = c("7", "5", "1", NA_character_, NA_character_,
+                         NA_character_),
+  littoral_code = c("NC", "NC", "C", NA_character_, NA_character_,
+                    NA_character_),
+  stringsAsFactors = FALSE)
+
+tous <- c("22001", "22002", "29001", "200000001", "22", "53")
+# Ordre du jeu volontairement ≠ ordre de la référence (prouve l'alignement
+# sur la position dans le jeu, pas sur la position de référence).
+communes <- c("29001", "22001", "22002")
+version_ref <- "tierb-v1"
+ensembles <- list(list(set_id = "tous_territoires", membres = tous),
+                  list(set_id = "communes", membres = communes))
+
+Sys.setenv(LUSK_V2_SCHEMA = "public")
+admin <- connexion_v2()
+DBI::dbExecute(admin, paste0("CREATE SCHEMA ",
+                             DBI::dbQuoteIdentifier(admin, schema)))
+DBI::dbDisconnect(admin)
+
+Sys.setenv(LUSK_V2_SCHEMA = schema)
+con <- connexion_v2()
+installer_schema_v2(con)
+charger_reference_v2(con, territoire, version_ref, ensembles)
+DBI::dbDisconnect(con)
+
+# --- Fixture formes --------------------------------------------------------------
+
+v_source <- function(source_id, vintage_id, observation_date = NA,
+                     publication_date = NA, license = NA_character_,
+                     attribution = NA_character_) {
+  data.frame(source_id = source_id, vintage_id = vintage_id,
+             observation_date = as.Date(observation_date),
+             publication_date = as.Date(publication_date),
+             license = license, attribution = attribution,
+             stringsAsFactors = FALSE)
+}
+src_dpe <- v_source("dpe_22", "2026-11", publication_date = "2026-11-17")
+src_rp <- v_source("rp_insee", "2023", observation_date = "2023-01-01")
+src_aedar <- v_source("aedar_src", "2026-01", observation_date = "2026-01-15",
+                      license = "LO", attribution = "Fixture tier-B")
+
+avec_jeu <- function(df, jeu = 1L) {
+  df$jeu <- if (length(jeu) == 1L) rep(jeu, nrow(df)) else jeu
+  df
+}
+desc_base <- function(resource_id, composable = FALSE, axes = list(),
+                      valid_combinations = NULL,
+                      target_set = "tous_territoires", unit = "%") {
+  list(resource_id = resource_id, unit = unit, composable = composable,
+       axes = axes, valid_combinations = valid_combinations,
+       target_set = target_set, reference_version = version_ref)
+}
+desc_complet <- function(base, sources = src_dpe, source_sets = list(1L)) {
+  c(base, list(sources = sources, source_sets = source_sets))
+}
+
+specs <- list()
+
+# 1. Valeur simple, sans axe, sur le jeu `communes` (ordre propre du jeu).
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = communes,
+    valeur = c(10.5, 20.25, NA_real_),
+    statut = c("measured", "measured", "suppressed"))),
+  descripteur = desc_complet(
+    desc_base("densite", target_set = "communes", unit = "hab/km2")),
+  ordre = communes)
+
+# 2. Composable au numérateur honnête (dont un zéro mesuré), sans axe.
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = tous,
+    numerateur = c(12.5, 0, NA_real_, NA_real_, 7, 100),
+    denominateur = c(50, 30, NA_real_, NA_real_, 35, 1000),
+    statut = c("measured", "measured", "suppressed", "not_available",
+               "measured", "measured"))),
+  descripteur = desc_complet(
+    desc_base("part_passoires", composable = TRUE)),
+  ordre = tous)
+
+# 3. Bords float8 en composable, acceptés par l'écrivain : -0, plus petit
+#    subnormal, xmax, grand fini, 1/3 en numérateurs (dénominateurs > 0,
+#    ratios finis) — l'aller-retour doit être bit-exact.
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = tous,
+    numerateur = c(-0.0, 5e-324, .Machine$double.xmax, 1e308, 1/3, 2.5),
+    denominateur = c(2, 1, 1, 1e308, 3, 1),
+    statut = rep("measured", 6))),
+  descripteur = desc_complet(
+    desc_base("bords_float", composable = TRUE, unit = "index")),
+  ordre = tous)
+
+# 4. Distribution à un axe.
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = rep(tous, 3),
+    classe_dpe = rep(c("A", "B", "C"), each = length(tous)),
+    valeur = c(as.numeric(1:17), NA_real_),
+    statut = c(rep("measured", 17), "unsupported"))),
+  descripteur = desc_complet(desc_base(
+    "distribution_dpe",
+    axes = list(list(name = "classe_dpe", keys = c("A", "B", "C"))),
+    unit = "logements")),
+  ordre = tous)
+
+# 5. Série annuelle à un axe.
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = rep(tous, 3),
+    annee = rep(c("2022", "2023", "2024"), each = length(tous)),
+    valeur = c(as.numeric(1:17), NA_real_),
+    statut = c(rep("measured", 17), "not_published"))),
+  descripteur = desc_complet(desc_base(
+    "conso_enaf_annuel",
+    axes = list(list(name = "annee", keys = c("2022", "2023", "2024"))),
+    unit = "ha"),
+    sources = v_source("consoenaf", "2025", observation_date = "2025-01-01")),
+  ordre = tous)
+
+# 6. AEDAR-like miniature : deux axes, blocs de combinaisons valides dont
+#    un bloc `ensemble` disjoint du bloc par TYPEQU.
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = rep(tous, 6),
+    typequ = rep(c("A104", "A104", "B201", "B201", "ensemble", "ensemble"),
+                 each = length(tous)),
+    measure = rep(c("m1", "m2", "m1", "m2", "s1", "s2"),
+                  each = length(tous)),
+    valeur = replace(as.numeric(1:36), c(3L, 24L, 32L), NA_real_),
+    statut = replace(rep("measured", 36), c(3L, 24L, 32L),
+                     c("suppressed", "not_available", "unsupported")))),
+  descripteur = desc_complet(desc_base(
+    "aedar_mini",
+    axes = list(list(name = "typequ", keys = c("A104", "B201", "ensemble")),
+                list(name = "measure", keys = c("m1", "m2", "s1", "s2"))),
+    valid_combinations = list(
+      list(typequ = c("A104", "B201"), measure = c("m1", "m2")),
+      list(typequ = "ensemble", measure = c("s1", "s2"))),
+    unit = "count"),
+    sources = src_aedar),
+  ordre = tous)
+
+# 7. Composable à deux sources : numérateur source A (dpe_22), dénominateur
+#    source B (rp_insee) ; exactement UN slot porte le jeu à 2 membres.
+specs[[length(specs) + 1L]] <- list(
+  cellules = avec_jeu(tibble::tibble(
+    cible = tous,
+    numerateur = c(120, 45, NA_real_, 7, NA_real_, 100),
+    denominateur = c(300, 90, NA_real_, 35, NA_real_, 1000),
+    statut = c("measured", "measured", "suppressed", "measured",
+               "not_published", "measured")),
+    jeu = c(1L, 2L, 1L, 1L, 1L, 1L)),
+  descripteur = desc_complet(
+    desc_base("logements_par_habitant", composable = TRUE,
+              unit = "logement/habitant"),
+    sources = rbind(src_dpe, src_rp),
+    source_sets = list(1L, c(1L, 2L))),
+  ordre = tous)
+
+# --- Manifeste attendu -------------------------------------------------------------
+
+jetons <- function(vec) {
+  v <- as.numeric(vec)
+  out <- sprintf("%.17g", v)
+  out[is.na(v)] <- NA_character_
+  unname(out)
+}
+date_texte <- function(d) {
+  if (length(d) != 1L || is.na(d)) NA_character_
+  else format(as.Date(d), "%Y-%m-%d")
+}
+
+lignes_attendues <- function(res) {
+  canon <- res$forme
+  noms_axes <- vapply(canon$descripteur$axes, `[[`, "", "name")
+  sources <- canon$descripteur$sources
+  lapply(seq_len(nrow(canon$combos)), function(i) {
+    coord <- if (length(noms_axes)) {
+      stats::setNames(
+        lapply(noms_axes, function(nm) as.character(canon$combos[[nm]][i])),
+        noms_axes)
+    } else {
+      structure(list(), names = character(0))
+    }
+    idx <- as.integer(canon$source_set_indexes[i, ])
+    triples <- lapply(idx, function(jeu) {
+      lapply(canon$descripteur$source_sets[[jeu]], function(pos) {
+        list(sources$source_id[pos], sources$vintage_id[pos],
+             date_texte(sources$observation_date[pos]))
+      })
+    })
+    ligne <- list(coordinate = coord,
+                  statuses = unname(as.character(canon$statuts[i, ])),
+                  source_set_indexes = idx,
+                  source_triples = triples)
+    if (!is.null(canon$valeurs)) {
+      ligne$values <- jetons(canon$valeurs[i, ])
+    } else {
+      ligne$numerators <- jetons(canon$numerateurs[i, ])
+      ligne$denominators <- jetons(canon$denominators[i, ])
+    }
+    ligne
+  })
+}
+
+membre_attendu <- function(id) {
+  r <- territoire[territoire$territory_id == id, , drop = FALSE]
+  champ <- function(nom) {
+    v <- as.character(r[[nom]][1])
+    if (is.na(v)) NA_character_ else v
+  }
+  list(territory_type = champ("territory_type"),
+       territory_id = champ("territory_id"),
+       name = champ("name"),
+       department_id = champ("department_id"),
+       epci_id = champ("epci_id"),
+       density_class_code = champ("density_class_code"),
+       littoral_code = champ("littoral_code"))
+}
+
+ressources <- list()
+for (spec in specs) {
+  res <- ecrire_forme_commune(spec$cellules, spec$descripteur,
+                              spec$ordre, repertoire)
+  ressources[[length(ressources) + 1L]] <- list(
+    resource_id = res$resource_id,
+    content_hash = res$hash,
+    row_count = as.integer(res$lignes),
+    element_count = as.integer(res$elements),
+    descriptor = descripteur_json_forme(res$forme),
+    rows = lignes_attendues(res))
+  cat("forme ", res$resource_id, " ", substr(res$hash, 1, 12),
+      " lignes=", res$lignes, " éléments=", res$elements, "\n", sep = "")
+}
+
+manifeste <- list(
+  reference_version = version_ref,
+  targets = stats::setNames(
+    lapply(ensembles, function(jeu) lapply(jeu$membres, membre_attendu)),
+    vapply(ensembles, `[[`, "", "set_id")),
+  resources = ressources)
+
+json <- jsonlite::toJSON(manifeste, auto_unbox = TRUE, na = "null",
+                         pretty = TRUE, digits = NA)
+chemin_manifeste <- file.path(repertoire, "expected.json")
+writeLines(enc2utf8(json), chemin_manifeste, useBytes = TRUE)
+cat("manifeste : ", chemin_manifeste, " (", length(ressources),
+    " ressources, schéma ", schema, ", base ", base, ")\n", sep = "")
