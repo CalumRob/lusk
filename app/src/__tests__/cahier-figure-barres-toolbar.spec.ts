@@ -327,6 +327,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(bloc.find('[data-repere="valeur"]').exists()).toBe(false)
     expect(bloc.find('[data-repere-source="variable"]').attributes('aria-pressed')).toBe('true')
     expect(bloc.find('[data-repere-source="fixe"]').attributes('aria-pressed')).toBe('false')
+    expect(bloc.find('[data-repere-source="fixe"]').text()).toBe('Fixe')
     await bloc.find('[data-repere-retirer]').trigger('click')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ reperes: { y: { value: 50, label: 'Cible', axis: 'y' } } }])
 

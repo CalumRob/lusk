@@ -117,9 +117,12 @@ function onLibelle(ev: Event): void {
 .ed-field__input--fluide { width: 100%; max-width: 100%; }
 .ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-repere__actions { display: flex; gap: 6px; flex-wrap: wrap; }
-/* Même segmented que la boîte à outils (styles locaux au bloc partagé). */
+/* Exactement les règles de la boîte à outils (EditorToolbar) : même segmented,
+   même état pressé que les boutons de « Mise en page » (#1369 r17). */
+.ed-btn { min-height: 32px; min-width: 32px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font: inherit; font-size: 13px; position: relative; }
+.ed-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
+.ed-btn--text { min-width: auto; padding: 0 8px; }
 .ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
-.ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; background: transparent; border: 1px solid var(--editorial-page-border-color, #ddd); color: inherit; font: inherit; cursor: pointer; min-height: 32px; }
-.ed-segmented .ed-btn[aria-pressed="true"] { border-color: var(--accent-primary, #b3261e); outline: 1px solid var(--accent-primary, #b3261e); }
+.ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .ed-repere__actions .ed-btn { background: transparent; border: 1px solid var(--editorial-page-border-color, #ddd); color: inherit; font: inherit; font-size: 12px; cursor: pointer; min-height: 28px; padding: 0 8px; }
 </style>
