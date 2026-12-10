@@ -61,6 +61,8 @@ const specNuage = {
   texts: {},
 }
 const figureNuage = { type: 'figure', attrs: { spec: specNuage, width: 'full', align: 'left', height: 'normal', id: 'fig-n' }, content: textes() }
+const specNuageRef = { ...specNuage, encodings: { ...specNuage.encodings, colour: { kind: 'reference', attribute: 'littoral' } } }
+const figureNuageRef = { type: 'figure', attrs: { spec: specNuageRef, width: 'full', align: 'left', height: 'normal', id: 'fig-nr' }, content: textes() }
 const dansTableau = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [figure] }] }] }
 
 async function settle() {
@@ -81,8 +83,10 @@ async function monter(content: unknown[]) {
   }
   const ctx = {
     reference: ref<any>([
-      { territoire: '35238', nom: 'Rennes', type: 'commune', departement: null, epci: null },
+      { territoire: '35238', nom: 'Rennes', type: 'commune', departement: '35', epci: '200000001', littoral_code: 'C', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville' },
       { territoire: '53', nom: 'Bretagne', type: 'region', departement: null, epci: null },
+      { territoire: '200000001', nom: 'Métropole test', type: 'epci', departement: '35', epci: null },
+      { territoire: '35', nom: 'Ille-et-Vilaine', type: 'departement', departement: null, epci: null },
     ]),
     cohorts: ref<any[]>([cohorte, cohorteRegion]), discovery: ref<any>([{ resource_id: 'ra', label: 'Indicateur A' }]),
     loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
@@ -194,6 +198,20 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     await settle()
     expect(titreLegende()).toContain('Mes modes')
     expect(titreLegende()).not.toBe('Variable')
+    wrapper.unmount()
+  })
+
+  it('Nuage en Couleur référence : palette et couleur personnalisée recolorent points et légende (#1369 r18)', async () => {
+    const { wrapper, vm } = await monter([figureNuageRef])
+    const remplissage = () => wrapper.find('.cahier-scatter-points circle').attributes('fill')
+    const avant = remplissage()
+    expect(avant).toBeTruthy()
+    vm.toolbarActions.setFigureCategoryColor('C', '#123123')
+    await settle()
+    expect(remplissage()).toBe('#123123')
+    vm.toolbarActions.setFigureColours({ scale: null, categories: { C: '#abcdef' } })
+    await settle()
+    expect(remplissage()).toBe('#abcdef')
     wrapper.unmount()
   })
 

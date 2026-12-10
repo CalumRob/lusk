@@ -120,6 +120,19 @@ describe('nuage — Couleur par attribut de référence (#1369 r17)', () => {
     expect(parCle.get('22002')!.fill).toBe('#123456')
     expect(model.legend.entries.find((e) => e.key === 'C')!.color).toBe('#123456')
   })
+
+  it('recolourFigure recolore référence et légende sans recomposer (#1369 r18)', () => {
+    const model = composer(avecCouleur('littoral'))
+    const recolore = recolourFigure(model, avecCouleur('littoral', { categories: { C: '#123123', NC: '#321321' } }))!
+    expect(recolore).not.toBeNull()
+    const parCle = new Map(recolore.points.map((p) => [p.key, p]))
+    expect(parCle.get('22002')!.fill).toBe('#123123')
+    expect(parCle.get('22001')!.fill).toBe('#321321')
+    expect(recolore.legend.entries.find((e) => e.key === 'C')!.color).toBe('#123123')
+    expect(recolore.legend.entries.find((e) => e.key === 'NC')!.color).toBe('#321321')
+    // Le modèle d'origine n'est pas muté.
+    expect(new Map(model.points.map((p) => [p.key, p])).get('22002')!.fill).not.toBe('#123123')
+  })
 })
 
 describe('nuage de points - territoires du groupe de comparaison', () => {

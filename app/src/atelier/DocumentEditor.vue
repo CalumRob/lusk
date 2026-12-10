@@ -523,6 +523,8 @@ const toolbarActions = {
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    // Les entrées de légende du document suivent les teintes courantes (#1369 r18).
+    syncFigureDefaults(ed)
   },
   setFigureColours: (change: { scale?: unknown | null; categories?: Record<string, string> | null }) => {
     const ed = editor.value
@@ -531,6 +533,7 @@ const toolbarActions = {
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specAvecCouleurs(spec, change as any) })
+    syncFigureDefaults(ed)
   },
   /** Retire une variable : la Cellule et, pour Couleur, l'échelle qui la décrit. */
   removeFigureEncoding: (encoding: FigureEncoding) => {

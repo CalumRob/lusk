@@ -75,6 +75,8 @@ export interface FigurePoint {
   isFocal: boolean
   /** Valeur numérique de Couleur (affichée) quand l'échelle numérique s'applique. */
   colourValue?: number
+  /** Clé de catégorie quand la Couleur est catégorielle/référence (#1369 r18). */
+  colourKey?: string
   fill?: string
 }
 
@@ -564,7 +566,8 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       }
       points.push({ key: territory.territoire, territory: identity, x, y,
         isFocal: focusTerritoryId === territory.territoire,
-        ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}) })
+        ...(colourValue !== undefined && Number.isFinite(colourValue) ? { colourValue } : {}),
+        ...(colourCategoryByKey.has(territory.territoire) ? { colourKey: colourCategoryByKey.get(territory.territoire)!.key } : {}) })
     } else {
       nonTracees.push({ territory: identity, reasons })
     }
@@ -684,6 +687,20 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
  * (plus d'échelle numérique, ou aucune valeur de Couleur).
  */
 export function recolourFigure(model: FigureModel, spec: CahierFigureSpec): FigureModel | null {
+  // Catégoriel/référence (#1369 r18) : les points portent leur clé de catégorie ;
+  // seules les teintes changent — personnalisées par clé, sinon palette par rang
+  // de légende, exactement comme à la composition. Le chemin numérique reste
+  // celui d'origine, inchangé.
+  const sourceCouleur = spec.encodings.colour
+  if (sourceCouleur && 'kind' in sourceCouleur && model.points.some((p) => p.colourKey !== undefined)) {
+    const palette = PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
+    const personnalisees = spec.colours?.categories ?? {}
+    const rangDe = new Map(model.legend.entries.filter((e) => e.key !== 'series').map((e, i) => [e.key, i]))
+    const couleurDe = (key: string) => personnalisees[key] ?? palette[(rangDe.get(key) ?? 0) % Math.max(1, palette.length)]
+    const points = model.points.map((point) => (point.colourKey ? { ...point, fill: couleurDe(point.colourKey) } : point))
+    const entries = model.legend.entries.map((entree) => (entree.key === 'series' ? entree : { ...entree, color: couleurDe(entree.key) }))
+    return { ...model, points, legend: { ...model.legend, entries } }
+  }
   const scale = spec.colours?.scale
   const legend = model.colourLegend
   if (!scale || !legend) return null
