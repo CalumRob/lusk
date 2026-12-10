@@ -64,7 +64,7 @@ v2t_schemas <- list()
 
 nouveau_schema_v2t <- function(avec_fixture = TRUE) {
   v2_garde_locale()
-  schema <- paste0("v2t_", gsub("[^a-z0-9]", "",
+  schema <- paste0("v2t_1397_", gsub("[^a-z0-9]", "",
                                 tolower(basename(tempfile("")))))
   admin <- v2_connexion_test("public")
   on.exit(DBI::dbDisconnect(admin))
@@ -92,7 +92,7 @@ supprimer_schema_v2t <- function(s) {
 }
 
 v2t_territoire <- function() {
-  data.frame(
+  territoire <- data.frame(
     reference_position = 0:5,
     territory_type = c("commune", "commune", "commune", "epci",
                        "departement", "region"),
@@ -106,6 +106,25 @@ v2t_territoire <- function() {
     littoral_code = c("NC", "NC", "C", NA_character_, NA_character_,
                       NA_character_),
     stringsAsFactors = FALSE)
+  # Les sept appartenances (#1397 PR2), composées depuis l'unique
+  # déclaration : 22002 est hors AAV/UU (codes NA, catégories 30/H),
+  # les non-communes portent NA partout.
+  appartenances <- stats::setNames(list(
+    c("520", NA_character_, "042", NA_character_, NA_character_,
+      NA_character_),
+    c("11", "30", "20", NA_character_, NA_character_, NA_character_),
+    c("22351", NA_character_, "29301", NA_character_, NA_character_,
+      NA_character_),
+    c("B", "H", "C", NA_character_, NA_character_, NA_character_),
+    c("22001", "22119", "29019", NA_character_, NA_character_,
+      NA_character_),
+    c("11", "20", "00", NA_character_, NA_character_, NA_character_),
+    c("5305", "5305", "5303", NA_character_, NA_character_,
+      NA_character_)), COLONNES_APPARTENANCES)
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    territoire[[colonne_app]] <- appartenances[[colonne_app]]
+  }
+  territoire
 }
 
 v2t_tous <- c("22001", "22002", "29001", "200000001", "22", "53")
@@ -220,8 +239,7 @@ v2t_dump_reference <- function(con) {
     info = DBI::dbGetQuery(con, paste0(
       "SELECT id, version FROM reference_info ORDER BY id")),
     territoires = DBI::dbGetQuery(con, paste0(
-      "SELECT reference_position, territory_type, territory_id, name, ",
-      "department_id, epci_id, density_class_code, littoral_code ",
+      "SELECT ", paste(REFERENCE_V2_COLONNES, collapse = ", "), " ",
       "FROM territory ORDER BY reference_position")),
     jeux = DBI::dbGetQuery(con, paste0(
       "SELECT target_set_id, set_id FROM target_set ",
@@ -606,6 +624,17 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
   expect_identical(lu$descripteur$sets, attendu$descripteur$sets)
   expect_true(is.na(lu$territoires$epci_id[
     lu$territoires$territory_id == "29083"]))
+  # Les sept appartenances (#1397 PR2) : aller-retour fichier ↔ base
+  # identique, tranche comprise — commune codée, commune hors AAV/UU
+  # (codes NA, catégories portées), non-commune à NA partout.
+  expect_identical(names(lu$territoires), REFERENCE_V2_COLONNES)
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    expect_identical(lu$territoires[[colonne_app]],
+                     attendu$territoires[[colonne_app]])
+  }
+  hors <- lu$territoires[lu$territoires$territory_id == "22002", ]
+  expect_true(is.na(hors$aav_id) && identical(hors$aav_category_code, "30") &&
+              is.na(hors$uu_id) && identical(hors$uu_category_code, "H"))
 
   # Singleton reference_info + comptes cohérents avec le fichier.
   info <- DBI::dbGetQuery(s$con, "SELECT id, version FROM reference_info")
@@ -831,7 +860,7 @@ test_that("publish-reference : ids pré-positionnés hors ordre, lecture canoniq
 
 test_that("publish-reference refuse un schéma non installé, sans aucun DDL", {
   v2_garde_locale()
-  schema <- paste0("v2t_", gsub("[^a-z0-9]", "",
+  schema <- paste0("v2t_1397_", gsub("[^a-z0-9]", "",
                                 tolower(basename(tempfile("")))))
   admin <- v2_connexion_test("public")
   DBI::dbExecute(admin, DBI::SQL(paste0("CREATE SCHEMA ",

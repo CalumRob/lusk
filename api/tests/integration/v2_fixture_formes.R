@@ -65,6 +65,23 @@ territoire <- data.frame(
   littoral_code = c("NC", "NC", "C", NA_character_, NA_character_,
                     NA_character_),
   stringsAsFactors = FALSE)
+# Les sept appartenances (#1397 PR2), composées depuis l'unique
+# déclaration ; 22002 hors AAV/UU (codes NA, catégories 30/H).
+appartenances_fixture <- stats::setNames(list(
+  c("520", NA_character_, "042", NA_character_, NA_character_,
+    NA_character_),
+  c("11", "30", "20", NA_character_, NA_character_, NA_character_),
+  c("22351", NA_character_, "29301", NA_character_, NA_character_,
+    NA_character_),
+  c("B", "H", "C", NA_character_, NA_character_, NA_character_),
+  c("22001", "22119", "29019", NA_character_, NA_character_,
+    NA_character_),
+  c("11", "20", "00", NA_character_, NA_character_, NA_character_),
+  c("5305", "5305", "5303", NA_character_, NA_character_,
+    NA_character_)), COLONNES_APPARTENANCES)
+for (colonne_app in COLONNES_APPARTENANCES) {
+  territoire[[colonne_app]] <- appartenances_fixture[[colonne_app]]
+}
 
 tous <- c("22001", "22002", "29001", "200000001", "22", "53")
 # Ordre du jeu volontairement ≠ ordre de la référence (prouve l'alignement
@@ -273,13 +290,18 @@ membre_attendu <- function(id) {
     v <- as.character(r[[nom]][1])
     if (is.na(v)) NA_character_ else v
   }
-  list(territory_type = champ("territory_type"),
-       territory_id = champ("territory_id"),
-       name = champ("name"),
-       department_id = champ("department_id"),
-       epci_id = champ("epci_id"),
-       density_class_code = champ("density_class_code"),
-       littoral_code = champ("littoral_code"))
+  membre <- list(territory_type = champ("territory_type"),
+                 territory_id = champ("territory_id"),
+                 name = champ("name"),
+                 department_id = champ("department_id"),
+                 epci_id = champ("epci_id"),
+                 density_class_code = champ("density_class_code"),
+                 littoral_code = champ("littoral_code"))
+  # Les sept appartenances (#1397 PR2), par l'unique déclaration.
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    membre[[colonne_app]] <- champ(colonne_app)
+  }
+  membre
 }
 
 ressources <- list()
