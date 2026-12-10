@@ -32,7 +32,10 @@ export const NOMS_NOEUDS_TEXTE_FIGURE = ['figureTitle', 'figureSubtitle', 'figur
 export type NomNoeudTexteFigure = (typeof NOMS_NOEUDS_TEXTE_FIGURE)[number]
 /** `auto`: vrai tant que ce texte suit les données ; faux dès que l'auteur l'édite. */
 export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE] as const
+/** Une entrée de légende de Figure (#1369) : un nœud de texte du document, par clé. */
+export const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
+export const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
@@ -404,6 +407,15 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
   return null
 }
 
+function validateLegendEntryNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ATTRS_ENTREE_LEGENDE_FIGURE)) return invalid(`${path}.attrs`)
+  if (typeof node.attrs.key !== 'string' || node.attrs.key.trim() === '' || node.attrs.key.length > 500) return invalid(`${path}.attrs.key`)
+  if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)
+  if (node.content === undefined) return null
+  return validateInlineNodes(node.content, `${path}.content`)
+}
+
 function validateFigureTextNode(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (node.attrs !== undefined) {
@@ -413,6 +425,24 @@ function validateFigureTextNode(node: Record<string, unknown>, path: string): st
     if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)
   }
   if (node.content === undefined) return null
+  if (node.type === 'figureLegend') {
+    // La légende porte soit du texte ordinaire (Nuage), soit une entrée par
+    // clé de légende (#1369) ; les entrées n'ont de place que là, jamais imbriquées.
+    if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+    for (let i = 0; i < node.content.length; i++) {
+      const child = node.content[i]
+      const p = `${path}.content[${i}]`
+      if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+      if (child.type === NOM_NOEUD_ENTREE_LEGENDE) {
+        const err = validateLegendEntryNode(child, p)
+        if (err) return err
+        continue
+      }
+      const err = validateInlineNodes([child], p)
+      if (err) return err
+    }
+    return null
+  }
   return validateInlineNodes(node.content, `${path}.content`)
 }
 

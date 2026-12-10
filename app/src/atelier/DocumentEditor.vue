@@ -21,6 +21,7 @@ import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
+import { FIGURE_BARRES_NON_DISPONIBLE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -190,7 +191,7 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   // Composing with empty cohorts wipes auto texts to empty/"loading" defaults on reload.
   if (!reference || !discovery || loading) return
   const { state } = ed
-  const replacements: { from: number; to: number; text: string }[] = []
+  const replacements: { from: number; to: number; text: string; frag?: Fragment }[] = []
   state.doc.descendants((node, pos) => {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
@@ -201,12 +202,37 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
     node.forEach((child, offset) => {
       const name = child.type.name as NomNoeudTexteFigure
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
+      const from = pos + 1 + offset + 1
+      const to = from + child.content.size
+      if (name === 'figureLegend' && spec.bars && model.bars) {
+        // Entrées de légende (#1369) : réconciliation par clé, comme les textes
+        // auto — une entrée éditée (`auto: false`, formatage compris) garde son
+        // contenu tant que sa clé est là ; les autres suivent les données.
+        const typeEntree = state.schema.nodes.figureLegendEntry
+        if (!typeEntree) return
+        const existantes = new Map<string, { node: PMNode; auto: boolean }>()
+        child.forEach((petit) => {
+          if (petit.type.name === 'figureLegendEntry') {
+            existantes.set(String(petit.attrs.key ?? ''), { node: petit, auto: petit.attrs.auto !== false })
+          }
+        })
+        const nouvelles = model.bars.legend.map((entree) => {
+          const trouvee = existantes.get(entree.key)
+          if (trouvee && !trouvee.auto) return trouvee.node
+          const libelle = entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label
+          return typeEntree.create(
+            { key: entree.key, auto: true },
+            libelle ? [state.schema.text(libelle)] : [],
+          )
+        })
+        const fragment = Fragment.fromArray(nouvelles)
+        if (!child.content.eq(fragment)) replacements.push({ from, to, text: '', frag: fragment })
+        return
+      }
       if ((child.attrs as any).auto === false) return
       const wanted = String((defaults as any)[name] ?? '')
       const current = child.textContent
       if (current === wanted) return
-      const from = pos + 1 + offset + 1
-      const to = from + child.content.size
       replacements.push({ from, to, text: wanted })
     })
   })
@@ -214,7 +240,8 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   let tr = state.tr
   for (let i = replacements.length - 1; i >= 0; i--) {
     const r = replacements[i]!
-    if (r.text) tr = tr.insertText(r.text, r.from, r.to)
+    if (r.frag) tr = tr.replaceWith(r.from, r.to, r.frag)
+    else if (r.text) tr = tr.insertText(r.text, r.from, r.to)
     else if (r.from !== r.to) tr = tr.delete(r.from, r.to)
   }
   if (!tr.docChanged) return
@@ -498,6 +525,9 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     if (!spec.bars) return
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, change) } })
+    // Les options de Barres changent les clés/libellés de légende : les
+    // entrées du document se resynchronisent comme les textes auto (#1369).
+    syncFigureDefaults(ed)
   },
   applyFigureSpec: (spec: CahierFigureSpec) => {
     const ed = editor.value

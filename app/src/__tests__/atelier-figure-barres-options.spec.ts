@@ -26,6 +26,32 @@ const SPEC = {
 }
 const textes = () => ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
   .map((type) => ({ type, attrs: { auto: true, textAlign: 'left' } }))
+
+function entreesLegende(ed: any) {
+  const entrees: Array<{ key: string; auto: boolean; texte: string; pos: number; node: any }> = []
+  ed.state.doc.descendants((n: any, p: number) => {
+    if (n.type.name === 'figureLegendEntry') {
+      entrees.push({ key: String(n.attrs.key), auto: n.attrs.auto !== false, texte: n.textContent, pos: p, node: n })
+    }
+  })
+  return entrees
+}
+
+const specTerritoires = {
+  prereglage: 'barres', mark: 'bar',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: {},
+  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  texts: {},
+  bars: {
+    bars: [
+      { segments: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+      { segments: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '35238' } }] },
+    ],
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'territoire',
+  },
+}
+const figureTerritoires = { type: 'figure', attrs: { spec: specTerritoires, width: 'full', align: 'left', height: 'normal', id: 'fig-t' }, content: textes() }
 const figure = { type: 'figure', attrs: { spec: SPEC, width: 'full', align: 'left', height: 'normal', id: 'fig-o' }, content: textes() }
 const dansTableau = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [figure] }] }] }
 
@@ -43,7 +69,7 @@ async function monter(content: unknown[]) {
   const cohorteRegion = {
     key: `${cellKey({ resource: 'ra', coordinates: {} })}|region`, cell: { resource: 'ra', coordinates: {} }, level: 'region',
     availability: { status: 'available' },
-    values: [{ territory: '53', type: 'region', nom: 'Bretagne', value: 10, status: 'measured', sources: [] }],
+    values: [{ territory: '53', type: 'region', nom: 'Bretagne', value: 5, status: 'measured', sources: [] }],
   }
   const ctx = {
     reference: ref<any>([
@@ -130,5 +156,93 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(legendLabels).toEqual({ [cellKey({ resource: 'ra', coordinates: {} })]: 'Ma légende' })
     expect(wrapper.find('[data-barres-legende]').text()).toContain('Ma légende')
     wrapper.unmount()
+  })
+
+  it('les entrées de légende sont des nœuds du document, créés par la sync hors historique (#1369)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const entrees = entreesLegende(vm.editor)
+    expect(entrees.map((e) => [e.key, e.auto, e.texte])).toEqual([
+      ['53', true, 'Bretagne'],
+      ['35238', true, 'Rennes'],
+    ])
+    // La création par sync est hors historique : undo ne la retire pas.
+    vm.editor.commands.undo()
+    await settle()
+    expect(entreesLegende(vm.editor)).toHaveLength(2)
+    // Aucune transaction au simple rendu.
+    const docAvant = vm.editor.state.doc
+    await settle()
+    expect(vm.editor.state.doc).toBe(docAvant)
+    wrapper.unmount()
+  })
+
+  it('éditer une entrée bascule SON auto (pas celui du nœud de légende) et survit au tri, formatage compris', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const bretagne = entreesLegende(ed).find((e) => e.key === '53')!
+    const debut = bretagne.pos + 1
+    const fin = debut + bretagne.node.content.size
+    ed.chain().setTextSelection({ from: debut, to: fin }).toggleBold().run()
+    await settle()
+    let apresEdit = entreesLegende(ed).find((e) => e.key === '53')!
+    expect(apresEdit.auto).toBe(false)
+    expect(apresEdit.texte).toBe('Bretagne')
+    let legendeAuto: boolean | undefined
+    ed.state.doc.descendants((n: any) => {
+      if (n.type.name === 'figureLegend') legendeAuto = n.attrs.auto !== false
+    })
+    expect(legendeAuto).toBe(true)
+
+    // Tri décroissant : Rennes (10) devant Bretagne (5) ; l'entrée éditée suit et garde son gras.
+    vm.toolbarActions.setFigureBars({ sort: 'descendant' })
+    await settle()
+    const apresTri = entreesLegende(ed)
+    expect(apresTri.map((e) => e.key)).toEqual(['35238', '53'])
+    apresEdit = apresTri.find((e) => e.key === '53')!
+    expect(apresEdit.auto).toBe(false)
+    expect(apresEdit.texte).toBe('Bretagne')
+    const gras = apresEdit.node.content.firstChild?.marks?.some((m: any) => m.type.name === 'bold') ?? false
+    expect(gras).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('changer la source de couleur remplace les entrées ; les clés revenues repartent de l’auto', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const bretagne = entreesLegende(ed).find((e) => e.key === '53')!
+    ed.commands.setTextSelection(bretagne.pos + 1 + bretagne.node.content.size)
+    ed.commands.insertContent(' !')
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '53')).toMatchObject({ auto: false, texte: 'Bretagne !' })
+
+    vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
+    await settle()
+    expect(entreesLegende(ed).map((e) => [e.key, e.auto, e.texte])).toEqual([
+      [cellKey({ resource: 'ra', coordinates: {} }), true, 'Indicateur A'],
+    ])
+
+    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    await settle()
+    expect(entreesLegende(ed).map((e) => [e.key, e.auto, e.texte])).toEqual([
+      ['53', true, 'Bretagne'],
+      ['35238', true, 'Rennes'],
+    ])
+    wrapper.unmount()
+  })
+
+  it('un texte d’entrée édité survit au rechargement du document', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const rennes = entreesLegende(ed).find((e) => e.key === '35238')!
+    ed.commands.setTextSelection(rennes.pos + 1)
+    ed.commands.insertContent('ma ')
+    await settle()
+    const json = ed.getJSON()
+    wrapper.unmount()
+
+    const remonte = await monter([json.content![0]!])
+    const entrees = entreesLegende(remonte.vm.editor)
+    expect(entrees.find((e) => e.key === '35238')).toMatchObject({ auto: false, texte: 'ma Rennes' })
+    remonte.wrapper.unmount()
   })
 })

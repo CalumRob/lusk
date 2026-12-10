@@ -27,6 +27,7 @@ import {
 } from '@/cahier/document'
 
 import FigureNodeView from './FigureNodeView.vue'
+import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 
 export const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
@@ -248,6 +249,42 @@ export const FigureAxisYNode = figureTextNode('figureAxisY', 'p', 'cahier-figure
 export const FigureLegendNode = figureTextNode('figureLegend', 'p', 'cahier-figure-text cahier-figure-text--legend')
 export const FigureSourceNode = figureTextNode('figureSource', 'p', 'cahier-figure-text cahier-figure-text--source')
 
+/**
+ * Une entrée de légende (#1369) : un nœud de texte du document, inline dans
+ * le nœud de légende. `key` nomme l'entrée dans les données ; `auto` suit la
+ * même loi que les autres textes de Figure. Le glyphe est hors contenu
+ * (vue de nœud dédiée).
+ */
+export const FigureLegendEntryNode = Node.create({
+  name: 'figureLegendEntry',
+  group: 'inline',
+  inline: true,
+  content: 'inline*',
+  marks: '_',
+  defining: true,
+  isolating: false,
+  selectable: false,
+  addAttributes() {
+    return {
+      key: {
+        default: '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-legend-key') ?? '',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-legend-key': String(attributes.key ?? '') }),
+      },
+      auto: {
+        default: true,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-auto') !== 'false',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-auto': String(attributes.auto) }),
+      },
+    }
+  },
+  parseHTML() { return [{ tag: 'span[data-figure-legend-entry]' }] },
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes, { 'data-figure-legend-entry': '', class: 'cahier-figure-legend-entry' }), 0]
+  },
+  addNodeView() { return VueNodeViewRenderer(FigureLegendEntryNodeView) },
+})
+
 export const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
@@ -323,6 +360,7 @@ export const CommandesTable = Extension.create({
 })
 
 const FIGURE_TEXT_NAMES = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
+const FIGURE_AUTO_NAMES = new Set<string>([...FIGURE_TEXT_NAMES, 'figureLegendEntry'])
 export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
 const isSuppressedFigureAuto = (tr: Transaction): boolean =>
   Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
@@ -342,8 +380,11 @@ export const FigureTextAutoExt = Extension.create({
           const userChanged = transactions.some((tr) => tr.docChanged && !isSuppressedFigureAuto(tr))
           if (!userChanged) return null
           let tr: Transaction | null = null
-          const markAutoFalse = (node: any, pos: number) => {
-            if (!FIGURE_TEXT_NAMES.has(node.type.name)) return
+          const markAutoFalse = (node: any, pos: number, toucheEntree = false) => {
+            if (!FIGURE_AUTO_NAMES.has(node.type.name)) return
+            // Éditer une entrée ne fige pas le nœud de légende parent (#1369) :
+            // seule l'entrée passe en `auto: false`.
+            if (node.type.name === 'figureLegend' && toucheEntree) return
             if ((node.attrs as Record<string, unknown>).auto === false) return
             if (!tr) tr = newState.tr
             tr.setNodeMarkup(pos, undefined, { ...(node.attrs as Record<string, unknown>), auto: false })
@@ -351,9 +392,16 @@ export const FigureTextAutoExt = Extension.create({
           const touchRange = (newStart: number, newEnd: number) => {
             const from = Math.min(Math.max(0, newStart), newState.doc.content.size)
             const to = Math.min(Math.max(newEnd, newStart), newState.doc.content.size)
-            newState.doc.nodesBetween(from, to, markAutoFalse)
+            let toucheEntree = false
+            newState.doc.nodesBetween(from, to, (node) => {
+              if (node.type.name === 'figureLegendEntry') toucheEntree = true
+            })
+            newState.doc.nodesBetween(from, to, (node, pos) => markAutoFalse(node, pos, toucheEntree))
             const $from = newState.doc.resolve(from)
-            for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d))
+            for (let d = $from.depth; d > 0; d--) {
+              if ($from.node(d).type.name === 'figureLegendEntry') toucheEntree = true
+            }
+            for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d), toucheEntree)
           }
           for (const transaction of transactions) {
             if (!transaction.docChanged || isSuppressedFigureAuto(transaction)) continue
@@ -394,6 +442,7 @@ export function extensionsCahier(): Extensions {
     FigureAxisXNode,
     FigureAxisYNode,
     FigureLegendNode,
+    FigureLegendEntryNode,
     FigureSourceNode,
     FigureNode,
     ImageNode,
