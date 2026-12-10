@@ -305,6 +305,8 @@ export const FIGURE_CHARGEMENT_COURT_TEXT = 'Chargement…'
 export const FIGURE_INDICATEURS_LABEL = 'Indicateurs'
 export const FIGURE_DETAIL_FALLBACK_LABEL = 'Détail'
 export const FIGURE_SECTION_AFFICHER_LABEL = 'Afficher'
+/** Rangée « Afficher » : libellé des titres des axes (texte propre à la rangée). */
+export const FIGURE_AFFICHER_TITRES_AXES_LABEL = 'Titres des axes'
 export const FIGURE_SECTION_MISE_EN_PAGE_LABEL = 'Mise en page'
 export const FIGURE_SECTION_COULEURS_LABEL = 'Couleurs'
 

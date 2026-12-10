@@ -28,6 +28,7 @@ import {
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
+  FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
@@ -522,15 +523,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 </div>
               </div>
 
-              <label v-if="echellePourcentDisponible" class="ed-check">
-                <input type="checkbox" data-echelle-pourcent :checked="barsSpec?.percentScale" @change="changerBarres({ percentScale: ($event.target as HTMLInputElement).checked })" />
-                {{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}
-              </label>
+              <button v-if="echellePourcentDisponible" type="button" class="ed-btn ed-btn--text" data-echelle-pourcent :aria-pressed="barsSpec?.percentScale ?? false" @mousedown.prevent @click="changerBarres({ percentScale: !barsSpec?.percentScale })">{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
 
-              <label v-if="barsSpec?.orientation === 'colonnes'" class="ed-check">
-                <input type="checkbox" data-etiquettes-inclinees :checked="barsSpec?.inclineLabels ?? false" @change="changerBarres({ inclineLabels: ($event.target as HTMLInputElement).checked })" />
-                {{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}
-              </label>
+              <button v-if="barsSpec?.orientation === 'colonnes'" type="button" class="ed-btn ed-btn--text" data-etiquettes-inclinees :aria-pressed="barsSpec?.inclineLabels ?? false" @mousedown.prevent @click="changerBarres({ inclineLabels: !barsSpec?.inclineLabels })">{{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}</button>
 
               <div class="ed-field">
                 <span class="ed-panel__label">{{ FIGURE_BARRES_LARGEUR_LABEL }}</span>
@@ -566,11 +561,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('afficher') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('afficher')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_AFFICHER_LABEL">
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureDisplay.title" @mousedown.prevent @click="emit('setFigureDisplay', 'title', !figureDisplay.title)">Titre</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureDisplay.subtitle" @mousedown.prevent @click="emit('setFigureDisplay', 'subtitle', !figureDisplay.subtitle)">Sous-titre</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">Titres des axes</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">Légende</button>
-              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">Sources</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureDisplay.title" @mousedown.prevent @click="emit('setFigureDisplay', 'title', !figureDisplay.title)">{{ FIGURE_ELEMENT_TITRE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureDisplay.subtitle" @mousedown.prevent @click="emit('setFigureDisplay', 'subtitle', !figureDisplay.subtitle)">{{ FIGURE_ELEMENT_SOUS_TITRE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">{{ FIGURE_LEGENDE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">{{ SOURCES_LABEL }}</button>
             </div>
           </div>
 
@@ -948,7 +943,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-figure-row:hover, .ed-figure-row:focus-visible { text-decoration: underline; outline: none; }
 .ed-figure-row__label { color: var(--editorial-muted, var(--muted, #666)); flex: 0 0 auto; }
 .ed-figure-row__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-context-label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ed-group__label { display: inline-flex; align-items: center; color: var(--editorial-muted, var(--muted, #666)); padding: 0 2px; }

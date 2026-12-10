@@ -256,7 +256,9 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
   it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
     const w = monter(specBarres())
-    await w.find('[data-etiquettes-inclinees]').setValue(true)
+    const bascule = w.find('[data-etiquettes-inclinees]')
+    expect(bascule.attributes('aria-pressed')).toBe('false')
+    await bascule.trigger('click')
     expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ inclineLabels: true }])
     const lignes = monter(specBarres({ orientation: 'lignes' }))
     expect(lignes.find('[data-etiquettes-inclinees]').exists()).toBe(false)
