@@ -132,9 +132,11 @@ La paire vit sous `data/formes_communes/reference_territoires/`
 hash de contenu (SHA-256 Paquet ‖ descripteur), posée jamais-écraser,
 avec son `courant.txt`.
 
-Le Parquet : une ligne par territoire, dans l'ordre canonique (blocs de
-type `commune`, `epci`, `departement`, `region`, puis `territory_id` en
-collation C), colonnes dans l'ordre :
+Le Parquet : une ligne par territoire, dans l'ordre produit par
+l'adaptateur — canonicalisation par blocs de type (`commune`, `epci`,
+`departement`, `region`) puis `territory_id` en collation C (l'ordre du
+producteur actuel et de l'export #1353 ; preuve par comparaison en PR3) —
+colonnes dans l'ordre :
 
 | colonne | type | sens |
 |---|---|---|
@@ -155,8 +157,8 @@ classement est un détail de la source.
 Le descripteur JSON : `format_version` (1), `reference_version`,
 `territory_count`, `sets` — chaque Ensemble de cibles : `set_id` et
 `members` dans l'ordre du jeu (l'ordre de la référence restreint au jeu) ;
-les cinq jeux publiés : `tous_territoires`, `communes`, `epci`,
-`departements`, `region` — et `sources` : les cinq versions d'entrée
+exactement les cinq jeux requis : `tous_territoires`, `communes`, `epci`,
+`departements`, `region` — et `sources` : exactement les cinq versions d'entrée
 (base INSEE des EPCI, grille de densité, liste littorale DREAL, snapshot
 des noms Geo-API, épingle de population RP2023), chacune
 `{source_id, vintage_id, observation_date, publication_date, license,
@@ -176,6 +178,14 @@ donne une nouvelle. La version v1 `ec2d980c…` du tableau
 `valider_reference_v2()` est l'unique validation (positions denses, ids
 uniques, contrat d'appartenance par type avec classifications obligatoires
 des communes, intégrité des appartenances dans le fichier, jeux dans
-l'ordre de la référence, version recalculée). La publication en base
+l'ordre des positions déclarées, exactement les cinq jeux et les cinq
+sources, version requise et recalculée). La canonicalisation de l'ordre
+est l'affaire de l'adaptateur, pas du validateur : celui-ci vérifie des
+positions denses 0..n-1 et la cohérence de la version avec le contenu.
+Une forme construite à la main dans un autre ordre — positions et jeux
+ajustés ensemble, version recalculée par la fonction de production — est
+une autre référence autosuffisante : la sécurité d'alignement vient de
+l'égalité de version, que la publication contrôle, pas d'un ordre imposé
+au fichier. La publication en base
 (`publish-reference`, même script que `publish`, une transaction) est
 l'objet de PR2 (#1358) ; ce contrat fige le fichier qu'elle lira.
