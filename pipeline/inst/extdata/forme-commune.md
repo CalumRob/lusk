@@ -10,13 +10,17 @@ Par ressource publiée, deux fichiers dans
 `pipeline/data/formes_communes/<resource_id>/` (gitignorés), nommés par le
 hash de contenu :
 
-- `<sha256>.parquet` — les faits, une ligne par combinaison de coordonnées ;
-- `<sha256>.descriptor.json` — le descripteur, les faits seuls ;
-- `courant.txt` — le hash courant (convenance pour `publish`, jamais porteur).
+- `<hash>.parquet` — les faits, une ligne par combinaison de coordonnées ;
+- `<hash>.descriptor.json` — le descripteur, les faits seuls ;
+- `courant.txt` — le hash courant, pointeur local de convenance écrit
+  atomiquement (jamais un pointeur de release) ; la forme reproductible
+  est `publish` avec un hash explicite.
 
-Le hash est le SHA-256 des octets du Parquet. L'écrivain n'écrase ni ne
-supprime jamais un fichier publié (écriture par staging puis renommage dans
-le même dossier) ; republier le même contenu rend le même hash.
+Le hash est le SHA-256 des octets du Parquet suivis des octets du JSON du
+descripteur : un descripteur corrigé à données égales obtient un nouveau
+hash. L'écrivain n'écrase ni ne supprime jamais un fichier publié (poses
+atomiques en mode jamais écraser) ; republier le même contenu rend le
+même hash et conserve les fichiers existants.
 
 ## Le Parquet
 
@@ -27,7 +31,7 @@ Colonnes, dans l'ordre :
 | une par axe déclaré, nommée comme l'axe | chaîne | la clé nue sur cet axe (aucune colonne pour une ressource sans axe) |
 | `values` | liste de nombres | ressource non composable : une valeur par cible, `NULL` si la cellule n'a pas de valeur |
 | `numerators`, `denominators` | listes de nombres | ressource composable : les Composantes, jamais la valeur seule |
-| `statuses` | liste de chaînes | le Statut de Cellule de chaque cible : `measured`, `suppressed`, `not_available`, `unsupported`, `not_published` |
+| `statuses` | liste de chaînes | le Statut de Cellule de chaque cible (vocabulaire fermé : table `cellule_status` en base, `CELLULE_STATUSES` dans l'app — une seule liste, gardée identique par les tests) |
 | `source_set_indexes` | liste d'entiers | index (1-based) dans `source_sets` du descripteur, par cible : le jeu de sources de la cellule |
 
 Les lignes sont les combinaisons valides, triées selon l'ordre des clés
@@ -55,7 +59,7 @@ JSON, faits seuls :
   `ensemble` × mesures de synthèse) ;
 - `target_set` — l'Ensemble de cibles (identifiant du jeu) ;
 - `sources` — les versions de sources utilisées :
-  `[{source_id, vintage_id, observation_date, publication_date, licence,
+  `[{source_id, vintage_id, observation_date, publication_date, license,
   attribution}]` ; `observation_date` peut être absent (`null`) ;
 - `source_sets` — la provenance est un **ensemble** de versions par cellule
   (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
@@ -66,6 +70,8 @@ JSON, faits seuls :
 Côté producteur, la table longue porte cette provenance en colonne liste
 `provenance` : un tableau par cellule (au moins une ligne : `source_id`,
 `vintage_id`, `observation_date`, plus les faits optionnels), jamais vide.
+Le lecteur `lire_forme_commune()` reconstruit cette table longue et lui
+applique la même validation que l'écrivain.
 
 Ni libellés, ni thèmes, ni direction, ni wording : ce sont des choix de
 l'application. Aucun nom de forme de stockage.

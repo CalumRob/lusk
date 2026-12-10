@@ -35,12 +35,21 @@ CREATE TABLE territory (
 );
 
 -- Le vocabulaire fermé du Statut de Cellule, en mots comme les sert l'API ;
--- la base stocke les codes.
+-- la base stocke les codes. Les graines ci-dessous sont les cinq mots de
+-- l'app (CELLULE_STATUSES, app/src/payload/celluleStatus.ts), dans le même
+-- ordre que la constante R STATUTS_DE_CELLULE — les tests no-DB des deux
+-- côtés gardent les trois copies identiques.
 CREATE TABLE cellule_status (
   code  smallint PRIMARY KEY,
   label text NOT NULL UNIQUE
 );
--- 1 measured, 2 suppressed, 3 not_available, 4 unsupported, 5 not_published
+
+INSERT INTO cellule_status (code, label) VALUES
+  (1, 'measured'),
+  (2, 'suppressed'),
+  (3, 'not_available'),
+  (4, 'unsupported'),
+  (5, 'not_published');
 
 -- Provenance par cellule : un ENSEMBLE de versions de sources (un numérateur
 -- et un dénominateur peuvent venir de deux sources). Le dictionnaire est par
@@ -55,7 +64,7 @@ CREATE TABLE source_version (
   vintage_id        text NOT NULL,
   observation_date  date,
   publication_date  date,
-  licence           text,
+  license           text,
   attribution       text,
   UNIQUE (source_id, vintage_id)
 );
@@ -106,8 +115,9 @@ CREATE TABLE cell (
   statuses       smallint[] NOT NULL,
   source_set_ids smallint[] NOT NULL,
   PRIMARY KEY (resource_id, target_set_id, coordinate),
-  CHECK (num_nonnulls(values, numerators, denominators) IN (1, 2)),
-  CHECK (values IS NULL OR numerators IS NULL),
+  -- Exactement une forme : values seul, ou les deux Composantes.
+  CHECK ((values IS NOT NULL AND numerators IS NULL AND denominators IS NULL)
+      OR (values IS NULL AND numerators IS NOT NULL AND denominators IS NOT NULL)),
   CHECK (statuses <@ ARRAY[1,2,3,4,5]::smallint[]),
   CHECK (cardinality(statuses) = cardinality(source_set_ids)),
   CHECK (values IS NULL OR cardinality(values) = cardinality(statuses)),

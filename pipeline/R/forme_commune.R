@@ -18,12 +18,20 @@
 #     le Parquet et le descripteur ne connaissent que la clé nue.
 # L'écrivain prend une table longue (une ligne par cible × combinaison),
 # valide tout, trie, pivote en listes alignées et écrit sous
-# <repertoire>/<resource_id>/<sha256>.parquet (+ .descriptor.json). Il
-# n'écrase ni ne supprime jamais un fichier publié ; seul le fichier de
-# staging temporaire du même dossier peut être retiré.
-# Le lecteur lire_forme_commune() est l'inverse exact, pour les tests comme
-# pour le futur `publish` : il exige l'ordre des cibles, car les listes sont
-# positionnelles (les identifiants vivent dans la Référence territoriale).
+# <repertoire>/<resource_id>/<hash>.parquet (+ .descriptor.json). Le hash
+# couvre les deux fichiers : SHA-256 des octets du Parquet suivis des octets
+# du JSON du descripteur, dans cet ordre — un descripteur corrigé à données
+# égales obtient donc un nouveau hash. Les poses passent par ecrire_atomique()
+# (download.R) en mode jamais écraser : un fichier publié n'est jamais
+# remplacé ni supprimé ; les staging temporaires sont retirés sur refus.
+# `courant.txt` n'est qu'un pointeur local de convenance, écrit atomiquement ;
+# la forme reproductible est `publish` avec un hash explicite.
+# Le lecteur lire_forme_commune() reconstruit la table longue depuis le
+# fichier et le descripteur, puis lui applique la MÊME validation que
+# l'écrivain (valider_forme_commune) : le futur `publish` (PR2) le réutilise
+# tel quel et n'a aucune validation propre. Le lecteur exige l'ordre des
+# cibles, car les listes sont positionnelles (les identifiants vivent dans
+# la Référence territoriale).
 
 # Le vocabulaire du Statut de Cellule : les cinq mots de l'app
 # (app/src/payload/celluleStatus.ts), en un seul endroit côté R.
@@ -33,7 +41,7 @@ STATUTS_DE_CELLULE <- c("measured", "suppressed", "not_available", "unsupported"
 COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
   "statuses", "provenance", "source_id", "vintage_id", "observation_date",
-  "date_publication", "licence", "attribution", "source_indexes",
+  "publication_date", "license", "attribution", "source_indexes",
   "source_set_indexes", "source_sets", "reference_version")
 
 fail_forme <- function(...) stop("Forme commune : ", ..., call. = FALSE)
@@ -56,6 +64,7 @@ slug_forme <- function(x, nom) {
 valider_ordre_cibles <- function(ordre_cibles) {
   if (!is.character(ordre_cibles) || length(ordre_cibles) < 1L ||
       anyNA(ordre_cibles) || any(!nzchar(ordre_cibles)) ||
+      any(grepl("\r", ordre_cibles, fixed = TRUE)) ||
       anyDuplicated(ordre_cibles)) {
     fail_forme("ordre_cibles doit être un vecteur de chaînes uniques non vides")
   }
@@ -108,7 +117,8 @@ valider_descripteur_forme <- function(descripteur) {
       fail_forme("axe « ", nom, " » : keys doit être un vecteur non vide")
     }
     if (anyDuplicated(cles)) fail_forme("clés en doublon dans l'axe « ", nom, " »")
-    if (any(grepl(":", cles, fixed = TRUE))) {
+    if (any(grepl(":", cles, fixed = TRUE)) ||
+        any(grepl("\r", cles, fixed = TRUE))) {
       fail_forme("clé d'axe interdite (préfixe axe:) dans « ", nom, " »")
     }
     noms_axes <- c(noms_axes, nom)
@@ -234,7 +244,7 @@ extraire_provenance <- function(cellules) {
                  " : ensemble non vide de versions attendu")
     }
     inconnues <- setdiff(names(el), c("source_id", "vintage_id",
-      "observation_date", "date_publication", "licence", "attribution"))
+      "observation_date", "publication_date", "license", "attribution"))
     if (length(inconnues)) {
       fail_forme("provenance de la cellule ", i, " : colonne inconnue : ",
                  paste(inconnues, collapse = ", "))
@@ -250,11 +260,11 @@ extraire_provenance <- function(cellules) {
       source_id = colonne_caractere(el, "source_id"),
       vintage_id = colonne_caractere(el, "vintage_id"),
       observation_date = colonne_date(el, "observation_date"),
-      date_publication = if ("date_publication" %in% names(el)) {
-        colonne_date(el, "date_publication")
+      publication_date = if ("publication_date" %in% names(el)) {
+        colonne_date(el, "publication_date")
       } else rep(as.Date(NA), nrow(el)),
-      licence = if ("licence" %in% names(el)) {
-        colonne_caractere(el, "licence")
+      license = if ("license" %in% names(el)) {
+        colonne_caractere(el, "license")
       } else rep(NA_character_, nrow(el)),
       attribution = if ("attribution" %in% names(el)) {
         colonne_caractere(el, "attribution")
@@ -264,14 +274,16 @@ extraire_provenance <- function(cellules) {
   }
   plat <- do.call(rbind, blocs)
   if (anyNA(plat$source_id) || any(!nzchar(plat$source_id)) ||
-      anyNA(plat$vintage_id) || any(!nzchar(plat$vintage_id))) {
+      anyNA(plat$vintage_id) || any(!nzchar(plat$vintage_id)) ||
+      any(grepl("\r", plat$source_id, fixed = TRUE)) ||
+      any(grepl("\r", plat$vintage_id, fixed = TRUE))) {
     fail_forme("source_id et vintage_id sont requis (non vides) dans la provenance")
   }
   cle <- paste(plat$source_id, plat$vintage_id, sep = "\r")
   fmt <- function(x) {
     if (inherits(x, "Date")) format(x, "%Y-%m-%d") else as.character(x)
   }
-  for (nom_champ in c("observation_date", "date_publication", "licence",
+  for (nom_champ in c("observation_date", "publication_date", "license",
                       "attribution")) {
     v <- fmt(plat[[nom_champ]])
     for (k in unique(cle)) {
@@ -283,7 +295,7 @@ extraire_provenance <- function(cellules) {
     }
   }
   versions <- unique(plat[, c("source_id", "vintage_id", "observation_date",
-                              "date_publication", "licence", "attribution")])
+                              "publication_date", "license", "attribution")])
   versions <- versions[order(versions$source_id, versions$vintage_id,
                              method = "radix"), , drop = FALSE]
   rownames(versions) <- NULL
@@ -295,9 +307,12 @@ extraire_provenance <- function(cellules) {
   list(versions = versions, jeux = jeux)
 }
 
-# Valide les cellules longues et les rend triées (combinaison déclarée, cible),
-# prêtes au pivot. Le dictionnaire de sources y est joint.
-normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
+# L'UNIQUE validation d'une Forme commune : cellules longues contre
+# descripteur (déjà validé) et ordre des cibles. L'écrivain l'applique à son
+# entrée, le lecteur à ce qu'il reconstruit du fichier — une seule
+# implémentation, celle que `publish` réutilisera via le lecteur. Rend les
+# cellules triées (combinaison déclarée, cible) et le dictionnaire de sources.
+valider_forme_commune <- function(cellules, descripteur, ordre_cibles) {
   if (!is.data.frame(cellules) || nrow(cellules) < 1L) {
     fail_forme("les cellules doivent être un tableau non vide")
   }
@@ -306,11 +321,10 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
     c("numerateur", "denominateur")
   } else "valeur"
   attendues <- c("cible", noms_axes, numeriques, "statut", "provenance")
-  optionnelles <- character(0)
   if (isTRUE(descripteur$composable) && "valeur" %in% names(cellules)) {
     fail_forme("en composable, numerateur et denominateur sont requis et valeur absent")
   }
-  inconnues <- setdiff(names(cellules), c(attendues, optionnelles))
+  inconnues <- setdiff(names(cellules), attendues)
   if (length(inconnues)) {
     fail_forme("colonne(s) inconnue(s) dans les cellules : ",
                paste(inconnues, collapse = ", "))
@@ -338,14 +352,22 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
                "(measured, suppressed, not_available, unsupported, not_published)")
   }
   mesure <- statut == "measured"
+  # La règle de valeur est celle de la loi de l'app (loi.ts) : NaN n'est
+  # jamais un nombre — ni mesuré, ni l'absence d'un non-mesuré (NA seul).
   if (isTRUE(descripteur$composable)) {
     num <- colonne_numerique(cellules, "numerateur")
     den <- colonne_numerique(cellules, "denominateur")
+    if (any(is.nan(num)) || any(is.nan(den))) {
+      fail_forme("NaN interdit dans les Composantes")
+    }
     if (any(mesure & (!is.finite(num) | !is.finite(den)))) {
       fail_forme("measured exige numerateur et denominateur finis")
     }
     if (any(mesure & den <= 0)) {
       fail_forme("measured exige un dénominateur > 0")
+    }
+    if (any(mesure & !is.finite(num / den))) {
+      fail_forme("measured exige un ratio fini (numerateur/denominateur)")
     }
     if (any(!mesure & (!is.na(num) | !is.na(den)))) {
       fail_forme("cellule non mesuré avec des Composantes présentes")
@@ -353,6 +375,9 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
   } else {
     num <- colonne_numerique(cellules, "valeur")
     den <- NULL
+    if (any(is.nan(num))) {
+      fail_forme("NaN interdit dans les valeurs")
+    }
     if (any(mesure & !is.finite(num))) {
       fail_forme("measured exige une valeur finie")
     }
@@ -405,35 +430,13 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
        source_sets = jeux_uniques, source_set_index = jeu_index)
 }
 
-sha256_fichier <- function(chemin) {
-  taille <- file.info(chemin)$size
-  con <- file(chemin, "rb"); on.exit(close(con))
-  octets <- readBin(con, "raw", n = taille)
-  paste0(openssl::sha256(octets), collapse = "")
-}
-
-# Pose un fichier de staging sous son nom final (<hash>...) sans jamais
-# écraser : si la cible existe déjà (vérifiée par l'appelant), le staging
-# (notre temporaire) est retiré, le fichier publié est gardé tel quel.
-poser_sans_ecraser <- function(staging, final) {
-  dir.create(dirname(final), recursive = TRUE, showWarnings = FALSE)
-  if (file.exists(final)) {
-    unlink(staging)  # seul le temporaire de staging est retiré, jamais l'archive
-    return(final)
-  }
-  if (!file.rename(staging, final)) {
-    fail_forme("renommage du fichier temporaire refusé : ", staging, " -> ", final)
-  }
-  final
-}
-
 date_ou_na <- function(d) if (length(d) != 1L || is.na(d)) NA else d
 
 ecrire_forme_commune <- function(cellules, descripteur, ordre_cibles,
                                  repertoire = file.path("data", "formes_communes")) {
   descripteur <- valider_descripteur_forme(descripteur)
   ordre_cibles <- valider_ordre_cibles(ordre_cibles)
-  norm <- normaliser_cellules_forme(cellules, descripteur, ordre_cibles)
+  norm <- valider_forme_commune(cellules, descripteur, ordre_cibles)
   long <- norm$long
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   ncombo <- nrow(norm$combos)
@@ -454,45 +457,50 @@ ecrire_forme_commune <- function(cellules, descripteur, ordre_cibles,
     s <- norm$sources[i, ]
     list(source_id = s$source_id, vintage_id = s$vintage_id,
          observation_date = date_ou_na(s$observation_date),
-         date_publication = date_ou_na(s$date_publication),
-         licence = if (is.na(s$licence)) NA else s$licence,
+         publication_date = date_ou_na(s$publication_date),
+         license = if (is.na(s$license)) NA else s$license,
          attribution = if (is.na(s$attribution)) NA else s$attribution)
   })
   descripteur_json <- list(
     resource_id = descripteur$resource_id, unit = descripteur$unit,
-    composable = descripteur$composable, axes = descripteur$axes,
+    composable = descripteur$composable,
+    # I() partout où un vecteur doit rester un tableau JSON, même à un
+    # seul élément (auto_unbox déballerait sinon clés et sous-ensembles).
+    axes = lapply(descripteur$axes, function(a) list(name = a$name,
+                                                     keys = I(a$keys))),
     # NA + na = "null" ci-dessous : un NULL seul écrirait {} en JSON.
-    valid_combinations = if (is.null(descripteur$valid_combinations)) NA else descripteur$valid_combinations,
+    valid_combinations = if (is.null(descripteur$valid_combinations)) NA else
+      lapply(descripteur$valid_combinations, function(b) lapply(b, I)),
     target_set = descripteur$target_set, sources = sources_json,
-    # I() : chaque jeu reste un tableau JSON, même à un seul membre.
     source_sets = lapply(norm$source_sets, function(s) I(as.integer(s))),
     reference_version = descripteur$reference_version
   )
   repertoire_res <- file.path(repertoire, descripteur$resource_id)
   dir.create(repertoire_res, recursive = TRUE, showWarnings = FALSE)
-  staging <- tempfile(pattern = paste0(".staging-", descripteur$resource_id, "-"),
+  staging <- tempfile(pattern = paste0(".forme-", descripteur$resource_id, "-"),
                       fileext = ".parquet", tmpdir = repertoire_res)
+  staging_json <- tempfile(pattern = paste0(".forme-", descripteur$resource_id, "-"),
+                           fileext = ".descriptor.json", tmpdir = repertoire_res)
+  # Les staging ne survivent jamais à la sortie, succès ou refus compris.
+  on.exit(unlink(c(staging, staging_json)), add = TRUE)
   nanoparquet::write_parquet(large, staging)
-  hash <- sha256_fichier(staging)
   json <- jsonlite::toJSON(descripteur_json, auto_unbox = TRUE, na = "null",
                            pretty = TRUE)
-  staging_json <- tempfile(pattern = paste0(".staging-", descripteur$resource_id, "-"),
-                           fileext = ".descriptor.json", tmpdir = repertoire_res)
   writeLines(json, staging_json)
-  # Vérifier les deux cibles avant de poser quoi que ce soit.
+  # Le hash couvre les deux fichiers : octets du Parquet, puis du JSON.
+  hash <- sha256_fichier(c(staging, staging_json))
   final <- file.path(repertoire_res, paste0(hash, ".parquet"))
-  if (file.exists(final) && sha256_fichier(final) != hash) {
+  final_json <- file.path(repertoire_res, paste0(hash, ".descriptor.json"))
+  ecrire_atomique(function(tmp) file.copy(staging, tmp), final, ecraser = FALSE)
+  ecrire_atomique(function(tmp) file.copy(staging_json, tmp), final_json,
+                  ecraser = FALSE)
+  # Un pair préexistant fichier/descripteur doit porter exactement ces octets.
+  if (!identical(sha256_fichier(c(final, final_json)), hash)) {
     fail_forme("fichier existant incohérent avec son hash : ", final)
   }
-  final_json <- file.path(repertoire_res, paste0(hash, ".descriptor.json"))
-  if (file.exists(final_json) &&
-      !identical(readLines(final_json, warn = FALSE), readLines(staging_json, warn = FALSE))) {
-    fail_forme("descripteur existant différent pour ce hash : ", final_json)
-  }
-  final <- poser_sans_ecraser(staging, final)
-  final_json <- poser_sans_ecraser(staging_json, final_json)
-  writeLines(hash, file.path(repertoire_res, "courant.txt"))
-  list(chemin = final, descriptor_chemin = final_json, hash = hash,
+  ecrire_atomique(function(tmp) writeLines(hash, tmp),
+                  file.path(repertoire_res, "courant.txt"))
+  list(chemin = final, descripteur_chemin = final_json, hash = hash,
        resource_id = descripteur$resource_id, lignes = ncombo,
        elements = ncombo * length(ordre_cibles))
 }
@@ -501,6 +509,31 @@ champ_json <- function(entree, nom) {
   v <- entree[[nom]]
   if (is.null(v) || length(v) == 0L) return(NA_character_)
   as.character(v)
+}
+
+# Le descripteur du sidecar (JSON, simplifyVector = FALSE : les tableaux y
+# sont des listes) ramené à la forme de liste qu'attend la validation.
+descripteur_depuis_json <- function(desc) {
+  vecteur <- function(x) {
+    if (is.null(x)) character(0) else as.character(unlist(x))
+  }
+  axes <- lapply(desc$axes, function(a) {
+    list(name = a$name, keys = vecteur(a$keys))
+  })
+  blocs <- desc$valid_combinations
+  # JSON null (et, chez les réécriteurs étrangers, [] ou {}) = produit cartésien.
+  if (is.null(blocs) || length(blocs) == 0L) {
+    blocs <- NULL
+  } else {
+    blocs <- lapply(blocs, function(b) {
+      noms <- names(b)
+      stats::setNames(lapply(noms, function(nm) vecteur(b[[nm]])), noms)
+    })
+  }
+  list(resource_id = desc$resource_id, unit = desc$unit,
+       composable = desc$composable, axes = axes,
+       valid_combinations = blocs, target_set = desc$target_set,
+       reference_version = desc$reference_version)
 }
 
 lire_forme_commune <- function(chemin, ordre_cibles) {
@@ -519,14 +552,22 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   if (!all(requis %in% names(desc))) {
     fail_forme("descripteur incomplet : champs requis absents")
   }
-  noms_axes <- vapply(desc$axes, function(a) as.character(a$name), "")
+  descripteur <- valider_descripteur_forme(descripteur_depuis_json(desc))
+  noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   brut <- nanoparquet::read_parquet(chemin)
-  colonnes_num <- if (isTRUE(desc$composable)) c("numerators", "denominators") else "values"
+  colonnes_num <- if (isTRUE(descripteur$composable)) {
+    c("numerators", "denominators")
+  } else "values"
   attendues <- c(noms_axes, colonnes_num, "statuses", "source_set_indexes")
   manquantes <- setdiff(attendues, names(brut))
   if (length(manquantes)) {
     fail_forme("colonne(s) manquante(s) dans le Parquet : ",
                paste(manquantes, collapse = ", "))
+  }
+  en_trop <- setdiff(names(brut), attendues)
+  if (length(en_trop)) {
+    fail_forme("colonne(s) en trop dans le Parquet : ",
+               paste(en_trop, collapse = ", "))
   }
   nb_cibles <- length(ordre_cibles)
   verifier_listes <- function(colonne) {
@@ -540,9 +581,6 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   statuts <- verifier_listes("statuses")
   src_idx <- verifier_listes("source_set_indexes")
   mots <- unlist(statuts, use.names = FALSE)
-  if (anyNA(mots) || !all(mots %in% STATUTS_DE_CELLULE)) {
-    fail_forme("Statut de Cellule invalide dans le Parquet")
-  }
   sources <- desc$sources
   jeux <- desc$source_sets
   indexes <- unlist(src_idx, use.names = FALSE)
@@ -554,7 +592,8 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   }
   blocs_jeux <- lapply(jeux, function(jeu) {
     membres <- as.integer(unlist(jeu))
-    if (anyNA(membres) || any(membres < 1L) || any(membres > length(sources))) {
+    if (length(membres) < 1L || anyNA(membres) || any(membres < 1L) ||
+        any(membres > length(sources))) {
       fail_forme("jeu de sources hors du dictionnaire du descripteur")
     }
     bloc <- data.frame(
@@ -562,9 +601,9 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
       vintage_id = champ_jeux(membres, "vintage_id"),
       observation_date = suppressWarnings(as.Date(
         champ_jeux(membres, "observation_date"), format = "%Y-%m-%d")),
-      date_publication = suppressWarnings(as.Date(
-        champ_jeux(membres, "date_publication"), format = "%Y-%m-%d")),
-      licence = champ_jeux(membres, "licence"),
+      publication_date = suppressWarnings(as.Date(
+        champ_jeux(membres, "publication_date"), format = "%Y-%m-%d")),
+      license = champ_jeux(membres, "license"),
       attribution = champ_jeux(membres, "attribution"),
       stringsAsFactors = FALSE
     )
@@ -577,7 +616,7 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   for (nom in noms_axes) {
     long[[nom]] <- as.character(brut[[nom]])[lignes]
   }
-  if (isTRUE(desc$composable)) {
+  if (isTRUE(descripteur$composable)) {
     long$numerateur <- unlist(listes_num[[1]], use.names = FALSE)
     long$denominateur <- unlist(listes_num[[2]], use.names = FALSE)
   } else {
@@ -585,5 +624,8 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   }
   long$statut <- mots
   long$provenance <- lapply(indexes, function(k) blocs_jeux[[k]])
-  tibble::as_tibble(long)
+  # La même validation que l'écrivain, sur la table reconstruite : le
+  # lecteur ne rend jamais une forme que l'écrivain aurait refusée.
+  reconstruit <- valider_forme_commune(long, descripteur, ordre_cibles)
+  tibble::as_tibble(reconstruit$long)
 }
