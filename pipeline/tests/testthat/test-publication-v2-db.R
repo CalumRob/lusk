@@ -951,16 +951,12 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   # lire_reference_v2_jeu), la table des vintages du thème, le builder de
   # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
   # couvre exactement les 9 territoires du fixture (4 communes, 2 EPCI,
-  # 2 départements, région) — les deux colonnes de classification sont
-  # posées à valeur constante, comme dans test-ressources-demographie-v2.R :
-  # ce sont des faits de la référence mini, pas des faits démographie.
+  # 2 départements, région) et vient du seam partagé
+  # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
+  # `demographie_v2_fixture`) : aucun fixture de référence propre à ce
+  # fichier.
   agregats <- build_territoires(load_fixture())
-  ref <- reference_territoires_theme_test(agregats)
-  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                    NA_character_)
-  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
-  f_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                               repertoire = rep)
+  f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)

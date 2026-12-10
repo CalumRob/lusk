@@ -412,12 +412,11 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
   ))
   expect_identical(agregats, build_territoires(brut_demographie))
 
-  ref <- reference_territoires_theme_test(agregats)
-  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                    NA_character_)
-  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
-  recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                                  repertoire = tempfile("ref-demographie-graphe-"))
+  # La référence mini vient du seam partagé (helper-reference-canonique.R,
+  # celui de `demographie_v2_fixture`) : aucun fixture de référence propre
+  # à ce fichier.
+  recu_ref <- reference_v2_theme_test(
+    agregats, repertoire = tempfile("ref-demographie-graphe-"))
   environnement$agregats_demographie <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
   environnement$vintages_table_demographie <- vintages_demographie()
