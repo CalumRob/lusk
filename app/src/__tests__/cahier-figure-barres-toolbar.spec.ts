@@ -285,9 +285,9 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-repere-bascule="y"]').text()).toContain('Axe Y')
     expect(blocX().exists()).toBe(false)
     await w.find('[data-repere-bascule="y"]').trigger('click')
-    expect(blocY().text()).toContain('Axe Y')
     expect(w.emitted('setFigureRepere')![0]).toEqual(['y', { value: 50, axis: 'y' }])
     await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 50, axis: 'y' } } } } })
+    expect(blocY().text()).toContain('Axe Y')
     const libelle = blocY().find('[data-repere="libelle"]')
     // Même largeur de champ que les autres valeurs numériques de la boîte.
     expect(blocY().find('[data-repere="valeur"]').classes()).not.toContain('ed-field__input--fluide')
