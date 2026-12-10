@@ -1,0 +1,203 @@
+"""HTTP app for API v2 (#1357 PR2): three cacheable GET routes + health.
+
+Separate entrypoint beside v1 (`uvicorn api.v2_main:app`); v1 files are
+untouched. The reader in ``api.v2_reads`` is the one v2 reader — this module
+adds only HTTP: routing, ``If-None-Match`` handling and the §6 error envelope.
+
+Contracts (design-1357 as amended by the owner decisions on #1357):
+
+- **Cache (Q5, owner's choice):** ``Cache-Control: public, max-age=300,
+  must-revalidate`` plus a strong ETag on all three routes — *not* the design
+  note's ``no-cache``. Up to five minutes of staleness after a publish is the
+  accepted trade-off; revalidation then answers 304 from the preimage ETag.
+- **Values order (§5):** raw multi-value query params →
+  ``validate_filter_pairs`` (a repeated axis is the typed 422, before any DB
+  work) → ``resolve_values`` (resource 404 → descriptor cross-check 503 →
+  set 404s → unknown axis 422 / unknown key 404 → stale 409) → ETag →
+  ``If-None-Match`` ⇒ 304 (empty body, ETag + Cache-Control; only *after*
+  stale validation, so a stale resource never 304s) → ``values_body``
+  (pre-flight estimate and the authoritative serialized-size check, 413;
+  its fetch revalidates inside its own transaction, so a stale reference
+  landing there surfaces as the same typed 409) → 200 with ETag +
+  Cache-Control.
+- **Errors (§6):** every typed ``V2ReadError`` answers its status with
+  ``{"detail": {"code", "message", …extra}}`` exactly. Unexpected failures
+  answer 503 ``database_unavailable`` with a fixed message — connection
+  details and tracebacks never reach the body. A non-finite number reaching
+  serialization is the reader taxonomy's integrity case (503
+  ``integrity_error``), mirroring ``values_body``.
+- **Seam:** ``create_app_v2(pool_factory=…)`` takes a zero-arg callable
+  returning the connection pool ``V2Reader`` wraps — the same injection PR1's
+  fake pool uses in tests. The default is ``v2_reads.pool`` (``lru_cache``,
+  built on first use), so importing this module touches no DB and needs no
+  env, exactly like v1's ``api.main``.
+"""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+
+from api import v2_reads
+from api.v2_reads import (
+    AxisNotDeclaredError,
+    DatabaseUnavailableError,
+    V2IntegrityError,
+    V2ReadError,
+    V2Reader,
+    validate_filter_pairs,
+)
+
+__all__ = ["CACHE_CONTROL", "app", "create_app_v2"]
+
+#: Owner decision Q5 on #1357 (over the design note's ``no-cache``).
+CACHE_CONTROL = "public, max-age=300, must-revalidate"
+
+
+def _error_response(error: V2ReadError) -> JSONResponse:
+    return JSONResponse(status_code=error.status,
+                        content={"detail": error.detail()})
+
+
+def _unavailable() -> DatabaseUnavailableError:
+    return DatabaseUnavailableError("the v2 database is unavailable")
+
+
+def _cache_headers(etag: str) -> dict:
+    return {"ETag": etag, "Cache-Control": CACHE_CONTROL}
+
+
+def _not_modified(etag: str) -> Response:
+    return Response(status_code=304, headers=_cache_headers(etag))
+
+
+def _ok(body: bytes, etag: str) -> Response:
+    return Response(content=body, media_type="application/json",
+                    headers=_cache_headers(etag))
+
+
+def create_app_v2(pool_factory=None) -> FastAPI:
+    """Build the v2 app around ``pool_factory`` (default: the lazy singleton).
+
+    ``pool_factory`` is called once per request to obtain the pool the reader
+    runs against; it is never called at import or app-creation time, and
+    ``/api/v2/health`` does not call it at all.
+    """
+    if pool_factory is None:
+        pool_factory = v2_reads.pool
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        # Close only a lazily-built singleton pool (v1's pattern), and only
+        # if it was actually created — never create one just to close it.
+        cache_info = getattr(pool_factory, "cache_info", None)
+        if cache_info is not None and cache_info().currsize:
+            try:
+                pool_factory().close()
+            finally:
+                pool_factory.cache_clear()
+
+    app = FastAPI(title="Lusk read API v2", lifespan=lifespan)
+    app.state.pool_factory = pool_factory
+
+    def make_reader() -> V2Reader:
+        try:
+            connections = pool_factory()
+        except V2ReadError:
+            raise
+        except Exception as exc:
+            raise _unavailable() from exc
+        return V2Reader(connections)
+
+    @app.exception_handler(V2ReadError)
+    async def v2_read_error_handler(_request: Request, error: V2ReadError):
+        return _error_response(error)
+
+    def serialize(payload, resource_hint: str) -> bytes:
+        try:
+            return v2_reads.serialize_body(payload)
+        except ValueError as exc:
+            raise V2IntegrityError(
+                f"non-finite number in the serialized body of {resource_hint}") from exc
+
+    # HEAD is registered explicitly beside GET (one handler each, identical
+    # headers): current FastAPI/Starlette does not add HEAD to a GET route.
+    @app.api_route("/api/v2/health", methods=["GET", "HEAD"])
+    def health() -> dict:
+        return {"status": "ok"}
+
+    @app.api_route("/api/v2/catalogue", methods=["GET", "HEAD"])
+    def catalogue(request: Request):
+        try:
+            payload = make_reader().catalogue()
+            etag = v2_reads.etag_catalogue(payload["reference_version"],
+                                           payload["resources"])
+            if v2_reads.if_none_match_matches(
+                    request.headers.get("if-none-match"), etag):
+                return _not_modified(etag)
+            return _ok(serialize(payload, "the catalogue"), etag)
+        except V2ReadError as error:
+            return _error_response(error)
+        except Exception:
+            return _error_response(_unavailable())
+
+    @app.api_route("/api/v2/targets/{set_id}", methods=["GET", "HEAD"])
+    def targets(set_id: str, request: Request):
+        try:
+            payload = make_reader().targets(set_id)
+            etag = v2_reads.etag_targets(payload["set_id"],
+                                         payload["reference_version"],
+                                         payload["members"])
+            if v2_reads.if_none_match_matches(
+                    request.headers.get("if-none-match"), etag):
+                return _not_modified(etag)
+            return _ok(serialize(payload, f"target set {set_id!r}"), etag)
+        except V2ReadError as error:
+            return _error_response(error)
+        except Exception:
+            return _error_response(_unavailable())
+
+    @app.api_route("/api/v2/values/{resource_id}", methods=["GET", "HEAD"])
+    def values(resource_id: str, request: Request):
+        try:
+            raw_pairs = [(name, value)
+                         for name, value in request.query_params.multi_items()
+                         if name != "set"]
+            target_set = request.query_params.get("set")
+            try:
+                selected = validate_filter_pairs(raw_pairs)
+            except AxisNotDeclaredError as duplicate:
+                # §6 gives the repeated-axis 422 a ``declared_axes`` field,
+                # which the pre-DB duplicate check cannot know. Enrich it
+                # best-effort from the descriptor without changing the
+                # outcome: the duplicate 422 still wins over every reader
+                # refusal (unknown resource/set, unknown key, stale), even
+                # when the enrichment lookup itself fails.
+                try:
+                    prepared = make_reader().resolve_values(resource_id)
+                    declared = list(prepared.axis_names)
+                except Exception:
+                    declared = None
+                if declared is not None:
+                    duplicate.fields["declared_axes"] = declared
+                    duplicate.declared_axes = declared
+                raise
+
+            reader = make_reader()
+            prepared = reader.resolve_values(
+                resource_id, target_set=target_set, filters=dict(selected))
+            if v2_reads.if_none_match_matches(
+                    request.headers.get("if-none-match"), prepared.etag):
+                return _not_modified(prepared.etag)
+            body = reader.values_body(prepared)
+            return _ok(body, prepared.etag)
+        except V2ReadError as error:
+            return _error_response(error)
+        except Exception:
+            return _error_response(_unavailable())
+
+    return app
+
+
+app = create_app_v2()
