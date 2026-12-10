@@ -75,9 +75,71 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # référence canonique par symbole (jamais une cible de publication).
   expect_true(all(c("reference_canonique",
                     "forme_reference_territoires") %in% noms))
-  expect_true(any(grepl("ecrire_reference_v2\\(reference_canonique\\)",
-                        manifeste$command[manifeste$name ==
-                                            "forme_reference_territoires"])))
+  # L'écrivain reçoit la forme ADAPTÉE (list(territoires, descripteur)),
+  # jamais la référence canonique brute : l'adaptateur emballe l'écrivain
+  # (régression #1358 — la composition exacte est prouvée exécutée dans le
+  # test dédié ci-dessous).
+  expect_true(any(grepl(
+    "ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique))",
+    gsub("\\s+", "",
+         manifeste$command[manifeste$name == "forme_reference_territoires"]),
+    fixed = TRUE)))
+})
+
+test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- manifeste$command[manifeste$name == "forme_reference_territoires"]
+  expect_length(commande, 1L)
+
+  # (a) Structure : la commande porte l'adaptateur emballant l'écrivain —
+  # ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique)).
+  expect_true(grepl(
+    "ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique))",
+    gsub("\\s+", "", commande), fixed = TRUE))
+
+  # (b) Fonctionnel : la commande EXACTE du manifeste est évaluée sur une
+  # référence_canonique synthétique (même cadre minimal que
+  # reference_mini_1358 de test-reference-v2.R, défini localement : les
+  # fichiers de test tournent en processus parallèles, ses builders ne sont
+  # pas accessibles ici). L'écrivain écrit dans un répertoire temporaire via
+  # LUSK_FORMES_COMMUNES (la résolution repertoire_formes_v2()) — jamais le
+  # cache réel. Avant le câblage adaptateur→écrivain, cette évaluation
+  # échouait (« forme attendue : list(territoires, descripteur) »).
+  reference_canonique <- data.frame(
+    territoire = c("29001", "53", "22002", "29", "29083",
+                   "200000001", "22001", "22"),
+    type = c("commune", "region", "commune", "departement", "commune",
+             "epci", "commune", "departement"),
+    nom = c("Brest", "Bretagne", "Andel", "Finistère", "Île-de-Sein",
+            "CC Test", "Allineuc", "Côtes-d'Armor"),
+    departement = c("29", NA, "22", "29", "29", "29", "22", "22"),
+    epci = c("200000001", NA, "200000001", NA, NA, NA,
+             "200000001", NA),
+    classe_densite_code = c("1", NA, "5", NA, "7", NA, "7", NA),
+    littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA),
+    stringsAsFactors = FALSE
+  )
+  repertoire <- tempfile("formes-reference-1358-")
+  withr::local_envvar(LUSK_FORMES_COMMUNES = repertoire)
+
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$reference_canonique <- reference_canonique
+  invisible(capture.output(
+    chemin <- eval(parse(text = commande)[[1L]], envir = environnement)
+  ))
+
+  expect_length(chemin, 1L)
+  expect_true(file.exists(chemin))
+
+  adaptee <- reference_v2_depuis_canonique(reference_canonique)
+  relu <- lire_reference_v2(chemin)
+  expect_identical(relu, adaptee)
+  expect_identical(relu$descripteur$reference_version,
+                   adaptee$descripteur$reference_version)
 })
 
 test_that("les seams se dispatchent sur les traits du descripteur, jamais sur les noms de thèmes", {

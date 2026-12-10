@@ -163,7 +163,7 @@ forme_reference_cible <- tar_target_raw(
   "forme_reference_territoires",
   bquote({
     reference_canonique
-    ecrire_reference_v2(reference_canonique)$chemin
+    ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique))$chemin
   }),
   format = "file"
 )
