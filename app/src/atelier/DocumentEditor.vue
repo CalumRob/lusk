@@ -366,6 +366,14 @@ const figureYAxis = computed<{ minimum: number; maximum: number } | null>(() => 
     : null
 })
 
+/** L'étendue de l'axe X du Nuage sélectionné : son repère peut basculer dessus (#1369 r15). */
+const figureXAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const axeX = selectedFigureModel()?.axes?.x
+  return axeX && typeof axeX.minimum === 'number' && typeof axeX.maximum === 'number'
+    ? { minimum: axeX.minimum, maximum: axeX.maximum }
+    : null
+})
+
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
 function insertFigure(spec: CahierFigureSpec) {
   const ed = editor.value
@@ -425,6 +433,7 @@ const toolbarState = computed(() => ({
   figureColourDomain: figureColourDomain.value,
   figureBarsAxis: figureBarsAxis.value,
   figureYAxis: figureYAxis.value,
+  figureXAxis: figureXAxis.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -602,6 +611,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-colour-domain="figureColourDomain"
         :figure-bars-axis="figureBarsAxis"
         :figure-y-axis="figureYAxis"
+        :figure-x-axis="figureXAxis"
         :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"

@@ -140,6 +140,7 @@ describe('schéma Figure Barres (#1369)', () => {
       repere,
     } as never))
     expect(nuage({ value: 42, axis: 'y' })).toBeNull()
+    expect(nuage({ value: 42, axis: 'x' })).toBeNull()
     expect(nuage({ value: 42 })).toBeNull()
     expect(nuage({ value: 'seuil' })).toContain('figure.repere.value')
     expect(nuage({ value: 42, axis: 'z' })).toContain('figure.repere.axis')

@@ -666,6 +666,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-colour-domain="editorRef!.toolbarState.figureColourDomain"
 :figure-bars-axis="editorRef!.toolbarState.figureBarsAxis"
                 :figure-y-axis="editorRef!.toolbarState.figureYAxis"
+                :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="(discovery ?? []) as any"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"

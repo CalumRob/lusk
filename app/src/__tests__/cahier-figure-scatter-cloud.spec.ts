@@ -400,6 +400,14 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     wrapper.unmount()
   })
 
+  it('un repère sur l’axe X dessine une ligne verticale dans le tracé (#1369 r15)', () => {
+    const { wrapper } = mountCloud({ repere: { axis: 'x', value: 15, label: 'Seuil X' } })
+    const ligne = wrapper.find('[data-repere] line')
+    expect(ligne.attributes('x1')).toBe(ligne.attributes('x2'))
+    expect(wrapper.find('[data-repere] text').text()).toBe('Seuil X')
+    wrapper.unmount()
+  })
+
   it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {
     const { wrapper } = mountCloud({ repere: { axis: 'y', value: 9999, label: 'Trop haut' } })
     const y1 = Number(wrapper.find('[data-repere] line').attributes('y1'))

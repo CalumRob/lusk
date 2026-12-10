@@ -75,6 +75,8 @@ const props = defineProps<{
   figureBarsAxis?: { minimum: number; maximum: number } | null
   /** L'étendue de l'axe Y d'un Nuage : son repère naît en son milieu (#1369). */
   figureYAxis?: { minimum: number; maximum: number } | null
+  /** L'étendue de l'axe X d'un Nuage : son repère peut basculer dessus (#1369 r15). */
+  figureXAxis?: { minimum: number; maximum: number } | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -149,15 +151,19 @@ const uniteBarres = computed(() => {
 const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
 const repere = computed(() => (estFigureBarres.value ? barsSpec.value?.repere ?? null : figureSpec.value?.repere ?? null))
 const axeRepere = computed(() => (estFigureBarres.value && barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
-/** L'unité affichée à côté de la valeur du repère : les Barres, sinon l'encodage Y du Nuage. */
+/** L'unité du repère : les Barres, sinon l'encodage de l'axe choisi du Nuage (#1369 r15). */
 const repereUnite = computed(() => {
   if (estFigureBarres.value) return uniteBarres.value
-  const celluleY = figureSpec.value?.encodings.y
-  if (!celluleY) return null
-  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleY.resource)
-  return celluleUnit(ressource as any, celluleY)
+  const celluleAxe = repere.value?.axis === 'x' ? figureSpec.value?.encodings.x : figureSpec.value?.encodings.y
+  if (!celluleAxe) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleAxe.resource)
+  return celluleUnit(ressource as any, celluleAxe)
 })
 const repereAxe = computed(() => (estFigureBarres.value ? props.figureBarsAxis ?? null : props.figureYAxis ?? null))
+/** Choix d'axe du repère : Nuage seulement (#1369 r15) ; les Barres restent sur l'axe de mesure. */
+const axesRepere = computed(() => (estFigureBarres.value
+  ? null
+  : { x: props.figureXAxis ?? null, y: props.figureYAxis ?? null }))
 function onRepereChange(valeur: FigureRepere | null): void {
   if (estFigureBarres.value) changerBarres({ repere: valeur })
   else emit('setFigureRepere', valeur)
@@ -757,6 +763,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 :unite="repereUnite"
                 :axe="repereAxe"
                 :axis="axeRepere"
+                :axes-choix="axesRepere"
                 @change="onRepereChange"
               />
             </div>

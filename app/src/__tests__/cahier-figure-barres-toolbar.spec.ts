@@ -276,4 +276,28 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await libelle.trigger('change')
     expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 50, label: 'Seuil', axis: 'y' }])
   })
+
+  it('le repère du Nuage choisit son axe : X vertical ou Y horizontal, libellé conservé (#1369 r15)', async () => {
+    const nuage: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
+      repere: { value: 30, label: 'Seuil', axis: 'y' },
+    }
+    const w = monter(nuage, {
+      figureYAxis: { minimum: 0, maximum: 100 },
+      figureXAxis: { minimum: 0, maximum: 200 },
+    })
+    expect(w.find('[data-axe="y"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-axe="x"]').attributes('aria-pressed')).toBe('false')
+    await w.find('[data-axe="x"]').trigger('click')
+    // Bascule : milieu du nouvel axe (100), libellé conservé.
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 100, label: 'Seuil', axis: 'x' }])
+    await w.setProps({ figureAttrs: { spec: { ...nuage, repere: { value: 100, label: 'Seuil', axis: 'x' } } } })
+    await w.find('[data-axe="y"]').trigger('click')
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 50, label: 'Seuil', axis: 'y' }])
+    // Les Barres, elles, n'ont pas le choix : pas de segmented d'axe.
+    const barres = monter(specBarres({ repere: { value: 7 } }))
+    expect(barres.find('[data-axe="x"]').exists()).toBe(false)
+    expect(barres.find('[data-axe="y"]').exists()).toBe(false)
+  })
 })
