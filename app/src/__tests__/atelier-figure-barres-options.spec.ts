@@ -149,6 +149,11 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     // Pas de pastille de légende ordinaire devant les entrées (#1369) : la
     // règle CSS `:has(.cahier-figure-legend-entry)` masque le ::before.
     expect(legende.element.matches(':has(.cahier-figure-legend-entry)')).toBe(true)
+    // Sans titre d'axe des catégories, sa rangée vide est masquée (#1369) :
+    // le nœud ne porte que le <br> de remplissage, ciblé par la règle CSS.
+    const axeX = wrapper.find('[data-figure-text="figureAxisX"]')
+    expect(axeX.exists()).toBe(true)
+    expect(axeX.element.querySelector(':only-child')?.tagName).toBe('BR')
     wrapper.unmount()
   })
 

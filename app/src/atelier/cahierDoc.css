@@ -138,6 +138,10 @@
   pointer-events: auto;
 }
 .cahier-doc .cahier-figure-text--axis-x { grid-area: axisx; margin-top: 4px; text-align: center; font: var(--type-figure-label); letter-spacing: var(--type-figure-label-tracking); text-transform: uppercase; color: var(--cahier-default, var(--text-secondary)); }
+/* Barres sans titre d'axe des catégories (le défaut) : pas de rangée vide
+   entre les étiquettes et la légende (#1369). Dès qu'un titre est écrit, la
+   rangée revient. Le nœud vide ne porte que le <br> de remplissage. */
+.cahier-doc [data-mark="bar"] .cahier-figure-text--axis-x:has(> br:only-child) { display: none; }
 /* Une Figure de Barres suit la grille du nuage : titre d'axe tourné dans le rail
    de gauche, titre X sous le dessin. Sa légende est le nœud de légende portant
    une entrée par clé (#1369) : glyphe carré de la teinte de la clé, hors texte,
