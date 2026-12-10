@@ -78,14 +78,32 @@ champ_ou_vide <- function(x) {
   ifelse(is.na(x), "", echapper_champ_reference(as.character(x)))
 }
 
+# L'ordre canonique des Ensembles de cibles : celui de
+# REFERENCE_V2_SETS_REQUIS. Exactement les cinq jeux sont requis (même
+# refus que le validateur) ; l'ordre déclaré par un descripteur ne change
+# ni la version ni la forme canonique rendue — seule l'identité des jeux
+# compte, jamais leur ordre de listing.
+ensembles_canoniques_reference <- function(ensembles) {
+  slugs <- vapply(ensembles, function(jeu) as.character(jeu$set_id[[1]]), "")
+  if (length(slugs) != length(REFERENCE_V2_SETS_REQUIS) ||
+      anyDuplicated(slugs) || !setequal(slugs, REFERENCE_V2_SETS_REQUIS)) {
+    fail_reference_v2("exactement les cinq Ensembles de cibles requis (",
+                      paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
+                      ") ; reçu : ", paste(slugs, collapse = ", "))
+  }
+  ensembles[match(REFERENCE_V2_SETS_REQUIS, slugs)]
+}
+
 # SHA-256 hex du flux canonique : ligne d'en-tête, une ligne T par territoire
 # (position, type, id, nom, les quatre appartenances — NA = champ vide),
-# puis par jeu (dans l'ordre du descripteur) une ligne S et une ligne M par
-# membre (position dans le jeu, position dans la référence). LF partout,
-# LF final. Les sources ne font PAS partie du flux : elles documentent les
-# faits sans changer l'alignement (une vintage requalifiée à faits égaux ne
-# périme aucune ressource).
+# puis par jeu — sérialisés dans l'ordre canonique des slugs
+# (REFERENCE_V2_SETS_REQUIS), quel que soit l'ordre déclaré — une ligne S
+# et une ligne M par membre (position dans le jeu, position dans la
+# référence). LF partout, LF final. Les sources ne font PAS partie du
+# flux : elles documentent les faits sans changer l'alignement (une
+# vintage requalifiée à faits égaux ne périme aucune ressource).
 version_canonique_reference <- function(territoires, ensembles) {
+  ensembles <- ensembles_canoniques_reference(ensembles)
   lignes_t <- paste("T", territoires$reference_position,
                     champ_ou_vide(territoires$territory_type),
                     champ_ou_vide(territoires$territory_id),
@@ -442,6 +460,9 @@ normaliser_reference_v2 <- function(territoires, descripteur) {
                       paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
                       ") ; reçu : ", paste(slugs, collapse = ", "))
   }
+  # La forme canonique rendue — comme la version — ordonne les jeux par
+  # slug canonique : l'ordre déclaré du descripteur n'est pas un fait.
+  ensembles <- ensembles_canoniques_reference(ensembles)
   sources <- normaliser_sources_reference(descripteur$sources)
   ids_sources <- vapply(sources, `[[`, "", "source_id")
   ids_attendus <- ids_sources_reference_v2()

@@ -71,6 +71,13 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   expect_true(all(c("sources_classes_densite", "fichier_classes_densite",
                     "classes_densite", "sources_classes_littoral",
                     "fichier_classes_littoral", "classes_littoral") %in% noms))
+  # #1358 PR2 : la Forme commune de la référence v2, produite depuis la
+  # référence canonique par symbole (jamais une cible de publication).
+  expect_true(all(c("reference_canonique",
+                    "forme_reference_territoires") %in% noms))
+  expect_true(any(grepl("ecrire_reference_v2\\(reference_canonique\\)",
+                        manifeste$command[manifeste$name ==
+                                            "forme_reference_territoires"])))
 })
 
 test_that("les seams se dispatchent sur les traits du descripteur, jamais sur les noms de thèmes", {

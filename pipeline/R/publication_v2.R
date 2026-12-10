@@ -1,10 +1,13 @@
 # publication_v2 ----------------------------------------------------------------
 # Publication de la Forme commune en base v2 (ADR-0053, #1356 PR2) : le seul
 # chemin fichier → base. `publish <resource>` remplace une ressource en UNE
-# transaction, après validation complète du fichier par le lecteur PR1
-# (`lire_forme_commune()`, forme alignée — aucune validation propre ici, sauf
-# les faits de liaison à la base vivante : version de référence, Ensemble de
-# cibles, dictionnaire des statuts).
+# transaction ; `publish-reference` (#1358 PR2, plus bas) remplace la
+# Référence territoriale vivante dans la même discipline (même verrou, une
+# transaction). Chaque forme est validée complètement par son lecteur PR1
+# (`lire_forme_commune()` / `lire_reference_v2()`) — aucune validation
+# propre ici, sauf les faits de liaison à la base vivante (pour une
+# ressource : version de référence, Ensemble de cibles, dictionnaire des
+# statuts ; pour la référence : garde des slugs référencés).
 #
 # Adaptation au schéma canonique (`inst/extdata/v2-schema.sql`, appliqué par
 # `installer_schema_v2()`, l'unique applier) :
@@ -78,6 +81,50 @@ v2_lire <- function(con, sql, params = list()) {
   on.exit(DBI::dbClearResult(q))
   if (length(params)) DBI::dbBind(q, params = params)
   DBI::dbFetch(q)
+}
+
+# --- Allocation d'ids des dictionnaires -----------------------------------------
+# Une seule implémentation du « prochain id » des petits dictionnaires du
+# schéma (source_version, source_set, target_set) : max() de la table
+# elle-même, lu sous le verrou advisory de publication (pas de séquences au
+# schéma). Les couples (table, colonne) sont fermés — ce sont les trois
+# sites d'allocation existants, aucun autre n'est prévisible. Appelé à
+# chaque insertion nouvelle : les lignes insérées plus tôt dans la même
+# transaction sont visibles sur la même connexion, donc jamais réallouées.
+v2_prochain_id <- function(con, table, colonne) {
+  attendues <- list(source_version = "source_version_id",
+                    source_set = "source_set_id",
+                    target_set = "target_set_id")
+  if (!is.character(table) || length(table) != 1L || is.na(table) ||
+      !(table %in% names(attendues)) ||
+      !identical(colonne, attendues[[table]])) {
+    fail_v2("allocation d'id non prévue pour « ", paste(table, collapse = ","),
+            ".", paste(colonne, collapse = ","), " »")
+  }
+  n <- v2_lire(con, paste0(
+    "SELECT COALESCE(max(", DBI::dbQuoteIdentifier(con, colonne),
+    "), 0)::int n FROM ", DBI::dbQuoteIdentifier(con, table)))
+  as.integer(n$n[[1]]) + 1L
+}
+
+# Le schéma v2 est-il installé dans le schéma courant ? `publish-reference`
+# (et son lecteur) l'exigent et refusent sinon — jamais de DDL hors
+# `installer_schema_v2()` (l'unique applier). Contrôle par le catalogue,
+# tables attendues en paramètre (constantes internes).
+v2_verifier_tables_v2 <- function(
+    con, tables = c("reference_info", "territory", "target_set",
+                    "target_set_member", "resource")) {
+  presentes <- as.character(v2_lire(con, paste0(
+    "SELECT table_name FROM information_schema.tables ",
+    "WHERE table_schema = current_schema()"))$table_name)
+  manquantes <- setdiff(tables, presentes)
+  if (length(manquantes)) {
+    fail_v2("schéma v2 non installé dans « ", paste(
+      v2_lire(con, "SELECT current_schema() AS s")$s[[1]]),
+      " » (tables manquantes : ", paste(manquantes, collapse = ", "),
+      ") : installer d'abord avec install-schema")
+  }
+  invisible(TRUE)
 }
 
 # --- Installation du schéma (l'unique applier de v2-schema.sql) ----------------
@@ -385,8 +432,6 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     map_v <- stats::setNames(as.integer(existant_v$source_version_id),
                              cle_v(existant_v$source_id,
                                    existant_v$vintage_id))
-    prochain_id <- if (nrow(existant_v)) max(as.integer(
-      existant_v$source_version_id)) else 0L
     id_version_canon <- integer(nrow(sources_canon))
     for (i in seq_len(nrow(sources_canon))) {
       v <- sources_canon[i, ]
@@ -413,7 +458,8 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
         }
         id_version_canon[i] <- unname(map_v[cle])
       } else {
-        prochain_id <- prochain_id + 1L
+        prochain_id <- v2_prochain_id(con, "source_version",
+                                      "source_version_id")
         if (prochain_id > 32767L) {
           fail_v2("dictionnaire source_version épuisé (smallint)")
         }
@@ -443,19 +489,17 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
         map_jeu[[cle_jeu(par_jeu[[nm]])]] <- as.integer(nm)
       }
     }
-    # Allocations par max() lu dans les tables elles-mêmes, sous le verrou
-    # advisory (pas de séquences au schéma) : un jeu orphelin sans membre
-    # garde son id et ne peut pas être réalloué — les jeux vides ne sont
-    # jamais créés ici (chaque jeu inséré reçoit ses membres dans la même
-    # transaction), mais un orphelin manuel ne casse rien.
-    prochain_jeu <- as.integer(v2_lire(con, paste0(
-      "SELECT COALESCE(max(source_set_id), 0)::int n FROM source_set"))$n[[1]])
+    # Allocations par `v2_prochain_id()` (max() des tables, sous le verrou
+    # advisory) : un jeu orphelin sans membre garde son id et ne peut pas
+    # être réalloué — les jeux vides ne sont jamais créés ici (chaque jeu
+    # inséré reçoit ses membres dans la même transaction), mais un orphelin
+    # manuel ne casse rien.
     id_jeu_canon <- integer(length(jeux_canon))
     for (j in seq_along(jeux_canon)) {
       ids_db <- sort(id_version_canon[jeux_canon[[j]]])
       cle <- cle_jeu(ids_db)
       if (is.null(map_jeu[[cle]])) {
-        prochain_jeu <- prochain_jeu + 1L
+        prochain_jeu <- v2_prochain_id(con, "source_set", "source_set_id")
         if (prochain_jeu > 32767L) {
           fail_v2("dictionnaire source_set épuisé (smallint)")
         }
@@ -589,6 +633,316 @@ publier_ressource_v2 <- function(resource_id, hash = NULL,
   publier_forme_v2(con, res$chemin, hash_attendu = res$hash,
                    resource_id_attendu = resource_id,
                    dry_run = dry_run)
+}
+
+# --- Résolution du fichier de la référence ---------------------------------------
+
+# Miroir de `resoudre_forme_v2()` pour la référence : hash explicite ou
+# `courant.txt`, sous `<repertoire>/reference_territoires/` (l'id du
+# répertoire du producteur, REFERENCE_V2_REPERTOIRE_ID).
+resoudre_reference_v2 <- function(hash = NULL,
+                                  repertoire = repertoire_formes_v2()) {
+  dossier <- file.path(repertoire, REFERENCE_V2_REPERTOIRE_ID)
+  if (is.null(hash)) {
+    pointeur <- file.path(dossier, "courant.txt")
+    if (!file.exists(pointeur)) {
+      fail_v2("courant.txt introuvable pour la référence dans ", dossier,
+              " : publier avec un hash explicite")
+    }
+    hash <- trimws(readLines(pointeur, warn = FALSE)[[1]])
+  }
+  if (!grepl("^[0-9a-f]{64}$", hash)) {
+    fail_v2("hash invalide (SHA-256 hex attendu) : « ", hash, " »")
+  }
+  chemin <- file.path(dossier, paste0(hash, ".parquet"))
+  descripteur_chemin <- file.path(dossier, paste0(hash, ".descriptor.json"))
+  if (!file.exists(chemin)) fail_v2("Référence introuvable : ", chemin)
+  if (!file.exists(descripteur_chemin)) {
+    fail_v2("descripteur introuvable : ", descripteur_chemin)
+  }
+  list(chemin = chemin, descripteur_chemin = descripteur_chemin, hash = hash)
+}
+
+# --- Publish de la référence ------------------------------------------------------
+# `publier_reference_v2(con, chemin, descripteur_chemin, ...)` : le seul
+# chemin fichier → base de la Référence territoriale vivante (#1358 PR2,
+# note §4) — même script, même verrou advisory (même clé que `publish`),
+# une transaction. La validation du fichier est celle du lecteur PR1
+# (`lire_reference_v2()`, validateur partagé) : aucune validation propre
+# ici, sauf les faits de liaison à la base vivante (garde des slugs
+# référencés). Le schéma doit déjà être installé (`install-schema`, jamais
+# de DDL ici). Étapes, toutes sous le verrou pris en premier énoncé :
+# lectures vivantes, chemin rapide (version + comptes égaux ⇒ no-op),
+# garde des slugs disparus référencés par une ressource, puis remplacement
+# (membres + territoires supprimés, lignes insérées dans l'ordre des
+# positions, `target_set` upserté en préservant les ids par slug, membres
+# insérés, `reference_info` upserté singleton). Les lignes `resource` ne
+# sont jamais touchées : sur changement de version elles deviennent
+# périmées (`reference_version` ≠ vivante) et le reçu imprime leur compte
+# — republier chaque ressource est la récupération (ADR-0053 décision 4).
+# `dry_run` fait les mêmes lectures et gardes sous le verrou, puis annule.
+# Tout échec ⇒ rollback, référence vivante intacte, erreur bruyante.
+publier_reference_v2 <- function(con, chemin, descripteur_chemin = NULL,
+                                 hash_attendu = NULL, dry_run = FALSE) {
+  t0 <- proc.time()[["elapsed"]]
+  if (!file.exists(chemin)) fail_v2("Référence introuvable : ", chemin)
+  compagnon <- sub("\\.parquet$", ".descriptor.json", chemin)
+  if (identical(compagnon, chemin)) {
+    fail_v2("le chemin doit finir par .parquet : ", chemin)
+  }
+  # Le descripteur passé (par le résolveur/CLI) doit être le compagnon du
+  # Parquet : `lire_reference_v2()` relit la paire par ce chemin, un
+  # descripteur ailleurs serait silencieusement ignoré.
+  if (!is.null(descripteur_chemin)) {
+    equivalents <- tryCatch(
+      identical(normalizePath(descripteur_chemin, winslash = "/",
+                              mustWork = FALSE),
+                normalizePath(compagnon, winslash = "/", mustWork = FALSE)),
+      error = function(e) identical(descripteur_chemin, compagnon))
+    if (!isTRUE(equivalents)) {
+      fail_v2("descripteur_chemin doit être le descripteur compagnon de ",
+              "chemin (", compagnon, ") : reçu ", descripteur_chemin)
+    }
+    compagnon <- descripteur_chemin
+  }
+  if (!file.exists(compagnon)) {
+    fail_v2("descripteur introuvable : ", compagnon)
+  }
+  hash <- sha256_fichier(c(chemin, compagnon))
+  souche <- sub("\\.parquet$", "", basename(chemin))
+  if (!is.null(hash_attendu) && !identical(hash_attendu, hash)) {
+    fail_v2("hash incohérent : attendu ", hash_attendu,
+            ", calculé ", hash)
+  }
+  if (grepl("^[0-9a-f]{64}$", souche) && !identical(souche, hash)) {
+    fail_v2("hash incohérent avec le nom de fichier : ", souche,
+            " ≠ ", hash)
+  }
+  # Validation complète du fichier par le lecteur PR1 — la seule.
+  canon <- lire_reference_v2(chemin)
+  terr <- canon$territoires
+  desc <- canon$descripteur
+  version_nouvelle <- desc$reference_version
+  nb_membres_fichier <- sum(vapply(desc$sets, function(j) length(j$membres),
+                                   0L))
+  DBI::dbBegin(con)
+  ouverte <- TRUE
+  recu <- tryCatch({
+    # PREMIER énoncé de la transaction : le même verrou advisory que
+    # `publish` — un remplacement de référence ne s'entremêle jamais avec
+    # une publication de ressource lisant l'ancienne référence.
+    v2_lire(con, sprintf("SELECT pg_advisory_xact_lock(%d)",
+                         cle_verrou_publication_v2()))
+    v2_verifier_tables_v2(con)
+    # Lectures vivantes, toutes sous le verrou.
+    info <- v2_lire(con, "SELECT version FROM reference_info WHERE id = 1")
+    if (nrow(info) > 1L) {
+      fail_v2("reference_info multiple : singleton attendu")
+    }
+    version_vivante <- if (nrow(info) == 1L) {
+      as.character(info$version[[1]])
+    } else {
+      NA_character_
+    }
+    nb_territoires_vivant <- as.integer(v2_lire(
+      con, "SELECT count(*)::int n FROM territory")$n[[1]])
+    nb_membres_vivant <- as.integer(v2_lire(
+      con, "SELECT count(*)::int n FROM target_set_member")$n[[1]])
+    jeux_vivants <- v2_lire(con, paste0(
+      "SELECT target_set_id, set_id FROM target_set"))
+    nb_jeux_vivant <- nrow(jeux_vivants)
+    id_par_slug_vivant <- if (nb_jeux_vivant) {
+      stats::setNames(as.integer(jeux_vivants$target_set_id),
+                      as.character(jeux_vivants$set_id))
+    } else {
+      stats::setNames(integer(0), character(0))
+    }
+    slugs_references <- as.character(v2_lire(con, paste0(
+      "SELECT DISTINCT ts.set_id AS set_id FROM resource r ",
+      "JOIN target_set ts ON ts.target_set_id = r.target_set_id"))$set_id)
+    # Les ressources ne sont jamais touchées ici : ce compte est le même
+    # avant et après la transaction (reçu de la dette de republication).
+    ressources_perimees <- as.integer(v2_lire(con, paste0(
+      "SELECT count(*)::int n FROM resource ",
+      "WHERE reference_version <> $1"), list(version_nouvelle))$n[[1]])
+    recu_local <- list(hash = hash, chemin = chemin,
+                       descripteur_chemin = compagnon,
+                       reference_version = version_nouvelle,
+                       version_precedente = version_vivante,
+                       territoires = nrow(terr),
+                       ensembles = length(desc$sets),
+                       membres = nb_membres_fichier,
+                       ressources_perimees = ressources_perimees,
+                       dry_run = isTRUE(dry_run), deja_publie = FALSE)
+    # Chemin rapide : même version (hash des faits — contenu égal par
+    # construction) et même comptes vivants que le fichier.
+    deja <- !is.na(version_vivante) &&
+      identical(version_vivante, version_nouvelle) &&
+      identical(nb_territoires_vivant, as.integer(nrow(terr))) &&
+      identical(nb_membres_vivant, as.integer(nb_membres_fichier)) &&
+      identical(as.integer(nb_jeux_vivant), as.integer(length(desc$sets)))
+    if (deja) {
+      recu_local$deja_publie <- TRUE
+      DBI::dbCommit(con)
+      ouverte <- FALSE
+      recu_local
+    } else {
+      # Garde des slugs disparus : un slug vivant absent du fichier que
+      # des lignes `resource` référencent ne peut pas disparaître (FK et
+      # alignement de la ressource) ; un slug disparu non référencé est
+      # supprimé avec le reste.
+      slugs_fichier <- vapply(desc$sets, `[[`, "", "set_id")
+      slugs_disparus <- setdiff(names(id_par_slug_vivant), slugs_fichier)
+      references_disparus <- intersect(slugs_disparus, slugs_references)
+      if (length(references_disparus)) {
+        fail_v2("Ensemble(s) de cibles référencé(s) par une ressource ",
+                "publiée absent(s) du fichier : ",
+                paste(references_disparus, collapse = ", "))
+      }
+      if (isTRUE(dry_run)) {
+        DBI::dbRollback(con)
+        ouverte <- FALSE
+        recu_local
+      } else {
+        v2_executer(con, "DELETE FROM target_set_member")
+        v2_executer(con, "DELETE FROM territory")
+        DBI::dbWriteTable(con, "territory", terr[, REFERENCE_V2_COLONNES,
+                                                  drop = FALSE],
+                          append = TRUE, row.names = FALSE)
+        # target_set : ids préservés par slug pour les survivants, frais
+        # (`v2_prochain_id()`) pour les nouveaux — alloués AVANT la
+        # suppression des disparus, pour ne jamais réutiliser l'id d'un
+        # slug qui vient de disparaître dans cette même transaction.
+        id_par_slug <- id_par_slug_vivant
+        for (jeu in desc$sets) {
+          if (!(jeu$set_id %in% names(id_par_slug))) {
+            nouvel_id <- v2_prochain_id(con, "target_set", "target_set_id")
+            if (nouvel_id > 32767L) {
+              fail_v2("dictionnaire target_set épuisé (smallint)")
+            }
+            v2_executer(con, paste0(
+              "INSERT INTO target_set (target_set_id, set_id) ",
+              "VALUES ($1, $2)"),
+              list(as.integer(nouvel_id), jeu$set_id))
+            id_par_slug[jeu$set_id] <- as.integer(nouvel_id)
+          }
+        }
+        for (slug in slugs_disparus) {
+          v2_executer(con, "DELETE FROM target_set WHERE set_id = $1",
+                      list(slug))
+        }
+        position_de <- stats::setNames(terr$reference_position,
+                                       terr$territory_id)
+        lignes_membres <- do.call(rbind, lapply(desc$sets, function(jeu) {
+          data.frame(
+            target_set_id = as.integer(unname(id_par_slug[jeu$set_id])),
+            set_position = seq.int(0L, length(jeu$membres) - 1L),
+            reference_position = as.integer(unname(
+              position_de[jeu$membres])),
+            stringsAsFactors = FALSE)
+        }))
+        rownames(lignes_membres) <- NULL
+        DBI::dbWriteTable(con, "target_set_member", lignes_membres,
+                          append = TRUE, row.names = FALSE)
+        v2_executer(con, paste0(
+          "INSERT INTO reference_info (id, version) VALUES (1, $1) ",
+          "ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version"),
+          list(version_nouvelle))
+        nb_territoires_apres <- as.integer(v2_lire(
+          con, "SELECT count(*)::int n FROM territory")$n[[1]])
+        nb_membres_apres <- as.integer(v2_lire(
+          con, "SELECT count(*)::int n FROM target_set_member")$n[[1]])
+        if (!identical(nb_territoires_apres, as.integer(nrow(terr))) ||
+            !identical(nb_membres_apres, as.integer(nb_membres_fichier))) {
+          fail_v2("remplacement incomplet : ", nb_territoires_apres,
+                  " territoires et ", nb_membres_apres,
+                  " membres en base, attendus ", nrow(terr), " et ",
+                  nb_membres_fichier)
+        }
+        DBI::dbCommit(con)
+        ouverte <- FALSE
+        recu_local
+      }
+    }
+  }, error = function(e) {
+    if (isTRUE(ouverte)) try(DBI::dbRollback(con), silent = TRUE)
+    stop(conditionMessage(e), call. = FALSE)
+  })
+  recu$duree_secondes <- proc.time()[["elapsed"]] - t0
+  if (isTRUE(recu$deja_publie)) {
+    cat("publish-reference ", substr(version_nouvelle, 1, 12),
+        " déjà publiée (territoires=", recu$territoires,
+        " ensembles=", recu$ensembles, " membres=", recu$membres,
+        " ressources périmées=", recu$ressources_perimees, ")\n", sep = "")
+  } else if (isTRUE(recu$dry_run)) {
+    cat("publish-reference (dry-run) ", substr(version_nouvelle, 1, 12),
+        " territoires=", recu$territoires,
+        " ensembles=", recu$ensembles, " membres=", recu$membres,
+        " ressources périmées=", recu$ressources_perimees, "\n", sep = "")
+  } else {
+    cat("publish-reference ", substr(version_nouvelle, 1, 12),
+        " territoires=", recu$territoires,
+        " ensembles=", recu$ensembles, " membres=", recu$membres,
+        " ressources périmées=", recu$ressources_perimees,
+        sprintf(" (%.2fs)\n", recu$duree_secondes), sep = "")
+  }
+  invisible(recu)
+}
+
+# `lire_reference_publiee_v2(con)` : le jumeau base du lecteur fichier
+# (`lire_reference_v2()`, le motif `lire_ressource_v2()`). Rend
+# list(territoires, descripteur) dans la forme canonique du validateur
+# PR1 — territoires par position, ensembles rangés dans l'ordre canonique
+# des slugs (REFERENCE_V2_SETS_REQUIS, par match() après lecture par
+# target_set_id : l'ordre d'allocation des ids en base n'est pas un fait
+# et ne doit ni diverger de la forme fichier ni fausser la version
+# recalculée, elle-même définie sur l'ordre canonique), membres dans
+# l'ordre du jeu. Les `sources` ne sont PAS
+# rendues : elles vivent dans le sidecar seul, jamais en base (contrat
+# #1358) — l'égalité avec la forme du fichier se juge donc descripteur
+# privé de `sources`. Les normaliseurs PR1 partagés revalident les pièces
+# relues et la version stockée est recalculée et comparée.
+lire_reference_publiee_v2 <- function(con) {
+  v2_verifier_tables_v2(con, tables = c("reference_info", "territory",
+                                       "target_set", "target_set_member"))
+  version <- v2_lire_reference_info(con)
+  terr_brut <- v2_lire(con, paste0(
+    "SELECT ", paste(REFERENCE_V2_COLONNES, collapse = ", "),
+    " FROM territory ORDER BY reference_position"))
+  if (!nrow(terr_brut)) {
+    fail_v2("référence publiée sans aucun territoire en base")
+  }
+  terr <- normaliser_territoires_reference(as.data.frame(terr_brut))
+  jeux <- v2_lire(con, paste0(
+    "SELECT target_set_id, set_id FROM target_set ORDER BY target_set_id"))
+  ensembles_brut <- lapply(seq_len(nrow(jeux)), function(i) {
+    list(set_id = as.character(jeux$set_id[[i]]),
+         membres = v2_lire_membres_jeu(
+           con, as.integer(jeux$target_set_id[[i]])))
+  })
+  ensembles <- normaliser_ensembles_reference(ensembles_brut, terr)
+  slugs <- vapply(ensembles, `[[`, "", "set_id")
+  if (!setequal(slugs, REFERENCE_V2_SETS_REQUIS)) {
+    fail_v2("Ensembles de cibles publiés incohérents : exactement les ",
+            "cinq requis (", paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
+            ") ; reçu : ", paste(slugs, collapse = ", "))
+  }
+  # Lecture par target_set_id ci-dessus, rendu dans l'ordre canonique.
+  ensembles <- ensembles_canoniques_reference(ensembles)
+  version_calculee <- version_canonique_reference(terr, ensembles)
+  if (!identical(version, version_calculee)) {
+    fail_v2("version publiée incohérente : reference_info ",
+            version, ", recalculée ", version_calculee)
+  }
+  list(
+    territoires = terr,
+    descripteur = list(
+      format_version = REFERENCE_V2_FORMAT,
+      reference_version = version,
+      territory_count = as.integer(nrow(terr)),
+      sets = ensembles
+    )
+  )
 }
 
 # --- Lecteur de la base publiée -------------------------------------------------

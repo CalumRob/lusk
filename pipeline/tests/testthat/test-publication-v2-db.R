@@ -35,6 +35,18 @@ test_that("égalité canonique des descripteurs : ordre des clés libre", {
   expect_false(descripteurs_forme_egaux(a, c))
 })
 
+test_that("v2_prochain_id refuse les couples hors liste fermée, NULL compris", {
+  expect_error(v2_prochain_id(NULL, NULL, "target_set_id"), "allocation")
+  expect_error(v2_prochain_id(NULL, NA_character_, "target_set_id"),
+               "allocation")
+  expect_error(v2_prochain_id(NULL, "target_set", NULL), "allocation")
+  expect_error(v2_prochain_id(NULL, "inconnue", "target_set_id"), "allocation")
+  expect_error(v2_prochain_id(NULL, "target_set", "source_set_id"),
+               "allocation")
+  expect_error(v2_prochain_id(NULL, c("target_set", "source_set"),
+                              "target_set_id"), "allocation")
+})
+
 test_that("le nom de schéma v2 est validé avant tout SQL", {
   expect_identical(valider_nom_schema_v2("v2t_abc123"), "v2t_abc123")
   expect_identical(valider_nom_schema_v2("public"), "public")
@@ -50,7 +62,7 @@ test_that("le nom de schéma v2 est validé avant tout SQL", {
 
 v2t_schemas <- list()
 
-nouveau_schema_v2t <- function() {
+nouveau_schema_v2t <- function(avec_fixture = TRUE) {
   v2_garde_locale()
   schema <- paste0("v2t_", gsub("[^a-z0-9]", "",
                                 tolower(basename(tempfile("")))))
@@ -60,7 +72,11 @@ nouveau_schema_v2t <- function() {
                                         DBI::dbQuoteIdentifier(admin, schema))))
   con <- v2_connexion_test(schema)
   installer_schema_v2(con)
-  charger_reference_v2(con, v2t_territoire(), "test-v1", v2t_ensembles())
+  # Les tests publish-reference (#1358 PR2) partent d'un schéma installé
+  # mais sans référence fixture : ils publient par le vrai chemin.
+  if (isTRUE(avec_fixture)) {
+    charger_reference_v2(con, v2t_territoire(), "test-v1", v2t_ensembles())
+  }
   v2t_schemas <<- c(v2t_schemas, list(list(schema = schema, con = con)))
   list(schema = schema, con = con)
 }
@@ -151,6 +167,84 @@ v2t_verifier <- function(con, res, ordre) {
   expect_identical(lu$content_hash, res$hash)
   expect_identical(lu$reference_version, desc_fichier$reference_version)
   invisible(lu)
+}
+
+# --- publish-reference (#1358 PR2) ---------------------------------------------
+# Fichier synthétique construit avec l'écrivain PR1 depuis l'adaptateur
+# (8 territoires : une île sans EPCI, un EPCI de pluralité « 29 » portée
+# telle quelle par le producteur — l'adaptateur ne recalcule rien).
+v2t_reference_mini <- function(nom_22001 = "Allineuc") {
+  tibble::tibble(
+    territoire = c("29001", "53", "22002", "29", "29083",
+                   "200000001", "22001", "22"),
+    type = c("commune", "region", "commune", "departement", "commune",
+             "epci", "commune", "departement"),
+    nom = c("Brest", "Bretagne", "Andel", "Finistère", "Île-de-Sein",
+            "CC Test", "Allineuc", "Côtes-d'Armor"),
+    departement = c("29", NA, "22", "29", "29", "29", "22", "22"),
+    epci = c("200000001", NA, "200000001", NA, NA, NA, "200000001", NA),
+    classe_densite_code = c("1", NA, "5", NA, "7", NA, "7", NA),
+    littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA)
+  )
+}
+
+v2t_fichier_reference <- function(repertoire, nom_22001 = "Allineuc") {
+  mini <- v2t_reference_mini(nom_22001)
+  mini$nom[mini$territoire == "22001"] <- nom_22001
+  ecrire_reference_v2(reference_v2_depuis_canonique(mini),
+                      repertoire = repertoire)
+}
+
+# La forme du fichier privée de `sources` : elles vivent dans le sidecar
+# seul, jamais en base — c'est à cette forme que le lecteur publié doit
+# être identique (territoires, ensembles, version).
+v2t_reference_attendue <- function(chemin) {
+  attendu <- lire_reference_v2(chemin)
+  attendu$descripteur$sources <- NULL
+  attendu
+}
+
+# Dump brut des tables de la référence vivante (+ resource) : la preuve
+# « inchangée » des refus, y compris quand l'état vivant ne respecte pas
+# le contrat du lecteur publié (slug supplémentaire en base).
+v2t_dump_reference <- function(con) {
+  list(
+    info = DBI::dbGetQuery(con, paste0(
+      "SELECT id, version FROM reference_info ORDER BY id")),
+    territoires = DBI::dbGetQuery(con, paste0(
+      "SELECT reference_position, territory_type, territory_id, name, ",
+      "department_id, epci_id, density_class_code, littoral_code ",
+      "FROM territory ORDER BY reference_position")),
+    jeux = DBI::dbGetQuery(con, paste0(
+      "SELECT target_set_id, set_id FROM target_set ",
+      "ORDER BY target_set_id")),
+    membres = DBI::dbGetQuery(con, paste0(
+      "SELECT target_set_id, set_position, reference_position ",
+      "FROM target_set_member ORDER BY target_set_id, set_position")),
+    ressources = DBI::dbGetQuery(con, paste0(
+      "SELECT resource_id, target_set_id, content_hash, ",
+      "reference_version, row_count, element_count FROM resource ",
+      "ORDER BY resource_id"))
+  )
+}
+
+# Paire falsifiée au hash recalculé : seuls les contrôles de contenu du
+# lecteur PR1 peuvent la refuser (le hash de nom, lui, est cohérent).
+v2t_fichier_reference_falsifie <- function(recu, modif, repertoire) {
+  dir.create(repertoire, recursive = TRUE, showWarnings = FALSE)
+  desc <- jsonlite::fromJSON(recu$descripteur_chemin, simplifyVector = FALSE)
+  desc <- modif(desc)
+  p <- file.path(repertoire, "forme.parquet")
+  d <- file.path(repertoire, "forme.descriptor.json")
+  file.copy(recu$chemin, p, overwrite = TRUE)
+  writeLines(jsonlite::toJSON(desc, auto_unbox = TRUE, na = "null",
+                              pretty = TRUE), d)
+  h <- sha256_fichier(c(p, d))
+  p2 <- file.path(repertoire, paste0(h, ".parquet"))
+  d2 <- file.path(repertoire, paste0(h, ".descriptor.json"))
+  file.rename(p, p2)
+  file.rename(d, d2)
+  list(chemin = p2, descripteur_chemin = d2, hash = h)
 }
 
 test_that("valeur simple et composable : aller-retour exact en base", {
@@ -469,6 +563,282 @@ test_that("publishes concurrents sérialisés : le second attend le verrou, les 
 test_that("installer_schema_v2 refuse une seconde installation", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   expect_error(installer_schema_v2(s$con))
+})
+
+test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  f1 <- v2t_fichier_reference(rep)
+  attendu <- v2t_reference_attendue(f1$chemin)
+
+  # Dry-run : lectures et gardes sous le verrou, puis annulation — le
+  # schéma installé reste sans référence.
+  recu_sec <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
+                                  hash_attendu = f1$hash, dry_run = TRUE)
+  expect_true(isTRUE(recu_sec$dry_run))
+  expect_false(isTRUE(recu_sec$deja_publie))
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM reference_info")$n), 0L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM territory")$n), 0L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM target_set")$n), 0L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM target_set_member")$n), 0L)
+
+  recu <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
+                              hash_attendu = f1$hash)
+  expect_false(isTRUE(recu$deja_publie))
+  expect_identical(recu$reference_version, attendu$descripteur$reference_version)
+  expect_identical(recu$ressources_perimees, 0L)
+
+  lu <- lire_reference_publiee_v2(s$con)
+  expect_identical(lu, attendu)
+  expect_identical(lu$territoires, attendu$territoires)
+  expect_identical(lu$descripteur$sets, attendu$descripteur$sets)
+  expect_true(is.na(lu$territoires$epci_id[
+    lu$territoires$territory_id == "29083"]))
+
+  # Singleton reference_info + comptes cohérents avec le fichier.
+  info <- DBI::dbGetQuery(s$con, "SELECT id, version FROM reference_info")
+  expect_identical(nrow(info), 1L)
+  expect_identical(as.integer(info$id), 1L)
+  expect_identical(as.character(info$version),
+                   attendu$descripteur$reference_version)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM territory")$n), 8L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM target_set")$n), 5L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM target_set_member")$n),
+    sum(vapply(attendu$descripteur$sets, function(j) length(j$membres), 0L)))
+
+  # Chemin rapide : même fichier, aucun changement dans les tables.
+  avant <- v2t_dump_reference(s$con)
+  recu2 <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
+                               hash_attendu = f1$hash)
+  expect_true(isTRUE(recu2$deja_publie))
+  expect_identical(v2t_dump_reference(s$con), avant)
+  expect_identical(lire_reference_publiee_v2(s$con), attendu)
+
+  # Dry-run d'un CHANGEMENT après publication réelle : le dump complet —
+  # jeux de cibles et membres compris — reste inchangé.
+  f2sec <- v2t_fichier_reference(rep, nom_22001 = "Allineuc-sur-Mer")
+  recu_sec2 <- publier_reference_v2(s$con, f2sec$chemin,
+                                   f2sec$descripteur_chemin, dry_run = TRUE)
+  expect_true(isTRUE(recu_sec2$dry_run))
+  expect_false(isTRUE(recu_sec2$deja_publie))
+  expect_identical(recu_sec2$ressources_perimees, 0L)
+  expect_identical(v2t_dump_reference(s$con), avant)
+})
+
+test_that("publish-reference : les refus laissent la référence vivante intacte", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  f1 <- v2t_fichier_reference(rep)
+  publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
+                      hash_attendu = f1$hash)
+  avant <- v2t_dump_reference(s$con)
+
+  expect_error(publier_reference_v2(
+    s$con, f1$chemin, f1$descripteur_chemin,
+    hash_attendu = paste(rep("0", 64), collapse = "")), "hash")
+  expect_identical(v2t_dump_reference(s$con), avant)
+
+  faux_v <- v2t_fichier_reference_falsifie(
+    f1, function(d) {
+      d$reference_version <- paste(rep("0", 64), collapse = ""); d
+    }, file.path(rep, "faux-version"))
+  expect_error(publier_reference_v2(s$con, faux_v$chemin,
+                                    faux_v$descripteur_chemin),
+               "reference_version incohérente")
+  expect_identical(v2t_dump_reference(s$con), avant)
+
+  faux_m <- v2t_fichier_reference_falsifie(
+    f1, function(d) {
+      d$sets[[2]]$members <- c(d$sets[[2]]$members, "99999"); d
+    }, file.path(rep, "faux-membre"))
+  expect_error(publier_reference_v2(s$con, faux_m$chemin,
+                                    faux_m$descripteur_chemin),
+               "hors de la référence")
+  expect_identical(v2t_dump_reference(s$con), avant)
+
+  # Garde des slugs : un jeu hors fichier référencé par une ligne
+  # resource (construit ici : id frais, un membre, une ressource).
+  extra_id <- v2_prochain_id(s$con, "target_set", "target_set_id")
+  expect_identical(extra_id, 6L)
+  DBI::dbExecute(s$con, sprintf(paste0(
+    "INSERT INTO target_set (target_set_id, set_id) ",
+    "VALUES (%d, 'ancien_jeu')"), extra_id))
+  DBI::dbExecute(s$con, sprintf(paste0(
+    "INSERT INTO target_set_member (target_set_id, set_position, ",
+    "reference_position) VALUES (%d, 0, 0)"), extra_id))
+  DBI::dbExecute(s$con, sprintf(paste0(
+    "INSERT INTO resource (resource_id, target_set_id, descriptor, ",
+    "content_hash, reference_version, row_count, element_count) ",
+    "VALUES ('ressource_extra', %d, '{}'::jsonb, '%s', ",
+    "'ancienne-version', 1, 1)"),
+    extra_id, paste(rep("0", 64), collapse = "")))
+  avant_garde <- v2t_dump_reference(s$con)
+  f2 <- v2t_fichier_reference(rep, nom_22001 = "Allineuc-sur-Mer")
+  expect_error(publier_reference_v2(s$con, f2$chemin, f2$descripteur_chemin),
+               "ancien_jeu")
+  expect_identical(v2t_dump_reference(s$con), avant_garde)
+
+  # Le même slug, désréférencé : il disparaît avec le remplacement.
+  DBI::dbExecute(s$con,
+                 "DELETE FROM resource WHERE resource_id = 'ressource_extra'")
+  recu2 <- publier_reference_v2(s$con, f2$chemin, f2$descripteur_chemin)
+  expect_false(isTRUE(recu2$deja_publie))
+  slugs <- DBI::dbGetQuery(s$con,
+                           "SELECT set_id FROM target_set")$set_id
+  expect_false("ancien_jeu" %in% as.character(slugs))
+  expect_identical(lire_reference_publiee_v2(s$con),
+                   v2t_reference_attendue(f2$chemin))
+})
+
+test_that("publish-reference : un échec en pleine transaction annule tout", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  f1 <- v2t_fichier_reference(rep)
+  publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin)
+  avant <- v2t_dump_reference(s$con)
+  DBI::dbExecute(s$con, paste(
+    "CREATE OR REPLACE FUNCTION v2t_boum_ref() RETURNS trigger AS $$",
+    "BEGIN RAISE EXCEPTION 'sabotage test'; END; $$ LANGUAGE plpgsql"))
+  DBI::dbExecute(s$con, paste(
+    "CREATE TRIGGER v2t_sabotage_ref BEFORE INSERT ON territory",
+    "FOR EACH ROW EXECUTE FUNCTION v2t_boum_ref()"))
+  f2 <- v2t_fichier_reference(rep, nom_22001 = "Allineuc-sur-Mer")
+  expect_error(publier_reference_v2(s$con, f2$chemin, f2$descripteur_chemin),
+               "sabotage test")
+  DBI::dbExecute(s$con, "DROP TRIGGER IF EXISTS v2t_sabotage_ref ON territory")
+  DBI::dbExecute(s$con, "DROP FUNCTION IF EXISTS v2t_boum_ref()")
+  expect_identical(v2t_dump_reference(s$con), avant)
+  expect_identical(lire_reference_publiee_v2(s$con),
+                   v2t_reference_attendue(f1$chemin))
+})
+
+test_that("changement de version : la ressource publiée est périmée, intacte", {
+  s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  ids_avant <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT set_id, target_set_id FROM target_set ORDER BY target_set_id"))
+  map_avant <- stats::setNames(as.integer(ids_avant$target_set_id),
+                               as.character(ids_avant$set_id))
+  max_avant <- max(map_avant)
+
+  cellules <- v2t_avec_jeu(tibble::tibble(
+    cible = v2t_tous, valeur = as.numeric(1:6), statut = rep("measured", 6)))
+  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, rep)
+  publier_forme_v2(s$con, r1$chemin)
+  ligne_resource <- function() DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id, target_set_id, content_hash, ",
+    "reference_version FROM resource WHERE resource_id = 'densite'"))
+  avant_res <- ligne_resource()
+  expect_identical(as.character(avant_res$reference_version), "test-v1")
+
+  f1 <- v2t_fichier_reference(rep)
+  recu <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin)
+  expect_identical(recu$ressources_perimees, 1L)
+  # La ligne resource survit telle quelle, FK comprise.
+  expect_identical(ligne_resource(), avant_res)
+
+  ids_apres <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT set_id, target_set_id FROM target_set ORDER BY target_set_id"))
+  map_apres <- stats::setNames(as.integer(ids_apres$target_set_id),
+                               as.character(ids_apres$set_id))
+  expect_identical(unname(map_apres[names(map_avant)]), unname(map_avant))
+  nouveaux <- setdiff(names(map_apres), names(map_avant))
+  expect_setequal(nouveaux, c("epci", "departements", "region"))
+  expect_true(all(map_apres[nouveaux] > max_avant))
+  expect_identical(anyDuplicated(unname(map_apres)), 0L)
+  expect_identical(lire_reference_publiee_v2(s$con),
+                   v2t_reference_attendue(f1$chemin))
+
+  # Republier le fichier aligné sur l'ancienne référence refuse.
+  expect_error(publier_forme_v2(s$con, r1$chemin), "référence")
+  expect_identical(ligne_resource(), avant_res)
+})
+
+test_that("publish-reference : ids pré-positionnés hors ordre, lecture canonique", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  f1 <- v2t_fichier_reference(rep)
+  canon <- lire_reference_v2(f1$chemin)
+  attendu <- v2t_reference_attendue(f1$chemin)
+
+  # État vivant pré-positionné : mêmes territoires et mêmes membres que
+  # le fichier, mais ids alloués dans un ordre NON canonique (communes
+  # avant tous_territoires, region avant epci/departements).
+  pre <- list(list(set_id = "communes", target_set_id = 1L),
+              list(set_id = "tous_territoires", target_set_id = 2L),
+              list(set_id = "region", target_set_id = 3L),
+              list(set_id = "epci", target_set_id = 4L),
+              list(set_id = "departements", target_set_id = 5L))
+  v2_executer(s$con, "INSERT INTO reference_info (id, version) VALUES (1, $1)",
+              list("pre-seed"))
+  DBI::dbWriteTable(s$con, "territory", canon$territoires,
+                    append = TRUE, row.names = FALSE)
+  for (p in pre) {
+    v2_executer(s$con, paste0(
+      "INSERT INTO target_set (target_set_id, set_id) VALUES ($1, $2)"),
+      list(as.integer(p$target_set_id), p$set_id))
+  }
+  membres_par_slug <- stats::setNames(
+    lapply(canon$descripteur$sets, `[[`, "membres"),
+    vapply(canon$descripteur$sets, `[[`, "", "set_id"))
+  position_de <- stats::setNames(canon$territoires$reference_position,
+                                 canon$territoires$territory_id)
+  lignes_pre <- do.call(rbind, lapply(pre, function(p) {
+    m <- membres_par_slug[[p$set_id]]
+    data.frame(target_set_id = as.integer(p$target_set_id),
+               set_position = seq.int(0L, length(m) - 1L),
+               reference_position = as.integer(unname(position_de[m])),
+               stringsAsFactors = FALSE)
+  }))
+  rownames(lignes_pre) <- NULL
+  DBI::dbWriteTable(s$con, "target_set_member", lignes_pre,
+                    append = TRUE, row.names = FALSE)
+
+  recu <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
+                              hash_attendu = f1$hash)
+  expect_false(isTRUE(recu$deja_publie))
+  # Les ids pré-positionnés survivent tels quels…
+  ids <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT set_id, target_set_id FROM target_set ",
+    "ORDER BY target_set_id"))
+  map_ids <- stats::setNames(as.integer(ids$target_set_id),
+                             as.character(ids$set_id))
+  expect_identical(unname(map_ids[c("communes", "tous_territoires", "region",
+                                    "epci", "departements")]),
+                   c(1L, 2L, 3L, 4L, 5L))
+  # …mais le lecteur rend les ensembles dans l'ordre canonique des slugs
+  # et la version recalculée (définie sur cet ordre) passe telle quelle.
+  lu <- lire_reference_publiee_v2(s$con)
+  expect_identical(lu, attendu)
+  expect_identical(vapply(lu$descripteur$sets, `[[`, "", "set_id"),
+                   REFERENCE_V2_SETS_REQUIS)
+})
+
+test_that("publish-reference refuse un schéma non installé, sans aucun DDL", {
+  v2_garde_locale()
+  schema <- paste0("v2t_", gsub("[^a-z0-9]", "",
+                                tolower(basename(tempfile("")))))
+  admin <- v2_connexion_test("public")
+  DBI::dbExecute(admin, DBI::SQL(paste0("CREATE SCHEMA ",
+                                        DBI::dbQuoteIdentifier(admin, schema))))
+  DBI::dbDisconnect(admin)
+  con <- v2_connexion_test(schema)
+  s <- list(schema = schema, con = con)
+  on.exit(supprimer_schema_v2t(s))
+  f1 <- v2t_fichier_reference(v2t_repertoire())
+  expect_error(publier_reference_v2(con, f1$chemin, f1$descripteur_chemin),
+               "schéma v2 non installé")
+  tables <- DBI::dbGetQuery(con, paste0(
+    "SELECT table_name FROM information_schema.tables ",
+    "WHERE table_schema = current_schema()"))
+  expect_identical(nrow(tables), 0L)
 })
 
 test_that("aucun schéma v2t_* ne survit au fichier", {
