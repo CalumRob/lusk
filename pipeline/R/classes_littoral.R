@@ -335,7 +335,8 @@ codes_communes <- function(territoires) {
 # ni d'un run Milieux préalable.
 appliquer_classifications_communales <- function(territoires,
                                                  classes_densite = NULL,
-                                                 classes_littoral = NULL) {
+                                                 classes_littoral = NULL,
+                                                 appartenances_geographiques = NULL) {
   if (!is.null(classes_densite)) {
     territoires <- publier_classes_densite(territoires, classes_densite)
   }
@@ -348,6 +349,15 @@ appliquer_classifications_communales <- function(territoires,
       classes_littoral, codes_communes_canoniques()
     )
     territoires <- publier_classes_littoral(territoires, crosswalk)
+  }
+  if (!is.null(appartenances_geographiques)) {
+    # #1397 : même doctrine que le littoral — le crosswalk est construit sur
+    # l'univers communal canonique entier, puis joint sans rejeter les
+    # communes absentes d'un thème étroit.
+    crosswalk <- construire_crosswalk_appartenances(
+      appartenances_geographiques, codes_communes_canoniques()
+    )
+    territoires <- publier_appartenances(territoires, crosswalk)
   }
   territoires
 }
@@ -409,6 +419,15 @@ metadata_reference_territoriale <- function(territoires = NULL) {
   if (!is.null(territoires) && all(champs_littoral %in% names(territoires))) {
     metadata$source_records$classe_littorale_communale <-
       metadata_classes_littorale()
+    metadata$territory_reference_label <-
+      "Référentiel territorial — classifications communales"
+  }
+  # #1397 : même règle — les quatre appartenances ne sont déclarées que
+  # lorsque la référence publiée porte réellement les sept colonnes.
+  if (!is.null(territoires) &&
+      all(COLONNES_APPARTENANCES %in% names(territoires))) {
+    metadata$source_records$appartenances_geographiques <-
+      metadata_appartenances()
     metadata$territory_reference_label <-
       "Référentiel territorial — classifications communales"
   }

@@ -1,0 +1,430 @@
+# test-appartenances-geographiques ----------------------------------------------
+# Les quatre appartenances géographiques communales (#1397 PR1) : le
+# descripteur unique et son manifeste épinglé, le normaliseur pur (batterie
+# de refus complète), le crosswalk large, la publication sur le squelette et
+# la projection dans la référence. Fixtures synthétiques en tibbles : aucun
+# écrivain xlsx n'existe dans renv.lock, la preuve sur les fichiers réels
+# épinglés est PR3.
+
+# Univers synthétique : deux communes rattachées, une hors (22002), une île
+# hors des deux zonages à état hors (29083).
+U1397 <- c("22001", "22002", "29001", "29083")
+
+brut1397 <- function(id, codes, communautes = U1397, categories = NULL) {
+  d <- descripteur_appartenance(id)
+  brut <- tibble::tibble(
+    CODGEO = communautes,
+    code = codes
+  )
+  names(brut)[[2L]] <- d$colonne_code
+  if (!is.na(d$colonne_categorie)) {
+    brut[[d$colonne_categorie]] <- categories
+  }
+  brut
+}
+
+bruts_valides1397 <- function(communes = U1397) {
+  n <- length(communes)
+  list(
+    aav2020 = brut1397("aav2020", rep(c("042", "000"), length.out = n),
+                       communautes = communes,
+                       categories = rep(c("20", "30"), length.out = n)),
+    uu2020 = brut1397("uu2020", rep(c("22351", "22000"), length.out = n),
+                      communautes = communes,
+                      categories = rep(c("B", "H"), length.out = n)),
+    bv2022 = brut1397("bv2022", communes, communautes = communes,
+                      categories = rep(c("00", "20"), length.out = n)),
+    ze2020 = brut1397("ze2020", rep(c("5305", "5303"), length.out = n),
+                      communautes = communes)
+  )
+}
+
+territoires1397 <- function() {
+  tibble::tibble(
+    territoire = c("22001", "22002", "29001", "29083", "200000001", "22", "53"),
+    type = c("commune", "commune", "commune", "commune", "epci",
+             "departement", "region"),
+    nom = c("Allineuc", "Andel", "Brest", "Île-de-Sein", "CC Test",
+            "Côtes-d'Armor", "Bretagne"),
+    departement = c("22", "22", "29", "29", "22", "22", NA_character_),
+    epci = c("200000001", "200000001", "200000001", NA, NA, NA, NA)
+  )
+}
+
+test_that("le descripteur déclare les quatre zonages épinglés, un par géographie", {
+  expect_identical(vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"),
+                   c("aav2020", "uu2020", "bv2022", "ze2020"))
+  expect_identical(COLONNES_APPARTENANCES,
+                   c("aav_id", "aav_category_code", "uu_id",
+                     "uu_category_code", "bv_id", "bv_category_code",
+                     "ze_id"))
+  expect_identical(CROSSWALK_APPARTENANCES_COLONNES,
+                   c("code_commune", COLONNES_APPARTENANCES))
+
+  par_id <- stats::setNames(ZONAGES_APPARTENANCE,
+                            vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"))
+  # Les empreintes SHA-256 des fichiers INSEE réels (constat #1397) : la
+  # copie minuscule de `verifier_empreinte_fichier()` se fait à la paire.
+  expect_identical(par_id$aav2020$sha256,
+                   "738f81b12832fe294bd24ddbfe3a31830c20d850143fc8b4393f18d4b8ee8181")
+  expect_identical(par_id$uu2020$sha256,
+                   "bc43d62e67c5dc6ae25a20fc3bd440dd37408ef8313b543aa1e9cb366be44840")
+  expect_identical(par_id$bv2022$sha256,
+                   "b706e01bc15fcf1faa522772a417a38de73cf95af162f3cf5097b113b252d03a")
+  expect_identical(par_id$ze2020$sha256,
+                   "aec5884669f23669e6234f5a2d5fe4c33d1b5af3d5bf7135dd14f640b63eda2c")
+  for (d in ZONAGES_APPARTENANCE) {
+    expect_identical(d$date_reference, "2025-01-01")
+    expect_identical(d$date_publication, "2025-03-21")
+    expect_identical(d$licence, "lov2")
+    expect_identical(d$feuille, "Composition_communale")
+    expect_true(grepl("^[0-9a-f]{64}$", d$sha256))
+  }
+  expect_identical(par_id$aav2020$domaine_categorie,
+                   c("11", "12", "13", "20", "30"))
+  expect_identical(par_id$uu2020$domaine_categorie, c("B", "C", "H", "I"))
+  expect_identical(par_id$bv2022$domaine_categorie, c("00", "11", "12", "20"))
+  expect_identical(par_id$ze2020$colonne_categorie, NA_character_)
+  expect_true(par_id$bv2022$code_requis)
+  expect_true(par_id$ze2020$code_requis)
+  expect_false(par_id$aav2020$code_requis)
+  expect_false(par_id$uu2020$code_requis)
+})
+
+test_that("le manifeste dérivé porte la forme standard à onze colonnes", {
+  expect_identical(names(MANIFEST_APPARTENANCES),
+                   c("id", "source", "url", "fichier", "vintage",
+                     "date_reference", "date_publication", "licence",
+                     "sha256", "note", "mode", "type"))
+  expect_equal(nrow(MANIFEST_APPARTENANCES), 4L)
+  expect_identical(MANIFEST_APPARTENANCES$id,
+                   ids_sources_reference_v2()[6:9])
+  for (d in ZONAGES_APPARTENANCE) {
+    ligne <- MANIFEST_APPARTENANCES[MANIFEST_APPARTENANCES$id == d$id, ]
+    expect_equal(nrow(ligne), 1L)
+    expect_identical(ligne$fichier[[1]], d$fichier)
+    expect_identical(ligne$sha256[[1]], d$sha256)
+    expect_identical(ligne$mode[[1]], "cron")
+    expect_identical(ligne$type[[1]], "fichier")
+  }
+})
+
+test_that("le normaliseur produit le crosswalk de chaque zonage, hors normalisé au seam", {
+  aav <- normaliser_appartenance(
+    brut1397("aav2020", c("042", "000", "042", "000"),
+             categories = c("20", "30", "12", "30")),
+    descripteur_appartenance("aav2020"), U1397)
+  expect_identical(aav$code_commune, U1397)
+  expect_identical(aav$aav_id, c("042", NA, "042", NA))
+  expect_identical(aav$aav_category_code, c("20", "30", "12", "30"))
+
+  uu <- normaliser_appartenance(
+    brut1397("uu2020", c("22351", "22000", "29301", "29000"),
+             categories = c("B", "H", "C", "H")),
+    descripteur_appartenance("uu2020"), U1397)
+  expect_identical(uu$uu_id, c("22351", NA, "29301", NA))
+  expect_identical(uu$uu_category_code, c("B", "H", "C", "H"))
+
+  bv <- normaliser_appartenance(
+    brut1397("bv2022", c("22001", "22119", "29019", "22001"),
+             categories = c("11", "20", "00", "00")),
+    descripteur_appartenance("bv2022"), U1397)
+  expect_identical(bv$bv_id, c("22001", "22119", "29019", "22001"))
+  expect_identical(bv$bv_category_code, c("11", "20", "00", "00"))
+
+  ze <- normaliser_appartenance(
+    brut1397("ze2020", c("5305", "5305", "5303", "5303")),
+    descripteur_appartenance("ze2020"), U1397)
+  expect_identical(names(ze), c("code_commune", "ze_id"))
+  expect_identical(ze$ze_id, c("5305", "5305", "5303", "5303"))
+
+  # L'ordre du fichier brut ne commande pas : la sortie suit l'univers.
+  melange <- brut1397("ze2020", c("5303", "5305", "5303", "5305"),
+                      communautes = rev(U1397))
+  expect_identical(
+    normaliser_appartenance(melange, descripteur_appartenance("ze2020"),
+                            U1397)$ze_id,
+    c("5305", "5303", "5305", "5303"))
+})
+
+test_that("le BV accepte les codes communaux corses (2A/2B), pas seulement les chiffres", {
+  # Un regex chiffres-seuls rejeterait 15 codes BV réels (constat #1397).
+  communes_corsea <- c("2A004", "22001")
+  bv <- normaliser_appartenance(
+    brut1397("bv2022", c("2A004", "22001"), communautes = communes_corsea,
+             categories = c("00", "11")),
+    descripteur_appartenance("bv2022"), communes_corsea)
+  expect_identical(bv$bv_id, c("2A004", "22001"))
+
+  expect_error(normaliser_appartenance(
+    brut1397("bv2022", c("2C004", "22001"), communautes = communes_corsea,
+             categories = c("00", "11")),
+    descripteur_appartenance("bv2022"), communes_corsea),
+    "mal formé")
+})
+
+test_that("le normaliseur refuse source vide, doublon, colonne absente, fantôme et trou", {
+  d_ze <- descripteur_appartenance("ze2020")
+  d_aav <- descripteur_appartenance("aav2020")
+
+  vide <- brut1397("ze2020", character(0), communautes = character(0))
+  expect_error(normaliser_appartenance(vide, d_ze, U1397), "vide")
+
+  doublon <- brut1397("ze2020", c("5305", "5305", "5303", "5303"),
+                      communautes = c("22001", "22001", "29001", "29083"))
+  expect_error(normaliser_appartenance(doublon, d_ze, U1397), "doublon")
+
+  sans_code <- brut1397("ze2020", c("5305", "5305", "5303", "5303"))
+  sans_code$ZE2020 <- NULL
+  expect_error(normaliser_appartenance(sans_code, d_ze, U1397),
+               "absente")
+
+  sans_categorie <- brut1397("aav2020", rep("042", 4),
+                             categories = rep("20", 4))
+  sans_categorie$CATEAAV2020 <- NULL
+  expect_error(normaliser_appartenance(sans_categorie, d_aav, U1397),
+               "absente")
+
+  fantome <- brut1397("ze2020", c("5305", "5305", "5303", "5303"),
+                      communautes = c("22001", "22002", "29001", "99999"))
+  expect_error(normaliser_appartenance(fantome, d_ze, U1397),
+               "hors de l'univers")
+
+  trou <- brut1397("ze2020", c("5305", "5303", "5303"),
+                   communautes = c("22001", "29001", "29083"))
+  expect_error(normaliser_appartenance(trou, d_ze, U1397),
+               "couverture exacte")
+})
+
+test_that("le normaliseur refuse codes mal formés, catégories inventées et hors contradictoires", {
+  expect_error(normaliser_appartenance(
+    brut1397("aav2020", c("42", "000", "042", "000"),
+             categories = c("20", "30", "12", "30")),
+    descripteur_appartenance("aav2020"), U1397), "mal formé")
+  expect_error(normaliser_appartenance(
+    brut1397("uu2020", c("2235", "22000", "29301", "29000"),
+             categories = c("B", "H", "C", "H")),
+    descripteur_appartenance("uu2020"), U1397), "mal formé")
+  expect_error(normaliser_appartenance(
+    brut1397("ze2020", c("530", "5305", "5303", "5303")),
+    descripteur_appartenance("ze2020"), U1397), "mal formé")
+
+  expect_error(normaliser_appartenance(
+    brut1397("aav2020", c("042", "000", "042", "000"),
+             categories = c("99", "30", "12", "30")),
+    descripteur_appartenance("aav2020"), U1397), "inventée")
+  expect_error(normaliser_appartenance(
+    brut1397("uu2020", c("22351", "22000", "29301", "29000"),
+             categories = c("X", "H", "C", "H")),
+    descripteur_appartenance("uu2020"), U1397), "inventée")
+  expect_error(normaliser_appartenance(
+    brut1397("bv2022", c("22001", "22119", "29019", "22001"),
+             categories = c("99", "20", "00", "00")),
+    descripteur_appartenance("bv2022"), U1397), "inventée")
+
+  # Code sentinelle sans catégorie hors, et catégorie hors sans sentinelle :
+  # les deux directions du désaccord échouent.
+  expect_error(normaliser_appartenance(
+    brut1397("aav2020", c("000", "000", "042", "000"),
+             categories = c("20", "30", "12", "30")),
+    descripteur_appartenance("aav2020"), U1397), "désaccord")
+  expect_error(normaliser_appartenance(
+    brut1397("aav2020", c("042", "000", "042", "000"),
+             categories = c("30", "30", "12", "30")),
+    descripteur_appartenance("aav2020"), U1397), "désaccord")
+  expect_error(normaliser_appartenance(
+    brut1397("uu2020", c("22000", "22000", "29301", "29000"),
+             categories = c("B", "H", "C", "H")),
+    descripteur_appartenance("uu2020"), U1397), "désaccord")
+  expect_error(normaliser_appartenance(
+    brut1397("uu2020", c("22351", "22000", "29301", "29000"),
+             categories = c("H", "H", "C", "H")),
+    descripteur_appartenance("uu2020"), U1397), "désaccord")
+})
+
+test_that("le normaliseur refuse un code blanc (épingle cassée) et une catégorie absente", {
+  # BV/ZE : un code absent n'est jamais un NULL légitime.
+  expect_error(normaliser_appartenance(
+    brut1397("bv2022", c("22001", NA, "29019", "22001"),
+             categories = c("11", "20", "00", "00")),
+    descripteur_appartenance("bv2022"), U1397), "code absent")
+  expect_error(normaliser_appartenance(
+    brut1397("ze2020", c("5305", "", "5303", "5303")),
+    descripteur_appartenance("ze2020"), U1397), "code absent")
+  # AAV/UU : le fichier porte le code sentinelle, jamais un blanc.
+  expect_error(normaliser_appartenance(
+    brut1397("aav2020", c("042", NA, "042", "000"),
+             categories = c("20", "30", "12", "30")),
+    descripteur_appartenance("aav2020"), U1397), "code absent")
+  expect_error(normaliser_appartenance(
+    brut1397("uu2020", c("22351", NA, "29301", "29000"),
+             categories = c("B", "H", "C", "H")),
+    descripteur_appartenance("uu2020"), U1397), "code absent")
+
+  expect_error(normaliser_appartenance(
+    brut1397("aav2020", c("042", "000", "042", "000"),
+             categories = c("20", NA, "12", "30")),
+    descripteur_appartenance("aav2020"), U1397), "catégorie.*absente")
+  expect_error(normaliser_appartenance(
+    brut1397("bv2022", c("22001", "22119", "29019", "22001"),
+             categories = c("11", "", "00", "00")),
+    descripteur_appartenance("bv2022"), U1397), "catégorie.*absente")
+})
+
+test_that("le crosswalk large assemble les quatre zonages et refuse une base manquante", {
+  large <- construire_crosswalk_appartenances(bruts_valides1397(), U1397)
+  expect_identical(names(large), CROSSWALK_APPARTENANCES_COLONNES)
+  expect_identical(large$code_commune, U1397)
+  expect_identical(large$aav_id, c("042", NA, "042", NA))
+  expect_identical(large$uu_id, c("22351", NA, "22351", NA))
+  expect_identical(large$bv_id, U1397)
+  expect_identical(large$ze_id, c("5305", "5303", "5305", "5303"))
+
+  sans_ze <- bruts_valides1397()
+  sans_ze$ze2020 <- NULL
+  expect_error(construire_crosswalk_appartenances(sans_ze, U1397),
+               "absente")
+})
+
+test_that("la publication joint les sept colonnes aux communes et NA aux non-communes", {
+  territoires <- territoires1397()
+  large <- construire_crosswalk_appartenances(bruts_valides1397(), U1397)
+
+  publies <- publier_appartenances(territoires, large)
+  communes <- publies$type == "commune"
+  expect_identical(publies$aav_id[communes], c("042", NA, "042", NA))
+  expect_identical(publies$aav_category_code[communes],
+                   c("20", "30", "20", "30"))
+  expect_identical(publies$uu_id[communes], c("22351", NA, "22351", NA))
+  expect_identical(publies$uu_category_code[communes], c("B", "H", "B", "H"))
+  expect_identical(publies$bv_id[communes], U1397)
+  expect_identical(publies$bv_category_code[communes],
+                   c("00", "20", "00", "20"))
+  expect_identical(publies$ze_id[communes],
+                   c("5305", "5303", "5305", "5303"))
+  expect_true(all(is.na(publies[!communes, COLONNES_APPARTENANCES])))
+
+  # Thème étroit (miroir #1056) : un crosswalk canonique plus large que le
+  # frame est légitime ; les communes absentes ne sont pas inventées.
+  etroit <- territoires[c(1L, 5L), ]
+  publies_etroit <- publier_appartenances(etroit, large)
+  expect_identical(publies_etroit$aav_id, c("042", NA))
+  expect_equal(nrow(publies_etroit), 2L)
+})
+
+test_that("la publication refuse crosswalk incomplet, incohérent ou porté par un non-commune", {
+  territoires <- territoires1397()
+  large <- construire_crosswalk_appartenances(bruts_valides1397(), U1397)
+  mute <- function(colonne, valeur, lignes = 1L) {
+    m <- large
+    m[[colonne]][lignes] <- valeur
+    m
+  }
+
+  expect_error(publier_appartenances(territoires, large[-1L, ]),
+               "sans appartenance")
+  expect_error(publier_appartenances(territoires, rbind(large, large[1L, ])),
+               "doublon")
+  expect_error(publier_appartenances(territoires,
+                                     large[, setdiff(names(large), "ze_id")]),
+               "absente")
+  expect_error(publier_appartenances(territoires,
+                                     mute("aav_category_code", "99")),
+               "inventée")
+  expect_error(publier_appartenances(territoires, mute("aav_id", NA)),
+               "désaccord")
+  expect_error(publier_appartenances(territoires,
+                                     mute("aav_category_code", "30")),
+               "désaccord")
+  expect_error(publier_appartenances(territoires, mute("uu_id", NA)),
+               "désaccord")
+  expect_error(publier_appartenances(territoires, mute("bv_id", NA)),
+               "code obligatoire absent")
+  expect_error(publier_appartenances(territoires, mute("ze_id", NA)),
+               "code obligatoire absent")
+  expect_error(publier_appartenances(
+    territoires,
+    rbind(large, transform(large[1L, ], code_commune = "200000001"))),
+    "non-commune")
+
+  # Le squelette accepte les deux clés (code des builders, territoire de la
+  # référence) — même contrat que les publications densité/littoral.
+  par_code <- territoires
+  names(par_code)[[1L]] <- "code"
+  expect_identical(publier_appartenances(par_code, large)$ze_id[1:4],
+                   c("5305", "5303", "5305", "5303"))
+})
+
+test_that("appliquer_classifications_communales applique les appartenances sur l'univers canonique, NULL toléré", {
+  communes_canoniques <- codes_communes_canoniques()
+  expect_length(communes_canoniques, 1202L)
+  bruts <- bruts_valides1397(communes_canoniques)
+
+  territoires <- territoires1397()
+  appliques <- appliquer_classifications_communales(
+    territoires, appartenances_geographiques = bruts)
+  expect_true(all(COLONNES_APPARTENANCES %in% names(appliques)))
+  expect_true(all(!is.na(appliques$bv_id[appliques$type == "commune"])))
+  expect_true(all(!is.na(appliques$ze_id[appliques$type == "commune"])))
+  expect_true(all(is.na(appliques$ze_id[appliques$type != "commune"])))
+  expect_identical(appliques$aav_id[appliques$territoire == "22001"],
+                   "042")
+
+  # Forme de transition : sans l'entrée, le frame est inchangé à l'identique.
+  expect_identical(appliquer_classifications_communales(territoires),
+                   territoires)
+})
+
+test_that("reference_territoires projette les sept colonnes seulement quand elles existent", {
+  # Le squelette des builders porte la clé `code` (celui de la référence,
+  # `territoire`, est produit par reference_territoires()).
+  squelette <- territoires1397()
+  names(squelette)[[1L]] <- "code"
+  publies <- publier_appartenances(
+    squelette,
+    construire_crosswalk_appartenances(bruts_valides1397(), U1397))
+  reference <- reference_territoires(publies)
+  expect_identical(tail(names(reference), 7L), COLONNES_APPARTENANCES)
+
+  transition <- reference_territoires(squelette)
+  expect_false(any(COLONNES_APPARTENANCES %in% names(transition)))
+})
+
+test_that("la metadata déclare les quatre zonages seulement quand la référence les porte", {
+  publies <- publier_appartenances(
+    territoires1397(),
+    construire_crosswalk_appartenances(bruts_valides1397(), U1397))
+  sidecar <- metadata_reference_territoriale(publies)
+  expect_true("appartenances_geographiques" %in%
+                names(sidecar$source_records))
+  meta <- sidecar$source_records$appartenances_geographiques
+  expect_length(meta$zonages, 4L)
+  expect_identical(vapply(meta$zonages, `[[`, "", "id"),
+                   c("aav2020", "uu2020", "bv2022", "ze2020"))
+  for (z in meta$zonages) {
+    expect_match(z$sha256, "^[0-9a-f]{64}$")
+    expect_identical(z$dateReference, "2025-01-01")
+    expect_identical(z$datePublication, "2025-03-21")
+  }
+
+  # Référence de transition : exactement le sidecar historique, rien de plus.
+  sans <- metadata_reference_territoriale(territoires1397())
+  expect_false("appartenances_geographiques" %in% names(sans$source_records))
+  expect_identical(metadata_appartenances()$publisher, "INSEE")
+})
+
+test_that("le seam xlsx refuse un fichier épinglé absent ou une empreinte fausse", {
+  cache <- tempfile("cache-appartenances-")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(cache, recursive = TRUE), add = TRUE)
+  d <- descripteur_appartenance("aav2020")
+
+  expect_error(lire_appartenance(d, cache), "introuvable")
+
+  # Des octets quelconques sous le nom épinglé : l'empreinte refuse avant
+  # toute extraction (le lecteur xlsx n'est jamais atteint).
+  writeLines("pas un zip", file.path(cache, d$fichier))
+  expect_error(lire_appartenance(d, cache), "empreinte")
+  # Le seam borné des tests désactive le pin EXPLICITEMENT, jamais par défaut.
+  expect_error(lire_appartenance(d, cache, sha256 = NULL), "membre|zip|Excel|sheet")
+})

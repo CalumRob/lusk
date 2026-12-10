@@ -34,7 +34,16 @@ reference_mini_1358 <- function() {
                                       NA),
     littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA),
     littoral_classement_source = c("Estuaire", NA, NA, NA, "Mer", NA,
-                                   NA, NA)
+                                   NA, NA),
+    # #1397 PR1 : les sept appartenances géographiques. 22002/29083 sont hors
+    # attraction et hors unité urbaine (code NULL, catégorie 30/H portée).
+    aav_id = c("042", NA, NA, NA, NA, NA, "520", NA),
+    aav_category_code = c("20", NA, "30", NA, "30", NA, "11", NA),
+    uu_id = c("29301", NA, NA, NA, NA, NA, "22351", NA),
+    uu_category_code = c("C", NA, "H", NA, "H", NA, "B", NA),
+    bv_id = c("29019", NA, "22119", NA, "29083", NA, "22001", NA),
+    bv_category_code = c("00", NA, "20", NA, "00", NA, "11", NA),
+    ze_id = c("5303", NA, "5305", NA, "5303", NA, "5305", NA)
   )
 }
 
@@ -95,17 +104,19 @@ test_that("l'adaptateur canonicalise l'ordre mélangé et dérive les cinq jeux"
   expect_identical(reference_v2_depuis_canonique(autre), canon)
 })
 
-test_that("les cinq sources viennent des constantes existantes du paquet", {
+test_that("les neuf sources viennent des constantes existantes du paquet", {
   canon <- canon_mini_1358()
   sources <- canon$descripteur$sources
   ids <- vapply(sources, `[[`, "", "source_id")
-  expect_length(sources, 5L)
+  expect_length(sources, 9L)
   # Ordre canonique (tri radix source_id puis vintage_id) — identité, pas
   # simple égalité d'ensemble : l'ordre au fichier est contractuel.
-  expect_identical(ids, c("classe_densite_communale",
+  expect_identical(ids, c("aav2020", "bv2022",
+                          "classe_densite_communale",
                           "classe_littorale_communale", "epci",
                           sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
-                          sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER)))
+                          sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER),
+                          "uu2020", "ze2020"))
 
   par_id <- function(id) sources[[match(id, ids)]]
   ligne_epci <- MANIFEST_DEMOGRAPHIE[MANIFEST_DEMOGRAPHIE$id == "epci", ]
@@ -128,6 +139,19 @@ test_that("les cinq sources viennent des constantes existantes du paquet", {
                    ligne_littoral$vintage[[1]])
   expect_true(is.na(par_id("classe_littorale_communale")$
                       observation_date))
+
+  # #1397 PR1 : les quatre appartenances viennent du descripteur unique et
+  # de son manifeste dérivé — dates 01/01/2025 et 21/03/2025, licence lov2.
+  for (d in ZONAGES_APPARTENANCE) {
+    entree <- par_id(d$id)
+    ligne <- MANIFEST_APPARTENANCES[MANIFEST_APPARTENANCES$id == d$id, ]
+    expect_identical(entree$vintage_id, ligne$vintage[[1]])
+    expect_identical(entree$observation_date,
+                     as.Date(ligne$date_reference[[1]]))
+    expect_identical(entree$publication_date,
+                     as.Date(ligne$date_publication[[1]]))
+    expect_identical(entree$license, "lov2")
+  }
 
   geo <- par_id(sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER))
   expect_true(grepl("^\\d{4}-\\d{2}-\\d{2}$",
@@ -214,6 +238,20 @@ test_that("tout changement de fait change la version (nom, appartenance, jeu)", 
     reference_v2_depuis_canonique(entree_ile)$descripteur$reference_version,
     v0))
 
+  # Appartenance géographique seule (#1397 PR1) : une commune change de
+  # zone d'emploi — la catégorie AAV/UU/BV changent la version de même.
+  entree_ze <- reference_mini_1358()
+  entree_ze$ze_id[entree_ze$territoire == "22001"] <- "5304"
+  expect_false(identical(
+    reference_v2_depuis_canonique(entree_ze)$descripteur$reference_version,
+    v0))
+  entree_hors <- reference_mini_1358()
+  entree_hors$aav_id[entree_hors$territoire == "22001"] <- NA_character_
+  entree_hors$aav_category_code[entree_hors$territoire == "22001"] <- "30"
+  expect_false(identical(
+    reference_v2_depuis_canonique(entree_hors)$descripteur$reference_version,
+    v0))
+
   # Jeu seul : retirer une commune du jeu `communes` (les cinq slugs
   # restent — exactement cinq sont requis) change la version.
   jeu_retire <- mutee_1358(canon, desc_mod = function(d) {
@@ -257,6 +295,35 @@ test_that("le validateur refuse les formes structurellement fausses", {
     "non-commune")
   expect_error(valider_reference_v2(mutee_1358(
     canon, pose(ligne("22"), "density_class_code", "3"))),
+    "non-commune")
+  # Appartenances géographiques (#1397 PR1) : obligatoires, domaines fermés,
+  # code NULL exactement dans l'état hors, jamais sur un non-commune.
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "bv_id", NA_character_))),
+    "sans code de bassin de vie")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "ze_id", NA_character_))),
+    "sans code de zone d'emploi")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "aav_category_code", "99"))),
+    "catégorie AAV hors domaine")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "aav_id", NA_character_))),
+    "code AAV incohérent")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22002"), "aav_id", "000"))),
+    "code AAV incohérent")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "uu_category_code", "H"))),
+    "code UU incohérent")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "bv_category_code", "99"))),
+    "catégorie BV hors domaine")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "bv_id", "2200"))),
+    "code BV mal formé")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("200000001"), "ze_id", "5303"))),
     "non-commune")
   # Intégrité référentielle interne des appartenances.
   expect_error(valider_reference_v2(mutee_1358(
@@ -328,16 +395,16 @@ test_that("le validateur refuse les descripteurs faux (jeux, compte, version)", 
     d$sets[[5]]$set_id <- "regions"; d
   })), "exactement les cinq Ensembles")
 
-  # Exactement les cinq sources requises : entrée retirée ou source_id
+  # Exactement les neuf sources requises : entrée retirée ou source_id
   # doublé (vintage différente) sont des refus.
   expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
     d$sources <- d$sources[-1]; d
-  })), "cinq sources")
+  })), "neuf sources")
   expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
     doublon <- d$sources[[1]]
     doublon$vintage_id <- "autre-vintage"
     d$sources <- c(d$sources, list(doublon)); d
-  })), "cinq sources")
+  })), "neuf sources")
 
   # Version ABSENTE : refus (elle est requise, jamais recalculée en silence).
   sans_version <- canon
@@ -358,6 +425,14 @@ test_that("l'adaptateur refuse la forme de transition sans classifications", {
   sans_littoral <- entree[, setdiff(names(entree), "littoral_code")]
   expect_error(reference_v2_depuis_canonique(sans_littoral),
                "classification")
+
+  # #1397 PR1 : la forme de transition sans appartenances est refusée aussi.
+  sans_appartenances <- entree[, setdiff(names(entree),
+                                         COLONNES_APPARTENANCES)]
+  expect_error(reference_v2_depuis_canonique(sans_appartenances),
+               "classification")
+  sans_bv <- entree[, setdiff(names(entree), "bv_id")]
+  expect_error(reference_v2_depuis_canonique(sans_bv), "classification")
 
   type_inconnu <- entree
   type_inconnu$type[[1]] <- "arrondissement"
@@ -493,9 +568,12 @@ test_that("l'ordre des jeux du descripteur ne change ni la version ni la forme",
   # La version du fixture adaptateur est figée : canonicaliser la
   # sérialisation des jeux dans la version ne doit pas la changer
   # (l'adaptateur produisait déjà l'ordre canonique).
+  # #1397 PR1 : le flux T gagne les sept appartenances — la version change
+  # (aaa442d4… → 40fd2afa…, recalculée par la fonction de production sur le
+  # fixture augmenté, jamais éditée à la main).
   expect_identical(
     canon$descripteur$reference_version,
-    "aaa442d4fe108c825536bbe485c7da73a4d2d5dc00704e109ad6c6389dc4764c")
+    "40fd2afa5f0da772bb86b87c2393b63c53f186a92f1949dc08cb31ca50183baf")
 
   melanges <- canon
   melanges$descripteur$sets <- canon$descripteur$sets[c(3L, 5L, 1L, 4L, 2L)]
