@@ -7,6 +7,9 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import { NodeSelection } from '@tiptap/pm/state'
+import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
+import { definirLibelleBarre } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
@@ -48,6 +51,8 @@ function shouldSelectFigure(event: Event): boolean {
   if (!target) return false
   // Clicks inside editable figure texts keep normal caret placement.
   if (target.closest('.cahier-figure-texts')) return false
+  // Une étiquette de barre éditable reçoit son propre clic (caret + saisie).
+  if (target.closest('[data-nom-barre]')) return false
   // Keep native controls/links working.
   if (target.closest('button, a, input, select, textarea')) return false
   return typeof props.getPos === 'function'
@@ -272,6 +277,25 @@ const axisYText = computed(() => {
 /** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
 const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[height.value]))
 function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
+
+/**
+ * Écrit la spec de cette Figure (#1369) : même chemin que les options de la
+ * boîte à outils — `setNodeMarkup` marqué, sélection du nœud restaurée.
+ */
+function mettreAJourSpec(next: CahierFigureSpec): void {
+  const pos = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof pos !== 'number' || !props.node.attrs) return
+  const tr = props.editor.state.tr.setNodeMarkup(pos, undefined, { ...props.node.attrs, spec: next })
+  tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
+  tr.setSelection(NodeSelection.create(tr.doc, pos))
+  props.editor.view.dispatch(tr)
+}
+
+function onEditBarLabel(barId: string, libelle: string | null): void {
+  const current = spec.value
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleBarre(current.bars, barId, libelle) })
+}
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,
   '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
@@ -338,9 +362,11 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :title="modele.title"
           :height="height"
           mode="modele"
+          :editable-labels="Boolean(ctx?.editable.value)"
           :loading="Boolean(ctx?.loading.value)"
           :y-title="axisYText"
           @geometry="onGeometry"
+          @edit-bar-label="onEditBarLabel"
         />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>

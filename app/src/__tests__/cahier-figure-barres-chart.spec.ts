@@ -154,6 +154,28 @@ describe('CahierBarChart', () => {
     expect(apercu.find('svg').attributes('viewBox')).toContain('0 0 640 170')
   })
 
+  it('sur la figure de la page (Modifier), l’étiquette s’édite sans mode toile', async () => {
+    for (const orientation of ['colonnes', 'lignes'] as const) {
+      const wrapper = mount(CahierBarChart, { props: { bars: modele({ orientation }), editableLabels: true } })
+      await wrapper.find('[data-nom-barre="b2"]').trigger('click')
+      const champ = wrapper.find('[data-edition-nom]')
+      expect(champ.exists()).toBe(true)
+      await champ.setValue('Vélo renommé')
+      await champ.trigger('keydown', { key: 'Enter' })
+      expect(wrapper.emitted('editBarLabel')!.at(-1)).toEqual(['b2', 'Vélo renommé'])
+      expect(wrapper.emitted('selectBar')).toBeUndefined()
+    }
+  })
+
+  it('un appui sur l’étiquette ne démarre pas le glisser de la barre (le clic arrive à l’édition)', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele(), interactive: true } })
+    const etiquette = wrapper.find('[data-nom-barre="b1"]')
+    await etiquette.trigger('pointerdown', { pointerType: 'mouse', pointerId: 1 })
+    await etiquette.trigger('click')
+    expect(wrapper.find('[data-edition-nom]').exists()).toBe(true)
+    expect(wrapper.emitted('reorder')).toBeUndefined()
+  })
+
   it('annonce sa boîte de titre tourné, celle de la géométrie réelle', () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), height: 'normal', yTitle: 'Unité' } })
     const boite = wrapper.emitted('geometry')!.at(-1)![0] as { plotHeight: number; bottomMargin: number }

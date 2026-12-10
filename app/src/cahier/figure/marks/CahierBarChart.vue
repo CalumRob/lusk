@@ -54,6 +54,8 @@ const props = withDefaults(defineProps<{
   yTitle?: string
   /** La toile de l'Atelier : barres cliquables, réordonnables, « + » sur l'axe. */
   interactive?: boolean
+  /** La figure de la page en Modifier : les noms de barres s'y éditent en place, comme les autres textes. */
+  editableLabels?: boolean
   /** La barre choisie, nommée par son id stable — jamais par sa place dessinée. */
   selectedBar?: string | null
 }>(), {
@@ -63,6 +65,7 @@ const props = withDefaults(defineProps<{
   loading: false,
   yTitle: '',
   interactive: false,
+  editableLabels: false,
   selectedBar: null,
 })
 
@@ -364,7 +367,8 @@ function toucher(index: number): void {
   if (props.interactive || typePointeur === 'mouse') return
   actif.value = actif.value === index ? null : index
 }
-/* ------------------------------------------------ édition du nom d'une barre (toile) */
+/* ------------------------------------------------ édition du nom d'une barre */
+const peutEditerNom = computed(() => props.interactive || props.editableLabels)
 const edition = ref<{ barId: string; texte: string } | null>(null)
 const barreEditee = computed(() => (edition.value
   ? props.bars.bars.find((barre) => (barre.id ?? barre.key) === edition.value!.barId) ?? null
@@ -383,16 +387,24 @@ const editionStyle = computed(() => {
   }
 })
 function debuterEdition(index: number): void {
-  if (!props.interactive) return
+  if (!peutEditerNom.value) return
   const barre = props.bars.bars[index]
   if (!barre) return
   edition.value = { barId: idDe(index), texte: barre.name }
-  emit('selectBar', idDe(index))
+  if (props.interactive) emit('selectBar', idDe(index))
   void nextTick(() => {
     const champ = trace.value?.querySelector<HTMLInputElement>('[data-edition-nom]')
     champ?.focus()
     champ?.select()
   })
+}
+/**
+ * Un appui sur l'étiquette ne démarre jamais le glisser de la barre : sans ce
+ * garde, la capture du pointeur par la barre avale le clic de l'étiquette et
+ * le nom ne s'édite jamais (vérifié au clic réel, #1369 r7).
+ */
+function onTickPointerDown(e: PointerEvent): void {
+  if (peutEditerNom.value) e.stopPropagation()
 }
 function validerEdition(): void {
   const enCours = edition.value
@@ -573,15 +585,16 @@ const description = computed(() => {
 
               <text
                 class="cahier-barres__nom cahier-figure-tick-label"
-                :class="{ 'cahier-barres__nom--editable': interactive }"
+                :class="{ 'cahier-barres__nom--editable': peutEditerNom }"
                 :data-nom-barre="idDe(index)"
-                :tabindex="interactive ? 0 : undefined"
-                :role="interactive ? 'button' : undefined"
-                :aria-label="interactive ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${barre.name}` : undefined"
+                :tabindex="peutEditerNom ? 0 : undefined"
+                :role="peutEditerNom ? 'button' : undefined"
+                :aria-label="peutEditerNom ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${barre.name}` : undefined"
                 :x="xNom(index)"
                 :y="yNom(index)"
                 :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
                 :transform="!horizontale && tourner ? `rotate(-45 ${centre(index)} ${yNom(index)})` : undefined"
+                @pointerdown="onTickPointerDown"
                 @click.stop="debuterEdition(index)"
                 @keydown.stop.enter.prevent="debuterEdition(index)"
                 @keydown.stop.space.prevent="debuterEdition(index)"
@@ -622,7 +635,7 @@ const description = computed(() => {
             </g>
           </svg>
           <div
-            v-if="interactive && edition && barreEditee"
+            v-if="peutEditerNom && edition && barreEditee"
             class="cahier-barres__edition"
             data-edition-nom-boite
             :style="editionStyle"

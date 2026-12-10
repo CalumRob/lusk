@@ -10,6 +10,7 @@ import { NodeSelection } from '@tiptap/pm/state'
  */
 
 import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { cellKey } from '../atelier/state'
 
 const cell = { resource: 'ra', coordinates: {} }
 const SPEC = {
@@ -34,9 +35,22 @@ async function settle() {
 }
 
 async function monter(content: unknown[]) {
+  const cohorte = {
+    key: `${cellKey({ resource: 'ra', coordinates: {} })}|commune`, cell: { resource: 'ra', coordinates: {} }, level: 'commune',
+    availability: { status: 'available' },
+    values: [{ territory: '35238', type: 'commune', nom: 'Rennes', value: 10, status: 'measured', sources: [] }],
+  }
+  const cohorteRegion = {
+    key: `${cellKey({ resource: 'ra', coordinates: {} })}|region`, cell: { resource: 'ra', coordinates: {} }, level: 'region',
+    availability: { status: 'available' },
+    values: [{ territory: '53', type: 'region', nom: 'Bretagne', value: 10, status: 'measured', sources: [] }],
+  }
   const ctx = {
-    reference: ref<any>([{ territoire: '35238', nom: 'Rennes', type: 'commune', departement: null, epci: null }]),
-    cohorts: ref<any[]>([]), discovery: ref<any>([{ resource_id: 'ra', label: 'Indicateur A' }]),
+    reference: ref<any>([
+      { territoire: '35238', nom: 'Rennes', type: 'commune', departement: null, epci: null },
+      { territoire: '53', nom: 'Bretagne', type: 'region', departement: null, epci: null },
+    ]),
+    cohorts: ref<any[]>([cohorte, cohorteRegion]), discovery: ref<any>([{ resource_id: 'ra', label: 'Indicateur A' }]),
     loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
   }
   const Harness = defineComponent({
@@ -74,6 +88,23 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     vm.toolbarActions.applyFigureSpec({ ...SPEC, bars: { ...SPEC.bars, orientation: 'lignes' } })
     await settle()
     expect(wrapper.find('td .cahier-barres').attributes('data-orientation')).toBe('lignes')
+    wrapper.unmount()
+  })
+
+  it('le nom d’une barre s’édite sur la figure de la page et s’écrit dans la spec (#1369 r7)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    await wrapper.find('[data-nom-barre="barre-0"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('Nom de la première barre')
+    await champ.trigger('keydown', { key: 'Enter' })
+    await settle()
+    let labels: unknown
+    vm.editor.state.doc.descendants((n: any) => {
+      if (n.type.name === 'figure') labels = n.attrs.spec.bars.labels
+    })
+    expect(labels).toEqual({ 'barre-0': 'Nom de la première barre' })
+    expect(wrapper.find('[data-nom-barre="barre-0"]').text()).toContain('Nom de la première barre')
     wrapper.unmount()
   })
 })
