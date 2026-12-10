@@ -198,6 +198,33 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('undo/redo en deux temps (texte puis gras) ne figent pas les entrées voisines (#1369 r8)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const bretagne = entreesLegende(ed).find((e) => e.key === '53')!
+    ed.commands.setTextSelection(bretagne.pos + 1 + bretagne.node.content.size)
+    ed.commands.insertContent(' !')
+    await settle()
+    const apresSaisie = entreesLegende(ed).find((e) => e.key === '53')!
+    ed.chain().setTextSelection({
+      from: apresSaisie.pos + 1 + apresSaisie.node.content.size - 2,
+      to: apresSaisie.pos + 1 + apresSaisie.node.content.size,
+    }).toggleBold().run()
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.undo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.undo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.redo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.redo()
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    expect(entreesLegende(ed).find((e) => e.key === '53')!.texte).toBe('Bretagne !')
+    wrapper.unmount()
+  })
+
   it('changer la source de couleur remplace les entrées ; les clés revenues repartent de l’auto', async () => {
     const { wrapper, vm } = await monter([figureTerritoires])
     const ed = vm.editor

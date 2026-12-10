@@ -412,25 +412,39 @@ export const FigureTextAutoExt = Extension.create({
           }
           for (const transaction of transactions) {
             if (!transaction.docChanged || isSuppressedFigureAuto(transaction)) continue
-            // Un step d'attribut (markup, dont l'inverse joué par undo/redo) ne
-            // touche aucun contenu : il ne fige rien (#1369). Un ReplaceAround
-            // (l'inverse d'un markup d'undo) ne touche que son contenu gardé
-            // (gap) : ses jetons de bord ne doivent pas figer l'entrée voisine.
+            // Un step d'attribut (markup) ne touche aucun contenu : il ne fige
+            // rien (#1369). Les positions d'un step sont dans le document
+            // intermédiaire de la transaction : elles se mappent vers le
+            // document final via les maps qui le suivent — sinon, dans un
+            // undo/redo multi-steps, les positions brutes dérivent et figent
+            // les entrées voisines. Les ReplaceSteps, eux, sont couverts par
+            // leurs maps (coordonnées finales) ; les marks par leurs steps.
             const estStepAttribut = (step: unknown): boolean =>
               typeof step === 'object' && step !== null && 'attr' in step
             const estReplaceAround = (step: unknown): step is { gapFrom: number; gapTo: number } =>
               typeof step === 'object' && step !== null && 'gapFrom' in step && 'gapTo' in step
-            // Mark steps (bold/italic/colour/etc.) have empty step maps; read step ranges directly.
-            for (const step of transaction.steps as Array<{ from?: number; to?: number; gapFrom?: number; gapTo?: number }>) {
-              if (estStepAttribut(step)) continue
-              if (estReplaceAround(step)) touchRange(step.gapFrom, step.gapTo)
-              else if (typeof step.from === 'number' && typeof step.to === 'number') touchRange(step.from, step.to)
-            }
+            const estStepMark = (step: unknown): step is { from: number; to: number } =>
+              typeof step === 'object' && step !== null && 'mark' in step
+            transaction.steps.forEach((step, i) => {
+              if (estStepAttribut(step)) return
+              if (estReplaceAround(step)) {
+                const suite = transaction.mapping.slice(i + 1)
+                touchRange(suite.map(step.gapFrom, 1), suite.map(step.gapTo, -1))
+              } else if (estStepMark(step)) {
+                const suite = transaction.mapping.slice(i + 1)
+                touchRange(suite.map(step.from, 1), suite.map(step.to, -1))
+              }
+            })
             // Structural/text steps: use mapped ranges too (covers replacements).
+            // Les ranges d'une map sont dans le document intermédiaire (après
+            // son step) : ils se mappent jusqu'au document final via les maps
+            // suivantes — sinon un undo/redo multi-steps dérive et fige les
+            // entrées voisines (#1369 r8).
             transaction.mapping.maps.forEach((stepMap, i) => {
               if (estStepAttribut(transaction.steps[i]) || estReplaceAround(transaction.steps[i])) return
+              const suite = transaction.mapping.slice(i + 1)
               stepMap.forEach((_oldStart: number, _oldEnd: number, newStart: number, newEnd: number) => {
-                touchRange(newStart, newEnd)
+                touchRange(suite.map(newStart, 1), suite.map(newEnd, -1))
               })
             })
           }
