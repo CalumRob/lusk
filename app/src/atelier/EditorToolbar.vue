@@ -18,6 +18,7 @@ import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
+  POLICE_LABEL,
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
@@ -424,9 +425,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn" title="Augmenter la taille" aria-label="Augmenter la taille" @mousedown.prevent @click="emit('stepFontSize', 1)"><Plus :size="14" /></button>
       </div>
 
-      <div class="ed-group ed-font" aria-label="Police">
-        <select class="ed-font__select" :value="fontFamily ?? ''" title="Police" aria-label="Police" @change="onFontFamilyChange">
-          <option value="" :style="{ fontFamily: 'inherit' }">Police</option>
+      <div class="ed-group ed-font" :aria-label="POLICE_LABEL">
+        <select class="ed-font__select" :value="fontFamily ?? ''" :title="POLICE_LABEL" :aria-label="POLICE_LABEL" @change="onFontFamilyChange">
+          <option value="" :style="{ fontFamily: 'inherit' }"></option>
           <option v-for="p in POLICES_DECLAREES" :key="p.id" :value="p.cssValue" :style="{ fontFamily: p.cssValue }">{{ p.label }}</option>
         </select>
       </div>

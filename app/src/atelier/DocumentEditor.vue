@@ -138,8 +138,29 @@ const isBullet = computed(() => editor.value?.isActive('bulletList') ?? false)
 const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
 const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
 const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
-const fontSize = computed(() => (editor.value?.getAttributes('textStyle')?.fontSize as string | null) ?? null)
-const fontFamily = computed(() => (editor.value?.getAttributes('textStyle')?.fontFamily as string | null) ?? null)
+/**
+ * La valeur d'un attribut `textStyle` à la sélection (#1400) : au curseur,
+ * les marques en vigueur ; sur une étendue, la valeur commune à tous les
+ * textes — `null` dès que les valeurs (ou l'absence) se mélangent, car
+ * `getAttributes` seul ne tranche pas les mélanges.
+ */
+function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | null {
+  const ed = editor.value
+  if (!ed) return null
+  const { from, to } = ed.state.selection
+  if (from === to) return (ed.getAttributes('textStyle')?.[attr] as string | null) ?? null
+  const valeurs = new Set<string | null>()
+  ed.state.doc.nodesBetween(from, to, (node) => {
+    if (!node.isText) return true
+    const mark = node.marks.find((m) => m.type.name === 'textStyle')
+    valeurs.add((mark?.attrs?.[attr] as string | null | undefined) ?? null)
+    return true
+  })
+  if (valeurs.size !== 1) return null
+  return [...valeurs][0] ?? null
+}
+const fontSize = computed(() => textStyleAttrSurSelection('fontSize'))
+const fontFamily = computed(() => textStyleAttrSurSelection('fontFamily'))
 const textAlign = computed(() => {
   const ed = editor.value
   if (!ed) return 'left'
