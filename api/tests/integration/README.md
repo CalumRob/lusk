@@ -523,3 +523,63 @@ the historical fixture referenced by its old receipt was deleted. See
 [`docs/aedar-territory-summary-benchmark.md`](../../../docs/aedar-territory-summary-benchmark.md)
 and `benchmark_aedar_summary_reads.py` for the bounded workload and external
 receipt format.
+
+## API v2 tier-B exact round trip (#1357 PR3)
+
+`test_v2_roundtrip.py` is the tier-B proof for API v2: **file → R `publish` →
+API v2, exact**, on the owner's PC local PostgreSQL only. The R helper
+`v2_fixture_formes.R` (run by the test as a subprocess) builds Forme commune
+files with the real `ecrire_forme_commune()` writer — plain value, composable
+with an honest numerator, composable float8 edges (`-0.0`, `5e-324`, xmax, `1e308`, `1/3`),
+one-axis distribution, annual series, mini AEDAR-like (two axes + valid-
+combination blocks, incl. an `ensemble` block) and the two-source composable
+case — installs the v2 schema and loads the fixture reference/sets with the
+existing `charger_reference_v2()` test helper, then writes `expected.json`
+(descriptor, hash, slot-for-slot rows with source triples, target-set order;
+numerics as exact `%.17g` tokens). The test publishes each resource through
+the real CLI (`Rscript scripts/publication_v2.R publish <id>`) and asserts
+over HTTP that catalogue (descriptor deep-equal + hash), targets order and
+values (floats exact incl. `-0.0` sign in the raw body, null pattern, status
+words, 1-based source indexes resolving to the expected triples) match the
+manifest; a filtered AEDAR-like read returns exactly the manifest subset;
+an ETag → 304 round trip works on values; and mutating
+`reference_info.version` makes values answer `409 stale_reference` while the
+catalogue still lists the stale resource. The per-run `v2t_py_<rand>` schema
+is dropped at teardown and its absence asserted. Per owner Q8 (#1357) the
+gate is the mini AEDAR-like only — no real-size AEDAR API proof.
+
+Gate, before any connection (mirrors `helper-garde-v2.R`): the module skips
+instantly unless `LUSK_V2_TEST_DB=1`; with the flag set, the host must be
+`127.0.0.1`/`localhost` and the database must match `^lusk_it_` — otherwise
+hard refusal. Discrete env (defaults are the local test target):
+
+| Env | Default |
+|---|---|
+| `LUSK_V2_HOST` | `127.0.0.1` |
+| `LUSK_V2_PORT` | `5432` |
+| `LUSK_V2_DB` | `lusk_it_v2` |
+| `LUSK_V2_USER` | `lusk_it_v2` |
+| `LUSK_V2_SCHEMA` | set by the test (`v2t_py_<rand>`) |
+
+Leave `PGPASSFILE` unset for this proof: libpq then uses the owner's default
+test passfile (`lusk_it_*` entries only). Never point it at
+`pgpass-prod.conf`. The test sets `LUSK_V2_SCHEMA` and
+`LUSK_FORMES_COMMUNES` for its R subprocesses itself.
+
+```powershell
+$env:LUSK_V2_TEST_DB = "1"
+python -m pytest api/tests/integration/test_v2_roundtrip.py -m integration -q
+```
+
+Without `LUSK_V2_TEST_DB=1` the file skips and connects to nothing, so the
+ordinary run is unaffected:
+
+```powershell
+python -m pytest api/tests/integration/test_v2_roundtrip.py -q   # skips
+```
+
+Worktree renv note: the R subprocesses run from the worktree's `pipeline/`,
+so the test passes `RENV_PATHS_LIBRARY` (and `R_LIBS_USER`) for them,
+pointing at the main checkout's shared library (`pipeline-fc1859c3` per
+`AGENTS.md`), respecting a caller-provided `RENV_PATHS_LIBRARY`. Never run
+any `renv::` function from a worktree.
