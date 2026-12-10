@@ -114,6 +114,7 @@ const maxScroll = ref(0)
 const localUid = (props.uid as string | undefined) || ('scatter-' + Math.random().toString(36).slice(2, 10))
 const tooltipId = `cahier-scatter-tooltip-${localUid}`
 const clipId = `cahier-scatter-clip-${localUid}`
+const clipMarqueursId = `cahier-scatter-clip-marqueurs-${localUid}`
 const selectedKey = ref<string | null>(null)
 const pinnedKey = ref<string | null>(null)
 const zoom = ref(CAHIER_SCATTER_ZOOM_MIN)
@@ -153,6 +154,20 @@ const geometry = computed(() => {
   }
 })
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
+/**
+ * Débordement maximal d'un marqueur (focal : rayon 6 + trait 3/2 = 7,5) : les
+ * marqueurs se clipent au tracé élargi de ce marge, borné au viewBox — un
+ * point aux bornes du domaine reste entier sans changer ni domaine ni ticks.
+ */
+const MARQUEUR_DEBORDEMENT = 8
+const clipMarqueursRect = computed(() => {
+  const { margin, width, height } = geometry.value
+  const x = Math.max(0, margin.left - MARQUEUR_DEBORDEMENT)
+  const y = Math.max(0, margin.top - MARQUEUR_DEBORDEMENT)
+  const droite = Math.min(width, width - margin.right + MARQUEUR_DEBORDEMENT)
+  const bas = Math.min(height, height - margin.bottom + MARQUEUR_DEBORDEMENT)
+  return { x, y, width: droite - x, height: bas - y }
+})
 /** La boîte du titre Y suit la géométrie réelle du cadre (largeur mesurée, hauteur, titre). */
 const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geometry.value.height))
 watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
@@ -464,12 +479,17 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
               <clipPath :id="clipId">
                 <rect :x="geometry.margin.left" :y="geometry.margin.top" :width="plotWidth" :height="plotHeight" />
               </clipPath>
+              <clipPath :id="clipMarqueursId">
+                <rect :x="clipMarqueursRect.x" :y="clipMarqueursRect.y" :width="clipMarqueursRect.width" :height="clipMarqueursRect.height" />
+              </clipPath>
             </defs>
             <CahierFigureAxes :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
             <g :clip-path="`url(#${clipId})`">
               <g v-if="references.length" class="cahier-scatter-references" aria-hidden="true">
                 <line v-for="(reference, index) in references" :key="index" v-bind="referenceLine(reference)" />
               </g>
+            </g>
+            <g :clip-path="`url(#${clipMarqueursId})`">
               <g class="cahier-scatter-points" aria-hidden="true">
                 <circle
                   v-for="plotPoint in plotted"
@@ -489,6 +509,8 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                   :data-fill="focalPlot.point.fill ?? ''"
                 />
               </g>
+            </g>
+            <g :clip-path="`url(#${clipId})`">
               <RepereFigure
                 v-if="reperes?.y"
                 axis="y"

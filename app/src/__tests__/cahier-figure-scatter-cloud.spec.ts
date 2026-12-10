@@ -428,6 +428,37 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     unSeul.wrapper.unmount()
   })
 
+  it('aux bornes du domaine, le marqueur entier (focal inclus) reste dans le viewBox (#1369 r16)', () => {
+    const bord = [
+      { key: 'max', x: 30, y: 30, isFocal: true, fill: '#888888' },
+      { key: 'min', x: 0, y: 0, isFocal: false, fill: '#888888' },
+    ]
+    const { wrapper, svg } = mountCloud({ points: bord, focalText: 'Bord', domainValues: [0, 30], xMaximum: 30, yMaximum: 30 })
+    const [vx, vy, vw, vh] = (svg.attributes('viewBox') ?? '0 0 440 300').split(/\s+/).map(Number)
+    const cercles = wrapper.findAll('.cahier-scatter-points circle')
+    expect(cercles).toHaveLength(2)
+    for (const cercle of cercles) {
+      const cx = Number(cercle.attributes('cx'))
+      const cy = Number(cercle.attributes('cy'))
+      const r = Number(cercle.attributes('r'))
+      expect(cx - r).toBeGreaterThanOrEqual(vx)
+      expect(cy - r).toBeGreaterThanOrEqual(vy)
+      expect(cx + r).toBeLessThanOrEqual(vx + vw)
+      expect(cy + r).toBeLessThanOrEqual(vy + vh)
+    }
+    // Le focal au bord droit : anneau r=6 + trait 3/2 aussi entier.
+    const focal = wrapper.find('.cahier-scatter-focal-overlay circle')
+    const fcx = Number(focal.attributes('cx'))
+    const fcy = Number(focal.attributes('cy'))
+    expect(fcx + 7.5).toBeLessThanOrEqual(vx + vw)
+    expect(fcy - 7.5).toBeGreaterThanOrEqual(vy)
+    // Le clip des marqueurs dépasse le tracé (marge du marqueur) sans sortir du viewBox.
+    const rects = wrapper.findAll('clipPath rect')
+    const markers = rects[rects.length - 1]
+    expect(Number(markers.attributes('x')) + Number(markers.attributes('width'))).toBeLessThanOrEqual(vx + vw)
+    wrapper.unmount()
+  })
+
   it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {
     const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 9999, label: 'Trop haut' } } })
     const y1 = Number(wrapper.find('[data-repere] line').attributes('y1'))
