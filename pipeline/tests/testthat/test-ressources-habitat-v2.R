@@ -68,6 +68,16 @@ test_that("le registre déclare les 7 ressources dans l'ordre de l'inventaire", 
   expect_identical(RESSOURCES_HABITAT,
                    c("mix_logements", "statut", "age_du_bati", "type",
                      "part_passoires", "distribution_dpe", "prix_m2"))
+  # Chaque id du registre a sa définition ressource_<id> dans le paquet :
+  # le graphe (PR2) génère les cibles forme_<id> par symbole sur ce nom.
+  for (id in RESSOURCES_HABITAT) {
+    fn <- paste0("ressource_", id)
+    trouve <- tryCatch(
+      is.function(getFromNamespace(fn, "lusk")),
+      error = function(e) exists(fn, envir = environment(), inherits = TRUE) &&
+        is.function(get(fn, envir = environment(), inherits = TRUE)))
+    expect_true(trouve, info = id)
+  }
 })
 
 test_that("mix_logements : composantes du stock, dénominateur total répété", {
@@ -323,6 +333,17 @@ test_that("sources et jeux : RP unique, DPE par département, DVF par année", {
   # millésimes de son département, année = le seul millésime.
   res_prix <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
   expect_equal(nrow(res_prix$descripteur$sources), 20L)
+  # Les faits de dates du descripteur DVF : observation = fin du
+  # millésime, publication = la livraison du manifeste.
+  src_dvf <- res_prix$descripteur$sources
+  ligne_dvf <- function(id) src_dvf[src_dvf$source_id == id, ]
+  expect_identical(as.character(ligne_dvf("dvf_2025_dep22")$observation_date),
+                   "2025-12-31")
+  expect_identical(as.character(ligne_dvf("dvf_2021_dep56")$observation_date),
+                   "2021-12-31")
+  expect_identical(as.character(ligne_dvf("dvf_2021_dep56")$publication_date),
+                   DATE_PUBLICATION_DVF)
+  expect_identical(as.character(ligne_dvf("dvf_2025_dep22")$vintage_id), "2025")
   canon_prix <- ronde_habitat_v2(res_prix, fx$jeu)$forme
   # Ligne 1 = pool, ligne 6 = 2025 (clés pool, 2021..2025).
   expect_setequal(jeu_resolu_v2(canon_prix, 1L, "22001")$source_id,
@@ -359,7 +380,7 @@ test_that("dénominateurs nuls et cible absente : not_available dense, jamais fa
   agregats <- tibble::tibble(
     code = c("99001", "99002"),
     type = c("commune", "commune"),
-    departement = c("99", "99"),
+    departement = c("22", "22"),
     epci = c("990000001", "990000001"),
     logements = c(0, 100),
     logements_principales = c(0, 50),
@@ -468,4 +489,103 @@ test_that("région synthétique quatre départements : jeux DPE (4) et DVF pool 
   expect_length(resolu(prix, "53"), 20L)
   expect_setequal(resolu(prix, "22001"),
                   paste0("dvf_", ANNEE_DVF, "_dep22"))
+})
+
+test_that("codes doublés ou hors jeu dans les agregats : refus bruyant (#1361 review)", {
+  fx <- habitat_v2_fixture()
+
+  # Code dupliqué : match() prendrait la première ligne en silence.
+  agregats_dbl <- rbind(fx$agregats,
+                        fx$agregats[fx$agregats$code == "22001", ])
+  expect_error(ressource_mix_logements(agregats_dbl, fx$jeu, fx$vintages),
+               "22001")
+  expect_error(ressource_part_passoires(agregats_dbl, fx$jeu, fx$vintages),
+               "22001")
+
+  # Code hors de l'ordre du jeu : match() le jetterait en silence.
+  agregats_extra <- fx$agregats
+  ligne_extra <- agregats_extra[1L, ]
+  ligne_extra$code <- "99999"
+  agregats_extra <- rbind(agregats_extra, ligne_extra)
+  expect_error(ressource_mix_logements(agregats_extra, fx$jeu, fx$vintages),
+               "99999")
+  expect_error(ressource_prix_m2(agregats_extra, fx$jeu, fx$vintages),
+               "99999")
+})
+
+test_that("provenance stricte : vintage dupliqué et département sans source refusés", {
+  fx <- habitat_v2_fixture()
+
+  # Id dupliqué dans la table des vintages : exactement une ligne par id.
+  vintages_dbl <- rbind(fx$vintages,
+                        fx$vintages[fx$vintages$id == "logements", ])
+  expect_error(ressource_mix_logements(fx$agregats, fx$jeu, vintages_dbl),
+               "logements")
+
+  # Département contributeur sans version de source (dpe_99 inexistant) :
+  # le match() NA ne doit pas disparaître dans un tri.
+  agregats <- tibble::tibble(
+    code = "99001", type = "commune", departement = "99",
+    epci = NA_character_,
+    dpe_n = 40, dpe_fg_n = 4,
+    dpe_poids_A = 36, dpe_poids_B = 0, dpe_poids_C = 0, dpe_poids_D = 0,
+    dpe_poids_E = 0, dpe_poids_F = 4, dpe_poids_G = 0
+  )
+  jeu <- list(ordre_cibles = "99001", reference_version = "test-v1")
+  expect_error(ressource_part_passoires(agregats, jeu, fx$vintages),
+               "dpe_99")
+  expect_error(ressource_distribution_dpe(agregats, jeu, fx$vintages),
+               "dpe_99")
+})
+
+test_that("bornes de suppression épinglées : DPE n=30 mesuré, prix n=9/10", {
+  # Deux communes synthétiques croisant les bornes dans les deux sens.
+  agregats <- tibble::tibble(
+    code = c("99010", "99011"),
+    type = c("commune", "commune"),
+    departement = c("22", "22"),
+    epci = c(NA_character_, NA_character_),
+    dpe_n = c(30, 30), dpe_fg_n = c(5, 0),
+    dpe_poids_A = c(25, 30), dpe_poids_B = 0, dpe_poids_C = 0,
+    dpe_poids_D = 0, dpe_poids_E = 0, dpe_poids_F = c(5, 0),
+    dpe_poids_G = 0,
+    prix_m2_median = c(500, 600), prix_m2_n = c(9L, 10L),
+    prix_m2_2021_median = NA_real_, prix_m2_2021_n = 0L,
+    prix_m2_2022_median = NA_real_, prix_m2_2022_n = 0L,
+    prix_m2_2023_median = NA_real_, prix_m2_2023_n = 0L,
+    prix_m2_2024_median = NA_real_, prix_m2_2024_n = 0L,
+    prix_m2_2025_median = c(700, 800), prix_m2_2025_n = c(10L, 9L)
+  )
+  jeu <- list(ordre_cibles = c("99010", "99011"),
+              reference_version = "test-v1")
+  vintages <- vintages_habitat()
+
+  # DPE : la borne même (30) est mesurée, numérateur publié — y compris
+  # un numérateur nul (99011 : aucun F/G, mesuré à 0).
+  pp <- ressource_part_passoires(agregats, jeu, vintages)
+  cell30 <- cellule_habitat_v2(pp, "99010")
+  expect_equal(cell30$statut, "measured")
+  expect_equal(cell30$numerateur, 5)
+  expect_equal(cell30$denominateur, 30)
+  cell30z <- cellule_habitat_v2(pp, "99011")
+  expect_equal(cell30z$statut, "measured")
+  expect_equal(cell30z$numerateur, 0)
+  dist <- ressource_distribution_dpe(agregats, jeu, vintages)
+  expect_equal(cellule_habitat_v2(dist, "99010", "classe_dpe", "F")$statut,
+               "measured")
+  expect_equal(cellule_habitat_v2(dist, "99010", "classe_dpe", "F")$numerateur, 5)
+
+  # Prix : n=9 suppressed (valeur masquée), n=10 measured — pool et 2025
+  # croisés entre les deux communes.
+  prix <- ressource_prix_m2(agregats, jeu, vintages)
+  pool9 <- cellule_habitat_v2(prix, "99010", "annee", "pool")
+  expect_equal(pool9$statut, "suppressed")
+  expect_true(is.na(pool9$valeur))
+  expect_equal(cellule_habitat_v2(prix, "99010", "annee", "2025")$valeur, 700)
+  expect_equal(cellule_habitat_v2(prix, "99010", "annee", "2025")$statut,
+               "measured")
+  expect_equal(cellule_habitat_v2(prix, "99011", "annee", "pool")$valeur, 600)
+  expect_equal(cellule_habitat_v2(prix, "99011", "annee", "2025")$statut,
+               "suppressed")
+  expect_true(is.na(cellule_habitat_v2(prix, "99011", "annee", "2025")$valeur))
 })

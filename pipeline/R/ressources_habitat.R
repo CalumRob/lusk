@@ -66,9 +66,27 @@ valider_jeu_reference_habitat <- function(jeu_reference) {
 
 # Les lignes des agregats réindexées sur l'ordre du jeu : une cible du
 # jeu absente des agregats reçoit une ligne entièrement NA — c'est le
-# remplissage dense (not_available), jamais une ligne inventée.
+# remplissage dense (not_available), jamais une ligne inventée. En
+# revanche, un code DUPLIQUÉ dans les agregats ou HORS du jeu est un
+# refus bruyant nommant le code : match() prendrait la première ligne
+# et jetterait les autres en silence — un fait ne se devine pas.
 lignes_par_cibles_habitat <- function(agregats, ordre_cibles) {
-  agregats[match(ordre_cibles, agregats$code), , drop = FALSE]
+  codes <- as.character(agregats$code)
+  if (anyNA(codes)) {
+    fail_ressource_habitat("code(s) NA dans les agregats : ",
+                           sum(is.na(codes)), " ligne(s) sans code")
+  }
+  doublons <- unique(codes[duplicated(codes)])
+  if (length(doublons)) {
+    fail_ressource_habitat("code(s) en double dans les agregats : ",
+                           paste(doublons, collapse = ", "))
+  }
+  hors_jeu <- setdiff(unique(codes), ordre_cibles)
+  if (length(hors_jeu)) {
+    fail_ressource_habitat("code(s) hors de l'ordre des cibles dans les agregats : ",
+                           paste(hors_jeu, collapse = ", "))
+  }
+  agregats[match(ordre_cibles, codes), , drop = FALSE]
 }
 
 colonnes_requises_habitat <- function(agregats, colonnes, resource_id) {
@@ -97,7 +115,16 @@ sources_depuis_vintages <- function(ids, vintages) {
                            paste(unique(ids[duplicated(ids)]),
                                  collapse = ", "))
   }
-  i <- match(ids, as.character(vintages$id))
+  # Exactement une ligne par id dans la table (parité avec
+  # entree_source_manifest, reference_v2.R) : un doublon rendrait la
+  # projection ambiguë — refus, jamais la première ligne au hasard.
+  ids_table <- as.character(vintages$id)
+  doublons_table <- unique(ids_table[duplicated(ids_table)])
+  if (length(doublons_table)) {
+    fail_ressource_habitat("id(s) en double dans la table des vintages : ",
+                           paste(doublons_table, collapse = ", "))
+  }
+  i <- match(ids, ids_table)
   if (anyNA(i)) {
     fail_ressource_habitat("source(s) absente(s) de la table des vintages : ",
                            paste(ids[is.na(i)], collapse = ", "))
@@ -175,8 +202,21 @@ jeux_distincts_habitat <- function(ensembles) {
 # dans le dictionnaire des quatre pulls (MANIFEST_HABITAT_DPE).
 jeux_dpe_par_cible <- function(deps, sources) {
   lapply(deps, function(dd) {
-    sort(match(paste0("dpe_", dd), sources$source_id))
+    index_sources_habitat(paste0("dpe_", dd), sources)
   })
+}
+
+# Les index des versions demandées dans le dictionnaire des sources,
+# triés — refus bruyant nommant les versions absentes : un match() NA
+# ne doit jamais disparaître dans un tri (provenance perdue en silence).
+index_sources_habitat <- function(ids_attendus, sources) {
+  idx <- match(ids_attendus, sources$source_id)
+  if (anyNA(idx)) {
+    fail_ressource_habitat("version(s) de source absente(s) du dictionnaire : ",
+                           paste(ids_attendus[is.na(idx)],
+                                 collapse = ", "))
+  }
+  sort(idx)
 }
 
 # --- Statuts ------------------------------------------------------------------
@@ -277,9 +317,9 @@ descripteur_stock_habitat <- function(resource_id, axe, cles, jeu_reference,
 # l'ordre déclaré là-bas (le préfixe retiré) — la source unique des
 # clés et des colonnes numérateurs des parts de stock.
 cles_stock_habitat <- function(prefixe) {
-  colonnes <- grep(paste0("^", prefixe, "."), COLONNES_HABITAT_RP,
-                   value = TRUE)
-  sub(paste0("^", prefixe), "", colonnes)
+  colonnes <- COLONNES_HABITAT_RP[startsWith(COLONNES_HABITAT_RP, prefixe) &
+                                    nchar(COLONNES_HABITAT_RP) > nchar(prefixe)]
+  substring(colonnes, nchar(prefixe) + 1L)
 }
 
 # --- Les ressources de stock RP -------------------------------------------------
@@ -467,7 +507,7 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
     lapply(deps, function(dd) {
       ids <- paste0("dvf_", rep(annees_coord, each = length(dd)),
                     "_dep", rep(dd, length(annees_coord)))
-      sort(match(ids, sources$source_id))
+      index_sources_habitat(ids, sources)
     })
   }
   ensembles <- lapply(cles, function(cle) {
