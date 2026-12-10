@@ -361,6 +361,23 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     none.wrapper.unmount()
   })
 
+  it('point focal : l’overlay prend le fill du point (échelle/catégorie), pas l’accent (#1369)', () => {
+    const { wrapper } = mountCloud({ focalText: 'Repère' })
+    const overlay = wrapper.find('.cahier-scatter-focal-overlay circle')
+    expect(overlay.attributes('data-fill')).toBe('var(--red)')
+    expect(overlay.attributes('style')).toContain('fill: var(--red)')
+    expect(overlay.attributes('r')).toBe('6')
+    wrapper.unmount()
+    const sansFill = mountCloud({
+      focalText: 'Repère',
+      points: [{ key: 'z', x: 10, y: 10, isFocal: true }],
+    })
+    const overlayDefaut = sansFill.wrapper.find('.cahier-scatter-focal-overlay circle')
+    expect(overlayDefaut.attributes('data-fill')).toBe('')
+    expect(overlayDefaut.attributes('style') ?? '').not.toContain('fill:')
+    sansFill.wrapper.unmount()
+  })
+
   it('le repère partagé se dessine au-dessus des points (#1369)', () => {
     const { wrapper, svg } = mountCloud({ repere: { axis: 'y', value: 20, label: 'Seuil 20' } })
     const repere = wrapper.find('[data-repere]')

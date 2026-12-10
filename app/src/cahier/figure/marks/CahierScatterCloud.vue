@@ -483,7 +483,11 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 />
               </g>
               <g v-if="focalPlot" class="cahier-scatter-focal-overlay" aria-hidden="true">
-                <circle :cx="focalPlot.x" :cy="focalPlot.y" r="6" />
+                <circle
+                  :cx="focalPlot.x" :cy="focalPlot.y" r="6"
+                  :style="focalPlot.point.fill ? { fill: focalPlot.point.fill } : undefined"
+                  :data-fill="focalPlot.point.fill ?? ''"
+                />
               </g>
               <RepereFigure
                 v-if="repere"
@@ -553,7 +557,9 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 /* Le repère focal est peint APRÈS le nuage, au-dessus : inerte, il ne change
    ni l'ordre DOM ni l'interaction des points. */
 .cahier-scatter-focal-overlay { pointer-events: none; }
-.cahier-scatter-focal-overlay circle { fill: var(--accent-primary); stroke: var(--accent-primary); stroke-width: 3; opacity: 1; }
+/* Le focal garde SA teinte (échelle, catégorie ou défaut de l'hôte), jamais
+   l'accent à la place : l'anneau accent, le rayon et le libellé le signalent. */
+.cahier-scatter-focal-overlay circle { fill: var(--cahier-figure-mark-color, var(--accent-primary)); stroke: var(--accent-primary); stroke-width: 3; opacity: 1; }
 .cahier-scatter-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
 .cahier-scatter-tooltip.is-above { transform: translate(-50%, -100%); }
 </style>
