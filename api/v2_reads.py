@@ -1,0 +1,797 @@
+"""Read-only reader for the v2 publication database (`lusk_v2`, ADR-0053, #1357).
+
+PR1 of the API v2 work: this module is the reader core only — configuration, a lazy
+connection pool, the three read operations behind the future
+``GET /api/v2/catalogue|targets/{set}|values/{resource}`` routes, pure shaping
+helpers, ETag preimages and the one size limit. There is deliberately no HTTP here;
+the FastAPI app arrives in PR2 and consumes this module.
+
+Contracts honoured (design note `design-1357.md`, owner decisions on #1357):
+
+- English wire names; the published descriptor is served **verbatim**.
+- Source indexes stay **1-based verbatim**: a slot's ``source_set_indexes`` entry is
+  the 1-based position of its set in ``descriptor["source_sets"]`` (whose members are
+  1-based into ``descriptor["sources"]``), exactly the aligned Forme commune form.
+  DB global source-set ids are translated to those positions, as the R reader
+  ``lire_ressource_v2`` does; an untranslatable id is an integrity error.
+- One serialized-size limit for every resource (32 MiB): a pre-flight estimate
+  refuses before any cell array is detoasted, and ``check_serialized_size`` is the
+  authoritative final check on the bytes actually sent.
+- A resource aligned to a stale territory reference is refused *before* its cells
+  are fetched (``StaleReferenceError``; HTTP 409 mapping is PR2's).
+- Passwords come only from libpq (passfile); this module reads no password env and
+  never sets ``PGPASSFILE``. Importing it touches neither the DB nor the environment:
+  the pool is built lazily by :func:`pool` on first use, like v1's ``api.main``.
+"""
+
+import hashlib
+import json
+import math
+import os
+import re
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from functools import lru_cache
+from typing import Iterable, Mapping, Optional, Sequence
+
+from psycopg_pool import ConnectionPool
+
+# --- The one size limit (#1357 Q1) --------------------------------------------
+
+LIMIT_BYTES = 32 * 1024 * 1024
+# Pre-flight estimate budget. A slot's worst JSON text (two 17-digit floats, the
+# longest status word, a source index, separators) is ~71 B; 56 B/slot keeps the
+# estimate for a legitimate filtered one-TYPEQU AEDAR read (~22 MB) under the limit
+# while the unfiltered read (~5 GB estimated) refuses before detoasting anything.
+BYTES_PER_SLOT_ESTIMATE = 56
+BYTES_PER_ROW_ESTIMATE = 256
+FIXED_OVERHEAD_ESTIMATE = 4096
+
+
+def estimate_response_bytes(rows: int, elements: int) -> int:
+    """Pre-flight size estimate from matched row/element counts (no DB access)."""
+    return FIXED_OVERHEAD_ESTIMATE + rows * BYTES_PER_ROW_ESTIMATE \
+        + elements * BYTES_PER_SLOT_ESTIMATE
+
+
+# --- Errors --------------------------------------------------------------------
+# One envelope for PR2 to map onto HTTP: ``V2ReadError.detail()`` is
+# ``{"code": …, "message": …, **fields}`` under FastAPI's ``{"detail": …}``, with
+# ``status`` the HTTP status the route will answer. Codes/statuses are the design
+# note §6 table as decided on #1357.
+
+
+class V2ReadError(Exception):
+    status = 500
+    code = "internal_error"
+
+    def __init__(self, message: str, **fields):
+        super().__init__(message)
+        self.message = message
+        self.fields = fields
+        for key, value in fields.items():
+            setattr(self, key, value)
+
+    def detail(self) -> dict:
+        return {"code": self.code, "message": self.message, **self.fields}
+
+
+class ResourceNotFoundError(V2ReadError):
+    status = 404
+    code = "resource_not_found"
+
+
+class TargetSetNotFoundError(V2ReadError):
+    status = 404
+    code = "target_set_not_found"
+
+
+class ResourceNotForSetError(V2ReadError):
+    status = 404
+    code = "resource_not_for_set"
+
+
+class AxisNotDeclaredError(V2ReadError):
+    status = 422
+    code = "axis_not_declared"
+
+
+class CoordinateNotFoundError(V2ReadError):
+    status = 404
+    code = "coordinate_not_found"
+
+
+class StaleReferenceError(V2ReadError):
+    status = 409
+    code = "stale_reference"
+
+
+class ResponseTooLargeError(V2ReadError):
+    status = 413
+    code = "response_too_large"
+
+    def __init__(self, message: str, *, rows: int, elements: int,
+                 axes: Sequence[str], estimated_bytes: Optional[int] = None,
+                 actual_bytes: Optional[int] = None):
+        fields = {"limit_bytes": LIMIT_BYTES, "rows": rows,
+                  "elements": elements, "axes": list(axes)}
+        if estimated_bytes is not None:
+            fields["estimated_bytes"] = estimated_bytes
+        if actual_bytes is not None:
+            fields["actual_bytes"] = actual_bytes
+        super().__init__(message, **fields)
+
+
+class V2IntegrityError(V2ReadError):
+    """The published DB disagrees with itself (descriptor, codes, source sets)."""
+
+    status = 503
+    code = "integrity_error"
+
+
+class DatabaseUnavailableError(V2ReadError):
+    status = 503
+    code = "database_unavailable"
+
+
+class V2ConfigError(ValueError):
+    """Invalid ``LUSK_V2_*`` configuration (raised at pool creation, never import)."""
+
+
+# --- Configuration -------------------------------------------------------------
+# The discrete names the R publisher uses for this database family
+# (`publication_v2.R: parametres_connexion_v2`); password only via libpq passfile.
+
+_SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class V2Config:
+    host: str = "127.0.0.1"
+    port: int = 5432
+    dbname: str = "lusk_v2"
+    user: str = "lusk_v2"
+    schema: str = "public"
+
+    def __post_init__(self):
+        for name in ("host", "dbname", "user"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise V2ConfigError(f"LUSK_V2_{name.upper()} must be a non-empty string")
+        if not isinstance(self.port, int) or isinstance(self.port, bool) \
+                or not (1 <= self.port <= 65535):
+            raise V2ConfigError(f"LUSK_V2_PORT must be an integer in 1..65535: {self.port!r}")
+        # Same slug discipline as R's valider_nom_schema_v2: the schema name is the
+        # one value interpolated into SQL (search_path), so it is validated, never
+        # merely quoted.
+        if not isinstance(self.schema, str) or not _SCHEMA_RE.match(self.schema):
+            raise V2ConfigError(
+                f"LUSK_V2_SCHEMA must match ^[a-z_][a-z0-9_]*$: {self.schema!r}")
+
+    @classmethod
+    def from_env(cls, env: Optional[Mapping[str, str]] = None) -> "V2Config":
+        env = os.environ if env is None else env
+        raw_port = env.get("LUSK_V2_PORT", "5432")
+        try:
+            port = int(raw_port)
+        except (TypeError, ValueError):
+            raise V2ConfigError(f"LUSK_V2_PORT must be an integer: {raw_port!r}") from None
+        return cls(
+            host=env.get("LUSK_V2_HOST", "127.0.0.1"),
+            port=port,
+            dbname=env.get("LUSK_V2_DB", "lusk_v2"),
+            user=env.get("LUSK_V2_USER", "lusk_v2"),
+            schema=env.get("LUSK_V2_SCHEMA", "public"),
+        )
+
+    def conninfo(self) -> str:
+        """libpq conninfo for this config. Carries no password — libpq reads it
+        from the passfile (``PGPASSFILE`` or the platform default)."""
+        from psycopg.conninfo import make_conninfo
+
+        return make_conninfo(
+            host=self.host, port=self.port, dbname=self.dbname, user=self.user,
+            options=f"-c search_path={self.schema}")
+
+
+def create_pool(config: Optional[V2Config] = None) -> ConnectionPool:
+    config = V2Config.from_env() if config is None else config
+    return ConnectionPool(conninfo=config.conninfo(), min_size=0, max_size=4,
+                          open=True, kwargs={"autocommit": True})
+
+
+@lru_cache(maxsize=1)
+def pool() -> ConnectionPool:
+    """The process pool, built lazily on first use (import touches no DB/config)."""
+    return create_pool()
+
+
+def get_reader() -> "V2Reader":
+    return V2Reader(pool())
+
+
+# --- Pure helpers: serialization, size, ETags ----------------------------------
+
+
+def serialize_body(payload) -> bytes:
+    """The one JSON serialization for v2 bodies (compact, UTF-8, finite only).
+
+    ``allow_nan=False`` makes a non-finite number a loud ``ValueError`` instead of
+    invalid JSON; published DBs cannot contain one (``publish`` refuses them) and
+    the shaper double-checks, so this is a backstop, not the control.
+    """
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"),
+                      allow_nan=False).encode("utf-8")
+
+
+def check_serialized_size(body: bytes, *, rows: int, elements: int,
+                          axes: Sequence[str]) -> None:
+    """Authoritative size check on the exact bytes about to be sent."""
+    if len(body) > LIMIT_BYTES:
+        raise ResponseTooLargeError(
+            "Response exceeds the one size limit; filter by a coordinate axis",
+            rows=rows, elements=elements, axes=axes, actual_bytes=len(body))
+
+
+def _quoted_sha256(preimage: str) -> str:
+    return '"' + hashlib.sha256(preimage.encode("utf-8")).hexdigest() + '"'
+
+
+def etag_catalogue(reference_version: str, resources: Iterable[Mapping]) -> str:
+    """Strong ETag for the catalogue body: live version + per-resource identity.
+
+    ``resources`` are catalogue body entries (``descriptor`` carries the id).
+    Entries must already be in body order (``resource_id`` sorted by the query).
+    """
+    lines = [f"reference_version={reference_version}"]
+    for entry in resources:
+        resource_id = entry.get("resource_id") or entry["descriptor"]["resource_id"]
+        lines.append("|".join((
+            resource_id, entry["content_hash"], entry["reference_version"],
+            str(entry["row_count"]), str(entry["element_count"]))))
+    return _quoted_sha256("\n".join(lines))
+
+
+def etag_targets(set_id: str, reference_version: str,
+                 members: Iterable[Mapping]) -> str:
+    """Strong ETag for a targets body: set, live version and every member row."""
+    lines = [f"set_id={set_id}", f"reference_version={reference_version}"]
+    for member in members:
+        lines.append(json.dumps(member, ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":")))
+    return _quoted_sha256("\n".join(lines))
+
+
+def etag_values(content_hash: str, target_set: str,
+                selected_filters: Iterable[tuple]) -> str:
+    """Strong ETag for a values body, computable *before* fetching any cell.
+
+    ``selected_filters`` is an iterable of ``(axis, key)`` pairs already in
+    descriptor-axis order (see :meth:`V2Reader.resolve_values`); the same content
+    hash with the same canonical request yields the same representation because
+    ``publish`` replaces rows and hash atomically. Duplicate axes are rejected.
+    """
+    parts = [content_hash, target_set]
+    seen = set()
+    for axis, key in selected_filters:
+        if axis in seen:
+            raise ValueError(f"duplicate axis filter: {axis!r}")
+        seen.add(axis)
+        parts.append(f"{axis}={key}")
+    return _quoted_sha256("|".join(parts))
+
+
+def if_none_match_matches(header: Optional[str], etag: str) -> bool:
+    """RFC 9110 weak comparison for a GET ``If-None-Match`` value against the
+    current strong ETag. ``*`` matches any existing representation."""
+    if not header:
+        return False
+    for candidate in header.split(","):
+        candidate = candidate.strip()
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:].strip()
+        if candidate == etag:
+            return True
+    return False
+
+
+# --- Pure helpers: coordinates, statuses, source translation -------------------
+
+
+def containment_keys(selected_filters: Iterable[tuple]) -> tuple:
+    """Axis-prefixed DB coordinate keys for a GIN containment match."""
+    return tuple(f"{axis}:{key}" for axis, key in selected_filters)
+
+
+def parse_coordinate(raw_coordinate: Sequence[str],
+                     axis_names: Sequence[str]) -> dict:
+    """Strip ``axis:`` prefixes, verifying the exact declared axis sequence.
+
+    Containment on prefixed keys is already exact (axis names unique, keys cannot
+    contain ``:``); this is the shaping-time integrity assertion on detoasted rows.
+    """
+    if len(raw_coordinate) != len(axis_names):
+        raise V2IntegrityError(
+            f"coordinate {list(raw_coordinate)!r} does not match {len(axis_names)} axes")
+    coordinate = {}
+    for raw, axis in zip(raw_coordinate, axis_names):
+        prefix, sep, key = raw.partition(":")
+        if not sep or prefix != axis or not key:
+            raise V2IntegrityError(
+                f"coordinate key {raw!r} is not prefixed by declared axis {axis!r}")
+        coordinate[axis] = key
+    return coordinate
+
+
+def status_word_map(status_rows: Iterable[tuple]) -> dict:
+    """``{code: word}`` from ``cellule_status`` rows."""
+    return {code: label for code, label in status_rows}
+
+
+def source_set_index_by_db_id(descriptor: Mapping, version_rows: Iterable[tuple],
+                              member_rows: Iterable[tuple]) -> dict:
+    """Map DB ``source_set_id`` → 1-based position in ``descriptor["source_sets"]``.
+
+    Port of the translation ``lire_ressource_v2`` performs: descriptor source
+    versions (1-based indexes into ``sources``) are resolved to DB version ids via
+    ``(source_id, vintage_id)``; each descriptor set becomes the frozenset of its
+    DB version ids; each DB set becomes the frozenset of its member version ids.
+    The result is keyed by DB set id with **1-based** descriptor positions — the
+    verbatim aligned-form indexes (#1357 amendment). A descriptor source missing
+    from the dictionary, or a DB set with no descriptor counterpart when used,
+    is an integrity error (raised by the caller-facing lookups in the shaper).
+    """
+    db_id_by_version = {}
+    for version_id, source_id, vintage_id in version_rows:
+        db_id_by_version[(source_id, vintage_id)] = version_id
+
+    descriptor_by_db_ids = {}
+    for position, members in enumerate(descriptor["source_sets"], start=1):
+        db_ids = []
+        for source_index in members:
+            if not (1 <= source_index <= len(descriptor["sources"])):
+                raise V2IntegrityError(
+                    f"descriptor source_sets[{position}] names source index "
+                    f"{source_index} outside sources[]")
+            source = descriptor["sources"][source_index - 1]
+            key = (source["source_id"], source["vintage_id"])
+            if key not in db_id_by_version:
+                raise V2IntegrityError(
+                    f"descriptor source {key!r} is absent from the source dictionary")
+            db_ids.append(db_id_by_version[key])
+        descriptor_by_db_ids[frozenset(db_ids)] = position
+
+    members_by_set: dict = {}
+    for set_id, version_id in member_rows:
+        members_by_set.setdefault(set_id, []).append(version_id)
+
+    indexes = {}
+    for set_id, version_ids in members_by_set.items():
+        position = descriptor_by_db_ids.get(frozenset(version_ids))
+        if position is None:
+            raise V2IntegrityError(
+                f"source set {set_id} in the database has no counterpart "
+                "in the resource descriptor")
+        indexes[set_id] = position
+    return indexes
+
+
+# --- Prepared values request ----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PreparedValues:
+    """A validated ``values`` request, ready for the size pre-flight and fetch.
+
+    Produced by :meth:`V2Reader.resolve_values` (identity, set + axis/key
+    validation, stale check, ETag) before any ``cell`` array is touched, so PR2 can
+    answer 304 from ``etag`` without detoasting.
+    """
+
+    resource_id: str
+    content_hash: str
+    reference_version: str
+    target_set_id: int
+    target_set: str
+    descriptor: dict
+    axis_names: tuple
+    selected_filters: tuple          # ((axis, key), …) in descriptor-axis order
+    containment: tuple               # axis-prefixed keys, same order
+    etag: str
+    set_size: Optional[int] = None
+    matched_rows: Optional[int] = None
+    estimated_bytes: Optional[int] = None
+
+    @property
+    def axes(self) -> list:
+        return list(self.axis_names)
+
+
+# --- SQL ------------------------------------------------------------------------
+
+_SQL_REFERENCE_VERSION = "SELECT version FROM reference_info WHERE id = 1"
+
+_SQL_CATALOGUE = """
+SELECT r.resource_id, r.descriptor, r.content_hash, r.reference_version,
+       r.row_count, r.element_count, r.published_at, ts.set_id
+FROM resource r
+JOIN target_set ts ON ts.target_set_id = r.target_set_id
+ORDER BY r.resource_id
+"""
+
+_SQL_TARGET_SET = "SELECT target_set_id, set_id FROM target_set WHERE set_id = %s"
+
+_SQL_TARGET_SET_BY_ID = "SELECT target_set_id, set_id FROM target_set WHERE target_set_id = %s"
+
+_SQL_MEMBERS = """
+SELECT t.territory_type, t.territory_id, t.name, t.department_id, t.epci_id,
+       t.density_class_code, t.littoral_code
+FROM target_set_member m
+JOIN territory t ON t.reference_position = m.reference_position
+WHERE m.target_set_id = %s
+ORDER BY m.set_position
+"""
+
+_SQL_RESOURCE = """
+SELECT r.target_set_id, ts.set_id, r.descriptor, r.content_hash, r.reference_version
+FROM resource r
+JOIN target_set ts ON ts.target_set_id = r.target_set_id
+WHERE r.resource_id = %s
+"""
+
+_SQL_SET_SIZE = "SELECT count(*) FROM target_set_member WHERE target_set_id = %s"
+
+_SQL_MATCHED_ROWS = """
+SELECT count(*) FROM cell
+WHERE resource_id = %s AND target_set_id = %s AND coordinate @> %s::text[]
+"""
+
+_SQL_CELLS = """
+SELECT c.coordinate, c.values, c.numerators, c.denominators,
+       c.statuses, c.source_set_ids
+FROM cell c
+WHERE c.resource_id = %s AND c.target_set_id = %s AND c.coordinate @> %s::text[]
+"""
+
+_SQL_STATUSES = "SELECT code, label FROM cellule_status"
+
+_SQL_SOURCE_MEMBERS = """
+SELECT source_set_id, source_version_id FROM source_set_member
+WHERE source_set_id = ANY(%s)
+"""
+
+_SQL_SOURCE_VERSIONS = """
+SELECT source_version_id, source_id, vintage_id FROM source_version
+WHERE source_version_id = ANY(%s)
+"""
+
+_MEMBER_FIELDS = ("territory_type", "territory_id", "name", "department_id",
+                  "epci_id", "density_class_code", "littoral_code")
+
+
+def _as_descriptor(raw) -> dict:
+    """psycopg returns jsonb as a dict; tolerate a JSON string from other drivers."""
+    if isinstance(raw, str):
+        return json.loads(raw)
+    return raw
+
+
+def _iso(value):
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+# --- The reader -------------------------------------------------------------------
+
+
+class V2Reader:
+    """The one v2 reader. ``connections`` is a psycopg pool (``.connection()``),
+    injected so tests can substitute a fake — the pattern of v1's ReadRepository.
+    Every public read runs in one ``REPEATABLE READ, READ ONLY`` transaction."""
+
+    def __init__(self, connections):
+        self._connections = connections
+
+    @contextmanager
+    def _transaction(self):
+        try:
+            with self._connections.connection() as connection:
+                with connection.transaction():
+                    connection.execute(
+                        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    yield connection
+        except V2ReadError:
+            raise
+        except Exception as exc:  # psycopg failures only; test fakes propagate
+            if type(exc).__module__.startswith("psycopg"):
+                raise DatabaseUnavailableError(
+                    "the v2 database is unavailable") from exc
+            raise
+
+    # -- catalogue -----------------------------------------------------------
+
+    def catalogue(self) -> dict:
+        with self._transaction() as connection:
+            return self._catalogue(connection)
+
+    def _catalogue(self, connection) -> dict:
+        version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
+        if version_row is None:
+            raise DatabaseUnavailableError("no live territory reference is published")
+        resources = []
+        for row in connection.execute(_SQL_CATALOGUE).fetchall():
+            (resource_id, descriptor, content_hash, reference_version,
+             row_count, element_count, published_at, target_set) = row
+            resources.append({
+                "descriptor": _as_descriptor(descriptor),
+                "content_hash": content_hash,
+                "reference_version": reference_version,
+                "target_set": target_set,
+                "row_count": row_count,
+                "element_count": element_count,
+                "published_at": _iso(published_at),
+            })
+        return {"reference_version": version_row[0], "resources": resources}
+
+    # -- targets --------------------------------------------------------------
+
+    def targets(self, set_id: str) -> dict:
+        with self._transaction() as connection:
+            return self._targets(connection, set_id)
+
+    def _targets(self, connection, set_id: str) -> dict:
+        row = connection.execute(_SQL_TARGET_SET, (set_id,)).fetchone()
+        if row is None:
+            raise TargetSetNotFoundError(f"unknown target set: {set_id!r}")
+        version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
+        if version_row is None:
+            raise DatabaseUnavailableError("no live territory reference is published")
+        members = [dict(zip(_MEMBER_FIELDS, member_row)) for member_row in
+                   connection.execute(_SQL_MEMBERS, (row[0],)).fetchall()]
+        return {"set_id": row[1], "reference_version": version_row[0],
+                "members": members}
+
+    # -- values: resolve → pre-flight → fetch ---------------------------------
+
+    def resolve_values(self, resource_id: str, *, target_set: Optional[str] = None,
+                       filters: Optional[Mapping[str, str]] = None) -> PreparedValues:
+        """Validate a values request without touching any ``cell`` array.
+
+        Order: resource (404) → descriptor cross-checks (503) → live reference
+        present (503) → stale refusal (409) → set resolution (404) → axis/key
+        validation (422/404). The returned object carries the request's ETag.
+        """
+        with self._transaction() as connection:
+            return self._resolve_values(connection, resource_id,
+                                        target_set=target_set, filters=filters)
+
+    def _resolve_values(self, connection, resource_id, *, target_set, filters):
+        row = connection.execute(_SQL_RESOURCE, (resource_id,)).fetchone()
+        if row is None:
+            raise ResourceNotFoundError(f"unpublished resource: {resource_id!r}")
+        set_id_db, set_slug, raw_descriptor, content_hash, reference_version = row
+        descriptor = _as_descriptor(raw_descriptor)
+        self._cross_check_descriptor(descriptor, resource_id, reference_version, set_slug)
+
+        version_row = connection.execute(_SQL_REFERENCE_VERSION).fetchone()
+        if version_row is None:
+            raise DatabaseUnavailableError("no live territory reference is published")
+        live_version = version_row[0]
+        if reference_version != live_version:
+            raise StaleReferenceError(
+                f"resource {resource_id!r} is aligned to reference "
+                f"{reference_version!r}, the live reference is {live_version!r}",
+                resource_reference_version=reference_version,
+                reference_version=live_version)
+
+        if target_set is None:
+            resolved_set_id, resolved_slug = set_id_db, set_slug
+        else:
+            set_row = connection.execute(_SQL_TARGET_SET, (target_set,)).fetchone()
+            if set_row is None:
+                raise TargetSetNotFoundError(f"unknown target set: {target_set!r}")
+            if set_row[0] != set_id_db:
+                raise ResourceNotForSetError(
+                    f"resource {resource_id!r} is not published for set "
+                    f"{target_set!r}",
+                    target_set=set_slug)
+            resolved_set_id, resolved_slug = set_row
+
+        filters = dict(filters or {})
+        axes = descriptor["axes"]
+        axis_names = tuple(axis["name"] for axis in axes)
+        for axis in filters:
+            if axis not in axis_names:
+                raise AxisNotDeclaredError(
+                    f"resource {resource_id!r} declares no axis {axis!r}",
+                    axis=axis, declared_axes=list(axis_names))
+        selected = []
+        for axis in axes:
+            if axis["name"] in filters:
+                key = filters[axis["name"]]
+                if key not in axis["keys"]:
+                    raise CoordinateNotFoundError(
+                        f"axis {axis['name']!r} of resource {resource_id!r} "
+                        f"has no key {key!r}",
+                        axis=axis["name"], key=key)
+                selected.append((axis["name"], key))
+        selected = tuple(selected)
+        return PreparedValues(
+            resource_id=resource_id, content_hash=content_hash,
+            reference_version=reference_version,
+            target_set_id=resolved_set_id, target_set=resolved_slug,
+            descriptor=descriptor, axis_names=axis_names,
+            selected_filters=selected, containment=containment_keys(selected),
+            etag=etag_values(content_hash, resolved_slug, selected))
+
+    @staticmethod
+    def _cross_check_descriptor(descriptor, resource_id, reference_version, set_slug):
+        """The identity checks ``lire_ressource_v2`` makes: row ↔ descriptor."""
+        if not isinstance(descriptor, dict):
+            raise V2IntegrityError(f"descriptor of {resource_id!r} is not an object")
+        if descriptor.get("resource_id") != resource_id:
+            raise V2IntegrityError(
+                f"descriptor resource_id {descriptor.get('resource_id')!r} "
+                f"disagrees with the resource row {resource_id!r}")
+        if descriptor.get("reference_version") != reference_version:
+            raise V2IntegrityError(
+                f"descriptor reference_version of {resource_id!r} disagrees "
+                "with the resource row")
+        if descriptor.get("target_set") != set_slug:
+            raise V2IntegrityError(
+                f"descriptor target_set of {resource_id!r} disagrees "
+                "with the resource row")
+        if not isinstance(descriptor.get("composable"), bool):
+            raise V2IntegrityError(f"descriptor of {resource_id!r} has no composable flag")
+        axes = descriptor.get("axes")
+        if not isinstance(axes, list) or any(
+                not isinstance(axis, dict) or "name" not in axis or "keys" not in axis
+                for axis in axes):
+            raise V2IntegrityError(f"descriptor of {resource_id!r} has malformed axes")
+        for field in ("sources", "source_sets"):
+            if not isinstance(descriptor.get(field), list):
+                raise V2IntegrityError(
+                    f"descriptor of {resource_id!r} has no {field} list")
+
+    def preflight_values(self, prepared: PreparedValues) -> PreparedValues:
+        """Count matching rows and estimate the body size — no detoast.
+
+        Raises :class:`ResponseTooLargeError` over the limit, and
+        :class:`CoordinateNotFoundError` when filters were given but match zero
+        rows (an invalid combination); a published resource matching zero rows
+        unfiltered is an integrity error.
+        """
+        with self._transaction() as connection:
+            return self._preflight_values(connection, prepared)
+
+    def _preflight_values(self, connection, prepared: PreparedValues) -> PreparedValues:
+        matched = connection.execute(
+            _SQL_MATCHED_ROWS,
+            (prepared.resource_id, prepared.target_set_id,
+             list(prepared.containment))).fetchone()[0]
+        set_size = connection.execute(
+            _SQL_SET_SIZE, (prepared.target_set_id,)).fetchone()[0]
+        elements = matched * set_size
+        estimated = estimate_response_bytes(matched, elements)
+        if estimated > LIMIT_BYTES:
+            raise ResponseTooLargeError(
+                "Response exceeds the one size limit; filter by a coordinate axis",
+                rows=matched, elements=elements, axes=prepared.axis_names,
+                estimated_bytes=estimated)
+        if matched == 0:
+            if prepared.selected_filters:
+                axis, key = prepared.selected_filters[-1]
+                raise CoordinateNotFoundError(
+                    f"no published coordinate matches the filters of "
+                    f"{prepared.resource_id!r}",
+                    axis=axis, key=key)
+            raise V2IntegrityError(
+                f"resource {prepared.resource_id!r} has no published rows")
+        return replace(prepared, set_size=set_size, matched_rows=matched,
+                       estimated_bytes=estimated)
+
+    def fetch_values(self, prepared: PreparedValues) -> dict:
+        """Fetch and shape the rows of a prepared (and pre-flighted) request.
+
+        The resource hash is re-checked inside the fetch transaction: if a
+        ``publish`` landed between resolve and fetch, the prepared ETag no longer
+        describes the rows — refuse as integrity rather than serve a body whose
+        validator lies (PR2 re-resolves and answers 200 with the new ETag).
+        """
+        with self._transaction() as connection:
+            return self._fetch_values(connection, prepared)
+
+    def _fetch_values(self, connection, prepared: PreparedValues) -> dict:
+        row = connection.execute(_SQL_RESOURCE, (prepared.resource_id,)).fetchone()
+        if row is None or row[3] != prepared.content_hash \
+                or row[4] != prepared.reference_version:
+            raise V2IntegrityError(
+                f"resource {prepared.resource_id!r} changed during the read; retry")
+        if prepared.estimated_bytes is None:
+            prepared = self._preflight_values(connection, prepared)
+
+        cell_rows = connection.execute(
+            _SQL_CELLS,
+            (prepared.resource_id, prepared.target_set_id,
+             list(prepared.containment))).fetchall()
+        words = status_word_map(
+            connection.execute(_SQL_STATUSES).fetchall())
+
+        used_set_ids = sorted({set_id for cell in cell_rows
+                               for set_id in cell[5]})
+        indexes = self._source_indexes(connection, prepared.descriptor, used_set_ids)
+
+        composable = prepared.descriptor["composable"]
+        shapes = []
+        for coordinate_raw, values, numerators, denominators, codes, db_set_ids in cell_rows:
+            coordinate = parse_coordinate(coordinate_raw, prepared.axis_names)
+            shape = {"coordinate": coordinate}
+            if composable:
+                shape["numerators"] = self._numerics(numerators, codes, words,
+                                                     prepared.resource_id)
+                shape["denominators"] = self._numerics(denominators, codes, words,
+                                                       prepared.resource_id)
+            else:
+                shape["values"] = self._numerics(values, codes, words,
+                                                 prepared.resource_id)
+            try:
+                shape["statuses"] = [words[code] for code in codes]
+            except KeyError as exc:
+                raise V2IntegrityError(
+                    f"unknown Statut de Cellule code {exc.args[0]!r} in resource "
+                    f"{prepared.resource_id!r}") from exc
+            try:
+                shape["source_set_indexes"] = [indexes[set_id]
+                                               for set_id in db_set_ids]
+            except KeyError as exc:
+                raise V2IntegrityError(
+                    f"source set {exc.args[0]!r} of resource "
+                    f"{prepared.resource_id!r} is absent from the dictionary") from exc
+            shapes.append((coordinate, shape))
+
+        order = {axis["name"]: {key: position for position, key in
+                                enumerate(axis["keys"])}
+                 for axis in prepared.descriptor["axes"]}
+        shapes.sort(key=lambda item: tuple(
+            order[axis][item[0][axis]] for axis in prepared.axis_names))
+
+        return {
+            "resource_id": prepared.resource_id,
+            "content_hash": prepared.content_hash,
+            "reference_version": prepared.reference_version,
+            "target_set": prepared.target_set,
+            "descriptor": prepared.descriptor,
+            "rows": [shape for _coordinate, shape in shapes],
+        }
+
+    @staticmethod
+    def _numerics(array, codes, _words, resource_id):
+        if array is None or len(array) != len(codes):
+            raise V2IntegrityError(
+                f"misaligned numeric/status arrays in resource {resource_id!r}")
+        result = list(array)
+        for value in result:
+            if value is not None and not math.isfinite(value):
+                raise V2IntegrityError(
+                    f"non-finite number published in resource {resource_id!r}")
+        return result
+
+    def _source_indexes(self, connection, descriptor, used_set_ids) -> dict:
+        if not used_set_ids:
+            return {}
+        member_rows = connection.execute(
+            _SQL_SOURCE_MEMBERS, (used_set_ids,)).fetchall()
+        version_ids = sorted({version_id for _set_id, version_id in member_rows})
+        version_rows = connection.execute(
+            _SQL_SOURCE_VERSIONS, (version_ids,)).fetchall()
+        return source_set_index_by_db_id(descriptor, version_rows, member_rows)
+
+    def values(self, resource_id: str, *, target_set: Optional[str] = None,
+               filters: Optional[Mapping[str, str]] = None) -> dict:
+        """The whole read in one snapshot: resolve → pre-flight → fetch."""
+        with self._transaction() as connection:
+            prepared = self._resolve_values(connection, resource_id,
+                                            target_set=target_set, filters=filters)
+            prepared = self._preflight_values(connection, prepared)
+            return self._fetch_values(connection, prepared)
