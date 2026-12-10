@@ -23,6 +23,11 @@ const discovery: FigureDiscoveryResource[] = [
 describe('brouillon de la toile de Barres', () => {
   const idDe = (spec: ReturnType<typeof barresVides>, index: number) => idBarre(spec.bars[index]!, index)
 
+  it('une nouvelle Figure de Barres démarre en « Ordre manuel » : « + » ajoute en fin d’axe (#1369)', () => {
+    expect(barresVides().sort).toBe('manuel')
+    expect(barresVides().orientation).toBe('colonnes')
+  })
+
   it('ajoute une barre, empile un segment, retire le dernier segment avec la barre', () => {
     let spec = barresVides()
     spec = ajouterBarre(spec, segmentDe(cellA))
