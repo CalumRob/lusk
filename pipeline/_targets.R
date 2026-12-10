@@ -128,6 +128,26 @@ classes_littoral_cible <- tar_target_raw(
 )
 classes_littoral_sym <- as.name("classes_littoral")
 
+# #1397 PR1 : les quatre appartenances géographiques INSEE (AAV2020, UU2020,
+# BV2022, ZE2020) sont la TROISIÈME entrée partagée du référentiel
+# territorial. Mêmes garanties que densité/littoral : téléchargées une fois
+# (manifeste dérivé du descripteur unique), lues une fois, et la référence
+# canonique en dépend par symbole — un zip épinglé absent est une erreur
+# nommée de `lire_appartenances()`, jamais une référence amputée.
+sources_appartenances_cible <- tar_target_raw(
+  "sources_appartenances",
+  bquote(download_sources(.(MANIFEST_APPARTENANCES),
+                          cache = .(CACHE_RUN), mode = .(MODE_RUN)))
+)
+appartenances_cible <- tar_target_raw(
+  "appartenances_geographiques",
+  bquote({
+    sources_appartenances
+    lire_appartenances(.(CACHE_RUN))
+  })
+)
+appartenances_sym <- as.name("appartenances_geographiques")
+
 # #1056 (option B) : la référence des territoires est une DIMENSION construite
 # UNE fois depuis la base INSEE épinglée (1 202 communes, îles incluses), les
 # deux classifications et le canon des noms publics — indépendamment des faits
@@ -141,10 +161,12 @@ reference_canonique_cible <- tar_target_raw(
     fichier_epci_geo_api
     classes_densite
     classes_littoral
+    appartenances_geographiques
     reference_territoires_canonique(
       lire_epci(fichier_epci_extrait),
       classes_densite = classes_densite,
       classes_littoral = classes_littoral,
+      appartenances_geographiques = appartenances_geographiques,
       noms_epci_geo_api = lire_noms_epci_geo_api(fichier_epci_geo_api)
     )
   })
@@ -983,6 +1005,8 @@ list(
   sources_classes_littoral_cible,
   fichier_classes_littoral_cible,
   classes_littoral_cible,
+  sources_appartenances_cible,
+  appartenances_cible,
   reference_canonique_cible,
   forme_reference_cible,
   grappes,

@@ -70,10 +70,13 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # câblé ; la publication (metadata, projection) est retirée (#1354).
   expect_true(all(c("sources_programmes", "publie_programmes") %in% noms))
 
-  # les entrées partagées de la référence territoriale : densité ET littoral
+  # les entrées partagées de la référence territoriale : densité, littoral
+  # ET les quatre appartenances (#1397 PR1)
   expect_true(all(c("sources_classes_densite", "fichier_classes_densite",
                     "classes_densite", "sources_classes_littoral",
-                    "fichier_classes_littoral", "classes_littoral") %in% noms))
+                    "fichier_classes_littoral", "classes_littoral",
+                    "sources_appartenances",
+                    "appartenances_geographiques") %in% noms))
   # #1358 PR2 : la Forme commune de la référence v2, produite depuis la
   # référence canonique par symbole (jamais une cible de publication).
   expect_true(all(c("reference_canonique",
