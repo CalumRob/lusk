@@ -146,6 +146,11 @@ ANNEE_POP_DEBUT <- 1968L
 ANNEE_POP_PRECEDENTE <- 2017L
 ANNEE_POP_COURANTE <- 2023L
 
+# Le nom de la colonne du premier millésime épinglé, dérivé de l'épingle
+# (revue #1401 S3) — le pivot, l'assembleur, COLONNES_DEMOGRAPHIE et les
+# builders v2 le lisent ici, jamais recopié en littéral.
+COL_POP_DEBUT <- paste0("population_", ANNEE_POP_DEBUT)
+
 # PERIODE_TRAJECTOIRE : la fenêtre inter-recensement que l'Histoire lit — les
 # DEUX mêmes millésimes (POP 2017 -> POP 2023, 6 ans) que le taux / 6 et la
 # population moyenne d'ADR-0011. Publiée à côté des taux, pour que l'app date
@@ -181,14 +186,15 @@ pivoter_serie <- function(long) {
   # Les colonnes épinglées du contrat (les trois millésimes POP du thème et
   # les mesures du millésime courant) — absentes de la source = refus
   # bruyant nommant la colonne, jamais un renommage muet.
-  epinglees <- c(
-    population = paste0("POP_", ANNEE_POP_COURANTE),
-    population_1968 = paste0("POP_", ANNEE_POP_DEBUT),
-    population_precedente = paste0("POP_", ANNEE_POP_PRECEDENTE),
-    superficie_km2 = paste0("SUP_", ANNEE_POP_COURANTE),
-    naissances = paste0("BRTH_", ANNEE_POP_COURANTE),
-    deces = paste0("DEATH_", ANNEE_POP_COURANTE)
-  )
+  epinglees <- stats::setNames(
+    c(paste0("POP_", ANNEE_POP_COURANTE),
+      paste0("POP_", ANNEE_POP_DEBUT),
+      paste0("POP_", ANNEE_POP_PRECEDENTE),
+      paste0("SUP_", ANNEE_POP_COURANTE),
+      paste0("BRTH_", ANNEE_POP_COURANTE),
+      paste0("DEATH_", ANNEE_POP_COURANTE)),
+    c("population", COL_POP_DEBUT, "population_precedente",
+      "superficie_km2", "naissances", "deces"))
   manquantes <- setdiff(epinglees, names(pivote))
   if (length(manquantes)) {
     stop("Série historique incomplète : colonne(s) épinglée(s) absente(s) de ",
@@ -383,10 +389,11 @@ pivoter_age <- function(long) {
 # les communes hors 22/29/35/56 tombent.
 assembler_communes <- function(serie, menages, age, epci) {
   # Les millésimes POP extra du pivot (population_<année>, #1359) voyagent
-  # avec les communes — population_1968 est déjà dans la sélection fixe.
+  # avec les communes — la colonne du premier millésime épinglé est déjà
+  # dans la sélection fixe.
   colonnes_pop_extra <- setdiff(
     grep("^population_[0-9]{4}$", names(serie), value = TRUE),
-    "population_1968")
+    COL_POP_DEBUT)
   serie %>%
     dplyr::left_join(menages, by = "GEO") %>%
     dplyr::left_join(age, by = "GEO") %>%
@@ -396,7 +403,8 @@ assembler_communes <- function(serie, menages, age, epci) {
       nom_epci = LIBEPCI
     ) %>%
     dplyr::select(code, nom, departement, epci, nom_epci,
-                  population, population_1968, population_precedente,
+                  population, dplyr::all_of(COL_POP_DEBUT),
+                  population_precedente,
                   superficie_km2, naissances, deces,
                   age_lt15, age_15_24, age_25_39, age_40_54,
                   age_55_64, age_65_79, age_80_plus, age_lt20,
@@ -480,7 +488,7 @@ construire_donnees_brut <- function(cache = "data/raw",
 # toucher au squelette.
 
 COLONNES_DEMOGRAPHIE <- c(
-  "population", "population_1968", "population_precedente",
+  "population", COL_POP_DEBUT, "population_precedente",
   "superficie_km2", "naissances", "deces",
   "age_lt15", "age_15_24", "age_25_39", "age_40_54",
   "age_55_64", "age_65_79", "age_80_plus", "age_lt20",
@@ -593,8 +601,8 @@ indicator_evolution <- function(territoires) {
     code = territoires$code,
     key = "evolution_1968",
     detail = NA_character_,
-    value = (territoires$population - territoires$population_1968) /
-      territoires$population_1968,
+    value = (territoires$population - territoires[[COL_POP_DEBUT]]) /
+      territoires[[COL_POP_DEBUT]],
     unit = "%"
   )
 }

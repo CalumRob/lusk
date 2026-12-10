@@ -161,15 +161,15 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
 # pour un territoire en déclin, mesuré comme les autres.
 ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
-  colonnes_requises(agregats, c("population", "population_1968"),
+  colonnes_requises(agregats, c("population", COL_POP_DEBUT),
                     "evolution_population")
   ordre <- jeu_reference$ordre_cibles
   lignes <- lignes_par_cibles(agregats, ordre)
   list(
     cellules = cellules_part_demographie(
       ordre,
-      as.numeric(lignes$population) - as.numeric(lignes$population_1968),
-      lignes$population_1968,
+      as.numeric(lignes$population) - as.numeric(lignes[[COL_POP_DEBUT]]),
+      lignes[[COL_POP_DEBUT]],
       axe = "periode", cle = CLE_PERIODE_EVOLUTION_LONGUE),
     descripteur = descripteur_ressource(
       "evolution_population", "%", TRUE,
@@ -259,12 +259,12 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
 # portée par deux colonnes est un refus bruyant.
 colonnes_population_par_annee <- function(agregats) {
   epinglees <- stats::setNames(
-    c("population_1968", "population_precedente", "population"),
+    c(COL_POP_DEBUT, "population_precedente", "population"),
     c(as.character(ANNEE_POP_DEBUT), as.character(ANNEE_POP_PRECEDENTE),
       as.character(ANNEE_POP_COURANTE)))
   extras <- setdiff(grep("^population_[0-9]{4}$", names(agregats),
                          value = TRUE),
-                    "population_1968")
+                    COL_POP_DEBUT)
   annees_extra <- sub("^population_", "", extras)
   doublons <- intersect(annees_extra, names(epinglees))
   if (length(doublons)) {
@@ -281,7 +281,7 @@ colonnes_population_par_annee <- function(agregats) {
 ressource_population <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   colonnes_requises(agregats,
-                    c("population", "population_1968",
+                    c("population", COL_POP_DEBUT,
                       "population_precedente"),
                     "population")
   ordre <- jeu_reference$ordre_cibles

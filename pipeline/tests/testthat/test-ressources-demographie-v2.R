@@ -89,6 +89,9 @@ test_that("le registre déclare les 7 ressources dans l'ordre des décisions (#1
   expect_identical(CLE_PERIODE_TRAJECTOIRE, "2017_2023")
   expect_identical(DUREE_TRAJECTOIRE, 6L)
   expect_identical(PERIODE_TRAJECTOIRE, "2017-2023")
+  # Le nom de colonne du premier millésime est dérivé de l'épingle (S3),
+  # jamais recopié dans les builders.
+  expect_identical(COL_POP_DEBUT, "population_1968")
 })
 
 test_that("densite : population 2023 / superficie, composable sans axe", {
