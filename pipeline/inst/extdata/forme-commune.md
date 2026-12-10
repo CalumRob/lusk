@@ -186,6 +186,13 @@ Une forme construite à la main dans un autre ordre — positions et jeux
 ajustés ensemble, version recalculée par la fonction de production — est
 une autre référence autosuffisante : la sécurité d'alignement vient de
 l'égalité de version, que la publication contrôle, pas d'un ordre imposé
-au fichier. La publication en base
-(`publish-reference`, même script que `publish`, une transaction) est
-l'objet de PR2 (#1358) ; ce contrat fige le fichier qu'elle lira.
+au fichier. La publication en base est `publish-reference` (même script
+que `publish`, une transaction sous le même verrou advisory, schéma déjà
+installé exigé) : elle remplace territoires, membres et `reference_info`
+en préservant les `target_set_id` par slug, refuse de supprimer un slug
+référencé par une ressource publiée, et laisse les ressources intactes —
+sur changement de version elles sont périmées (leur `reference_version`
+diffère de la vivante) et le reçu imprime leur compte. Le lecteur base
+`lire_reference_publiee_v2()` rend territoires, ensembles et version
+relus en base — forme du fichier privée des `sources`, qui restent dans
+le sidecar seul.
