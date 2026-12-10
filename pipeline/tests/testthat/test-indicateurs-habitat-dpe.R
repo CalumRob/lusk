@@ -80,6 +80,31 @@ test_that("agreger_dpe_par_territoire publie dpe_fg_n (Σ poids F+G, #1356 PR2)"
   expect_equal(mesure$part_fg, mesure$dpe_fg_n / mesure$dpe_n)
 })
 
+test_that("agreger_dpe_par_territoire publie les poids bruts par niveau (dpe_poids_*, #1361 PR1)", {
+  donnees <- load_fixture_habitat()
+  agg <- agreger_dpe_par_territoire(donnees$dpe, donnees$communes)
+  poids <- paste0("dpe_poids_", c("A", "B", "C", "D", "E", "F", "G"))
+  expect_true(all(poids %in% names(agg)))
+  # Σ des sept niveaux = dpe_n, partout (poids bruts : la suppression ne
+  # touche que les parts, jamais les poids).
+  expect_equal(rowSums(agg[, poids]), agg$dpe_n)
+  # F + G = dpe_fg_n (le numérateur composable de part_passoires).
+  expect_equal(agg$dpe_poids_F + agg$dpe_poids_G, agg$dpe_fg_n)
+  # Comptes du fixture : A1 (E=30, B/F/G=1), région (F=36, G=16, n=239).
+  a1 <- agg[agg$code == "22001", ]
+  expect_equal(as.numeric(a1[poids]), c(0, 1, 0, 0, 30, 1, 1))
+  expect_equal(a1$dpe_n, 33)
+  region <- agg[agg$code == "53", ]
+  expect_equal(region$dpe_poids_F, 36)
+  expect_equal(region$dpe_poids_G, 16)
+  expect_equal(region$dpe_n, 239)
+  # Les parts mesurées somment toujours à 1 (comportement v1 inchangé).
+  mesure <- agg[!is.na(agg$part_fg), ]
+  expect_equal(
+    rowSums(mesure[, paste0("dpe_share_", c("A", "B", "C", "D", "E", "F", "G"))]),
+    rep(1, nrow(mesure)))
+})
+
 test_that("distribution_dpe : le dédoublonnage du fixture change la distribution", {
   p <- payload_habitat()
   # C : M-C1 (F, 2023) et M-C2 (B, 2025) partagent le même logement (RNB-C1) —
