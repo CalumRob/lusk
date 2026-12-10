@@ -85,6 +85,10 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     const w = monter()
     expect(w.find('[data-barres-canvas]').exists()).toBe(true)
     expect(w.find('[data-barres-canvas] [data-ajouter-axe]').exists()).toBe(true)
+    const colonnes = w.find('[data-barres-canvas] [data-orientation-barres="colonnes"]')
+    expect(colonnes.attributes('aria-label')).toBe('Colonnes')
+    expect(colonnes.attributes('title')).toBe('Colonnes')
+    expect(colonnes.find('svg').exists()).toBe(true)
     expect(w.findAll('button').find((b) => b.text() === 'Valider')!.attributes('disabled')).toBeDefined()
   })
 

@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
+  ArrowDownWideNarrow, ArrowUpNarrowWide,
+  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
@@ -475,17 +476,17 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <div class="ed-field">
                 <span class="ed-panel__label">{{ FIGURE_BARRES_ORIENTATION_LABEL }}</span>
                 <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'colonnes'" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })">{{ FIGURE_BARRES_COLONNES_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" :aria-pressed="barsSpec?.orientation === 'lignes'" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })">{{ FIGURE_BARRES_LIGNES_LABEL }}</button>
+                  <button type="button" class="ed-btn" data-orientation-barres="colonnes" :aria-pressed="barsSpec?.orientation === 'colonnes'" :aria-label="FIGURE_BARRES_COLONNES_LABEL" :title="FIGURE_BARRES_COLONNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })"><ChartColumn :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="ed-btn" data-orientation-barres="lignes" :aria-pressed="barsSpec?.orientation === 'lignes'" :aria-label="FIGURE_BARRES_LIGNES_LABEL" :title="FIGURE_BARRES_LIGNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })"><ChartBar :size="16" aria-hidden="true" /></button>
                 </div>
               </div>
 
               <div class="ed-field">
                 <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
                 <div class="ed-segmented ed-segmented--pile" role="group" :aria-label="FIGURE_BARRES_TRIER_LABEL">
-                  <button type="button" class="ed-btn ed-btn--text" data-tri="descendant" :aria-pressed="barsSpec?.sort === 'descendant'" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })">{{ FIGURE_BARRES_TRI_DESCENDANT_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-tri="ascendant" :aria-pressed="barsSpec?.sort === 'ascendant'" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })">{{ FIGURE_BARRES_TRI_ASCENDANT_LABEL }}</button>
-                  <button type="button" class="ed-btn ed-btn--text" data-tri="manuel" :aria-pressed="barsSpec?.sort === 'manuel'" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })">{{ FIGURE_BARRES_TRI_MANUEL_LABEL }}</button>
+                  <button type="button" class="ed-btn" data-tri="descendant" :aria-pressed="barsSpec?.sort === 'descendant'" :aria-label="FIGURE_BARRES_TRI_DESCENDANT_LABEL" :title="FIGURE_BARRES_TRI_DESCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })"><ArrowDownWideNarrow :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="ed-btn" data-tri="ascendant" :aria-pressed="barsSpec?.sort === 'ascendant'" :aria-label="FIGURE_BARRES_TRI_ASCENDANT_LABEL" :title="FIGURE_BARRES_TRI_ASCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })"><ArrowUpNarrowWide :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="ed-btn" data-tri="manuel" :aria-pressed="barsSpec?.sort === 'manuel'" :aria-label="FIGURE_BARRES_TRI_MANUEL_LABEL" :title="FIGURE_BARRES_TRI_MANUEL_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })"><GripVertical :size="16" aria-hidden="true" /></button>
                 </div>
               </div>
 

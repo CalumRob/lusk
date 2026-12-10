@@ -9,6 +9,7 @@
  * indicateurs reste sous la toile, dans le choix des données.
  */
 import { computed, ref, watch } from 'vue'
+import { ChartBar, ChartColumn } from 'lucide-vue-next'
 
 import {
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_LIGNES_LABEL,
@@ -132,15 +133,21 @@ const noteCible = computed(() => {
         <button
           type="button"
           class="barres-canvas__bouton"
+          data-orientation-barres="lignes"
           :aria-pressed="spec.orientation === 'lignes'"
+          :aria-label="FIGURE_BARRES_LIGNES_LABEL"
+          :title="FIGURE_BARRES_LIGNES_LABEL"
           @click="choisirOrientation('lignes')"
-        >{{ FIGURE_BARRES_LIGNES_LABEL }}</button>
+        ><ChartBar :size="16" aria-hidden="true" /></button>
         <button
           type="button"
           class="barres-canvas__bouton"
+          data-orientation-barres="colonnes"
           :aria-pressed="spec.orientation === 'colonnes'"
+          :aria-label="FIGURE_BARRES_COLONNES_LABEL"
+          :title="FIGURE_BARRES_COLONNES_LABEL"
           @click="choisirOrientation('colonnes')"
-        >{{ FIGURE_BARRES_COLONNES_LABEL }}</button>
+        ><ChartColumn :size="16" aria-hidden="true" /></button>
       </div>
       <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_SANS_UNITE_TEXT }}</p>
     </div>

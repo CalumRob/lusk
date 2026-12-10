@@ -59,12 +59,24 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).toContain('Échelle 0–100 %')
   })
 
-  it('bascule Lignes / Colonnes et le tri par valeur', async () => {
+  it('bascule Lignes / Colonnes et le tri par valeur, par boutons d’icônes nommés', async () => {
     const w = monter(specBarres())
-    await w.findAll('button').find((b) => b.text() === 'Lignes')!.trigger('click')
+    const lignes = w.find('[data-orientation-barres="lignes"]')
+    expect(lignes.attributes('aria-label')).toBe('Lignes')
+    expect(lignes.attributes('title')).toBe('Lignes')
+    expect(lignes.find('svg').exists()).toBe(true)
+    expect(lignes.text()).toBe('')
+    await lignes.trigger('click')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ orientation: 'lignes' }])
-    await w.findAll('button').find((b) => b.text() === 'Décroissant')!.trigger('click')
+    const descendant = w.find('[data-tri="descendant"]')
+    expect(descendant.attributes('aria-label')).toBe('Décroissant')
+    expect(descendant.attributes('title')).toBe('Décroissant')
+    expect(descendant.find('svg').exists()).toBe(true)
+    await descendant.trigger('click')
     expect(w.emitted('setFigureBars')![1]).toEqual([{ sort: 'descendant' }])
+    expect(w.find('[data-tri="ascendant"]').attributes('aria-label')).toBe('Croissant')
+    expect(w.find('[data-tri="manuel"]').attributes('aria-label')).toBe('Ordre manuel')
+    expect(w.find('[data-orientation-barres="colonnes"]').attributes('aria-label')).toBe('Colonnes')
   })
 
   it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe, puis l\'éteint', async () => {
