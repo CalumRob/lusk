@@ -49,7 +49,7 @@ function displayStatus(status: HabitatSruStatus | null): HabitatSruStatus | null
 function pointColor(status: HabitatSruStatus | null, isFocal: boolean): string {
   if (status === null) return isFocal ? 'var(--ink)' : 'var(--cahier-theme-strong)'
   if (status === 'met') return 'var(--paper)'
-  return `var(--hlm-status-${displayStatus(status) ?? 'entrant'})`
+  return `var(--hlm-status-${displayStatus(status)})`
 }
 const scatterPoints = computed<HabitatScatterPoint[]>(() => points.value.map((point) => ({
   key: point.code,
@@ -99,7 +99,7 @@ function describe(point: HabitatScatterPoint): CahierScatterTooltipContent {
   const source = point.evidence
   return {
     title: source.name,
-    subtitle: source.status === 'discordant' ? `Proches* · ${source.sourceLabel}` : !source.statusLabel ? source.sourceLabel : `${source.statusLabel} · ${source.sourceLabel}`,
+    subtitle: source.status === 'discordant' ? `Proches* · ${source.sourceLabel}` : !source.statusLabel || source.status === 'no-inventory' ? source.sourceLabel : `${source.statusLabel} · ${source.sourceLabel}`,
     rows: [
       { label: source.actualLabel, value: percent(source.x), tone: 'neutral' as const },
       { label: 'Base virtuelle', value: percent(source.y), tone: 'neutral' as const },

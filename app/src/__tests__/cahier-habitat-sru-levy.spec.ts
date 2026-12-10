@@ -98,6 +98,8 @@ describe('SRU levy fixture join (#1039)', () => {
     expect(withPf.map((commune) => commune.code).sort()).toEqual(subject.map((commune) => commune.code).sort())
     expect(communes.filter((commune) => commune.levy === null && commune.pfHab2025 === null)).toHaveLength(1089)
     expect('pfHab2024' in byCode('35049')).toBe(false)
+    expect(communes.every((commune) => !('pfHab2024' in commune) && !('pfHab2023' in commune))).toBe(true)
+    expect(communes.every((commune) => 'entryYear' in commune)).toBe(true)
     const cancale = byCode('35049')
     expect(cancale.pfHab2025).toBeCloseTo(954.040933, 6)
     expect(Math.round(0.25 * cancale.pfHab2025! * cancale.shortfall!)).toBe(26_236)
@@ -247,11 +249,16 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     expect(section).not.toContain('snapshot-levy-brut')
   })
 
-  it('shared triple grid: three columns, stacked fallback at the 620px container (390px behaviour)', () => {
+  // Source scan only: happy-dom cannot lay out the container grid, so the
+  // rendered three-abreast/stacked behaviour is measured by
+  // scripts/verify-hlm-snapshot.mjs (390px cols + boxes) and browser checks.
+  // Here we only pin the rule's existence and its cascade order after --paired.
+  it('shared triple grid (source scan): three columns declared after paired, stacked fallback at 620px', () => {
     const shared = readFileSync(join(process.cwd(), 'src/fiche/prototype/cahierFigure.css'), 'utf8')
     expect(shared).toContain('.cahier--sans-grille .summary-metrics--triple')
     expect(shared).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
     expect(shared).toContain('.cahier--sans-grille .summary-metrics--triple { grid-template-columns: 1fr; gap: var(--space-6); }')
+    expect(shared.indexOf('.summary-metrics--triple {')).toBeGreaterThan(shared.indexOf('.summary-metrics--paired {'))
   })
 
   it('brut presence by state: subject payer and zero-net subject carry ≈, exempt/out-of-scope/unknown carry a dash', () => {
@@ -334,6 +341,39 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     expect(values(plouigneau.focal)).toEqual(['149', '12 882 €', '≈ 29 598 €'])
     expect(plouigneau.group!.scalars[1]!.rank).toBeNull()
     expect(plouigneau.group!.scalars[0]!.rank).not.toBeNull()
+    // Its aria must not assert exemption over the published charge.
+    expect(spaces(plouigneau.focal[1]!.ariaLabel)).toContain('un prélèvement de 12 882 € est publié pour 2026 malgré la fenêtre d’exonération')
+    expect(plouigneau.focal[1]!.ariaLabel).not.toContain('exonération du prélèvement pendant les trois premiers exercices (art. L. 302-7 CCH) ;')
+  })
+
+  it('PARTIAL AGGREGATES: excluded unknown-shortfall members are disclosed, never a silent total or ≈ 0 €', () => {
+    const dept = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), departementPeers(), false).levy
+    // 40 of 41 subject members computable; Lécousse (unknown shortfall) excluded.
+    expect(dept.focal[2]!.ariaLabel).toContain('Brut calculé sur 40 commune(s) soumise(s), 1 sans inventaire exclue(s)')
+    expect(dept.focal[0]!.ariaLabel).toContain('Logements manquants calculés sur 40 commune(s) soumise(s), 1 sans inventaire exclue(s)')
+    expect(values(dept.focal)).toEqual(['5 542', '353 633 €', '≈ 1 611 576 – 3 097 007 €'])
+
+    // Fougères agglo: one computable gross of 0 € + Lécousse excluded → dash, not ≈ 0 €.
+    const fougeres = aggregateEvidence('epci', '200072452', communes.filter((c) => c.epciCode === '200072452'), [], true).levy
+    expect(fougeres.focal[2]!.value).toBe('—')
+    // Entrant-members aria note (all entrant members at 0 € here).
+    expect(fougeres.focal[1]!.ariaLabel).toContain('Au moins une commune membre est nouvellement soumise au dispositif SRU et exonérée du prélèvement')
+  })
+
+  it('RANGE CLAMP: a net above the legal cap clamps the lower bound to the upper bound', () => {
+    const synthetic = { ...byCode('35299'), levy: 999_999 }
+    const evidence = buildHabitatAggregateSection({
+      territory: { type: 'epci', code: 'test', name: 'Test' },
+      members: [synthetic], peers: [], comparisonLabel: null, comparisonNone: true, partialEpci: false,
+    }).evidence!
+    expect(values(evidence.levy.focal)).toEqual(['183', '999 999 €', '≈ 163 759 – 163 759 €'])
+  })
+
+  it('RANK BASIS = DISPLAYED: dept 29 ranks on its full displayed 511 227 € (incl. Plouigneau charged)', () => {
+    const dept29 = aggregateEvidence('departement', '29', communes.filter((c) => c.dept === '29'),
+      ['22', '35', '56'].map((code) => ({ code, name: code, members: communes.filter((c) => c.dept === code) })), false).levy
+    expect(values(dept29.focal)).toEqual(['3 587', '511 227 €', '≈ 1 014 337 €'])
+    expect(rankText(dept29.group!.scalars[1])).toBe('2e/4')
   })
 
   it('statusOf precedence: exempt and carence win, then entrant over deficit/met (no window carencée in fixture)', () => {
@@ -361,6 +401,9 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     // Compared table for département 35: the five Finistère window entrants.
     const dept = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), departementPeers(), false)
     expect(dept.categories.find((category) => category.key === 'entrant')!.count).toBe(5)
+    // Bretagne-wide compared construction (focal département included): all 10.
+    const bretagne = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), realDepartementPeers(), false)
+    expect(bretagne.categories.find((category) => category.key === 'entrant')!.count).toBe(10)
     const wrapper = render(communeEvidence('35173'))
     expect(wrapper.findAll('.snapshot-categories th').map((header) => header.attributes('data-category')))
       .toContain('entrant')
@@ -368,14 +411,40 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     wrapper.unmount()
   })
 
-  it('cloud: entrant points take the entrant token, legend names « Nouvel entrant », tooltip label follows', () => {
+  it('cloud: entrant points render with the entrant fill, legend names « Nouvel entrant »', () => {
     const evidence = communeEvidence('35173')
     const focalPoint = evidence.points.find((point) => point.isFocal)!
     expect(focalPoint).toMatchObject({ status: 'entrant', statusLabel: 'Nouvel entrant' })
     const wrapper = render(evidence)
     expect(wrapper.get('.snapshot-cloud .cahier-figure-legend').text()).toContain('Nouvel entrant')
-    expect(wrapper.get('.snapshot-cloud').html()).toContain('var(--hlm-status-entrant)')
+    // Rendered fill on an actual scatter point (not merely the token defined
+    // in the section stylesheet), and the token is distinct from outside.
+    const fills = wrapper.findAll('.cahier-scatter-points circle')
+      .map((circle) => `${circle.attributes('fill') ?? ''} ${circle.attributes('style') ?? ''}`)
+    expect(fills.some((fill) => fill.includes('var(--hlm-status-entrant)'))).toBe(true)
+    const section = readFileSync(join(process.cwd(), 'src/fiche/prototype/hlm-snapshot/CahierHabitatSruSection.vue'), 'utf8')
+    expect(section).toContain('--hlm-status-entrant: var(--theme-habitat-strong)')
+    expect(section).toContain('--hlm-status-outside: var(--editorial-muted)')
     wrapper.unmount()
+  })
+
+  it('RESIDUAL FALLBACK: inventory-missing subject outside the window is hidden, never « Nouvel entrant »', () => {
+    const synthetic = {
+      ...byCode('56107'), inventory: null, legalRate: null, deficit: false, entryYear: null, shortfall: null,
+    }
+    expect(statusOf(synthetic)).toBe('no-inventory')
+    const evidence = buildHabitatSruSection({
+      territory: { type: 'commune', code: synthetic.code, name: synthetic.name },
+      focal: synthetic, group: [synthetic], comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false,
+    }).evidence!
+    expect(evidence.status).toBe('no-inventory')
+    expect(evidence.categories.find((category) => category.key === 'entrant')!.count).toBe(0)
+    const wrapper = render(evidence)
+    expect(wrapper.find('.snapshot-status-badge').exists()).toBe(false)
+    expect(wrapper.get('.snapshot-cloud').text()).not.toContain('Nouvel entrant')
+    wrapper.unmount()
+    // No current fixture commune lands on the residual fallback.
+    expect(communes.some((commune) => statusOf(commune) === 'no-inventory')).toBe(false)
   })
 
   it('OBJECTIF pointer: drawn on BOTH bases whenever a legal target exists, absent without one', () => {
@@ -384,7 +453,10 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     expect(lecousse.metrics.map((metric) => metric.objectiveVisible)).toEqual([true, true])
     const wrapper = render(lecousse)
     expect(wrapper.get('.snapshot-bars').text()).toContain('Objectif 20,0 %')
-    expect(wrapper.findAll('.snapshot-objective').length).toBeGreaterThanOrEqual(2)
+    // Exact: 2 bases × (focal + reference tracks), each dashed at 20 %.
+    const markers = wrapper.findAll('.snapshot-bars .snapshot-objective')
+    expect(markers).toHaveLength(4)
+    for (const marker of markers) expect(marker.attributes('style')).toContain('left: 20%')
     wrapper.unmount()
 
     const horsChamp = communeEvidence('22001')

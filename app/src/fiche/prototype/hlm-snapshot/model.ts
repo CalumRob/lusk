@@ -1,5 +1,5 @@
 /** THROWAWAY #1039. Exploration fixture, never a production source contract. */
-export type HlmStatus = 'met' | 'deficit' | 'carence' | 'exempt' | 'entrant' | 'near' | 'outside' | 'unknown' | 'discordant'
+export type HlmStatus = 'met' | 'deficit' | 'carence' | 'exempt' | 'entrant' | 'no-inventory' | 'near' | 'outside' | 'unknown' | 'discordant'
 export interface HlmCommune {
   code: string
   name: string
@@ -60,7 +60,7 @@ export function isNouvelEntrant(c: HlmCommune, levyYear: number = SRU_LEVY_YEAR)
 }
 export const statusLabels: Record<HlmStatus, string> = {
   met: 'Objectif atteint', deficit: 'Déficitaire', carence: 'Carencée', exempt: 'Exemptée',
-  entrant: 'Nouvel entrant', near: 'Proche du champ SRU', outside: 'Hors champ SRU',
+  entrant: 'Nouvel entrant', 'no-inventory': 'Inventaire non disponible', near: 'Proche du champ SRU', outside: 'Hors champ SRU',
   unknown: 'Proximité à vérifier', discordant: 'Statut et taux discordants',
 }
 export const statusOrder: HlmStatus[] = ['met', 'deficit', 'carence', 'exempt', 'entrant', 'discordant', 'near', 'outside', 'unknown']
@@ -70,12 +70,15 @@ export function statusOf(c: HlmCommune): HlmStatus {
   if (c.carence) return 'carence'
   // Nouvel entrant (L. 302-7 window) wins over deficit/met: no window
   // entrant is carencée in the fixture, and carence above still wins if one
-  // ever were. The residual inventory-missing fallback also lands here.
+  // ever were.
   if (isNouvelEntrant(c)) return 'entrant'
   if (c.compliance === 'conforme_flag_below_published_target') return 'discordant'
   if (c.deficit === true) return 'deficit'
   if (c.deficit === false && c.legalRate !== null) return 'met'
-  return 'entrant'
+  // Subject with no inventory and outside the entry window: a hidden
+  // situation (no badge, no table category, no legend entry), never
+  // « Nouvel entrant ». No current fixture commune lands here.
+  return 'no-inventory'
 }
 export function stockOf(c: HlmCommune): number | null { return c.inventory ?? c.rpls }
 export function sourceOf(c: HlmCommune): string { return c.inventory !== null ? 'Inventaire SRU' : 'RPLS (repli)' }

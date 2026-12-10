@@ -185,6 +185,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       'Ministère chargé du logement — Communes et inventaire SRU',
       'SDES — RPLS',
       'INSEE — recensement de la population, logements',
+      'DGCL — fiches DGF / OFGL dotations-communes',
     ])
     expect(evaluerDisponibiliteExportPdf(capture)).toMatchObject({ ready: false, reason: 'capture-unavailable' })
   })
@@ -220,6 +221,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       { id: 'sru-2026', referenceDate: '2025-01-01', publicationDate: null },
       { id: 'rpls-2025', referenceDate: '2025-01-01', publicationDate: null },
       { id: 'rp-2023', referenceDate: null, publicationDate: null },
+      { id: 'pf-2025', referenceDate: '2025-01-01', publicationDate: null },
     ])
     expect(capture!.figures).toEqual([])
     expect(capture!.comparison.capable).toBe(false)
@@ -233,7 +235,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
     wrapper.unmount()
   })
 
-  it('renders shared figcaptions, right-hand sources, one badge and the compact six-column table', async () => {
+  it('renders shared figcaptions, right-hand sources, one badge and the compact seven-column table', async () => {
     const wrapper = await render()
     expect(wrapper.find('.evidence-placeholder').exists()).toBe(false)
     expect(wrapper.find('[data-section="parc-social-communal"]').exists()).toBe(true)
@@ -247,6 +249,7 @@ describe('Habitat snapshot as a real Cahier section (#1039 v3)', () => {
       expect.stringContaining('Ministère chargé du logement'),
       expect.stringContaining('SDES — RPLS'),
       expect.stringContaining('INSEE — recensement'),
+      expect.stringContaining('DGCL — fiches DGF / OFGL dotations-communes'),
     ])
     expect(wrapper.get('.snapshot-status-badge').text()).toBe('Objectif : 20 % — Objectif atteint')
     expect(wrapper.get('.snapshot-status-badge').classes()).toContain('cahier-figure-legend')

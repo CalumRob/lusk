@@ -19,7 +19,9 @@ const statusIcons = { met: Check, deficit: X, carence: X }
 
 const status = computed(() => {
   const kind = props.evidence.status
-  if (!kind) return null
+  // Hidden inventory-missing situation: no badge (its evidence label is
+  // only for tooltips/tests, never a « Nouvel entrant » claim).
+  if (!kind || kind === 'no-inventory') return null
   return kind === 'discordant'
     ? { key: 'near', label: 'Proches*', marker: 'dot' as const }
     : { key: kind, label: habitatStatusBadge(props.evidence), ...(kind in statusIcons
@@ -132,7 +134,8 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
   --hlm-status-deficit: var(--editorial-margin);
   --hlm-status-carence: color-mix(in oklab, var(--editorial-margin) 45%, var(--ink));
   --hlm-status-exempt: var(--theme-mobilite-strong);
-  --hlm-status-entrant: var(--editorial-muted);
+  --hlm-status-entrant: var(--theme-habitat-strong);
+  --hlm-status-no-inventory: var(--editorial-muted);
   --hlm-status-near: var(--theme-programmes-strong);
   --hlm-status-outside: var(--editorial-muted);
   --hlm-status-unknown: var(--editorial-ink);

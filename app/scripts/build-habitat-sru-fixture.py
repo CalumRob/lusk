@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
-"""THROWAWAY #1039 — add the 2026 SRU levy to the section 1 *commune* fixture
+"""THROWAWAY #1039 — add the 2026 SRU levy, pfHab2025 and entryYear to the
+section 1 *commune* fixture
 (``src/fiche/prototype/hlm-snapshot/snapshot-data.json``) from the local,
-read-only ``prelevement_sru.csv`` extract.
+read-only ``prelevement_sru.csv`` extract and the scratch inputs below.
 
-This is the documentation of exactly how the two added fields were joined. There
+REPRODUCIBILITY, PLAINLY: the PF fetch inputs (OFGL JSON, stacked SRU
+vintages) live only in scratch outside this repo and are never downloaded
+here. The committed ``pfHab2025``/``entryYear`` values in the fixture are
+the record; ``verify()`` re-derives the gross-ratio cluster and cohort
+cross-checks from the committed payload plus those scratch inputs, so a
+regeneration that drifted from them fails loudly instead of silently
+re-anchoring on its own constants.
+
+This is the documentation of exactly how the added fields were joined. There
 is no section-1 equivalent of ``build-habitat-produits-fixture.py`` (that builder
 reconstructs section 2 from raw SDES/RPLS inputs), so this short companion script
 records the section-1 rule instead. It READS the committed fixture and the local
@@ -118,7 +127,9 @@ VERIFIED (asserted below before writing):
     matches the CSV for all 113 codes.
   * ``pfHab2025`` is non-null for exactly the 113 subject communes and null
     elsewhere (Cancale 35049: 954.04 €/hab → gross ≈ 26 236 € for 110 missing
-    dwellings, against an official net of 0 €).
+    dwellings, against an official net of 0 €). Recomputed from the payload
+    alone, the 11 deduction-free payers sit within €5 of 0.25 × PF × shortfall
+    and no non-carencée payer exceeds ratio 0.25.
   * ``entryYear`` cohorts (Brittany): 2022 ×1 (35189), 2023 ×1 (35088),
     2024 ×2 (35173, 35204), 2025 ×5 (29151, 29199, 29207, 29254, 35266),
     2026 ×3 (29103, 29140, 35150); null for the other 101 subjects and for
@@ -249,6 +260,13 @@ def read_entry_years(sru_dir: Path) -> dict[str, int]:
             if row.get(f"commune_sru_au_01_01_{year}") == "1"
             and row.get(f"commune_sru_au_01_01_{year - 1}") != "1"
         }
+    # Cross-generation checks: maj2024 entry flags vs the 2025 scope pair,
+    # and absence from every earlier vintage.
+    scope_2024_in_2025 = {c for c in vintages[2025] if flag(vintages[2025], c, "commune_sru_au_01_01_2024")}
+    if not cohorts[2024] <= scope_2024_in_2025:
+        fail(f"2024 cohort disagrees with 2025-file scope pair: {sorted(cohorts[2024] - scope_2024_in_2025)}")
+    if cohorts[2025] & set(vintages[2024]) or cohorts[2026] & set(vintages[2025]):
+        fail("a 2025/2026 cohort commune appears in an earlier vintage")
     if cohorts != EXPECTED_COHORTS:
         for year in sorted(EXPECTED_COHORTS):
             if cohorts[year] != EXPECTED_COHORTS[year]:
@@ -347,6 +365,23 @@ def verify(communes: list[dict], baseline: list[dict]) -> None:
     cancale_gross = round(0.25 * cancale["pfHab2025"] * cancale["shortfall"])
     if cancale_gross != 26_236:
         fail(f"Cancale modelled gross drifted: {cancale_gross}")
+    # Self-contained falsifiability check on the payload alone: recompute
+    # gross = 0.25 × pfHab2025 × shortfall and require the deduction-free
+    # cluster (official net == gross within €5, the 11 codes below) with no
+    # non-carencée payer above ratio 0.25. Any PF/shortfall drift breaks it.
+    cluster = {
+        c["code"]
+        for c in communes
+        if c["levy"] and c["levy"] > 0 and c.get("shortfall") and not c.get("carence")
+        and abs(0.25 * c["pfHab2025"] * c["shortfall"] - c["levy"]) < 5
+    }
+    expected_cluster = {"22168", "22186", "29011", "29069", "29170", "29241", "56090", "56107", "56118", "56193", "56247"}
+    if cluster != expected_cluster:
+        fail(f"deduction-free gross cluster drifted: {sorted(cluster ^ expected_cluster)}")
+    for c in communes:
+        if c["levy"] and c["levy"] > 0 and c.get("shortfall") and not c.get("carence"):
+            if c["levy"] / (c["pfHab2025"] * c["shortfall"]) > 0.2501:
+                fail(f"non-carencée payer {c['code']} above ratio 0.25: payload inconsistent with PF2025")
     for year, codes in EXPECTED_COHORTS.items():
         got = {c["code"] for c in communes if c.get("entryYear") == year}
         if got != codes:

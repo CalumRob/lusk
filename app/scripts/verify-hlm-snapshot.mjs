@@ -21,15 +21,17 @@ try {
     for (const [route, focal, peerLabel, memberLabel] of routes) {
       const response = await page.goto(`${base}/territoire/${route}?theme=habitat&prototype=hlm`)
       assert.equal(response?.status(), 200)
+      await page.waitForTimeout(3000) // let the Vue prototype mount before querying the cloud
       const cloud = page.locator('.snapshot-cloud')
       const svg = cloud.locator('.cahier-scatter-svg')
       const region = cloud.getByRole('region', { name: /^Graphique/ })
+      await region.waitFor({ state: 'attached' })
       const right = cloud.getByRole('button', { name: 'Défiler vers la droite' })
       const left = cloud.getByRole('button', { name: 'Défiler vers la gauche' })
       await region.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       assert.match(await svg.getAttribute('aria-label'), new RegExp(`^${peerLabel}`))
       assert.equal(await cloud.locator('.cahier-scatter-focal-label').textContent(), focal)
-      assert.equal(await page.locator('.snapshot-sources a').count(), 4)
+      assert.equal(await page.locator('.snapshot-sources a').count(), 5)
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), size.width)
       const metrics = () => region.evaluate((e) => ({ width: e.clientWidth, content: e.scrollWidth, left: e.scrollLeft, page: scrollY }))
       const regionId = await region.getAttribute('id')

@@ -14,6 +14,7 @@ export type HabitatSruStatus =
   | 'carence'
   | 'exempt'
   | 'entrant'
+  | 'no-inventory'
   | 'near'
   | 'outside'
   | 'unknown'
@@ -99,7 +100,6 @@ export interface HabitatSruEvidence {
   memberStatuses?: readonly HabitatSruCategoryEvidence[]
   memberOmittedNote?: string | null
   target: number | null
-  entry: string | null
   classificationNote: string | null
   prose: readonly TextBlock[]
   sources: readonly ContentSource[]

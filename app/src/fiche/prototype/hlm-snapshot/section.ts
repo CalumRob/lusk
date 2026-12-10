@@ -50,9 +50,17 @@ const SOURCES: readonly ContentSource[] = [
     publicationDate: null,
     url: 'https://api.insee.fr/melodi/file/DS_RP_LOGEMENT_PRINC/DS_RP_LOGEMENT_PRINC_2023_CSV_FR',
   },
+  {
+    id: 'pf-2025',
+    source: 'DGCL — fiches DGF / OFGL dotations-communes',
+    version: '2025 · Potentiel fiscal 4 taxes par hab.',
+    referenceDate: '2025-01-01',
+    publicationDate: null,
+    url: 'https://data.ofgl.fr/explore/dataset/dotations-communes/',
+  },
 ]
 
-/** Page-level source register; the section body carries its three measured sources. */
+/** Page-level source register; the section body carries the measured sources above (incl. the PF producer of the modelled gross). */
 export const HABITAT_SNAPSHOT_SOURCE_REGISTER: readonly ContentSource[] = [
   ...SOURCES,
   {
@@ -81,11 +89,7 @@ const CATEGORY_LABELS: readonly {
     definition: 'Déficit prononcé au sens de la loi SRU, distinct du déficit simple.',
   },
   { key: 'exempt', label: 'Exemptées', definition: null },
-  {
-    key: 'entrant',
-    label: 'Nouveaux entrants',
-    definition: 'Commune soumise au dispositif SRU depuis moins de quatre ans, exonérée du prélèvement pendant ses trois premiers exercices (art. L. 302-7 CCH) ; elle reste soumise au rattrapage triennal.',
-  },
+  { key: 'entrant', ...HABITAT_SRU_COPY.levy.entrantCategory },
   { key: 'near', label: 'Proches*', definition: null },
   { key: 'outside', label: 'Non concerné', definition: null },
 ]
@@ -96,7 +100,7 @@ function omittedNote(counts: Record<HabitatSruStatus, number>): string | null {
 
 function displayCounts(communes: readonly HlmCommune[]) {
   const counts = snapshotCategories(communes)
-  return { ...counts, near: counts.near + counts.discordant, discordant: 0 }
+  return { ...counts, near: counts.near + counts.discordant, discordant: 0, 'no-inventory': 0 }
 }
 
 function categoriesFor(counts: ReturnType<typeof displayCounts>): readonly HabitatSruCategoryEvidence[] {
@@ -157,8 +161,20 @@ const carenceeAmong = (members: readonly HlmCommune[]) =>
 /** Any member inside the L. 302-7 entry-exemption window (see isNouvelEntrant). */
 const entrantAmong = (members: readonly HlmCommune[]) => members.some((commune) => isNouvelEntrant(commune))
 
-const entrantAria = (commune: HlmCommune): string =>
-  HABITAT_SRU_COPY.levy.entrantAriaNote.replace('{entryYear}', String(commune.entryYear))
+const entrantAria = (commune: HlmCommune): string => {
+  const copy = HABITAT_SRU_COPY.levy
+  // Never assert the exemption over a positive published charge.
+  return (commune.levy ?? 0) > 0
+    ? copy.entrantChargedAriaNote.replace('{entryYear}', String(commune.entryYear)).replace('{value}', euro(commune.levy!))
+    : copy.entrantAriaNote.replace('{entryYear}', String(commune.entryYear))
+}
+
+const entrantMembersAria = (members: readonly HlmCommune[]): string => {
+  const copy = HABITAT_SRU_COPY.levy
+  return members.some((commune) => isNouvelEntrant(commune) && (commune.levy ?? 0) > 0)
+    ? copy.entrantMembersChargedAriaNote
+    : copy.entrantMembersAriaNote
+}
 
 interface LevySums {
   levy: number
@@ -168,6 +184,8 @@ interface LevySums {
   /** Sum of modelled base grosses (hors majoration) over gross-known members. */
   gross: number
   grossKnown: number
+  /** Subject members whose gross cannot be modelled (unknown shortfall/PF). */
+  grossExcluded: number
   /** Member-wise lower bound of the gross total: Σ min(max(baseᵢ, netᵢ), capᵢ). */
   grossLower: number
   /** Member-wise legal upper bound: Σ (5 × baseᵢ for carencée members, baseᵢ otherwise). */
@@ -182,8 +200,9 @@ function levySums(members: readonly HlmCommune[]): LevySums {
   for (const commune of subject) {
     const base = grossFor(commune)
     if (base === null) continue
-    // The one subject commune without a modelled gross (35150, unknown
-    // shortfall) contributes nothing here; its net is 0, so no bound is lost.
+    // Members without a modelled gross (e.g. 35150, unknown shortfall)
+    // contribute to neither sum nor bounds; callers disclose the exclusion
+    // in the brut aria-label (grossExcluded), never as a silent total.
     const cap = commune.carence === true ? 5 * base : base
     gross += base
     grossLower += Math.min(Math.max(base, commune.levy ?? 0), cap)
@@ -197,6 +216,7 @@ function levySums(members: readonly HlmCommune[]): LevySums {
     shortfallKnown: withShortfall.length,
     gross,
     grossKnown,
+    grossExcluded: subject.length - grossKnown,
     grossLower,
     grossUpper,
   }
@@ -228,15 +248,29 @@ function levyScalar(
  */
 function grossDisplay(sums: LevySums, carencee: boolean): { text: string; ariaNote: string } {
   const copy = HABITAT_SRU_COPY.levy
-  if (sums.grossKnown === 0) return { text: copy.unknown, ariaNote: '' }
+  // No computable gross — or a zero partial sum with members excluded, where
+  // the unknown members could only raise it — reads as unknown, never ≈ 0 €.
+  if (sums.grossKnown === 0 || (sums.gross === 0 && sums.grossExcluded > 0)) {
+    return { text: copy.unknown, ariaNote: '' }
+  }
+  const partial = sums.grossExcluded > 0
+    ? ` ${copy.partialGrossAriaNote.replace('{known}', String(sums.grossKnown)).replace('{excluded}', String(sums.grossExcluded))}`
+    : ''
   if (!carencee) {
-    return { text: `${copy.grossPrefix} ${euro(sums.gross)}`, ariaNote: copy.brut.singleAriaNote }
+    return { text: `${copy.grossPrefix} ${euro(sums.gross)}`, ariaNote: `${copy.brut.singleAriaNote}${partial}` }
   }
   return {
     text: `${copy.grossPrefix} ${number(sums.grossLower)} – ${euro(sums.grossUpper)}`,
-    ariaNote: copy.brut.rangeAriaNote,
+    ariaNote: `${copy.brut.rangeAriaNote}${partial}`,
   }
 }
+
+const shortfallPartialNote = (sums: LevySums): string =>
+  sums.subject > sums.shortfallKnown
+    ? ` ${HABITAT_SRU_COPY.levy.partialShortfallAriaNote
+      .replace('{known}', String(sums.shortfallKnown))
+      .replace('{excluded}', String(sums.subject - sums.shortfallKnown))}`
+    : ''
 
 /** The compared triple: sums over communes subject to SRU, carrying the focal's served ranks on net and shortfall only. */
 function groupScalars(
@@ -253,7 +287,7 @@ function groupScalars(
   const shortfallValue = sums.shortfallKnown > 0 ? number(sums.shortfall) : copy.unknown
   return [
     levyScalar(copy.scalarLabels.shortfall, shortfallValue, shortfallValue === copy.unknown ? null : ranks.shortfall,
-      `Groupe comparé : somme des logements manquants des communes soumises au SRU, ${shortfallValue}.${rankNote(ranks.shortfall, shortfallValue, copy.unknown)}`),
+      `Groupe comparé : somme des logements manquants des communes soumises au SRU, ${shortfallValue}.${rankNote(ranks.shortfall, shortfallValue, copy.unknown)}${shortfallPartialNote(sums)}`),
     levyScalar(copy.scalarLabels.levy, levyValue, levyValue === copy.unknown ? null : ranks.levy,
       `Groupe comparé : somme des prélèvements nets des communes soumises au SRU, ${levyValue}.${rankNote(ranks.levy, levyValue, copy.unknown)}`),
     levyScalar(copy.scalarLabels.gross, gross.text, null,
@@ -308,18 +342,22 @@ function aggregateLevy(
   const focal = levySums(members)
   const state: HabitatSruLevyState = focal.subject > 0 ? 'subject' : 'out-of-scope'
   const subject = state === 'subject'
-  // Levy ranks follow assujettissement (see communeLevy): sums over
-  // non-entrant subject members only; a territory with none is not ranked.
-  const levySumsOf = (ms: readonly HlmCommune[]) => levySums(ms.filter((commune) => !isNouvelEntrant(commune)))
-  const focalLevySums = levySumsOf(members)
-  const peerSums = peers.map((peer) => ({ code: peer.code, sums: levySumsOf(peer.members) }))
-    .filter((peer) => peer.sums.subject > 0)
+  // Levy rank basis = displayed quantity: a territory ranks on its full
+  // displayed sum (window entrants' actually-charged levies included, e.g.
+  // Plouigneau's 12 882 € inside dept 29's 511 227 €). Eligibility follows
+  // assujettissement: a territory with no non-window subject member (all
+  // entrants, like Morlaix agglo) leaves the denominator entirely.
+  const hasNonEntrantSubject = (ms: readonly HlmCommune[]) =>
+    levySums(ms.filter((commune) => !isNouvelEntrant(commune))).subject > 0
+  const peerSums = peers
+    .filter((peer) => hasNonEntrantSubject(peer.members))
+    .map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
   const shortfallPeers = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
     .filter((peer) => peer.sums.shortfallKnown > 0)
   const ranks = subject && !comparisonNone ? {
-    levy: focalLevySums.subject > 0 ? levyRank(code, 'levy', [
+    levy: hasNonEntrantSubject(members) ? levyRank(code, 'levy', [
       ...peerSums.map((peer) => ({ code: peer.code, value: peer.sums.levy })),
-      { code, value: focalLevySums.levy },
+      { code, value: focal.levy },
     ]) : null,
     shortfall: focal.shortfallKnown > 0
       ? levyRank(code, 'shortfall', [
@@ -335,9 +373,9 @@ function aggregateLevy(
     state,
     focal: [
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null,
-        `Somme des logements manquants des communes soumises au SRU : ${shortfallValue}.`),
+        `Somme des logements manquants des communes soumises au SRU : ${shortfallValue}.${shortfallPartialNote(focal)}`),
       levyScalar(copy.scalarLabels.levy, levyValue, null,
-        `Somme des prélèvements nets des communes soumises au SRU : ${levyValue}.${entrantAmong(members) ? ` ${copy.entrantMembersAriaNote}` : ''}`),
+        `Somme des prélèvements nets des communes soumises au SRU : ${levyValue}.${entrantAmong(members) ? ` ${entrantMembersAria(members)}` : ''}`),
       levyScalar(copy.scalarLabels.gross, gross.text, null,
         `Somme des bruts 2026 reconstitués des communes soumises au SRU : ${gross.text}.${gross.ariaNote ? ` ${gross.ariaNote}` : ''}`),
     ],
@@ -454,7 +492,6 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
       statusLabel: statusLabels[status],
       levy: communeLevy(focal, group, input.comparisonNone),
       target: focal.target,
-      entry: focal.entry ?? null,
       classificationNote: focal.classificationNote || null,
       prose: proseFor(focal, input.comparisonNone),
       sources: SOURCES,
@@ -533,7 +570,7 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
     evidence: {
       kind: 'habitat-sru-parc-social', territory, focalName: territory.name,
       status: null, statusLabel: null, levy: aggregateLevy(territory.code, members, peers, input.comparisonNone),
-      target: null, entry: null, classificationNote: null,
+      target: null, classificationNote: null,
       memberStatuses: categoriesFor(counts),
       memberOmittedNote: omittedNote(counts),
       memberPoints: members.map((commune) => cloudPointFor(commune, null))

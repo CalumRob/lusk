@@ -25,8 +25,14 @@ export const HABITAT_SRU_COPY = {
     grossPrefix: '≈',
     /** Accessible note on the net scalar of a nouvel entrant ({entryYear} filled by the projection). */
     entrantAriaNote: 'Nouvellement soumise au dispositif SRU le 1er janvier {entryYear} : exonération du prélèvement pendant les trois premiers exercices (art. L. 302-7 CCH) ; elle reste soumise au rattrapage triennal, à taux réduit les premières périodes (art. L. 302-8 CCH).',
+    /** A window entrant published with a charge anyway: never assert exemption over a positive amount. */
+    entrantChargedAriaNote: 'Nouvellement soumise au dispositif SRU le 1er janvier {entryYear} : un prélèvement de {value} est publié pour 2026 malgré la fenêtre d’exonération des trois premiers exercices (art. L. 302-7 CCH).',
     /** Accessible suffix on an aggregate net scalar containing nouvel entrant members. */
     entrantMembersAriaNote: 'Au moins une commune membre est nouvellement soumise au dispositif SRU et exonérée du prélèvement pendant les trois premiers exercices (art. L. 302-7 CCH).',
+    entrantMembersChargedAriaNote: 'Au moins une commune membre nouvellement soumise au dispositif SRU est publiée avec un prélèvement malgré la fenêtre d’exonération des trois premiers exercices (art. L. 302-7 CCH).',
+    /** Partial-sum disclosures: counts filled by the projection ({known}/{excluded}). */
+    partialGrossAriaNote: 'Brut calculé sur {known} commune(s) soumise(s), {excluded} sans inventaire exclue(s).',
+    partialShortfallAriaNote: 'Logements manquants calculés sur {known} commune(s) soumise(s), {excluded} sans inventaire exclue(s).',
     /**
      * Accessible-only explanation of the modelled gross (the scalar has no
      * tooltip): formula, PF year and — for a carencée reading, whose net
@@ -35,6 +41,11 @@ export const HABITAT_SRU_COPY = {
     brut: {
       singleAriaNote: 'Montant reconstitué : 25 % du potentiel fiscal 2025 × logements manquants, hors majoration ; aucun rang.',
       rangeAriaNote: 'Brut 2026 reconstitué (25 % du potentiel fiscal 2025 × logements manquants), majoration de carence comprise : entre le brut hors majoration — au moins le prélèvement net, les déductions étant positives — et le plafond légal de cinq fois le brut de base (art. L. 302-9-1 CCH) ; le plafond de 5 % ou 7,5 % des dépenses réelles de fonctionnement n’est pas appliqué faute de données communales fiables dans ce prototype ; aucun rang.',
+    },
+    /** The entrant table category (label + accessible definition). */
+    entrantCategory: {
+      label: 'Nouveaux entrants',
+      definition: 'Commune soumise au dispositif SRU depuis moins de quatre ans, exonérée du prélèvement pendant ses trois premiers exercices (art. L. 302-7 CCH) ; elle reste soumise au rattrapage triennal.',
     },
   },
 } as const

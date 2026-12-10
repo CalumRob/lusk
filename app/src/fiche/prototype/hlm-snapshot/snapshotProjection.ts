@@ -30,7 +30,7 @@ export function compareSnapshotValues(code: string, metric: SnapshotMetric | Lev
 }
 export function snapshotCategories(group: readonly HlmCommune[]): Record<HlmStatus, number> {
   const result: Record<HlmStatus, number> = { met: 0, deficit: 0, carence: 0, exempt: 0,
-    entrant: 0, near: 0, outside: 0, unknown: 0, discordant: 0 }
+    entrant: 0, 'no-inventory': 0, near: 0, outside: 0, unknown: 0, discordant: 0 }
   for (const c of group) result[statusOf(c)]++
   return result
 }
