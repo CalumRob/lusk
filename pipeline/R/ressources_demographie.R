@@ -52,23 +52,10 @@ RESSOURCES_DEMOGRAPHIE <- c("densite", "structure_age",
                             "population")
 
 # --- Statuts ------------------------------------------------------------------
-# La règle de valeur est celle de l'écrivain (forme_commune.R) : mesuré
-# exige des nombres finis (dénominateur > 0 en composable) ; tout autre
-# statut exige des nombres absents. Démographie n'a AUCUN seuil de
-# suppression : mesuré ssi numérateur fini, dénominateur fini et > 0 —
-# numérateur nul ou négatif compris (un déclin, un solde négatif sont des
-# faits mesurés) ; sinon not_available sans nombres (Q6).
-
-statut_part_demographie <- function(numerateur, denominateur) {
-  numerateur <- as.numeric(numerateur)
-  denominateur <- as.numeric(denominateur)
-  mesure <- is.finite(numerateur) & is.finite(denominateur) & denominateur > 0
-  list(
-    numerateur = ifelse(mesure, numerateur, NA_real_),
-    denominateur = ifelse(mesure, denominateur, NA_real_),
-    statut = ifelse(mesure, "measured", "not_available")
-  )
-}
+# Démographie n'a AUCUN seuil de suppression : les parts passent toutes
+# par le mapping partagé statut_part (ressources_commun.R) — mesuré ssi
+# numérateur et dénominateur finis et dénominateur > 0, numérateur nul ou
+# négatif compris ; sinon not_available sans nombres (Q6).
 
 # Ressource valeur (`population`) : mesuré ssi la valeur est finie —
 # une population nulle est un fait, pas une absence.
@@ -96,7 +83,7 @@ denominateur_taux_demographie <- function(population_precedente, population) {
 # arrivent déjà alignés sur les lignes réindexées du jeu.
 cellules_part_demographie <- function(ordre_cibles, numerateur, denominateur,
                                       axe = NULL, cle = NULL) {
-  st <- statut_part_demographie(numerateur, denominateur)
+  st <- statut_part(numerateur, denominateur)
   bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
   if (!is.null(axe)) bloc[[axe]] <- cle
   bloc$numerateur <- st$numerateur
@@ -106,24 +93,10 @@ cellules_part_demographie <- function(ordre_cibles, numerateur, denominateur,
   bloc
 }
 
-# Le descripteur d'une ressource démographie : un jeu de sources unique
-# (sources nationales, `sources` déjà projetées par le builder) — le jeu
-# fidèle de CHAQUE cellule, mesurée ou vide (numerateur et dénominateur
-# puisent dans le même ensemble nommé ici).
-descripteur_demographie <- function(resource_id, unit, composable, axes,
-                                    jeu_reference, sources) {
-  list(
-    resource_id = resource_id,
-    unit = unit,
-    composable = composable,
-    axes = axes,
-    valid_combinations = NULL,
-    target_set = "tous_territoires",
-    reference_version = jeu_reference$reference_version,
-    sources = sources,
-    source_sets = list(1L)
-  )
-}
+# Les descripteurs démographie s'assemblent par l'assembleur partagé
+# descripteur_ressource (ressources_commun.R) : un jeu de sources unique
+# (list(1L)) — le jeu fidèle de CHAQUE cellule, mesurée ou vide
+# (numérateur et dénominateur puisent dans le même ensemble).
 
 # --- Les ressources -------------------------------------------------------------
 
@@ -137,9 +110,9 @@ ressource_densite <- function(agregats, jeu_reference, vintages) {
   list(
     cellules = cellules_part_demographie(
       ordre, lignes$population, lignes$superficie_km2),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "densite", "hab/km²", TRUE, list(), jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages))
+      sources_depuis_vintages("serie_historique", vintages), list(1L))
   )
 }
 
@@ -160,7 +133,7 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
   for (i in seq_along(cles)) {
     for (sexe in SEXES_STRUCTURE_AGE) {
       b <- b + 1L
-      st <- statut_part_demographie(
+      st <- statut_part(
         lignes[[paste0(COLS_STRUCTURE_AGE[i], "_", sexe)]], denominateur)
       bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
       bloc$tranche <- cles[i]
@@ -174,12 +147,12 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
   }
   list(
     cellules = do.call(rbind, blocs),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "structure_age", "%", TRUE,
       list(list(name = "tranche", keys = cles),
            list(name = "sexe", keys = SEXES_STRUCTURE_AGE)),
       jeu_reference,
-      sources_depuis_vintages("age_detail", vintages))
+      sources_depuis_vintages("age_detail", vintages), list(1L))
   )
 }
 
@@ -198,11 +171,11 @@ ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
       as.numeric(lignes$population) - as.numeric(lignes$population_1968),
       lignes$population_1968,
       axe = "periode", cle = CLE_PERIODE_EVOLUTION_LONGUE),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "evolution_population", "%", TRUE,
       list(list(name = "periode", keys = CLE_PERIODE_EVOLUTION_LONGUE)),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages))
+      sources_depuis_vintages("serie_historique", vintages), list(1L))
   )
 }
 
@@ -217,9 +190,9 @@ ressource_taille_menages <- function(agregats, jeu_reference, vintages) {
   list(
     cellules = cellules_part_demographie(
       ordre, lignes$population_menages, lignes$menages),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "taille_menages", "pers./ménage", TRUE, list(), jeu_reference,
-      sources_depuis_vintages("menages", vintages))
+      sources_depuis_vintages("menages", vintages), list(1L))
   )
 }
 
@@ -241,11 +214,11 @@ ressource_taux_solde_naturel <- function(agregats, jeu_reference, vintages) {
       denominateur_taux_demographie(lignes$population_precedente,
                                     lignes$population),
       axe = "periode", cle = CLE_PERIODE_TRAJECTOIRE),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "taux_solde_naturel", "‰/an", TRUE,
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages))
+      sources_depuis_vintages("serie_historique", vintages), list(1L))
   )
 }
 
@@ -269,11 +242,11 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
       denominateur_taux_demographie(lignes$population_precedente,
                                     lignes$population),
       axe = "periode", cle = CLE_PERIODE_TRAJECTOIRE),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "taux_solde_migratoire", "‰/an", TRUE,
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages))
+      sources_depuis_vintages("serie_historique", vintages), list(1L))
   )
 }
 
@@ -325,10 +298,10 @@ ressource_population <- function(agregats, jeu_reference, vintages) {
   }, names(mapping), unname(mapping))
   list(
     cellules = do.call(rbind, blocs),
-    descripteur = descripteur_demographie(
+    descripteur = descripteur_ressource(
       "population", "hab.", FALSE,
       list(list(name = "annee", keys = names(mapping))),
       jeu_reference,
-      sources_depuis_vintages("serie_historique", vintages))
+      sources_depuis_vintages("serie_historique", vintages), list(1L))
   )
 }

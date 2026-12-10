@@ -41,10 +41,6 @@ RESSOURCES_HABITAT <- c("mix_logements", "statut", "age_du_bati", "type",
 # distribution_dpe suit exactement ce vecteur.
 ETIQUETTES_DPE_V2 <- c("A", "B", "C", "D", "E", "F", "G")
 
-fail_ressource_habitat <- function(...) {
-  stop("Ressources habitat v2 : ", ..., call. = FALSE)
-}
-
 # Les helpers génériques des builders (jeu de référence, réindexation
 # dense, colonnes requises, projection des vintages) vivent dans
 # ressources_commun.R (#1359 PR1, Q8) : une seule implémentation,
@@ -115,7 +111,7 @@ jeux_dpe_par_cible <- function(deps, sources) {
 index_sources_habitat <- function(ids_attendus, sources) {
   idx <- match(ids_attendus, sources$source_id)
   if (anyNA(idx)) {
-    fail_ressource_habitat("version(s) de source absente(s) du dictionnaire : ",
+    fail_ressource_v2("version(s) de source absente(s) du dictionnaire : ",
                            paste(ids_attendus[is.na(idx)],
                                  collapse = ", "))
   }
@@ -125,23 +121,12 @@ index_sources_habitat <- function(ids_attendus, sources) {
 # --- Statuts ------------------------------------------------------------------
 # La règle de valeur est celle de l'écrivain (forme_commune.R) : mesuré
 # exige des nombres finis (dénominateur > 0 en composable) ; tout autre
-# statut exige des nombres absents. Ces trois fonctions ne font que
-# trancher measured/suppressed/not_available depuis les faits de
-# l'intermédiaire — les seuils (30 DPE, 10 ventes) sont les règles
-# statistiques du producteur habitat, inchangées depuis v1.
-
-# Parts de stock (RP) : mesuré ssi numérateur et dénominateur sont là et
-# le dénominateur est > 0 ; sinon not_available sans nombres.
-statut_part_stock_habitat <- function(numerateur, denominateur) {
-  numerateur <- as.numeric(numerateur)
-  denominateur <- as.numeric(denominateur)
-  mesure <- !is.na(numerateur) & !is.na(denominateur) & denominateur > 0
-  list(
-    numerateur = ifelse(mesure, numerateur, NA_real_),
-    denominateur = ifelse(mesure, denominateur, NA_real_),
-    statut = ifelse(mesure, "measured", "not_available")
-  )
-}
+# statut exige des nombres absents. Les parts de stock sans seuil passent
+# par le mapping partagé statut_part (ressources_commun.R) ; les deux
+# fonctions ci-dessous ne font que trancher
+# measured/suppressed/not_available depuis les faits de l'intermédiaire —
+# les seuils (30 DPE, 10 ventes) sont les règles statistiques du
+# producteur habitat, inchangées depuis v1.
 
 # DPE : n = 0 -> not_available ; 0 < n < 30 -> suppressed (le
 # dénominateur n'est pas publié sous suppression — règle stricte
@@ -187,7 +172,7 @@ cellules_parts_habitat <- function(agregats, ordre_cibles, axe, cles,
   lignes <- lignes_par_cibles(agregats, ordre_cibles)
   den <- as.numeric(denominateur)[match(ordre_cibles, agregats$code)]
   blocs <- Map(function(cle, colonne) {
-    st <- statut_part_stock_habitat(lignes[[colonne]], den)
+    st <- statut_part(lignes[[colonne]], den)
     bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
     bloc[[axe]] <- cle
     bloc$numerateur <- st$numerateur
@@ -199,22 +184,9 @@ cellules_parts_habitat <- function(agregats, ordre_cibles, axe, cles,
   do.call(rbind, blocs)
 }
 
-# Le descripteur des quatre ressources de stock RP : un jeu unique
-# {logements} pour toutes les cellules (une seule version de source).
-descripteur_stock_habitat <- function(resource_id, axe, cles, jeu_reference,
-                                      vintages) {
-  list(
-    resource_id = resource_id,
-    unit = "%",
-    composable = TRUE,
-    axes = list(list(name = axe, keys = cles)),
-    valid_combinations = NULL,
-    target_set = "tous_territoires",
-    reference_version = jeu_reference$reference_version,
-    sources = sources_depuis_vintages("logements", vintages),
-    source_sets = list(1L)
-  )
-}
+# Les descripteurs des quatre ressources de stock RP s'assemblent par
+# l'assembleur partagé descripteur_ressource (ressources_commun.R) : unité
+# %, composable, un jeu unique {logements} pour toutes les cellules.
 
 # Les clés d'une famille de colonnes de COLONNES_HABITAT_RP, dans
 # l'ordre déclaré là-bas (le préfixe retiré) — la source unique des
@@ -239,8 +211,10 @@ ressource_mix_logements <- function(agregats, jeu_reference, vintages) {
     cellules = cellules_parts_habitat(
       agregats, jeu_reference$ordre_cibles, "categorie", cles, colonnes,
       denominateur = as.numeric(agregats$logements)),
-    descripteur = descripteur_stock_habitat(
-      "mix_logements", "categorie", cles, jeu_reference, vintages)
+    descripteur = descripteur_ressource(
+      "mix_logements", "%", TRUE,
+      list(list(name = "categorie", keys = cles)), jeu_reference,
+      sources_depuis_vintages("logements", vintages), list(1L))
   )
 }
 
@@ -256,8 +230,10 @@ ressource_statut <- function(agregats, jeu_reference, vintages) {
     cellules = cellules_parts_habitat(
       agregats, jeu_reference$ordre_cibles, "categorie", cles, colonnes,
       denominateur = as.numeric(agregats$logements_principales)),
-    descripteur = descripteur_stock_habitat(
-      "statut", "categorie", cles, jeu_reference, vintages)
+    descripteur = descripteur_ressource(
+      "statut", "%", TRUE,
+      list(list(name = "categorie", keys = cles)), jeu_reference,
+      sources_depuis_vintages("logements", vintages), list(1L))
   )
 }
 
@@ -275,8 +251,10 @@ ressource_age_du_bati <- function(agregats, jeu_reference, vintages) {
     cellules = cellules_parts_habitat(
       agregats, jeu_reference$ordre_cibles, "tranche", cles, colonnes,
       denominateur = as.numeric(connu)),
-    descripteur = descripteur_stock_habitat(
-      "age_du_bati", "tranche", cles, jeu_reference, vintages)
+    descripteur = descripteur_ressource(
+      "age_du_bati", "%", TRUE,
+      list(list(name = "tranche", keys = cles)), jeu_reference,
+      sources_depuis_vintages("logements", vintages), list(1L))
   )
 }
 
@@ -293,30 +271,19 @@ ressource_type <- function(agregats, jeu_reference, vintages) {
     cellules = cellules_parts_habitat(
       agregats, jeu_reference$ordre_cibles, "categorie", cles, colonnes,
       denominateur = as.numeric(univers)),
-    descripteur = descripteur_stock_habitat(
-      "type", "categorie", cles, jeu_reference, vintages)
+    descripteur = descripteur_ressource(
+      "type", "%", TRUE,
+      list(list(name = "categorie", keys = cles)), jeu_reference,
+      sources_depuis_vintages("logements", vintages), list(1L))
   )
 }
 
 # --- Les ressources DPE ---------------------------------------------------------
 
-# Le descripteur commun des deux ressources DPE hors axes/ids : les
-# quatre versions de pulls départementaux et les jeux par cible
-# (`sources` déjà projetées par le builder pour calculer ses jeux).
-descripteur_dpe_habitat <- function(resource_id, axes, jeu_reference,
-                                    sources, jeux) {
-  list(
-    resource_id = resource_id,
-    unit = "%",
-    composable = TRUE,
-    axes = axes,
-    valid_combinations = NULL,
-    target_set = "tous_territoires",
-    reference_version = jeu_reference$reference_version,
-    sources = sources,
-    source_sets = jeux$source_sets
-  )
-}
+# Les descripteurs des deux ressources DPE s'assemblent par l'assembleur
+# partagé descripteur_ressource (ressources_commun.R) : les quatre versions
+# de pulls départementaux (`sources` déjà projetées par le builder pour
+# calculer ses jeux) et les jeux par cible.
 
 # part_passoires : numérateur `dpe_fg_n` (poids F+G), dénominateur
 # `dpe_n` (tous les poids) — les paires brutes de l'intermédiaire, la
@@ -341,8 +308,9 @@ ressource_part_passoires <- function(agregats, jeu_reference, vintages) {
   )
   list(
     cellules = cellules,
-    descripteur = descripteur_dpe_habitat("part_passoires", list(),
-                                          jeu_reference, sources, jeux)
+    descripteur = descripteur_ressource("part_passoires", "%", TRUE, list(),
+                                        jeu_reference, sources,
+                                        jeux$source_sets)
   )
 }
 
@@ -373,10 +341,10 @@ ressource_distribution_dpe <- function(agregats, jeu_reference, vintages) {
   }, ETIQUETTES_DPE_V2, colonnes)
   list(
     cellules = do.call(rbind, blocs),
-    descripteur = descripteur_dpe_habitat(
-      "distribution_dpe",
+    descripteur = descripteur_ressource(
+      "distribution_dpe", "%", TRUE,
       list(list(name = "classe_dpe", keys = ETIQUETTES_DPE_V2)),
-      jeu_reference, sources, jeux)
+      jeu_reference, sources, jeux$source_sets)
   )
 }
 
@@ -438,16 +406,9 @@ ressource_prix_m2 <- function(agregats, jeu_reference, vintages) {
 
   list(
     cellules = cellules,
-    descripteur = list(
-      resource_id = "prix_m2",
-      unit = "€/m²",
-      composable = FALSE,
-      axes = list(list(name = "annee", keys = cles)),
-      valid_combinations = NULL,
-      target_set = "tous_territoires",
-      reference_version = jeu_reference$reference_version,
-      sources = sources,
-      source_sets = jeux$source_sets
-    )
+    descripteur = descripteur_ressource(
+      "prix_m2", "€/m²", FALSE,
+      list(list(name = "annee", keys = cles)),
+      jeu_reference, sources, jeux$source_sets)
   )
 }
