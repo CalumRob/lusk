@@ -287,7 +287,7 @@ function rectangles(index: number): Rectangle[] {
   return out
 }
 
-/** Le repère dans le cadre : « Objectif » (ou la valeur) toujours lisible. */
+/** Le repère dans le cadre : trait et valeur toujours lisibles ; le libellé, vide par défaut, ne paraît que s'il est écrit. */
 const repere = computed(() => props.bars.repere)
 
 function yNom(index: number): number {
