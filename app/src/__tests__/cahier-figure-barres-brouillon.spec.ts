@@ -89,13 +89,18 @@ describe('brouillon de la toile de Barres', () => {
     expect(uniteVerrouillee(barresVides(), discovery)).toBeNull()
     expect(raisonUniteDifferente('%', 'ans')).toContain('Unité différente')
     expect(raisonUniteDifferente('%', '%')).toBeNull()
-    expect(raisonUniteDifferente(null, 'ans')).toBeNull()
+    // Figure vide : aucune classe n'est encore verrouillée, tout est accepté.
+    expect(raisonUniteDifferente(null, 'ans', true)).toBeNull()
+    expect(raisonUniteDifferente(null, null, true)).toBeNull()
   })
 
-  it('une unité inconnue ne contourne jamais le verrou : refusée avec la raison', () => {
-    expect(raisonUniteDifferente('km', null)).toContain('Unité inconnue')
+  it('sans unité est sa propre classe (#1369) : entre sans-unité oui, avec une unité non, et inverse', () => {
+    // Première barre sans unité déclarée (verrouillee null, figure non vide).
+    expect(raisonUniteDifferente(null, null)).toBeNull()
+    expect(raisonUniteDifferente(null, 'km')).toContain("cette figure n'a pas d'unité")
+    // Première barre avec une unité : les sans-unité sont refusées.
+    expect(raisonUniteDifferente('km', null)).toContain('Sans unité')
     expect(raisonUniteDifferente('km', null)).toContain('km')
-    expect(raisonUniteDifferente(null, null)).toContain('Unité inconnue')
     expect(raisonUniteDifferente('km', 'km')).toBeNull()
   })
 })

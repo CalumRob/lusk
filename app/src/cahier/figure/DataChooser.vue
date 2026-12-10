@@ -157,7 +157,7 @@ watch(
 /** La raison de griser un indicateur de la liste, ou null quand son unité convient. */
 function raisonUnite(hit: { resource: FigureDiscoveryResource }): string | null {
   const unite = uniteIndicateur(hit.resource as any, hit.resource.resource_id, hit.resource.cellule?.default_point)
-  return raisonUniteDifferente(uniteBarres.value, unite)
+  return raisonUniteDifferente(uniteBarres.value, unite, draftBars.value.bars.length === 0)
 }
 
 /** Entre la Cellule choisie (coordonnées complètes) dans la toile. */

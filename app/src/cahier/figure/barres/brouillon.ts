@@ -9,7 +9,7 @@
 import { celluleUnit, resourceForCell } from '@/atelier/celluleLabels'
 import type { DiscoveryResource } from '@/atelier/types'
 
-import { figureUniteDifferenteLabel, figureUniteInconnueLabel } from '../../content'
+import { figureSansUniteLabel, figureUniteDifferenteLabel, figureUniteDifferenteSansUniteLabel } from '../../content'
 import type { FigureBar, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding } from './types'
 import { idBarre } from './types'
 import type { FigureCell } from '../types'
@@ -212,13 +212,25 @@ export function uniteVerrouillee(
 }
 
 /**
- * La raison d'un indicateur grisé : une autre unité que celle de la première
- * barre, ou aucune unité déclarée. Le verrou lit la découverte, jamais la
- * valeur lue : une unité inconnue ne le contourne pas.
+ * La raison d'un indicateur grisé : son unité diffère de celle de la première
+ * barre. « Sans unité déclarée » est sa propre classe d'unité (#1369) : une
+ * figure sans unité n'accepte que des Cellules sans unité, une figure avec
+ * unité refuse les sans-unité ; une figure vide accepte les deux. Le verrou
+ * lit la découverte, jamais la valeur lue.
+ *
+ * TEMPORAIRE jusqu'à ce que v2 déclare les unités (ADR-0053, #1378) : AEDAR
+ * mélange des parts et des durées dans son « sans unité », que ce verrou ne
+ * sait pas distinguer d'ici là.
  */
-export function raisonUniteDifferente(verrouillee: string | null, unite: string | null): string | null {
-  if (!unite) return figureUniteInconnueLabel(verrouillee)
-  if (!verrouillee || unite === verrouillee) return null
+export function raisonUniteDifferente(
+  verrouillee: string | null,
+  unite: string | null,
+  figureVide = false,
+): string | null {
+  if (unite === verrouillee) return null
+  if (figureVide) return null
+  if (verrouillee === null) return figureUniteDifferenteSansUniteLabel()
+  if (unite === null) return figureSansUniteLabel(verrouillee)
   return figureUniteDifferenteLabel(verrouillee)
 }
 

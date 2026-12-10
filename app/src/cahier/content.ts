@@ -230,13 +230,17 @@ export const FIGURE_BARRES_REPERE_LIBELLE_PLACEHOLDER = 'Objectif'
 export const FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL = 'Étiquettes inclinées'
 export const FIGURE_BARRES_MODIFIER_NOM_LABEL = 'Modifier le nom de la barre'
 export const FIGURE_BARRES_NOM_AUTO_LABEL = 'Automatique'
+export const FIGURE_BARRES_SANS_UNITE_LABEL = 'Sans unité'
 export function figureUniteDifferenteLabel(unite: string): string {
   return `Unité différente : cette figure affiche « ${unite} ».`
 }
-export function figureUniteInconnueLabel(unite: string | null): string {
-  return unite
-    ? `Unité inconnue : cette figure affiche « ${unite} ».`
-    : 'Unité inconnue : choisissez un indicateur qui déclare son unité.'
+/** Sans unité déclarée, refusée par une figure qui affiche une unité (#1369). */
+export function figureSansUniteLabel(unite: string): string {
+  return `Sans unité : cette figure affiche « ${unite} ».`
+}
+/** Une unité déclarée, refusée par une figure sans unité (#1369). */
+export function figureUniteDifferenteSansUniteLabel(): string {
+  return "Unité différente : cette figure n'a pas d'unité."
 }
 
 /** Le libellé de chaque encodage demandé par un style de figure. */

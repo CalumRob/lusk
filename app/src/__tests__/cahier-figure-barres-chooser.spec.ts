@@ -118,6 +118,39 @@ describe('DataChooser — toile de Barres (#1369)', () => {
     expect(w.findAll('[data-panneau] [data-segment]')).toHaveLength(2)
   })
 
+  it('sans unité est sa propre classe : une première Cellule sans unité verrouille les unités déclarées (#1369)', async () => {
+    const decouverte = [
+      ...discovery,
+      {
+        resource_id: 'libre_a', theme_id: 'demographie', label: 'Indicateur libre A',
+        allowed_levels: ['commune', 'region'],
+        cellule: { coordinates: [], default_point: {} },
+      },
+      {
+        resource_id: 'libre_b', theme_id: 'demographie', label: 'Indicateur libre B',
+        allowed_levels: ['commune', 'region'],
+        cellule: { coordinates: [], default_point: {} },
+      },
+    ] as any
+    const w = monter({ discovery: decouverte })
+    await flushPromises()
+    // Figure vide : tout est accepté, y compris les sans-unité.
+    expect(itemParTexte(w, 'Indicateur libre A')!.attributes('disabled')).toBeUndefined()
+    await itemParTexte(w, 'Indicateur libre A')!.trigger('click')
+    await flushPromises()
+    expect(w.find('[data-unite]').text()).toBe('Unité : Sans unité')
+    // Une unité déclarée est maintenant refusée, avec la raison du sans-unité.
+    const densite = itemParTexte(w, 'Densité de population')!
+    expect(densite.attributes('disabled')).toBeDefined()
+    expect(densite.text()).toContain("cette figure n'a pas d'unité")
+    // Une seconde sans-unité reste acceptée.
+    expect(itemParTexte(w, 'Indicateur libre B')!.attributes('disabled')).toBeUndefined()
+    await itemParTexte(w, 'Indicateur libre B')!.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-barre]')).toHaveLength(2)
+    w.unmount()
+  })
+
   it('un territoire fixé se lit à son niveau, et le Cahier suit son territoire', async () => {
     const w = monter()
     await itemParTexte(w, 'Densité de population')!.trigger('click')

@@ -14,7 +14,7 @@ import { ChartBar, ChartColumn } from 'lucide-vue-next'
 import {
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_LIGNES_LABEL,
   FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
-  FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL, FIGURE_SANS_UNITE_TEXT,
+  FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
 } from '@/cahier/content'
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
@@ -149,7 +149,7 @@ const noteCible = computed(() => {
           @click="choisirOrientation('colonnes')"
         ><ChartColumn :size="16" aria-hidden="true" /></button>
       </div>
-      <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_SANS_UNITE_TEXT }}</p>
+      <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_BARRES_SANS_UNITE_LABEL }}</p>
     </div>
 
     <div class="barres-canvas__dessin" data-dessin>
