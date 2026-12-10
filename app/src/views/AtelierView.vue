@@ -639,7 +639,7 @@ onBeforeRouteLeave(async () => { await flush() })
         <div class="cahier-reader">
           <SommaireTelephone :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
 
-          <aside class="cahier-spine">
+          <aside class="cahier-spine atelier-spine">
             <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
             <SommairePages :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
             <div v-if="mode === 'modifier' && editorRef?.toolbarState?.editor" class="atelier-toolbox-slot atelier-toolbox-slot--desktop">
@@ -858,6 +858,21 @@ onBeforeRouteLeave(async () => { await flush() })
   border-top: 1px solid var(--rule-subtle, rgba(0,0,0,0.12));
   background: var(--editorial-paper, #f5f2eb);
   width: 100%;
+}
+/* La boîte à outils défile seule (#1369) : la colonne est bornée à la hauteur
+   du viewport, le sommaire garde sa place, le slot absorbe le trop-plein —
+   la Page et le document ne bougent pas quand la boîte défile. */
+.atelier-spine {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+  min-height: 0;
+}
+.atelier-spine > :not(.atelier-toolbox-slot) { flex: 0 0 auto; }
+.atelier-spine > .atelier-toolbox-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 @media (max-width: 760px) {
   .atelier-toolbox-slot--desktop { display: none; }
