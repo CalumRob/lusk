@@ -483,7 +483,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 
               <div class="ed-field">
                 <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
-                <div class="ed-segmented ed-segmented--pile" role="group" :aria-label="FIGURE_BARRES_TRIER_LABEL">
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_TRIER_LABEL">
                   <button type="button" class="ed-btn" data-tri="descendant" :aria-pressed="barsSpec?.sort === 'descendant'" :aria-label="FIGURE_BARRES_TRI_DESCENDANT_LABEL" :title="FIGURE_BARRES_TRI_DESCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })"><ArrowDownWideNarrow :size="16" aria-hidden="true" /></button>
                   <button type="button" class="ed-btn" data-tri="ascendant" :aria-pressed="barsSpec?.sort === 'ascendant'" :aria-label="FIGURE_BARRES_TRI_ASCENDANT_LABEL" :title="FIGURE_BARRES_TRI_ASCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })"><ArrowUpNarrowWide :size="16" aria-hidden="true" /></button>
                   <button type="button" class="ed-btn" data-tri="manuel" :aria-pressed="barsSpec?.sort === 'manuel'" :aria-label="FIGURE_BARRES_TRI_MANUEL_LABEL" :title="FIGURE_BARRES_TRI_MANUEL_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })"><GripVertical :size="16" aria-hidden="true" /></button>
@@ -937,7 +937,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 /* La section Barres : une colonne, chaque champ dans les 210 px de la boîte. */
 .ed-figure-section--colonne { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; }
-.ed-segmented--pile { grid-auto-flow: row; grid-auto-columns: auto; }
 .ed-btn--bloc { justify-content: flex-start; width: 100%; box-sizing: border-box; }
 .ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-segmented--three { grid-auto-columns: auto; }

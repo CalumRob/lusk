@@ -151,18 +151,27 @@ function envelopper(texte: string, maxChars: number, maxLignesNom = 3): string[]
   return garde
 }
 
+/**
+ * Inclinées à 45°, les étiquettes se montrent ENTIÈRES (#1369) : ni ellipse ni
+ * coupe — la marge du bas (et celle de gauche pour la première barre) grandit
+ * de la projection du plus long libellé, dans la Figure.
+ */
+const plusLongNom = computed(() => props.bars.bars.reduce((maximum, barre) => Math.max(maximum, barre.name.length), 0))
+const debordementIncline = computed(() => plusLongNom.value * LARGEUR_CARACTERE * Math.SQRT1_2)
+
 function lignesNom(index: number): string[] {
   const nom = props.bars.bars[index]?.name ?? ''
   if (horizontale.value) return envelopper(nom, maxLignes.value, 3)
-  // Un nom incliné file vers le bas et la gauche : il ne sort ni du cadre
-  // (la place à gauche de sa barre) ni du bas de la figure.
-  if (tourner.value) return [couper(nom, Math.max(6, Math.min(20, Math.floor(centre(index) / 5.4))))]
+  if (tourner.value) return [nom]
   return envelopper(nom, maxLignes.value, 3)
 }
 
 const basNoms = computed(() => {
   if (horizontale.value) return MARGE.bottom
-  if (tourner.value) return 96
+  if (tourner.value) {
+    const reserve = Math.max(96, hauteurTotale.value - HAUT - 64)
+    return Math.min(Math.max(96, Math.ceil(debordementIncline.value) + 30), reserve)
+  }
   const lignes = Math.max(1, ...props.bars.bars.map((_, i) => lignesNom(i).length))
   return Math.max(MARGE.bottom, 26 + lignes * INTERLIGNE)
 })
@@ -172,11 +181,21 @@ const marges = computed<CahierFigureGeometry['margin']>(() => {
     const rail = rotatedAxisTitleRail(titreTourne.value, 0)
     return { top: HAUT, right: MARGE.right, bottom: MARGE.bottom, left: zoneNoms.value + rail }
   }
+  let gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
+  if (tourner.value) {
+    // La première étiquette inclinée file vers la gauche : sa marge lui laisse
+    // la place de s'étendre entière dans la Figure.
+    const plafond = Math.max(gauche, Math.floor(largeur.value * 0.35))
+    for (let passe = 0; passe < 2; passe++) {
+      const creneauEstime = Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
+      gauche = Math.min(plafond, Math.max(gauche, Math.ceil(debordementIncline.value - creneauEstime / 2) + 8))
+    }
+  }
   return {
     top: HAUT,
     right: MARGE.right,
     bottom: basNoms.value,
-    left: Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left)),
+    left: gauche,
   }
 })
 const geometrie = computed<CahierFigureGeometry>(() => ({

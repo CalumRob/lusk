@@ -168,6 +168,23 @@ describe('CahierBarChart', () => {
     expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
   })
 
+  it('inclinée, une étiquette longue se montre entière : la marge du bas grandit, jamais d’ellipse', () => {
+    const long = 'Résidences principales dans la commune'
+    const incline = mount(CahierBarChart, {
+      props: {
+        bars: modele({
+          inclineLabels: true,
+          bars: [{ ...modele().bars[0]!, name: long }, modele().bars[1]!],
+        }),
+      },
+    })
+    const etiquette = incline.find('[data-nom-barre="b1"]')
+    expect(etiquette.text()).toContain(long)
+    expect(etiquette.text()).not.toContain('…')
+    const boite = incline.emitted('geometry')!.at(-1)![0] as { bottomMargin: number }
+    expect(boite.bottomMargin).toBeGreaterThan(96)
+  })
+
   it('en toile, cliquer le nom d’une barre l’édite sur place ; « auto » rend le nom automatique', async () => {
     const wrapper = mount(CahierBarChart, { props: { bars: modele(), interactive: true } })
     await wrapper.find('[data-nom-barre="b1"]').trigger('click')

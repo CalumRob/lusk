@@ -74,6 +74,10 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(descendant.find('svg').exists()).toBe(true)
     await descendant.trigger('click')
     expect(w.emitted('setFigureBars')![1]).toEqual([{ sort: 'descendant' }])
+    // Les trois tris forment UNE rangée segmentée, comme l'orientation.
+    const groupeTri = w.find('[aria-label="Trier par valeur"]')
+    expect(groupeTri.classes()).not.toContain('ed-segmented--pile')
+    expect(groupeTri.findAll('button')).toHaveLength(3)
     expect(w.find('[data-tri="ascendant"]').attributes('aria-label')).toBe('Croissant')
     expect(w.find('[data-tri="manuel"]').attributes('aria-label')).toBe('Ordre manuel')
     expect(w.find('[data-orientation-barres="colonnes"]').attributes('aria-label')).toBe('Colonnes')
