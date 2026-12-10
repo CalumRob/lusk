@@ -13,32 +13,24 @@ export const HABITAT_SRU_COPY = {
   },
   /** The single commune-level legal line under the status badge and its tooltip words. */
   levy: {
-    /** Fixed labels of the three paired scalars, at every territory level. */
+    /** Fixed labels of the three scalars, in display order, at every territory level. */
     scalarLabels: {
-      levy: 'Prélèvement net 2026',
-      gross: 'Brut reconstitué',
       shortfall: 'Logements manquants',
+      levy: 'Prélèvement net 2026',
+      gross: 'Brut 2026 reconstitué',
     },
     /** An unknown levy, gross or shortfall reads as a dash, never an invented zero. */
     unknown: '—',
     /** The modelled gross carries this prefix everywhere it is shown. */
     grossPrefix: '≈',
-    /** Tooltip words of the modelled gross scalar; the amounts come from the projection. */
+    /**
+     * Accessible-only explanation of the modelled gross (the scalar has no
+     * tooltip): formula, PF year and — for a carencée reading, whose net
+     * includes the prefectoral majoration — the legal range bounds.
+     */
     brut: {
-      rows: {
-        net: 'Prélèvement net',
-        gross: 'Brut reconstitué (hors majoration)',
-        gap: 'Écart brut − net',
-      },
-      /** Formula and PF year note under the rows. */
-      formulaNote: '25 % du potentiel fiscal 2025 × logements manquants, reconstitué.',
-      /** Carencée only: the gap row is hidden because the net includes the majoration. */
-      carenceeNote: 'Le prélèvement net inclut la majoration ; le brut reconstitué est hors majoration.',
-      /** Net of zero only: deductible carryforward can exceed the gross, so the gap is a floor. */
-      carryforwardNote: 'Écart au moins égal au brut reconstitué : les dépenses déductibles reportées peuvent dépasser le brut reconstitué.',
-      atLeastPrefix: '≥ ',
-      /** Accessible reading of the modelled scalar: it is a reconstruction, never ranked. */
-      ariaNote: 'Montant reconstitué (25 % du potentiel fiscal 2025 × logements manquants), hors majoration ; aucun rang.',
+      singleAriaNote: 'Montant reconstitué : 25 % du potentiel fiscal 2025 × logements manquants, hors majoration ; aucun rang.',
+      rangeAriaNote: 'Brut 2026 reconstitué (25 % du potentiel fiscal 2025 × logements manquants), majoration de carence comprise : entre le brut hors majoration — au moins le prélèvement net, les déductions étant positives — et le plafond légal de cinq fois le brut de base (art. L. 302-9-1 CCH) ; le plafond de 5 % ou 7,5 % des dépenses réelles de fonctionnement n’est pas appliqué faute de données communales fiables dans ce prototype ; aucun rang.',
     },
   },
 } as const

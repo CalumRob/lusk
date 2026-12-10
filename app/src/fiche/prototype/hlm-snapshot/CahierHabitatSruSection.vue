@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { Check, X } from 'lucide-vue-next'
-import type { CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
-import type { HabitatSruEvidence, HabitatSruLevyScalarEvidence } from '@/fiche/content/habitatSruSnapshot'
+import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierFigureLegend from '../CahierFigureLegend.vue'
 import CahierFigureScalar from '../CahierFigureScalar.vue'
-import CahierFigureTooltip from '../CahierFigureTooltip.vue'
 import CahierProse from '../CahierProse.vue'
 import CahierRank from '../CahierRank.vue'
 import HlmSnapshotBars from './HlmSnapshotBars.vue'
@@ -38,15 +36,6 @@ const statusTables = computed(() => {
   ]
 })
 
-/** The modelled-gross tooltip follows pointer hover and keyboard focus; it is never pinned. */
-const openLevyTooltip = ref<string | null>(null)
-type LevyTooltipContext = 'focal' | 'group'
-const levyTooltipKey = (context: LevyTooltipContext, scalar: HabitatSruLevyScalarEvidence) => `${context}:${scalar.label}`
-const levyTooltipId = (context: LevyTooltipContext) => `hlm-levy-brut-tooltip-${context}`
-function levyTooltipRows(scalar: HabitatSruLevyScalarEvidence): readonly CahierTooltipRow[] {
-  return scalar.tooltip?.rows.map((row) => ({ label: row.label, value: row.value, tone: 'neutral' as const })) ?? []
-}
-
 function sourceFor(source: ContentSource): AedarEvidenceSource {
   return {
     label: source.source,
@@ -70,30 +59,10 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
           :entries="[status]" :icons="statusIcons" :mark-colors="statusColors" label="Situation SRU" />
 
         <div class="snapshot-levy-focal">
-          <div class="summary-metrics summary-metrics--paired">
-            <div v-for="scalar in evidence.levy.focal" :key="scalar.label"
-              class="snapshot-levy-scalar-wrap"
-              :class="{ 'snapshot-levy-brut-trigger': !!scalar.tooltip }"
-              :tabindex="scalar.tooltip ? 0 : undefined"
-              :aria-describedby="scalar.tooltip && openLevyTooltip === levyTooltipKey('focal', scalar) ? levyTooltipId('focal') : undefined"
-              @mouseenter="scalar.tooltip ? openLevyTooltip = levyTooltipKey('focal', scalar) : null"
-              @mouseleave="openLevyTooltip = null"
-              @focus="scalar.tooltip ? openLevyTooltip = levyTooltipKey('focal', scalar) : null"
-              @blur="openLevyTooltip = null">
-              <CahierFigureScalar
-                :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel"
-                color-value />
-              <CahierFigureTooltip
-                v-if="scalar.tooltip && openLevyTooltip === levyTooltipKey('focal', scalar)"
-                :id="levyTooltipId('focal')"
-                :title="scalar.tooltip.title"
-                :subtitle="scalar.tooltip.subtitle ?? undefined"
-                compact
-                class="cahier-figure-tooltip--chart snapshot-levy-brut-tooltip"
-                :anchor="{ x: '50%', y: '8px' }"
-                :style="{ pointerEvents: 'none' }"
-                :rows="levyTooltipRows(scalar)" />
-            </div>
+          <div class="summary-metrics summary-metrics--paired summary-metrics--triple">
+            <CahierFigureScalar v-for="scalar in evidence.levy.focal" :key="scalar.label"
+              :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel"
+              color-value />
           </div>
         </div>
 
@@ -123,34 +92,14 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
             </tbody>
           </table>
           <div v-if="table.key === 'comparison' && evidence.levy.group" class="snapshot-levy-group">
-            <div class="summary-metrics summary-metrics--paired">
-              <div v-for="scalar in evidence.levy.group.scalars" :key="scalar.label"
-                class="snapshot-levy-scalar-wrap"
-                :class="{ 'snapshot-levy-brut-trigger': !!scalar.tooltip }"
-                :tabindex="scalar.tooltip ? 0 : undefined"
-                :aria-describedby="scalar.tooltip && openLevyTooltip === levyTooltipKey('group', scalar) ? levyTooltipId('group') : undefined"
-                @mouseenter="scalar.tooltip ? openLevyTooltip = levyTooltipKey('group', scalar) : null"
-                @mouseleave="openLevyTooltip = null"
-                @focus="scalar.tooltip ? openLevyTooltip = levyTooltipKey('group', scalar) : null"
-                @blur="openLevyTooltip = null">
-                <CahierFigureScalar
-                  :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel"
-                  color-value>
-                  <template v-if="scalar.rank" #reference>
-                    <CahierRank :served-rank="scalar.rank" placement="comparison" />
-                  </template>
-                </CahierFigureScalar>
-                <CahierFigureTooltip
-                  v-if="scalar.tooltip && openLevyTooltip === levyTooltipKey('group', scalar)"
-                  :id="levyTooltipId('group')"
-                  :title="scalar.tooltip.title"
-                  :subtitle="scalar.tooltip.subtitle ?? undefined"
-                  compact
-                  class="cahier-figure-tooltip--chart snapshot-levy-brut-tooltip"
-                  :anchor="{ x: '50%', y: '8px' }"
-                  :style="{ pointerEvents: 'none' }"
-                  :rows="levyTooltipRows(scalar)" />
-              </div>
+            <div class="summary-metrics summary-metrics--paired summary-metrics--triple">
+              <CahierFigureScalar v-for="scalar in evidence.levy.group.scalars" :key="scalar.label"
+                :value="scalar.value" :label="scalar.label" label-role="metric" :aria-label="scalar.ariaLabel"
+                color-value>
+                <template v-if="scalar.rank" #reference>
+                  <CahierRank :served-rank="scalar.rank" placement="comparison" />
+                </template>
+              </CahierFigureScalar>
             </div>
           </div>
         </template>
@@ -209,17 +158,6 @@ function sourceFor(source: ContentSource): AedarEvidenceSource {
  * Each pair tints its shared scalar values with its own role colour. */
 .snapshot-levy-focal { margin-block: var(--space-4); }
 .snapshot-levy-focal :deep(.cahier-figure-scalar) { --color-figure-series-label: var(--cahier-theme-strong); }
-/* The modelled gross is the only tooltip-bearing scalar; its wrap is the
- * shared paired-grid item for that brick and the tooltip's anchor box. */
-.snapshot-levy-scalar-wrap { position: relative; min-width: 0; }
-.snapshot-levy-scalar-wrap:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
-.snapshot-levy-brut-trigger { cursor: help; }
-/* « Brut reconstitué (hors majoration) » is longer than the shared tooltip's
- * single-line label budget; let this instance's labels wrap instead of clipping. */
-.snapshot-levy-brut-tooltip { width: min(270px, calc(100% + 140px)); }
-.snapshot-levy-brut-tooltip :deep(.cahier-figure-tooltip-label) {
-  white-space: normal; overflow: visible; text-overflow: clip;
-}
 /* The sums sit inside the group block already captioned by the table above. */
 .snapshot-levy-group {
   margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--fine-rule);

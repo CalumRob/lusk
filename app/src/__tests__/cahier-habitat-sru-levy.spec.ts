@@ -78,7 +78,6 @@ function realEpciPeers() {
 
 const render = (evidence: ReturnType<typeof communeEvidence>) => mount(CahierHabitatSruSection, { props: { evidence } })
 const values = (scalars: readonly { value: string }[]) => scalars.map((scalar) => spaces(scalar.value))
-const tooltipRows = (rows: readonly { label: string; value: string }[]) => rows.map((row) => ({ label: row.label, value: spaces(row.value) }))
 const rankText = (scalar: { rank: { position: number; size: number; ties?: number | null } | null }) =>
   scalar.rank ? formatServedRank(scalar.rank) : null
 
@@ -120,19 +119,20 @@ describe('SRU levy fixture join (#1039)', () => {
   })
 })
 
-describe('SRU levy focal paired scalars (#1039)', () => {
-  it('shows net, modelled gross and shortfall for an eligible payer; ranks live on the compared net/shortfall only', () => {
+describe('SRU levy focal triple scalars (#1039)', () => {
+  it('ORDER: logements, net, brut — for an eligible payer; ranks live on the compared logements/net only', () => {
     const levy = communeEvidence('56107').levy
     expect(levy.state).toBe('subject')
-    expect(values(levy.focal)).toEqual(['220 337 €', '≈ 220 342 €', '681'])
-    expect(values(levy.group!.scalars)).toEqual(['805 420 €', '≈ 1 315 220 €', '5 241'])
     expect(levy.focal.map((scalar) => scalar.label)).toEqual([
-      HABITAT_SRU_COPY.levy.scalarLabels.levy, HABITAT_SRU_COPY.levy.scalarLabels.gross, HABITAT_SRU_COPY.levy.scalarLabels.shortfall,
+      HABITAT_SRU_COPY.levy.scalarLabels.shortfall, HABITAT_SRU_COPY.levy.scalarLabels.levy, HABITAT_SRU_COPY.levy.scalarLabels.gross,
     ])
+    expect(HABITAT_SRU_COPY.levy.scalarLabels.gross).toBe('Brut 2026 reconstitué')
+    expect(values(levy.focal)).toEqual(['681', '220 337 €', '≈ 220 342 €'])
+    expect(values(levy.group!.scalars)).toEqual(['5 241', '805 420 €', '≈ 1 315 220 €'])
     expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
-    expect(rankText(levy.group!.scalars[0])).toBe('1er/14')
-    expect(levy.group!.scalars[1]!.rank).toBeNull()
-    expect(rankText(levy.group!.scalars[2])).toBe('3e/14')
+    expect(rankText(levy.group!.scalars[0])).toBe('3e/14')
+    expect(rankText(levy.group!.scalars[1])).toBe('1er/14')
+    expect(levy.group!.scalars[2]!.rank).toBeNull()
     const wrapper = render(communeEvidence('56107'))
     expect(wrapper.findAll('.snapshot-levy-focal .cahier-rank')).toHaveLength(0)
     expect(wrapper.findAll('.snapshot-levy-group .cahier-rank')).toHaveLength(2)
@@ -157,17 +157,16 @@ describe('SRU levy focal paired scalars (#1039)', () => {
   it('STATE: scope true + exempt false + levy 0 → 0 €, modelled gross, with a legitimate levy rank', () => {
     const nil = communeEvidence('22093').levy
     expect(nil.state).toBe('subject')
-    expect(values(nil.focal)).toEqual(['0 €', '≈ 254 862 €', '1 234'])
-    expect(rankText(nil.group!.scalars[0])).toBe('3e/3')
-    expect(nil.group!.scalars[1]!.rank).toBeNull()
-    expect(rankText(nil.group!.scalars[2])).toBe('1er/3')
+    expect(values(nil.focal)).toEqual(['1 234', '0 €', '≈ 254 862 €'])
+    expect(rankText(nil.group!.scalars[0])).toBe('1er/3')
+    expect(rankText(nil.group!.scalars[1])).toBe('3e/3')
+    expect(nil.group!.scalars[2]!.rank).toBeNull()
   })
 
   it('STATE: scope false → dash / dash / dash and no rank (1 089 communes)', () => {
     const levy = communeEvidence('22001').levy
     expect(levy.state).toBe('out-of-scope')
     expect(values(levy.focal)).toEqual(['—', '—', '—'])
-    expect(levy.focal[1]!.tooltip ?? null).toBeNull()
     expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
     expect(communes.filter((commune) => commune.scope === false)).toHaveLength(1089)
   })
@@ -176,8 +175,7 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     const levy = communeEvidence('22203').levy
     expect(byCode('22203')).toMatchObject({ scope: true, exempt: true })
     expect(levy.state).toBe('exempt')
-    expect(values(levy.focal)).toEqual(['0 €', '—', '—'])
-    expect(levy.focal[1]!.tooltip ?? null).toBeNull()
+    expect(values(levy.focal)).toEqual(['—', '0 €', '—'])
     expect(levy.focal.every((scalar) => scalar.rank === null)).toBe(true)
     expect(communes.filter((commune) => commune.scope === true && commune.exempt === true)).toHaveLength(7)
   })
@@ -186,16 +184,18 @@ describe('SRU levy focal paired scalars (#1039)', () => {
     const focal = byCode('35150')
     expect(focal).toMatchObject({ scope: true, entry: 'new_2026', shortfall: null })
     const levy = communeEvidence('35150').levy
-    expect(values(levy.focal)).toEqual(['0 €', '—', '—'])
-    expect(levy.focal[1]!.tooltip ?? null).toBeNull()
-    expect(levy.group!.scalars[0]!.rank).toMatchObject({ position: 1, size: 2 })
-    expect(levy.group!.scalars[1]!.rank).toBeNull()
+    expect(values(levy.focal)).toEqual(['—', '0 €', '—'])
+    expect(levy.group!.scalars[0]!.rank).toBeNull()
+    expect(levy.group!.scalars[1]!.rank).toMatchObject({ position: 1, size: 2 })
     expect(levy.group!.scalars[2]!.rank).toBeNull()
   })
 
-  it('uses the shared paired-scalar structure for the triple, stacked, tooltip only on hover/focus of the gross', async () => {
+  it('uses the shared triple grid side by side, with NO tooltip or trigger on any levy scalar', async () => {
     const wrapper = render(communeEvidence('56107'))
-    const pair = wrapper.get('.snapshot-levy-focal .summary-metrics--paired')
+    for (const select of ['.snapshot-levy-focal .summary-metrics--triple', '.snapshot-levy-group .summary-metrics--triple']) {
+      expect(wrapper.get(select).classes()).toContain('summary-metrics--paired')
+    }
+    const pair = wrapper.get('.snapshot-levy-focal .summary-metrics--triple')
     const scalars = pair.findAll('.cahier-figure-scalar')
     expect(scalars).toHaveLength(3)
     for (const scalar of scalars) {
@@ -203,66 +203,66 @@ describe('SRU levy focal paired scalars (#1039)', () => {
       expect(scalar.get('.cahier-figure-scalar-label').classes()).toContain('type-figure-label')
     }
     expect(wrapper.get('.snapshot-levy-focal').find('button').exists()).toBe(false)
-    // At rest nothing is pinned; the gross wrap is the only focusable trigger.
-    expect(wrapper.get('.snapshot-levy-focal').find('[role="tooltip"]').exists()).toBe(false)
-    const triggers = wrapper.findAll('.snapshot-levy-focal .snapshot-levy-brut-trigger')
-    expect(triggers).toHaveLength(1)
-    await triggers[0]!.trigger('focus')
-    expect(wrapper.get('.snapshot-levy-focal').find('[role="tooltip"]').exists()).toBe(true)
-    await triggers[0]!.trigger('blur')
-    expect(wrapper.get('.snapshot-levy-focal').find('[role="tooltip"]').exists()).toBe(false)
-    await triggers[0]!.trigger('mouseenter')
-    expect(wrapper.get('.snapshot-levy-focal').find('[role="tooltip"]').exists()).toBe(true)
-    await triggers[0]!.trigger('mouseleave')
+    expect(wrapper.findAll('.snapshot-levy-focal [tabindex], .snapshot-levy-group [tabindex]')).toHaveLength(0)
+    expect(wrapper.find('.snapshot-levy-brut-trigger').exists()).toBe(false)
+    const brut = scalars[2]!
+    await brut.trigger('mouseenter')
+    await brut.trigger('focus')
+    expect(wrapper.findAll('[role="tooltip"]')).toHaveLength(0)
     expect(wrapper.findAll('.snapshot-levy-focal .cahier-rank')).toHaveLength(0)
     expect(wrapper.findAll('.snapshot-levy-group .cahier-rank')).toHaveLength(2)
     wrapper.unmount()
+    const section = readFileSync(join(process.cwd(), 'src/fiche/prototype/hlm-snapshot/CahierHabitatSruSection.vue'), 'utf8')
+    expect(section).not.toContain('CahierFigureTooltip')
+    expect(section).not.toContain('snapshot-levy-brut')
   })
 
-  it('brut presence by state: payer and zero-net subject carry a tooltip, exempt/out-of-scope/unknown do not', () => {
+  it('shared triple grid: three columns, stacked fallback at the 620px container (390px behaviour)', () => {
+    const shared = readFileSync(join(process.cwd(), 'src/fiche/prototype/cahierFigure.css'), 'utf8')
+    expect(shared).toContain('.cahier--sans-grille .summary-metrics--triple')
+    expect(shared).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))')
+    expect(shared).toContain('.cahier--sans-grille .summary-metrics--triple { grid-template-columns: 1fr; gap: var(--space-6); }')
+  })
+
+  it('brut presence by state: subject payer and zero-net subject carry ≈, exempt/out-of-scope/unknown carry a dash', () => {
     for (const code of ['56107', '35049', '56240']) {
-      const brut = communeEvidence(code).levy.focal[1]!
+      const brut = communeEvidence(code).levy.focal[2]!
       expect(brut.value.startsWith('≈'), code).toBe(true)
-      expect(brut.tooltip?.rows.map((row) => row.label)).toContain(HABITAT_SRU_COPY.levy.brut.rows.gross)
+      expect(brut.value).not.toContain('–')
+      expect(brut.ariaLabel).toContain('25 % du potentiel fiscal 2025 × logements manquants')
       expect(brut.ariaLabel).toContain('aucun rang')
+      expect('tooltip' in brut).toBe(false)
     }
     for (const code of ['22203', '22001', '35150']) {
-      const brut = communeEvidence(code).levy.focal[1]!
+      const brut = communeEvidence(code).levy.focal[2]!
       expect(brut.value, code).toBe('—')
-      expect(brut.tooltip ?? null, code).toBeNull()
     }
+    expect(values(communeEvidence('35049').levy.focal)).toEqual(['110', '0 €', '≈ 26 236 €'])
+    expect(values(communeEvidence('56240').levy.focal)).toEqual(['982', '129 169 €', '≈ 293 482 €'])
   })
 
-  it('tooltip rows: partial payer shows the écart; zero net prefixes ≥ with the carryforward clause', () => {
-    const sarzeau = communeEvidence('56240').levy.focal[1]!.tooltip!
-    expect(tooltipRows(sarzeau.rows)).toEqual([
-      { label: 'Prélèvement net', value: '129 169 €' },
-      { label: 'Brut reconstitué (hors majoration)', value: '293 482 €' },
-      { label: 'Écart brut − net', value: '164 313 €' },
-    ])
-    expect(sarzeau.subtitle).toContain('25 % du potentiel fiscal 2025 × logements manquants, reconstitué.')
-    expect(sarzeau.subtitle).not.toContain('majoration')
+  it('CARENCÉE RANGE: lower = max(base, net) member-wise, upper = 5 × base (L. 302-9-1), aria explains', () => {
+    // 35299: base ≈ 32 753 € < net 62 134 € → lower bound is the net; upper 5 × base.
+    const meloir = communeEvidence('35299').levy
+    expect(values(meloir.focal)).toEqual(['183', '62 134 €', '≈ 62 134 – 163 759 €'])
+    expect(meloir.focal[2]!.ariaLabel).toContain('majoration de carence comprise')
+    expect(meloir.focal[2]!.ariaLabel).toContain('cinq fois le brut de base')
+    expect(meloir.focal[2]!.ariaLabel).toContain('dépenses réelles de fonctionnement n’est pas appliqué')
+    expect(meloir.focal[2]!.ariaLabel).toContain('25 % du potentiel fiscal 2025')
+    // Compared block of the same commune: same member-wise range over its EPCI.
+    expect(values(meloir.group!.scalars)).toEqual(['521', '62 134 €', '≈ 125 732 – 227 356 €'])
 
-    const cancale = communeEvidence('35049').levy.focal[1]!.tooltip!
-    expect(tooltipRows(cancale.rows)[2]).toEqual({ label: 'Écart brut − net', value: '≥ 26 236 €' })
-    expect(cancale.subtitle).toContain('dépenses déductibles reportées peuvent dépasser')
-  })
-
-  it('tooltip rows: carencée hides the écart and states that the net includes the majoration', () => {
-    for (const [code, net, gross] of [['56251', '196 046 €', '113 984 €'], ['35299', '62 134 €', '32 752 €']] as const) {
-      const tooltip = communeEvidence(code).levy.focal[1]!.tooltip!
-      expect(tooltip.rows.map((row) => row.label)).toEqual(['Prélèvement net', 'Brut reconstitué (hors majoration)'])
-      expect(spaces(tooltip.rows[0]!.value)).toBe(net)
-      expect(spaces(tooltip.rows[1]!.value)).toBe(gross)
-      expect(tooltip.subtitle).toContain('inclut la majoration')
-    }
+    const theix = communeEvidence('56251').levy
+    expect(values(theix.focal)).toEqual(['425', '196 046 €', '≈ 196 046 – 569 920 €'])
   })
 
   it('places ranks with the shared CahierRank component in each scalar reference slot', () => {
     const wrapper = render(communeEvidence('56107'))
-    const reference = wrapper.get('.snapshot-levy-group .cahier-figure-scalar-reference')
-    expect(reference.get('.cahier-rank').classes()).toContain('cahier-rank--comparison')
-    expect(reference.text()).toBe('1er/14')
+    const references = wrapper.findAll('.snapshot-levy-group .cahier-figure-scalar-reference')
+    expect(references).toHaveLength(2)
+    expect(references[0]!.get('.cahier-rank').classes()).toContain('cahier-rank--comparison')
+    expect(references[0]!.text()).toBe('3e/14')
+    expect(references[1]!.text()).toBe('1er/14')
     expect(wrapper.find('.snapshot-status-col [role="tooltip"]').exists()).toBe(false)
     expect(wrapper.get('.snapshot-status-col').text()).not.toContain('médiane')
     wrapper.unmount()
@@ -309,15 +309,12 @@ describe('SRU levy focal paired scalars (#1039)', () => {
   })
 })
 
-describe('SRU levy comparison-group paired scalars (#1039)', () => {
-  it('sums net levies, modelled grosses and shortfalls over subject group members under the group table', () => {
+describe('SRU levy comparison-group triple scalars (#1039)', () => {
+  it('sums shortfalls, net levies and modelled grosses over subject group members under the group table', () => {
     const levy = communeEvidence('56107').levy
     expect(levy.group).not.toBeNull()
-    expect(values(levy.group!.scalars)).toEqual(['805 420 €', '≈ 1 315 220 €', '5 241'])
-    expect(levy.group!.scalars.map((scalar) => scalar.label)).toEqual([
-      HABITAT_SRU_COPY.levy.scalarLabels.levy, HABITAT_SRU_COPY.levy.scalarLabels.gross, HABITAT_SRU_COPY.levy.scalarLabels.shortfall,
-    ])
-    expect(tooltipRows(levy.group!.scalars[1]!.tooltip?.rows ?? [])[0]).toEqual({ label: 'Prélèvement net', value: '805 420 €' })
+    expect(values(levy.group!.scalars)).toEqual(['5 241', '805 420 €', '≈ 1 315 220 €'])
+    expect(levy.group!.scalars.map((scalar) => scalar.label)).toEqual(levy.focal.map((scalar) => scalar.label))
     const wrapper = render(communeEvidence('56107'))
     const group = wrapper.get('.snapshot-levy-group')
     // The single GROUPE COMPARÉ caption above the table covers the sums too.
@@ -332,21 +329,20 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
 
   it('uses sums over member communes for an EPCI/département focal and its peers', () => {
     const epci = aggregateEvidence('epci', '243500782', communes.filter((c) => c.epciCode === '243500782'), epciPeers(), false).levy
-    expect(values(epci.focal)).toEqual(['62 134 €', '≈ 96 349 €', '521'])
-    expect(values(epci.group!.scalars)).toEqual(['291 499 €', '≈ 1 383 127 €', '5 021'])
-    // 35299 (carencée) is a member: the aggregate gross tooltip hides the écart.
-    expect(epci.focal[1]!.tooltip?.subtitle).toContain('inclut la majoration')
-    expect(epci.focal[1]!.tooltip?.rows.map((row) => row.label)).not.toContain('Écart brut − net')
-    expect(rankText(epci.group!.scalars[0])).toBe('2e/5')
+    // Carencée member 35299 drives the member-wise range (lower Σ max(base, net)).
+    expect(values(epci.focal)).toEqual(['521', '62 134 €', '≈ 125 732 – 227 356 €'])
+    expect(values(epci.group!.scalars)).toEqual(['5 021', '291 499 €', '≈ 1 485 845 – 2 869 651 €'])
+    expect(epci.focal[2]!.ariaLabel).toContain('majoration de carence comprise')
+    expect(rankText(epci.group!.scalars[1])).toBe('2e/5')
     const wrapper = render(aggregateEvidence('epci', '243500782', communes.filter((c) => c.epciCode === '243500782'), epciPeers(), false))
     expect(wrapper.findAll('.snapshot-status-col .snapshot-compare-title')
       .filter((heading) => heading.text() === GROUPE_COMPARE_LABEL)).toHaveLength(1)
     wrapper.unmount()
 
     const dept = aggregateEvidence('departement', '35', communes.filter((c) => c.dept === '35'), departementPeers(), false).levy
-    expect(values(dept.focal)).toEqual(['353 633 €', '≈ 1 479 476 €', '5 542'])
-    expect(values(dept.group!.scalars)).toEqual(['2 317 467 €', '≈ 4 791 883 €', '18 742'])
-    expect(rankText(dept.group!.scalars[0])).toBe('4e/4')
+    expect(values(dept.focal)).toEqual(['5 542', '353 633 €', '≈ 1 611 576 – 3 097 007 €'])
+    expect(values(dept.group!.scalars)).toEqual(['18 742', '2 317 467 €', '≈ 4 974 368 – 6 176 046 €'])
+    expect(rankText(dept.group!.scalars[1])).toBe('4e/4')
   })
 
   it('shows dashes for group sums when no compared commune is eligible, 0 € when eligible peers pay nothing', () => {
@@ -357,7 +353,7 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     }
     // Daoulas 29043 has one eligible peer with a shortfall but no payer.
     const noPayer = communeEvidence('29043').levy
-    expect(values(noPayer.group!.scalars)).toEqual(['0 €', '≈ 80 990 €', '334'])
+    expect(values(noPayer.group!.scalars)).toEqual(['334', '0 €', '≈ 80 990 €'])
   })
 
   it('gates each compared sum on its own measure: known shortfalls, not just subject communes', () => {
@@ -365,13 +361,12 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     const onlyUnknown = [byCode('35150')]
     const levy = aggregateEvidence('epci', 'test', onlyUnknown,
       [{ code: 'test', name: 'test', members: onlyUnknown }], false).levy
-    expect(values(levy.group!.scalars)).toEqual(['0 €', '—', '—'])
-    expect(levy.group!.scalars[1]!.rank).toBeNull()
-    expect(levy.group!.scalars[1]!.tooltip ?? null).toBeNull()
+    expect(values(levy.group!.scalars)).toEqual(['—', '0 €', '—'])
+    expect(levy.group!.scalars[0]!.rank).toBeNull()
     expect(levy.group!.scalars[2]!.rank).toBeNull()
-    expect(levy.group!.scalars[2]!.ariaLabel).not.toContain('Rang')
+    expect(levy.group!.scalars[0]!.ariaLabel).not.toContain('Rang')
     // Daoulas's group has an eligible, measured peer that pays nothing: 0 € and a real sum.
-    expect(values(communeEvidence('29043').levy.group!.scalars)).toEqual(['0 €', '≈ 80 990 €', '334'])
+    expect(values(communeEvidence('29043').levy.group!.scalars)).toEqual(['334', '0 €', '≈ 80 990 €'])
   })
 
   it('OWNER RANKS: exact strings from real fixture cohorts', () => {
@@ -384,11 +379,11 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
       comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false,
     }).evidence!.levy
     const ranks = [dept, epci, commune].map((levy) => levy.group!.scalars.map((scalar) => formatServedRank(scalar.rank)))
-    // Middle slot is always null: the modelled gross is never ranked.
+    // Order is [logements, net, brut]; the brut slot is always null (never ranked).
     expect(ranks).toEqual([
-      ['4e/4', null, '2e/4'],
-      ['8e/15', null, '9e/15'],
-      ['1er/4', null, '2e/4'],
+      ['2e/4', '4e/4', null],
+      ['9e/15', '8e/15', null],
+      ['2e/4', '1er/4', null],
     ])
     expect(ranks.flat().join(' ')).not.toContain('=')
   })
@@ -408,10 +403,10 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
     const withFocal = aggregateEvidence('departement', '35', members, departementPeersIncludingFocal(), false).levy
     const withoutFocal = aggregateEvidence('departement', '35', members, departementPeers(), false).levy
     for (const levy of [withFocal, withoutFocal]) {
-      expect(levy.group!.scalars[0]!.rank).toMatchObject({ size: 4, position: 4 })
-      expect(levy.group!.scalars[1]!.rank).toBeNull()
-      expect(levy.group!.scalars[2]!.rank).toMatchObject({ size: 4 })
-      expect(formatServedRank(levy.group!.scalars[0]!.rank)).toBe('4e/4')
+      expect(levy.group!.scalars[0]!.rank).toMatchObject({ size: 4 })
+      expect(levy.group!.scalars[1]!.rank).toMatchObject({ size: 4, position: 4 })
+      expect(levy.group!.scalars[2]!.rank).toBeNull()
+      expect(formatServedRank(levy.group!.scalars[1]!.rank)).toBe('4e/4')
     }
   })
 
@@ -422,16 +417,16 @@ describe('SRU levy comparison-group paired scalars (#1039)', () => {
       territory: { type: 'commune', code: focal.code, name: focal.name },
       focal, group, comparisonLabel: 'EPCI', comparisonNone: false, partialEpci: false,
     }).evidence!
-    expect(evidence.levy.group!.scalars[0]!.rank).toMatchObject({ position: 1, size: 14 })
-    expect(evidence.levy.group!.scalars[1]!.rank).toBeNull()
-    expect(evidence.levy.group!.scalars[2]!.rank).toMatchObject({ position: 3, size: 14 })
+    expect(evidence.levy.group!.scalars[0]!.rank).toMatchObject({ position: 3, size: 14 })
+    expect(evidence.levy.group!.scalars[1]!.rank).toMatchObject({ position: 1, size: 14 })
+    expect(evidence.levy.group!.scalars[2]!.rank).toBeNull()
   })
 
   it('counts only eligible peers in the rank denominator', () => {
     const levy = communeEvidence('56107').levy
-    expect(levy.group!.scalars[0]!.rank).toMatchObject({ position: 1, size: 14, direction: 'plus-est-mieux' })
-    expect(levy.group!.scalars[1]!.rank).toBeNull()
-    expect(levy.group!.scalars[2]!.rank).toMatchObject({ position: 3, size: 14 })
+    expect(levy.group!.scalars[0]!.rank).toMatchObject({ position: 3, size: 14 })
+    expect(levy.group!.scalars[1]!.rank).toMatchObject({ position: 1, size: 14, direction: 'plus-est-mieux' })
+    expect(levy.group!.scalars[2]!.rank).toBeNull()
   })
 
   it('hides the group block and every rank under Aucune comparaison', () => {

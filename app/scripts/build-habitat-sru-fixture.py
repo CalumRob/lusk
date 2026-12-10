@@ -69,12 +69,19 @@ code_insee in ('…', …) AND year(exercice)=2025``,
 Expected scratch files: ``ofgl_pf_raw.json`` (raw records) and ``pf_hab.json``
 (``{code: {"pfHab2024": …, "pfHab2025": …}}``; only pfHab2025 is read here).
 
-The modelled gross (« brut reconstitué », hors majoration de carence) is
-``0.25 × pfHab2025 × shortfall`` — the statutory 25 % rate, not a fitted one:
-the 11 exact-ratio payers above are communes with no deductible expenditure,
-so their official net equals the gross. The model ignores the 5 % cap on
-dépenses réelles de fonctionnement and the 4 000 € floor of L. 302-7; it is a
-reconstruction, labelled as such everywhere it is shown.
+The modelled gross (« brut 2026 reconstitué ») is
+``0.25 × pfHab2025 × shortfall`` hors majoration — the statutory 25 % rate,
+not a fitted one: the 11 exact-ratio payers above are communes with no
+deductible expenditure, so their official net equals the gross. The model
+ignores the 5 % cap on dépenses réelles de fonctionnement and the 4 000 €
+floor of L. 302-7; it is a reconstruction, labelled as such everywhere it is
+shown. For a carencée commune the displayed gross is instead the legal
+range of art. L. 302-9-1 CCH (prélèvement majoré ≤ 5 × the L. 302-7 levy,
+and ≤ 5 % / 7,5 % of dépenses réelles de fonctionnement): per member,
+[max(base, net), 5 × base] — the gross total cannot fall below the net it
+produces once positive deductions are removed. The DRF ceiling is not
+applied (no reliable per-commune DRF series in scope; spot checks suggest
+it would bind for Theix-Noyalo at 5 % but not for Saint-Méloir-des-Ondes).
 
 VERIFIED (asserted below before writing):
   * 113 CSV codes join; 1 202 fixture communes; 1 089 non-subject communes.

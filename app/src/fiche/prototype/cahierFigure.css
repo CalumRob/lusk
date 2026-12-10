@@ -346,9 +346,17 @@
   width: min(100%, var(--cahier-figure-width-standard, 760px));
   margin-inline: auto;
 }
+/* Triple variant (Habitat levy): the three scalars share one row. Declared
+ * after --paired so it overrides the two-column template when both classes
+ * are present. Long grouped amounts can break at the spaces around a range. */
+.cahier--sans-grille .summary-metrics--triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 6%;
+}
 @container cahier-page (max-width: 900px) { .cahier--sans-grille .summary-metrics { gap: 32px; } }
 @container cahier-page (max-width: 620px) {
   .cahier--sans-grille .summary-metrics--paired { grid-template-columns: 1fr; gap: var(--space-6); }
+  .cahier--sans-grille .summary-metrics--triple { grid-template-columns: 1fr; gap: var(--space-6); }
 }
 
 .cahier-figure-tooltip {

@@ -11,12 +11,10 @@ import type {
   HabitatSruLevyEvidence,
   HabitatSruLevyScalarEvidence,
   HabitatSruLevyState,
-  HabitatSruLevyTooltipEvidence,
   HabitatSruMetricEvidence,
   HabitatSruSection,
   HabitatSruStatus,
 } from '@/fiche/content/habitatSruSnapshot'
-import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
@@ -126,6 +124,21 @@ const hasShortfall = (commune: HlmCommune) => commune.shortfall !== null && comm
  * 5 %-of-fonctionnement cap and the 4 000 € floor of L. 302-7, hence
  * « reconstitué », never the notified gross. Computable only for a subject,
  * non-exempt commune with a known shortfall and a known PF.
+ *
+ * Carence range (art. L. 302-9-1 CCH): « Le prélèvement majoré ne peut être
+ * supérieur à cinq fois le prélèvement mentionné à l'article L. 302-7 » and
+ * « ne peut excéder 5 % [7,5 % si PF/hab ≥ 150 % du médian] du montant des
+ * dépenses réelles de fonctionnement … au titre du pénultième exercice ».
+ * For a carencée reading the gross total (base + majoration, before the
+ * deductible expenditure that L. 302-7/L. 302-9-1 still deducts) therefore
+ * lies, per member, between max(base, net) — deductions being ≥ 0, the
+ * gross cannot fall below the net it produces (35299: base ≈ 32 753 € but
+ * net 62 134 €, so the true gross total is at least the net) — and
+ * 5 × base. The DRF ceiling is NOT applied here: no reliable per-commune
+ * DRF series is in scope for this prototype (spot checks: Theix-Noyalo
+ * CA2024 DRF 9.5 M€ → 5 % = 475 k€ < 5 × base 570 k€, so the DRF cap would
+ * bind there unless its 7,5 % bracket applies; Saint-Méloir-des-Ondes
+ * BP2025 DRF ≈ 4.0 M€ → 5 % ≈ 199 k€ > 5 × base 164 k€, so ×5 binds first).
  */
 const grossFor = (commune: HlmCommune): number | null =>
   levySubject(commune) && hasShortfall(commune) && typeof commune.pfHab2025 === 'number'
@@ -136,23 +149,45 @@ const grossFor = (commune: HlmCommune): number | null =>
 const carenceeAmong = (members: readonly HlmCommune[]) =>
   members.some((commune) => levySubject(commune) && commune.carence === true)
 
-interface LevySums { levy: number; shortfall: number; subject: number; shortfallKnown: number; gross: number; grossKnown: number }
+interface LevySums {
+  levy: number
+  shortfall: number
+  subject: number
+  shortfallKnown: number
+  /** Sum of modelled base grosses (hors majoration) over gross-known members. */
+  gross: number
+  grossKnown: number
+  /** Member-wise lower bound of the gross total: Σ min(max(baseᵢ, netᵢ), capᵢ). */
+  grossLower: number
+  /** Member-wise legal upper bound: Σ (5 × baseᵢ for carencée members, baseᵢ otherwise). */
+  grossUpper: number
+}
 
 /** Sums over subject communes only; an unmeasured shortfall neither adds a fake zero nor counts in a rank. */
 function levySums(members: readonly HlmCommune[]): LevySums {
   const subject = members.filter(levySubject)
   const withShortfall = subject.filter(hasShortfall)
-  const grosses = subject.flatMap((commune) => {
-    const gross = grossFor(commune)
-    return gross === null ? [] : [gross]
-  })
+  let gross = 0, grossLower = 0, grossUpper = 0, grossKnown = 0
+  for (const commune of subject) {
+    const base = grossFor(commune)
+    if (base === null) continue
+    // The one subject commune without a modelled gross (35150, unknown
+    // shortfall) contributes nothing here; its net is 0, so no bound is lost.
+    const cap = commune.carence === true ? 5 * base : base
+    gross += base
+    grossLower += Math.min(Math.max(base, commune.levy ?? 0), cap)
+    grossUpper += cap
+    grossKnown += 1
+  }
   return {
     levy: subject.reduce((sum, commune) => sum + (commune.levy ?? 0), 0),
     shortfall: withShortfall.reduce((sum, commune) => sum + commune.shortfall!, 0),
     subject: subject.length,
     shortfallKnown: withShortfall.length,
-    gross: grosses.reduce((sum, gross) => sum + gross, 0),
-    grossKnown: grosses.length,
+    gross,
+    grossKnown,
+    grossLower,
+    grossUpper,
   }
 }
 
@@ -171,46 +206,25 @@ const rankNote = (rank: LevyRank, value: string, dash: string) => rank && value 
 
 function levyScalar(
   label: string, value: string, rank: LevyRank, ariaLabel: string,
-  tooltip: HabitatSruLevyScalarEvidence['tooltip'] = null,
 ): HabitatSruLevyScalarEvidence {
-  return { label, value, rank, ariaLabel, tooltip }
-}
-
-const grossValue = (gross: number | null): string => {
-  const copy = HABITAT_SRU_COPY.levy
-  return gross === null ? copy.unknown : `${copy.grossPrefix} ${euro(gross)}`
+  return { label, value, rank, ariaLabel }
 }
 
 /**
- * Tooltip of the modelled gross: net, gross hors majoration, and — for a
- * non-carencée reading only — the implied gap. Carencée suppresses the gap
- * (the net includes the majoration, so no écart is meaningful) and says so.
- * A zero net floors the gap with « ≥ »: deductible carryforward can exceed
- * the gross, so the true écart can be larger than brut − net.
+ * Displayed modelled gross: a single ≈ value hors majoration, or — when any
+ * summed member is carencée — the legal range [lower, upper] of levySums.
+ * The formula/year explanation travels in the aria-label only (no tooltip).
  */
-function brutTooltip(input: {
-  title: string
-  net: number
-  gross: number
-  carencee: boolean
-}): HabitatSruLevyTooltipEvidence {
-  const copy = HABITAT_SRU_COPY.levy.brut
-  const rows: { label: string; value: string }[] = [
-    { label: copy.rows.net, value: euro(input.net) },
-    { label: copy.rows.gross, value: euro(input.gross) },
-  ]
-  const notes: string[] = [copy.formulaNote]
-  if (input.carencee) {
-    notes.push(copy.carenceeNote)
-  } else {
-    const atLeast = input.net === 0
-    rows.push({
-      label: copy.rows.gap,
-      value: `${atLeast ? copy.atLeastPrefix : ''}${euro(Math.max(0, input.gross - input.net))}`,
-    })
-    if (atLeast) notes.push(copy.carryforwardNote)
+function grossDisplay(sums: LevySums, carencee: boolean): { text: string; ariaNote: string } {
+  const copy = HABITAT_SRU_COPY.levy
+  if (sums.grossKnown === 0) return { text: copy.unknown, ariaNote: '' }
+  if (!carencee) {
+    return { text: `${copy.grossPrefix} ${euro(sums.gross)}`, ariaNote: copy.brut.singleAriaNote }
   }
-  return { title: input.title, subtitle: notes.join(' '), rows }
+  return {
+    text: `${copy.grossPrefix} ${number(sums.grossLower)} – ${euro(sums.grossUpper)}`,
+    ariaNote: copy.brut.rangeAriaNote,
+  }
 }
 
 /** The compared triple: sums over communes subject to SRU, carrying the focal's served ranks on net and shortfall only. */
@@ -224,19 +238,15 @@ function groupScalars(
   // published shortfalls for the gap, modelled grosses for the gross. A dash
   // never carries a rank sentence; the modelled gross never carries a rank.
   const levyValue = sums.subject > 0 ? euro(sums.levy) : copy.unknown
-  const gross = sums.grossKnown > 0 ? sums.gross : null
-  const grossText = grossValue(gross)
+  const gross = grossDisplay(sums, carenceeAmong(members))
   const shortfallValue = sums.shortfallKnown > 0 ? number(sums.shortfall) : copy.unknown
   return [
-    levyScalar(copy.scalarLabels.levy, levyValue, levyValue === copy.unknown ? null : ranks.levy,
-      `Groupe comparé : somme des prélèvements nets des communes soumises au SRU, ${levyValue}.${rankNote(ranks.levy, levyValue, copy.unknown)}`),
-    levyScalar(copy.scalarLabels.gross, grossText, null,
-      `Groupe comparé : somme des bruts reconstitués des communes soumises au SRU, ${grossText}. ${copy.brut.ariaNote}`,
-      gross === null ? null : brutTooltip({
-        title: GROUPE_COMPARE_LABEL, net: sums.levy, gross, carencee: carenceeAmong(members),
-      })),
     levyScalar(copy.scalarLabels.shortfall, shortfallValue, shortfallValue === copy.unknown ? null : ranks.shortfall,
       `Groupe comparé : somme des logements manquants des communes soumises au SRU, ${shortfallValue}.${rankNote(ranks.shortfall, shortfallValue, copy.unknown)}`),
+    levyScalar(copy.scalarLabels.levy, levyValue, levyValue === copy.unknown ? null : ranks.levy,
+      `Groupe comparé : somme des prélèvements nets des communes soumises au SRU, ${levyValue}.${rankNote(ranks.levy, levyValue, copy.unknown)}`),
+    levyScalar(copy.scalarLabels.gross, gross.text, null,
+      `Groupe comparé : somme des bruts 2026 reconstitués des communes soumises au SRU, ${gross.text}.${gross.ariaNote ? ` ${gross.ariaNote}` : ''}`),
   ] as const
 }
 
@@ -254,19 +264,15 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
   } : { levy: null, shortfall: null }
   // Hors champ → a state; exempt → in scope but pays nothing; subject → its levy.
   const levyValue = state === 'out-of-scope' ? copy.unknown : euro(focal.levy ?? 0)
-  const gross = grossFor(focal)
-  const grossText = grossValue(gross)
+  const gross = grossDisplay(levySums([focal]), focal.carence === true)
   const shortfallValue = subject && hasShortfall(focal) ? number(focal.shortfall!) : copy.unknown
   return {
     state,
     focal: [
-      levyScalar(copy.scalarLabels.levy, levyValue, null, `${copy.scalarLabels.levy} : ${levyValue}.`),
-      levyScalar(copy.scalarLabels.gross, grossText, null,
-        `${copy.scalarLabels.gross} : ${grossText}. ${copy.brut.ariaNote}`,
-        gross === null ? null : brutTooltip({
-          title: focal.name, net: focal.levy ?? 0, gross, carencee: focal.carence === true,
-        })),
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null, `${copy.scalarLabels.shortfall} : ${shortfallValue}.`),
+      levyScalar(copy.scalarLabels.levy, levyValue, null, `${copy.scalarLabels.levy} : ${levyValue}.`),
+      levyScalar(copy.scalarLabels.gross, gross.text, null,
+        `${copy.scalarLabels.gross} : ${gross.text}.${gross.ariaNote ? ` ${gross.ariaNote}` : ''}`),
     ],
     group: comparisonNone ? null : { scalars: groupScalars(group, ranks) },
   }
@@ -275,7 +281,6 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
 /** EPCI and département: the focal triple sums over its member communes, ranks over subject peers. */
 function aggregateLevy(
   code: string,
-  name: string,
   members: readonly HlmCommune[],
   peers: readonly { code: string; members: readonly HlmCommune[] }[],
   comparisonNone: boolean,
@@ -301,21 +306,17 @@ function aggregateLevy(
       : null,
   } : { levy: null, shortfall: null }
   const levyValue = subject ? euro(focal.levy) : copy.unknown
-  const gross = subject && focal.grossKnown > 0 ? focal.gross : null
-  const grossText = grossValue(gross)
+  const gross = grossDisplay(focal, carenceeAmong(members))
   const shortfallValue = subject && focal.shortfallKnown > 0 ? number(focal.shortfall) : copy.unknown
   return {
     state,
     focal: [
-      levyScalar(copy.scalarLabels.levy, levyValue, null,
-        `Somme des prélèvements nets des communes soumises au SRU : ${levyValue}.`),
-      levyScalar(copy.scalarLabels.gross, grossText, null,
-        `Somme des bruts reconstitués des communes soumises au SRU : ${grossText}. ${copy.brut.ariaNote}`,
-        gross === null ? null : brutTooltip({
-          title: name, net: focal.levy, gross, carencee: carenceeAmong(members),
-        })),
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null,
         `Somme des logements manquants des communes soumises au SRU : ${shortfallValue}.`),
+      levyScalar(copy.scalarLabels.levy, levyValue, null,
+        `Somme des prélèvements nets des communes soumises au SRU : ${levyValue}.`),
+      levyScalar(copy.scalarLabels.gross, gross.text, null,
+        `Somme des bruts 2026 reconstitués des communes soumises au SRU : ${gross.text}.${gross.ariaNote ? ` ${gross.ariaNote}` : ''}`),
     ],
     group: comparisonNone ? null : { scalars: groupScalars(peers.flatMap((peer) => peer.members), ranks) },
   }
@@ -504,7 +505,7 @@ export function buildHabitatAggregateSection(input: HabitatAggregateInput): Habi
     indicators: [],
     evidence: {
       kind: 'habitat-sru-parc-social', territory, focalName: territory.name,
-      status: null, statusLabel: null, levy: aggregateLevy(territory.code, territory.name, members, peers, input.comparisonNone),
+      status: null, statusLabel: null, levy: aggregateLevy(territory.code, members, peers, input.comparisonNone),
       target: null, entry: null, classificationNote: null,
       memberStatuses: categoriesFor(counts),
       memberOmittedNote: omittedNote(counts),
