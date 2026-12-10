@@ -841,6 +841,59 @@ test_that("publish-reference refuse un schéma non installé, sans aucun DDL", {
   expect_identical(nrow(tables), 0L)
 })
 
+test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que la cible forme_<id> du graphe (PR2) : les agregats
+  # du fixture commité, le jeu lu dans le fichier de référence mini (via
+  # lire_reference_v2_jeu), la table des vintages du thème, le builder de
+  # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
+  # couvre exactement les 11 territoires du fixture (6 communes, 2 EPCI,
+  # 2 départements, région) — les deux colonnes de classification sont
+  # posées à valeur constante, comme dans test-ressources-habitat-v2.R :
+  # ce sont des faits de la référence mini, pas des faits habitat.
+  agregats <- construire_territoires_habitat(load_fixture_habitat())
+  ref <- reference_territoires_theme_test(agregats)
+  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
+                                    NA_character_)
+  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
+  f_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
+                               repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+  vintages <- vintages_habitat()
+
+  builders <- list(
+    mix_logements = ressource_mix_logements,
+    statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati,
+    type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe,
+    prix_m2 = ressource_prix_m2
+  )
+  # Chaque ressource réelle du producteur : fichier relu contre base relue —
+  # forme alignée identique (identical()), descripteur canoniquement égal,
+  # hash de contenu égal (v2t_verifier, l'égalité §7 du fichier). Les
+  # refus/idempotence/rollback sont prouvés par le palier fondation
+  # ci-dessus — pas dupliqués ici.
+  for (id in RESSOURCES_HABITAT) {
+    res <- builders[[id]](agregats, jeu, vintages)
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, repertoire = rep)
+    expect_identical(recu$resource_id, id)
+    publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+    v2t_verifier(s$con, recu, jeu$ordre_cibles)
+  }
+
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id),
+                   sort(RESSOURCES_HABITAT))
+})
+
 test_that("aucun schéma v2t_* ne survit au fichier", {
   v2_garde_locale()
   admin <- v2_connexion_test("public")
