@@ -13,6 +13,7 @@ function modele(override: Partial<FigureBarsModel> = {}): FigureBarsModel {
     orientation: 'colonnes',
     sort: 'manuel',
     percentScale: false,
+    inclineLabels: false,
     repere: null,
     nameSource: 'cellule',
     colourSource: 'cellule',
@@ -158,5 +159,32 @@ describe('CahierBarChart', () => {
     const boite = wrapper.emitted('geometry')!.at(-1)![0] as { plotHeight: number; bottomMargin: number }
     expect(boite.plotHeight).toBeGreaterThan(100)
     expect(boite.bottomMargin).toBeGreaterThanOrEqual(58)
+  })
+
+  it('« Étiquettes inclinées » tourne les noms à −45° en Colonnes seulement', () => {
+    const incline = mount(CahierBarChart, { props: { bars: modele({ inclineLabels: true }) } })
+    expect(incline.find('[data-nom-barre="b1"]').attributes('transform')).toContain('rotate(-45')
+    const lignes = mount(CahierBarChart, { props: { bars: modele({ inclineLabels: true, orientation: 'lignes' }) } })
+    expect(lignes.find('[data-nom-barre="b1"]').attributes('transform')).toBeUndefined()
+  })
+
+  it('en toile, cliquer le nom d’une barre l’édite sur place ; « auto » rend le nom automatique', async () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele(), interactive: true } })
+    await wrapper.find('[data-nom-barre="b1"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('Mon accès voiture')
+    await champ.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('editBarLabel')!.at(-1)).toEqual(['b1', 'Mon accès voiture'])
+    expect(wrapper.emitted('selectBar')!.at(-1)).toEqual(['b1'])
+
+    const personnalisee = modele({
+      bars: [{ ...modele().bars[0]!, name: 'Nom écrit', defaultName: 'Accès en voiture', customLabel: true }, modele().bars[1]!],
+    })
+    const vue = mount(CahierBarChart, { props: { bars: personnalisee, interactive: true } })
+    await vue.find('[data-nom-barre="b1"]').trigger('click')
+    expect(vue.find('[data-edition-auto]').text()).toBe('Automatique')
+    await vue.find('[data-edition-auto]').trigger('click')
+    expect(vue.emitted('editBarLabel')!.at(-1)).toEqual(['b1', null])
   })
 })

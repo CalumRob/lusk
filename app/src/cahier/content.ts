@@ -227,6 +227,9 @@ export const FIGURE_BARRES_TOTAL_LABEL = 'Total'
 export const FIGURE_SECTION_BARRES_LABEL = 'Barres'
 export const FIGURE_BARRES_ORIENTATION_LABEL = 'Orientation'
 export const FIGURE_BARRES_REPERE_LIBELLE_PLACEHOLDER = 'Objectif'
+export const FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL = 'Étiquettes inclinées'
+export const FIGURE_BARRES_MODIFIER_NOM_LABEL = 'Modifier le nom de la barre'
+export const FIGURE_BARRES_NOM_AUTO_LABEL = 'Automatique'
 export function figureUniteDifferenteLabel(unite: string): string {
   return `Unité différente : cette figure affiche « ${unite} ».`
 }

@@ -111,7 +111,32 @@ export function retirerSegment(spec: FigureBarsSpec, barId: string, segmentIndex
   const bars = base.bars
     .map((barre, i) => (i === index ? { ...barre, segments: barre.segments.filter((_, j) => j !== segmentIndex) } : barre))
     .filter((barre) => barre.segments.length > 0)
-  return { ...base, bars }
+  const next: FigureBarsSpec = { ...base, bars }
+  // Le nom écrit d'une barre retirée part avec elle.
+  if (base.labels?.[barId] && !bars.some((barre) => barre.id === barId)) {
+    const labels = { ...base.labels }
+    delete labels[barId]
+    if (Object.keys(labels).length) next.labels = labels
+    else delete next.labels
+  }
+  return next
+}
+
+/**
+ * Écrit (ou rend à l'auto) le nom d'une barre, par son id (#1369) : `null` ou
+ * un blanc retire la surcharge, la barre retrouve son nom automatique.
+ */
+export function definirLibelleBarre(spec: FigureBarsSpec, barId: string, libelle: string | null): FigureBarsSpec {
+  const base = assurerIdsBarres(spec)
+  if (indexDeBarre(base, barId) < 0) return spec
+  const labels = { ...(base.labels ?? {}) }
+  const texte = libelle?.trim()
+  if (texte) labels[barId] = texte
+  else delete labels[barId]
+  const next: FigureBarsSpec = { ...base }
+  if (Object.keys(labels).length) next.labels = labels
+  else delete next.labels
+  return next
 }
 
 /** Déplace une barre (la poignée de glisser-déposer), par places écrites. */

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  ajouterBarre, assurerIdsBarres, barresVides, definirTerritoire, deplacerBarre, deplacerBarreParIds, empilerSegment,
+  ajouterBarre, assurerIdsBarres, barresVides, definirLibelleBarre, definirTerritoire, deplacerBarre, deplacerBarreParIds, empilerSegment,
   raisonUniteDifferente, retirerSegment, segmentDe, uniteVerrouillee,
 } from '@/cahier/figure/barres/brouillon'
 import { idBarre } from '@/cahier/figure/barres/types'
@@ -61,6 +61,19 @@ describe('brouillon de la toile de Barres', () => {
     const next = deplacerBarreParIds(spec, [c!, a!, b!], b!, c!)
     expect(next.sort).toBe('manuel')
     expect(next.bars.map((barre) => barre.id)).toEqual([b, c, a])
+  })
+
+  it('écrit le nom d’une barre par son id, le rend à l’auto, et l’oublie quand la barre part', () => {
+    let spec = ajouterBarre(ajouterBarre(barresVides(), segmentDe(cellA)), segmentDe(cellB))
+    const id = idDe(spec, 1)
+    spec = definirLibelleBarre(spec, id, '  Mon nom  ')
+    expect(spec.labels).toEqual({ [id]: 'Mon nom' })
+    spec = definirLibelleBarre(spec, id, null)
+    expect(spec.labels).toBeUndefined()
+    spec = definirLibelleBarre(spec, id, 'Encore')
+    spec = retirerSegment(spec, id, 0)
+    expect(spec.bars).toHaveLength(1)
+    expect(spec.labels).toBeUndefined()
   })
 
   it('change le rattachement territorial d’un seul segment', () => {

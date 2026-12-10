@@ -126,6 +126,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(sansPourcent.text()).not.toContain('Échelle 0–100 %')
   })
 
+  it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
+    const w = monter(specBarres())
+    await w.find('[data-etiquettes-inclinees]').setValue(true)
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ inclineLabels: true }])
+    const lignes = monter(specBarres({ orientation: 'lignes' }))
+    expect(lignes.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+  })
+
   it('le Nuage garde ses rangées d’encodages et n’a pas d’options de barres', () => {
     const nuage: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },

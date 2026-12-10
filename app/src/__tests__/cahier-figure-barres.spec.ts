@@ -196,6 +196,25 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
     expect(manuel.map((b) => b.sourceIndex)).toEqual([0, 1, 2])
   })
 
+  it('le nom écrit par l’auteur sur une barre (par id) remplace l’auto ; sans surcharge, l’auto reste', () => {
+    const model = compose(spec({
+      bars: bars({
+        bars: [barre(voiture), barre(velo)],
+        labels: { 'barre-1': 'Mon vélo maison' },
+      }),
+    })).bars!
+    expect(model.bars[1]!.name).toBe('Mon vélo maison')
+    expect(model.bars[1]!.customLabel).toBe(true)
+    expect(model.bars[1]!.defaultName).toBe('à vélo · Vélo')
+    expect(model.bars[0]!.customLabel).toBeUndefined()
+    expect(model.bars[0]!.name).toBe('en voiture · Voiture')
+  })
+
+  it('« Étiquettes inclinées » se rend dans le modèle, éteinte par défaut', () => {
+    expect(compose(spec()).bars!.inclineLabels).toBe(false)
+    expect(compose(spec({}, { inclineLabels: true })).bars!.inclineLabels).toBe(true)
+  })
+
   it('le nom vient de la Cellule ou du Territoire, la couleur suit la même source', () => {
     const deux = [barre(voiture), barre(velo)]
     const parCellule = compose(spec({ bars: bars({ bars: deux, nameSource: 'cellule', colourSource: 'cellule' }) })).bars!

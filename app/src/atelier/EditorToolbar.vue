@@ -30,6 +30,7 @@ import {
   FIGURE_BARRES_REPERE_LABEL, FIGURE_BARRES_REPERE_LIBELLE_LABEL, FIGURE_BARRES_REPERE_VALEUR_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
+  FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
@@ -491,6 +492,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <label v-if="echellePourcentDisponible" class="ed-check">
                 <input type="checkbox" data-echelle-pourcent :checked="barsSpec?.percentScale" @change="changerBarres({ percentScale: ($event.target as HTMLInputElement).checked })" />
                 {{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}
+              </label>
+
+              <label v-if="barsSpec?.orientation === 'colonnes'" class="ed-check">
+                <input type="checkbox" data-etiquettes-inclinees :checked="barsSpec?.inclineLabels ?? false" @change="changerBarres({ inclineLabels: ($event.target as HTMLInputElement).checked })" />
+                {{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}
               </label>
 
               <div class="ed-field">

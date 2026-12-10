@@ -18,7 +18,7 @@ import {
 import type { Territoire } from '@/payload/types'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
-import { definirTerritoire, deplacerBarreParIds, retirerSegment } from '@/cahier/figure/barres/brouillon'
+import { definirLibelleBarre, definirTerritoire, deplacerBarreParIds, retirerSegment } from '@/cahier/figure/barres/brouillon'
 import { idBarre } from '@/cahier/figure/barres/types'
 import type { FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
 import type { FigureBarsSpec } from '@/cahier/figure/types'
@@ -41,7 +41,7 @@ const emit = defineEmits<{
 }>()
 
 const MODELE_VIDE: FigureBarsModel = {
-  orientation: 'colonnes', sort: 'manuel', percentScale: false, repere: null,
+  orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, repere: null,
   nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: null,
   minimum: 0, maximum: 1, ticks: [0, 1], bars: [], legend: [], emptyText: null,
   toutesIndisponibles: true,
@@ -91,6 +91,10 @@ function surRetrait(barId: string, segmentIndex: number): void {
   const derniere = ((indexChoisi.value >= 0 ? props.spec.bars[indexChoisi.value] : null)?.segments.length ?? 0) === 1
   emit('update:spec', retirerSegment(props.spec, barId, segmentIndex))
   if (derniere) selection.value = null
+}
+
+function surNomBarre(barId: string, libelle: string | null): void {
+  emit('update:spec', definirLibelleBarre(props.spec, barId, libelle))
 }
 
 function onTerritoire(barId: string | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
@@ -152,6 +156,7 @@ const noteCible = computed(() => {
         :selected-bar="selection"
         @select-bar="selection = $event"
         @reorder="surReordonnancement"
+        @edit-bar-label="surNomBarre"
         @add-bar="emit('ajouter')"
       />
     </div>

@@ -20,7 +20,7 @@
  * (sélection au clic/clavier, glisser pour réordonner) et « + » ferme l'axe.
  * Aucune règle de composition ici : le modèle est déjà composé.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
@@ -29,7 +29,8 @@ import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
 import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
 import {
-  FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
+  FIGURE_BARRES_AJOUTER_LABEL, FIGURE_BARRES_MODIFIER_NOM_LABEL, FIGURE_BARRES_NOM_AUTO_LABEL,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_TOTAL_LABEL,
 } from '@/cahier/content'
 import { sansPrefixe } from '@/cahier/figure/barres/modele'
 import type { FigureBarsModel } from '@/cahier/figure/barres/types'
@@ -69,6 +70,7 @@ const emit = defineEmits<{
   selectBar: [barId: string]
   reorder: [fromId: string, toId: string]
   addBar: []
+  editBarLabel: [barId: string, label: string | null]
   geometry: [box: ScatterTitleBox]
 }>()
 
@@ -120,7 +122,7 @@ const creneauColonnes = computed(() => {
   const gauche = Math.max(MARGE.left, rotatedAxisTitleRail(titreTourne.value, MARGE.left))
   return Math.max(1, largeur.value - gauche - MARGE.right) / emplacements.value
 })
-const tourner = computed(() => !horizontale.value && creneauColonnes.value < 52)
+const tourner = computed(() => !horizontale.value && (props.bars.inclineLabels || creneauColonnes.value < 52))
 
 const maxLignes = computed(() => (horizontale.value
   ? Math.max(6, Math.floor((zoneNoms.value - 16) / LARGEUR_CARACTERE))
@@ -343,6 +345,52 @@ function toucher(index: number): void {
   if (props.interactive || typePointeur === 'mouse') return
   actif.value = actif.value === index ? null : index
 }
+/* ------------------------------------------------ édition du nom d'une barre (toile) */
+const edition = ref<{ barId: string; texte: string } | null>(null)
+const barreEditee = computed(() => (edition.value
+  ? props.bars.bars.find((barre) => (barre.id ?? barre.key) === edition.value!.barId) ?? null
+  : null))
+const indexEdite = computed(() => (edition.value
+  ? props.bars.bars.findIndex((barre) => (barre.id ?? barre.key) === edition.value!.barId)
+  : -1))
+const editionStyle = computed(() => {
+  const i = indexEdite.value
+  if (i < 0) return {}
+  const x = horizontale.value ? Math.max(0, xNom(i) - 180) : xNom(i)
+  return {
+    left: `${Math.min(100, Math.max(0, (x / Math.max(1, largeur.value)) * 100))}%`,
+    top: `${Math.min(100, Math.max(0, (yNom(i) / Math.max(1, geometrie.value.height)) * 100))}%`,
+    transform: horizontale.value ? 'translate(0, -50%)' : tourner.value ? 'translate(-50%, -130%)' : 'translate(-50%, -150%)',
+  }
+})
+function debuterEdition(index: number): void {
+  if (!props.interactive) return
+  const barre = props.bars.bars[index]
+  if (!barre) return
+  edition.value = { barId: idDe(index), texte: barre.name }
+  emit('selectBar', idDe(index))
+  void nextTick(() => {
+    const champ = trace.value?.querySelector<HTMLInputElement>('[data-edition-nom]')
+    champ?.focus()
+    champ?.select()
+  })
+}
+function validerEdition(): void {
+  const enCours = edition.value
+  if (!enCours) return
+  const barre = barreEditee.value
+  edition.value = null
+  const texte = enCours.texte.trim()
+  const automatique = barre?.defaultName ?? barre?.name ?? texte
+  emit('editBarLabel', enCours.barId, !texte || texte === automatique ? null : texte)
+}
+function annulerEdition(): void { edition.value = null }
+function reinitialiserEdition(): void {
+  const enCours = edition.value
+  if (!enCours) return
+  edition.value = null
+  emit('editBarLabel', enCours.barId, null)
+}
 function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') { actif.value = null; return }
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -506,10 +554,18 @@ const description = computed(() => {
 
               <text
                 class="cahier-barres__nom cahier-figure-tick-label"
+                :class="{ 'cahier-barres__nom--editable': interactive }"
+                :data-nom-barre="idDe(index)"
+                :tabindex="interactive ? 0 : undefined"
+                :role="interactive ? 'button' : undefined"
+                :aria-label="interactive ? `${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${barre.name}` : undefined"
                 :x="xNom(index)"
                 :y="yNom(index)"
                 :text-anchor="horizontale ? 'end' : tourner ? 'end' : 'middle'"
-                :transform="!horizontale && tourner ? `rotate(-40 ${centre(index)} ${yNom(index)})` : undefined"
+                :transform="!horizontale && tourner ? `rotate(-45 ${centre(index)} ${yNom(index)})` : undefined"
+                @click.stop="debuterEdition(index)"
+                @keydown.stop.enter.prevent="debuterEdition(index)"
+                @keydown.stop.space.prevent="debuterEdition(index)"
               >
                 <tspan
                   v-for="(ligne, i) in lignesNom(index)"
@@ -546,6 +602,31 @@ const description = computed(() => {
               >+</text>
             </g>
           </svg>
+          <div
+            v-if="interactive && edition && barreEditee"
+            class="cahier-barres__edition"
+            data-edition-nom-boite
+            :style="editionStyle"
+          >
+            <input
+              v-model="edition.texte"
+              data-edition-nom
+              type="text"
+              maxlength="120"
+              :aria-label="`${FIGURE_BARRES_MODIFIER_NOM_LABEL} : ${barreEditee.defaultName ?? barreEditee.name}`"
+              @keydown.stop.enter.prevent="validerEdition"
+              @keydown.stop.esc.prevent="annulerEdition"
+              @blur="validerEdition"
+            />
+            <button
+              v-if="barreEditee.customLabel"
+              type="button"
+              class="cahier-barres__edition-auto"
+              data-edition-auto
+              @pointerdown.prevent="reinitialiserEdition"
+              @click.stop.prevent="reinitialiserEdition"
+            >{{ FIGURE_BARRES_NOM_AUTO_LABEL }}</button>
+          </div>
           <CahierFigureAxisLabels :geometry="geometrie" :x-ticks="etiquettesX" :y-ticks="etiquettesY" />
           <CahierFigureTooltip
             v-if="contenu"
@@ -580,6 +661,23 @@ const description = computed(() => {
 .cahier-barres__segment { shape-rendering: crispEdges; fill-opacity: 0.86; }
 .cahier-barres__barre--active .cahier-barres__segment { fill-opacity: 1; }
 .cahier-barres__nom { font-size: var(--type-figure-tick-size); letter-spacing: var(--type-figure-label-tracking); }
+.cahier-barres__nom--editable { cursor: text; }
+.cahier-barres__nom--editable:hover { text-decoration: underline; }
+.cahier-barres__edition {
+  position: absolute; z-index: 3; display: flex; align-items: center; gap: 4px;
+  max-width: 240px; padding: 3px; background: var(--paper, #fff);
+  border: 1px solid var(--red, var(--accent-primary)); box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.cahier-barres__edition input {
+  min-width: 0; width: 160px; min-height: 1.7rem; padding: 0.1rem 0.3rem;
+  border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
+  background: var(--paper, #fff); color: var(--ink, var(--cahier-default));
+  font: 500 0.82rem/1.3 var(--font-body);
+}
+.cahier-barres__edition-auto {
+  min-height: 1.7rem; padding: 0 0.45rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent);
+  background: transparent; color: var(--text-secondary); font: 500 0.75rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap;
+}
 .cahier-barres__indisponible { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); font-style: italic; }
 .cahier-barres__repere line { stroke: var(--ink, var(--cahier-default)); stroke-width: 1.8; stroke-dasharray: 7 5; opacity: 0.85; }
 .cahier-barres__repere text { fill: var(--ink, var(--cahier-default)); stroke: var(--paper, #fff); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); font-size: var(--type-figure-tick-size); }

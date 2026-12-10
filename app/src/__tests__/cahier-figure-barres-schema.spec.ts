@@ -77,6 +77,29 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(documentInvalidPath(doc(vide))).toBeNull()
   })
 
+  it('accepte les id de barres, les noms écrits par id et les étiquettes inclinées', () => {
+    const avecNoms = spec({
+      bars: {
+        ...spec().bars!,
+        bars: [{ id: 'ma-barre', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] }],
+        labels: { 'ma-barre': 'Mon nom' },
+        inclineLabels: true,
+      },
+    })
+    expect(documentInvalidPath(doc(avecNoms))).toBeNull()
+    const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
+    expect(avec({ ...spec().bars!, labels: { 'ma-barre': '   ' } })).toContain('figure.bars.labels')
+    expect(avec({ ...spec().bars!, labels: { x: 'y'.repeat(121) } })).toContain('figure.bars.labels')
+    expect(avec({ ...spec().bars!, inclineLabels: 'oui' })).toContain('figure.bars.inclineLabels')
+    expect(avec({
+      ...spec().bars!,
+      bars: [
+        { id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
+        { id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
+      ],
+    })).toContain('figure.bars.bars')
+  })
+
   it('refuse un segment incomplet, une barre vide et un rattachement inconnu', () => {
     const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
     expect(avec({ ...spec().bars!, bars: [{ segments: [] }] })).toContain('figure.bars.bars')

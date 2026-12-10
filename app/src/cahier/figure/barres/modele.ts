@@ -250,6 +250,16 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   /** Le titre engendré : la part commune, sinon le premier libellé complet. */
   const titreFigure = prefixeBarres || triees[0]?.name || FIGURE_TITRE_VIDE
+  // Le nom écrit par l'auteur sur une barre (par id) remplace l'auto ; le titre
+  // engendré ci-dessus reste celui des noms automatiques. « Auto » = defaultName.
+  for (const barre of barres) {
+    barre.defaultName = barre.name
+    const ecrit = barsSpec.labels?.[barre.id]?.trim()
+    if (ecrit) {
+      barre.name = ecrit
+      barre.customLabel = true
+    }
+  }
   const toutesIndisponibles = triees.every((barre) => barre.missing)
   const valeurs = triees.flatMap((barre) => (barre.total === null ? [] : [barre.total]))
   if (barsSpec.repere) valeurs.push(barsSpec.repere.value)
@@ -332,6 +342,7 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       orientation: barsSpec.orientation,
       sort: barsSpec.sort,
       percentScale: barsSpec.percentScale,
+      inclineLabels: barsSpec.inclineLabels ?? false,
       repere: barsSpec.repere
         ? { value: barsSpec.repere.value, label: barsSpec.repere.label?.trim() ?? '' }
         : null,

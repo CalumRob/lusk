@@ -65,6 +65,13 @@ export interface FigureBarsSpec {
   percentScale: boolean
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
+  /**
+   * Les noms écrits par l'auteur, par id de barre (#1369) : absent tant qu'une
+   * barre n'a pas été nommée à la main — elle reste alors en « auto ».
+   */
+  labels?: Record<string, string>
+  /** Étiquettes des catégories inclinées à 45° (Colonnes seulement). */
+  inclineLabels?: boolean
   repere?: FigureRepere
 }
 
@@ -93,6 +100,10 @@ export interface FigureBarModel {
   id: string
   key: string
   name: string
+  /** Le nom automatique (avant surcharge par l'auteur) : le « reset » y revient. */
+  defaultName?: string
+  /** Vrai quand l'auteur a écrit le nom de cette barre. */
+  customLabel?: boolean
   territory: FigureBarTerritory | null
   segments: FigureBarSegmentModel[]
   /** Somme des segments disponibles ; null quand rien ne l'est. */
@@ -114,6 +125,7 @@ export interface FigureBarsModel {
   orientation: FigureBarOrientation
   sort: FigureBarSort
   percentScale: boolean
+  inclineLabels: boolean
   repere: { value: number; label: string } | null
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
