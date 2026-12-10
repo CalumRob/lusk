@@ -177,7 +177,7 @@ exiger_reference_territoires <- function(reference, origine) {
 # via les statuts de téléchargement, voir run_pipeline).
 reference_territoires_canonique_du_cache <- function(cache,
                                                      noms_epci_geo_api = NULL) {
-  chemin_base <- file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx")
+  chemin_base <- file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")
   if (!file.exists(chemin_base)) {
     stop(
       "Référence territoriale canonique absente : base INSEE épinglée introuvable (",

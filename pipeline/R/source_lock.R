@@ -14,8 +14,10 @@
 # lockfile has "no baseline": it is resolved and derived normally, but lock
 # attribution reports "no baseline" and publication refuses the run.
 #
-# Per-source digest sidecars are written under <cache>/.digests/ so vintage
-# builders never re-hash large files and keep the `cache=` plumbing.
+# Per-source digest sidecars are written BESIDE the cache
+# (<parent-de-cache>/.digests-cache/, #1381 — hors de l'arbre protégé par le
+# verrou ACL) so vintage builders never re-hash large files and keep the
+# `cache=` plumbing.
 
 # champ_caractere ---------------------------------------------------------------
 # L'UNIQUE normaliseur des champs d'enregistrement — lockfile `sources.lock.json`
@@ -101,7 +103,7 @@ empreinte_fichier <- function(chemin) {
 
 # Digest sidecars (per cache, runtime only — never committed) -------------------
 chemin_digest_cache <- function(id, cache = "data/raw") {
-  file.path(cache, ".digests", paste0(id, ".json"))
+  file.path(dossier_digests_cache(cache), paste0(id, ".json"))
 }
 
 lire_digest_cache <- function(id, cache = "data/raw", fichier = NULL) {
@@ -359,7 +361,11 @@ resoudre_source <- function(id, url = NULL, fichier = NULL, cache = "data/raw",
       id = id, url = url, fichier = fichier, mode = mode_source,
       type = type, pull = list(pull)
     )
-    tirer_source(type, ligne, 1L, cible)
+    # #1381 : tout fetch du cache passe par le staging hors de raw, dérivé du
+    # chemin du cache, et refuse de remplacer un fichier présent.
+    tirer_source(type, ligne, 1L, cible,
+                 staging = dossier_staging_cache(cache),
+                 refuser_si_existe = TRUE)
     invisible(NULL)
   }
 
@@ -376,7 +382,13 @@ resoudre_source <- function(id, url = NULL, fichier = NULL, cache = "data/raw",
 
   if (!file.exists(cible) || !verifier_fichier(cible) ||
       !verifier_empreinte_fichier(cible, sha256_manifeste)) {
-    if (file.exists(cible)) unlink(cible)
+    # #1381 : un fichier présent mais invalide (ou d'empreinte divergente de
+    # l'épingle) n'est JAMAIS retiré en silence — le cache brut est protégé
+    # contre la suppression et le remplacement passe par la fenêtre de
+    # déverrouillage. Arrêt bruyant AVANT tout fetch, octets intacts.
+    if (file.exists(cible)) {
+      stop(message_remplacement_refuse(cible), call. = FALSE)
+    }
     ok <- FALSE
     for (essai in 1:2) {
       reussi <- tryCatch({
@@ -387,7 +399,6 @@ resoudre_source <- function(id, url = NULL, fichier = NULL, cache = "data/raw",
         ok <- TRUE
         break
       }
-      if (file.exists(cible)) unlink(cible)
     }
     if (!ok) echec()
     jour <- jour_fetch

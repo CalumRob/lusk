@@ -32,8 +32,10 @@ test_that("AEDAR source acquisition validates and atomically installs downloaded
   raw_dir <- tempfile("aedar-source-download-")
   on.exit(unlink(raw_dir,recursive=TRUE),add=TRUE)
   calls <- 0L
+  destfile_vu <- ""
   downloader <- function(url,destfile,mode,quiet) {
     calls <<- calls+1L
+    destfile_vu <<- destfile
     expect_equal(url,fixture$resources$url)
     expect_equal(mode,"wb")
     writeBin(fixture$bytes,destfile)
@@ -43,6 +45,10 @@ test_that("AEDAR source acquisition validates and atomically installs downloaded
   expect_equal(names(paths),fixture$resources$filename)
   expect_equal(readBin(paths[[1L]],"raw",n=100L),fixture$bytes)
   expect_false(file.exists(paste0(paths[[1L]],".part")))
+  # #1381 : le temporaire vit dans le staging du cache, hors de raw, et le
+  # dossier de staging est retiré après l'installation.
+  expect_true(startsWith(basename(dirname(destfile_vu)),".staging-"))
+  expect_false(dir.exists(dossier_staging_cache(raw_dir)))
   expect_equal(calls,1L)
   expect_equal(download_aedar_sources(raw_dir,fixture$resources,download=downloader),paths)
   expect_equal(calls,1L)
@@ -143,6 +149,7 @@ test_that("AEDAR TYPEQU metadata cache and downloads enforce pinned SHA-256 iden
   }
   installed <- download_aedar_typequ_metadata(raw_dir,downloader,resources)
   expect_equal(readBin(installed[[1]],"raw",n=100),bytes)
+  expect_false(dir.exists(dossier_staging_cache(raw_dir)))  # #1381 : staging retiré
   expect_equal(download_aedar_typequ_metadata(raw_dir,downloader,resources),installed)
   expect_equal(calls,1L)
 

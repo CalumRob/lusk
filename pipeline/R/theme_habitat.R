@@ -94,12 +94,12 @@ INDICATEURS_HABITAT <- tibble::tibble(
 # La construction des données du thème ----------------------------------------
 # L'acte « trouver la donnée » : assemble les trois tables processées (RP
 # Logements, DVF, DPE) + la base des EPCI (extrait ici — le manifeste du thème
-# la porte, le builder RP la lit dans data/raw/extracted) dans la forme brute
+# la porte, le builder RP la lit dans data/extracted) dans la forme brute
 # du thème : UNE LISTE nommée (communes / transactions / dpe) que
 # construire_territoires_habitat() consomme. Idempotent par construction,
 # comme les builders des sources.
 construire_donnees_habitat <- function(cache = "data/raw") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
 
   # la base des EPCI est partagée entre les thèmes : le manifeste du thème la

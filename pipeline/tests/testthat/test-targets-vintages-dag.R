@@ -1,6 +1,6 @@
 # DAG des vintages publiées (issue #1114) ---------------------------------------
 # La table d'un thème doit être construite APRÈS le téléchargement de SES sources
-# et rejouer quand leurs octets changent. Les sidecars (`.digests/*.json`) sont
+# et rejouer quand leurs octets changent. Les sidecars (`data/.digests-cache/*.json`) sont
 # des entrées non suivies : sans dépendance explicite sur les cibles de
 # téléchargement, la table part de littérals de manifeste et n'est jamais
 # invalidée. Deux portes, aucune donnée réelle : la structure du VRAI graphe

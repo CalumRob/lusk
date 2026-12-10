@@ -331,9 +331,28 @@ read-only check confirms they are gone from both the filesystem and `git worktre
 --porcelain`. If a check fails or the two disagree, stay blocked. Failed and unmerged worktrees
 remain intact for review. The existing guard's success message alone is not clearance to delete.
 
-As a last line of defence, `pipeline/data` is ACL-protected against deletion
-(`scripts/set-data-acl.ps1`). Trade-off: `download_sources`' corrupt-file replacement (an
-`unlink`) fails loudly under the lock — acceptable (loud failure > silent 14 GB wipe). To
-replace a corrupt file or deliberately clear the cache, remove the lock first with
-`powershell -File scripts/set-data-acl.ps1 -Remove`, do the operation, then re-apply
-`powershell -File scripts/set-data-acl.ps1`.
+As a last line of defence, `data/raw` is ACL-protected against **deletion**
+(`scripts/set-data-acl.ps1`, owner-run only from the main checkout): an inherited
+Everyone Deny `(OI)(CI)(DE,DC)` covers the folder and every file inside it, so a
+recursive delete fails at the first file. Protection is against deletion, **not**
+against overwriting — truncate-overwrite needs Write, not Delete, and stays
+possible. `data/processed` keeps a folder-only Deny (no inheritance; its files stay
+deletable — regenerable). Runtime artefacts live BESIDE the cache, outside the lock:
+`data/.digests-cache/` (per-source sidecars + aggregate), `data/extracted/` (archive
+extractions), `data/.staging-<pid>` (atomic-write staging, disposable),
+`data/formes_communes/` (content-addressed). Replacing an existing file in `raw`
+(corrupt cache, pinned-source drift) stops LOUDLY — writers never unlink silently
+under the lock. To replace a corrupt file or deliberately clear the cache, remove the
+lock first with `powershell -File E:\Lusk\scripts\set-data-acl.ps1 -Remove`, do the
+operation, then re-apply `powershell -File E:\Lusk\scripts\set-data-acl.ps1`
+(absolute path: works from any directory; the script lives at the repo-root
+`scripts/`, R runs in `pipeline/`).
+
+One-time migration after #1381 merges (owner, once): run
+`powershell -File E:\Lusk\scripts\migrate-data-layout-1381.ps1` **before the next
+pipeline run** — a run first would stop loudly at the OCS GE manual-extraction step
+(no R extractor) and may create an empty `data\extracted\`, which a plain folder
+move would then nest into; the script handles both cases, is idempotent, removes
+the lock itself, re-applies it, and verifies with unlocked + BLOCKED probes. Until
+it runs, the graph re-derives missing sidecars/extractions (re-hash, re-extract;
+OCS GE manual step) — no data loss, one slower run.

@@ -276,7 +276,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   }
   # Issue #1114 : la table des vintages court APRÈS la résolution des octets de
   # SES sources. `sources_<thème>` ordonne le téléchargement (les sidecars
-  # `.digests/*.json` sont des entrées NON suivies) ; `fichiers_<thème>` porte
+  # `data/.digests-cache/*.json` sont des entrées NON suivies) ; `fichiers_<thème>` porte
   # la fraîcheur PAR CONTENU et fait rejouer la table quand les octets changent.
   # Le garde échoue fort si une base dérivée n'a ni lock ni sidecar valide :
   # jamais un littéral de manifeste publié pour une source roulante.
@@ -711,7 +711,7 @@ verifications_programmes <- function(cache = CACHE_RUN, mode = MODE_RUN,
 #     l'identité byte-identique avec run_pipeline(theme = theme_programmes())).
 #     La dépendance sur fichier_epci_extrait ordonne l'extraction du
 #     référentiel partagé que le seam lit PAR CHEMIN
-#     (cache/extracted/EPCI_au_01-01-2025.xlsx) ; sortie_analytiques garde SON
+#     (data/extracted/EPCI_au_01-01-2025.xlsx, à côté du cache) ; sortie_analytiques garde SON
 #     défaut (dirname(cache)/processed/programmes — le même rangement que
 #     run_pipeline).
 # Câblée sur le run COMPLET SEULEMENT (LUSK_THEMES vide — le cron), le même
@@ -764,7 +764,7 @@ programmes_publication <- function(cache = CACHE_RUN, sortie = SORTIE_RUN) {
 }
 
 # construire_fichier_epci_extrait ------------------------------------------------
-# Le référentiel partagé des EPCI EXTRAIT (extracted/EPCI_au_01-01-2025.xlsx) :
+# Le référentiel partagé des EPCI EXTRAIT (data/extracted/, à côté du cache) :
 # la base transversale que les normalisateurs lisent dans le cache (déclarée
 # sous son zip par les manifestes Démographie/Habitat/Milieux — JAMAIS une
 # source Économie/Mobilité/Programmes). Le target de fichiers la suit PAR
@@ -800,7 +800,7 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
     zip_expr <- bquote(NULL)
   }
   corps <- c(entetes, list(bquote({
-    extrait <- file.path(.(cache), "extracted")
+    extrait <- dossier_extrait_cache(.(cache))
     cible <- file.path(extrait, "EPCI_au_01-01-2025.xlsx")
     zip_epci <- .(zip_expr)
     if (!is.null(zip_epci)) {

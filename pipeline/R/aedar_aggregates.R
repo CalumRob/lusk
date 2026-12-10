@@ -260,11 +260,12 @@ download_aedar_typequ_metadata <- function(raw_dir=file.path("data","raw"),downl
       verify_aedar_typequ_metadata_hash(paths[[i]],resources$sha256[[i]],resources$filename[[i]])
       next
     }
-    temp <- paste0(paths[[i]],".part")
-    on.exit(unlink(temp),add=TRUE)
-    download(resources$url[[i]],temp,mode="wb",quiet=TRUE)
-    verify_aedar_typequ_metadata_hash(temp,resources$sha256[[i]],resources$filename[[i]])
-    if(!file.rename(temp,paths[[i]])) stop("Could not atomically install AEDAR metadata source",call.=FALSE)
+    # #1381 : téléchargement + vérification dans le temporaire de staging
+    # (hors raw, même volume) via l'écrivain atomique unique — plus de .part.
+    ecrire_atomique(function(temporaire) {
+      download(resources$url[[i]],temporaire,mode="wb",quiet=TRUE)
+      verify_aedar_typequ_metadata_hash(temporaire,resources$sha256[[i]],resources$filename[[i]])
+    },paths[[i]],staging=dossier_staging_cache(raw_dir),refuser_si_existe=TRUE)
   }
   stats::setNames(paths,resources$filename)
 }
@@ -695,13 +696,15 @@ build_aedar_preset_aggregate <- function(mode_paths,origins_path,crosswalk,prese
     paste0(reference_prefix,"_reference_vintage"),"input_content_version","input_identity")]
   out$content_version<-paste(as.character(openssl::sha256(serialize(out,NULL))),collapse="")
   dir.create(dirname(output_path),recursive=TRUE,showWarnings=FALSE)
-  tmp<-paste0(output_path,".part"); on.exit(unlink(tmp),add=TRUE)
-  arrow::write_parquet(out,tmp); check<-as.data.frame(arrow::read_parquet(tmp),stringsAsFactors=FALSE)
-  if(nrow(check)!=nrow(groups)*nrow(axis)||!all(AEDAR_AGGREGATE_MEASURES%in%names(check))||
-     anyDuplicated(check[c(code_column,"TYPEQU")])||
-     any(vapply(split(check$TYPEQU,check[[code_column]]),function(x)!setequal(x,axis$TYPEQU),logical(1))))
-    stop(paste("Generated AEDAR",preset,"artifact failed complete-schema validation"),call.=FALSE)
-  if(!file.rename(tmp,output_path)) stop("Could not atomically install AEDAR preset artifact",call.=FALSE)
+  # #1381 : l'écrivain atomique unique remplace le .part local (écriture +
+  # relecture de validation dans le temporaire, installation par rename).
+  ecrire_atomique(function(temporaire) {
+    arrow::write_parquet(out,temporaire); check<-as.data.frame(arrow::read_parquet(temporaire),stringsAsFactors=FALSE)
+    if(nrow(check)!=nrow(groups)*nrow(axis)||!all(AEDAR_AGGREGATE_MEASURES%in%names(check))||
+       anyDuplicated(check[c(code_column,"TYPEQU")])||
+       any(vapply(split(check$TYPEQU,check[[code_column]]),function(x)!setequal(x,axis$TYPEQU),logical(1))))
+      stop(paste("Generated AEDAR",preset,"artifact failed complete-schema validation"),call.=FALSE)
+  },output_path)
   out
 }
 
@@ -1185,12 +1188,12 @@ download_aedar_sources <- function(raw_dir=file.path("data","raw"), resources=AE
       verify_aedar_source_hash(paths[[i]],resources$sha1[[i]])
       next
     }
-    tmp <- paste0(paths[[i]],".part")
-    on.exit(unlink(tmp),add=TRUE)
-    download(resources$url[[i]],tmp,mode="wb",quiet=TRUE)
-    if (!file.exists(tmp) || file.info(tmp)$size < 1) stop("Downloaded AEDAR source file is empty",call.=FALSE)
-    verify_aedar_source_hash(tmp,resources$sha1[[i]])
-    if (!file.rename(tmp,paths[[i]])) stop("Could not atomically install AEDAR source file",call.=FALSE)
+    # #1381 : idem — staging hors raw via ecrire_atomique, vérification incluse.
+    ecrire_atomique(function(temporaire) {
+      download(resources$url[[i]],temporaire,mode="wb",quiet=TRUE)
+      if (!file.exists(temporaire) || file.info(temporaire)$size < 1) stop("Downloaded AEDAR source file is empty",call.=FALSE)
+      verify_aedar_source_hash(temporaire,resources$sha1[[i]])
+    },paths[[i]],staging=dossier_staging_cache(raw_dir),refuser_si_existe=TRUE)
   }
   stats::setNames(paths,resources$filename)
 }

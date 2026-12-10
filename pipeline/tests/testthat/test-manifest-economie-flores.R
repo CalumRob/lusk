@@ -188,7 +188,7 @@ test_that("les deux cibles de cache téléchargent distinctement (mock, sans ré
 
   # le téléchargement est mocké : jamais de réseau dans la boucle de test
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip_flores(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip_flores(), cible),
     .package = "lusk"
   )
 

@@ -3,7 +3,9 @@
 # du run égalent le lockfile, la valeur vient du lockfile (déterministe).
 # Les sources millésimées gardent leur vintage déclaré, à l'identique.
 
-cache_vide <- function() tempfile("cache-vintage-")
+# Parent unique par cache (#1381) : les sidecars vivent à côté du cache
+# (data/.digests-cache/) — un cache tempfile plat les partagerait entre tests.
+cache_vide <- function() file.path(tempfile("cache-vintage-"), "raw")
 
 digest_fixture <- function(id, sha, vintage, reference, acquired, base = "telechargement") {
   list(

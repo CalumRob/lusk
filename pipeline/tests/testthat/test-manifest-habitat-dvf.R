@@ -101,15 +101,15 @@ test_that("en mode full, les 20 fichiers se téléchargent sans collision de cac
   on.exit(unlink(cache, recursive = TRUE))
 
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeLines("x", cible),
+    telecharger_fichier = function(url, cible, ...) writeLines("x", cible),
     .package = "lusk"
   )
 
   statuts <- download_sources(MANIFEST_HABITAT_DVF, cache = cache)
 
   expect_true(all(statuts$status == "frais"))
-  # #1103 : les sidecars de provenance (.digests/, source-digests.json) sont
-  # des artefacts de run distincts des 20 fichiers de données téléchargés.
+  # #1103/#1381 : les sidecars de provenance vivent hors du cache
+  # (data/.digests-cache/), distincts des 20 fichiers de données téléchargés.
   fichiers <- list.files(cache, pattern = "\\.csv\\.gz$")
   expect_length(fichiers, 20)
   # chaque fichier est distinct (le cache plat exige des noms uniques)

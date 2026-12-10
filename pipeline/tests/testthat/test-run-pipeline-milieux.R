@@ -117,7 +117,7 @@ test_that("le téléchargement Milieux est idempotent : une seule fois, le cache
 
   telecharge <- character(0)
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       telecharge <<- c(telecharge, basename(cible))
       if (grepl("\\.zip$", cible)) {
         writeBin(mini_zip_milieux(), cible)

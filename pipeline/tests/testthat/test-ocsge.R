@@ -204,10 +204,11 @@ test_that("verifier_fichier : un .7z valide (signature 7-Zip) passe, un texte d�
 })
 
 test_that("extraire_gpkg_ocsge : le chemin complet cache -> lecteur avec une archive zip générée (le format que R sait écrire)", {
-  cache <- tempfile("cache-ocsge-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-  extrait <- file.path(cache, "extracted", "ocsge")
+  racine <- tempfile("ocsge-run-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
 
   # on fabrique un VRAI GPKG de fixture puis on l'archive en zip (utils::zip —
   # le format que R sait produire sans dépendance ; le vrai manifeste est en
@@ -233,11 +234,12 @@ test_that("extraire_gpkg_ocsge : le chemin complet cache -> lecteur avec une arc
 })
 
 test_that("extraire_gpkg_ocsge : le .7z — l'étape MANUELLE documentée, idempotente une fois faite", {
-  cache <- tempfile("cache-ocsge-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-  extrait <- file.path(cache, "extracted", "ocsge")
-  dir.create(extrait, recursive = TRUE)
+  racine <- tempfile("ocsge-run-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
+  dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
 
   # un .7z (faux mais de signature valide — le contrat de forme du cache) au
   # nom EXACT du manifeste, sans GPKG déjà extrait : l'étape manuelle
@@ -259,9 +261,10 @@ test_that("extraire_gpkg_ocsge : le .7z — l'étape MANUELLE documentée, idemp
 # Le builder (construire_donnees_ocsge) ----------------------------------------
 
 test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque département SES deux millésimes, agrégés par commune et persistés", {
-  cache <- tempfile("cache-ocsge-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
+  racine <- tempfile("ocsge-run-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
   sortie <- tempfile(fileext = ".rds")
   on.exit(unlink(sortie))
 
@@ -272,8 +275,8 @@ test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque dé
   fenetres <- c("22" = "2021-2025", "29" = "2021-2024",
                 "35" = "2020-2023", "56" = "2022-2024")
   decalages <- c("22" = "0;0", "29" = "100;0", "35" = "0;100", "56" = "100;100")
-  extrait <- file.path(cache, "extracted", "ocsge")
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
+  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
   for (dep in names(fenetres)) {
     for (millesime in as.integer(strsplit(fenetres[[dep]], "-")[[1]])) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
@@ -319,9 +322,10 @@ test_that("construire_donnees_ocsge : les huit archives du manifeste, chaque dé
 })
 
 test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre — le sliver du département voisin ne crée pas de deuxième ligne (bug réel #243)", {
-  cache <- tempfile("cache-ocsge-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
+  racine <- tempfile("ocsge-run-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
   sortie <- tempfile(fileext = ".rds")
   on.exit(unlink(sortie))
 
@@ -334,8 +338,8 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
   # polygones d'état de son quartier) ET ceux du 22 — un mélange de fenêtres.
   # Les archives 29/56 existent (le builder itère les HUIT ids) avec leur
   # polygone loin de la grille (aucune commune ne le reçoit).
-  extrait <- file.path(cache, "extracted", "ocsge")
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
+  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
   for (dep in c("22", "35")) {
     for (millesime in if (dep == "22") c(2021, 2025) else c(2020, 2023)) {
       id <- paste0("ocsge_artificialisation_", dep, "_", millesime)
@@ -406,11 +410,12 @@ test_that("construire_donnees_ocsge : une commune LIMITROPHE garde SA fenêtre �
 })
 
 test_that("construire_donnees_ocsge : le millésime de l'archive qui dérive de l'id du manifeste échoue bruyamment (le fichier a changé)", {
-  cache <- tempfile("cache-ocsge-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
-  extrait <- file.path(cache, "extracted", "ocsge")
-  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
+  racine <- tempfile("ocsge-run-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
+  if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE, showWarnings = FALSE)
 
   id <- "ocsge_artificialisation_22_2021"
   ligne <- MANIFEST_MILIEUX[MANIFEST_MILIEUX$id == id, ]
@@ -430,9 +435,10 @@ test_that("construire_donnees_ocsge : le millésime de l'archive qui dérive de 
 })
 
 test_that("construire_donnees_ocsge : une archive absente du cache échoue bruyamment (jamais un silence)", {
-  cache <- tempfile("cache-ocsge-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
+  racine <- tempfile("ocsge-run-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
   communes <- fixture_communes_ocsge(codes = c("22001"))
   expect_error(
     construire_donnees_ocsge(cache = cache, communes = communes,

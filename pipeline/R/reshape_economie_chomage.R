@@ -162,7 +162,7 @@ normaliser_chomage <- function(long, reference) {
 # chomage.R).
 construire_donnees_brut_chomage <- function(cache = "data/raw",
                                             sortie = "data/processed/economie/rp_chomage.rds") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 

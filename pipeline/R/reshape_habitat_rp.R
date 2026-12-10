@@ -185,7 +185,7 @@ assembler_communes_rp <- function(logements, statut, build_end, type, epci) {
 # concatènera les fragments).
 construire_donnees_brut_rp <- function(cache = "data/raw",
                                        sortie = "data/processed/communes_habitat_rp.rds") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 

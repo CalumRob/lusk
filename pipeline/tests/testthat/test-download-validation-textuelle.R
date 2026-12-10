@@ -159,61 +159,66 @@ test_that("verifier_fichier : les formats non textuels gardent leurs contrôles 
   expect_true(verifier_fichier(rds))
 })
 
-test_that("resoudre_source re-télécharge un CSV tronqué en cache au lieu de le réutiliser", {
+test_that("resoudre_source refuse bruyamment de remplacer un CSV tronqué en cache (#1381)", {
   cache <- tempfile("cache-resolveur-csv-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
   cible <- file.path(cache, "liste-ti-communes.csv")
   writeBin(charToRaw(csv_tronque_milieu(csv_ods_lignes(3L))), cible)
+  avant <- readBin(cible, "raw", n = file.size(cible))
 
+  # Décision #1381 : plus de unlink + re-téléchargement silencieux sous le
+  # verrou ACL — arrêt avant tout fetch, octets tronqués intacts.
   appels <- 0L
-  r <- resoudre_source(
-    id = "territoires_industrie",
-    url = "https://example.invalid/exports/csv/liste-ti-communes.csv",
-    fichier = "liste-ti-communes.csv", cache = cache,
-    lock = tempfile("lock-resolveur-csv-"),
-    horloge = as.Date("2026-11-22"), vintage_basis = "declaree",
-    tirer = function(url, cible) {
-      appels <<- appels + 1L
-      ecrire_csv(cible, csv_ods_lignes(5L))
-    }
+  expect_error(
+    resoudre_source(
+      id = "territoires_industrie",
+      url = "https://example.invalid/exports/csv/liste-ti-communes.csv",
+      fichier = "liste-ti-communes.csv", cache = cache,
+      lock = tempfile("lock-resolveur-csv-"),
+      horloge = as.Date("2026-11-22"), vintage_basis = "declaree",
+      tirer = function(url, cible) {
+        appels <<- appels + 1L
+        ecrire_csv(cible, csv_ods_lignes(5L))
+      }
+    ),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
   )
 
-  expect_equal(appels, 1L)             # le fichier tronqué n'a PAS été réutilisé
-  expect_identical(r$statut, "frais")
-  expect_true(verifier_fichier(cible))
-  expect_equal(length(strsplit(rawToChar(readBin(cible, "raw", n = file.size(cible))), "\n")[[1]]) - 1L, 5L)
+  expect_equal(appels, 0L)
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
 })
 
-test_that("resoudre_source re-télécharge un geojson tronqué en cache au lieu de le réutiliser", {
+test_that("resoudre_source refuse bruyamment de remplacer un geojson tronqué en cache (#1381)", {
   cache <- tempfile("cache-resolveur-geojson-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
   cible <- file.path(cache, "communes_limites.geojson")
   writeBin(charToRaw('{"type":"FeatureCollection","features":[{"type":"Featur'), cible)
+  avant <- readBin(cible, "raw", n = file.size(cible))
 
   appels <- 0L
-  r <- resoudre_source(
-    id = "communes_limites", url = "https://example.invalid/communes.geojson",
-    fichier = "communes_limites.geojson", cache = cache,
-    lock = tempfile("lock-resolveur-geojson-"),
-    horloge = as.Date("2026-11-22"), vintage_basis = "declaree",
-    tirer = function(url, cible) {
-      appels <<- appels + 1L
-      # Une vraie réponse WFS porte un membre d'enveloppe après `features` : le
-      # digest communes_limites hache cette plage d'octets (#1119).
-      writeBin(charToRaw(
-        '{"type":"FeatureCollection","features":[],"timeStamp":"2026-11-22T17:51:09.979Z"}'
-      ), cible)
-    }
+  expect_error(
+    resoudre_source(
+      id = "communes_limites", url = "https://example.invalid/communes.geojson",
+      fichier = "communes_limites.geojson", cache = cache,
+      lock = tempfile("lock-resolveur-geojson-"),
+      horloge = as.Date("2026-11-22"), vintage_basis = "declaree",
+      tirer = function(url, cible) {
+        appels <<- appels + 1L
+        writeBin(charToRaw(
+          '{"type":"FeatureCollection","features":[],"timeStamp":"2026-11-22T17:51:09.979Z"}'
+        ), cible)
+      }
+    ),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
   )
 
-  expect_equal(appels, 1L)
-  expect_identical(r$statut, "frais")
-  expect_true(verifier_fichier(cible))
+  expect_equal(appels, 0L)
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
 })
 
-test_that("resoudre_source épuise ses 2 essais quand le CSV reste tronqué après re-téléchargement", {
+test_that("resoudre_source s'arrête avant ses essais quand le CSV du cache est déjà tronqué (#1381)", {
   cache <- tempfile("cache-resolveur-echec-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
@@ -231,24 +236,26 @@ test_that("resoudre_source épuise ses 2 essais quand le CSV reste tronqué apr�
       horloge = as.Date("2026-11-22"), vintage_basis = "declaree",
       tirer = function(url, cible) {
         appels <<- appels + 1L
-        writeBin(charToRaw(tronque), cible)   # le serveur renvoie toujours 9 Mo
+        writeBin(charToRaw(tronque), cible)
       }
     ),
     error = function(e) e
   )
 
-  expect_s3_class(err, "erreur_telechargement")
-  expect_match(conditionMessage(err), "Téléchargement invalide après 2 essais")
-  expect_equal(appels, 2L)
-  expect_false(file.exists(cible))
+  # #1381 : le refus précède les essais (plus de unlink) — l'erreur n'est plus
+  # l'erreur_telechargement des 2 essais, et le fichier tronqué reste en place.
+  expect_match(conditionMessage(err), "set-data-acl.ps1 -Remove", fixed = TRUE)
+  expect_equal(appels, 0L)
+  expect_true(file.exists(cible))
 })
 
-test_that("download_sources remplace un CSV tronqué du cache par un téléchargement valide", {
+test_that("download_sources refuse bruyamment de remplacer un CSV tronqué du cache (#1381)", {
   cache <- tempfile("cache-download-csv-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
   cible <- file.path(cache, "liste-ti-communes.csv")
   writeBin(charToRaw(csv_tronque_milieu(csv_ods_lignes(3L))), cible)
+  avant <- readBin(cible, "raw", n = file.size(cible))
 
   manifeste <- tibble::tibble(
     id = "test_csv_tronque", source = "test",
@@ -258,16 +265,17 @@ test_that("download_sources remplace un CSV tronqué du cache par un télécharg
   )
   appels <- 0L
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       appels <<- appels + 1L
       ecrire_csv(cible, csv_ods_lignes(4L))
     },
     .package = "lusk"
   )
 
-  statuts <- download_sources(manifeste, cache, mode = "cron")
-
-  expect_equal(appels, 1L)
-  expect_equal(statuts$status, "frais")
-  expect_true(verifier_fichier(cible))
+  expect_error(
+    download_sources(manifeste, cache, mode = "cron"),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_equal(appels, 0L)
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
 })

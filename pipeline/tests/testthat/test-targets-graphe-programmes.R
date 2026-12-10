@@ -73,7 +73,7 @@ test_that("le seam publier_programmes est appelé PAR SYMBOLE, la forme d'appel 
    expect_false(grepl("classes_densite", commande("publie_programmes"), fixed = TRUE))
 
   # la dépendance sur l'extraction du référentiel partagé : le seam lit le
-  # fichier PAR CHEMIN (cache/extracted/EPCI_au_01-01-2025.xlsx) — la cible
+  # fichier PAR CHEMIN (data/extracted/EPCI_au_01-01-2025.xlsx) — la cible
   # ordonne l'extraction avant la publication
   expect_true(grepl("fichier_epci_extrait", commande("publie_programmes"),
                     fixed = TRUE))

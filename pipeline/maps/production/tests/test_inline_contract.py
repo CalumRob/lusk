@@ -64,7 +64,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self._write_osm(raw / "bretagne-latest.gpkg")
         (raw / "france-20260807.parquet").write_bytes(b"not read for a car-only fixture")
         self._write_communes(raw / "communes_limites.geojson")
-        self._write_ocsge(raw / "extracted" / "ocsge")
+        self._write_ocsge(raw.parent / "extracted" / "ocsge")
 
         analytical = QgsGeometry.fromWkt("POLYGON ((0 0,80 0,80 100,0 100,0 0))")
         full_territory = QgsGeometry.fromWkt("POLYGON ((0 0,100 0,100 100,0 100,0 0))")
@@ -169,7 +169,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self._write_osm(raw / "bretagne-latest.gpkg")
         (raw / "france-20260807.parquet").write_bytes(b"unused bike source")
         self._write_communes(raw / "communes_limites.geojson")
-        self._write_ocsge(raw / "extracted" / "ocsge")
+        self._write_ocsge(raw.parent / "extracted" / "ocsge")
         feature = {"territory": {"kind": "epci", "code": "fixture", "name": "Fixture"},
             "mode": "car", "geometry": QgsGeometry.fromWkt("POLYGON ((0 0,80 0,80 100,0 100,0 0))"),
             "analytical_geometry": QgsGeometry.fromWkt("POLYGON ((0 0,80 0,80 100,0 100,0 0))"),
@@ -263,7 +263,7 @@ class InlineProfileContractTests(unittest.TestCase):
             self.assertEqual({item["decision"] for item in unrelated.outputs}, {"reused-output"})
 
             ocs_raw = self._raw_variant(root / "ocsge", car_y=55, base=raw)
-            ocs_dir = ocs_raw / "extracted" / "ocsge"
+            ocs_dir = ocs_raw.parent / "extracted" / "ocsge"
             shutil.rmtree(ocs_dir)
             self._write_ocsge(ocs_dir, x_offset=5)
             ocs_changed = run(ocs_raw)
@@ -271,12 +271,12 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             far_a = self._raw_variant(root / "ocsge-far-a", car_y=55, base=raw)
-            shutil.rmtree(far_a / "extracted" / "ocsge")
-            self._write_ocsge(far_a / "extracted" / "ocsge", x_max=150)
+            shutil.rmtree(far_a.parent / "extracted" / "ocsge")
+            self._write_ocsge(far_a.parent / "extracted" / "ocsge", x_max=150)
             far_a_run = run(far_a)
             far_b = self._raw_variant(root / "ocsge-far-b", car_y=55, base=raw)
-            shutil.rmtree(far_b / "extracted" / "ocsge")
-            self._write_ocsge(far_b / "extracted" / "ocsge", x_max=500)
+            shutil.rmtree(far_b.parent / "extracted" / "ocsge")
+            self._write_ocsge(far_b.parent / "extracted" / "ocsge", x_max=500)
             far_b_run = run(far_b)
             self.assertEqual({item["decision"] for item in far_b_run.outputs}, {"reused-output"})
             self.assertEqual([item["effective_identity"] for item in far_a_run.outputs],
@@ -298,7 +298,7 @@ class InlineProfileContractTests(unittest.TestCase):
 
             inline_raw = self._raw_variant(root / "inline-no-inspection-inputs", car_y=55, base=raw)
             shutil.rmtree(theme_metadata_dir(inline_raw))
-            shutil.rmtree(inline_raw / "extracted" / "ocsge")
+            shutil.rmtree(inline_raw.parent / "extracted" / "ocsge")
             inline_only = run(inline_raw, profiles=("inline",), destination=output / "inline-only")
             self.assertEqual(len(inline_only.outputs), 1)
             with self.assertRaises(FileNotFoundError):
@@ -345,7 +345,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 item.setGeometry(QgsGeometry.fromWkt(wkt))
                 self.assertTrue(layer.dataProvider().addFeature(item))
             self._write_gpkg(layer, raw / "bretagne-latest.gpkg", "lines")
-            self._write_ocsge(raw / "extracted" / "ocsge")
+            self._write_ocsge(raw.parent / "extracted" / "ocsge")
             return raw
 
         def run(raw, profiles, *, refresh=False):
@@ -513,7 +513,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self._write_osm(raw / "bretagne-latest.gpkg")
         (raw / "france-20260807.parquet").write_bytes(b"unused bike source")
         self._write_communes(raw / "communes_limites.geojson")
-        self._write_ocsge(raw / "extracted" / "ocsge")
+        self._write_ocsge(raw.parent / "extracted" / "ocsge")
         extent = (-10.0, -10.0, 110.0, 110.0)
         cache = root / "outputs" / ".stage-cache" / "official-context"
 
@@ -618,7 +618,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 irrelevant_attributes=outside_extra)
         shutil.copy2(base / "france-20260807.parquet", directory / "france-20260807.parquet")
         shutil.copy2(base / "communes_limites.geojson", directory / "communes_limites.geojson")
-        shutil.copytree(base / "extracted", directory / "extracted")
+        shutil.copytree(base.parent / "extracted", directory.parent / "extracted")
         metadata = theme_metadata_dir(directory)
         metadata.mkdir(parents=True)
         original_metadata = base.parent.parent / "inst" / "extdata"
@@ -656,7 +656,7 @@ class InlineProfileContractTests(unittest.TestCase):
         written = QgsVectorFileWriter.writeAsVectorFormatV3(commune,
             str(raw / "communes_limites.geojson"), QgsProject.instance().transformContext(), options)
         self.assertEqual(written[0], QgsVectorFileWriter.NoError, written)
-        ocsge_dir = raw / "extracted" / "ocsge"
+        ocsge_dir = raw.parent / "extracted" / "ocsge"
         self._write_ocsge(ocsge_dir)
 
         changed_raw = root / "changed" / "pipeline" / "data" / "raw"
@@ -671,7 +671,7 @@ class InlineProfileContractTests(unittest.TestCase):
         self._write_osm(changed_raw / "bretagne-latest.gpkg")
         (changed_raw / "france-20260807.parquet").write_bytes(b"fixture; network provider is a test seam")
         shutil.copyfile(raw / "communes_limites.geojson", changed_raw / "communes_limites.geojson")
-        self._write_ocsge(changed_raw / "extracted" / "ocsge", x_offset=1)
+        self._write_ocsge(changed_raw.parent / "extracted" / "ocsge", x_offset=1)
 
         adapter = NetworkAdapter(raw, cache_root=root / "network-cache")
         adapter.family_config = {**adapter.family_config,

@@ -8,9 +8,12 @@ enregistrement <- function(id, sha) {
 
 
 test_that("l'agrégat du cache garde une seule empreinte par source_id", {
-  cache <- tempfile("cache-aggregate-")
-  dir.create(cache)
-  on.exit(unlink(cache, recursive = TRUE))
+  # #1381 : les sidecars vivent à côté du cache — parent unique par test pour
+  # isoler l'agrégat (le dossier voisin est partagé dans le worker).
+  racine <- tempfile("aggregate-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
   ecrire_digests_cache_aggregate(list(a = enregistrement("a", "old"),
                                       b = enregistrement("b", "b1")), cache)
   ecrire_digests_cache_aggregate(list(a = enregistrement("a", "new")), cache)
@@ -39,7 +42,7 @@ test_that("les trois pins raccordement lus sont publiés par le writer commun", 
 })
 
 test_that("une source retirée de tous les manifestes est filtrée du cache agrégé", {
-  # Le cache <cache>/source-digests.json survit aux runs : une source retirée
+  # L'agrégat à côté du cache survit aux runs : une source retirée
   # ne doit pas rester dans source-digests.json (le garde la refuserait avec
   # `sans_reference`, #1103 revue 2).
   themes <- list(
@@ -96,10 +99,12 @@ test_that("les ids attendus couvrent TOUS les manifestes téléchargés par le g
 })
 
 test_that("le fichier publié couvre chaque source réellement lue du run (#1109)", {
-  cache <- tempfile("cache-couverture-")
+  racine <- tempfile("couverture-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("sortie-couverture-")
-  dir.create(cache); dir.create(sortie)
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  dir.create(cache, recursive = TRUE); dir.create(sortie)
+  on.exit(unlink(racine, recursive = TRUE), add = TRUE)
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
 
   # Statuts des quatre téléchargements du graphe : thèmes, Programmes,
   # classifications. Le digest de chaque source lue est porté par le statut.
@@ -133,10 +138,12 @@ test_that("le fichier publié couvre chaque source réellement lue du run (#1109
 })
 
 test_that("les classifications et Programmes sont hachés puis publiés (#1109)", {
-  cache <- tempfile("cache-manifestes-")
+  racine <- tempfile("manifestes-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("sortie-manifestes-")
-  dir.create(cache); dir.create(sortie)
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  dir.create(cache, recursive = TRUE); dir.create(sortie)
+  on.exit(unlink(racine, recursive = TRUE), add = TRUE)
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
 
   manifestes <- list(MANIFEST_CLASSES_DENSITE, MANIFEST_CLASSES_LITTORAL,
                      MANIFEST_PROGRAMMES_COMPLET)
@@ -146,7 +153,7 @@ test_that("les classifications et Programmes sont hachés puis publiés (#1109)"
   }))
   ids <- manifest$id
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeLines("octets synthetiques", cible)
+    telecharger_fichier = function(url, cible, ...) writeLines("octets synthetiques", cible)
   )
   statuts <- download_sources(manifest, cache = cache, mode = "full",
                               horloge = as.Date("2026-11-22"))
@@ -164,10 +171,12 @@ test_that("les classifications et Programmes sont hachés puis publiés (#1109)"
 })
 
 test_that("une source lue sans empreinte publiée fait échouer digests_run (#1109)", {
-  cache <- tempfile("cache-manquant-")
+  racine <- tempfile("manquant-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("sortie-manquant-")
-  dir.create(cache); dir.create(sortie)
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  dir.create(cache, recursive = TRUE); dir.create(sortie)
+  on.exit(unlink(racine, recursive = TRUE), add = TRUE)
+  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
   s <- tibble::tibble(id = c("acv", "classe_densite_communale"),
                       mode = "cron", status = "frais")
   # `acv` est lue mais son digest n'a pas été enregistré : le contrat échoue.
