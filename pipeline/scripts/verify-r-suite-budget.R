@@ -20,7 +20,8 @@ EXCEPTIONS_BUDGET <- data.frame(
     "test-targets-graphe-cinq-themes.R",
     "test-wfs-digest.R",
     "test-wfs-digest.R",
-    "test-heavy-run-lock.R"
+    "test-heavy-run-lock.R",
+    "test-data-acl.R"
   ),
   test = c(
     NA_character_,
@@ -30,7 +31,8 @@ EXCEPTIONS_BUDGET <- data.frame(
     NA_character_,
     "aucun site ne hache une enveloppe WFS brute (#1119)",
     NA_character_,
-    "the PowerShell 5.1 heavy wrapper executes R on an isolated test lock"
+    "the PowerShell 5.1 heavy wrapper executes R on an isolated test lock",
+    "le verrou hérité protège les fichiers contre la suppression (#1381)"
   ),
   raison = c(
     "one full targets network construction; later files reuse it",
@@ -40,9 +42,10 @@ EXCEPTIONS_BUDGET <- data.frame(
     "one full targets network construction for the per-theme isolation proof",
     "one whole-repo structural audit parse; later structural audits reuse the cache",
     "one whole-repo structural audit parse; later structural audits reuse the cache",
-    "PowerShell process startup dominates the isolated-lock execution"
+    "PowerShell process startup dominates the isolated-lock execution",
+    "Windows icacls process startup dominates; the temp-folder ACL proof is the contract (#1381)"
   ),
-  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
+  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE
 )
 
