@@ -301,10 +301,20 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(model.bars!.maximum).toBeLessThan(1000)
   })
 
-  it('le repère rend sa valeur et son court libellé', () => {
+  it('le repère rend sa valeur, son libellé et son axe', () => {
     const model = compose(spec({}, { repere: { value: 42, label: ' Moyenne ' } }))
-    expect(model.bars!.repere).toEqual({ value: 42, label: 'Moyenne' })
+    expect(model.bars!.repere).toEqual({ value: 42, label: 'Moyenne', axis: 'y' })
+    expect(compose(spec({}, { orientation: 'lignes', repere: { value: 42 } })).bars!.repere!.axis).toBe('x')
     expect(compose(spec()).bars!.repere).toBeNull()
+  })
+
+  it('sans libellé écrit, le repère affiche sa valeur formatée avec l’unité (partagée, #1369)', () => {
+    expect(compose(spec({}, { repere: { value: 60 } })).bars!.repere!.label).toBe('60 %')
+    expect(compose(spec({ bars: bars({ bars: [barre(age)], repere: { value: 30000 } }) })).bars!.repere!.label.replace(/[\s ]/g, '')).toBe('30000ans')
+    const sansUnite = compose(spec({
+      bars: { ...bars({ bars: [barre({ resource: 'inconnu', coordinates: {} })] }), repere: { value: 60 } },
+    }))
+    expect(sansUnite.bars!.repere!.label).toBe('60')
   })
 
   it('les lignes gardent toutes les barres ; seule l’orientation change', () => {

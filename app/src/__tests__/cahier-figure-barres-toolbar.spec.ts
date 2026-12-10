@@ -89,7 +89,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-repere="libelle"]').exists()).toBe(false)
     await w.setProps({ figureBarsAxis: { minimum: 0, maximum: 100 } })
     await w.find('[data-repere-actif]').setValue(true)
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 50 } }])
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 50, axis: 'y' } }])
     const allumee = monter(specBarres({ repere: { value: 7 } }))
     await allumee.find('[data-repere-actif]').setValue(false)
     expect(allumee.emitted('setFigureBars')![0]).toEqual([{ repere: null }])
@@ -102,13 +102,18 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = '42'
     await champ.trigger('change')
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 42, label: 'Cible' } }])
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 42, label: 'Cible', axis: 'y' } }])
     const libelle = w.find('[data-repere="libelle"]')
-    expect(libelle.attributes('placeholder')).toBe('Objectif')
+    // Sans libellé écrit, le placeholder est le libellé par défaut (valeur + unité).
+    expect(libelle.attributes('placeholder')).toBe('7 %')
     expect((libelle.element as HTMLInputElement).value).toBe('Cible')
     ;(libelle.element as HTMLInputElement).value = 'But'
     await libelle.trigger('change')
-    expect(w.emitted('setFigureBars')![1]).toEqual([{ repere: { value: 7, label: 'But' } }])
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ repere: { value: 7, label: 'But', axis: 'y' } }])
+    // Vider le champ retire le libellé : retour au libellé par défaut.
+    ;(libelle.element as HTMLInputElement).value = '  '
+    await libelle.trigger('change')
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ repere: { value: 7, axis: 'y' } }])
   })
 
   it('un champ de valeur vidé ne retire pas la ligne', async () => {

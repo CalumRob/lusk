@@ -26,6 +26,7 @@ import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
 import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
+import RepereFigure from '@/cahier/figure/repere/RepereFigure.vue'
 import type { CahierFigureAxisTick, CahierFigureGeometry, CahierTooltipRow } from '@/fiche/cahierFigureGrammaire'
 import { CAHIER_FIGURE_GEOMETRY } from '@/fiche/cahierFigureGrammaire'
 import {
@@ -499,32 +500,6 @@ const description = computed(() => {
             <!-- Les axes et leurs graduations : ceux du cadre partagé, comme le nuage. -->
             <CahierFigureAxes :geometry="geometrie" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
 
-            <!-- Repère : une ligne en pointillés, son libellé toujours DANS le cadre. -->
-            <g v-if="repere" class="cahier-barres__repere" data-repere aria-hidden="true">
-              <line
-                v-if="horizontale"
-                :x1="pos(repere.value)" :x2="pos(repere.value)"
-                :y1="marges.top" :y2="marges.top + zone.hauteur"
-              />
-              <line
-                v-else
-                :x1="marges.left" :x2="marges.left + zone.largeur"
-                :y1="pos(repere.value)" :y2="pos(repere.value)"
-              />
-              <text
-                v-if="horizontale"
-                :x="Math.min(pos(repere.value) + 4, largeur - 4)"
-                :y="marges.top + 10"
-                :text-anchor="pos(repere.value) > marges.left + zone.largeur / 2 ? 'end' : 'start'"
-              >{{ repere.label || format(repere.value) }}</text>
-              <text
-                v-else
-                :x="marges.left + zone.largeur - 2"
-                :y="pos(repere.value) - 4 < marges.top + 10 ? pos(repere.value) + 13 : pos(repere.value) - 4"
-                text-anchor="end"
-              >{{ repere.label || format(repere.value) }}</text>
-            </g>
-
             <g
               v-for="(barre, index) in bars.bars"
               :key="barre.key"
@@ -608,6 +583,16 @@ const description = computed(() => {
                 <title>{{ barre.name }}</title>
               </text>
             </g>
+
+            <!-- Repère partagé (#1369) : APRÈS les barres et leurs piles, avant
+                 la couche d'infobulle — jamais caché sous les données. -->
+            <RepereFigure
+              v-if="repere"
+              :axis="repere.axis"
+              :at="pos(repere.value)"
+              :label="repere.label"
+              :plot="{ left: marges.left, top: marges.top, right: marges.left + zone.largeur, bottom: marges.top + zone.hauteur }"
+            />
 
             <!-- « + » au bout de l'axe : après la dernière barre, ou sous la dernière ligne. -->
             <g
@@ -711,8 +696,6 @@ const description = computed(() => {
   background: transparent; color: var(--text-secondary); font: 500 0.75rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap;
 }
 .cahier-barres__indisponible { fill: var(--cahier-default, var(--editorial-muted)); font: var(--type-figure-label); font-size: var(--type-figure-tick-size); font-style: italic; }
-.cahier-barres__repere line { stroke: var(--ink, var(--cahier-default)); stroke-width: 1.8; stroke-dasharray: 7 5; opacity: 0.85; }
-.cahier-barres__repere text { fill: var(--ink, var(--cahier-default)); stroke: var(--paper, #fff); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); font-size: var(--type-figure-tick-size); }
 .cahier-barres__piste { fill: color-mix(in srgb, var(--cahier-theme, var(--cahier-default)) 7%, transparent); }
 .cahier-barres__choix { fill: color-mix(in srgb, var(--red, var(--accent-primary)) 8%, transparent); stroke: color-mix(in srgb, var(--red, var(--accent-primary)) 45%, transparent); stroke-width: 1; }
 .cahier-barres__barre[role="button"] { cursor: pointer; outline: none; }

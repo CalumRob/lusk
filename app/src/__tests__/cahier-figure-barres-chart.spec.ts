@@ -48,12 +48,24 @@ describe('CahierBarChart', () => {
     expect(wrapper.find('[data-barre="0"]').attributes('data-total')).toBe('50')
   })
 
+  it('le repère est dessiné APRès les barres (au-dessus des données), avant l’infobulle (#1369)', () => {
+    const wrapper = mount(CahierBarChart, { props: { bars: modele({ repere: { value: 42, label: 'Moyenne', axis: 'y' } }) } })
+    const svg = wrapper.find('svg').element
+    const enfants = [...svg.children]
+    const rangRepere = enfants.findIndex((el) => el.querySelector('[data-repere]') ?? el.getAttribute?.('data-repere'))
+    const rangsBarres = enfants
+      .map((el, i) => (el.querySelector?.('[data-barre]') ? i : -1))
+      .filter((i) => i >= 0)
+    expect(rangRepere).toBeGreaterThan(Math.max(...rangsBarres))
+    expect(wrapper.find('[data-repere]').exists()).toBe(true)
+  })
+
   it('affiche le repère et la piste 0–100 % seulement quand ils existent', () => {
     const sans = mount(CahierBarChart, { props: { bars: modele() } })
-    expect(sans.find('.cahier-barres__repere').exists()).toBe(false)
+    expect(sans.find('[data-repere]').exists()).toBe(false)
     expect(sans.find('[data-piste]').exists()).toBe(false)
-    const avec = mount(CahierBarChart, { props: { bars: modele({ percentScale: true, repere: { value: 42, label: 'Moyenne' } }) } })
-    expect(avec.find('.cahier-barres__repere').text()).toContain('Moyenne')
+    const avec = mount(CahierBarChart, { props: { bars: modele({ percentScale: true, repere: { value: 42, label: 'Moyenne', axis: 'y' } }) } })
+    expect(avec.find('[data-repere]').text()).toContain('Moyenne')
     expect(avec.find('[data-piste="100"]').exists()).toBe(true)
   })
 

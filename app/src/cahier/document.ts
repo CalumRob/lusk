@@ -159,9 +159,10 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
   if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
   if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
   if (value.repere !== undefined) {
-    if (!isRecord(value.repere) || !hasOnlyKeys(value.repere, ['value', 'label'])) return 'bars.repere'
+    if (!isRecord(value.repere) || !hasOnlyKeys(value.repere, ['value', 'label', 'axis'])) return 'bars.repere'
     if (typeof value.repere.value !== 'number' || !Number.isFinite(value.repere.value)) return 'bars.repere'
     if (value.repere.label !== undefined && (typeof value.repere.label !== 'string' || value.repere.label.length > 80)) return 'bars.repere'
+    if (value.repere.axis !== undefined && value.repere.axis !== 'x' && value.repere.axis !== 'y') return 'bars.repere'
   }
   if (value.labels !== undefined) {
     if (!isRecord(value.labels)) return 'bars.labels'

@@ -9,6 +9,7 @@
  */
 
 import type { FigureCell, FigureLevel } from '../types'
+import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 
 /**
  * Le rattachement territorial d'un segment de barre : le territoire du Cahier
@@ -48,12 +49,6 @@ export interface FigureBar {
 /** L'id d'une barre de la spec : le sien, sinon sa place écrite (anciens documents). */
 export function idBarre(barre: FigureBar, index: number): string {
   return barre.id?.trim() ? barre.id : `barre-${index}`
-}
-
-/** Le repère : une valeur saisie par l'auteur, en pointillés, un court libellé. */
-export interface FigureRepere {
-  value: number
-  label?: string
 }
 
 /** La part Barres d'une Figure : les barres et les options qui les décrivent. */
@@ -126,7 +121,7 @@ export interface FigureBarsModel {
   sort: FigureBarSort
   percentScale: boolean
   inclineLabels: boolean
-  repere: { value: number; label: string } | null
+  repere: { value: number; label: string; axis: FigureRepereAxis } | null
   nameSource: FigureBarNameSource
   colourSource: FigureBarNameSource
   /** La part commune des noms, portée par le titre de l'axe des catégories. */

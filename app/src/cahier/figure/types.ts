@@ -118,8 +118,9 @@ export {
 } from './barres/types'
 export type {
   FigureBar, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
-  FigureBarSort, FigureBarsSpec, FigureRepere, FigureTerritoryBinding,
+  FigureBarSort, FigureBarsSpec, FigureTerritoryBinding,
 } from './barres/types'
+export type { FigureRepere, FigureRepereAxis } from './repere/types'
 import type { FigureBarsSpec } from './barres/types'
 
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */

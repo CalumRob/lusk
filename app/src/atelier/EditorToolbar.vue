@@ -12,7 +12,8 @@ import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleUnit } from '@/atelier/celluleLabels'
-import { repereParDefaut, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import {
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
@@ -27,8 +28,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
-  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LIBELLE_PLACEHOLDER, FIGURE_SECTION_BARRES_LABEL,
-  FIGURE_BARRES_REPERE_LABEL, FIGURE_BARRES_REPERE_LIBELLE_LABEL, FIGURE_BARRES_REPERE_VALEUR_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
@@ -143,26 +143,9 @@ const uniteBarres = computed(() => {
 })
 const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
 const repere = computed(() => barsSpec.value?.repere ?? null)
+const axeRepere = computed(() => (barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
-
-function onRepereValeur(ev: Event): void {
-  const brut = (ev.target as HTMLInputElement).value
-  // Un champ vidé ne retire pas la ligne : seule la case le fait.
-  if (brut === '') { (ev.target as HTMLInputElement).value = String(repere.value?.value ?? ''); return }
-  const value = Number(brut)
-  if (!Number.isFinite(value)) return
-  changerBarres({ repere: { value, ...(repere.value?.label ? { label: repere.value.label } : {}) } })
-}
-function onRepereLibelle(ev: Event): void {
-  if (!repere.value) return
-  const libelle = (ev.target as HTMLInputElement).value.trim()
-  changerBarres({ repere: { value: repere.value.value, ...(libelle ? { label: libelle } : {}) } })
-}
-/** « Ligne de repère » : éteinte par défaut ; allumée, elle paraît tout de suite sur le dessin. */
-function basculerRepere(actif: boolean): void {
-  changerBarres({ repere: actif ? { value: repereParDefaut(props.figureBarsAxis ?? null) } : null })
-}
 
 const figureDisplay = computed(() => {
   const spec = figureSpec.value
@@ -500,22 +483,13 @@ const encodingLabel = (enc: FigureEncoding): string => {
                 {{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}
               </label>
 
-              <div class="ed-field">
-                <label class="ed-check">
-                  <input type="checkbox" data-repere-actif :checked="repere !== null" @change="basculerRepere(($event.target as HTMLInputElement).checked)" />
-                  {{ FIGURE_BARRES_REPERE_LABEL }}
-                </label>
-                <div v-if="repere" class="ed-repere">
-                  <label class="ed-field">
-                    <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_VALEUR_LABEL }}{{ uniteBarres ? ` (${uniteBarres})` : '' }}</span>
-                    <input class="ed-field__input ed-field__input--fluide" data-repere="valeur" type="number" step="any" :value="repere.value" @change="onRepereValeur" />
-                  </label>
-                  <label class="ed-field">
-                    <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LIBELLE_LABEL }}</span>
-                    <input class="ed-field__input ed-field__input--fluide" data-repere="libelle" type="text" maxlength="80" :placeholder="FIGURE_BARRES_REPERE_LIBELLE_PLACEHOLDER" :value="repere.label ?? ''" @change="onRepereLibelle" />
-                  </label>
-                </div>
-              </div>
+              <BlocRepere
+                :repere="repere"
+                :unite="uniteBarres"
+                :axe="figureBarsAxis ?? null"
+                :axis="axeRepere"
+                @change="changerBarres({ repere: $event })"
+              />
 
               <div class="ed-field">
                 <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
