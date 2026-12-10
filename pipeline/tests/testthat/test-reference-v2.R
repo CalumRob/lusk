@@ -160,6 +160,43 @@ test_that("les neuf sources viennent des constantes existantes du paquet", {
                    format(geo$observation_date, "%Y-%m-%d"))
 })
 
+test_that("les appartenances de la référence ne dérivent pas du descripteur (#1397 fix)", {
+  # Une seule liste de noms : la tranche appartenances de la table est
+  # COLONNES_APPARTENANCES, dans l'ordre des sorties du descripteur.
+  expect_identical(REFERENCE_V2_COLONNES[1:8],
+                   c("reference_position", "territory_type", "territory_id",
+                     "name", "department_id", "epci_id",
+                     "density_class_code", "littoral_code"))
+  expect_identical(REFERENCE_V2_COLONNES[-(1:8)], COLONNES_APPARTENANCES)
+  sorties <- unlist(lapply(ZONAGES_APPARTENANCE, function(d) {
+    c(d$colonne_sortie_id, d$colonne_sortie_categorie)
+  }), use.names = FALSE)
+  expect_identical(sorties[!is.na(sorties)], COLONNES_APPARTENANCES)
+
+  # Le validateur enforce les domaines/formats DU descripteur : pour chaque
+  # zonage, une catégorie inventée et un code mal formé échouent avec le
+  # libellé du descripteur — si le validateur re-listait des littéraux, ces
+  # cas cesseraient de suivre le descripteur et ce test casserait.
+  canon <- canon_mini_1358()
+  ligne <- match("22001", canon$territoires$territory_id)
+  for (d in ZONAGES_APPARTENANCE) {
+    expect_error(valider_reference_v2(mutee_1358(canon, function(t) {
+      t[[d$colonne_sortie_id]][ligne] <- "!!"
+      t
+    })), "mal formé")
+    if (!is.na(d$colonne_sortie_categorie)) {
+      expect_error(valider_reference_v2(mutee_1358(canon, function(t) {
+        t[[d$colonne_sortie_categorie]][ligne] <- "ZZINVALIDE"
+        t
+      })), paste0(d$etiquette_categorie, " hors domaine"))
+    }
+    expect_true(grepl(d$format_code, canon$territoires[[
+      d$colonne_sortie_id]][ligne]) ||
+                  (d$regle_hors$type != "aucune" &&
+                   is.na(canon$territoires[[d$colonne_sortie_id]][ligne])))
+  }
+})
+
 test_that("écrivain → lecteur : aller-retour identique, pose adressée par contenu", {
   repertoire <- tempfile("reference-1358-")
   canon <- canon_mini_1358()
@@ -325,6 +362,32 @@ test_that("le validateur refuse les formes structurellement fausses", {
   expect_error(valider_reference_v2(mutee_1358(
     canon, pose(ligne("200000001"), "ze_id", "5303"))),
     "non-commune")
+  # Formats UU/ZE (découverts en revue Spec : branches sans cas direct).
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "uu_id", "1234"))),
+    "code UU mal formé")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon, pose(ligne("22001"), "ze_id", "530"))),
+    "code ZE mal formé")
+  # La rangée hors UU légitime : code NULL + statut H est ACCEPTÉE (le
+  # sentinelle <DEP>000 du fichier ne devient jamais un code publié).
+  hors_uu <- mutee_1358(canon, function(t) {
+    i <- ligne("22001")
+    t$uu_id[i] <- NA_character_
+    t$uu_category_code[i] <- "H"
+    t
+  })
+  expect_no_error(revalidee_hors <- valider_reference_v2(hors_uu))
+  expect_true(is.na(revalidee_hors$territoires$uu_id[
+    revalidee_hors$territoires$territory_id == "22001"]))
+  expect_identical(revalidee_hors$territoires$uu_category_code[
+    revalidee_hors$territoires$territory_id == "22001"], "H")
+  # Un code BV corse (2A/2B) est un format valide : les codes BV sont des
+  # codes de communes-pôles, pas des chiffres.
+  bv_corse <- mutee_1358(canon, pose(ligne("22001"), "bv_id", "2A004"))
+  expect_no_error(revalidee_bv <- valider_reference_v2(bv_corse))
+  expect_identical(revalidee_bv$territoires$bv_id[
+    revalidee_bv$territoires$territory_id == "22001"], "2A004")
   # Intégrité référentielle interne des appartenances.
   expect_error(valider_reference_v2(mutee_1358(
     canon, pose(ligne("22001"), "epci_id", "22002"))),

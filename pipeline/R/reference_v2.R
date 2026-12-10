@@ -54,12 +54,15 @@ REFERENCE_V2_SLUG_PAR_TYPE <- c(commune = "communes", epci = "epci",
                                 departement = "departements",
                                 region = "region")
 
+# Les colonnes de la table de référence : l'identité territoriale, puis la
+# tranche des appartenances géographiques — composée depuis
+# COLONNES_APPARTENANCES (appartenances_geographiques.R), jamais re-listée
+# ici : une seule liste de noms dans le code, le descripteur des zonages
+# reste la seule déclaration des domaines/formats/règles hors.
 REFERENCE_V2_COLONNES <- c("reference_position", "territory_type",
                            "territory_id", "name", "department_id",
                            "epci_id", "density_class_code", "littoral_code",
-                           "aav_id", "aav_category_code", "uu_id",
-                           "uu_category_code", "bv_id",
-                           "bv_category_code", "ze_id")
+                           COLONNES_APPARTENANCES)
 
 REFERENCE_V2_FORMAT <- 1L
 
@@ -113,22 +116,13 @@ ensembles_canoniques_reference <- function(ensembles) {
 # vintage requalifiée à faits égaux ne périme aucune ressource).
 version_canonique_reference <- function(territoires, ensembles) {
   ensembles <- ensembles_canoniques_reference(ensembles)
-  lignes_t <- paste("T", territoires$reference_position,
-                    champ_ou_vide(territoires$territory_type),
-                    champ_ou_vide(territoires$territory_id),
-                    champ_ou_vide(territoires$name),
-                    champ_ou_vide(territoires$department_id),
-                    champ_ou_vide(territoires$epci_id),
-                    champ_ou_vide(territoires$density_class_code),
-                    champ_ou_vide(territoires$littoral_code),
-                    champ_ou_vide(territoires$aav_id),
-                    champ_ou_vide(territoires$aav_category_code),
-                    champ_ou_vide(territoires$uu_id),
-                    champ_ou_vide(territoires$uu_category_code),
-                    champ_ou_vide(territoires$bv_id),
-                    champ_ou_vide(territoires$bv_category_code),
-                    champ_ou_vide(territoires$ze_id),
-                    sep = "\t")
+  champs_t <- c("territory_type", "territory_id", "name", "department_id",
+                "epci_id", "density_class_code", "littoral_code",
+                COLONNES_APPARTENANCES)
+  lignes_t <- do.call(paste, c(
+    list("T", territoires$reference_position),
+    lapply(champs_t, function(nom) champ_ou_vide(territoires[[nom]])),
+    list(sep = "\t")))
   position_de <- stats::setNames(territoires$reference_position,
                                  territoires$territory_id)
   lignes_sets <- unlist(lapply(ensembles, function(jeu) {
@@ -339,13 +333,11 @@ normaliser_territoires_reference <- function(territoires) {
   epci <- chaine("epci_id", FALSE)
   densite <- chaine("density_class_code", FALSE)
   littoral <- chaine("littoral_code", FALSE)
-  aav_id <- chaine("aav_id", FALSE)
-  aav_cat <- chaine("aav_category_code", FALSE)
-  uu_id <- chaine("uu_id", FALSE)
-  uu_cat <- chaine("uu_category_code", FALSE)
-  bv_id <- chaine("bv_id", FALSE)
-  bv_cat <- chaine("bv_category_code", FALSE)
-  ze_id <- chaine("ze_id", FALSE)
+  # Les sept colonnes d'appartenances, lues par les noms du descripteur
+  # (COLONNES_APPARTENANCES) — aucune liste de noms dupliquée ici.
+  appartenances <- stats::setNames(
+    lapply(COLONNES_APPARTENANCES, function(nom) chaine(nom, FALSE)),
+    COLONNES_APPARTENANCES)
   inconnus <- setdiff(unique(type), REFERENCE_V2_TYPES)
   if (length(inconnus)) {
     fail_reference_v2("territory_type inconnu : ",
@@ -383,15 +375,14 @@ normaliser_territoires_reference <- function(territoires) {
     fail_reference_v2("code littoral hors domaine C/NC pour : ",
                       paste(littoral_inconnu, collapse = ", "))
   }
+  porte_appartenance <- rep(FALSE, length(id))
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    porte_appartenance <- porte_appartenance |
+      !is.na(appartenances[[colonne_app]])
+  }
   non_commune_classee <- id[!est_commune & (!is.na(densite) |
                                             !is.na(littoral) |
-                                            !is.na(aav_id) |
-                                            !is.na(aav_cat) |
-                                            !is.na(uu_id) |
-                                            !is.na(uu_cat) |
-                                            !is.na(bv_id) |
-                                            !is.na(bv_cat) |
-                                            !is.na(ze_id))]
+                                            porte_appartenance)]
   if (length(non_commune_classee)) {
     fail_reference_v2("classification (densité/littoral/appartenances) ",
                       "portée par un non-commune : ",
@@ -407,30 +398,34 @@ normaliser_territoires_reference <- function(territoires) {
                         paste(fautifs, collapse = ", "))
     }
   }
-  defaut_app(is.na(aav_cat) | !(aav_cat %in% c("11", "12", "13", "20", "30")),
-             "catégorie AAV hors domaine 11/12/13/20/30 (obligatoire)")
-  defaut_app(!is.na(aav_id) & !grepl("^[0-9]{3}$", aav_id),
-             "code AAV mal formé (3 chiffres)")
-  defaut_app(is.na(aav_id) != (aav_cat == "30") |
-               (!is.na(aav_id) & aav_id == "000"),
-             "code AAV incohérent avec la catégorie (NULL ⇔ hors 30)")
-  defaut_app(is.na(uu_cat) | !(uu_cat %in% c("B", "C", "H", "I")),
-             "statut UU hors domaine B/C/H/I (obligatoire)")
-  defaut_app(!is.na(uu_id) & !grepl("^[0-9]{5}$", uu_id),
-             "code UU mal formé (5 chiffres)")
-  defaut_app(is.na(uu_id) != (uu_cat == "H") |
-               (!is.na(uu_id) & substr(uu_id, 3L, 5L) == "000"),
-             "code UU incohérent avec le statut (NULL ⇔ hors H)")
-  defaut_app(is.na(bv_id),
-             "commune sans code de bassin de vie (obligatoire)")
-  defaut_app(!is.na(bv_id) & !grepl(FORMAT_CODE_COMMUNE, bv_id),
-             "code BV mal formé (code de commune-pôle, Corse comprise)")
-  defaut_app(is.na(bv_cat) | !(bv_cat %in% c("00", "11", "12", "20")),
-             "catégorie BV hors domaine 00/11/12/20 (obligatoire)")
-  defaut_app(is.na(ze_id),
-             "commune sans code de zone d'emploi (obligatoire)")
-  defaut_app(!is.na(ze_id) & !grepl("^[0-9]{4}$", ze_id),
-             "code ZE mal formé (4 chiffres)")
+  # Piloté par ZONAGES_APPARTENANCE : domaines, formats et règle hors sont
+  # ceux du descripteur (une seule déclaration) ; les libellés de refus
+  # aussi. Un zonage ajouté au descripteur est validé sans toucher ce fichier.
+  for (d in ZONAGES_APPARTENANCE) {
+    code_app <- appartenances[[d$colonne_sortie_id]]
+    if (isTRUE(d$code_requis)) {
+      defaut_app(is.na(code_app),
+                 paste0("commune sans code de ", d$nom_requis,
+                        " (obligatoire)"))
+    }
+    defaut_app(!is.na(code_app) & !grepl(d$format_code, code_app),
+               paste0("code ", d$etiquette_code, " mal formé ",
+                      d$precision_format))
+    if (!is.na(d$colonne_sortie_categorie)) {
+      cat_app <- appartenances[[d$colonne_sortie_categorie]]
+      defaut_app(is.na(cat_app) | !(cat_app %in% d$domaine_categorie),
+                 paste0(d$etiquette_categorie, " hors domaine ",
+                        paste(d$domaine_categorie, collapse = "/"),
+                        " (obligatoire)"))
+      if (d$regle_hors$type != "aucune") {
+        defaut_app(is.na(code_app) != (cat_app == d$regle_hors$categorie) |
+                     (!is.na(code_app) & appartenance_hors(d, code_app)),
+                   paste0("code ", d$etiquette_code, " incohérent avec ",
+                          d$article_categorie, " (NULL ⇔ hors ",
+                          d$regle_hors$categorie, ")"))
+      }
+    }
+  }
   # Les appartenances par type.
   defaut <- function(cond_global, cond_ligne, ...) {
     fautifs <- id[cond_global & cond_ligne]
@@ -466,7 +461,7 @@ normaliser_territoires_reference <- function(territoires) {
     fail_reference_v2("epci_id ne désignant aucun EPCI du fichier pour : ",
                       paste(faux_epci, collapse = ", "))
   }
-  data.frame(
+  champs <- list(
     reference_position = seq.int(0L, nrow(terr) - 1L),
     territory_type = type,
     territory_id = id,
@@ -474,16 +469,12 @@ normaliser_territoires_reference <- function(territoires) {
     department_id = departement,
     epci_id = epci,
     density_class_code = densite,
-    littoral_code = littoral,
-    aav_id = aav_id,
-    aav_category_code = aav_cat,
-    uu_id = uu_id,
-    uu_category_code = uu_cat,
-    bv_id = bv_id,
-    bv_category_code = bv_cat,
-    ze_id = ze_id,
-    stringsAsFactors = FALSE
+    littoral_code = littoral
   )
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    champs[[colonne_app]] <- appartenances[[colonne_app]]
+  }
+  do.call(data.frame, c(champs, list(stringsAsFactors = FALSE)))
 }
 
 # Le cœur UNIQUE de validation/normalisation : territoires + descripteur
@@ -708,15 +699,13 @@ reference_v2_depuis_canonique <- function(reference) {
     epci_id = as.character(reference$epci),
     density_class_code = as.character(reference$classe_densite_code),
     littoral_code = as.character(reference$littoral_code),
-    aav_id = as.character(reference$aav_id),
-    aav_category_code = as.character(reference$aav_category_code),
-    uu_id = as.character(reference$uu_id),
-    uu_category_code = as.character(reference$uu_category_code),
-    bv_id = as.character(reference$bv_id),
-    bv_category_code = as.character(reference$bv_category_code),
-    ze_id = as.character(reference$ze_id),
     stringsAsFactors = FALSE
   )
+  # Les sept appartenances, par les noms du descripteur (même ordre, mêmes
+  # valeurs qu'une énumération locale).
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    terr[[colonne_app]] <- as.character(reference[[colonne_app]])
+  }
   rang <- match(terr$territory_type, REFERENCE_V2_TYPES)
   if (anyNA(rang)) {
     fail_reference_v2("type de territoire inconnu dans la référence ",

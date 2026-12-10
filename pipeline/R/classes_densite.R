@@ -127,11 +127,7 @@ publier_classes_densite <- function(territoires, classes) {
            paste(doublons, collapse = ", "), ".", call. = FALSE)
     }
   )
-  cle_territoire <- if ("territoire" %in% names(publies)) {
-    "territoire"
-  } else {
-    "code"
-  }
+  cle_territoire <- cle_territoire_de(publies)
   inconnues <- publies[[cle_territoire]][
     publies$type == "commune" &
       !is.na(publies$classe_densite_code) &

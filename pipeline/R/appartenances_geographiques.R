@@ -72,6 +72,11 @@ ZONAGES_APPARTENANCE <- list(
     format_code = "^[0-9]{3}$",
     domaine_categorie = c("11", "12", "13", "20", "30"),
     code_requis = FALSE,
+    etiquette_code = "AAV",
+    etiquette_categorie = "catégorie AAV",
+    article_categorie = "la catégorie",
+    precision_format = "(3 chiffres)",
+    nom_requis = NA_character_,
     note = paste0("Feuille Composition_communale : CODGEO, AAV2020, ",
                   "CATEAAV2020 ; hors attraction = code 000, catégorie 30"),
     regle_hors = list(type = "valeur", valeur = "000", categorie = "30")
@@ -99,6 +104,11 @@ ZONAGES_APPARTENANCE <- list(
     format_code = "^[0-9]{5}$",
     domaine_categorie = c("B", "C", "H", "I"),
     code_requis = FALSE,
+    etiquette_code = "UU",
+    etiquette_categorie = "statut UU",
+    article_categorie = "le statut",
+    precision_format = "(5 chiffres)",
+    nom_requis = NA_character_,
     note = paste0("Feuille Composition_communale : CODGEO, UU2020, ",
                   "STATUT_COM_UU ; hors unité urbaine = code <DEP>000, statut H"),
     regle_hors = list(type = "suffixe", suffixe = "000", categorie = "H")
@@ -126,6 +136,11 @@ ZONAGES_APPARTENANCE <- list(
     format_code = FORMAT_CODE_COMMUNE,
     domaine_categorie = c("00", "11", "12", "20"),
     code_requis = TRUE,
+    etiquette_code = "BV",
+    etiquette_categorie = "catégorie BV",
+    article_categorie = NA_character_,
+    precision_format = "(code de commune-pôle, Corse comprise)",
+    nom_requis = "bassin de vie",
     note = paste0("Feuille Composition_communale : CODGEO, BV2022 (code de la ",
                   "commune-pôle, Corse 2A/2B comprise), TYPE_COMMUNE_BV2022 ; ",
                   "partition sans état hors"),
@@ -154,6 +169,11 @@ ZONAGES_APPARTENANCE <- list(
     format_code = "^[0-9]{4}$",
     domaine_categorie = character(0),
     code_requis = TRUE,
+    etiquette_code = "ZE",
+    etiquette_categorie = NA_character_,
+    article_categorie = NA_character_,
+    precision_format = "(4 chiffres)",
+    nom_requis = "zone d'emploi",
     note = paste0("Feuille Composition_communale : CODGEO, ZE2020 ; partition ",
                   "sans état hors, aucune catégorie communale définie par l'INSEE"),
     regle_hors = list(type = "aucune")
@@ -168,6 +188,20 @@ descripteur_appartenance <- function(id) {
          paste(ids, collapse = ", "), ").", call. = FALSE)
   }
   ZONAGES_APPARTENANCE[[i]]
+}
+
+# appartenance_hors ----------------------------------------------------------------
+# LA règle hors, une seule implémentation, pilotée par l'entrée du
+# descripteur : `valeur` (AAV, code sentinelle exact), `suffixe` (UU, code
+# <DEP>000) ou `aucune` (BV/ZE). Appelée par le normaliseur, la publication
+# du crosswalk et le validateur de la référence v2 — jamais réimplémentée.
+# NA en entrée donne NA (les appelants gardent leurs contextes respectifs).
+appartenance_hors <- function(descripteur, codes) {
+  regle <- descripteur$regle_hors
+  switch(regle$type,
+         valeur = codes == regle$valeur,
+         suffixe = substr(codes, 3L, 5L) == regle$suffixe,
+         aucune = rep(FALSE, length(codes)))
 }
 
 # MANIFEST_APPARTENANCES ---------------------------------------------------------
@@ -331,10 +365,7 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
   # même chose. Le fichier est l'autorité de la catégorie ; le code est le
   # recoupement — un désaccord est une base incohérente, pas une heuristique.
   regle <- descripteur$regle_hors
-  est_hors <- switch(regle$type,
-                     valeur = codes == regle$valeur,
-                     suffixe = substr(codes, 3L, 5L) == regle$suffixe,
-                     aucune = rep(FALSE, length(codes)))
+  est_hors <- appartenance_hors(descripteur, codes)
   if (!is.null(categorie) && regle$type != "aucune") {
     cat_hors <- categorie == regle$categorie
     if (any(est_hors != cat_hors)) {
@@ -450,11 +481,7 @@ publier_appartenances <- function(territoires, crosswalk) {
              paste(crosswalk$code_commune[is.na(code) != cat_hors],
                    collapse = ", "), ".", call. = FALSE)
       }
-      sentinelle_presente <- if (regle$type == "valeur") {
-        !is.na(code) & code == regle$valeur
-      } else {
-        !is.na(code) & substr(code, 3L, 5L) == regle$suffixe
-      }
+      sentinelle_presente <- !is.na(code) & appartenance_hors(d, code)
       if (any(sentinelle_presente)) {
         stop(prefixe, "code sentinelle hors publié comme code réel pour : ",
              paste(crosswalk$code_commune[sentinelle_presente],

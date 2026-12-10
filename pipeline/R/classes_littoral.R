@@ -196,6 +196,20 @@ construire_crosswalk_littoral <- function(source, communes,
   crosswalk[CROSSWALK_LITTORAL_COLUMNS]
 }
 
+# cle_territoire_de ----------------------------------------------------------------
+# La clé d'identité d'un squelette territorial : `territoire` (référence
+# publiée) ou `code` (builders de thèmes). Une seule détection, partagée par
+# la plomberie de jointure et ses appelants — jamais redérivée localement.
+cle_territoire_de <- function(territoires) {
+  if ("territoire" %in% names(territoires)) {
+    "territoire"
+  } else if ("code" %in% names(territoires)) {
+    "code"
+  } else {
+    stop("Territoires invalides : aucune clé code/territoire.", call. = FALSE)
+  }
+}
+
 # joindre_classification_communale ---------------------------------------------
 # LA plomberie partagée des classifications communales (densité, littoral,
 # appartenances #1397) : détection de la clé territoire/code, refus d'un
@@ -213,13 +227,7 @@ joindre_classification_communale <- function(territoires, rattachements,
                                              colonne_sans_classification = NULL,
                                              erreur_sans_classification = NULL,
                                              erreur_non_commune = NULL) {
-  cle_territoire <- if ("territoire" %in% names(territoires)) {
-    "territoire"
-  } else if ("code" %in% names(territoires)) {
-    "code"
-  } else {
-    stop("Territoires invalides : aucune clé code/territoire.", call. = FALSE)
-  }
+  cle_territoire <- cle_territoire_de(territoires)
   if (anyDuplicated(rattachements$cle)) {
     erreur_doublon(unique(rattachements$cle[duplicated(rattachements$cle)]))
   }
@@ -233,7 +241,8 @@ joindre_classification_communale <- function(territoires, rattachements,
     ]
     if (length(porteuses) > 0L) erreur_non_commune(porteuses)
   }
-  if (!is.null(colonne_sans_classification)) {
+  if (!is.null(colonne_sans_classification) &&
+      !is.null(erreur_sans_classification)) {
     sans <- publies[[cle_territoire]][
       publies$type == "commune" &
         is.na(publies[[colonne_sans_classification]])
