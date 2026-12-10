@@ -1,0 +1,709 @@
+# reference_v2 -------------------------------------------------------------------
+# La Référence territoriale vivante en Forme commune (#1358 PR1, ADR-0053) :
+# le fichier que le producteur remet AVANT toute ressource — `publish` aligne
+# chaque ressource sur lui (décision 4 de l'ADR-0053). Ce n'est PAS une
+# ressource alignée (aucune coordonnée, aucune Cellule) : il réutilise la
+# mécanique de la Forme commune #1356 (paire Parquet + descripteur JSON
+# adressée par contenu sous `data/formes_communes/`, SHA-256 des deux
+# fichiers via `sha256_fichier()`, poses jamais-écraser via
+# `ecrire_atomique()`, pointeur `courant.txt`) sans passer par
+# `ecrire_forme_commune()` — sa forme (axes, unités, statuts) ne s'applique
+# pas ici. Une seule validation (`valider_reference_v2()`, derrière un cœur
+# de normalisation partagé) sert l'adaptateur, l'écrivain et le lecteur —
+# et demain `publish-reference` (PR2, même script de publication).
+#
+# Adaptation des imports (#1356) : la mécanique de pose (`ecrire_atomique`,
+# `sha256_fichier`) et la résolution du répertoire (`repertoire_formes_v2()`,
+# publication_v2.R) sont réutilisées telles quelles ; seuls le schéma du
+# fichier, son descripteur et sa version sont propres à la référence.
+#
+# Contrat du fichier (voir aussi inst/extdata/forme-commune.md,
+# « La référence territoriale ») :
+#   - Parquet : une ligne par territoire, colonnes dans l'ordre
+#     reference_position (0-based), territory_type, territory_id, name,
+#     department_id, epci_id, density_class_code, littoral_code — exactement
+#     les colonnes de la table `territory` (v2-schema.sql).
+#   - Descripteur JSON : format_version, reference_version,
+#     territory_count, sets (chaque jeu : set_id + membres dans l'ordre du
+#     jeu), sources (les cinq entrées de provenance, §sources_reference_v2).
+#   - Ordre canonique : blocs de type (commune, epci, departement, region)
+#     puis territory_id en collation C — égal à l'ordre du producteur
+#     canonique actuel et à l'export #1353 (preuve PR3).
+#   - Version : SHA-256 hex du flux textuel canonique (§version_canonique_
+#     reference) — fonction des seuls faits, jamais des octets Parquet.
+#     La version v1 `ec2d980c…` (32 hex, ancien publieur supprimé) n'est
+#     jamais réutilisée.
+# Classifications obligatoires (#1358 R4) : toute commune porte un code de
+# densité (1–7) et un code littoral (C/NC — NC est un code présent) ; les
+# non-communes portent NA. Les libellés de densité et le classement source
+# littoral (Mer/Estuaire) ne sont PAS portés (R2) : présentation et détail
+# de source, jamais des faits de la référence.
+
+fail_reference_v2 <- function(...) stop("Référence v2 : ", ..., call. = FALSE)
+
+REFERENCE_V2_TYPES <- c("commune", "epci", "departement", "region")
+
+# Le slug d'Ensemble de cibles par type de territoire (R1) : l'union
+# `tous_territoires` vient en tête, puis un jeu par type présent.
+REFERENCE_V2_SLUG_PAR_TYPE <- c(commune = "communes", epci = "epci",
+                                departement = "departements",
+                                region = "region")
+
+REFERENCE_V2_COLONNES <- c("reference_position", "territory_type",
+                           "territory_id", "name", "department_id",
+                           "epci_id", "density_class_code", "littoral_code")
+
+REFERENCE_V2_FORMAT <- 1L
+
+# L'identifiant de répertoire sous data/formes_communes/ (vocabulaire du
+# producteur : reference_territoires_canonique).
+REFERENCE_V2_REPERTOIRE_ID <- "reference_territoires"
+
+# --- Flux canonique et version ------------------------------------------------
+
+# Échappe un champ du flux canonique : le séparateur de colonnes (TAB) et le
+# saut de ligne sont refusés par le validateur ; seul l'antislash a besoin
+# d'être échappé (symétrie du décodage : `\\` = antislash littéral).
+echapper_champ_reference <- function(x) {
+  gsub("\\", "\\\\", x, fixed = TRUE)
+}
+
+champ_ou_vide <- function(x) {
+  ifelse(is.na(x), "", echapper_champ_reference(as.character(x)))
+}
+
+# SHA-256 hex du flux canonique : ligne d'en-tête, une ligne T par territoire
+# (position, type, id, nom, les quatre appartenances — NA = champ vide),
+# puis par jeu (dans l'ordre du descripteur) une ligne S et une ligne M par
+# membre (position dans le jeu, position dans la référence). LF partout,
+# LF final. Les sources ne font PAS partie du flux : elles documentent les
+# faits sans changer l'alignement (une vintage requalifiée à faits égaux ne
+# périme aucune ressource).
+version_canonique_reference <- function(territoires, ensembles) {
+  lignes_t <- paste("T", territoires$reference_position,
+                    champ_ou_vide(territoires$territory_type),
+                    champ_ou_vide(territoires$territory_id),
+                    champ_ou_vide(territoires$name),
+                    champ_ou_vide(territoires$department_id),
+                    champ_ou_vide(territoires$epci_id),
+                    champ_ou_vide(territoires$density_class_code),
+                    champ_ou_vide(territoires$littoral_code),
+                    sep = "\t")
+  position_de <- stats::setNames(territoires$reference_position,
+                                 territoires$territory_id)
+  lignes_sets <- unlist(lapply(ensembles, function(jeu) {
+    c(paste("S", jeu$set_id, sep = "\t"),
+      paste("M", seq.int(0L, length(jeu$membres) - 1L),
+            unname(position_de[jeu$membres]), sep = "\t"))
+  }), use.names = FALSE)
+  flux <- paste0(paste(c("lusk-reference-v2", lignes_t, lignes_sets),
+                       collapse = "\n"), "\n")
+  paste(as.character(openssl::sha256(charToRaw(enc2utf8(flux)))),
+        collapse = "")
+}
+
+# --- Normalisation des pièces ---------------------------------------------------
+
+# Une date seule : NA autorisé (Date NA), sinon Date. Entrée Date, chaîne
+# ISO ou NA quelconque.
+date_seule_reference <- function(x) {
+  if (inherits(x, "Date")) return(as.Date(x))
+  if (is.null(x) || length(x) == 0L || is.na(x[[1]])) {
+    return(as.Date(NA_character_))
+  }
+  as.Date(as.character(x)[[1]])
+}
+
+champ_source_reference <- function(entrees, nom) {
+  vapply(entrees, function(e) {
+    v <- e[[nom]]
+    if (is.null(v) || length(v) == 0L) return(NA_character_)
+    if (inherits(v, "Date")) return(format(v, "%Y-%m-%d"))
+    as.character(v)[[1]]
+  }, "", USE.NAMES = FALSE)
+}
+
+# Les sources du descripteur : liste d'entrées {source_id, vintage_id,
+# observation_date, publication_date, license, attribution}. Une par
+# version (paire unique, comme la Forme commune), triées (source_id,
+# vintage_id) en collation radix — l'ordre canonique en mémoire et au
+# fichier. Dates absentes = NA (null en JSON) ; licence/attribution vides
+# = NA. Champs inconnus refusés.
+normaliser_sources_reference <- function(sources) {
+  if (!is.list(sources) || is.data.frame(sources) || length(sources) < 1L) {
+    fail_reference_v2("descripteur$sources : liste des versions de sources ",
+                      "requise (une entrée par version)")
+  }
+  champs <- c("source_id", "vintage_id", "observation_date",
+              "publication_date", "license", "attribution")
+  for (i in seq_along(sources)) {
+    inconnus <- setdiff(names(sources[[i]]), champs)
+    if (length(inconnus)) {
+      fail_reference_v2("sources[[", i, "]] : champ(s) inconnu(s) : ",
+                        paste(inconnus, collapse = ", "))
+    }
+  }
+  sid <- champ_source_reference(sources, "source_id")
+  vid <- champ_source_reference(sources, "vintage_id")
+  if (anyNA(sid) || any(!nzchar(sid)) || anyNA(vid) || any(!nzchar(vid))) {
+    fail_reference_v2("source_id et vintage_id sont requis (non vides) ",
+                      "dans chaque entrée de sources")
+  }
+  cle <- paste(sid, vid, sep = "\r")
+  if (anyDuplicated(cle)) {
+    i <- which(duplicated(cle))[[1]]
+    fail_reference_v2("version de source en double : (", sid[[i]], ", ",
+                      vid[[i]], ") — une entrée par version")
+  }
+  dates <- function(nom) {
+    colonne_date(list(valeur = champ_source_reference(sources, nom)),
+                 "valeur")
+  }
+  opt <- function(nom) {
+    txt <- champ_source_reference(sources, nom)
+    ifelse(is.na(txt) | !nzchar(txt), NA_character_, txt)
+  }
+  observation <- dates("observation_date")
+  publication <- dates("publication_date")
+  license <- opt("license")
+  attribution <- opt("attribution")
+  o <- order(sid, vid, method = "radix")
+  lapply(o, function(i) {
+    list(source_id = sid[[i]], vintage_id = vid[[i]],
+         observation_date = observation[[i]],
+         publication_date = publication[[i]],
+         license = license[[i]], attribution = attribution[[i]])
+  })
+}
+
+# Les Ensembles de cibles : slugs uniques valides, membres existants, sans
+# doublon, dans l'ordre de la référence restreint au jeu (positions
+# strictement croissantes — jamais un ordre déclaré à croire sur parole).
+normaliser_ensembles_reference <- function(ensembles, territoires) {
+  if (!is.list(ensembles) || is.data.frame(ensembles) ||
+      length(ensembles) < 1L) {
+    fail_reference_v2("descripteur$sets : liste des Ensembles de cibles ",
+                      "requise (non vide)")
+  }
+  position_de <- stats::setNames(territoires$reference_position,
+                                 territoires$territory_id)
+  slugs <- character(0)
+  sortie <- list()
+  for (i in seq_along(ensembles)) {
+    jeu <- ensembles[[i]]
+    if (!is.list(jeu) || !all(c("set_id", "membres") %in% names(jeu)) ||
+        length(jeu) != 2L) {
+      fail_reference_v2("sets[[", i, "]] : attendre list(set_id, membres)")
+    }
+    slug <- slug_forme(jeu$set_id, paste0("sets[[", i, "]]$set_id"))
+    if (slug %in% slugs) {
+      fail_reference_v2("set_id en doublon : « ", slug, " »")
+    }
+    slugs <- c(slugs, slug)
+    membres <- jeu$membres
+    if (!is.character(membres) || length(membres) < 1L || anyNA(membres) ||
+        any(!nzchar(membres))) {
+      fail_reference_v2("sets[[", i, "]] (« ", slug,
+                        " ») : membres = vecteur de chaînes non vide attendu")
+    }
+    if (anyDuplicated(membres)) {
+      fail_reference_v2("sets[[", i, "]] (« ", slug,
+                        " ») : membre en doublon")
+    }
+    inconnus <- setdiff(membres, names(position_de))
+    if (length(inconnus)) {
+      fail_reference_v2("sets[[", i, "]] (« ", slug,
+                        " ») : membre(s) hors de la référence : ",
+                        paste(inconnus, collapse = ", "))
+    }
+    positions <- unname(position_de[membres])
+    if (is.unsorted(positions)) {
+      fail_reference_v2("sets[[", i, "]] (« ", slug,
+                        " ») : membres hors de l'ordre de la référence")
+    }
+    sortie[[i]] <- list(set_id = slug, membres = unname(membres))
+  }
+  sortie
+}
+
+# Les territoires : colonnes exactes, positions denses 0..n-1, ids uniques,
+# contrat d'appartenance par type (R4 : classifications obligatoires des
+# communes), intégrité référentielle interne des appartenances. Rend le
+# cadre canonique trié par position.
+normaliser_territoires_reference <- function(territoires) {
+  if (!is.data.frame(territoires)) {
+    fail_reference_v2("territoires : tableau attendu (une ligne par ",
+                      "territoire)")
+  }
+  manquantes <- setdiff(REFERENCE_V2_COLONNES, names(territoires))
+  en_trop <- setdiff(names(territoires), REFERENCE_V2_COLONNES)
+  if (length(manquantes) || length(en_trop)) {
+    fail_reference_v2("colonnes des territoires incorrectes — manquante(s) : ",
+                      paste(manquantes, collapse = ", "),
+                      " ; en trop : ", paste(en_trop, collapse = ", "))
+  }
+  if (nrow(territoires) < 1L) {
+    fail_reference_v2("territoires : au moins un territoire requis")
+  }
+  pos_brute <- territoires$reference_position
+  if (!is.numeric(pos_brute) || anyNA(pos_brute) ||
+      any(pos_brute != floor(pos_brute))) {
+    fail_reference_v2("reference_position : entiers requis (0-based)")
+  }
+  o <- order(as.integer(pos_brute))
+  terr <- territoires[o, REFERENCE_V2_COLONNES, drop = FALSE]
+  if (!identical(as.integer(terr$reference_position),
+                 seq.int(0L, nrow(terr) - 1L))) {
+    fail_reference_v2("reference_position non dense : attendu exactement ",
+                      "0..", nrow(terr) - 1L)
+  }
+  chaine <- function(nom, requis) {
+    v <- as.character(terr[[nom]])
+    if (any(grepl("[\r\n\t]", v[!is.na(v)]))) {
+      fail_reference_v2("colonne « ", nom,
+                        " » : caractère de contrôle (TAB/LF/CR) interdit")
+    }
+    if (requis && (anyNA(v) || any(!nzchar(v)))) {
+      fail_reference_v2("colonne « ", nom,
+                        " » : valeurs non vides requises partout")
+    }
+    if (!requis && any(!is.na(v) & !nzchar(v))) {
+      fail_reference_v2("colonne « ", nom,
+                        " » : chaîne vide interdite (NA = absent)")
+    }
+    v
+  }
+  type <- chaine("territory_type", TRUE)
+  id <- chaine("territory_id", TRUE)
+  nom <- chaine("name", TRUE)
+  departement <- chaine("department_id", FALSE)
+  epci <- chaine("epci_id", FALSE)
+  densite <- chaine("density_class_code", FALSE)
+  littoral <- chaine("littoral_code", FALSE)
+  inconnus <- setdiff(unique(type), REFERENCE_V2_TYPES)
+  if (length(inconnus)) {
+    fail_reference_v2("territory_type inconnu : ",
+                      paste(inconnus, collapse = ", "),
+                      " — attendu : ",
+                      paste(REFERENCE_V2_TYPES, collapse = ", "))
+  }
+  if (anyDuplicated(id)) {
+    fail_reference_v2("territory_id en doublon : ",
+                      paste(unique(id[duplicated(id)]), collapse = ", "))
+  }
+  # Contrat par type (§1.3 de la note #1358) : la classification est une
+  # propriété des communes (R4), chaque appartenance non NULL pointe un
+  # territoire du bon type, présent dans ce même fichier.
+  est_commune <- type == "commune"
+  sans_densite <- id[est_commune & is.na(densite)]
+  if (length(sans_densite)) {
+    fail_reference_v2("commune(s) sans classe de densité (obligatoire, R4) : ",
+                      paste(sans_densite, collapse = ", "))
+  }
+  densite_inconnue <- id[est_commune & !is.na(densite) &
+                         !(densite %in% as.character(1:7))]
+  if (length(densite_inconnue)) {
+    fail_reference_v2("classe de densité hors domaine 1–7 pour : ",
+                      paste(densite_inconnue, collapse = ", "))
+  }
+  sans_littoral <- id[est_commune & is.na(littoral)]
+  if (length(sans_littoral)) {
+    fail_reference_v2("commune(s) sans code littoral (C/NC, obligatoire, ",
+                      "R4) : ", paste(sans_littoral, collapse = ", "))
+  }
+  littoral_inconnu <- id[est_commune & !is.na(littoral) &
+                         !(littoral %in% c("C", "NC"))]
+  if (length(littoral_inconnu)) {
+    fail_reference_v2("code littoral hors domaine C/NC pour : ",
+                      paste(littoral_inconnu, collapse = ", "))
+  }
+  non_commune_classee <- id[!est_commune & (!is.na(densite) |
+                                            !is.na(littoral))]
+  if (length(non_commune_classee)) {
+    fail_reference_v2("classification (densité/littoral) portée par un ",
+                      "non-commune : ",
+                      paste(non_commune_classee, collapse = ", "))
+  }
+  # Les appartenances par type.
+  defaut <- function(cond_global, cond_ligne, ...) {
+    fautifs <- id[cond_global & cond_ligne]
+    if (length(fautifs)) {
+      fail_reference_v2(paste0(..., collapse = ""), " : ",
+                        paste(fautifs, collapse = ", "))
+    }
+  }
+  defaut(est_commune, is.na(departement),
+         "commune sans département")
+  defaut(type == "epci", is.na(departement),
+         "EPCI sans département (pluralité du producteur requise)")
+  defaut(type == "epci", !is.na(epci),
+         "EPCI portant un epci_id (l'appartenance EPCI ne concerne que ",
+         "les communes)")
+  defaut(type == "departement", is.na(departement) |
+           departement != id,
+         "département sans department_id égal à son propre id")
+  defaut(type == "departement", !is.na(epci),
+         "département portant un epci_id")
+  defaut(type == "region", !is.na(departement) | !is.na(epci),
+         "région portant une appartenance (département/EPCI requis NA)")
+  # Intégrité référentielle interne.
+  ids_dep <- id[type == "departement"]
+  faux_dep <- id[!is.na(departement) & !(departement %in% ids_dep)]
+  if (length(faux_dep)) {
+    fail_reference_v2("department_id ne désignant aucun département du ",
+                      "fichier pour : ", paste(faux_dep, collapse = ", "))
+  }
+  ids_epci <- id[type == "epci"]
+  faux_epci <- id[!is.na(epci) & !(epci %in% ids_epci)]
+  if (length(faux_epci)) {
+    fail_reference_v2("epci_id ne désignant aucun EPCI du fichier pour : ",
+                      paste(faux_epci, collapse = ", "))
+  }
+  data.frame(
+    reference_position = seq.int(0L, nrow(terr) - 1L),
+    territory_type = type,
+    territory_id = id,
+    name = nom,
+    department_id = departement,
+    epci_id = epci,
+    density_class_code = densite,
+    littoral_code = littoral,
+    stringsAsFactors = FALSE
+  )
+}
+
+# Le cœur UNIQUE de validation/normalisation : territoires + descripteur
+# (avec ou sans reference_version) → forme canonique complète, version
+# comprise. Si le descripteur fourni porte une version, elle doit égaler
+# celle recalculée (64 hex) — c'est le contrôle d'intégrité qui rend un
+# fichier falsifié illisible.
+normaliser_reference_v2 <- function(territoires, descripteur) {
+  if (!is.list(descripteur) || is.data.frame(descripteur)) {
+    fail_reference_v2("descripteur : liste attendue")
+  }
+  champs_connus <- c("format_version", "reference_version",
+                     "territory_count", "sets", "sources")
+  inconnus <- setdiff(names(descripteur), champs_connus)
+  if (length(inconnus)) {
+    fail_reference_v2("champ(s) inconnu(s) dans le descripteur : ",
+                      paste(inconnus, collapse = ", "))
+  }
+  manquants <- setdiff(setdiff(champs_connus, "reference_version"),
+                       names(descripteur))
+  if (length(manquants)) {
+    fail_reference_v2("champ(s) manquant(s) dans le descripteur : ",
+                      paste(manquants, collapse = ", "))
+  }
+  format <- descripteur$format_version
+  if (length(format) != 1L || is.na(format) || format != REFERENCE_V2_FORMAT) {
+    fail_reference_v2("format_version non pris en charge : ",
+                      paste(format, collapse = ", "),
+                      " (attendu : ", REFERENCE_V2_FORMAT, ")")
+  }
+  terr <- normaliser_territoires_reference(territoires)
+  compte <- descripteur$territory_count
+  if (length(compte) != 1L || is.na(compte) ||
+      as.integer(compte) != nrow(terr)) {
+    fail_reference_v2("territory_count incohérent : descripteur ",
+                      paste(compte, collapse = ", "),
+                      ", fichier ", nrow(terr), " territoires")
+  }
+  ensembles <- normaliser_ensembles_reference(descripteur$sets, terr)
+  sources <- normaliser_sources_reference(descripteur$sources)
+  version <- version_canonique_reference(terr, ensembles)
+  fournie <- descripteur$reference_version
+  if (!is.null(fournie)) {
+    if (length(fournie) != 1L || is.na(fournie) ||
+        !grepl("^[0-9a-f]{64}$", as.character(fournie))) {
+      fail_reference_v2("reference_version invalide (SHA-256 hex attendu)")
+    }
+    if (!identical(as.character(fournie), version)) {
+      fail_reference_v2("reference_version incohérente : descripteur ",
+                        as.character(fournie), ", recalculée ", version)
+    }
+  }
+  list(
+    territoires = terr,
+    descripteur = list(
+      format_version = REFERENCE_V2_FORMAT,
+      reference_version = version,
+      territory_count = as.integer(nrow(terr)),
+      sets = ensembles,
+      sources = sources
+    )
+  )
+}
+
+# `valider_reference_v2(reference)` : LA validation publique (une seule
+# implémentation, derrière `normaliser_reference_v2()`). Entrée : liste
+# list(territoires, descripteur) — le descripteur DOIT porter sa
+# reference_version (format relu d'un fichier, ou forme produite par
+# l'adaptateur) ; elle est recalculée et comparée. Retour : la forme
+# canonique normalisée.
+valider_reference_v2 <- function(reference) {
+  if (!is.list(reference) || is.data.frame(reference) ||
+      !all(c("territoires", "descripteur") %in% names(reference))) {
+    fail_reference_v2("forme attendue : list(territoires, descripteur)")
+  }
+  inconnus <- setdiff(names(reference), c("territoires", "descripteur"))
+  if (length(inconnus)) {
+    fail_reference_v2("champ(s) inconnu(s) dans la forme : ",
+                      paste(inconnus, collapse = ", "))
+  }
+  normaliser_reference_v2(reference$territoires, reference$descripteur)
+}
+
+# --- Les cinq sources de provenance -------------------------------------------
+# Dérivées des constantes existantes, jamais recomputées ni inventées :
+# les trois manifestes (epci INSEE, grille de densité, liste littorale
+# DREAL) fournissent id/vintage/dates/licence ; le snapshot Geo-API donne
+# sa date de récupération ; l'épingle de population communale donne son
+# année par son nom de fichier épinglé. Attribution : aucune constante ne
+# la déclare pour ces sources — NA honnête. L'épingle de population n'a ni
+# date ni licence déclarées dans le code : champs null (la Forme commune
+# admet une observation_date absente, #1356 Q3).
+
+entree_source_manifest <- function(manifest, id) {
+  lignes <- manifest[manifest$id == id, , drop = FALSE]
+  if (nrow(lignes) != 1L) {
+    fail_reference_v2("source « ", id, " » introuvable ou ambiguë dans ",
+                      "son manifeste épinglé")
+  }
+  ligne <- lignes[1L, , drop = FALSE]
+  list(source_id = ligne$id, vintage_id = ligne$vintage,
+       observation_date = date_seule_reference(ligne$date_reference),
+       publication_date = date_seule_reference(ligne$date_publication),
+       license = ligne$licence, attribution = NA_character_)
+}
+
+entree_source_epci_geo_api <- function() {
+  chemin <- system.file("extdata", EPCI_GEO_API_FICHIER, package = "lusk")
+  if (!nzchar(chemin) || !file.exists(chemin)) {
+    chemin <- file.path("inst", "extdata", EPCI_GEO_API_FICHIER)
+  }
+  if (!file.exists(chemin)) {
+    fail_reference_v2("snapshot Geo-API introuvable : ", chemin)
+  }
+  snapshot <- jsonlite::fromJSON(chemin, simplifyVector = FALSE)
+  recuperee <- snapshot$retrieved_at
+  if (length(recuperee) != 1L || is.na(recuperee) ||
+      !grepl("^\\d{4}-\\d{2}-\\d{2}$", as.character(recuperee))) {
+    fail_reference_v2("snapshot Geo-API invalide : retrieved_at absent ",
+                      "ou mal formé")
+  }
+  list(source_id = sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
+       vintage_id = as.character(recuperee),
+       observation_date = as.Date(as.character(recuperee)),
+       publication_date = as.Date(NA_character_),
+       license = NA_character_, attribution = NA_character_)
+}
+
+entree_source_population_pin <- function() {
+  list(source_id = sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER),
+       vintage_id = sub(".*_([0-9]{4})\\..*$", "\\1",
+                        POPULATION_COMMUNES_FICHIER),
+       observation_date = as.Date(NA_character_),
+       publication_date = as.Date(NA_character_),
+       license = NA_character_, attribution = NA_character_)
+}
+
+sources_reference_v2 <- function() {
+  list(
+    entree_source_manifest(MANIFEST_DEMOGRAPHIE, "epci"),
+    entree_source_manifest(MANIFEST_CLASSES_DENSITE,
+                           "classe_densite_communale"),
+    entree_source_manifest(MANIFEST_CLASSES_LITTORAL,
+                           "classe_littorale_communale"),
+    entree_source_epci_geo_api(),
+    entree_source_population_pin()
+  )
+}
+
+# --- Adaptateur depuis la référence canonique du producteur -------------------
+
+# `reference_v2_depuis_canonique(reference)` : l'adaptateur PUR depuis la
+# sortie du producteur canonique (`reference_territoires()`, compute.R —
+# colonnes territoire/type/nom/departement/epci, plus les classifications
+# classe_densite_code et littoral_code quand elles sont appliquées).
+# La forme de transition SANS colonnes de classification est refusée (R4) :
+# une référence v2 sans densité/littoral serait un appauvrissement silencieux.
+# Les colonnes de libellés et le classement source littoral, si présents,
+# sont ignorés (R2 — jamais portés). L'ordre est canonicalisé ici (blocs de
+# type, puis id en collation C) et les positions assignées ; la pluralité
+# départementale des EPCI et les classifications arrivent toutes calculées
+# du producteur — l'adaptateur ne recalcule rien.
+reference_v2_depuis_canonique <- function(reference) {
+  if (!is.data.frame(reference)) {
+    fail_reference_v2("référence canonique : tableau attendu (sortie de ",
+                      "reference_territoires())")
+  }
+  requis <- c("territoire", "type", "nom", "departement", "epci",
+              "classe_densite_code", "littoral_code")
+  manquants <- setdiff(requis, names(reference))
+  if (length(manquants)) {
+    fail_reference_v2("référence canonique sans classification(s) : ",
+                      "colonne(s) absente(s) : ",
+                      paste(manquants, collapse = ", "),
+                      " — la forme de transition ne fait pas une ",
+                      "référence v2 (R4)")
+  }
+  terr <- data.frame(
+    territory_type = as.character(reference$type),
+    territory_id = as.character(reference$territoire),
+    name = as.character(reference$nom),
+    department_id = as.character(reference$departement),
+    epci_id = as.character(reference$epci),
+    density_class_code = as.character(reference$classe_densite_code),
+    littoral_code = as.character(reference$littoral_code),
+    stringsAsFactors = FALSE
+  )
+  rang <- match(terr$territory_type, REFERENCE_V2_TYPES)
+  if (anyNA(rang)) {
+    fail_reference_v2("type de territoire inconnu dans la référence ",
+                      "canonique : ",
+                      paste(unique(terr$territory_type[is.na(rang)]),
+                            collapse = ", "))
+  }
+  o <- order(rang, terr$territory_id, method = "radix")
+  terr <- terr[o, , drop = FALSE]
+  terr <- data.frame(
+    reference_position = seq.int(0L, nrow(terr) - 1L),
+    terr[, REFERENCE_V2_COLONNES[-1], drop = FALSE],
+    stringsAsFactors = FALSE
+  )
+  rownames(terr) <- NULL
+  ensembles <- list(list(
+    set_id = "tous_territoires",
+    membres = terr$territory_id
+  ))
+  for (type in REFERENCE_V2_TYPES) {
+    membres <- terr$territory_id[terr$territory_type == type]
+    if (length(membres)) {
+      ensembles <- c(ensembles, list(list(
+        set_id = unname(REFERENCE_V2_SLUG_PAR_TYPE[[type]]),
+        membres = membres
+      )))
+    }
+  }
+  descripteur <- list(format_version = REFERENCE_V2_FORMAT,
+                      territory_count = as.integer(nrow(terr)),
+                      sets = ensembles,
+                      sources = sources_reference_v2())
+  normaliser_reference_v2(terr, descripteur)
+}
+
+# --- Descripteur JSON (fichier) -------------------------------------------------
+
+descripteur_json_reference <- function(canon) {
+  d <- canon$descripteur
+  list(
+    format_version = d$format_version,
+    reference_version = d$reference_version,
+    territory_count = d$territory_count,
+    sets = lapply(d$sets, function(jeu) {
+      list(set_id = jeu$set_id, members = I(jeu$membres))
+    }),
+    sources = lapply(d$sources, function(s) {
+      list(source_id = s$source_id, vintage_id = s$vintage_id,
+           observation_date = date_ou_na(s$observation_date),
+           publication_date = date_ou_na(s$publication_date),
+           license = if (is.na(s$license)) NA else s$license,
+           attribution = if (is.na(s$attribution)) NA else s$attribution)
+    })
+  )
+}
+
+# --- Écrivain -------------------------------------------------------------------
+
+# `ecrire_reference_v2(reference, repertoire)` : valide, écrit la paire
+# Parquet + descripteur sous
+# `<repertoire>/reference_territoires/<hash>.parquet[.descriptor.json]`
+# (mêmes mécaniques que la Forme commune : staging dans le répertoire de
+# destination, hash SHA-256 des deux fichiers, poses jamais-écraser via
+# `ecrire_atomique()`, `courant.txt` mis à jour atomiquement). Le
+# répertoire par défaut est celui de la Forme commune
+# (`repertoire_formes_v2()`, publication_v2.R — une seule résolution).
+# N'écrase ni ne supprime jamais un fichier posé. Retour : liste
+# (chemin, descripteur_chemin, hash, reference_version, territoires,
+# ensembles, forme).
+ecrire_reference_v2 <- function(reference,
+                                repertoire = repertoire_formes_v2()) {
+  canon <- valider_reference_v2(reference)
+  d <- canon$descripteur
+  repertoire_res <- file.path(repertoire, REFERENCE_V2_REPERTOIRE_ID)
+  dir.create(repertoire_res, recursive = TRUE, showWarnings = FALSE)
+  staging <- tempfile(pattern = ".reference-territoires-",
+                      fileext = ".parquet", tmpdir = repertoire_res)
+  staging_json <- tempfile(pattern = ".reference-territoires-",
+                           fileext = ".descriptor.json",
+                           tmpdir = repertoire_res)
+  on.exit(unlink(c(staging, staging_json)), add = TRUE)
+  nanoparquet::write_parquet(canon$territoires, staging)
+  json <- jsonlite::toJSON(descripteur_json_reference(canon),
+                           auto_unbox = TRUE, na = "null", pretty = TRUE)
+  writeLines(json, staging_json)
+  hash <- sha256_fichier(c(staging, staging_json))
+  final <- file.path(repertoire_res, paste0(hash, ".parquet"))
+  final_json <- file.path(repertoire_res, paste0(hash, ".descriptor.json"))
+  ecrire_atomique(function(tmp) file.copy(staging, tmp), final,
+                  ecraser = FALSE)
+  ecrire_atomique(function(tmp) file.copy(staging_json, tmp), final_json,
+                  ecraser = FALSE)
+  if (!identical(sha256_fichier(c(final, final_json)), hash)) {
+    fail_reference_v2("fichier existant incohérent avec son hash : ",
+                      final)
+  }
+  ecrire_atomique(function(tmp) writeLines(hash, tmp),
+                  file.path(repertoire_res, "courant.txt"))
+  list(chemin = final, descripteur_chemin = final_json, hash = hash,
+       reference_version = d$reference_version,
+       territoires = nrow(canon$territoires),
+       ensembles = length(d$sets),
+       forme = canon)
+}
+
+# --- Lecteur ----------------------------------------------------------------------
+
+# `lire_reference_v2(chemin)` : lit la paire Parquet + descripteur et rend
+# la forme canonique validée (même validation que l'écrivain — une seule
+# implémentation). Si le nom de fichier est un hash de contenu (64 hex),
+# il est revérifié contre les octets relus : un fichier falsifié est
+# refusé avant même la validation de contenu.
+lire_reference_v2 <- function(chemin) {
+  if (!file.exists(chemin)) {
+    fail_reference_v2("Référence introuvable : ", chemin)
+  }
+  chemin_desc <- sub("\\.parquet$", ".descriptor.json", chemin)
+  if (identical(chemin_desc, chemin)) {
+    fail_reference_v2("le chemin doit finir par .parquet : ", chemin)
+  }
+  if (!file.exists(chemin_desc)) {
+    fail_reference_v2("descripteur introuvable : ", chemin_desc)
+  }
+  souche <- sub("\\.parquet$", "", basename(chemin))
+  if (grepl("^[0-9a-f]{64}$", souche)) {
+    hash <- sha256_fichier(c(chemin, chemin_desc))
+    if (!identical(souche, hash)) {
+      fail_reference_v2("hash incohérent avec le nom de fichier : ",
+                        souche, " ≠ ", hash)
+    }
+  }
+  desc <- jsonlite::fromJSON(chemin_desc, simplifyVector = FALSE)
+  brut <- nanoparquet::read_parquet(chemin)
+  ensembles <- lapply(desc$sets, function(jeu) {
+    list(set_id = jeu$set_id,
+         membres = as.character(unlist(jeu$members)))
+  })
+  sources <- lapply(desc$sources, function(s) {
+    list(source_id = s$source_id, vintage_id = s$vintage_id,
+         observation_date = s$observation_date,
+         publication_date = s$publication_date,
+         license = s$license, attribution = s$attribution)
+  })
+  descripteur <- list(format_version = desc$format_version,
+                      reference_version = desc$reference_version,
+                      territory_count = desc$territory_count,
+                      sets = ensembles, sources = sources)
+  valider_reference_v2(list(territoires = as.data.frame(brut),
+                            descripteur = descripteur))
+}
