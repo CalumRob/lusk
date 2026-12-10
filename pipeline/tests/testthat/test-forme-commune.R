@@ -471,18 +471,33 @@ test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
   bloc <- regmatches(sql, regexpr("(?s)CREATE TABLE territory \\(.*?\\);",
                                   sql, perl = TRUE))
   expect_length(bloc, 1L)
-  # Ordre exact des colonnes de la table = ordre de la référence (position
-  # entière puis textes), aucune ne porte de CHECK : le validateur R est le
-  # seul propriétaire du contrat, comme densité/littoral.
-  positions <- vapply(REFERENCE_V2_COLONNES, function(colonne) {
-    pos <- regexpr(paste0("\\b", colonne, "\\b"), bloc, perl = TRUE)[1]
-    expect_true(pos > 0, info = colonne)
-    pos
-  }, 0L)
-  expect_true(!is.unsorted(positions))
-  for (colonne in REFERENCE_V2_COLONNES[-1]) {
-    expect_true(grepl(paste0("\\b", colonne, "\\s+text\\b"), bloc,
-                      perl = TRUE), info = colonne)
+  # EXACTEMENT les colonnes de la référence, dans l'ordre (forme-commune.md :
+  # « Ce sont exactement les colonnes de la table `territory` ») : ni colonne
+  # en trop ni manquante dans le DDL. Analyse : le corps de la table, la
+  # contrainte UNIQUE retirée (sa virgule interne fausserait le découpage),
+  # puis une entrée par colonne — premier mot = nom, reste = définition.
+  corps <- sub("(?s).*CREATE TABLE territory \\(", "",
+               sub("\\);\\s*$", "", bloc), perl = TRUE)
+  corps <- sub("UNIQUE\\s*\\([^)]*\\)", "", corps, perl = TRUE)
+  entrees <- trimws(strsplit(corps, ",", fixed = TRUE)[[1]])
+  entrees <- entrees[nzchar(entrees)]
+  noms_ddl <- sub("\\s+.*$", "", entrees)
+  expect_identical(noms_ddl, REFERENCE_V2_COLONNES)
+  # Types : position entière (PK), le reste en text — et les sept
+  # appartenances sont NULLABLE (aucun NOT NULL), sans CHECK nulle part
+  # dans le bloc : le validateur R est le seul propriétaire du contrat,
+  # comme densité/littoral.
+  expect_true(grepl("^reference_position\\s+int\\b", entrees[[1]],
+                    perl = TRUE))
+  for (entree in entrees[-1]) {
+    expect_true(grepl("\\s+text(\\s|$)", entree, perl = TRUE),
+                info = entree)
+  }
+  for (colonne in COLONNES_APPARTENANCES) {
+    definition <- entrees[noms_ddl == colonne]
+    expect_length(definition, 1L)
+    expect_false(grepl("\\bNOT\\s+NULL\\b", definition, perl = TRUE),
+                 info = colonne)
   }
   expect_false(grepl("\\bCHECK\\b", bloc))
   # La tranche appartenances vient de l'unique déclaration (#1397).

@@ -1,6 +1,6 @@
 # Publication v2 en base (#1356 PR2) — palier 2 opt-in : PostgreSQL LOCAL
 # uniquement (127.0.0.1/localhost, base lusk_it_*), activé par LUSK_V2_TEST_DB=1.
-# Chaque test crée un schéma v2t_<aléatoire> dans lusk_it_v2, y installe
+# Chaque test crée un schéma v2t_1397_<aléatoire> dans lusk_it_v2, y installe
 # v2-schema.sql via installer_schema_v2(), charge la référence fixture par
 # charger_reference_v2() (helper-reference-v2.R), publie des Formes communes
 # synthétiques construites en test avec l'écrivain, puis exige l'égalité
