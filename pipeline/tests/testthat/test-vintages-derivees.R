@@ -85,7 +85,8 @@ test_that("toute source à base dérivée attestée porte au moins une horloge (
   # comme publication. Aucune ligne attestée ne peut sortir SANS horloge —
   # c'est ce que refuse `verifier_horloges_vintage` (compute.R) côté payload.
   cache <- tempfile("cache-horloges-")
-  dir.create(file.path(cache, ".digests"), recursive = TRUE)
+  dir.create(cache, recursive = TRUE)
+  dir.create(dossier_digests_cache(cache), recursive = TRUE, showWarnings = FALSE)
   on.exit(unlink(cache, recursive = TRUE))
   m <- tibble::tribble(
     ~id, ~source, ~url, ~fichier, ~vintage, ~date_reference, ~date_publication,

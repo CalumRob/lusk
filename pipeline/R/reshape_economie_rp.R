@@ -156,7 +156,7 @@ normaliser_emploi_rp <- function(long, reference) {
 # et l'assemblage, eux, le sont sur la forme réelle (test-reshape-economie-rp.R).
 construire_donnees_brut_emploi_rp <- function(cache = "data/raw",
                                               sortie = "data/processed/economie/rp_emploi.rds") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 

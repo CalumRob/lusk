@@ -411,7 +411,7 @@ publier_economie <- function(donnees, cache = "data/raw", vintages = NULL,
   reference <- exiger_reference_territoires(reference, "publier_economie")
   if (is.null(vintages)) vintages <- vintages_economie()
 
-  base_epci <- lire_epci(file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx"))
+  base_epci <- lire_epci(file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"))
   analytiques <- construire_analytiques_economie(donnees, base_epci,
                                                  artefact_egss(),
                                                  sortie = sortie_analytiques)

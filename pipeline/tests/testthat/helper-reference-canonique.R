@@ -77,7 +77,7 @@ reference_canonique_minimale_test <- function() {
 reference_cache_seam_test <- function(cache, noms_epci_geo_api = NULL) {
   # Le mapping Geo API réel ne connaît pas les SIREN synthétiques des fixtures :
   # on garde les LIBEPCI de la base mockée (le contrat public est hors boucle).
-  chemin <- file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx")
+  chemin <- file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")
   # Les seams mockent souvent `lire_epci` SANS déposer le fichier : on tente
   # d'abord le lecteur (mocké ou réel), puis la base synthétique du helper
   # (jamais les lignes de faits du thème).

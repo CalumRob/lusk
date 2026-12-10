@@ -199,7 +199,7 @@ normaliser_consoenaf <- function(table_conso) {
 # construire_territoires_milieux consomme.
 construire_donnees_milieux <- function(cache = "data/raw",
                                        sortie = "data/processed/milieux/consoenaf_communes.rds") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
 
   # la base des EPCI est partagée entre les thèmes : le manifeste du thème la
@@ -758,7 +758,7 @@ decouper_id_ocsge <- function(ids) {
 construire_donnees_ocsge <- function(cache = "data/raw",
                                      communes,
                                      sortie = "data/processed/milieux/ocsge_communes.rds") {
-  extrait <- file.path(cache, "extracted", "ocsge")
+  extrait <- file.path(dossier_extrait_cache(cache), "ocsge")
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!"code_insee_du_departement" %in% names(communes)) {
     stop("La couche des communes doit porter code_insee_du_departement (le ",

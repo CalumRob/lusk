@@ -249,7 +249,7 @@ passage_cog_lenient <- function(codes, mappe) {
 # amenagements_cyclables la consomme (strict côté breton, lénient côté
 # non-breton — ADR-0016). Retour : la table {code_2022, code_2025}, triée.
 construire_mappe_cog_bretagne <- function(chemin_zip) {
-  extrait <- file.path(dirname(chemin_zip), "extracted")
+  extrait <- dossier_extrait_cache(dirname(chemin_zip))
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   suppressWarnings(
     utils::unzip(chemin_zip, exdir = extrait, overwrite = FALSE)

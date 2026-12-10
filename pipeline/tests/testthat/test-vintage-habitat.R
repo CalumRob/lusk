@@ -85,7 +85,7 @@ test_that("la date de pull attestée des DPE vient du lockfile, pas du mtime du 
 # invention. Le contrat compute.R refuse un fait sans aucune horloge.
 attester_dpe <- function(cache, acquired_at = "2026-11-18",
                          vintage = "2026-11", lock = NULL) {
-  dir.create(file.path(cache, ".digests"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(cache, recursive = TRUE, showWarnings = FALSE)
   for (id in MANIFEST_HABITAT_DPE$id) {
     f <- MANIFEST_HABITAT_DPE$fichier[MANIFEST_HABITAT_DPE$id == id]
     cible <- file.path(cache, f)

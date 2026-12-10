@@ -909,7 +909,7 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
   reference <- exiger_reference_territoires(reference, "publier_mobilite")
   if (is.null(vintages)) vintages <- vintages_mobilite()
 
-  base_epci <- lire_epci(file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx"))
+  base_epci <- lire_epci(file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"))
   analytiques <- construire_analytiques_mobilite(donnees, base_epci,
                                                   sortie = sortie_analytiques,
                                                   classes_densite = classes_densite,

@@ -385,7 +385,7 @@ lire_epci <- function(chemin) {
 
 construire_donnees_brut <- function(cache = "data/raw",
                                     sortie = "data/processed/communes_brut.rds") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 

@@ -80,7 +80,7 @@ extraire_voitures <- function(long) {
 # cube DS_RP_LOGEMENT_PRINC. Non testé dans la boucle (il lit le vrai fichier) ;
 # le pivot (extraire_voitures) est testé sur la forme réelle.
 lire_voitures_communes <- function(chemin_zip) {
-  extrait <- file.path(dirname(chemin_zip), "extracted")
+  extrait <- dossier_extrait_cache(dirname(chemin_zip))
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   suppressWarnings(
     utils::unzip(chemin_zip, exdir = extrait, overwrite = FALSE)

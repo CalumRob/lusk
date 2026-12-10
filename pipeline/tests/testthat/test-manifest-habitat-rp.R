@@ -81,7 +81,7 @@ test_that("MANIFEST_HABITAT_RP passe par download_sources en mode cron (mock)", 
 
   # le téléchargement est mocké : un vrai zip, jamais de réseau
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip_habitat(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip_habitat(), cible),
     .package = "lusk"
   )
 
@@ -103,7 +103,7 @@ test_that("MANIFEST_HABITAT_RP : idempotent — un fichier intact n'est pas re-t
 
   tire <- FALSE
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       tire <<- TRUE
       writeBin(mini_zip_habitat(), cible)
     },
@@ -128,7 +128,7 @@ test_that("MANIFEST_HABITAT_RP : un téléchargement corrompu est re-télécharg
 
   # le téléchargement est mocké : il écrit un vrai zip
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip_habitat(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip_habitat(), cible),
     .package = "lusk"
   )
 

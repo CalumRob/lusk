@@ -161,7 +161,8 @@ test_that("le vintage ORT vient de l'actualisation maximale des lignes lues (#11
   expect_equal(lire_ort(fixture)$actualisation, c("2026-10-02", "2026-11-05"))
   expect_identical(deriver_actualisation_ort(fixture), as.Date("2026-11-05"))
   cache <- tempfile("cache-ort-")
-  dir.create(file.path(cache, ".digests"), recursive = TRUE)
+  dir.create(cache, recursive = TRUE)
+  dir.create(dossier_digests_cache(cache), recursive = TRUE, showWarnings = FALSE)
   fichier <- "programmes-ort-vintage-fixture.xlsx"
   file.copy(fixture, file.path(cache, fichier))
 
@@ -425,4 +426,38 @@ test_that("resoudre_source refuse bruyamment de remplacer un fichier corrompu ex
   )
   expect_equal(appels, 0)  # tirer jamais appelé : aucun unlink silencieux
   expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
+})
+
+test_that("les sidecars de digests vivent à côté du cache, jamais dedans (#1381)", {
+  racine <- tempfile("digests-hors-cache-")
+  cache <- file.path(racine, "raw")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(racine, recursive = TRUE))
+
+  chemin_egal <- function(a, b) {
+    expect_identical(
+      normalizePath(a, winslash = "/", mustWork = FALSE),
+      normalizePath(b, winslash = "/", mustWork = FALSE)
+    )
+  }
+  chemin_egal(dossier_digests_cache(cache), file.path(racine, ".digests-cache"))
+  chemin_egal(
+    chemin_digest_cache("flux", cache),
+    file.path(racine, ".digests-cache", "flux.json")
+  )
+  chemin_egal(
+    chemin_digests_cache(cache),
+    file.path(racine, ".digests-cache", NOM_DIGESTS)
+  )
+  chemin_egal(dossier_extrait_cache(cache), file.path(racine, "extracted"))
+
+  digest <- list(
+    source_id = "flux", url = "https://example.invalid/flux",
+    sha256 = "abc123", fichier = "flux.bin"
+  )
+  ecrire_digest_cache(digest, cache)
+  expect_true(file.exists(file.path(racine, ".digests-cache", "flux.json")))
+  expect_false(file.exists(file.path(cache, ".digests", "flux.json")))
+  lu <- lire_digest_cache("flux", cache)
+  expect_identical(lu$source_id, "flux")
 })

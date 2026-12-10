@@ -289,7 +289,7 @@ lire_dictionnaire_flores <- function(chemin) {
 # forme réelle (test-reshape-economie-flores.R).
 construire_donnees_brut_flores <- function(cache = "data/raw",
                                            sortie = "data/processed/economie") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
 
