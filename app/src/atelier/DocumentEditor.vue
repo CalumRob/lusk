@@ -573,13 +573,18 @@ const toolbarActions = {
     // entrées du document se resynchronisent comme les textes auto (#1369).
     syncFigureDefaults(ed)
   },
-  /** Le repère d'un axe du Nuage (#1369 r15) : son emplacement, jamais les encodages. */
+  /** Le repère d'un axe (#1369 r19) : Nuage → emplacement de la spec ; Barres → emplacement de la part Barres, jamais les encodages. */
   setFigureRepere: (axe: 'x' | 'y', repere: FigureRepere | null) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
     const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    if (spec.bars) {
+      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, { reperes: { [axe]: repere } }) } })
+      syncFigureDefaults(ed)
+      return
+    }
     const reperes: NonNullable<CahierFigureSpec['reperes']> = { ...(spec.reperes ?? {}) }
     if (repere) reperes[axe] = repere
     else delete reperes[axe]

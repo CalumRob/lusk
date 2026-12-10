@@ -491,7 +491,7 @@ function appliquerVariableRepere(cellule: FigureCell) {
   const axe = variableRepereAxe.value
   variableRepereOuvert.value = false
   const courant = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
-  const slot = courant?.reperes?.[axe]
+  const slot = courant?.bars ? courant.bars.reperes?.[axe] : courant?.reperes?.[axe]
   editorRef.value?.toolbarActions.setFigureRepere(axe, {
     cellule,
     ...(slot?.label ? { label: slot.label } : {}),

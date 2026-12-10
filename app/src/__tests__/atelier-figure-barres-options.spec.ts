@@ -215,6 +215,35 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('Barres : un repère variable appliqué par le sélecteur atterrit dans la part Barres et se dessine (#1369 r19)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    const specDe = () => {
+      let trouve: any = null
+      vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+      return trouve
+    }
+    // Chemin du dialogue « Choisir une variable… » : l'action du sélecteur.
+    vm.toolbarActions.setFigureRepere('y', { cellule: cell, axis: 'y' })
+    await settle()
+    expect(specDe().reperes).toBeUndefined()
+    expect(specDe().bars.reperes).toEqual({ y: { cellule: cell, axis: 'y' } })
+    // Dessiné sur la valeur servie du territoire lié au Cahier (région par défaut ici : 5).
+    expect(wrapper.find('[data-repere]').exists()).toBe(true)
+    const ligneY = wrapper.find('[data-repere] line')
+    expect(ligneY.attributes('y1')).toBe(ligneY.attributes('y2'))
+    // Bascule d'orientation : la variable suit l'axe de mesure.
+    vm.toolbarActions.setFigureBars({ orientation: 'lignes' })
+    await settle()
+    expect(specDe().bars.reperes).toEqual({ x: { cellule: cell, axis: 'x' } })
+    const ligneX = wrapper.find('[data-repere] line')
+    expect(ligneX.attributes('x1')).toBe(ligneX.attributes('x2'))
+    // Retour en fixe par le même chemin d'action.
+    vm.toolbarActions.setFigureRepere('x', { value: 3, axis: 'x' })
+    await settle()
+    expect(specDe().bars.reperes).toEqual({ x: { value: 3, axis: 'x' } })
+    wrapper.unmount()
+  })
+
   it('un « Valider » qui change la Couleur purge ses couleurs héritées ; la même Cellule les garde (#1369 r15)', async () => {
     const { wrapper, vm } = await monter([figureNuage])
     const specDe = () => {
