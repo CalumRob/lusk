@@ -196,13 +196,23 @@ construire_crosswalk_littoral <- function(source, communes,
   crosswalk[CROSSWALK_LITTORAL_COLUMNS]
 }
 
-# publier_classes_littoral ------------------------------------------------------
-# Joint le crosswalk validé sur le squelette territorial. Le crosswalk doit
-# couvrir EXACTEMENT les communes canoniques : une commune manquante, un code
-# dupliqué ou inconnu, un code hors domaine C/NC, un classement incohérent ou
-# une classification portée par un non-commune échouent fort. Les non-communes
-# portent NA (miroir des classes de densité).
-publier_classes_littoral <- function(territoires, crosswalk) {
+# joindre_classification_communale ---------------------------------------------
+# LA plomberie partagée des classifications communales (densité, littoral,
+# appartenances #1397) : détection de la clé territoire/code, refus d'un
+# rattachement dupliqué, jointure gauche, refus d'une classification portée
+# par un non-commune et d'une commune restée sans classification, NA sur les
+# non-communes. Les messages restent ceux de chaque classification (les
+# closures `erreur_*` les portent) ; les validations PROPRES à chaque
+# classification (domaines, registres, cohérence catégorie/code) restent
+# chez l'appelant, AVANT l'appel. `colonne_sans_classification` désigne la
+# colonne dont le NA post-jointure signe une commune absente du
+# rattachement — pour les appartenances, `bv_id`, obligatoire par zonage.
+joindre_classification_communale <- function(territoires, rattachements,
+                                             colonnes,
+                                             erreur_doublon,
+                                             colonne_sans_classification = NULL,
+                                             erreur_sans_classification = NULL,
+                                             erreur_non_commune = NULL) {
   cle_territoire <- if ("territoire" %in% names(territoires)) {
     "territoire"
   } else if ("code" %in% names(territoires)) {
@@ -210,20 +220,44 @@ publier_classes_littoral <- function(territoires, crosswalk) {
   } else {
     stop("Territoires invalides : aucune clé code/territoire.", call. = FALSE)
   }
+  if (anyDuplicated(rattachements$cle)) {
+    erreur_doublon(unique(rattachements$cle[duplicated(rattachements$cle)]))
+  }
+  publies <- dplyr::left_join(
+    territoires, rattachements, by = stats::setNames("cle", cle_territoire)
+  )
+  if (!is.null(erreur_non_commune)) {
+    porteuses <- publies[[cle_territoire]][
+      publies$type != "commune" &
+        rowSums(!is.na(publies[, colonnes, drop = FALSE])) > 0
+    ]
+    if (length(porteuses) > 0L) erreur_non_commune(porteuses)
+  }
+  if (!is.null(colonne_sans_classification)) {
+    sans <- publies[[cle_territoire]][
+      publies$type == "commune" &
+        is.na(publies[[colonne_sans_classification]])
+    ]
+    if (length(sans) > 0L) erreur_sans_classification(sans)
+  }
+  non_communes <- publies$type != "commune"
+  publies[non_communes, colonnes] <- NA_character_
+  publies
+}
+
+# publier_classes_littoral ------------------------------------------------------
+# Joint le crosswalk validé sur le squelette territorial. Le crosswalk doit
+# couvrir EXACTEMENT les communes canoniques : une commune manquante, un code
+# dupliqué ou inconnu, un code hors domaine C/NC, un classement incohérent ou
+# une classification portée par un non-commune échouent fort. Les non-communes
+# portent NA (miroir des classes de densité).
+publier_classes_littoral <- function(territoires, crosswalk) {
   requis <- c("code_commune", "littoral_code", "littoral_classement_source")
   manquants <- setdiff(requis, names(crosswalk))
   if (length(manquants) > 0L) {
     stop(
       "Crosswalk littoral invalide : colonne(s) absente(s) : ",
       paste(manquants, collapse = ", "), ".",
-      call. = FALSE
-    )
-  }
-  if (anyDuplicated(crosswalk$code_commune)) {
-    doublons <- unique(crosswalk$code_commune[duplicated(crosswalk$code_commune)])
-    stop(
-      "Crosswalk littoral invalide : doublon communal pour ",
-      paste(doublons, collapse = ", "), ".",
       call. = FALSE
     )
   }
@@ -255,48 +289,36 @@ publier_classes_littoral <- function(territoires, crosswalk) {
     )
   }
 
-  communes <- as.character(territoires[[cle_territoire]][
-    territoires$type == "commune"
-  ])
-  extra <- setdiff(crosswalk$code_commune, communes)
-  # #1056 : le crosswalk est construit sur l'univers canonique ENTIER (1 202
-  # codes épinglés), tandis qu'un thème plus étroit ne porte que les communes
-  # qu'il mesure (Milieux : 1 200 — les deux îles absentes de conso-com.csv).
-  # Un code canonique absent du frame est donc LÉGITIME : il ne doit être ni
-  # inventé en fait, ni traité comme une erreur. Seule une classification
-  # portée par un territoire non-commune du frame échoue fort.
-  non_communes <- intersect(extra, as.character(territoires[[cle_territoire]]))
-  if (length(non_communes) > 0L) {
-    stop(
-      "Crosswalk littoral invalide : classification littorale pour un territoire non-commune : ",
-      paste(non_communes, collapse = ", "), ".",
-      call. = FALSE
-    )
-  }
-  sans_classification <- setdiff(communes, crosswalk$code_commune)
-  if (length(sans_classification) > 0L) {
-    stop(
-      "Crosswalk littoral invalide : commune(s) ",
-      paste(sans_classification, collapse = ", "),
-      " sans classification littorale.",
-      call. = FALSE
-    )
-  }
-
   rattachements <- tibble::tibble(
     cle = as.character(crosswalk$code_commune),
     littoral_code = codes,
     littoral_classement_source = classements
   )
-  publies <- dplyr::left_join(
-    territoires, rattachements, by = stats::setNames("cle", cle_territoire)
+  # #1056 : le crosswalk est construit sur l'univers canonique ENTIER (1 202
+  # codes épinglés), tandis qu'un thème plus étroit ne porte que les communes
+  # qu'il mesure (Milieux : 1 200 — les deux îles absentes de conso-com.csv).
+  # Un code canonique absent du frame est donc LÉGITIME : la jointure gauche
+  # l'ignore. Seule une classification portée par un non-commune du frame, ou
+  # une commune du frame restée sans code, échoue fort (helper partagé).
+  joindre_classification_communale(
+    territoires, rattachements,
+    c("littoral_code", "littoral_classement_source"),
+    erreur_doublon = function(doublons) {
+      stop("Crosswalk littoral invalide : doublon communal pour ",
+           paste(doublons, collapse = ", "), ".", call. = FALSE)
+    },
+    colonne_sans_classification = "littoral_code",
+    erreur_sans_classification = function(sans) {
+      stop("Crosswalk littoral invalide : commune(s) ",
+           paste(sans, collapse = ", "),
+           " sans classification littorale.", call. = FALSE)
+    },
+    erreur_non_commune = function(non_communes) {
+      stop("Crosswalk littoral invalide : classification littorale pour ",
+           "un territoire non-commune : ",
+           paste(non_communes, collapse = ", "), ".", call. = FALSE)
+    }
   )
-  non_communes <- publies$type != "commune"
-  publies[non_communes, c(
-    "littoral_code",
-    "littoral_classement_source"
-  )] <- NA_character_
-  publies
 }
 
 # codes_communes ----------------------------------------------------------------
