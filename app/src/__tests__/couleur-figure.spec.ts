@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FigureModel } from '@/cahier/figure/grammar'
 import {
-  categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure,
+  categoriesFigure, paletteCategorielleFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure,
 } from '@/cahier/figure/couleurFigure'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
@@ -65,6 +65,47 @@ describe('couleurFigure (#1336)', () => {
     expect(categoriesFigure(spec({ encodings: { x: cell, y: cell } }), modele())).toEqual([])
   })
 
+  it('une Figure de Barres est catégorielle : ses catégories sont les clés de sa légende, couleur enregistrée par clé (#1369)', () => {
+    const barresSpec = spec({
+      prereglage: 'barres',
+      mark: 'bar',
+      encodings: {},
+      colours: { categories: { 'cle-voiture': '#123456' } },
+      bars: {
+        bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false,
+        nameSource: 'cellule', colourSource: 'cellule',
+      },
+    })
+    const model = modele({
+      bars: {
+        legend: [
+          { key: 'cle-voiture', label: 'Voiture', color: paletteCategorielleFigure()[0], missing: false },
+          { key: 'cle-velo', label: 'Vélo', color: paletteCategorielleFigure()[1], missing: false },
+        ],
+      },
+    } as never)
+    expect(typeCouleurFigure(barresSpec, model)).toBe('categoriel')
+    expect(categoriesFigure(barresSpec, model)).toEqual([
+      { key: 'cle-voiture', label: 'Voiture', color: '#123456' },
+      { key: 'cle-velo', label: 'Vélo', color: paletteCategorielleFigure()[1] },
+    ])
+    // Sans modèle composé, rien n'est listé : une couleur enregistrée pour une
+    // clé non montrée reste dans la spec, jamais affichée en code brut (#1369 r7).
+    expect(categoriesFigure(barresSpec, null)).toEqual([])
+
+    const apresBascule = spec({
+      ...barresSpec,
+      bars: { ...barresSpec.bars!, colourSource: 'territoire' },
+      colours: { categories: { '35238': '#654321' } },
+    })
+    const modeleCellules = modele({
+      bars: { legend: [{ key: 'cle-voiture', label: 'Voiture', color: '#111111', missing: false }] },
+    } as never)
+    expect(categoriesFigure(apresBascule, modeleCellules).map((c) => c.key)).toEqual(['cle-voiture'])
+    expect(apresBascule.colours?.categories).toEqual({ '35238': '#654321' })
+  })
+
   it('specAvecCouleurs écrit puis retire échelle et catégories', () => {
     const base = spec()
     const avecEchelle = specAvecCouleurs(base, { scale: { preset: 'terracotta', mode: 'classes', classes: 5 } })
@@ -76,14 +117,41 @@ describe('couleurFigure (#1336)', () => {
     expect(base.colours).toBeUndefined() // aucune mutation de l'entrée
   })
 
-  it('specSansEncodage retire la Couleur et son échelle, pas celles des autres', () => {
-    const base = spec({ colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 }, mark: '#000' } })
+  it('specSansEncodage retire la Couleur, son échelle ET ses catégories, pas les autres', () => {
+    const base = spec({ colours: { scale: { preset: 'terracotta', mode: 'classes', classes: 5 }, categories: { A: '#111111' }, mark: '#000' } })
     const sansX = specSansEncodage(base, 'x')
     expect(sansX.encodings.x).toBeUndefined()
     expect(sansX.colours?.scale).toBeDefined()
+    expect(sansX.colours?.categories).toEqual({ A: '#111111' })
     const sansCouleur = specSansEncodage(base, 'colour')
     expect(sansCouleur.encodings.colour).toBeUndefined()
     expect(sansCouleur.colours).toEqual({ mark: '#000' })
     expect(base.encodings.colour).toBeDefined()
+    expect(base.colours?.categories).toEqual({ A: '#111111' })
+  })
+
+  it('est catégorielle pour une source référence, toujours (#1369 r17)', () => {
+    const ref = spec({ encodings: { x: cell, y: cell, colour: { kind: 'reference', attribute: 'littoral' } } })
+    expect(typeCouleurFigure(ref, modele())).toBe('categoriel')
+    expect(categoriesFigure(ref, modele({
+      legend: { visible: true, entries: [{ key: 'C', label: 'Littorale', marker: 'dot', color: '#111111' }] },
+    })).map((c) => c.key)).toEqual(['C'])
+  })
+
+  it('changer la Cellule de Couleur par édition purge les couleurs héritées (#1369 r15)', () => {
+    const autreCellule = { resource: 'revenu', coordinates: { detail: 'median' } }
+    const avant = spec({ colours: { categories: { A: '#111111', B: '#222222' } } })
+    const apresNumerique = specApresEditionFigure(avant, spec({ encodings: { x: cell, y: cell, colour: autreCellule }, colours: { categories: { A: '#111111', B: '#222222' } } }))
+    expect(apresNumerique.colours).toBeUndefined()
+    // La variable héritée comptait pour catégorielle ; la nouvelle repart du défaut numérique.
+    expect(typeCouleurFigure(apresNumerique, modele({ colourLegend: LEGENDE_NUMERIQUE }))).toBe('numerique')
+    expect(categoriesFigure(apresNumerique, modele({ colourLegend: LEGENDE_NUMERIQUE }))).toEqual([])
+    // Même Cellule révalidée : le choix catégorique explicite survit.
+    const memeCellule = specApresEditionFigure(avant, spec({ colours: { categories: { A: '#111111', B: '#222222' } } }))
+    expect(memeCellule.colours?.categories).toEqual({ A: '#111111', B: '#222222' })
+    expect(typeCouleurFigure(memeCellule, modele())).toBe('categoriel')
+    // Retirer puis remettre une autre variable purge aussi.
+    const retiree = specApresEditionFigure(avant, spec({ encodings: { x: cell, y: cell }, colours: { categories: { A: '#111111' } } }))
+    expect(retiree.colours).toBeUndefined()
   })
 })

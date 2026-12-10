@@ -3,14 +3,20 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
-  Baseline, Bold, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, Highlighter, Image as ImageIcon,
+  ArrowDownWideNarrow, ArrowUpNarrowWide,
+  Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
   Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
   Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
-import { celluleLabel } from '@/atelier/celluleLabels'
+import { celluleLabel, celluleTexte, celluleUnit } from '@/atelier/celluleLabels'
+import { attributReference } from '@/cahier/figure/referencesCouleur'
+import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
+import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
+import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
@@ -22,7 +28,15 @@ import {
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
+  FIGURE_AFFICHER_TITRES_AXES_LABEL, FIGURE_ELEMENT_SOUS_TITRE_LABEL, FIGURE_ELEMENT_TITRE_LABEL, FIGURE_LEGENDE_LABEL, SOURCES_LABEL,
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
+  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
+  FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
+  FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
+  FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
+  FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
+  FIGURE_BARRES_LARGEUR_LABEL, FIGURE_BARRES_LARGEUR_FINE_LABEL, FIGURE_BARRES_LARGEUR_MOYENNE_LABEL, FIGURE_BARRES_LARGEUR_LARGE_LABEL,
 } from '@/cahier/content'
 import { FIGURE_PREREGLAGES } from '@/cahier/figure/prereglages'
 import { GROUPES_COULEURS_PREDEFINIES } from '@/cahier/palettesCouleurs'
@@ -60,6 +74,12 @@ const props = defineProps<{
   figureColourType?: 'numerique' | 'categoriel' | null
   figureColourDomain?: { min: number; max: number } | null
   figureDiscovery?: readonly { resource_id: string; label: string; cellule?: any }[]
+  /** L'étendue de l'axe des valeurs d'une Figure de Barres : la ligne de repère naît dedans. */
+  figureBarsAxis?: { minimum: number; maximum: number } | null
+  /** L'étendue de l'axe Y d'un Nuage : son repère naît en son milieu (#1369). */
+  figureYAxis?: { minimum: number; maximum: number } | null
+  /** L'étendue de l'axe X d'un Nuage : son repère peut basculer dessus (#1369 r15). */
+  figureXAxis?: { minimum: number; maximum: number } | null
 }>()
 const emit = defineEmits<{
   bold: []; italic: []; underline: []; bullet: []; ordered: []; undo: []; redo: []; table: [rows: number, cols: number]
@@ -82,10 +102,13 @@ const emit = defineEmits<{
   editFigure: [encoding?: FigureEncoding]
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
+  setFigureBars: [change: ChangementBarres]
+  setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
+  choisirVariableRepere: [axe: 'x' | 'y']
 }>()
 
 const ouvert = ref('')
-const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees']))
+const figureSectionsOuvertes = ref<Set<string>>(new Set(['donnees', 'barres', 'repere']))
 const figurePanelOpen = ref(false)
 const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
@@ -118,6 +141,61 @@ const figurePrereglageLabel = computed(() => {
 
 const figureSpec = computed(() => (props.figureAttrs?.spec ?? null) as CahierFigureSpec | null)
 
+/* ------------------------------------------------- barres (#1369) */
+
+const barsSpec = computed(() => figureSpec.value?.bars ?? null)
+const estFigureBarres = computed(() => figureSpec.value?.mark === 'bar' && barsSpec.value !== null)
+/** L'unité de la première barre : le verrou de la toile et l'échelle 0–100 %. */
+const uniteBarres = computed(() => {
+  const premier = barsSpec.value?.bars[0]?.segments[0]
+  if (!premier) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === premier.cell.resource)
+  return celluleUnit(ressource as any, premier.cell)
+})
+const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
+/** L'axe de mesure des Barres (#1369 r15) : colonnes → y, lignes → x. */
+const axeMesureBarres = computed(() => (barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
+/** Les axes qui portent un bloc repère : les deux pour un Nuage, l'axe de mesure pour les Barres. */
+const axesRepereDisponibles = computed(() => (estFigureBarres.value ? [axeMesureBarres.value] as const : ['x', 'y'] as const))
+function reperePourAxe(axe: 'x' | 'y'): FigureRepere | null {
+  return estFigureBarres.value
+    ? (axe === axeMesureBarres.value ? barsSpec.value?.reperes?.[axe] ?? null : null)
+    : figureSpec.value?.reperes?.[axe] ?? null
+}
+function repereUnitePourAxe(axe: 'x' | 'y'): string | null {
+  if (estFigureBarres.value) return uniteBarres.value
+  const celluleAxe = figureSpec.value?.encodings[axe]
+  if (!celluleAxe) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleAxe.resource)
+  return celluleUnit(ressource as any, celluleAxe)
+}
+function repereEtenduePourAxe(axe: 'x' | 'y') {
+  if (estFigureBarres.value) return props.figureBarsAxis ?? null
+  return axe === 'x' ? props.figureXAxis ?? null : props.figureYAxis ?? null
+}
+function onRepereChange(axe: 'x' | 'y', valeur: FigureRepere | null): void {
+  if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
+  else emit('setFigureRepere', axe, valeur)
+}
+/** Le libellé de la Cellule variable d'un axe, ou null en mode fixe (#1369 r16). */
+function repereCelluleLabel(axe: 'x' | 'y'): string | null {
+  const repere = reperePourAxe(axe)
+  if (!repere || !('cellule' in repere)) return null
+  const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === repere.cellule.resource)
+  return celluleTexte(ressource as any, repere.cellule)
+}
+/** « Choisir une variable… » remonte : le dialogue vit dans la vue (#1369 r16). */
+function onChoisirVariableRepere(axe: 'x' | 'y'): void {
+  emit('choisirVariableRepere', axe)
+}
+/** Bascule d'un axe (#1369 r16) : bouton toggle, l'allumage naît au milieu de l'axe. */
+function basculerRepere(axe: 'x' | 'y'): void {
+  if (reperePourAxe(axe)) onRepereChange(axe, null)
+  else onRepereChange(axe, { value: valeurRepereParDefaut(repereEtenduePourAxe(axe)), axis: axe })
+}
+
+function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
+
 const figureDisplay = computed(() => {
   const spec = figureSpec.value
   const d: Partial<FigureDisplay> = spec?.display ?? {}
@@ -142,8 +220,8 @@ const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? nul
 const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const paletteEchelle = computed(() => couleursEchelle(echelle.value))
-/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. */
-const categoriel = computed(() => props.figureColourType === 'categoriel')
+/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. Une Figure de Barres est toujours catégorielle (#1369). */
+const categoriel = computed(() => props.figureColourType === 'categoriel' || estFigureBarres.value)
 const teintesPerso = computed(() => teintesPersonnalisees(echelle.value))
 const teinteActive = ref(0)
 const reglagesOuverts = ref(false)
@@ -313,6 +391,7 @@ const paddingLabels: Record<string, string> = { none: 'Aucune', small: 'Petite',
 const encodingLabel = (enc: FigureEncoding): string => {
   const cell = figureSpec.value?.encodings?.[enc]
   if (!cell) return FIGURE_CHOISIR_LABEL
+  if ('kind' in cell) return attributReference(cell.attribute)?.label ?? FIGURE_CHOISIR_LABEL
   const res = (props.figureDiscovery ?? []).find((r) => r.resource_id === cell.resource)
   const lbl = celluleLabel(res as any, cell)
   return [lbl.resourceLabel, ...lbl.coordinateLabels].filter(Boolean).join(' · ') || FIGURE_CHOISIR_LABEL
@@ -393,6 +472,8 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('donnees')" class="ed-figure-section ed-figure-section--donnees" role="group" :aria-label="FIGURE_SECTION_DONNEES_LABEL">
               <p class="ed-figure-type">{{ figurePrereglageLabel }}</p>
+              <button v-if="estFigureBarres" type="button" class="ed-btn ed-btn--text ed-btn--bloc" data-barres-modifier @mousedown.prevent @click="emit('editFigure')">{{ FIGURE_BARRES_MODIFIER_LABEL }}</button>
+              <template v-else>
               <div v-for="enc in FIGURE_ENCODINGS" :key="enc" class="ed-figure-row-wrap">
                 <button
                   type="button"
@@ -414,6 +495,62 @@ const encodingLabel = (enc: FigureEncoding): string => {
                   @click="emit('removeFigureEncoding', enc as FigureEncoding)"
                 >{{ FIGURE_RETIRER_VARIABLE_LABEL }}</button>
               </div>
+              </template>
+            </div>
+          </div>
+
+          <div v-if="estFigureBarres" class="ed-figure-section-wrap" data-section-barres>
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('barres')" @mousedown.prevent @click="basculerSection('barres')">
+              <ChartColumn :size="14" />
+              <span class="ed-section-name">{{ FIGURE_SECTION_BARRES_LABEL }}</span>
+              <component :is="sectionOuverte('barres') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('barres')" class="ed-figure-section ed-figure-section--colonne" role="group" :aria-label="FIGURE_SECTION_BARRES_LABEL">
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_ORIENTATION_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_ORIENTATION_LABEL">
+                  <button type="button" class="ed-btn" data-orientation-barres="colonnes" :aria-pressed="barsSpec?.orientation === 'colonnes'" :aria-label="FIGURE_BARRES_COLONNES_LABEL" :title="FIGURE_BARRES_COLONNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'colonnes' })"><ChartColumn :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="ed-btn" data-orientation-barres="lignes" :aria-pressed="barsSpec?.orientation === 'lignes'" :aria-label="FIGURE_BARRES_LIGNES_LABEL" :title="FIGURE_BARRES_LIGNES_LABEL" @mousedown.prevent @click="changerBarres({ orientation: 'lignes' })"><ChartBar :size="16" aria-hidden="true" /></button>
+                </div>
+              </div>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_TRIER_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_TRIER_LABEL">
+                  <button type="button" class="ed-btn" data-tri="descendant" :aria-pressed="barsSpec?.sort === 'descendant'" :aria-label="FIGURE_BARRES_TRI_DESCENDANT_LABEL" :title="FIGURE_BARRES_TRI_DESCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'descendant' })"><ArrowDownWideNarrow :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="ed-btn" data-tri="ascendant" :aria-pressed="barsSpec?.sort === 'ascendant'" :aria-label="FIGURE_BARRES_TRI_ASCENDANT_LABEL" :title="FIGURE_BARRES_TRI_ASCENDANT_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'ascendant' })"><ArrowUpNarrowWide :size="16" aria-hidden="true" /></button>
+                  <button type="button" class="ed-btn" data-tri="manuel" :aria-pressed="barsSpec?.sort === 'manuel'" :aria-label="FIGURE_BARRES_TRI_MANUEL_LABEL" :title="FIGURE_BARRES_TRI_MANUEL_LABEL" @mousedown.prevent @click="changerBarres({ sort: 'manuel' })"><GripVertical :size="16" aria-hidden="true" /></button>
+                </div>
+              </div>
+
+              <button v-if="echellePourcentDisponible" type="button" class="ed-btn ed-btn--text" data-echelle-pourcent :aria-pressed="barsSpec?.percentScale ?? false" @mousedown.prevent @click="changerBarres({ percentScale: !barsSpec?.percentScale })">{{ FIGURE_BARRES_ECHELLE_POURCENT_LABEL }}</button>
+
+              <button v-if="barsSpec?.orientation === 'colonnes'" type="button" class="ed-btn ed-btn--text" data-etiquettes-inclinees :aria-pressed="barsSpec?.inclineLabels ?? false" @mousedown.prevent @click="changerBarres({ inclineLabels: !barsSpec?.inclineLabels })">{{ FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL }}</button>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_LARGEUR_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_LARGEUR_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="fine" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'fine'" @mousedown.prevent @click="changerBarres({ barWidth: 'fine' })">{{ FIGURE_BARRES_LARGEUR_FINE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="moyenne" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'moyenne'" @mousedown.prevent @click="changerBarres({ barWidth: 'moyenne' })">{{ FIGURE_BARRES_LARGEUR_MOYENNE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-largeur-barre="large" :aria-pressed="(barsSpec?.barWidth ?? 'moyenne') === 'large'" @mousedown.prevent @click="changerBarres({ barWidth: 'large' })">{{ FIGURE_BARRES_LARGEUR_LARGE_LABEL }}</button>
+                </div>
+              </div>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_NOM_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_NOM_SOURCE_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="cellule" :aria-pressed="barsSpec?.nameSource === 'cellule'" @mousedown.prevent @click="changerBarres({ nameSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-nom-source="territoire" :aria-pressed="barsSpec?.nameSource === 'territoire'" @mousedown.prevent @click="changerBarres({ nameSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
+                </div>
+              </div>
+
+              <div class="ed-field">
+                <span class="ed-panel__label">{{ FIGURE_BARRES_COULEUR_SOURCE_LABEL }}</span>
+                <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_COULEUR_SOURCE_LABEL">
+                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="cellule" :aria-pressed="barsSpec?.colourSource === 'cellule'" @mousedown.prevent @click="changerBarres({ colourSource: 'cellule' })">{{ FIGURE_BARRES_SOURCE_CELLULE_LABEL }}</button>
+                  <button type="button" class="ed-btn ed-btn--text" data-couleur-source="territoire" :aria-pressed="barsSpec?.colourSource === 'territoire'" @mousedown.prevent @click="changerBarres({ colourSource: 'territoire' })">{{ FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL }}</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -424,11 +561,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('afficher') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('afficher')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_AFFICHER_LABEL">
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.title" @change="emit('setFigureDisplay', 'title', ($event.target as HTMLInputElement).checked)" /> Titre</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.subtitle" @change="emit('setFigureDisplay', 'subtitle', ($event.target as HTMLInputElement).checked)" /> Sous-titre</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.axisTitles" @change="emit('setFigureDisplay', 'axisTitles', ($event.target as HTMLInputElement).checked)" /> Titres des axes</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.legend" @change="emit('setFigureDisplay', 'legend', ($event.target as HTMLInputElement).checked)" /> Légende</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.sources" @change="emit('setFigureDisplay', 'sources', ($event.target as HTMLInputElement).checked)" /> Sources</label>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureDisplay.title" @mousedown.prevent @click="emit('setFigureDisplay', 'title', !figureDisplay.title)">{{ FIGURE_ELEMENT_TITRE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureDisplay.subtitle" @mousedown.prevent @click="emit('setFigureDisplay', 'subtitle', !figureDisplay.subtitle)">{{ FIGURE_ELEMENT_SOUS_TITRE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">{{ FIGURE_AFFICHER_TITRES_AXES_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">{{ FIGURE_LEGENDE_LABEL }}</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">{{ SOURCES_LABEL }}</button>
             </div>
           </div>
 
@@ -468,16 +605,113 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('couleurs') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
-              <div v-if="!figureColourCell" class="ed-group" aria-label="Couleur">
+              <div v-if="!figureColourCell && !estFigureBarres" class="ed-group" aria-label="Couleur">
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" :aria-label="FIGURE_COULEUR_REPERE_LABEL" @mousedown.prevent @click="toggle('figureColor')">{{ FIGURE_COULEUR_REPERE_LABEL }} <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong)' }"></span></button>
               </div>
 
-              <div v-if="figureColourCell" class="ed-scale" aria-label="Échelle de couleur">
+              <!-- Panneaux de couleur DANS la section (#1369) : jamais flottants au pied
+                   de la boîte, où le défilement propre les cachait sous le pli. -->
+              <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
+                <div class="ed-swatches">
+                  <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
+                </div>
+                <div class="ed-panel__actions">
+                  <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
+                  <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @change="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
+                </div>
+              </div>
+
+              <div v-if="figureColourCell || estFigureBarres" class="ed-scale" aria-label="Échelle de couleur">
                 <div class="ed-field">
                   <span class="ed-panel__label">{{ FIGURE_TEINTES_LABEL }}</span>
                   <button type="button" class="ed-scale__barre" :aria-expanded="ouvert === 'figureScale'" :aria-label="FIGURE_TEINTES_LABEL" @mousedown.prevent @click="toggle('figureScale')">
                     <EchelleCouleurBar :colors="barreCouleurs" :mode="echelle.mode" compact />
                   </button>
+                </div>
+
+                <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
+                  <template v-if="!categoriel">
+                    <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
+                    <div class="ed-presets">
+                      <button
+                        v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
+                        :key="preset.id"
+                        type="button"
+                        class="ed-preset"
+                        :aria-pressed="echelle.preset === preset.id"
+                        @mousedown.prevent
+                        @click="choisirPreset(preset)"
+                      >
+                        <span class="ed-preset__label">{{ preset.label }}</span>
+                        <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
+                      </button>
+                    </div>
+                    <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
+                    <div class="ed-presets">
+                      <button
+                        v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
+                        :key="preset.id"
+                        type="button"
+                        class="ed-preset"
+                        :aria-pressed="echelle.preset === preset.id"
+                        @mousedown.prevent
+                        @click="choisirPreset(preset)"
+                      >
+                        <span class="ed-preset__label">{{ preset.label }}</span>
+                        <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
+                      </button>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <span class="ed-panel__label">{{ FIGURE_PALETTES_LABEL }}</span>
+                    <div class="ed-presets">
+                      <button
+                        v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
+                        :key="palette.id"
+                        type="button"
+                        class="ed-preset"
+                        @mousedown.prevent
+                        @click="choisirPalette(palette.id)"
+                      >
+                        <span class="ed-preset__label">{{ palette.label }}</span>
+                        <EchelleCouleurBar :colors="palette.colors" compact />
+                      </button>
+                    </div>
+                  </template>
+
+                  <button
+                    type="button"
+                    class="ed-preset ed-preset--custom"
+                    :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
+                    @mousedown.prevent
+                    @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
+                  >{{ FIGURE_PERSONNALISE_LABEL }}</button>
+                  <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
+                    <div class="ed-swatches">
+                      <button
+                        v-for="c in COULEURS_PREDEFINIES"
+                        :key="c.value"
+                        type="button"
+                        class="ed-swatch"
+                        :style="{ background: c.value }"
+                        :title="c.label"
+                        :aria-label="`${libelleTeinte(teinteActive)} : ${c.label}`"
+                        @mousedown.prevent
+                        @click="setTeinte(teinteActive, c.value)"
+                      />
+                    </div>
+                    <div class="ed-segmented ed-segmented--three">
+                      <button v-for="(teinte, index) in teintesPerso" :key="index" type="button" class="ed-btn ed-btn--text" :aria-pressed="teinteActive === index" @mousedown.prevent @click="teinteActive = index">
+                        {{ libelleTeinte(index) }} <span class="ed-swatch ed-swatch--inline" :style="{ background: teinte }"></span>
+                      </button>
+                    </div>
+                    <div class="ed-scale__colors">
+                      <label v-for="(teinte, index) in teintesPerso" :key="index" class="ed-custom-color">
+                        {{ libelleTeinte(index) }}
+                        <input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" />
+                      </label>
+                    </div>
+                  </template>
                 </div>
 
                 <template v-if="!categoriel">
@@ -522,118 +756,56 @@ const encodingLabel = (enc: FigureEncoding): string => {
                       <span>{{ cat.label }}</span>
                     </button>
                   </div>
+                  <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
+                    <div class="ed-swatches">
+                      <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
+                    </div>
+                    <div class="ed-panel__actions">
+                      <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
+                      <label class="ed-custom-color">Personnalisée… <input type="color" @change="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
+
+          <!-- Le repère partagé vit au même endroit pour tous les types de Figure (#1369). -->
+          <div class="ed-figure-section-wrap" data-section-repere>
+            <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('repere')" @mousedown.prevent @click="basculerSection('repere')">
+              <Minus :size="14" />
+              <span class="ed-section-name">{{ FIGURE_BARRES_REPERE_LABEL }}</span>
+              <component :is="sectionOuverte('repere') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
+            </button>
+            <div v-if="sectionOuverte('repere')" class="ed-figure-section" role="group" :aria-label="FIGURE_BARRES_REPERE_LABEL">
+              <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_REPERE_LABEL">
+                <button
+                  v-for="axe in axesRepereDisponibles"
+                  :key="axe"
+                  type="button"
+                  class="ed-btn ed-btn--text"
+                  :data-repere-bascule="axe"
+                  :aria-pressed="reperePourAxe(axe) !== null"
+                  @mousedown.prevent
+                  @click="basculerRepere(axe)"
+                >{{ axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL }}</button>
+              </div>
+              <BlocRepere
+                v-for="axe in axesRepereDisponibles.filter((a) => reperePourAxe(a))"
+                :key="axe"
+                :titre="axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL"
+                :repere="reperePourAxe(axe)!"
+                :unite="repereUnitePourAxe(axe)"
+                :axe="repereEtenduePourAxe(axe)"
+                :axis="axe"
+                :libelle-cellule="repereCelluleLabel(axe)"
+                @change="onRepereChange(axe, $event)"
+                @choisir-variable="onChoisirVariableRepere(axe)"
+              />
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-
-    <div v-if="isFigure && ouvert === 'figureColor'" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_REPERE_LABEL">
-      <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: figureMarkColor === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`Couleur du repère : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', c.value))" />
-        </div>
-      <div class="ed-panel__actions">
-        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureMarkColor', null))">Par défaut</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" :value="typeof figureMarkColor === 'string' && figureMarkColor.startsWith('#') ? figureMarkColor : '#57726f'" @change="emit('setFigureMarkColor', ($event.target as HTMLInputElement).value)" /></label>
-      </div>
-    </div>
-
-    <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
-      <div class="ed-swatches">
-          <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
-        </div>
-      <div class="ed-panel__actions">
-        <button type="button" class="ed-btn ed-btn--text" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, null))">Par défaut</button>
-        <label class="ed-custom-color">Personnalisée… <input type="color" @change="emit('setFigureCategoryColor', categorieOuverte as string, ($event.target as HTMLInputElement).value)" /></label>
-      </div>
-    </div>
-
-
-    <div v-if="isFigure && ouvert === 'figureScale'" class="ed-panel ed-panel--colors ed-panel--echelle" role="group" :aria-label="FIGURE_TEINTES_PANEL_LABEL">
-      <template v-if="!categoriel">
-        <span class="ed-panel__label">{{ FIGURE_ECHELLE_SEQUENTIELLE_LABEL }}</span>
-        <div class="ed-presets">
-          <button
-            v-for="preset in PRESETS_ECHELLES_SEQUENTIELLES"
-            :key="preset.id"
-            type="button"
-            class="ed-preset"
-            :aria-pressed="echelle.preset === preset.id"
-            @mousedown.prevent
-            @click="choisirPreset(preset)"
-          >
-            <span class="ed-preset__label">{{ preset.label }}</span>
-            <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-          </button>
-        </div>
-        <span class="ed-panel__label">{{ FIGURE_ECHELLE_DIVERGENTE_LABEL }}</span>
-        <div class="ed-presets">
-          <button
-            v-for="preset in PRESETS_ECHELLES_DIVERGENTES"
-            :key="preset.id"
-            type="button"
-            class="ed-preset"
-            :aria-pressed="echelle.preset === preset.id"
-            @mousedown.prevent
-            @click="choisirPreset(preset)"
-          >
-            <span class="ed-preset__label">{{ preset.label }}</span>
-            <EchelleCouleurBar :colors="apercuPreset(preset)" compact />
-          </button>
-        </div>
-      </template>
-      <template v-else>
-        <span class="ed-panel__label">{{ FIGURE_PALETTES_LABEL }}</span>
-        <div class="ed-presets">
-          <button
-            v-for="palette in PRESETS_PALETTES_CATEGORIELLES"
-            :key="palette.id"
-            type="button"
-            class="ed-preset"
-            @mousedown.prevent
-            @click="choisirPalette(palette.id)"
-          >
-            <span class="ed-preset__label">{{ palette.label }}</span>
-            <EchelleCouleurBar :colors="palette.colors" compact />
-          </button>
-        </div>
-      </template>
-
-      <button
-        type="button"
-        class="ed-preset ed-preset--custom"
-        :aria-pressed="!categoriel && echelle.preset === PRESET_PERSONNALISE"
-        @mousedown.prevent
-        @click="categoriel ? ouvrirPersonnaliseCategoriel() : choisirPersonnalise()"
-      >{{ FIGURE_PERSONNALISE_LABEL }}</button>
-      <template v-if="!categoriel && echelle.preset === PRESET_PERSONNALISE">
-        <div class="ed-swatches">
-          <button
-            v-for="c in COULEURS_PREDEFINIES"
-            :key="c.value"
-            type="button"
-            class="ed-swatch"
-            :style="{ background: c.value }"
-            :title="c.label"
-            :aria-label="`${libelleTeinte(teinteActive)} : ${c.label}`"
-            @mousedown.prevent
-            @click="setTeinte(teinteActive, c.value)"
-          />
-        </div>
-        <div class="ed-segmented ed-segmented--three">
-          <button v-for="(teinte, index) in teintesPerso" :key="index" type="button" class="ed-btn ed-btn--text" :aria-pressed="teinteActive === index" @mousedown.prevent @click="teinteActive = index">
-            {{ libelleTeinte(index) }} <span class="ed-swatch ed-swatch--inline" :style="{ background: teinte }"></span>
-          </button>
-        </div>
-        <div class="ed-scale__colors">
-          <label v-for="(teinte, index) in teintesPerso" :key="index" class="ed-custom-color">
-            {{ libelleTeinte(index) }}
-            <input type="color" :value="teinteHex(teinte, '#f2efe9')" @change="setTeinte(index, ($event.target as HTMLInputElement).value)" />
-          </label>
-        </div>
-      </template>
     </div>
 
     <div v-if="ouvert === 'textColor'" class="ed-panel ed-panel--colors" role="group" aria-label="Couleur du texte">
@@ -771,7 +943,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-figure-row:hover, .ed-figure-row:focus-visible { text-decoration: underline; outline: none; }
 .ed-figure-row__label { color: var(--editorial-muted, var(--muted, #666)); flex: 0 0 auto; }
 .ed-figure-row__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .ed-context-label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ed-group__label { display: inline-flex; align-items: center; color: var(--editorial-muted, var(--muted, #666)); padding: 0 2px; }
@@ -817,9 +988,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-field { display: grid; gap: 4px; min-width: 0; }
 .ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+/* La section Barres : une colonne, chaque champ dans les 210 px de la boîte. */
+.ed-figure-section--colonne { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
+.ed-btn--bloc { justify-content: flex-start; width: 100%; box-sizing: border-box; }
+.ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-segmented--three { grid-auto-columns: auto; }
 .ed-segmented--three .ed-btn { padding: 0 2px; font-size: 11px; letter-spacing: -0.01em; }
-.ed-field__input { width: 64px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
+.ed-field__input { width: 64px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
+.ed-field__input--fluide { width: 100%; max-width: 100%; }
 .ed-scale__colors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .ed-scale__colors .ed-custom-color { display: grid; gap: 2px; justify-items: start; font-size: 12px; color: var(--editorial-muted, var(--muted, #666)); }
 @media (max-width: 760px) {

@@ -1,0 +1,253 @@
+<script setup lang="ts">
+/**
+ * La toile de Barres (#1369) : une maquette vivante de la Figure.
+ *
+ * Le dessin est le même composant que la Figure rendue (`CahierBarChart`),
+ * en petit et interactif : cliquer une barre la sélectionne, la faire glisser
+ * la réordonne, « + » ferme l'axe. Le panneau montre la barre choisie (ses
+ * Cellules, leur territoire, « Empiler », « Retirer ») ; la recherche des
+ * indicateurs reste sous la toile, dans le choix des données.
+ */
+import { computed, ref, watch } from 'vue'
+import { ChartBar, ChartColumn } from 'lucide-vue-next'
+
+import {
+  FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_EMPILER_LABEL, FIGURE_BARRES_LIGNES_LABEL,
+  FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_RETIRER_LABEL,
+  FIGURE_BARRES_SANS_UNITE_LABEL, FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL,
+} from '@/cahier/content'
+import type { Territoire } from '@/payload/types'
+import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
+import MenuTerritoire from '@/cahier/MenuTerritoire.vue'
+import { definirLibelleBarre, definirTerritoire, deplacerBarreParIds, retirerSegment } from '@/cahier/figure/barres/brouillon'
+import { idBarre } from '@/cahier/figure/barres/types'
+import type { FigureBarsModel, FigureTerritoryBinding } from '@/cahier/figure/barres/types'
+import type { FigureBarsSpec } from '@/cahier/figure/types'
+
+const props = defineProps<{
+  spec: FigureBarsSpec
+  modele: FigureBarsModel | null
+  reference: readonly Territoire[]
+  cahier: Territoire | null
+  unite: string | null
+  loading: boolean
+  /** La barre que le prochain choix de Cellule remplira, nommée par son id. */
+  cible: { kind: 'nouvelle' } | { kind: 'segment'; barId: string }
+}>()
+
+const emit = defineEmits<{
+  'update:spec': [spec: FigureBarsSpec]
+  ajouter: []
+  empiler: [barId: string]
+}>()
+
+const MODELE_VIDE: FigureBarsModel = {
+  orientation: 'colonnes', sort: 'manuel', percentScale: false, inclineLabels: false, barWidth: 'moyenne', repere: null,
+  nameSource: 'cellule', colourSource: 'cellule', sharedName: '', unit: null,
+  minimum: 0, maximum: 1, ticks: [0, 1], bars: [], legend: [], emptyText: null,
+  toutesIndisponibles: true,
+}
+
+/** La sélection est un id de barre : le tri dessiné ne la déplace jamais. */
+const selection = ref<string | null>(null)
+watch(
+  () => props.spec.bars.map((barre, index) => idBarre(barre, index)),
+  (ids) => {
+    if (!ids.length) { selection.value = null; return }
+    if (selection.value === null || !ids.includes(selection.value)) selection.value = ids[ids.length - 1]!
+  },
+  { immediate: true },
+)
+
+const modeleAffiche = computed<FigureBarsModel>(() => props.modele ?? MODELE_VIDE)
+const indexChoisi = computed(() => (selection.value === null
+  ? -1
+  : props.spec.bars.findIndex((barre, index) => idBarre(barre, index) === selection.value)))
+const barreChoisie = computed(() => (indexChoisi.value < 0 ? null : props.spec.bars[indexChoisi.value] ?? null))
+const modeleChoisi = computed(() => (selection.value === null
+  ? null
+  : props.modele?.bars.find((barre) => (barre.id ?? barre.key) === selection.value) ?? null))
+
+const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
+function format(valeur: number): string { return nombre.format(valeur) }
+
+function valeurDe(segmentIndex: number): string {
+  const segment = modeleChoisi.value?.segments[segmentIndex]
+  if (!segment || segment.value === null) return props.loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL
+  return `${format(segment.value)}${segment.unit ? ` ${segment.unit}` : ''}`
+}
+
+function choisirOrientation(orientation: FigureBarsSpec['orientation']): void {
+  if (orientation === props.spec.orientation) return
+  emit('update:spec', { ...props.spec, orientation })
+}
+
+function surReordonnancement(deId: string, versId: string): void {
+  const ordreDessine = modeleAffiche.value.bars.map((barre) => barre.id ?? barre.key)
+  emit('update:spec', deplacerBarreParIds(props.spec, ordreDessine, deId, versId))
+  selection.value = deId
+}
+
+function surRetrait(barId: string, segmentIndex: number): void {
+  const derniere = ((indexChoisi.value >= 0 ? props.spec.bars[indexChoisi.value] : null)?.segments.length ?? 0) === 1
+  emit('update:spec', retirerSegment(props.spec, barId, segmentIndex))
+  if (derniere) selection.value = null
+}
+
+function surNomBarre(barId: string, libelle: string | null): void {
+  emit('update:spec', definirLibelleBarre(props.spec, barId, libelle))
+}
+
+function onTerritoire(barId: string | null, segmentIndex: number, binding: FigureTerritoryBinding): void {
+  if (barId === null) return
+  emit('update:spec', definirTerritoire(props.spec, barId, segmentIndex, binding))
+}
+
+function onTerritoireChoisi(barId: string | null, segmentIndex: number, territoire: Territoire): void {
+  onTerritoire(barId, segmentIndex, { kind: 'fixed', type: territoire.type, id: territoire.territoire })
+}
+
+/** Le nom du territoire d'un segment, pour le déclencheur du menu. */
+function libelleTerritoire(binding: FigureTerritoryBinding): string {
+  if (binding.kind === 'cahier') return FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL
+  return props.reference.find((t) => t.type === binding.type && t.territoire === binding.id)?.nom ?? binding.id
+}
+
+const menuOuvert = ref<string | null>(null)
+const menuAncre = ref<HTMLElement | null>(null)
+
+const noteCible = computed(() => {
+  const cible = props.cible
+  if (cible.kind !== 'segment') return "Le prochain indicateur choisi s'ajoutera au bout de l'axe."
+  const nom = props.modele?.bars.find((barre) => (barre.id ?? barre.key) === cible.barId)?.name
+  return nom
+    ? `Le prochain indicateur choisi s'empilera sur « ${nom} ».`
+    : 'Le prochain indicateur choisi s’empilera sur la barre choisie.'
+})
+</script>
+
+<template>
+  <div class="barres-canvas" data-barres-canvas :data-orientation="spec.orientation">
+    <div class="barres-canvas__entete">
+      <div class="barres-canvas__orientation" role="group" aria-label="Orientation">
+        <button
+          type="button"
+          class="barres-canvas__bouton"
+          data-orientation-barres="lignes"
+          :aria-pressed="spec.orientation === 'lignes'"
+          :aria-label="FIGURE_BARRES_LIGNES_LABEL"
+          :title="FIGURE_BARRES_LIGNES_LABEL"
+          @click="choisirOrientation('lignes')"
+        ><ChartBar :size="16" aria-hidden="true" /></button>
+        <button
+          type="button"
+          class="barres-canvas__bouton"
+          data-orientation-barres="colonnes"
+          :aria-pressed="spec.orientation === 'colonnes'"
+          :aria-label="FIGURE_BARRES_COLONNES_LABEL"
+          :title="FIGURE_BARRES_COLONNES_LABEL"
+          @click="choisirOrientation('colonnes')"
+        ><ChartColumn :size="16" aria-hidden="true" /></button>
+      </div>
+      <p class="barres-canvas__unite" data-unite>Unité : {{ unite ?? FIGURE_BARRES_SANS_UNITE_LABEL }}</p>
+    </div>
+
+    <div class="barres-canvas__dessin" data-dessin>
+      <CahierBarChart
+        :bars="modeleAffiche"
+        height="normal"
+        :height-px="170"
+        mode="lecteur"
+        interactive
+        :loading="loading"
+        :selected-bar="selection"
+        @select-bar="selection = $event"
+        @reorder="surReordonnancement"
+        @edit-bar-label="surNomBarre"
+        @add-bar="emit('ajouter')"
+      />
+    </div>
+
+    <section v-if="barreChoisie && selection !== null" class="barres-canvas__panneau" data-panneau :aria-label="`Barre ${indexChoisi + 1}`">
+      <header class="barres-canvas__panneau-entete">
+        <span class="barres-canvas__panneau-titre">{{ modeleChoisi?.name || `Barre ${indexChoisi + 1}` }}</span>
+        <span class="barres-canvas__panneau-total" data-total>
+          {{ modeleChoisi?.total === null || modeleChoisi?.total === undefined
+            ? (loading ? '…' : FIGURE_BARRES_NON_DISPONIBLE_LABEL)
+            : format(modeleChoisi!.total!) }}
+        </span>
+        <button type="button" class="barres-canvas__action" @click="emit('empiler', selection)">{{ FIGURE_BARRES_EMPILER_LABEL }}</button>
+      </header>
+      <ul class="barres-canvas__segments">
+        <li
+          v-for="(segment, segmentIndex) in barreChoisie.segments"
+          :key="segmentIndex"
+          class="barres-canvas__segment"
+          :data-segment="`${indexChoisi}-${segmentIndex}`"
+        >
+          <span class="barres-canvas__segment-nom">{{ modeleChoisi?.segments[segmentIndex]?.cellLabel ?? '' }}</span>
+          <span class="barres-canvas__segment-valeur" data-valeur>{{ valeurDe(segmentIndex) }}</span>
+          <span class="barres-canvas__territoire">
+            <button
+              type="button"
+              class="barres-canvas__territoire-bouton"
+              data-territoire-declencheur
+              aria-haspopup="menu"
+              :aria-expanded="menuOuvert === `${selection}:${segmentIndex}`"
+              :aria-label="`Territoire : ${libelleTerritoire(segment.territory)}`"
+              @click="menuAncre = $event.currentTarget as HTMLElement; menuOuvert = menuOuvert === `${selection}:${segmentIndex}` ? null : `${selection}:${segmentIndex}`"
+            >{{ libelleTerritoire(segment.territory) }}</button>
+            <MenuTerritoire
+              v-if="menuOuvert === `${selection}:${segmentIndex}`"
+              :territoires="reference"
+              teleporte
+              :ancre="menuAncre"
+              :libelle-cahier="`${FIGURE_BARRES_TERRITOIRE_DEFAUT_LABEL}${cahier ? ` (${cahier.nom})` : ''}`"
+              :cahier-actif="segment.territory.kind === 'cahier'"
+              :actif="segment.territory.kind === 'fixed' ? segment.territory.id : null"
+              @choisir-cahier="onTerritoire(selection, segmentIndex, { kind: 'cahier' })"
+              @choisir="(territoire: Territoire) => onTerritoireChoisi(selection, segmentIndex, territoire)"
+              @fermer="menuOuvert = null"
+            />
+          </span>
+          <button
+            type="button"
+            class="barres-canvas__action"
+            :aria-label="`${FIGURE_BARRES_RETIRER_LABEL} ${modeleChoisi?.segments[segmentIndex]?.cellLabel ?? ''}`"
+            @click="surRetrait(selection, segmentIndex)"
+          >{{ FIGURE_BARRES_RETIRER_LABEL }}</button>
+        </li>
+      </ul>
+    </section>
+    <p v-else class="barres-canvas__hint">Sélectionnez une barre du dessin pour régler ses Cellules.</p>
+
+    <p class="barres-canvas__cible" aria-live="polite">{{ noteCible }}</p>
+  </div>
+</template>
+
+<style scoped>
+.barres-canvas { display: grid; gap: var(--space-2, 8px); min-width: 0; border: 1px solid color-mix(in srgb, var(--cahier-default) 22%, transparent); padding: var(--space-2, 8px); }
+.barres-canvas__entete { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.barres-canvas__orientation { display: inline-flex; gap: 4px; }
+.barres-canvas__bouton { min-height: 1.9rem; padding: 0.15rem 0.6rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 30%, transparent); background: transparent; color: inherit; font: 500 0.85rem/1.3 var(--font-body); cursor: pointer; }
+.barres-canvas__bouton[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.barres-canvas__unite { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+.barres-canvas__dessin { min-width: 0; }
+.barres-canvas__panneau { min-width: 0; display: grid; gap: 4px; padding: 6px; border: 1px solid color-mix(in srgb, var(--cahier-default) 16%, transparent); background: color-mix(in srgb, var(--paper) 92%, var(--cahier-default)); }
+.barres-canvas__panneau-entete { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.barres-canvas__panneau-titre { font: 600 0.9rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 8rem; }
+.barres-canvas__panneau-total { font: 600 0.9rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.barres-canvas__segments { min-width: 0; list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.barres-canvas__segment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px dashed color-mix(in srgb, var(--cahier-default) 18%, transparent); }
+.barres-canvas__segment-nom { font: 400 0.82rem/1.3 var(--font-body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 7rem; }
+.barres-canvas__segment-valeur { font: 500 0.82rem/1.3 var(--font-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.barres-canvas__territoire { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.barres-canvas__territoire-bouton { max-width: 14rem; min-height: 1.8rem; padding: 0 0.4rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 25%, transparent); background: transparent; color: inherit; font: 400 0.8rem/1.2 var(--font-body); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barres-canvas__action { min-height: 1.8rem; padding: 0 0.5rem; border: 1px solid color-mix(in srgb, var(--cahier-default) 35%, transparent); background: transparent; color: var(--text-secondary); font: 500 0.78rem/1.2 var(--font-body); cursor: pointer; }
+.barres-canvas__action:hover { color: var(--red); border-color: var(--red); }
+.barres-canvas__hint, .barres-canvas__cible { margin: 0; color: var(--text-secondary); font: var(--type-figure-legend); }
+@media (max-width: 760px) {
+  .barres-canvas__territoire { flex: 1 1 9rem; }
+  .barres-canvas__territoire-bouton { width: 100%; max-width: 100%; text-align: left; }
+}
+</style>

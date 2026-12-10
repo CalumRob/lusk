@@ -10,6 +10,7 @@ import { isRecord } from '@/payload/semanticRows'
 import { FIGURE_ALIGNMENTS, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark } from './figure/types'
 import { SOURCES_LABEL } from './content'
 import { emptyDocument, type CahierDocument, type CahierNode, type CahierMark , nextFigureId } from './document'
+import { attributReference } from './figure/referencesCouleur'
 
 /* ------------------------------------------------------------------ v1/v2 */
 
@@ -47,9 +48,16 @@ function legacyFigureInvalidPath(value: unknown): string | null {
       typeof rows.level !== 'string' || !FIGURE_LEVELS.includes(rows.level as FigureLevel)) return 'figure.rows'
   const encodings = value.encodings
   if (!isRecord(encodings) || !hasOnlyKeys(encodings, ['x', 'y', 'size', 'colour'])) return 'figure.encodings'
-  for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
+  for (const encoding of ['x', 'y', 'size'] as const) {
     const cell = encodings[encoding]
     if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
+  }
+  // Parité avec le schéma courant : la Couleur admet un attribut de référence (#1369 r17).
+  const colour = encodings.colour
+  if (colour !== undefined && !isFigureCell(colour)
+    && !(isRecord(colour) && hasOnlyKeys(colour, ['kind', 'attribute']) && colour.kind === 'reference'
+      && typeof colour.attribute === 'string' && attributReference(colour.attribute))) {
+    return 'figure.encodings.colour'
   }
   const display = value.display
   if (!isRecord(display) || !hasOnlyKeys(display, ['title', 'subtitle', 'axisTitles', 'legend', 'sources']) ||

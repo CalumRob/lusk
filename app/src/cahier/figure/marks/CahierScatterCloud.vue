@@ -13,6 +13,8 @@ import CahierFigureFrame from '@/fiche/prototype/CahierFigureFrame.vue'
 import CahierFigureAxes from '@/fiche/prototype/CahierFigureAxes.vue'
 import CahierFigureAxisLabels from '@/fiche/prototype/CahierFigureAxisLabels.vue'
 import CahierFigureTooltip from '@/fiche/prototype/CahierFigureTooltip.vue'
+import RepereFigure from '../repere/RepereFigure.vue'
+import type { FigureRepereAxis } from '../repere/types'
 import CahierActionButton from '@/fiche/prototype/CahierActionButton.vue'
 import { formaterNombreFR } from '@/payload/selectors'
 import {
@@ -20,6 +22,7 @@ import {
   rotatedAxisTitleRail,
   wrapRotatedAxisTitle,
 } from '../cahierAxisTitle'
+import { measureAxisTitle } from '../cahierAxisTitleMesure'
 import {
   nearestScatterPoint,
   scatterAxisTitleGeometry,
@@ -59,6 +62,8 @@ const props = withDefaults(defineProps<{
   describe: (point: P) => CahierScatterTooltipContent
   /** Reference lines at data values, drawn clipped to the plot. */
   references?: readonly CahierScatterReference[]
+  /** Les repères par axe (#1369 r15) : une ligne par emplacement présent, au-dessus des points. */
+  reperes?: { x?: { axis: FigureRepereAxis; value: number; label?: string } | null; y?: { axis: FigureRepereAxis; value: number; label?: string } | null } | null
   /** Text drawn beside the first focal point; null draws none. */
   focalText?: string | null
   /** Values the full-view domain must contain. */
@@ -88,6 +93,7 @@ const props = withDefaults(defineProps<{
   domainStep?: number
 }>(), {
   references: () => [],
+  reperes: null,
   focalText: null,
   domainKey: undefined,
   emptyText: '',
@@ -108,6 +114,7 @@ const maxScroll = ref(0)
 const localUid = (props.uid as string | undefined) || ('scatter-' + Math.random().toString(36).slice(2, 10))
 const tooltipId = `cahier-scatter-tooltip-${localUid}`
 const clipId = `cahier-scatter-clip-${localUid}`
+const clipMarqueursId = `cahier-scatter-clip-marqueurs-${localUid}`
 const selectedKey = ref<string | null>(null)
 const pinnedKey = ref<string | null>(null)
 const zoom = ref(CAHIER_SCATTER_ZOOM_MIN)
@@ -131,32 +138,6 @@ onBeforeUnmount(() => observer?.disconnect())
 const baseGeometry = computed(() => scatterGeometry(renderedWidth.value, props.plotHeight))
 const plotHeight = computed(() => baseGeometry.value.height - baseGeometry.value.margin.top - baseGeometry.value.margin.bottom)
 
-let titleContext: CanvasRenderingContext2D | null | undefined
-let titleTracking = 0
-let titleMeasuresTracking = false
-/** Measured in the figure-label font; a stable estimate where canvas is absent. */
-function measureAxisTitle(text: string): number {
-  if (titleContext === undefined) {
-    const canvas = typeof document === 'undefined' ? null : document.createElement('canvas')
-    titleContext = canvas?.getContext('2d') ?? null
-    if (titleContext && typeof getComputedStyle === 'function') {
-      const style = getComputedStyle(document.documentElement)
-      const family = style.getPropertyValue('--font-figure-label').trim() || 'sans-serif'
-      titleContext.font = `400 12px ${family}`
-      const tracking = style.getPropertyValue('--type-figure-label-tracking').trim()
-      const em = Number.parseFloat(tracking)
-      if (tracking.endsWith('em') && Number.isFinite(em)) titleTracking = em * 12
-      titleMeasuresTracking = 'letterSpacing' in titleContext
-      if (titleMeasuresTracking) {
-        (titleContext as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${titleTracking}px`
-      }
-    }
-  }
-  if (!titleContext) return text.length * 7.2
-  const measured = titleContext.measureText(text).width
-  return measured + (titleMeasuresTracking ? 0 : text.length * titleTracking)
-}
-
 const yTitleLayout = computed(() => wrapRotatedAxisTitle(
   props.yTitle,
   Math.max(1, plotHeight.value - 12),
@@ -173,6 +154,20 @@ const geometry = computed(() => {
   }
 })
 const plotWidth = computed(() => geometry.value.width - geometry.value.margin.left - geometry.value.margin.right)
+/**
+ * Débordement maximal d'un marqueur (focal : rayon 6 + trait 3/2 = 7,5) : les
+ * marqueurs se clipent au tracé élargi de ce marge, borné au viewBox — un
+ * point aux bornes du domaine reste entier sans changer ni domaine ni ticks.
+ */
+const MARQUEUR_DEBORDEMENT = 8
+const clipMarqueursRect = computed(() => {
+  const { margin, width, height } = geometry.value
+  const x = Math.max(0, margin.left - MARQUEUR_DEBORDEMENT)
+  const y = Math.max(0, margin.top - MARQUEUR_DEBORDEMENT)
+  const droite = Math.min(width, width - margin.right + MARQUEUR_DEBORDEMENT)
+  const bas = Math.min(height, height - margin.bottom + MARQUEUR_DEBORDEMENT)
+  return { x, y, width: droite - x, height: bas - y }
+})
 /** La boîte du titre Y suit la géométrie réelle du cadre (largeur mesurée, hauteur, titre). */
 const titleBox = computed<ScatterTitleBox>(() => scatterAxisTitleGeometry(geometry.value.height))
 watch(titleBox, (box) => emit('geometry', box), { flush: 'post' })
@@ -484,12 +479,17 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
               <clipPath :id="clipId">
                 <rect :x="geometry.margin.left" :y="geometry.margin.top" :width="plotWidth" :height="plotHeight" />
               </clipPath>
+              <clipPath :id="clipMarqueursId">
+                <rect :x="clipMarqueursRect.x" :y="clipMarqueursRect.y" :width="clipMarqueursRect.width" :height="clipMarqueursRect.height" />
+              </clipPath>
             </defs>
             <CahierFigureAxes :geometry="geometry" :x-ticks="xTicks" :y-ticks="yTicks" :show-labels="false" />
             <g :clip-path="`url(#${clipId})`">
               <g v-if="references.length" class="cahier-scatter-references" aria-hidden="true">
                 <line v-for="(reference, index) in references" :key="index" v-bind="referenceLine(reference)" />
               </g>
+            </g>
+            <g :clip-path="`url(#${clipMarqueursId})`">
               <g class="cahier-scatter-points" aria-hidden="true">
                 <circle
                   v-for="plotPoint in plotted"
@@ -503,8 +503,28 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 />
               </g>
               <g v-if="focalPlot" class="cahier-scatter-focal-overlay" aria-hidden="true">
-                <circle :cx="focalPlot.x" :cy="focalPlot.y" r="6" />
+                <circle
+                  :cx="focalPlot.x" :cy="focalPlot.y" r="6"
+                  :style="focalPlot.point.fill ? { fill: focalPlot.point.fill } : undefined"
+                  :data-fill="focalPlot.point.fill ?? ''"
+                />
               </g>
+            </g>
+            <g :clip-path="`url(#${clipId})`">
+              <RepereFigure
+                v-if="reperes?.y"
+                axis="y"
+                :at="y(reperes.y.value)"
+                :label="reperes.y.label"
+                :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
+              />
+              <RepereFigure
+                v-if="reperes?.x"
+                axis="x"
+                :at="x(reperes.x.value)"
+                :label="reperes.x.label"
+                :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
+              />
             </g>
             <text
               v-if="focalLabel && focalText"
@@ -520,10 +540,10 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
             :id="tooltipId"
             class="cahier-figure-tooltip--chart cahier-scatter-tooltip"
             :class="{ 'is-above': tooltipAnchor.above }"
-            :style="{ pointerEvents: 'none', maxWidth: `${Math.max(0, viewportWidth - 24)}px` }"
+            :style="{ pointerEvents: 'none' }"
             :title="content.title"
             :subtitle="content.subtitle"
-            :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y }"
+            :anchor="{ x: tooltipAnchor.x, y: tooltipAnchor.y, above: tooltipAnchor.above }"
             aria-live="polite"
             :rows="content.rows"
           />
@@ -566,7 +586,9 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
 /* Le repère focal est peint APRÈS le nuage, au-dessus : inerte, il ne change
    ni l'ordre DOM ni l'interaction des points. */
 .cahier-scatter-focal-overlay { pointer-events: none; }
-.cahier-scatter-focal-overlay circle { fill: var(--accent-primary); stroke: var(--accent-primary); stroke-width: 3; opacity: 1; }
+/* Le focal garde SA teinte (échelle, catégorie ou défaut de l'hôte), jamais
+   l'accent à la place : l'anneau accent, le rayon et le libellé le signalent. */
+.cahier-scatter-focal-overlay circle { fill: var(--cahier-figure-mark-color, var(--accent-primary)); stroke: var(--accent-primary); stroke-width: 3; opacity: 1; }
 .cahier-scatter-focal-label { fill: var(--ink); stroke: var(--paper); stroke-width: 3px; paint-order: stroke; font: var(--type-figure-label); letter-spacing: normal; pointer-events: none; }
 .cahier-scatter-tooltip.is-above { transform: translate(-50%, -100%); }
 </style>

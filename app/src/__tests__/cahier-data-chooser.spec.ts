@@ -330,5 +330,58 @@ describe('DataChooser (#1327)', () => {
       expect(valider.attributes('disabled')).toBeDefined() // X manque toujours
       expect(w.text()).toContain('Choisissez X')
     })
+
+    it('Couleur : le bloc Références offre les attributs portés par la donnée, et le choix s’enregistre (#1369 r17)', async () => {
+      const reference = [
+        { territoire: '22001', type: 'commune', nom: 'A', departement: '22', epci: '200000001', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' },
+        { territoire: '22002', type: 'commune', nom: 'B', departement: '22', epci: '200000001', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' },
+        { territoire: '200000001', type: 'epci', nom: 'EPCI X', departement: '22', epci: null },
+        { territoire: '22', type: 'departement', nom: 'Département 22', departement: null, epci: null },
+      ] as any
+      const specNuage: CahierFigureSpec = {
+        prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+        encodings: { x: { resource: 'densite', coordinates: {} }, y: { resource: 'densite', coordinates: {} } },
+        display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      }
+      const w = mountChooser({ spec: specNuage, targetEncoding: 'colour', reference })
+      expect(w.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))
+        .toEqual(['classe-densite', 'littoral', 'epci', 'departement'])
+      expect(w.text()).toContain('Références')
+      await w.find('[data-reference-attribute="classe-densite"]').trigger('click')
+      expect(w.find('[data-reference-attribute="classe-densite"]').attributes('aria-pressed')).toBe('true')
+      await w.findAll('button').find((b) => b.text() === 'Valider')!.trigger('click')
+      const saved = (w.emitted('save')![0][0] as CahierFigureSpec)
+      expect(saved.encodings.colour).toEqual({ kind: 'reference', attribute: 'classe-densite' })
+
+      // Sans donnée portée (aucun littoral), l'attribut n'est pas offert.
+      const sansLittoral = reference.map((t: any) => ({ ...t, littoral_code: null }))
+      const w2 = mountChooser({ spec: specNuage, targetEncoding: 'colour', reference: sansLittoral })
+      expect(w2.findAll('[data-reference-attribute]').map((b) => b.attributes('data-reference-attribute')))
+        .not.toContain('littoral')
+    })
+
+    it('mode variable : ni type, ni bande d’encodages, ni « Couleur » ; Valider rend la seule Cellule (#1369 r18)', async () => {
+      const w = mountChooser({ mode: 'variable', spec: null, targetEncoding: null, initiale: null })
+      expect(w.find('.choix-donnees__types').exists()).toBe(false)
+      expect(w.find('.choix-donnees__strip').exists()).toBe(false)
+      expect(w.find('.choix-donnees__references').exists()).toBe(false)
+      expect(w.text()).not.toContain('Couleur')
+      const valider = () => w.findAll('button').find((b) => b.text() === 'Valider')!
+      expect(valider().attributes('disabled')).toBeDefined()
+      // Choisir un indicateur sans détail : complet d'emblée.
+      await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
+      expect(valider().attributes('disabled')).toBeUndefined()
+      await valider().trigger('click')
+      // La Cellule choisie est rendue directement — jamais une Figure.
+      expect(w.emitted('choisirVariable')![0][0]).toEqual({ resource: 'densite', coordinates: {} })
+      expect(w.emitted('save')).toBeUndefined()
+
+      // Annuler ne rend rien.
+      const w2 = mountChooser({ mode: 'variable', spec: null, targetEncoding: null })
+      await w2.findAll('button').find((b) => b.text() === 'Annuler')!.trigger('click')
+      expect(w2.emitted('cancel')).toHaveLength(1)
+      expect(w2.emitted('choisirVariable')).toBeUndefined()
+      expect(w2.emitted('save')).toBeUndefined()
+    })
   })
 })

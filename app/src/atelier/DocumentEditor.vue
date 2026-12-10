@@ -4,19 +4,25 @@
  * lazy-loaded so Aperçu never pulls Tiptap into its path.
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { Ref } from 'vue'
+import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
-import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
+import { extensionsCahier, dansTableau } from './editorSchema'
+import { setFigureAttrs } from './figureAttrs'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
-import { categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
+import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
+import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
+import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
 import { sanitizePastedHtml } from './pasteSanitize'
 import './cahierDoc.css'
 
@@ -36,6 +42,7 @@ const emit = defineEmits<{
   'update:modelValue': [doc: CahierDocument]
   'insert-figure-request': []
   'edit-figure-request': [encoding?: string]
+  'choisir-variable-repere-request': [axe: 'x' | 'y']
   'editor-ready': [editor: Editor]
 }>()
 
@@ -71,6 +78,9 @@ function filterSlice(slice: Slice): Slice {
   return new (slice.constructor as new (content: Fragment, openStart: number, openEnd: number) => Slice)(filterFragment(slice.content), slice.openStart, slice.openEnd)
 }
 
+/** The documents this editor emitted lately, to recognise their echo coming back as `modelValue`. */
+const emisRecemment: string[] = []
+
 const editor = useEditor({
   content: props.modelValue as JSONContent,
   extensions: extensionsCahier(),
@@ -87,7 +97,12 @@ const editor = useEditor({
   },
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
-  onUpdate: ({ editor: ed }) => { emit('update:modelValue', ed.getJSON() as CahierDocument) },
+  onUpdate: ({ editor: ed }) => {
+    const json = ed.getJSON()
+    emisRecemment.push(JSON.stringify(json))
+    if (emisRecemment.length > 12) emisRecemment.shift()
+    emit('update:modelValue', json as CahierDocument)
+  },
 })
 
 watch(() => props.editable, (v) => { editor.value?.setEditable(v) })
@@ -96,7 +111,10 @@ watch(() => props.modelValue, (v) => {
   if (!ed) return
   const current = JSON.stringify(ed.getJSON())
   const next = JSON.stringify(v)
-  if (current !== next) {
+  // The parent hands back what the editor itself emitted, possibly after the
+  // editor moved on (an automatic text synced in between). Replaying that echo
+  // with `setContent` would rewind the document and drop the Figure selection.
+  if (current !== next && !emisRecemment.includes(next)) {
     ;(ed.storage as any).figureTextAuto.suppress = true
     try {
       ed.commands.setContent(v as JSONContent, { emitUpdate: false })
@@ -131,47 +149,98 @@ const textAlign = computed(() => {
   return String(attrs || 'left')
 })
 const figureCtx = inject<FigureContext | null>('cahierFigureContext', null)
+const cahierTerritoire = inject<Ref<Territoire | null> | null>('cahierTerritoire', null)
+function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
 
-/**
- * Changes a figure's own attributes (spec, width, display…). `setNodeMarkup` spans the
- * whole figure, its text nodes included; without the marker, the auto-text extension
- * would read it as an author edit and freeze every text (`auto: false`).
- */
-function setFigureAttrs(ed: Editor, pos: number, attrs: Record<string, unknown>): void {
-  const tr = ed.state.tr.setNodeMarkup(pos, undefined, attrs)
-  tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
-  ed.view.dispatch(tr)
+/** The Figure carrying this id, anywhere in the document (a Tableau cell included). */
+function figureParId(ed: Editor, id: string): { node: PMNode; pos: number } | null {
+  let found: { node: PMNode; pos: number } | null = null
+  ed.state.doc.descendants((node, pos) => {
+    if (found) return false
+    if (node.type.name === 'figure') {
+      if ((node.attrs as { id?: string | null }).id === id) found = { node, pos }
+      return false
+    }
+    return true
+  })
+  return found
 }
 
 function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   if (!ed || !figureCtx) return
-  const reference = figureCtx.reference.value as any
-  const cohorts = figureCtx.cohorts.value as any
-  const discovery = figureCtx.discovery.value as any
+  const reference = figureCtx.reference.value
+  const cohorts = figureCtx.cohorts.value
+  const discovery = figureCtx.discovery.value
   const loading = figureCtx.loading.value
   // Don't compose/sync while context is not ready or while data is still loading.
   // Composing with empty cohorts wipes auto texts to empty/"loading" defaults on reload.
   if (!reference || !discovery || loading) return
   const { state } = ed
-  const replacements: { from: number; to: number; text: string }[] = []
+  const replacements: { from: number; to: number; text: string; frag?: Fragment }[] = []
   state.doc.descendants((node, pos) => {
     if (node.type.name !== 'figure') return
     const spec = (node.attrs as any).spec as CahierFigureSpec | undefined
     if (!spec) return
-    const model = composeFigure({ spec, reference, cohorts, discovery })
+    const model = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     if (!model) return
     const defaults = textesParDefautDeFigure(model, (model?.sources?.entries ?? []) as any, { loading, ecrit: {} })
     node.forEach((child, offset) => {
       const name = child.type.name as NomNoeudTexteFigure
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
+      const from = pos + 1 + offset + 1
+      const to = from + child.content.size
+      if (name === 'figureLegend' && ((spec.bars && model.bars) || (!spec.bars && spec.encodings.colour && 'kind' in spec.encodings.colour))) {
+        // Entrées de légende (#1369) : réconciliation par clé, comme les textes
+        // auto — une entrée éditée (`auto: false`, formatage compris) garde son
+        // contenu tant que sa clé est là ; les autres suivent les données.
+        // Barres : entrées du modèle de barres ; Nuage en couleur référence
+        // (#1369 r17) : les entrées catégorielles du modèle de grammaire.
+        const typeEntree = state.schema.nodes.figureLegendEntry
+        if (!typeEntree) return
+        const existantes = new Map<string, { node: PMNode; auto: boolean }>()
+        child.forEach((petit) => {
+          if (petit.type.name === 'figureLegendEntry') {
+            existantes.set(String(petit.attrs.key ?? ''), { node: petit, auto: petit.attrs.auto !== false })
+          }
+        })
+        const entreesModele = spec.bars && model.bars
+          ? model.bars.legend.map((entree) => ({ key: entree.key, label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label }))
+          : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, label: entree.label }))
+        const nouvelles = entreesModele.map((entree) => {
+          const trouvee = existantes.get(entree.key)
+          if (trouvee && !trouvee.auto) return trouvee.node
+          return typeEntree.create(
+            { key: entree.key, auto: true },
+            entree.label ? [state.schema.text(entree.label)] : [],
+          )
+        })
+        // Titre de la légende de couleur (#1369 r17) : le texte propre du nœud,
+        // avant les entrées. Auto = défaut selon la source de couleur courante ;
+        // édité = conservé tel quel quand les entrées se re-synchronisent.
+        let titreActuel = ''
+        let vuEntree = false
+        child.forEach((petit) => {
+          if (petit.type.name === 'figureLegendEntry') vuEntree = true
+          else if (!vuEntree && petit.type.name === 'text') titreActuel += petit.text ?? ''
+        })
+        const legendeAuto = (child.attrs as { auto?: boolean }).auto !== false
+        const titreDefaut = spec.bars?.colourSource === 'territoire'
+          ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
+          : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
+        const titre = spec.bars ? (legendeAuto ? titreDefaut : titreActuel.trim()) : ''
+        const fragmentTitre = nouvelles.length && titre
+          ? [state.schema.text(titre), state.schema.nodes.hardBreak.create()]
+          : []
+        const fragment = Fragment.fromArray([...fragmentTitre, ...nouvelles])
+        if (!child.content.eq(fragment)) replacements.push({ from, to, text: '', frag: fragment })
+        return
+      }
       if ((child.attrs as any).auto === false) return
       const wanted = String((defaults as any)[name] ?? '')
       const current = child.textContent
       if (current === wanted) return
-      const from = pos + 1 + offset + 1
-      const to = from + child.content.size
       replacements.push({ from, to, text: wanted })
     })
   })
@@ -179,7 +248,8 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
   let tr = state.tr
   for (let i = replacements.length - 1; i >= 0; i--) {
     const r = replacements[i]!
-    if (r.text) tr = tr.insertText(r.text, r.from, r.to)
+    if (r.frag) tr = tr.replaceWith(r.from, r.to, r.frag)
+    else if (r.text) tr = tr.insertText(r.text, r.from, r.to)
     else if (r.from !== r.to) tr = tr.delete(r.from, r.to)
   }
   if (!tr.docChanged) return
@@ -222,6 +292,7 @@ const figureAttrs = computed(() => {
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
 })
 const figureEditEncoding = ref<string | null>(null)
+let figureEnEdition: string | null = null
 watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
 
 /**
@@ -231,15 +302,15 @@ watch(isFigure, (v) => { if (!v) { figureEditEncoding.value = null } })
  */
 let modeleCacheBase = ''
 let modeleCacheCouleurs = ''
-let modeleCacheCohortes: readonly unknown[] | null = null
-let modeleCacheReference: readonly unknown[] | null = null
-let modeleCacheDiscovery: readonly unknown[] | null = null
+let modeleCacheCohortes: FigureContext['cohorts']['value'] | null = null
+let modeleCacheReference: FigureContext['reference']['value'] | null = null
+let modeleCacheDiscovery: FigureContext['discovery']['value'] | null = null
 let modeleCache: import('@/cahier/figure/grammar').FigureModel | null = null
 function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | null {
   const spec = figureAttrs.value?.spec as CahierFigureSpec | undefined
   if (!spec || !figureCtx) return null
-  const reference = figureCtx.reference.value as readonly unknown[] | null
-  const cohorts = figureCtx.cohorts.value as readonly unknown[]
+  const reference = figureCtx.reference.value
+  const cohorts = figureCtx.cohorts.value
   const discovery = figureCtx.discovery.value
   if (!reference || !discovery) return null
   const base = JSON.stringify({ ...spec, colours: undefined })
@@ -250,7 +321,7 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
     if (couleurs !== modeleCacheCouleurs) {
       modeleCacheCouleurs = couleurs
       modeleCache = recolourFigure(modeleCache!, spec)
-        ?? composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+        ?? composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
     }
     return modeleCache
   }
@@ -258,8 +329,8 @@ function selectedFigureModel(): import('@/cahier/figure/grammar').FigureModel | 
   modeleCacheCouleurs = couleurs
   modeleCacheCohortes = cohorts
   modeleCacheReference = reference
-  modeleCacheDiscovery = discovery as readonly unknown[]
-  modeleCache = composeFigure({ spec, reference: reference as any, cohorts: cohorts as any, discovery: discovery as any })
+  modeleCacheDiscovery = discovery
+  modeleCache = composeFigure({ spec, reference, cohorts, discovery, cahierTerritory: territoireDuCahier() })
   return modeleCache
 }
 
@@ -286,6 +357,28 @@ const figureColourDomain = computed<{ min: number; max: number } | null>(() => {
     .filter((value): value is number => value !== undefined && Number.isFinite(value))
   if (!values.length) return null
   return { min: Math.min(...values), max: Math.max(...values) }
+})
+
+/** L'étendue de l'axe des valeurs de la Figure de Barres sélectionnée. */
+const figureBarsAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const barres = selectedFigureModel()?.bars
+  return barres ? { minimum: barres.minimum, maximum: barres.maximum } : null
+})
+
+/** L'étendue de l'axe Y du Nuage sélectionné : son repère naît en son milieu (#1369). */
+const figureYAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const axeY = selectedFigureModel()?.axes?.y
+  return axeY && typeof axeY.minimum === 'number' && typeof axeY.maximum === 'number'
+    ? { minimum: axeY.minimum, maximum: axeY.maximum }
+    : null
+})
+
+/** L'étendue de l'axe X du Nuage sélectionné : son repère peut basculer dessus (#1369 r15). */
+const figureXAxis = computed<{ minimum: number; maximum: number } | null>(() => {
+  const axeX = selectedFigureModel()?.axes?.x
+  return axeX && typeof axeX.minimum === 'number' && typeof axeX.maximum === 'number'
+    ? { minimum: axeX.minimum, maximum: axeX.maximum }
+    : null
 })
 
 function insertTable(rows: number, cols: number) { if (editor.value?.isActive('table')) return; chain()?.insertTable({ rows, cols, withHeaderRow: false }).run() }
@@ -345,6 +438,9 @@ const toolbarState = computed(() => ({
   figureCategories: figureCategories.value,
   figureColourType: figureColourType.value,
   figureColourDomain: figureColourDomain.value,
+  figureBarsAxis: figureBarsAxis.value,
+  figureYAxis: figureYAxis.value,
+  figureXAxis: figureXAxis.value,
   figureSpec: (figureAttrs.value?.spec as CahierFigureSpec | undefined) ?? null,
 }))
 
@@ -412,6 +508,8 @@ const toolbarActions = {
     if (Object.keys(colours).length === 0) delete spec.colours
     else spec.colours = colours
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+    // Les entrées de légende du document suivent les teintes courantes (#1369 r18).
+    syncFigureDefaults(ed)
   },
   setFigureColours: (change: { scale?: unknown | null; categories?: Record<string, string> | null }) => {
     const ed = editor.value
@@ -420,6 +518,7 @@ const toolbarActions = {
     if (!found) return
     const spec = found.node.attrs.spec as CahierFigureSpec
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specAvecCouleurs(spec, change as any) })
+    syncFigureDefaults(ed)
   },
   /** Retire une variable : la Cellule et, pour Couleur, l'échelle qui la décrit. */
   removeFigureEncoding: (encoding: FigureEncoding) => {
@@ -430,7 +529,13 @@ const toolbarActions = {
     const spec = found.node.attrs.spec as CahierFigureSpec
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specSansEncodage(spec, encoding) })
   },
-  editFigure: (encoding?: string) => { figureEditEncoding.value = encoding ?? null; emit('edit-figure-request', encoding) },
+  editFigure: (encoding?: string) => {
+    // The Figure under edition is remembered by id: the modal can outlive the
+    // selection, and « Valider » must reach this very Figure wherever it sits.
+    figureEnEdition = (findFigureSelection(editor.value)?.node.attrs as { id?: string | null } | undefined)?.id ?? null
+    figureEditEncoding.value = encoding ?? null
+    emit('edit-figure-request', encoding)
+  },
   setFigureDisplay: (key: keyof FigureDisplay, value: boolean) => {
     const ed = editor.value
     if (!ed) return
@@ -440,12 +545,48 @@ const toolbarActions = {
     spec.display = { ...spec.display, [key]: value }
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
-  applyFigureSpec: (spec: CahierFigureSpec) => {
+  /** Les options de Barres de la boîte à outils (#1369) : la part, jamais les Cellules. */
+  setFigureBars: (change: ChangementBarres) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
+    const spec = found.node.attrs.spec as CahierFigureSpec
+    if (!spec.bars) return
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, change) } })
+    // Les options de Barres changent les clés/libellés de légende : les
+    // entrées du document se resynchronisent comme les textes auto (#1369).
+    syncFigureDefaults(ed)
+  },
+  /** Le repère d'un axe (#1369 r19) : Nuage → emplacement de la spec ; Barres → emplacement de la part Barres, jamais les encodages. */
+  setFigureRepere: (axe: 'x' | 'y', repere: FigureRepere | null) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = findFigureSelection(ed)
+    if (!found) return
+    const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
+    if (spec.bars) {
+      setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: { ...spec, bars: changerBarres(spec.bars, { reperes: { [axe]: repere } }) } })
+      syncFigureDefaults(ed)
+      return
+    }
+    const reperes: NonNullable<CahierFigureSpec['reperes']> = { ...(spec.reperes ?? {}) }
+    if (repere) reperes[axe] = repere
+    else delete reperes[axe]
+    if (Object.keys(reperes).length) spec.reperes = reperes
+    else delete spec.reperes
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
+  },
+  applyFigureSpec: (spec: CahierFigureSpec) => {
+    const ed = editor.value
+    if (!ed) return
+    const found = (figureEnEdition ? figureParId(ed, figureEnEdition) : null) ?? findFigureSelection(ed)
+    figureEnEdition = null
+    if (!found) return
+    // Une Couleur changée par le dialogue repart de son défaut : les couleurs
+    // héritées décrivaient l'ancienne variable (#1369 r15).
+    const specFinal = specApresEditionFigure(found.node.attrs.spec as CahierFigureSpec, spec)
+    setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec: specFinal })
     figureEditEncoding.value = null
     syncFigureDefaults(ed)
   },
@@ -489,7 +630,10 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :figure-categories="figureCategories"
         :figure-colour-type="figureColourType"
         :figure-colour-domain="figureColourDomain"
-        :figure-discovery="(figureCtx?.discovery.value ?? []) as any"
+        :figure-bars-axis="figureBarsAxis"
+        :figure-y-axis="figureYAxis"
+        :figure-x-axis="figureXAxis"
+        :figure-discovery="figureCtx?.discovery.value ?? []"
         @bold="toolbarActions.bold()"
         @italic="toolbarActions.italic()"
         @underline="toolbarActions.underline()"
@@ -526,6 +670,9 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @edit-figure="(enc: any) => toolbarActions.editFigure(enc)"
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
+        @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
+        @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => toolbarActions.setFigureRepere(axe, repere)"
+        @choisir-variable-repere="(axe: FigureRepereAxis) => emit('choisir-variable-repere-request', axe)"
       />
     </div>
   </div>

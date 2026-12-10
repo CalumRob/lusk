@@ -203,6 +203,9 @@
   --font-figure-value: var(--font-fira-code);
   --font-figure-legend: var(--font-mozilla-text);
   --font-figure-comparison: var(--font-fira-code);
+  /* Largeur de l'infobulle de figure (#1369 r20) : jamais écrasée en colonne. */
+  --figure-tooltip-min-width: 220px;
+  --figure-tooltip-max-width: 300px;
 
   /* ------------------------------------------------------------------------
    * §3 Typography — scale

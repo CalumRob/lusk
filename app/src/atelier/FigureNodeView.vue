@@ -7,12 +7,15 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
+import { setFigureAttrs } from './figureAttrs'
+import { definirLibelleBarre } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
+import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
@@ -46,6 +49,8 @@ function shouldSelectFigure(event: Event): boolean {
   if (!target) return false
   // Clicks inside editable figure texts keep normal caret placement.
   if (target.closest('.cahier-figure-texts')) return false
+  // Une étiquette de barre éditable reçoit son propre clic (caret + saisie).
+  if (target.closest('[data-nom-barre]')) return false
   // Keep native controls/links working.
   if (target.closest('button, a, input, select, textarea')) return false
   return typeof props.getPos === 'function'
@@ -156,7 +161,7 @@ let lastCohortSig = ''
 let lastTerritoireSig: string | null = null
 function cohortSig(s: CahierFigureSpec, cohorts: readonly AdmittedCohort[]): string {
   const byKey = new Map(cohorts.map((cohort) => [cohortKey(cohort.cell, cohort.level), cohort]))
-  return figureReads(s).map((read) => {
+  return figureReads(s, cahierTerritoire?.value?.type ?? null).map((read) => {
     const cohort = byKey.get(cohortKey(read.cell, read.level))
     return cohort ? `${cohort.key}:${cohort.availability.status}:${cohort.values.length}|` : 'none|'
   }).join('')
@@ -169,7 +174,8 @@ function buildModel(): void {
   if (!s || !ctx || !reference || !discovery) { modele.value = null; return }
   modele.value = composeFigure({ spec: s, reference, cohorts, discovery,
     groupTerritoryIds: comparaison.value.groupTerritoryIds,
-    focusTerritoryId: comparaison.value.focusTerritoryId })
+    focusTerritoryId: comparaison.value.focusTerritoryId,
+    cahierTerritory: cahierTerritoire?.value ?? null })
 }
 const myCohortSig = computed(() => {
   const s = spec.value
@@ -180,7 +186,7 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.reperes, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
       cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null, cahierComparaisonMembres?.value ?? null] as const
   },
   () => {
@@ -189,7 +195,7 @@ watch(
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
     if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastColoursKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.reperes ?? null])
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
@@ -227,7 +233,25 @@ function valeur(value: number, unite: string | null): string {
 }
 
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
-const markStyle = computed<Record<string, string>>(() => ({ '--cahier-figure-mark-color': markColor.value }))
+/**
+ * Les teintes des glyphes d'entrée de légende, par rang (#1369) : la vue des
+ * entrées les lit via `--figure-legend-entry-N`, le glyphe reste hors texte.
+ */
+const markStyle = computed<Record<string, string>>(() => {
+  const style: Record<string, string> = { '--cahier-figure-mark-color': markColor.value }
+  modele.value?.bars?.legend.forEach((entree, i) => {
+    style[`--figure-legend-entry-${i}`] = entree.color
+  })
+  // Nuage en couleur référence (#1369 r17) : mêmes variables, entrées du modèle.
+  if (!modele.value?.bars && spec.value?.encodings.colour && 'kind' in spec.value.encodings.colour) {
+    modele.value?.legend.entries
+      .filter((entree) => entree.key !== 'series')
+      .forEach((entree, i) => {
+        if (entree.color) style[`--figure-legend-entry-${i}`] = entree.color
+      })
+  }
+  return style
+})
 const EMPTY_DOMAIN: number[] = []
 const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points ?? []).map((point: FigurePoint) => ({
   key: point.key, x: point.x, y: point.y, isFocal: Boolean(point.isFocal), fill: point.fill ?? markColor.value,
@@ -266,6 +290,23 @@ const axisYText = computed(() => {
 /** La boîte du titre d'axe Y vient de la géométrie du nuage, pas de nombres écrits ici. */
 const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(CAHIER_SCATTER_HEIGHTS[height.value]))
 function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
+
+/**
+ * Écrit la spec de cette Figure (#1369) : même chemin partagé que les options
+ * de la boîte à outils (`setFigureAttrs` — marqueur auto-suppresse et
+ * restauration de la sélection du nœud inclus).
+ */
+function mettreAJourSpec(next: CahierFigureSpec): void {
+  const pos = typeof props.getPos === 'function' ? props.getPos() : null
+  if (typeof pos !== 'number' || !props.node.attrs) return
+  setFigureAttrs(props.editor, pos, { ...props.node.attrs, spec: next })
+}
+
+function onEditBarLabel(barId: string, libelle: string | null): void {
+  const current = spec.value
+  if (!current?.bars) return
+  mettreAJourSpec({ ...current, bars: definirLibelleBarre(current.bars, barId, libelle) })
+}
 const layoutStyle = computed<Record<string, string>>(() => ({
   '--figure-plot-height': `${titleBox.value.plotHeight}px`,
   '--figure-axis-y-bottom': `${titleBox.value.bottomMargin}px`,
@@ -318,6 +359,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
+          :reperes="modele?.reperes ?? null"
           :focal-text="modele?.points.find((point) => point.isFocal)?.territory.nom ?? null"
           @geometry="onGeometry"
         >
@@ -325,6 +367,19 @@ const layoutStyle = computed<Record<string, string>>(() => ({
                its rail from `y-title` but draws no second copy. -->
           <template #y-title />
         </CahierScatterCloud>
+        <CahierBarChart
+          v-else-if="modele && modele.bars"
+          class="cahier-figure__barres"
+          :bars="modele.bars"
+          :title="modele.title"
+          :height="height"
+          mode="modele"
+          :editable-labels="Boolean(ctx?.editable.value)"
+          :loading="Boolean(ctx?.loading.value)"
+          :y-title="axisYText"
+          @geometry="onGeometry"
+          @edit-bar-label="onEditBarLabel"
+        />
         <p v-else-if="modele" class="cahier-figure__non-rendue">Ce type de figure n'est pas encore disponible.</p>
         <p v-else class="cahier-figure-node__placeholder">{{ ctx?.loading.value ? FIGURE_VALEURS_CHARGEMENT_TEXT : 'Figure' }}</p>
       </div>
@@ -339,7 +394,5 @@ const layoutStyle = computed<Record<string, string>>(() => ({
 <style scoped>
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisX"]),
 .cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureAxisY"]),
-.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]),
-.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureAxisY"]),
-.cahier-figure-node[data-mark="bar"] :deep([data-figure-text="figureLegend"]) { display: none; }
+.cahier-figure-node[data-mark="number"] :deep([data-figure-text="figureLegend"]) { display: none; }
 </style>

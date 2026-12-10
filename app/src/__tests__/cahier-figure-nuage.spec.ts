@@ -37,6 +37,104 @@ const cohortsEpci: AdmittedCohort[] = [{
 const keys = (group: Set<string> | null, focal: string | null = null) => composeFigure({ spec, reference, cohorts, discovery, focusTerritoryId: focal, groupTerritoryIds: group })
   .points.map((point) => point.key).sort()
 
+describe('nuage — repères par axe (#1369 r15)', () => {
+  it('résout chaque emplacement : les deux axes ensemble, aucun libellé par défaut', () => {
+    const model = composeFigure({ spec: { ...spec, reperes: { y: { value: 2 }, x: { value: 5, label: ' Seuil X ' } } }, reference, cohorts, discovery })
+    expect(model.reperes).toEqual({
+      x: { value: 5, label: 'Seuil X', axis: 'x' },
+      y: { value: 2, axis: 'y' },
+    })
+    expect(model.reperes!.y!.label).toBeUndefined()
+    expect(composeFigure({ spec, reference, cohorts, discovery }).reperes).toBeUndefined()
+  })
+
+  it('un repère variable se lit sur le territoire du Cahier et le suit (#1369 r16)', () => {
+    const specVariable: CahierFigureSpec = { ...spec, reperes: { y: { cellule: cell } } }
+    const communeB = reference.find((t) => t.territoire === '22002')!
+    const communeA = reference.find((t) => t.territoire === '22001')!
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: communeB }).reperes)
+      .toEqual({ y: { value: 2, axis: 'y' } })
+    // Changer le territoire du Cahier déplace la ligne.
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: communeA }).reperes)
+      .toEqual({ y: { value: 1, axis: 'y' } })
+    // Sans territoire : aucune lecture, aucune ligne.
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: null }).reperes).toBeUndefined()
+    // Territoire sans cohorte à son niveau : valeur absente, rien dessiné.
+    const bretagne = reference.find((t) => t.territoire === '53')!
+    expect(composeFigure({ spec: specVariable, reference, cohorts, discovery, cahierTerritory: bretagne }).reperes).toBeUndefined()
+  })
+})
+
+describe('nuage — Couleur par attribut de référence (#1369 r17)', () => {
+  const ref2: Territoire[] = [
+    { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé', littoral_code: 'NC' } as Territoire,
+    { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville', littoral_code: 'C' } as Territoire,
+    { territoire: '29001', type: 'commune', nom: 'Commune C', epci: null, departement: '29', classe_densite_code: '5', classe_densite_libelle_public: 'Bourgs ruraux', littoral_code: 'NC' } as Territoire,
+    { territoire: '200000001', type: 'epci', nom: 'EPCI X', epci: null, departement: '22' } as Territoire,
+    { territoire: '22', type: 'departement', nom: 'Département 22', epci: null, departement: null } as Territoire,
+    { territoire: '29', type: 'departement', nom: 'Département 29', epci: null, departement: null } as Territoire,
+  ]
+  const avecCouleur = (attribute: string, colours?: CahierFigureSpec['colours']): CahierFigureSpec => ({
+    ...spec,
+    encodings: { x: cell, y: cell, colour: { kind: 'reference', attribute } },
+    ...(colours ? { colours } : {}),
+  })
+  const composer = (s: CahierFigureSpec) => composeFigure({ spec: s, reference: ref2, cohorts, discovery })
+
+  it('Littoral : remplissages par catégorie, légende C puis NC en libellés résolus', () => {
+    const model = composer(avecCouleur('littoral'))
+    expect(model.colourLegend).toBeUndefined()
+    expect(model.legend.entries.map((e) => [e.key, e.label])).toEqual([['C', 'Littorale'], ['NC', 'Non littorale']])
+    const parCle = new Map(model.points.map((p) => [p.key, p]))
+    expect(parCle.get('22001')!.fill).toBe(model.legend.entries[1]!.color)
+    expect(parCle.get('22002')!.fill).toBe(model.legend.entries[0]!.color)
+    expect(parCle.get('22001')!.fill).not.toBe(parCle.get('22002')!.fill)
+  })
+
+  it('Classe de densité : légende triée par code producteur, libellés publics', () => {
+    const model = composer(avecCouleur('classe-densite'))
+    expect(model.legend.entries.map((e) => [e.key, e.label])).toEqual([
+      ['1', 'Grande ville'],
+      ['5', 'Bourgs ruraux'],
+      ['7', 'Rural dispersé'],
+    ])
+  })
+
+  it('EPCI : le nom de l’EPCI, jamais son code ; sans EPCI, aucun remplissage', () => {
+    const model = composer(avecCouleur('epci'))
+    expect(model.legend.entries).toEqual([expect.objectContaining({ key: '200000001', label: 'EPCI X' })])
+    const parCle = new Map(model.points.map((p) => [p.key, p]))
+    expect(parCle.get('22001')!.fill).toBe(model.legend.entries[0]!.color)
+    expect(parCle.get('29001')!.fill).toBeUndefined()
+    expect(model.legend.entries.map((e) => e.label)).not.toContain('200000001')
+  })
+
+  it('Département : noms résolus depuis la référence', () => {
+    const model = composer(avecCouleur('departement'))
+    expect(model.legend.entries.map((e) => e.label)).toEqual(['Département 22', 'Département 29'])
+  })
+
+  it('une couleur personnalisée par catégorie s’applique à la référence', () => {
+    const model = composer(avecCouleur('littoral', { categories: { C: '#123456' } }))
+    const parCle = new Map(model.points.map((p) => [p.key, p]))
+    expect(parCle.get('22002')!.fill).toBe('#123456')
+    expect(model.legend.entries.find((e) => e.key === 'C')!.color).toBe('#123456')
+  })
+
+  it('recolourFigure recolore référence et légende sans recomposer (#1369 r18)', () => {
+    const model = composer(avecCouleur('littoral'))
+    const recolore = recolourFigure(model, avecCouleur('littoral', { categories: { C: '#123123', NC: '#321321' } }))!
+    expect(recolore).not.toBeNull()
+    const parCle = new Map(recolore.points.map((p) => [p.key, p]))
+    expect(parCle.get('22002')!.fill).toBe('#123123')
+    expect(parCle.get('22001')!.fill).toBe('#321321')
+    expect(recolore.legend.entries.find((e) => e.key === 'C')!.color).toBe('#123123')
+    expect(recolore.legend.entries.find((e) => e.key === 'NC')!.color).toBe('#321321')
+    // Le modèle d'origine n'est pas muté.
+    expect(new Map(model.points.map((p) => [p.key, p])).get('22002')!.fill).not.toBe('#123123')
+  })
+})
+
 describe('nuage de points - territoires du groupe de comparaison', () => {
   it('garde les communes de lEPCI sélectionné, plus le territoire focal', () => {
     const group = territoireIdsGroupeComparaison({ membres: [{ territory_type: 'epci', territory_id: '200000001' }], niveau: 'commune', reference, focalId: '29001' })

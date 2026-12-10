@@ -32,6 +32,18 @@ export interface FigureCell {
   coordinates: Record<string, string>
 }
 
+/**
+ * Une couleur par attribut de la référence territoriale (#1369 r17) : jamais
+ * de Cellule, jamais de lecture — la catégorie vient du territoire lui-même.
+ */
+export interface FigureColourReference {
+  kind: 'reference'
+  attribute: string
+}
+
+/** La source de Couleur d'un Nuage : une Cellule, ou un attribut de référence. */
+export type FigureColourSource = FigureCell | FigureColourReference
+
 /** Les lignes d'une Figure : une cohorte de niveau. */
 export type FigureRows = { kind: 'level'; level: FigureLevel }
 
@@ -110,6 +122,20 @@ export interface FigureAlignments {
   subtitle?: FigureAlignment
 }
 
+/* ------------------------------------------------------- Barres (#1369) */
+
+// La part Barres vit dans son module ; la spec de Figure ne fait que la nommer.
+export {
+  FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
+} from './barres/types'
+export type {
+  FigureBar, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
+  FigureBarSort, FigureBarsSpec, FigureTerritoryBinding,
+} from './barres/types'
+export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'
+import type { FigureBarsSpec } from './barres/types'
+import type { FigureReperes } from './repere/types'
+
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
 export interface CahierFigureSpec {
   /** Le Préréglage de départ, conservé comme donnée : la grammaire ne le lit pas. */
@@ -120,7 +146,7 @@ export interface CahierFigureSpec {
     x?: FigureCell
     y?: FigureCell
     size?: FigureCell
-    colour?: FigureCell
+    colour?: FigureColourSource
   }
   display: FigureDisplay
   texts: FigureTexts
@@ -128,6 +154,10 @@ export interface CahierFigureSpec {
   alignments?: FigureAlignments
   /** Facultatif : couleurs choisies par l'auteur. */
   colours?: FigureColours
+  /** La part Barres : présente seulement quand `mark` vaut « bar » (#1369). */
+  bars?: FigureBarsSpec
+  /** Les repères par axe du Nuage (#1369 r15) ; les Barres portent les leurs dans `bars`. */
+  reperes?: FigureReperes
 }
 
 /** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */

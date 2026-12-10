@@ -4,6 +4,8 @@
  * grammaire ne change que les encodages, jamais un type de figure codé en dur.
  */
 
+import { FIGURE_BARRES_DESCRIPTION, FIGURE_BARRES_LABEL } from '../content'
+import { barresVides } from './barres/brouillon'
 import { displayedByDefault, type FigureEncoding, type FigureLevel, type FigureMark, type CahierFigureSpec } from './types'
 
 export interface FigurePrereglage {
@@ -16,6 +18,7 @@ export interface FigurePrereglage {
 }
 
 export const PREREGLAGE_NUAGE = 'nuage'
+export const PREREGLAGE_BARRES = 'barres'
 
 export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
   {
@@ -24,6 +27,13 @@ export const FIGURE_PREREGLAGES: readonly FigurePrereglage[] = [
     description: 'Comparer deux indicateurs : chaque territoire est un point.',
     mark: 'point',
     encodings: ['x', 'y'],
+  },
+  {
+    id: PREREGLAGE_BARRES,
+    label: FIGURE_BARRES_LABEL,
+    description: FIGURE_BARRES_DESCRIPTION,
+    mark: 'bar',
+    encodings: [],
   },
 ]
 
@@ -42,5 +52,6 @@ export function figurePourPrereglage(id: string, level: FigureLevel): CahierFigu
     encodings: {},
     display: displayedByDefault(),
     texts: {},
+    ...(prereglage.mark === 'bar' ? { bars: barresVides() } : {}),
   }
 }

@@ -27,6 +27,7 @@ import {
 } from '@/cahier/document'
 
 import FigureNodeView from './FigureNodeView.vue'
+import FigureLegendEntryNodeView from './FigureLegendEntryNodeView.vue'
 
 export const NIVEAUX_TITRE = NIVEAUX_TITRE_DOC
 
@@ -248,6 +249,42 @@ export const FigureAxisYNode = figureTextNode('figureAxisY', 'p', 'cahier-figure
 export const FigureLegendNode = figureTextNode('figureLegend', 'p', 'cahier-figure-text cahier-figure-text--legend')
 export const FigureSourceNode = figureTextNode('figureSource', 'p', 'cahier-figure-text cahier-figure-text--source')
 
+/**
+ * Une entrée de légende (#1369) : un nœud de texte du document, inline dans
+ * le nœud de légende. `key` nomme l'entrée dans les données ; `auto` suit la
+ * même loi que les autres textes de Figure. Le glyphe est hors contenu
+ * (vue de nœud dédiée).
+ */
+export const FigureLegendEntryNode = Node.create({
+  name: 'figureLegendEntry',
+  group: 'inline',
+  inline: true,
+  content: 'inline*',
+  marks: '_',
+  defining: true,
+  isolating: false,
+  selectable: false,
+  addAttributes() {
+    return {
+      key: {
+        default: '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-legend-key') ?? '',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-legend-key': String(attributes.key ?? '') }),
+      },
+      auto: {
+        default: true,
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-auto') !== 'false',
+        renderHTML: (attributes: Record<string, unknown>) => ({ 'data-auto': String(attributes.auto) }),
+      },
+    }
+  },
+  parseHTML() { return [{ tag: 'span[data-figure-legend-entry]' }] },
+  renderHTML({ HTMLAttributes }) {
+    return ['span', mergeAttributes(HTMLAttributes, { 'data-figure-legend-entry': '', class: 'cahier-figure-legend-entry' }), 0]
+  },
+  addNodeView() { return VueNodeViewRenderer(FigureLegendEntryNodeView) },
+})
+
 export const FigureNode = Node.create({
   name: 'figure',
   group: 'block',
@@ -323,6 +360,7 @@ export const CommandesTable = Extension.create({
 })
 
 const FIGURE_TEXT_NAMES = new Set<string>(NOMS_NOEUDS_TEXTE_FIGURE)
+const FIGURE_AUTO_NAMES = new Set<string>([...FIGURE_TEXT_NAMES, 'figureLegendEntry'])
 export const META_FIGURE_AUTO_SUPPRESS = 'cahierFigureAutoSuppress'
 const isSuppressedFigureAuto = (tr: Transaction): boolean =>
   Boolean(tr.getMeta(META_FIGURE_AUTO_SUPPRESS) || tr.getMeta('cahierFigureAutoSync') || tr.getMeta('cahierLoad'))
@@ -342,8 +380,11 @@ export const FigureTextAutoExt = Extension.create({
           const userChanged = transactions.some((tr) => tr.docChanged && !isSuppressedFigureAuto(tr))
           if (!userChanged) return null
           let tr: Transaction | null = null
-          const markAutoFalse = (node: any, pos: number) => {
-            if (!FIGURE_TEXT_NAMES.has(node.type.name)) return
+          const markAutoFalse = (node: any, pos: number, toucheEntree = false) => {
+            if (!FIGURE_AUTO_NAMES.has(node.type.name)) return
+            // Éditer une entrée ne fige pas le nœud de légende parent (#1369) :
+            // seule l'entrée passe en `auto: false`.
+            if (node.type.name === 'figureLegend' && toucheEntree) return
             if ((node.attrs as Record<string, unknown>).auto === false) return
             if (!tr) tr = newState.tr
             tr.setNodeMarkup(pos, undefined, { ...(node.attrs as Record<string, unknown>), auto: false })
@@ -351,20 +392,59 @@ export const FigureTextAutoExt = Extension.create({
           const touchRange = (newStart: number, newEnd: number) => {
             const from = Math.min(Math.max(0, newStart), newState.doc.content.size)
             const to = Math.min(Math.max(newEnd, newStart), newState.doc.content.size)
-            newState.doc.nodesBetween(from, to, markAutoFalse)
+            let toucheEntree = false
+            newState.doc.nodesBetween(from, to, (node) => {
+              if (node.type.name === 'figureLegendEntry') toucheEntree = true
+            })
+            newState.doc.nodesBetween(from, to, (node, pos) => {
+              // Intersection stricte avec le CONTENU du nœud : un range qui
+              // s'arrête au premier caractère de l'entrée suivante (jeton de
+              // bord d'un ReplaceAround d'undo) ne la touche pas.
+              const debutContenu = node.type.isText ? pos : pos + 1
+              const finContenu = node.type.isText ? pos + node.nodeSize : pos + node.nodeSize - 1
+              if (debutContenu < to && finContenu > from) markAutoFalse(node, pos, toucheEntree)
+            })
             const $from = newState.doc.resolve(from)
-            for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d))
+            for (let d = $from.depth; d > 0; d--) {
+              if ($from.node(d).type.name === 'figureLegendEntry') toucheEntree = true
+            }
+            for (let d = $from.depth; d > 0; d--) markAutoFalse($from.node(d), $from.before(d), toucheEntree)
           }
           for (const transaction of transactions) {
             if (!transaction.docChanged || isSuppressedFigureAuto(transaction)) continue
-            // Mark steps (bold/italic/colour/etc.) have empty step maps; read step ranges directly.
-            for (const step of transaction.steps as Array<{ from?: number; to?: number }>) {
-              if (typeof step.from === 'number' && typeof step.to === 'number') touchRange(step.from, step.to)
-            }
+            // Un step d'attribut (markup) ne touche aucun contenu : il ne fige
+            // rien (#1369). Les positions d'un step sont dans le document
+            // intermédiaire de la transaction : elles se mappent vers le
+            // document final via les maps qui le suivent — sinon, dans un
+            // undo/redo multi-steps, les positions brutes dérivent et figent
+            // les entrées voisines. Les ReplaceSteps, eux, sont couverts par
+            // leurs maps (coordonnées finales) ; les marks par leurs steps.
+            const estStepAttribut = (step: unknown): boolean =>
+              typeof step === 'object' && step !== null && 'attr' in step
+            const estReplaceAround = (step: unknown): step is { gapFrom: number; gapTo: number } =>
+              typeof step === 'object' && step !== null && 'gapFrom' in step && 'gapTo' in step
+            const estStepMark = (step: unknown): step is { from: number; to: number } =>
+              typeof step === 'object' && step !== null && 'mark' in step
+            transaction.steps.forEach((step, i) => {
+              if (estStepAttribut(step)) return
+              if (estReplaceAround(step)) {
+                const suite = transaction.mapping.slice(i + 1)
+                touchRange(suite.map(step.gapFrom, 1), suite.map(step.gapTo, -1))
+              } else if (estStepMark(step)) {
+                const suite = transaction.mapping.slice(i + 1)
+                touchRange(suite.map(step.from, 1), suite.map(step.to, -1))
+              }
+            })
             // Structural/text steps: use mapped ranges too (covers replacements).
-            transaction.mapping.maps.forEach((stepMap) => {
+            // Les ranges d'une map sont dans le document intermédiaire (après
+            // son step) : ils se mappent jusqu'au document final via les maps
+            // suivantes — sinon un undo/redo multi-steps dérive et fige les
+            // entrées voisines (#1369 r8).
+            transaction.mapping.maps.forEach((stepMap, i) => {
+              if (estStepAttribut(transaction.steps[i]) || estReplaceAround(transaction.steps[i])) return
+              const suite = transaction.mapping.slice(i + 1)
               stepMap.forEach((_oldStart: number, _oldEnd: number, newStart: number, newEnd: number) => {
-                touchRange(newStart, newEnd)
+                touchRange(suite.map(newStart, 1), suite.map(newEnd, -1))
               })
             })
           }
@@ -394,6 +474,7 @@ export function extensionsCahier(): Extensions {
     FigureAxisXNode,
     FigureAxisYNode,
     FigureLegendNode,
+    FigureLegendEntryNode,
     FigureSourceNode,
     FigureNode,
     ImageNode,

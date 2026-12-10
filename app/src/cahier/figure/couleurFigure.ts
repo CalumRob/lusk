@@ -22,7 +22,8 @@ export interface CategorieCouleur {
   color: string
 }
 
-function paletteCategorielle(): readonly string[] {
+/** La palette catégorielle par défaut : celle du Nuage, partagée (#1336, #1369). */
+export function paletteCategorielleFigure(): readonly string[] {
   return PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
 }
 
@@ -31,13 +32,28 @@ function paletteCategorielle(): readonly string[] {
  * les entrées catégorielles du modèle composé (jamais l'entrée de série).
  */
 export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
-  if (!spec?.encodings.colour) return []
+  if (!spec) return []
+  const estBarres = Boolean(spec.bars)
+  if (!spec.encodings.colour && !estBarres) return []
+  if (estBarres) {
+    // Barres (#1369) : les catégories sont les clés de couleur de la source
+    // COURANTE (« Couleur des barres »), dans l'ordre de sa légende. Une
+    // couleur enregistrée pour une clé s'applique ; celles des clés d'une
+    // autre source restent dans la spec mais ne sont pas listées — jamais
+    // affichées en code brut.
+    const stored = spec.colours?.categories ?? {}
+    return (modele?.bars?.legend ?? []).map((entree) => ({
+      key: entree.key,
+      label: entree.label,
+      color: stored[entree.key] ?? entree.color,
+    }))
+  }
   const stored = spec.colours?.categories
   if (stored && Object.keys(stored).length) {
     return Object.entries(stored).map(([key, color]) => ({ key, label: key, color }))
   }
   if (spec.colours?.scale || modele?.colourLegend) return []
-  const palette = paletteCategorielle()
+  const palette = paletteCategorielleFigure()
   return (modele?.legend.entries ?? [])
     .filter((entry) => entry.key !== 'series')
     .map((entry, index) => ({
@@ -47,9 +63,16 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     }))
 }
 
-/** Numérique si la Couleur porte des valeurs ou une échelle ; catégorielle sinon. */
+/** Numérique si la Couleur porte des valeurs ou une échelle ; catégorielle sinon.
+ * Des catégories stockées ne comptent que pour la variable courante : toute
+ * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
-  if (!spec?.encodings.colour) return null
+  if (!spec || (!spec.encodings.colour && !spec.bars)) return null
+  // Une Figure de Barres n'a que des catégories de couleur (#1369).
+  if (spec.bars) return 'categoriel'
+  // Une source référence est catégorielle par construction (#1369 r17).
+  const sourceCouleur = spec.encodings.colour
+  if (sourceCouleur && 'kind' in sourceCouleur) return 'categoriel'
   if (spec.colours?.scale) return 'numerique'
   if (modele?.colourLegend) return 'numerique'
   if (categoriesFigure(spec, modele).length) return 'categoriel'
@@ -76,16 +99,35 @@ export function specAvecCouleurs(
   return next
 }
 
-/** Retire une variable ; pour Couleur, l'échelle qui la décrit part avec elle. */
+/** Retire une variable ; pour Couleur, l'échelle ET les catégories qui la décrivent partent avec elle (#1369 r15). */
 export function specSansEncodage(spec: CahierFigureSpec, encoding: FigureEncoding): CahierFigureSpec {
   const encodings = { ...spec.encodings }
   delete encodings[encoding]
   const next: CahierFigureSpec = { ...spec, encodings }
-  if (encoding === 'colour' && next.colours?.scale) {
+  if (encoding === 'colour' && next.colours) {
     const colours: FigureColours = { ...next.colours }
     delete colours.scale
+    delete colours.categories
     if (Object.keys(colours).length) next.colours = colours
     else delete next.colours
   }
+  return next
+}
+
+/**
+ * Une édition (« Valider » du dialogue de données) qui change la Cellule de
+ * Couleur purge les couleurs héritées (#1369 r15) : échelle et catégories
+ * décrivent l'ancienne variable, jamais la nouvelle — sinon une palette
+ * catégorielle choisie avant empoisonne une variable numérique ensuite
+ * (aucune échelle, aucun Continu). Même Cellule révalidée : choix conservé.
+ * C'est ce purge qui rend « catégories stockées » = « palette catégorielle
+ * explicite pour CETTE variable » dans `typeCouleurFigure`.
+ */
+export function specApresEditionFigure(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
+  const celluleAvant = JSON.stringify(avant?.encodings.colour ?? null)
+  const celluleApres = JSON.stringify(apres.encodings.colour ?? null)
+  if (celluleAvant === celluleApres || !apres.colours) return apres
+  const next: CahierFigureSpec = { ...apres }
+  delete next.colours
   return next
 }

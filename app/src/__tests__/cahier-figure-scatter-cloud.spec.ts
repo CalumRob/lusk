@@ -54,6 +54,7 @@ const POINTS: readonly CahierScatterPoint[] = [
 interface MountOptions {
   points?: readonly CahierScatterPoint[]
   references?: readonly { axis: 'x' | 'y'; value: number }[]
+  reperes?: { x?: { axis: 'x' | 'y'; value: number; label?: string } | null; y?: { axis: 'x' | 'y'; value: number; label?: string } | null } | null
   focalText?: string | null
   domainValues?: readonly number[]
   xMaximum?: number
@@ -80,6 +81,7 @@ function mountCloud(options: MountOptions = {}) {
         rows: [{ label: 'Abscisse', value: String(point.x), tone: 'neutral' as const }],
       }),
       references: options.references ?? [],
+      reperes: options.reperes ?? null,
       focalText: options.focalText ?? null,
       domainValues: options.domainValues ?? [0, 30],
       xMaximum: options.xMaximum,
@@ -183,8 +185,9 @@ describe('scatter geometry (shared)', () => {
     expect(right.above).toBe(true)
     expect(right.y).toContain('- 10px')
     expect(scatterTooltipAnchor({ x: 40, y: 40 }, { width: 760, height: 340 }, 0).x).toBe('50.000%')
+    // Fenêtre visible défilée : le centre est borné dans la fenêtre, pas dans tout le contenu.
     const scrolled = scatterTooltipAnchor({ x: 440, y: 100 }, { width: 440, height: 300 }, 300, 140)
-    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(318, 2)
+    expect(parseFloat(scrolled.x) * 4.4).toBeCloseTo(290, 1)
   })
 
   it('keeps the plot margins and steps the height down on narrow plots', () => {
@@ -357,6 +360,112 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     const none = mountCloud()
     expect(none.wrapper.find('.cahier-scatter-focal-label').exists()).toBe(false)
     none.wrapper.unmount()
+  })
+
+  it('point focal : l’overlay prend le fill du point (échelle/catégorie), pas l’accent (#1369)', () => {
+    const { wrapper } = mountCloud({ focalText: 'Repère' })
+    const overlay = wrapper.find('.cahier-scatter-focal-overlay circle')
+    expect(overlay.attributes('data-fill')).toBe('var(--red)')
+    expect(overlay.attributes('style')).toContain('fill: var(--red)')
+    expect(overlay.attributes('r')).toBe('6')
+    wrapper.unmount()
+    const sansFill = mountCloud({
+      focalText: 'Repère',
+      points: [{ key: 'z', x: 10, y: 10, isFocal: true, fill: '' }],
+    })
+    const overlayDefaut = sansFill.wrapper.find('.cahier-scatter-focal-overlay circle')
+    expect(overlayDefaut.attributes('data-fill')).toBe('')
+    expect(overlayDefaut.attributes('style') ?? '').not.toContain('fill:')
+    sansFill.wrapper.unmount()
+  })
+
+  it('le repère partagé se dessine au-dessus des points (#1369)', () => {
+    const { wrapper, svg } = mountCloud({ reperes: { y: { axis: 'y', value: 20, label: 'Seuil 20' } } })
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    expect(repere.text()).toContain('Seuil 20')
+    const html = svg.html()
+    expect(html.indexOf('cahier-scatter-points')).toBeLessThan(html.indexOf('data-repere'))
+    wrapper.unmount()
+    const sans = mountCloud()
+    expect(sans.wrapper.find('[data-repere]').exists()).toBe(false)
+    sans.wrapper.unmount()
+  })
+
+  it('un repère sans libellé dessine la ligne seule, aucun texte (#1369)', () => {
+    const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 20 } } })
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    expect(repere.find('line').exists()).toBe(true)
+    expect(repere.find('text').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('un repère sur l’axe X dessine une ligne verticale dans le tracé (#1369 r15)', () => {
+    const { wrapper } = mountCloud({ reperes: { x: { axis: 'x', value: 15, label: 'Seuil X' } } })
+    const ligne = wrapper.find('[data-repere] line')
+    expect(ligne.attributes('x1')).toBe(ligne.attributes('x2'))
+    expect(wrapper.find('[data-repere] text').text()).toBe('Seuil X')
+    wrapper.unmount()
+  })
+
+  it('les deux repères se dessinent ensemble, un vertical et un horizontal (#1369 r15)', () => {
+    const { wrapper } = mountCloud({
+      reperes: {
+        x: { axis: 'x', value: 15, label: 'Seuil X' },
+        y: { axis: 'y', value: 20, label: 'Seuil Y' },
+      },
+    })
+    const reperes = wrapper.findAll('[data-repere]')
+    expect(reperes).toHaveLength(2)
+    const lignes = reperes.map((r) => r.find('line'))
+    expect(lignes.some((l) => l.attributes('x1') === l.attributes('x2'))).toBe(true)
+    expect(lignes.some((l) => l.attributes('y1') === l.attributes('y2'))).toBe(true)
+    expect(wrapper.text()).toContain('Seuil X')
+    expect(wrapper.text()).toContain('Seuil Y')
+    wrapper.unmount()
+    const unSeul = mountCloud({ reperes: { x: { axis: 'x', value: 15 } } })
+    expect(unSeul.wrapper.findAll('[data-repere]')).toHaveLength(1)
+    unSeul.wrapper.unmount()
+  })
+
+  it('aux bornes du domaine, le marqueur entier (focal inclus) reste dans le viewBox (#1369 r16)', () => {
+    const bord = [
+      { key: 'max', x: 30, y: 30, isFocal: true, fill: '#888888' },
+      { key: 'min', x: 0, y: 0, isFocal: false, fill: '#888888' },
+    ]
+    const { wrapper, svg } = mountCloud({ points: bord, focalText: 'Bord', domainValues: [0, 30], xMaximum: 30, yMaximum: 30 })
+    const [vx, vy, vw, vh] = (svg.attributes('viewBox') ?? '0 0 440 300').split(/\s+/).map(Number)
+    const cercles = wrapper.findAll('.cahier-scatter-points circle')
+    expect(cercles).toHaveLength(2)
+    for (const cercle of cercles) {
+      const cx = Number(cercle.attributes('cx'))
+      const cy = Number(cercle.attributes('cy'))
+      const r = Number(cercle.attributes('r'))
+      expect(cx - r).toBeGreaterThanOrEqual(vx)
+      expect(cy - r).toBeGreaterThanOrEqual(vy)
+      expect(cx + r).toBeLessThanOrEqual(vx + vw)
+      expect(cy + r).toBeLessThanOrEqual(vy + vh)
+    }
+    // Le focal au bord droit : anneau r=6 + trait 3/2 aussi entier.
+    const focal = wrapper.find('.cahier-scatter-focal-overlay circle')
+    const fcx = Number(focal.attributes('cx'))
+    const fcy = Number(focal.attributes('cy'))
+    expect(fcx + 7.5).toBeLessThanOrEqual(vx + vw)
+    expect(fcy - 7.5).toBeGreaterThanOrEqual(vy)
+    // Le clip des marqueurs dépasse le tracé (marge du marqueur) sans sortir du viewBox.
+    const rects = wrapper.findAll('clipPath rect')
+    const markers = rects[rects.length - 1]
+    expect(Number(markers.attributes('x')) + Number(markers.attributes('width'))).toBeLessThanOrEqual(vx + vw)
+    wrapper.unmount()
+  })
+
+  it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {
+    const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 9999, label: 'Trop haut' } } })
+    const y1 = Number(wrapper.find('[data-repere] line').attributes('y1'))
+    expect(y1).toBeGreaterThanOrEqual(0)
+    expect(y1).toBeLessThanOrEqual(300)
+    wrapper.unmount()
   })
 
   it('resets zoom and the inspected point when the domain key changes', async () => {
