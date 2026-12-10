@@ -146,6 +146,9 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     expect(glyphe.attributes('contenteditable')).toBe('false')
     expect(entreesDom[0]!.find('.cahier-figure-legend-entry-text').text()).toBe('Indicateur A')
     expect(legende.text()).not.toContain('·')
+    // Pas de pastille de légende ordinaire devant les entrées (#1369) : la
+    // règle CSS `:has(.cahier-figure-legend-entry)` masque le ::before.
+    expect(legende.element.matches(':has(.cahier-figure-legend-entry)')).toBe(true)
     wrapper.unmount()
   })
 
