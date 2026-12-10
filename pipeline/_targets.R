@@ -151,6 +151,23 @@ reference_canonique_cible <- tar_target_raw(
 )
 reference_canonique_sym <- as.name("reference_canonique")
 
+# #1358 PR2 : la Référence territoriale vivante en Forme commune v2, produite
+# depuis la référence canonique ci-dessus (aucun recalcul : l'adaptateur et
+# l'écrivain de reference_v2.R emballent cette sortie). Le symbole
+# `reference_canonique` seul dans le corps est la dépendance ; l'écrivain est
+# appelé par symbole, jamais via un descripteur (discipline by-symbol du
+# graphe). La publication en base n'est PAS une cible : `publish-reference`
+# reste une commande explicite de l'owner (scripts/publication_v2.R), pour
+# que `tar_make()` n'écrive jamais en base.
+forme_reference_cible <- tar_target_raw(
+  "forme_reference_territoires",
+  bquote({
+    reference_canonique
+    ecrire_reference_v2(reference_canonique)$chemin
+  }),
+  format = "file"
+)
+
 # attributs_nuls -----------------------------------------------------------------
 # Le corps d'une fonction chargée par parse() porte des attributs de source
 # (srcref, srcfile, wholeSrcref — en surface ET sur les éléments imbriqués)
@@ -894,6 +911,7 @@ list(
   fichier_classes_littoral_cible,
   classes_littoral_cible,
   reference_canonique_cible,
+  forme_reference_cible,
   grappes,
   verifications,
   publication_programmes
