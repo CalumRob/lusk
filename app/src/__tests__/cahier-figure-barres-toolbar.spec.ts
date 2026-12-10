@@ -215,6 +215,8 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.emitted('setFigureRepere')![0]).toEqual([{ value: 50, axis: 'y' }])
     await w.setProps({ figureAttrs: { spec: { ...nuage, repere: { value: 50, axis: 'y' } } } })
     const libelle = w.find('[data-repere="libelle"]')
+    // Même largeur de champ que les autres valeurs numériques de la boîte.
+    expect(w.find('[data-repere="valeur"]').classes()).not.toContain('ed-field__input--fluide')
     expect(libelle.attributes('placeholder')).toBe('50 %')
     ;(libelle.element as HTMLInputElement).value = 'Seuil'
     await libelle.trigger('change')

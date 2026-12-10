@@ -947,7 +947,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .ed-segmented .ed-btn { min-width: 0; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 /* La section Barres : une colonne, chaque champ dans les 210 px de la boîte. */
-.ed-figure-section--colonne { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; }
+.ed-figure-section--colonne { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
 .ed-btn--bloc { justify-content: flex-start; width: 100%; box-sizing: border-box; }
 .ed-repere { display: grid; gap: 8px; min-width: 0; padding-inline-start: 0; }
 .ed-segmented--three { grid-auto-columns: auto; }

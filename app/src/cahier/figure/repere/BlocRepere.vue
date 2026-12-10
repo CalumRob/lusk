@@ -71,7 +71,7 @@ function onLibelle(ev: Event): void {
     <div v-if="repere" class="ed-repere">
       <label class="ed-field">
         <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_VALEUR_LABEL }}{{ unite ? ` (${unite})` : '' }}</span>
-        <input class="ed-field__input ed-field__input--fluide" data-repere="valeur" type="number" step="any" :value="repere.value" @change="onValeur" />
+        <input class="ed-field__input" data-repere="valeur" type="number" step="any" :value="repere.value" @change="onValeur" />
       </label>
       <label class="ed-field">
         <span class="ed-panel__label">{{ FIGURE_BARRES_REPERE_LIBELLE_LABEL }}</span>
