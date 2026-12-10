@@ -243,6 +243,14 @@ const markStyle = computed<Record<string, string>>(() => {
   modele.value?.bars?.legend.forEach((entree, i) => {
     style[`--figure-legend-entry-${i}`] = entree.color
   })
+  // Nuage en couleur référence (#1369 r17) : mêmes variables, entrées du modèle.
+  if (!modele.value?.bars && spec.value?.encodings.colour && 'kind' in spec.value.encodings.colour) {
+    modele.value?.legend.entries
+      .filter((entree) => entree.key !== 'series')
+      .forEach((entree, i) => {
+        if (entree.color) style[`--figure-legend-entry-${i}`] = entree.color
+      })
+  }
   return style
 })
 const EMPTY_DOMAIN: number[] = []

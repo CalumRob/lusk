@@ -193,11 +193,14 @@ const CahierDocNodes = defineComponent({
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
             const tag = c.type === 'figureSource' ? 'div' : 'p'
             const dataAttrs: Record<string, string> = { 'data-figure-text': c.type }
-            if (c.type === 'figureLegend' && model.bars) {
+            if (c.type === 'figureLegend' && (model.bars || (spec.encodings.colour && 'kind' in spec.encodings.colour))) {
               // Les entrées sont les nœuds du document (#1369) : glyphe carré
               // de la teinte de la clé, texte édité tel quel. Sans nœud encore
-              // synchronisé, les entrées du modèle servent de repli.
-              const parCle = new Map(model.bars.legend.map((entree) => [entree.key, entree]))
+              // synchronisé, les entrées du modèle servent de repli. Pour un
+              // Nuage en couleur référence (#1369 r17), mêmes nœuds, entrées du
+              // modèle de grammaire.
+              const entreesModele = model.bars ? model.bars.legend : model.legend.entries.filter((entree) => entree.key !== 'series')
+              const parCle = new Map(entreesModele.map((entree) => [entree.key, entree]))
               const docEntries = ((c.content ?? []) as CahierNode[]).filter((n) => n.type === 'figureLegendEntry')
               const spanEntree = (key: string, contenu: unknown, rang: number) => h(
                 'span',
@@ -216,8 +219,10 @@ const CahierDocNodes = defineComponent({
                   inline(entry.content as CahierNode[]),
                   rang,
                 ))
-                : entreesLegendeBarres(model.bars.legend).map((entree, rang) =>
-                  spanEntree(entree.key, entree.label, rang))
+                : (model.bars
+                  ? entreesLegendeBarres(model.bars.legend)
+                  : model.legend.entries.filter((entree) => entree.key !== 'series'))
+                  .map((entree, rang) => spanEntree(entree.key, entree.label, rang))
               // Titre de la légende de couleur (#1369 r17) : le texte propre du
               // nœud, avant les entrées ; repli = défaut selon la source courante.
               let titreDoc = ''
@@ -226,10 +231,10 @@ const CahierDocNodes = defineComponent({
                 if (enfant.type === 'figureLegendEntry') vuEntree = true
                 else if (!vuEntree && enfant.type === 'text') titreDoc += String(enfant.text ?? '')
               }
-              const titreDefaut = model.bars.colourSource === 'territoire'
+              const titreDefaut = model.bars?.colourSource === 'territoire'
                 ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
                 : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
-              const titre = docEntries.length ? titreDoc.trim() : titreDefaut
+              const titre = model.bars ? (docEntries.length ? titreDoc.trim() : titreDefaut) : titreDoc.trim()
               const rendusAvecTitre = rendus.length && titre ? [titre, h('br'), ...rendus] : rendus
               return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, rendusAvecTitre.length ? rendusAvecTitre : [h('br')])
             }

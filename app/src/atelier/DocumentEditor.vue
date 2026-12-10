@@ -206,10 +206,12 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
       if (!((RÔLE_PAR_NOEUD as any)[name])) return
       const from = pos + 1 + offset + 1
       const to = from + child.content.size
-      if (name === 'figureLegend' && spec.bars && model.bars) {
+      if (name === 'figureLegend' && ((spec.bars && model.bars) || (!spec.bars && spec.encodings.colour && 'kind' in spec.encodings.colour))) {
         // Entrées de légende (#1369) : réconciliation par clé, comme les textes
         // auto — une entrée éditée (`auto: false`, formatage compris) garde son
         // contenu tant que sa clé est là ; les autres suivent les données.
+        // Barres : entrées du modèle de barres ; Nuage en couleur référence
+        // (#1369 r17) : les entrées catégorielles du modèle de grammaire.
         const typeEntree = state.schema.nodes.figureLegendEntry
         if (!typeEntree) return
         const existantes = new Map<string, { node: PMNode; auto: boolean }>()
@@ -218,13 +220,15 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
             existantes.set(String(petit.attrs.key ?? ''), { node: petit, auto: petit.attrs.auto !== false })
           }
         })
-        const nouvelles = model.bars.legend.map((entree) => {
+        const entreesModele = spec.bars && model.bars
+          ? model.bars.legend.map((entree) => ({ key: entree.key, label: entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label }))
+          : model.legend.entries.filter((entree) => entree.key !== 'series').map((entree) => ({ key: entree.key, label: entree.label }))
+        const nouvelles = entreesModele.map((entree) => {
           const trouvee = existantes.get(entree.key)
           if (trouvee && !trouvee.auto) return trouvee.node
-          const libelle = entree.missing ? `${entree.label} (${FIGURE_BARRES_NON_DISPONIBLE_LABEL})` : entree.label
           return typeEntree.create(
             { key: entree.key, auto: true },
-            libelle ? [state.schema.text(libelle)] : [],
+            entree.label ? [state.schema.text(entree.label)] : [],
           )
         })
         // Titre de la légende de couleur (#1369 r17) : le texte propre du nœud,
@@ -237,10 +241,10 @@ function syncFigureDefaults(ed: Editor | undefined = editor.value) {
           else if (!vuEntree && petit.type.name === 'text') titreActuel += petit.text ?? ''
         })
         const legendeAuto = (child.attrs as { auto?: boolean }).auto !== false
-        const titreDefaut = spec.bars.colourSource === 'territoire'
+        const titreDefaut = spec.bars?.colourSource === 'territoire'
           ? FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL
           : FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL
-        const titre = legendeAuto ? titreDefaut : titreActuel.trim()
+        const titre = spec.bars ? (legendeAuto ? titreDefaut : titreActuel.trim()) : ''
         const fragmentTitre = nouvelles.length && titre
           ? [state.schema.text(titre), state.schema.nodes.hardBreak.create()]
           : []
