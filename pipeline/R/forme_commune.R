@@ -6,10 +6,13 @@
 #     d'axes (clé nue, le nom de colonne est l'axe) puis listes alignées à
 #     l'ordre des cibles : `values` (non composable) ou `numerators` +
 #     `denominators` (composable), `statuses` (les cinq mots du Statut de
-#     Cellule), `source_indexes` (1-based dans descripteur$sources).
+#     Cellule), `source_set_indexes` (1-based dans descripteur$source_sets).
 #   - un descripteur JSON `<hash>.descriptor.json` à côté : les faits seuls
 #     (resource_id, unit, composable, axes, valid_combinations, target_set,
-#     sources, reference_version). Aucun libellé, thème, direction ni forme.
+#     sources, source_sets, reference_version). Aucun libellé, thème,
+#     direction ni forme. La provenance d'une cellule est un ENSEMBLE de
+#     versions de sources : `sources` liste les versions, chaque entrée de
+#     `source_sets` est la liste triée des index de sources d'un jeu.
 #   - dans la base v2, `coordinate text[]` porte les clés préfixées par l'axe
 #     (« typequ:A104 ») ; le préfixe est ajouté par `publish` (PR2), jamais ici :
 #     le Parquet et le descripteur ne connaissent que la clé nue.
@@ -29,8 +32,9 @@ STATUTS_DE_CELLULE <- c("measured", "suppressed", "not_available", "unsupported"
 
 COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
-  "statuses", "source_id", "vintage_id", "observation_date", "date_publication",
-  "licence", "attribution", "source_indexes", "reference_version")
+  "statuses", "provenance", "source_id", "vintage_id", "observation_date",
+  "date_publication", "licence", "attribution", "source_indexes",
+  "source_set_indexes", "source_sets", "reference_version")
 
 fail_forme <- function(...) stop("Forme commune : ", ..., call. = FALSE)
 
@@ -208,54 +212,87 @@ colonne_date <- function(cellules, nom) {
   d
 }
 
-# La provenance : un triplet (source, vintage, observation) par cellule,
-# cohérent pour un même (source, vintage). Retourne le dictionnaire trié
-# (file locale du descripteur) et l'index 1-based de chaque ligne.
-dictionnaire_sources <- function(cellules) {
-  source_id <- colonne_caractere(cellules, "source_id")
-  vintage_id <- colonne_caractere(cellules, "vintage_id")
-  if (anyNA(source_id) || any(!nzchar(source_id)) ||
-      anyNA(vintage_id) || any(!nzchar(vintage_id))) {
-    fail_forme("source_id et vintage_id sont requis (non vides) par cellule")
+# La provenance : chaque cellule nomme un ENSEMBLE de versions de sources
+# (au moins une), en colonne liste `provenance` dont chaque élément est un
+# tableau source_id / vintage_id / observation_date (+ faits optionnels).
+# Forme d'entrée choisie : la liste-colonne garde une ligne par cellule
+# (même grille que les faits) sans dupliquer les clés cible × axe d'une
+# table séparée. Chaque triplet est complet et cohérent pour un même
+# (source, vintage) dans tout le fichier. Retourne le dictionnaire trié des
+# versions (le `sources` du descripteur) et, par ligne d'entrée, le jeu
+# trié des index de versions.
+extraire_provenance <- function(cellules) {
+  prov <- cellules$provenance
+  if (!is.list(prov) || length(prov) != nrow(cellules)) {
+    fail_forme("colonne provenance : liste d'un tableau par cellule attendue")
   }
-  obs <- colonne_date(cellules, "observation_date")
-  n <- length(source_id)
-  publication <- if ("date_publication" %in% names(cellules)) {
-    colonne_date(cellules, "date_publication")
-  } else rep(as.Date(NA), n)
-  licence <- if ("licence" %in% names(cellules)) {
-    colonne_caractere(cellules, "licence")
-  } else rep(NA_character_, n)
-  attribution <- if ("attribution" %in% names(cellules)) {
-    colonne_caractere(cellules, "attribution")
-  } else rep(NA_character_, n)
-  cle <- paste(source_id, vintage_id, sep = "\r")
+  blocs <- list()
+  for (i in seq_len(nrow(cellules))) {
+    el <- prov[[i]]
+    if (!is.data.frame(el) || nrow(el) < 1L) {
+      fail_forme("provenance de la cellule ", i,
+                 " : ensemble non vide de versions attendu")
+    }
+    inconnues <- setdiff(names(el), c("source_id", "vintage_id",
+      "observation_date", "date_publication", "licence", "attribution"))
+    if (length(inconnues)) {
+      fail_forme("provenance de la cellule ", i, " : colonne inconnue : ",
+                 paste(inconnues, collapse = ", "))
+    }
+    manquantes <- setdiff(c("source_id", "vintage_id", "observation_date"),
+                          names(el))
+    if (length(manquantes)) {
+      fail_forme("provenance de la cellule ", i, " : colonne manquante : ",
+                 paste(manquantes, collapse = ", "))
+    }
+    blocs[[i]] <- data.frame(
+      slot = i,
+      source_id = colonne_caractere(el, "source_id"),
+      vintage_id = colonne_caractere(el, "vintage_id"),
+      observation_date = colonne_date(el, "observation_date"),
+      date_publication = if ("date_publication" %in% names(el)) {
+        colonne_date(el, "date_publication")
+      } else rep(as.Date(NA), nrow(el)),
+      licence = if ("licence" %in% names(el)) {
+        colonne_caractere(el, "licence")
+      } else rep(NA_character_, nrow(el)),
+      attribution = if ("attribution" %in% names(el)) {
+        colonne_caractere(el, "attribution")
+      } else rep(NA_character_, nrow(el)),
+      stringsAsFactors = FALSE
+    )
+  }
+  plat <- do.call(rbind, blocs)
+  if (anyNA(plat$source_id) || any(!nzchar(plat$source_id)) ||
+      anyNA(plat$vintage_id) || any(!nzchar(plat$vintage_id))) {
+    fail_forme("source_id et vintage_id sont requis (non vides) dans la provenance")
+  }
+  cle <- paste(plat$source_id, plat$vintage_id, sep = "\r")
   fmt <- function(x) {
     if (inherits(x, "Date")) format(x, "%Y-%m-%d") else as.character(x)
   }
-  champs <- list(observation_date = fmt(obs), date_publication = fmt(publication),
-                 licence = licence, attribution = attribution)
-  for (nom_champ in names(champs)) {
-    v <- champs[[nom_champ]]
+  for (nom_champ in c("observation_date", "date_publication", "licence",
+                      "attribution")) {
+    v <- fmt(plat[[nom_champ]])
     for (k in unique(cle)) {
-      vals <- unique(v[cle == k])
-      if (length(vals) > 1L) {
-        fail_forme("provenance incohérente pour (", source_id[cle == k][1], ", ",
-                   vintage_id[cle == k][1], ") : ", nom_champ, " contradictoires")
+      if (length(unique(v[cle == k])) > 1L) {
+        fail_forme("provenance incohérente pour (", plat$source_id[cle == k][1],
+                   ", ", plat$vintage_id[cle == k][1], ") : ", nom_champ,
+                   " contradictoires")
       }
     }
   }
-  uniques <- unique(data.frame(
-    source_id = source_id, vintage_id = vintage_id,
-    observation_date = obs, date_publication = publication,
-    licence = licence, attribution = attribution,
-    stringsAsFactors = FALSE
-  ))
-  uniques <- uniques[order(uniques$source_id, uniques$vintage_id, method = "radix"), ,
-                     drop = FALSE]
-  rownames(uniques) <- NULL
-  idx <- match(cle, paste(uniques$source_id, uniques$vintage_id, sep = "\r"))
-  list(table = uniques, index = idx)
+  versions <- unique(plat[, c("source_id", "vintage_id", "observation_date",
+                              "date_publication", "licence", "attribution")])
+  versions <- versions[order(versions$source_id, versions$vintage_id,
+                             method = "radix"), , drop = FALSE]
+  rownames(versions) <- NULL
+  idx_version <- match(cle, paste(versions$source_id, versions$vintage_id,
+                                  sep = "\r"))
+  jeux <- lapply(seq_len(nrow(cellules)), function(i) {
+    sort(unique(idx_version[plat$slot == i]))
+  })
+  list(versions = versions, jeux = jeux)
 }
 
 # Valide les cellules longues et les rend triées (combinaison déclarée, cible),
@@ -268,9 +305,8 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
   numeriques <- if (isTRUE(descripteur$composable)) {
     c("numerateur", "denominateur")
   } else "valeur"
-  attendues <- c("cible", noms_axes, numeriques, "statut", "source_id",
-                 "vintage_id", "observation_date")
-  optionnelles <- c("date_publication", "licence", "attribution")
+  attendues <- c("cible", noms_axes, numeriques, "statut", "provenance")
+  optionnelles <- character(0)
   if (isTRUE(descripteur$composable) && "valeur" %in% names(cellules)) {
     fail_forme("en composable, numerateur et denominateur sont requis et valeur absent")
   }
@@ -324,7 +360,7 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
       fail_forme("cellule non mesuré avec une valeur présente")
     }
   }
-  dict <- dictionnaire_sources(cellules)
+  prov <- extraire_provenance(cellules)
   combos <- combinaisons_forme(descripteur)
   clefs_valides <- cle_combinaison(as.list(combos))
   clefs <- if (length(noms_axes)) {
@@ -351,14 +387,22 @@ normaliser_cellules_forme <- function(cellules, descripteur, ordre_cibles) {
     long$valeur <- num[o]
   }
   long$statut <- statut[o]
-  long$source_id <- dict$table$source_id[dict$index[o]]
-  long$vintage_id <- dict$table$vintage_id[dict$index[o]]
-  long$observation_date <- dict$table$observation_date[dict$index[o]]
-  long$date_publication <- dict$table$date_publication[dict$index[o]]
-  long$licence <- dict$table$licence[dict$index[o]]
-  long$attribution <- dict$table$attribution[dict$index[o]]
-  list(long = long, combos = combos, sources = dict$table,
-       source_index = dict$index[o])
+  long$provenance <- lapply(prov$jeux[o], function(idx) {
+    bloc <- prov$versions[idx, , drop = FALSE]
+    rownames(bloc) <- NULL
+    bloc
+  })
+  # Les jeux du descripteur, dans l'ordre de première apparition sur les
+  # lignes triées (déterministe quelle que soit l'ordre d'entrée).
+  jeux_tries <- prov$jeux[o]
+  clefs_jeux <- vapply(jeux_tries, function(idx) paste(idx, collapse = ","),
+                       "")
+  jeux_uniques <- unique(jeux_tries)
+  jeu_index <- match(clefs_jeux, vapply(jeux_uniques, function(idx) {
+    paste(idx, collapse = ",")
+  }, ""))
+  list(long = long, combos = combos, sources = prov$versions,
+       source_sets = jeux_uniques, source_set_index = jeu_index)
 }
 
 sha256_fichier <- function(chemin) {
@@ -404,8 +448,8 @@ ecrire_forme_commune <- function(cellules, descripteur, ordre_cibles,
     large$values <- en_listes(long$valeur)
   }
   large$statuses <- en_listes(long$statut)
-  large$source_indexes <- I(lapply(split(norm$source_index, rang),
-                                   function(x) as.integer(unname(x))))
+  large$source_set_indexes <- I(lapply(split(norm$source_set_index, rang),
+                                       function(x) as.integer(unname(x))))
   sources_json <- lapply(seq_len(nrow(norm$sources)), function(i) {
     s <- norm$sources[i, ]
     list(source_id = s$source_id, vintage_id = s$vintage_id,
@@ -420,6 +464,8 @@ ecrire_forme_commune <- function(cellules, descripteur, ordre_cibles,
     # NA + na = "null" ci-dessous : un NULL seul écrirait {} en JSON.
     valid_combinations = if (is.null(descripteur$valid_combinations)) NA else descripteur$valid_combinations,
     target_set = descripteur$target_set, sources = sources_json,
+    # I() : chaque jeu reste un tableau JSON, même à un seul membre.
+    source_sets = lapply(norm$source_sets, function(s) I(as.integer(s))),
     reference_version = descripteur$reference_version
   )
   repertoire_res <- file.path(repertoire, descripteur$resource_id)
@@ -469,14 +515,14 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   }
   desc <- jsonlite::fromJSON(chemin_desc, simplifyVector = FALSE)
   requis <- c("resource_id", "unit", "composable", "axes", "target_set",
-              "sources", "reference_version")
+              "sources", "source_sets", "reference_version")
   if (!all(requis %in% names(desc))) {
     fail_forme("descripteur incomplet : champs requis absents")
   }
   noms_axes <- vapply(desc$axes, function(a) as.character(a$name), "")
   brut <- nanoparquet::read_parquet(chemin)
   colonnes_num <- if (isTRUE(desc$composable)) c("numerators", "denominators") else "values"
-  attendues <- c(noms_axes, colonnes_num, "statuses", "source_indexes")
+  attendues <- c(noms_axes, colonnes_num, "statuses", "source_set_indexes")
   manquantes <- setdiff(attendues, names(brut))
   if (length(manquantes)) {
     fail_forme("colonne(s) manquante(s) dans le Parquet : ",
@@ -492,19 +538,39 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
   }
   listes_num <- lapply(colonnes_num, verifier_listes)
   statuts <- verifier_listes("statuses")
-  src_idx <- verifier_listes("source_indexes")
+  src_idx <- verifier_listes("source_set_indexes")
   mots <- unlist(statuts, use.names = FALSE)
   if (anyNA(mots) || !all(mots %in% STATUTS_DE_CELLULE)) {
     fail_forme("Statut de Cellule invalide dans le Parquet")
   }
   sources <- desc$sources
+  jeux <- desc$source_sets
   indexes <- unlist(src_idx, use.names = FALSE)
-  if (anyNA(indexes) || any(indexes < 1L) || any(indexes > length(sources))) {
-    fail_forme("source_indexes hors du dictionnaire du descripteur")
+  if (anyNA(indexes) || any(indexes < 1L) || any(indexes > length(jeux))) {
+    fail_forme("source_set_indexes hors des jeux du descripteur")
   }
-  par_source <- function(nom) {
-    vapply(sources, champ_json, "", nom)[indexes]
+  champ_jeux <- function(membres, nom) {
+    vapply(membres, function(j) champ_json(sources[[j]], nom), "")
   }
+  blocs_jeux <- lapply(jeux, function(jeu) {
+    membres <- as.integer(unlist(jeu))
+    if (anyNA(membres) || any(membres < 1L) || any(membres > length(sources))) {
+      fail_forme("jeu de sources hors du dictionnaire du descripteur")
+    }
+    bloc <- data.frame(
+      source_id = champ_jeux(membres, "source_id"),
+      vintage_id = champ_jeux(membres, "vintage_id"),
+      observation_date = suppressWarnings(as.Date(
+        champ_jeux(membres, "observation_date"), format = "%Y-%m-%d")),
+      date_publication = suppressWarnings(as.Date(
+        champ_jeux(membres, "date_publication"), format = "%Y-%m-%d")),
+      licence = champ_jeux(membres, "licence"),
+      attribution = champ_jeux(membres, "attribution"),
+      stringsAsFactors = FALSE
+    )
+    rownames(bloc) <- NULL
+    bloc
+  })
   n <- nrow(brut)
   lignes <- rep(seq_len(n), each = nb_cibles)
   long <- data.frame(cible = rep(ordre_cibles, n), stringsAsFactors = FALSE)
@@ -518,13 +584,6 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
     long$valeur <- unlist(listes_num[[1]], use.names = FALSE)
   }
   long$statut <- mots
-  long$source_id <- par_source("source_id")
-  long$vintage_id <- par_source("vintage_id")
-  long$observation_date <- suppressWarnings(as.Date(par_source("observation_date"),
-                                                    format = "%Y-%m-%d"))
-  long$date_publication <- suppressWarnings(as.Date(par_source("date_publication"),
-                                                    format = "%Y-%m-%d"))
-  long$licence <- par_source("licence")
-  long$attribution <- par_source("attribution")
+  long$provenance <- lapply(indexes, function(k) blocs_jeux[[k]])
   tibble::as_tibble(long)
 }

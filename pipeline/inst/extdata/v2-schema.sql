@@ -42,18 +42,32 @@ CREATE TABLE cellule_status (
 );
 -- 1 measured, 2 suppressed, 3 not_available, 4 unsupported, 5 not_published
 
--- Dictionnaire de provenance par version : {source, vintage, date
--- d'observation} + faits de publication. Plusieurs versions par source
--- (OCS GE M1/M2) sont plusieurs lignes.
-CREATE TABLE source_set (
-  source_set_id    smallint PRIMARY KEY,
-  source_id        text NOT NULL,
-  vintage_id       text NOT NULL,
-  observation_date date,
-  publication_date date,
-  licence          text,
-  attribution      text,
+-- Provenance par cellule : un ENSEMBLE de versions de sources (un numérateur
+-- et un dénominateur peuvent venir de deux sources). Le dictionnaire est par
+-- version de source : {source, vintage, date d'observation} + faits de
+-- publication ; plusieurs versions par source (OCS GE M1/M2) sont plusieurs
+-- lignes. Un jeu est identifié par sa liste de membres : `publish`
+-- déduplique les jeux identiques. Les tableaux alignés de `cell` portent
+-- l'id du jeu utilisé par chaque cellule.
+CREATE TABLE source_version (
+  source_version_id smallint PRIMARY KEY,
+  source_id         text NOT NULL,
+  vintage_id        text NOT NULL,
+  observation_date  date,
+  publication_date  date,
+  licence           text,
+  attribution       text,
   UNIQUE (source_id, vintage_id)
+);
+
+CREATE TABLE source_set (
+  source_set_id smallint PRIMARY KEY
+);
+
+CREATE TABLE source_set_member (
+  source_set_id     smallint NOT NULL REFERENCES source_set,
+  source_version_id smallint NOT NULL REFERENCES source_version,
+  PRIMARY KEY (source_set_id, source_version_id)
 );
 
 CREATE TABLE target_set (

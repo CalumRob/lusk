@@ -28,7 +28,7 @@ Colonnes, dans l'ordre :
 | `values` | liste de nombres | ressource non composable : une valeur par cible, `NULL` si la cellule n'a pas de valeur |
 | `numerators`, `denominators` | listes de nombres | ressource composable : les Composantes, jamais la valeur seule |
 | `statuses` | liste de chaînes | le Statut de Cellule de chaque cible : `measured`, `suppressed`, `not_available`, `unsupported`, `not_published` |
-| `source_indexes` | liste d'entiers | index (1-based) dans `sources` du descripteur, par cible |
+| `source_set_indexes` | liste d'entiers | index (1-based) dans `source_sets` du descripteur, par cible : le jeu de sources de la cellule |
 
 Les lignes sont les combinaisons valides, triées selon l'ordre des clés
 déclaré ; dans chaque liste, l'élément *i* est la *i*-ème cible de
@@ -54,10 +54,18 @@ JSON, faits seuls :
   cartésiens des blocs (ex. AEDAR : TYPEQU réels × mesures, plus
   `ensemble` × mesures de synthèse) ;
 - `target_set` — l'Ensemble de cibles (identifiant du jeu) ;
-- `sources` — `[{source_id, vintage_id, observation_date, publication_date,
-  licence, attribution}]` ; `observation_date` peut être absent (`null`) ;
+- `sources` — les versions de sources utilisées :
+  `[{source_id, vintage_id, observation_date, publication_date, licence,
+  attribution}]` ; `observation_date` peut être absent (`null`) ;
+- `source_sets` — la provenance est un **ensemble** de versions par cellule
+  (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
+  entrée est la liste triée des index dans `sources` d'un jeu utilisé ;
 - `reference_version` — la version de la Référence territoriale vivante sur
   laquelle les listes sont alignées.
+
+Côté producteur, la table longue porte cette provenance en colonne liste
+`provenance` : un tableau par cellule (au moins une ligne : `source_id`,
+`vintage_id`, `observation_date`, plus les faits optionnels), jamais vide.
 
 Ni libellés, ni thèmes, ni direction, ni wording : ce sont des choix de
 l'application. Aucun nom de forme de stockage.
@@ -66,6 +74,7 @@ l'application. Aucun nom de forme de stockage.
 
 `publish` (PR2) remplace la ressource en une transaction : il ajoute le
 préfixe d'axe aux clés (`typequ:A104`) pour `coordinate text[]`, traduit les
-mots de statut en codes `smallint` et les index de sources en ids du
-dictionnaire `source_set`. Le schéma canonique est
+mots de statut en codes `smallint` et les jeux de sources en ids du
+dictionnaire (`source_version` + `source_set`/`source_set_member`, jeux
+identiques dédupliqués). Le schéma canonique est
 `pipeline/inst/extdata/v2-schema.sql`.

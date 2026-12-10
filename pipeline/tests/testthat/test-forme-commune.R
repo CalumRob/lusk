@@ -2,21 +2,38 @@
 # Mini-référence synthétique : 2 communes, 1 EPCI, 1 département, la région.
 
 ordre_mini <- c("22001", "22002", "200000001", "22", "53")
-src_dpe <- list(
-  source_id = "dpe_22", vintage_id = "2026-11", observation_date = NA,
-  date_publication = "2026-11-17"
-)
+
+# Une version de source, telle qu'elle entre dans la colonne `provenance`.
+version_prov <- function(source_id, vintage_id, observation_date = NA,
+                         date_publication = NA, licence = NA_character_,
+                         attribution = NA_character_) {
+  data.frame(source_id = source_id, vintage_id = vintage_id,
+             observation_date = as.Date(observation_date),
+             date_publication = as.Date(date_publication),
+             licence = licence, attribution = attribution,
+             stringsAsFactors = FALSE)
+}
+
+normaliser_prov <- function(el) {
+  el <- as.data.frame(el)
+  if (!"date_publication" %in% names(el)) el$date_publication <- as.Date(NA)
+  if (!"licence" %in% names(el)) el$licence <- NA_character_
+  if (!"attribution" %in% names(el)) el$attribution <- NA_character_
+  el$observation_date <- as.Date(el$observation_date)
+  el$date_publication <- as.Date(el$date_publication)
+  el <- el[order(el$source_id, el$vintage_id, method = "radix"), , drop = FALSE]
+  el <- unique(el)
+  rownames(el) <- NULL
+  el[, c("source_id", "vintage_id", "observation_date", "date_publication",
+         "licence", "attribution"), drop = FALSE]
+}
 
 # Normalise un jeu de cellules d'entrée dans la forme exacte que rend
 # lire_forme_commune() : colonnes optionnelles présentes, dates en Date,
 # lignes triées par combinaison (ordre des clés déclarées) puis par cible.
 normaliser_attendu <- function(cellules, descripteur, ordre) {
   out <- cellules
-  if (!"date_publication" %in% names(out)) out$date_publication <- NA_character_
-  if (!"licence" %in% names(out)) out$licence <- NA_character_
-  if (!"attribution" %in% names(out)) out$attribution <- NA_character_
-  out$observation_date <- as.Date(out$observation_date)
-  out$date_publication <- as.Date(out$date_publication)
+  out$provenance <- lapply(out$provenance, normaliser_prov)
   out$cible <- as.character(out$cible)
   clefs <- list()
   for (axe in descripteur$axes) {
@@ -27,18 +44,18 @@ normaliser_attendu <- function(cellules, descripteur, ordre) {
   out <- out[do.call(order, clefs), , drop = FALSE]
   attendues <- c("cible", vapply(descripteur$axes, `[[`, "", "name"),
                  if (isTRUE(descripteur$composable)) c("numerateur", "denominateur") else "valeur",
-                 "statut", "source_id", "vintage_id", "observation_date",
-                 "date_publication", "licence", "attribution")
+                 "statut", "provenance")
   out <- out[, attendues, drop = FALSE]
   rownames(out) <- NULL
   tibble::as_tibble(out)
 }
 
-avec_source <- function(df, src = src_dpe) {
-  df$source_id <- src$source_id
-  df$vintage_id <- src$vintage_id
-  df$observation_date <- src$observation_date
-  if (!is.null(src$date_publication)) df$date_publication <- src$date_publication
+# versions : un tableau-version unique pour toutes les lignes, ou une liste
+# d'éléments provenance (un par ligne).
+avec_source <- function(df, versions = version_prov(
+  "dpe_22", "2026-11", date_publication = "2026-11-17")) {
+  if (is.data.frame(versions)) versions <- rep(list(versions), nrow(df))
+  df$provenance <- versions
   df
 }
 
@@ -83,6 +100,32 @@ test_that("composable with a real numerator round-trips (part_passoires miniatur
                c(0.25, 0, 0.2, 0.1))
 })
 
+test_that("combined sources: a slot can carry a two-source set", {
+  rep <- file.path(tempdir(), "forme-sources-combinees")
+  v_num <- version_prov("dpe_22", "2026-11", date_publication = "2026-11-17")
+  v_den <- version_prov("rp_insee", "2023", observation_date = "2023-01-01")
+  jeu2 <- rbind(v_den, v_num)  # l'ordre d'entrée ne compte pas
+  cellules <- tibble::tibble(
+    cible = ordre_mini,
+    numerateur = c(12.5, 0, NA_real_, 7, 100),
+    denominateur = c(50, 30, NA_real_, 35, 1000),
+    statut = c("measured", "measured", "suppressed", "measured", "measured")
+  )
+  cellules$provenance <- list(jeu2, jeu2, v_den, jeu2, jeu2)
+  desc <- desc_simple("logements_par_habitant", composable = TRUE)
+  res <- ecrire_forme_commune(cellules, desc, ordre_mini, rep)
+  lu <- lire_forme_commune(res$chemin, ordre_mini)
+  expect_equal(lu, normaliser_attendu(cellules, desc, ordre_mini))
+  expect_equal(nrow(lu$provenance[[1]]), 2L)
+  expect_equal(nrow(lu$provenance[[3]]), 1L)
+  desc_json <- jsonlite::fromJSON(res$descriptor_chemin, simplifyVector = FALSE)
+  expect_length(desc_json$sources, 2L)
+  expect_true(any(vapply(desc_json$source_sets,
+                         function(s) length(unlist(s)) == 2L, TRUE)))
+  brut <- nanoparquet::read_parquet(res$chemin)
+  expect_length(unique(brut$source_set_indexes[[1]]), 2L)
+})
+
 test_that("one-axis distribution round-trips (classes A-C miniature)", {
   rep <- file.path(tempdir(), "forme-distribution")
   axes <- list(list(name = "classe_dpe", keys = c("A", "B", "C")))
@@ -109,7 +152,7 @@ test_that("annual series round-trips (annees 2022-2024 miniature)", {
       valeur = as.numeric(1:15),
       statut = rep("measured", 15)
     ),
-    src = list(source_id = "consoenaf", vintage_id = "2025", observation_date = "2025-01-01")
+    versions = version_prov("consoenaf", "2025", observation_date = "2025-01-01")
   )
   desc <- desc_simple("conso_enaf_annuel", axes = axes)
   desc$unit <- "ha"
@@ -221,11 +264,18 @@ test_that("cell refusals: targets, grid, statuses, numerics, sources", {
   c1 <- base; c1$valeur[1] <- NA_real_; refus_attendu(c1, desc, "measured")
   c1 <- base; c1$valeur[1] <- Inf; refus_attendu(c1, desc, "measured")
   c1 <- base; c1$statut[1] <- "suppressed"; refus_attendu(c1, desc, "non mesuré")
-  c1 <- base; c1$source_id <- NA_character_; refus_attendu(c1, desc, "source_id")
+  c1 <- base
+  mauvais <- base$provenance[[1]]; mauvais$source_id <- NA_character_
+  c1$provenance[[1]] <- mauvais; refus_attendu(c1, desc, "source_id")
+  c1 <- base; c1$provenance[[2]] <- base$provenance[[1]][0, ]
+  refus_attendu(c1, desc, "non vide")
+  c1 <- base; c1$provenance <- NULL; refus_attendu(c1, desc, "provenance")
   c1 <- base; c1$colonne_inconnue <- 1; refus_attendu(c1, desc, "inconnue")
   # provenance incohérente pour un même (source, vintage)
   c1 <- base
-  c1$observation_date <- c("2026-01-01", "2026-02-02", rep("2026-01-01", 3))
+  v1 <- base$provenance[[1]]; v1$observation_date <- as.Date("2026-01-01")
+  v2 <- v1; v2$observation_date <- as.Date("2026-02-02")
+  c1$provenance <- list(v1, v2, v1, v1, v1)
   refus_attendu(c1, desc, "incohérente")
   # XOR des colonnes numériques
   c1 <- base; c1$numerateur <- 1; refus_attendu(c1, desc_simple(composable = TRUE), "numerateur")
@@ -264,7 +314,8 @@ test_that("v2-schema.sql declares the §1 tables and no v1 storage names", {
   if (!nzchar(chemin)) chemin <- file.path("inst", "extdata", "v2-schema.sql")
   expect_true(file.exists(chemin))
   sql <- paste(readLines(chemin, warn = FALSE), collapse = "\n")
-  for (table in c("reference_info", "territory", "cellule_status", "source_set",
+  for (table in c("reference_info", "territory", "cellule_status", "source_version",
+                  "source_set", "source_set_member",
                   "target_set", "target_set_member", "resource", "cell")) {
     expect_true(grepl(paste0("CREATE TABLE ", table, "\\b"), sql), info = table)
   }
