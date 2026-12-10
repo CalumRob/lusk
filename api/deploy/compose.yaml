@@ -29,10 +29,17 @@ services:
       start_period: 10s
   # API v2 beside v1 (same image; entrypoint override only, no Dockerfile
   # change). Nothing here deploys itself: the owner creates database
-  # `lusk_v2` + a SELECT-only role, runs install-schema + publish from the
-  # PC, writes /srv/lusk-private/api-v2.env (LUSK_V2_* + PGPASSFILE=
-  # /run/secrets/pgpass) and the passfile, then `compose up -d api-v2`.
-  # Until then /api/v2/ 502s at the edge and v1 serves as today (#1357).
+  # `lusk_v2` + a SELECT-only role, runs install-schema, then
+  # publish-reference, then publish resources from the PC, writes
+  # /srv/lusk-private/api-v2.env (LUSK_V2_*) and the passfile (mode 0600 --
+  # libpq ignores world-readable passfiles), then `compose up -d api-v2`.
+  # `environment:` wins over env_file, so PGPASSFILE always points at the
+  # mounted passfile even if the env file omits it. In-container
+  # LUSK_V2_HOST must be the Postgres hostname on the `data` network (the
+  # 127.0.0.1 default is for PC-local runs and is wrong here), and
+  # LUSK_V2_USER is the SELECT-only serving role, distinct from the PC
+  # publisher role. Until then /api/v2/ 502s at the edge and v1 serves
+  # as today (#1357).
   api-v2:
     build:
       context: ../..
@@ -42,6 +49,8 @@ services:
     restart: unless-stopped
     env_file:
       - /srv/lusk-private/api-v2.env
+    environment:
+      PGPASSFILE: /run/secrets/pgpass
     volumes:
       - /srv/lusk-private/pgpass-v2:/run/secrets/pgpass:ro
     expose:
