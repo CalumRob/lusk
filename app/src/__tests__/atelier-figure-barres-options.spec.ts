@@ -115,22 +115,48 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
-  it('le repère du Nuage branché sur la page se dessine (et se retire) sans remonter la figure (#1369)', async () => {
+  it('les repères du Nuage branchés sur la page se dessinent par axe, indépendamment (#1369 r15)', async () => {
     const { wrapper, vm } = await monter([figureNuage])
     expect(wrapper.find('[data-repere]').exists()).toBe(false)
-    vm.toolbarActions.setFigureRepere({ value: 7, axis: 'y' })
+    vm.toolbarActions.setFigureRepere('y', { value: 7, axis: 'y' })
     await settle()
     const repere = wrapper.find('[data-repere]')
     expect(repere.exists()).toBe(true)
     // Sans libellé écrit : la ligne seule, aucun texte (#1369).
     expect(repere.find('line').exists()).toBe(true)
     expect(repere.find('text').exists()).toBe(false)
-    vm.toolbarActions.setFigureRepere({ value: 7, label: 'Seuil', axis: 'y' })
+    vm.toolbarActions.setFigureRepere('y', { value: 7, label: 'Seuil', axis: 'y' })
     await settle()
     expect(wrapper.find('[data-repere] text').text()).toBe('Seuil')
-    vm.toolbarActions.setFigureRepere(null)
+    // L'axe X en plus, simultanément ; éteindre Y laisse X.
+    vm.toolbarActions.setFigureRepere('x', { value: 3, label: 'Seuil X', axis: 'x' })
+    await settle()
+    expect(wrapper.findAll('[data-repere]')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Seuil X')
+    vm.toolbarActions.setFigureRepere('y', null)
+    await settle()
+    const restants = wrapper.findAll('[data-repere]')
+    expect(restants).toHaveLength(1)
+    expect(restants[0].text()).toContain('Seuil X')
+    vm.toolbarActions.setFigureRepere('x', null)
     await settle()
     expect(wrapper.find('[data-repere]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('Barres : changer d’orientation déplace le repère sur le nouvel axe de mesure, valeur et libellé gardés (#1369 r15)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    vm.toolbarActions.setFigureBars({ reperes: { y: { value: 7, label: 'Cible', axis: 'y' } } })
+    await settle()
+    expect(wrapper.find('[data-repere] text').text()).toBe('Cible')
+    vm.toolbarActions.setFigureBars({ orientation: 'lignes' })
+    await settle()
+    let trouve: any = null
+    vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+    expect(trouve.bars.reperes).toEqual({ x: { value: 7, label: 'Cible', axis: 'x' } })
+    const ligne = wrapper.find('[data-repere] line')
+    expect(ligne.attributes('x1')).toBe(ligne.attributes('x2'))
+    expect(wrapper.find('[data-repere] text').text()).toBe('Cible')
     wrapper.unmount()
   })
 

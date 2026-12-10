@@ -54,7 +54,7 @@ const POINTS: readonly CahierScatterPoint[] = [
 interface MountOptions {
   points?: readonly CahierScatterPoint[]
   references?: readonly { axis: 'x' | 'y'; value: number }[]
-  repere?: { axis: 'x' | 'y'; value: number; label?: string } | null
+  reperes?: { x?: { axis: 'x' | 'y'; value: number; label?: string } | null; y?: { axis: 'x' | 'y'; value: number; label?: string } | null } | null
   focalText?: string | null
   domainValues?: readonly number[]
   xMaximum?: number
@@ -81,7 +81,7 @@ function mountCloud(options: MountOptions = {}) {
         rows: [{ label: 'Abscisse', value: String(point.x), tone: 'neutral' as const }],
       }),
       references: options.references ?? [],
-      repere: options.repere ?? null,
+      reperes: options.reperes ?? null,
       focalText: options.focalText ?? null,
       domainValues: options.domainValues ?? [0, 30],
       xMaximum: options.xMaximum,
@@ -379,7 +379,7 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
   })
 
   it('le repère partagé se dessine au-dessus des points (#1369)', () => {
-    const { wrapper, svg } = mountCloud({ repere: { axis: 'y', value: 20, label: 'Seuil 20' } })
+    const { wrapper, svg } = mountCloud({ reperes: { y: { axis: 'y', value: 20, label: 'Seuil 20' } } })
     const repere = wrapper.find('[data-repere]')
     expect(repere.exists()).toBe(true)
     expect(repere.text()).toContain('Seuil 20')
@@ -392,7 +392,7 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
   })
 
   it('un repère sans libellé dessine la ligne seule, aucun texte (#1369)', () => {
-    const { wrapper } = mountCloud({ repere: { axis: 'y', value: 20 } })
+    const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 20 } } })
     const repere = wrapper.find('[data-repere]')
     expect(repere.exists()).toBe(true)
     expect(repere.find('line').exists()).toBe(true)
@@ -401,15 +401,35 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
   })
 
   it('un repère sur l’axe X dessine une ligne verticale dans le tracé (#1369 r15)', () => {
-    const { wrapper } = mountCloud({ repere: { axis: 'x', value: 15, label: 'Seuil X' } })
+    const { wrapper } = mountCloud({ reperes: { x: { axis: 'x', value: 15, label: 'Seuil X' } } })
     const ligne = wrapper.find('[data-repere] line')
     expect(ligne.attributes('x1')).toBe(ligne.attributes('x2'))
     expect(wrapper.find('[data-repere] text').text()).toBe('Seuil X')
     wrapper.unmount()
   })
 
+  it('les deux repères se dessinent ensemble, un vertical et un horizontal (#1369 r15)', () => {
+    const { wrapper } = mountCloud({
+      reperes: {
+        x: { axis: 'x', value: 15, label: 'Seuil X' },
+        y: { axis: 'y', value: 20, label: 'Seuil Y' },
+      },
+    })
+    const reperes = wrapper.findAll('[data-repere]')
+    expect(reperes).toHaveLength(2)
+    const lignes = reperes.map((r) => r.find('line'))
+    expect(lignes.some((l) => l.attributes('x1') === l.attributes('x2'))).toBe(true)
+    expect(lignes.some((l) => l.attributes('y1') === l.attributes('y2'))).toBe(true)
+    expect(wrapper.text()).toContain('Seuil X')
+    expect(wrapper.text()).toContain('Seuil Y')
+    wrapper.unmount()
+    const unSeul = mountCloud({ reperes: { x: { axis: 'x', value: 15 } } })
+    expect(unSeul.wrapper.findAll('[data-repere]')).toHaveLength(1)
+    unSeul.wrapper.unmount()
+  })
+
   it('un repère hors domaine se plaque au bord du tracé au lieu de sortir (#1369)', () => {
-    const { wrapper } = mountCloud({ repere: { axis: 'y', value: 9999, label: 'Trop haut' } })
+    const { wrapper } = mountCloud({ reperes: { y: { axis: 'y', value: 9999, label: 'Trop haut' } } })
     const y1 = Number(wrapper.find('[data-repere] line').attributes('y1'))
     expect(y1).toBeGreaterThanOrEqual(0)
     expect(y1).toBeLessThanOrEqual(300)

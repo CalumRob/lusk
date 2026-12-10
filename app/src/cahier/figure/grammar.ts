@@ -26,7 +26,7 @@ import {
 import type { FigureBarsModel } from './barres/types'
 import type { FigureDiscoveryResource } from './discovery'
 import { cellulesDesBarres, composeFigureBarres, sourcesDesBarres } from './barres/modele'
-import type { FigureRepereAxis } from './repere/types'
+import type { FigureRepere, FigureRepereAxis } from './repere/types'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from './modelePartage'
 import type { CohortIndexMap } from './modelePartage'
 export { indexCohorts } from './modelePartage'
@@ -132,8 +132,8 @@ export interface FigureModel {
   emptyText: string | null
   /** La part Barres quand la Figure en est une (#1369) ; absente pour un Nuage. */
   bars?: FigureBarsModel
-  /** Le repère partagé résolu du Nuage (#1369) ; `label` absent = ligne seule. */
-  repere?: { value: number; label?: string; axis: FigureRepereAxis }
+  /** Les repères résolus du Nuage, un par axe (#1369 r15) ; `label` absent = ligne seule. */
+  reperes?: { x?: { value: number; label?: string; axis: FigureRepereAxis }; y?: { value: number; label?: string; axis: FigureRepereAxis } }
 }
 
 interface ColourResolution {
@@ -591,14 +591,18 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     legendEntries.push({ key: 'series', label: legende, marker: 'dot' })
   }
 
-  // Le repère partagé (#1369) : aucun libellé par défaut — sans libellé écrit,
-  // seule la ligne se dessine.
-  const libelleRepere = spec.repere?.label?.trim() || undefined
-  const repereResolu = spec.repere ? {
-    value: spec.repere.value,
-    ...(libelleRepere ? { label: libelleRepere } : {}),
-    axis: (spec.repere.axis ?? 'y') as FigureRepereAxis,
-  } : undefined
+  // Les repères par axe (#1369 r15) : aucun libellé par défaut — sans libellé
+  // écrit, seule la ligne se dessine ; l'emplacement fait foi pour l'axe.
+  const resoudreRepere = (repere: FigureRepere | undefined, axe: FigureRepereAxis) => {
+    if (!repere) return undefined
+    const libelle = repere.label?.trim()
+    return { value: repere.value, ...(libelle ? { label: libelle } : {}), axis: axe }
+  }
+  const repereX = resoudreRepere(spec.reperes?.x, 'x')
+  const repereY = resoudreRepere(spec.reperes?.y, 'y')
+  const reperesResolus = (repereX || repereY)
+    ? { ...(repereX ? { x: repereX } : {}), ...(repereY ? { y: repereY } : {}) }
+    : undefined
 
   return {
     mark: spec.mark,
@@ -618,7 +622,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
       entries: legendEntries,
     },
     ...(colourLegend ? { colourLegend } : {}),
-    ...(repereResolu ? { repere: repereResolu } : {}),
+    ...(reperesResolus ? { reperes: reperesResolus } : {}),
     sources: { visible: spec.display.sources, entries: sources },
     emptyText: points.length ? null : FIGURE_AUCUN_POINT_TEXT,
   }

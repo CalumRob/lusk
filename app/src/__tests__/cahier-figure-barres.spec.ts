@@ -296,21 +296,23 @@ describe('Figure de Barres — échelle, repère et options', () => {
   })
 
   it('sans échelle pourcent, l’axe couvre les totaux et le repère', () => {
-    const model = compose(spec({}, { repere: { value: 180, label: 'Cible' } }))
+    const model = compose(spec({}, { reperes: { y: { value: 180, label: 'Cible' } } }))
     expect(model.bars!.maximum).toBeGreaterThanOrEqual(180)
     expect(model.bars!.maximum).toBeLessThan(1000)
   })
 
-  it('le repère rend sa valeur, son libellé et son axe', () => {
-    const model = compose(spec({}, { repere: { value: 42, label: ' Moyenne ' } }))
+  it('le repère rend sa valeur, son libellé et son axe de mesure ; l’autre emplacement est ignoré (#1369 r15)', () => {
+    const model = compose(spec({}, { reperes: { y: { value: 42, label: ' Moyenne ' } } }))
     expect(model.bars!.repere).toEqual({ value: 42, label: 'Moyenne', axis: 'y' })
-    expect(compose(spec({}, { orientation: 'lignes', repere: { value: 42 } })).bars!.repere!.axis).toBe('x')
+    expect(compose(spec({}, { orientation: 'lignes', reperes: { x: { value: 42 } } })).bars!.repere!.axis).toBe('x')
+    // Un repère rangé sur l'autre axe n'est pas dessiné pour cette orientation.
+    expect(compose(spec({}, { reperes: { x: { value: 42 } } })).bars!.repere).toBeNull()
     expect(compose(spec()).bars!.repere).toBeNull()
   })
 
   it('sans libellé écrit, le repère résolu ne porte aucun libellé : la ligne seule se dessine (#1369)', () => {
-    expect(compose(spec({}, { repere: { value: 60 } })).bars!.repere).toEqual({ value: 60, axis: 'y' })
-    expect(compose(spec({}, { repere: { value: 60, label: '   ' } })).bars!.repere!.label).toBeUndefined()
+    expect(compose(spec({}, { reperes: { y: { value: 60 } } })).bars!.repere).toEqual({ value: 60, axis: 'y' })
+    expect(compose(spec({}, { reperes: { y: { value: 60, label: '   ' } } })).bars!.repere!.label).toBeUndefined()
   })
 
   it('les lignes gardent toutes les barres ; seule l’orientation change', () => {

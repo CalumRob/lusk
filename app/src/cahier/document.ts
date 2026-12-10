@@ -145,10 +145,22 @@ const validateRepereObject = (value: unknown, path: string): string | null => {
   return null
 }
 
+/** Les repères par axe (#1369 r15) : au plus un par axe, jamais d'autre clé. */
+const validateReperesObject = (value: unknown, path: string): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['x', 'y'])) return path
+  for (const axe of ['x', 'y'] as const) {
+    if (value[axe] !== undefined) {
+      const err = validateRepereObject(value[axe], `${path}.${axe}`)
+      if (err) return err
+    }
+  }
+  return null
+}
+
 /** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
 const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!isRecord(value) ||
-      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
+      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
   for (const barre of value.bars) {
     if (!isRecord(barre) || !hasOnlyKeys(barre, ['id', 'segments'])) return 'bars.bars'
@@ -167,8 +179,8 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
   if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'
   if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
   if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
-  if (value.repere !== undefined) {
-    const err = validateRepereObject(value.repere, 'bars.repere')
+  if (value.reperes !== undefined) {
+    const err = validateReperesObject(value.reperes, 'bars.reperes')
     if (err) return err
   }
   if (value.labels !== undefined) {
@@ -225,7 +237,7 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
 
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'repere'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'reperes'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -247,11 +259,11 @@ export function figureSpecInvalidPath(value: unknown): string | null {
     const barErr = figureBarsInvalidPath(value.bars)
     if (barErr) return `figure.${barErr}`
   }
-  // Le repère partagé vit au niveau de la Figure pour le Nuage ; les Barres
-  // portent le leur dans leur part — jamais les deux à la fois (#1369).
-  if (value.repere !== undefined) {
-    if (value.bars !== undefined) return 'figure.repere'
-    const repErr = validateRepereObject(value.repere, 'figure.repere')
+  // Les repères par axe vivent au niveau de la Figure pour le Nuage ; les Barres
+  // portent les leurs dans leur part — jamais les deux à la fois (#1369 r15).
+  if (value.reperes !== undefined) {
+    if (value.bars !== undefined) return 'figure.reperes'
+    const repErr = validateReperesObject(value.reperes, 'figure.reperes')
     if (repErr) return repErr
   }
   const display = value.display

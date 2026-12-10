@@ -83,41 +83,41 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-orientation-barres="colonnes"]').attributes('aria-label')).toBe('Colonnes')
   })
 
-  it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe, puis l\'éteint', async () => {
+  it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe de mesure, puis l\'éteint (#1369 r15)', async () => {
     const w = monter(specBarres())
     expect(w.find('[data-repere="valeur"]').exists()).toBe(false)
     expect(w.find('[data-repere="libelle"]').exists()).toBe(false)
     await w.setProps({ figureBarsAxis: { minimum: 0, maximum: 100 } })
     await w.find('[data-repere-actif]').setValue(true)
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 50, axis: 'y' } }])
-    const allumee = monter(specBarres({ repere: { value: 7 } }))
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 50, axis: 'y' } } }])
+    const allumee = monter(specBarres({ reperes: { y: { value: 7 } } }))
     await allumee.find('[data-repere-actif]').setValue(false)
-    expect(allumee.emitted('setFigureBars')![0]).toEqual([{ repere: null }])
+    expect(allumee.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: null } }])
   })
 
   it('allumée, la ligne montre la valeur avec l\'unité et un libellé avec son exemple', async () => {
-    const w = monter(specBarres({ repere: { value: 7, label: 'Cible' } }))
+    const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
     expect((w.find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(true)
     expect(w.text()).toContain('Valeur (%)')
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = '42'
     await champ.trigger('change')
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 42, label: 'Cible', axis: 'y' } }])
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 42, label: 'Cible', axis: 'y' } } }])
     const libelle = w.find('[data-repere="libelle"]')
     // Sans libellé écrit, aucun placeholder : le libellé naît vide (#1369).
     expect(libelle.attributes('placeholder')).toBeUndefined()
     expect((libelle.element as HTMLInputElement).value).toBe('Cible')
     ;(libelle.element as HTMLInputElement).value = 'But'
     await libelle.trigger('change')
-    expect(w.emitted('setFigureBars')![1]).toEqual([{ repere: { value: 7, label: 'But', axis: 'y' } }])
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ reperes: { y: { value: 7, label: 'But', axis: 'y' } } }])
     // Vider le champ retire le libellé stocké : la ligne seule se dessine.
     ;(libelle.element as HTMLInputElement).value = '  '
     await libelle.trigger('change')
-    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ repere: { value: 7, axis: 'y' } }])
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ reperes: { y: { value: 7, axis: 'y' } } }])
   })
 
   it('un champ de valeur vidé ne retire pas la ligne et restaure la valeur (#1369)', async () => {
-    const w = monter(specBarres({ repere: { value: 7 } }))
+    const w = monter(specBarres({ reperes: { y: { value: 7 } } }))
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = ''
     await champ.trigger('change')
@@ -126,14 +126,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
   })
 
   it('la valeur est un champ texte libre fr-FR : virgule et espaces commettent, le reste restaure (#1369)', async () => {
-    const w = monter(specBarres({ repere: { value: 7, label: 'Cible' } }))
+    const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
     const champ = w.find('[data-repere="valeur"]')
     expect(champ.attributes('type')).toBe('text')
     expect(champ.attributes('inputmode')).toBe('decimal')
     ;(champ.element as HTMLInputElement).value = '1 234,5'
     await champ.trigger('change')
-    expect(w.emitted('setFigureBars')![0]).toEqual([{ repere: { value: 1234.5, label: 'Cible', axis: 'y' } }])
-    const w2 = monter(specBarres({ repere: { value: 7 } }))
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 1234.5, label: 'Cible', axis: 'y' } } }])
+    const w2 = monter(specBarres({ reperes: { y: { value: 7 } } }))
     const champ2 = w2.find('[data-repere="valeur"]')
     ;(champ2.element as HTMLInputElement).value = 'abc'
     await champ2.trigger('change')
@@ -258,46 +258,51 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.text()).not.toContain('Trier par valeur')
   })
 
-  it('le repère du Nuage se branche dans la même section que les Barres (#1369)', async () => {
+  it('les repères du Nuage se branchent dans la même section que les Barres, un bloc par axe (#1369 r15)', async () => {
     const nuage: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
     }
-    const w = monter(nuage, { figureYAxis: { minimum: 0, maximum: 100 } })
+    const w = monter(nuage, { figureYAxis: { minimum: 0, maximum: 100 }, figureXAxis: { minimum: 0, maximum: 200 } })
     expect(w.find('[data-section-repere]').exists()).toBe(true)
-    await w.find('[data-repere-actif]').setValue(true)
-    expect(w.emitted('setFigureRepere')![0]).toEqual([{ value: 50, axis: 'y' }])
-    await w.setProps({ figureAttrs: { spec: { ...nuage, repere: { value: 50, axis: 'y' } } } })
-    const libelle = w.find('[data-repere="libelle"]')
+    const blocY = () => w.find('[data-repere-bloc="y"]')
+    const blocX = () => w.find('[data-repere-bloc="x"]')
+    expect(blocX().text()).toContain('Axe X')
+    expect(blocY().text()).toContain('Axe Y')
+    await blocY().find('[data-repere-actif]').setValue(true)
+    expect(w.emitted('setFigureRepere')![0]).toEqual(['y', { value: 50, axis: 'y' }])
+    await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 50, axis: 'y' } } } } })
+    const libelle = blocY().find('[data-repere="libelle"]')
     // Même largeur de champ que les autres valeurs numériques de la boîte.
-    expect(w.find('[data-repere="valeur"]').classes()).not.toContain('ed-field__input--fluide')
+    expect(blocY().find('[data-repere="valeur"]').classes()).not.toContain('ed-field__input--fluide')
     expect(libelle.attributes('placeholder')).toBeUndefined()
     ;(libelle.element as HTMLInputElement).value = 'Seuil'
     await libelle.trigger('change')
-    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 50, label: 'Seuil', axis: 'y' }])
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['y', { value: 50, label: 'Seuil', axis: 'y' }])
   })
 
-  it('le repère du Nuage choisit son axe : X vertical ou Y horizontal, libellé conservé (#1369 r15)', async () => {
+  it('les deux repères du Nuage sont indépendants : allumer X ne touche pas Y, éteindre Y laisse X (#1369 r15)', async () => {
     const nuage: CahierFigureSpec = {
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
-      repere: { value: 30, label: 'Seuil', axis: 'y' },
+      reperes: { y: { value: 30, label: 'Seuil Y', axis: 'y' } },
     }
     const w = monter(nuage, {
       figureYAxis: { minimum: 0, maximum: 100 },
       figureXAxis: { minimum: 0, maximum: 200 },
     })
-    expect(w.find('[data-axe="y"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-axe="x"]').attributes('aria-pressed')).toBe('false')
-    await w.find('[data-axe="x"]').trigger('click')
-    // Bascule : milieu du nouvel axe (100), libellé conservé.
-    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 100, label: 'Seuil', axis: 'x' }])
-    await w.setProps({ figureAttrs: { spec: { ...nuage, repere: { value: 100, label: 'Seuil', axis: 'x' } } } })
-    await w.find('[data-axe="y"]').trigger('click')
-    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual([{ value: 50, label: 'Seuil', axis: 'y' }])
-    // Les Barres, elles, n'ont pas le choix : pas de segmented d'axe.
-    const barres = monter(specBarres({ repere: { value: 7 } }))
-    expect(barres.find('[data-axe="x"]').exists()).toBe(false)
-    expect(barres.find('[data-axe="y"]').exists()).toBe(false)
+    const blocX = () => w.find('[data-repere-bloc="x"]')
+    const blocY = () => w.find('[data-repere-bloc="y"]')
+    expect((blocX().find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(false)
+    expect((blocY().find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(true)
+    await blocX().find('[data-repere-actif]').setValue(true)
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['x', { value: 100, axis: 'x' }])
+    await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 30, label: 'Seuil Y', axis: 'y' }, x: { value: 100, axis: 'x' } } } } })
+    await blocY().find('[data-repere-actif]').setValue(false)
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['y', null])
+    // Les Barres n'ont qu'un bloc : celui de l'axe de mesure.
+    const barres = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    expect(barres.find('[data-repere-bloc="y"]').exists()).toBe(true)
+    expect(barres.find('[data-repere-bloc="x"]').exists()).toBe(false)
   })
 })

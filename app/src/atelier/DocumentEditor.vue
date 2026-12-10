@@ -548,15 +548,18 @@ const toolbarActions = {
     // entrées du document se resynchronisent comme les textes auto (#1369).
     syncFigureDefaults(ed)
   },
-  /** Le repère partagé d'un Nuage (#1369) : la part repère de la spec, jamais les encodages. */
-  setFigureRepere: (repere: FigureRepere | null) => {
+  /** Le repère d'un axe du Nuage (#1369 r15) : son emplacement, jamais les encodages. */
+  setFigureRepere: (axe: 'x' | 'y', repere: FigureRepere | null) => {
     const ed = editor.value
     if (!ed) return
     const found = findFigureSelection(ed)
     if (!found) return
     const spec: CahierFigureSpec = { ...(found.node.attrs.spec as CahierFigureSpec) }
-    if (repere) spec.repere = repere
-    else delete spec.repere
+    const reperes: NonNullable<CahierFigureSpec['reperes']> = { ...(spec.reperes ?? {}) }
+    if (repere) reperes[axe] = repere
+    else delete reperes[axe]
+    if (Object.keys(reperes).length) spec.reperes = reperes
+    else delete spec.reperes
     setFigureAttrs(ed, found.pos, { ...found.node.attrs, spec })
   },
   applyFigureSpec: (spec: CahierFigureSpec) => {
@@ -653,7 +656,7 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @remove-figure="() => toolbarActions.removeFigure()"
         @set-figure-display="(k: keyof FigureDisplay, v: boolean) => toolbarActions.setFigureDisplay(k, v)"
         @set-figure-bars="(change: ChangementBarres) => toolbarActions.setFigureBars(change)"
-        @set-figure-repere="(repere: FigureRepere | null) => toolbarActions.setFigureRepere(repere)"
+        @set-figure-repere="(axe: any, repere: any) => toolbarActions.setFigureRepere(axe, repere)"
       />
     </div>
   </div>

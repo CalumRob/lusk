@@ -187,7 +187,7 @@ watch(
   () => {
     const s = spec.value
     if (!s || !ctx) return null
-    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.repere, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
+    return [s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars, s.reperes, s.colours, ctx.reference.value, myCohortSig.value, ctx.discovery.value,
       cahierTerritoire?.value?.territoire ?? null, cahierTerritoire?.value?.type ?? null, cahierComparaisonMembres?.value ?? null] as const
   },
   () => {
@@ -196,7 +196,7 @@ watch(
     const discovery = ctx?.discovery.value as readonly FigureDiscoveryResource[] | null | undefined
     if (!s || !ctx || !reference || !discovery) { modele.value = null; lastComposeKey = ''; lastColoursKey = ''; lastComposeRefs = []; lastCohortSig = ''; return }
     // Spec-data key is small; context uses identity to avoid serialising 1200+ points on each display toggle.
-    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.repere ?? null])
+    const key = JSON.stringify([s.prereglage, s.mark, s.rows, s.encodings, s.texts, s.bars ?? null, s.reperes ?? null])
     const coloursKey = JSON.stringify(s.colours ?? null)
     const refs = [ctx.reference.value, ctx.discovery.value] as const
     const sig = myCohortSig.value
@@ -354,7 +354,7 @@ const layoutStyle = computed<Record<string, string>>(() => ({
           :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
           :error-text="scatterPoints.length === 0 ? (ctx?.erreur.value ?? '') : ''"
           :controls-label="FIGURE_COMMANDES_LABEL"
-          :repere="modele?.repere ?? null"
+          :reperes="modele?.reperes ?? null"
           :focal-text="modele?.points.find((point) => point.isFocal)?.territory.nom ?? null"
           @geometry="onGeometry"
         >

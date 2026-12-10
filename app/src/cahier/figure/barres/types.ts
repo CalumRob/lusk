@@ -9,7 +9,7 @@
  */
 
 import type { FigureCell, FigureLevel } from '../types'
-import type { FigureRepere, FigureRepereAxis } from '../repere/types'
+import type { FigureRepereAxis, FigureReperes } from '../repere/types'
 
 /**
  * Le rattachement territorial d'un segment de barre : le territoire du Cahier
@@ -73,7 +73,8 @@ export interface FigureBarsSpec {
   inclineLabels?: boolean
   /** La largeur des barres dans leur créneau ; absente = moyenne. */
   barWidth?: FigureBarWidth
-  repere?: FigureRepere
+  /** Repères par axe (#1369 r15) : les Barres n'en écrivent que celui de l'axe de mesure. */
+  reperes?: FigureReperes
 }
 
 /** L'identité d'un territoire dans le modèle rendu. */

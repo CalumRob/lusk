@@ -120,9 +120,9 @@ export type {
   FigureBar, FigureBarNameSource, FigureBarOrientation, FigureBarSegment,
   FigureBarSort, FigureBarsSpec, FigureTerritoryBinding,
 } from './barres/types'
-export type { FigureRepere, FigureRepereAxis } from './repere/types'
+export type { FigureRepere, FigureRepereAxis, FigureReperes } from './repere/types'
 import type { FigureBarsSpec } from './barres/types'
-import type { FigureRepere } from './repere/types'
+import type { FigureReperes } from './repere/types'
 
 /** Une Figure de Cahier : le nom qui la distingue de la Figure legacy de l'Atelier. */
 export interface CahierFigureSpec {
@@ -144,8 +144,8 @@ export interface CahierFigureSpec {
   colours?: FigureColours
   /** La part Barres : présente seulement quand `mark` vaut « bar » (#1369). */
   bars?: FigureBarsSpec
-  /** Le repère partagé du Nuage (#1369) ; les Barres portent le leur dans `bars`. */
-  repere?: FigureRepere
+  /** Les repères par axe du Nuage (#1369 r15) ; les Barres portent les leurs dans `bars`. */
+  reperes?: FigureReperes
 }
 
 /** Toutes les valeurs d'affichage par défaut : seul le sous-titre reste caché. */

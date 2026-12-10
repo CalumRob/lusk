@@ -66,14 +66,14 @@ describe('schéma Figure Barres (#1369)', () => {
         percentScale: true,
         nameSource: 'territoire',
         colourSource: 'territoire',
-        repere: { value: 42, label: 'Moyenne' },
+        reperes: { x: { value: 42, label: 'Moyenne' } },
       },
     })
     expect(documentInvalidPath(doc(barreEmpilee))).toBeNull()
   })
 
   it('accepte le repère sans libellé et la liste de barres vide', () => {
-    const vide = spec({ bars: { ...spec().bars!, bars: [], repere: { value: 0 } } })
+    const vide = spec({ bars: { ...spec().bars!, bars: [], reperes: { y: { value: 0 } } } })
     expect(documentInvalidPath(doc(vide))).toBeNull()
   })
 
@@ -132,20 +132,21 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avecEntrees([], [entree({ key: 'k', auto: true })])).toContain('content')
   })
 
-  it('le repère partagé du Nuage vit au niveau de la Figure ; jamais avec la part Barres (#1369)', () => {
-    const nuage = (repere: unknown) => documentInvalidPath(doc({
+  it('les repères par axe du Nuage vivent au niveau de la Figure ; jamais avec la part Barres (#1369 r15)', () => {
+    const nuage = (reperes: unknown) => documentInvalidPath(doc({
       prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
       encodings: { x: CELLULE, y: CELLULE },
       display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
-      repere,
+      reperes,
     } as never))
-    expect(nuage({ value: 42, axis: 'y' })).toBeNull()
-    expect(nuage({ value: 42, axis: 'x' })).toBeNull()
-    expect(nuage({ value: 42 })).toBeNull()
-    expect(nuage({ value: 'seuil' })).toContain('figure.repere.value')
-    expect(nuage({ value: 42, axis: 'z' })).toContain('figure.repere.axis')
-    const avecBars = spec({ repere: { value: 1 } } as never)
-    expect(documentInvalidPath(doc(avecBars))).toContain('figure.repere')
+    expect(nuage({ y: { value: 42, axis: 'y' } })).toBeNull()
+    expect(nuage({ x: { value: 42 }, y: { value: 3, label: 'Seuil' } })).toBeNull()
+    expect(nuage({ y: { value: 'seuil' } })).toContain('figure.reperes.y.value')
+    expect(nuage({ x: { value: 42, axis: 'z' } })).toContain('figure.reperes.x.axis')
+    expect(nuage({ z: { value: 42 } })).toContain('figure.reperes')
+    expect(nuage({ value: 42 })).toContain('figure.reperes')
+    const avecBars = spec({ reperes: { y: { value: 1 } } } as never)
+    expect(documentInvalidPath(doc(avecBars))).toContain('figure.reperes')
   })
 
   it('refuse un segment incomplet, une barre vide et un rattachement inconnu', () => {
@@ -165,10 +166,10 @@ describe('schéma Figure Barres (#1369)', () => {
     expect(avec({ ...spec().bars!, nameSource: 'couleur' })).toContain('figure.bars.nameSource')
     expect(avec({ ...spec().bars!, colourSource: 'couleur' })).toContain('figure.bars.colourSource')
     expect(avec({ ...spec().bars!, percentScale: 'oui' })).toContain('figure.bars.percentScale')
-    expect(avec({ ...spec().bars!, repere: { value: 'moyenne' } })).toContain('figure.bars.repere')
-    expect(avec({ ...spec().bars!, repere: { value: 3, label: 'x'.repeat(81) } })).toContain('figure.bars.repere')
-    expect(avec({ ...spec().bars!, repere: { value: 3, axis: 'z' } })).toContain('figure.bars.repere')
-    expect(avec({ ...spec().bars!, repere: { value: 3, axis: 'y' } })).toBeNull()
+    expect(avec({ ...spec().bars!, reperes: { y: { value: 'moyenne' } } })).toContain('figure.bars.reperes')
+    expect(avec({ ...spec().bars!, reperes: { y: { value: 3, label: 'x'.repeat(81) } } })).toContain('figure.bars.reperes')
+    expect(avec({ ...spec().bars!, reperes: { y: { value: 3, axis: 'z' } } })).toContain('figure.bars.reperes')
+    expect(avec({ ...spec().bars!, reperes: { y: { value: 3, axis: 'y' } } })).toBeNull()
     expect(avec({ ...spec().bars!, barWidth: 'geante' })).toContain('figure.bars.barWidth')
     expect(avec({ ...spec().bars!, barWidth: 'large' })).toBeNull()
   })

@@ -238,7 +238,7 @@ function titreAxe(axe: 'x' | 'y'): FigureAxis | undefined {
       :loading-text="FIGURE_VALEURS_CHARGEMENT_TEXT"
       :error-text="props.erreur ?? ''"
       :controls-label="FIGURE_COMMANDES_LABEL"
-      :repere="modele.repere ?? null"
+      :reperes="modele.reperes ?? null"
       :focal-text="modele.points.find((point) => point.isFocal)?.territory.nom ?? null"
     >
 

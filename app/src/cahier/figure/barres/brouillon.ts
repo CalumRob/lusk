@@ -12,21 +12,42 @@ import type { DiscoveryResource } from '@/atelier/types'
 import { figureSansUniteLabel, figureUniteDifferenteLabel, figureUniteDifferenteSansUniteLabel } from '../../content'
 import type { FigureBar, FigureBarSegment, FigureBarsSpec, FigureTerritoryBinding } from './types'
 import { idBarre } from './types'
+import type { FigureRepere, FigureRepereAxis } from '../repere/types'
 import type { FigureCell } from '../types'
 
-/** Un changement de la part Barres depuis la boîte à outils ; `repere: null` le retire. */
-export type ChangementBarres = Partial<Omit<FigureBarsSpec, 'repere'>> & {
-  repere?: FigureBarsSpec['repere'] | null
+/** Un changement de la part Barres depuis la boîte à outils ; un emplacement `null` retire SON repère. */
+export type ChangementBarres = Partial<Omit<FigureBarsSpec, 'reperes'>> & {
+  reperes?: Partial<Record<FigureRepereAxis, FigureRepere | null>>
 }
+
+/** L'axe de mesure d'une orientation : Colonnes → y, Lignes → x (#1369 r15). */
+const axeDeMesure = (orientation: FigureBarsSpec['orientation']): FigureRepereAxis =>
+  orientation === 'colonnes' ? 'y' : 'x'
 
 /** Applique un changement de la boîte à outils à la part Barres. */
 export function changerBarres(spec: FigureBarsSpec, change: ChangementBarres): FigureBarsSpec {
-  const { repere, ...reste } = change
+  const { reperes: changementReperes, ...reste } = change
   const next: FigureBarsSpec = { ...spec, ...reste }
-  if ('repere' in change) {
-    if (repere) next.repere = repere
-    else delete next.repere
+  const emplacements: Partial<Record<FigureRepereAxis, FigureRepere>> = { ...(spec.reperes ?? {}) }
+  // Le repère suit l'axe de mesure : un changement d'orientation déplace le
+  // repère dans l'emplacement de la nouvelle mesure, valeur et libellé gardés.
+  if (change.orientation && change.orientation !== spec.orientation) {
+    const ancienAxe = axeDeMesure(spec.orientation)
+    const nouvelAxe = axeDeMesure(change.orientation)
+    const ancien = emplacements[ancienAxe]
+    if (ancien) {
+      emplacements[nouvelAxe] = { ...ancien, axis: nouvelAxe }
+      delete emplacements[ancienAxe]
+    }
   }
+  if (changementReperes) {
+    for (const [axe, repere] of Object.entries(changementReperes) as Array<[FigureRepereAxis, FigureRepere | null | undefined]>) {
+      if (repere) emplacements[axe] = repere
+      else delete emplacements[axe]
+    }
+  }
+  if (Object.keys(emplacements).length) next.reperes = emplacements
+  else delete next.reperes
   return next
 }
 

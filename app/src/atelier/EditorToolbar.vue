@@ -29,7 +29,7 @@ import {
   FIGURE_SECTION_DONNEES_LABEL, FIGURE_SECTION_MISE_EN_PAGE_LABEL, FIGURE_VALEUR_SEUIL_LABEL,
   FIGURE_BARRES_COLONNES_LABEL, FIGURE_BARRES_COULEUR_SOURCE_LABEL, FIGURE_BARRES_ECHELLE_POURCENT_LABEL,
   FIGURE_BARRES_LIGNES_LABEL, FIGURE_BARRES_MODIFIER_LABEL, FIGURE_BARRES_NOM_SOURCE_LABEL,
-  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_SECTION_BARRES_LABEL,
+  FIGURE_BARRES_ORIENTATION_LABEL, FIGURE_BARRES_REPERE_LABEL, FIGURE_REPERE_AXE_X_LABEL, FIGURE_REPERE_AXE_Y_LABEL, FIGURE_SECTION_BARRES_LABEL,
   FIGURE_BARRES_SOURCE_CELLULE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL, FIGURE_BARRES_TRIER_LABEL,
   FIGURE_BARRES_TRI_ASCENDANT_LABEL, FIGURE_BARRES_TRI_DESCENDANT_LABEL, FIGURE_BARRES_TRI_MANUEL_LABEL,
   FIGURE_BARRES_ETIQUETTES_INCLINEES_LABEL,
@@ -100,7 +100,7 @@ const emit = defineEmits<{
   removeFigure: []
   setFigureDisplay: [key: keyof FigureDisplay, value: boolean]
   setFigureBars: [change: ChangementBarres]
-  setFigureRepere: [repere: FigureRepere | null]
+  setFigureRepere: [axe: 'x' | 'y', repere: FigureRepere | null]
 }>()
 
 const ouvert = ref('')
@@ -149,24 +149,29 @@ const uniteBarres = computed(() => {
   return celluleUnit(ressource as any, premier.cell)
 })
 const echellePourcentDisponible = computed(() => uniteBarres.value?.trim() === '%')
-const repere = computed(() => (estFigureBarres.value ? barsSpec.value?.repere ?? null : figureSpec.value?.repere ?? null))
-const axeRepere = computed(() => (estFigureBarres.value && barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
-/** L'unité du repère : les Barres, sinon l'encodage de l'axe choisi du Nuage (#1369 r15). */
-const repereUnite = computed(() => {
+/** L'axe de mesure des Barres (#1369 r15) : colonnes → y, lignes → x. */
+const axeMesureBarres = computed(() => (barsSpec.value?.orientation === 'lignes' ? 'x' : 'y') as 'x' | 'y')
+/** Les axes qui portent un bloc repère : les deux pour un Nuage, l'axe de mesure pour les Barres. */
+const axesRepereDisponibles = computed(() => (estFigureBarres.value ? [axeMesureBarres.value] as const : ['x', 'y'] as const))
+function reperePourAxe(axe: 'x' | 'y'): FigureRepere | null {
+  return estFigureBarres.value
+    ? (axe === axeMesureBarres.value ? barsSpec.value?.reperes?.[axe] ?? null : null)
+    : figureSpec.value?.reperes?.[axe] ?? null
+}
+function repereUnitePourAxe(axe: 'x' | 'y'): string | null {
   if (estFigureBarres.value) return uniteBarres.value
-  const celluleAxe = repere.value?.axis === 'x' ? figureSpec.value?.encodings.x : figureSpec.value?.encodings.y
+  const celluleAxe = figureSpec.value?.encodings[axe]
   if (!celluleAxe) return null
   const ressource = (props.figureDiscovery ?? []).find((r) => r.resource_id === celluleAxe.resource)
   return celluleUnit(ressource as any, celluleAxe)
-})
-const repereAxe = computed(() => (estFigureBarres.value ? props.figureBarsAxis ?? null : props.figureYAxis ?? null))
-/** Choix d'axe du repère : Nuage seulement (#1369 r15) ; les Barres restent sur l'axe de mesure. */
-const axesRepere = computed(() => (estFigureBarres.value
-  ? null
-  : { x: props.figureXAxis ?? null, y: props.figureYAxis ?? null }))
-function onRepereChange(valeur: FigureRepere | null): void {
-  if (estFigureBarres.value) changerBarres({ repere: valeur })
-  else emit('setFigureRepere', valeur)
+}
+function repereEtenduePourAxe(axe: 'x' | 'y') {
+  if (estFigureBarres.value) return props.figureBarsAxis ?? null
+  return axe === 'x' ? props.figureXAxis ?? null : props.figureYAxis ?? null
+}
+function onRepereChange(axe: 'x' | 'y', valeur: FigureRepere | null): void {
+  if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
+  else emit('setFigureRepere', axe, valeur)
 }
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
@@ -759,12 +764,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </button>
             <div v-if="sectionOuverte('repere')" class="ed-figure-section" role="group" :aria-label="FIGURE_BARRES_REPERE_LABEL">
               <BlocRepere
-                :repere="repere"
-                :unite="repereUnite"
-                :axe="repereAxe"
-                :axis="axeRepere"
-                :axes-choix="axesRepere"
-                @change="onRepereChange"
+                v-for="axe in axesRepereDisponibles"
+                :key="axe"
+                :titre="axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL"
+                :repere="reperePourAxe(axe)"
+                :unite="repereUnitePourAxe(axe)"
+                :axe="repereEtenduePourAxe(axe)"
+                :axis="axe"
+                @change="onRepereChange(axe, $event)"
               />
             </div>
           </div>

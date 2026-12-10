@@ -251,7 +251,10 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
   }
   const toutesIndisponibles = triees.every((barre) => barre.missing)
   const valeurs = triees.flatMap((barre) => (barre.total === null ? [] : [barre.total]))
-  if (barsSpec.repere) valeurs.push(barsSpec.repere.value)
+  // Le repère dessiné est celui de l'axe de mesure (#1369 r15).
+  const axeMesure = barsSpec.orientation === 'colonnes' ? 'y' : 'x'
+  const repereMesure = barsSpec.reperes?.[axeMesure]
+  if (repereMesure) valeurs.push(repereMesure.value)
   const domaine = barsSpec.percentScale ? { minimum: 0, maximum: 100 } : domaineIncluantZero(valeurs)
   const ticks = barsSpec.percentScale
     ? [0, 25, 50, 75, 100]
@@ -345,11 +348,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
       percentScale: barsSpec.percentScale,
       inclineLabels: barsSpec.inclineLabels ?? false,
       barWidth: barsSpec.barWidth ?? 'moyenne',
-      repere: barsSpec.repere
+      repere: repereMesure
         ? {
-          value: barsSpec.repere.value,
-          ...(barsSpec.repere.label?.trim() ? { label: barsSpec.repere.label.trim() } : {}),
-          axis: barsSpec.repere.axis ?? (barsSpec.orientation === 'colonnes' ? 'y' : 'x'),
+          value: repereMesure.value,
+          ...(repereMesure.label?.trim() ? { label: repereMesure.label.trim() } : {}),
+          axis: axeMesure,
         }
         : null,
       nameSource: barsSpec.nameSource,

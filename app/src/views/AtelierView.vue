@@ -705,7 +705,7 @@ onBeforeRouteLeave(async () => { await flush() })
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
                 @set-figure-bars="(change: any) => editorRef!.toolbarActions.setFigureBars(change)"
-                @set-figure-repere="(repere: any) => editorRef!.toolbarActions.setFigureRepere(repere)"
+                @set-figure-repere="(axe: any, repere: any) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
               />
             </div>
           </aside>

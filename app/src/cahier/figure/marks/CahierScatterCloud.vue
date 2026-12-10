@@ -62,8 +62,8 @@ const props = withDefaults(defineProps<{
   describe: (point: P) => CahierScatterTooltipContent
   /** Reference lines at data values, drawn clipped to the plot. */
   references?: readonly CahierScatterReference[]
-  /** Le repère partagé (#1369) : une ligne sur l'axe des valeurs, au-dessus des points. */
-  repere?: { axis: FigureRepereAxis; value: number; label?: string } | null
+  /** Les repères par axe (#1369 r15) : une ligne par emplacement présent, au-dessus des points. */
+  reperes?: { x?: { axis: FigureRepereAxis; value: number; label?: string } | null; y?: { axis: FigureRepereAxis; value: number; label?: string } | null } | null
   /** Text drawn beside the first focal point; null draws none. */
   focalText?: string | null
   /** Values the full-view domain must contain. */
@@ -93,7 +93,7 @@ const props = withDefaults(defineProps<{
   domainStep?: number
 }>(), {
   references: () => [],
-  repere: null,
+  reperes: null,
   focalText: null,
   domainKey: undefined,
   emptyText: '',
@@ -490,10 +490,17 @@ function pointStyle(point: P, selected: boolean): Record<string, string> | undef
                 />
               </g>
               <RepereFigure
-                v-if="repere"
-                :axis="repere.axis"
-                :at="repere.axis === 'y' ? y(repere.value) : x(repere.value)"
-                :label="repere.label"
+                v-if="reperes?.y"
+                axis="y"
+                :at="y(reperes.y.value)"
+                :label="reperes.y.label"
+                :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
+              />
+              <RepereFigure
+                v-if="reperes?.x"
+                axis="x"
+                :at="x(reperes.x.value)"
+                :label="reperes.x.label"
                 :plot="{ left: geometry.margin.left, top: geometry.margin.top, right: geometry.width - geometry.margin.right, bottom: geometry.height - geometry.margin.bottom }"
               />
             </g>
