@@ -178,6 +178,7 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     let apresEdit = entreesLegende(ed).find((e) => e.key === '53')!
     expect(apresEdit.auto).toBe(false)
     expect(apresEdit.texte).toBe('Bretagne')
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
     let legendeAuto: boolean | undefined
     ed.state.doc.descendants((n: any) => {
       if (n.type.name === 'figureLegend') legendeAuto = n.attrs.auto !== false
@@ -205,6 +206,13 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     ed.commands.insertContent(' !')
     await settle()
     expect(entreesLegende(ed).find((e) => e.key === '53')).toMatchObject({ auto: false, texte: 'Bretagne !' })
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.undo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.redo()
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    expect(entreesLegende(ed).find((e) => e.key === '53')!.texte).toBe('Bretagne !')
 
     vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
     await settle()
