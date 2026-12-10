@@ -757,4 +757,16 @@ test_that("mix_logements : hash de contenu épinglé avant le déménagement des
   expect_identical(
     recu$hash,
     "244e39af9f521e1c8547f51bae90ba48e789bfc96e5e361cdfb8b1e543ba9a54")
+  # Mêmes épingles pour prix_m2 (descripteur en ligne du builder) et
+  # distribution_dpe (descripteur DPE à jeux par cible), calculés sur le
+  # même head avant l'unification des assembleurs de descripteur (#1401
+  # review S2) : les chemins descripteur ne doivent pas bouger d'un octet.
+  res_prix <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
+  expect_identical(
+    ronde_habitat_v2(res_prix, fx$jeu)$hash,
+    "e89d26a8530bc1eda8f2afabf64034a68eb7bece795ec54b002eaf2ec4ac8022")
+  res_dist <- ressource_distribution_dpe(fx$agregats, fx$jeu, fx$vintages)
+  expect_identical(
+    ronde_habitat_v2(res_dist, fx$jeu)$hash,
+    "3fe0df62c38f63de8ae118ab236cc22fb7b4c32b5ca35a8c3f092df74526a50f")
 })

@@ -540,8 +540,20 @@ test_that("dénominateurs nuls, entrées manquantes, cible absente : not_availab
                 info = res$descripteur$resource_id)
     expect_true(all(bloc$jeu == 1L), info = res$descripteur$resource_id)
   }
-  ronde_demographie_v2(densite, jeu)
-  ronde_demographie_v2(structure, jeu)
+  canon_densite <- ronde_demographie_v2(densite, jeu)$forme
+  canon_structure <- ronde_demographie_v2(structure, jeu)$forme
+  # Le jeu de sources se résout aussi sur les cellules VIDES (design §6.1) :
+  # cible absente (99003) et dénominateur nul (99001) portent le même jeu
+  # fidèle que les cellules mesurées — pas seulement le builder, la forme
+  # canonique relue du fichier.
+  expect_identical(jeu_resolu_demographie_v2(canon_densite, 1L, "99003")$source_id,
+                   "serie_historique")
+  expect_identical(jeu_resolu_demographie_v2(canon_densite, 1L, "99001")$source_id,
+                   "serie_historique")
+  expect_identical(jeu_resolu_demographie_v2(canon_structure, 1L, "99003")$source_id,
+                   "age_detail")
+  expect_identical(jeu_resolu_demographie_v2(canon_structure, 1L, "99001")$source_id,
+                   "age_detail")
 })
 
 test_that("codes doublés ou hors jeu et colonnes manquantes : refus bruyant", {
