@@ -56,8 +56,8 @@ const props = withDefaults(defineProps<{
   targetEncoding?: FigureEncoding | null
   /**
    * Mode variable unique (#1369 r18) : aucun type ni bande d'encodages — le
-   * dialogue ne choisit qu'UNE Cellule (emplacement Couleur interne, jamais
-   * montré), pour un repère variable. Défaut = dialogue de Figure inchangé.
+   * dialogue ne choisit qu'UNE Cellule, rendue directement par l'événement
+   * `choisirVariable`, pour un repère variable. Défaut = dialogue de Figure.
    */
   mode?: 'figure' | 'variable'
   /** La Cellule déjà choisie en mode variable, rouverte dans le détail. */
@@ -71,6 +71,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   save: [spec: CahierFigureSpec]
+  /** Mode variable : la Cellule choisie, rendue directement (jamais une Figure). */
+  choisirVariable: [cellule: FigureCell]
   cancel: []
   retry: []
 }>()
@@ -582,14 +584,7 @@ function validate(): void {
     }
     const cell = draftEncodings.value.colour
     if (!cell || 'kind' in cell || !celluleValide(cell)) return
-    emit('save', {
-      prereglage: prereglage.value.id,
-      mark: 'point',
-      rows: { kind: 'level', level: draftLevel.value },
-      encodings: { colour: cell },
-      display: displayedByDefault(),
-      texts: {},
-    } as CahierFigureSpec)
+    emit('choisirVariable', cell)
     return
   }
   if (estBarres.value) {

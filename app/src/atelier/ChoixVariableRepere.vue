@@ -29,11 +29,8 @@ const emit = defineEmits<{
   retry: []
 }>()
 
-function onSave(spec: unknown): void {
-  const colour = (spec as { encodings?: { colour?: unknown } }).encodings?.colour
-  if (colour && typeof colour === 'object' && !('kind' in (colour as Record<string, unknown>))) {
-    emit('choisir', colour as FigureCell)
-  }
+function onChoisir(cellule: FigureCell): void {
+  emit('choisir', cellule)
 }
 </script>
 
@@ -57,7 +54,7 @@ function onSave(spec: unknown): void {
       :reference="reference"
       :territoire="territoire"
       @retry="emit('retry')"
-      @save="onSave"
+      @choisir-variable="onChoisir"
       @cancel="emit('cancel')"
     />
   </CahierDialog>

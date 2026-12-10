@@ -372,15 +372,15 @@ describe('DataChooser (#1327)', () => {
       await w.findAll('.choix-donnees__item').find((b) => b.text().includes('Densit? de population'))!.trigger('click')
       expect(valider().attributes('disabled')).toBeUndefined()
       await valider().trigger('click')
-      const saved = (w.emitted('save')![0][0] as CahierFigureSpec)
-      expect(saved.encodings.colour).toEqual({ resource: 'densite', coordinates: {} })
-      expect(saved.encodings.x).toBeUndefined()
-      expect(saved.encodings.y).toBeUndefined()
+      // La Cellule choisie est rendue directement — jamais une Figure.
+      expect(w.emitted('choisirVariable')![0][0]).toEqual({ resource: 'densite', coordinates: {} })
+      expect(w.emitted('save')).toBeUndefined()
 
       // Annuler ne rend rien.
       const w2 = mountChooser({ mode: 'variable', spec: null, targetEncoding: null })
       await w2.findAll('button').find((b) => b.text() === 'Annuler')!.trigger('click')
       expect(w2.emitted('cancel')).toHaveLength(1)
+      expect(w2.emitted('choisirVariable')).toBeUndefined()
       expect(w2.emitted('save')).toBeUndefined()
     })
   })
