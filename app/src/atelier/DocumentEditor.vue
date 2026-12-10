@@ -9,11 +9,11 @@ import type { Territoire } from '@/payload/types'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment } from '@tiptap/pm/model'
-import { NodeSelection } from '@tiptap/pm/state'
 import type { Mark, Node as PMNode, Slice } from '@tiptap/pm/model'
 
 import EditorToolbar from './EditorToolbar.vue'
-import { extensionsCahier, dansTableau, META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
+import { extensionsCahier, dansTableau } from './editorSchema'
+import { setFigureAttrs } from './figureAttrs'
 import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
 import { categoriesFigure, specApresEditionFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure } from '@/cahier/figure/couleurFigure'
 import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/brouillon'
@@ -153,21 +153,6 @@ const cahierTerritoire = inject<Ref<Territoire | null> | null>('cahierTerritoire
 function territoireDuCahier() { return cahierTerritoire?.value ?? null }
 
 const META_AUTO_SYNC = 'cahierFigureAutoSync'
-
-/**
- * Changes a figure's own attributes (spec, width, display…). `setNodeMarkup` spans the
- * whole figure, its text nodes included; without the marker, the auto-text extension
- * would read it as an author edit and freeze every text (`auto: false`).
- */
-function setFigureAttrs(ed: Editor, pos: number, attrs: Record<string, unknown>): void {
-  const tr = ed.state.tr.setNodeMarkup(pos, undefined, attrs)
-  tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
-  // `setNodeMarkup` replaces the node, so ProseMirror drops a NodeSelection of
-  // it (the step deletes the position it pointed at). The Figure and its
-  // toolbox group must stay selected after any option, wherever it sits.
-  tr.setSelection(NodeSelection.create(tr.doc, pos))
-  ed.view.dispatch(tr)
-}
 
 /** The Figure carrying this id, anywhere in the document (a Tableau cell included). */
 function figureParId(ed: Editor, id: string): { node: PMNode; pos: number } | null {

@@ -7,8 +7,7 @@ import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
 import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure/groupComparison'
 import type { Territoire } from '@/payload/types'
 import { nextFigureId, type AlignementFigure, type HauteurFigure, type LargeurFigure } from '@/cahier/document'
-import { NodeSelection } from '@tiptap/pm/state'
-import { META_FIGURE_AUTO_SUPPRESS } from './editorSchema'
+import { setFigureAttrs } from './figureAttrs'
 import { definirLibelleBarre } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
@@ -293,16 +292,14 @@ const titleBox = ref<ScatterTitleBox>(scatterAxisTitleGeometry(CAHIER_SCATTER_HE
 function onGeometry(box: ScatterTitleBox) { titleBox.value = box }
 
 /**
- * Écrit la spec de cette Figure (#1369) : même chemin que les options de la
- * boîte à outils — `setNodeMarkup` marqué, sélection du nœud restaurée.
+ * Écrit la spec de cette Figure (#1369) : même chemin partagé que les options
+ * de la boîte à outils (`setFigureAttrs` — marqueur auto-suppresse et
+ * restauration de la sélection du nœud inclus).
  */
 function mettreAJourSpec(next: CahierFigureSpec): void {
   const pos = typeof props.getPos === 'function' ? props.getPos() : null
   if (typeof pos !== 'number' || !props.node.attrs) return
-  const tr = props.editor.state.tr.setNodeMarkup(pos, undefined, { ...props.node.attrs, spec: next })
-  tr.setMeta(META_FIGURE_AUTO_SUPPRESS, true)
-  tr.setSelection(NodeSelection.create(tr.doc, pos))
-  props.editor.view.dispatch(tr)
+  setFigureAttrs(props.editor, pos, { ...props.node.attrs, spec: next })
 }
 
 function onEditBarLabel(barId: string, libelle: string | null): void {
