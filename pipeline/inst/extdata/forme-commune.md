@@ -169,8 +169,10 @@ La version (`reference_version`, stockée dans `reference_info.version`) est
 le SHA-256 hex du flux canonique : en-tête `lusk-reference-v2`, une ligne
 `T` par territoire (position, type, id, nom, les quatre appartenances —
 `NULL` = champ vide), puis par jeu une ligne `S` et une ligne `M` par
-membre (positions dans le jeu et dans la référence), en UTF-8, TAB comme
-séparateur, LF partout. Elle ne dépend que des faits : deux constructions
+membre (positions dans le jeu et dans la référence) — les jeux sérialisés
+dans l'ordre canonique des slugs (`tous_territoires`, `communes`, `epci`,
+`departements`, `region`), quel que soit l'ordre déclaré au descripteur —
+en UTF-8, TAB comme séparateur, LF partout. Elle ne dépend que des faits : deux constructions
 de la même référence donnent la même version, tout changement de fait en
 donne une nouvelle. La version v1 `ec2d980c…` du tableau
 `territory_reference` n'est jamais réutilisée.

@@ -95,7 +95,9 @@ v2_prochain_id <- function(con, table, colonne) {
   attendues <- list(source_version = "source_version_id",
                     source_set = "source_set_id",
                     target_set = "target_set_id")
-  if (!identical(colonne, attendues[[table]])) {
+  if (!is.character(table) || length(table) != 1L || is.na(table) ||
+      !(table %in% names(attendues)) ||
+      !identical(colonne, attendues[[table]])) {
     fail_v2("allocation d'id non prévue pour « ", paste(table, collapse = ","),
             ".", paste(colonne, collapse = ","), " »")
   }
@@ -890,9 +892,12 @@ publier_reference_v2 <- function(con, chemin, descripteur_chemin = NULL,
 # `lire_reference_publiee_v2(con)` : le jumeau base du lecteur fichier
 # (`lire_reference_v2()`, le motif `lire_ressource_v2()`). Rend
 # list(territoires, descripteur) dans la forme canonique du validateur
-# PR1 — territoires par position, ensembles ordonnés par `target_set_id`
-# (l'ordre d'allocation, qui est l'ordre déclaré du fichier à la première
-# publication), membres dans l'ordre du jeu. Les `sources` ne sont PAS
+# PR1 — territoires par position, ensembles rangés dans l'ordre canonique
+# des slugs (REFERENCE_V2_SETS_REQUIS, par match() après lecture par
+# target_set_id : l'ordre d'allocation des ids en base n'est pas un fait
+# et ne doit ni diverger de la forme fichier ni fausser la version
+# recalculée, elle-même définie sur l'ordre canonique), membres dans
+# l'ordre du jeu. Les `sources` ne sont PAS
 # rendues : elles vivent dans le sidecar seul, jamais en base (contrat
 # #1358) — l'égalité avec la forme du fichier se juge donc descripteur
 # privé de `sources`. Les normaliseurs PR1 partagés revalident les pièces
@@ -922,6 +927,8 @@ lire_reference_publiee_v2 <- function(con) {
             "cinq requis (", paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
             ") ; reçu : ", paste(slugs, collapse = ", "))
   }
+  # Lecture par target_set_id ci-dessus, rendu dans l'ordre canonique.
+  ensembles <- ensembles_canoniques_reference(ensembles)
   version_calculee <- version_canonique_reference(terr, ensembles)
   if (!identical(version, version_calculee)) {
     fail_v2("version publiée incohérente : reference_info ",
