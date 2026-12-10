@@ -1,7 +1,9 @@
 # Protection ACL du cache (issue #1381) ------------------------------------------
 # Le test de la protection ELLE-MÊME, sans jamais toucher aux vraies données :
-# un dossier temporaire reçoit EXACTEMENT l'ACE que scripts/set-data-acl.ps1
-# applique à data/raw — Everyone DENY (OI)(CI)(DE,DC) — puis le test vérifie
+# un dossier temporaire reçoit EXACTEMENT l'ACE que le script de verrouillage
+# (racine du dépôt, scripts/set-data-acl.ps1) applique à data/raw — lu depuis
+# le script lui-même (source unique, revue #1381), jamais recopié ici — puis
+# le test vérifie
 # les gestes réels des writers : création OK, suppression refusée, réécriture
 # par troncature OK, move-in depuis un staging extérieur OK, rename par-dessus
 # un existant refusé, suppression récursive bloquée. Le teardown retire le
@@ -18,7 +20,19 @@ test_that("le verrou hérité protège les fichiers contre la suppression (#1381
   dir.create(bloque, recursive = TRUE)
   dir.create(staging, recursive = TRUE)
 
-  applique <- system2("icacls", c(bloque, "/deny", "*S-1-1-0:(OI)(CI)(DE,DC)"),
+  # L'ACE est extrait du script de verrouillage (source unique) : la ligne
+  # `icacls $raw /deny "$everyone`:(OI)(CI)(DE,DC)"` — si elle change, ce test
+  # suit le script ; le motif attendu ci-dessous garde la forme du contrat.
+  script <- readLines(file.path(pkgload::pkg_path(), "..", "scripts",
+                                "set-data-acl.ps1"))
+  ligne_deny <- grep("/deny.*OI.*CI", script, value = TRUE)
+  expect_length(ligne_deny, 1L)
+  debut <- regexpr("`:(OI)", ligne_deny, fixed = TRUE)
+  affixe <- substr(ligne_deny, debut + 2L, nchar(ligne_deny) - 2L)
+  expect_true(grepl("^\\(OI\\)\\(CI\\)\\(DE,DC\\)$", affixe))
+  ace <- paste0("*S-1-1-0:", affixe)
+
+  applique <- system2("icacls", c(bloque, "/deny", ace),
                       stdout = TRUE, stderr = TRUE)
   statut_applique <- attr(applique, "status")
   if (is.null(statut_applique)) statut_applique <- 0L

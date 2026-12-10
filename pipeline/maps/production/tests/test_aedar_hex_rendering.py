@@ -53,7 +53,7 @@ class AedarHexRenderingTests(unittest.TestCase):
             feature.setAttributes([code])
             self.assertTrue(communes.dataProvider().addFeature(feature))
         self.write_layer(communes, raw / "communes_limites.geojson", "GeoJSON")
-        ocsge = raw / "extracted/ocsge"
+        ocsge = raw.parent / "extracted/ocsge"
         ocsge.mkdir(parents=True)
         for department in ("22", "29", "35", "56"):
             layer = QgsVectorLayer("MultiPolygon?crs=EPSG:2154&field=code_cs:string&field=code_us:string", "ocsge", "memory")

@@ -43,7 +43,7 @@ EXCEPTIONS_BUDGET <- data.frame(
     "one whole-repo structural audit parse; later structural audits reuse the cache",
     "one whole-repo structural audit parse; later structural audits reuse the cache",
     "PowerShell process startup dominates the isolated-lock execution",
-    "Windows icacls process startup dominates; the temp-folder ACL proof is the contract (#1381)"
+    "measured 5.5 s serial on the final-head run: icacls process startup dominates; the temp-folder ACL proof is the contract (#1381)"
   ),
   expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE

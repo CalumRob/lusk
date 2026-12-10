@@ -28,7 +28,7 @@
 #
 # Le temporaire vit dans `staging` (défaut : le dossier de la cible, comme
 # toujours). Le cache data/raw est protégé contre la SUPPRESSION par un verrou
-# ACL hérité (scripts/set-data-acl.ps1, #1381) : un temporaire créé DANS raw
+# ACL hérité (E:\Lusk\scripts\set-data-acl.ps1, racine du dépôt, #1381) : un temporaire créé DANS raw
 # hériterait le refus de suppression (son rename et son nettoyage échoueraient)
 # et un rename par-dessus un fichier existant y est impossible. Les
 # téléchargements du cache passent donc un staging EXPLICITE hors de raw,
@@ -79,9 +79,9 @@ message_remplacement_refuse <- function(cible) {
   paste0(
     "Remplacement refusé sous verrou ACL : ", cible,
     " existe déjà dans le cache protégé (data/raw). Pour remplacer un fichier",
-    " corrompu ou dérivé : powershell -File scripts/set-data-acl.ps1 -Remove,",
+    " corrompu ou dérivé : powershell -File E:\\Lusk\\scripts\\set-data-acl.ps1 -Remove,",
     " effectuer le remplacement, puis",
-    " powershell -File scripts/set-data-acl.ps1 pour ré-appliquer le verrou."
+    " powershell -File E:\\Lusk\\scripts\\set-data-acl.ps1 pour ré-appliquer le verrou."
   )
 }
 
@@ -324,6 +324,11 @@ telecharger_fichier <- function(url, cible, staging = dirname(cible),
 # de test, les tests fournissent un faux.
 tirer_api <- function(pull, cible, staging = dirname(cible),
                       refuser_si_existe = FALSE) {
+  # #1381 (revue) : le refus précède le pull — jamais un appel API paginé
+  # coûteux pour un remplacement que le verrou refusera ensuite.
+  if (refuser_si_existe && file.exists(cible)) {
+    stop(message_remplacement_refuse(cible), call. = FALSE)
+  }
   resultat <- pull()
   # #1381 : le résultat du pull passe par l'écriture atomique comme un
   # téléchargement (staging hors du cache, remplacement refusé sous le

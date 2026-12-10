@@ -343,12 +343,16 @@ extractions), `data/.staging-<pid>` (atomic-write staging, disposable),
 `data/formes_communes/` (content-addressed). Replacing an existing file in `raw`
 (corrupt cache, pinned-source drift) stops LOUDLY — writers never unlink silently
 under the lock. To replace a corrupt file or deliberately clear the cache, remove the
-lock first with `powershell -File scripts/set-data-acl.ps1 -Remove`, do the operation,
-then re-apply `powershell -File scripts/set-data-acl.ps1`.
+lock first with `powershell -File E:\Lusk\scripts\set-data-acl.ps1 -Remove`, do the
+operation, then re-apply `powershell -File E:\Lusk\scripts\set-data-acl.ps1`
+(absolute path: works from any directory; the script lives at the repo-root
+`scripts/`, R runs in `pipeline/`).
 
-One-time migration after #1381 merges (owner, once): unlock, move
-`pipeline/data/raw/extracted` to `pipeline/data/extracted` (hand-extracted OCS GE
-included) and the old sidecars (`raw/.digests/*.json`, `raw/source-digests.json`) to
-`pipeline/data/.digests-cache/`, then re-apply the lock and check the probe prints
-BLOCKED on `data/raw`. Until this runs, the graph reads missing sidecars/extractions
-and re-derives them (re-hash, re-extract) — no data loss, one slower run.
+One-time migration after #1381 merges (owner, once): run
+`powershell -File E:\Lusk\scripts\migrate-data-layout-1381.ps1` **before the next
+pipeline run** — a run first would stop loudly at the OCS GE manual-extraction step
+(no R extractor) and may create an empty `data\extracted\`, which a plain folder
+move would then nest into; the script handles both cases, is idempotent, removes
+the lock itself, re-applies it, and verifies with unlocked + BLOCKED probes. Until
+it runs, the graph re-derives missing sidecars/extractions (re-hash, re-extract;
+OCS GE manual step) — no data loss, one slower run.

@@ -228,16 +228,28 @@ test_that("download_sources : un échec réseau est retenté, puis échoue fort"
   expect_false(file.exists(file.path(cache, "fichier-test.zip")))  # nettoyé
 })
 
-test_that("download_sources : un téléchargement corrompu est retenté, puis échoue fort", {
+test_that("download_sources : un téléchargement qui échoue dans le staging ne laisse rien à la cible (#1381, revue)", {
   cache <- tempfile("cache-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
 
   essais <- 0
+  stagings_vus <- character(0)
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible, ...) {
+    telecharger_fichier = function(url, cible, staging = dirname(cible),
+                                    refuser_si_existe = FALSE) {
       essais <<- essais + 1
-      writeLines("encore corrompu", cible)  # « réussit » mais invalide
+      stagings_vus <<- c(stagings_vus, staging)
+      # La vraie couture : écriture atomique dans le staging DONNÉ par
+      # l'appelant — l'échec en cours d'écriture nettoie le temporaire et la
+      # cible n'est jamais créée (garantie d'origine, restaurée en revue).
+      ecrire_atomique(
+        function(temporaire) {
+          writeLines("encore corrompu", temporaire)
+          stop("panne en cours d'écriture")
+        },
+        cible, staging = staging, refuser_si_existe = refuser_si_existe
+      )
     },
     .package = "lusk"
   )
@@ -247,11 +259,66 @@ test_that("download_sources : un téléchargement corrompu est retenté, puis é
     "Téléchargement invalide après 2 essais"
   )
   expect_equal(essais, 2)
-  # #1381 : plus de unlink après un essai échoué. Le mock écrit directement sur
-  # la cible (couture contournée) — le fichier corrompu y reste ; le chemin réel
-  # passe par le temporaire de staging et ne fait jamais atterrir un partiel
-  # (contracté par les tests staging ci-dessous).
-  expect_true(file.exists(file.path(cache, "fichier-test.zip")))
+  expect_false(file.exists(file.path(cache, "fichier-test.zip")))  # rien à la cible
+  expect_length(stagings_vus, 2L)
+  expect_false(any(dir.exists(stagings_vus)))  # staging retiré (vide) à chaque essai
+})
+
+test_that("download_sources câble staging + refus jusqu'à tirer_source (#1381, revue)", {
+  cache <- tempfile("cache-cablage-")
+  dir.create(cache)
+  on.exit(unlink(cache, recursive = TRUE))
+
+  vu <- new.env(parent = emptyenv())
+  local_mocked_bindings(
+    tirer_source = function(type, manifest, i, cible, staging = dirname(cible),
+                             refuser_si_existe = FALSE) {
+      vu$type <- type
+      vu$staging <- staging
+      vu$refuser <- refuser_si_existe
+      vu$i <- i
+      writeBin(mini_zip(), cible)
+      invisible(NULL)
+    },
+    .package = "lusk"
+  )
+
+  statuts <- download_sources(manifeste_factice(), cache)
+
+  expect_equal(statuts$status, "frais")
+  expect_identical(vu$type, "fichier")
+  expect_identical(
+    normalizePath(vu$staging, winslash = "/", mustWork = FALSE),
+    normalizePath(dossier_staging_cache(cache), winslash = "/", mustWork = FALSE)
+  )
+  expect_true(vu$refuser)
+})
+
+test_that("tirer_api refuse AVANT le pull quand la cible existe (#1381, revue)", {
+  racine <- tempfile("api-refus-")
+  dir.create(racine)
+  on.exit(unlink(racine, recursive = TRUE))
+  cible <- file.path(racine, "dpe_22.rds")
+  writeLines("existant", cible)
+
+  etat <- new.env(parent = emptyenv())
+  etat$appele <- FALSE
+  expect_error(
+    tirer_api(
+      function() {
+        etat$appele <- TRUE
+        tibble::tibble(x = 1)
+      },
+      cible, refuser_si_existe = TRUE
+    ),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_false(etat$appele)  # aucun pull coûteux pour un refus certain
+  expect_identical(readLines(cible), "existant")
+
+  # Sans refus explicite : le pull tourne et la cible est remplacée.
+  invisible(tirer_api(function() tibble::tibble(x = 2), cible))
+  expect_equal(readRDS(cible)$x, 2)
 })
 
 # mode cron (issue #8, ADR-0004) ----------------------------------------------

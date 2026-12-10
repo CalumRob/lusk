@@ -33,7 +33,7 @@
 #     snapshot Geovelo, le CSV CONSOENAF, la série historique, les exports
 #     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<theme>_<id>
 #     à hash de contenu — la précision du skip par source) ; l'extraction
-#     d'un zip se fait dans un répertoire TEMPORAIRE (jamais cache/extracted
+#     d'un zip se fait dans un répertoire TEMPORAIRE (jamais data/extracted
 #     — pas de course avec les builders du graphe qui y extraient aussi) ;
 #   - le référentiel partagé extrait (la base des EPCI) arrive en argument
 #     `base_epci` (fichier_epci_extrait — lu par lire_epci, jamais un chemin
@@ -116,7 +116,7 @@ ILES_SANS_EPCI <- c("22016", "29083", "29155")
 # Merdrignac, Fleurigné → La Chapelle-Fleurigné), l'identité passe, et
 # passage_cog sur de vrais codes Geovelo (COG 2022) ne produit AUCUNE NA —
 # des codes 2025 bretons. L'extraction du zip se fait dans un répertoire
-# TEMPORAIRE (jamais cache/extracted — pas de course avec le builder
+# TEMPORAIRE (jamais data/extracted — pas de course avec le builder
 # Mobilité du graphe).
 verifier_passage_cog_reel <- function(zip) {
   verifier_vrai(file.exists(zip),
@@ -359,7 +359,7 @@ verifier_raccordement_reel <- function(artefact, payload) {
 # passe le lecteur (412 681 lignes — le compte réel verrouillé de la research
 # note §4), la porte de qualité, et le normaliseur breton (27 797 lignes,
 # EPSG:4326, aucun code 2022 breton survivant non mappé par les fusions
-# vérifiées). Extraction COG en répertoire TEMPORAIRE (jamais cache/extracted).
+# vérifiées). Extraction COG en répertoire TEMPORAIRE (jamais data/extracted).
 verifier_amenagements_cyclables_reel <- function(parquet, zip_cog) {
   verifier_vrai(file.exists(parquet),
                 "Aménagements cyclables",
@@ -442,8 +442,8 @@ verifier_consoenaf_reel <- function(fichier) {
 # réelles ne sont JAMAIS négatives aux deux bornes (le 0 réel des villages
 # détruits de la Meuse est un dénombrement exact, jamais une corruption).
 # Le zip (résolu par le manifeste et passé en argument) est extrait dans un
-# répertoire TEMPORAIRE (jamais cache/extracted — pas de course avec les
-# builders du graphe, et jamais une extraction périmée du cache).
+# répertoire TEMPORAIRE (jamais data/extracted — pas de course avec les
+# builders du graphe, et jamais une extraction périmée du dossier partagé).
 verifier_serie_historique_reel <- function(zip) {
   verifier_vrai(file.exists(zip),
                 "série historique",

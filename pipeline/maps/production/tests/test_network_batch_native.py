@@ -108,7 +108,7 @@ class NetworkBatchNativeTests(unittest.TestCase):
         table = table.replace_schema_metadata({b"geo": json.dumps(geo_meta).encode()})
         pq.write_table(table, parquet_path)
 
-        ocsge_root = cls.raw / "extracted" / "ocsge"
+        ocsge_root = cls.raw.parent / "extracted" / "ocsge"
         ocsge_root.mkdir(parents=True)
         for department in ("22", "29", "35", "56"):
             name = f"artif_2025_{department}"
