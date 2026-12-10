@@ -148,7 +148,6 @@ test_that("validate_payload : une ligne EPCI qui ne porte pas un vrai SIREN -> e
   p$territoires$territoire[p$territoires$territoire == epci_ancien] <- "12345"
   p$territoires$epci[p$territoires$epci == epci_ancien] <- "12345"
   p$indicateurs$territoire[p$indicateurs$territoire == epci_ancien] <- "12345"
-  p$histoires$territoire[p$histoires$territoire == epci_ancien] <- "12345"
   p$apercu$territoire[p$apercu$territoire == epci_ancien] <- "12345"
   expect_error(validate_payload(p), "SIREN")
 })

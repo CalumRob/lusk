@@ -13,7 +13,6 @@ test_that("le payload couvre chaque territoire du fixture", {
     "53"                                # région Bretagne
   )
   expect_setequal(unique(payload$indicateurs$territoire), territoires_attendus)
-  expect_setequal(unique(payload$histoires$territoire), territoires_attendus)
 })
 
 test_that("chaque territoire porte 4 clés d'indicateur (structure = 7 tranches × 2 sexes)", {
@@ -29,10 +28,12 @@ test_that("chaque territoire porte 4 clés d'indicateur (structure = 7 tranches 
   }
 })
 
-test_that("la forme des quatre tables est le contrat", {
+test_that("la forme des tables est le contrat", {
   payload <- compute_payload_test(load_fixture())
 
-  expect_named(payload, c("indicateurs", "histoires", "territoires", "apercu"))
+  # #1374 : la table des histoires est retirée du payload avec la résolution
+  # des stories ; sa couverture producteur vit dans test-histoires.R.
+  expect_named(payload, c("indicateurs", "territoires", "apercu"))
   expect_named(payload$indicateurs, c(
     "territoire", "type", "theme", "key", "detail", "sex", "value", "unit",
     "rang_epci", "rang_dep", "rang_reg",
@@ -40,18 +41,11 @@ test_that("la forme des quatre tables est le contrat", {
     "vintage_source", "vintage_version",
     "vintage_date_reference", "vintage_date_publication"
   ))
-  expect_named(payload$histoires, c(
-    "territoire", "type", "theme", "groupe", "story_key", "salience_reason",
-    "periode", "solde_naturel", "solde_migratoire",
-    "taux_solde_naturel", "taux_solde_migratoire",
-    "classification"
-  ))
   expect_named(payload$territoires, c(
     "territoire", "type", "nom", "departement", "epci"
   ))
   expect_named(payload$apercu, c("territoire", "type", "key", "value", "unit"))
   expect_true(all(payload$indicateurs$theme == "demographie"))
-  expect_true(all(payload$histoires$theme == "demographie"))
 })
 
 test_that("la table de référence couvre les mêmes territoires, une fois chacun", {
@@ -65,9 +59,8 @@ test_that("la table de référence couvre les mêmes territoires, une fois chacu
   )
   expect_setequal(payload$territoires$territoire, territoires_attendus)
   expect_equal(nrow(payload$territoires), length(territoires_attendus))
-  # chaque territoire de la référence existe dans les deux tables de faits
+  # chaque territoire de la référence existe dans la table de faits
   expect_setequal(unique(payload$indicateurs$territoire), territoires_attendus)
-  expect_setequal(unique(payload$histoires$territoire), territoires_attendus)
 })
 
 test_that("la table de référence porte les noms réels (LIBGEO/LIBEPCI)", {

@@ -1,5 +1,5 @@
 # Slow tier (#1172): the complete Mobility fixture uses the committed territory universe and
-# Subject files: pipeline/R/theme_mobilite.R, pipeline/R/calcul_raccordement.R, pipeline/inst/extdata/theme-metadata, public/data
+# Subject files: pipeline/R/theme_mobilite.R, pipeline/R/calcul_raccordement.R, app/src/payload/theme-metadata, public/data
 # national raccordement artefact. It protects all 17 indicator keys/ranks/clocks and loud theme validation.
 # Run from pipeline/: Rscript -e "pkgload::load_all('.', quiet=TRUE); testthat::test_file('slow-tests/test-theme-mobilite-whole-payload.R', package='lusk')"
 
@@ -14,16 +14,6 @@ fixture_raccordement <- function() {
 territoires_fixture_indicateurs_mobilite <- function() {
   path <- file.path(pkgload::pkg_path(), "..", "public", "data", "territoires.parquet")
   nanoparquet::read_parquet(path) %>% dplyr::rename(code = territoire)
-}
-
-histoires_fixture_indicateurs_mobilite <- function() {
-  # #1048 : le producteur n'émet plus aucune lecture — la table est VIDE.
-  # Le Parquet `histoires_mobilite.parquet` committé est l'état ANTÉRIEUR au
-  # retrait (facts non republiés en slice 2) : il ne doit plus servir de fixture.
-  data.frame(
-    territoire = character(), type = character(), theme = character(),
-    story_key = character(), stringsAsFactors = FALSE
-  )
 }
 
 # fixture_indicateurs_mobilite ---------------------------------------------------
@@ -131,7 +121,6 @@ test_that("validations_mobilite : le raccordement hors domaine ou hors grille fa
   fabriquer_payload <- function() list(
     indicateurs = construire_indicateurs_mobilite(fx, territoires,
                                                   vintages_mobilite()),
-    histoires = histoires_fixture_indicateurs_mobilite(),
     territoires = reference_territoires(territoires),
     apercu = assemble_apercu(territoires, list())
   )

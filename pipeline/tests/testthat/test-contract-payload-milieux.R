@@ -55,7 +55,7 @@ test_that("la forme des quatre tables est le contrat (payload Milieux)", {
   payload <- compute_payload_test(communes_fixture_payload_milieux(),
                              theme = theme_milieux())
 
-  expect_named(payload, c("indicateurs", "histoires", "territoires", "apercu"))
+  expect_named(payload, c("indicateurs", "territoires", "apercu"))
   expect_named(payload$indicateurs, c(
     "territoire", "type", "theme", "key", "detail", "value", "unit",
     "rang_epci", "rang_dep", "rang_reg",
@@ -64,25 +64,10 @@ test_that("la forme des quatre tables est le contrat (payload Milieux)", {
     "vintage_date_reference", "vintage_date_publication",
     "source_reference", "state_role", "source_components"
   ))
-  # histoires : la forme du contrat de l'Histoire pivotée (#238, ADR-0017) —
-  # une ligne par territoire, les deux fenêtres (periode_pop / periode_artif),
-  # les états OCS-GE en ha et en m²/habitant, la trajectoire par habitant et
-  # la classification re-keyée sur le signe pair (Δpopulation × trajectoire)
-  expect_named(payload$histoires, c(
-    "territoire", "type", "theme", "groupe", "story_key", "salience_reason",
-    "periode_pop", "periode_artif",
-    "delta_population",
-    "taux_variation_population",
-    "artif_m2", "artif_m3",
-    "artif_m2_par_habitant", "artif_m3_par_habitant",
-    "trajectoire_artif_par_habitant",
-    "classification"
-  ))
-  # les colonnes doublées de l'ancien schéma (#174) sont PARTIES du contrat
-  expect_false("conso_fenetre" %in% names(payload$histoires))
-  expect_false("intensite_m2_par_habitant" %in% names(payload$histoires))
-  expect_false("periode" %in% names(payload$histoires))
-  expect_equal(nrow(payload$histoires), nrow(payload$territoires))
+  # #1374 : la table des histoires est retirée du payload avec la résolution
+  # des stories ; la forme de l'Histoire pivotée (#238, ADR-0017) garde sa
+  # couverture directe par compute_histoires_milieux et
+  # verifier_milieux_histoires_reel.
   expect_named(payload$apercu, c("territoire", "type", "key", "value", "unit"))
   expect_equal(nrow(payload$apercu), 0L)
   expect_true(all(payload$indicateurs$theme == "milieux"))
@@ -347,46 +332,5 @@ test_that("une dérive de valeur du payload Milieux échoue bruyamment", {
                      validations = validations_milieux,
                      apercu = APERCU_MILIEUX),
     "non déclarée"
-  )
-})
-
-test_that("la garde « toute commune a un état > 0 » : un état nul ou NA est une corruption (amendement #243)", {
-  payload <- compute_payload_test(communes_fixture_payload_milieux(),
-                             theme = theme_milieux())
-
-  # un état initial nul (le bug flux-et-état — les 102 communes à M2 = 0 du
-  # payload différentiel) : la garde l'attrape, jamais un stock nul publié
-  zero <- payload
-  zero$histoires$artif_m2[zero$histoires$territoire == "22001" &
-                            zero$histoires$type == "commune"] <- 0
-  expect_error(
-    validate_payload(zero,
-                     indicateurs = INDICATEURS_MILIEUX,
-                     vintages = vintages_milieux(),
-                     validations = validations_milieux,
-                     apercu = APERCU_MILIEUX),
-    "état artificialisé"
-  )
-
-  # une commune sans état (NA — un désalignement COG) : la garde l'attrape
-  sans_etat <- payload
-  sans_etat$histoires$artif_m3[sans_etat$histoires$territoire == "29003" &
-                                 sans_etat$histoires$type == "commune"] <- NA_real_
-  expect_error(
-    validate_payload(sans_etat,
-                     indicateurs = INDICATEURS_MILIEUX,
-                     vintages = vintages_milieux(),
-                     validations = validations_milieux,
-                     apercu = APERCU_MILIEUX),
-    "état artificialisé"
-  )
-
-  # le fixture complet passe la garde (toutes les communes portent leurs états)
-  expect_no_error(
-    validate_payload(payload,
-                     indicateurs = INDICATEURS_MILIEUX,
-                     vintages = vintages_milieux(),
-                     validations = validations_milieux,
-                     apercu = APERCU_MILIEUX)
   )
 })

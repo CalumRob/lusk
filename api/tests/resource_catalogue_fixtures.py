@@ -29,5 +29,5 @@ def discover_indicator_resources(metadata_directory: str | Path,
 def default_resource_catalogue() -> ResourceCatalogue:
     root = Path(__file__).resolve().parents[2]
     producer = Path(os.environ.get("LUSK_PRODUCER_METADATA_DIR", root / "pipeline" / "inst" / "extdata"))
-    return discover_indicator_resources(producer / "theme-metadata",
+    return discover_indicator_resources(root / "app" / "src" / "payload" / "theme-metadata",
                                         producer / "semantic-resource-contracts.json")

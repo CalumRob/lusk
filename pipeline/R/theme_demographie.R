@@ -595,6 +595,7 @@ scalaires_demographie <- list(
 # Les soldes bruts restent publiés à côté des taux. Règle déterministe
 # documentée (Méthodes).
 compute_histoires_demographie <- function(territoires) {
+  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
   soldes <- territoires %>%
     dplyr::mutate(
       solde_naturel = naissances - deces,

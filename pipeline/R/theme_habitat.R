@@ -593,6 +593,7 @@ scalaires_habitat <- list(
 # Contrat déterministe : même territoire + mêmes données -> même lecture,
 # toujours.
 compute_histoires_habitat <- function(territoires) {
+  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
   territoires %>%
     dplyr::mutate(
       part_abc = dpe_share_A + dpe_share_B + dpe_share_C,

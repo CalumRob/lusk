@@ -257,10 +257,6 @@ construire_payload_territoire_programmes <- function(programmes, territoires) {
     territoires = territoires,
     indicateurs = construire_indicateurs_programmes(
       programmes$membres, programmes$subventions
-    ),
-    histoires = data.frame(
-      territoire = character(), type = character(), theme = character(),
-      stringsAsFactors = FALSE
     )
   )
 }

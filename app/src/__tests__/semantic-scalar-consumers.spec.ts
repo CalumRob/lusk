@@ -16,10 +16,10 @@ import CarteView from '../views/CarteView.vue'
 import type { ChargerFichier } from '../payload/usePayload'
 import type { Payload } from '../payload/types'
 import { asReadEnvelope, nativeBatchResponse, nativeCatalogueResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
 const metadata = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8'))
-const producerMetadata = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline',
-  'inst', 'extdata', 'theme-metadata', `theme_${theme}.json`), 'utf8'))
+const producerMetadata = (theme: string) => readThemeMetadata(theme)
 const expectedOrdinaryScalarPages = [
   'demographie/densite', 'demographie/taille_menages', 'demographie/evolution_1968',
   'economie/effectifs_salaries', 'economie/chomage', 'economie/eco_activites',

@@ -3,7 +3,9 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const canonicalDir = join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata')
+import { THEME_METADATA_DIR } from './helpers/producerThemeMetadata'
+
+const canonicalDir = THEME_METADATA_DIR
 
 type ReadingMetadata = { key: string; reading?: { story_key?: string } }
 

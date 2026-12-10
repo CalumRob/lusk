@@ -47,8 +47,8 @@ test_that("le payload Économie complet est produit par le seam du thème", {
 
   payload <- payload_economie_test(cache)
 
-  # le payload complet du thème : les quatre tables du contrat
-  expect_named(payload, c("indicateurs", "histoires", "territoires", "apercu"))
+  # le payload complet du thème : les trois tables du contrat (#1374)
+  expect_named(payload, c("indicateurs", "territoires", "apercu"))
   expect_true(all(payload$indicateurs$theme == "economie"))
   # les trois indicateurs (issue #131) — `lq` et `lq_emploi` QUITTENT le bloc
   expect_setequal(unique(payload$indicateurs$key),
@@ -82,26 +82,9 @@ test_that("le payload Économie complet est produit par le seam du thème", {
       info = cle)
   }
 
-  # les histoires : une lecture RÉSOLUE par (territoire, groupe) (issue #312)
-  expect_true(all(payload$histoires$theme == "economie"))
-  expect_true(all(c("groupe", "story_key", "salience_reason",
-                    "top1_activity_code", "top1_activity_label", "top1_lq",
-                    "top1_n", "top5_part_parc") %in% names(payload$histoires)))
-  expect_true(all(payload$histoires$salience_reason == "defaut"))
-  expect_true(all(payload$histoires$story_key[
-    payload$histoires$territoire == "22001"] ==
-    "ce-que-la-commune-abrite"))
-  expect_false(any(payload$histoires$story_key == "ce-que-la-bretagne-abrite"))
-  expect_false("53" %in% payload$histoires$territoire)
-  expect_true(all(payload$histoires$groupe[
-    payload$histoires$story_key == "ce-que-la-commune-abrite"] ==
-    "sante-et-taille"))
-  expect_false(any(duplicated(payload$histoires[c("territoire", "groupe")])))
-  expect_false(any(c("classification", "ratio", "workplace", "resident", "rang",
-                     "activity_code", "activity_label") %in%
-                     names(payload$histoires)))
-  expect_true(all(payload$histoires$vintage_source ==
-                    vintages$source[vintages$id == "sirene_snapshot"]))
+  # les histoires : la résolution des stories et la table des histoires sont
+  # retirées (#1374) ; la couverture du top-5 Économie vit dans
+  # test-analytics-economie-territoires.R.
 
   # la référence des territoires : le squelette partagé, les noms réels, l'EPCI
   expect_setequal(unique(payload$territoires$type),

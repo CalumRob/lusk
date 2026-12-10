@@ -8,11 +8,12 @@ from fastapi.testclient import TestClient
 
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceReadItem
 from api import main
 
 
-METADATA = Path(__file__).parents[2] / "pipeline/inst/extdata/theme-metadata"
+METADATA = THEME_METADATA_DIR
 
 # Oracle indépendant du catalogue : les 36 ressources retenues et les 29 ids
 # Mobilité retirés, repris du snapshot de revue v1 supprimé avec la publication
@@ -154,8 +155,7 @@ def test_declared_docker_payload_loads_grammar_without_theme_metadata(monkeypatc
     root = Path(__file__).parents[2]
     source = root / "pipeline/inst/extdata"
     dockerfile = (root / "api/deploy/Dockerfile").read_text(encoding="utf-8")
-    theme_copy = "COPY pipeline/inst/extdata/theme-metadata /app/pipeline/inst/extdata/theme-metadata"
-    assert theme_copy not in dockerfile
+    assert "theme-metadata" not in dockerfile
     assert "COPY pipeline/inst/extdata/semantic-resource-contracts.json /app/pipeline/inst/extdata/semantic-resource-contracts.json" in dockerfile
     assert "COPY pipeline/inst/extdata/aedar-typequ-universe.json /app/pipeline/inst/extdata/aedar-typequ-universe.json" in dockerfile
     image_payload = tmp_path / "pipeline/inst/extdata"
@@ -172,8 +172,11 @@ def test_declared_docker_payload_loads_grammar_without_theme_metadata(monkeypatc
     assert grammar.semantic_by_id["aedar_territorial_aggregate"]["publication_resource_id"] == "aedar"
     assert (image_payload / "aedar-typequ-universe.json").is_file()
     assert not (image_payload / "theme-metadata").exists()
+    # #1374 : les métadonnées de thème ne sont plus cherchées sous
+    # LUSK_PRODUCER_METADATA_DIR (elles vivent dans app/src/payload/theme-metadata) ;
+    # la garde « aucun fichier de thème » se prouve sur un répertoire vide.
     with pytest.raises(ValueError, match="No producer theme metadata"):
-        default_resource_catalogue.__wrapped__()
+        discover_indicator_resources(tmp_path)
 
 
 def test_discovery_preserves_multiple_producer_declared_shapes_and_axes():

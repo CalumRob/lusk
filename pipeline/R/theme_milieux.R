@@ -39,7 +39,8 @@
 #   - la table déclarative INDICATEURS_MILIEUX (les DEUX clés de l'indicateur,
 #     pivotées par #239 : l'état M2/M3 + la série annuelle KEPT) et
 #     l'APERCU_<theme> vide (le gating par thème, ADR-0007) ;
-#   - l'Histoire du thème : compute_histoires_milieux — les quatre lectures
+#   - l'Histoire du thème (retirée du payload en #1374) : compute_histoires_milieux
+#     reste la fonction des quatre lectures
 #     « Se densifier, s'étaler, ou s'en aller » (issue #174, pivotées par
 #     #238 sur les états OCS-GE — ADR-0017 : la terre se lit en STOCK à
 #     chaque millésime, jamais en flux ; les deux horloges sont nommées
@@ -1541,7 +1542,7 @@ compute_histoires_milieux <- function(territoires) {
       # la force population du quadrant est un TAUX (‰/an), le registre
       # Démographie — jamais la variation brute, jamais un absolu annualisé
       # (le « ×100 hab/an » de #264, amendé par #306). La formule est la
-      # convention INSEE de compute_histoires_demographie : taux = delta /
+      # la convention INSEE de la trajectoire démographique : taux = delta /
       # durée / population moyenne x 1000, avec population moyenne = le
       # bracket (pop_debut + pop_fin) / 2. La durée dérive des DEUX
       # millésimes de la série (jamais codée en dur) ; une population moyenne
@@ -1595,11 +1596,11 @@ compute_histoires_milieux <- function(territoires) {
       artif_m3 = artif_m3 / 10000,
       # la trajectoire : le ratio M3/M2 par habitant — la seconde force de la
       # lecture. Algébriquement = croissance de la terre ÷ croissance de la
-      # population. La garde « toute commune a un état > 0 » (amendement #243)
-      # rend le dénominateur (le M2 par habitant) toujours STRICTEMENT positif
-      # — le ratio est défini partout (l'ancienne garde M2 = 0 est morte avec
-      # le bug flux-et-état) et sign(ratio − 1) = sign(delta) par construction
-      # (l'invariant ADR-0017).
+      # population. L'état est un STOCK strictement positif quand il est publié
+      # (la garde verifier_etats_milieux_positifs, amendement #243) : le
+      # dénominateur (le M2 par habitant) est positif partout où le ratio est
+      # défini, et sign(ratio − 1) = sign(delta) par construction (l'invariant
+      # ADR-0017, vérifié sur la donnée réelle).
       trajectoire_artif_par_habitant =
         artif_m3_par_habitant / artif_m2_par_habitant,
       classification = dplyr::case_when(
@@ -1642,6 +1643,34 @@ compute_histoires_milieux <- function(territoires) {
     )
 }
 
+# verifier_etats_milieux_positifs -----------------------------------------------
+# La garde « toute commune a un état > 0 » (amendement #243, ADR-0017),
+# déplacée de la table `histoires` du payload (retirée en #1374) vers la
+# fonction qui produit ses faits : l'état est un STOCK — une commune bâtie n'a
+# jamais 0, et le produit millésimé couvre tout le département (une commune
+# sans état est une corruption). Chemin rétro-compatible (cache sans archives
+# OCS-GE) : AUCUN état publié -> rien à vérifier. Dès qu'au moins une commune
+# porte un état, TOUTES les communes doivent porter les DEUX états,
+# strictement positifs. Appelée par verifier_milieux_histoires_reel et par ses
+# tests.
+verifier_etats_milieux_positifs <- function(histoires) {
+  communes <- histoires[histoires$type == "commune", , drop = FALSE]
+  if (nrow(communes) == 0L || all(is.na(communes$artif_m2))) {
+    return(invisible(TRUE))
+  }
+  defectueuses <- is.na(communes$artif_m2) | is.na(communes$artif_m3) |
+    communes$artif_m2 <= 0 | communes$artif_m3 <= 0
+  if (any(defectueuses)) {
+    stop("Payload invalide : des communes sans état artificialisé ",
+         "strictement positif (le stock n'est jamais 0, une commune bâtie ",
+         "a toujours de la terre artificialisée) — le bug flux-et-état ou ",
+         "un désalignement COG : ",
+         paste(utils::head(communes$territoire[defectueuses], 5),
+               collapse = ", "), ".", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 # construire_apercu_milieux -----------------------------------------------------
 # Les stats de base de l'onglet Aperçu (ADR-0007) : AUCUNE aujourd'hui — le
 # gating par thème (APERCU_MILIEUX vide). Retourne la liste vide ; la table
@@ -1653,9 +1682,11 @@ construire_apercu_milieux <- function(territoires) {
 # validations_milieux -----------------------------------------------------------
 # Les vérifications de valeur propres au thème (point 7) : déclarées ici,
 # exécutées par validate_payload() après ses vérifications génériques. Depuis
-# le pivot (#239, ADR-0017) : la série annuelle KEPT (#172), l'état par
-# habitant (artif_par_habitant), l'invariant ratio/delta de l'Histoire et —
-# depuis l'amendement #243 — la garde « toute commune a un état > 0 ».
+# le pivot (#239, ADR-0017) : la série annuelle KEPT (#172) et l'état par
+# habitant (artif_par_habitant). L'invariant ratio/delta et la garde « toute
+# commune a un état > 0 » portaient sur la table histoires retirée (#1374) :
+# ils vivent désormais sur la donnée réelle (verifier_milieux_histoires_reel,
+# verifier_etats_milieux_positifs).
 validations_milieux <- list(
   # la consommation d'ENAF annuelle est un total non négatif (une valeur NA —
   # commune sans donnée, total de niveau incomplet — est un cas légitime,
@@ -1678,58 +1709,6 @@ validations_milieux <- list(
     if (any(!is.na(intensite) & intensite < 0)) {
       stop("Payload invalide : une intensité d'état (m²/hab) négative.",
            call. = FALSE)
-    }
-    invisible(payload)
-  },
-  # l'invariant ratio/delta (ADR-0017) : sign(ratio − 1) = sign(delta) où
-  # delta = artif_m3_par_habitant − artif_m2_par_habitant — le dénominateur du
-  # ratio (le M2 par habitant) est positif quand le ratio est défini : la
-  # classification et le graphe quadrant ne peuvent jamais se contredire. Où
-  # le ratio n'est pas défini (état initial nul, fenêtre incomplète), rien
-  # n'est prouvé — jamais une contradiction.
-  function(payload) {
-    h <- payload$histoires
-    defini <- !is.na(h$artif_m2_par_habitant) &
-      h$artif_m2_par_habitant > 0 & is.finite(h$artif_m2_par_habitant) &
-      !is.na(h$artif_m3_par_habitant) &
-      !is.na(h$trajectoire_artif_par_habitant)
-    if (any(defini)) {
-      ratio <- h$trajectoire_artif_par_habitant[defini]
-      delta <- h$artif_m3_par_habitant[defini] -
-        h$artif_m2_par_habitant[defini]
-      if (any(sign(ratio - 1) != sign(delta))) {
-        stop("Payload invalide : l'invariant ratio/delta est violé ",
-             "(sign(ratio − 1) = sign(delta)).", call. = FALSE)
-      }
-    }
-    invisible(payload)
-  },
-  # la garde « toute commune a un état > 0 » (amendement #243, ADR-0017) :
-  # l'état est un STOCK — une commune bâtie n'a jamais 0, et le produit
-  # millésimé couvre tout le département (une commune sans état est une
-  # corruption). La garde attrape à la fois le bug flux-et-état (un état nul
-  # publié — les 102 communes à M2 = 0 du payload différentiel) et un
-  # désalignement COG qui produirait des NA (une commune absente de
-  # l'intersection). Chemin rétro-compatible (cache sans archives OCS-GE) :
-  # AUCUN état publié -> rien à vérifier (le schéma du pivot reste présent,
-  # tout NA). Dès qu'au moins une commune porte un état, TOUTES les communes
-  # doivent porter les DEUX états, strictement positifs.
-  function(payload) {
-    communes <- payload$histoires[
-      payload$histoires$type == "commune", ]
-    if (all(is.na(communes$artif_m2))) {
-      return(invisible(payload))
-    }
-    etat <- is.na(communes$artif_m2) | is.na(communes$artif_m3)
-    defectueuses <- etat | communes$artif_m2 <= 0 |
-      communes$artif_m3 <= 0
-    if (any(defectueuses)) {
-      stop("Payload invalide : des communes sans état artificialisé ",
-           "strictement positif (le stock n'est jamais 0, une commune bâtie ",
-           "a toujours de la terre artificialisée) — le bug flux-et-état ou ",
-           "un désalignement COG : ",
-           paste(utils::head(communes$territoire[defectueuses], 5),
-                 collapse = ", "), ".", call. = FALSE)
     }
     invisible(payload)
   },

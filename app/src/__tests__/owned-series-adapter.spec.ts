@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { orderedSeriesAdapterFor, orderedSeriesFacts } from '../payload/orderedSeriesAdapter'
 import { territoiresFixture } from '../payload/fixtures'
 import { readFactRow } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
-const metadataMilieux = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_milieux.json'), 'utf8'))
-const metadataHabitat = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_habitat.json'), 'utf8'))
+const metadataMilieux = readThemeMetadata('milieux')
+const metadataHabitat = readThemeMetadata('habitat')
 
 describe('owned M2/M3 series adapter', () => {
   it('derives every ordered-series page identity from producer page and API declarations', () => {
     const themes = ['mobilite', 'demographie', 'habitat', 'economie', 'milieux', 'programmes']
     const declarations = themes.flatMap((theme) => {
-      const metadata = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata',
-        'theme-metadata', `theme_${theme}.json`), 'utf8'))
+      const metadata = readThemeMetadata(theme)
       return Object.entries(metadata.indicator_pages ?? {})
         .filter(([indicator, page]: [string, any]) => Boolean(page.series_dataset_id || metadata.owned_series_routes?.[indicator]))
         .map(([indicator]) => ({ theme, indicator }))

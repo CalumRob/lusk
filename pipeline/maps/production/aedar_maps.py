@@ -941,7 +941,7 @@ class AedarMapAdapter:
                                     profile.size[0])
         title_name = feature["territory"]["name"]
         from inspection_plate import MAP_FURNITURE_GREEN, compose_inspection, prepare_inspection_context
-        from network import _inspection_scale
+        from network import _inspection_scale, theme_metadata_dir
         inspection_context = self._inspection_context_cache.get(key)
         context_started = perf_counter()
         context_decision = "reused"
@@ -972,7 +972,7 @@ class AedarMapAdapter:
             prepared.land_mask, prepared.extent, title_name, mode_runs,
             {"mode": "aedar", "footer": footer},
             Path(__file__).with_name("assets"),
-            self.raw_dir.parent.parent / "inst" / "extdata" / "theme-metadata",
+            theme_metadata_dir(self.raw_dir),
             _inspection_scale(prepared.extent), citation_text="AEDAR 2026-v1 · © OpenStreetMap contributors",
             annotation_clearances=legend_clearance,
             prepared_context=inspection_context,

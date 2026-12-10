@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { normalizeComparisonFacet } from '../indicateurs/familySeam'
+import { THEME_METADATA_DIR } from './helpers/producerThemeMetadata'
 
 /**
  * #474 — the app-owned Habitat page declarations keep passoires as a scalar
@@ -11,7 +12,7 @@ import { normalizeComparisonFacet } from '../indicateurs/familySeam'
  * compact synthetic API observations in profile-page-api.spec.ts.
  */
 const publicDir = join(process.cwd(), '..', 'public', 'data')
-const canonicalFile = join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_habitat.json')
+const canonicalFile = join(THEME_METADATA_DIR, 'theme_habitat.json')
 
 interface PageHabitat {
   indicator: string

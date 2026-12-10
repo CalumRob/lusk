@@ -11,15 +11,16 @@ import { routes } from '../router'
 import IndicateurView from '../views/IndicateurView.vue'
 import { validerThemeMetadata } from '../payload/validate'
 import { nativeBatchResponse, nativeCatalogueResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 import { invalidateSemanticReadsForTarget } from '../payload/semanticResourceClient'
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs() })
 
-const rawMetadataMilieux = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_milieux.json'), 'utf8'))
+const rawMetadataMilieux = readThemeMetadata('milieux')
 const metadataMilieux = validerThemeMetadata(rawMetadataMilieux, 'theme_milieux.json')
-const rawMetadataHabitat = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_habitat.json'), 'utf8'))
+const rawMetadataHabitat = readThemeMetadata('habitat')
 const metadataHabitat = validerThemeMetadata(rawMetadataHabitat, 'theme_habitat.json')
-const rawMetadataMobilite = JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata', 'theme_mobilite.json'), 'utf8'))
+const rawMetadataMobilite = readThemeMetadata('mobilite')
 const metadataMobilite = validerThemeMetadata(rawMetadataMobilite, 'theme_mobilite.json')
 
 type RaccordementPageOptions = {

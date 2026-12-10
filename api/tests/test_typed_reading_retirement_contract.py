@@ -3,6 +3,8 @@
 from pathlib import Path
 import re
 
+from api.tests.producer_paths import THEME_METADATA_DIR
+
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "api/migrations/049_retire_typed_readings.sql"
 SCHEMA = ROOT / "api/schema.sql"
@@ -96,7 +98,7 @@ def test_production_api_and_producer_grammar_have_no_typed_reading_registration(
         source = path.read_text(encoding="utf-8")
         assert "typed_reading" not in source, path
         assert "selected_reading" not in source, path
-    for path in (ROOT / "pipeline/inst/extdata/theme-metadata").glob("theme_*.json"):
+    for path in THEME_METADATA_DIR.glob("theme_*.json"):
         source = path.read_text(encoding="utf-8")
         assert "typed_reading" not in source, path
         assert "selected_reading" not in source, path

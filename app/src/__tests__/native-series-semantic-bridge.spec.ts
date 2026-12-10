@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { join } from 'node:path'
 import { acquireOrderedSeriesSemantic, reacquireOrderedSeriesComparison }
   from '@/payload/seriesSemanticAcquisition'
 import { createOrderedSeriesSemanticSession, SeriesComparisonRejectedError }
@@ -14,6 +13,7 @@ import { dispatchIndicatorFamily } from '@/indicateurs/familySeam'
 import { modeleTrajectoire } from '@/indicateurs/explorationModel'
 import { validerThemeMetadata } from '@/payload/validate'
 import TrajectoryFamilyRenderer from '@/components/indicateurs/TrajectoryFamilyRenderer.vue'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
 const capturePaths = (process.env.LUSK_NATIVE_SERIES_FAMILY_CAPTURES ?? '').split(';').filter(Boolean)
 afterEach(() => vi.unstubAllGlobals())
@@ -254,8 +254,7 @@ describe('guarded native SQL/HTTP → shared ordered-series acquisition bridge',
       if (resource === 'artif_par_habitant') {
         expect(read.comparison?.axis_comparisons?.map((row) => row.axis)).toEqual(['M2', 'M3'])
         expect(read.comparison?.axis_comparisons?.map((row) => row.value)).toEqual([150, 180])
-        const metadata = validerThemeMetadata(JSON.parse(readFileSync(join(process.cwd(),
-          '../pipeline/inst/extdata/theme-metadata/theme_milieux.json'), 'utf8')), 'theme_milieux.json')
+        const metadata = validerThemeMetadata(readThemeMetadata('milieux'), 'theme_milieux.json')
         const page = metadata.indicator_pages!.artif_par_habitant!
         expect(page.family).toBe('trajectory')
         if (page.family !== 'trajectory') throw new Error('OCS-GE page is not a trajectory')

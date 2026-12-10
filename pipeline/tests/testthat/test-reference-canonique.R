@@ -240,9 +240,6 @@ test_that("construire_payload_mobilite publie la même référence canonique", {
   local_mocked_bindings(
     construire_indicateurs_mobilite = function(analytiques, territoires,
                                               vintages, ...) tibble::tibble(),
-    compute_histoires_mobilite = function(analytiques, vintages, ...)
-      tibble::tibble(),
-    resoudre_histoires = function(histoires, theme) histoires,
     construire_apercu_mobilite = function(territoires) list(),
     validate_payload = function(...) invisible(NULL),
     .package = "lusk"

@@ -43,15 +43,13 @@ test_that("one memoised manifest serves each effective graph environment", {
   expect_identical(appels, 2L)
 })
 
-test_that("editing a pinned theme JSON invalidates the memoised graph", {
+test_that("editing a tracked pipeline source invalidates the memoised graph", {
   projet <- tempfile("graphe-cache-metadata-")
   dir.create(file.path(projet, "R"), recursive = TRUE)
-  dir.create(file.path(projet, "inst", "extdata", "theme-metadata"), recursive = TRUE)
   on.exit(unlink(projet, recursive = TRUE), add = TRUE)
   writeLines("list()", file.path(projet, "_targets.R"))
-  writeLines("f <- function() 1", file.path(projet, "R", "f.R"))
-  metadata <- file.path(projet, "inst", "extdata", "theme-metadata", "theme_toy.json")
-  writeLines('{"label":"a"}', metadata)
+  source_file <- file.path(projet, "R", "f.R")
+  writeLines("f <- function() 1", source_file)
   withr::local_dir(projet)
   withr::local_envvar(
     LUSK_THEMES = "", LUSK_MODE = "full", LUSK_PUBLISH_DB = "",
@@ -69,7 +67,7 @@ test_that("editing a pinned theme JSON invalidates the memoised graph", {
   )
 
   premier <- manifeste_graphe()
-  writeLines('{"label":"b"}', metadata)  # same byte length: content hash must notice
+  writeLines("f <- function() 2", source_file)  # same byte length: content hash must notice
   second <- manifeste_graphe()
   expect_identical(appels, 2L)
   expect_false(identical(premier$command, second$command))

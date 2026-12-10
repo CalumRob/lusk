@@ -77,7 +77,8 @@ published data. R publication is a separate, owner/operator-controlled path.
 `GET /api/resources` opens a read-only repeatable-read snapshot and intersects
 the image-owned semantic grammar with live, non-retired registry rows and their
 version-bound `resource_publication_descriptor` rows. The image carries
-`semantic-resource-contracts.json` and the TYPEQU universe, not `theme-metadata`;
+`semantic-resource-contracts.json` and the TYPEQU universe, not the app-owned
+theme metadata (#1374);
 adding or retiring a resource therefore needs no API rebuild.
 The operator-owned, gitignored `README-deploy.md` and private deployment
 configuration are intentionally outside this public source documentation.

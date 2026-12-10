@@ -1,24 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { FAMILLES_SEMANTIQUES } from '@/payload/types'
+import { THEME_METADATA_DIR } from './helpers/producerThemeMetadata'
 
 // Les SIX thèmes construits (#408) : le canon épinglé de Programmes et
 // subventions est soumis à la même parité canon ↔ snapshot public que les
 // cinq autres.
 const themes = ['demographie', 'habitat', 'economie', 'mobilite', 'milieux', 'programmes'] as const
-const canonicalDir = join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata')
+const canonicalDir = THEME_METADATA_DIR
 const publicDir = join(process.cwd(), '..', 'public', 'data')
-const themeMetadataR = join(process.cwd(), '..', 'pipeline', 'R', 'theme_metadata.R')
 
 function lire(dir: string, theme: string): unknown {
   return JSON.parse(readFileSync(join(dir, `theme_${theme}.json`), 'utf8'))
 }
 describe('métadonnées de thème — autorité canonique et snapshot public', () => {
   it('garde le snapshot public sémantiquement identique au fichier épinglé', () => {
-    // Mobilité raccordement: the incumbent public bundle intentionally remains
-    // paired with its historical metadata until publication. Candidate 73-axis
-    // metadata is validated separately against the active API descriptor.
     // Producer-side semantic_resources are discovered from /api/resources;
     // they are not app presentation metadata and must not be copied into the
     // public static theme bundle. #868 : la projection navigateur (projection_
@@ -30,7 +26,7 @@ describe('métadonnées de thème — autorité canonique et snapshot public', (
       'indicator_directions', 'comparison_scopes', 'building_comparison',
       'service_share_scalar', 'distribution_contracts', 'owned_series_routes', 'scalar_contracts',
       'profile_contracts', 'map_layers']
-    for (const theme of themes.filter((item) => item !== 'mobilite')) {
+    for (const theme of themes) {
       const canonical = lire(canonicalDir, theme) as Record<string, unknown>
       const snapshot = lire(publicDir, theme) as Record<string, unknown>
       const presentation = { ...canonical }
@@ -67,19 +63,6 @@ describe('métadonnées de thème — autorité canonique et snapshot public', (
       const snapshot = readFileSync(join(publicDir, `theme_${theme}.json`), 'utf8')
       expect(snapshot, `snapshot ${theme}`).not.toContain('/methodologie')
     }
-  })
-
-  it('porte la MÊME liste fermée des six familles sémantiques que le pipeline (#437)', () => {
-    // La parité app/pipeline du vocabulaire des familles de Repères : la
-    // constante TS (FAMILLES_SEMANTIQUES, types.ts) doit être IDENTIQUE — même
-    // ordre, mêmes six valeurs — à sa déclaration miroir R (FAMILLES_SEMANTIQUES,
-    // pipeline/R/theme_metadata.R). Une dérive de l'un ou l'autre échoue ici.
-    const source = readFileSync(themeMetadataR, 'utf8')
-    const declaration = source.match(/FAMILLES_SEMANTIQUES\s*<-\s*c\(([^)]*)\)/)
-    expect(declaration, 'la constante miroir R est déclarée').not.toBeNull()
-    const cotes = declaration![1].match(/"([^"]+)"/g) ?? []
-    const famillesR = cotes.map((cote) => cote.slice(1, -1))
-    expect(famillesR).toEqual([...FAMILLES_SEMANTIQUES])
   })
 
   it('déclare la figure liste/lq de la lecture de spécialisation dans le canon (jamais plus de clobber)', () => {

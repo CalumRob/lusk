@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -18,8 +17,9 @@ import type { SemanticResourceDeclaration } from '../payload/semanticResourceCli
 import { rechercherIndicateurs } from '../search/recherche'
 import { routes } from '../router'
 import { nativeResources } from './helpers/semanticApiFixtures'
+import { THEME_METADATA_DIR } from './helpers/producerThemeMetadata'
 
-const metadataDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../pipeline/inst/extdata/theme-metadata')
+const metadataDir = THEME_METADATA_DIR
 const ressourcesNatives = nativeResources() as unknown as SemanticResourceDeclaration[]
 
 interface DeclarationPage {

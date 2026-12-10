@@ -75,7 +75,7 @@ test_that("le payload Milieux complet est produit par les fonctions du thème", 
 
   # le payload de l'indicateur livré : les deux clés du thème (issue #239) —
   # l'état M2/M3 (artif_par_habitant) et la série annuelle (conso_enaf_annuel)
-  expect_named(payload, c("indicateurs", "histoires", "territoires", "apercu"))
+  expect_named(payload, c("indicateurs", "territoires", "apercu"))
   expect_true(all(payload$indicateurs$theme == "milieux"))
   expect_setequal(unique(payload$indicateurs$key),
                   c("artif_par_habitant", "conso_enaf_annuel"))

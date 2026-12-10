@@ -10,10 +10,10 @@ import type { ScalarComparisonRequest } from '../payload/scalarCohort'
 import { validerCatalogueNavigateur } from '../payload/validate'
 import type { SemanticReadItem, SemanticResourceDeclaration } from '../payload/semanticResourceClient'
 import { asReadEnvelope, nativeResources } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
 const themeRaw = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'public', 'data', `theme_${theme}.json`), 'utf8'))
-const producerThemeRaw = (theme: string) => JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata',
-  'theme-metadata', `theme_${theme}.json`), 'utf8'))
+const producerThemeRaw = (theme: string) => readThemeMetadata(theme)
 const economy = themeRaw('economie')
 const habitat = themeRaw('habitat')
 const producerEconomy = producerThemeRaw('economie')

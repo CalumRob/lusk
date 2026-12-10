@@ -188,6 +188,24 @@ test_that("le bracket de population : RP 2017 pour l'état initial, RP 2023 pour
 
 # L'invariant ratio/delta ------------------------------------------------------
 
+test_that("la garde « toute commune a un état > 0 » : un état nul ou NA est une corruption (amendement #243)", {
+  territoires <- tibble::tibble(
+    code = c("a", "b"), type = "commune",
+    pop_debut = 1000, pop_fin = 1000,
+    artif_m2 = c(10000, 20000), artif_m3 = c(12000, 22000),
+    millesime_debut = 2017, millesime_fin = 2023,
+    periode_artif = "2021-2025"
+  )
+  h <- compute_histoires_milieux(territoires)
+  expect_no_error(verifier_etats_milieux_positifs(h))
+  zero <- h
+  zero$artif_m2[zero$territoire == "a"] <- 0
+  expect_error(verifier_etats_milieux_positifs(zero), "état artificialisé")
+  sans_etat <- h
+  sans_etat$artif_m3[sans_etat$territoire == "b"] <- NA_real_
+  expect_error(verifier_etats_milieux_positifs(sans_etat), "état artificialisé")
+})
+
 test_that("le classifieur pur : les quatre lectures re-keyées et les cas limites (zéro = négatif)", {
   territoires <- tibble::tibble(
     code = c("a", "b", "c", "d", "e", "f", "g"),
@@ -281,7 +299,7 @@ test_that("le classifieur pur : une force NA rend la lecture NA, jamais une lect
 # La force population du quadrant est désormais un TAUX annuel pour mille
 # habitants (‰/an) — le registre Démographie (ADR-0011), jamais la variation
 # brute, jamais un absolu annualisé (le « ×100 hab/an » de #264, amendé par
-# #306). La formule est la convention INSEE de compute_histoires_demographie :
+# #306). La formule est la convention INSEE de la trajectoire démographique :
 #   taux = delta_population / (millesime_fin - millesime_debut) /
 #          ((pop_debut + pop_fin) / 2) x 1000
 # — la durée dérive des deux millésimes de la série (les deux horloges, jamais
