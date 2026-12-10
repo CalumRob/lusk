@@ -88,16 +88,18 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-repere="valeur"]').exists()).toBe(false)
     expect(w.find('[data-repere="libelle"]').exists()).toBe(false)
     await w.setProps({ figureBarsAxis: { minimum: 0, maximum: 100 } })
-    await w.find('[data-repere-actif]').setValue(true)
+    expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('false')
+    await w.find('[data-repere-bascule="y"]').trigger('click')
     expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 50, axis: 'y' } } }])
     const allumee = monter(specBarres({ reperes: { y: { value: 7 } } }))
-    await allumee.find('[data-repere-actif]').setValue(false)
+    expect(allumee.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
+    await allumee.find('[data-repere-bascule="y"]').trigger('click')
     expect(allumee.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: null } }])
   })
 
   it('allumée, la ligne montre la valeur avec l\'unité et un libellé avec son exemple', async () => {
     const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
-    expect((w.find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
     expect(w.text()).toContain('Valeur (%)')
     const champ = w.find('[data-repere="valeur"]')
     ;(champ.element as HTMLInputElement).value = '42'
@@ -147,6 +149,18 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await w.find('[data-largeur-barre="large"]').trigger('click')
     await w.find('[data-largeur-barre="fine"]').trigger('click')
     expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
+  })
+
+  it('« Afficher » : des boutons toggle aria-pressed, aucune case native (#1369 r16)', async () => {
+    const w = monter(specBarres())
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Afficher'))!.trigger('click')
+    expect(w.find('[data-afficher="title"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-afficher="subtitle"]').attributes('aria-pressed')).toBe('false')
+    expect(w.findAll('[data-afficher] input[type="checkbox"]')).toHaveLength(0)
+    await w.find('[data-afficher="title"]').trigger('click')
+    expect(w.emitted('setFigureDisplay')![0]).toEqual(['title', false])
+    await w.find('[data-afficher="subtitle"]').trigger('click')
+    expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['subtitle', true])
   })
 
   it('le nom et la couleur des barres se choisissent par boutons segmentés, sans liste native', async () => {
@@ -267,9 +281,11 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     expect(w.find('[data-section-repere]').exists()).toBe(true)
     const blocY = () => w.find('[data-repere-bloc="y"]')
     const blocX = () => w.find('[data-repere-bloc="x"]')
-    expect(blocX().text()).toContain('Axe X')
+    expect(w.find('[data-repere-bascule="x"]').text()).toContain('Axe X')
+    expect(w.find('[data-repere-bascule="y"]').text()).toContain('Axe Y')
+    expect(blocX().exists()).toBe(false)
+    await w.find('[data-repere-bascule="y"]').trigger('click')
     expect(blocY().text()).toContain('Axe Y')
-    await blocY().find('[data-repere-actif]').setValue(true)
     expect(w.emitted('setFigureRepere')![0]).toEqual(['y', { value: 50, axis: 'y' }])
     await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 50, axis: 'y' } } } } })
     const libelle = blocY().find('[data-repere="libelle"]')
@@ -291,14 +307,12 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       figureYAxis: { minimum: 0, maximum: 100 },
       figureXAxis: { minimum: 0, maximum: 200 },
     })
-    const blocX = () => w.find('[data-repere-bloc="x"]')
-    const blocY = () => w.find('[data-repere-bloc="y"]')
-    expect((blocX().find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(false)
-    expect((blocY().find('[data-repere-actif]').element as HTMLInputElement).checked).toBe(true)
-    await blocX().find('[data-repere-actif]').setValue(true)
+    expect(w.find('[data-repere-bascule="x"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-repere-bascule="x"]').trigger('click')
     expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['x', { value: 100, axis: 'x' }])
     await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 30, label: 'Seuil Y', axis: 'y' }, x: { value: 100, axis: 'x' } } } } })
-    await blocY().find('[data-repere-actif]').setValue(false)
+    await w.find('[data-repere-bascule="y"]').trigger('click')
     expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['y', null])
     // Les Barres n'ont qu'un bloc : celui de l'axe de mesure.
     const barres = monter(specBarres({ reperes: { y: { value: 7 } } }))

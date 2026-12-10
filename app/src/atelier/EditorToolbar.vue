@@ -14,6 +14,7 @@ import { FIGURE_ENCODINGS } from '@/cahier/figure/types'
 import { celluleLabel, celluleUnit } from '@/atelier/celluleLabels'
 import { type ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
+import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
   FIGURE_CHOISIR_LABEL,
@@ -172,6 +173,11 @@ function repereEtenduePourAxe(axe: 'x' | 'y') {
 function onRepereChange(axe: 'x' | 'y', valeur: FigureRepere | null): void {
   if (estFigureBarres.value) changerBarres({ reperes: { [axe]: valeur } })
   else emit('setFigureRepere', axe, valeur)
+}
+/** Bascule d'un axe (#1369 r16) : bouton toggle, l'allumage naît au milieu de l'axe. */
+function basculerRepere(axe: 'x' | 'y'): void {
+  if (reperePourAxe(axe)) onRepereChange(axe, null)
+  else onRepereChange(axe, { value: valeurRepereParDefaut(repereEtenduePourAxe(axe)), axis: axe })
 }
 
 function changerBarres(change: ChangementBarres): void { emit('setFigureBars', change) }
@@ -546,11 +552,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('afficher') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('afficher')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_AFFICHER_LABEL">
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.title" @change="emit('setFigureDisplay', 'title', ($event.target as HTMLInputElement).checked)" /> Titre</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.subtitle" @change="emit('setFigureDisplay', 'subtitle', ($event.target as HTMLInputElement).checked)" /> Sous-titre</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.axisTitles" @change="emit('setFigureDisplay', 'axisTitles', ($event.target as HTMLInputElement).checked)" /> Titres des axes</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.legend" @change="emit('setFigureDisplay', 'legend', ($event.target as HTMLInputElement).checked)" /> Légende</label>
-              <label class="ed-check"><input type="checkbox" :checked="figureDisplay.sources" @change="emit('setFigureDisplay', 'sources', ($event.target as HTMLInputElement).checked)" /> Sources</label>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="title" :aria-pressed="figureDisplay.title" @mousedown.prevent @click="emit('setFigureDisplay', 'title', !figureDisplay.title)">Titre</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="subtitle" :aria-pressed="figureDisplay.subtitle" @mousedown.prevent @click="emit('setFigureDisplay', 'subtitle', !figureDisplay.subtitle)">Sous-titre</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="axisTitles" :aria-pressed="figureDisplay.axisTitles" @mousedown.prevent @click="emit('setFigureDisplay', 'axisTitles', !figureDisplay.axisTitles)">Titres des axes</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="legend" :aria-pressed="figureDisplay.legend" @mousedown.prevent @click="emit('setFigureDisplay', 'legend', !figureDisplay.legend)">Légende</button>
+              <button type="button" class="ed-btn ed-btn--text" data-afficher="sources" :aria-pressed="figureDisplay.sources" @mousedown.prevent @click="emit('setFigureDisplay', 'sources', !figureDisplay.sources)">Sources</button>
             </div>
           </div>
 
@@ -763,11 +769,23 @@ const encodingLabel = (enc: FigureEncoding): string => {
               <component :is="sectionOuverte('repere') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('repere')" class="ed-figure-section" role="group" :aria-label="FIGURE_BARRES_REPERE_LABEL">
+              <div class="ed-segmented" role="group" :aria-label="FIGURE_BARRES_REPERE_LABEL">
+                <button
+                  v-for="axe in axesRepereDisponibles"
+                  :key="axe"
+                  type="button"
+                  class="ed-btn ed-btn--text"
+                  :data-repere-bascule="axe"
+                  :aria-pressed="reperePourAxe(axe) !== null"
+                  @mousedown.prevent
+                  @click="basculerRepere(axe)"
+                >{{ axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL }}</button>
+              </div>
               <BlocRepere
-                v-for="axe in axesRepereDisponibles"
+                v-for="axe in axesRepereDisponibles.filter((a) => reperePourAxe(a))"
                 :key="axe"
                 :titre="axe === 'x' ? FIGURE_REPERE_AXE_X_LABEL : FIGURE_REPERE_AXE_Y_LABEL"
-                :repere="reperePourAxe(axe)"
+                :repere="reperePourAxe(axe)!"
                 :unite="repereUnitePourAxe(axe)"
                 :axe="repereEtenduePourAxe(axe)"
                 :axis="axe"
