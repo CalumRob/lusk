@@ -22,8 +22,8 @@
 #   - Parquet : une ligne par territoire, colonnes dans l'ordre
 #     reference_position (0-based), territory_type, territory_id, name,
 #     department_id, epci_id, density_class_code, littoral_code, puis les
-#     sept colonnes d'appartenances géographiques (#1397 PR1 ; les colonnes
-#     de la table `territory` sont l'affaire du PR2, empilé).
+#     sept colonnes d'appartenances géographiques (#1397 PR1 ; la table
+#     `territory` de v2-schema.sql porte exactement ces colonnes, PR2).
 #   - Descripteur JSON : format_version, reference_version,
 #     territory_count, sets (chaque jeu : set_id + membres dans l'ordre du
 #     jeu), sources (les neuf entrées de provenance, §sources_reference_v2).

@@ -464,6 +464,31 @@ test_that("v2-schema.sql seeds cellule_status and declares the §1 tables", {
   expect_identical(mots, STATUTS_DE_CELLULE)
 })
 
+test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
+  chemin <- system.file("extdata", "v2-schema.sql", package = "lusk")
+  if (!nzchar(chemin)) chemin <- file.path("inst", "extdata", "v2-schema.sql")
+  sql <- paste(readLines(chemin, warn = FALSE), collapse = "\n")
+  bloc <- regmatches(sql, regexpr("(?s)CREATE TABLE territory \\(.*?\\);",
+                                  sql, perl = TRUE))
+  expect_length(bloc, 1L)
+  # Ordre exact des colonnes de la table = ordre de la référence (position
+  # entière puis textes), aucune ne porte de CHECK : le validateur R est le
+  # seul propriétaire du contrat, comme densité/littoral.
+  positions <- vapply(REFERENCE_V2_COLONNES, function(colonne) {
+    pos <- regexpr(paste0("\\b", colonne, "\\b"), bloc, perl = TRUE)[1]
+    expect_true(pos > 0, info = colonne)
+    pos
+  }, 0L)
+  expect_true(!is.unsorted(positions))
+  for (colonne in REFERENCE_V2_COLONNES[-1]) {
+    expect_true(grepl(paste0("\\b", colonne, "\\s+text\\b"), bloc,
+                      perl = TRUE), info = colonne)
+  }
+  expect_false(grepl("\\bCHECK\\b", bloc))
+  # La tranche appartenances vient de l'unique déclaration (#1397).
+  expect_identical(REFERENCE_V2_COLONNES[-(1:8)], COLONNES_APPARTENANCES)
+})
+
 test_that("R's status words are the app's CELLULE_STATUSES", {
   candidats <- c("app/src/payload/celluleStatus.ts",
                  "../app/src/payload/celluleStatus.ts",

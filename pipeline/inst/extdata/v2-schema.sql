@@ -31,6 +31,13 @@ CREATE TABLE territory (
   epci_id            text,
   density_class_code text,
   littoral_code      text,
+  aav_id             text,
+  aav_category_code  text,
+  uu_id              text,
+  uu_category_code   text,
+  bv_id              text,
+  bv_category_code   text,
+  ze_id              text,
   UNIQUE (territory_type, territory_id)
 );
 
