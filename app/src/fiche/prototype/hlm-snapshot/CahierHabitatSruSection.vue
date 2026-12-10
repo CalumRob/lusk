@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Check, X } from 'lucide-vue-next'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
+import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { AedarEvidenceSource, ContentSource } from '@/fiche/content/themeContent'
 import type { HabitatSruEvidence } from '@/fiche/content/habitatSruSnapshot'
 import CahierEvidenceSource from '../CahierEvidenceSource.vue'
@@ -19,7 +20,9 @@ const statusIcons = { met: Check, deficit: X, carence: X }
 
 const status = computed(() => {
   const kind = props.evidence.status
-  if (!kind || kind === 'entrant') return null
+  // Inventory-missing entrants have no badge; a « Nouvel entrant » (L. 302-7
+  // exemption window) does, with the shared dot marker of non-deficit states.
+  if (!kind || (kind === 'entrant' && props.evidence.statusLabel !== HABITAT_SRU_COPY.levy.entrantLabel)) return null
   return kind === 'discordant'
     ? { key: 'near', label: 'Proches*', marker: 'dot' as const }
     : { key: kind, label: habitatStatusBadge(props.evidence), ...(kind in statusIcons

@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import CahierHabitatSruSection from '@/fiche/prototype/hlm-snapshot/CahierHabitatSruSection.vue'
-import { buildHabitatAggregateSection, buildHabitatSruSection } from '@/fiche/prototype/hlm-snapshot/section'
+import { buildHabitatAggregateSection, buildHabitatSruSection, habitatStatusBadge } from '@/fiche/prototype/hlm-snapshot/section'
+import { isNouvelEntrant } from '@/fiche/prototype/hlm-snapshot/model'
 import { GROUPE_COMPARE_LABEL } from '@/fiche/content/comparisonWording'
 import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import { formatServedRank } from '@/fiche/figureGrammaire'
@@ -117,6 +118,33 @@ describe('SRU levy fixture join (#1039)', () => {
       ['22168', '22186', '29011', '29069', '29170', '29241', '56090', '56107', '56118', '56193', '56247'].sort(),
     )
   })
+
+  it('ENTRY YEAR assembly from stacked vintages: cohorts 2022–2026, Lécousse 2026, null elsewhere', () => {
+    const cohorts: Record<number, string[]> = {}
+    for (const commune of communes) {
+      if (commune.entryYear !== null && commune.entryYear !== undefined) {
+        ;(cohorts[commune.entryYear] ??= []).push(commune.code)
+      }
+    }
+    expect(cohorts).toEqual({
+      2022: ['35189'],
+      2023: ['35088'],
+      2024: ['35173', '35204'],
+      2025: ['29151', '29199', '29207', '29254', '35266'],
+      2026: ['29103', '29140', '35150'],
+    })
+    expect(byCode('35150').entryYear).toBe(2026)
+    expect(byCode('35173').entryYear).toBe(2024)
+    expect(byCode('22001').entryYear ?? null).toBeNull()
+    expect(byCode('56107').entryYear ?? null).toBeNull()
+    expect(communes.filter((commune) => (commune.levy ?? null) !== null && (commune.entryYear ?? null) === null)).toHaveLength(101)
+    // Window at the 2026 reading (L. 302-7: first three levies exempt):
+    // cohorts 2023–2026 in, 2022 out (first charged levy is 2026).
+    expect(isNouvelEntrant(byCode('35088'))).toBe(true)
+    expect(isNouvelEntrant(byCode('35189'))).toBe(false)
+    expect(isNouvelEntrant(byCode('56107'))).toBe(false)
+    expect(isNouvelEntrant(byCode('29140'))).toBe(false) // exemptée 2026-2028 wins
+  })
 })
 
 describe('SRU levy focal triple scalars (#1039)', () => {
@@ -180,13 +208,15 @@ describe('SRU levy focal triple scalars (#1039)', () => {
     expect(communes.filter((commune) => commune.scope === true && commune.exempt === true)).toHaveLength(7)
   })
 
-  it('an unknown shortfall is not ranked as zero; Lécousse keeps only its levy rank', () => {
+  it('an unknown shortfall is not ranked as zero; Lécousse (2026 entrant) carries no levy rank either', () => {
     const focal = byCode('35150')
     expect(focal).toMatchObject({ scope: true, entry: 'new_2026', shortfall: null })
     const levy = communeEvidence('35150').levy
     expect(values(levy.focal)).toEqual(['—', '0 €', '—'])
+    // Nouvel entrant: excluded from the levy rank (L. 302-7 window), and its
+    // shortfall is unknown, so neither compared scalar is ranked.
     expect(levy.group!.scalars[0]!.rank).toBeNull()
-    expect(levy.group!.scalars[1]!.rank).toMatchObject({ position: 1, size: 2 })
+    expect(levy.group!.scalars[1]!.rank).toBeNull()
     expect(levy.group!.scalars[2]!.rank).toBeNull()
   })
 
@@ -254,6 +284,72 @@ describe('SRU levy focal triple scalars (#1039)', () => {
 
     const theix = communeEvidence('56251').levy
     expect(values(theix.focal)).toEqual(['425', '196 046 €', '≈ 196 046 – 569 920 €'])
+  })
+
+  it('NOUVEL ENTRANT badge: window cohorts read « Nouvel entrant » with objectif, others unchanged', () => {
+    const lecousse = communeEvidence('35150')
+    expect(lecousse.status).toBe('entrant')
+    expect(lecousse.statusLabel).toBe('Nouvel entrant')
+    expect(habitatStatusBadge(lecousse)).toBe('Objectif : 20 % — Nouvel entrant')
+
+    const melesse = communeEvidence('35173')
+    expect(melesse.status).toBe('entrant')
+    expect(habitatStatusBadge(melesse)).toBe('Objectif : 25 % — Nouvel entrant')
+    const wrapper = render(melesse)
+    expect(wrapper.get('.snapshot-status-badge').text()).toContain('Nouvel entrant')
+    wrapper.unmount()
+
+    // 2022 cohort: window closed (first charged levy is 2026) → Déficitaire as before.
+    expect(byCode('35189')).toMatchObject({ deficit: true })
+    expect(communeEvidence('35189').status).toBe('deficit')
+    // Exemptée wins over entrant: Loperhet entered in 2026 but is exemptée 2026-2028.
+    expect(communeEvidence('29140').status).toBe('exempt')
+    // Out-of-scope and existing subjects unchanged.
+    expect(communeEvidence('22001').status).toBe('outside')
+    expect(communeEvidence('56107').status).toBe('deficit')
+    expect(communeEvidence('22203').status).toBe('exempt')
+  })
+
+  it('NOUVEL ENTRANT scalars/ranks: net 0 € with exemption aria, no levy rank, shortfall rank kept', () => {
+    const melesse = communeEvidence('35173').levy
+    expect(values(melesse.focal)).toEqual(['264', '0 €', '≈ 51 241 €'])
+    expect(melesse.focal[1]!.ariaLabel).toContain('1er janvier 2024')
+    expect(melesse.focal[1]!.ariaLabel).toContain('exonération du prélèvement pendant les trois premiers exercices')
+    expect(melesse.focal[1]!.ariaLabel).toContain('reste soumise au rattrapage triennal')
+    expect(melesse.group!.scalars[1]!.rank).toBeNull()
+    // Shortfall rank is kept in principle, but Melesse is its EPCI's only
+    // subject commune, so no rank exists (needs ≥ 2 values).
+    expect(melesse.group!.scalars[0]!.rank).toBeNull()
+
+    const landerneau = communeEvidence('29103').levy
+    expect(values(landerneau.focal)).toEqual(['334', '0 €', '≈ 80 990 €'])
+    expect(landerneau.group!.scalars[1]!.rank).toBeNull()
+    expect(landerneau.group!.scalars[0]!.rank).toBeNull() // sole non-exempt subject with Landerneau
+
+    // Anomaly kept honest: Plouigneau (cohort 2025) is charged 12 882 € in the
+    // published 2026 file despite the window — the scalar shows the charged
+    // amount, the badge/aria state the exemption, and it still leaves the levy rank.
+    const plouigneau = communeEvidence('29199').levy
+    expect(communeEvidence('29199').statusLabel).toBe('Nouvel entrant')
+    expect(values(plouigneau.focal)).toEqual(['149', '12 882 €', '≈ 29 598 €'])
+    expect(plouigneau.group!.scalars[1]!.rank).toBeNull()
+    expect(plouigneau.group!.scalars[0]!.rank).not.toBeNull()
+  })
+
+  it('category counts unchanged: entrants still count in their underlying situation column', () => {
+    // Melesse is Déficitaire underneath its Nouvel entrant badge: its EPCI
+    // comparison table still counts it in Déficit (no seventh column).
+    const evidence = communeEvidence('35173')
+    const deficit = evidence.categories.find((category) => category.key === 'deficit')!
+    const group = communes.filter((commune) => commune.epciCode === byCode('35173').epciCode)
+    const underlying = group.filter((commune) => {
+      if (!commune.scope) return false
+      if (commune.exempt) return false
+      if (commune.carence) return false
+      return commune.deficit === true
+    }).length
+    expect(deficit.count).toBe(underlying)
+    expect(deficit.count).toBeGreaterThan(0)
   })
 
   it('places ranks with the shared CahierRank component in each scalar reference slot', () => {
@@ -333,7 +429,9 @@ describe('SRU levy comparison-group triple scalars (#1039)', () => {
     expect(values(epci.focal)).toEqual(['521', '62 134 €', '≈ 125 732 – 227 356 €'])
     expect(values(epci.group!.scalars)).toEqual(['5 021', '291 499 €', '≈ 1 485 845 – 2 869 651 €'])
     expect(epci.focal[2]!.ariaLabel).toContain('majoration de carence comprise')
-    expect(rankText(epci.group!.scalars[1])).toBe('2e/5')
+    // One dept-35 peer EPCI (243500667) has only a nouvel entrant as subject:
+    // it leaves the levy-rank denominator (5 → 4), position unchanged.
+    expect(rankText(epci.group!.scalars[1])).toBe('2e/4')
     const wrapper = render(aggregateEvidence('epci', '243500782', communes.filter((c) => c.epciCode === '243500782'), epciPeers(), false))
     expect(wrapper.findAll('.snapshot-status-col .snapshot-compare-title')
       .filter((heading) => heading.text() === GROUPE_COMPARE_LABEL)).toHaveLength(1)
@@ -380,9 +478,11 @@ describe('SRU levy comparison-group triple scalars (#1039)', () => {
     }).evidence!.levy
     const ranks = [dept, epci, commune].map((levy) => levy.group!.scalars.map((scalar) => formatServedRank(scalar.rank)))
     // Order is [logements, net, brut]; the brut slot is always null (never ranked).
+    // EPCI levy-rank size drops 15 → 12: three all-entrant EPCIs leave the
+    // denominator (242900801, 242900835, 243500667); positions unchanged.
     expect(ranks).toEqual([
       ['2e/4', '4e/4', null],
-      ['9e/15', '8e/15', null],
+      ['9e/15', '8e/12', null],
       ['2e/4', '1er/4', null],
     ])
     expect(ranks.flat().join(' ')).not.toContain('=')

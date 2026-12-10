@@ -34,6 +34,29 @@ export interface HlmCommune {
    * of the 2026 levy (L. 302-7 CCH : PF au 01/01/2025). Null for non-subjects.
    */
   pfHab2025?: number | null
+  /**
+   * First SRU scope year at 1 January, assembled from the stacked ministry
+   * vintages 2023–2026 (see build-habitat-sru-fixture.py). Null when already
+   * in scope at 01/01/2022 (left-censored) or out of scope.
+   */
+  entryYear?: number | null
+}
+
+/** This prototype reads the 2026 levy (inventory at 01/01/2025). */
+export const SRU_LEVY_YEAR = 2026
+
+/**
+ * « Nouvel entrant » at the 2026 reading (CCH art. L. 302-7 al. 1): submitted
+ * for the first time at 01/01 of entryYear and exempt from the *prélèvement*
+ * for its first three levies (entryYear+1 … +3), hence still inside the
+ * window when 2026 − entryYear ∈ [0, 3] (2023 cohort: 2026 is its third,
+ * last exempt levy; 2026 cohort: entered 01/01/2026, first levy in 2027).
+ * Exemptée (L. 302-5 III) and carencée keep their own situations.
+ */
+export function isNouvelEntrant(c: HlmCommune, levyYear: number = SRU_LEVY_YEAR): boolean {
+  return c.scope === true && c.exempt !== true && c.carence !== true
+    && c.entryYear !== null && c.entryYear !== undefined
+    && levyYear - c.entryYear >= 0 && levyYear - c.entryYear <= 3
 }
 export const statusLabels: Record<HlmStatus, string> = {
   met: 'Objectif atteint', deficit: 'Déficitaire', carence: 'Carencée', exempt: 'Exemptée',

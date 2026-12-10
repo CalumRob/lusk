@@ -29,6 +29,13 @@ writing anything):
     Shape: ``{code: {"pfHab2025": number}}`` (a flat ``{code: number}`` is also
     accepted; any other years present in the scratch file are check-only inputs
     and are NOT copied into the fixture). Fetch documented below.
+  * ``--sru-dir`` (default: ``<repo-parent>/1039-levy-bars-scratch``) — the four
+    stacked ministry SRU files downloaded BY HAND from data.gouv.fr dataset
+    « Communes et inventaire SRU »: ``sru2023.csv`` (inventory 01/01/2022),
+    ``sru2024.csv`` (maj2024, inventory 01/01/2023, leading blank row),
+    ``sru2025.csv`` (inventory 01/01/2024), ``sru2026.csv`` (inventory
+    01/01/2025). cp1252, ``;`` or ``,`` depending on the generation. They are
+    used only to assemble ``entryYear`` (below); nothing else is copied.
 
 EXACT JOIN RULE (fail loud on any deviation):
   1. Join each CSV row to exactly one fixture commune by ``code`` (a string; all
@@ -83,6 +90,27 @@ produces once positive deductions are removed. The DRF ceiling is not
 applied (no reliable per-commune DRF series in scope; spot checks suggest
 it would bind for Theix-Noyalo at 5 % but not for Saint-Méloir-des-Ondes).
 
+ENTRY YEAR (``entryYear``, added from the stacked vintages): the flag
+semantics changed between generations. The 2023 file carries
+``Commune_entree_au_01_01_2022`` / ``_2023`` and maj2024 carries
+``Commune_entree_au_01_01_2023`` / ``_2024`` (explicit entry flags); the
+2025/2026 files carry scope pairs ``Commune_sru_au_01_01_AAAA`` /
+``_AAAA-1`` instead, so entry in 2025 (resp. 2026) is ``sru_AAAA = 1`` and
+``sru_AAAA-1 != 1``. ``entryYear`` is the first such year (2022…2026) for a
+Brittany commune (dept 22/29/35/56), else null — null also for communes
+already in scope at 01/01/2022 (left-censored: present in the 2023 file with
+both entry flags 0) and for out-of-scope communes (absent from every file).
+Legal meaning (CCH art. L. 302-7 al. 1): a commune submitted for the first
+time is exempt from the *prélèvement* — not from the triennial rattrapage
+obligations of L. 302-8 — for its first three levies, i.e. the levies of
+entryYear+1, +2, +3 (entry 01/01/2022 → first charged levy 2026). This is
+distinct from « exemptée » (L. 302-5 III: the whole section inapplicable
+for a triennial period) and from the DSU/DSR-cible prélèvement
+exonération (L. 302-7 al. 1, first sentence). One cohort-2025 commune
+(29199 Plouigneau) is nevertheless charged in the 2026 file; the fixture
+keeps the charged amount as published and the projection documents the
+anomaly (pre-2015 subject history / pre-CE-2026 n°504075 practice).
+
 VERIFIED (asserted below before writing):
   * 113 CSV codes join; 1 202 fixture communes; 1 089 non-subject communes.
   * 32 payers (levy > 0) whose levies sum, rounded once, to 2 671 100 EUR.
@@ -91,6 +119,10 @@ VERIFIED (asserted below before writing):
   * ``pfHab2025`` is non-null for exactly the 113 subject communes and null
     elsewhere (Cancale 35049: 954.04 €/hab → gross ≈ 26 236 € for 110 missing
     dwellings, against an official net of 0 €).
+  * ``entryYear`` cohorts (Brittany): 2022 ×1 (35189), 2023 ×1 (35088),
+    2024 ×2 (35173, 35204), 2025 ×5 (29151, 29199, 29207, 29254, 35266),
+    2026 ×3 (29103, 29140, 35150); null for the other 101 subjects and for
+    every non-subject.
   * The full regenerated payload (including levy/shortfall/pfHab2025) is
     byte-identical to the committed baseline, read from git HEAD unless
     --baseline is given. (On the run that first adds pfHab2025, that one new
@@ -112,6 +144,7 @@ DEFAULT_FIXTURE = (
 )
 DEFAULT_LEVY_CSV = REPO_ROOT.parent / "social-housing" / "out" / "prelevement_sru.csv"
 DEFAULT_PF_JSON = REPO_ROOT.parent / "1039-levy-bars-scratch" / "pf_hab.json"
+DEFAULT_SRU_DIR = REPO_ROOT.parent / "1039-levy-bars-scratch"
 # The committed fixture, read from git rather than from the file being rewritten.
 BASELINE_GIT_PATH = "app/src/fiche/prototype/hlm-snapshot/snapshot-data.json"
 
@@ -120,6 +153,15 @@ EXPECTED_SUBJECTS = 113
 EXPECTED_PAYERS = 32
 EXPECTED_TOTAL_LEVY = 2_671_100
 EMPTY_SHORTFALL_CODES = {"35150"}  # Lécousse: source cell genuinely empty.
+# Brittany entry cohorts assembled from the stacked SRU vintages (see docstring).
+EXPECTED_COHORTS = {
+    2022: {"35189"},
+    2023: {"35088"},
+    2024: {"35173", "35204"},
+    2025: {"29151", "29199", "29207", "29254", "35266"},
+    2026: {"29103", "29140", "35150"},
+}
+BRITTANY_DEPTS = {"22", "29", "35", "56"}
 
 
 def fail(message: str) -> "NoReturn":
@@ -148,11 +190,83 @@ def read_pf(pf_path: Path) -> dict[str, float]:
     return pf
 
 
-def read_inputs(fixture: Path, csv_path: Path, pf_path: Path) -> tuple[list[dict], dict[str, dict], dict[str, float]]:
+def _norm_header(name: str) -> str:
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFKD", name or "")
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).strip().lower()
+
+
+def read_sru_vintage(path: Path) -> dict[str, dict]:
+    """One ministry SRU file → {code: normalised row}, Brittany rows only.
+
+    Generations differ: cp1252 throughout, ``;`` (2025/2026) or ``,``
+    (2023/maj2024), and maj2024 has a leading blank row before its header.
+    """
+    if not path.is_file():
+        fail(
+            f"SRU vintage input is absent: {path} "
+            "(download it by hand from data.gouv.fr « Communes et inventaire SRU »; "
+            "this script never downloads)"
+        )
+    lines = path.read_bytes().decode("cp1252").splitlines()
+    header_at = next((i for i, line in enumerate(lines) if "Code_INSEE" in line), None)
+    if header_at is None:
+        fail(f"SRU vintage has no Code_INSEE header row: {path}")
+    header = lines[header_at]
+    delimiter = ";" if header.count(";") > header.count(",") else ","
+    rows: dict[str, dict] = {}
+    for raw in csv.DictReader(lines[header_at:], delimiter=delimiter):
+        row = {_norm_header(k): (v or "").strip() for k, v in raw.items() if k is not None}
+        code = row.get("code_insee_commune", "")
+        if code and row.get("code_departement") in BRITTANY_DEPTS:
+            if code in rows:
+                fail(f"duplicate Brittany commune {code} in SRU vintage {path}")
+            rows[code] = row
+    return rows
+
+
+def read_entry_years(sru_dir: Path) -> dict[str, int]:
+    """Assemble {code: entryYear} for Brittany cohorts 2022…2026 (fail loud)."""
+    vintages = {year: read_sru_vintage(sru_dir / f"sru{year}.csv") for year in (2023, 2024, 2025, 2026)}
+
+    def flag(rows: dict[str, dict], code: str, column: str) -> bool:
+        return rows.get(code, {}).get(column) == "1"
+
+    cohorts: dict[int, set[str]] = {
+        2022: {c for c in vintages[2023] if flag(vintages[2023], c, "commune_entree_au_01_01_2022")},
+        2023: {c for c in vintages[2023] if flag(vintages[2023], c, "commune_entree_au_01_01_2023")},
+        2024: {c for c in vintages[2024] if flag(vintages[2024], c, "commune_entree_au_01_01_2024")},
+    }
+    # Cross-check the 2023 cohort as restated by the maj2024 generation.
+    restated_2023 = {c for c in vintages[2024] if flag(vintages[2024], c, "commune_entree_au_01_01_2023")}
+    if restated_2023 != cohorts[2023]:
+        fail(f"2023 entry cohort disagrees between generations: {sorted(cohorts[2023] ^ restated_2023)}")
+    for year in (2025, 2026):
+        cohorts[year] = {
+            c
+            for c, row in vintages[year].items()
+            if row.get(f"commune_sru_au_01_01_{year}") == "1"
+            and row.get(f"commune_sru_au_01_01_{year - 1}") != "1"
+        }
+    if cohorts != EXPECTED_COHORTS:
+        for year in sorted(EXPECTED_COHORTS):
+            if cohorts[year] != EXPECTED_COHORTS[year]:
+                fail(f"entry cohort {year} drifted: {sorted(cohorts[year] ^ EXPECTED_COHORTS[year])}")
+    # A cohort commune must be present (in scope) in the 2026 file.
+    for year, codes in cohorts.items():
+        missing = sorted(c for c in codes if c not in vintages[2026])
+        if missing:
+            fail(f"entry cohort {year} communes absent from the 2026 vintage: {missing}")
+    return {code: year for year, codes in cohorts.items() for code in codes}
+
+
+def read_inputs(fixture: Path, csv_path: Path, pf_path: Path, sru_dir: Path) -> tuple[list[dict], dict[str, dict], dict[str, float], dict[str, int]]:
     for name, path in (("fixture", fixture), ("levy CSV", csv_path)):
         if not path.is_file():
             fail(f"{name} input is absent: {path}")
     pf = read_pf(pf_path)
+    entry_years = read_entry_years(sru_dir)
     communes = json.loads(fixture.read_text(encoding="utf-8"))
     with csv_path.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
@@ -160,10 +274,10 @@ def read_inputs(fixture: Path, csv_path: Path, pf_path: Path) -> tuple[list[dict
     duplicates = sorted({code for code in codes if codes.count(code) > 1})
     if duplicates:
         fail(f"levy CSV contains duplicate commune codes: {duplicates}")
-    return communes, {row["code"]: row for row in rows}, pf
+    return communes, {row["code"]: row for row in rows}, pf, entry_years
 
 
-def derive(communes: list[dict], subjects: dict[str, dict], pf: dict[str, float]) -> list[dict]:
+def derive(communes: list[dict], subjects: dict[str, dict], pf: dict[str, float], entry_years: dict[str, int]) -> list[dict]:
     by_code = {commune["code"]: commune for commune in communes}
     if len(by_code) != len(communes):
         fail("fixture contains duplicate commune codes")
@@ -195,6 +309,7 @@ def derive(communes: list[dict], subjects: dict[str, dict], pf: dict[str, float]
         commune["levy"] = levy
         commune["shortfall"] = shortfall
         commune["pfHab2025"] = pf[code]
+        commune["entryYear"] = entry_years.get(code)
         joined += 1
 
     for commune in communes:
@@ -202,6 +317,7 @@ def derive(communes: list[dict], subjects: dict[str, dict], pf: dict[str, float]
             commune["levy"] = None
             commune["shortfall"] = None
             commune["pfHab2025"] = None
+            commune["entryYear"] = None
     return communes
 
 
@@ -231,6 +347,12 @@ def verify(communes: list[dict], baseline: list[dict]) -> None:
     cancale_gross = round(0.25 * cancale["pfHab2025"] * cancale["shortfall"])
     if cancale_gross != 26_236:
         fail(f"Cancale modelled gross drifted: {cancale_gross}")
+    for year, codes in EXPECTED_COHORTS.items():
+        got = {c["code"] for c in communes if c.get("entryYear") == year}
+        if got != codes:
+            fail(f"entryYear cohort {year} drifted: {sorted(got ^ codes)}")
+    if sum(c.get("entryYear") is not None for c in communes) != sum(len(v) for v in EXPECTED_COHORTS.values()):
+        fail("entryYear must be non-null for exactly the 12 cohort communes")
     # Compare the full regenerated payload against the committed baseline (git by
     # default), including levy/shortfall: any drift fails loudly with a diff.
     before = {c["code"]: c for c in baseline}
@@ -243,9 +365,9 @@ def verify(communes: list[dict], baseline: list[dict]) -> None:
             diffs.append(f"{code}: only in baseline")
         else:
             for key in sorted(set(before[code]) | set(after[code])):
-                # First run adding pfHab2025: the new key is verified above,
-                # not a drift. Later runs compare it like every other key.
-                if key == "pfHab2025" and key not in before[code]:
+                # First run adding pfHab2025/entryYear: the new key is verified
+                # above, not a drift. Later runs compare it like every other key.
+                if key in ("pfHab2025", "entryYear") and key not in before[code]:
                     continue
                 old, new = before[code].get(key), after[code].get(key)
                 if old != new:
@@ -264,11 +386,13 @@ def main() -> None:
     parser.add_argument("--levy-csv", type=Path, default=DEFAULT_LEVY_CSV)
     parser.add_argument("--pf-json", type=Path, default=DEFAULT_PF_JSON,
                         help="scratch OFGL pfHab2025 JSON fetched by hand (never downloaded here)")
+    parser.add_argument("--sru-dir", type=Path, default=DEFAULT_SRU_DIR,
+                        help="scratch directory holding sru2023/2024/2025/2026.csv (never downloaded here)")
     parser.add_argument("--baseline", type=Path, default=None,
                         help="committed fixture to compare against; defaults to git HEAD")
     args = parser.parse_args()
 
-    communes, subjects, pf = read_inputs(args.fixture, args.levy_csv, args.pf_json)
+    communes, subjects, pf, entry_years = read_inputs(args.fixture, args.levy_csv, args.pf_json, args.sru_dir)
     if args.baseline is None:
         committed = subprocess.run(
             ["git", "show", f"HEAD:{BASELINE_GIT_PATH}"],
@@ -281,12 +405,12 @@ def main() -> None:
         if not args.baseline.is_file():
             fail(f"baseline fixture is absent: {args.baseline}")
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
-    updated = derive(communes, subjects, pf)
+    updated = derive(communes, subjects, pf, entry_years)
     verify(updated, baseline)
     args.fixture.write_text(
         json.dumps(updated, separators=(",", ":"), ensure_ascii=False), encoding="utf-8"
     )
-    print(f"Wrote {len(updated)} communes with levy/shortfall/pfHab2025 to {args.fixture}")
+    print(f"Wrote {len(updated)} communes with levy/shortfall/pfHab2025/entryYear to {args.fixture}")
 
 
 if __name__ == "__main__":

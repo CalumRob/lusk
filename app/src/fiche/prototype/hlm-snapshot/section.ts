@@ -19,7 +19,7 @@ import { HABITAT_SRU_COPY } from '@/fiche/content/habitatPresentationCopy'
 import type { ContentSource, TextBlock } from '@/fiche/content/themeContent'
 import { text } from '@/fiche/content/themeContent'
 import { formatServedRankAria } from '@/fiche/figureGrammaire'
-import { number, ratiosOf, sourceOf, statusLabels, statusOf, stockOf } from './model'
+import { isNouvelEntrant, number, ratiosOf, sourceOf, statusLabels, statusOf, stockOf } from './model'
 import type { HlmCommune } from './model'
 import { compareSnapshotValues, snapshotCategories, snapshotComparison, valueFor } from './snapshotProjection'
 import type { LevySnapshotMetric, SnapshotMetric } from './snapshotProjection'
@@ -149,6 +149,12 @@ const grossFor = (commune: HlmCommune): number | null =>
 const carenceeAmong = (members: readonly HlmCommune[]) =>
   members.some((commune) => levySubject(commune) && commune.carence === true)
 
+/** Any member inside the L. 302-7 entry-exemption window (see isNouvelEntrant). */
+const entrantAmong = (members: readonly HlmCommune[]) => members.some((commune) => isNouvelEntrant(commune))
+
+const entrantAria = (commune: HlmCommune): string =>
+  HABITAT_SRU_COPY.levy.entrantAriaNote.replace('{entryYear}', String(commune.entryYear))
+
 interface LevySums {
   levy: number
   shortfall: number
@@ -256,8 +262,15 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
   const subject = state === 'subject'
   const subjectPeers = group.filter(levySubject)
   const shortfallPeers = subjectPeers.filter(hasShortfall)
+  // Levy rank follows assujettissement: a nouvel entrant inside the L. 302-7
+  // exemption window is excluded from the levy denominator (like exemptée),
+  // itself included. The shortfall rank keeps entrants: they remain subject
+  // to the triennial rattrapage (L. 302-8), so a known shortfall still ranks.
+  const levyPeers = subjectPeers.filter((commune) => !isNouvelEntrant(commune))
   const ranks = subject && !comparisonNone ? {
-    levy: levyRank(focal.code, 'levy', subjectPeers.map((commune) => ({ code: commune.code, value: commune.levy ?? 0 }))),
+    levy: !isNouvelEntrant(focal)
+      ? levyRank(focal.code, 'levy', levyPeers.map((commune) => ({ code: commune.code, value: commune.levy ?? 0 })))
+      : null,
     shortfall: hasShortfall(focal)
       ? levyRank(focal.code, 'shortfall', shortfallPeers.map((commune) => ({ code: commune.code, value: commune.shortfall! })))
       : null,
@@ -270,7 +283,8 @@ function communeLevy(focal: HlmCommune, group: readonly HlmCommune[], comparison
     state,
     focal: [
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null, `${copy.scalarLabels.shortfall} : ${shortfallValue}.`),
-      levyScalar(copy.scalarLabels.levy, levyValue, null, `${copy.scalarLabels.levy} : ${levyValue}.`),
+      levyScalar(copy.scalarLabels.levy, levyValue, null,
+        `${copy.scalarLabels.levy} : ${levyValue}.${isNouvelEntrant(focal) ? ` ${entrantAria(focal)}` : ''}`),
       levyScalar(copy.scalarLabels.gross, gross.text, null,
         `${copy.scalarLabels.gross} : ${gross.text}.${gross.ariaNote ? ` ${gross.ariaNote}` : ''}`),
     ],
@@ -289,15 +303,19 @@ function aggregateLevy(
   const focal = levySums(members)
   const state: HabitatSruLevyState = focal.subject > 0 ? 'subject' : 'out-of-scope'
   const subject = state === 'subject'
-  const peerSums = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
+  // Levy ranks follow assujettissement (see communeLevy): sums over
+  // non-entrant subject members only; a territory with none is not ranked.
+  const levySumsOf = (ms: readonly HlmCommune[]) => levySums(ms.filter((commune) => !isNouvelEntrant(commune)))
+  const focalLevySums = levySumsOf(members)
+  const peerSums = peers.map((peer) => ({ code: peer.code, sums: levySumsOf(peer.members) }))
     .filter((peer) => peer.sums.subject > 0)
   const shortfallPeers = peers.map((peer) => ({ code: peer.code, sums: levySums(peer.members) }))
     .filter((peer) => peer.sums.shortfallKnown > 0)
   const ranks = subject && !comparisonNone ? {
-    levy: levyRank(code, 'levy', [
+    levy: focalLevySums.subject > 0 ? levyRank(code, 'levy', [
       ...peerSums.map((peer) => ({ code: peer.code, value: peer.sums.levy })),
-      { code, value: focal.levy },
-    ]),
+      { code, value: focalLevySums.levy },
+    ]) : null,
     shortfall: focal.shortfallKnown > 0
       ? levyRank(code, 'shortfall', [
         ...shortfallPeers.map((peer) => ({ code: peer.code, value: peer.sums.shortfall })),
@@ -314,7 +332,7 @@ function aggregateLevy(
       levyScalar(copy.scalarLabels.shortfall, shortfallValue, null,
         `Somme des logements manquants des communes soumises au SRU : ${shortfallValue}.`),
       levyScalar(copy.scalarLabels.levy, levyValue, null,
-        `Somme des prélèvements nets des communes soumises au SRU : ${levyValue}.`),
+        `Somme des prélèvements nets des communes soumises au SRU : ${levyValue}.${entrantAmong(members) ? ` ${copy.entrantMembersAriaNote}` : ''}`),
       levyScalar(copy.scalarLabels.gross, gross.text, null,
         `Somme des bruts 2026 reconstitués des communes soumises au SRU : ${gross.text}.${gross.ariaNote ? ` ${gross.ariaNote}` : ''}`),
     ],
@@ -412,7 +430,12 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
   const points = ordered
     .map((commune) => cloudPointFor(commune, focal.code))
     .filter((point): point is HabitatSruCloudPointEvidence => point !== null)
-  const status = statusOf(focal)
+  // Badge situation: a nouvel entrant inside the L. 302-7 exemption window
+  // reads « Nouvel entrant » instead of its underlying deficit/met situation.
+  // Category counts and cloud points keep statusOf (unchanged behaviour):
+  // the entrant is still counted in its deficit/met column and coloured there.
+  const nouvelEntrant = isNouvelEntrant(focal)
+  const status = nouvelEntrant ? 'entrant' as const : statusOf(focal)
 
   return {
     key: 'parc-social-communal',
@@ -424,7 +447,7 @@ export function buildHabitatSruSection(input: HabitatSruSectionInput): HabitatSr
       territory: input.territory,
       focalName: focal.name,
       status,
-      statusLabel: statusLabels[status],
+      statusLabel: nouvelEntrant ? HABITAT_SRU_COPY.levy.entrantLabel : statusLabels[status],
       levy: communeLevy(focal, group, input.comparisonNone),
       target: focal.target,
       entry: focal.entry ?? null,

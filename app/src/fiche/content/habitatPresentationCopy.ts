@@ -23,6 +23,12 @@ export const HABITAT_SRU_COPY = {
     unknown: '—',
     /** The modelled gross carries this prefix everywhere it is shown. */
     grossPrefix: '≈',
+    /** Badge situation of a commune inside the L. 302-7 entry-exemption window. */
+    entrantLabel: 'Nouvel entrant',
+    /** Accessible note on the net scalar of a nouvel entrant ({entryYear} filled by the projection). */
+    entrantAriaNote: 'Nouvellement soumise au dispositif SRU le 1er janvier {entryYear} : exonération du prélèvement pendant les trois premiers exercices (art. L. 302-7 CCH) ; elle reste soumise au rattrapage triennal, à taux réduit les premières périodes (art. L. 302-8 CCH).',
+    /** Accessible suffix on an aggregate net scalar containing nouvel entrant members. */
+    entrantMembersAriaNote: 'Au moins une commune membre est nouvellement soumise au dispositif SRU et exonérée du prélèvement pendant les trois premiers exercices (art. L. 302-7 CCH).',
     /**
      * Accessible-only explanation of the modelled gross (the scalar has no
      * tooltip): formula, PF year and — for a carencée reading, whose net
