@@ -6,8 +6,10 @@ connects to nothing (the pool is built only inside the fixture, after the
 gate). With the flag set, the gate mirrors ``helper-garde-v2.R`` *before
 any connection*: host must be ``127.0.0.1``/``localhost`` and database
 must match ``^lusk_it_`` — otherwise hard refusal. Passwords come only
-from libpq's default test passfile: this module never sets ``PGPASSFILE``
-(the subprocess env explicitly leaves it unset).
+from libpq's default test passfile: the gate refuses a ``PGPASSFILE``
+pointing at ``pgpass-prod.conf`` and scrubs any other value from the
+process env, so this module's own connections and its subprocesses alike
+always use the default test passfile and never set ``PGPASSFILE``.
 
 The fixture builds Forme commune files with the real R writer
 (``v2_fixture_formes.R``, run as a subprocess from ``pipeline/``), loads
@@ -16,8 +18,9 @@ the fixture reference into a disposable ``v2t_py_<rand>`` schema in
 (``Rscript scripts/publication_v2.R publish <id>``), then asserts over
 HTTP (``TestClient`` on ``create_app_v2`` pointed at the test schema)
 that catalogue, targets and values match the R helper's ``expected.json``
-manifest slot for slot. Teardown drops the schema and asserts its
-absence (and that no ``v2t_py_*`` schema survives).
+manifest slot for slot. Teardown drops this run's schema and asserts its
+absence specifically (other ``v2t_py_*`` orphans from killed runs are
+reported, not this test's failure).
 
 Mini AEDAR-like only (owner Q8 on #1357): no real-size AEDAR API proof.
 """
@@ -56,6 +59,18 @@ FIXTURE_HELPER = Path(__file__).resolve().with_name("v2_fixture_formes.R")
 def _tierb_gate():
     if os.environ.get("LUSK_V2_TEST_DB") != "1":
         pytest.skip("LUSK_V2_TEST_DB=1 requis (base locale lusk_it_v2)")
+    # Passfile discipline for every connection this process makes (its own
+    # pool/admin connections included, not only subprocess envs): refuse the
+    # production passfile outright, scrub any other value so libpq falls
+    # back to the owner's default test passfile (lusk_it_* entries only).
+    passfile = os.environ.get("PGPASSFILE")
+    if passfile is not None:
+        basename = passfile.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+        if basename.lower() == "pgpass-prod.conf":
+            raise AssertionError(
+                "tier-B refusal: PGPASSFILE points at pgpass-prod.conf; "
+                "tier-B runs use the default test passfile only")
+        os.environ.pop("PGPASSFILE", None)
     host = os.environ.get("LUSK_V2_HOST", "127.0.0.1")
     dbname = os.environ.get("LUSK_V2_DB", "lusk_it_v2")
     if host not in ("127.0.0.1", "localhost") or not re.match(r"^lusk_it_", dbname):
@@ -87,6 +102,7 @@ def _subprocess_env(*, host, port, dbname, user, schema, repertoire):
     env["R_LIBS_USER"] = os.path.join(
         renv_library, "windows", "R-4.4", "x86_64-w64-mingw32")
     env.update({
+        "LUSK_V2_TEST_DB": "1",
         "LUSK_V2_HOST": host,
         "LUSK_V2_PORT": str(port),
         "LUSK_V2_DB": dbname,
@@ -100,11 +116,106 @@ def _subprocess_env(*, host, port, dbname, user, schema, repertoire):
 def _run_rscript(args, *, cwd, env):
     result = subprocess.run(
         ["Rscript", *args], cwd=str(cwd), env=env,
-        capture_output=True, text=True, timeout=600)
+        capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=600)
     assert result.returncode == 0, (
         f"Rscript {' '.join(args)} failed (exit {result.returncode})\n"
         f"--- stdout ---\n{result.stdout}\n--- stderr ---\n{result.stderr}")
     return result
+
+
+# --- Gate tests (no database, no connection of any kind) -------------------------
+
+
+def _gate_env(monkeypatch, **overrides):
+    """Clean gate env per test: every gate variable starts absent."""
+    for name in ("LUSK_V2_TEST_DB", "LUSK_V2_HOST", "LUSK_V2_PORT",
+                 "LUSK_V2_DB", "LUSK_V2_USER", "PGPASSFILE"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in overrides.items():
+        monkeypatch.setenv(name, value)
+
+
+def _forbid_connections(monkeypatch):
+    calls = []
+
+    def boom(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("gate attempted a database connection")
+
+    monkeypatch.setattr(psycopg, "connect", boom)
+    return calls
+
+
+def test_tierb_gate_skips_without_flag(monkeypatch):
+    calls = _forbid_connections(monkeypatch)
+    _gate_env(monkeypatch, LUSK_V2_HOST="127.0.0.1", LUSK_V2_DB="lusk_it_v2")
+    with pytest.raises(pytest.skip.Exception):
+        _tierb_gate()
+    assert calls == []
+
+
+def test_tierb_gate_refuses_nonlocal_host(monkeypatch):
+    calls = _forbid_connections(monkeypatch)
+    _gate_env(monkeypatch, LUSK_V2_TEST_DB="1",
+              LUSK_V2_HOST="192.168.1.120", LUSK_V2_DB="lusk_it_v2")
+    with pytest.raises(AssertionError, match="local host"):
+        _tierb_gate()
+    assert calls == []
+
+
+@pytest.mark.parametrize("dbname", ["lusk", "lusk_v2"])
+def test_tierb_gate_refuses_non_test_database(monkeypatch, dbname):
+    calls = _forbid_connections(monkeypatch)
+    _gate_env(monkeypatch, LUSK_V2_TEST_DB="1",
+              LUSK_V2_HOST="127.0.0.1", LUSK_V2_DB=dbname)
+    with pytest.raises(AssertionError, match="local host"):
+        _tierb_gate()
+    assert calls == []
+
+
+def test_tierb_gate_passes_local_test_database(monkeypatch):
+    calls = _forbid_connections(monkeypatch)
+    _gate_env(monkeypatch, LUSK_V2_TEST_DB="1",
+              LUSK_V2_HOST="127.0.0.1", LUSK_V2_DB="lusk_it_v2")
+    assert _tierb_gate() == ("127.0.0.1", 5432, "lusk_it_v2", "lusk_it_v2")
+    assert calls == []
+
+
+def test_tierb_gate_refuses_pgpass_prod(monkeypatch):
+    calls = _forbid_connections(monkeypatch)
+    _gate_env(monkeypatch, LUSK_V2_TEST_DB="1",
+              LUSK_V2_HOST="127.0.0.1", LUSK_V2_DB="lusk_it_v2",
+              PGPASSFILE=r"C:\Users\owner\AppData\PostgreSQL\pgpass-prod.conf")
+    with pytest.raises(AssertionError, match="pgpass-prod"):
+        _tierb_gate()
+    assert calls == []
+
+
+def test_tierb_gate_scrubs_other_pgpassfile(monkeypatch):
+    calls = _forbid_connections(monkeypatch)
+    _gate_env(monkeypatch, LUSK_V2_TEST_DB="1",
+              LUSK_V2_HOST="127.0.0.1", LUSK_V2_DB="lusk_it_v2",
+              PGPASSFILE=r"E:\elsewhere\pgpass.conf")
+    assert _tierb_gate() == ("127.0.0.1", 5432, "lusk_it_v2", "lusk_it_v2")
+    assert "PGPASSFILE" not in os.environ
+    assert calls == []
+
+
+def test_tierb_gate_r_helper_without_flag_refuses_and_creates_nothing(tmp_path):
+    repertoire = tmp_path / "formes_must_not_exist"
+    env = _subprocess_env(host="127.0.0.1", port=5432, dbname="lusk_it_v2",
+                          user="lusk_it_v2", schema="v2t_py_refusal_probe",
+                          repertoire=repertoire)
+    env.pop("LUSK_V2_TEST_DB", None)
+    env.pop("PGPASSFILE", None)
+    result = subprocess.run(
+        ["Rscript", str(FIXTURE_HELPER), str(repertoire)],
+        cwd=str(PIPELINE_DIR), env=env, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=120)
+    assert result.returncode != 0
+    assert "LUSK_V2_TEST_DB=1 requis" in result.stderr
+    assert not repertoire.exists()
 
 
 # --- Module fixture: formes + publish + client, schema dropped at teardown ------
@@ -148,26 +259,55 @@ def roundtrip(tmp_path_factory):
             by_id={entry["resource_id"]: entry
                    for entry in manifest["resources"]})
     finally:
-        if pool is not None:
-            pool.close()
-        # Drop the per-run schema and assert no v2t_py_* schema survives.
-        admin_config = v2_reads.V2Config(
-            host=host, port=port, dbname=dbname, user=user, schema="public")
-        remaining = []
-        with psycopg.connect(admin_config.conninfo(),
-                             autocommit=True) as connection:
-            exists = connection.execute(
-                "SELECT 1 FROM pg_namespace WHERE nspname = %s",
-                (schema,)).fetchone()
-            if exists is not None:
-                connection.execute(
-                    f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
-            remaining = connection.execute(
-                "SELECT nspname FROM pg_namespace "
-                "WHERE nspname LIKE 'v2t_py_%'").fetchall()
-        _current_mutex.reset(token)
-        release_mutex(handle)
-        assert remaining == [], f"leftover v2t_py_* schemas: {remaining}"
+        # Nested try/finally: the mutex reset/release below runs
+        # unconditionally, even when pool close or the admin
+        # connect/drop fails. Cleanup failures are collected, printed
+        # and raised chained (never silently replacing a setup/test
+        # error already in flight, which Python chains as __context__).
+        cleanup_errors = []
+        try:
+            try:
+                if pool is not None:
+                    pool.close()
+            except Exception as exc:
+                cleanup_errors.append(exc)
+            try:
+                # Drop THIS run's schema and assert only it is gone.
+                # Other v2t_py_* orphans (killed runs) are reported,
+                # not this test's failure.
+                admin_config = v2_reads.V2Config(
+                    host=host, port=port, dbname=dbname, user=user,
+                    schema="public")
+                with psycopg.connect(admin_config.conninfo(),
+                                     autocommit=True) as connection:
+                    exists = connection.execute(
+                        "SELECT 1 FROM pg_namespace WHERE nspname = %s",
+                        (schema,)).fetchone()
+                    if exists is not None:
+                        connection.execute(
+                            f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')
+                    still = connection.execute(
+                        "SELECT 1 FROM pg_namespace WHERE nspname = %s",
+                        (schema,)).fetchone()
+                    others = [row[0] for row in connection.execute(
+                        "SELECT nspname FROM pg_namespace "
+                        "WHERE nspname LIKE %s "
+                        "AND nspname <> %s",
+                        ("v2t_py_%", schema)).fetchall()]
+                if still is not None:
+                    raise AssertionError(
+                        f"schema {schema} survived its DROP SCHEMA")
+                if others:
+                    print(f"tier-B teardown: other v2t_py_* schemas left "
+                          f"in place (not this run): {others}")
+            except Exception as exc:
+                cleanup_errors.append(exc)
+        finally:
+            _current_mutex.reset(token)
+            release_mutex(handle)
+        if cleanup_errors:
+            print(f"tier-B cleanup failure(s): {cleanup_errors!r}")
+            raise cleanup_errors[0]
 
 
 # --- Slot-for-slot comparison against the manifest --------------------------------
@@ -240,6 +380,9 @@ def test_catalogue_descriptor_and_hash_match_manifest(roundtrip):
             roundtrip.manifest["reference_version"], resource_id
         assert entry["target_set"] == \
             expected["descriptor"]["target_set"], resource_id
+        assert entry["row_count"] == expected["row_count"], resource_id
+        assert entry["element_count"] == expected["element_count"], \
+            resource_id
 
 
 def test_targets_order_matches_manifest(roundtrip):

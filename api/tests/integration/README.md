@@ -562,8 +562,10 @@ hard refusal. Discrete env (defaults are the local test target):
 | `LUSK_V2_SCHEMA` | set by the test (`v2t_py_<rand>`) |
 
 Leave `PGPASSFILE` unset for this proof: libpq then uses the owner's default
-test passfile (`lusk_it_*` entries only). Never point it at
-`pgpass-prod.conf`. The test sets `LUSK_V2_SCHEMA` and
+test passfile (`lusk_it_*` entries only). The gate refuses a `PGPASSFILE`
+pointing at `pgpass-prod.conf` outright and scrubs any other value from the
+test process env, so the test's own connections use the default test
+passfile too. The test sets `LUSK_V2_SCHEMA` and
 `LUSK_FORMES_COMMUNES` for its R subprocesses itself.
 
 ```powershell

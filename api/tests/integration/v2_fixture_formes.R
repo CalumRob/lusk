@@ -18,9 +18,14 @@
 # chiffres d'un encodeur JSON.
 #
 # Connexion : LUSK_V2_HOST/PORT/DB/USER/SCHEMA (mot de passe par libpq
-# uniquement). La garde locale (hôte local + base lusk_it_*) est revérifiée
-# ici avant toute connexion ; le test Python la contrôle avant de lancer
-# ce processus.
+# uniquement). La garde locale est revérifiée ici avant toute connexion :
+# LUSK_V2_TEST_DB=1 requis (même drapeau que le palier 2 R), puis hôte local
+# + base lusk_it_* ; le test Python la contrôle avant de lancer ce processus.
+
+if (!identical(Sys.getenv("LUSK_V2_TEST_DB"), "1")) {
+  stop("Refus tier-B : LUSK_V2_TEST_DB=1 requis (base locale lusk_it_v2)",
+       call. = FALSE)
+}
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 1L) {
@@ -284,6 +289,8 @@ for (spec in specs) {
   ressources[[length(ressources) + 1L]] <- list(
     resource_id = res$resource_id,
     content_hash = res$hash,
+    row_count = as.integer(res$lignes),
+    element_count = as.integer(res$elements),
     descriptor = descripteur_json_forme(res$forme),
     rows = lignes_attendues(res))
   cat("forme ", res$resource_id, " ", substr(res$hash, 1, 12),
