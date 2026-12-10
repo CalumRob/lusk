@@ -426,6 +426,62 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   grappe
 }
 
+# grappe_habitat_formes ------------------------------------------------------------
+# #1361 PR2 (ADR-0053) : les formes communes v2 du thème Habitat, en deux
+# couches comme le producteur (#1356 Q8 révisé) :
+#   - `agregats_habitat` : l'intermédiaire territorial PARTAGÉ
+#     (`construire_territoires_habitat(brut_habitat)`), calculé UNE fois par
+#     symbole — un changement de corps d'un agrégateur invalide lui seul,
+#     jamais les téléchargements amont ;
+#   - une cible de fichier `forme_<resource_id>` par ressource du registre
+#     `RESSOURCES_HABITAT` (ressources_habitat.R, PR1) : la commande nomme
+#     ses trois entrées comme symboles (`agregats_habitat`,
+#     `forme_reference_territoires`, `vintages_table_habitat`), lit le jeu
+#     d'alignement dans le FICHIER de référence publié
+#     (`lire_reference_v2_jeu`), appelle le builder de la ressource PAR
+#     SYMBOLE (`ressource_<id>`, inséré par bquote comme l'appel payload de
+#     grappe_theme — le suivi d'imports hashe son corps), puis l'écrivain
+#     unique `ecrire_forme_commune()`. La publication en base n'est PAS une
+#     cible : `publish` reste une commande explicite de l'owner, pour que
+#     `tar_make()` n'écrive jamais en base (même discipline que
+#     `forme_reference_territoires` ci-dessus). `payload_habitat` est
+#     INCHANGÉ ici — son retrait (trait du descripteur) est PR3.
+# Câblée seulement quand habitat est dans le run (`"habitat" %in%
+# names(THEMES_RUN)`) : un run restreint aux autres thèmes ne traîne ni
+# l'intermédiaire ni les formes habitat.
+grappe_habitat_formes <- function() {
+  agregats <- as.name("agregats_habitat")
+  brut <- as.name("brut_habitat")
+  forme_reference <- as.name("forme_reference_territoires")
+  vintages <- as.name("vintages_table_habitat")
+
+  cibles <- list(
+    tar_target_raw(
+      as.character(agregats),
+      bquote({ .(brut); construire_territoires_habitat(.(brut)) })
+    )
+  )
+  for (id in RESSOURCES_HABITAT) {
+    builder <- as.name(paste0("ressource_", id))
+    cibles <- c(cibles, list(
+      tar_target_raw(
+        paste0("forme_", id),
+        bquote({
+          .(agregats)
+          .(forme_reference)
+          .(vintages)
+          jeu <- lire_reference_v2_jeu(.(forme_reference))
+          r <- .(builder)(.(agregats), jeu, .(vintages))
+          ecrire_forme_commune(r$cellules, r$descripteur,
+                               jeu$ordre_cibles)$chemin
+        }),
+        format = "file"
+      )
+    ))
+  }
+  cibles
+}
+
 # Les verrous « données réelles » (issue #329 US 13/14 — ticket #342) ----------
 # Les blocs « données réelles » de la suite testthat (les verrous de FORMAT
 # sur les vrais fichiers du cache, gitignorés) deviennent des targets PILOTÉS
@@ -846,6 +902,14 @@ construire_fichier_epci_extrait <- function(cache = CACHE_RUN) {
 # graphe ne produit plus que des faits et leurs verrous.
 grappes <- unlist(lapply(THEMES_RUN, grappe_theme), recursive = FALSE)
 
+# #1361 PR2 : les formes communes habitat, à côté des grappes des thèmes —
+# seulement quand habitat est dans le run.
+grappes_habitat_formes <- if ("habitat" %in% names(THEMES_RUN)) {
+  grappe_habitat_formes()
+} else {
+  list()
+}
+
 # `paste0("verif_", character(0))` recyclerait le préfixe en une cible
 # « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
 # de ce type. Le même helper sert au thème Programmes du run complet.
@@ -913,6 +977,7 @@ list(
   reference_canonique_cible,
   forme_reference_cible,
   grappes,
+  grappes_habitat_formes,
   verifications,
   publication_programmes
 )
