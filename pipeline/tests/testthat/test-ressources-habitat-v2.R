@@ -23,6 +23,17 @@ habitat_v2_fixture <- local({
                                       NA_character_)
     ref$littoral_code <- ifelse(ref$type == "commune", "NC",
                                 NA_character_)
+    # #1397 PR1 : constantes sur les communes, NA ailleurs.
+    ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
+    ref$aav_category_code <- ifelse(ref$type == "commune", "20",
+                                    NA_character_)
+    ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
+    ref$uu_category_code <- ifelse(ref$type == "commune", "C",
+                                   NA_character_)
+    ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
+    ref$bv_category_code <- ifelse(ref$type == "commune", "00",
+                                   NA_character_)
+    ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
     recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
                                     repertoire = tempfile("ref-habitat-"))
     cache <<- list(
@@ -54,6 +65,23 @@ ronde_habitat_v2 <- function(res, jeu) {
   expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
                    recu$forme)
   recu
+}
+
+# Le descripteur masqué de sa version de référence (#1397, revue #1402) : le
+# champ reference_version est remplacé par une constante avant hachage, pour
+# que l'épingle du CHEMIN descripteur ne bouge pas quand la référence gagne
+# un champ — la version elle-même est vérifiée structurellement, jamais en
+# littéral (voir le test d'épingles ci-dessous).
+masquer_version_descripteur <- function(chemin) {
+  txt <- paste(readLines(chemin, warn = FALSE), collapse = "\n")
+  masque <- sub('"reference_version":\\s*"[0-9a-f]{64}"',
+                '"reference_version": "masquee"', txt)
+  if (identical(masque, txt)) {
+    stop("masquer_version_descripteur : aucun champ reference_version ",
+         "séparable dans ", chemin, ".", call. = FALSE)
+  }
+  paste(as.character(openssl::sha256(charToRaw(enc2utf8(masque)))),
+        collapse = "")
 }
 
 # Le jeu de sources résolu d'une cellule de la forme canonique relue.
@@ -746,27 +774,45 @@ test_that("compléments migrés des indicateurs v1 : agrégats de stock et prix"
   }
 })
 
-test_that("mix_logements : hash de contenu épinglé avant le déménagement des helpers partagés (#1359)", {
-  # Épinglé sur origin/main AVANT le déménagement des helpers génériques
-  # habitat -> ressources_commun.R (#1359 PR1, Q8) : les builders habitat
-  # appellent les versions partagées, les formes produites ne bougent pas
-  # d'un octet (hash = SHA-256 parquet + descripteur, déterministe).
+test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descripteur masqué, version structurelle (#1359, #1397)", {
+  # Avant #1397 PR1, trois hashes combinés (parquet + descripteur) épinglaient
+  # les formes AVANT le déménagement des helpers génériques habitat ->
+  # ressources_commun.R (#1359 PR1, Q8) et l'unification des assembleurs de
+  # descripteur (#1401 review S2) : mix_logements 244e39af…, prix_m2 e89d26a8…,
+  # distribution_dpe 3fe0df62…. #1397 a donné sept colonnes de plus à la
+  # référence mini du fixture : sa version a bougé (d3ee244c… -> 1db21691…),
+  # donc les hashes combinés ont bougé SANS qu'aucun fait bouge. Preuve
+  # calculée sur l'arbre d'origine (cbac9713, avant #1397) et sur l'arbre
+  # courant : les octets parquet ci-dessous (SHA-256 du parquet seul) et les
+  # descripteurs masqués de leur reference_version sont IDENTIQUES des deux
+  # côtés — seul le champ version a bougé. Les épingles sont donc scindées :
+  # parquet (la garde durable #1359), descripteur masqué (la garde #1401 du
+  # chemin descripteur, prix_m2/distribution_dpe inclus), et la version
+  # vérifiée structurellement contre le jeu du fixture — jamais en littéral.
   fx <- habitat_v2_fixture()
-  res <- ressource_mix_logements(fx$agregats, fx$jeu, fx$vintages)
-  recu <- ronde_habitat_v2(res, fx$jeu)
-  expect_identical(
-    recu$hash,
-    "244e39af9f521e1c8547f51bae90ba48e789bfc96e5e361cdfb8b1e543ba9a54")
-  # Mêmes épingles pour prix_m2 (descripteur en ligne du builder) et
-  # distribution_dpe (descripteur DPE à jeux par cible), calculés sur le
-  # même head avant l'unification des assembleurs de descripteur (#1401
-  # review S2) : les chemins descripteur ne doivent pas bouger d'un octet.
-  res_prix <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
-  expect_identical(
-    ronde_habitat_v2(res_prix, fx$jeu)$hash,
-    "e89d26a8530bc1eda8f2afabf64034a68eb7bece795ec54b002eaf2ec4ac8022")
-  res_dist <- ressource_distribution_dpe(fx$agregats, fx$jeu, fx$vintages)
-  expect_identical(
-    ronde_habitat_v2(res_dist, fx$jeu)$hash,
-    "3fe0df62c38f63de8ae118ab236cc22fb7b4c32b5ca35a8c3f092df74526a50f")
+  builders <- list(mix_logements = ressource_mix_logements,
+                   prix_m2 = ressource_prix_m2,
+                   distribution_dpe = ressource_distribution_dpe)
+  epingles <- list(
+    mix_logements = list(
+      parquet = "8f54fe9b13d24f981e5bd67e3c80cf0d076741942fc527cc75531e0be6488c37",
+      masque = "366fb59b179d46a44797c96293156010a0e12ccb859491d1e48094893c805b99"),
+    prix_m2 = list(
+      parquet = "7f9903b193c25e82531f3a9c5c0c6cbf7785e8b56600e736535a50192f579f5d",
+      masque = "45b37ddab6cbf798c5920699048bf72b2dd39044422d491d8b4b52302d9e5a83"),
+    distribution_dpe = list(
+      parquet = "cca41dc89446f22869ec85a48167634d686717ef856f946e7adf5bf7c322e832",
+      masque = "65b13a2b6968c1a962cf9e4dcca3594246ae29ec9a7c52145e02f8ae97f3832c"))
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    recu <- ronde_habitat_v2(res, fx$jeu)
+    expect_identical(sha256_fichier(recu$chemin), epingles[[id]]$parquet,
+                     info = paste(id, "parquet"))
+    expect_identical(masquer_version_descripteur(recu$descripteur_chemin),
+                     epingles[[id]]$masque,
+                     info = paste(id, "descripteur masqué"))
+    expect_identical(recu$forme$descripteur$reference_version,
+                     fx$jeu$reference_version,
+                     info = paste(id, "version de référence"))
+  }
 })

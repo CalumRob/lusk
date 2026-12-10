@@ -184,7 +184,15 @@ v2t_reference_mini <- function(nom_22001 = "Allineuc") {
     departement = c("29", NA, "22", "29", "29", "29", "22", "22"),
     epci = c("200000001", NA, "200000001", NA, NA, NA, "200000001", NA),
     classe_densite_code = c("1", NA, "5", NA, "7", NA, "7", NA),
-    littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA)
+    littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA),
+    # #1397 PR1 : les sept appartenances géographiques (communes seulement).
+    aav_id = c("042", NA, NA, NA, NA, NA, "520", NA),
+    aav_category_code = c("20", NA, "30", NA, "30", NA, "11", NA),
+    uu_id = c("29301", NA, NA, NA, NA, NA, "22351", NA),
+    uu_category_code = c("C", NA, "H", NA, "H", NA, "B", NA),
+    bv_id = c("29019", NA, "22119", NA, "29083", NA, "22001", NA),
+    bv_category_code = c("00", NA, "20", NA, "00", NA, "11", NA),
+    ze_id = c("5303", NA, "5305", NA, "5303", NA, "5305", NA)
   )
 }
 
@@ -858,6 +866,15 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
                                     NA_character_)
   ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
+  ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
+  ref$aav_category_code <- ifelse(ref$type == "commune", "20",
+                                  NA_character_)
+  ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
+  ref$uu_category_code <- ifelse(ref$type == "commune", "C", NA_character_)
+  ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
+  ref$bv_category_code <- ifelse(ref$type == "commune", "00",
+                                 NA_character_)
+  ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
   f_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
                                repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,

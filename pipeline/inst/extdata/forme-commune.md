@@ -148,6 +148,23 @@ colonnes dans l'ordre :
 | `epci_id` | chaîne ou `NULL` | EPCI de la commune ; `NULL` pour les communes sans EPCI (les îles) et les non-communes |
 | `density_class_code` | chaîne ou `NULL` | classe de densité 1–7, obligatoire sur les communes, `NULL` ailleurs |
 | `littoral_code` | chaîne ou `NULL` | `C`/`NC`, obligatoire sur les communes, `NULL` ailleurs |
+| `aav_id` | chaîne ou `NULL` | code AAV2020 (3 chiffres) ; `NULL` hors attraction des villes, obligatoire sinon, `NULL` sur les non-communes |
+| `aav_category_code` | chaîne ou `NULL` | `CATEAAV2020` 11/12/13/20/30 (`30` = hors attraction), obligatoire sur les communes, `NULL` ailleurs |
+| `uu_id` | chaîne ou `NULL` | code UU2020 (5 chiffres) ; `NULL` hors unité urbaine, obligatoire sinon, `NULL` sur les non-communes |
+| `uu_category_code` | chaîne ou `NULL` | `STATUT_COM_UU` B/C/H/I (`H` = hors unité urbaine), obligatoire sur les communes, `NULL` ailleurs |
+| `bv_id` | chaîne ou `NULL` | code BV2022 (code de la commune-pôle, Corse `2A`/`2B` comprise), obligatoire sur les communes, `NULL` ailleurs |
+| `bv_category_code` | chaîne ou `NULL` | `TYPE_COMMUNE_BV2022` 00/11/12/20, obligatoire sur les communes, `NULL` ailleurs |
+| `ze_id` | chaîne ou `NULL` | code ZE2020 (4 chiffres), obligatoire sur les communes, `NULL` ailleurs |
+
+Les quatre appartenances géographiques (#1397) viennent des bases INSEE de
+composition communale au 01/01/2025 épinglées par SHA-256 (AAV2020, UU2020,
+BV2022, ZE2020), une base par zonage, propriétaire de son code et de sa
+catégorie. L'état hors n'existe que pour l'AAV (code `000` au fichier,
+catégorie `30`) et l'UU (code `<DEP>000`, statut `H`) : il se publie en code
+`NULL` avec la catégorie hors préservée — jamais l'inverse. BV et ZE sont
+des partitions sans état hors : un code absent sur une commune est une
+épingle cassée, refusée par le producteur avant publication. Les libellés
+de catégories restent côté application.
 
 Ce sont exactement les colonnes de la table `territory` (v2-schema.sql).
 Ni les libellés de densité ni le classement source littoral ne sont portés :
@@ -158,17 +175,19 @@ Le descripteur JSON : `format_version` (1), `reference_version`,
 `territory_count`, `sets` — chaque Ensemble de cibles : `set_id` et
 `members` dans l'ordre du jeu (l'ordre de la référence restreint au jeu) ;
 exactement les cinq jeux requis : `tous_territoires`, `communes`, `epci`,
-`departements`, `region` — et `sources` : exactement les cinq versions d'entrée
+`departements`, `region` — et `sources` : exactement les neuf versions d'entrée
 (base INSEE des EPCI, grille de densité, liste littorale DREAL, snapshot
-des noms Geo-API, épingle de population RP2023), chacune
+des noms Geo-API, épingle de population RP2023, compositions communales
+INSEE AAV2020/UU2020/BV2022/ZE2020 au 01/01/2025), chacune
 `{source_id, vintage_id, observation_date, publication_date, license,
 attribution}` comme pour une ressource. Les sources documentent les faits
 dans le sidecar seul ; elles ne vivent pas en base.
 
 La version (`reference_version`, stockée dans `reference_info.version`) est
 le SHA-256 hex du flux canonique : en-tête `lusk-reference-v2`, une ligne
-`T` par territoire (position, type, id, nom, les quatre appartenances —
-`NULL` = champ vide), puis par jeu une ligne `S` et une ligne `M` par
+`T` par territoire (position, type, id, nom, département, EPCI, densité,
+littoral et les sept appartenances géographiques — `NULL` = champ vide),
+puis par jeu une ligne `S` et une ligne `M` par
 membre (positions dans le jeu et dans la référence) — les jeux sérialisés
 dans l'ordre canonique des slugs (`tous_territoires`, `communes`, `epci`,
 `departements`, `region`), quel que soit l'ordre déclaré au descripteur —
@@ -180,7 +199,7 @@ donne une nouvelle. La version v1 `ec2d980c…` du tableau
 `valider_reference_v2()` est l'unique validation (positions denses, ids
 uniques, contrat d'appartenance par type avec classifications obligatoires
 des communes, intégrité des appartenances dans le fichier, jeux dans
-l'ordre des positions déclarées, exactement les cinq jeux et les cinq
+l'ordre des positions déclarées, exactement les cinq jeux et les neuf
 sources, version requise et recalculée). La canonicalisation de l'ordre
 est l'affaire de l'adaptateur, pas du validateur : celui-ci vérifie des
 positions denses 0..n-1 et la cohérence de la version avec le contenu.

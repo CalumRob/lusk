@@ -70,10 +70,13 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # câblé ; la publication (metadata, projection) est retirée (#1354).
   expect_true(all(c("sources_programmes", "publie_programmes") %in% noms))
 
-  # les entrées partagées de la référence territoriale : densité ET littoral
+  # les entrées partagées de la référence territoriale : densité, littoral
+  # ET les quatre appartenances (#1397 PR1)
   expect_true(all(c("sources_classes_densite", "fichier_classes_densite",
                     "classes_densite", "sources_classes_littoral",
-                    "fichier_classes_littoral", "classes_littoral") %in% noms))
+                    "fichier_classes_littoral", "classes_littoral",
+                    "sources_appartenances",
+                    "appartenances_geographiques") %in% noms))
   # #1358 PR2 : la Forme commune de la référence v2, produite depuis la
   # référence canonique par symbole (jamais une cible de publication).
   expect_true(all(c("reference_canonique",
@@ -124,6 +127,14 @@ test_that("forme_reference_territoires : la commande du graphe s'exécute — ad
              "200000001", NA),
     classe_densite_code = c("1", NA, "5", NA, "7", NA, "7", NA),
     littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA),
+    # #1397 PR1 : les sept appartenances (communes seulement).
+    aav_id = c("042", NA, NA, NA, NA, NA, "520", NA),
+    aav_category_code = c("20", NA, "30", NA, "30", NA, "11", NA),
+    uu_id = c("29301", NA, NA, NA, NA, NA, "22351", NA),
+    uu_category_code = c("C", NA, "H", NA, "H", NA, "B", NA),
+    bv_id = c("29019", NA, "22119", NA, "29083", NA, "22001", NA),
+    bv_category_code = c("00", NA, "20", NA, "00", NA, "11", NA),
+    ze_id = c("5303", NA, "5305", NA, "5303", NA, "5305", NA),
     stringsAsFactors = FALSE
   )
   repertoire <- tempfile("formes-reference-1358-")
@@ -243,6 +254,17 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
   ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
                                     NA_character_)
   ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
+  # #1397 PR1 : constantes sur les communes, NA ailleurs (fait de la
+  # référence mini, pas un fait habitat).
+  ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
+  ref$aav_category_code <- ifelse(ref$type == "commune", "20",
+                                  NA_character_)
+  ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
+  ref$uu_category_code <- ifelse(ref$type == "commune", "C", NA_character_)
+  ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
+  ref$bv_category_code <- ifelse(ref$type == "commune", "00",
+                                 NA_character_)
+  ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
   recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
                                   repertoire = tempfile("ref-habitat-graphe-"))
   environnement$agregats_habitat <- agregats

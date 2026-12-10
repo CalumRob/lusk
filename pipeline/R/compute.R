@@ -414,6 +414,13 @@ reference_territoires <- function(territoires) {
   if (all(champs_littoral %in% names(territoires))) {
     reference[champs_littoral] <- territoires[champs_littoral]
   }
+  # #1397 : les sept colonnes d'appartenances géographiques sont une propriété
+  # de la même dimension ; une référence de transition qui ne les porte pas
+  # garde exactement sa forme.
+  champs_appartenances <- COLONNES_APPARTENANCES
+  if (all(champs_appartenances %in% names(territoires))) {
+    reference[champs_appartenances] <- territoires[champs_appartenances]
+  }
   reference
 }
 

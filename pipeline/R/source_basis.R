@@ -34,6 +34,12 @@ VINTAGE_BASIS_PAR_ID <- c(
   # Shared referential + Démographie + classes
   classe_densite_communale = "declaree",
   classe_littorale_communale = "declaree",
+  # #1397 : les quatre compositions communales INSEE au 01/01/2025
+  # (diffusion du 21/03/2025) sont des millésimes datés épinglés par SHA-256.
+  aav2020 = "declaree",
+  uu2020 = "declaree",
+  bv2022 = "declaree",
+  ze2020 = "declaree",
   serie_historique = "declaree",
   menages = "declaree",
   age_detail = "declaree",

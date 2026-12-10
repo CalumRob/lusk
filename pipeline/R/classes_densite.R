@@ -95,27 +95,12 @@ metadata_classes_densite <- function() {
 }
 
 publier_classes_densite <- function(territoires, classes) {
-  cle_territoire <- if ("territoire" %in% names(territoires)) {
-    "territoire"
-  } else if ("code" %in% names(territoires)) {
-    "code"
-  } else {
-    stop("Territoires invalides : aucune clé code/territoire.", call. = FALSE)
-  }
   requis <- c("CODGEO", "DENS7", "LIBDENS7")
   manquants <- setdiff(requis, names(classes))
   if (length(manquants) > 0L) {
     stop(
       "Grille de densité communale invalide : colonne(s) absente(s) : ",
       paste(manquants, collapse = ", "), ".",
-      call. = FALSE
-    )
-  }
-  if (anyDuplicated(classes$CODGEO)) {
-    doublons <- unique(classes$CODGEO[duplicated(classes$CODGEO)])
-    stop(
-      "Classe de densité invalide : jointure communale ambiguë pour ",
-      paste(doublons, collapse = ", "), ".",
       call. = FALSE
     )
   }
@@ -130,8 +115,19 @@ publier_classes_densite <- function(territoires, classes) {
       "classe_densite_libelle_insee"
     ))
 
-  publies <- territoires %>%
-    dplyr::left_join(rattachements, by = setNames("cle", cle_territoire))
+  # La jointure et le NA des non-communes sont la plomberie partagée ; les
+  # deux refus propres à la densité (classe inconnue, commune sans classe)
+  # restent ici, après la jointure, sur les seules communes.
+  publies <- joindre_classification_communale(
+    territoires, rattachements,
+    c("classe_densite_code", "classe_densite_libelle_insee",
+      "classe_densite_libelle_public"),
+    erreur_doublon = function(doublons) {
+      stop("Classe de densité invalide : jointure communale ambiguë pour ",
+           paste(doublons, collapse = ", "), ".", call. = FALSE)
+    }
+  )
+  cle_territoire <- cle_territoire_de(publies)
   inconnues <- publies[[cle_territoire]][
     publies$type == "commune" &
       !is.na(publies$classe_densite_code) &
@@ -155,11 +151,5 @@ publier_classes_densite <- function(territoires, classes) {
       call. = FALSE
     )
   }
-  non_communes <- publies$type != "commune"
-  publies[non_communes, c(
-    "classe_densite_code",
-    "classe_densite_libelle_insee",
-    "classe_densite_libelle_public"
-  )] <- NA_character_
   publies
 }
