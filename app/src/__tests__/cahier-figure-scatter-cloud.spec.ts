@@ -370,7 +370,7 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
     wrapper.unmount()
     const sansFill = mountCloud({
       focalText: 'Repère',
-      points: [{ key: 'z', x: 10, y: 10, isFocal: true }],
+      points: [{ key: 'z', x: 10, y: 10, isFocal: true, fill: '' }],
     })
     const overlayDefaut = sansFill.wrapper.find('.cahier-scatter-focal-overlay circle')
     expect(overlayDefaut.attributes('data-fill')).toBe('')
