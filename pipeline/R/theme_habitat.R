@@ -297,11 +297,16 @@ agreger_dpe_par_territoire <- function(dpe, communes) {
       part = dplyr::if_else(n < 30, NA_real_, p / n)
     )
 
-  # la part F/G : la somme des deux queues, depuis les parts déjà supprimées
+  # la part F/G : la somme des deux queues, depuis les parts déjà supprimées.
+  # dpe_fg_n (#1356 PR2) : la somme des poids F+G elle-même — le numérateur
+  # composable de part_passoires en Forme commune. Comme `p`, c'est un poids
+  # brut, publié sans suppression (la suppression vit dans la part, puis dans
+  # le Statut de Cellule au moment de former la ressource).
   fg <- large %>%
     dplyr::filter(etiquette_dpe %in% c("F", "G")) %>%
     dplyr::group_by(territoire, n) %>%
-    dplyr::summarise(part_fg = sum(part), .groups = "drop")
+    dplyr::summarise(part_fg = sum(part), dpe_fg_n = sum(p),
+                     .groups = "drop")
 
   large %>%
     tidyr::pivot_wider(
