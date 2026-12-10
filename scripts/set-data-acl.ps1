@@ -1,9 +1,10 @@
 # set-data-acl.ps1 -------------------------------------------------------------
 # Protects the download cache against accidental deletion (the safety net
 # behind the no-junction rule for worktrees, #1381). OWNER-RUN ONLY, from the
-# main checkout: every path below is absolute (E:\Lusk\...), so running this
-# script from a worktree still targets the main checkout's data -- never run
-# it from a worker session.
+# main checkout: by default every path below is absolute (E:\Lusk\...), so
+# running this script from a worktree still targets the main checkout's
+# data -- never run it (without the test override below) from a worker
+# session.
 #
 # What is actually enforced:
 #   data\raw        Everyone DENY (DE,DC) INHERITED (OI)(CI) -- the ACE lands
@@ -27,14 +28,22 @@
 #   ( ... maintenance ... )
 #   powershell -File E:\Lusk\scripts\set-data-acl.ps1
 #
-# Usage : powershell -File E:\Lusk\scripts\set-data-acl.ps1 [-Remove]
+# Testing: -RacineData <temp-data-dir> makes the script apply/remove the lock
+# against a throwaway tree (raw/ and processed/ under it) instead of the real
+# data. The override exists ONLY for testing -- production runs use the
+# default E:\Lusk\pipeline\data (no -RacineData).
+#
+# Usage : powershell -File E:\Lusk\scripts\set-data-acl.ps1 [-Remove] [-RacineData <dir>]
 # Exit code is non-zero when any icacls call fails or when the final
 # verification (ALL Everyone Deny ACEs checked: count, Delete+DeleteChild
 # rights, inheritance flags) fails.
+param(
+  [switch]$Remove,
+  [string]$RacineData = "E:\Lusk\pipeline\data"
+)
 $ErrorActionPreference = 'Stop'
-param([switch]$Remove)
 
-$racine = "E:\Lusk\pipeline\data"
+$racine = $RacineData
 $raw = "$racine\raw"
 $processed = "$racine\processed"
 $everyone = "*S-1-1-0"   # Everyone (language-independent SID)

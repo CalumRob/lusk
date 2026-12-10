@@ -43,11 +43,13 @@
 #   powershell -File E:\Lusk\scripts\migrate-data-layout-1381.ps1 -DryRun
 #
 # Testing: -RacineData <temp-data-dir> makes the script run the moves/probes
-# against a throwaway tree and SKIPS the lock steps entirely (no ACL touched;
-# the locked probe is skipped too). The override exists ONLY for testing --
-# production runs use the default E:\Lusk\pipeline\data.
+# against a throwaway tree AND pass the same root to set-data-acl.ps1, so the
+# lock steps (remove, re-apply, locked BLOCKED probe) are exercised on the
+# temp tree exactly as in production -- no ACL outside it is ever touched.
+# The override exists ONLY for testing -- production runs use the default
+# E:\Lusk\pipeline\data. -DryRun still touches nothing (no lock change).
 #
-# Usage : powershell -File E:\Lusk\scripts\migrate-data-layout-1381.ps1 [-DryRun]
+# Usage : powershell -File E:\Lusk\scripts\migrate-data-layout-1381.ps1 [-DryRun] [-RacineData <dir>]
 # Exit code 0 = migrated (or already migrated) and verified (or clean
 # dry-run preview); 1 = conflicts skipped and/or a step/probe failed.
 param(
@@ -56,9 +58,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-# Explicit -RacineData = test mode: lock steps are skipped (no ACL touched).
+# Explicit -RacineData = test mode: every step, lock steps included, runs
+# against the override tree only (set-data-acl.ps1 receives the same root).
+# -DryRun is the only mode that never touches the lock.
 $modeTest = $PSBoundParameters.ContainsKey('RacineData')
-$verrouActif = (-not $DryRun) -and (-not $modeTest)
+$verrouActif = (-not $DryRun)
 
 $raw = "$RacineData\raw"
 $extraitSrc = "$raw\extracted"
@@ -74,9 +78,11 @@ $echecRelock = $null
 $etape = "initialisation"
 
 function Invoke-Verrou($arguments) {
-  & powershell -NoProfile -File $scriptVerrou @arguments
+  $argsVerrou = @($arguments)
+  if ($modeTest) { $argsVerrou += @('-RacineData', $RacineData) }
+  & powershell -NoProfile -File $scriptVerrou @argsVerrou
   if ($LASTEXITCODE -ne 0) {
-    throw "set-data-acl.ps1 failed (exit $LASTEXITCODE): $($arguments -join ' ')"
+    throw "set-data-acl.ps1 failed (exit $LASTEXITCODE): $($argsVerrou -join ' ')"
   }
 }
 
@@ -135,7 +141,9 @@ if ($DryRun) {
   Write-Output "DRY-RUN mode: nothing will be touched, the lock stays as is."
   if ($modeTest) { Write-Output "DRY-RUN + -RacineData override (test tree)." }
 } elseif ($modeTest) {
-  Write-Output "TEST mode (-RacineData override): lock steps skipped, no ACL touched."
+  Write-Output "Step 1/6: removing the ACL lock on the override tree (set-data-acl.ps1 -Remove -RacineData)..."
+  Invoke-Verrou @('-Remove')
+  $fait += "lock removed on the override tree by this script"
 } else {
   Write-Output "Step 1/6: removing the ACL lock (set-data-acl.ps1 -Remove)..."
   Invoke-Verrou @('-Remove')
@@ -258,8 +266,6 @@ if ($verrouActif) {
   }
 } elseif ($DryRun) {
   Write-Output "DRY-RUN: would re-apply the lock (set-data-acl.ps1) here -- skipped, nothing touched."
-} else {
-  Write-Output "Step 5/6: skipped (test override -- no ACL touched)."
 }
 
 # Step 6: locked probe -- only meaningful with a real lock applied.
@@ -286,8 +292,6 @@ if ($verrouActif) {
   }
 } elseif ($DryRun) {
   Write-Output "DRY-RUN: would run the locked BLOCKED probe here -- skipped, nothing touched."
-} else {
-  Write-Output "Step 6/6: skipped (test override -- no lock to probe)."
 }
 
 if ($DryRun) {
@@ -301,7 +305,11 @@ if ($DryRun) {
 
 if ($null -ne $echecRelock) {
   Write-Output "!!! RE-LOCK FAILED -- THE DATA CACHE IS CURRENTLY UNLOCKED: $($echecRelock.Exception.Message) !!!"
-  Write-Output "Re-apply it NOW by hand: powershell -File E:\Lusk\scripts\set-data-acl.ps1"
+  if ($modeTest) {
+    Write-Output "Re-apply it NOW by hand: powershell -File E:\Lusk\scripts\set-data-acl.ps1 -RacineData $RacineData"
+  } else {
+    Write-Output "Re-apply it NOW by hand: powershell -File E:\Lusk\scripts\set-data-acl.ps1"
+  }
   if ($null -ne $echec) {
     Write-Output "Also failed during $etape : $($echec.Exception.Message)"
   }
