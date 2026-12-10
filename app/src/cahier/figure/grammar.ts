@@ -512,6 +512,8 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   const colourValuesByKey = new Map<string, number>()
   // Une échelle de couleur existe dès que Couleur est posée : l'échelle
   // enregistrée, sinon le défaut (une palette catégorielle choisie l'emporte).
+  // Des catégories stockées ne peuvent viser que la variable courante : éditer
+  // la Couleur purge `colours` (#1369 r15, specApresEditionFigure).
   const categories = spec.colours?.categories
   const hasCategories = Boolean(categories && Object.keys(categories).length)
   const colourScale = colourCell

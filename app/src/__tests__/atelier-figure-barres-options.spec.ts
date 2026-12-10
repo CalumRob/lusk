@@ -134,6 +134,31 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
+  it('un « Valider » qui change la Couleur purge ses couleurs héritées ; la même Cellule les garde (#1369 r15)', async () => {
+    const { wrapper, vm } = await monter([figureNuage])
+    const specDe = () => {
+      let trouve: any = null
+      vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+      return trouve
+    }
+    vm.toolbarActions.applyFigureSpec({ ...specNuage, colours: { categories: { A: '#111111' } } })
+    await settle()
+    expect(specDe().colours?.categories).toEqual({ A: '#111111' })
+    // Même Cellule de Couleur révalidée : les catégories explicites survivent.
+    vm.toolbarActions.applyFigureSpec({ ...specNuage, colours: { categories: { A: '#111111' } } })
+    await settle()
+    expect(specDe().colours?.categories).toEqual({ A: '#111111' })
+    // Nouvelle variable de Couleur : les couleurs héritées sont purgées.
+    vm.toolbarActions.applyFigureSpec({
+      ...specNuage,
+      encodings: { ...specNuage.encodings, colour: { resource: 'rb', coordinates: {} } },
+      colours: { categories: { A: '#111111' } },
+    })
+    await settle()
+    expect(specDe().colours).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('même dans une cellule de Tableau, un « Valider » de Modifier change le dessin', async () => {
     const { wrapper, vm } = await monter([dansTableau])
     expect(wrapper.find('td .cahier-barres').attributes('data-orientation')).toBe('colonnes')

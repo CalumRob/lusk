@@ -63,7 +63,9 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
     }))
 }
 
-/** Numérique si la Couleur porte des valeurs ou une échelle ; catégorielle sinon. */
+/** Numérique si la Couleur porte des valeurs ou une échelle ; catégorielle sinon.
+ * Des catégories stockées ne comptent que pour la variable courante : toute
+ * édition qui change la Cellule de Couleur purge `colours` (#1369 r15). */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
   if (!spec || (!spec.encodings.colour && !spec.bars)) return null
   // Une Figure de Barres n'a que des catégories de couleur (#1369).
@@ -94,16 +96,35 @@ export function specAvecCouleurs(
   return next
 }
 
-/** Retire une variable ; pour Couleur, l'échelle qui la décrit part avec elle. */
+/** Retire une variable ; pour Couleur, l'échelle ET les catégories qui la décrivent partent avec elle (#1369 r15). */
 export function specSansEncodage(spec: CahierFigureSpec, encoding: FigureEncoding): CahierFigureSpec {
   const encodings = { ...spec.encodings }
   delete encodings[encoding]
   const next: CahierFigureSpec = { ...spec, encodings }
-  if (encoding === 'colour' && next.colours?.scale) {
+  if (encoding === 'colour' && next.colours) {
     const colours: FigureColours = { ...next.colours }
     delete colours.scale
+    delete colours.categories
     if (Object.keys(colours).length) next.colours = colours
     else delete next.colours
   }
+  return next
+}
+
+/**
+ * Une édition (« Valider » du dialogue de données) qui change la Cellule de
+ * Couleur purge les couleurs héritées (#1369 r15) : échelle et catégories
+ * décrivent l'ancienne variable, jamais la nouvelle — sinon une palette
+ * catégorielle choisie avant empoisonne une variable numérique ensuite
+ * (aucune échelle, aucun Continu). Même Cellule révalidée : choix conservé.
+ * C'est ce purge qui rend « catégories stockées » = « palette catégorielle
+ * explicite pour CETTE variable » dans `typeCouleurFigure`.
+ */
+export function specApresEditionFigure(avant: CahierFigureSpec | null, apres: CahierFigureSpec): CahierFigureSpec {
+  const celluleAvant = JSON.stringify(avant?.encodings.colour ?? null)
+  const celluleApres = JSON.stringify(apres.encodings.colour ?? null)
+  if (celluleAvant === celluleApres || !apres.colours) return apres
+  const next: CahierFigureSpec = { ...apres }
+  delete next.colours
   return next
 }
