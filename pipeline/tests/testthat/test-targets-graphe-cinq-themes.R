@@ -250,23 +250,11 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
   ))
   expect_identical(agregats, construire_territoires_habitat(brut_habitat))
 
-  ref <- reference_territoires_theme_test(agregats)
-  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                    NA_character_)
-  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
-  # #1397 PR1 : constantes sur les communes, NA ailleurs (fait de la
-  # référence mini, pas un fait habitat).
-  ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
-  ref$aav_category_code <- ifelse(ref$type == "commune", "20",
-                                  NA_character_)
-  ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
-  ref$uu_category_code <- ifelse(ref$type == "commune", "C", NA_character_)
-  ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
-  ref$bv_category_code <- ifelse(ref$type == "commune", "00",
-                                 NA_character_)
-  ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
-  recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                                  repertoire = tempfile("ref-habitat-graphe-"))
+  # La référence mini vient du seam partagé (helper-reference-canonique.R,
+  # celui de `habitat_v2_fixture`) : aucun fixture de référence propre à
+  # ce fichier.
+  recu_ref <- reference_v2_theme_test(
+    agregats, repertoire = tempfile("ref-habitat-graphe-"))
   environnement$agregats_habitat <- agregats
   environnement$forme_reference_territoires <- recu_ref$chemin
   environnement$vintages_table_habitat <- vintages_habitat()

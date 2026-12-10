@@ -887,25 +887,11 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   # lire_reference_v2_jeu), la table des vintages du thème, le builder de
   # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence mini
   # couvre exactement les 11 territoires du fixture (6 communes, 2 EPCI,
-  # 2 départements, région) — les deux colonnes de classification sont
-  # posées à valeur constante, comme dans test-ressources-habitat-v2.R :
-  # ce sont des faits de la référence mini, pas des faits habitat.
+  # 2 départements, région) et vient du seam partagé
+  # `reference_v2_theme_test` (helper-reference-canonique.R, celui de
+  # `habitat_v2_fixture`) : aucun fixture de référence propre à ce fichier.
   agregats <- construire_territoires_habitat(load_fixture_habitat())
-  ref <- reference_territoires_theme_test(agregats)
-  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                    NA_character_)
-  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
-  ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
-  ref$aav_category_code <- ifelse(ref$type == "commune", "20",
-                                  NA_character_)
-  ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
-  ref$uu_category_code <- ifelse(ref$type == "commune", "C", NA_character_)
-  ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
-  ref$bv_category_code <- ifelse(ref$type == "commune", "00",
-                                 NA_character_)
-  ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
-  f_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                               repertoire = rep)
+  f_ref <- reference_v2_theme_test(agregats, repertoire = rep)
   publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
                        hash_attendu = f_ref$hash)
   jeu <- lire_reference_v2_jeu(f_ref$chemin)
@@ -974,8 +960,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   # Chaque ressource réelle du producteur : fichier relu contre base relue —
   # forme alignée identique (identical()), descripteur canoniquement égal,
   # hash de contenu égal, reference_version égale (v2t_verifier, l'égalité
-  # §7 du fichier — réaffirmée ici sur le hash et la version rendus par le
-  # lecteur publié). Les refus/idempotence/rollback sont prouvés par le
+  # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
   # palier fondation ci-dessus — pas dupliqués ici.
   resultats <- list()
   for (id in RESSOURCES_DEMOGRAPHIE) {
@@ -985,10 +970,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
                                  jeu$ordre_cibles, repertoire = rep)
     expect_identical(recu$resource_id, id)
     publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
-    lu <- v2t_verifier(s$con, recu, jeu$ordre_cibles)
-    expect_identical(lu$content_hash, recu$hash, info = id)
-    expect_identical(lu$reference_version, res$descripteur$reference_version,
-                     info = id)
+    v2t_verifier(s$con, recu, jeu$ordre_cibles)
   }
 
   # Les faits démographie propres à ce palier, au-delà de l'égalité

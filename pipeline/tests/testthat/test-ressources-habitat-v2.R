@@ -8,34 +8,16 @@
 # séparément, plus le Statut de Cellule de chaque cellule.
 
 # --- Le jeu de test : agregats du fixture + référence mini publiée en
-# fichier (seam de test référence_territoires_theme_test -> adaptateur
-# v2 -> ecrire_reference_v2 -> lire_reference_v2_jeu). Les deux colonnes
-# de classification sont posées à valeur constante : l'adaptateur v2
-# les exige (R4, #1358), le fixture habitat n'en porte pas — ce sont des
-# faits de la référence mini, pas des faits habitat.
+# fichier via le seam partagé `reference_v2_theme_test`
+# (helper-reference-canonique.R — le seul endroit qui pose les neuf
+# colonnes de classification de la référence mini).
 habitat_v2_fixture <- local({
   cache <- NULL
   function() {
     if (!is.null(cache)) return(cache)
     agregats <- construire_territoires_habitat(load_fixture_habitat())
-    ref <- reference_territoires_theme_test(agregats)
-    ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
-                                      NA_character_)
-    ref$littoral_code <- ifelse(ref$type == "commune", "NC",
-                                NA_character_)
-    # #1397 PR1 : constantes sur les communes, NA ailleurs.
-    ref$aav_id <- ifelse(ref$type == "commune", "042", NA_character_)
-    ref$aav_category_code <- ifelse(ref$type == "commune", "20",
-                                    NA_character_)
-    ref$uu_id <- ifelse(ref$type == "commune", "29301", NA_character_)
-    ref$uu_category_code <- ifelse(ref$type == "commune", "C",
-                                   NA_character_)
-    ref$bv_id <- ifelse(ref$type == "commune", "29019", NA_character_)
-    ref$bv_category_code <- ifelse(ref$type == "commune", "00",
-                                   NA_character_)
-    ref$ze_id <- ifelse(ref$type == "commune", "5303", NA_character_)
-    recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
-                                    repertoire = tempfile("ref-habitat-"))
+    recu_ref <- reference_v2_theme_test(
+      agregats, repertoire = tempfile("ref-habitat-"))
     cache <<- list(
       agregats = agregats,
       jeu = lire_reference_v2_jeu(recu_ref$chemin),
