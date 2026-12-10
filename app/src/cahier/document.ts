@@ -139,7 +139,7 @@ const isTerritoryBinding = (value: unknown): boolean => {
 /** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
 const figureBarsInvalidPath = (value: unknown): string | null => {
   if (!isRecord(value) ||
-      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere', 'labels', 'inclineLabels', 'legendLabels'])) return 'bars'
+      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'repere', 'labels', 'inclineLabels'])) return 'bars'
   if (!Array.isArray(value.bars)) return 'bars.bars'
   for (const barre of value.bars) {
     if (!isRecord(barre) || !hasOnlyKeys(barre, ['id', 'segments'])) return 'bars.bars'
@@ -163,12 +163,10 @@ const figureBarsInvalidPath = (value: unknown): string | null => {
     if (typeof value.repere.value !== 'number' || !Number.isFinite(value.repere.value)) return 'bars.repere'
     if (value.repere.label !== undefined && (typeof value.repere.label !== 'string' || value.repere.label.length > 80)) return 'bars.repere'
   }
-  for (const champ of ['labels', 'legendLabels'] as const) {
-    if (value[champ] !== undefined) {
-      if (!isRecord(value[champ])) return `bars.${champ}`
-      for (const [cle, libelle] of Object.entries(value[champ] as Record<string, unknown>)) {
-        if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) return `bars.${champ}`
-      }
+  if (value.labels !== undefined) {
+    if (!isRecord(value.labels)) return 'bars.labels'
+    for (const [cle, libelle] of Object.entries(value.labels)) {
+      if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) return 'bars.labels'
     }
   }
   if (value.inclineLabels !== undefined && typeof value.inclineLabels !== 'boolean') return 'bars.inclineLabels'

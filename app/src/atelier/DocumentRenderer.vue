@@ -12,15 +12,14 @@ import { comparaisonFigure, type MembreGroupeComparaison } from '@/cahier/figure
 import { figureReadLevel } from '@/cahier/figure/read'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
 import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
-import CahierFigureLegend from '@/fiche/prototype/CahierFigureLegend.vue'
-import { couleursLegendeBarres, entreesLegendeBarres } from '@/cahier/figure/barres/modele'
+import { entreesLegendeBarres } from '@/cahier/figure/barres/modele'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import {
   CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry,
   type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox,
 } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
 import { textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import type { AdmittedCohort } from '@/atelier/types'
 
@@ -192,11 +191,38 @@ const CahierDocNodes = defineComponent({
             const figureTextAttrs = c.attrs as { textAlign?: string; auto?: boolean } | undefined
             const ta2 = figureTextAttrs?.textAlign ? { textAlign: String(figureTextAttrs.textAlign) } : {}
             const cls = 'cahier-figure-text cahier-figure-text--' + String(c.type).replace('figure', '').replace(/[A-Z]/g, (m: string) => '-' + m.toLowerCase()).replace(/^-/, '')
+            const tag = c.type === 'figureSource' ? 'div' : 'p'
+            const dataAttrs: Record<string, string> = { 'data-figure-text': c.type }
+            if (c.type === 'figureLegend' && model.bars) {
+              // Les entrées sont les nœuds du document (#1369) : glyphe carré
+              // de la teinte de la clé, texte édité tel quel. Sans nœud encore
+              // synchronisé, les entrées du modèle servent de repli.
+              const parCle = new Map(model.bars.legend.map((entree) => [entree.key, entree]))
+              const docEntries = ((c.content ?? []) as CahierNode[]).filter((n) => n.type === 'figureLegendEntry')
+              const spanEntree = (key: string, contenu: unknown, rang: number) => h(
+                'span',
+                { key: `le-${rang}`, class: 'cahier-figure-legend-entry', 'data-legend-key': key },
+                [
+                  h('span', {
+                    class: 'cahier-figure-legend-mark cahier-figure-legend-mark--square',
+                    style: { backgroundColor: parCle.get(key)?.color ?? 'var(--cahier-figure-mark-color)' },
+                  }),
+                  h('span', { class: 'cahier-figure-legend-entry-text' }, contenu as never),
+                ],
+              )
+              const rendus = docEntries.length
+                ? docEntries.map((entry, rang) => spanEntree(
+                  String((entry.attrs as { key?: string } | undefined)?.key ?? ''),
+                  inline(entry.content as CahierNode[]),
+                  rang,
+                ))
+                : entreesLegendeBarres(model.bars.legend).map((entree, rang) =>
+                  spanEntree(entree.key, entree.label, rang))
+              return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, rendus.length ? rendus : [h('br')])
+            }
             const inner = inline(c.content as CahierNode[])
             const isAuto = figureTextAttrs?.auto !== false
             const fallback = (!inner.length && isAuto) ? (defauts[c.type as NomNoeudTexteFigure] ?? '') : ''
-            const dataAttrs: Record<string, string> = { 'data-figure-text': c.type }
-            const tag = c.type === 'figureSource' ? 'div' : 'p'
             return h(tag, { key: 't' + j, class: cls, style: ta2, ...dataAttrs }, inner.length ? inner : (fallback ? [fallback] : [h('br')]))
           })
           return h('figure', {
@@ -262,15 +288,6 @@ const CahierDocNodes = defineComponent({
                       })
                     : h('p', { class: 'cahier-figure__non-rendue' }, "Ce type de figure n'est pas encore disponible."),
               ]),
-              (show.legend && model.bars?.legend.length)
-                ? h('div', { class: 'cahier-figure-barres-legend', 'data-barres-legende': '' }, [
-                    h(CahierFigureLegend, {
-                      entries: entreesLegendeBarres(model.bars.legend),
-                      label: FIGURE_LEGENDE_LABEL,
-                      markColors: couleursLegendeBarres(model.bars.legend),
-                    }),
-                  ])
-                : null,
               (show.legend && model.colourLegend)
                 ? h(CahierColourScaleLegend, { legend: model.colourLegend })
                 : null,

@@ -108,11 +108,6 @@ export function entreesLegendeBarres(legend: readonly FigureBarLegendEntry[]): F
   }))
 }
 
-/** Les teintes par clé, pour les glyphes de `CahierFigureLegend`. */
-export function couleursLegendeBarres(legend: readonly FigureBarLegendEntry[]): Record<string, string> {
-  return Object.fromEntries(legend.map((entree) => [entree.key, entree.color]))
-}
-
 /** Les Cellules d'une spec de barres, une fois chacune. */
 export function cellulesDesBarres(spec: FigureBarsSpec): FigureCell[] {
   const seen = new Set<string>()
@@ -314,14 +309,6 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
     const prefixeLegende = prefixeCommun(legend.map((entry) => entry.label))
     if (prefixeLegende) {
       for (const entry of legend) entry.label = sansPrefixe(entry.label, prefixeLegende)
-    }
-  }
-  // Le libellé écrit par l'auteur sur une entrée (par clé) remplace l'auto.
-  for (const entry of legend) {
-    const ecrit = barsSpec.legendLabels?.[entry.key]?.trim()
-    if (ecrit) {
-      entry.label = ecrit
-      entry.customLabel = true
     }
   }
 

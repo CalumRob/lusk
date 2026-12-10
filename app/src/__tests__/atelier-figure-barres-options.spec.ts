@@ -134,27 +134,18 @@ describe('la Figure de Barres montée se recompose quand ses options changent (#
     wrapper.unmount()
   })
 
-  it('la légende de la page est rendue entrée par entrée, glyphe carré + libellé éditable (#1369 r7)', async () => {
-    const { wrapper, vm } = await monter([figure])
-    const legende = wrapper.find('[data-barres-legende]')
+  it('la légende de la page rend les nœuds d’entrée : glyphe carré hors texte, texte du document (#1369)', async () => {
+    const { wrapper } = await monter([figure])
+    const legende = wrapper.find('[data-figure-text="figureLegend"]')
     expect(legende.exists()).toBe(true)
-    expect(legende.findAll('.cahier-figure-legend-item')).toHaveLength(1)
-    expect(legende.find('.cahier-figure-legend-mark--square').exists()).toBe(true)
-    expect(legende.text()).toContain('Indicateur A')
+    const entreesDom = legende.findAll('.cahier-figure-legend-entry')
+    expect(entreesDom).toHaveLength(1)
+    expect(entreesDom[0]!.attributes('data-legend-key')).toBe(cellKey({ resource: 'ra', coordinates: {} }))
+    const glyphe = entreesDom[0]!.find('.cahier-figure-legend-mark--square')
+    expect(glyphe.exists()).toBe(true)
+    expect(glyphe.attributes('contenteditable')).toBe('false')
+    expect(entreesDom[0]!.find('.cahier-figure-legend-entry-text').text()).toBe('Indicateur A')
     expect(legende.text()).not.toContain('·')
-
-    await legende.find('button[aria-label*="Libellé de la légende"]').trigger('click')
-    const champ = legende.find('.atelier-editable__input')
-    expect(champ.exists()).toBe(true)
-    await champ.setValue('Ma légende')
-    await champ.trigger('keydown', { key: 'Enter' })
-    await settle()
-    let legendLabels: unknown
-    vm.editor.state.doc.descendants((n: any) => {
-      if (n.type.name === 'figure') legendLabels = n.attrs.spec.bars.legendLabels
-    })
-    expect(legendLabels).toEqual({ [cellKey({ resource: 'ra', coordinates: {} })]: 'Ma légende' })
-    expect(wrapper.find('[data-barres-legende]').text()).toContain('Ma légende')
     wrapper.unmount()
   })
 

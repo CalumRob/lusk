@@ -11,7 +11,7 @@ import { cellKey } from '@/atelier/state'
 import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
-import { couleursLegendeBarres, entreesLegendeBarres, prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
+import { entreesLegendeBarres, prefixeCommun, sansPrefixe } from '../cahier/figure/barres/modele'
 import { paletteCategorielleFigure } from '../cahier/figure/couleurFigure'
 import { categoriesFigure } from '../cahier/figure/couleurFigure'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
@@ -353,10 +353,6 @@ describe('Figure de Barres — échelle, repère et options', () => {
     const entrees = entreesLegendeBarres(model.bars!.legend)
     expect(entrees).toHaveLength(2)
     expect(entrees.every((e) => e.marker === 'square')).toBe(true)
-    expect(couleursLegendeBarres(model.bars!.legend)).toEqual({
-      [cellKey(voiture)]: model.bars!.legend[0]!.color,
-      [cellKey(velo)]: model.bars!.legend[1]!.color,
-    })
   })
 
   it('une entrée absente est signalée dans SON libellé de légende', () => {
@@ -375,17 +371,12 @@ describe('Figure de Barres — échelle, repère et options', () => {
     expect(model.legend.entries.map((e) => e.key)).toEqual([cellKey(voiture), cellKey(velo)])
   })
 
-  it('le libellé écrit sur une entrée de légende (par clé) remplace l’auto', () => {
-    const model = compose(spec({
-      bars: bars({
-        bars: [barre(voiture), barre(velo)],
-        legendLabels: { [cellKey(velo)]: 'Mon vélo' },
-      }),
-    }))
-    const entree = model.bars!.legend.find((e) => e.key === cellKey(velo))!
-    expect(entree.label).toBe('Mon vélo')
-    expect(entree.customLabel).toBe(true)
-    expect(model.legend.entries.find((e) => e.key === cellKey(velo))!.label).toBe('Mon vélo')
+  it('les entrées portent la marque carrée et la teinte de leur clé', () => {
+    const model = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) }))
+    expect(model.legend.entries.map((e) => [e.marker, e.color])).toEqual([
+      ['square', model.bars!.legend[0]!.color],
+      ['square', model.bars!.legend[1]!.color],
+    ])
   })
 })
 

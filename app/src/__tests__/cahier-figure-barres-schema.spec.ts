@@ -87,12 +87,7 @@ describe('schéma Figure Barres (#1369)', () => {
       },
     })
     expect(documentInvalidPath(doc(avecNoms))).toBeNull()
-    const avecLegende = spec({
-      bars: { ...spec().bars!, legendLabels: { 'ma-cle': 'Mon libellé' } },
-    })
-    expect(documentInvalidPath(doc(avecLegende))).toBeNull()
     const avec = (bars: unknown) => documentInvalidPath(doc(spec({ bars: bars as CahierFigureSpec['bars'] })))
-    expect(avec({ ...spec().bars!, legendLabels: { 'ma-cle': '  ' } })).toContain('figure.bars.legendLabels')
     expect(avec({ ...spec().bars!, labels: { 'ma-barre': '   ' } })).toContain('figure.bars.labels')
     expect(avec({ ...spec().bars!, labels: { x: 'y'.repeat(121) } })).toContain('figure.bars.labels')
     expect(avec({ ...spec().bars!, inclineLabels: 'oui' })).toContain('figure.bars.inclineLabels')
@@ -103,6 +98,38 @@ describe('schéma Figure Barres (#1369)', () => {
         { id: 'doublon', segments: [{ cell: CELLULE, territory: { kind: 'cahier' } }] },
       ],
     })).toContain('figure.bars.bars')
+  })
+
+  it('accepte les entrées de légende dans le nœud de légende ; refuse les structures invalides (#1369)', () => {
+    const avecEntrees = (legendContent: unknown, titleContent: unknown = [{ type: 'text', text: 'Titre' }]) => {
+      const value = spec()
+      const figureNode = {
+        type: 'figure', attrs: { spec: value, id: 'f1' },
+        content: [
+          { type: 'figureTitle', attrs: { auto: true }, content: titleContent },
+          { type: 'figureSubtitle', attrs: { auto: true } },
+          { type: 'figureAxisX', attrs: { auto: true } },
+          { type: 'figureAxisY', attrs: { auto: true } },
+          { type: 'figureLegend', attrs: { auto: true }, content: legendContent },
+          { type: 'figureSource', attrs: { auto: true } },
+        ],
+      }
+      return documentInvalidPath({ type: 'doc', content: [figureNode] })
+    }
+    const entree = (attrs: unknown, content: unknown = [{ type: 'text', text: 'Voiture' }]) =>
+      ({ type: 'figureLegendEntry', attrs, content })
+    expect(avecEntrees([entree({ key: 'cle-voiture', auto: true })])).toBeNull()
+    expect(avecEntrees([entree({ key: 'cle-voiture', auto: false })])).toBeNull()
+    expect(avecEntrees([{ type: 'text', text: 'Texte libre du Nuage' }])).toBeNull()
+    expect(avecEntrees([entree({ auto: true })])).toContain('attrs.key')
+    expect(avecEntrees([entree({ key: '  ', auto: true })])).toContain('attrs.key')
+    expect(avecEntrees([entree({ key: 'k', auto: 'oui' })])).toContain('attrs.auto')
+    expect(avecEntrees([entree({ key: 'k', auto: true, couleur: '#123456' })])).toContain('attrs')
+    expect(avecEntrees([
+      { type: 'figureLegendEntry', attrs: { key: 'k', auto: true }, content: [entree({ key: 'imbriquee', auto: true })] },
+    ])).toContain('content')
+    // Une entrée hors du nœud de légende (ici dans le titre) est refusée.
+    expect(avecEntrees([], [entree({ key: 'k', auto: true })])).toContain('content')
   })
 
   it('refuse un segment incomplet, une barre vide et un rattachement inconnu', () => {
