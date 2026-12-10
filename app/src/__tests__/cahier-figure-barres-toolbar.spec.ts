@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import { displayedByDefault } from '@/cahier/figure/types'
 
@@ -30,12 +31,13 @@ function specBarres(bars: Partial<NonNullable<CahierFigureSpec['bars']>> = {}): 
 
 const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 
-function monter(spec: CahierFigureSpec) {
+function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
   return mount(EditorToolbar, {
     props: {
       editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
       isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
       figureAttrs: { spec }, figureDiscovery: discovery,
+      ...extra,
     },
   })
 }
@@ -124,6 +126,35 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       bars: { ...specBarres().bars!, bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
     })
     expect(sansPourcent.text()).not.toContain('Échelle 0–100 %')
+  })
+
+  it('la section Couleurs du Nuage sert les Barres : barre de palette, préréglages, couleur par catégorie (#1369)', async () => {
+    const categories = [
+      { key: 'cle-voiture', label: 'Voiture', color: '#111111' },
+      { key: 'cle-velo', label: 'Vélo', color: '#222222' },
+    ]
+    const w = monter(specBarres(), { figureCategories: categories, figureColourType: 'categoriel' })
+    expect(w.text()).toContain('Couleurs')
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
+    // La barre de palette ouvre les préréglages catégoriels partagés.
+    await w.find('.ed-scale__barre').trigger('click')
+    const lusk = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'lusk')!
+    await w.findAll('.ed-preset').find((b) => b.text().includes('Lusk'))!.trigger('click')
+    expect(w.emitted('setFigureColours')!.at(-1)).toEqual([{
+      scale: null,
+      categories: {
+        'cle-voiture': lusk.colors[0],
+        'cle-velo': lusk.colors[1],
+      },
+    }])
+
+    // « Personnalisé… » d'une catégorie passe par la pipette partagée.
+    await w.findAll('.ed-btn--category').find((b) => b.text().includes('Voiture'))!.trigger('click')
+    const personnalisee = w.find('[aria-label="Couleur de catégorie"] input[type="color"]')
+    expect(personnalisee.exists()).toBe(true)
+    ;(personnalisee.element as HTMLInputElement).value = '#abcdef'
+    await personnalisee.trigger('change')
+    expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#abcdef'])
   })
 
   it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {

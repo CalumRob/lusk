@@ -107,6 +107,7 @@ function specBrouillon(): CahierFigureSpec {
     display: props.spec?.display ?? displayedByDefault(),
     texts: props.spec?.texts ?? {},
     ...(props.spec?.alignments ? { alignments: props.spec.alignments } : {}),
+    ...(props.spec?.colours ? { colours: props.spec.colours } : {}),
     bars: draftBars.value,
   }
 }

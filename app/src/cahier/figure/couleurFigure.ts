@@ -22,7 +22,8 @@ export interface CategorieCouleur {
   color: string
 }
 
-function paletteCategorielle(): readonly string[] {
+/** La palette catégorielle par défaut : celle du Nuage, partagée (#1336, #1369). */
+export function paletteCategorielleFigure(): readonly string[] {
   return PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
 }
 
@@ -31,13 +32,31 @@ function paletteCategorielle(): readonly string[] {
  * les entrées catégorielles du modèle composé (jamais l'entrée de série).
  */
 export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): CategorieCouleur[] {
-  if (!spec?.encodings.colour) return []
+  if (!spec) return []
+  const estBarres = Boolean(spec.bars)
+  if (!spec.encodings.colour && !estBarres) return []
+  if (estBarres) {
+    // Barres (#1369) : les catégories sont les clés de couleur de sa légende
+    // (Cellule ou territoire selon « Couleur des barres ») ; une couleur
+    // enregistrée par clé l'emporte, la palette par défaut du Nuage sinon.
+    const stored = spec.colours?.categories ?? {}
+    const entrees: CategorieCouleur[] = (modele?.bars?.legend ?? []).map((entree) => ({
+      key: entree.key,
+      label: entree.label,
+      color: stored[entree.key] ?? entree.color,
+    }))
+    const vues = new Set(entrees.map((entree) => entree.key))
+    for (const [key, color] of Object.entries(stored)) {
+      if (!vues.has(key)) entrees.push({ key, label: key, color })
+    }
+    return entrees
+  }
   const stored = spec.colours?.categories
   if (stored && Object.keys(stored).length) {
     return Object.entries(stored).map(([key, color]) => ({ key, label: key, color }))
   }
   if (spec.colours?.scale || modele?.colourLegend) return []
-  const palette = paletteCategorielle()
+  const palette = paletteCategorielleFigure()
   return (modele?.legend.entries ?? [])
     .filter((entry) => entry.key !== 'series')
     .map((entry, index) => ({
@@ -49,7 +68,9 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
 
 /** Numérique si la Couleur porte des valeurs ou une échelle ; catégorielle sinon. */
 export function typeCouleurFigure(spec: CahierFigureSpec | null, modele: FigureModel | null): TypeCouleurFigure | null {
-  if (!spec?.encodings.colour) return null
+  if (!spec || (!spec.encodings.colour && !spec.bars)) return null
+  // Une Figure de Barres n'a que des catégories de couleur (#1369).
+  if (spec.bars) return 'categoriel'
   if (spec.colours?.scale) return 'numerique'
   if (modele?.colourLegend) return 'numerique'
   if (categoriesFigure(spec, modele).length) return 'categoriel'

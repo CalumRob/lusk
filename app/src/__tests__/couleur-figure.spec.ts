@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FigureModel } from '@/cahier/figure/grammar'
 import {
-  categoriesFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure,
+  categoriesFigure, paletteCategorielleFigure, specAvecCouleurs, specSansEncodage, typeCouleurFigure,
 } from '@/cahier/figure/couleurFigure'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 
@@ -63,6 +63,35 @@ describe('couleurFigure (#1336)', () => {
     expect(categoriesFigure(stored, modele()).map((c) => c.label)).toEqual(['Secteur A', 'Secteur B'])
     expect(categoriesFigure(spec(), modele({ colourLegend: LEGENDE_NUMERIQUE }))).toEqual([])
     expect(categoriesFigure(spec({ encodings: { x: cell, y: cell } }), modele())).toEqual([])
+  })
+
+  it('une Figure de Barres est catégorielle : ses catégories sont les clés de sa légende, couleur enregistrée par clé (#1369)', () => {
+    const barresSpec = spec({
+      prereglage: 'barres',
+      mark: 'bar',
+      encodings: {},
+      colours: { categories: { 'cle-voiture': '#123456' } },
+      bars: {
+        bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false,
+        nameSource: 'cellule', colourSource: 'cellule',
+      },
+    })
+    const model = modele({
+      bars: {
+        legend: [
+          { key: 'cle-voiture', label: 'Voiture', color: paletteCategorielleFigure()[0], missing: false },
+          { key: 'cle-velo', label: 'Vélo', color: paletteCategorielleFigure()[1], missing: false },
+        ],
+      },
+    } as never)
+    expect(typeCouleurFigure(barresSpec, model)).toBe('categoriel')
+    expect(categoriesFigure(barresSpec, model)).toEqual([
+      { key: 'cle-voiture', label: 'Voiture', color: '#123456' },
+      { key: 'cle-velo', label: 'Vélo', color: paletteCategorielleFigure()[1] },
+    ])
+    // Sans modèle encore composé, les couleurs enregistrées restent listées.
+    expect(categoriesFigure(barresSpec, null)).toEqual([{ key: 'cle-voiture', label: 'cle-voiture', color: '#123456' }])
   })
 
   it('specAvecCouleurs écrit puis retire échelle et catégories', () => {

@@ -12,6 +12,7 @@ import type { AdmittedCohort } from '@/atelier/types'
 import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import { prefixeCommun, pucesLegende, sansPrefixe } from '../cahier/figure/barres/modele'
+import { paletteCategorielleFigure } from '../cahier/figure/couleurFigure'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
@@ -227,6 +228,23 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
     // Source Cellule : deux Cellules, deux couleurs. Source Territoire : même territoire, même couleur.
     expect(parCellule.bars[0]!.segments[0]!.fill).not.toBe(parCellule.bars[1]!.segments[0]!.fill)
     expect(parTerritoire.bars[0]!.segments[0]!.fill).toBe(parTerritoire.bars[1]!.segments[0]!.fill)
+  })
+
+  it('les couleurs par défaut sont celles du Nuage, et une couleur enregistrée par catégorie s’applique barre et légende (#1369)', () => {
+    const palette = paletteCategorielleFigure()
+    const defaut = compose(spec({ bars: bars({ bars: [barre(voiture), barre(velo)] }) })).bars!
+    expect(defaut.bars[0]!.segments[0]!.fill).toBe(palette[0])
+    expect(defaut.bars[1]!.segments[0]!.fill).toBe(palette[1])
+    expect(defaut.legend.map((e) => e.color)).toEqual([palette[0], palette[1]])
+
+    const cleVoiture = cellKey(voiture)
+    const personnalise = compose(spec({
+      colours: { categories: { [cleVoiture]: '#123456' } },
+      bars: bars({ bars: [barre(voiture), barre(velo)] }),
+    })).bars!
+    expect(personnalise.bars[0]!.segments[0]!.fill).toBe('#123456')
+    expect(personnalise.legend.find((e) => e.key === cleVoiture)?.color).toBe('#123456')
+    expect(personnalise.bars[1]!.segments[0]!.fill).toBe(palette[1])
   })
 
   it('deux Cellules de même unité ont deux couleurs ; la légende porte le nom de chaque segment', () => {

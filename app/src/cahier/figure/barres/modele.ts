@@ -18,7 +18,7 @@ import {
   FIGURE_DONNEES_INDISPONIBLES_TERRITOIRE_TEXT, FIGURE_REASON_MISSING_ROW,
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
-import { PRESETS_PALETTES_CATEGORIELLES } from '../echellesCouleur'
+import { paletteCategorielleFigure } from '../couleurFigure'
 import type { ComposeFigureInput, FigureModel } from '../grammar'
 import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../modelePartage'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
@@ -92,16 +92,6 @@ export function sansPrefixe(label: string, prefixe: string): string {
   if (!prefixe || !label.startsWith(prefixe)) return label
   const reste = label.slice(prefixe.length).replace(/^[\s·—–,:-]+/, '').trim()
   return reste || label
-}
-
-const PALETTE_BARRES: readonly string[] =
-  PRESETS_PALETTES_CATEGORIELLES.find((preset) => preset.id === 'lusk')?.colors ??
-  PRESETS_PALETTES_CATEGORIELLES[0]?.colors ??
-  ['#57726f']
-
-/** La couleur d'un rang de catégorie : la même pour le dessin et la légende. */
-export function couleurBarre(index: number): string {
-  return PALETTE_BARRES[index % PALETTE_BARRES.length]!
 }
 
 const PUCE = 10
@@ -203,20 +193,21 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         }
       }
       const cellLabel = celluleTexte(resource, segment.cell)
-      let fill: string
-      if (barsSpec.colourSource === 'cellule') {
-        const key = cellKey(segment.cell)
-        if (!couleurCellule.has(key)) couleurCellule.set(key, couleurCellule.size)
-        fill = couleurBarre(couleurCellule.get(key)!)
-      } else {
-        const key = resolu?.territoire.territoire ?? ''
-        if (!couleurTerritoire.has(key)) couleurTerritoire.set(key, couleurTerritoire.size)
-        fill = couleurBarre(couleurTerritoire.get(key)!)
-      }
       const label = barsSpec.colourSource === 'cellule' ? cellLabel : (resolu?.territoire.nom ?? cellLabel)
       const legendKey = barsSpec.colourSource === 'cellule'
         ? cellKey(segment.cell)
         : (resolu?.territoire.territoire ?? cellKey(segment.cell))
+      let fill: string
+      // Même système de couleurs que le Nuage (#1369) : la couleur enregistrée
+      // pour cette clé de catégorie (#1336), sinon la palette catégorielle
+      // par défaut du Nuage, au rang de la clé — une clé personnalisée garde
+      // son rang, les autres ne bougent pas.
+      const rangs = barsSpec.colourSource === 'cellule' ? couleurCellule : couleurTerritoire
+      if (!rangs.has(legendKey)) rangs.set(legendKey, rangs.size)
+      const palette = paletteCategorielleFigure()
+      fill = spec.colours?.categories?.[legendKey]
+        ?? palette[rangs.get(legendKey)! % Math.max(1, palette.length)]
+        ?? 'currentColor'
       const existing = legendeParCle.get(legendKey)
       if (!existing) legendeParCle.set(legendKey, { key: legendKey, label, color: fill, missing: value === null })
       else if (value === null) existing.missing = true

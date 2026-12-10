@@ -187,8 +187,8 @@ const figureColourScale = computed(() => figureSpec.value?.colours?.scale ?? nul
 const echelle = computed(() => echelleEffective(figureColourScale.value))
 const echelleDivergente = computed(() => estDivergente(echelle.value))
 const paletteEchelle = computed(() => couleursEchelle(echelle.value))
-/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. */
-const categoriel = computed(() => props.figureColourType === 'categoriel')
+/** Le mode catégoriel : le type vient des données de la Couleur, pas d'une liste. Une Figure de Barres est toujours catégorielle (#1369). */
+const categoriel = computed(() => props.figureColourType === 'categoriel' || estFigureBarres.value)
 const teintesPerso = computed(() => teintesPersonnalisees(echelle.value))
 const teinteActive = ref(0)
 const reglagesOuverts = ref(false)
@@ -578,18 +578,18 @@ const encodingLabel = (enc: FigureEncoding): string => {
             </div>
           </div>
 
-          <div v-if="!estFigureBarres" class="ed-figure-section-wrap">
+          <div class="ed-figure-section-wrap">
             <button type="button" class="ed-btn ed-btn--text ed-btn--section" :aria-expanded="sectionOuverte('couleurs')" @mousedown.prevent @click="basculerSection('couleurs')">
               <Palette :size="14" />
               <span class="ed-section-name">{{ FIGURE_SECTION_COULEURS_LABEL }}</span>
               <component :is="sectionOuverte('couleurs') ? ChevronDown : ChevronRight" class="ed-section-chevron" :size="14" aria-hidden="true" />
             </button>
             <div v-if="sectionOuverte('couleurs')" class="ed-figure-section" role="group" :aria-label="FIGURE_SECTION_COULEURS_LABEL">
-              <div v-if="!figureColourCell" class="ed-group" aria-label="Couleur">
+              <div v-if="!figureColourCell && !estFigureBarres" class="ed-group" aria-label="Couleur">
                 <button type="button" class="ed-btn ed-btn--text" :aria-pressed="ouvert === 'figureColor'" :aria-label="FIGURE_COULEUR_REPERE_LABEL" @mousedown.prevent @click="toggle('figureColor')">{{ FIGURE_COULEUR_REPERE_LABEL }} <span class="ed-swatch ed-swatch--inline" :style="{ background: (figureMarkColor as string) || 'var(--cahier-theme-strong)' }"></span></button>
               </div>
 
-              <div v-if="figureColourCell" class="ed-scale" aria-label="Échelle de couleur">
+              <div v-if="figureColourCell || estFigureBarres" class="ed-scale" aria-label="Échelle de couleur">
                 <div class="ed-field">
                   <span class="ed-panel__label">{{ FIGURE_TEINTES_LABEL }}</span>
                   <button type="button" class="ed-scale__barre" :aria-expanded="ouvert === 'figureScale'" :aria-label="FIGURE_TEINTES_LABEL" @mousedown.prevent @click="toggle('figureScale')">
