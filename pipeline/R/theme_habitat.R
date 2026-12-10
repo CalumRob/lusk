@@ -268,8 +268,13 @@ agreger_dvf_par_territoire <- function(transactions, communes) {
 # Les DPE (une ligne par logement-équivalent, `poids`, #16) étendus à tous
 # leurs territoires, puis les parts pondérées par étiquette A–G, la part F/G et
 # le n (la somme des poids — le nombre d'équivalents-logements). Suppression :
-# n < 30 -> toutes les valeurs NA (le n, lui, est publié). Un territoire sans
+# n < 30 -> toutes les parts NA (le n, lui, est publié). Un territoire sans
 # DPE reçoit n = 0 et des parts NA.
+# #1361 PR1 : les poids bruts par niveau (`dpe_poids_A`…`dpe_poids_G`, le `p`
+# déjà calculé ci-dessous) sont aussi retournés — ce sont les numérateurs
+# composables de distribution_dpe en Forme commune. Comme `dpe_fg_n`, ce sont
+# des poids bruts, jamais supprimés (la suppression vit dans les parts v1,
+# puis dans le Statut de Cellule au moment de former la ressource).
 agreger_dpe_par_territoire <- function(dpe, communes) {
   longs <- etendre_points(dpe, communes, "code_insee_ban")
 
@@ -308,6 +313,17 @@ agreger_dpe_par_territoire <- function(dpe, communes) {
     dplyr::summarise(part_fg = sum(part), dpe_fg_n = sum(p),
                      .groups = "drop")
 
+  # Les poids bruts par niveau (#1361 PR1) : le même pivot que les parts,
+  # sur `p` — les numérateurs composables de distribution_dpe. L'ordre des
+  # colonnes suit la complétion ci-dessus (A–G), jamais un tri deviné.
+  poids <- large %>%
+    tidyr::pivot_wider(
+      id_cols = "territoire",
+      names_from = etiquette_dpe,
+      values_from = p,
+      names_prefix = "dpe_poids_"
+    )
+
   large %>%
     tidyr::pivot_wider(
       id_cols = c(territoire, n),
@@ -316,6 +332,7 @@ agreger_dpe_par_territoire <- function(dpe, communes) {
       names_prefix = "dpe_share_"
     ) %>%
     dplyr::left_join(fg, by = c("territoire", "n")) %>%
+    dplyr::left_join(poids, by = "territoire") %>%
     dplyr::rename(code = territoire, dpe_n = n)
 }
 
