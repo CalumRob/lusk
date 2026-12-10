@@ -517,3 +517,25 @@ test_that("l'ordre des jeux du descripteur ne change ni la version ni la forme",
   expect_identical(recu_melange$hash, recu_canon$hash)
   expect_identical(lire_reference_v2(recu_melange$chemin), canon)
 })
+
+test_that("lire_reference_v2_jeu rend l'ordre d'un jeu et la version du sidecar (#1361 PR1)", {
+  canon <- canon_mini_1358()
+  recu <- ecrire_reference_v2(canon, repertoire = tempfile("ref-jeu-"))
+
+  # Jeu par défaut : tous_territoires = la référence entière, dans l'ordre.
+  jeu <- lire_reference_v2_jeu(recu$chemin)
+  expect_identical(jeu$ordre_cibles, canon$territoires$territory_id)
+  expect_identical(jeu$reference_version,
+                   canon$descripteur$reference_version)
+
+  # Un jeu restreint : ses membres dans l'ordre du jeu, même version.
+  communes <- lire_reference_v2_jeu(recu$chemin, "communes")
+  expect_identical(communes$ordre_cibles,
+                   c("22001", "22002", "29001", "29083"))
+  expect_identical(communes$reference_version,
+                   canon$descripteur$reference_version)
+
+  # Jeu inconnu : refus bruyant, jamais un ordre deviné.
+  expect_error(lire_reference_v2_jeu(recu$chemin, "inexistant"),
+               "Ensemble de cibles absent")
+})

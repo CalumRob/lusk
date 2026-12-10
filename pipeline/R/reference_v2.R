@@ -834,3 +834,25 @@ lire_reference_v2 <- function(chemin) {
   valider_reference_v2(list(territoires = as.data.frame(brut),
                             descripteur = descripteur))
 }
+
+# `lire_reference_v2_jeu(chemin, set_id)` : l'ordre des cibles d'un
+# Ensemble de cibles et la version de référence, lus dans le fichier
+# canonique publié (#1361 PR1) — l'input d'alignement des producteurs de
+# ressources (`publish` refuse toute autre version ; les listes sont
+# positionnelles, les identifiants vivent dans la référence). Le jeu par
+# défaut est l'union `tous_territoires`. Un jeu absent du fichier est un
+# refus bruyant : jamais un ordre deviné. Une seule lecture, derrière
+# `lire_reference_v2()` — aucun second lecteur du fichier de référence.
+lire_reference_v2_jeu <- function(chemin, set_id = "tous_territoires") {
+  canon <- lire_reference_v2(chemin)
+  jeux <- canon$descripteur$sets
+  slugs <- vapply(jeux, `[[`, "", "set_id")
+  i <- match(set_id, slugs)
+  if (is.na(i)) {
+    fail_reference_v2("Ensemble de cibles absent de la référence : « ",
+                      set_id, " » (reçu : ",
+                      paste(slugs, collapse = ", "), ")")
+  }
+  list(ordre_cibles = jeux[[i]]$membres,
+       reference_version = canon$descripteur$reference_version)
+}
