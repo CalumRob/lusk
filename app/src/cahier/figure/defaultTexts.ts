@@ -5,7 +5,9 @@
  */
 
 import type { CohortSource } from '@/atelier/types'
-import { FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL } from '../content'
+import {
+  FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, SOURCES_LABEL,
+} from '../content'
 import type { FigureModel } from './grammar'
 
 /** Les rôles éditables, dans l'ordre des nœuds du document. */
@@ -60,12 +62,13 @@ export function textesParDefautDeFigure(
     figureSubtitle: ecrit.subtitle ? '' : (modele?.subtitle ?? ''),
     figureAxisX: ecrit.x ? '' : (modele?.axes?.x?.title ?? ''),
     figureAxisY: ecrit.y ? '' : (modele?.axes?.y?.title ?? ''),
-    // Une échelle numérique a pour titre le texte de légende de la Figure
-    // lui-même (#1336) : son défaut est l'intitulé de la variable de Couleur,
-    // unité comprise. Le texte reste éditable comme les cinq autres.
+    // Une Figure de Barres n'a pas de texte de légende joint (#1369 r7) : sa
+    // légende est rendue entrée par entrée (glyphe + libellé éditable), comme
+    // celle du Nuage. Le nœud reste dans le document, sans contenu par défaut.
     figureLegend: ecrit.legend ? ''
-      : modele?.colourLegend ? modele.colourLegend.title
-        : (modele?.legend?.entries?.[0]?.label ?? ''),
+      : modele?.bars ? ''
+        : modele?.colourLegend ? modele.colourLegend.title
+          : (modele?.legend?.entries?.[0]?.label ?? ''),
     figureSource: source,
   }
 }

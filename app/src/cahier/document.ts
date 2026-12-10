@@ -10,10 +10,12 @@
 import { isRecord } from '@/payload/semanticRows'
 
 import {
-  FIGURE_ALIGNMENTS, FIGURE_COLOUR_SCALE_CLASSES,
+  FIGURE_ALIGNMENTS, FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
+  FIGURE_COLOUR_SCALE_CLASSES,
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
 import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
+import { attributReference } from './figure/referencesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
 
@@ -31,7 +33,10 @@ export const NOMS_NOEUDS_TEXTE_FIGURE = ['figureTitle', 'figureSubtitle', 'figur
 export type NomNoeudTexteFigure = (typeof NOMS_NOEUDS_TEXTE_FIGURE)[number]
 /** `auto`: vrai tant que ce texte suit les données ; faux dès que l'auteur l'édite. */
 export const ATTRS_TEXTE_FIGURE = ['textAlign', 'auto'] as const
-export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE] as const
+/** Une entrée de légende de Figure (#1369) : un nœud de texte du document, par clé. */
+export const NOM_NOEUD_ENTREE_LEGENDE = 'figureLegendEntry' as const
+export const ATTRS_ENTREE_LEGENDE_FIGURE = ['key', 'auto'] as const
+export const NOMS_NOEUDS = ['doc', 'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'text', 'hardBreak', 'table', 'tableRow', 'tableCell', 'tableHeader', 'figure', 'image', ...NOMS_NOEUDS_TEXTE_FIGURE, NOM_NOEUD_ENTREE_LEGENDE] as const
 export const NOMS_MARQUES = ['bold', 'italic', 'underline', 'textStyle', 'highlight'] as const
 export const NIVEAUX_TITRE = [2, 3] as const
 export const PADDINGS_CELLULE = ['none', 'small', 'normal'] as const
@@ -119,7 +124,87 @@ const isFigureCell = (value: unknown): boolean => {
   return Object.values(value.coordinates).every((entry) => typeof entry === 'string')
 }
 
+/** Un attribut de référence connu du registre (#1369 r17) ; inconnu refusé. */
+const isColourReference = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'attribute'])) return false
+  return value.kind === 'reference' && typeof value.attribute === 'string' && attributReference(value.attribute) !== undefined
+}
+
 const isCssColor = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= 120
+
+const isTerritoryBinding = (value: unknown): boolean => {
+  if (!isRecord(value)) return false
+  if (value.kind === 'cahier') return hasOnlyKeys(value, ['kind'])
+  if (value.kind === 'fixed') {
+    return hasOnlyKeys(value, ['kind', 'type', 'id']) &&
+      typeof value.type === 'string' && FIGURE_LEVELS.includes(value.type as FigureLevel) &&
+      typeof value.id === 'string' && value.id.length > 0
+  }
+  return false
+}
+
+/** Le repère partagé (#1369) : même forme fermée pour les Barres et le Nuage. */
+const validateRepereObject = (value: unknown, path: string): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['value', 'cellule', 'label', 'axis'])) return path
+  // Exactement une source (#1369 r16) : valeur fixe OU Cellule variable.
+  const aValeur = value.value !== undefined
+  const aCellule = value.cellule !== undefined
+  if (aValeur === aCellule) return path
+  if (aValeur && (typeof value.value !== 'number' || !Number.isFinite(value.value))) return `${path}.value`
+  if (aCellule && !isFigureCell(value.cellule)) return `${path}.cellule`
+  if (value.label !== undefined && (typeof value.label !== 'string' || value.label.length > 80)) return `${path}.label`
+  if (value.axis !== undefined && value.axis !== 'x' && value.axis !== 'y') return `${path}.axis`
+  return null
+}
+
+/** Les repères par axe (#1369 r15) : au plus un par axe, jamais d'autre clé. */
+const validateReperesObject = (value: unknown, path: string): string | null => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['x', 'y'])) return path
+  for (const axe of ['x', 'y'] as const) {
+    if (value[axe] !== undefined) {
+      const err = validateRepereObject(value[axe], `${path}.${axe}`)
+      if (err) return err
+    }
+  }
+  return null
+}
+
+/** La part Barres : barres ordonnées, segments ordonnés, options fermées (#1369). */
+const figureBarsInvalidPath = (value: unknown): string | null => {
+  if (!isRecord(value) ||
+      !hasOnlyKeys(value, ['bars', 'orientation', 'sort', 'percentScale', 'nameSource', 'colourSource', 'reperes', 'labels', 'inclineLabels', 'barWidth'])) return 'bars'
+  if (!Array.isArray(value.bars)) return 'bars.bars'
+  for (const barre of value.bars) {
+    if (!isRecord(barre) || !hasOnlyKeys(barre, ['id', 'segments'])) return 'bars.bars'
+    if (barre.id !== undefined && (typeof barre.id !== 'string' || barre.id.trim() === '' || barre.id.length > 120)) return 'bars.bars'
+    if (!Array.isArray(barre.segments) || barre.segments.length === 0) return 'bars.bars'
+    for (const segment of barre.segments) {
+      if (!isRecord(segment) || !hasOnlyKeys(segment, ['cell', 'territory'])) return 'bars.bars'
+      if (!isFigureCell(segment.cell)) return 'bars.bars'
+      if (!isTerritoryBinding(segment.territory)) return 'bars.bars'
+    }
+  }
+  const ids = value.bars.map((barre) => (barre as { id?: unknown }).id).filter((id) => typeof id === 'string')
+  if (new Set(ids).size !== ids.length) return 'bars.bars'
+  if (typeof value.orientation !== 'string' || !(FIGURE_BAR_ORIENTATIONS as readonly string[]).includes(value.orientation)) return 'bars.orientation'
+  if (typeof value.sort !== 'string' || !(FIGURE_BAR_SORTS as readonly string[]).includes(value.sort)) return 'bars.sort'
+  if (typeof value.percentScale !== 'boolean') return 'bars.percentScale'
+  if (typeof value.nameSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.nameSource)) return 'bars.nameSource'
+  if (typeof value.colourSource !== 'string' || !(FIGURE_BAR_NAME_SOURCES as readonly string[]).includes(value.colourSource)) return 'bars.colourSource'
+  if (value.reperes !== undefined) {
+    const err = validateReperesObject(value.reperes, 'bars.reperes')
+    if (err) return err
+  }
+  if (value.labels !== undefined) {
+    if (!isRecord(value.labels)) return 'bars.labels'
+    for (const [cle, libelle] of Object.entries(value.labels)) {
+      if (!cle || typeof libelle !== 'string' || libelle.trim() === '' || libelle.length > 120) return 'bars.labels'
+    }
+  }
+  if (value.inclineLabels !== undefined && typeof value.inclineLabels !== 'boolean') return 'bars.inclineLabels'
+  if (value.barWidth !== undefined && value.barWidth !== 'fine' && value.barWidth !== 'moyenne' && value.barWidth !== 'large') return 'bars.barWidth'
+  return null
+}
 
 const isColourScaleCenter = (value: unknown): boolean => {
   if (!isRecord(value) || !hasOnlyKeys(value, ['kind', 'value'])) return false
@@ -164,7 +249,7 @@ const figureColoursInvalidPath = (value: unknown): string | null => {
 
 export function figureSpecInvalidPath(value: unknown): string | null {
   if (!isRecord(value)) return 'figure'
-  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours'])) return 'figure'
+  if (!hasOnlyKeys(value, ['prereglage', 'mark', 'rows', 'encodings', 'display', 'texts', 'alignments', 'colours', 'bars', 'reperes'])) return 'figure'
   if (typeof value.prereglage !== 'string' || value.prereglage.length === 0) return 'figure.prereglage'
   if (typeof value.mark !== 'string' || !FIGURE_MARKS.includes(value.mark as FigureMark)) return 'figure.mark'
   const rows = value.rows
@@ -176,9 +261,26 @@ export function figureSpecInvalidPath(value: unknown): string | null {
   }
   const encodings = value.encodings
   if (!isRecord(encodings) || !hasOnlyKeys(encodings, ['x', 'y', 'size', 'colour'])) return 'figure.encodings'
-  for (const encoding of ['x', 'y', 'size', 'colour'] as const) {
+  for (const encoding of ['x', 'y', 'size'] as const) {
     const cell = encodings[encoding]
     if (cell !== undefined && !isFigureCell(cell)) return `figure.encodings.${encoding}`
+  }
+  // La Couleur admet aussi un attribut de référence (#1369 r17), fermé par le registre.
+  if (encodings.colour !== undefined && !isFigureCell(encodings.colour) && !isColourReference(encodings.colour)) {
+    return 'figure.encodings.colour'
+  }
+  // Une Figure est un Nuage (encodages) ou une Figure de Barres, jamais les deux.
+  if (value.bars !== undefined) {
+    if (value.mark !== 'bar' || Object.keys(encodings).length > 0) return 'figure.bars'
+    const barErr = figureBarsInvalidPath(value.bars)
+    if (barErr) return `figure.${barErr}`
+  }
+  // Les repères par axe vivent au niveau de la Figure pour le Nuage ; les Barres
+  // portent les leurs dans leur part — jamais les deux à la fois (#1369 r15).
+  if (value.reperes !== undefined) {
+    if (value.bars !== undefined) return 'figure.reperes'
+    const repErr = validateReperesObject(value.reperes, 'figure.reperes')
+    if (repErr) return repErr
   }
   const display = value.display
   if (!isRecord(display) ||
@@ -347,6 +449,15 @@ function validateCellAttrs(attrs: unknown, path: string): string | null {
   return null
 }
 
+function validateLegendEntryNode(node: Record<string, unknown>, path: string): string | null {
+  if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
+  if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ATTRS_ENTREE_LEGENDE_FIGURE)) return invalid(`${path}.attrs`)
+  if (typeof node.attrs.key !== 'string' || node.attrs.key.trim() === '' || node.attrs.key.length > 500) return invalid(`${path}.attrs.key`)
+  if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)
+  if (node.content === undefined) return null
+  return validateInlineNodes(node.content, `${path}.content`)
+}
+
 function validateFigureTextNode(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (node.attrs !== undefined) {
@@ -356,6 +467,24 @@ function validateFigureTextNode(node: Record<string, unknown>, path: string): st
     if (node.attrs.auto !== undefined && typeof node.attrs.auto !== 'boolean') return invalid(`${path}.attrs.auto`)
   }
   if (node.content === undefined) return null
+  if (node.type === 'figureLegend') {
+    // La légende porte soit du texte ordinaire (Nuage), soit une entrée par
+    // clé de légende (#1369) ; les entrées n'ont de place que là, jamais imbriquées.
+    if (!Array.isArray(node.content)) return invalid(`${path}.content`)
+    for (let i = 0; i < node.content.length; i++) {
+      const child = node.content[i]
+      const p = `${path}.content[${i}]`
+      if (!isRecord(child) || typeof child.type !== 'string') return invalid(p)
+      if (child.type === NOM_NOEUD_ENTREE_LEGENDE) {
+        const err = validateLegendEntryNode(child, p)
+        if (err) return err
+        continue
+      }
+      const err = validateInlineNodes([child], p)
+      if (err) return err
+    }
+    return null
+  }
   return validateInlineNodes(node.content, `${path}.content`)
 }
 

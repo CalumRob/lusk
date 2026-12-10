@@ -395,5 +395,7 @@ export interface CahierTooltipRow {
 export interface CahierFigureTooltipAnchor {
   x: string
   y?: string
+  /** Placed above the point: the box grows upward from the anchor (#1369 r20). */
+  above?: boolean
 }
 import type { Component } from 'vue'

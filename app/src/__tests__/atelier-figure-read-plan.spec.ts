@@ -40,4 +40,32 @@ describe('planifierLecturesFigures', () => {
     expect(plan.missing).toEqual([])
     expect(plan.kept).toHaveLength(1)
   })
+
+  it('un repère variable se planifie au niveau du territoire focal, pas sans territoire (#1369 r16)', () => {
+    const celluleRepere = { resource: 'rep', coordinates: { detail: 'median' } }
+    const avecRepere: CahierFigureSpec = {
+      ...spec({ x: { resource: 'a', coordinates: {} }, y: { resource: 'b', coordinates: {} } }),
+      reperes: { y: { cellule: celluleRepere } },
+    }
+    const avecFocal = planifierLecturesFigures([avecRepere], [], 'epci')
+    expect(avecFocal.missing).toContainEqual({ level: 'epci', cell: celluleRepere })
+    const sansTerritoire = planifierLecturesFigures([avecRepere], [], null)
+    expect(sansTerritoire.missing.some((r) => r.cell.resource === 'rep')).toBe(false)
+    expect(sansTerritoire.wantedKeys.size).toBe(2)
+  })
+
+  it('le repère variable des Barres se planifie au niveau par défaut du Cahier (#1369 r16)', () => {
+    const celluleRepere = { resource: 'rep', coordinates: {} }
+    const barres: CahierFigureSpec = {
+      prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+      display: { title: true, axisTitles: true, legend: true, sources: true }, texts: {},
+      bars: {
+        bars: [{ segments: [{ cell: { resource: 'a', coordinates: {} }, territory: { kind: 'cahier' } }] }],
+        orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+        reperes: { y: { cellule: celluleRepere } },
+      },
+    }
+    const plan = planifierLecturesFigures([barres], [])
+    expect(plan.missing).toContainEqual({ level: 'region', cell: celluleRepere })
+  })
 })

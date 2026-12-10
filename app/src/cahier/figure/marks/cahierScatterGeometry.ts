@@ -40,7 +40,7 @@ export interface CahierScatterTooltipAnchor {
   readonly above: boolean
 }
 
-const TOOLTIP_MAX_WIDTH = 220
+const TOOLTIP_MAX_WIDTH = 300
 const TOOLTIP_EDGE_GAP = 12
 const TOOLTIP_POINT_GAP = 10
 

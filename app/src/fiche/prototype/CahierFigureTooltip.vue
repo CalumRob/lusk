@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { GROUPE_COMPARE_LABEL, groupeCompareAria } from '@/fiche/content/comparisonWording'
 import { estRangExtreme } from '@/fiche/figureGrammaire'
 import type {
@@ -7,7 +8,7 @@ import type {
   CahierTooltipRow,
 } from '../cahierFigureGrammaire'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title: string
     rows: readonly CahierTooltipRow[]
@@ -21,6 +22,62 @@ withDefaults(
     compact: false,
   },
 )
+
+/**
+ * Bornes garanties (#1369 r20) : en mode ancré, la boîte se mesure et se
+ * recale dans son conteneur (marge 12 px) — jamais de débordement sur le
+ * titre de la page ni d'écrasement contre un bord, quel que soit le point.
+ */
+const racine = ref<HTMLElement | null>(null)
+const ajustement = ref({ x: 0, y: 0 })
+let observateur: ResizeObserver | undefined
+
+function recaler(): void {
+  const el = racine.value
+  const parent = el?.offsetParent as HTMLElement | null
+  if (!el || !parent || !props.anchor) return
+  const r = el.getBoundingClientRect()
+  const p = parent.getBoundingClientRect()
+  if (!r.width || !p.width) return
+  const marge = 12
+  let dx = ajustement.value.x
+  let dy = ajustement.value.y
+  if (r.width >= p.width - marge * 2) dx += (p.left + p.width / 2) - (r.left + r.width / 2)
+  else if (r.left < p.left + marge) dx += p.left + marge - r.left
+  else if (r.right > p.right - marge) dx -= r.right - (p.right - marge)
+  if (r.height >= p.height - marge * 2) dy += p.top + marge - r.top
+  else if (r.top < p.top + marge) dy += p.top + marge - r.top
+  else if (r.bottom > p.bottom - marge) dy -= r.bottom - (p.bottom - marge)
+  if (Math.abs(dx - ajustement.value.x) >= 1 || Math.abs(dy - ajustement.value.y) >= 1) {
+    ajustement.value = { x: dx, y: dy }
+  }
+}
+
+function planifierRecalage(): void {
+  nextTick(() => requestAnimationFrame(recaler))
+}
+
+watch(() => [props.anchor?.x, props.anchor?.y, props.anchor?.above, props.title, props.subtitle, props.rows] as const, () => {
+  ajustement.value = { x: 0, y: 0 }
+  planifierRecalage()
+})
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && racine.value) {
+    observateur = new ResizeObserver(() => recaler())
+    observateur.observe(racine.value)
+  }
+  planifierRecalage()
+})
+onBeforeUnmount(() => observateur?.disconnect())
+
+const styleAncre = computed(() => {
+  if (!props.anchor) return undefined
+  return {
+    '--cahier-figure-tooltip-anchor-x': props.anchor.x,
+    '--cahier-figure-tooltip-anchor-y': props.anchor.y ?? '8px',
+    transform: `translate(calc(-50% + ${ajustement.value.x}px), calc(${props.anchor.above ? '-100%' : '0%'} + ${ajustement.value.y}px))`,
+  } as Record<string, string>
+})
 
 function comparisonAria(comparison: CahierTooltipComparison): string {
   return comparison.ariaLabel ?? groupeCompareAria(comparison.value, comparison.rankAria ?? comparison.rank)
@@ -39,15 +96,13 @@ function rankExtreme(comparison: CahierTooltipComparison): boolean {
 
 <template>
   <div
+    ref="racine"
     class="cahier-figure-tooltip"
     :class="{
       'cahier-figure-tooltip--popover': popover,
       'cahier-figure-tooltip--compact': compact,
     }"
-    :style="anchor ? {
-      '--cahier-figure-tooltip-anchor-x': anchor.x,
-      '--cahier-figure-tooltip-anchor-y': anchor.y ?? '8px',
-    } : undefined"
+    :style="styleAncre"
     role="tooltip"
   >
     <strong>{{ title }}</strong>

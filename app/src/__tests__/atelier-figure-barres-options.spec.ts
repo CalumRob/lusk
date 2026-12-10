@@ -1,0 +1,444 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { defineComponent, nextTick, ref } from 'vue'
+import { NodeSelection } from '@tiptap/pm/state'
+
+/**
+ * #1369 — une option de Barres (orientation, échelle, tri, repère, nom,
+ * couleur) ou une édition « Modifier » recompose la Figure déjà montée : la
+ * clé de recomposition de la vue de la Figure lit la part Barres.
+ */
+
+import DocumentEditor from '../atelier/DocumentEditor.vue'
+import { cellKey } from '../atelier/state'
+
+const cell = { resource: 'ra', coordinates: {} }
+const SPEC = {
+  prereglage: 'barres', mark: 'bar',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: {},
+  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  texts: {},
+  bars: {
+    bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }, { segments: [{ cell, territory: { kind: 'cahier' } }] }],
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'cellule',
+  },
+}
+const textes = () => ['figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
+  .map((type) => ({ type, attrs: { auto: true, textAlign: 'left' } }))
+
+function entreesLegende(ed: any) {
+  const entrees: Array<{ key: string; auto: boolean; texte: string; pos: number; node: any }> = []
+  ed.state.doc.descendants((n: any, p: number) => {
+    if (n.type.name === 'figureLegendEntry') {
+      entrees.push({ key: String(n.attrs.key), auto: n.attrs.auto !== false, texte: n.textContent, pos: p, node: n })
+    }
+  })
+  return entrees
+}
+
+const specTerritoires = {
+  prereglage: 'barres', mark: 'bar',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: {},
+  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  texts: {},
+  bars: {
+    bars: [
+      { segments: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'fixed', type: 'region', id: '53' } }] },
+      { segments: [{ cell: { resource: 'ra', coordinates: {} }, territory: { kind: 'fixed', type: 'commune', id: '35238' } }] },
+    ],
+    orientation: 'colonnes', sort: 'manuel', percentScale: false, nameSource: 'cellule', colourSource: 'territoire',
+  },
+}
+const figureTerritoires = { type: 'figure', attrs: { spec: specTerritoires, width: 'full', align: 'left', height: 'normal', id: 'fig-t' }, content: textes() }
+const figure = { type: 'figure', attrs: { spec: SPEC, width: 'full', align: 'left', height: 'normal', id: 'fig-o' }, content: textes() }
+const specNuage = {
+  prereglage: 'nuage', mark: 'point',
+  rows: { kind: 'level', level: 'commune' },
+  encodings: { x: cell, y: cell },
+  display: { title: true, subtitle: true, axisTitles: true, legend: true, sources: true },
+  texts: {},
+}
+const figureNuage = { type: 'figure', attrs: { spec: specNuage, width: 'full', align: 'left', height: 'normal', id: 'fig-n' }, content: textes() }
+const specNuageRef = { ...specNuage, encodings: { ...specNuage.encodings, colour: { kind: 'reference', attribute: 'littoral' } } }
+const figureNuageRef = { type: 'figure', attrs: { spec: specNuageRef, width: 'full', align: 'left', height: 'normal', id: 'fig-nr' }, content: textes() }
+const dansTableau = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: {}, content: [figure] }] }] }
+
+async function settle() {
+  for (let i = 0; i < 4; i++) await nextTick()
+  await new Promise((r) => setTimeout(r, 30))
+}
+
+async function monter(content: unknown[]) {
+  const cohorte = {
+    key: `${cellKey({ resource: 'ra', coordinates: {} })}|commune`, cell: { resource: 'ra', coordinates: {} }, level: 'commune',
+    availability: { status: 'available' },
+    values: [{ territory: '35238', type: 'commune', nom: 'Rennes', value: 10, status: 'measured', sources: [] }],
+  }
+  const cohorteRegion = {
+    key: `${cellKey({ resource: 'ra', coordinates: {} })}|region`, cell: { resource: 'ra', coordinates: {} }, level: 'region',
+    availability: { status: 'available' },
+    values: [{ territory: '53', type: 'region', nom: 'Bretagne', value: 5, status: 'measured', sources: [] }],
+  }
+  const ctx = {
+    reference: ref<any>([
+      { territoire: '35238', nom: 'Rennes', type: 'commune', departement: '35', epci: '200000001', littoral_code: 'C', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville' },
+      { territoire: '53', nom: 'Bretagne', type: 'region', departement: null, epci: null },
+      { territoire: '200000001', nom: 'Métropole test', type: 'epci', departement: '35', epci: null },
+      { territoire: '35', nom: 'Ille-et-Vilaine', type: 'departement', departement: null, epci: null },
+    ]),
+    cohorts: ref<any[]>([cohorte, cohorteRegion]), discovery: ref<any>([{ resource_id: 'ra', label: 'Indicateur A' }]),
+    loading: ref(false), erreur: ref<string | null>(null), editable: ref(true),
+  }
+  const Harness = defineComponent({
+    components: { DocumentEditor },
+    setup() { return { doc: ref({ type: 'doc', content } as any) } },
+    template: '<DocumentEditor ref="ed" :model-value="doc" :editable="true" @update:modelValue="doc = $event" />',
+  })
+  const wrapper = mount(Harness, { global: { provide: { cahierFigureContext: ctx }, stubs: { teleport: true } } })
+  await settle()
+  const vm = wrapper.findComponent(DocumentEditor).vm as any
+  const ed = vm.editor
+  let pos = -1
+  ed.state.doc.descendants((n: any, p: number) => { if (n.type.name === 'figure' && pos < 0) pos = p })
+  ed.view.dispatch(ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, pos)))
+  return { wrapper, vm, ed }
+}
+
+describe('la Figure de Barres montée se recompose quand ses options changent (#1369)', () => {
+  it('Lignes / Colonnes, échelle 0–100 % : le dessin suit l\'option', async () => {
+    const { wrapper, vm } = await monter([figure])
+    expect(wrapper.find('.cahier-barres').attributes('data-orientation')).toBe('colonnes')
+    vm.toolbarActions.setFigureBars({ orientation: 'lignes' })
+    await settle()
+    expect(wrapper.find('.cahier-barres').attributes('data-orientation')).toBe('lignes')
+    vm.toolbarActions.setFigureBars({ percentScale: true })
+    await settle()
+    expect(wrapper.find('.cahier-barres').attributes('data-echelle-pourcent')).toBe('')
+    wrapper.unmount()
+  })
+
+  it('les repères du Nuage branchés sur la page se dessinent par axe, indépendamment (#1369 r15)', async () => {
+    const { wrapper, vm } = await monter([figureNuage])
+    expect(wrapper.find('[data-repere]').exists()).toBe(false)
+    vm.toolbarActions.setFigureRepere('y', { value: 7, axis: 'y' })
+    await settle()
+    const repere = wrapper.find('[data-repere]')
+    expect(repere.exists()).toBe(true)
+    // Sans libellé écrit : la ligne seule, aucun texte (#1369).
+    expect(repere.find('line').exists()).toBe(true)
+    expect(repere.find('text').exists()).toBe(false)
+    vm.toolbarActions.setFigureRepere('y', { value: 7, label: 'Seuil', axis: 'y' })
+    await settle()
+    expect(wrapper.find('[data-repere] text').text()).toBe('Seuil')
+    // L'axe X en plus, simultanément ; éteindre Y laisse X.
+    vm.toolbarActions.setFigureRepere('x', { value: 3, label: 'Seuil X', axis: 'x' })
+    await settle()
+    expect(wrapper.findAll('[data-repere]')).toHaveLength(2)
+    expect(wrapper.text()).toContain('Seuil X')
+    vm.toolbarActions.setFigureRepere('y', null)
+    await settle()
+    const restants = wrapper.findAll('[data-repere]')
+    expect(restants).toHaveLength(1)
+    expect(restants[0].text()).toContain('Seuil X')
+    vm.toolbarActions.setFigureRepere('x', null)
+    await settle()
+    expect(wrapper.find('[data-repere]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('Barres : changer d’orientation déplace le repère sur le nouvel axe de mesure, valeur et libellé gardés (#1369 r15)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    vm.toolbarActions.setFigureBars({ reperes: { y: { value: 7, label: 'Cible', axis: 'y' } } })
+    await settle()
+    expect(wrapper.find('[data-repere] text').text()).toBe('Cible')
+    vm.toolbarActions.setFigureBars({ orientation: 'lignes' })
+    await settle()
+    let trouve: any = null
+    vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+    expect(trouve.bars.reperes).toEqual({ x: { value: 7, label: 'Cible', axis: 'x' } })
+    const ligne = wrapper.find('[data-repere] line')
+    expect(ligne.attributes('x1')).toBe(ligne.attributes('x2'))
+    expect(wrapper.find('[data-repere] text').text()).toBe('Cible')
+    wrapper.unmount()
+  })
+
+  it('le titre de la légende de couleur suit la source quand il est auto, et survit édité (#1369 r17)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    const titreLegende = () => {
+      let titre = ''
+      vm.editor.state.doc.descendants((n: any) => {
+        if (n.type.name === 'figureLegend') {
+          let vuEntree = false
+          n.forEach((petit: any) => {
+            if (petit.type.name === 'figureLegendEntry') vuEntree = true
+            else if (!vuEntree && petit.type.name === 'text') titre += petit.text ?? ''
+          })
+        }
+      })
+      return titre.trim()
+    }
+    // Source Cellule par défaut (SPEC) : titre « Variable ».
+    expect(titreLegende()).toBe('Variable')
+    expect(entreesLegende(vm.editor).length).toBeGreaterThan(0)
+    // Basculer la source met à jour le titre auto.
+    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    await settle()
+    expect(titreLegende()).toBe('Territoire')
+    // Éditer le titre le fige (auto: false par le plugin), puis la source ne l'écrase plus.
+    let posLegende = -1
+    vm.editor.state.doc.descendants((n: any, p: number) => {
+      if (n.type.name === 'figureLegend' && posLegende < 0) posLegende = p
+    })
+    vm.editor.view.dispatch(vm.editor.state.tr.insertText('Mes modes', posLegende + 1))
+    await settle()
+    expect(titreLegende()).toContain('Mes modes')
+    vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
+    await settle()
+    expect(titreLegende()).toContain('Mes modes')
+    expect(titreLegende()).not.toBe('Variable')
+    wrapper.unmount()
+  })
+
+  it('Nuage en Couleur référence : palette et couleur personnalisée recolorent points et légende (#1369 r18)', async () => {
+    const { wrapper, vm } = await monter([figureNuageRef])
+    const remplissage = () => wrapper.find('.cahier-scatter-points circle').attributes('fill')
+    const avant = remplissage()
+    expect(avant).toBeTruthy()
+    vm.toolbarActions.setFigureCategoryColor('C', '#123123')
+    await settle()
+    expect(remplissage()).toBe('#123123')
+    vm.toolbarActions.setFigureColours({ scale: null, categories: { C: '#abcdef' } })
+    await settle()
+    expect(remplissage()).toBe('#abcdef')
+    wrapper.unmount()
+  })
+
+  it('Barres : un repère variable appliqué par le sélecteur atterrit dans la part Barres et se dessine (#1369 r19)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    const specDe = () => {
+      let trouve: any = null
+      vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+      return trouve
+    }
+    // Chemin du dialogue « Choisir une variable… » : l'action du sélecteur.
+    vm.toolbarActions.setFigureRepere('y', { cellule: cell, axis: 'y' })
+    await settle()
+    expect(specDe().reperes).toBeUndefined()
+    expect(specDe().bars.reperes).toEqual({ y: { cellule: cell, axis: 'y' } })
+    // Dessiné sur la valeur servie du territoire lié au Cahier (région par défaut ici : 5).
+    expect(wrapper.find('[data-repere]').exists()).toBe(true)
+    const ligneY = wrapper.find('[data-repere] line')
+    expect(ligneY.attributes('y1')).toBe(ligneY.attributes('y2'))
+    // Bascule d'orientation : la variable suit l'axe de mesure.
+    vm.toolbarActions.setFigureBars({ orientation: 'lignes' })
+    await settle()
+    expect(specDe().bars.reperes).toEqual({ x: { cellule: cell, axis: 'x' } })
+    const ligneX = wrapper.find('[data-repere] line')
+    expect(ligneX.attributes('x1')).toBe(ligneX.attributes('x2'))
+    // Retour en fixe par le même chemin d'action.
+    vm.toolbarActions.setFigureRepere('x', { value: 3, axis: 'x' })
+    await settle()
+    expect(specDe().bars.reperes).toEqual({ x: { value: 3, axis: 'x' } })
+    wrapper.unmount()
+  })
+
+  it('un « Valider » qui change la Couleur purge ses couleurs héritées ; la même Cellule les garde (#1369 r15)', async () => {
+    const { wrapper, vm } = await monter([figureNuage])
+    const specDe = () => {
+      let trouve: any = null
+      vm.editor.state.doc.descendants((n: any) => { if (n.type.name === 'figure') trouve = n.attrs.spec })
+      return trouve
+    }
+    vm.toolbarActions.applyFigureSpec({ ...specNuage, colours: { categories: { A: '#111111' } } })
+    await settle()
+    expect(specDe().colours?.categories).toEqual({ A: '#111111' })
+    // Même Cellule de Couleur révalidée : les catégories explicites survivent.
+    vm.toolbarActions.applyFigureSpec({ ...specNuage, colours: { categories: { A: '#111111' } } })
+    await settle()
+    expect(specDe().colours?.categories).toEqual({ A: '#111111' })
+    // Nouvelle variable de Couleur : les couleurs héritées sont purgées.
+    vm.toolbarActions.applyFigureSpec({
+      ...specNuage,
+      encodings: { ...specNuage.encodings, colour: { resource: 'rb', coordinates: {} } },
+      colours: { categories: { A: '#111111' } },
+    })
+    await settle()
+    expect(specDe().colours).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('même dans une cellule de Tableau, un « Valider » de Modifier change le dessin', async () => {
+    const { wrapper, vm } = await monter([dansTableau])
+    expect(wrapper.find('td .cahier-barres').attributes('data-orientation')).toBe('colonnes')
+    vm.toolbarActions.editFigure()
+    vm.toolbarActions.applyFigureSpec({ ...SPEC, bars: { ...SPEC.bars, orientation: 'lignes' } })
+    await settle()
+    expect(wrapper.find('td .cahier-barres').attributes('data-orientation')).toBe('lignes')
+    wrapper.unmount()
+  })
+
+  it('le nom d’une barre s’édite sur la figure de la page et s’écrit dans la spec (#1369 r7)', async () => {
+    const { wrapper, vm } = await monter([figure])
+    await wrapper.find('[data-nom-barre="barre-0"]').trigger('click')
+    const champ = wrapper.find('[data-edition-nom]')
+    expect(champ.exists()).toBe(true)
+    await champ.setValue('Nom de la première barre')
+    await champ.trigger('keydown', { key: 'Enter' })
+    await settle()
+    let labels: unknown
+    vm.editor.state.doc.descendants((n: any) => {
+      if (n.type.name === 'figure') labels = n.attrs.spec.bars.labels
+    })
+    expect(labels).toEqual({ 'barre-0': 'Nom de la première barre' })
+    expect(wrapper.find('[data-nom-barre="barre-0"]').text()).toContain('Nom de la première barre')
+    wrapper.unmount()
+  })
+
+  it('la légende de la page rend les nœuds d’entrée : glyphe carré hors texte, texte du document (#1369)', async () => {
+    const { wrapper } = await monter([figure])
+    const legende = wrapper.find('[data-figure-text="figureLegend"]')
+    expect(legende.exists()).toBe(true)
+    const entreesDom = legende.findAll('.cahier-figure-legend-entry')
+    expect(entreesDom).toHaveLength(1)
+    expect(entreesDom[0]!.attributes('data-legend-key')).toBe(cellKey({ resource: 'ra', coordinates: {} }))
+    const glyphe = entreesDom[0]!.find('.cahier-figure-legend-mark--square')
+    expect(glyphe.exists()).toBe(true)
+    expect(glyphe.attributes('contenteditable')).toBe('false')
+    expect(entreesDom[0]!.find('.cahier-figure-legend-entry-text').text()).toBe('Indicateur A')
+    expect(legende.text()).not.toContain('·')
+    // Pas de pastille de légende ordinaire devant les entrées (#1369) : la
+    // règle CSS `:has(.cahier-figure-legend-entry)` masque le ::before.
+    expect(legende.element.matches(':has(.cahier-figure-legend-entry)')).toBe(true)
+    // Sans titre d'axe des catégories, sa rangée vide est masquée (#1369) :
+    // le nœud ne porte que le <br> de remplissage, ciblé par la règle CSS.
+    const axeX = wrapper.find('[data-figure-text="figureAxisX"]')
+    expect(axeX.exists()).toBe(true)
+    expect(axeX.element.querySelector(':only-child')?.tagName).toBe('BR')
+    wrapper.unmount()
+  })
+
+  it('les entrées de légende sont des nœuds du document, créés par la sync hors historique (#1369)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const entrees = entreesLegende(vm.editor)
+    expect(entrees.map((e) => [e.key, e.auto, e.texte])).toEqual([
+      ['53', true, 'Bretagne'],
+      ['35238', true, 'Rennes'],
+    ])
+    // La création par sync est hors historique : undo ne la retire pas.
+    vm.editor.commands.undo()
+    await settle()
+    expect(entreesLegende(vm.editor)).toHaveLength(2)
+    // Aucune transaction au simple rendu.
+    const docAvant = vm.editor.state.doc
+    await settle()
+    expect(vm.editor.state.doc).toBe(docAvant)
+    wrapper.unmount()
+  })
+
+  it('éditer une entrée bascule SON auto (pas celui du nœud de légende) et survit au tri, formatage compris', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const bretagne = entreesLegende(ed).find((e) => e.key === '53')!
+    const debut = bretagne.pos + 1
+    const fin = debut + bretagne.node.content.size
+    ed.chain().setTextSelection({ from: debut, to: fin }).toggleBold().run()
+    await settle()
+    let apresEdit = entreesLegende(ed).find((e) => e.key === '53')!
+    expect(apresEdit.auto).toBe(false)
+    expect(apresEdit.texte).toBe('Bretagne')
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    let legendeAuto: boolean | undefined
+    ed.state.doc.descendants((n: any) => {
+      if (n.type.name === 'figureLegend') legendeAuto = n.attrs.auto !== false
+    })
+    expect(legendeAuto).toBe(true)
+
+    // Tri décroissant : Rennes (10) devant Bretagne (5) ; l'entrée éditée suit et garde son gras.
+    vm.toolbarActions.setFigureBars({ sort: 'descendant' })
+    await settle()
+    const apresTri = entreesLegende(ed)
+    expect(apresTri.map((e) => e.key)).toEqual(['35238', '53'])
+    apresEdit = apresTri.find((e) => e.key === '53')!
+    expect(apresEdit.auto).toBe(false)
+    expect(apresEdit.texte).toBe('Bretagne')
+    const gras = apresEdit.node.content.firstChild?.marks?.some((m: any) => m.type.name === 'bold') ?? false
+    expect(gras).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('undo/redo en deux temps (texte puis gras) ne figent pas les entrées voisines (#1369 r8)', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const bretagne = entreesLegende(ed).find((e) => e.key === '53')!
+    ed.commands.setTextSelection(bretagne.pos + 1 + bretagne.node.content.size)
+    ed.commands.insertContent(' !')
+    await settle()
+    const apresSaisie = entreesLegende(ed).find((e) => e.key === '53')!
+    ed.chain().setTextSelection({
+      from: apresSaisie.pos + 1 + apresSaisie.node.content.size - 2,
+      to: apresSaisie.pos + 1 + apresSaisie.node.content.size,
+    }).toggleBold().run()
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.undo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.undo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.redo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.redo()
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    expect(entreesLegende(ed).find((e) => e.key === '53')!.texte).toBe('Bretagne !')
+    wrapper.unmount()
+  })
+
+  it('changer la source de couleur remplace les entrées ; les clés revenues repartent de l’auto', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const bretagne = entreesLegende(ed).find((e) => e.key === '53')!
+    ed.commands.setTextSelection(bretagne.pos + 1 + bretagne.node.content.size)
+    ed.commands.insertContent(' !')
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '53')).toMatchObject({ auto: false, texte: 'Bretagne !' })
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.undo()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    ed.commands.redo()
+    await settle()
+    expect(entreesLegende(ed).find((e) => e.key === '35238')!.auto).toBe(true)
+    expect(entreesLegende(ed).find((e) => e.key === '53')!.texte).toBe('Bretagne !')
+
+    vm.toolbarActions.setFigureBars({ colourSource: 'cellule' })
+    await settle()
+    expect(entreesLegende(ed).map((e) => [e.key, e.auto, e.texte])).toEqual([
+      [cellKey({ resource: 'ra', coordinates: {} }), true, 'Indicateur A'],
+    ])
+
+    vm.toolbarActions.setFigureBars({ colourSource: 'territoire' })
+    await settle()
+    expect(entreesLegende(ed).map((e) => [e.key, e.auto, e.texte])).toEqual([
+      ['53', true, 'Bretagne'],
+      ['35238', true, 'Rennes'],
+    ])
+    wrapper.unmount()
+  })
+
+  it('un texte d’entrée édité survit au rechargement du document', async () => {
+    const { wrapper, vm } = await monter([figureTerritoires])
+    const ed = vm.editor
+    const rennes = entreesLegende(ed).find((e) => e.key === '35238')!
+    ed.commands.setTextSelection(rennes.pos + 1)
+    ed.commands.insertContent('ma ')
+    await settle()
+    const json = ed.getJSON()
+    wrapper.unmount()
+
+    const remonte = await monter([json.content![0]!])
+    const entrees = entreesLegende(remonte.vm.editor)
+    expect(entrees.find((e) => e.key === '35238')).toMatchObject({ auto: false, texte: 'ma Rennes' })
+    remonte.wrapper.unmount()
+  })
+})

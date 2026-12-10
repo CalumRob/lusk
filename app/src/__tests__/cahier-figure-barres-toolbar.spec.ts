@@ -1,0 +1,341 @@
+/**
+ * Les options de Barres de la boîte à outils (#1369) : la part Barres dans la
+ * section Données, et le Nuage qui garde ses rangées d'encodages.
+ */
+import { beforeEach, describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+
+import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import { PRESETS_ECHELLES_DIVERGENTES, PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
+import type { CahierFigureSpec } from '@/cahier/figure/types'
+import { displayedByDefault } from '@/cahier/figure/types'
+
+const discovery = [
+  { resource_id: 'acces_voiture', label: 'Accès en voiture', unit: '%',
+    cellule: { coordinates: [{ name: 'mode', values: [{ value: 'voiture', label: 'Voiture', unit: '%' }] }] } },
+] as any
+
+const cell = { resource: 'acces_voiture', coordinates: { mode: 'voiture' } }
+
+function specBarres(bars: Partial<NonNullable<CahierFigureSpec['bars']>> = {}): CahierFigureSpec {
+  return {
+    prereglage: 'barres', mark: 'bar', rows: { kind: 'level', level: 'commune' }, encodings: {},
+    display: displayedByDefault(), texts: {},
+    bars: {
+      bars: [{ segments: [{ cell, territory: { kind: 'cahier' } }] }],
+      orientation: 'colonnes', sort: 'manuel', percentScale: false,
+      nameSource: 'cellule', colourSource: 'cellule', ...bars,
+    },
+  }
+}
+
+const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
+
+function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
+  return mount(EditorToolbar, {
+    props: {
+      editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
+      isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
+      figureAttrs: { spec }, figureDiscovery: discovery,
+      ...extra,
+    },
+  })
+}
+
+beforeEach(() => {
+  ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+})
+
+describe('EditorToolbar — Figure de Barres (#1369)', () => {
+  it('montre les options de barres et cache les rangées d’encodages', () => {
+    const w = monter(specBarres())
+    expect(w.find('[data-barres-modifier]').text()).toBe('Modifier')
+    expect(w.text()).not.toContain('Modifier les barres')
+    expect(w.text()).toContain('Trier par valeur')
+    expect(w.text()).toContain('Ligne de repère')
+    expect(w.text()).toContain('Nom des barres')
+    expect(w.text()).toContain('Couleur des barres')
+    expect(w.text()).not.toContain('X :')
+    expect(w.text()).toContain('Échelle 0–100 %')
+  })
+
+  it('bascule Lignes / Colonnes et le tri par valeur, par boutons d’icônes nommés', async () => {
+    const w = monter(specBarres())
+    const lignes = w.find('[data-orientation-barres="lignes"]')
+    expect(lignes.attributes('aria-label')).toBe('Lignes')
+    expect(lignes.attributes('title')).toBe('Lignes')
+    expect(lignes.find('svg').exists()).toBe(true)
+    expect(lignes.text()).toBe('')
+    await lignes.trigger('click')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ orientation: 'lignes' }])
+    const descendant = w.find('[data-tri="descendant"]')
+    expect(descendant.attributes('aria-label')).toBe('Décroissant')
+    expect(descendant.attributes('title')).toBe('Décroissant')
+    expect(descendant.find('svg').exists()).toBe(true)
+    await descendant.trigger('click')
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ sort: 'descendant' }])
+    // Les trois tris forment UNE rangée segmentée, comme l'orientation.
+    const groupeTri = w.find('[aria-label="Trier par valeur"]')
+    expect(groupeTri.classes()).not.toContain('ed-segmented--pile')
+    expect(groupeTri.findAll('button')).toHaveLength(3)
+    expect(w.find('[data-tri="ascendant"]').attributes('aria-label')).toBe('Croissant')
+    expect(w.find('[data-tri="manuel"]').attributes('aria-label')).toBe('Ordre manuel')
+    expect(w.find('[data-orientation-barres="colonnes"]').attributes('aria-label')).toBe('Colonnes')
+  })
+
+  it('la ligne de repère est éteinte par défaut ; la case l\'allume dans l\'axe de mesure, puis l\'éteint (#1369 r15)', async () => {
+    const w = monter(specBarres())
+    expect(w.find('[data-repere="valeur"]').exists()).toBe(false)
+    expect(w.find('[data-repere="libelle"]').exists()).toBe(false)
+    await w.setProps({ figureBarsAxis: { minimum: 0, maximum: 100 } })
+    expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('false')
+    await w.find('[data-repere-bascule="y"]').trigger('click')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 50, axis: 'y' } } }])
+    const allumee = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    expect(allumee.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
+    await allumee.find('[data-repere-bascule="y"]').trigger('click')
+    expect(allumee.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: null } }])
+  })
+
+  it('allumée, la ligne montre la valeur avec l\'unité et un libellé avec son exemple', async () => {
+    const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
+    expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
+    expect(w.text()).toContain('Valeur (%)')
+    const champ = w.find('[data-repere="valeur"]')
+    ;(champ.element as HTMLInputElement).value = '42'
+    await champ.trigger('change')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 42, label: 'Cible', axis: 'y' } } }])
+    const libelle = w.find('[data-repere="libelle"]')
+    // Sans libellé écrit, aucun placeholder : le libellé naît vide (#1369).
+    expect(libelle.attributes('placeholder')).toBeUndefined()
+    expect((libelle.element as HTMLInputElement).value).toBe('Cible')
+    ;(libelle.element as HTMLInputElement).value = 'But'
+    await libelle.trigger('change')
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ reperes: { y: { value: 7, label: 'But', axis: 'y' } } }])
+    // Vider le champ retire le libellé stocké : la ligne seule se dessine.
+    ;(libelle.element as HTMLInputElement).value = '  '
+    await libelle.trigger('change')
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ reperes: { y: { value: 7, axis: 'y' } } }])
+  })
+
+  it('un champ de valeur vidé ne retire pas la ligne et restaure la valeur (#1369)', async () => {
+    const w = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    const champ = w.find('[data-repere="valeur"]')
+    ;(champ.element as HTMLInputElement).value = ''
+    await champ.trigger('change')
+    expect(w.emitted('setFigureBars')).toBeUndefined()
+    expect((champ.element as HTMLInputElement).value).toBe('7')
+  })
+
+  it('la valeur est un champ texte libre fr-FR : virgule et espaces commettent, le reste restaure (#1369)', async () => {
+    const w = monter(specBarres({ reperes: { y: { value: 7, label: 'Cible' } } }))
+    const champ = w.find('[data-repere="valeur"]')
+    expect(champ.attributes('type')).toBe('text')
+    expect(champ.attributes('inputmode')).toBe('decimal')
+    ;(champ.element as HTMLInputElement).value = '1 234,5'
+    await champ.trigger('change')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ reperes: { y: { value: 1234.5, label: 'Cible', axis: 'y' } } }])
+    const w2 = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    const champ2 = w2.find('[data-repere="valeur"]')
+    ;(champ2.element as HTMLInputElement).value = 'abc'
+    await champ2.trigger('change')
+    expect(w2.emitted('setFigureBars')).toBeUndefined()
+    expect((champ2.element as HTMLInputElement).value).toBe('7')
+  })
+
+  it('la largeur des barres se règle en trois presets, Moyennes par défaut (#1369)', async () => {
+    const w = monter(specBarres())
+    expect(w.find('[data-largeur-barre="moyenne"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-largeur-barre="large"]').trigger('click')
+    await w.find('[data-largeur-barre="fine"]').trigger('click')
+    expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).barWidth)).toEqual(['large', 'fine'])
+  })
+
+  it('« Afficher » : des boutons toggle aria-pressed, aucune case native (#1369 r16)', async () => {
+    const w = monter(specBarres())
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Afficher'))!.trigger('click')
+    expect(w.find('[data-afficher="title"]').attributes('aria-pressed')).toBe('true')
+    expect(w.find('[data-afficher="subtitle"]').attributes('aria-pressed')).toBe('false')
+    expect(w.findAll('[data-afficher] input[type="checkbox"]')).toHaveLength(0)
+    await w.find('[data-afficher="title"]').trigger('click')
+    expect(w.emitted('setFigureDisplay')![0]).toEqual(['title', false])
+    await w.find('[data-afficher="subtitle"]').trigger('click')
+    expect(w.emitted('setFigureDisplay')!.at(-1)).toEqual(['subtitle', true])
+  })
+
+  it('le nom et la couleur des barres se choisissent par boutons segmentés, sans liste native', async () => {
+    const w = monter(specBarres())
+    expect(w.find('[data-section-barres] select').exists()).toBe(false)
+    await w.find('[data-nom-source="territoire"]').trigger('click')
+    await w.find('[data-couleur-source="territoire"]').trigger('click')
+    expect(w.emitted('setFigureBars')![0]).toEqual([{ nameSource: 'territoire' }])
+    expect(w.emitted('setFigureBars')![1]).toEqual([{ colourSource: 'territoire' }])
+    expect(w.find('[data-nom-source="cellule"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('chaque mode de tri émet son changement', async () => {
+    const w = monter(specBarres())
+    for (const tri of ['descendant', 'ascendant', 'manuel']) await w.find(`[data-tri="${tri}"]`).trigger('click')
+    expect(w.emitted('setFigureBars')!.map((e) => (e[0] as any).sort)).toEqual(['descendant', 'ascendant', 'manuel'])
+  })
+
+  it('n’offre l’échelle 0–100 % que pour une unité « % »', () => {
+    expect(monter(specBarres()).text()).toContain('Échelle 0–100 %')
+    const sansPourcent = monter({
+      ...specBarres(),
+      bars: { ...specBarres().bars!, bars: [{ segments: [{ cell: { resource: 'densite', coordinates: {} }, territory: { kind: 'cahier' } }] }] },
+    })
+    expect(sansPourcent.text()).not.toContain('Échelle 0–100 %')
+  })
+
+  it('la section Couleurs du Nuage sert les Barres : barre de palette, préréglages, couleur par catégorie (#1369)', async () => {
+    const categories = [
+      { key: 'cle-voiture', label: 'Voiture', color: '#111111' },
+      { key: 'cle-velo', label: 'Vélo', color: '#222222' },
+    ]
+    const w = monter(specBarres(), { figureCategories: categories, figureColourType: 'categoriel' })
+    expect(w.text()).toContain('Couleurs')
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
+    // La barre de palette ouvre les préréglages catégoriels partagés.
+    await w.find('.ed-scale__barre').trigger('click')
+    const lusk = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'lusk')!
+    await w.findAll('.ed-preset').find((b) => b.text().includes('Lusk'))!.trigger('click')
+    expect(w.emitted('setFigureColours')!.at(-1)).toEqual([{
+      scale: null,
+      categories: {
+        'cle-voiture': lusk.colors[0],
+        'cle-velo': lusk.colors[1],
+      },
+    }])
+
+    // « Personnalisé… » d'une catégorie passe par la pipette partagée.
+    await w.findAll('.ed-btn--category').find((b) => b.text().includes('Voiture'))!.trigger('click')
+    const personnalisee = w.find('[aria-label="Couleur de catégorie"] input[type="color"]')
+    expect(personnalisee.exists()).toBe(true)
+    ;(personnalisee.element as HTMLInputElement).value = '#abcdef'
+    await personnalisee.trigger('change')
+    expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#abcdef'])
+    // Le panneau de catégorie vit DANS la section Couleurs, jamais flottant (#1369).
+    const section = w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
+    expect(section.find('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
+  })
+
+  it('les panneaux de couleur sont DANS la section Couleurs ; divergent et Continu se règlent sur un Nuage numérique (#1369)', async () => {
+    const nuageCouleur: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell, colour: cell }, display: displayedByDefault(), texts: {},
+    }
+    const w = monter(nuageCouleur, { figureColourType: 'numerique', figureColourDomain: { min: 0, max: 100 } })
+    await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
+    const sectionCouleurs = () => w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
+    await w.find('.ed-scale__barre').trigger('click')
+    expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
+
+    const divergent = PRESETS_ECHELLES_DIVERGENTES.find((p) => p.id === 'corail-indigo')!
+    await w.findAll('.ed-preset').find((b) => b.text().includes(divergent.label))!.trigger('click')
+    const apresPreset = (w.emitted('setFigureColours')!.at(-1)![0] as any)
+    expect(apresPreset.categories).toBeNull()
+    expect(apresPreset.scale).toMatchObject({ preset: 'corail-indigo', mode: 'classes' })
+    // Le panneau se referme sur le choix, la section reste la place des réglages.
+    expect(w.find('.ed-panel--echelle').exists()).toBe(false)
+
+    await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresPreset.scale } } } })
+    await w.findAll('.ed-segmented button').find((b) => b.text().trim() === 'Continu')!.trigger('click')
+    const apresContinu = (w.emitted('setFigureColours')!.at(-1)![0] as any)
+    expect(apresContinu.scale).toMatchObject({ preset: 'corail-indigo', mode: 'continu' })
+
+    await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresContinu.scale } } } })
+    await w.find('button.ed-reglages').trigger('click')
+    await w.findAll('.ed-segmented button').find((b) => b.text().trim().startsWith('Zéro'))!.trigger('click')
+    const apresCentre = (w.emitted('setFigureColours')!.at(-1)![0] as any)
+    expect(apresCentre.scale).toMatchObject({ preset: 'corail-indigo', mode: 'continu', center: { kind: 'zero' } })
+    // Aucun panneau de couleur hors de la section.
+    expect(w.findAll('.ed-panel--colors').every((p) => p.exists())).toBe(true)
+    expect(sectionCouleurs().findAll('.ed-panel--colors').length).toBeGreaterThanOrEqual(w.findAll('.ed-panel--colors').length)
+  })
+
+  it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
+    const w = monter(specBarres())
+    const bascule = w.find('[data-etiquettes-inclinees]')
+    expect(bascule.attributes('aria-pressed')).toBe('false')
+    await bascule.trigger('click')
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ inclineLabels: true }])
+    const lignes = monter(specBarres({ orientation: 'lignes' }))
+    expect(lignes.find('[data-etiquettes-inclinees]').exists()).toBe(false)
+  })
+
+  it('le Nuage garde ses rangées d’encodages et n’a pas d’options de barres', () => {
+    const nuage: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell }, display: displayedByDefault(), texts: {},
+    }
+    const w = monter(nuage)
+    expect(w.text()).toContain('X :')
+    expect(w.text()).not.toContain('Trier par valeur')
+  })
+
+  it('les repères du Nuage se branchent dans la même section que les Barres, un bloc par axe (#1369 r15)', async () => {
+    const nuage: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
+    }
+    const w = monter(nuage, { figureYAxis: { minimum: 0, maximum: 100 }, figureXAxis: { minimum: 0, maximum: 200 } })
+    expect(w.find('[data-section-repere]').exists()).toBe(true)
+    const blocY = () => w.find('[data-repere-bloc="y"]')
+    const blocX = () => w.find('[data-repere-bloc="x"]')
+    expect(w.find('[data-repere-bascule="x"]').text()).toContain('Axe X')
+    expect(w.find('[data-repere-bascule="y"]').text()).toContain('Axe Y')
+    expect(blocX().exists()).toBe(false)
+    await w.find('[data-repere-bascule="y"]').trigger('click')
+    expect(w.emitted('setFigureRepere')![0]).toEqual(['y', { value: 50, axis: 'y' }])
+    await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 50, axis: 'y' } } } } })
+    expect(blocY().text()).toContain('Axe Y')
+    const libelle = blocY().find('[data-repere="libelle"]')
+    // Même largeur de champ que les autres valeurs numériques de la boîte.
+    expect(blocY().find('[data-repere="valeur"]').classes()).not.toContain('ed-field__input--fluide')
+    expect(libelle.attributes('placeholder')).toBeUndefined()
+    ;(libelle.element as HTMLInputElement).value = 'Seuil'
+    await libelle.trigger('change')
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['y', { value: 50, label: 'Seuil', axis: 'y' }])
+  })
+
+  it('les deux repères du Nuage sont indépendants : allumer X ne touche pas Y, éteindre Y laisse X (#1369 r15)', async () => {
+    const nuage: CahierFigureSpec = {
+      prereglage: 'nuage', mark: 'point', rows: { kind: 'level', level: 'commune' },
+      encodings: { x: cell, y: cell }, display: displayedByDefault(), texts: {},
+      reperes: { y: { value: 30, label: 'Seuil Y', axis: 'y' } },
+    }
+    const w = monter(nuage, {
+      figureYAxis: { minimum: 0, maximum: 100 },
+      figureXAxis: { minimum: 0, maximum: 200 },
+    })
+    expect(w.find('[data-repere-bascule="x"]').attributes('aria-pressed')).toBe('false')
+    expect(w.find('[data-repere-bascule="y"]').attributes('aria-pressed')).toBe('true')
+    await w.find('[data-repere-bascule="x"]').trigger('click')
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['x', { value: 100, axis: 'x' }])
+    await w.setProps({ figureAttrs: { spec: { ...nuage, reperes: { y: { value: 30, label: 'Seuil Y', axis: 'y' }, x: { value: 100, axis: 'x' } } } } })
+    await w.find('[data-repere-bascule="y"]').trigger('click')
+    expect(w.emitted('setFigureRepere')!.at(-1)).toEqual(['y', null])
+    // Les Barres n'ont qu'un bloc : celui de l'axe de mesure.
+    const barres = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    expect(barres.find('[data-repere-bloc="y"]').exists()).toBe(true)
+    expect(barres.find('[data-repere-bloc="x"]').exists()).toBe(false)
+  })
+
+  it('un repère variable montre sa Cellule, se retire en fixe, et « Variable » ouvre le choix (#1369 r16)', async () => {
+    const w = monter(specBarres({ reperes: { y: { cellule: cell, label: 'Cible' } } }), { figureBarsAxis: { minimum: 0, maximum: 100 } })
+    const bloc = w.find('[data-repere-bloc="y"]')
+    expect(bloc.text()).toContain('Accès en voiture')
+    expect(bloc.find('[data-repere="valeur"]').exists()).toBe(false)
+    expect(bloc.find('[data-repere-source="variable"]').attributes('aria-pressed')).toBe('true')
+    expect(bloc.find('[data-repere-source="fixe"]').attributes('aria-pressed')).toBe('false')
+    expect(bloc.find('[data-repere-source="fixe"]').text()).toBe('Fixe')
+    await bloc.find('[data-repere-retirer]').trigger('click')
+    expect(w.emitted('setFigureBars')!.at(-1)).toEqual([{ reperes: { y: { value: 50, label: 'Cible', axis: 'y' } } }])
+
+    const fixe = monter(specBarres({ reperes: { y: { value: 7 } } }))
+    await fixe.find('[data-repere-bloc="y"] [data-repere-source="variable"]').trigger('click')
+    expect(fixe.emitted('choisirVariableRepere')![0]).toEqual(['y'])
+    expect(fixe.emitted('setFigureBars')).toBeUndefined()
+  })
+})

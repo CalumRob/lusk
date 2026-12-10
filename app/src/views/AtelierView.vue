@@ -29,8 +29,11 @@ import { acquireCelluleRefs } from '@/atelier/acquisition'
 import { planifierLecturesFigures, cohortKey } from '@/atelier/figureReadPlan'
 import { cahierSources as sourcesDesFigures, cellulesLiees } from '@/cahier/figure/grammar'
 import type { FigureDiscoveryResource } from '@/cahier/figure/discovery'
+import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
+import type { ChangementBarres } from '@/cahier/figure/barres/brouillon'
 import type { AdmittedCohort } from '@/atelier/types'
 import DataChooser from '@/cahier/figure/DataChooser.vue'
+import ChoixVariableRepere from '@/atelier/ChoixVariableRepere.vue'
 import { chargerReferenceTerritoires, TERRITORY_REFERENCE_CHARGER_KEY } from '@/payload/territoryReference'
 import type { Theme, ThemeMetadata, Territoire } from '@/payload/types'
 import {
@@ -52,7 +55,7 @@ import {
 import { emptyCahier, emptyPage, type Cahier, type CahierPage } from '@/cahier/cahier'
 import { CAHIER_SOURCES_ENTRY_ID } from '@/cahier/keys'
 import type { Editor } from '@tiptap/core'
-import type { CahierFigureSpec, FigureEncoding } from '@/cahier/figure/types'
+import type { CahierFigureSpec, FigureCell, FigureEncoding } from '@/cahier/figure/types'
 import { nextFigureId } from '@/cahier/document'
 import { cahierFragmentPage, cahierFragmentToken, decodeCahierFragment, encodeCahierFragment, withCahierPage } from '@/cahier/fragment'
 import { createDeviceCahierStore, type CahierSummary } from '@/cahier/deviceStore'
@@ -99,6 +102,8 @@ const panneauOuvert = ref(false)
 const constructeurOuvert = ref(false)
 const figureEditOuvert = ref(false)
 const figureEditEncoding = ref<string | null>(null)
+const variableRepereOuvert = ref(false)
+const variableRepereAxe = ref<'x' | 'y'>('y')
 const suppression = ref<{ kind: 'page'; pageId: string; titre: string } | { kind: 'cahier'; id: string; titre: string; nombrePages: number } | null>(null)
 const restauree = ref(false)
 let cahierPropre = true
@@ -331,7 +336,7 @@ async function lireFigures(): Promise<void> {
   if (signature === lectureFiguresSignature && controleurFigures && !controleurFigures.signal.aborted) return
   if (signature === lectureFiguresSignature && cohorts.value.length > 0 && !erreurLectures.value) return
   // Read only the Cellules missing from current cohorts (#1327).
-  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value)
+  const { wantedKeys, missing, kept } = planifierLecturesFigures(specs as CahierFigureSpec[], cohorts.value, territoireNiveau.value)
   if (missing.length === 0) {
     cohorts.value = kept
     lectureFiguresSignature = signature
@@ -467,6 +472,33 @@ function appliquerFigure(spec: CahierFigureSpec) {
   editorRef.value?.toolbarActions.applyFigureSpec(spec)
   figureEditOuvert.value = false
   figureEditEncoding.value = null
+}
+/**
+ * « Choisir une variable… » d'un repère (#1369 r18) : le dialogue dédié à une
+ * seule Cellule (mode variable du dialogue de données) — la Couleur de la
+ * figure n'est jamais touchée, seul le repère reçoit la Cellule.
+ */
+function ouvrirChoixVariableRepere(axe: 'x' | 'y') {
+  variableRepereAxe.value = axe
+  variableRepereOuvert.value = true
+  if (!discovery.value) void chargerCatalogue()
+  void chargerLaReference()
+}
+const initialeVariableRepere = computed<FigureCell | null>(() => {
+  const spec = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
+  const slot = spec?.reperes?.[variableRepereAxe.value]
+  return slot && 'cellule' in slot ? slot.cellule : null
+})
+function appliquerVariableRepere(cellule: FigureCell) {
+  const axe = variableRepereAxe.value
+  variableRepereOuvert.value = false
+  const courant = editorRef.value?.toolbarState?.figureSpec as CahierFigureSpec | undefined
+  const slot = courant?.bars ? courant.bars.reperes?.[axe] : courant?.reperes?.[axe]
+  editorRef.value?.toolbarActions.setFigureRepere(axe, {
+    cellule,
+    ...(slot?.label ? { label: slot.label } : {}),
+    axis: axe,
+  })
 }
 
 /* ----------------------------------------------------------- persistence */
@@ -639,7 +671,7 @@ onBeforeRouteLeave(async () => { await flush() })
         <div class="cahier-reader">
           <SommaireTelephone :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
 
-          <aside class="cahier-spine">
+          <aside class="cahier-spine atelier-spine">
             <p class="spine-title">{{ SOMMAIRE_LABEL }}</p>
             <SommairePages :entrees="sommaire.entrees" :selection="pageSelectionnee" :label="SOMMAIRE_LABEL" @selectionner="choisirPage" @monter="deplacerPage($event, -1)" @descendre="deplacerPage($event, 1)" @ajouter="ajouterPage" @deplacer-vers="deplacerVers" />
             <div v-if="mode === 'modifier' && editorRef?.toolbarState?.editor" class="atelier-toolbox-slot atelier-toolbox-slot--desktop">
@@ -664,6 +696,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 :figure-categories="editorRef!.toolbarState.figureCategories"
                 :figure-colour-type="editorRef!.toolbarState.figureColourType"
                 :figure-colour-domain="editorRef!.toolbarState.figureColourDomain"
+:figure-bars-axis="editorRef!.toolbarState.figureBarsAxis"
+                :figure-y-axis="editorRef!.toolbarState.figureYAxis"
+                :figure-x-axis="editorRef!.toolbarState.figureXAxis"
                 :figure-discovery="(discovery ?? []) as any"
                 @bold="editorRef!.toolbarActions.bold()"
                 @italic="editorRef!.toolbarActions.italic()"
@@ -701,6 +736,9 @@ onBeforeRouteLeave(async () => { await flush() })
                 @edit-figure="(enc: any) => ouvrirEditeurFigure(enc)"
                 @remove-figure="() => editorRef!.toolbarActions.removeFigure()"
                 @set-figure-display="(k: string, v: boolean) => editorRef!.toolbarActions.setFigureDisplay(k, v)"
+                @set-figure-bars="(change: ChangementBarres) => editorRef!.toolbarActions.setFigureBars(change)"
+                @set-figure-repere="(axe: FigureRepereAxis, repere: FigureRepere | null) => editorRef!.toolbarActions.setFigureRepere(axe, repere)"
+                @choisir-variable-repere="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
               />
             </div>
           </aside>
@@ -761,6 +799,7 @@ onBeforeRouteLeave(async () => { await flush() })
                     @update:model-value="surDocumentChange"
                     @insert-figure-request="ouvrirConstructeur"
                     @edit-figure-request="(enc: any) => ouvrirEditeurFigure(enc)"
+                    @choisir-variable-repere-request="(axe: FigureRepereAxis) => ouvrirChoixVariableRepere(axe)"
                   />
                   <DocumentRenderer
                     v-else
@@ -812,6 +851,8 @@ onBeforeRouteLeave(async () => { await flush() })
         :level="'commune'"
         :spec="null"
         :target-encoding="null"
+        :reference="reference ?? []"
+        :territoire="territoire"
         @retry="() => void chargerCatalogue()"
         @save="enregistrerFigure"
         @cancel="constructeurOuvert = false"
@@ -827,11 +868,28 @@ onBeforeRouteLeave(async () => { await flush() })
         :level="((editorRef?.toolbarState?.figureSpec as any)?.rows?.level ?? 'commune')"
         :spec="(editorRef?.toolbarState?.figureSpec as any) ?? null"
         :target-encoding="(figureEditEncoding as any)"
+        :reference="reference ?? []"
+        :territoire="territoire"
         @retry="() => void chargerCatalogue()"
         @save="appliquerFigure"
         @cancel="figureEditOuvert = false; figureEditEncoding = null"
       />
     </CahierDialog>
+
+    <ChoixVariableRepere
+      v-if="variableRepereOuvert"
+      :open="variableRepereOuvert"
+      :discovery="discovery ?? []"
+      :loading="catalogueChargement"
+      :error="catalogueErreur ?? referenceErreur"
+      :level="((editorRef?.toolbarState?.figureSpec as CahierFigureSpec | undefined)?.rows?.level ?? 'commune')"
+      :initiale="initialeVariableRepere"
+      :reference="reference ?? []"
+      :territoire="territoire"
+      @retry="() => void chargerCatalogue()"
+      @choisir="appliquerVariableRepere"
+      @cancel="variableRepereOuvert = false"
+    />
 
     <CahierDialog class="atelier-dialog-suppression" :open="suppression !== null" :title="titreSuppression" labelled-by="atelier-supprimer-page-titre" @close="annulerSuppression">
       <p v-if="detailSuppression" class="atelier-dialog__detail">{{ detailSuppression }}</p>
@@ -851,11 +909,43 @@ onBeforeRouteLeave(async () => { await flush() })
   background: var(--editorial-paper, #f5f2eb);
   width: 100%;
 }
+/* La boîte à outils défile seule (#1369) : la colonne est bornée à la hauteur
+   du viewport, le sommaire garde sa place, le slot absorbe le trop-plein —
+   la Page et le document ne bougent pas quand la boîte défile. */
+.atelier-spine {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+  min-height: 0;
+}
+.atelier-spine > :not(.atelier-toolbox-slot) { flex: 0 0 auto; }
+.atelier-spine > .atelier-toolbox-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
 @media (max-width: 760px) {
   .atelier-toolbox-slot--desktop { display: none; }
 }
 .atelier-page-body { min-width: 0; }
 .atelier-dialog-figure { max-width: min(760px, calc(100vw - 2rem)); width: min(760px, calc(100vw - 2rem)); }
+/* Le dialogue de Figure borne sa hauteur : l'en-tête garde sa taille, la rangée
+   du choix des données est `minmax(0, 1fr)` et peut donc rétrécir sous son
+   contenu. Le pied reste hors du flux qui grandit (rangée auto du choix), et le
+   corps seul défile. Rien ne dépend de la hauteur du contenu. */
+.atelier-dialog-figure :deep(.cahier-dialog__content) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  height: min(88dvh, 900px);
+  min-height: 0;
+  overflow: hidden;
+}
+.atelier-dialog-figure :deep(.cahier-dialog__header) { min-height: 0; }
+.atelier-dialog-figure :deep(.choix-donnees) { height: 100%; min-height: 0; }
+@media (max-width: 520px) {
+  .atelier-dialog-figure :deep(.cahier-dialog__content) { height: 94dvh; }
+}
 @media (max-width: 760px) {
   .atelier-dialog-figure { max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: var(--space-3); box-sizing: border-box; }
 }
