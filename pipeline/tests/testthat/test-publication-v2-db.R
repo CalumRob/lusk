@@ -35,6 +35,18 @@ test_that("égalité canonique des descripteurs : ordre des clés libre", {
   expect_false(descripteurs_forme_egaux(a, c))
 })
 
+test_that("v2_prochain_id refuse les couples hors liste fermée, NULL compris", {
+  expect_error(v2_prochain_id(NULL, NULL, "target_set_id"), "allocation")
+  expect_error(v2_prochain_id(NULL, NA_character_, "target_set_id"),
+               "allocation")
+  expect_error(v2_prochain_id(NULL, "target_set", NULL), "allocation")
+  expect_error(v2_prochain_id(NULL, "inconnue", "target_set_id"), "allocation")
+  expect_error(v2_prochain_id(NULL, "target_set", "source_set_id"),
+               "allocation")
+  expect_error(v2_prochain_id(NULL, c("target_set", "source_set"),
+                              "target_set_id"), "allocation")
+})
+
 test_that("le nom de schéma v2 est validé avant tout SQL", {
   expect_identical(valider_nom_schema_v2("v2t_abc123"), "v2t_abc123")
   expect_identical(valider_nom_schema_v2("public"), "public")
@@ -569,6 +581,10 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
     s$con, "SELECT count(*)::int n FROM reference_info")$n), 0L)
   expect_identical(as.integer(DBI::dbGetQuery(
     s$con, "SELECT count(*)::int n FROM territory")$n), 0L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM target_set")$n), 0L)
+  expect_identical(as.integer(DBI::dbGetQuery(
+    s$con, "SELECT count(*)::int n FROM target_set_member")$n), 0L)
 
   recu <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
                               hash_attendu = f1$hash)
@@ -604,6 +620,16 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
   expect_true(isTRUE(recu2$deja_publie))
   expect_identical(v2t_dump_reference(s$con), avant)
   expect_identical(lire_reference_publiee_v2(s$con), attendu)
+
+  # Dry-run d'un CHANGEMENT après publication réelle : le dump complet —
+  # jeux de cibles et membres compris — reste inchangé.
+  f2sec <- v2t_fichier_reference(rep, nom_22001 = "Allineuc-sur-Mer")
+  recu_sec2 <- publier_reference_v2(s$con, f2sec$chemin,
+                                   f2sec$descripteur_chemin, dry_run = TRUE)
+  expect_true(isTRUE(recu_sec2$dry_run))
+  expect_false(isTRUE(recu_sec2$deja_publie))
+  expect_identical(recu_sec2$ressources_perimees, 0L)
+  expect_identical(v2t_dump_reference(s$con), avant)
 })
 
 test_that("publish-reference : les refus laissent la référence vivante intacte", {
@@ -733,6 +759,66 @@ test_that("changement de version : la ressource publiée est périmée, intacte"
   # Republier le fichier aligné sur l'ancienne référence refuse.
   expect_error(publier_forme_v2(s$con, r1$chemin), "référence")
   expect_identical(ligne_resource(), avant_res)
+})
+
+test_that("publish-reference : ids pré-positionnés hors ordre, lecture canonique", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+  f1 <- v2t_fichier_reference(rep)
+  canon <- lire_reference_v2(f1$chemin)
+  attendu <- v2t_reference_attendue(f1$chemin)
+
+  # État vivant pré-positionné : mêmes territoires et mêmes membres que
+  # le fichier, mais ids alloués dans un ordre NON canonique (communes
+  # avant tous_territoires, region avant epci/departements).
+  pre <- list(list(set_id = "communes", target_set_id = 1L),
+              list(set_id = "tous_territoires", target_set_id = 2L),
+              list(set_id = "region", target_set_id = 3L),
+              list(set_id = "epci", target_set_id = 4L),
+              list(set_id = "departements", target_set_id = 5L))
+  v2_executer(s$con, "INSERT INTO reference_info (id, version) VALUES (1, $1)",
+              list("pre-seed"))
+  DBI::dbWriteTable(s$con, "territory", canon$territoires,
+                    append = TRUE, row.names = FALSE)
+  for (p in pre) {
+    v2_executer(s$con, paste0(
+      "INSERT INTO target_set (target_set_id, set_id) VALUES ($1, $2)"),
+      list(as.integer(p$target_set_id), p$set_id))
+  }
+  membres_par_slug <- stats::setNames(
+    lapply(canon$descripteur$sets, `[[`, "membres"),
+    vapply(canon$descripteur$sets, `[[`, "", "set_id"))
+  position_de <- stats::setNames(canon$territoires$reference_position,
+                                 canon$territoires$territory_id)
+  lignes_pre <- do.call(rbind, lapply(pre, function(p) {
+    m <- membres_par_slug[[p$set_id]]
+    data.frame(target_set_id = as.integer(p$target_set_id),
+               set_position = seq.int(0L, length(m) - 1L),
+               reference_position = as.integer(unname(position_de[m])),
+               stringsAsFactors = FALSE)
+  }))
+  rownames(lignes_pre) <- NULL
+  DBI::dbWriteTable(s$con, "target_set_member", lignes_pre,
+                    append = TRUE, row.names = FALSE)
+
+  recu <- publier_reference_v2(s$con, f1$chemin, f1$descripteur_chemin,
+                              hash_attendu = f1$hash)
+  expect_false(isTRUE(recu$deja_publie))
+  # Les ids pré-positionnés survivent tels quels…
+  ids <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT set_id, target_set_id FROM target_set ",
+    "ORDER BY target_set_id"))
+  map_ids <- stats::setNames(as.integer(ids$target_set_id),
+                             as.character(ids$set_id))
+  expect_identical(unname(map_ids[c("communes", "tous_territoires", "region",
+                                    "epci", "departements")]),
+                   c(1L, 2L, 3L, 4L, 5L))
+  # …mais le lecteur rend les ensembles dans l'ordre canonique des slugs
+  # et la version recalculée (définie sur cet ordre) passe telle quelle.
+  lu <- lire_reference_publiee_v2(s$con)
+  expect_identical(lu, attendu)
+  expect_identical(vapply(lu$descripteur$sets, `[[`, "", "set_id"),
+                   REFERENCE_V2_SETS_REQUIS)
 })
 
 test_that("publish-reference refuse un schéma non installé, sans aucun DDL", {

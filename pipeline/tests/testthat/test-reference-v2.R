@@ -487,3 +487,33 @@ test_that("un fichier falsifié est refusé à la lecture (hash, version, champs
   expect_error(lire_reference_v2(renomme_au_hash(desc_source, "ref-inc2-")),
                "inconnu")
 })
+
+test_that("l'ordre des jeux du descripteur ne change ni la version ni la forme", {
+  canon <- canon_mini_1358()
+  # La version du fixture adaptateur est figée : canonicaliser la
+  # sérialisation des jeux dans la version ne doit pas la changer
+  # (l'adaptateur produisait déjà l'ordre canonique).
+  expect_identical(
+    canon$descripteur$reference_version,
+    "aaa442d4fe108c825536bbe485c7da73a4d2d5dc00704e109ad6c6389dc4764c")
+
+  melanges <- canon
+  melanges$descripteur$sets <- canon$descripteur$sets[c(3L, 5L, 1L, 4L, 2L)]
+  expect_identical(
+    version_canonique_reference(canon$territoires,
+                                melanges$descripteur$sets),
+    canon$descripteur$reference_version)
+
+  revalidee <- valider_reference_v2(melanges)
+  expect_identical(revalidee, canon)
+  expect_identical(vapply(revalidee$descripteur$sets, `[[`, "", "set_id"),
+                   REFERENCE_V2_SETS_REQUIS)
+
+  recu_melange <- ecrire_reference_v2(melanges,
+                                      repertoire = tempfile("ref-melange-"))
+  recu_canon <- ecrire_reference_v2(canon,
+                                    repertoire = tempfile("ref-canon-"))
+  expect_identical(recu_melange$reference_version, recu_canon$reference_version)
+  expect_identical(recu_melange$hash, recu_canon$hash)
+  expect_identical(lire_reference_v2(recu_melange$chemin), canon)
+})
