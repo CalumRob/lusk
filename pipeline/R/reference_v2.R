@@ -59,6 +59,12 @@ REFERENCE_V2_FORMAT <- 1L
 # producteur : reference_territoires_canonique).
 REFERENCE_V2_REPERTOIRE_ID <- "reference_territoires"
 
+# Les cinq Ensembles de cibles requis, exactement (R1) — ensemble, pas un
+# ordre : le descripteur peut les déclarer dans n'importe quel ordre, et la
+# version les suit dans l'ordre déclaré.
+REFERENCE_V2_SETS_REQUIS <- c("tous_territoires", "communes", "epci",
+                              "departements", "region")
+
 # --- Flux canonique et version ------------------------------------------------
 
 # Échappe un champ du flux canonique : le séparateur de colonnes (TAB) et le
@@ -129,6 +135,21 @@ champ_source_reference <- function(entrees, nom) {
 # vintage_id) en collation radix — l'ordre canonique en mémoire et au
 # fichier. Dates absentes = NA (null en JSON) ; licence/attribution vides
 # = NA. Champs inconnus refusés.
+#
+# Parité et différences INTENTIONNELLES avec `normaliser_sources_forme()`
+# (forme_commune.R) — même discipline, pas de fusion en PR1 :
+#   - entrée en liste d'objets (les entrées du sidecar JSON, relues telles
+#     quelles) plutôt qu'en tableau de versions ;
+#   - sortie en liste d'objets à dates `Date`, là où la Forme commune rend
+#     un tableau trié ;
+#   - observation_date nullable jusqu'à l'absence de clé (NA), alors que la
+#     Forme commune exige la colonne (valeurs NA admises) ;
+#   - licence/attribution vides normalisées en NA ici ;
+#   - CR/LF refusés dans source_id/vintage_id (parité avec la Forme
+#     commune, qui refuse CR).
+# L'extraction d'un normaliseur partagé est un suivi connu pour la
+# prochaine touche commune (noté au corps de PR #1388), pas un refactor de
+# forme_commune.R dans cette PR.
 normaliser_sources_reference <- function(sources) {
   if (!is.list(sources) || is.data.frame(sources) || length(sources) < 1L) {
     fail_reference_v2("descripteur$sources : liste des versions de sources ",
@@ -148,6 +169,10 @@ normaliser_sources_reference <- function(sources) {
   if (anyNA(sid) || any(!nzchar(sid)) || anyNA(vid) || any(!nzchar(vid))) {
     fail_reference_v2("source_id et vintage_id sont requis (non vides) ",
                       "dans chaque entrée de sources")
+  }
+  if (any(grepl("[\r\n]", sid)) || any(grepl("[\r\n]", vid))) {
+    fail_reference_v2("source_id/vintage_id : caractère de contrôle ",
+                      "(CR/LF) interdit")
   }
   cle <- paste(sid, vid, sep = "\r")
   if (anyDuplicated(cle)) {
@@ -373,10 +398,12 @@ normaliser_territoires_reference <- function(territoires) {
 }
 
 # Le cœur UNIQUE de validation/normalisation : territoires + descripteur
-# (avec ou sans reference_version) → forme canonique complète, version
-# comprise. Si le descripteur fourni porte une version, elle doit égaler
-# celle recalculée (64 hex) — c'est le contrôle d'intégrité qui rend un
-# fichier falsifié illisible.
+# → forme canonique complète. La reference_version est REQUISE et doit
+# égaler celle recalculée (64 hex) — c'est le contrôle d'intégrité qui rend
+# un fichier falsifié illisible ; l'adaptateur la calcule par la fonction
+# de production avant d'appeler le validateur (aucun chemin sans version).
+# Exactement les cinq Ensembles de cibles et les cinq sources de
+# l'adaptateur sont requis (ensembles, ordre libre).
 normaliser_reference_v2 <- function(territoires, descripteur) {
   if (!is.list(descripteur) || is.data.frame(descripteur)) {
     fail_reference_v2("descripteur : liste attendue")
@@ -388,8 +415,7 @@ normaliser_reference_v2 <- function(territoires, descripteur) {
     fail_reference_v2("champ(s) inconnu(s) dans le descripteur : ",
                       paste(inconnus, collapse = ", "))
   }
-  manquants <- setdiff(setdiff(champs_connus, "reference_version"),
-                       names(descripteur))
+  manquants <- setdiff(champs_connus, names(descripteur))
   if (length(manquants)) {
     fail_reference_v2("champ(s) manquant(s) dans le descripteur : ",
                       paste(manquants, collapse = ", "))
@@ -409,18 +435,30 @@ normaliser_reference_v2 <- function(territoires, descripteur) {
                       ", fichier ", nrow(terr), " territoires")
   }
   ensembles <- normaliser_ensembles_reference(descripteur$sets, terr)
+  slugs <- vapply(ensembles, `[[`, "", "set_id")
+  if (!setequal(slugs, REFERENCE_V2_SETS_REQUIS)) {
+    fail_reference_v2("descripteur$sets : exactement les cinq Ensembles ",
+                      "de cibles requis (",
+                      paste(REFERENCE_V2_SETS_REQUIS, collapse = ", "),
+                      ") ; reçu : ", paste(slugs, collapse = ", "))
+  }
   sources <- normaliser_sources_reference(descripteur$sources)
+  ids_sources <- vapply(sources, `[[`, "", "source_id")
+  ids_attendus <- ids_sources_reference_v2()
+  if (anyDuplicated(ids_sources) || !setequal(ids_sources, ids_attendus)) {
+    fail_reference_v2("descripteur$sources : exactement les cinq sources ",
+                      "attendues (", paste(ids_attendus, collapse = ", "),
+                      ") ; reçu : ", paste(ids_sources, collapse = ", "))
+  }
   version <- version_canonique_reference(terr, ensembles)
   fournie <- descripteur$reference_version
-  if (!is.null(fournie)) {
-    if (length(fournie) != 1L || is.na(fournie) ||
-        !grepl("^[0-9a-f]{64}$", as.character(fournie))) {
-      fail_reference_v2("reference_version invalide (SHA-256 hex attendu)")
-    }
-    if (!identical(as.character(fournie), version)) {
-      fail_reference_v2("reference_version incohérente : descripteur ",
-                        as.character(fournie), ", recalculée ", version)
-    }
+  if (length(fournie) != 1L || is.na(fournie) ||
+      !grepl("^[0-9a-f]{64}$", as.character(fournie))) {
+    fail_reference_v2("reference_version invalide (SHA-256 hex attendu)")
+  }
+  if (!identical(as.character(fournie), version)) {
+    fail_reference_v2("reference_version incohérente : descripteur ",
+                      as.character(fournie), ", recalculée ", version)
   }
   list(
     territoires = terr,
@@ -484,6 +522,12 @@ entree_source_epci_geo_api <- function() {
   if (!file.exists(chemin)) {
     fail_reference_v2("snapshot Geo-API introuvable : ", chemin)
   }
+  # Seule retrieved_at est lue ici (métadonnée de provenance) ; la
+  # validation complète du snapshot (endpoint, labels, couverture) reste
+  # celle de lire_noms_epci_geo_api() — aucun helper « métadonnées seules »
+  # n'existe dans epci_geo_api.R, on l'appelle plutôt que de la dupliquer
+  # (son résultat, les noms, n'est pas utilisé ici).
+  invisible(lire_noms_epci_geo_api(chemin))
   snapshot <- jsonlite::fromJSON(chemin, simplifyVector = FALSE)
   recuperee <- snapshot$retrieved_at
   if (length(recuperee) != 1L || is.na(recuperee) ||
@@ -505,6 +549,16 @@ entree_source_population_pin <- function() {
        observation_date = as.Date(NA_character_),
        publication_date = as.Date(NA_character_),
        license = NA_character_, attribution = NA_character_)
+}
+
+# LA liste des cinq source_id requis — définie une seule fois, partagée par
+# l'adaptateur (qui construit ces cinq entrées) et le validateur (qui les
+# exige exactement). Les deux ids dérivés le sont des constantes de nom de
+# fichier épinglé (tige du nom), jamais des littéraux répétés.
+ids_sources_reference_v2 <- function() {
+  c("epci", "classe_densite_communale", "classe_littorale_communale",
+    sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
+    sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER))
 }
 
 sources_reference_v2 <- function() {
@@ -585,11 +639,21 @@ reference_v2_depuis_canonique <- function(reference) {
       )))
     }
   }
-  descripteur <- list(format_version = REFERENCE_V2_FORMAT,
-                      territory_count = as.integer(nrow(terr)),
-                      sets = ensembles,
-                      sources = sources_reference_v2())
-  normaliser_reference_v2(terr, descripteur)
+  # La version est requise et cohérente (validateur strict) : l'adaptateur
+  # normalise les pièces, calcule la version par la fonction de production,
+  # puis passe par le validateur complet — aucun chemin sans version. Les
+  # cinq jeux dérivés ci-dessus sont ceux que le validateur exige
+  # exactement : un type absent de l'entrée fait donc refuser la forme.
+  terr_n <- normaliser_territoires_reference(terr)
+  ensembles_n <- normaliser_ensembles_reference(ensembles, terr_n)
+  descripteur <- list(
+    format_version = REFERENCE_V2_FORMAT,
+    reference_version = version_canonique_reference(terr_n, ensembles_n),
+    territory_count = as.integer(nrow(terr_n)),
+    sets = ensembles_n,
+    sources = sources_reference_v2()
+  )
+  valider_reference_v2(list(territoires = terr_n, descripteur = descripteur))
 }
 
 # --- Descripteur JSON (fichier) -------------------------------------------------
@@ -655,6 +719,14 @@ ecrire_reference_v2 <- function(reference,
   }
   ecrire_atomique(function(tmp) writeLines(hash, tmp),
                   file.path(repertoire_res, "courant.txt"))
+  comptes <- table(factor(canon$territoires$territory_type,
+                          levels = REFERENCE_V2_TYPES))
+  cat("reference ", substr(d$reference_version, 1, 12),
+      " : ", nrow(canon$territoires), " territoires (communes=",
+      comptes[["commune"]], ", epci=", comptes[["epci"]],
+      ", departements=", comptes[["departement"]],
+      ", region=", comptes[["region"]], "), ",
+      length(d$sets), " ensembles\n", sep = "")
   list(chemin = final, descripteur_chemin = final_json, hash = hash,
        reference_version = d$reference_version,
        territoires = nrow(canon$territoires),
@@ -663,6 +735,39 @@ ecrire_reference_v2 <- function(reference,
 }
 
 # --- Lecteur ----------------------------------------------------------------------
+
+# Structure brute du descripteur relu : un champ inconnu (racine, jeu ou
+# source) est refusé avant reconstruction plutôt qu'abandonné en silence —
+# le lecteur ne doit jamais « perdre » un champ qu'il ne comprend pas. Les
+# champs MANQUANTS sont l'affaire du validateur (même refus, un endroit).
+verifier_structure_descripteur_reference <- function(desc) {
+  champs <- c("format_version", "reference_version", "territory_count",
+              "sets", "sources")
+  inconnus <- setdiff(names(desc), champs)
+  if (length(inconnus)) {
+    fail_reference_v2("champ(s) inconnu(s) dans le descripteur relu : ",
+                      paste(inconnus, collapse = ", "))
+  }
+  for (i in seq_along(desc$sets)) {
+    inconnus <- setdiff(names(desc$sets[[i]]), c("set_id", "members"))
+    if (length(inconnus)) {
+      fail_reference_v2("sets[[", i,
+                        "]] : champ(s) inconnu(s) dans le descripteur ",
+                        "relu : ", paste(inconnus, collapse = ", "))
+    }
+  }
+  champs_source <- c("source_id", "vintage_id", "observation_date",
+                     "publication_date", "license", "attribution")
+  for (i in seq_along(desc$sources)) {
+    inconnus <- setdiff(names(desc$sources[[i]]), champs_source)
+    if (length(inconnus)) {
+      fail_reference_v2("sources[[", i,
+                        "]] : champ(s) inconnu(s) dans le descripteur ",
+                        "relu : ", paste(inconnus, collapse = ", "))
+    }
+  }
+  invisible(TRUE)
+}
 
 # `lire_reference_v2(chemin)` : lit la paire Parquet + descripteur et rend
 # la forme canonique validée (même validation que l'écrivain — une seule
@@ -689,6 +794,7 @@ lire_reference_v2 <- function(chemin) {
     }
   }
   desc <- jsonlite::fromJSON(chemin_desc, simplifyVector = FALSE)
+  verifier_structure_descripteur_reference(desc)
   brut <- nanoparquet::read_parquet(chemin)
   ensembles <- lapply(desc$sets, function(jeu) {
     list(set_id = jeu$set_id,

@@ -42,13 +42,19 @@ canon_mini_1358 <- function() {
   reference_v2_depuis_canonique(reference_mini_1358())
 }
 
-# Une copie mutée dont la version est retirée : le validateur atteint alors
-# le contrôle structurel visé (la comparaison de version est la dernière).
+# Une copie mutée : la version (requise) est recalculée par la fonction de
+# production quand la forme mutée reste normalisable ; sinon l'ancienne
+# version est conservée — le refus structurel visé précède toujours le
+# contrôle de version dans le validateur.
 mutee_1358 <- function(canon, terr_mod = NULL, desc_mod = NULL) {
   m <- canon
   if (!is.null(terr_mod)) m$territoires <- terr_mod(m$territoires)
   if (!is.null(desc_mod)) m$descripteur <- desc_mod(m$descripteur)
-  m$descripteur$reference_version <- NULL
+  m$descripteur$reference_version <- tryCatch({
+    t2 <- normaliser_territoires_reference(m$territoires)
+    e2 <- normaliser_ensembles_reference(m$descripteur$sets, t2)
+    version_canonique_reference(t2, e2)
+  }, error = function(e) canon$descripteur$reference_version)
   m
 }
 
@@ -94,10 +100,12 @@ test_that("les cinq sources viennent des constantes existantes du paquet", {
   sources <- canon$descripteur$sources
   ids <- vapply(sources, `[[`, "", "source_id")
   expect_length(sources, 5L)
-  expect_setequal(ids, c("epci", "classe_densite_communale",
-                         "classe_littorale_communale",
-                         sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
-                         sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER)))
+  # Ordre canonique (tri radix source_id puis vintage_id) — identité, pas
+  # simple égalité d'ensemble : l'ordre au fichier est contractuel.
+  expect_identical(ids, c("classe_densite_communale",
+                          "classe_littorale_communale", "epci",
+                          sub("\\.[^.]*$", "", EPCI_GEO_API_FICHIER),
+                          sub("\\.[^.]*$", "", POPULATION_COMMUNES_FICHIER)))
 
   par_id <- function(id) sources[[match(id, ids)]]
   ligne_epci <- MANIFEST_DEMOGRAPHIE[MANIFEST_DEMOGRAPHIE$id == "epci", ]
@@ -131,7 +139,13 @@ test_that("les cinq sources viennent des constantes existantes du paquet", {
 test_that("écrivain → lecteur : aller-retour identique, pose adressée par contenu", {
   repertoire <- tempfile("reference-1358-")
   canon <- canon_mini_1358()
-  recu <- ecrire_reference_v2(canon, repertoire = repertoire)
+  # L'écrivain imprime son reçu : version courte + comptes par type/jeu.
+  sortie <- capture.output(
+    recu <- ecrire_reference_v2(canon, repertoire = repertoire))
+  expect_true(any(grepl("territoires (communes=4, epci=1, departements=2, region=1)",
+                        sortie, fixed = TRUE)))
+  expect_true(any(grepl(substr(canon$descripteur$reference_version, 1, 12),
+                        sortie, fixed = TRUE)))
 
   expect_identical(recu$reference_version,
                    canon$descripteur$reference_version)
@@ -162,6 +176,15 @@ test_that("version déterministe : même référence, même version et même has
   a2 <- ecrire_reference_v2(canon, repertoire = dirname(dirname(a$chemin)))
   expect_identical(a2$hash, a$hash)
   expect_identical(lire_reference_v2(a2$chemin), canon)
+
+  # Entrée mélangée autrement : octets de fichiers identiques, hash égal
+  # (comparaison directe des sha256 des paires produites).
+  c2 <- ecrire_reference_v2(
+    reference_v2_depuis_canonique(reference_mini_1358()[8:1, ]),
+    repertoire = tempfile("ref-c-"))
+  expect_identical(sha256_fichier(c(c2$chemin, c2$descripteur_chemin)),
+                   sha256_fichier(c(a$chemin, a$descripteur_chemin)))
+  expect_identical(c2$hash, a$hash)
 })
 
 test_that("tout changement de fait change la version (nom, appartenance, jeu)", {
@@ -191,14 +214,15 @@ test_that("tout changement de fait change la version (nom, appartenance, jeu)", 
     reference_v2_depuis_canonique(entree_ile)$descripteur$reference_version,
     v0))
 
-  # Jeu seul : retirer le jeu région change la version, faits égaux par ailleurs.
-  sans_region <- mutee_1358(canon, desc_mod = function(d) {
-    d$sets <- d$sets[vapply(d$sets, `[[`, "", "set_id") != "region"]
+  # Jeu seul : retirer une commune du jeu `communes` (les cinq slugs
+  # restent — exactement cinq sont requis) change la version.
+  jeu_retire <- mutee_1358(canon, desc_mod = function(d) {
+    i <- match("communes", vapply(d$sets, `[[`, "", "set_id"))
+    d$sets[[i]]$membres <- setdiff(d$sets[[i]]$membres, "22001")
     d
   })
-  renormalisee <- normaliser_reference_v2(sans_region$territoires,
-                                          sans_region$descripteur)
-  expect_false(identical(renormalisee$descripteur$reference_version, v0))
+  expect_false(identical(
+    valider_reference_v2(jeu_retire)$descripteur$reference_version, v0))
 })
 
 test_that("le validateur refuse les formes structurellement fausses", {
@@ -268,10 +292,6 @@ test_that("le validateur refuse les formes structurellement fausses", {
 test_that("le validateur refuse les descripteurs faux (jeux, compte, version)", {
   canon <- canon_mini_1358()
 
-  sans_jeu <- function(d, slug) {
-    d$sets <- d$sets[vapply(d$sets, `[[`, "", "set_id") != slug]
-    d
-  }
   expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
     d$sets[[2]]$membres <- rev(d$sets[[2]]$membres); d
   })), "hors de l'ordre")
@@ -299,11 +319,35 @@ test_that("le validateur refuse les descripteurs faux (jeux, compte, version)", 
                                    repertoire = tempfile("ref-x-")),
                "reference_version incohérente")
 
+  # Exactement les cinq jeux requis : en retirer un (ou renommer un slug)
+  # est un refus, même version recalculée par la production.
+  expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
+    d$sets <- d$sets[vapply(d$sets, `[[`, "", "set_id") != "region"]; d
+  })), "exactement les cinq Ensembles")
+  expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
+    d$sets[[5]]$set_id <- "regions"; d
+  })), "exactement les cinq Ensembles")
+
+  # Exactement les cinq sources requises : entrée retirée ou source_id
+  # doublé (vintage différente) sont des refus.
+  expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
+    d$sources <- d$sources[-1]; d
+  })), "cinq sources")
+  expect_error(valider_reference_v2(mutee_1358(canon, desc_mod = function(d) {
+    doublon <- d$sources[[1]]
+    doublon$vintage_id <- "autre-vintage"
+    d$sources <- c(d$sources, list(doublon)); d
+  })), "cinq sources")
+
+  # Version ABSENTE : refus (elle est requise, jamais recalculée en silence).
+  sans_version <- canon
+  sans_version$descripteur$reference_version <- NULL
+  expect_error(valider_reference_v2(sans_version), "manquant")
+
   # Les jeux calculés par l'adaptateur sont ceux du §R1, dans cet ordre.
   expect_identical(vapply(canon$descripteur$sets, `[[`, "", "set_id"),
                    c("tous_territoires", "communes", "epci",
                      "departements", "region"))
-  invisible(sans_jeu)
 })
 
 test_that("l'adaptateur refuse la forme de transition sans classifications", {
@@ -321,7 +365,61 @@ test_that("l'adaptateur refuse la forme de transition sans classifications", {
                "type de territoire inconnu")
 })
 
-test_that("un fichier falsifié est refusé à la lecture (hash puis version)", {
+test_that("un ordre construit à la main, version recalculée, est une autre référence", {
+  canon <- canon_mini_1358()
+  m <- canon
+  # Échange les positions de 22001 (0) et 29083 (3) ; les jeux suivent le
+  # nouvel ordre. Le validateur ne canonicalise pas l'ordre (c'est
+  # l'adaptateur) : positions denses + version cohérente = référence valide
+  # mais distincte — la sécurité d'alignement est l'égalité de version.
+  i1 <- match("22001", m$territoires$territory_id)
+  i2 <- match("29083", m$territoires$territory_id)
+  echange <- m$territoires$reference_position
+  echange[c(i1, i2)] <- echange[c(i2, i1)]
+  m$territoires$reference_position <- echange
+  ordre_ids <- m$territoires$territory_id[order(echange)]
+  for (i in seq_along(m$descripteur$sets)) {
+    membres <- m$descripteur$sets[[i]]$membres
+    m$descripteur$sets[[i]]$membres <- ordre_ids[ordre_ids %in% membres]
+  }
+  m <- mutee_1358(m)
+  revalidee <- valider_reference_v2(m)
+  expect_false(identical(revalidee$descripteur$reference_version,
+                         canon$descripteur$reference_version))
+  expect_identical(revalidee$territoires$territory_id[[1]], "29083")
+  expect_identical(revalidee$territoires$territory_id[[4]], "22001")
+})
+
+test_that("noms limites : virgule et antislash voyagent, TAB est refusé", {
+  # Un nom à virgule et antislash survit à l'aller-retour, version stable
+  # (le flux canonique échappe l'antislash).
+  entree <- reference_mini_1358()
+  entree$nom[entree$territoire == "22001"] <- "Allineuc,\\Nord"
+  canon <- reference_v2_depuis_canonique(entree)
+  recu <- ecrire_reference_v2(canon, repertoire = tempfile("ref-nom-"))
+  relu <- lire_reference_v2(recu$chemin)
+  expect_identical(relu, canon)
+  expect_identical(
+    relu$territoires$name[relu$territoires$territory_id == "22001"],
+    "Allineuc,\\Nord")
+  expect_identical(relu$descripteur$reference_version,
+                   canon$descripteur$reference_version)
+
+  # TAB dans un nom : refusé à l'adaptation comme au validateur direct.
+  entree_tab <- reference_mini_1358()
+  entree_tab$nom[entree_tab$territoire == "29001"] <- "Brest\tNord"
+  expect_error(reference_v2_depuis_canonique(entree_tab),
+               "caractère de contrôle")
+  expect_error(valider_reference_v2(mutee_1358(
+    canon_mini_1358(),
+    function(t) {
+      t$name[t$territory_id == "29001"] <- "Brest\tNord"
+      t
+    })),
+    "caractère de contrôle")
+})
+
+test_that("un fichier falsifié est refusé à la lecture (hash, version, champs inconnus)", {
   canon <- canon_mini_1358()
   repertoire <- tempfile("reference-falsifiee-")
   recu <- ecrire_reference_v2(canon, repertoire = repertoire)
@@ -359,4 +457,33 @@ test_that("un fichier falsifié est refusé à la lecture (hash puis version)", 
   file.rename(p2, p3)
   file.rename(dchr2, d3)
   expect_error(lire_reference_v2(p3), "reference_version incohérente")
+
+  # Champs inconnus dans le descripteur relu (racine puis objet source) :
+  # refus de structure avant reconstruction, même fichiers renommés au
+  # hash recalculé (le hash passe, la structure refuse).
+  renomme_au_hash <- function(desc_obj, sous_dossier) {
+    dir <- tempfile(sous_dossier)
+    dir.create(dir, recursive = TRUE)
+    p <- file.path(dir, "forme.parquet")
+    dc <- file.path(dir, "forme.descriptor.json")
+    file.copy(recu$chemin, p)
+    writeLines(jsonlite::toJSON(desc_obj, auto_unbox = TRUE, na = "null",
+                                pretty = TRUE), dc)
+    h <- sha256_fichier(c(p, dc))
+    p2 <- file.path(dir, paste0(h, ".parquet"))
+    d2 <- file.path(dir, paste0(h, ".descriptor.json"))
+    file.rename(p, p2)
+    file.rename(dc, d2)
+    p2
+  }
+  desc_racine <- jsonlite::fromJSON(recu$descripteur_chemin,
+                                    simplifyVector = FALSE)
+  desc_racine$champ_inconnu <- 1L
+  expect_error(lire_reference_v2(renomme_au_hash(desc_racine, "ref-inc1-")),
+               "inconnu")
+  desc_source <- jsonlite::fromJSON(recu$descripteur_chemin,
+                                    simplifyVector = FALSE)
+  desc_source$sources[[1]]$champ_inconnu <- "x"
+  expect_error(lire_reference_v2(renomme_au_hash(desc_source, "ref-inc2-")),
+               "inconnu")
 })
