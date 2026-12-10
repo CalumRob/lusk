@@ -2,29 +2,32 @@
 # Publication de la Forme commune en base v2 (ADR-0053, #1356 PR2) : le seul
 # chemin fichier → base. `publish <resource>` remplace une ressource en UNE
 # transaction, après validation complète du fichier par le lecteur PR1
-# (`lire_forme_commune()`, qui applique la même validation que l'écrivain —
-# aucune validation propre ici, sauf les faits de liaison à la base vivante :
-# version de référence, Ensemble de cibles, dictionnaire des statuts).
+# (`lire_forme_commune()`, forme alignée — aucune validation propre ici, sauf
+# les faits de liaison à la base vivante : version de référence, Ensemble de
+# cibles, dictionnaire des statuts).
 #
 # Adaptation au schéma canonique (`inst/extdata/v2-schema.sql`, appliqué par
 # `installer_schema_v2()`, l'unique applier) :
 #   - `coordinate text[]` porte les clés PRÉFIXÉES par leur axe
 #     (`typequ:A104`) : le préfixe est ajouté ICI, le seul endroit ;
 #   - les mots de Statut de Cellule deviennent des codes `smallint` lus dans
-#     `cellule_status` (jamais codés en dur) ;
+#     `cellule_status` (jamais codés en dur), par matrice entière ;
 #   - les jeux de sources du descripteur deviennent des lignes
-#     `source_version` + `source_set`/`source_set_member`, dédupliquées par
-#     contenu de jeu.
+#     `source_version` + `source_set`/`source_set_member`, dédupliqués par
+#     contenu de jeu — sur les quelques jeux DISTINCTS du fichier, jamais
+#     par cellule.
 #
 # Transfert des cellules : table de staging TEMPORAIRE alimentée par COPY
-# (littéraux de tableaux PostgreSQL en texte, nombres formatés en "%.17g" —
-# aller-retour exact vers float8, prouvé par les tests), puis un seul
-# INSERT…SELECT qui caste les littéraux. Aucun pivot ni formatage SQL des
-# valeurs : le fichier est déjà large et aligné.
+# (littéraux de tableaux PostgreSQL construits matriciellement par tranches
+# de lignes, nombres en "%.17g" — aller-retour exact vers float8), puis un
+# seul INSERT…SELECT qui caste les littéraux. Aucun travail par cellule :
+# le coût est vectoriel en R et en COPY, ce qui rend la taille AEDAR
+# tenable (preuve palier lent 1/10 dans pipeline/slow-tests/).
 #
-# `lire_ressource_v2()` est l'unique lecteur de la base publiée : il
-# reconstruit la même table longue que `lire_forme_commune()` (même
-# validation partagée) pour prouver l'aller-retour exact de la note §7.
+# `lire_ressource_v2()` est l'unique lecteur de la base publiée : il lit les
+# lignes en matrices et rend la même forme alignée que
+# `lire_forme_commune()` (même validation partagée) pour prouver
+# l'aller-retour exact de la note §7.
 
 fail_v2 <- function(...) stop("Publication v2 : ", ..., call. = FALSE)
 
@@ -91,9 +94,6 @@ chemin_schema_v2 <- function() {
 
 installer_schema_v2 <- function(con, chemin = chemin_schema_v2()) {
   lignes <- readLines(chemin, warn = FALSE)
-  # Les commentaires de ligne pleine ne portent aucun SQL ; les retirer rend
-  # le découpage « un énoncé par ligne finissant en ; » sûr pour ce fichier
-  # canonique (aucune chaîne ne contient « ;\n »).
   lignes <- lignes[!grepl("^\\s*--", lignes)]
   txt <- paste(lignes, collapse = "\n")
   enonces <- trimws(strsplit(txt, ";\n", fixed = TRUE)[[1]])
@@ -104,6 +104,9 @@ installer_schema_v2 <- function(con, chemin = chemin_schema_v2()) {
 }
 
 # --- Littéraux de tableaux PostgreSQL (staging COPY) ---------------------------
+# Versions vectorielles (un vecteur) et matricielles (une chaîne par ligne).
+# La version matricielle tokenise la matrice entière en un appel sprintf,
+# puis recolle chaque ligne — jamais de boucle par cellule.
 
 formater_tableau_float8 <- function(v) {
   if (!length(v)) return("{}")
@@ -125,10 +128,32 @@ formater_tableau_texte <- function(v) {
   paste0("{", paste(fmt, collapse = ","), "}")
 }
 
+lignes_litteral <- function(tokens_m) {
+  # tokens_m : matrice de chaînes déjà formatées (une par cellule).
+  paste0("{", apply(tokens_m, 1L, paste, collapse = ","), "}")
+}
+
+formater_matrice_float8 <- function(m) {
+  tok <- matrix(ifelse(is.na(m), "NULL", sprintf("%.17g", as.numeric(m))),
+                nrow = nrow(m), ncol = ncol(m))
+  lignes_litteral(tok)
+}
+
+formater_matrice_entier <- function(m) {
+  tok <- matrix(ifelse(is.na(m), "NULL", sprintf("%d", as.integer(m))),
+                nrow = nrow(m), ncol = ncol(m))
+  lignes_litteral(tok)
+}
+
+formater_matrice_texte <- function(m) {
+  echappe <- gsub("\\", "\\\\", m, fixed = TRUE)
+  echappe <- gsub('"', '\\"', echappe, fixed = TRUE)
+  tok <- matrix(ifelse(is.na(m), "NULL", paste0('"', echappe, '"')),
+                nrow = nrow(m), ncol = ncol(m))
+  lignes_litteral(tok)
+}
+
 # --- Égalité canonique des descripteurs ---------------------------------------
-# Comparaison sémantique profonde : l'ordre des clés d'objet est libre (jsonb
-# réordonne), les entiers JSON reviennent en numériques, null devient un
-# sentinelle unique.
 
 canon_descripteur_v2 <- function(x) {
   if (is.null(x)) return("__null__")
@@ -190,8 +215,6 @@ resoudre_forme_v2 <- function(resource_id, hash = NULL,
 }
 
 # --- Faits vivants lus en base --------------------------------------------------
-# reference_info (version unique), Ensemble de cibles du descripteur (ordre
-# des membres = ordre des cibles), dictionnaire des statuts.
 
 contexte_v2 <- function(con, descripteur) {
   ref <- v2_lire(con, "SELECT version FROM reference_info WHERE id = 1")
@@ -231,12 +254,12 @@ date_texte_v2 <- function(x) {
 }
 
 # --- Publish --------------------------------------------------------------------
-
 # Publie le fichier Forme commune `chemin` (connexion déjà ouverte, schéma
 # déjà en search_path). Étapes : hash des octets, descripteur PR1, faits
-# vivants, lecture+validation PR1 contre l'ordre vivant, chemin rapide,
-# puis UNE transaction (dictionnaires de sources, ressource, DELETE +
-# staging COPY + INSERT des cellules). `dry_run` s'arrête avant toute
+# vivants, lecture+validation PR1 (forme alignée) contre l'ordre vivant,
+# chemin rapide, puis UNE transaction (dictionnaires de sources sur les
+# jeux distincts, matrice des codes, ressource, DELETE + staging COPY par
+# tranches de lignes + INSERT des cellules). `dry_run` s'arrête avant toute
 # écriture. Retour : reçu (list).
 publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
                              resource_id_attendu = NULL, dry_run = FALSE) {
@@ -279,23 +302,21 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
             " », la base vivante sur « ", ctx$version_vivante, " »")
   }
   # La validation complète du fichier, contre l'ordre vivant du jeu :
-  # c'est lire_forme_commune (PR1) qui tranche, rien d'autre.
-  long <- lire_forme_commune(chemin, ctx$ordre_cibles)
+  # c'est lire_forme_commune (forme alignée) qui tranche, rien d'autre.
+  canon <- lire_forme_commune(chemin, ctx$ordre_cibles)
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   nb_cibles <- length(ctx$ordre_cibles)
-  ncombo <- nrow(long) %/% nb_cibles
-  if (!identical(descripteur$resource_id, desc_brut$resource_id)) {
-    fail_v2("resource_id du descripteur incohérent")
-  }
+  ncombo <- nrow(canon$combos)
   recu <- list(resource_id = descripteur$resource_id, hash = hash,
                chemin = chemin, lignes = ncombo,
                elements = ncombo * nb_cibles,
                reference_version = descripteur$reference_version,
                dry_run = isTRUE(dry_run), deja_publie = FALSE)
-  # Statuts : chaque mot du fichier doit exister dans le dictionnaire vivant.
-  mots_db <- unname(ctx$codes_statut[long$statut])
-  if (anyNA(mots_db)) {
-    mot <- unique(long$statut[is.na(mots_db)])[[1]]
+  # Statuts : codes matriciels lus dans le dictionnaire vivant.
+  codes_m <- matrix(unname(ctx$codes_statut[as.vector(canon$statuts)]),
+                    nrow = nrow(canon$statuts), ncol = ncol(canon$statuts))
+  if (anyNA(codes_m)) {
+    mot <- unique(as.vector(canon$statuts)[is.na(as.vector(codes_m))])[[1]]
     fail_v2("Statut de Cellule « ", mot,
             " » absent du dictionnaire cellule_status de la base")
   }
@@ -325,21 +346,8 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
     return(invisible(recu))
   }
 
-  # Dictionnaire des versions de sources du descripteur (source_sets =>
-  # versions), dans l'ordre du fichier.
-  versions_desc <- lapply(desc_brut$sources, function(s) {
-    list(source_id = champ_json(s, "source_id"),
-         vintage_id = champ_json(s, "vintage_id"),
-         observation_date = champ_json(s, "observation_date"),
-         publication_date = champ_json(s, "publication_date"),
-         license = champ_json(s, "license"),
-         attribution = champ_json(s, "attribution"))
-  })
-  # Jeux de sources par cellule (ids de versions résolus en transaction).
-  cle_triplet <- function(b) paste(b$source_id, b$vintage_id, sep = "\r")
-  jeux_cellules <- lapply(long$provenance, function(b) {
-    sort(unique(cle_triplet(b)))
-  })
+  sources_canon <- canon$descripteur$sources
+  jeux_canon <- canon$descripteur$source_sets
 
   DBI::dbBegin(con)
   ouverte <- TRUE
@@ -355,22 +363,18 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
                                    existant_v$vintage_id))
     prochain_id <- if (nrow(existant_v)) max(as.integer(
       existant_v$source_version_id)) else 0L
-    id_de <- stats::setNames(integer(0), character(0))
-    for (v in versions_desc) {
-      if (anyNA(v$source_id) || !nzchar(v$source_id) ||
-          anyNA(v$vintage_id) || !nzchar(v$vintage_id)) {
-        fail_v2("source sans source_id/vintage_id dans le descripteur")
-      }
+    id_version_canon <- integer(nrow(sources_canon))
+    for (i in seq_len(nrow(sources_canon))) {
+      v <- sources_canon[i, ]
       cle <- cle_v(v$source_id, v$vintage_id)
       if (cle %in% names(map_v)) {
         ligne <- existant_v[match(unname(map_v[cle]),
                                   existant_v$source_version_id), ]
         faits_ok <- identical(
           if (is.na(ligne$od[[1]])) NA_character_ else ligne$od[[1]],
-          if (is.na(v$observation_date)) NA_character_ else v$observation_date) &&
+          date_texte_v2(v$observation_date)) &&
           identical(if (is.na(ligne$pd[[1]])) NA_character_ else ligne$pd[[1]],
-                    if (is.na(v$publication_date)) NA_character_ else
-                      v$publication_date) &&
+                    date_texte_v2(v$publication_date)) &&
           identical(if (is.na(ligne$license[[1]])) NA_character_ else
                       ligne$license[[1]],
                     if (is.na(v$license)) NA_character_ else v$license) &&
@@ -383,43 +387,26 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
                   v$source_id, ", ", v$vintage_id,
                   ") : faits différents du descripteur")
         }
-        id_de[cle] <- unname(map_v[cle])
+        id_version_canon[i] <- unname(map_v[cle])
       } else {
         prochain_id <- prochain_id + 1L
         if (prochain_id > 32767L) {
           fail_v2("dictionnaire source_version épuisé (smallint)")
-        }
-        d_obs <- suppressWarnings(as.Date(v$observation_date,
-                                          format = "%Y-%m-%d"))
-        if (!is.na(v$observation_date) && is.na(d_obs)) {
-          fail_v2("observation_date invalide pour (", v$source_id,
-                  ") : ", v$observation_date)
-        }
-        d_pub <- suppressWarnings(as.Date(v$publication_date,
-                                          format = "%Y-%m-%d"))
-        if (!is.na(v$publication_date) && is.na(d_pub)) {
-          fail_v2("publication_date invalide pour (", v$source_id,
-                  ") : ", v$publication_date)
         }
         v2_executer(con, paste0(
           "INSERT INTO source_version (source_version_id, source_id, ",
           "vintage_id, observation_date, publication_date, license, ",
           "attribution) VALUES ($1,$2,$3,$4::date,$5::date,$6,$7)"),
           list(as.integer(prochain_id), v$source_id, v$vintage_id,
-               if (is.na(d_obs)) NA_character_ else format(d_obs),
-               if (is.na(d_pub)) NA_character_ else format(d_pub),
+               date_texte_v2(v$observation_date),
+               date_texte_v2(v$publication_date),
                if (is.na(v$license)) NA_character_ else v$license,
                if (is.na(v$attribution)) NA_character_ else v$attribution))
         map_v[cle] <- prochain_id
-        id_de[cle] <- prochain_id
+        id_version_canon[i] <- prochain_id
       }
     }
-    id_triplet <- function(cle) {
-      id <- unname(map_v[cle])
-      if (is.na(id)) fail_v2("triplet de source hors descripteur : ", cle)
-      id
-    }
-    # Jeux de sources : dédupliqués par contenu (ids de versions triés).
+    # Jeux distincts du fichier (une poignée) : dédupliqués par contenu DB.
     cle_jeu <- function(ids) paste(sort(as.integer(ids)), collapse = ",")
     precedents <- v2_lire(con, paste0(
       "SELECT s.source_set_id, m.source_version_id FROM source_set s ",
@@ -433,10 +420,10 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
       }
     }
     prochain_jeu <- if (length(map_jeu)) max(unlist(map_jeu)) else 0L
-    jeux_ids_cellules <- integer(length(jeux_cellules))
-    for (si in seq_along(jeux_cellules)) {
-      ids <- sort(unique(vapply(jeux_cellules[[si]], id_triplet, 0L)))
-      cle <- cle_jeu(ids)
+    id_jeu_canon <- integer(length(jeux_canon))
+    for (j in seq_along(jeux_canon)) {
+      ids_db <- sort(id_version_canon[jeux_canon[[j]]])
+      cle <- cle_jeu(ids_db)
       if (is.null(map_jeu[[cle]])) {
         prochain_jeu <- prochain_jeu + 1L
         if (prochain_jeu > 32767L) {
@@ -444,7 +431,7 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
         }
         v2_executer(con, "INSERT INTO source_set (source_set_id) VALUES ($1)",
                     list(as.integer(prochain_jeu)))
-        for (id in ids) {
+        for (id in ids_db) {
           v2_executer(con, paste0(
             "INSERT INTO source_set_member (source_set_id, ",
             "source_version_id) VALUES ($1,$2)"),
@@ -452,8 +439,11 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
         }
         map_jeu[[cle]] <- prochain_jeu
       }
-      jeux_ids_cellules[si] <- as.integer(map_jeu[[cle]])
+      id_jeu_canon[j] <- as.integer(map_jeu[[cle]])
     }
+    ids_m <- matrix(id_jeu_canon[as.vector(canon$source_set_indexes)],
+                    nrow = nrow(canon$source_set_indexes),
+                    ncol = ncol(canon$source_set_indexes))
     # Ligne resource d'abord (FK des cellules), puis remplacement des cellules.
     descriptor_txt <- paste(readLines(descripteur_chemin, warn = FALSE),
                             collapse = "\n")
@@ -474,40 +464,35 @@ publier_forme_v2 <- function(con, chemin, hash_attendu = NULL,
            as.character(ncombo), as.character(ncombo * nb_cibles)))
     v2_executer(con, "DELETE FROM cell WHERE resource_id = $1",
                 list(descripteur$resource_id))
-    # Staging COPY par tranches de lignes, puis INSERT…SELECT avec casts.
+    # Staging COPY par tranches de lignes entières, littéraux matriciels.
     v2_executer(con, paste0(
       "CREATE TEMP TABLE v2_staging_cell (coordinate text, ",
       "\"values\" text, numerators text, denominators text, ",
       "statuses text, source_set_ids text) ON COMMIT DROP"))
-    combo_de <- rep(seq_len(ncombo), each = nb_cibles)
-    lignes_combo <- split(seq_len(nrow(long)), combo_de)
     fabrique_chunk <- function(idx) {
-      coords <- character(length(idx))
+      if (length(noms_axes)) {
+        mat_axes <- as.matrix(canon$combos[idx, noms_axes, drop = FALSE])
+        storage.mode(mat_axes) <- "character"
+        elems <- matrix(paste0(rep(noms_axes, each = length(idx)), ":",
+                               as.vector(mat_axes)),
+                        nrow = length(idx), ncol = length(noms_axes))
+        coords <- formater_matrice_texte(elems)
+      } else {
+        coords <- rep("{}", length(idx))
+      }
       vals <- rep(NA_character_, length(idx))
       nums <- rep(NA_character_, length(idx))
       dens <- rep(NA_character_, length(idx))
-      sts <- character(length(idx))
-      srcs <- character(length(idx))
-      for (k in seq_along(idx)) {
-        i <- idx[k]
-        lignes <- lignes_combo[[i]]
-        coord <- if (length(noms_axes)) {
-          paste0(noms_axes, ":",
-                 vapply(noms_axes, function(nm)
-                   as.character(long[[nm]][lignes[1]]), ""))
-        } else character(0)
-        coords[k] <- formater_tableau_texte(coord)
-        if (isTRUE(descripteur$composable)) {
-          nums[k] <- formater_tableau_float8(long$numerateur[lignes])
-          dens[k] <- formater_tableau_float8(long$denominateur[lignes])
-        } else {
-          vals[k] <- formater_tableau_float8(long$valeur[lignes])
-        }
-        sts[k] <- formater_tableau_entier(mots_db[lignes])
-        srcs[k] <- formater_tableau_entier(jeux_ids_cellules[lignes])
+      if (isTRUE(descripteur$composable)) {
+        nums <- formater_matrice_float8(canon$numerateurs[idx, , drop = FALSE])
+        dens <- formater_matrice_float8(canon$denominators[idx, , drop = FALSE])
+      } else {
+        vals <- formater_matrice_float8(canon$valeurs[idx, , drop = FALSE])
       }
       data.frame(coordinate = coords, values = vals, numerators = nums,
-                 denominators = dens, statuses = sts, source_set_ids = srcs,
+                 denominators = dens,
+                 statuses = formater_matrice_entier(codes_m[idx, , drop = FALSE]),
+                 source_set_ids = formater_matrice_entier(ids_m[idx, , drop = FALSE]),
                  stringsAsFactors = FALSE)
     }
     pas <- 1000L
@@ -565,9 +550,37 @@ publier_ressource_v2 <- function(resource_id, hash = NULL,
 }
 
 # --- Lecteur de la base publiée -------------------------------------------------
-# Reconstruit la table longue depuis cell + dictionnaires et lui applique la
-# validation partagée PR1 : même forme de retour que lire_forme_commune
-# (provenance en colonne liste), plus le descripteur relu en base.
+# Lit les lignes en matrices et rend la forme alignée canonique (même
+# validation que le fichier), le descripteur JSON relu en base et le hash.
+# Les tableaux numériques/statuts reviennent en texte littéral PG
+# (`array::text`) découpé vectoriellement ; seules les coordonnées (texte)
+# passent par to_json, une analyse par ligne de combinaison.
+
+# Colonne de tableaux littéraux PG ("{a,b,NULL}") → matrice (lignes = entrées).
+# Les lignes entièrement NULL (NA_character_) restent NA dans la matrice.
+matrice_depuis_litteraux <- function(txts, nb, colonne, garder_entier = FALSE) {
+  out <- matrix(NA_real_, nrow = length(txts), ncol = nb)
+  presents <- !is.na(txts)
+  if (any(presents)) {
+    corps <- sub("^\\{", "", sub("\\}$", "", txts[presents]))
+    toks <- strsplit(corps, ",", fixed = TRUE)
+    if (any(lengths(toks) != nb)) {
+      fail_v2("tableau ", colonne,
+              " en base non aligné sur l'Ensemble de cibles")
+    }
+    vals <- unlist(toks, use.names = FALSE)
+    vals[vals == "NULL"] <- NA_character_
+    out[presents, ] <- matrix(suppressWarnings(as.numeric(vals)),
+                              ncol = nb, byrow = TRUE)
+  }
+  if (garder_entier) {
+    m <- matrix(suppressWarnings(as.integer(out)), nrow = nrow(out),
+                ncol = ncol(out))
+    m
+  } else {
+    out
+  }
+}
 
 lire_ressource_v2 <- function(con, resource_id) {
   res <- v2_lire(con, paste0(
@@ -600,117 +613,120 @@ lire_ressource_v2 <- function(con, resource_id) {
     "WHERE m.target_set_id = $1 ORDER BY m.set_position"),
     list(as.integer(res$target_set_id[[1]])))
   ordre_cibles <- as.character(membres$territory_id)
-  statuts <- v2_lire(con,
-                     "SELECT code, label FROM cellule_status ORDER BY code")
-  label_de <- stats::setNames(as.character(statuts$label),
-                              as.integer(statuts$code))
-  versions <- v2_lire(con, paste0(
-    "SELECT source_version_id, source_id, vintage_id, observation_date, ",
-    "publication_date, license, attribution FROM source_version"))
-  membres_src <- v2_lire(con,
-                         "SELECT source_set_id, source_version_id FROM source_set_member")
-  bloc_de <- function(set_id) {
-    ids <- as.integer(membres_src$source_version_id[
-      as.integer(membres_src$source_set_id) == set_id])
-    if (!length(ids) || anyNA(match(ids, versions$source_version_id))) {
-      fail_v2("jeu de sources incohérent en base (set ", set_id, ")")
-    }
-    bloc <- data.frame(
-      source_id = as.character(versions$source_id[
-        match(ids, versions$source_version_id)]),
-      vintage_id = as.character(versions$vintage_id[
-        match(ids, versions$source_version_id)]),
-      observation_date = as.Date(versions$observation_date[
-        match(ids, versions$source_version_id)]),
-      publication_date = as.Date(versions$publication_date[
-        match(ids, versions$source_version_id)]),
-      license = as.character(versions$license[
-        match(ids, versions$source_version_id)]),
-      attribution = as.character(versions$attribution[
-        match(ids, versions$source_version_id)]),
-      stringsAsFactors = FALSE)
-    bloc <- bloc[order(bloc$source_id, bloc$vintage_id,
-                       method = "radix"), , drop = FALSE]
-    rownames(bloc) <- NULL
-    bloc
-  }
+  nb <- length(ordre_cibles)
+  statuts_db <- v2_lire(con,
+                        "SELECT code, label FROM cellule_status ORDER BY code")
+  label_de <- stats::setNames(as.character(statuts_db$label),
+                              as.integer(statuts_db$code))
   cellules <- v2_lire(con, paste0(
-    "SELECT to_json(c.coordinate) AS coord, to_json(c.\"values\") AS vals, ",
-    "to_json(c.numerators) AS nums, to_json(c.denominators) AS dens, ",
-    "to_json(c.statuses) AS sts, to_json(c.source_set_ids) AS sids ",
+    "SELECT to_json(c.coordinate) AS coord, ",
+    "c.\"values\"::text AS vals, c.numerators::text AS nums, ",
+    "c.denominators::text AS dens, c.statuses::text AS sts, ",
+    "c.source_set_ids::text AS sids ",
     "FROM cell c WHERE c.resource_id = $1"),
     list(resource_id))
-  parse_tab <- function(txt, type) {
-    if (is.na(txt)) return(NULL)
-    v <- jsonlite::fromJSON(txt, simplifyVector = TRUE)
-    if (type == "texte") {
-      if (is.list(v) && !length(v)) return(character(0))
-      return(as.character(v))
-    }
-    if (type == "entier") return(as.integer(v))
-    as.numeric(v)
-  }
-  noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
-  nb <- length(ordre_cibles)
-  lignes_liste <- list()
-  for (i in seq_len(nrow(cellules))) {
-    coord <- parse_tab(as.character(cellules$coord[[i]]), "texte")
-    vals <- parse_tab(as.character(cellules$vals[[i]]), "nombre")
-    nums <- parse_tab(as.character(cellules$nums[[i]]), "nombre")
-    dens <- parse_tab(as.character(cellules$dens[[i]]), "nombre")
-    sts <- parse_tab(as.character(cellules$sts[[i]]), "entier")
-    sids <- parse_tab(as.character(cellules$sids[[i]]), "entier")
-    if (!identical(length(coord), length(noms_axes)) ||
-        !identical(length(sts), nb) || !identical(length(sids), nb)) {
-      fail_v2("cellule incohérente en base pour « ", resource_id, " »")
-    }
-    if (isTRUE(descripteur$composable)) {
-      if (!is.null(vals) || is.null(nums) || is.null(dens) ||
-          !identical(length(nums), nb) || !identical(length(dens), nb)) {
-        fail_v2("Composantes incohérentes en base pour « ",
-                resource_id, " »")
-      }
-    } else if (is.null(vals) || !is.null(nums) || !is.null(dens) ||
-               !identical(length(vals), nb)) {
-      fail_v2("valeurs incohérentes en base pour « ", resource_id, " »")
-    }
-    bare <- character(0)
-    if (length(coord)) {
-      pos <- regexpr(":", coord, fixed = TRUE)
-      if (any(pos < 1L) ||
-          !identical(substr(coord, 1, pos - 1), noms_axes)) {
-        fail_v2("coordonnées incohérentes en base pour « ",
-                resource_id, " » : ", paste(coord, collapse = ","))
-      }
-      bare <- substr(coord, pos + 1, nchar(coord))
-    }
-    bloc_ligne <- data.frame(cible = ordre_cibles,
-                             stringsAsFactors = FALSE)
-    for (ax in seq_along(noms_axes)) {
-      bloc_ligne[[noms_axes[ax]]] <- rep(bare[ax], nb)
-    }
-    if (isTRUE(descripteur$composable)) {
-      bloc_ligne$numerateur <- nums
-      bloc_ligne$denominateur <- dens
-    } else {
-      bloc_ligne$valeur <- vals
-    }
-    mots <- unname(label_de[as.character(sts)])
-    if (anyNA(mots)) {
-      fail_v2("code de statut inconnu en base pour « ",
-              resource_id, " »")
-    }
-    bloc_ligne$statut <- mots
-    bloc_ligne$provenance <- lapply(sids, bloc_de)
-    lignes_liste[[i]] <- bloc_ligne
-  }
-  if (!length(lignes_liste)) {
+  if (!nrow(cellules)) {
     fail_v2("ressource sans cellules en base : « ", resource_id, " »")
   }
-  long <- do.call(rbind, lignes_liste)
-  reconstruit <- valider_forme_commune(long, descripteur, ordre_cibles)
-  list(resource_id = resource_id, cellules = tibble::as_tibble(reconstruit$long),
-       descripteur = desc_db,
+  noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
+  # Coordonnées nue par ligne (le préfixe d'axe est retiré et vérifié).
+  bare_mat <- NULL
+  if (length(noms_axes)) {
+    coords <- lapply(as.character(cellules$coord), function(txt) {
+      if (is.na(txt)) return(NULL)
+      v <- jsonlite::fromJSON(txt, simplifyVector = TRUE)
+      if (is.list(v)) v <- unlist(v)
+      as.character(v)
+    })
+    if (any(vapply(coords, length, 0L) != length(noms_axes))) {
+      fail_v2("coordonnées incohérentes en base pour « ", resource_id, " »")
+    }
+    mat <- do.call(rbind, coords)
+    pos <- regexpr(":", mat, fixed = TRUE)
+    if (any(pos < 1L)) {
+      fail_v2("coordonnées incohérentes en base pour « ", resource_id, " »")
+    }
+    prefixes <- matrix(substr(mat, 1, pos - 1), nrow = nrow(mat),
+                       ncol = ncol(mat))
+    if (any(prefixes != rep(noms_axes, each = nrow(mat)))) {
+      fail_v2("coordonnées incohérentes en base pour « ", resource_id, " »")
+    }
+    bare_mat <- matrix(substr(mat, pos + 1, nchar(mat)), nrow = nrow(mat),
+                       ncol = ncol(mat))
+    combos <- tibble::as_tibble(data.frame(
+      lapply(seq_len(ncol(bare_mat)), function(j) bare_mat[, j]),
+      stringsAsFactors = FALSE))
+    names(combos) <- noms_axes
+  } else {
+    combos <- data.frame(row.names = seq_len(nrow(cellules)))
+  }
+  sts_txt <- as.character(cellules$sts)
+  codes_m <- matrice_depuis_litteraux(sts_txt, nb, "statuses",
+                                      garder_entier = TRUE)
+  mots_vec <- unname(label_de[as.character(as.vector(codes_m))])
+  if (anyNA(mots_vec)) {
+    fail_v2("code de statut inconnu en base pour « ", resource_id, " »")
+  }
+  statuts_m <- matrix(mots_vec, nrow = nrow(codes_m), ncol = ncol(codes_m))
+  sids_m <- matrice_depuis_litteraux(as.character(cellules$sids), nb,
+                                     "source_set_ids", garder_entier = TRUE)
+  # Jeux DB → index de jeux du descripteur, via les versions de sources.
+  versions_db <- v2_lire(con, paste0(
+    "SELECT source_version_id, source_id, vintage_id FROM source_version"))
+  membres_db <- v2_lire(con, paste0(
+    "SELECT source_set_id, source_version_id FROM source_set_member"))
+  sources_desc <- sources_depuis_json(desc_db$sources)
+  cle_desc <- paste(sources_desc$source_id, sources_desc$vintage_id,
+                    sep = "\r")
+  id_db_de <- stats::setNames(as.integer(versions_db$source_version_id),
+                              paste(versions_db$source_id,
+                                    versions_db$vintage_id, sep = "\r"))
+  id_desc <- unname(id_db_de[cle_desc])
+  if (anyNA(id_desc)) {
+    fail_v2("source du descripteur absente du dictionnaire en base pour « ",
+            resource_id, " »")
+  }
+  jeux_desc <- jeux_depuis_json(desc_db$source_sets)
+  cle_jeu_de <- stats::setNames(
+    seq_along(jeux_desc),
+    vapply(jeux_desc, function(s) paste(sort(id_desc[s]), collapse = ","),
+           ""))
+  membres_par_set <- split(as.integer(membres_db$source_version_id),
+                           as.integer(membres_db$source_set_id))
+  index_de_set_db <- stats::setNames(integer(0), character(0))
+  # Seuls les jeux réellement utilisés par CETTE ressource sont traduits :
+  # la base peut porter les jeux d'autres ressources, hors descripteur ici.
+  for (nm in unique(as.character(as.vector(sids_m)))) {
+    cle <- paste(sort(membres_par_set[[nm]]), collapse = ",")
+    j <- unname(cle_jeu_de[cle])
+    if (is.na(j)) {
+      fail_v2("jeu de sources en base hors descripteur pour « ",
+              resource_id, " »")
+    }
+    index_de_set_db[nm] <- j
+  }
+  vec_sids <- as.vector(sids_m)
+  indexes_vec <- unname(index_de_set_db[as.character(vec_sids)])
+  if (anyNA(indexes_vec)) {
+    fail_v2("source_set_id inconnu en base pour « ", resource_id, " »")
+  }
+  indexes_m <- matrix(as.integer(indexes_vec), nrow = nrow(sids_m),
+                      ncol = ncol(sids_m))
+  forme_brute <- list(
+    descripteur = list(sources = sources_desc, source_sets = jeux_desc),
+    combos = combos, statuts = statuts_m,
+    source_set_indexes = indexes_m)
+  if (isTRUE(descripteur$composable)) {
+    forme_brute$numerateurs <- matrice_depuis_litteraux(
+      as.character(cellules$nums), nb, "numerators")
+    forme_brute$denominators <- matrice_depuis_litteraux(
+      as.character(cellules$dens), nb, "denominators")
+  } else {
+    forme_brute$valeurs <- matrice_depuis_litteraux(
+      as.character(cellules$vals), nb, "values")
+  }
+  canon <- valider_forme_commune(forme_brute, descripteur, ordre_cibles)
+  list(resource_id = resource_id, forme = canon, descripteur = desc_db,
        content_hash = as.character(res$content_hash[[1]]),
        reference_version = as.character(res$reference_version[[1]]),
        ordre_cibles = ordre_cibles,

@@ -1,7 +1,7 @@
 # forme_commune ------------------------------------------------------------------
-# La Forme commune (ADR-0053, #1356 PR1) : la forme unique dans laquelle un
-# producteur remet une ressource. Contrat du fichier (voir aussi
-# pipeline/inst/extdata/forme-commune.md) :
+# La Forme commune (ADR-0053, #1356 PR1, refondue alignée PR2) : la forme
+# unique dans laquelle un producteur remet une ressource. Contrat du fichier
+# (voir aussi pipeline/inst/extdata/forme-commune.md) :
 #   - un Parquet, une ligne par combinaison de coordonnées valide, colonnes
 #     d'axes (clé nue, le nom de colonne est l'axe) puis listes alignées à
 #     l'ordre des cibles : `values` (non composable) ou `numerators` +
@@ -9,40 +9,54 @@
 #     Cellule), `source_set_indexes` (1-based dans descripteur$source_sets).
 #   - un descripteur JSON `<hash>.descriptor.json` à côté : les faits seuls
 #     (resource_id, unit, composable, axes, valid_combinations, target_set,
-#     sources, source_sets, reference_version). Aucun libellé, thème,
-#     direction ni forme. La provenance d'une cellule est un ENSEMBLE de
-#     versions de sources : `sources` liste les versions, chaque entrée de
-#     `source_sets` est la liste triée des index de sources d'un jeu.
+#     sources, source_sets, reference_version).
 #   - dans la base v2, `coordinate text[]` porte les clés préfixées par l'axe
-#     (« typequ:A104 ») ; le préfixe est ajouté par `publish` (PR2), jamais ici :
-#     le Parquet et le descripteur ne connaissent que la clé nue.
-# L'écrivain prend une table longue (une ligne par cible × combinaison),
-# valide tout, trie, pivote en listes alignées et écrit sous
-# <repertoire>/<resource_id>/<hash>.parquet (+ .descriptor.json). Le hash
-# couvre les deux fichiers : SHA-256 des octets du Parquet suivis des octets
-# du JSON du descripteur, dans cet ordre — un descripteur corrigé à données
-# égales obtient donc un nouveau hash. Les poses passent par ecrire_atomique()
-# (download.R) en mode jamais écraser : un fichier publié n'est jamais
-# remplacé ni supprimé ; les staging temporaires sont retirés sur refus.
-# `courant.txt` n'est qu'un pointeur local de convenance, écrit atomiquement ;
-# la forme reproductible est `publish` avec un hash explicite.
-# Le lecteur lire_forme_commune() reconstruit la table longue depuis le
-# fichier et le descripteur, puis lui applique la MÊME validation que
-# l'écrivain (valider_forme_commune) : le futur `publish` (PR2) le réutilise
-# tel quel et n'a aucune validation propre. Le lecteur exige l'ordre des
-# cibles, car les listes sont positionnelles (les identifiants vivent dans
-# la Référence territoriale).
+#     (« typequ:A104 ») ; le préfixe est ajouté par `publish`, jamais ici.
+#
+# FORME CANONIQUE EN MÉMOIRE = la forme ALIGNÉE, celle du fichier et de la
+# ligne de base : une ligne par combinaison, les nombres en matrices
+# (lignes = combinaisons dans l'ordre déclaré, colonnes = cibles dans
+# l'ordre du jeu), les statuts en matrice de mots, les index de jeux de
+# sources en matrice d'entiers, plus le descripteur complet (sources en
+# tableau, source_sets en liste de vecteurs d'index). Tout le gros volume
+# (validation, écriture du Parquet, publication) travaille sur cette forme
+# avec des opérations vectorisées sur les colonnes délistées — aucun travail
+# par cellule, aucun tableau de données par cellule. C'est ce qui rend la
+# taille AEDAR (93 M cellules) tenable : la validation est en O(cells) C,
+# pas en O(cells) interprétée.
+#
+# Entrées de l'écrivain `ecrire_forme_commune()` :
+#   - la forme alignée directement (liste canonique ci-dessus, ou tableau
+#     aligné à colonnes matricielles/listées) — le chemin des gros volumes ;
+#   - une table LONGUE de convenance producteur (une ligne par cible ×
+#     combinaison), pivotée UNE fois en aligné par un tri vectoriel. Sa
+#     provenance est déclarée vectoriellement : le descripteur d'entrée
+#     porte `sources` (un tableau, une ligne par version) et `source_sets`
+#     (liste de vecteurs d'index dans `sources`, ou liste nommée), et chaque
+#     ligne longue nomme son jeu dans la colonne entière `jeu` (index dans
+#     `source_sets`, ou nom si la liste est nommée). Jamais de tableau par
+#     cellule.
+# Le hash couvre les deux fichiers : SHA-256 des octets du Parquet suivis
+# des octets du JSON du descripteur. Les poses passent par ecrire_atomique()
+# en mode jamais écraser. `courant.txt` n'est qu'un pointeur local.
+# `lire_forme_commune()` rend la forme alignée validée (même validation que
+# l'écrivain — une seule implémentation, réutilisée par `publish`).
+# `forme_longue()` déplie une forme alignée en table longue pour les
+# petits consommateurs/tests seulement.
+# Le lecteur exige l'ordre des cibles, car les listes sont positionnelles
+# (les identifiants vivent dans la Référence territoriale).
 
 # Le vocabulaire du Statut de Cellule : les cinq mots de l'app
 # (app/src/payload/celluleStatus.ts), en un seul endroit côté R.
 STATUTS_DE_CELLULE <- c("measured", "suppressed", "not_available", "unsupported",
                         "not_published")
 
-COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "values",
+COLONNES_RESERVEES_FORME <- c("cible", "target_id", "valeur", "valeurs", "values",
   "numerateur", "numerators", "denominateur", "denominators", "statut",
-  "statuses", "provenance", "source_id", "vintage_id", "observation_date",
-  "publication_date", "license", "attribution", "source_indexes",
-  "source_set_indexes", "source_sets", "reference_version")
+  "statuts", "statuses", "provenance", "jeu", "source_id", "vintage_id",
+  "observation_date", "publication_date", "license", "attribution",
+  "source_indexes", "source_set_indexes", "source_sets", "sources",
+  "reference_version")
 
 fail_forme <- function(...) stop("Forme commune : ", ..., call. = FALSE)
 
@@ -71,8 +85,10 @@ valider_ordre_cibles <- function(ordre_cibles) {
   ordre_cibles
 }
 
-# Descripteur : champs exacts, axes bien formés, blocs de combinaisons valides.
-# Retourne une copie normalisée (clés en character, blocs en listes nommées).
+# Descripteur de base : champs exacts, axes bien formés, blocs de combinaisons
+# valides. Retourne une copie normalisée. (Les champs sources/source_sets du
+# descripteur COMPLET sont traités par descripteur_complet_entree() et la
+# validation de la forme, pas ici.)
 valider_descripteur_forme <- function(descripteur) {
   if (!is.list(descripteur)) fail_forme("le descripteur doit être une liste")
   champs <- c("resource_id", "unit", "composable", "axes", "valid_combinations",
@@ -222,105 +238,337 @@ colonne_date <- function(cellules, nom) {
   d
 }
 
-# La provenance : chaque cellule nomme un ENSEMBLE de versions de sources
-# (au moins une), en colonne liste `provenance` dont chaque élément est un
-# tableau source_id / vintage_id / observation_date (+ faits optionnels).
-# Forme d'entrée choisie : la liste-colonne garde une ligne par cellule
-# (même grille que les faits) sans dupliquer les clés cible × axe d'une
-# table séparée. Chaque triplet est complet et cohérent pour un même
-# (source, vintage) dans tout le fichier. Retourne le dictionnaire trié des
-# versions (le `sources` du descripteur) et, par ligne d'entrée, le jeu
-# trié des index de versions.
-extraire_provenance <- function(cellules) {
-  prov <- cellules$provenance
-  if (!is.list(prov) || length(prov) != nrow(cellules)) {
-    fail_forme("colonne provenance : liste d'un tableau par cellule attendue")
-  }
-  blocs <- list()
-  for (i in seq_len(nrow(cellules))) {
-    el <- prov[[i]]
-    if (!is.data.frame(el) || nrow(el) < 1L) {
-      fail_forme("provenance de la cellule ", i,
-                 " : ensemble non vide de versions attendu")
-    }
-    inconnues <- setdiff(names(el), c("source_id", "vintage_id",
-      "observation_date", "publication_date", "license", "attribution"))
-    if (length(inconnues)) {
-      fail_forme("provenance de la cellule ", i, " : colonne inconnue : ",
-                 paste(inconnues, collapse = ", "))
-    }
-    manquantes <- setdiff(c("source_id", "vintage_id", "observation_date"),
-                          names(el))
-    if (length(manquantes)) {
-      fail_forme("provenance de la cellule ", i, " : colonne manquante : ",
-                 paste(manquantes, collapse = ", "))
-    }
-    blocs[[i]] <- data.frame(
-      slot = i,
-      source_id = colonne_caractere(el, "source_id"),
-      vintage_id = colonne_caractere(el, "vintage_id"),
-      observation_date = colonne_date(el, "observation_date"),
-      publication_date = if ("publication_date" %in% names(el)) {
-        colonne_date(el, "publication_date")
-      } else rep(as.Date(NA), nrow(el)),
-      license = if ("license" %in% names(el)) {
-        colonne_caractere(el, "license")
-      } else rep(NA_character_, nrow(el)),
-      attribution = if ("attribution" %in% names(el)) {
-        colonne_caractere(el, "attribution")
-      } else rep(NA_character_, nrow(el)),
-      stringsAsFactors = FALSE
-    )
-  }
-  plat <- do.call(rbind, blocs)
-  if (anyNA(plat$source_id) || any(!nzchar(plat$source_id)) ||
-      anyNA(plat$vintage_id) || any(!nzchar(plat$vintage_id)) ||
-      any(grepl("\r", plat$source_id, fixed = TRUE)) ||
-      any(grepl("\r", plat$vintage_id, fixed = TRUE))) {
-    fail_forme("source_id et vintage_id sont requis (non vides) dans la provenance")
-  }
-  cle <- paste(plat$source_id, plat$vintage_id, sep = "\r")
-  fmt <- function(x) {
-    if (inherits(x, "Date")) format(x, "%Y-%m-%d") else as.character(x)
-  }
-  for (nom_champ in c("observation_date", "publication_date", "license",
-                      "attribution")) {
-    v <- fmt(plat[[nom_champ]])
-    for (k in unique(cle)) {
-      if (length(unique(v[cle == k])) > 1L) {
-        fail_forme("provenance incohérente pour (", plat$source_id[cle == k][1],
-                   ", ", plat$vintage_id[cle == k][1], ") : ", nom_champ,
-                   " contradictoires")
-      }
-    }
-  }
-  versions <- unique(plat[, c("source_id", "vintage_id", "observation_date",
-                              "publication_date", "license", "attribution")])
-  versions <- versions[order(versions$source_id, versions$vintage_id,
-                             method = "radix"), , drop = FALSE]
-  rownames(versions) <- NULL
-  idx_version <- match(cle, paste(versions$source_id, versions$vintage_id,
-                                  sep = "\r"))
-  jeux <- lapply(seq_len(nrow(cellules)), function(i) {
-    sort(unique(idx_version[plat$slot == i]))
-  })
-  list(versions = versions, jeux = jeux)
+date_ou_na <- function(d) if (length(d) != 1L || is.na(d)) NA else d
+
+# --- Descripteur complet (entrée) ----------------------------------------------
+# Sépare le descripteur d'entrée (avec sources/source_sets éventuels) en
+# descripteur de base validé + les deux pièces de provenance déclarées.
+descripteur_complet_entree <- function(descripteur) {
+  if (!is.list(descripteur)) fail_forme("le descripteur doit être une liste")
+  base <- descripteur[setdiff(names(descripteur),
+                              c("sources", "source_sets"))]
+  verifie <- valider_descripteur_forme(base)
+  list(base = verifie, sources = descripteur$sources,
+       source_sets = descripteur$source_sets)
 }
 
-# L'UNIQUE validation d'une Forme commune : cellules longues contre
-# descripteur (déjà validé) et ordre des cibles. L'écrivain l'applique à son
-# entrée, le lecteur à ce qu'il reconstruit du fichier — une seule
-# implémentation, celle que `publish` réutilisera via le lecteur. Rend les
-# cellules triées (combinaison déclarée, cible) et le dictionnaire de sources.
-valider_forme_commune <- function(cellules, descripteur, ordre_cibles) {
-  if (!is.data.frame(cellules) || nrow(cellules) < 1L) {
-    fail_forme("les cellules doivent être un tableau non vide")
+# --- Matrices depuis listes ou matrices ----------------------------------------
+# listes : liste de vecteurs ligne (longueur nb chacun, vérifié par lengths()
+# vectoriel) ; le remplissage par ligne est en C (unlist + byrow=TRUE).
+matrice_depuis_listes <- function(listes, nb, colonne) {
+  if (!is.list(listes) || is.data.frame(listes)) {
+    fail_forme("colonne « ", colonne,
+               " » : liste de vecteurs ou matrice attendue")
   }
+  if (any(lengths(listes) != nb)) {
+    fail_forme("les listes ", colonne,
+               " ne sont pas alignées sur l'ordre des cibles")
+  }
+  matrix(unlist(listes, use.names = FALSE), ncol = nb, byrow = TRUE)
+}
+
+matrice_depuis_entree <- function(x, nb, colonne, type) {
+  if (is.matrix(x)) {
+    if (ncol(x) != nb) {
+      fail_forme("les listes ", colonne,
+                 " ne sont pas alignées sur l'ordre des cibles")
+    }
+    m <- x
+  } else {
+    m <- matrice_depuis_listes(x, nb, colonne)
+  }
+  if (type == "nombre") {
+    if (!is.numeric(m)) {
+      fail_forme("colonne « ", colonne, " » : matrice numérique attendue")
+    }
+    storage.mode(m) <- "double"
+  } else if (type == "entier") {
+    m <- matrix(suppressWarnings(as.integer(m)), nrow = nrow(m),
+                ncol = ncol(m))
+  } else {
+    m <- matrix(as.character(m), nrow = nrow(m), ncol = ncol(m))
+  }
+  m
+}
+
+# --- Normalisation des sources (tableau) ---------------------------------------
+# Une ligne par version de source. Retourne le tableau trié (source_id,
+# vintage_id, ordre radix — l'ordre canonique du descripteur fichier) avec
+# dates en Date. Les faits optionnels absents deviennent NA.
+normaliser_sources_forme <- function(sources) {
+  if (!is.data.frame(sources) || nrow(sources) < 1L) {
+    fail_forme("sources : tableau des versions de sources requis ",
+               "(une ligne par version)")
+  }
+  inconnues <- setdiff(names(sources), c("source_id", "vintage_id",
+    "observation_date", "publication_date", "license", "attribution"))
+  if (length(inconnues)) {
+    fail_forme("sources : colonne(s) inconnue(s) : ",
+               paste(inconnues, collapse = ", "))
+  }
+  manquantes <- setdiff(c("source_id", "vintage_id", "observation_date"),
+                        names(sources))
+  if (length(manquantes)) {
+    fail_forme("sources : colonne(s) manquante(s) : ",
+               paste(manquantes, collapse = ", "))
+  }
+  complet <- function(nom, defaut) {
+    if (nom %in% names(sources)) sources[[nom]] else defaut
+  }
+  sid <- colonne_caractere(sources, "source_id")
+  vid <- colonne_caractere(sources, "vintage_id")
+  if (anyNA(sid) || any(!nzchar(sid)) || anyNA(vid) || any(!nzchar(vid)) ||
+      any(grepl("\r", sid, fixed = TRUE)) ||
+      any(grepl("\r", vid, fixed = TRUE))) {
+    fail_forme("source_id et vintage_id sont requis (non vides) dans sources")
+  }
+  cle <- paste(sid, vid, sep = "\r")
+  if (anyDuplicated(cle)) {
+    i <- which(duplicated(cle))[1]
+    fail_forme("version de source en double dans sources : (", sid[i], ", ",
+               vid[i], ") — une ligne par version, faits cohérents requis")
+  }
+  norm <- data.frame(
+    source_id = sid, vintage_id = vid,
+    observation_date = colonne_date(sources, "observation_date"),
+    publication_date = colonne_date(
+      list(publication_date = complet("publication_date",
+                                      rep(NA_character_, nrow(sources)))),
+      "publication_date"),
+    license = as.character(complet("license",
+                                   rep(NA_character_, nrow(sources)))),
+    attribution = as.character(complet("attribution",
+                                       rep(NA_character_, nrow(sources)))),
+    stringsAsFactors = FALSE)
+  norm <- norm[order(norm$source_id, norm$vintage_id,
+                     method = "radix"), , drop = FALSE]
+  rownames(norm) <- NULL
+  norm
+}
+
+# --- LA validation : forme ALIGNÉE contre descripteur de base + cibles -------
+# `forme` : liste alignée brute
+#   list(descripteur = list(sources = <tableau>, source_sets = <liste>),
+#        combos = <tableau des axes, une ligne par combinaison>,
+#        valeurs | numerateurs+denominateurs = <matrices ou listes de lignes>,
+#        statuts = <matrice ou liste de lignes de mots>,
+#        source_set_indexes = <matrice ou liste de lignes d'entiers>)
+# Toutes les vérifications sont vectorisées sur les cellules délistées.
+# Retourne la forme canonique : lignes de combinaisons dans l'ordre déclaré,
+# matrices, sources triées et réduites aux versions utilisées, jeux réduits
+# aux jeux utilisés (ordre de première apparition ligne par ligne), index
+# remappés.
+valider_forme_commune <- function(forme, descripteur, ordre_cibles) {
+  ordre_cibles <- valider_ordre_cibles(ordre_cibles)
+  nb <- length(ordre_cibles)
+  noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
+  if (!is.list(forme) || is.data.frame(forme)) {
+    fail_forme("forme alignée attendue (liste) : voir forme-commune.md")
+  }
+  champs_autorises <- c("descripteur", "combos", "valeurs", "numerateurs",
+                        "denominateur", "denominators", "statuts",
+                        "source_set_indexes", "ordre_cibles")
+  inconnus <- setdiff(names(forme), champs_autorises)
+  if (length(inconnus)) {
+    fail_forme("champ(s) inconnu(s) dans la forme alignée : ",
+               paste(inconnus, collapse = ", "))
+  }
+  comp <- isTRUE(descripteur$composable)
+  num_present <- !is.null(forme$numerateurs) || !is.null(forme$denominateurs)
+  val_present <- !is.null(forme$valeurs)
+  if (comp && val_present) {
+    fail_forme("en composable, numerateurs et denominateurs sont requis et valeurs absent")
+  }
+  if (comp && (!num_present || is.null(forme$numerateurs) ||
+               is.null(forme$denominators))) {
+    fail_forme("en composable, numerateurs et denominateurs sont requis")
+  }
+  if (!comp && num_present) {
+    fail_forme("valeurs requist, numerateurs/denominators absents")
+  }
+  if (!comp && !val_present) {
+    fail_forme("valeurs requist pour une ressource non composable")
+  }
+  if (is.null(forme$statuts) || is.null(forme$source_set_indexes) ||
+      is.null(forme$descripteur$sources) ||
+      is.null(forme$descripteur$source_sets)) {
+    fail_forme("statuts, source_set_indexes et descripteur$sources/source_sets requis")
+  }
+  combos_attendues <- combinaisons_forme(descripteur)
+  ncombo <- nrow(combos_attendues)
+  combos <- forme$combos
+  if (!length(noms_axes)) {
+    if (!is.null(combos) && is.data.frame(combos) && nrow(combos) != 1L) {
+      fail_forme("grille incomplète : une seule combinaison sans axe")
+    }
+    combos <- combos_attendues
+  } else {
+    if (!is.data.frame(combos) || !all(noms_axes %in% names(combos)) ||
+        any(!nzchar(setdiff(names(combos), noms_axes))) ||
+        length(setdiff(names(combos), noms_axes))) {
+      fail_forme("colonne(s) inconnue(s) dans les combinaisons alignées")
+    }
+    combos <- combos[noms_axes]
+    for (axe in descripteur$axes) {
+      v <- colonne_caractere(combos, axe$name)
+      if (anyNA(v) || !all(v %in% axe$keys)) {
+        fail_forme("valeur d'axe hors des clés déclarées dans « ", axe$name, " »")
+      }
+    }
+    clefs_presentes <- cle_combinaison(
+      lapply(noms_axes, function(nom) colonne_caractere(combos, nom)))
+    clefs_attendues <- cle_combinaison(as.list(combos_attendues))
+    if (anyDuplicated(clefs_presentes)) {
+      fail_forme("doublon de combinaison dans la forme alignée")
+    }
+    if (!setequal(clefs_presentes, clefs_attendues)) {
+      fail_forme("grille incomplète : chaque combinaison valide doit être présente une fois")
+    }
+    o <- match(clefs_attendues, clefs_presentes)
+    combos <- combos[o, , drop = FALSE]
+    rownames(combos) <- NULL
+  }
+  materiel <- function(x, colonne, type) {
+    m <- matrice_depuis_entree(x, nb, colonne, type)
+    if (nrow(m) != nrow(combos)) {
+      fail_forme("lignes incohérentes : « ", colonne, " » a ", nrow(m),
+                 " lignes pour ", nrow(combos), " combinaisons")
+    }
+    m
+  }
+  statuts_m <- materiel(forme$statuts, "statuts", "texte")
+  mots <- as.vector(statuts_m)
+  if (anyNA(mots) || !all(mots %in% STATUTS_DE_CELLULE)) {
+    fail_forme("Statut de Cellule invalide : attendre l'un des cinq mots ",
+               "(measured, suppressed, not_available, unsupported, not_published)")
+  }
+  mesure <- statuts_m == "measured"
+  # La règle de valeur est celle de la loi de l'app (loi.ts) : NaN interdit.
+  valeurs_m <- NULL; numerateurs_m <- NULL; denominateurs_m <- NULL
+  if (comp) {
+    numerateurs_m <- materiel(forme$numerateurs, "numerateurs", "nombre")
+    denominateurs_m <- materiel(forme$denominators, "denominators", "nombre")
+    if (any(is.nan(numerateurs_m)) || any(is.nan(denominateurs_m))) {
+      fail_forme("NaN interdit dans les Composantes")
+    }
+    if (any(mesure & (!is.finite(numerateurs_m) |
+                      !is.finite(denominateurs_m)))) {
+      fail_forme("measured exige numerateur et denominateur finis")
+    }
+    if (any(mesure & denominateurs_m <= 0)) {
+      fail_forme("measured exige un dénominateur > 0")
+    }
+    if (any(mesure & !is.finite(numerateurs_m / denominateurs_m))) {
+      fail_forme("measured exige un ratio fini (numerateur/denominateur)")
+    }
+    if (any(!mesure & (!is.na(numerateurs_m) | !is.na(denominateurs_m)))) {
+      fail_forme("cellule non mesuré avec des Composantes présentes")
+    }
+  } else {
+    valeurs_m <- materiel(forme$valeurs, "valeurs", "nombre")
+    if (any(is.nan(valeurs_m))) {
+      fail_forme("NaN interdit dans les valeurs")
+    }
+    if (any(mesure & !is.finite(valeurs_m))) {
+      fail_forme("measured exige une valeur finie")
+    }
+    if (any(!mesure & !is.na(valeurs_m))) {
+      fail_forme("cellule non mesuré avec une valeur présente")
+    }
+  }
+  # Provenance : sources triées ; jeux normalisés (index triés uniques) ;
+  # puis réduction aux versions et jeux réellement utilisés, index remappés.
+  src_brutes <- forme$descripteur$sources
+  src_norm <- normaliser_sources_forme(src_brutes)
+  # Les positions des versions après tri, pour remapper les jeux déclarés
+  # (qui indexent le tableau d'entrée, non trié).
+  cle_in <- paste(colonne_caractere(src_brutes, "source_id"),
+                 colonne_caractere(src_brutes, "vintage_id"), sep = "\r")
+  cle_sorted <- paste(src_norm$source_id, src_norm$vintage_id, sep = "\r")
+  # position (dans le tableau trié) de chaque ligne du tableau d'entrée :
+  pos_triee_de <- match(cle_in, cle_sorted)
+  jeux_in <- forme$descripteur$source_sets
+  if (!is.list(jeux_in) || is.data.frame(jeux_in) || length(jeux_in) < 1L) {
+    fail_forme("source_sets : liste de jeux attendue")
+  }
+  jeux_norm <- list()
+  for (i in seq_along(jeux_in)) {
+    membres <- jeux_in[[i]]
+    if (!is.numeric(membres) || is.list(membres) || length(membres) < 1L) {
+      fail_forme("jeu de sources ", i, " : vecteur d'index non vide attendu")
+    }
+    membres <- suppressWarnings(as.integer(membres))
+    if (anyNA(membres) || any(membres < 1L) ||
+        any(membres > nrow(src_brutes))) {
+      fail_forme("jeu de sources ", i,
+                 " : index hors du dictionnaire des sources")
+    }
+    jeux_norm[[i]] <- sort(unique(pos_triee_de[membres]))
+  }
+  indexes_m <- materiel(forme$source_set_indexes, "source_set_indexes",
+                        "entier")
+  vec_idx <- as.vector(indexes_m)
+  if (anyNA(vec_idx) || any(vec_idx < 1L) ||
+      any(vec_idx > length(jeux_norm))) {
+    fail_forme("source_set_indexes hors des jeux du descripteur")
+  }
+  # Réordonner les lignes des matrices selon l'ordre des combinaisons déjà
+  # appliqué à `combos` : materiel() a construit les matrices dans l'ordre
+  # d'entrée ; l'ordre `o` (sans axe : identité) doit leur être appliqué.
+  # (Pour le sans-axe, o est NULL et ncombo == 1.)
+  if (exists("o") && !is.null(o)) {
+    statuts_m <- statuts_m[o, , drop = FALSE]
+    if (!is.null(valeurs_m)) valeurs_m <- valeurs_m[o, , drop = FALSE]
+    if (!is.null(numerateurs_m)) {
+      numerateurs_m <- numerateurs_m[o, , drop = FALSE]
+      denominateurs_m <- denominateurs_m[o, , drop = FALSE]
+    }
+    indexes_m <- indexes_m[o, , drop = FALSE]
+  }
+  # Jeux utilisés, dans l'ordre de première apparition en lecture par ligne
+  # (le même ordre que l'ancien pivot long) ; versions utilisées seulement.
+  premieres <- unique(as.vector(t(indexes_m)))
+  remap_jeu <- stats::setNames(seq_along(premieres), as.character(premieres))
+  jeux_gardes <- jeux_norm[premieres]
+  indexes_m <- matrix(unname(remap_jeu[as.character(as.vector(indexes_m))]),
+                      nrow = nrow(indexes_m), ncol = ncol(indexes_m))
+  versions_utilisees <- sort(unique(unlist(jeux_gardes, use.names = FALSE)))
+  remap_v <- stats::setNames(seq_along(versions_utilisees),
+                             as.character(versions_utilisees))
+  jeux_gardes <- lapply(jeux_gardes, function(s)
+    sort(as.integer(remap_v[as.character(s)])))
+  sources_gardees <- src_norm[versions_utilisees, , drop = FALSE]
+  rownames(sources_gardees) <- NULL
+  # combos toujours en data.frame ordinaire : le lecteur fichier (tibble
+  # nanoparquet) et le lecteur base doivent rendre la même forme canonique.
+  if (length(noms_axes)) {
+    combos <- data.frame(lapply(combos, as.character),
+                         stringsAsFactors = FALSE)
+  }
+  list(descripteur = c(descripteur,
+                       list(sources = sources_gardees,
+                            source_sets = jeux_gardes)),
+       combos = combos,
+       valeurs = valeurs_m, numerateurs = numerateurs_m,
+       denominators = denominateurs_m, statuts = statuts_m,
+       source_set_indexes = indexes_m, ordre_cibles = ordre_cibles)
+}
+
+# --- Pivot long → aligné (vectoriel, une seule fois) ---------------------------
+# Entrée longue : cible, axes, valeur | numerateur+denominateur, statut, jeu.
+# Provenance déclarée dans le descripteur d'entrée : `sources` (tableau) et
+# `source_sets` (liste de vecteurs d'index dans `sources`, éventuellement
+# nommée — alors `jeu` est le nom). `jeu` entier = index dans `source_sets`.
+pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles) {
+  if (!is.data.frame(cellules) || nrow(cellules) < 1L) {
+    fail_forme("les cellules longues doivent être un tableau non vide")
+  }
+  descripteur <- descripteur_complet$base
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   numeriques <- if (isTRUE(descripteur$composable)) {
     c("numerateur", "denominateur")
   } else "valeur"
-  attendues <- c("cible", noms_axes, numeriques, "statut", "provenance")
+  attendues <- c("cible", noms_axes, numeriques, "statut", "jeu")
   if (isTRUE(descripteur$composable) && "valeur" %in% names(cellules)) {
     fail_forme("en composable, numerateur et denominateur sont requis et valeur absent")
   }
@@ -334,9 +582,16 @@ valider_forme_commune <- function(cellules, descripteur, ordre_cibles) {
     fail_forme("colonne(s) manquante(s) dans les cellules : ",
                paste(manquantes, collapse = ", "))
   }
+  if (is.null(descripteur_complet$sources) ||
+      is.null(descripteur_complet$source_sets)) {
+    fail_forme("cellules longues : descripteur$sources (tableau) et ",
+               "descripteur$source_sets requis — provenance déclarée ",
+               "vectoriellement, colonne « jeu » par cellule")
+  }
+  rang_cible <- match(colonne_caractere(cellules, "cible"), ordre_cibles)
   cible <- colonne_caractere(cellules, "cible")
-  hors <- setdiff(unique(cible), ordre_cibles)
-  if (length(hors) || anyNA(cible)) {
+  if (anyNA(rang_cible)) {
+    hors <- unique(cible[is.na(rang_cible)])
     fail_forme("cible hors de l'ordre des cibles : ",
                paste(c(hors, if (anyNA(cible)) "NA"), collapse = ", "))
   }
@@ -352,8 +607,6 @@ valider_forme_commune <- function(cellules, descripteur, ordre_cibles) {
                "(measured, suppressed, not_available, unsupported, not_published)")
   }
   mesure <- statut == "measured"
-  # La règle de valeur est celle de la loi de l'app (loi.ts) : NaN n'est
-  # jamais un nombre — ni mesuré, ni l'absence d'un non-mesuré (NA seul).
   if (isTRUE(descripteur$composable)) {
     num <- colonne_numerique(cellules, "numerateur")
     den <- colonne_numerique(cellules, "denominateur")
@@ -385,124 +638,253 @@ valider_forme_commune <- function(cellules, descripteur, ordre_cibles) {
       fail_forme("cellule non mesuré avec une valeur présente")
     }
   }
-  prov <- extraire_provenance(cellules)
-  combos <- combinaisons_forme(descripteur)
-  clefs_valides <- cle_combinaison(as.list(combos))
+  # Jeu de chaque cellule : entier (index) ou nom (liste nommée).
+  jeux_definis <- descripteur_complet$source_sets
+  jeu_brut <- cellules$jeu
+  if (is.list(jeu_brut) || !is.null(dim(jeu_brut))) {
+    fail_forme("colonne « jeu » : vecteur d'index ou de noms attendu")
+  }
+  if (is.character(jeu_brut)) {
+    if (is.null(names(jeux_definis))) {
+      fail_forme("colonne « jeu » en noms mais source_sets sans noms")
+    }
+    jeu <- match(jeu_brut, names(jeux_definis))
+    if (anyNA(jeu) || anyNA(jeu_brut)) {
+      fail_forme("jeu inconnu dans source_sets : ",
+                 paste(unique(jeu_brut[is.na(jeu)]), collapse = ", "))
+    }
+  } else {
+    if (!is.numeric(jeu_brut)) {
+      fail_forme("colonne « jeu » : vecteur d'index ou de noms attendu")
+    }
+    jeu <- suppressWarnings(as.integer(jeu_brut))
+    if (anyNA(jeu) || any(jeu < 1L) || any(jeu > length(jeux_definis))) {
+      fail_forme("jeu hors des jeux du descripteur")
+    }
+  }
+  combos_attendues <- combinaisons_forme(descripteur)
+  clefs_valides <- cle_combinaison(as.list(combos_attendues))
   clefs <- if (length(noms_axes)) {
-    cle_combinaison(lapply(noms_axes, function(nom) colonne_caractere(cellules, nom)))
+    cle_combinaison(lapply(noms_axes,
+                           function(nom) colonne_caractere(cellules, nom)))
   } else {
     rep("", nrow(cellules))
   }
   if (anyDuplicated(paste(cible, clefs, sep = "\r"))) {
     fail_forme("doublon de cellule (cible, combinaison)")
   }
-  presentes <- unique(clefs)
-  if (!setequal(presentes, clefs_valides) ||
-      any(table(factor(clefs, levels = clefs_valides)) != length(ordre_cibles))) {
+  if (!setequal(unique(clefs), clefs_valides) ||
+      any(table(factor(clefs, levels = clefs_valides)) !=
+          length(ordre_cibles))) {
     fail_forme("grille incomplète : chaque combinaison valide porte chaque cible une fois")
   }
   rang_combo <- match(clefs, clefs_valides)
-  rang_cible <- match(cible, ordre_cibles)
   o <- order(rang_combo, rang_cible)
-  long <- data.frame(cible = cible[o], stringsAsFactors = FALSE)
-  for (nom in noms_axes) long[[nom]] <- colonne_caractere(cellules, nom)[o]
+  nb <- length(ordre_cibles)
+  en_matrice <- function(v) matrix(v[o], ncol = nb, byrow = TRUE)
+  combos_triees <- combos_attendues
+  forme <- list(
+    descripteur = list(sources = descripteur_complet$sources,
+                       source_sets = descripteur_complet$source_sets),
+    combos = combos_triees,
+    statuts = en_matrice(statut),
+    source_set_indexes = en_matrice(jeu))
   if (isTRUE(descripteur$composable)) {
-    long$numerateur <- num[o]; long$denominateur <- den[o]
+    forme$numerateurs <- en_matrice(num)
+    forme$denominators <- en_matrice(den)
   } else {
-    long$valeur <- num[o]
+    forme$valeurs <- en_matrice(num)
   }
-  long$statut <- statut[o]
-  long$provenance <- lapply(prov$jeux[o], function(idx) {
-    bloc <- prov$versions[idx, , drop = FALSE]
-    rownames(bloc) <- NULL
-    bloc
-  })
-  # Les jeux du descripteur, dans l'ordre de première apparition sur les
-  # lignes triées (déterministe quelle que soit l'ordre d'entrée).
-  jeux_tries <- prov$jeux[o]
-  clefs_jeux <- vapply(jeux_tries, function(idx) paste(idx, collapse = ","),
-                       "")
-  jeux_uniques <- unique(jeux_tries)
-  jeu_index <- match(clefs_jeux, vapply(jeux_uniques, function(idx) {
-    paste(idx, collapse = ",")
-  }, ""))
-  list(long = long, combos = combos, sources = prov$versions,
-       source_sets = jeux_uniques, source_set_index = jeu_index)
+  valider_forme_commune(forme, descripteur, ordre_cibles)
 }
 
-date_ou_na <- function(d) if (length(d) != 1L || is.na(d)) NA else d
-
-ecrire_forme_commune <- function(cellules, descripteur, ordre_cibles,
-                                 repertoire = file.path("data", "formes_communes")) {
-  descripteur <- valider_descripteur_forme(descripteur)
-  ordre_cibles <- valider_ordre_cibles(ordre_cibles)
-  norm <- valider_forme_commune(cellules, descripteur, ordre_cibles)
-  long <- norm$long
+# --- Forme alignée depuis un tableau aligné ------------------------------------
+# Colonnes : axes, valeurs|numerators+denominators (matrices ou listes de
+# lignes — les noms du Parquet sont acceptés), statuts|statuses,
+# source_set_indexes. La provenance vient du descripteur complet d'entrée.
+forme_alignee_depuis_tableau <- function(cellules, descripteur_complet,
+                                         ordre_cibles) {
+  descripteur <- descripteur_complet$base
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
-  ncombo <- nrow(norm$combos)
-  rang <- rep(seq_len(ncombo), each = length(ordre_cibles))
-  en_listes <- function(v) I(lapply(split(v, rang), unname))
-  large <- data.frame(row.names = seq_len(ncombo), stringsAsFactors = FALSE)
-  for (nom in noms_axes) large[[nom]] <- as.character(norm$combos[[nom]])
-  if (isTRUE(descripteur$composable)) {
-    large$numerators <- en_listes(long$numerateur)
-    large$denominators <- en_listes(long$denominateur)
-  } else {
-    large$values <- en_listes(long$valeur)
+  prendre <- function(...) {
+    for (nm in c(...)) if (nm %in% names(cellules)) return(cellules[[nm]])
+    NULL
   }
-  large$statuses <- en_listes(long$statut)
-  large$source_set_indexes <- I(lapply(split(norm$source_set_index, rang),
-                                       function(x) as.integer(unname(x))))
-  sources_json <- lapply(seq_len(nrow(norm$sources)), function(i) {
-    s <- norm$sources[i, ]
+  if (is.null(descripteur_complet$sources) ||
+      is.null(descripteur_complet$source_sets)) {
+    fail_forme("forme alignée en tableau : descripteur$sources et ",
+               "descripteur$source_sets requis")
+  }
+  forme <- list(
+    descripteur = list(sources = descripteur_complet$sources,
+                       source_sets = descripteur_complet$source_sets),
+    combos = if (length(noms_axes)) cellules[noms_axes] else NULL,
+    statuts = prendre("statuts", "statuses"),
+    source_set_indexes = prendre("source_set_indexes"))
+  if (isTRUE(descripteur$composable)) {
+    forme$numerateurs <- prendre("numerateurs", "numerators")
+    forme$denominators <- prendre("denominateurs", "denominators")
+  } else {
+    forme$valeurs <- prendre("valeurs", "values")
+  }
+  inconnues <- setdiff(names(cellules),
+    c(noms_axes, "valeurs", "values", "numerateurs", "numerators",
+      "denominateurs", "denominators", "statuts", "statuses",
+      "source_set_indexes"))
+  if (length(inconnues)) {
+    fail_forme("colonne(s) inconnue(s) dans la forme alignée : ",
+               paste(inconnues, collapse = ", "))
+  }
+  valider_forme_commune(forme, descripteur, ordre_cibles)
+}
+
+# --- Descripteur complet du fichier (JSON) depuis la forme canonique ----------
+descripteur_json_forme <- function(canon) {
+  d <- canon$descripteur
+  sources <- d$sources
+  sources_json <- lapply(seq_len(nrow(sources)), function(i) {
+    s <- sources[i, ]
     list(source_id = s$source_id, vintage_id = s$vintage_id,
          observation_date = date_ou_na(s$observation_date),
          publication_date = date_ou_na(s$publication_date),
          license = if (is.na(s$license)) NA else s$license,
          attribution = if (is.na(s$attribution)) NA else s$attribution)
   })
-  descripteur_json <- list(
-    resource_id = descripteur$resource_id, unit = descripteur$unit,
-    composable = descripteur$composable,
-    # I() partout où un vecteur doit rester un tableau JSON, même à un
-    # seul élément (auto_unbox déballerait sinon clés et sous-ensembles).
-    axes = lapply(descripteur$axes, function(a) list(name = a$name,
-                                                     keys = I(a$keys))),
-    # NA + na = "null" ci-dessous : un NULL seul écrirait {} en JSON.
-    valid_combinations = if (is.null(descripteur$valid_combinations)) NA else
-      lapply(descripteur$valid_combinations, function(b) lapply(b, I)),
-    target_set = descripteur$target_set, sources = sources_json,
-    source_sets = lapply(norm$source_sets, function(s) I(as.integer(s))),
-    reference_version = descripteur$reference_version
-  )
-  repertoire_res <- file.path(repertoire, descripteur$resource_id)
+  list(
+    resource_id = d$resource_id, unit = d$unit,
+    composable = d$composable,
+    axes = lapply(d$axes, function(a) list(name = a$name, keys = I(a$keys))),
+    valid_combinations = if (is.null(d$valid_combinations)) NA else
+      lapply(d$valid_combinations, function(b) lapply(b, I)),
+    target_set = d$target_set, sources = sources_json,
+    source_sets = lapply(d$source_sets, function(s) I(as.integer(s))),
+    reference_version = d$reference_version)
+}
+
+# Lignes d'une matrice en liste de vecteurs (une ligne = une combinaison).
+# Travaille par ligne de combinaison, jamais par cellule.
+lignes_matrice <- function(m) {
+  lapply(seq_len(nrow(m)), function(i) unname(m[i, ]))
+}
+
+ecrire_forme_commune <- function(cellules, descripteur = NULL,
+                                 ordre_cibles = NULL,
+                                 repertoire = file.path("data", "formes_communes")) {
+  if (is.list(cellules) && !is.data.frame(cellules) &&
+      "statuts" %in% names(cellules)) {
+    # Forme alignée directe (liste canonique ou brute).
+    if (is.null(cellules$descripteur$sources)) {
+      fail_forme("forme alignée : descripteur complet (sources, source_sets) requis")
+    }
+    base_in <- valider_descripteur_forme(cellules$descripteur[
+      setdiff(names(cellules$descripteur), c("sources", "source_sets"))])
+    if (!is.null(descripteur)) {
+      fourni <- valider_descripteur_forme(descripteur[
+        setdiff(names(descripteur), c("sources", "source_sets"))])
+      if (!identical(fourni, base_in)) {
+        fail_forme("descripteur fourni incohérent avec la forme alignée")
+      }
+    }
+    ordre_use <- if (!is.null(ordre_cibles)) ordre_cibles else
+      cellules$ordre_cibles
+    if (is.null(ordre_use)) {
+      fail_forme("ordre_cibles requis pour une forme alignée sans ordre")
+    }
+    if (!is.null(ordre_cibles) && !is.null(cellules$ordre_cibles) &&
+        !identical(ordre_cibles, cellules$ordre_cibles)) {
+      fail_forme("ordre_cibles incohérent avec la forme alignée")
+    }
+    canon <- valider_forme_commune(cellules, base_in, ordre_use)
+  } else if (is.data.frame(cellules) && "cible" %in% names(cellules)) {
+    if (is.null(descripteur)) {
+      fail_forme("descripteur requis pour des cellules longues")
+    }
+    if (is.null(ordre_cibles)) {
+      fail_forme("ordre_cibles requis pour des cellules longues")
+    }
+    canon <- pivoter_forme_longue(
+      cellules, descripteur_complet_entree(descripteur),
+      valider_ordre_cibles(ordre_cibles))
+  } else if (is.data.frame(cellules)) {
+    if (is.null(descripteur)) {
+      fail_forme("descripteur complet requis pour une forme alignée en tableau")
+    }
+    if (is.null(ordre_cibles)) {
+      fail_forme("ordre_cibles requis pour une forme alignée en tableau")
+    }
+    canon <- forme_alignee_depuis_tableau(
+      cellules, descripteur_complet_entree(descripteur),
+      valider_ordre_cibles(ordre_cibles))
+  } else {
+    fail_forme("entrée non reconnue : liste alignée ou tableau ",
+               "(long avec « cible », ou aligné) attendu")
+  }
+  d <- canon$descripteur
+  noms_axes <- vapply(d$axes, `[[`, "", "name")
+  ncombo <- nrow(canon$combos)
+  nb <- length(canon$ordre_cibles)
+  large <- data.frame(row.names = seq_len(ncombo), stringsAsFactors = FALSE)
+  for (nom in noms_axes) large[[nom]] <- as.character(canon$combos[[nom]])
+  if (isTRUE(d$composable)) {
+    large$numerators <- I(lignes_matrice(canon$numerateurs))
+    large$denominators <- I(lignes_matrice(canon$denominators))
+  } else {
+    large$values <- I(lignes_matrice(canon$valeurs))
+  }
+  large$statuses <- I(lignes_matrice(canon$statuts))
+  large$source_set_indexes <- I(lignes_matrice(canon$source_set_indexes))
+  descripteur_json <- descripteur_json_forme(canon)
+  repertoire_res <- file.path(repertoire, d$resource_id)
   dir.create(repertoire_res, recursive = TRUE, showWarnings = FALSE)
-  staging <- tempfile(pattern = paste0(".forme-", descripteur$resource_id, "-"),
+  staging <- tempfile(pattern = paste0(".forme-", d$resource_id, "-"),
                       fileext = ".parquet", tmpdir = repertoire_res)
-  staging_json <- tempfile(pattern = paste0(".forme-", descripteur$resource_id, "-"),
+  staging_json <- tempfile(pattern = paste0(".forme-", d$resource_id, "-"),
                            fileext = ".descriptor.json", tmpdir = repertoire_res)
-  # Les staging ne survivent jamais à la sortie, succès ou refus compris.
   on.exit(unlink(c(staging, staging_json)), add = TRUE)
   nanoparquet::write_parquet(large, staging)
   json <- jsonlite::toJSON(descripteur_json, auto_unbox = TRUE, na = "null",
                            pretty = TRUE)
   writeLines(json, staging_json)
-  # Le hash couvre les deux fichiers : octets du Parquet, puis du JSON.
   hash <- sha256_fichier(c(staging, staging_json))
   final <- file.path(repertoire_res, paste0(hash, ".parquet"))
   final_json <- file.path(repertoire_res, paste0(hash, ".descriptor.json"))
   ecrire_atomique(function(tmp) file.copy(staging, tmp), final, ecraser = FALSE)
   ecrire_atomique(function(tmp) file.copy(staging_json, tmp), final_json,
                   ecraser = FALSE)
-  # Un pair préexistant fichier/descripteur doit porter exactement ces octets.
   if (!identical(sha256_fichier(c(final, final_json)), hash)) {
     fail_forme("fichier existant incohérent avec son hash : ", final)
   }
   ecrire_atomique(function(tmp) writeLines(hash, tmp),
                   file.path(repertoire_res, "courant.txt"))
   list(chemin = final, descripteur_chemin = final_json, hash = hash,
-       resource_id = descripteur$resource_id, lignes = ncombo,
-       elements = ncombo * length(ordre_cibles))
+       resource_id = d$resource_id, lignes = ncombo,
+       elements = ncombo * nb, forme = canon)
+}
+
+# --- Dépliage aligné → long (petits consommateurs/tests seulement) -------------
+forme_longue <- function(canon) {
+  nb <- length(canon$ordre_cibles)
+  ncombo <- nrow(canon$combos)
+  noms_axes <- names(canon$combos)
+  long <- data.frame(cible = rep(canon$ordre_cibles, ncombo),
+                     stringsAsFactors = FALSE)
+  for (nom in noms_axes) {
+    long[[nom]] <- rep(as.character(canon$combos[[nom]]), each = nb)
+  }
+  aplati <- function(m) as.vector(t(m))
+  if (!is.null(canon$numerateurs)) {
+    long$numerateur <- aplati(canon$numerateurs)
+    long$denominateur <- aplati(canon$denominators)
+  } else {
+    long$valeur <- aplati(canon$valeurs)
+  }
+  long$statut <- aplati(canon$statuts)
+  long$jeu <- as.integer(aplati(canon$source_set_indexes))
+  out <- tibble::as_tibble(long)
+  attr(out, "sources") <- canon$descripteur$sources
+  attr(out, "source_sets") <- canon$descripteur$source_sets
+  attr(out, "descripteur") <- canon$descripteur
+  out
 }
 
 champ_json <- function(entree, nom) {
@@ -511,8 +893,8 @@ champ_json <- function(entree, nom) {
   as.character(v)
 }
 
-# Le descripteur du sidecar (JSON, simplifyVector = FALSE : les tableaux y
-# sont des listes) ramené à la forme de liste qu'attend la validation.
+# Le descripteur du sidecar (JSON, simplifyVector = FALSE) ramené à la forme
+# de liste qu'attend la validation de base.
 descripteur_depuis_json <- function(desc) {
   vecteur <- function(x) {
     if (is.null(x)) character(0) else as.character(unlist(x))
@@ -521,7 +903,6 @@ descripteur_depuis_json <- function(desc) {
     list(name = a$name, keys = vecteur(a$keys))
   })
   blocs <- desc$valid_combinations
-  # JSON null (et, chez les réécriteurs étrangers, [] ou {}) = produit cartésien.
   if (is.null(blocs) || length(blocs) == 0L) {
     blocs <- NULL
   } else {
@@ -534,6 +915,33 @@ descripteur_depuis_json <- function(desc) {
        composable = desc$composable, axes = axes,
        valid_combinations = blocs, target_set = desc$target_set,
        reference_version = desc$reference_version)
+}
+
+# sources JSON → tableau (vecteurs par champ, dates ISO laissées en texte :
+# la validation les parse).
+sources_depuis_json <- function(sources_desc) {
+  if (!is.list(sources_desc) || !length(sources_desc)) {
+    fail_forme("descripteur incomplet : sources requises")
+  }
+  champ <- function(nom) vapply(sources_desc,
+                                function(s) champ_json(s, nom), "")
+  data.frame(source_id = champ("source_id"),
+             vintage_id = champ("vintage_id"),
+             observation_date = champ("observation_date"),
+             publication_date = champ("publication_date"),
+             license = champ("license"),
+             attribution = champ("attribution"),
+             stringsAsFactors = FALSE)
+}
+
+jeux_depuis_json <- function(jeux_desc) {
+  if (!is.list(jeux_desc) || !length(jeux_desc)) {
+    fail_forme("descripteur incomplet : source_sets requis")
+  }
+  lapply(jeux_desc, function(s) {
+    v <- suppressWarnings(as.integer(unlist(s)))
+    v
+  })
 }
 
 lire_forme_commune <- function(chemin, ordre_cibles) {
@@ -569,63 +977,18 @@ lire_forme_commune <- function(chemin, ordre_cibles) {
     fail_forme("colonne(s) en trop dans le Parquet : ",
                paste(en_trop, collapse = ", "))
   }
-  nb_cibles <- length(ordre_cibles)
-  verifier_listes <- function(colonne) {
-    v <- brut[[colonne]]
-    if (!is.list(v) || any(vapply(v, length, 0L) != nb_cibles)) {
-      fail_forme("les listes ", colonne, " ne sont pas alignées sur l'ordre des cibles")
-    }
-    v
-  }
-  listes_num <- lapply(colonnes_num, verifier_listes)
-  statuts <- verifier_listes("statuses")
-  src_idx <- verifier_listes("source_set_indexes")
-  mots <- unlist(statuts, use.names = FALSE)
-  sources <- desc$sources
-  jeux <- desc$source_sets
-  indexes <- unlist(src_idx, use.names = FALSE)
-  if (anyNA(indexes) || any(indexes < 1L) || any(indexes > length(jeux))) {
-    fail_forme("source_set_indexes hors des jeux du descripteur")
-  }
-  champ_jeux <- function(membres, nom) {
-    vapply(membres, function(j) champ_json(sources[[j]], nom), "")
-  }
-  blocs_jeux <- lapply(jeux, function(jeu) {
-    membres <- as.integer(unlist(jeu))
-    if (length(membres) < 1L || anyNA(membres) || any(membres < 1L) ||
-        any(membres > length(sources))) {
-      fail_forme("jeu de sources hors du dictionnaire du descripteur")
-    }
-    bloc <- data.frame(
-      source_id = champ_jeux(membres, "source_id"),
-      vintage_id = champ_jeux(membres, "vintage_id"),
-      observation_date = suppressWarnings(as.Date(
-        champ_jeux(membres, "observation_date"), format = "%Y-%m-%d")),
-      publication_date = suppressWarnings(as.Date(
-        champ_jeux(membres, "publication_date"), format = "%Y-%m-%d")),
-      license = champ_jeux(membres, "license"),
-      attribution = champ_jeux(membres, "attribution"),
-      stringsAsFactors = FALSE
-    )
-    rownames(bloc) <- NULL
-    bloc
-  })
-  n <- nrow(brut)
-  lignes <- rep(seq_len(n), each = nb_cibles)
-  long <- data.frame(cible = rep(ordre_cibles, n), stringsAsFactors = FALSE)
-  for (nom in noms_axes) {
-    long[[nom]] <- as.character(brut[[nom]])[lignes]
-  }
+  nb <- length(ordre_cibles)
+  forme <- list(
+    descripteur = list(sources = sources_depuis_json(desc$sources),
+                       source_sets = jeux_depuis_json(desc$source_sets)),
+    combos = if (length(noms_axes)) brut[noms_axes] else NULL,
+    statuts = brut$statuses,
+    source_set_indexes = brut$source_set_indexes)
   if (isTRUE(descripteur$composable)) {
-    long$numerateur <- unlist(listes_num[[1]], use.names = FALSE)
-    long$denominateur <- unlist(listes_num[[2]], use.names = FALSE)
+    forme$numerateurs <- brut$numerators
+    forme$denominators <- brut$denominators
   } else {
-    long$valeur <- unlist(listes_num[[1]], use.names = FALSE)
+    forme$valeurs <- brut$values
   }
-  long$statut <- mots
-  long$provenance <- lapply(indexes, function(k) blocs_jeux[[k]])
-  # La même validation que l'écrivain, sur la table reconstruite : le
-  # lecteur ne rend jamais une forme que l'écrivain aurait refusée.
-  reconstruit <- valider_forme_commune(long, descripteur, ordre_cibles)
-  tibble::as_tibble(reconstruit$long)
+  valider_forme_commune(forme, descripteur, ordre_cibles)
 }
