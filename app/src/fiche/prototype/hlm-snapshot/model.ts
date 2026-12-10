@@ -29,6 +29,11 @@ export interface HlmCommune {
   levy?: number | null
   /** Missing dwellings for a subject commune; null when not measured or non-subject. */
   shortfall?: number | null
+  /**
+   * Potentiel fiscal 4 taxes par habitant (€), OFGL exercice 2025 — the PF year
+   * of the 2026 levy (L. 302-7 CCH : PF au 01/01/2025). Null for non-subjects.
+   */
+  pfHab2025?: number | null
 }
 export const statusLabels: Record<HlmStatus, string> = {
   met: 'Objectif atteint', deficit: 'Déficitaire', carence: 'Carencée', exempt: 'Exemptée',

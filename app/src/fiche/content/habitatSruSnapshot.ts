@@ -68,22 +68,31 @@ export interface HabitatSruCategoryEvidence {
 /** One state drives both the value and the rank; a dash never coexists with a rank. */
 export type HabitatSruLevyState = 'out-of-scope' | 'exempt' | 'subject'
 
+/** Tooltip anatomy of the modelled gross scalar (shared CahierFigureTooltip rows). */
+export interface HabitatSruLevyTooltipEvidence {
+  title: string
+  subtitle: string | null
+  rows: readonly { label: string; value: string }[]
+}
+
 export interface HabitatSruLevyScalarEvidence {
   label: string
   value: string
-  /** Served rank of the focal scalar among subject peers; null for a dash or when off. */
+  /** Served rank of the focal scalar among subject peers; null for a dash, when off, and always for the modelled gross. */
   rank: { position: number; size: number; ties?: number | null; direction: 'plus-est-mieux'; key: string } | null
   ariaLabel: string
+  /** Only the modelled gross carries one; null/absent for the official scalars. */
+  tooltip?: HabitatSruLevyTooltipEvidence | null
 }
 
 export interface HabitatSruLevyEvidence {
   /** SRU situation of the focal commune, or of an aggregate's member communes. */
   state: HabitatSruLevyState
-  /** The paired scalars under the status badge: levy, then missing dwellings. */
-  focal: readonly [HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence]
-  /** The paired group sums under the comparison table; null under « Aucune comparaison ». */
+  /** The triple of scalars under the status badge: official net levy, modelled gross, missing dwellings. */
+  focal: readonly [HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence]
+  /** The triple of group sums under the comparison table; null under « Aucune comparaison ». */
   group: {
-    scalars: readonly [HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence]
+    scalars: readonly [HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence, HabitatSruLevyScalarEvidence]
   } | null
 }
 

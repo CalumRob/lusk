@@ -13,13 +13,33 @@ export const HABITAT_SRU_COPY = {
   },
   /** The single commune-level legal line under the status badge and its tooltip words. */
   levy: {
-    /** Fixed labels of the two paired scalars, at every territory level. */
+    /** Fixed labels of the three paired scalars, at every territory level. */
     scalarLabels: {
-      levy: 'Prélèvement 2026',
+      levy: 'Prélèvement net 2026',
+      gross: 'Brut reconstitué',
       shortfall: 'Logements manquants',
     },
-    /** An unknown levy or shortfall reads as a dash, never an invented zero. */
+    /** An unknown levy, gross or shortfall reads as a dash, never an invented zero. */
     unknown: '—',
+    /** The modelled gross carries this prefix everywhere it is shown. */
+    grossPrefix: '≈',
+    /** Tooltip words of the modelled gross scalar; the amounts come from the projection. */
+    brut: {
+      rows: {
+        net: 'Prélèvement net',
+        gross: 'Brut reconstitué (hors majoration)',
+        gap: 'Écart brut − net',
+      },
+      /** Formula and PF year note under the rows. */
+      formulaNote: '25 % du potentiel fiscal 2025 × logements manquants, reconstitué.',
+      /** Carencée only: the gap row is hidden because the net includes the majoration. */
+      carenceeNote: 'Le prélèvement net inclut la majoration ; le brut reconstitué est hors majoration.',
+      /** Net of zero only: deductible carryforward can exceed the gross, so the gap is a floor. */
+      carryforwardNote: 'Écart au moins égal au brut reconstitué : les dépenses déductibles reportées peuvent dépasser le brut reconstitué.',
+      atLeastPrefix: '≥ ',
+      /** Accessible reading of the modelled scalar: it is a reconstruction, never ranked. */
+      ariaNote: 'Montant reconstitué (25 % du potentiel fiscal 2025 × logements manquants), hors majoration ; aucun rang.',
+    },
   },
 } as const
 

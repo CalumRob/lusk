@@ -24,6 +24,11 @@ writing anything):
     communes. Columns used here: ``code``, ``levy`` (EUR, 2026) and ``shortfall``
     (missing DWELLINGS). ``exempt`` is read only to verify it already agrees with
     the fixture; it is never copied into a second field.
+  * ``--pf-json`` (default: ``<repo-parent>/1039-levy-bars-scratch/pf_hab.json``)
+    — a scratch JSON fetched BY HAND from OFGL/DGCL (this script never downloads).
+    Shape: ``{code: {"pfHab2025": number}}`` (a flat ``{code: number}`` is also
+    accepted; any other years present in the scratch file are check-only inputs
+    and are NOT copied into the fixture). Fetch documented below.
 
 EXACT JOIN RULE (fail loud on any deviation):
   1. Join each CSV row to exactly one fixture commune by ``code`` (a string; all
@@ -41,13 +46,48 @@ EXACT JOIN RULE (fail loud on any deviation):
   5. Only commune-level legal figures are added. No infra-communal breakdown is
      produced (RPLS rule); levy and shortfall are publishable commune-level law.
 
+POTENTIEL FISCAL — WHICH YEAR, AND HOW THE SCRATCH JSON WAS FETCHED (by hand):
+
+The 2026 levy is ``25 % du potentiel fiscal par habitant`` (CCH art. L. 302-7,
+potentiel fiscal défini à l'art. L. 2334-4 du CGCT) multiplié par les logements
+manquants. The 2026 arrêtés read « CONSIDERANT le potentiel fiscal par habitant
+de la commune en 2025 » and their fiches de calcul « 25 % du PFH : potentiel
+fiscal par habitant au 01/01/2025 » (e.g. RAA Bouches-du-Rhône 13-2026-106 du
+13/04/2026 ; Hautes-Pyrénées 65-2026-07-31-00005). Pattern confirmed on the
+2024 arrêtés (« potentiel fiscal … en 2023 », « au 01/01/2023 »): the PF year
+is levy year − 1. Empirically on this fixture's 32 payers, PF exercice 2025
+puts 11 non-carencée payers exactly at ratio 0.25 (within €5) and none above,
+while 2024/2023 put 13 above 0.25 — see the ratio table in the #1039 report.
+Only exercice 2025 is therefore stored, as ``pfHab2025``; 2023/2024 scratch
+values were check-only and never enter the committed fixture.
+
+OFGL/DGCL fetch (scratch only, never inside this builder):
+dataset ``dotations-communes``, variable « Potentiel fiscal 4 taxes par hab. »,
+ODSQL ``where=variable='Potentiel fiscal 4 taxes par hab.' AND
+code_insee in ('…', …) AND year(exercice)=2025``,
+``select=code_insee,exercice,valeur`` — one record per subject commune.
+Expected scratch files: ``ofgl_pf_raw.json`` (raw records) and ``pf_hab.json``
+(``{code: {"pfHab2024": …, "pfHab2025": …}}``; only pfHab2025 is read here).
+
+The modelled gross (« brut reconstitué », hors majoration de carence) is
+``0.25 × pfHab2025 × shortfall`` — the statutory 25 % rate, not a fitted one:
+the 11 exact-ratio payers above are communes with no deductible expenditure,
+so their official net equals the gross. The model ignores the 5 % cap on
+dépenses réelles de fonctionnement and the 4 000 € floor of L. 302-7; it is a
+reconstruction, labelled as such everywhere it is shown.
+
 VERIFIED (asserted below before writing):
   * 113 CSV codes join; 1 202 fixture communes; 1 089 non-subject communes.
   * 32 payers (levy > 0) whose levies sum, rounded once, to 2 671 100 EUR.
   * The 7 exempt communes all have levy 0; the fixture's ``exempt`` already
     matches the CSV for all 113 codes.
-  * The full regenerated payload (including levy/shortfall) is byte-identical to
-    the committed baseline, read from git HEAD unless --baseline is given.
+  * ``pfHab2025`` is non-null for exactly the 113 subject communes and null
+    elsewhere (Cancale 35049: 954.04 €/hab → gross ≈ 26 236 € for 110 missing
+    dwellings, against an official net of 0 €).
+  * The full regenerated payload (including levy/shortfall/pfHab2025) is
+    byte-identical to the committed baseline, read from git HEAD unless
+    --baseline is given. (On the run that first adds pfHab2025, that one new
+    key is skipped in the baseline diff and verified by the PF checks above.)
 """
 
 from __future__ import annotations
@@ -64,6 +104,7 @@ DEFAULT_FIXTURE = (
     REPO_ROOT / "app" / "src" / "fiche" / "prototype" / "hlm-snapshot" / "snapshot-data.json"
 )
 DEFAULT_LEVY_CSV = REPO_ROOT.parent / "social-housing" / "out" / "prelevement_sru.csv"
+DEFAULT_PF_JSON = REPO_ROOT.parent / "1039-levy-bars-scratch" / "pf_hab.json"
 # The committed fixture, read from git rather than from the file being rewritten.
 BASELINE_GIT_PATH = "app/src/fiche/prototype/hlm-snapshot/snapshot-data.json"
 
@@ -80,27 +121,54 @@ def fail(message: str) -> "NoReturn":
     raise SystemExit(2)
 
 
-def read_inputs(fixture_path: Path, csv_path: Path) -> tuple[list[dict], dict[str, dict]]:
-    for name, path in (("fixture", fixture_path), ("levy CSV", csv_path)):
+def read_pf(pf_path: Path) -> dict[str, float]:
+    if not pf_path.is_file():
+        fail(
+            f"PF scratch JSON input is absent: {pf_path} "
+            "(fetch it by hand from OFGL dotations-communes, variable "
+            "'Potentiel fiscal 4 taxes par hab.', year(exercice)=2025; "
+            "this script never downloads)"
+        )
+    raw = json.loads(pf_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or not raw:
+        fail(f"PF scratch JSON must be a non-empty object keyed by commune code: {pf_path}")
+    pf: dict[str, float] = {}
+    for code, entry in raw.items():
+        value = entry.get("pfHab2025") if isinstance(entry, dict) else entry
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+            fail(f"PF scratch entry for {code} has no positive pfHab2025 number: {entry!r}")
+        pf[str(code)] = float(value)
+    return pf
+
+
+def read_inputs(fixture: Path, csv_path: Path, pf_path: Path) -> tuple[list[dict], dict[str, dict], dict[str, float]]:
+    for name, path in (("fixture", fixture), ("levy CSV", csv_path)):
         if not path.is_file():
             fail(f"{name} input is absent: {path}")
-    communes = json.loads(fixture_path.read_text(encoding="utf-8"))
+    pf = read_pf(pf_path)
+    communes = json.loads(fixture.read_text(encoding="utf-8"))
     with csv_path.open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
     codes = [row["code"] for row in rows]
     duplicates = sorted({code for code in codes if codes.count(code) > 1})
     if duplicates:
         fail(f"levy CSV contains duplicate commune codes: {duplicates}")
-    return communes, {row["code"]: row for row in rows}
+    return communes, {row["code"]: row for row in rows}, pf
 
 
-def derive(communes: list[dict], subjects: dict[str, dict]) -> list[dict]:
+def derive(communes: list[dict], subjects: dict[str, dict], pf: dict[str, float]) -> list[dict]:
     by_code = {commune["code"]: commune for commune in communes}
     if len(by_code) != len(communes):
         fail("fixture contains duplicate commune codes")
     missing = sorted(code for code in subjects if code not in by_code)
     if missing:
         fail(f"{len(missing)} CSV codes do not join the fixture: {missing[:10]}")
+    pf_extra = sorted(pf.keys() - subjects.keys())
+    if pf_extra:
+        fail(f"PF scratch codes outside the 113 subjects abort the write: {pf_extra[:10]}")
+    pf_missing = sorted(subjects.keys() - pf.keys())
+    if pf_missing:
+        fail(f"PF scratch lacks subject communes: {pf_missing[:10]}")
 
     joined = 0
     for code, row in subjects.items():
@@ -119,12 +187,14 @@ def derive(communes: list[dict], subjects: dict[str, dict]) -> list[dict]:
             fail(f"unexpected empty levy for subject commune {code}")
         commune["levy"] = levy
         commune["shortfall"] = shortfall
+        commune["pfHab2025"] = pf[code]
         joined += 1
 
     for commune in communes:
         if commune["code"] not in subjects:
             commune["levy"] = None
             commune["shortfall"] = None
+            commune["pfHab2025"] = None
     return communes
 
 
@@ -145,6 +215,15 @@ def verify(communes: list[dict], baseline: list[dict]) -> None:
     for commune in communes:
         if commune["exempt"] is True and commune["levy"] > 0:
             fail(f"exempt commune {commune['code']} must not pay a levy")
+    with_pf = [c for c in communes if c.get("pfHab2025") is not None]
+    if len(with_pf) != EXPECTED_SUBJECTS or {c["code"] for c in with_pf} != {c["code"] for c in subject}:
+        fail("pfHab2025 must be non-null for exactly the 113 subject communes")
+    cancale = next(c for c in communes if c["code"] == "35049")
+    if abs(cancale["pfHab2025"] - 954.040933) > 0.001:
+        fail(f"Cancale pfHab2025 drifted from the fetched value: {cancale['pfHab2025']}")
+    cancale_gross = round(0.25 * cancale["pfHab2025"] * cancale["shortfall"])
+    if cancale_gross != 26_236:
+        fail(f"Cancale modelled gross drifted: {cancale_gross}")
     # Compare the full regenerated payload against the committed baseline (git by
     # default), including levy/shortfall: any drift fails loudly with a diff.
     before = {c["code"]: c for c in baseline}
@@ -157,6 +236,10 @@ def verify(communes: list[dict], baseline: list[dict]) -> None:
             diffs.append(f"{code}: only in baseline")
         else:
             for key in sorted(set(before[code]) | set(after[code])):
+                # First run adding pfHab2025: the new key is verified above,
+                # not a drift. Later runs compare it like every other key.
+                if key == "pfHab2025" and key not in before[code]:
+                    continue
                 old, new = before[code].get(key), after[code].get(key)
                 if old != new:
                     diffs.append(f"{code}.{key}: {old!r} -> {new!r}")
@@ -172,11 +255,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture", type=Path, default=DEFAULT_FIXTURE)
     parser.add_argument("--levy-csv", type=Path, default=DEFAULT_LEVY_CSV)
+    parser.add_argument("--pf-json", type=Path, default=DEFAULT_PF_JSON,
+                        help="scratch OFGL pfHab2025 JSON fetched by hand (never downloaded here)")
     parser.add_argument("--baseline", type=Path, default=None,
                         help="committed fixture to compare against; defaults to git HEAD")
     args = parser.parse_args()
 
-    communes, subjects = read_inputs(args.fixture, args.levy_csv)
+    communes, subjects, pf = read_inputs(args.fixture, args.levy_csv, args.pf_json)
     if args.baseline is None:
         committed = subprocess.run(
             ["git", "show", f"HEAD:{BASELINE_GIT_PATH}"],
@@ -189,12 +274,12 @@ def main() -> None:
         if not args.baseline.is_file():
             fail(f"baseline fixture is absent: {args.baseline}")
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
-    updated = derive(communes, subjects)
+    updated = derive(communes, subjects, pf)
     verify(updated, baseline)
     args.fixture.write_text(
         json.dumps(updated, separators=(",", ":"), ensure_ascii=False), encoding="utf-8"
     )
-    print(f"Wrote {len(updated)} communes with levy/shortfall to {args.fixture}")
+    print(f"Wrote {len(updated)} communes with levy/shortfall/pfHab2025 to {args.fixture}")
 
 
 if __name__ == "__main__":
