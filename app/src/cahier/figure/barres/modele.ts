@@ -193,7 +193,11 @@ export function composeFigureBarres(input: ComposeFigureInput): FigureModel {
         }
       }
       const cellLabel = celluleTexte(resource, segment.cell)
-      const label = barsSpec.colourSource === 'cellule' ? cellLabel : (resolu?.territoire.nom ?? cellLabel)
+      // Le nom d'un territoire vient de la référence, jamais d'un code (#1369 r7).
+      const nomTerritoire = resolu && resolu.territoire.nom !== resolu.territoire.territoire
+        ? resolu.territoire.nom
+        : reference.find((candidat) => candidat.territoire === resolu?.territoire.territoire)?.nom ?? resolu?.territoire.nom
+      const label = barsSpec.colourSource === 'cellule' ? cellLabel : (nomTerritoire ?? cellLabel)
       const legendKey = barsSpec.colourSource === 'cellule'
         ? cellKey(segment.cell)
         : (resolu?.territoire.territoire ?? cellKey(segment.cell))

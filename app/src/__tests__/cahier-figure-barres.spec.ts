@@ -13,6 +13,7 @@ import type { Territoire } from '@/payload/types'
 import { composeFigure } from '../cahier/figure/grammar'
 import { prefixeCommun, pucesLegende, sansPrefixe } from '../cahier/figure/barres/modele'
 import { paletteCategorielleFigure } from '../cahier/figure/couleurFigure'
+import { categoriesFigure } from '../cahier/figure/couleurFigure'
 import { textesParDefautDeFigure } from '../cahier/figure/defaultTexts'
 import type { FigureDiscoveryResource } from '../cahier/figure/discovery'
 import { figurePourPrereglage } from '../cahier/figure/prereglages'
@@ -245,6 +246,37 @@ describe('Figure de Barres — piles, tri, noms et couleurs', () => {
     expect(personnalise.bars[0]!.segments[0]!.fill).toBe('#123456')
     expect(personnalise.legend.find((e) => e.key === cleVoiture)?.color).toBe('#123456')
     expect(personnalise.bars[1]!.segments[0]!.fill).toBe(palette[1])
+  })
+
+  it('source Territoire : les catégories sont nommées par la référence, jamais par code ; au retour à Indicateur, la liste suit (#1369 r7)', () => {
+    const deuxTerritoires = [
+      barre(voiture, { kind: 'fixed', type: 'commune', id: '22001' }),
+      barre(voiture, { kind: 'fixed', type: 'region', id: '53' }),
+    ]
+    const specTerritoire = spec({
+      colours: { categories: { '22001': '#123456' } },
+      bars: bars({ bars: deuxTerritoires, colourSource: 'territoire' }),
+    })
+    const modelTerritoire = compose(specTerritoire)
+    expect(modelTerritoire.bars!.legend.map((e) => [e.key, e.label])).toEqual([
+      ['22001', 'Commune A'],
+      ['53', 'Bretagne'],
+    ])
+    expect(categoriesFigure(specTerritoire, modelTerritoire)).toEqual([
+      { key: '22001', label: 'Commune A', color: '#123456' },
+      { key: '53', label: 'Bretagne', color: modelTerritoire.bars!.legend[1]!.color },
+    ])
+
+    const specIndicateur = spec({
+      colours: { categories: { '22001': '#123456' } },
+      bars: bars({ bars: deuxTerritoires, colourSource: 'cellule' }),
+    })
+    const modelIndicateur = compose(specIndicateur)
+    const categories = categoriesFigure(specIndicateur, modelIndicateur)
+    expect(categories.map((c) => c.key)).toEqual([cellKey(voiture)])
+    expect(categories.map((c) => c.label)).not.toContain('22001')
+    // La couleur stockée pour l'ancien territoire reste dans la spec, non listée.
+    expect(specIndicateur.colours?.categories).toEqual({ '22001': '#123456' })
   })
 
   it('deux Cellules de même unité ont deux couleurs ; la légende porte le nom de chaque segment', () => {

@@ -90,8 +90,20 @@ describe('couleurFigure (#1336)', () => {
       { key: 'cle-voiture', label: 'Voiture', color: '#123456' },
       { key: 'cle-velo', label: 'Vélo', color: paletteCategorielleFigure()[1] },
     ])
-    // Sans modèle encore composé, les couleurs enregistrées restent listées.
-    expect(categoriesFigure(barresSpec, null)).toEqual([{ key: 'cle-voiture', label: 'cle-voiture', color: '#123456' }])
+    // Sans modèle composé, rien n'est listé : une couleur enregistrée pour une
+    // clé non montrée reste dans la spec, jamais affichée en code brut (#1369 r7).
+    expect(categoriesFigure(barresSpec, null)).toEqual([])
+
+    const apresBascule = spec({
+      ...barresSpec,
+      bars: { ...barresSpec.bars!, colourSource: 'territoire' },
+      colours: { categories: { '35238': '#654321' } },
+    })
+    const modeleCellules = modele({
+      bars: { legend: [{ key: 'cle-voiture', label: 'Voiture', color: '#111111', missing: false }] },
+    } as never)
+    expect(categoriesFigure(apresBascule, modeleCellules).map((c) => c.key)).toEqual(['cle-voiture'])
+    expect(apresBascule.colours?.categories).toEqual({ '35238': '#654321' })
   })
 
   it('specAvecCouleurs écrit puis retire échelle et catégories', () => {

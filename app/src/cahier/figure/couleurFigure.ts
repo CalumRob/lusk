@@ -36,20 +36,17 @@ export function categoriesFigure(spec: CahierFigureSpec | null, modele: FigureMo
   const estBarres = Boolean(spec.bars)
   if (!spec.encodings.colour && !estBarres) return []
   if (estBarres) {
-    // Barres (#1369) : les catégories sont les clés de couleur de sa légende
-    // (Cellule ou territoire selon « Couleur des barres ») ; une couleur
-    // enregistrée par clé l'emporte, la palette par défaut du Nuage sinon.
+    // Barres (#1369) : les catégories sont les clés de couleur de la source
+    // COURANTE (« Couleur des barres »), dans l'ordre de sa légende. Une
+    // couleur enregistrée pour une clé s'applique ; celles des clés d'une
+    // autre source restent dans la spec mais ne sont pas listées — jamais
+    // affichées en code brut.
     const stored = spec.colours?.categories ?? {}
-    const entrees: CategorieCouleur[] = (modele?.bars?.legend ?? []).map((entree) => ({
+    return (modele?.bars?.legend ?? []).map((entree) => ({
       key: entree.key,
       label: entree.label,
       color: stored[entree.key] ?? entree.color,
     }))
-    const vues = new Set(entrees.map((entree) => entree.key))
-    for (const [key, color] of Object.entries(stored)) {
-      if (!vues.has(key)) entrees.push({ key, label: key, color })
-    }
-    return entrees
   }
   const stored = spec.colours?.categories
   if (stored && Object.keys(stored).length) {
