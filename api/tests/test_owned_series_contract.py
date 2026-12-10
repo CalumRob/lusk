@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from api.main import get_semantic_resource_reader
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceReadItem
 from api import snapshot_reads
 from api.snapshot_reads import _complete_owned_mean_curve
@@ -288,7 +289,7 @@ def test_owned_series_migration_is_additive_and_fresh_schema_matches():
     }.items():
         statement=fresh.split(f"CREATE TABLE {table}",1)[1].split(";",1)[0]
         assert all(re.search(rf"\b{column}\b",statement) for column in columns)
-    metadata = json.loads((root.parent / "pipeline/inst/extdata/theme-metadata/theme_milieux.json").read_text(encoding="utf-8"))
+    metadata = json.loads((THEME_METADATA_DIR / "theme_milieux.json").read_text(encoding="utf-8"))
     page = metadata["indicator_pages"]["artif_par_habitant"]
     assert page["series_dataset_id"] == "ocsge_artif_etats"
     assert page["series_publication"] == "owned"

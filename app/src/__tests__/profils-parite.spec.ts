@@ -5,8 +5,7 @@ import { PayloadError, verifierPariteListes } from '../payload/validate'
 import type { ListPageMetadata, Payload } from '../payload/types'
 
 /**
- * La garde de parité listes ↔ faits publiés (#439) — le miroir TS de
- * verifier_parite_listes (theme_metadata.R), appelée au chargement : les
+ * La garde de parité listes ↔ faits publiés (#439), appelée au chargement : les
  * catégories déclarées d'une page « list » couvrent EXACTEMENT les détails
  * publiés de sa clé. Le cas miroir le plus important : une catégorie
  * déclarée jamais publiée échoue FORT — jamais une ligne morte dans le

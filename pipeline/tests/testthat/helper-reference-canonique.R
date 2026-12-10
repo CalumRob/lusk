@@ -47,22 +47,6 @@ base_epci_canonique_test <- function() {
   )
 }
 
-# La base des EPCI du fixture Habitat (six communes) — pour que le seam de
-# cache de run_pipeline produise une référence de la MÊME taille que les faits
-# Habitat du fixture (les profils denses exigent un univers de territoires
-# exactement couvert par les faits).
-base_epci_habitat_test <- function() {
-  communes <- load_fixture_habitat()$communes
-  tibble::tibble(
-    CODGEO = as.character(communes$code),
-    LIBGEO = as.character(communes$nom),
-    EPCI = as.character(communes$epci),
-    LIBEPCI = as.character(communes$nom_epci),
-    DEP = as.character(communes$departement),
-    REG = "53"
-  )
-}
-
 # La référence canonique SYNTHÉTIQUE (sans classifications — la forme de
 # transition est valide) utilisée par les seams de run_pipeline bornés.
 reference_canonique_minimale_test <- function() {
@@ -77,7 +61,7 @@ reference_canonique_minimale_test <- function() {
 reference_cache_seam_test <- function(cache, noms_epci_geo_api = NULL) {
   # Le mapping Geo API réel ne connaît pas les SIREN synthétiques des fixtures :
   # on garde les LIBEPCI de la base mockée (le contrat public est hors boucle).
-  chemin <- file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx")
+  chemin <- file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx")
   # Les seams mockent souvent `lire_epci` SANS déposer le fichier : on tente
   # d'abord le lecteur (mocké ou réel), puis la base synthétique du helper
   # (jamais les lignes de faits du thème).

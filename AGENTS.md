@@ -70,26 +70,21 @@ dispatches and reviews) does what the worker could not:
 2. **Guarded DB tests — owner policy (2026-11-26).**
    - Guarded DB tests are NOT part of the work loop. A PR runs them only if it touches database-facing code: R publishers/adapters/adopt/apply/serving writers, `api/schema.sql`, `api/migrations/`, or API code that issues SQL (readers, gates, catalogue). Other PRs (app UI, docs, pure pipeline computation, non-DB tests) run none.
    - While iterating on a DB-touching PR: at most the single guarded file covering the code being changed, only when needed.
-   - At handoff of a DB-touching PR: ONE full run of the guarded suite of each touched layer (R `*-db` filter via the repo runner; `python -m pytest api/tests/integration` for API/schema changes), producing the receipt.
+   - At handoff of a DB-touching PR: ONE full run of the guarded suite of each touched layer (for v2 R code the opt-in tier-2 file `test-publication-v2-db.R` with `LUSK_V2_TEST_DB=1` on local `lusk_it_v2`, see « Publication rebuild »; `python -m pytest api/tests/integration` for API/schema changes), producing the receipt.
    - **Retirement rule (owner, 2026-12-01).** A migration's own tests are retired once that migration is applied live; every migration up to and including 049 is applied on `lusk`. Current behaviour keeps its coverage against `api/schema.sql`; only proofs about past states (replaying a migration, rebuilding an old schema) go. Migrations not yet applied live (050 onward) keep their tests. When a rehearsal also carries a current-behaviour or not-yet-live check (for example the #1239 050 additions in the 046/049/adopt files), keep that check.
    - **One template schema per guarded run (since #1240).** Each layer builds the current `api/schema.sql` once into a private `lusk_tpl_<epoch>_<hex>` schema and clones it per test (catalog-driven `schema_clone.sql`; `CREATE DATABASE ... TEMPLATE` is unavailable on the shared two-role `lusk_it_contract`). The template is dropped at session exit, so `Leftover schemas: none` still holds; only templates older than 12 hours are swept as abandoned, never a concurrent live one. The clone's exact object scope and its loud unsupported-kind guard are documented in `api/tests/integration/README.md`.
    - Orchestrator before merge: verify the receipt against the PR head + clean tree, and compare with a baseline of the same suite on `origin/main` (rerun the baseline only when main changed in DB-facing files since the last baseline); any test green on main and red on the PR blocks the merge. Rerun the PR suite only when in doubt.
    - No scheduled/nightly guarded runs (owner decision 2026-11-26).
    - Slow tier: orchestrator once before merge, `--for` changed files (unchanged).
 
-   Receipts: `pipeline/scripts/run-guarded-r.ps1` writes a log and a JSON receipt; verify exact HEAD,
-   empty `git status --porcelain`, filter, testthat summary, `Leftover schemas: none`, start/end time
-   and runner version with `Assert-GuardedRReceipt` **without** `-AllowTestStub`; that switch is only for the DB-free stub execution test. Test-only runner seams use isolated per-test mutex names, refuse real DB environment, and cap lock waits at 10 seconds; they never produce merge evidence. A receipt guards against mistakes, not forgery:
-   the same Windows identity can write it. The orchestrator reruns when in doubt (unreliable model,
-   suspicious diff, receipt mismatch). A skip is not a pass; mocked DB-free tests have repeatedly
-   hidden real failures. #1140 was merged after running only its 4 new files and silently turned 114
-   older guarded API tests red (#1181) - hence the whole-suite comparison with main. The Python guarded tests require `PGPASSFILE` set explicitly to the default test
-   passfile (`%APPDATA%\PostgreSQL\pgpass.conf`), never `pgpass-prod.conf`.
+   Receipts: the guarded R runner (`run-guarded-r.ps1`) was deleted with the v1
+   R publication code (#1354); `heavy-test-lock.*` stays for the slow, budget and
+   volume runners. The Python guarded tests require `PGPASSFILE` set explicitly
+   to the default test passfile (`%APPDATA%\PostgreSQL\pgpass.conf`), never
+   `pgpass-prod.conf`.
 3. **Two-axis review** (Standards + Spec, `code-review` skill) on every PR; the owner's standing rule is
    no two implementations of the same operation — check new code against existing writers/readers.
-4. **Concurrent PRs** touching the same shared structures (`REGISTRE_FORMES_RESSOURCE`,
-   `helper-provenance-audit.R`, migrations): merge one, make the other rebase; migration numbers are
-   assigned at implementation time, never reserved in specs.
+4. **Concurrent PRs** touching the same shared structures (`api/schema.sql`, migrations): merge one, make the other rebase; migration numbers are assigned at implementation time, never reserved in specs.
 5. Edit GitHub issue bodies through UTF-8 files (`--body-file`) written by a UTF-8-safe tool; piping
    `gh` output through Windows PowerShell 5 corrupts accents and dashes.
 
@@ -171,6 +166,19 @@ do not adapt, polish or extend v1 to make new work fit; if v1 seems to require i
 - **Tests, prototypes and rehearsals for v2 run on the owner's PC's local PostgreSQL,** never on
   the Pi. Only live publishing touches the Pi; AEDAR's publication may be a heavy operation
   there (owner exception), in one transaction unless a measurement proves otherwise.
+- **v2 test tiers (#1356 PR2).** Default suite: no DB — writer/reader validation and tampered-file
+  refusals, plus the pure (no-connection) publication tests (PG array-literal formatting,
+  canonical-descriptor equality, schema-name validation); the DB-tier refusals (live reference,
+  target-set and status-dictionary mismatches, fast-path condition, transactional rollback,
+  concurrent-publish serialization) live only in the tier-2 file, which skips instantly there.
+  Opt-in local tier: `LUSK_V2_TEST_DB=1` runs `pipeline/tests/testthat/test-publication-v2-db.R`
+  against the owner's PC local PostgreSQL database `lusk_it_v2` (host `127.0.0.1`/`localhost`
+  and a `lusk_it_*` database are hard requirements, refused otherwise; per-test `v2t_*` schemas
+  are dropped and their absence asserted). The code never sets `PGPASSFILE`: libpq uses the
+  owner's default test passfile (`%APPDATA%\PostgreSQL\pgpass.conf`, local `lusk_it_*` entries
+  only); agents never point `PGPASSFILE` at `pgpass-prod.conf`. Real-size proofs go through
+  `pipeline/scripts/run-volume.ps1` (AEDAR). The deleted guarded R runner (`run-guarded-r.ps1`)
+  is not used for new v2 work.
 - The sections below on guarded DB tests, receipts and the slow tier apply to **v1 code only**
   (API v1 until it is dropped).
 
@@ -265,32 +273,22 @@ Rscript -e "testthat::test_local(filter = 'distribution-acces-batiments|modeles-
 # the serial budget: no test > 5 s and no file > 15 s unless listed with a reason.
 Rscript scripts/verify-r-suite-budget.R --csv-prefix=<path-outside-repo>/r-serial
 
-# Guarded DB tests follow the owner policy above: non-DB PRs run none. While
-# iterating on a DB-touching PR, run at most the single guarded file needed.
-# At handoff of a DB-touching PR, run ONE full touched-layer suite via the repo
-# runner on the clean final head; it writes the log and JSON receipt.
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-guarded-r.ps1 -PipelineDir (Get-Location).Path -Filter '<full R *-db filter for the touched layer>'
+# Guarded R tests are gone with the v1 R publication code (#1354) : the runner
+# and its receipt tooling were deleted; the heavy-run lock stays for the slow,
+# budget and volume runners.
 
 # Workers do not run the slow tier unless the dispatch explicitly requires it.
 # The orchestrator owns the normal pre-merge slow-tier gate and receipt verification:
 Rscript scripts/run-slow-tests.R --for pipeline/R/example.R tests/testthat/example.R
 # Reuse an existing timing CSV pair without rerunning the default suite:
 Rscript scripts/verify-r-suite-budget.R --from-csv-prefix=<path-outside-repo>/r-serial
-
-# Slow parity audit: run for targets/orchestration changes or before a release.
-Rscript scripts/verify-targets-byte-identical.R
 ```
 
-The full default/budget run, slow tier and guarded runner share one machine-wide heavy-run lock:
+The full default/budget run and the slow tier share one machine-wide heavy-run lock:
 `Local\LuskIntegrationContractDb` on Windows, `/tmp/lusk-integration-contract-db.lock` on the Pi.
 They wait rather than overlap; a contending invocation prints that it is waiting. Filtered iteration
 runs deliberately stay lock-free. Timing evidence is taken with no other heavy run on the machine.
 
-The byte-identical parity audit lives under `pipeline/slow-tests/`, outside the default
-testthat suite. It cold-builds each theme and the full graph against `run_pipeline()` and can take
-many minutes with the real cache; it intentionally clears the local `_targets/` store between
-comparisons. Without `data/raw`, the explicit command skips its two parity tests. Use an isolated
-worktree with its own data copy for a real-data run; never link the main checkout's data.
 Whole-payload, committed-artefact and execution-only fixture contracts also live in `pipeline/slow-tests/`,
 each with the contract it protects; keep default tests on small fixtures and run `scripts/verify-r-suite-budget.R`
 for the serial 5 s/test and 15 s/file guard (reasoned exceptions are listed in that script).
@@ -346,9 +344,28 @@ read-only check confirms they are gone from both the filesystem and `git worktre
 --porcelain`. If a check fails or the two disagree, stay blocked. Failed and unmerged worktrees
 remain intact for review. The existing guard's success message alone is not clearance to delete.
 
-As a last line of defence, `pipeline/data` is ACL-protected against deletion
-(`scripts/set-data-acl.ps1`). Trade-off: `download_sources`' corrupt-file replacement (an
-`unlink`) fails loudly under the lock — acceptable (loud failure > silent 14 GB wipe). To
-replace a corrupt file or deliberately clear the cache, remove the lock first with
-`powershell -File scripts/set-data-acl.ps1 -Remove`, do the operation, then re-apply
-`powershell -File scripts/set-data-acl.ps1`.
+As a last line of defence, `data/raw` is ACL-protected against **deletion**
+(`scripts/set-data-acl.ps1`, owner-run only from the main checkout): an inherited
+Everyone Deny `(OI)(CI)(DE,DC)` covers the folder and every file inside it, so a
+recursive delete fails at the first file. Protection is against deletion, **not**
+against overwriting — truncate-overwrite needs Write, not Delete, and stays
+possible. `data/processed` keeps a folder-only Deny (no inheritance; its files stay
+deletable — regenerable). Runtime artefacts live BESIDE the cache, outside the lock:
+`data/.digests-cache/` (per-source sidecars + aggregate), `data/extracted/` (archive
+extractions), `data/.staging-<pid>` (atomic-write staging, disposable),
+`data/formes_communes/` (content-addressed). Replacing an existing file in `raw`
+(corrupt cache, pinned-source drift) stops LOUDLY — writers never unlink silently
+under the lock. To replace a corrupt file or deliberately clear the cache, remove the
+lock first with `powershell -File E:\Lusk\scripts\set-data-acl.ps1 -Remove`, do the
+operation, then re-apply `powershell -File E:\Lusk\scripts\set-data-acl.ps1`
+(absolute path: works from any directory; the script lives at the repo-root
+`scripts/`, R runs in `pipeline/`).
+
+One-time migration after #1381 merges (owner, once): run
+`powershell -File E:\Lusk\scripts\migrate-data-layout-1381.ps1` **before the next
+pipeline run** — a run first would stop loudly at the OCS GE manual-extraction step
+(no R extractor) and may create an empty `data\extracted\`, which a plain folder
+move would then nest into; the script handles both cases, is idempotent, removes
+the lock itself, re-applies it, and verifies with unlocked + BLOCKED probes. Until
+it runs, the graph re-derives missing sidecars/extractions (re-hash, re-extract;
+OCS GE manual step) — no data loss, one slower run.

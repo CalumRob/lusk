@@ -52,21 +52,24 @@ payload_producteur_fixture <- function(
     public = file.path(pkgload::pkg_path(), "..", "public", "data")) {
   if (!is.character(theme) || length(theme) != 1L || is.na(theme) || !nzchar(theme))
     stop("Producer fixture theme is required", call.=FALSE)
-  if (!theme %in% THEMES_METADATA)
+  if (!theme %in% slugs_themes_app())
     stop("Unknown producer fixture theme: ", theme, call.=FALSE)
 
   switch(theme,
     demographie = compute_payload_test(load_fixture()),
-    habitat = payload_habitat(),
+    # #1361 PR3 : Habitat n'a plus de payload v1 (trait `forme_commune_v2`,
+    # faits publiés comme formes communes). Les scans génériques qui
+    # bouclent sur les thèmes excluent donc explicitement habitat ; un
+    # appel direct reste un refus bruyant, jamais un trou silencieux.
+    habitat = stop("Habitat payload retired (#1361 PR3): v2 formes only",
+                   call. = FALSE),
     economie = construire_payload_economie_test(
       fixture_analytiques_economie(), base_epci_economie, vintages_economie()),
     milieux = compute_payload_test(
       communes_fixture_milieux_ocsge(), theme=theme_milieux()),
     mobilite = list(
       indicateurs=nanoparquet::read_parquet(
-        file.path(public, "indicateurs_mobilite.parquet")),
-      histoires=nanoparquet::read_parquet(
-        file.path(public, "histoires_mobilite.parquet"))),
+        file.path(public, "indicateurs_mobilite.parquet"))),
     programmes = {
       membres_path <- file.path(public, "programmes_membres.parquet")
       subventions_path <- file.path(public, "programmes_subventions.parquet")
@@ -94,11 +97,6 @@ lire_faits_producteur_fixture <- function(
 lire_indicateurs_producteur_fixture <- function(theme, public = file.path(
     pkgload::pkg_path(), "..", "public", "data")) {
   lire_faits_producteur_fixture(theme, "indicateurs", public)
-}
-
-lire_histoires_producteur_fixture <- function(theme, public = file.path(
-    pkgload::pkg_path(), "..", "public", "data")) {
-  lire_faits_producteur_fixture(theme, "histoires", public)
 }
 
 territoires_producteur_fixture <- function(themes, public = file.path(

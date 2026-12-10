@@ -126,13 +126,9 @@ test_that("la référence de payload conserve les classes et la provenance sépa
   )
   expect_true(all(is.na(payload$territoires$classe_densite_code[payload$territoires$type != "commune"])))
 
-  sortie <- tempfile("publish-classes-densite-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  publish(payload, sortie)
-  sidecar <- jsonlite::fromJSON(
-    file.path(sortie, "territoires-metadata.json"), simplifyVector = FALSE
-  )
+  # L'écriture de publication v1 est retirée (#1354) : le sidecar est produit
+  # par sa fonction producteur et vérifié directement.
+  sidecar <- metadata_reference_territoriale(payload$territoires)
   expect_equal(sidecar$territory_reference_label, "Référentiel territorial — classes de densité communale")
   expect_equal(sidecar$density_classes[["7"]][["code"]], "7")
 })

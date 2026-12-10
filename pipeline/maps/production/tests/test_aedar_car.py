@@ -91,7 +91,7 @@ class CarProductionTests(unittest.TestCase):
                 {"type": "Feature", "properties": {"code_insee": "context"}, "geometry": {
                     "type": "Polygon", "coordinates": [[[349500, 6788500], [351000, 6788500],
                     [351000, 6790000], [349500, 6790000], [349500, 6788500]]]}}]}), encoding="utf-8")
-        ocsge = raw / "extracted/ocsge"
+        ocsge = raw.parent / "extracted/ocsge"
         ocsge.mkdir(parents=True)
         for department in ("22", "29", "35", "56"):
             layer = QgsVectorLayer("MultiPolygon?crs=EPSG:2154&field=code_cs:string&field=code_us:string", "ocsge", "memory")
@@ -249,7 +249,7 @@ class CarProductionTests(unittest.TestCase):
         first = run()
         proof = root / "ground-approval.json"
         record_car_approval(first.manifest, first.qa, "fixture reviewer", "approved", proof)
-        source = old_adapter.raw_dir / "extracted/ocsge/artif_2025_22.gpkg"
+        source = old_adapter.raw_dir.parent / "extracted/ocsge/artif_2025_22.gpkg"
         before = source.stat()
         QgsProject.instance().clear()
         with sqlite3.connect(source) as database:

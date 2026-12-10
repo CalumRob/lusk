@@ -5,11 +5,10 @@
 // (the build copies public → dist, so a source-only deletion would be
 // recreated by the next build), a normal build copy must not recreate it
 // while still copying the retained payloads — including the canonical
-// apercu.parquet — and no app source may read the committed JSON from disk
-// anymore. The R-side producer contract (in-memory `apercu` table +
-// apercu.parquet, written only when non-empty, #116) is untouched:
-// pipeline/R/publish.R keeps its apercu.parquet write and has no apercu.json
-// write path. The per-file loader has no apercu file entry.
+// apercu.parquet. The R-side producer contract (in-memory `apercu` table +
+// apercu.parquet, written only when non-empty, #116) is not checked here any
+// more: the v1 R publication code is deleted (#1354). The per-file loader has
+// no apercu file entry.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -65,14 +64,6 @@ describe('artefact apercu.json retiré des deux arbres suivis (#903)', () => {
     expect(existsSync(path.join(copied, 'theme_mobilite.json'))).toBe(true)
     expect(existsSync(path.join(copied, 'vintages.json'))).toBe(true)
     expect(existsSync(path.join(copied, 'run-report.json'))).toBe(true)
-  })
-})
-
-describe('contrat producteur R intact (#903) : parquet canonique conservé, aucun chemin d’écriture JSON', () => {
-  it('publish.R écrit apercu.parquet sous la règle non-vide et n’a aucun chemin vers apercu.json', () => {
-    const publish = readFileSync(path.join(repoRoot, 'pipeline', 'R', 'publish.R'), 'utf8')
-    expect(publish).toMatch(/file\.path\(cible, "apercu\.parquet"\)/)
-    expect(publish).not.toMatch(/file\.path\([^)]*"apercu\.json"\)/)
   })
 })
 

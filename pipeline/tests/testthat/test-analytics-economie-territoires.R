@@ -293,24 +293,3 @@ test_that("replier_top5_en_lecture : le top-5 devient une lecture par (territoir
   expect_false("53" %in% lectures$territoire)
 })
 
-test_that("replier_top5_en_lecture : la matière passe par la résolution partagée (groupe + saillance)", {
-  # le bout du bout de l'issue #312 : le repli + resoudre_histoires donnent la
-  # lecture RÉSOLUE — groupe explicite, raison « defaut », une ligne par
-  # (territoire, groupe)
-  histoires <- construire_histoires_economie_payload(fixture_lq_territoires(),
-                                                     base_epci_histoires)
-  resolues <- resoudre_histoires(
-    replier_top5_en_lecture(histoires) %>% dplyr::mutate(theme = "economie"),
-    "economie"
-  )
-
-  expect_false(any(duplicated(resolues[c("territoire", "groupe")])))
-  expect_true(all(resolues$salience_reason == "defaut"))
-  expect_true(all(resolues$groupe[
-    resolues$story_key == "ce-que-la-commune-abrite"] == "sante-et-taille"))
-  # la matière du top-5 survit à la résolution
-  expect_equal(
-    resolues$top1_activity_code[resolues$territoire == "22001"],
-    "GZ"
-  )
-})

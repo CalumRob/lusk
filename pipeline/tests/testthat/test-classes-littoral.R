@@ -251,18 +251,9 @@ test_that("la référence territoriale conserve le littoral et sa provenance", {
     payload$territoires$littoral_code[!communes]
   )))
 
-  sortie <- tempfile("publish-littoral-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  publish(payload, sortie)
-  json <- jsonlite::fromJSON(
-    file.path(sortie, "territoires.json"), simplifyDataFrame = TRUE
-  )
-  expect_true(all(c("littoral_code", "littoral_classement_source") %in% names(json)))
-  sidecar <- jsonlite::fromJSON(
-    file.path(sortie, "territoires-metadata.json"),
-    simplifyVector = FALSE
-  )
+  # L'écriture de publication v1 est retirée (#1354) : le sidecar est produit
+  # par sa fonction producteur et vérifié directement.
+  sidecar <- metadata_reference_territoriale(payload$territoires)
   expect_true("classe_littorale_communale" %in% names(sidecar$source_records))
   expect_match(sidecar$source_records$classe_littorale_communale$sha256,
                "^[0-9a-f]{64}$")
@@ -285,9 +276,11 @@ test_that("chaque producteur de thème conserve la classification littorale", {
   expect_littoral(compute_payload_test(
     load_fixture(), classes_littoral = source
   )$territoires)
-  expect_littoral(compute_payload_test(
-    load_fixture_habitat(), theme = theme_habitat(), classes_littoral = source
-  )$territoires)
+  # #1361 PR3 : Habitat n'a plus de payload — la classification littorale
+  # vit dans la référence territoriale partagée (test-classes-littoral /
+  # référence canonique ci-dessus et test-reference-*), plus dans un
+  # payload de thème. L'assertion habitat est retirée avec lui ; les
+  # autres producteurs (démographie, milieux, économie) restent couverts.
   expect_littoral(compute_payload_test(
     communes_fixture_milieux_ocsge(), theme = theme_milieux(),
     classes_littoral = source
@@ -370,19 +363,3 @@ test_that("la référence servie par R est la fixture consommée par l'app", {
   )
 })
 
-test_that("le littoral change l'empreinte de la référence (rollout explicite)", {
-  sans <- project_territory_reference(data.frame(
-    code = c("22001", "22002"), type = "commune", nom = c("A", "B"),
-    departement = "22", epci = "200000001", stringsAsFactors = FALSE
-  ))
-  avec <- project_territory_reference(data.frame(
-    code = c("22001", "22002"), type = "commune", nom = c("A", "B"),
-    departement = "22", epci = "200000001",
-    littoral_code = c("C", "NC"),
-    littoral_classement_source = c("Mer", NA_character_),
-    stringsAsFactors = FALSE
-  ))
-
-  expect_false(identical(sans$content_version, avec$content_version))
-  expect_false(identical(sans$rows, avec$rows))
-})

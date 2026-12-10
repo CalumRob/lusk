@@ -23,7 +23,7 @@ base_epci_milieux <- tibble::tribble(
 # exact que construire_donnees_milieux lit (l'extraction du zip du cache est
 # idempotente — le fichier extrait fait foi, comme pour la base des EPCI).
 copier_fixture_serie_historique <- function(cache) {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   file.copy(
     testthat::test_path("fixtures", "serie-historique-fixture.csv"),
@@ -243,7 +243,7 @@ cache_ocsge_milieux <- function() {
     file.path(cache, "conso-com.csv"),
     overwrite = TRUE
   )
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   file.copy(
     testthat::test_path("fixtures", "serie-historique-ocsge-fixture.csv"),
@@ -369,7 +369,7 @@ fixture_gpkg_patch <- function(chemin, departement, millesime) {
 # .7z de signature valide au nom exact du manifeste + le GPKG déjà extrait par
 # l'étape manuelle documentée) — le même motif que les archives d'état.
 ajouter_patchs_fixture <- function(cache) {
-  extrait_ocsge <- file.path(cache, "extracted", "ocsge")
+  extrait_ocsge <- file.path(dossier_extrait_cache(cache), "ocsge")
   if (!dir.exists(extrait_ocsge)) dir.create(extrait_ocsge, recursive = TRUE)
   for (dep in names(polygones_patch_ocsge_territoire)) {
     spec <- polygones_patch_ocsge_territoire[[dep]]

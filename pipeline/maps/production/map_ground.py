@@ -439,10 +439,19 @@ def replace_memory_geometry(layer: QgsVectorLayer, geometry: QgsGeometry, allow_
     layer.updateExtents()
 
 
+def extracted_ocsge_dir(raw_dir: Path) -> Path:
+    """OCS-GE extraction dir beside the cache (#1381).
+
+    Mirrors the R helper `dossier_extrait_cache()` (pipeline/R/download.R):
+    extractions live in `<parent-of-raw>/extracted/`, OUTSIDE the ACL-locked
+    raw tree — never `raw_dir / "extracted"`."""
+    return Path(raw_dir).parent / "extracted" / "ocsge"
+
+
 def discover_ocsge_sources(raw_dir: Path) -> list[tuple[str, Path, str]]:
     """Select each Breton department's latest non-corrective OCS-GE state."""
     candidates: dict[str, list[tuple[int, Path, str]]] = {}
-    for path in (raw_dir / "extracted" / "ocsge").rglob("*.gpkg"):
+    for path in extracted_ocsge_dir(raw_dir).rglob("*.gpkg"):
         if "_PATCHCORRECTIF_" in str(path):
             continue
         match = OCSGE_YEAR_PATTERN.search(path.name)

@@ -148,7 +148,6 @@ test_that("validate_payload : une ligne EPCI qui ne porte pas un vrai SIREN -> e
   p$territoires$territoire[p$territoires$territoire == epci_ancien] <- "12345"
   p$territoires$epci[p$territoires$epci == epci_ancien] <- "12345"
   p$indicateurs$territoire[p$indicateurs$territoire == epci_ancien] <- "12345"
-  p$histoires$territoire[p$histoires$territoire == epci_ancien] <- "12345"
   p$apercu$territoire[p$apercu$territoire == epci_ancien] <- "12345"
   expect_error(validate_payload(p), "SIREN")
 })
@@ -187,4 +186,14 @@ test_that("validate_payload : un doublon apercu (territoire × clé) -> erreur",
   p <- compute_payload_test(load_fixture())
   p$apercu <- rbind(p$apercu, p$apercu[1, ])
   expect_error(validate_payload(p), "double")
+})
+
+test_that("`%||%` accepte une valeur de longueur > 1 (jamais un is.na() scalaire)", {
+  # #1354 : le `%||%` du paquet est le repli des m�tadonn�es et de la validation.
+  # R >= 4.4 fait une ERREUR d'un `is.na(a)` de longueur > 1 dans `||` : le
+  # repli doit garder la valeur enti�re.
+  expect_identical(c("a", "b") %||% "repli", c("a", "b"))
+  expect_identical(NA %||% "repli", "repli")
+  expect_identical(character() %||% "repli", "repli")
+  expect_identical(NULL %||% "repli", "repli")
 })

@@ -25,7 +25,11 @@ from qgis.PyQt.QtGui import QColor, QImage
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from network import NetworkAdapter, build_full_map_set, network_recipe  # noqa: E402
+from network import NetworkAdapter, build_full_map_set, network_recipe, theme_metadata_dir  # noqa: E402
+
+
+def _theme_metadata_dir(racine):
+    return theme_metadata_dir(racine / "pipeline" / "data" / "raw")
 from approval import approval_payload  # noqa: E402
 from mainland_context import acquire_context, load_context  # noqa: E402
 from runner import Binding, MapSet, PROFILES, run_production  # noqa: E402
@@ -50,16 +54,17 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "pipeline" / "inst" / "extdata" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
-        (metadata.parent / "epci_geo_api.json").write_text(json.dumps({
+        (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
+        (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({
             "labels": [{"code": "243500741", "nom": "CA Redon Agglomération"}]
         }), encoding="utf-8")
         self._write_osm(raw / "bretagne-latest.gpkg")
         (raw / "france-20260807.parquet").write_bytes(b"not read for a car-only fixture")
         self._write_communes(raw / "communes_limites.geojson")
-        self._write_ocsge(raw / "extracted" / "ocsge")
+        self._write_ocsge(raw.parent / "extracted" / "ocsge")
 
         analytical = QgsGeometry.fromWkt("POLYGON ((0 0,80 0,80 100,0 100,0 0))")
         full_territory = QgsGeometry.fromWkt("POLYGON ((0 0,100 0,100 100,0 100,0 0))")
@@ -156,14 +161,15 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "pipeline" / "inst" / "extdata" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
-        (metadata.parent / "epci_geo_api.json").write_text(json.dumps({"labels": []}), encoding="utf-8")
+        (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
+        (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({"labels": []}), encoding="utf-8")
         self._write_osm(raw / "bretagne-latest.gpkg")
         (raw / "france-20260807.parquet").write_bytes(b"unused bike source")
         self._write_communes(raw / "communes_limites.geojson")
-        self._write_ocsge(raw / "extracted" / "ocsge")
+        self._write_ocsge(raw.parent / "extracted" / "ocsge")
         feature = {"territory": {"kind": "epci", "code": "fixture", "name": "Fixture"},
             "mode": "car", "geometry": QgsGeometry.fromWkt("POLYGON ((0 0,80 0,80 100,0 100,0 0))"),
             "analytical_geometry": QgsGeometry.fromWkt("POLYGON ((0 0,80 0,80 100,0 100,0 0))"),
@@ -237,7 +243,7 @@ class InlineProfileContractTests(unittest.TestCase):
             self.assertNotEqual(changed.manifest["approval_identity"], outside.manifest["approval_identity"])
 
             citations_raw = self._raw_variant(root / "citations", car_y=55, base=raw)
-            metadata_path = citations_raw.parent.parent / "inst" / "extdata" / "theme-metadata" / "theme_mobilite.json"
+            metadata_path = theme_metadata_dir(citations_raw) / "theme_mobilite.json"
             citation_payload = json.loads(metadata_path.read_text(encoding="utf-8"))
             citation_payload["source_records"]["osm_reseaux"]["licence"] = "Données — ODbL modifiée"
             metadata_path.write_text(json.dumps(citation_payload), encoding="utf-8")
@@ -246,7 +252,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             unrelated_raw = self._raw_variant(root / "unrelated-metadata", car_y=55, base=citations_raw)
-            unrelated_path = unrelated_raw.parent.parent / "inst" / "extdata" / "theme-metadata" / "theme_mobilite.json"
+            unrelated_path = theme_metadata_dir(unrelated_raw) / "theme_mobilite.json"
             unrelated_payload = json.loads(unrelated_path.read_text(encoding="utf-8"))
             unrelated_payload["source_records"]["unconsumed-record"] = {"publisher": "Not rendered"}
             unrelated_payload["source_records"]["amenagements_cyclables"] = {
@@ -257,7 +263,7 @@ class InlineProfileContractTests(unittest.TestCase):
             self.assertEqual({item["decision"] for item in unrelated.outputs}, {"reused-output"})
 
             ocs_raw = self._raw_variant(root / "ocsge", car_y=55, base=raw)
-            ocs_dir = ocs_raw / "extracted" / "ocsge"
+            ocs_dir = ocs_raw.parent / "extracted" / "ocsge"
             shutil.rmtree(ocs_dir)
             self._write_ocsge(ocs_dir, x_offset=5)
             ocs_changed = run(ocs_raw)
@@ -265,12 +271,12 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             far_a = self._raw_variant(root / "ocsge-far-a", car_y=55, base=raw)
-            shutil.rmtree(far_a / "extracted" / "ocsge")
-            self._write_ocsge(far_a / "extracted" / "ocsge", x_max=150)
+            shutil.rmtree(far_a.parent / "extracted" / "ocsge")
+            self._write_ocsge(far_a.parent / "extracted" / "ocsge", x_max=150)
             far_a_run = run(far_a)
             far_b = self._raw_variant(root / "ocsge-far-b", car_y=55, base=raw)
-            shutil.rmtree(far_b / "extracted" / "ocsge")
-            self._write_ocsge(far_b / "extracted" / "ocsge", x_max=500)
+            shutil.rmtree(far_b.parent / "extracted" / "ocsge")
+            self._write_ocsge(far_b.parent / "extracted" / "ocsge", x_max=500)
             far_b_run = run(far_b)
             self.assertEqual({item["decision"] for item in far_b_run.outputs}, {"reused-output"})
             self.assertEqual([item["effective_identity"] for item in far_a_run.outputs],
@@ -291,8 +297,8 @@ class InlineProfileContractTests(unittest.TestCase):
                 {"inspection": "rendered", "inline": "reused-output"})
 
             inline_raw = self._raw_variant(root / "inline-no-inspection-inputs", car_y=55, base=raw)
-            shutil.rmtree(inline_raw.parent.parent / "inst" / "extdata" / "theme-metadata")
-            shutil.rmtree(inline_raw / "extracted" / "ocsge")
+            shutil.rmtree(theme_metadata_dir(inline_raw))
+            shutil.rmtree(inline_raw.parent / "extracted" / "ocsge")
             inline_only = run(inline_raw, profiles=("inline",), destination=output / "inline-only")
             self.assertEqual(len(inline_only.outputs), 1)
             with self.assertRaises(FileNotFoundError):
@@ -322,7 +328,7 @@ class InlineProfileContractTests(unittest.TestCase):
             raw = root / name / "pipeline" / "data" / "raw"
             raw.mkdir(parents=True)
             self._write_communes(raw / "communes_limites.geojson")
-            metadata = root / name / "pipeline" / "inst" / "extdata" / "theme-metadata"
+            metadata = _theme_metadata_dir(root / name)
             metadata.mkdir(parents=True)
             self._write_source_metadata(metadata)
             layer = QgsVectorLayer(
@@ -339,7 +345,7 @@ class InlineProfileContractTests(unittest.TestCase):
                 item.setGeometry(QgsGeometry.fromWkt(wkt))
                 self.assertTrue(layer.dataProvider().addFeature(item))
             self._write_gpkg(layer, raw / "bretagne-latest.gpkg", "lines")
-            self._write_ocsge(raw / "extracted" / "ocsge")
+            self._write_ocsge(raw.parent / "extracted" / "ocsge")
             return raw
 
         def run(raw, profiles, *, refresh=False):
@@ -499,14 +505,15 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "pipeline" / "inst" / "extdata" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
-        (metadata.parent / "epci_geo_api.json").write_text(json.dumps({"labels": []}), encoding="utf-8")
+        (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
+        (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({"labels": []}), encoding="utf-8")
         self._write_osm(raw / "bretagne-latest.gpkg")
         (raw / "france-20260807.parquet").write_bytes(b"unused bike source")
         self._write_communes(raw / "communes_limites.geojson")
-        self._write_ocsge(raw / "extracted" / "ocsge")
+        self._write_ocsge(raw.parent / "extracted" / "ocsge")
         extent = (-10.0, -10.0, 110.0, 110.0)
         cache = root / "outputs" / ".stage-cache" / "official-context"
 
@@ -611,12 +618,13 @@ class InlineProfileContractTests(unittest.TestCase):
                 irrelevant_attributes=outside_extra)
         shutil.copy2(base / "france-20260807.parquet", directory / "france-20260807.parquet")
         shutil.copy2(base / "communes_limites.geojson", directory / "communes_limites.geojson")
-        shutil.copytree(base / "extracted", directory / "extracted")
-        metadata = directory.parent.parent / "inst" / "extdata" / "theme-metadata"
+        shutil.copytree(base.parent / "extracted", directory.parent / "extracted")
+        metadata = theme_metadata_dir(directory)
         metadata.mkdir(parents=True)
         original_metadata = base.parent.parent / "inst" / "extdata"
-        shutil.copy2(original_metadata / "epci_geo_api.json", metadata.parent / "epci_geo_api.json")
-        shutil.copytree(original_metadata / "theme-metadata", metadata, dirs_exist_ok=True)
+        (directory.parent.parent / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(original_metadata / "epci_geo_api.json", directory.parent.parent / "inst" / "extdata" / "epci_geo_api.json")
+        shutil.copytree(theme_metadata_dir(base), metadata, dirs_exist_ok=True)
         return directory
 
     def test_public_full_gate_uses_preacquired_output_context_and_rejects_changed_source(self):
@@ -624,10 +632,11 @@ class InlineProfileContractTests(unittest.TestCase):
         self.__class__.fixture_dirs.append(root)
         raw = root / "pipeline" / "data" / "raw"
         raw.mkdir(parents=True)
-        metadata = root / "pipeline" / "inst" / "extdata" / "theme-metadata"
+        metadata = _theme_metadata_dir(root)
         metadata.mkdir(parents=True)
         self._write_source_metadata(metadata)
-        (metadata.parent / "epci_geo_api.json").write_text(json.dumps({
+        (root / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
+        (root / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({
             "labels": [{"code": "243500741", "nom": "CA Redon Agglomération"}]
         }), encoding="utf-8")
         self._write_osm(raw / "bretagne-latest.gpkg")
@@ -647,21 +656,22 @@ class InlineProfileContractTests(unittest.TestCase):
         written = QgsVectorFileWriter.writeAsVectorFormatV3(commune,
             str(raw / "communes_limites.geojson"), QgsProject.instance().transformContext(), options)
         self.assertEqual(written[0], QgsVectorFileWriter.NoError, written)
-        ocsge_dir = raw / "extracted" / "ocsge"
+        ocsge_dir = raw.parent / "extracted" / "ocsge"
         self._write_ocsge(ocsge_dir)
 
         changed_raw = root / "changed" / "pipeline" / "data" / "raw"
         changed_raw.mkdir(parents=True)
-        changed_metadata = root / "changed" / "pipeline" / "inst" / "extdata" / "theme-metadata"
+        changed_metadata = root / "changed" / "app" / "src" / "payload" / "theme-metadata"
         changed_metadata.mkdir(parents=True)
         self._write_source_metadata(changed_metadata)
-        (changed_metadata.parent / "epci_geo_api.json").write_text(json.dumps({
+        (root / "changed" / "pipeline" / "inst" / "extdata").mkdir(parents=True, exist_ok=True)
+        (root / "changed" / "pipeline" / "inst" / "extdata" / "epci_geo_api.json").write_text(json.dumps({
             "labels": [{"code": "243500741", "nom": "CA Redon Agglomération"}]
         }), encoding="utf-8")
         self._write_osm(changed_raw / "bretagne-latest.gpkg")
         (changed_raw / "france-20260807.parquet").write_bytes(b"fixture; network provider is a test seam")
         shutil.copyfile(raw / "communes_limites.geojson", changed_raw / "communes_limites.geojson")
-        self._write_ocsge(changed_raw / "extracted" / "ocsge", x_offset=1)
+        self._write_ocsge(changed_raw.parent / "extracted" / "ocsge", x_offset=1)
 
         adapter = NetworkAdapter(raw, cache_root=root / "network-cache")
         adapter.family_config = {**adapter.family_config,

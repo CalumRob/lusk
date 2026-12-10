@@ -249,7 +249,7 @@ passage_cog_lenient <- function(codes, mappe) {
 # amenagements_cyclables la consomme (strict côté breton, lénient côté
 # non-breton — ADR-0016). Retour : la table {code_2022, code_2025}, triée.
 construire_mappe_cog_bretagne <- function(chemin_zip) {
-  extrait <- file.path(dirname(chemin_zip), "extracted")
+  extrait <- dossier_extrait_cache(dirname(chemin_zip))
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   suppressWarnings(
     utils::unzip(chemin_zip, exdir = extrait, overwrite = FALSE)
@@ -393,71 +393,3 @@ verifier_collection_geometrie <- function(collection, niveau, url,
 }
 
 # publier_geometrie ------------------------------------------------------------
-# L'orchestrateur : télécharge les trois couches (ou utilise le fetch injecté),
-# filtre à la Bretagne, VALIDE chaque collection après filtrage (#1100), mappe
-# au contrat et écrit les trois fichiers sous la cible. Tout est validé avant
-# la première écriture : ni couche vide, ni publication à moitié écrite.
-# Upsert : écrire écrase (ADR-0004) — relancer ne duplique jamais.
-# Le fichier cible porte le nom du niveau (communes.geojson, epcis.geojson,
-# departements.geojson — ADR-0008) ; l'app le lit sous /data/<niveau>.geojson.
-publier_geometrie <- function(cible = "public/data", horloge = NULL,
-                              fetch = telecharger_geometrie_wfs) {
-  niveaux <- names(NIVEAUX_GEOMETRIE)
-  jour <- if (is.null(horloge)) Sys.Date() else as.Date(horloge)
-  digests_lectures <- list()
-
-  prets <- lapply(niveaux, function(niveau) {
-    brut <- fetch(niveau)
-    if (!is.raw(brut)) {
-      stop("Le fetch WFS doit renvoyer le corps BRUT (raw) de la réponse — ",
-           niveau, ".", call. = FALSE)
-    }
-    # Issue #1103 : chaque couche WFS est une lecture réseau déclarée, de base
-    # `telechargement` — son empreinte entre dans source-digests.json (couverture
-    # du run et gel de release). Issue #1119 (revue) : le helper partagé hache la
-    # plage d'octets `features` du corps brut, sans parse ni re-sérialisation.
-    empreinte <- empreinte_wfs_features(brut)
-    # Le parse sert UNIQUEMENT au filtrage/mappage — jamais au hachage.
-    collection <- jsonlite::fromJSON(rawToChar(brut), simplifyVector = FALSE)
-    id <- paste0("geometrie_", niveau)
-    digests_lectures[[id]] <<- list(
-      source_id = id,
-      url = url_geometrie_wfs(niveau),
-      sha256 = empreinte$sha256,
-      bytes = empreinte$bytes,
-      hachage = empreinte$hachage,
-      acquired_at = as.character(jour),
-      vintage_basis = "telechargement",
-      vintage = format(jour, "%Y-%m"),
-      date_reference = as.character(jour)
-    )
-    filtre <- filtrer_geometrie(collection, niveau)
-    verifier_collection_geometrie(
-      filtre, niveau,
-      url = url_geometrie_wfs(niveau),
-      brut_n = length(collection$features)
-    )
-    mapper_vers_contrat(filtre, niveau)
-  })
-  names(prets) <- niveaux
-
-  if (!dir.exists(cible)) dir.create(cible, recursive = TRUE)
-  for (niveau in niveaux) {
-    jsonlite::write_json(
-      prets[[niveau]],
-      file.path(cible, paste0(niveau, ".geojson")),
-      auto_unbox = TRUE,
-      digits = NA,
-      pretty = FALSE
-    )
-  }
-
-  # Upsert dans les empreintes du run : la géométrie est lue à chaque run, elle
-  # doit être couverte et passée au gel comme toute autre source.
-  chemin_digests <- file.path(cible, NOM_DIGESTS)
-  deja <- lire_digests_source(chemin_digests)
-  ecrire_digests_source(c(deja, digests_lectures), chemin_digests)
-  verifier_digests_couvrent_lectures_reseau(lire_digests_source(chemin_digests))
-
-  invisible(niveau)
-}

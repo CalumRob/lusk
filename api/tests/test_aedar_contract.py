@@ -9,6 +9,7 @@ from api import aedar_reads, semantic_resource_reader
 from api.aedar_models import AEDAR_AGGREGATE_READINGS
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceReadItem
 
 pytestmark = pytest.mark.usefixtures("legacy_resource_catalogue")
@@ -312,18 +313,17 @@ def test_aedar_migration_updates_markers_and_grants_database_roles():
     assert "typequ_gamme_status='absent' AND typequ_gamme IS NULL" in metadata_migration
 
 
-def test_aedar_summary_publication_is_bound_to_source_and_reference_clocks():
+def test_aedar_summary_publication_marker_is_bound_to_source_and_reference_clocks():
     root = Path(__file__).resolve().parents[2]
     schema = (root / "api/schema.sql").read_text(encoding="utf-8")
     migration = (root / "api/migrations/041_aedar_territory_summaries.sql").read_text(encoding="utf-8")
-    publisher = (root / "pipeline/R/aedar_aggregates.R").read_text(encoding="utf-8")
     # The marker clocks are validated once in a shared helper used by both the
-    # focal and the cohort summary reads.
+    # focal and the cohort summary reads. The R publisher is deleted with the
+    # v1 publication code (#1354), so it is no longer a contract source here.
     reader = (inspect.getsource(aedar_reads._aedar_territory_summary_snapshot)
               + inspect.getsource(aedar_reads._aedar_summary_publication_marker))
-    for source in (schema, migration, publisher, reader):
+    for source in (schema, migration, reader):
         assert "aedar_source_content_version" in source
-    assert "summary_existing$aedar_source_content_version" in publisher
     assert "marker[4] != marker[3]" in reader
     assert "marker[5] != marker[6]" in reader
 
@@ -890,7 +890,7 @@ def test_aedar_measure_facet_declaration_fails_closed_when_incomplete(tmp_path):
     import json
     import shutil
     root = Path(__file__).resolve().parents[2]
-    metadata = root / "pipeline/inst/extdata/theme-metadata"
+    metadata = THEME_METADATA_DIR
     contract = json.loads((root / "pipeline/inst/extdata/semantic-resource-contracts.json")
                           .read_text(encoding="utf-8"))
     shutil.copytree(metadata, tmp_path / "theme-metadata")

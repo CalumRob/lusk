@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { THEMES_CANONIQUES } from '../payload/types'
 import type { Theme, ThemeMetadata } from '../payload/types'
 import { validerCatalogueNavigateur, validerThemeMetadata } from '../payload/validate'
+import { THEME_METADATA_DIR } from './helpers/producerThemeMetadata'
 
 /**
  * #868 — contrat du catalogue navigateur servi. Les fichiers public/data/theme_*.json
@@ -13,7 +14,7 @@ import { validerCatalogueNavigateur, validerThemeMetadata } from '../payload/val
  * copy-payload-build) : ils ne portent plus les champs producer-only que ni le
  * navigateur ni les lecteurs du payload committé ne lisent (story_keys,
  * observed_collection_contracts, semantic_resources). Le canon producteur complet
- * reste épinglé sous pipeline/inst/extdata/theme-metadata/ (publish/API/recovery).
+ * vit dans le dépôt app, sous app/src/payload/theme-metadata/ (#1374).
  *
  * Ce spec verrouille les deux côtés : la projection servie se valide avec le
  * validateur navigateur (story_keys devenu optionnel) et exclut les champs retirés ;
@@ -21,9 +22,10 @@ import { validerCatalogueNavigateur, validerThemeMetadata } from '../payload/val
  * cadrages #827, libellés, source_records, indicator_pages, sources) restent servies.
  */
 
-// Miroir de CHAMPS_HORS_NAVIGATEUR (pipeline/R/publier_theme_metadata.R) : champs
-// producer-only retirés de la projection servie — aucun lecteur navigateur, et les
-// lecteurs pipeline du payload committé les lisent dans le canon extdata.
+// Miroir de CHAMPS_HORS_NAVIGATEUR (l'ancien seam de publication, retiré avec
+// la publication v1, #1354) : champs producer-only retirés de la projection
+// servie — aucun lecteur navigateur, et les lecteurs pipeline du payload
+// committé les lisent dans le canon extdata.
 const CHAMPS_HORS_NAVIGATEUR = [
   'semantic_resources',
   'story_keys',
@@ -40,8 +42,11 @@ function lireJson(relatif: string): Record<string, any> {
   return JSON.parse(readFileSync(resolve(process.cwd(), '..', ...relatif.split('/')), 'utf8'))
 }
 
+function lireCanon(theme: string): Record<string, any> {
+  return JSON.parse(readFileSync(resolve(THEME_METADATA_DIR, `theme_${theme}.json`), 'utf8'))
+}
+
 const PUBLIC = (theme: string) => `public/data/theme_${theme}.json`
-const CANON = (theme: string) => `pipeline/inst/extdata/theme-metadata/theme_${theme}.json`
 
 describe('catalogue navigateur servi (#868) — projection réduite, canon complet conservé', () => {
   it.each(THEMES_CANONIQUES)('theme_%s.json servi : champs producer-only absents, figure de présentation non servie, contrat navigateur valide', (theme: Theme) => {
@@ -65,8 +70,8 @@ describe('catalogue navigateur servi (#868) — projection réduite, canon compl
     expect(() => validerThemeMetadata(brut, PUBLIC(theme))).toThrow(/story_keys/)
   })
 
-  it.each(THEMES_CANONIQUES)('canon producteur theme_%s.json (extdata) : champs complets toujours présents', (theme: Theme) => {
-    const canon = lireJson(CANON(theme))
+  it.each(THEMES_CANONIQUES)('canon producteur theme_%s.json (app-owned) : champs complets toujours présents', (theme: Theme) => {
+    const canon = lireCanon(theme)
     expect('story_keys' in canon).toBe(true)
     expect(Array.isArray(canon.story_keys)).toBe(true)
     expect('source_records' in canon).toBe(true)
@@ -90,8 +95,8 @@ describe('catalogue navigateur servi (#868) — projection réduite, canon compl
     expect(typeof cadrageSubventions).toBe('string')
     expect(cadrageSubventions!.length).toBeGreaterThan(0)
     // identiques au canon producteur (aucune copie de fait côté TypeScript)
-    const canonMobilite = lireJson(CANON('mobilite'))
-    const canonProgrammes = lireJson(CANON('programmes'))
+    const canonMobilite = lireCanon('mobilite')
+    const canonProgrammes = lireCanon('programmes')
     expect(cadrageTransport).toBe(canonMobilite.subgroups.find((g: any) => g.key === 'offre-transports-commun').framing)
     expect(cadrageSubventions).toBe(canonProgrammes.subgroups.find((g: any) => g.key === 'subventions').framing)
   })

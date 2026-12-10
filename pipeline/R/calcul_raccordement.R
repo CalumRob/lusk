@@ -803,7 +803,7 @@ empreinte_fichier_raccordement <- function(chemin) {
 # épinglés sont vérifiés (matrice + population — un substitut s'arrête là où
 # il est lu), la projection COG est résolue depuis le zip INSEE du cache
 # (cog_passage — l'extraction vit dans un répertoire TEMPORAIRE, jamais
-# cache/extracted : pas de course avec les builders), le calcul tourne et
+# data/extracted : pas de course avec les builders), le calcul tourne et
 # l'enveloppe est PERSISTÉE sous sortie/RACCORDEMENT_ARTEFACT.
 # Déterministe : l'enveloppe ne porte AUCUN horodatage — deux exécutions sur
 # les mêmes entrées produisent le même fichier octet pour octet (le skip du

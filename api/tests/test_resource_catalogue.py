@@ -8,12 +8,39 @@ from fastapi.testclient import TestClient
 
 from api.resource_catalogue import validate_resource_item
 from api.tests.resource_catalogue_fixtures import default_resource_catalogue, discover_indicator_resources
+from api.tests.producer_paths import THEME_METADATA_DIR
 from api.resource_requests import ResourceReadItem
 from api import main
 
 
-METADATA = Path(__file__).parents[2] / "pipeline/inst/extdata/theme-metadata"
-SNAPSHOT = Path(__file__).parents[2] / "docs/design/serving-resource-catalogue-snapshot.md"
+METADATA = THEME_METADATA_DIR
+
+# Oracle indépendant du catalogue : les 36 ressources retenues et les 29 ids
+# Mobilité retirés, repris du snapshot de revue v1 supprimé avec la publication
+# v1 (#1354). C'est une donnée de test figée, jamais dérivée du catalogue
+# qu'elle contrôle.
+SNAPSHOT_RETAINED = {
+    "age_du_bati", "artif_par_habitant", "bornes_ev_par_station_service",
+    "bornes_recharge", "bornes_recharge_1000", "chomage", "conso_enaf_annuel",
+    "couverture_programmes", "densite", "distribution_dpe", "eco_activites",
+    "effectifs_salaries", "evolution_1968", "mix_logements", "offre_cyclable",
+    "offre_tc", "part_passoires", "places_stationnement_velo_1000",
+    "places_stationnement_voiture_1000", "prix_m2", "raccordement_courbe",
+    "raccordement_reference", "raccordement_tc", "reseaux",
+    "reseaux_par_habitant", "stationnement_velo_par_voiture", "stations_service",
+    "stations_service_1000", "statut", "structure_age", "subventions_annuelles",
+    "subventions_par_domaine", "surface_reseaux_routiers", "taille_menages",
+    "type", "voitures_menage",
+}
+SNAPSHOT_RETIRED = {
+    "avg_div_b", "avg_div_car", "avg_div_t", "avg_tot_b", "avg_tot_car",
+    "avg_tot_t", "iso_administration", "iso_alimentation", "iso_banque",
+    "iso_ecole", "iso_sante", "nb_buildings", "share_admin_b", "share_admin_c",
+    "share_admin_t", "share_bank_b", "share_bank_c", "share_bank_t",
+    "share_food_b", "share_food_c", "share_food_t", "share_health_b",
+    "share_health_c", "share_health_t", "share_school_b", "share_school_c",
+    "share_school_t", "tot_loss_b", "tot_loss_t",
+}
 
 
 @pytest.mark.parametrize("indicator_id", [
@@ -53,22 +80,7 @@ def test_only_scalar_serving_levels_replace_page_admission_and_other_capabilitie
 
 
 def _snapshot_indicator_ids():
-    retained = set()
-    excluded = set()
-    for line in SNAPSHOT.read_text(encoding="utf-8").splitlines():
-        if not line.startswith("| "):
-            continue
-        columns = [part.strip() for part in line.strip().strip("|").split("|")]
-        if len(columns) < 6 or columns[0] not in {
-            "demographie", "economie", "habitat", "milieux", "mobilite", "programmes",
-        }:
-            continue
-        indicator_id, classification, target = columns[1], columns[4], columns[5]
-        if classification.startswith("EXCLUDED -"):
-            excluded.add(indicator_id)
-        elif target.startswith("indicator:"):
-            retained.add(indicator_id)
-    return retained, excluded
+    return set(SNAPSHOT_RETAINED), set(SNAPSHOT_RETIRED)
 
 
 def test_discovery_accounts_for_every_theme_indicator_and_excludes_legacy_source():
@@ -143,8 +155,7 @@ def test_declared_docker_payload_loads_grammar_without_theme_metadata(monkeypatc
     root = Path(__file__).parents[2]
     source = root / "pipeline/inst/extdata"
     dockerfile = (root / "api/deploy/Dockerfile").read_text(encoding="utf-8")
-    theme_copy = "COPY pipeline/inst/extdata/theme-metadata /app/pipeline/inst/extdata/theme-metadata"
-    assert theme_copy not in dockerfile
+    assert "theme-metadata" not in dockerfile
     assert "COPY pipeline/inst/extdata/semantic-resource-contracts.json /app/pipeline/inst/extdata/semantic-resource-contracts.json" in dockerfile
     assert "COPY pipeline/inst/extdata/aedar-typequ-universe.json /app/pipeline/inst/extdata/aedar-typequ-universe.json" in dockerfile
     image_payload = tmp_path / "pipeline/inst/extdata"
@@ -161,8 +172,11 @@ def test_declared_docker_payload_loads_grammar_without_theme_metadata(monkeypatc
     assert grammar.semantic_by_id["aedar_territorial_aggregate"]["publication_resource_id"] == "aedar"
     assert (image_payload / "aedar-typequ-universe.json").is_file()
     assert not (image_payload / "theme-metadata").exists()
+    # #1374 : les métadonnées de thème ne sont plus cherchées sous
+    # LUSK_PRODUCER_METADATA_DIR (elles vivent dans app/src/payload/theme-metadata) ;
+    # la garde « aucun fichier de thème » se prouve sur un répertoire vide.
     with pytest.raises(ValueError, match="No producer theme metadata"):
-        default_resource_catalogue.__wrapped__()
+        discover_indicator_resources(tmp_path)
 
 
 def test_discovery_preserves_multiple_producer_declared_shapes_and_axes():

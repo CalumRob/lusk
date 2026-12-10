@@ -245,7 +245,7 @@ test_that("materialized density artifact is pinned, complete, and carries its by
   expect_equal(nrow(loaded$facts),7L*AEDAR_TYPEQU_REGISTRY_COUNT)
   expect_equal(loaded$artifact_sha256,sha256_aedar_file(path))
   expect_equal(loaded$content_version,unique(facts$content_version))
-  expect_error(read_aedar_density_aggregate(file.path(dirname(path),"missing.parquet"),local_reference),"missing or empty")
+  expect_error(read_aedar_density_aggregate(file.path(dirname(path),"missing.parquet"),local_reference),"manquant ou vide")
   expect_error(read_aedar_density_aggregate(path,local_reference,paste(rep("c",64),collapse="")),"checksum mismatch")
   tampered <- facts[-1,,drop=FALSE]
   tampered_path <- tempfile(fileext=".parquet"); on.exit(unlink(tampered_path),add=TRUE)
@@ -492,30 +492,6 @@ test_that("published TYPEQU validator and aggregate projection accept the full 2
   expect_equal(nrow(projection$facts),4L*235L)
 })
 
-test_that("AEDAR operator uses canonical aggregate and bounded comparison manifest", {
-  script <- paste(readLines(testthat::test_path("..","..","scripts","publish-aedar-aggregates.R"),warn=FALSE),collapse="\n")
-  expect_match(script,"write_aedar_canonical\\(projection,canonical_dir\\)")
-  expect_match(script,"projection <- read_aedar_canonical\\(canonical_dir\\)")
-  expect_match(script,"publish_aedar_aggregates\\(projection,con\\)")
-  expect_match(script,"read_aedar_comparison_canonical\\(canonical_dir,verify_parts=FALSE\\)")
-  expect_match(script,"read_aedar_publication_presets\\(density_path,littoral_path,")
-  expect_match(script,"LUSK_AEDAR_DENSITY_AGGREGATE")
-  expect_false(grepl("read_aedar_comparison_inputs",script,fixed=TRUE))
-  expect_match(script,"project_aedar_comparison_publication\\(")
-  expect_match(script,"project_aedar_comparison_publication\\(projection,density_source")
-  source <- paste(readLines(testthat::test_path("..","..","R","aedar_aggregates.R"),warn=FALSE),collapse="\n")
-  expect_match(source,'identical\\(Sys.getenv\\("LUSK_AEDAR_PUBLISH_PROGRESS"\\),"1"\\)')
-  expect_false(grepl('LUSK_AEDAR_PUBLISH_PROGRESS="1"',script,fixed=TRUE))
-  expect_match(source,"typequ_codes=typequ,calculate_content_version=FALSE")
-  expect_match(source,"aedar_comparison_manifest.json")
-  expect_match(script,"publish_aedar_comparisons\\(comparison_projection,con\\)")
-  expect_gt(regexpr("write_aedar_canonical\\(projection,canonical_dir\\)",script)[[1]],0)
-  expect_gt(regexpr("projection <- read_aedar_canonical\\(canonical_dir\\)",script)[[1]],0)
-  expect_match(script,"Canonical AEDAR Parquets are missing; run --check first")
-  expect_match(script,"LUSK_PUBLISH_AEDAR")
-  expect_match(script,"disabled for cron")
-})
-
 test_that("AEDAR JSON rows preserve the legacy stream_out bytes", {
   # Generated 2026-11-30 from origin/main
   # df58c55aafb514f9994facdb5b834ccbb863f5f8 with:
@@ -562,27 +538,8 @@ test_that("AEDAR aggregate validators refuse non-finite covered measures", {
   }
 })
 
-test_that("AEDAR production comparison publication is partition-bounded without legacy fallback", {
-  source <- paste(readLines(testthat::test_path("..","..","R","aedar_aggregates.R"),warn=FALSE),collapse="\n")
-  publisher <- substring(source,regexpr("publish_aedar_comparisons <- function",source),
-    regexpr("serialize_aedar_json_rows <- function",source)-1L)
-  expect_match(publisher,"for\\(part_index in seq_along\\(x\\$parts\\)\\)")
-  expect_match(publisher,"chunk_size<-20000L")
-  expect_false(grepl("x\\$territories",publisher))
-  empty <- tempfile("aedar-no-manifest-"); dir.create(empty)
-  on.exit(unlink(empty,recursive=TRUE),add=TRUE)
-  nanoparquet::write_parquet(data.frame(x=1),file.path(empty,"aedar_comparison_groups.parquet"))
-  expect_error(read_aedar_comparison_canonical(empty),"manifest is missing")
-})
-
-test_that("AEDAR canonical output and database publication require complete TYPEQU metadata", {
+test_that("AEDAR canonical output requires complete TYPEQU metadata", {
   projection <- project_aedar_aggregates(make_aedar_test_inputs())
   expect_error(write_aedar_canonical(projection,tempfile("aedar-metadata-required-")),"requires TYPEQU metadata")
-  expect_error(publish_aedar_aggregates(projection,NULL),"requires canonical TYPEQU metadata")
 })
 
-test_that("AEDAR publication refuses an incomplete incoming TYPEQU snapshot before database access", {
-  projection <- project_aedar_aggregates(make_aedar_test_inputs(),make_aedar_test_typequ_metadata())
-  projection$facts <- projection$facts[-1L,,drop=FALSE]
-  expect_error(publish_aedar_aggregates(projection,NULL),"territory × TYPEQU coverage is not dense")
-})

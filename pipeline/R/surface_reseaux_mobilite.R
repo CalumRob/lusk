@@ -73,7 +73,7 @@ normaliser_ocsge_reseaux_routiers <- function(etat, departement) {
 construire_donnees_ocsge_reseaux_routiers <- function(
     cache = "data/raw",
     manifest,
-    extrait = file.path(cache, "extracted", "ocsge")) {
+    extrait = file.path(dossier_extrait_cache(cache), "ocsge")) {
   if (!inherits(manifest, "tbl_df") ||
       !all(c("id", "fichier") %in% names(manifest))) {
     stop("Surface réseau routier corrompue — le manifeste doit porter id et ",

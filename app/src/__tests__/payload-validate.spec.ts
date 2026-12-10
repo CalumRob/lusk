@@ -16,6 +16,7 @@ import {
 } from '../payload/fixtures'
 import { PayloadError, parsePayload, validerTerritoires, validerTerritoiresMetadata, validerCatalogueNavigateur, validerThemeMetadata, verifierClassesDensite, verifierClassificationLittorale } from '../payload/validate'
 import type { HistoireDemographie, HistoireMilieux, Payload } from '../payload/types'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 
 type DocumentsBruts = Parameters<typeof parsePayload>[0]
 
@@ -223,10 +224,10 @@ describe('contrat de la classification littorale (#1041)', () => {
 
 describe('metadata de trajectoire raccordement', () => {
   it('accepts either the historical producer grid or the declared complete national grid without owning its points', async () => {
-    const fs = await import('node:fs')
-    const metadata = JSON.parse(fs.readFileSync('../pipeline/inst/extdata/theme-metadata/theme_mobilite.json', 'utf8'))
+    const metadata = readThemeMetadata('mobilite')
     const parsed = validerThemeMetadata(metadata, 'theme_mobilite.json')
     expect(parsed.indicator_pages?.raccordement_courbe?.family).toBe('trajectory')
+    const fs = await import('node:fs')
     const historic = JSON.parse(fs.readFileSync('../public/data/theme_mobilite.json', 'utf8'))
     expect(validerCatalogueNavigateur(historic, 'theme_mobilite.json').indicator_pages?.raccordement_courbe?.family).toBe('trajectory')
     const malformed = structuredClone(metadata)
@@ -234,9 +235,8 @@ describe('metadata de trajectoire raccordement', () => {
     expect(() => validerThemeMetadata(malformed, 'theme_mobilite.json')).toThrow('comparison.details')
   })
 
-  it('preserves the optional native tick numeric coordinate and rejects a non-finite one', async () => {
-    const fs = await import('node:fs')
-    const metadata = JSON.parse(fs.readFileSync('../pipeline/inst/extdata/theme-metadata/theme_mobilite.json', 'utf8'))
+  it('preserves the optional native tick numeric coordinate and rejects a non-finite one', () => {
+    const metadata = readThemeMetadata('mobilite')
     const ticks = metadata.indicator_pages.raccordement_courbe.trajectory.ticks
     ticks[0].numericValue = 0
     ticks[1].numericValue = 15

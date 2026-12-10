@@ -13,42 +13,39 @@ BUDGET_FILE_SECONDS <- 15
 
 EXCEPTIONS_BUDGET <- data.frame(
   fichier = c(
-    "test-apply-seam.R",
-    "test-apply-seam.R",
-    "test-apply-seam.R",
     "test-lock-attribution.R",
     "test-targets-raccordement.R",
     "test-targets-raccordement.R",
-    "test-offre-tc-bridge.R",
-    "test-release-freeze.R",
-    "test-publish-scalar.R",
-    "test-splitter-aedar-canonical.R"
+    "test-targets-graphe-cinq-themes.R",
+    "test-targets-graphe-cinq-themes.R",
+    "test-wfs-digest.R",
+    "test-wfs-digest.R",
+    "test-heavy-run-lock.R",
+    "test-data-acl.R"
   ),
   test = c(
     NA_character_,
-    "real repo passes both seam audits (apply guarded, not allowlisted)",
-    "every DBI params list in R/ is positional (RPostgres contract)",
-    NA_character_,
     "discipline de cue : un second appel SAUTE tout, une entrée touchée n'invalide que la chaîne",
     "LE CRON SAUTE LA CHAÎNE : après l'amorçage, plus JAMAIS un recalcul",
+    "les étapes de données d'un thème ne dépendent jamais de celles d'un autre (skip par thème)",
     NA_character_,
+    "aucun site ne hache une enveloppe WFS brute (#1119)",
     NA_character_,
-    "raccordement scalar projection binds its producer metadata, source vintage, and trajectory t0090",
-    NA_character_
+    "the PowerShell 5.1 heavy wrapper executes R on an isolated test lock",
+    "le verrou hérité protège les fichiers contre la suppression (#1381)"
   ),
   raison = c(
-    "initial whole-repo parse-data seam and DBI audits; later structural audits reuse the cache",
-    "first structural audit parses its connection/write candidates and proves apply is guarded",
-    "first DBI-candidate parse-data audit; the positional contract covers every R source",
-    "one full targets network construction for report dependency edges; later files reuse it",
+    "one full targets network construction; later files reuse it",
     "execution is the contract: cue discipline across repeated makes; expires with #1129",
     "execution is the contract: cron never recomputes after bootstrap; expires with #1129",
-    "ADR-0049 step 4 retires the offre_tc bridge; expires with ADR-0049 step 4",
-    "real digests_run dependency-edge assertion requires the distinct DB+profile network",
-    "#1163 committed-payload raccordement refusal; assertion intentionally unchanged",
-    "#1185 requires the real 235-TYPEQU canonical AEDAR writer/reader and its 470-part Parquet round-trip"
+    "one full targets network construction for the per-theme isolation proof",
+    "one full targets network construction for the per-theme isolation proof",
+    "one whole-repo structural audit parse; later structural audits reuse the cache",
+    "one whole-repo structural audit parse; later structural audits reuse the cache",
+    "PowerShell process startup dominates the isolated-lock execution",
+    "measured 5.5 s serial on the final-head run: icacls process startup dominates; the temp-folder ACL proof is the contract (#1381)"
   ),
-  expiration = c(rep(NA_character_, 4L), "#1129", "#1129", "ADR-0049 step 4", NA_character_, NA_character_, NA_character_),
+  expiration = c(NA_character_, "#1129", "#1129", NA_character_, NA_character_, NA_character_, NA_character_, NA_character_, NA_character_),
   stringsAsFactors = FALSE
 )
 

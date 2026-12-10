@@ -81,7 +81,7 @@ test_that("MANIFEST_HABITAT_RP passe par download_sources en mode cron (mock)", 
 
   # le téléchargement est mocké : un vrai zip, jamais de réseau
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip_habitat(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip_habitat(), cible),
     .package = "lusk"
   )
 
@@ -103,7 +103,7 @@ test_that("MANIFEST_HABITAT_RP : idempotent — un fichier intact n'est pas re-t
 
   tire <- FALSE
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       tire <<- TRUE
       writeBin(mini_zip_habitat(), cible)
     },
@@ -117,7 +117,7 @@ test_that("MANIFEST_HABITAT_RP : idempotent — un fichier intact n'est pas re-t
   expect_equal(statuts$status, "frais")
 })
 
-test_that("MANIFEST_HABITAT_RP : un téléchargement corrompu est re-téléchargé (point 3)", {
+test_that("MANIFEST_HABITAT_RP : un téléchargement corrompu existant arrête le run sous le verrou ACL (#1381)", {
   cache <- tempfile("cache-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
@@ -125,13 +125,24 @@ test_that("MANIFEST_HABITAT_RP : un téléchargement corrompu est re-télécharg
   # un fichier corrompu déjà présent (texte déguisé en zip)
   cible <- file.path(cache, MANIFEST_HABITAT_RP$fichier)
   writeLines("deja telecharge mais corrompu", cible)
+  avant <- readBin(cible, "raw", n = file.size(cible))
 
-  # le téléchargement est mocké : il écrit un vrai zip
+  # Décision #1381 : plus de re-téléchargement silencieux par-dessus un
+  # fichier existant — arrêt bruyant nommant le déverrouillage, mock jamais
+  # appelé, octets intacts.
+  tire <- FALSE
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip_habitat(), cible),
+    telecharger_fichier = function(url, cible, ...) {
+      tire <<- TRUE
+      writeBin(mini_zip_habitat(), cible)
+    },
     .package = "lusk"
   )
 
-  expect_no_error(download_sources(MANIFEST_HABITAT_RP, cache, mode = "cron"))
-  expect_true(verifier_fichier(cible))  # le corrompu a été remplacé
+  expect_error(
+    download_sources(MANIFEST_HABITAT_RP, cache, mode = "cron"),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_false(tire)
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
 })

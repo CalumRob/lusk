@@ -37,17 +37,18 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   for (theme in c("demographie", "habitat", "economie", "mobilite", "milieux")) {
     expect_true(
       all(c(paste0("sources_", theme), paste0("fichiers_", theme),
-            paste0("brut_", theme), paste0("vintages_table_", theme),
-            paste0("publie_", theme), paste0("metadata_", theme),
-            paste0("rapport_", theme)) %in% noms),
+            paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
     )
   }
   # les thèmes classiques (sans seam publier) ont un target compute ; Économie
   # et Mobilité (qui EXPOSENT publier) n'en ont pas — leur seam produit le
-  # payload, le même dispatch que run_pipeline
-  expect_true(all(c("payload_demographie", "payload_habitat",
+  # payload, le même dispatch que run_pipeline. #1361 PR3 : Habitat déclare
+  # le trait `forme_commune_v2` — son payload v1 est retiré du graphe (ses
+  # faits vivent dans les formes forme_<id>), les autres payloads restent.
+  expect_true(all(c("payload_demographie",
                     "payload_milieux") %in% noms))
+  expect_false("payload_habitat" %in% noms)
   expect_false(any(c("payload_economie", "payload_mobilite") %in% noms))
 
   # Issue #890 : la génération planifiée des modèles de lecture est retirée du
@@ -65,26 +66,223 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
     manifeste$command
   )))
 
-  # La chaîne Programmes du run complet reste câblée telle quelle — sa
-  # projection (projection_programmes) est une feuille depuis #890, rien des
-  # CINQ thèmes n'en dépend.
-  expect_true(all(c("sources_programmes", "publie_programmes",
-                    "metadata_programmes", "projection_programmes",
-                    "rapport_programmes") %in% noms))
+  # La chaîne Programmes du run complet : le calcul du sixième thème est
+  # câblé ; la publication (metadata, projection) est retirée (#1354).
+  expect_true(all(c("sources_programmes", "publie_programmes") %in% noms))
 
   # les entrées partagées de la référence territoriale : densité ET littoral
   expect_true(all(c("sources_classes_densite", "fichier_classes_densite",
                     "classes_densite", "sources_classes_littoral",
                     "fichier_classes_littoral", "classes_littoral") %in% noms))
+  # #1358 PR2 : la Forme commune de la référence v2, produite depuis la
+  # référence canonique par symbole (jamais une cible de publication).
+  expect_true(all(c("reference_canonique",
+                    "forme_reference_territoires") %in% noms))
+  # L'écrivain reçoit la forme ADAPTÉE (list(territoires, descripteur)),
+  # jamais la référence canonique brute : l'adaptateur emballe l'écrivain
+  # (régression #1358 — la composition exacte est prouvée exécutée dans le
+  # test dédié ci-dessous).
+  expect_true(any(grepl(
+    "ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique))",
+    gsub("\\s+", "",
+         manifeste$command[manifeste$name == "forme_reference_territoires"]),
+    fixed = TRUE)))
+})
 
-  # les artefacts partagés du run
-  expect_true("fusion_vintages" %in% noms)
-  expect_true("scalar_serving_artifacts" %in% noms)
-  scalar_command <- manifeste$command[manifeste$name == "scalar_serving_artifacts"]
-  expect_true(grepl("publie_economie", scalar_command, fixed=TRUE))
-  expect_true(grepl("metadata_economie", scalar_command, fixed=TRUE))
-  expect_true(grepl("fusion_vintages", scalar_command, fixed=TRUE))
-  expect_true("geometrie" %in% noms)
+test_that("forme_reference_territoires : la commande du graphe s'exécute — adaptateur avant écrivain (#1358)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- manifeste$command[manifeste$name == "forme_reference_territoires"]
+  expect_length(commande, 1L)
+
+  # (a) Structure : la commande porte l'adaptateur emballant l'écrivain —
+  # ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique)).
+  expect_true(grepl(
+    "ecrire_reference_v2(reference_v2_depuis_canonique(reference_canonique))",
+    gsub("\\s+", "", commande), fixed = TRUE))
+
+  # (b) Fonctionnel : la commande EXACTE du manifeste est évaluée sur une
+  # référence_canonique synthétique (même cadre minimal que
+  # reference_mini_1358 de test-reference-v2.R, défini localement : les
+  # fichiers de test tournent en processus parallèles, ses builders ne sont
+  # pas accessibles ici). L'écrivain écrit dans un répertoire temporaire via
+  # LUSK_FORMES_COMMUNES (la résolution repertoire_formes_v2()) — jamais le
+  # cache réel. Avant le câblage adaptateur→écrivain, cette évaluation
+  # échouait (« forme attendue : list(territoires, descripteur) »).
+  reference_canonique <- data.frame(
+    territoire = c("29001", "53", "22002", "29", "29083",
+                   "200000001", "22001", "22"),
+    type = c("commune", "region", "commune", "departement", "commune",
+             "epci", "commune", "departement"),
+    nom = c("Brest", "Bretagne", "Andel", "Finistère", "Île-de-Sein",
+            "CC Test", "Allineuc", "Côtes-d'Armor"),
+    departement = c("29", NA, "22", "29", "29", "29", "22", "22"),
+    epci = c("200000001", NA, "200000001", NA, NA, NA,
+             "200000001", NA),
+    classe_densite_code = c("1", NA, "5", NA, "7", NA, "7", NA),
+    littoral_code = c("C", NA, "NC", NA, "C", NA, "NC", NA),
+    stringsAsFactors = FALSE
+  )
+  repertoire <- tempfile("formes-reference-1358-")
+  withr::local_envvar(LUSK_FORMES_COMMUNES = repertoire)
+
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$reference_canonique <- reference_canonique
+  invisible(capture.output(
+    chemin <- eval(parse(text = commande)[[1L]], envir = environnement)
+  ))
+
+  expect_length(chemin, 1L)
+  expect_true(file.exists(chemin))
+
+  adaptee <- reference_v2_depuis_canonique(reference_canonique)
+  relu <- lire_reference_v2(chemin)
+  expect_identical(relu, adaptee)
+  expect_identical(relu$descripteur$reference_version,
+                   adaptee$descripteur$reference_version)
+})
+
+test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblés sur leurs entrées", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  # L'intermédiaire partagé + une cible de fichier par ressource du registre
+  # habitat (PR1) : le graphe les génère toutes quand habitat est sélectionné.
+  expect_true(all(c("agregats_habitat",
+                    paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
+  # #1361 PR3 : le trait `forme_commune_v2` du descripteur habitat retire
+  # le target payload_habitat ; les formes v2 restent câblées.
+  expect_false("payload_habitat" %in% noms)
+
+  # Dépendances (même lecture que test-targets-vintages-dag.R : from =
+  # dépendance, to = cible dépendante).
+  reseau <- reseau_graphe()
+  aretes <- reseau$edges
+  dependances <- function(cible) unique(aretes$from[aretes$to == cible])
+
+  expect_true("brut_habitat" %in% dependances("agregats_habitat"),
+              info = "agregats_habitat ne dépend pas de brut_habitat")
+  for (id in RESSOURCES_HABITAT) {
+    cible <- paste0("forme_", id)
+    for (dep in c("agregats_habitat", "forme_reference_territoires",
+                  "vintages_table_habitat")) {
+      expect_true(dep %in% dependances(cible),
+                  info = paste(cible, "ne dépend pas de", dep))
+    }
+  }
+})
+
+test_that("habitat non sélectionné : aucune cible forme habitat (#1361 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "demographie")
+
+  manifeste <- manifeste_graphe()
+  noms <- manifeste$name
+
+  expect_false("agregats_habitat" %in% noms)
+  expect_false(any(paste0("forme_", RESSOURCES_HABITAT) %in% noms))
+  # La référence v2 reste publiée quel que soit le thème sélectionné.
+  expect_true("forme_reference_territoires" %in% noms)
+})
+
+test_that("les commandes forme habitat du graphe s'exécutent — builder par symbole, écrivain unique (#1361 PR2)", {
+  racine <- pkgload::pkg_path()
+  withr::local_dir(racine)
+  withr::local_envvar(LUSK_THEMES = "")
+
+  manifeste <- manifeste_graphe()
+  commande <- function(nom) manifeste$command[manifeste$name == nom]
+
+  # (a) Structure : l'intermédiaire appelle construire_territoires_habitat
+  # PAR SYMBOLE sur brut_habitat ; chaque forme lit le jeu dans le fichier
+  # de référence, appelle SON builder par symbole sur les trois entrées
+  # nommées, puis l'écrivain unique — la composition exacte de la note §2.2.
+  expect_true(grepl("construire_territoires_habitat(brut_habitat)",
+                    gsub("\\s+", "", commande("agregats_habitat")),
+                    fixed = TRUE))
+  for (id in RESSOURCES_HABITAT) {
+    cmd <- gsub("\\s+", "", commande(paste0("forme_", id)))
+    expect_true(grepl("lire_reference_v2_jeu(forme_reference_territoires)",
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(paste0("ressource_", id,
+                             "(agregats_habitat,jeu,vintages_table_habitat)"),
+                      cmd, fixed = TRUE), info = id)
+    expect_true(grepl(
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles)$chemin",
+      cmd, fixed = TRUE), info = id)
+  }
+
+  # (b) Fonctionnel : les commandes EXACTES du manifeste sont évaluées sur
+  # le fixture habitat (même patron que forme_reference_territoires
+  # ci-dessus, #1394). Le fixture se charge depuis le répertoire des tests
+  # (test_path y est relatif — le graphe ci-dessus a mis le cwd à la racine)
+  # et toutes les entrées sont résolues AVANT de changer de répertoire
+  # (cache des vintages) ; l'écrivain par défaut du graphe écrit sous
+  # data/formes_communes (relatif) : l'évaluation tourne depuis un
+  # répertoire temporaire — jamais le cache du dépôt.
+  brut_habitat <- withr::with_dir(file.path(racine, "tests", "testthat"),
+                                  load_fixture_habitat())
+
+  environnement <- new.env(parent = asNamespace("lusk"))
+  environnement$brut_habitat <- brut_habitat
+  invisible(capture.output(
+    agregats <- eval(parse(text = commande("agregats_habitat"))[[1L]],
+                     envir = environnement)
+  ))
+  expect_identical(agregats, construire_territoires_habitat(brut_habitat))
+
+  ref <- reference_territoires_theme_test(agregats)
+  ref$classe_densite_code <- ifelse(ref$type == "commune", "5",
+                                    NA_character_)
+  ref$littoral_code <- ifelse(ref$type == "commune", "NC", NA_character_)
+  recu_ref <- ecrire_reference_v2(reference_v2_depuis_canonique(ref),
+                                  repertoire = tempfile("ref-habitat-graphe-"))
+  environnement$agregats_habitat <- agregats
+  environnement$forme_reference_territoires <- recu_ref$chemin
+  environnement$vintages_table_habitat <- vintages_habitat()
+  jeu <- lire_reference_v2_jeu(recu_ref$chemin)
+
+  dossier_travail <- tempfile("graphe-habitat-")
+  dir.create(dossier_travail, recursive = TRUE)
+  withr::local_dir(dossier_travail)
+
+  builders <- list(
+    mix_logements = ressource_mix_logements,
+    statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati,
+    type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe,
+    prix_m2 = ressource_prix_m2
+  )
+  for (id in RESSOURCES_HABITAT) {
+    invisible(capture.output(
+      chemin <- eval(
+        parse(text = commande(paste0("forme_", id)))[[1L]],
+        envir = environnement)
+    ))
+    expect_length(chemin, 1L)
+    expect_true(file.exists(chemin), info = id)
+
+    # La forme produite par la commande du graphe est IDENTIQUE à celle de
+    # la composition directe builder + écrivain unique (mêmes entrées).
+    res <- builders[[id]](agregats, jeu,
+                          environnement$vintages_table_habitat)
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles,
+                                 repertoire = tempfile("formes-directes-"))
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles)
+    expect_identical(forme_graphe, recu$forme, info = id)
+    expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
+  }
 })
 
 test_that("les seams se dispatchent sur les traits du descripteur, jamais sur les noms de thèmes", {
@@ -97,21 +295,11 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
   manifeste <- manifeste_graphe()
   commande <- function(nom) manifeste$command[manifeste$name == nom]
 
-  # publier : Économie et Mobilité publient PAR leur seam (theme$publier),
-  # les thèmes classiques par la machinerie partagée — le dispatch est
-  # is.function(theme$publier), jamais un nom de thème
-  expect_true(grepl("publier_economie", commande("publie_economie"), fixed = TRUE))
-  expect_true(grepl("publier_mobilite", commande("publie_mobilite"), fixed = TRUE))
-  expect_true(grepl("publish(", commande("publie_demographie"), fixed = TRUE))
-  expect_true(grepl("publish(", commande("publie_habitat"), fixed = TRUE))
-  expect_true(grepl("publish(", commande("publie_milieux"), fixed = TRUE))
-  expect_false(grepl("publier_", commande("publie_demographie"), fixed = TRUE))
-
   # #1041 : la classification littorale est réellement CÂBLÉE dans les
   # commandes, pas seulement nommée dans le manifeste. Tous les producteurs de
-  # référence la reçoivent ; les seams publier l'admettent explicitement.
-  for (cible in c("payload_demographie", "payload_habitat",
-                  "payload_milieux", "publie_economie", "publie_mobilite")) {
+  # référence la reçoivent.
+  for (cible in c("payload_demographie",
+                  "payload_milieux")) {
     expect_true(grepl("classes_littoral", commande(cible), fixed = TRUE),
                 info = cible)
   }
@@ -127,20 +315,6 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
   expect_true(grepl("vintages_habitat(cache =", commande("vintages_table_habitat"),
                     fixed = TRUE))
   expect_true(grepl("vintages_demographie()", commande("vintages_table_demographie"),
-                    fixed = TRUE))
-
-  # couverture : le diagnostic voyage dans le rapport quand le BRUT du thème
-  # le porte (le seam names(brut) de run_pipeline — Mobilité, un fait de
-  # première classe du rapport de run)
-  expect_true(grepl("brut_mobilite", commande("rapport_mobilite"), fixed = TRUE))
-  expect_true(grepl("couverture", commande("rapport_mobilite"), fixed = TRUE))
-
-  # retire_vintages : la fusion PARTAGÉE applique les ids retirés que le
-  # descripteur déclare (les différentielles OCS-GE de Milieux, #243) ; les
-  # thèmes sans trait retirent rien
-  expect_true(grepl("ocsge_artificialisation_22", commande("fusion_vintages"),
-                    fixed = TRUE))
-  expect_true(grepl("retires = character(0)", commande("fusion_vintages"),
                     fixed = TRUE))
 })
 
@@ -162,19 +336,14 @@ test_that("la sélection partielle du cron ne câble aucune cible de modèle de 
   expect_false(any(grepl("modeles_lecture|modeles_territoire", manifeste$command)))
 
   # les cibles non liées conservent leur reachability : les familles des trois
-  # thèmes sélectionnés, les artefacts de serving et les horloges du run
+  # thèmes sélectionnés
   for (theme in c("demographie", "habitat", "economie")) {
     expect_true(
       all(c(paste0("sources_", theme), paste0("fichiers_", theme),
-            paste0("brut_", theme), paste0("vintages_table_", theme),
-            paste0("publie_", theme), paste0("metadata_", theme),
-            paste0("rapport_", theme)) %in% noms),
+            paste0("brut_", theme), paste0("vintages_table_", theme)) %in% noms),
       info = paste("famille de targets du thème", theme)
     )
   }
-  expect_true(all(c("fusion_vintages", "scalar_serving_artifacts",
-                    "profile_serving_artifacts",
-                    "geometrie") %in% noms))
   # la publication Programmes reste réservée au run complet (sélection vide)
   expect_false("projection_programmes" %in% noms)
   expect_false("publie_programmes" %in% noms)
@@ -189,14 +358,12 @@ test_that("les étapes de données d'un thème ne dépendent jamais de celles d'
   # régression ci-dessous.
   reseau <- reseau_graphe()
   aretes <- reseau$edges
-  partages <- c("fusion_vintages", "geometrie")
+  partages <- character(0)
 
   # les targets de DONNÉES par thème : sources/fichiers/brut/vintages_table/
-  # payload/metadata — leur voisinage ne traverse JAMAIS la frontière d'un
-  # autre thème (les chaînes publie_/rapport_ et la fusion partagée sont des
-  # artefacts partagés, explicitement câblés — hors du périmètre de la
-  # preuve). Un changement de compute d'un thème ne peut donc pas invalider
-  # les étapes de données d'un autre.
+  # payload/metadata (metadata n'existe plus depuis #1354) — leur voisinage ne
+  # traverse JAMAIS la frontière d'un autre thème. Un changement de compute
+  # d'un thème ne peut donc pas invalider les étapes de données d'un autre.
   prefixe_donnees <- "^(sources|fichiers|brut|vintages_table|payload|metadata)_"
   # Le graphe targets porte aussi les FONCTIONS/objets appelés (leurs noms
   # peuvent partager le préfixe metadata_*). La preuve porte sur les cibles de
@@ -258,7 +425,7 @@ test_that("la vérification de structure lit un store isolé — jamais la meta 
 
 test_that("la fabrique réelle construit la famille de cibles d'un descripteur arbitraire (la structure « futur thème »)", {
   env <- charger_pieces_graphe(c("attributs_nuls", "meme_fonction_paquet",
-                                 "symbole_ns", "grappe_theme", "publie_theme"))
+                                 "symbole_ns", "grappe_theme"))
   # les pièces targets (hors baseenv — l'environnement de charger_pieces_graphe)
   env$tar_target_raw <- targets::tar_target_raw
 
@@ -276,19 +443,12 @@ test_that("la fabrique réelle construit la famille de cibles d'un descripteur a
     vintages = theme_demographie()$vintages
   )
 
-  grappe <- env$grappe_theme(jetable, mode = "full", cache = "data/raw",
-                             sortie = "out")
+  grappe <- env$grappe_theme(jetable, mode = "full", cache = "data/raw")
   noms <- vapply(grappe, function(t) t$settings$name, character(1))
   expect_true(all(
     c("sources_jetable", "fichiers_jetable", "brut_jetable",
       "vintages_table_jetable", "payload_jetable") %in% noms
   ))
-
-  # la publication, câblée par publie_theme : le seam publier se dispatch par
-  # TRAIT — ce jetable ne l'expose pas → la branche compute_payload + publish,
-  # à l'identique de run_pipeline (le jetable a un target compute, pas un seam)
-  publie <- env$publie_theme(jetable, cache = "data/raw", sortie = "out")
-  expect_identical(publie$settings$name, "publie_jetable")
 })
 
 # Les deux portes FIXTURES ------------------------------------------------------
@@ -305,34 +465,30 @@ test_that("un deuxième thème se câble dans le mini-graphe par la seule liste 
 
   # les DEUX grappes ont tourné — le thème « futur » (toy2) n'a demandé aucun
   # édit à la fabrique (seulement sa pièce dans le paquet et sa ligne dans la
-  # liste des descripteurs). Le CONTENU EXACT des deux sorties prouve que
-  # CHAQUE thème a tourné avec SES propres pièces (compute/publish du
-  # descripteur — toy2 écrit son marqueur et son multiplicateur ×7, jamais les
-  # pièces de toy : c'est le seam de dispatch que le graphe réel exploite).
-  expect_identical(readLines(file.path(projet, "out", "out_toy.txt")),
-                   c("2", "4", "6"))
-  expect_identical(readLines(file.path(projet, "out", "out_toy2.txt")),
-                   c("toy2", "7", "14", "21"))
+  # liste des descripteurs). Le CONTENU EXACT des deux payloads prouve que
+  # CHAQUE thème a tourné avec SES propres pièces (compute du descripteur -
+  # toy2 applique son multiplicateur ×7, jamais les pièces de toy : c'est le
+  # seam de dispatch que le graphe réel exploite). La publication v1 est
+  # retirée (#1354) : on lit le payload, plus un fichier publié.
+  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
+  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
 })
 
 test_that("un sixième thème jetable se câble dans le mini-graphe avec zéro édit de la fabrique — EXÉCUTÉ", {
   # la preuve « futur thème » de bout en bout : un thème de plus se câble par
-  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces —
+  # SON constructeur (theme_jetable, sa ligne dans la liste) et SES pièces -
   # la fabrique (grappe_mini) ne change pas. Le mini-graphe EXÉCUTE le thème :
-  # sa sortie porte SON marqueur et SON multiplicateur (×11) sur SON fichier
-  # d'entrée (entree3.txt = 10/20/30 → 110/220/330).
+  # son payload porte SON multiplicateur (×11) sur SON fichier d'entrée
+  # (entree3.txt = 10/20/30 → 110/220/330).
   projet <- installer_mini_projet_multi(themes = c("toy", "toy2", "jetable"))
   withr::local_dir(projet)
 
   targets::tar_make(callr_function = NULL)
 
-  expect_identical(readLines(file.path(projet, "out", "out_jetable.txt")),
-                   c("jetable", "110", "220", "330"))
+  expect_identical(targets::tar_read(payload_jetable)$double, c(110, 220, 330))
   # les thèmes historiques tournent toujours
-  expect_identical(readLines(file.path(projet, "out", "out_toy.txt")),
-                   c("2", "4", "6"))
-  expect_identical(readLines(file.path(projet, "out", "out_toy2.txt")),
-                   c("toy2", "7", "14", "21"))
+  expect_identical(targets::tar_read(payload_toy)$double, c(2, 4, 6))
+  expect_identical(targets::tar_read(payload_toy2)$double, c(7, 14, 21))
 })
 
 test_that("sémantique de skip par thème : un changement de pièce de toy ne touche pas toy2", {
@@ -347,6 +503,6 @@ test_that("sémantique de skip par thème : un changement de pièce de toy ne to
   editer_fonction_toypkg(projet, "base = base$base,", "base = base$base + 100L,")
 
   perimes <- targets::tar_outdated(callr_function = NULL)
-  expect_true(all(c("brut_toy", "payload_toy", "publie_toy") %in% perimes))
-  expect_false(any(c("brut_toy2", "payload_toy2", "publie_toy2") %in% perimes))
+  expect_true(all(c("brut_toy", "payload_toy") %in% perimes))
+  expect_false(any(c("brut_toy2", "payload_toy2") %in% perimes))
 })

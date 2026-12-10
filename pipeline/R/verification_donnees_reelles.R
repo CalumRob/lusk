@@ -12,8 +12,8 @@
 # La discipline est celle des blocs convertis (test-passage-cog.R,
 # test-qualite-amenagements-reelles.R, test-subventions.R,
 # test-theme-milieux-*.R, test-analytics-economie-*.R,
-# test-analytics-mobilite-e2e.R, test-programmes-e2e.R,
-# test-resoudre-histoires.R) : les verrous de FORMAT sont déplacés tels quels,
+# test-analytics-mobilite-e2e.R, test-programmes-e2e.R) : les verrous de FORMAT
+# sont déplacés tels quels,
 # jamais affaiblis — une dérive de la donnée réelle ou du lecteur fait
 # ÉCHOUER la fonction (stop()), le target passe en erreur (error =
 # "continue" laisse le rapport de run s'écrire — l'alerte est le câblage
@@ -33,7 +33,7 @@
 #     snapshot Geovelo, le CSV CONSOENAF, la série historique, les exports
 #     SCDL/ANCT) : le chemin arrive en argument (la cible fichier_<theme>_<id>
 #     à hash de contenu — la précision du skip par source) ; l'extraction
-#     d'un zip se fait dans un répertoire TEMPORAIRE (jamais cache/extracted
+#     d'un zip se fait dans un répertoire TEMPORAIRE (jamais data/extracted
 #     — pas de course avec les builders du graphe qui y extraient aussi) ;
 #   - le référentiel partagé extrait (la base des EPCI) arrive en argument
 #     `base_epci` (fichier_epci_extrait — lu par lire_epci, jamais un chemin
@@ -47,8 +47,7 @@
 #
 # NB : les verrous « byte-identical » / déterminisme des runs de bout en bout
 # (un second run produit les mêmes octets) ne sont PAS re-verrouillés ici —
-# la propriété est déjà la porte de test-targets-byte-identical.R, hors de la
-# portée d'un target (un target est un run unique).
+# la propriété est hors de la portée d'un target (un target est un run unique).
 #
 # POLITIQUE DES VERROUS DE VALEUR (issue #380) : les verrous de VALEUR des
 # couches dérivées de sources VIVANTES (les modes t/c de l'extrait OSM
@@ -117,7 +116,7 @@ ILES_SANS_EPCI <- c("22016", "29083", "29155")
 # Merdrignac, Fleurigné → La Chapelle-Fleurigné), l'identité passe, et
 # passage_cog sur de vrais codes Geovelo (COG 2022) ne produit AUCUNE NA —
 # des codes 2025 bretons. L'extraction du zip se fait dans un répertoire
-# TEMPORAIRE (jamais cache/extracted — pas de course avec le builder
+# TEMPORAIRE (jamais data/extracted — pas de course avec le builder
 # Mobilité du graphe).
 verifier_passage_cog_reel <- function(zip) {
   verifier_vrai(file.exists(zip),
@@ -360,7 +359,7 @@ verifier_raccordement_reel <- function(artefact, payload) {
 # passe le lecteur (412 681 lignes — le compte réel verrouillé de la research
 # note §4), la porte de qualité, et le normaliseur breton (27 797 lignes,
 # EPSG:4326, aucun code 2022 breton survivant non mappé par les fusions
-# vérifiées). Extraction COG en répertoire TEMPORAIRE (jamais cache/extracted).
+# vérifiées). Extraction COG en répertoire TEMPORAIRE (jamais data/extracted).
 verifier_amenagements_cyclables_reel <- function(parquet, zip_cog) {
   verifier_vrai(file.exists(parquet),
                 "Aménagements cyclables",
@@ -443,8 +442,8 @@ verifier_consoenaf_reel <- function(fichier) {
 # réelles ne sont JAMAIS négatives aux deux bornes (le 0 réel des villages
 # détruits de la Meuse est un dénombrement exact, jamais une corruption).
 # Le zip (résolu par le manifeste et passé en argument) est extrait dans un
-# répertoire TEMPORAIRE (jamais cache/extracted — pas de course avec les
-# builders du graphe, et jamais une extraction périmée du cache).
+# répertoire TEMPORAIRE (jamais data/extracted — pas de course avec les
+# builders du graphe, et jamais une extraction périmée du dossier partagé).
 verifier_serie_historique_reel <- function(zip) {
   verifier_vrai(file.exists(zip),
                 "série historique",
@@ -485,6 +484,7 @@ verifier_milieux_histoires_reel <- function(donnees) {
 
   territoires <- construire_territoires_milieux(donnees)
   hist <- compute_histoires_milieux(territoires)
+  verifier_etats_milieux_positifs(hist)
 
   verifier_egale(nrow(hist), nrow(territoires),
                  "Milieux — une lecture par territoire")
@@ -897,7 +897,7 @@ verifier_rangs_economie_reel <- function(donnees, base_epci) {
 # RÈGLES du grain A17 depuis l'issue #428 ; les autres artefacts aux comptes
 # de leurs runs) et du payload publié (les trois clés de l'issue #131, une
 # ligne par territoire). La stabilité octet-pour-octet entre deux runs reste la
-# porte de test-targets-byte-identical.R (un target est un run unique). Les
+# hors de la portée d'un target (un target est un run unique). Les
 # artefacts analytiques sont écrits dans un répertoire TEMPORAIRE (jamais la
 # sortie analytique du run — pas de course avec publie_economie).
 verifier_economie_e2e_reel <- function(donnees, base_epci) {
@@ -958,15 +958,9 @@ verifier_economie_e2e_reel <- function(donnees, base_epci) {
   verifier_egale(nrow(payload$indicateurs),
                  unname(comptes_payload[["indicateurs"]]),
                  "Économie e2e — le payload indicateurs")
-  # issue #428 — vérité minimale : le compte d'antan (1268) datait d'AVANT la
-  # #370, qui a retiré la lecture régionale Économie du payload. Depuis, chaque
-  # territoire SAUF la région porte exactement UNE lecture résolue — la RÈGLE
-  # remplace le compte figé (une lecture par territoire porteur).
-  sans_region <- payload$territoires[payload$territoires$type != "region", ]
-  verifier_egale(nrow(payload$histoires), nrow(sans_region),
-                 paste("Économie e2e — le payload histoires (une lecture par",
-                       "territoire porteur ; la région sans Histoire Économie",
-                       "depuis #370)"))
+  # #1374 : la table des histoires est retirée du payload avec la résolution
+  # des stories ; la règle « une lecture par territoire porteur » portait sur
+  # cette table, elle part avec elle.
   verifier_egale(nrow(payload$territoires),
                  unname(comptes_payload[["territoires"]]),
                  "Économie e2e — le payload territoires")

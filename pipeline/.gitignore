@@ -1,7 +1,7 @@
 # Données téléchargées et produites — jamais versionnées.
 # Issue #1103 : la promesse d'empreinte est le lockfile VERSIONNÉ
 # (`sources.lock.json`, à la racine de pipeline/). Les octets téléchargés et
-# les sidecars de run (data/raw/.digests/, data/raw/source-digests.json)
+# les sidecars de run (data/.digests-cache/ — à côté du cache, #1381)
 # restent ignorés — ce sont des artefacts de run, pas des sources de vérité.
 data/*
 !data/raw/

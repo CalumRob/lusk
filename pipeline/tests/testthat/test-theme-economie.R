@@ -98,7 +98,7 @@ test_that("vintages_economie : chaque source porte SA référence et SA publicat
   }
 
   # Le canon de métadonnées du producteur porte la même date de publication.
-  flores_record <- theme_economie()$metadata()$source_records$flores_a88
+  flores_record <- lire_metadata_app("economie")$source_records$flores_a88
   expect_identical(flores_record$freshness, "27 août 2026")
   expect_identical(flores_record$vintages[[1L]]$datePublication, "2026-08-27")
 

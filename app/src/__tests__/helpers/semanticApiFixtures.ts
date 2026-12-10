@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { publicationFamilyForResource } from '../../payload/semanticResourceClient'
 import type { SemanticPublicationFamily } from '../../payload/semanticResourceClient'
 import { NATIVE_API_FIXTURE_NOTICE, NATIVE_API_SCENARIOS } from '../fixtures/nativeApiScenarios'
+import { readThemeMetadata } from './producerThemeMetadata'
 
 type Resource = {
   resource_id: string
@@ -83,8 +84,7 @@ export function nativePublicationFamily(resourceId: string): SemanticPublication
 
 const territories = JSON.parse(readFileSync(resolve(process.cwd(), '../public/data/territoires.json'), 'utf8')) as Array<Record<string, any>>
 const vintages = JSON.parse(readFileSync(resolve(process.cwd(), '../public/data/vintages.json'), 'utf8')) as Vintage[]
-const mobiliteProducer = JSON.parse(readFileSync(resolve(process.cwd(),
-  '../pipeline/inst/extdata/theme-metadata/theme_mobilite.json'), 'utf8'))
+const mobiliteProducer = readThemeMetadata('mobilite')
 const raccordementRoute = mobiliteProducer.owned_series_routes.raccordement_courbe
 const raccordementPage = mobiliteProducer.indicator_pages.raccordement_courbe
 const raccordementAxisKeys = raccordementPage.comparison.details as string[]
@@ -106,8 +106,7 @@ const producerMetadata = new Map<string, Record<string, any>>()
 function metadataFor(theme: string): Record<string, any> {
   let metadata = producerMetadata.get(theme)
   if (!metadata) {
-    const loaded: Record<string, any> = JSON.parse(readFileSync(resolve(process.cwd(),
-      `../pipeline/inst/extdata/theme-metadata/theme_${theme}.json`), 'utf8'))
+    const loaded = readThemeMetadata(theme) as Record<string, any>
     producerMetadata.set(theme, loaded)
     metadata = loaded
   }

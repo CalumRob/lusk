@@ -306,7 +306,7 @@ class AedarStaticAdapter(AedarCarAdapter):
         overlay.drawImage(0, 0, hex_image)
         overlay.end()
         from inspection_plate import compose_inspection, prepare_inspection_context
-        from network import _inspection_scale
+        from network import _inspection_scale, theme_metadata_dir
         inspection_context = self._inspection_context_cache.get(key)
         started = perf_counter()
         decision = "reused"
@@ -325,7 +325,7 @@ class AedarStaticAdapter(AedarCarAdapter):
         image = compose_inspection(prepared.ground, point_image, prepared.boundaries, prepared.outside_land,
             prepared.land_mask, prepared.extent, feature["territory"]["name"], mode_runs,
             {"mode": "aedar", "footer": footer},
-            PRODUCTION / "assets", self.raw_dir.parent.parent / "inst/extdata/theme-metadata",
+            PRODUCTION / "assets", theme_metadata_dir(self.raw_dir),
             _inspection_scale(prepared.extent), citation_text="AEDAR 2026-v1 · © OpenStreetMap contributors",
             annotation_clearances=legend_clearance, prepared_context=inspection_context)
         draw_legend(self, image, feature)

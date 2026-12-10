@@ -1,0 +1,200 @@
+# Forme commune — contrat du fichier
+
+La forme unique dans laquelle un producteur remet une ressource à la
+publication reconstruite (ADR-0053, #1356). Un producteur n'écrit ni Parquet
+ni SQL lui-même : il appelle `ecrire_forme_commune()` (`pipeline/R/forme_commune.R`).
+
+## Les deux fichiers
+
+Par ressource publiée, deux fichiers dans
+`pipeline/data/formes_communes/<resource_id>/` (gitignorés), nommés par le
+hash de contenu :
+
+- `<hash>.parquet` — les faits, une ligne par combinaison de coordonnées ;
+- `<hash>.descriptor.json` — le descripteur, les faits seuls ;
+- `courant.txt` — le hash courant, pointeur local de convenance écrit
+  atomiquement (jamais un pointeur de release) ; la forme reproductible
+  est `publish` avec un hash explicite.
+
+Le hash est le SHA-256 des octets du Parquet suivis des octets du JSON du
+descripteur : un descripteur corrigé à données égales obtient un nouveau
+hash. L'écrivain n'écrase ni ne supprime jamais un fichier publié (poses
+atomiques en mode jamais écraser) ; republier le même contenu rend le
+même hash et conserve les fichiers existants.
+
+## Le Parquet
+
+Colonnes, dans l'ordre :
+
+| colonne | type | sens |
+|---|---|---|
+| une par axe déclaré, nommée comme l'axe | chaîne | la clé nue sur cet axe (aucune colonne pour une ressource sans axe) |
+| `values` | liste de nombres | ressource non composable : une valeur par cible, `NULL` si la cellule n'a pas de valeur |
+| `numerators`, `denominators` | listes de nombres | ressource composable : les Composantes, jamais la valeur seule |
+| `statuses` | liste de chaînes | le Statut de Cellule de chaque cible (vocabulaire fermé : table `cellule_status` en base, `CELLULE_STATUSES` dans l'app — une seule liste, gardée identique par les tests) |
+| `source_set_indexes` | liste d'entiers | index (1-based) dans `source_sets` du descripteur, par cible : le jeu de sources de la cellule |
+
+Les lignes sont les combinaisons valides, triées selon l'ordre des clés
+déclaré ; dans chaque liste, l'élément *i* est la *i*-ème cible de
+l'Ensemble de cibles (ordre de la Référence territoriale vivante restreint
+au jeu). Chaque combinaison valide porte chaque cible exactement une fois :
+pas de cellule absente, « non couvert » est une valeur ou un statut.
+
+Règle numérique, par cellule : `measured` exige des nombres finis (et un
+dénominateur > 0 en composable) ; tout autre statut exige des nombres absents.
+
+## Le descripteur
+
+JSON, faits seuls :
+
+- `resource_id` — l'identité de la ressource ;
+- `unit` — l'unité, échelle comprise (`%`, `hab/km²`, `pour 1 000 habitants`…) ;
+- `composable` — vrai si la statistique se compose (numérateur/dénominateur),
+  faux si elle se publie comme valeur (médiane, score…) ;
+- `axes` — `[{name, keys}]`, les clés dans leur ordre ;
+- `valid_combinations` — `null` pour le produit cartésien complet des axes,
+  sinon une liste de **blocs** : chaque bloc est une application axe → sous-
+  ensemble de ses clés, et l'ensemble valide est l'union des produits
+  cartésiens des blocs (ex. AEDAR : TYPEQU réels × mesures, plus
+  `ensemble` × mesures de synthèse) ;
+- `target_set` — l'Ensemble de cibles (identifiant du jeu) ;
+- `sources` — les versions de sources utilisées :
+  `[{source_id, vintage_id, observation_date, publication_date, license,
+  attribution}]` ; `observation_date` peut être absent (`null`) ;
+- `source_sets` — la provenance est un **ensemble** de versions par cellule
+  (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
+  entrée est la liste triée des index dans `sources` d'un jeu utilisé ;
+- `reference_version` — la version de la Référence territoriale vivante sur
+  laquelle les listes sont alignées.
+
+## La forme canonique en mémoire : alignée
+
+En mémoire comme au fichier et en base, la forme de travail est **alignée** :
+une ligne par combinaison (ordre déclaré), les nombres en matrices
+(combinaisons × cibles, dans l'ordre du jeu), les statuts en matrice de mots,
+les index de jeux en matrice d'entiers, et le descripteur complet dont les
+`sources` sont un tableau (une ligne par version) et les `source_sets` une
+liste de vecteurs d'index. La validation (`valider_forme_commune()`) travaille
+sur cette forme, vectoriellement sur les cellules délistées — c'est ce qui
+rend la taille AEDAR (93 M cellules) tenable. `lire_forme_commune()` rend
+cette forme alignée ; `forme_longue()` la déplie en table longue pour les
+petits consommateurs et les tests seulement.
+
+L'écrivain accepte trois entrées, une seule validation derrière :
+
+- la **forme alignée directe** (liste canonique ci-dessus, ou tableau à
+  colonnes matricielles/listées aux noms français canoniques — les seuls
+  acceptés : une colonne par axe, puis `valeurs` (ou `numerateurs` +
+  `denominators`), `statuts`, `source_set_indexes`. Les noms anglais sont
+  ceux du seul fichier Parquet et ne sont pas acceptés en tableau aligné) —
+  le chemin des gros volumes ;
+- une **table longue** de convenance producteur (une ligne par cible ×
+  combinaison), pivotée une seule fois par tri vectoriel. Sa provenance est
+  déclarée vectoriellement : le descripteur d'entrée porte `sources`
+  (tableau, une ligne par version) et `source_sets` (liste de vecteurs
+  d'index dans `sources`, éventuellement nommée), et chaque ligne nomme son
+  jeu dans la colonne `jeu` : un entier (index 1-based dans `source_sets`)
+  ou, si `source_sets` est une liste nommée, le nom du jeu. Jamais de
+  tableau par cellule.
+
+Ni libellés, ni thèmes, ni direction, ni wording : ce sont des choix de
+l'application. Aucun nom de forme de stockage.
+
+## En base v2
+
+`publish` (PR2) remplace la ressource en une transaction sérialisée par un
+verrou advisory pris en premier énoncé : il ajoute le préfixe d'axe aux clés
+(`typequ:A104`) pour `coordinate text[]`, traduit les mots de statut en
+codes `smallint` et les jeux de sources en ids du dictionnaire
+(`source_version` + `source_set`/`source_set_member`, jeux identiques
+dédupliqués, ids alloués par `max()` des tables sous le verrou). Le schéma
+canonique est `pipeline/inst/extdata/v2-schema.sql`.
+
+`lire_ressource_v2(con, resource_id)` est l'unique lecteur de la base
+publiée : il rend la forme alignée canonique relue en base (même validation
+que le fichier), le descripteur JSON stocké et le `content_hash` — la forme
+exacte à comparer au fichier (note §7).
+
+## La référence territoriale
+
+La Référence territoriale vivante voyage dans SA Forme (issue #1358,
+ADR-0053 décision 4) : publiée avant toute ressource, elle est l'ordre et
+les appartenances auxquels chaque ressource s'aligne. Ce n'est pas
+une ressource alignée (aucune coordonnée, aucune Cellule) : même mécanique
+de paire, autre contenu. L'écrivain est `ecrire_reference_v2()`, le lecteur
+`lire_reference_v2()` (`pipeline/R/reference_v2.R`) ; un producteur ne
+l'écrit jamais à la main — il passe par l'adaptateur
+`reference_v2_depuis_canonique()`, qui emballe la sortie du producteur
+canonique (`reference_territoires()`) sans rien recalculer.
+
+La paire vit sous `data/formes_communes/reference_territoires/`
+(gitignorée, même répertoire que les ressources), adressée par le même
+hash de contenu (SHA-256 Paquet ‖ descripteur), posée jamais-écraser,
+avec son `courant.txt`.
+
+Le Parquet : une ligne par territoire, dans l'ordre produit par
+l'adaptateur — canonicalisation par blocs de type (`commune`, `epci`,
+`departement`, `region`) puis `territory_id` en collation C (l'ordre du
+producteur actuel et de l'export #1353 ; preuve par comparaison en PR3) —
+colonnes dans l'ordre :
+
+| colonne | type | sens |
+|---|---|---|
+| `reference_position` | entier | position 0-based dense — l'ordre d'alignement |
+| `territory_type` | chaîne | `commune`, `epci`, `departement`, `region` |
+| `territory_id` | chaîne | code communal, SIREN d'EPCI, code de département, `53` |
+| `name` | chaîne | Nom de référence (fait versionné : un renommage est une nouvelle version) |
+| `department_id` | chaîne ou `NULL` | département d'appartenance (pour un EPCI : sa pluralité de population) |
+| `epci_id` | chaîne ou `NULL` | EPCI de la commune ; `NULL` pour les communes sans EPCI (les îles) et les non-communes |
+| `density_class_code` | chaîne ou `NULL` | classe de densité 1–7, obligatoire sur les communes, `NULL` ailleurs |
+| `littoral_code` | chaîne ou `NULL` | `C`/`NC`, obligatoire sur les communes, `NULL` ailleurs |
+
+Ce sont exactement les colonnes de la table `territory` (v2-schema.sql).
+Ni les libellés de densité ni le classement source littoral ne sont portés :
+les libellés sont de la présentation liée au code par l'application, le
+classement est un détail de la source.
+
+Le descripteur JSON : `format_version` (1), `reference_version`,
+`territory_count`, `sets` — chaque Ensemble de cibles : `set_id` et
+`members` dans l'ordre du jeu (l'ordre de la référence restreint au jeu) ;
+exactement les cinq jeux requis : `tous_territoires`, `communes`, `epci`,
+`departements`, `region` — et `sources` : exactement les cinq versions d'entrée
+(base INSEE des EPCI, grille de densité, liste littorale DREAL, snapshot
+des noms Geo-API, épingle de population RP2023), chacune
+`{source_id, vintage_id, observation_date, publication_date, license,
+attribution}` comme pour une ressource. Les sources documentent les faits
+dans le sidecar seul ; elles ne vivent pas en base.
+
+La version (`reference_version`, stockée dans `reference_info.version`) est
+le SHA-256 hex du flux canonique : en-tête `lusk-reference-v2`, une ligne
+`T` par territoire (position, type, id, nom, les quatre appartenances —
+`NULL` = champ vide), puis par jeu une ligne `S` et une ligne `M` par
+membre (positions dans le jeu et dans la référence) — les jeux sérialisés
+dans l'ordre canonique des slugs (`tous_territoires`, `communes`, `epci`,
+`departements`, `region`), quel que soit l'ordre déclaré au descripteur —
+en UTF-8, TAB comme séparateur, LF partout. Elle ne dépend que des faits : deux constructions
+de la même référence donnent la même version, tout changement de fait en
+donne une nouvelle. La version v1 `ec2d980c…` du tableau
+`territory_reference` n'est jamais réutilisée.
+
+`valider_reference_v2()` est l'unique validation (positions denses, ids
+uniques, contrat d'appartenance par type avec classifications obligatoires
+des communes, intégrité des appartenances dans le fichier, jeux dans
+l'ordre des positions déclarées, exactement les cinq jeux et les cinq
+sources, version requise et recalculée). La canonicalisation de l'ordre
+est l'affaire de l'adaptateur, pas du validateur : celui-ci vérifie des
+positions denses 0..n-1 et la cohérence de la version avec le contenu.
+Une forme construite à la main dans un autre ordre — positions et jeux
+ajustés ensemble, version recalculée par la fonction de production — est
+une autre référence autosuffisante : la sécurité d'alignement vient de
+l'égalité de version, que la publication contrôle, pas d'un ordre imposé
+au fichier. La publication en base est `publish-reference` (même script
+que `publish`, une transaction sous le même verrou advisory, schéma déjà
+installé exigé) : elle remplace territoires, membres et `reference_info`
+en préservant les `target_set_id` par slug, refuse de supprimer un slug
+référencé par une ressource publiée, et laisse les ressources intactes —
+sur changement de version elles sont périmées (leur `reference_version`
+diffère de la vivante) et le reçu imprime leur compte. Le lecteur base
+`lire_reference_publiee_v2()` rend territoires, ensembles et version
+relus en base — forme du fichier privée des `sources`, qui restent dans
+le sidecar seul.

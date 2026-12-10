@@ -1,5 +1,5 @@
-# Shared heavy-run mutex (#1177). The guarded PostgreSQL runner and the Python
-# integration proofs already use this exact Windows name.
+# Shared heavy-run mutex (#1177). The Python integration proofs, the slow tier
+# and the volume runner use this exact Windows name.
 $script:HeavyTestMutexName = 'Local\LuskIntegrationContractDb'
 
 function Enter-HeavyTestLock {

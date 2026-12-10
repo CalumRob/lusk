@@ -89,17 +89,14 @@ test_that("les valeurs absentes d'une attribution sont sérialisées null (#1109
   dir.create(sortie)
   on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
   enregistrer_attribution_derive(a, sortie)
-  ecrire_rapport_run(
-    tibble::tibble(id = "source_nouvelle", mode = "cron", status = "frais"),
-    "cron", cible = sortie, attributions = list(a)
-  )
-  for (fichier in c(NOM_ATTRIBUTIONS, "run-report.json")) {
-    lignes <- readLines(file.path(sortie, fichier), warn = FALSE)
-    expect_true(any(grepl('"date_lockfile": null', lignes, fixed = TRUE)), info = fichier)
-    expect_true(any(grepl('"expected": null', lignes, fixed = TRUE)), info = fichier)
-    expect_false(any(grepl('"date_lockfile": {}', lignes, fixed = TRUE)), info = fichier)
-    expect_false(any(grepl('"expected": {}', lignes, fixed = TRUE)), info = fichier)
-  }
+  # Le rapport de run est retiré avec la publication statique (#1354) :
+  # l'attribution persistée est vérifiée directement.
+  fichier <- NOM_ATTRIBUTIONS
+  lignes <- readLines(file.path(sortie, fichier), warn = FALSE)
+  expect_true(any(grepl('"date_lockfile": null', lignes, fixed = TRUE)), info = fichier)
+  expect_true(any(grepl('"expected": null', lignes, fixed = TRUE)), info = fichier)
+  expect_false(any(grepl('"date_lockfile": {}', lignes, fixed = TRUE)), info = fichier)
+  expect_false(any(grepl('"expected": {}', lignes, fixed = TRUE)), info = fichier)
 })
 
 test_that("verifier_egale / verifier_vrai signalent une condition verrou_casse nommée (#1118)", {
@@ -207,19 +204,8 @@ test_that("le wrapper rapporte la dérive et la trace dans le rapport de run", {
   expect_length(a, 1L)
   expect_equal(a[[1]]$type, "drift")
   expect_match(a[[1]]$message, "dérive de osm_reseaux", fixed = TRUE)
-
-  ecrire_rapport_run(
-    tibble::tibble(id = "osm_reseaux", mode = "cron", status = "frais"),
-    "cron", cible = sortie, timestamp = "2026-11-18T00:00:00Z"
-  )
-  rapport <- jsonlite::fromJSON(file.path(sortie, "run-report.json"))
-  expect_true("attributions" %in% names(rapport))
-  message_attr <- if (is.data.frame(rapport$attributions)) {
-    rapport$attributions$message[[1L]]
-  } else {
-    rapport$attributions[[1L]]$message
-  }
-  expect_match(message_attr, "dérive de osm_reseaux", fixed = TRUE)
+  # Le rapport de run est retiré avec la publication statique (#1354) ;
+  # l'attribution persistée ci-dessus porte déjà le message vérifié.
 })
 
 test_that("le wrapper arrête bruyamment sur une régression de code", {
@@ -277,33 +263,6 @@ test_that("le wrapper retourne l'attribution comme valeur de cible", {
   )
 })
 
-test_that("les rapports du graphe dépendent des verrous du même run", {
-  withr::local_dir(pkgload::pkg_path())
-  withr::local_envvar(LUSK_THEMES = "", LUSK_MODE = "full",
-                      LUSK_SORTIE = tempfile("sortie-rapport-"),
-                      LUSK_CACHE = tempfile("cache-rapport-"))
-  edges <- reseau_graphe()$edges
-  for (theme in c("economie", "milieux", "mobilite")) {
-    verifs <- edges$from[grepl("^verif_", edges$from) &
-                           edges$to == paste0("rapport_", theme)]
-    expect_true(length(verifs) > 0L, info = theme)
-  }
-})
-
-test_that("un thème sans verrou n'a aucune dépendance verif_ (#1109)", {
-  # `paste0("verif_", character(0))` renvoie "verif_" : le rapport d'un thème
-  # sans verrou (Démographie, Habitat) dépendait d'une cible inexistante.
-  withr::local_dir(pkgload::pkg_path())
-  withr::local_envvar(LUSK_THEMES = "demographie,habitat", LUSK_MODE = "full",
-                      LUSK_SORTIE = tempfile("sortie-sans-verif-"),
-                      LUSK_CACHE = tempfile("cache-sans-verif-"))
-  manifeste <- manifeste_graphe()
-  expect_false("verif_" %in% manifeste$name)
-  for (theme in c("demographie", "habitat")) {
-    commande <- manifeste$command[manifeste$name == paste0("rapport_", theme)]
-    expect_false(grepl("verif_", commande, fixed = TRUE), info = theme)
-  }
-})
 
 test_that("les ids d'entrée de la REGISTRE sont extraits correctement", {
   spec_args <- list(slug = "x", verifier = function() TRUE,

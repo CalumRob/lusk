@@ -11,6 +11,7 @@ import type { ThemeMetadata, TerritoireType } from '../payload/types'
 import { PAYLOAD_CHARGER_KEY, type ChargerFichier } from '../payload/usePayload'
 import { routes } from '../router'
 import { asReadEnvelope, nativePublicationFamily, nativeResources } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 import IndicateurView from '../views/IndicateurView.vue'
 
 type JsonRecord = Record<string, unknown>
@@ -35,8 +36,7 @@ const metadataByTheme = Object.fromEntries(themeNames.map((theme) => [theme,
 // Canonical metadata seeds the offline producer fixture only. The mounted page
 // receives the reduced public metadata and binds factual page labels to discovery.
 const producerMetadataByTheme = Object.fromEntries(themeNames.map((theme) => [theme,
-  JSON.parse(readFileSync(join(process.cwd(), '..', 'pipeline', 'inst', 'extdata', 'theme-metadata',
-    `theme_${theme}.json`), 'utf8')) as JsonRecord]))
+  readThemeMetadata(theme) as JsonRecord]))
 const nativeResourceDeclarations = nativeResources()
 
 function profileSpecsFromAppContent(): ProfileSpec[] {

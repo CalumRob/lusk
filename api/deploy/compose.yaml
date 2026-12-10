@@ -27,6 +27,52 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+  # API v2 beside v1 (same image; entrypoint override only, no Dockerfile
+  # change). Nothing here deploys itself: the owner creates database
+  # `lusk_v2` + a SELECT-only role, runs install-schema, then
+  # publish-reference, then publish resources from the PC, writes
+  # /srv/lusk-private/api-v2.env (LUSK_V2_*) and the passfile (mode 0600 --
+  # libpq ignores world-readable passfiles), then `compose up -d api-v2`.
+  # `environment:` wins over env_file, so PGPASSFILE always points at the
+  # mounted passfile even if the env file omits it. In-container
+  # LUSK_V2_HOST must be the Postgres hostname on the `data` network (the
+  # 127.0.0.1 default is for PC-local runs and is wrong here), and
+  # LUSK_V2_USER is the SELECT-only serving role, distinct from the PC
+  # publisher role. Until then /api/v2/ 502s at the edge and v1 serves
+  # as today (#1357).
+  api-v2:
+    build:
+      context: ../..
+      dockerfile: api/deploy/Dockerfile
+    image: lusk-api:local
+    command: ["uvicorn", "api.v2_main:app", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    env_file:
+      - /srv/lusk-private/api-v2.env
+    environment:
+      PGPASSFILE: /run/secrets/pgpass
+    volumes:
+      - /srv/lusk-private/pgpass-v2:/run/secrets/pgpass:ro
+    expose:
+      - "8000"
+    networks:
+      edge:
+        aliases:
+          - lusk-api-v2
+      data: {}
+    healthcheck:
+      # The endpoint is part of the API v2 contract; it is not published to the host.
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/api/v2/health', timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 networks:
   edge:

@@ -18,7 +18,7 @@ sys.path.insert(0, str(PRODUCTION))
 from approval import approval_payload
 from mainland_context import acquire_context
 from network import (NetworkAdapter, build_full_map_set, build_representative_map_set,
-    network_recipe)
+    network_recipe, theme_metadata_dir)
 from runner import PROFILES
 from inspection_frame import shared_ground_extent
 
@@ -57,7 +57,7 @@ class NetworkBatchNativeTests(unittest.TestCase):
         cls.raw = root / "data" / "raw"
         cls.raw.mkdir(parents=True)
         ext = root / "inst" / "extdata"
-        metadata = ext / "theme-metadata"
+        metadata = theme_metadata_dir(cls.raw)
         metadata.mkdir(parents=True)
         (ext / "epci_geo_api.json").write_text(json.dumps({"labels": [
             {"code": "243500741", "nom": "Fixture EPCI"}]}), encoding="utf-8")
@@ -108,7 +108,7 @@ class NetworkBatchNativeTests(unittest.TestCase):
         table = table.replace_schema_metadata({b"geo": json.dumps(geo_meta).encode()})
         pq.write_table(table, parquet_path)
 
-        ocsge_root = cls.raw / "extracted" / "ocsge"
+        ocsge_root = cls.raw.parent / "extracted" / "ocsge"
         ocsge_root.mkdir(parents=True)
         for department in ("22", "29", "35", "56"):
             name = f"artif_2025_{department}"

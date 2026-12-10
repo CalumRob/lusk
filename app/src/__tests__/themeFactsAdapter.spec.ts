@@ -11,6 +11,7 @@ import type { ThemeSelectionMember } from '../payload/themeAcquisition'
 import { semanticPublicationsCompatible } from '../payload/themeAcquisition'
 import { programmesPourTerritoire } from '../payload/selectors'
 import { asReadEnvelope, nativeBatchResponse, nativeReadFixture, nativeResources } from './helpers/semanticApiFixtures'
+import { readThemeMetadata } from './helpers/producerThemeMetadata'
 import type { SemanticResourceDeclaration } from '../payload/semanticResourceClient'
 import { territoiresFixture } from '../payload/fixtures'
 import type { Payload } from '../payload/types'
@@ -390,8 +391,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   it('fails closed when a legacy ordered-series point source is not bound to the producer declaration', () => {
     const target = { kind: 'territory' as const, type: 'commune' as const, id: 'cohort-c1' }
     const resource = nativeResources('programmes').find((item) => item.resource_id === 'subventions_annuelles')!
-    const producerMetadata = JSON.parse(readFileSync(resolve(process.cwd(),
-      '../pipeline/inst/extdata/theme-metadata/theme_programmes.json'), 'utf8'))
+    const producerMetadata = readThemeMetadata('programmes')
     // These fields and clocks are seeded by the guarded synthetic SQL fixture
     // in test_cohort_facts_http.py; the API reader projects them into the row's
     // one `sources` record.
@@ -416,8 +416,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   it('projects producer-bound legacy series provenance using only its API clocks and point status', () => {
     const target = { kind: 'territory' as const, type: 'commune' as const, id: cible.territoire }
     const resource = nativeResources('programmes').find((item) => item.resource_id === 'subventions_annuelles')!
-    const producerMetadata = JSON.parse(readFileSync(resolve(process.cwd(),
-      '../pipeline/inst/extdata/theme-metadata/theme_programmes.json'), 'utf8'))
+    const producerMetadata = readThemeMetadata('programmes')
     const sourceId = resource.sources[0]!
     const displayLabel = 'Région Bretagne'
     const point = (axis: string, status: 'measured' | 'not_available', value: number | null,
@@ -464,8 +463,7 @@ describe('themeFactsAdapter — le contrat theme-facts-v1 en lignes de fiche (#6
   it('keeps a declared no-record series axis without inventing an observation clock', () => {
     const target = { kind: 'territory' as const, type: 'commune' as const, id: cible.territoire }
     const resource = nativeResources('programmes').find((item) => item.resource_id === 'subventions_annuelles')!
-    const producerMetadata = JSON.parse(readFileSync(resolve(process.cwd(),
-      '../pipeline/inst/extdata/theme-metadata/theme_programmes.json'), 'utf8'))
+    const producerMetadata = readThemeMetadata('programmes')
     const sourceId = resource.sources[0]!
     const sourceRecord = producerMetadata.source_records[sourceId]
     expect(producerMetadata.indicator_pages[resource.indicator_id]).toMatchObject({

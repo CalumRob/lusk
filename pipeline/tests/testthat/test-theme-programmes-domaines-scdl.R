@@ -62,8 +62,8 @@ domaines_scdl_attendus <- function() {
 }
 
 test_that("detail_labels et list$categories sont la même énumération fermée pour chaque page liste (#1151)", {
-  for (theme in THEMES_METADATA) {
-    meta <- lire_theme_metadata(theme)
+  for (theme in slugs_themes_app()) {
+    meta <- lire_metadata_app(theme)
     pages <- meta$indicator_pages %||% list()
     for (cle in names(pages)) {
       page <- pages[[cle]]
@@ -84,7 +84,7 @@ test_that("detail_labels et list$categories sont la même énumération fermée 
 })
 
 test_that("subventions_par_domaine déclare exactement les 43 domaines SCDL, dans l'ordre éditorial (#1151)", {
-  meta <- lire_theme_metadata("programmes")
+  meta <- lire_metadata_app("programmes")
   page <- meta$indicator_pages$subventions_par_domaine
 
   attendus <- domaines_scdl_attendus()

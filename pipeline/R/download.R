@@ -19,25 +19,87 @@
 # telecharger_fichier/tirer_source, exactement comme avant.
 
 # ecrire_atomique -------------------------------------------------------------
-# Écrire un fichier complet dans un TEMPORAIRE du MÊME dossier, puis le renommer
-# vers sa destination (issue #1103) : un téléchargement partiel ou un lockfile
-# à moitié écrit ne peut jamais remplacer une bonne copie. Le seam `ecrire` est
+# Écrire un fichier complet dans un TEMPORAIRE, puis le renommer vers sa
+# destination (issue #1103) : un téléchargement partiel ou un lockfile à moitié
+# écrit ne peut jamais remplacer une bonne copie. Le seam `ecrire` est
 # injectable pour tester l'échec en cours d'écriture. Sur Windows, file.rename
 # ne remplace pas une cible existante : on ne la retire qu'après un premier
 # échec, la nouvelle copie étant déjà complète.
-ecrire_atomique <- function(ecrire, cible) {
+#
+# Le temporaire vit dans `staging` (défaut : le dossier de la cible, comme
+# toujours). Le cache data/raw est protégé contre la SUPPRESSION par un verrou
+# ACL hérité (E:\Lusk\scripts\set-data-acl.ps1, racine du dépôt, #1381) : un temporaire créé DANS raw
+# hériterait le refus de suppression (son rename et son nettoyage échoueraient)
+# et un rename par-dessus un fichier existant y est impossible. Les
+# téléchargements du cache passent donc un staging EXPLICITE hors de raw,
+# sur le même volume que la cible (file.rename Windows ne copie jamais entre
+# volumes) — dossier_staging_cache() ci-dessous. Avec `refuser_si_existe`, une
+# cible déjà présente arrête l'écriture bruyamment AVANT tout appel à
+# `ecrire` et sans aucun unlink : le remplacement délibéré passe par la
+# fenêtre de déverrouillage (-Remove / remplacement / ré-application).
+ecrire_atomique <- function(ecrire, cible, ecraser = TRUE,
+                            staging = dirname(cible),
+                            refuser_si_existe = FALSE) {
+  if (!ecraser && file.exists(cible)) {
+    # Mode jamais écraser (#1356) : la cible fait foi, `ecrire` n'est pas appelé.
+    return(invisible(cible))
+  }
+  if (refuser_si_existe && file.exists(cible)) {
+    stop(message_remplacement_refuse(cible), call. = FALSE)
+  }
   dossier <- dirname(cible)
   dir.create(dossier, recursive = TRUE, showWarnings = FALSE)
-  temporaire <- tempfile(pattern = ".ecriture-", tmpdir = dossier)
-  on.exit(if (file.exists(temporaire)) unlink(temporaire), add = TRUE)
+  dir.create(staging, recursive = TRUE, showWarnings = FALSE)
+  temporaire <- tempfile(pattern = ".ecriture-", tmpdir = staging)
+  on.exit({
+    if (file.exists(temporaire)) unlink(temporaire)
+    # Retire le staging seulement s'il est vide (défaut : dossier de la cible,
+    # jamais vide après un succès). unlink sans recursive ne retire pas un
+    # dossier sous Windows : on ne passe recursive=TRUE qu'après preuve du vide.
+    if (dir.exists(staging) &&
+        length(list.files(staging, all.files = TRUE, no.. = TRUE)) == 0L) {
+      unlink(staging, recursive = TRUE)
+    }
+  }, add = TRUE)
   ecrire(temporaire)
   ok <- file.rename(temporaire, cible)
-  if (!ok && file.exists(cible)) {
+  if (!ok && file.exists(cible) && !refuser_si_existe) {
     unlink(cible)
     ok <- file.rename(temporaire, cible)
   }
   if (!ok) stop("Écriture atomique impossible : ", cible, call. = FALSE)
   invisible(cible)
+}
+
+# message_remplacement_refuse ---------------------------------------------------
+# Le message UNIQUE du refus de remplacement sous le verrou ACL (#1381) :
+# émis par ecrire_atomique(refuser_si_existe) et par resoudre_source avant
+# tout fetch. Nomme le fichier et la procédure de déverrouillage complète.
+message_remplacement_refuse <- function(cible) {
+  paste0(
+    "Remplacement refusé sous verrou ACL : ", cible,
+    " existe déjà dans le cache protégé (data/raw). Pour remplacer un fichier",
+    " corrompu ou dérivé : powershell -File E:\\Lusk\\scripts\\set-data-acl.ps1 -Remove,",
+    " effectuer le remplacement, puis",
+    " powershell -File E:\\Lusk\\scripts\\set-data-acl.ps1 pour ré-appliquer le verrou."
+  )
+}
+
+# Chemins voisins du cache -------------------------------------------------------
+# Les artefacts de run et les intermédiaires vivent À CÔTÉ du cache brut, hors
+# de l'arbre protégé par le verrou ACL (#1381) : dossier_staging caché par pid
+# pour les temporaires d'écriture, sidecars de digests, extractions d'archives.
+# UN helper par notion, dérivé du chemin du cache — jamais de détection de nom.
+dossier_staging_cache <- function(cache = "data/raw") {
+  file.path(dirname(cache), paste0(".staging-", Sys.getpid()))
+}
+
+dossier_digests_cache <- function(cache = "data/raw") {
+  file.path(dirname(cache), ".digests-cache")
+}
+
+dossier_extrait_cache <- function(cache = "data/raw") {
+  file.path(dirname(cache), "extracted")
 }
 
 # Validation structurelle des textes (issue #1108) -----------------------------
@@ -243,13 +305,14 @@ TELECHARGEMENT_TIMEOUT <- 600
 # Le timeout est relevé ICI, au seam (issue #105) : l'option globale est
 # appliquée autour de l'appel et restaurée avec on.exit() à sa valeur
 # précédente — l'option n'est JAMAIS laissée modifiée après le retour.
-telecharger_fichier <- function(url, cible) {
+telecharger_fichier <- function(url, cible, staging = dirname(cible),
+                                refuser_si_existe = FALSE) {
   ancien_timeout <- getOption("timeout")
   on.exit(options(timeout = ancien_timeout), add = TRUE)
   options(timeout = TELECHARGEMENT_TIMEOUT)
   ecrire_atomique(
     function(temporaire) utils::download.file(url, temporaire, mode = "wb", quiet = TRUE),
-    cible
+    cible, staging = staging, refuser_si_existe = refuser_si_existe
   )
 }
 
@@ -259,9 +322,21 @@ telecharger_fichier <- function(url, cible) {
 # l'Observatoire DPE d'ADEME) arrive dans un ticket ultérieur — ici c'est le
 # stub mockable : la fonction de pull ne touche JAMAIS le réseau dans la boucle
 # de test, les tests fournissent un faux.
-tirer_api <- function(pull, cible) {
+tirer_api <- function(pull, cible, staging = dirname(cible),
+                      refuser_si_existe = FALSE) {
+  # #1381 (revue) : le refus précède le pull — jamais un appel API paginé
+  # coûteux pour un remplacement que le verrou refusera ensuite.
+  if (refuser_si_existe && file.exists(cible)) {
+    stop(message_remplacement_refuse(cible), call. = FALSE)
+  }
   resultat <- pull()
-  readr::write_rds(resultat, cible)
+  # #1381 : le résultat du pull passe par l'écriture atomique comme un
+  # téléchargement (staging hors du cache, remplacement refusé sous le
+  # verrou) — plus de write_rds direct qui tronquait la cible en place.
+  ecrire_atomique(
+    function(temporaire) readr::write_rds(resultat, temporaire),
+    cible, staging = staging, refuser_si_existe = refuser_si_existe
+  )
   invisible(resultat)
 }
 
@@ -287,11 +362,14 @@ erreur_manifeste <- function(id) {
 # visible, pas silencieuse. (L'absence de fonction de pull est détectée AVANT
 # la boucle de retry, dans download_sources — une erreur de manifeste ne se
 # retente pas.)
-tirer_source <- function(type, manifest, i, cible) {
+tirer_source <- function(type, manifest, i, cible, staging = dirname(cible),
+                         refuser_si_existe = FALSE) {
   if (type %in% "fichier") {
-    telecharger_fichier(manifest$url[i], cible)
+    telecharger_fichier(manifest$url[i], cible, staging = staging,
+                        refuser_si_existe = refuser_si_existe)
   } else if (type %in% "api") {
-    tirer_api(manifest$pull[[i]], cible)
+    tirer_api(manifest$pull[[i]], cible, staging = staging,
+              refuser_si_existe = refuser_si_existe)
   } else {
     stop("Type de source inconnu : ", type, call. = FALSE)
   }

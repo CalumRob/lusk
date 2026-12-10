@@ -132,7 +132,7 @@ test_that("download_sources est idempotent : un fichier intact est laissé intac
   expect_true(verifier_fichier(cible))
 })
 
-test_that("download_sources : un fichier corrompu est re-téléchargé (point 3)", {
+test_that("download_sources : un fichier corrompu existant arrête le run sous le verrou ACL (#1381)", {
   cache <- tempfile("cache-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
@@ -141,14 +141,23 @@ test_that("download_sources : un fichier corrompu est re-téléchargé (point 3)
   cible <- file.path(cache, "fichier-test.zip")
   writeLines("deja telecharge mais corrompu", cible)
 
-  # le téléchargement est mocké : il écrit un vrai zip
+  # Décision #1381 : plus de unlink silencieux — le remplacement d'un fichier
+  # existant du cache s'arrête bruyamment et nomme la procédure de déverrouillage.
+  appelle <- 0
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) {
+      appelle <<- appelle + 1
+      writeBin(mini_zip(), cible)
+    },
     .package = "lusk"
   )
 
-  expect_no_error(download_sources(manifeste_factice(), cache))
-  expect_true(verifier_fichier(cible))  # le corrompu a été remplacé
+  expect_error(
+    download_sources(manifeste_factice(), cache),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_equal(appelle, 0)  # aucun téléchargement tenté
+  expect_identical(readLines(cible), "deja telecharge mais corrompu")  # intact
 })
 
 test_that("download_sources vérifie l'empreinte épinglée des sources", {
@@ -176,14 +185,25 @@ test_that("download_sources vérifie l'empreinte épinglée des sources", {
     sha256 = empreinte,
     vintage_basis = "declaree"
   )
+  telecharge <- 0
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(contenu, cible),
+    telecharger_fichier = function(url, cible, ...) {
+      telecharge <<- telecharge + 1
+      writeBin(contenu, cible)
+    },
     .package = "lusk"
   )
 
-  statuts <- download_sources(manifeste, cache)
-  expect_equal(statuts$status, "frais")
-  expect_identical(readBin(cible, "raw", n = file.size(cible)), contenu)
+  # Décision #1381 : une empreinte épinglée divergente sur un fichier EXISTANT
+  # ne déclenche plus unlink + re-téléchargement silencieux — arrêt bruyant
+  # nommant le déverrouillage ; les octets en place restent intacts.
+  avant <- readBin(cible, "raw", n = file.size(cible))
+  expect_error(
+    download_sources(manifeste, cache),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_equal(telecharge, 0)
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
 })
 
 test_that("download_sources : un échec réseau est retenté, puis échoue fort", {
@@ -193,7 +213,7 @@ test_that("download_sources : un échec réseau est retenté, puis échoue fort"
 
   essais <- 0
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       essais <<- essais + 1
       stop("panne réseau")
     },
@@ -208,16 +228,28 @@ test_that("download_sources : un échec réseau est retenté, puis échoue fort"
   expect_false(file.exists(file.path(cache, "fichier-test.zip")))  # nettoyé
 })
 
-test_that("download_sources : un téléchargement corrompu est retenté, puis échoue fort", {
+test_that("download_sources : un téléchargement qui échoue dans le staging ne laisse rien à la cible (#1381, revue)", {
   cache <- tempfile("cache-")
   dir.create(cache)
   on.exit(unlink(cache, recursive = TRUE))
 
   essais <- 0
+  stagings_vus <- character(0)
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, staging = dirname(cible),
+                                    refuser_si_existe = FALSE) {
       essais <<- essais + 1
-      writeLines("encore corrompu", cible)  # « réussit » mais invalide
+      stagings_vus <<- c(stagings_vus, staging)
+      # La vraie couture : écriture atomique dans le staging DONNÉ par
+      # l'appelant — l'échec en cours d'écriture nettoie le temporaire et la
+      # cible n'est jamais créée (garantie d'origine, restaurée en revue).
+      ecrire_atomique(
+        function(temporaire) {
+          writeLines("encore corrompu", temporaire)
+          stop("panne en cours d'écriture")
+        },
+        cible, staging = staging, refuser_si_existe = refuser_si_existe
+      )
     },
     .package = "lusk"
   )
@@ -227,7 +259,66 @@ test_that("download_sources : un téléchargement corrompu est retenté, puis é
     "Téléchargement invalide après 2 essais"
   )
   expect_equal(essais, 2)
-  expect_false(file.exists(file.path(cache, "fichier-test.zip")))
+  expect_false(file.exists(file.path(cache, "fichier-test.zip")))  # rien à la cible
+  expect_length(stagings_vus, 2L)
+  expect_false(any(dir.exists(stagings_vus)))  # staging retiré (vide) à chaque essai
+})
+
+test_that("download_sources câble staging + refus jusqu'à tirer_source (#1381, revue)", {
+  cache <- tempfile("cache-cablage-")
+  dir.create(cache)
+  on.exit(unlink(cache, recursive = TRUE))
+
+  vu <- new.env(parent = emptyenv())
+  local_mocked_bindings(
+    tirer_source = function(type, manifest, i, cible, staging = dirname(cible),
+                             refuser_si_existe = FALSE) {
+      vu$type <- type
+      vu$staging <- staging
+      vu$refuser <- refuser_si_existe
+      vu$i <- i
+      writeBin(mini_zip(), cible)
+      invisible(NULL)
+    },
+    .package = "lusk"
+  )
+
+  statuts <- download_sources(manifeste_factice(), cache)
+
+  expect_equal(statuts$status, "frais")
+  expect_identical(vu$type, "fichier")
+  expect_identical(
+    normalizePath(vu$staging, winslash = "/", mustWork = FALSE),
+    normalizePath(dossier_staging_cache(cache), winslash = "/", mustWork = FALSE)
+  )
+  expect_true(vu$refuser)
+})
+
+test_that("tirer_api refuse AVANT le pull quand la cible existe (#1381, revue)", {
+  racine <- tempfile("api-refus-")
+  dir.create(racine)
+  on.exit(unlink(racine, recursive = TRUE))
+  cible <- file.path(racine, "dpe_22.rds")
+  writeLines("existant", cible)
+
+  etat <- new.env(parent = emptyenv())
+  etat$appele <- FALSE
+  expect_error(
+    tirer_api(
+      function() {
+        etat$appele <- TRUE
+        tibble::tibble(x = 1)
+      },
+      cible, refuser_si_existe = TRUE
+    ),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_false(etat$appele)  # aucun pull coûteux pour un refus certain
+  expect_identical(readLines(cible), "existant")
+
+  # Sans refus explicite : le pull tourne et la cible est remplacée.
+  invisible(tirer_api(function() tibble::tibble(x = 2), cible))
+  expect_equal(readRDS(cible)$x, 2)
 })
 
 # mode cron (issue #8, ADR-0004) ----------------------------------------------
@@ -243,7 +334,7 @@ test_that("en mode cron, download_sources saute les sources manuel et les enregi
 
   telecharge <- character(0)
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       telecharge <<- c(telecharge, url)
       writeBin(mini_zip(), cible)
     },
@@ -274,7 +365,7 @@ test_that("en mode cron, une source cron déjà en cache est frais sans re-tél�
 
   telecharge <- character(0)
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       telecharge <<- c(telecharge, url)
       writeBin(mini_zip(), cible)
     },
@@ -293,7 +384,7 @@ test_that("en mode cron, un échec cron après retries est enregistré échec pu
   on.exit(unlink(cache, recursive = TRUE))
 
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       if (grepl("/c$", url)) stop("panne réseau") else writeBin(mini_zip(), cible)
     },
     .package = "lusk"
@@ -320,7 +411,7 @@ test_that("en mode full (défaut), tout est téléchargé, y compris les sources
   on.exit(unlink(cache, recursive = TRUE))
 
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
     .package = "lusk"
   )
 
@@ -339,7 +430,7 @@ test_that("un manifeste sans colonne mode est traité tout en cron (comportement
   ancien <- manifeste_factice()[, setdiff(names(manifeste_factice()), "mode")]
 
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
     .package = "lusk"
   )
 
@@ -383,7 +474,7 @@ test_that("une source api appelle sa fonction de pull et met le résultat en cac
   on.exit(unlink(cache, recursive = TRUE))
 
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
     .package = "lusk"
   )
 
@@ -409,7 +500,7 @@ test_that("une source api déjà en cache n'est pas re-tirée (idempotent)", {
 
   tire <- 0
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
     .package = "lusk"
   )
   manifest <- manifeste_api()
@@ -432,7 +523,7 @@ test_that("un échec de pull api est retenté, puis échoue fort", {
 
   essais <- 0
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
     .package = "lusk"
   )
   manifest <- manifeste_api()
@@ -461,7 +552,7 @@ test_that("un manifeste sans colonne type est traité tout en fichier (comportem
 
   tire <- character(0)
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) {
+    telecharger_fichier = function(url, cible, ...) {
       tire <<- c(tire, url)
       writeBin(mini_zip(), cible)
     },
@@ -482,7 +573,7 @@ test_that("une source api sans fonction de pull s'arrête bruyamment", {
   on.exit(unlink(cache, recursive = TRUE))
 
   local_mocked_bindings(
-    telecharger_fichier = function(url, cible) writeBin(mini_zip(), cible),
+    telecharger_fichier = function(url, cible, ...) writeBin(mini_zip(), cible),
     .package = "lusk"
   )
   manifest <- manifeste_api()
@@ -491,5 +582,103 @@ test_that("une source api sans fonction de pull s'arrête bruyamment", {
   expect_error(
     download_sources(manifest, cache),
     "Source api sans fonction de pull"
+  )
+})
+
+# ecrire_atomique : staging explicite et refus de remplacement (#1381) ----------
+# Le verrou ACL de data/raw (scripts/set-data-acl.ps1) interdit de supprimer
+# un temporaire créé DANS raw et de renommer par-dessus un fichier existant :
+# les téléchargements du cache passent donc par un dossier de staging HORS de
+# raw, sur le même volume (file.rename Windows ne copie jamais entre volumes),
+# et un remplacement y est refusé bruyamment. Hors cache, le comportement
+# historique (temporaire à côté, remplacement autorisé) est inchangé.
+
+test_that("ecrire_atomique écrit le temporaire dans le staging explicite puis le retire", {
+  racine <- tempfile("staging-")
+  dir.create(racine)
+  on.exit(unlink(racine, recursive = TRUE))
+  cible <- file.path(racine, "cache", "fichier.txt")
+  staging <- file.path(racine, ".staging-1")
+
+  vu <- character(0)
+  ecrire_atomique(
+    function(temporaire) {
+      vu <<- temporaire
+      writeLines("contenu", temporaire)
+    },
+    cible, staging = staging
+  )
+
+  expect_identical(normalizePath(dirname(vu), winslash = "/", mustWork = FALSE),
+                   normalizePath(staging, winslash = "/", mustWork = FALSE))
+  expect_identical(readLines(cible), "contenu")
+  expect_false(dir.exists(staging))  # nettoyé, dossier vide retiré
+  expect_false(file.exists(vu))
+})
+
+test_that("ecrire_atomique par défaut garde le temporaire à côté de la cible", {
+  racine <- tempfile("defaut-")
+  dir.create(racine)
+  on.exit(unlink(racine, recursive = TRUE))
+  cible <- file.path(racine, "fichier.txt")
+
+  vu <- character(0)
+  ecrire_atomique(function(temporaire) {
+    vu <<- temporaire
+    writeLines("contenu", temporaire)
+  }, cible)
+
+  expect_identical(normalizePath(dirname(vu), winslash = "/"),
+                   normalizePath(dirname(cible), winslash = "/"))
+  expect_identical(readLines(cible), "contenu")
+})
+
+test_that("ecrire_atomique refuser_si_existe s'arrête avant toute écriture sous le verrou", {
+  racine <- tempfile("refus-")
+  dir.create(racine)
+  on.exit(unlink(racine, recursive = TRUE))
+  cible <- file.path(racine, "fichier.txt")
+  writeLines("original", cible)
+  avant <- readBin(cible, "raw", n = file.size(cible))
+
+  etat <- new.env(parent = emptyenv())
+  etat$appele <- FALSE
+  expect_error(
+    ecrire_atomique(
+      function(temporaire) {
+        etat$appele <- TRUE
+        writeLines("nouveau", temporaire)
+      },
+      cible, refuser_si_existe = TRUE
+    ),
+    "set-data-acl.ps1 -Remove", fixed = TRUE
+  )
+  expect_false(etat$appele)  # ecrire jamais appelé
+  expect_identical(readBin(cible, "raw", n = file.size(cible)), avant)
+})
+
+test_that("ecrire_atomique sans refus remplace toujours (lockfile et public/data)", {
+  racine <- tempfile("remplace-")
+  dir.create(racine)
+  on.exit(unlink(racine, recursive = TRUE))
+  cible <- file.path(racine, "fichier.txt")
+  writeLines("original", cible)
+
+  ecrire_atomique(function(temporaire) writeLines("nouveau", temporaire), cible)
+  ecrire_atomique(function(temporaire) writeLines("troisieme", temporaire), cible)
+
+  expect_identical(readLines(cible), "troisieme")
+})
+
+test_that("dossier_staging_cache est le voisin .staging-<pid> du cache", {
+  expect_identical(
+    dossier_staging_cache(file.path("data", "raw")),
+    file.path("data", paste0(".staging-", Sys.getpid()))
+  )
+  cache_absolu <- file.path(tempdir(), "x", "raw")
+  expect_identical(
+    normalizePath(dossier_staging_cache(cache_absolu), winslash = "/", mustWork = FALSE),
+    normalizePath(file.path(tempdir(), "x", paste0(".staging-", Sys.getpid())),
+                  winslash = "/", mustWork = FALSE)
   )
 })

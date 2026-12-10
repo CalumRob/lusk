@@ -49,7 +49,7 @@ programme_collection_fixture <- function(territory_ids = c("C_TEST", "C_ORT")) {
   if (length(territory_ids) < 2L || anyNA(territory_ids) ||
       anyDuplicated(territory_ids) || any(!nzchar(territory_ids)))
     stop("Programme collection fixture requires at least two unique territory ids")
-  metadata <- lire_theme_metadata("programmes")
+  metadata <- lire_metadata_app("programmes")
   vintages <- vintages_depuis_manifest(MANIFEST_PROGRAMMES_COMPLET)
   stamp <- function(id) vintages[vintages$id == id, , drop = FALSE]
   grant <- stamp("subventions_scdl")

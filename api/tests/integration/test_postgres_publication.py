@@ -41,26 +41,6 @@ pytestmark = pytest.mark.integration
 
 
 
-def _lineage_r_library_preflight():
-    """Validate retained-proof settings before any schema or database work."""
-    if not os.environ.get("LUSK_TEST_PUBLISH_DSN"):
-        pytest.skip("guarded R publisher proof requires explicit LUSK_TEST_* DSNs")
-    r_libs_user = os.environ.get("R_LIBS_USER", "")
-    if not r_libs_user or not Path(r_libs_user).is_dir():
-        pipeline = Path(__file__).resolve().parents[3] / "pipeline"
-        completed = subprocess.run(
-            ["Rscript", "-e", "writeLines(.libPaths()[1])"], cwd=pipeline,
-            capture_output=True, text=True, timeout=30,
-        )
-        output_lines = completed.stdout.strip().splitlines()
-        r_libs_user = output_lines[-1].strip() if output_lines else ""
-        if completed.returncode or not r_libs_user or not Path(r_libs_user).is_dir():
-            pytest.fail("Guarded R publisher proof requires a populated R library for --vanilla")
-        # The lineage smoke deliberately uses --vanilla, so pass the worktree's
-        # already-populated library explicitly rather than reading the renv cache.
-        os.environ["R_LIBS_USER"] = r_libs_user
-    return r_libs_user
-
 
 @pytest.fixture
 
@@ -282,38 +262,6 @@ def test_fresh_schema_contains_retained_model_and_excludes_legacy_access_objects
     }
     assert excluded_functions.isdisjoint(functions), (
         f"excluded legacy validation functions remain: {sorted(excluded_functions & functions)}")
-
-
-def test_r_retained_reference_publisher_uses_fresh_schema_and_noops(canonical_db_env, tmp_path):
-    """Exercise the production DBI adapter with self-contained canonical inputs."""
-    publish = urlsplit(os.environ["LUSK_TEST_PUBLISH_DSN"])
-    pipeline = Path(__file__).resolve().parents[3] / "pipeline"
-    canonical_dir = tmp_path / "canonical"
-    fixture = Path(__file__).resolve().parent / "fixtures/retained_reference_fixture.R"
-    r_libs_user = _lineage_r_library_preflight()
-    env = os.environ.copy()
-    env["R_LIBS_USER"] = r_libs_user
-    generated = subprocess.run(
-        ["Rscript", "--vanilla", str(fixture), str(canonical_dir)], cwd=pipeline,
-        env=env, capture_output=True, text=True, timeout=120,
-    )
-    assert generated.returncode == 0, generated.stdout + "\n" + generated.stderr
-    env.update({
-        "LUSK_REFERENCE_TEST_HOST": publish.hostname or "",
-        "LUSK_REFERENCE_TEST_PORT": str(publish.port or ""),
-        "LUSK_REFERENCE_TEST_DATABASE": os.environ["LUSK_TEST_DATABASE_NAME"],
-        "LUSK_REFERENCE_TEST_USER": publish.username or "",
-        "LUSK_REFERENCE_TEST_SCHEMA": canonical_db_env["schema"],
-        "LUSK_REFERENCE_TEST_CANONICAL_DIR": str(canonical_dir),
-        "R_LIBS_USER": _lineage_r_library_preflight(),
-    })
-    completed = subprocess.run(
-        ["Rscript", "--vanilla", "scripts/smoke-retained-territory-reference.R"],
-        cwd=pipeline, env=env, capture_output=True, text=True, timeout=120,
-    )
-    assert completed.returncode == 0, completed.stdout + "\n" + completed.stderr
-
-
 
 
 def test_shared_scalar_schema_constraints_and_bounded_read(canonical_db_env):
@@ -681,52 +629,3 @@ def _schema_table_snapshot(connection, schema):
     }
 
 
-def test_collection_vintage_conflict_rolls_back_label_and_full_schema_snapshot(tmp_path):
-    """The real collection publisher rolls back a conflicting vintage publish.
-
-    This restores the current-behaviour proof that was previously reached through
-    the retired retained synthetic schema: a changed source label and fact with an
-    incompatible immutable vintage clock must leave every base-table row unchanged.
-    """
-    import psycopg
-
-    publish_dsn, _read_dsn = _configuration()
-    r_libs_user = _lineage_r_library_preflight()
-    schema = "it_collection_conflict_" + uuid.uuid4().hex[:12]
-    root = Path(__file__).resolve().parents[3]
-    created = False
-    try:
-        with psycopg.connect(publish_dsn, autocommit=True) as connection:
-            created = True
-            clone_schema(connection, schema)
-            _collection_conflict_seed(connection)
-            before = _schema_table_snapshot(connection, schema)
-
-        publish = urlsplit(publish_dsn)
-        env = os.environ.copy()
-        env.update({
-            "LUSK_LINEAGE_TEST_HOST": publish.hostname or "",
-            "LUSK_LINEAGE_TEST_PORT": str(publish.port or ""),
-            "LUSK_LINEAGE_TEST_DATABASE": os.environ["LUSK_TEST_DATABASE_NAME"],
-            "LUSK_LINEAGE_TEST_USER": publish.username or "",
-            "LUSK_LINEAGE_TEST_SCHEMA": schema,
-            "LUSK_LINEAGE_TEST_MANIFEST": str(tmp_path / "conflict-manifest.json"),
-            "LUSK_LINEAGE_TEST_INDICATOR": "lineage_collection",
-            "LUSK_LINEAGE_TEST_COLLECTION_CONFLICT_ONLY": "1",
-            "R_LIBS_USER": r_libs_user,
-            "PGCONNECT_TIMEOUT": "5",
-        })
-        completed = subprocess.run(
-            ["Rscript", "--vanilla", "scripts/smoke-comparison-lineage-fixture.R"],
-            cwd=root / "pipeline", env=env, capture_output=True, text=True, timeout=180,
-        )
-        assert completed.returncode == 0, completed.stdout + "\n" + completed.stderr
-        assert "expected vintage conflict rolled back changed source label and collection publication" in completed.stdout
-
-        with psycopg.connect(publish_dsn, autocommit=True) as connection:
-            after = _schema_table_snapshot(connection, schema)
-        assert after == before
-    finally:
-        if created:
-            with psycopg.connect(publish_dsn, autocommit=True) as connection:
-                connection.execute(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE')

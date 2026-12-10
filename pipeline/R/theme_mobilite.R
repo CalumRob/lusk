@@ -11,7 +11,7 @@
 # analytique est au ticket #138, l'assemblage des clés au #141 — les parts
 # d'isolation sont CALCULÉES par le chaînon et ASSEMBLÉES ici), aucune
 # modification de theme_demographie / theme_economie / theme_habitat ni du
-# cœur partagé (compute.R, publish.R).
+# cœur partagé (compute.R).
 
 # construire_donnees_mobilite --------------------------------------------------
 # L'acte « trouver la donnée » du thème (issue #1048) : le snapshot porté et la
@@ -696,18 +696,6 @@ construire_rangs_detail <- function(table_long, territoires,
     dplyr::arrange(code, detail)
 }
 
-# compute_histoires_mobilite ---------------------------------------------------
-# Le thème Mobilité ne porte plus de lecture (issue #1048) : la table des
-# histoires candidates est VIDE, comme pour Programmes. Les deux story keys
-# « vingt-minutes-sans-voiture » et « ce-que-le-velo-preserve » et le champ
-# classification_saillance disparaissent du payload.
-compute_histoires_mobilite <- function(analytiques, vintages) {
-  data.frame(
-    territoire = character(), type = character(), theme = character(),
-    story_key = character(), stringsAsFactors = FALSE
-  )
-}
-
 # construire_apercu_mobilite ---------------------------------------------------
 # Les stats de base de l'onglet Aperçu (ADR-0007) : AUCUNE aujourd'hui — le
 # gating par thème (APERCU_MOBILITE vide). Retourne la liste vide ; la table
@@ -888,11 +876,8 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
 
   payload <- list(
     indicateurs = construire_indicateurs_mobilite(analytiques, territoires, vintages),
-    # Issue #312 : le pool de Stories se RÉSOUT ici — une lecture par
-    # (territoire, groupe), la saillance vélo remplace le défaut là où elle
-    # tire, jamais le pool dans le payload (ADR-0002)
-    histoires = resoudre_histoires(
-      compute_histoires_mobilite(analytiques, vintages), "mobilite"),
+    # #1374 : la table des histoires est retirée avec la résolution des
+    # stories ; la présentation des lectures est app-owned.
     # #1056 : la dimension canonique exigée à l'entrée, sans repli.
     territoires = reference,
     apercu = assemble_apercu(territoires, construire_apercu_mobilite(territoires))
@@ -907,18 +892,10 @@ construire_payload_mobilite <- function(analytiques, base_epci, vintages,
 }
 
 # publier_mobilite -------------------------------------------------------------
-# Le seam de publication du thème : lit le référentiel partagé (base_epci du
-# cache), enchaîne le calcul (construire_analytiques_mobilite — les artefacts
-# sont régénérés sous data/processed/mobilite/), LIT l'artefact du
-# RACCORDEMENT calculé (issue #486 — `raccordement` : le chemin de l'enveloppe
-# passée par la cible du graphe, ou à défaut le répertoire analytique
-# conventionnel ; absent ou périmé, la lecture s'arrête bruyamment — les parts
-# ne se recalculent QUE quand leurs entrées figées changent, jamais au fil des
-# republications), assemble le payload, le valide et le publie via la
-# machinerie PARTAGÉE publish (backend "static" par défaut — Parquets Mobilité,
-# ressources partagées et vintages ; les projections numériques JSON sont
-# retirées). Retourne le payload, comme run_pipeline
-# l'attend.
+# Le seam du thème : lit le référentiel partagé (base_epci du cache), enchaîne le
+# calcul (construire_analytiques_mobilite), LIT l'artefact du RACCORDEMENT
+# calculé, assemble le payload et le valide. Depuis #1354 il ne publie plus
+# (l'écriture v1 est retirée) : il retourne le payload.
 publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
                              sortie = "public/data",
                              sortie_analytiques = file.path(dirname(cache),
@@ -932,7 +909,7 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
   reference <- exiger_reference_territoires(reference, "publier_mobilite")
   if (is.null(vintages)) vintages <- vintages_mobilite()
 
-  base_epci <- lire_epci(file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx"))
+  base_epci <- lire_epci(file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"))
   analytiques <- construire_analytiques_mobilite(donnees, base_epci,
                                                   sortie = sortie_analytiques,
                                                   classes_densite = classes_densite,
@@ -950,7 +927,8 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
     classes_littoral = classes_littoral,
     reference = reference
   )
-  publish(payload, sortie)
+  # L'écriture de publication v1 est retirée (#1354) : ce seam ne produit plus
+  # que le payload.
   payload
 }
 
@@ -965,7 +943,7 @@ publier_mobilite <- function(donnees, cache = "data/raw", vintages = NULL,
 # nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_MOBILITE <- c(
   "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "directions", "metadata",
+  "construire_analytiques", "publier", "directions",
   "retire_vintages", "raccordement"
 )
 
@@ -1043,9 +1021,6 @@ theme_mobilite <- function() {
     # high-is-good)
     directions = DIRECTIONS_MOBILITE,
     # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("mobilite"),
     # L'export bâtiment retiré ne doit pas subsister dans les vintages partagés
     # issus d'une publication antérieure. Les faits conservés citent leurs
     # propres sources (le snapshot retiré n'est plus l'une d'elles).

@@ -178,17 +178,14 @@ lignes_attendu <- c(
 )
 
 test_that("la phase source-table de bout en bout : quatre tables + preuves profilées, aucun artefact de fiche", {
-  cache <- tempfile("cache-eco-")
+  racine <- tempfile("eco-run-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("processed-eco-")
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  on.exit(unlink(c(racine, sortie), recursive = TRUE), add = TRUE)
 
   local_mocked_bindings(
     download_sources = fabriquer_telechargement_contrats(),
     lire_epci = function(chemin) reference_contrats,
-    # la garde du contrat : publish() est interdit pendant la phase source-table
-    publish = function(...) {
-      stop("publish ne doit jamais être appelé pendant la phase source-table.", call. = FALSE)
-    },
     .package = "lusk"
   )
 
@@ -235,9 +232,10 @@ test_that("la phase source-table de bout en bout : quatre tables + preuves profi
 })
 
 test_that("un second run ne duplique aucune ligne (idempotence)", {
-  cache <- tempfile("cache-eco-")
+  racine <- tempfile("eco-run-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("processed-eco-")
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  on.exit(unlink(c(racine, sortie), recursive = TRUE), add = TRUE)
 
   local_mocked_bindings(
     download_sources = fabriquer_telechargement_contrats(),
@@ -264,9 +262,10 @@ test_that("un second run ne duplique aucune ligne (idempotence)", {
 })
 
 test_that("une source invalide arrête le run avant la preuve profilée (pas de succès partiel)", {
-  cache <- tempfile("cache-eco-")
+  racine <- tempfile("eco-run-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("processed-eco-")
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  on.exit(unlink(c(racine, sortie), recursive = TRUE), add = TRUE)
 
   local_mocked_bindings(
     # le « téléchargement » RP produit un fichier invalide (non-zip)
@@ -288,9 +287,10 @@ test_that("une source invalide arrête le run avant la preuve profilée (pas de 
 })
 
 test_that("un cache SIRENE corrompu arrête le run au moment de la lecture (pas de succès partiel)", {
-  cache <- tempfile("cache-eco-")
+  racine <- tempfile("eco-run-")
+  cache <- file.path(racine, "raw")
   sortie <- tempfile("processed-eco-")
-  on.exit(unlink(c(cache, sortie), recursive = TRUE), add = TRUE)
+  on.exit(unlink(c(racine, sortie), recursive = TRUE), add = TRUE)
 
   local_mocked_bindings(
     # le « téléchargement » SIRENE produit un fichier invalide (ni CSV

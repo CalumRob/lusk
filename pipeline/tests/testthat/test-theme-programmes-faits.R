@@ -114,9 +114,6 @@ test_that("construire_payload_territoire_programmes adapte le payload partagé a
   expect_identical(payload$territoires, territoires)
   expect_true(nrow(payload$indicateurs) > 0L)
   expect_true(all(payload$indicateurs$theme == "programmes"))
-  expect_s3_class(payload$histoires, "data.frame")
-  expect_equal(nrow(payload$histoires), 0L)
-  expect_true(all(c("territoire", "type", "theme") %in% names(payload$histoires)))
 })
 
 test_that("construire_indicateurs_programmes : le total poolé incohérent échoue fort", {
@@ -150,7 +147,7 @@ test_that("construire_indicateurs_programmes : l'absence honnête — zéro fait
 
 test_that("les faits canoniques Programmes reconstruits des Parquets ne publient aucun détail inconnu de la déclaration courante", {
   ind <- lire_indicateurs_producteur_fixture("programmes")
-  meta <- lire_theme_metadata("programmes")
+  meta <- lire_metadata_app("programmes")
   # La snapshot productrice retenue porte les 43 domaines courants. La
   # normalisation SCDL et la parité inverse restent couvertes par
   # test-theme-programmes-domaines-scdl.R et le garde

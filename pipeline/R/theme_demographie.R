@@ -385,7 +385,7 @@ lire_epci <- function(chemin) {
 
 construire_donnees_brut <- function(cache = "data/raw",
                                     sortie = "data/processed/communes_brut.rds") {
-  extrait <- file.path(cache, "extracted")
+  extrait <- dossier_extrait_cache(cache)
   if (!dir.exists(extrait)) dir.create(extrait, recursive = TRUE)
   if (!dir.exists(dirname(sortie))) dir.create(dirname(sortie), recursive = TRUE)
 
@@ -595,6 +595,7 @@ scalaires_demographie <- list(
 # Les soldes bruts restent publiés à côté des taux. Règle déterministe
 # documentée (Méthodes).
 compute_histoires_demographie <- function(territoires) {
+  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
   soldes <- territoires %>%
     dplyr::mutate(
       solde_naturel = naissances - deces,
@@ -828,10 +829,6 @@ theme_demographie <- function() {
       taille_menages = "high"
     ),
     compute_histoires = compute_histoires_demographie,
-    validations = validations_demographie,
-    # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("demographie")
+    validations = validations_demographie
   )
 }

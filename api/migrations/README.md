@@ -1,16 +1,20 @@
 # PostgreSQL migration history
 
-## Operator window — source nomenclature changes (issue #1151)
+> The v1 R publication tooling cited in this document was deleted in #1354; it
+> lives at tag `v1-publication-final`. This file is kept as v1 history.
+
+## Operator window - source nomenclature changes (issue #1151)
 
 A new SCDL domain nomenclature (`programme_libl`) is a **metadata** change, not
 an app rebuild or a database migration. Before `--programme-publish`, align the
 closed domain declaration in
-`pipeline/inst/extdata/theme-metadata/theme_programmes.json`:
+`app/src/payload/theme-metadata/theme_programmes.json`:
 `indicator_pages$subventions_par_domaine$list$categories` and
 `detail_labels$subventions_par_domaine` must carry exactly the source's domain
 set, together with the `comparison$details` axis and its `comparison$detail`
-default; then regenerate the served `public/data/theme_programmes.json` through
-the `publier_theme_metadata()` seam. The publisher's guard is
+default. The served `public/data/theme_programmes.json` is the frozen v1
+projection: `publier_theme_metadata()` and the v1 publication code were removed
+in #1354, so it is no longer regenerated. The publisher's guard was
 `project_programme_period_details()` (in `pipeline/R/publish_observed_collections.R`):
 when a source detail is not declared it fails the run with
 `Sparse period/detail observations differ from declared coordinates or metadata`

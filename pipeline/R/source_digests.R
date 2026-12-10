@@ -2,8 +2,8 @@
 # Every run records {source_id, url, sha256, bytes, acquired_at, vintage_basis,
 # vintage, date_reference} for every source it actually reads, in
 # `source-digests.json` beside the payload (issue #1103). The same records are
-# aggregated at cache level (<cache>/source-digests.json) so the per-theme
-# targets of the DAG can be combined into one run-level file.
+# aggregated beside the cache (<parent-de-cache>/.digests-cache/, #1381) so the
+# per-theme targets of the DAG can be combined into one run-level file.
 
 NOM_DIGESTS <- "source-digests.json"
 
@@ -48,7 +48,7 @@ ecrire_digests_source <- function(digests, chemin = file.path("public", "data", 
 }
 
 chemin_digests_cache <- function(cache = "data/raw") {
-  file.path(cache, NOM_DIGESTS)
+  file.path(dossier_digests_cache(cache), NOM_DIGESTS)
 }
 
 lire_digests_cache_aggregate <- function(cache = "data/raw") {
@@ -94,17 +94,6 @@ digests_raccordement_lus <- function() {
     bytes = file.info(paths[[id]])$size, acquired_at = NA_character_,
     vintage_basis = "declaree", vintage = vintage[[id]],
     date_reference = reference[[id]])), names(paths))
-}
-
-verifier_digests_couvrent_lectures_reseau <- function(digests) {
-  manquants <- setdiff(names(LECTURES_RESEAU), names(digests))
-  if (length(manquants)) {
-    stop(
-      "Contrat lectures réseau : couche lue sans empreinte — ",
-      paste(manquants, collapse = ", "), ".", call. = FALSE
-    )
-  }
-  invisible(TRUE)
 }
 
 # ids_digests_publication / filtrer_digests_ids ---------------------------------

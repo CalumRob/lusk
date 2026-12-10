@@ -279,6 +279,7 @@ construire_indicateurs_economie <- function(analytiques, territoires, vintages,
 # toutes deux la matière du parc des établissements) : chaque ligne est
 # estampillée du vintage de SA source de référence, comme les indicateurs.
 compute_histoires_economie <- function(analytiques, vintages) {
+  # Retained for its facts (#1374): the producer ticket #1359/#1361 extracts the facts and drops the classification.
   sirene <- vintages %>%
     dplyr::filter(id == "sirene_snapshot")
   if (nrow(sirene) != 1) {
@@ -378,11 +379,8 @@ construire_payload_economie <- function(analytiques, base_epci, vintages,
       analytiques, territoires, vintages,
       directions = DIRECTIONS_ECONOMIE
     ),
-    # Issue #312 : la lecture résolue par (territoire, groupe) — le top-5
-    # replié en paramètres, le groupe de fiche et la raison de saillance
-    # portés par la résolution partagée (resoudre_histoires)
-    histoires = resoudre_histoires(
-      compute_histoires_economie(analytiques, vintages), "economie"),
+    # #1374 : la table des histoires est retirée avec la résolution des
+    # stories ; la présentation des lectures est app-owned.
     # #1056 : la dimension canonique exigée à l'entrée, sans repli.
     territoires = reference,
     apercu = assemble_apercu(territoires, construire_apercu_economie(territoires))
@@ -397,13 +395,10 @@ construire_payload_economie <- function(analytiques, base_epci, vintages,
 }
 
 # publier_economie ---------------------------------------------------------------
-# Le seam de publication du thème, câblé par T8 : lit le référentiel partagé
-# (base_epci du cache), enchaîne le calcul analytique T1-T6 (construire_analytiques
-# — les artefacts *_rangs.rds sont régénérés sous data/processed/economie/),
-# assemble le payload, le valide et le publie via la machinerie PARTAGÉE
-# publish (backend "static" par défaut — Parquets retenus, ressources partagées
-# et vintages ; les projections de faits numériques sont retirées).
-# Retourne le payload, comme run_pipeline l'attend.
+# Le seam du thème : lit le référentiel partagé (base_epci du cache), enchaîne le
+# calcul analytique T1-T6 (construire_analytiques_economie), assemble le payload
+# et le valide. Depuis #1354 il ne publie plus (l'écriture v1 est retirée) : il
+# retourne le payload.
 publier_economie <- function(donnees, cache = "data/raw", vintages = NULL,
                              sortie = "public/data",
                              sortie_analytiques = file.path(dirname(cache),
@@ -416,7 +411,7 @@ publier_economie <- function(donnees, cache = "data/raw", vintages = NULL,
   reference <- exiger_reference_territoires(reference, "publier_economie")
   if (is.null(vintages)) vintages <- vintages_economie()
 
-  base_epci <- lire_epci(file.path(cache, "extracted", "EPCI_au_01-01-2025.xlsx"))
+  base_epci <- lire_epci(file.path(dossier_extrait_cache(cache), "EPCI_au_01-01-2025.xlsx"))
   analytiques <- construire_analytiques_economie(donnees, base_epci,
                                                  artefact_egss(),
                                                  sortie = sortie_analytiques)
@@ -429,7 +424,8 @@ publier_economie <- function(donnees, cache = "data/raw", vintages = NULL,
     classes_littoral = classes_littoral,
     reference = reference
   )
-  publish(payload, sortie)
+  # L'écriture de publication v1 est retirée (#1354) : ce seam ne produit plus
+  # que le payload.
   payload
 }
 
@@ -444,7 +440,7 @@ publier_economie <- function(donnees, cache = "data/raw", vintages = NULL,
 # un descripteur incomplet échoue FORT, en nommant le membre fautif.
 MEMBRES_DESCRIPTEUR_ECONOMIE <- c(
   "theme", "manifest", "vintages", "construire_donnees",
-  "construire_analytiques", "publier", "directions", "metadata"
+  "construire_analytiques", "publier", "directions"
 )
 
 # verifier_descripteur_economie -------------------------------------------------
@@ -495,11 +491,7 @@ theme_economie <- function() {
     # la désirabilité par clé — la constante DIRECTIONS_ECONOMIE (l'audit
     # ordinal de l'issue #368 : aucune clé ne se repose sur le défaut
     # high-is-good, le chômage est low-is-good)
-    directions = DIRECTIONS_ECONOMIE,
-    # Issue #311 : les métadonnées du thème (le fichier épinglé
-    # inst/extdata/theme-metadata/) — publiées par run_pipeline après le
-    # payload, jamais un recompute des tables de faits
-    metadata = function() lire_theme_metadata("economie")
+    directions = DIRECTIONS_ECONOMIE
   )
   verifier_descripteur_economie(descripteur)
   descripteur

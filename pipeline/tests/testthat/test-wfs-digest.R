@@ -105,54 +105,32 @@ test_that("un énorme GeoJSON est haché en moins de 10 s, sans parse (#1119)", 
 
 # --- 2. Le fond de carte : le corps BRUT du fetch --------------------------------
 
-digest_geometrie <- function(octets_communes, octets = fixture_geometrie_octets()) {
-  sortie <- tempfile("geom-wfs-digest-")
-  dir.create(sortie)
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  publier_geometrie(
-    sortie,
-    fetch = function(niveau) {
-      if (identical(niveau, "communes")) octets_communes else octets[[niveau]]
-    },
-    horloge = as.Date("2026-11-22")
-  )
-  lire_digests_source(file.path(sortie, NOM_DIGESTS))$geometrie_communes
-}
+# Le digest des octets bruts d'une couche, par le helper canonique (le chemin
+# de publication publier_geometrie est retiré, #1354).
+digest_geometrie <- function(octets_communes) empreinte_wfs_features(octets_communes)
 
 test_that("le digest geometry vient du corps brut, pas d'une re-sérialisation (#1119)", {
-  sain <- fixture_geometrie_octets()
   a <- digest_geometrie(fixture_wfs_octets(
     fixture_communes_wfs_departements(), timeStamp = "2026-11-22T17:51:09.979Z",
     numberMatched = 5L, numberReturned = 5L
-  ), sain)
+  ))
   b <- digest_geometrie(fixture_wfs_octets(
     fixture_communes_wfs_departements(), timeStamp = "2026-11-22T17:51:12.123456Z",
     numberMatched = 999L, numberReturned = 999L
-  ), sain)
+  ))
 
   expect_identical(a$sha256, b$sha256)
   expect_identical(a$bytes, b$bytes)
   expect_identical(a$hachage, "octets_features_wfs")
-  # Le même digest que le helper appliqué au même corps brut, quel que soit le
-  # chemin (fichier de cache ou réponse réseau) qui l'a produit.
-  brut <- fixture_wfs_brut(fixture_communes_wfs_departements(), timeStamp = "t1")
-  tmp <- tempfile("wfs-croise-")
-  on.exit(unlink(tmp), add = TRUE)
-  writeBin(charToRaw(brut), tmp)
-  expect_identical(
-    digest_geometrie(charToRaw(brut), sain)$sha256,
-    empreinte_wfs_features(tmp)$sha256
-  )
 })
 
 test_that("des features différentes donnent des digests géométrie différents (#1119)", {
   sain <- fixture_geometrie_wfs_saine()
   modifiees <- sain$communes
   modifiees$features[[1]]$properties$nom_officiel <- "Commune renommée"
-  octets <- fixture_geometrie_octets()
 
-  d1 <- digest_geometrie(fixture_wfs_octets(sain$communes, timeStamp = "t1"), octets)
-  d2 <- digest_geometrie(fixture_wfs_octets(modifiees, timeStamp = "t2"), octets)
+  d1 <- digest_geometrie(fixture_wfs_octets(sain$communes, timeStamp = "t1"))
+  d2 <- digest_geometrie(fixture_wfs_octets(modifiees, timeStamp = "t2"))
   expect_false(identical(d1$sha256, d2$sha256))
 })
 
@@ -248,13 +226,6 @@ test_that("les sources non-WFS gardent leur empreinte sur les octets bruts (#111
 test_that("aucun site ne hache une enveloppe WFS brute (#1119)", {
   racine <- normalizePath(testthat::test_path("..", ".."))
   expect_silent(verifier_structure_hachages_wfs(racine))
-
-  code_geom <- paste(readLines(file.path(racine, "R", "geometrie.R"), warn = FALSE),
-                     collapse = "\n")
-  expect_true(grepl("empreinte_wfs_features\\(", code_geom))
-  expect_true(grepl("resp_body_raw", code_geom))
-  expect_false(grepl("toJSON\\s*\\(\\s*brut", code_geom))
-  expect_false(grepl("sha256\\s*\\(", code_geom))
 
   code_lock <- paste(readLines(file.path(racine, "R", "source_lock.R"), warn = FALSE),
                      collapse = "\n")
