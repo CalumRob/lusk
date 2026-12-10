@@ -14,7 +14,10 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
   racine_public <- file.path(testthat::test_path("..", "..", ".."), "public", "data")
   expect_true(dir.exists(racine_public), info = "public/data absent — la racine du dépôt est introuvable")
 
-  for (theme in slugs_themes_app()) {
+  # #1361 PR3 : Habitat n'a plus de payload producteur (v2 formes) — exclu
+  # explicitement du scan payload↔métadonnées v1, comme dans le test par
+  # défaut de même nom.
+  for (theme in setdiff(slugs_themes_app(), "habitat")) {
     indicateurs <- lire_indicateurs_producteur_fixture(theme, racine_public)
     meta <- lire_metadata_app(theme)
 

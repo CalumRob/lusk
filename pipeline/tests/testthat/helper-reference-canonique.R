@@ -47,22 +47,6 @@ base_epci_canonique_test <- function() {
   )
 }
 
-# La base des EPCI du fixture Habitat (six communes) — pour que le seam de
-# cache de run_pipeline produise une référence de la MÊME taille que les faits
-# Habitat du fixture (les profils denses exigent un univers de territoires
-# exactement couvert par les faits).
-base_epci_habitat_test <- function() {
-  communes <- load_fixture_habitat()$communes
-  tibble::tibble(
-    CODGEO = as.character(communes$code),
-    LIBGEO = as.character(communes$nom),
-    EPCI = as.character(communes$epci),
-    LIBEPCI = as.character(communes$nom_epci),
-    DEP = as.character(communes$departement),
-    REG = "53"
-  )
-}
-
 # La référence canonique SYNTHÉTIQUE (sans classifications — la forme de
 # transition est valide) utilisée par les seams de run_pipeline bornés.
 reference_canonique_minimale_test <- function() {

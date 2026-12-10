@@ -6,8 +6,8 @@
 #     date_publication = la date du pull, lue sur le mtime du cache .rds ;
 #     sans pull (premier run, fixtures), l'horloge devient celle du RUN
 #     (#408 — jamais une ligne publiée sans AUCUNE horloge).
-# Chaque indicateur du payload est estampillé depuis le vintage de SA source de
-# référence déclarée (le mécanisme partagé, issue #9 — assembler_indicateurs).
+# Cette table alimente la provenance des descripteurs v2 (une ligne par
+# source du manifeste, projetée par sources_depuis_vintages).
 
 test_that("les vintages Habitat sont par source : RP annuel, DVF semestriel, DPE roulant", {
   v <- vintages_habitat()
@@ -24,11 +24,10 @@ test_that("les vintages Habitat sont par source : RP annuel, DVF semestriel, DPE
   # chaque millésime a sa date de référence (fin d'année) et SA livraison
   expect_true(all(dvf$date_reference == paste0(dvf$version, "-12-31")))
   expect_true(all(dvf$date_publication == DATE_PUBLICATION_DVF))
-  # la source de référence du prix est le millésime le plus récent de la fenêtre
-  expect_equal(
-    INDICATEURS_HABITAT$source_reference[INDICATEURS_HABITAT$key == "prix_m2"],
-    paste0("dvf_", max(ANNEE_DVF), "_dep22")
-  )
+  # #1361 PR3 : l'ancienne « source de référence » unique du prix
+  # (dvf_<dernier millésime>_dep22, estampillée sur le payload v1) est
+  # supprimée — la provenance v2 est par cellule (descripteur + jeux de
+  # sources, test-ressources-habitat-v2.R).
 
   # DPE : la base roulante — pas de date de référence unique ; sans pull,
   # l'horloge de publication est celle du RUN (#408 : au moins une horloge).
@@ -139,62 +138,24 @@ test_that("DPE : un enregistrement de lockfile atteste aussi l'horloge d'acquisi
   expect_true(all(is.na(v$date_reference)))
 })
 
-test_that("payload Habitat : un DPE attesté garde son horloge et le contrat passe (#1118)", {
-  # Le chemin qui a cassé le run3 : le DPE attesté publiait ses deux horloges NA
-  # et `verifier_horloges_vintage` refusait le payload (part_passoires). On
-  # construit le payload avec la table de vintages attestée, exactement comme le
-  # run le fait.
-  cache <- tempfile("cache-dpe-payload-")
+# #1361 PR3 : les deux anciens tests d'estampilles du payload v1 (horloge
+# DPE attestée relue sur les lignes du payload ; vintage de la « source de
+# référence » par clé) sont supprimés avec le payload. Leur fait — l'horloge
+# attestée d'une base roulante survit jusqu'à la provenance publiée — est
+# relu ci-dessous sur le descripteur v2, seule provenance habitat actuelle.
+
+test_that("DPE attesté : l'horloge d'acquisition atteint le descripteur v2 (#1118, #1361 PR3)", {
+  cache <- tempfile("cache-dpe-descripteur-")
   on.exit(unlink(cache, recursive = TRUE))
   attester_dpe(cache)
   v <- vintages_habitat(cache = cache)
 
-  p <- compute_payload_test(load_fixture_habitat(), theme = theme_habitat(),
-                            vintages = v)
-  dpe <- p$indicateurs[p$indicateurs$key %in% c("part_passoires", "distribution_dpe"), ]
-  expect_true(nrow(dpe) > 0L)
-  expect_true(all(!is.na(dpe$vintage_date_publication)))
-  expect_true(all(dpe$vintage_date_publication == "2026-11-18"))
-  expect_true(all(is.na(dpe$vintage_date_reference)))
-  expect_true(all(dpe$vintage_version == "2026-11"))
-})
-
-test_that("chaque estampille du payload vient de la source de référence déclarée", {
-  # le mécanisme partagé (issue #9) : la table INDICATEURS_HABITAT déclare la
-  # source de référence de chaque clé ; les vintages sont différenciés par
-  # source — chaque indicateur doit porter le vintage de SA référence.
-  vintages <- vintages_habitat()
-  # on différencie les dates de publication des trois familles (#408 : la DPE
-  # aussi porte SON horloge — jamais une ligne sans aucune date)
-  vintages$date_publication[vintages$id == "logements"] <- "2026-01-15"
-  vintages$date_publication[vintages$id == "dvf_2025_dep22"] <- "2026-02-20"
-  vintages$date_publication[vintages$id %in% MANIFEST_HABITAT_DPE$id] <- "2026-03-01"
-
-  p <- compute_payload_test(load_fixture_habitat(), theme = theme_habitat(),
-                       vintages = vintages)
-
-  attendus <- tibble::tibble(
-    key = c("mix_logements", "statut", "age_du_bati", "type", "prix_m2",
-            "part_passoires", "distribution_dpe"),
-    source = c(rep("INSEE — Logements (dossier complet)", 4),
-               "Etalab — DVF géolocalisées",
-               "ADEME — Observatoire DPE, logements existants",
-               "ADEME — Observatoire DPE, logements existants"),
-    publication = c("2026-01-15", "2026-01-15", "2026-01-15", "2026-01-15",
-                    "2026-02-20", "2026-03-01", "2026-03-01")
-  )
-  for (i in seq_len(nrow(attendus))) {
-    cle <- attendus$key[i]
-    expect_equal(
-      unique(p$indicateurs$vintage_source[p$indicateurs$key == cle]),
-      attendus$source[i],
-      info = cle
-    )
-    expect_equal(
-      unique(p$indicateurs$vintage_date_publication[
-        p$indicateurs$key == cle]),
-      attendus$publication[i],
-      info = cle
-    )
-  }
+  agregats <- construire_territoires_habitat(load_fixture_habitat())
+  jeu <- list(ordre_cibles = agregats$code, reference_version = "test-v1")
+  res <- ressource_part_passoires(agregats, jeu, v)
+  src <- res$descripteur$sources
+  expect_setequal(src$source_id, MANIFEST_HABITAT_DPE$id)
+  expect_true(all(src$vintage_id == "2026-11"))
+  expect_true(all(as.character(src$publication_date) == "2026-11-18"))
+  expect_true(all(is.na(src$observation_date)))
 })

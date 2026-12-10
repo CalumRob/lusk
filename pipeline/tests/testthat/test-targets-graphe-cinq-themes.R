@@ -43,9 +43,12 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   }
   # les thèmes classiques (sans seam publier) ont un target compute ; Économie
   # et Mobilité (qui EXPOSENT publier) n'en ont pas — leur seam produit le
-  # payload, le même dispatch que run_pipeline
-  expect_true(all(c("payload_demographie", "payload_habitat",
+  # payload, le même dispatch que run_pipeline. #1361 PR3 : Habitat déclare
+  # le trait `forme_commune_v2` — son payload v1 est retiré du graphe (ses
+  # faits vivent dans les formes forme_<id>), les autres payloads restent.
+  expect_true(all(c("payload_demographie",
                     "payload_milieux") %in% noms))
+  expect_false("payload_habitat" %in% noms)
   expect_false(any(c("payload_economie", "payload_mobilite") %in% noms))
 
   # Issue #890 : la génération planifiée des modèles de lecture est retirée du
@@ -154,8 +157,9 @@ test_that("habitat v2 (#1361 PR2) : agregats_habitat et les 7 forme_<id> câblé
   # habitat (PR1) : le graphe les génère toutes quand habitat est sélectionné.
   expect_true(all(c("agregats_habitat",
                     paste0("forme_", RESSOURCES_HABITAT)) %in% noms))
-  # payload_habitat est INCHANGÉ en PR2 — son retrait est PR3.
-  expect_true("payload_habitat" %in% noms)
+  # #1361 PR3 : le trait `forme_commune_v2` du descripteur habitat retire
+  # le target payload_habitat ; les formes v2 restent câblées.
+  expect_false("payload_habitat" %in% noms)
 
   # Dépendances (même lecture que test-targets-vintages-dag.R : from =
   # dépendance, to = cible dépendante).
@@ -294,7 +298,7 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
   # #1041 : la classification littorale est réellement CÂBLÉE dans les
   # commandes, pas seulement nommée dans le manifeste. Tous les producteurs de
   # référence la reçoivent.
-  for (cible in c("payload_demographie", "payload_habitat",
+  for (cible in c("payload_demographie",
                   "payload_milieux")) {
     expect_true(grepl("classes_littoral", commande(cible), fixed = TRUE),
                 info = cible)

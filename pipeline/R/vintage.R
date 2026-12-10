@@ -115,7 +115,7 @@ vintages_depuis_manifest <- function(manifest,
     #     l'acquisition attestée est SA seule horloge. On la GARDE en
     #     `date_publication`. L'effacer — la règle #1117 écrite pour ORT et
     #     étendue à tort au DPE — laissait le fait sans aucune date et faisait
-    #     échouer `payload_habitat` sur une base attestée.
+    #     échouer les faits habitat publiés sur une base attestée.
     if (!is.na(manifest$date_publication[i])) next
     if (!is.na(vintages$date_reference[i])) {
       vintages$date_publication[i] <- NA_character_

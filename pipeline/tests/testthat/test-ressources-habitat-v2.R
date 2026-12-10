@@ -589,3 +589,159 @@ test_that("bornes de suppression épinglées : DPE n=30 mesuré, prix n=9/10", {
                "suppressed")
   expect_true(is.na(cellule_habitat_v2(prix, "99011", "annee", "2025")$valeur))
 })
+
+# --- Migration PR3 (#1361) : les faits des anciens tests payload v1 portent
+# sur les ressources v2, ou sur l'intermédiaire `agregats_habitat` quand le
+# fait est interne (comptes, médianes brutes). Les assertions sans équivalent
+# v2 (rangs, parts publiées, colonne `n`, classification des Histoires) sont
+# retirées avec la machinerie payload — voir le tableau de mapping du PR.
+
+test_that("agregats_habitat : poids bruts DPE, aucune part publiée, DVF non masqué (#1361 PR3)", {
+  fx <- habitat_v2_fixture()
+  agg <- fx$agregats
+
+  # L'intermédiaire ne porte plus les parts v1 (`part_fg`, `dpe_share_*`) :
+  # seuls les poids bruts voyagent, la part se dérive côté app des
+  # Composantes. La suppression ne vit plus que dans le Statut de Cellule
+  # des builders.
+  expect_false(any(c("part_fg", paste0("dpe_share_",
+                                       c("A", "B", "C", "D", "E", "F", "G"))) %in%
+                     names(agg)))
+
+  poids <- paste0("dpe_poids_", c("A", "B", "C", "D", "E", "F", "G"))
+  expect_true(all(poids %in% names(agg)))
+  expect_equal(rowSums(agg[, poids]), agg$dpe_n)
+  expect_equal(agg$dpe_poids_F + agg$dpe_poids_G, agg$dpe_fg_n)
+  fg <- function(code) agg$dpe_fg_n[agg$code == code]
+  expect_equal(fg("22001"), 2)
+  expect_equal(fg("29001"), 12)
+  expect_equal(fg("53"), 52)
+
+  # DVF : l'intermédiaire porte les médianes NON supprimées avec leurs
+  # comptes — le masquage sous le seuil vit dans le builder prix (statut
+  # `suppressed`, valeur NA), jamais dans l'agrégat.
+  d <- agg[agg$code == "22002", ]
+  expect_equal(d$prix_m2_n, 3L)
+  expect_equal(d$prix_m2_median, 2000)
+  expect_equal(d$prix_m2_2025_median, 1500)
+  expect_equal(d$prix_m2_2025_n, 2L)
+  expect_equal(d$prix_m2_2024_median, 3000)
+  b2024 <- agg[agg$code == "29001", ]
+  expect_equal(b2024$prix_m2_2024_median, 2150)
+  expect_equal(b2024$prix_m2_2024_n, 4L)
+  # Sans transaction sur la coordonnée : compte 0, médiane absente.
+  a1 <- agg[agg$code == "22001", ]
+  expect_equal(a1$prix_m2_2024_n, 0L)
+  expect_true(is.na(a1$prix_m2_2024_median))
+
+  # … et le builder masque bien ces médianes brutes sous le seuil / hors
+  # observation : D poolée suppressed sans valeur, B 2024 suppressed.
+  prix <- ressource_prix_m2(agg, fx$jeu, fx$vintages)
+  expect_equal(cellule_habitat_v2(prix, "22002", "annee", "pool")$statut,
+               "suppressed")
+  expect_true(is.na(cellule_habitat_v2(prix, "22002", "annee", "pool")$valeur))
+  expect_equal(cellule_habitat_v2(prix, "29001", "annee", "2024")$statut,
+               "suppressed")
+  expect_true(is.na(cellule_habitat_v2(prix, "29001", "annee", "2024")$valeur))
+})
+
+test_that("faits extraits de l'ancienne Histoire : part_passoires et part_abc dérivables (#1374, #1361 PR3)", {
+  fx <- habitat_v2_fixture()
+  pp <- ressource_part_passoires(fx$agregats, fx$jeu, fx$vintages)
+  dist <- ressource_distribution_dpe(fx$agregats, fx$jeu, fx$vintages)
+
+  ratio_pp <- function(code) {
+    cell <- cellule_habitat_v2(pp, code)
+    cell$numerateur / cell$denominateur
+  }
+  abc <- function(code) {
+    bloc <- dist$cellules[dist$cellules$cible == code &
+                          dist$cellules$classe_dpe %in% c("A", "B", "C"), ]
+    sum(bloc$numerateur) / bloc$denominateur[1]
+  }
+
+  # Anciennes « parts de justification » de test-histoires-habitat.R, relues
+  # comme ratios de Composantes (la classification des quatre lectures est
+  # supprimée avec le payload — elle n'a pas d'équivalent ressource).
+  expect_equal(ratio_pp("22003"), 2 / 100);  expect_equal(abc("22003"), 98 / 100)
+  expect_equal(ratio_pp("22004"), 30 / 35);  expect_equal(abc("22004"), 3 / 35)
+  expect_equal(ratio_pp("29001"), 12 / 33);  expect_equal(abc("29001"), 21 / 33)
+  expect_equal(ratio_pp("22001"), 2 / 33);   expect_equal(abc("22001"), 1 / 33)
+  expect_equal(ratio_pp("29002"), 1 / 32);   expect_equal(abc("29002"), 3 / 32)
+  expect_equal(ratio_pp("200000001"), 39 / 174); expect_equal(abc("200000001"), 103 / 174)
+  expect_equal(ratio_pp("200000002"), 13 / 65);  expect_equal(abc("200000002"), 24 / 65)
+  expect_equal(ratio_pp("22"), 39 / 174);    expect_equal(abc("22"), 103 / 174)
+  expect_equal(ratio_pp("29"), 13 / 65);     expect_equal(abc("29"), 24 / 65)
+  expect_equal(ratio_pp("53"), 52 / 239);    expect_equal(abc("53"), 127 / 239)
+
+  # Dédoublonnage DPE du fixture : C (29002) ne compte que le logement le
+  # plus récent — aucun poids F, part_passoires 1/32 (ci-dessus).
+  expect_equal(cellule_habitat_v2(dist, "29002", "classe_dpe", "F")$numerateur, 0)
+  # Distribution d'EPCI-Y : C = 20/65, D = 28/65, A = 2/65.
+  expect_equal(cellule_habitat_v2(dist, "200000002", "classe_dpe", "C")$numerateur, 20)
+  expect_equal(cellule_habitat_v2(dist, "200000002", "classe_dpe", "D")$numerateur, 28)
+  expect_equal(cellule_habitat_v2(dist, "200000002", "classe_dpe", "A")$numerateur, 2)
+  expect_equal(cellule_habitat_v2(dist, "200000002", "classe_dpe", "C")$denominateur, 65)
+  # 22002 reste suppressed partout (le `n_dpe = 6` publié de v1 n'a pas
+  # d'équivalent v2 : le dénominateur supprimé n'est jamais publié, #1356 Q2).
+  expect_equal(cellule_habitat_v2(pp, "22002")$statut, "suppressed")
+  expect_true(all(dist$cellules$statut[dist$cellules$cible == "22002"] ==
+                    "suppressed"))
+})
+
+test_that("compléments migrés des indicateurs v1 : agrégats de stock et prix", {
+  fx <- habitat_v2_fixture()
+
+  # mix : EPCI-X = A1 + D + E + F (2200 logements, 1790 / 200 / 210).
+  mix <- ressource_mix_logements(fx$agregats, fx$jeu, fx$vintages)
+  for (cle in c("principales", "secondaires", "vacants")) {
+    expect_equal(cellule_habitat_v2(mix, "200000001", "categorie", cle)$denominateur,
+                 2200, info = cle)
+  }
+  expect_equal(cellule_habitat_v2(mix, "200000001", "categorie", "principales")$numerateur, 1790)
+  expect_equal(cellule_habitat_v2(mix, "200000001", "categorie", "secondaires")$numerateur, 200)
+  expect_equal(cellule_habitat_v2(mix, "200000001", "categorie", "vacants")$numerateur, 210)
+
+  # Les quatre familles de parts somment au dénominateur déclaré, territoire
+  # par territoire mesuré (l'ex-« parts qui somment à 1 » de validate_payload,
+  # relue au niveau Composantes).
+  familles <- list(
+    ressource_mix_logements(fx$agregats, fx$jeu, fx$vintages),
+    ressource_statut(fx$agregats, fx$jeu, fx$vintages),
+    ressource_age_du_bati(fx$agregats, fx$jeu, fx$vintages),
+    ressource_type(fx$agregats, fx$jeu, fx$vintages))
+  for (res in familles) {
+    parc <- res$cellules[res$cellules$statut == "measured", ]
+    som <- stats::aggregate(numerateur ~ cible, parc, sum)
+    den <- stats::aggregate(denominateur ~ cible, parc,
+                            function(x) x[1])
+    expect_equal(som$numerateur, den$denominateur,
+                 info = res$descripteur$resource_id)
+  }
+
+  # prix : C ex æquo avec A1 (525 poolé), EPCI-Y à 537.5, A1 2025 mesurée.
+  prix <- ressource_prix_m2(fx$agregats, fx$jeu, fx$vintages)
+  expect_equal(cellule_habitat_v2(prix, "29002", "annee", "pool")$valeur, 525)
+  expect_equal(cellule_habitat_v2(prix, "200000002", "annee", "pool")$valeur, 537.5)
+  a1_2025 <- cellule_habitat_v2(prix, "22001", "annee", "2025")
+  expect_equal(a1_2025$valeur, 525)
+  expect_equal(a1_2025$statut, "measured")
+
+  # Grille dense : chaque builder émet le jeu complet, multiplicité par
+  # cible (l'ex-contrat « 7 clés × chaque territoire » du payload v1).
+  multiplicitites <- c(mix_logements = 3L, statut = 4L, age_du_bati = 6L,
+                       type = 2L, part_passoires = 1L, distribution_dpe = 7L,
+                       prix_m2 = 6L)
+  builders <- list(
+    mix_logements = ressource_mix_logements, statut = ressource_statut,
+    age_du_bati = ressource_age_du_bati, type = ressource_type,
+    part_passoires = ressource_part_passoires,
+    distribution_dpe = ressource_distribution_dpe, prix_m2 = ressource_prix_m2)
+  for (id in names(builders)) {
+    res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    expect_true(setequal(unique(res$cellules$cible), fx$jeu$ordre_cibles),
+                info = id)
+    comptes <- table(res$cellules$cible)
+    expect_true(all(comptes == multiplicitites[[id]]), info = id)
+  }
+})

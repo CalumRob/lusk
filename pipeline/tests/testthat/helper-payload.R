@@ -57,7 +57,12 @@ payload_producteur_fixture <- function(
 
   switch(theme,
     demographie = compute_payload_test(load_fixture()),
-    habitat = payload_habitat(),
+    # #1361 PR3 : Habitat n'a plus de payload v1 (trait `forme_commune_v2`,
+    # faits publiés comme formes communes). Les scans génériques qui
+    # bouclent sur les thèmes excluent donc explicitement habitat ; un
+    # appel direct reste un refus bruyant, jamais un trou silencieux.
+    habitat = stop("Habitat payload retired (#1361 PR3): v2 formes only",
+                   call. = FALSE),
     economie = construire_payload_economie_test(
       fixture_analytiques_economie(), base_epci_economie, vintages_economie()),
     milieux = compute_payload_test(
