@@ -324,3 +324,79 @@ test_that("une classification portée par un non-commune échoue fort", {
     "non-commune"
   )
 })
+
+# --- Seam zones bout-en-bout (#1399 revue) ---------------------------------------
+# reference_territoires_canonique(+zones) -> projection compute.R ->
+# adaptateur v2 : les lignes zonage traversent toute la chaîne avec leurs
+# noms de feuille, et les huit ensembles existent. Les bruts composition
+# sont synthétiques sur l'univers canonique (1202), les feuilles zonage en
+# forme réelle post-skip (hors, code corse non retenu, zone non retenue).
+test_that("le seam zones pose les lignes zonage jusqu'à l'adaptateur v2 (8 jeux)", {
+  communes <- pop_canonique_1056()$code_commune
+  n <- length(communes)
+  brut_comp <- function(id, codes, categories = NULL) {
+    d <- descripteur_appartenance(id)
+    brut <- tibble::tibble(CODGEO = communes, code = codes)
+    names(brut)[[2L]] <- d$colonne_code
+    brut$DEP <- substr(communes, 1L, 2L)
+    if (!is.na(d$colonne_categorie)) brut[[d$colonne_categorie]] <- categories
+    brut[order(brut$CODGEO), ]
+  }
+  bruts <- list(
+    aav2020 = brut_comp("aav2020", rep(c("042", "000"), length.out = n),
+                        rep(c("20", "30"), length.out = n)),
+    uu2020 = brut_comp("uu2020", rep(c("22351", "22000"), length.out = n),
+                       rep(c("B", "H"), length.out = n)),
+    bv2022 = brut_comp("bv2022", rep(c("22001", "29001"), length.out = n),
+                       rep(c("11", "20"), length.out = n)),
+    ze2020 = brut_comp("ze2020", rep(c("5305", "5303"), length.out = n))
+  )
+  zones_brutes <- list(
+    aav2020 = tibble::tibble(
+      AAV2020 = c("000", "042", "9A1"),
+      LIBAAV2020 = c("Commune hors attraction des villes",
+                     "Aire de Brest (fixture seam)",
+                     "Zone non retenue (fixture seam)")),
+    uu2020 = tibble::tibble(
+      UU2020 = c("22000", "22351", "2A101"),
+      LIBUU2020 = c("Hors unité urbaine des Côtes-d'Armor (fixture seam)",
+                    "Unité de Lamballe (fixture seam)",
+                    "Ajaccio (fixture seam)")),
+    bv2022 = tibble::tibble(
+      BV2022 = c("22001", "29001", "2A004"),
+      LIBBV2022 = c("Bassin d'Allineuc (fixture seam)",
+                    "Bassin de Brest (fixture seam)",
+                    "Ajaccio (fixture seam)"))
+  )
+  reference <- reference_territoires_canonique(
+    base_epci_canonique_1056(),
+    classes_densite = classes_densite_canonique_1056(),
+    classes_littoral = littoral_canonique_1056(),
+    appartenances_geographiques = bruts,
+    zones_appartenances = zones_brutes
+  )
+  zonages <- reference[reference$type %in% c("aav", "uu", "bv"), ]
+  expect_setequal(paste(zonages$type, zonages$territoire),
+                  c("aav 042", "uu 22351", "bv 22001", "bv 29001"))
+  expect_true(all(is.na(zonages$departement)))
+  expect_true(all(is.na(zonages$epci)))
+  expect_true(all(is.na(zonages$bv_id)))
+  expect_identical(zonages$nom[zonages$territoire == "042"],
+                   "Aire de Brest (fixture seam)")
+  expect_identical(zonages$nom[zonages$type == "bv" &
+                                 zonages$territoire == "22001"],
+                   "Bassin d'Allineuc (fixture seam)")
+  # Le même code nu 22001 existe en commune ET en bv dans la projection.
+  expect_true(any(reference$type == "commune" & reference$territoire == "22001"))
+  expect_true(any(reference$type == "bv" & reference$territoire == "22001"))
+
+  canon <- reference_v2_depuis_canonique(reference)
+  expect_identical(vapply(canon$descripteur$sets, `[[`, "", "set_id"),
+                   REFERENCE_V2_SETS_REQUIS)
+  tv <- canon$territoires
+  expect_true(any(tv$territory_type == "bv" & tv$territory_id == "22001"))
+  expect_true(any(tv$territory_type == "commune" &
+                    tv$territory_id == "22001"))
+  expect_identical(tv$name[tv$territory_type == "aav"],
+                   "Aire de Brest (fixture seam)")
+})

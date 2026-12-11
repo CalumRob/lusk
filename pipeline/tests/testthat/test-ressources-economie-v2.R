@@ -291,6 +291,41 @@ test_that("structure_etablissements : la LQ Balassa v1 se redérive côté lectu
   expect_equal(cellule_economie_v2(res, "22001", "activite", "GZ")$numerateur, 3)
 })
 
+test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages not_available", {
+  # Même preuve que habitat/démographie, sur les 4 builders économie : le
+  # jeu historique (9 cibles) contre le jeu étendu aux trois zonages — le
+  # bv 22001 partage son code nu avec la commune 22001 (couple (type, id)).
+  fx <- agregats_economie_v2_main()
+  jeu_avec <- list(
+    ordre_cibles = c(jeu_economie_v2$ordre_cibles, "042", "29301", "22001"),
+    types_cibles = c(jeu_economie_v2$types_cibles, "aav", "uu", "bv"),
+    reference_version = "test-v1")
+  for (id in names(builders_economie_v2)) {
+    res_sans <- builders_economie_v2[[id]](fx, jeu_economie_v2,
+                                           vintages_economie_v2)
+    res_avec <- builders_economie_v2[[id]](fx, jeu_avec,
+                                           vintages_economie_v2)
+    lignes_admin <- res_avec$cellules$type %in%
+      c("commune", "epci", "departement", "region")
+    expect_identical(res_avec$cellules[lignes_admin, , drop = FALSE],
+                     res_sans$cellules, info = id)
+    expect_identical(res_avec$descripteur$derivation,
+                     res_sans$descripteur$derivation, info = id)
+    expect_false(any(c("aav", "uu", "bv") %in%
+                       names(res_avec$descripteur$derivation)), info = id)
+    lignes_zonage <- res_avec$cellules[!lignes_admin, , drop = FALSE]
+    expect_true(all(lignes_zonage$statut == "not_available"), info = id)
+    for (colonne in c("numerateur", "valeur")) {
+      if (colonne %in% names(lignes_zonage)) {
+        expect_true(all(is.na(lignes_zonage[[colonne]])), info = id)
+      }
+    }
+    if ("denominateur" %in% names(lignes_zonage)) {
+      expect_true(all(is.na(lignes_zonage$denominateur)), info = id)
+    }
+  }
+})
+
 test_that("derivation : source/sum pour effectifs+chomage, repool SIRENE à tous les niveaux pour éco+structure (#1407/ADR-0054)", {
   fx <- agregats_economie_v2_main()
   somme <- list(commune = list(mode = "source"), epci = list(mode = "sum"),
