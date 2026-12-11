@@ -1276,7 +1276,7 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   expect_identical(annuel$descripteur$axes,
                    list(list(name = "annee",
                              keys = as.character(2011:2024))))
-  expect_named(annuel$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  expect_named(annuel$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
   a2021 <- cellule_milieux_t2(annuel, "22001", "annee", "2021")
   expect_identical(a2021$statut, "measured")
   expect_equal(a2021$valeur, 6)
@@ -1301,7 +1301,7 @@ test_that("milieux (#1362 PR2) : les 3 formes du producteur, aller-retour exact 
   expect_identical(artif$descripteur$axes,
                    list(list(name = "etat", keys = c("M2", "M3"))))
   expect_named(artif$cellules,
-               c("cible", "etat", "numerateur", "denominateur", "statut", "jeu"))
+               c("cible", "type", "etat", "numerateur", "denominateur", "statut", "jeu"))
   m2_22002 <- cellule_milieux_t2(artif, "22002", "etat", "M2")
   expect_identical(m2_22002$statut, "measured")
   expect_equal(m2_22002$numerateur, 300)
