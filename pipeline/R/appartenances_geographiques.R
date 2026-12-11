@@ -91,13 +91,15 @@ ZONAGES_APPARTENANCE <- list(
     feuille_zones = "AAV2020",
     colonne_libelle_zone = "LIBAAV2020",
     skip_zones = 5L,
-    format_code = "^[0-9]{3}$",
+    # Format national vérifié sur la feuille réelle (#1399 revue) : 676
+    # codes numériques + 24 alphanumériques (9A1…, BAL, CHA…) — 3 caractères.
+    format_code = "^[0-9A-Z]{3}$",
     domaine_categorie = c("11", "12", "13", "20", "30"),
     code_requis = FALSE,
     etiquette_code = "AAV",
     etiquette_categorie = "catégorie AAV",
     article_categorie = "la catégorie",
-    precision_format = "(3 chiffres)",
+    precision_format = "(3 caractères)",
     nom_requis = NA_character_,
     note = paste0("Feuille Composition_communale : CODGEO, AAV2020, ",
                   "CATEAAV2020 ; hors attraction = code 000, catégorie 30"),
@@ -128,13 +130,16 @@ ZONAGES_APPARTENANCE <- list(
     feuille_zones = "UU2020",
     colonne_libelle_zone = "LIBUU2020",
     skip_zones = 5L,
-    format_code = "^[0-9]{5}$",
+    # Format national vérifié sur la feuille réelle (#1399 revue) :
+    # préfixe départemental de 2 caractères (22, 2A, 9C…) + 3 chiffres —
+    # les lignes hors `<DEP>000` (2A000 comprise) portent le même format.
+    format_code = "^[0-9A-Z]{2}[0-9]{3}$",
     domaine_categorie = c("B", "C", "H", "I"),
     code_requis = FALSE,
     etiquette_code = "UU",
     etiquette_categorie = "statut UU",
     article_categorie = "le statut",
-    precision_format = "(5 chiffres)",
+    precision_format = "(département + 3 chiffres)",
     nom_requis = NA_character_,
     note = paste0("Feuille Composition_communale : CODGEO, UU2020, ",
                   "STATUT_COM_UU ; hors unité urbaine = code <DEP>000, statut H"),
