@@ -802,6 +802,33 @@ test_that("construire_agregats_economie : count-all EGSS (une classe partielle c
   expect_equal(valeur_agregats_v2(agregats, "22001", "n_etablissements"), 5)
 })
 
+test_that("commune aux seuls établissements non mappés : éco mesurée 0/6, structure sans total mappé (D6)", {
+  # 6 établissements 00.00Z seuls : l'éco les compte au dénominateur (0 au
+  # numérateur, mesuré au-delà du plancher) ; la structure n'a AUCUN
+  # établissement mappé (table mappée vide) — total 0, donc
+  # not_available partout, jamais un dénominateur 6 emprunté à l'éco.
+  donnees <- donnees_economie_v2_agregats()
+  donnees$sirene_snapshot <- tibble::tibble(
+    commune = "22001", activity_code = "00.00Z",
+    activity_label = "Activité inconnue", value = 6L)
+  donnees$flores_a88 <- donnees$flores_a88[donnees$flores_a88$commune == "22001", ]
+  donnees$rp_chomage <- donnees$rp_chomage[donnees$rp_chomage$commune == "22001", ]
+  agregats <- construire_agregats_economie(donnees, base_epci_economie)
+  expect_equal(valeur_agregats_v2(agregats, "22001", "n_eco"), 0)
+  expect_equal(valeur_agregats_v2(agregats, "22001", "n_etablissements"), 6)
+  expect_equal(valeur_agregats_v2(agregats, "22001", "etab_total_mappe"), 0)
+
+  jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
+              reference_version = "test-v1")
+  eco <- ressource_eco_activites(agregats, jeu, vintages_economie_v2)
+  expect_equal(cellule_economie_v2(eco, "22001")$numerateur, 0)
+  expect_equal(cellule_economie_v2(eco, "22001")$denominateur, 6)
+  expect_equal(cellule_economie_v2(eco, "22001")$statut, "measured")
+  str <- ressource_structure_etablissements(agregats, jeu, vintages_economie_v2)
+  bloc <- str$cellules[str$cellules$cible == "22001", ]
+  expect_true(all(bloc$statut == "not_available"))
+})
+
 test_that("construire_agregats_economie : refus bruyants (données manquantes, hors base, K muet)", {
   donnees <- donnees_economie_v2_agregats()
   sans_rp <- donnees[names(donnees) != "rp_chomage"]

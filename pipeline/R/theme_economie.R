@@ -152,6 +152,255 @@ construire_analytiques_economie <- function(donnees, base_epci, artefact,
   )
 }
 
+# construire_agregats_economie ---------------------------------------------------
+# La couche 1b du producteur v2 (#1360 PR1, ADR-0053) : les COMPTES BRUTS par
+# territoire dont les builders de ressources_economie.R ont besoin — là où
+# les `agreger_*_territoires` v1 calculaient chaque taux puis jetaient les
+# comptes (`select(code, value)`), cet intermédiaire ne garde QUE les
+# comptes : aucun taux, aucune part, aucun rang (les ratios naissent des
+# Composantes, côté app). Fonction PURE : `donnees` est la liste de
+# construire_donnees_economie et `base_epci` la base des EPCI fournie en
+# ARGUMENT (la forme de lire_epci : CODGEO/EPCI/DEP) — jamais lue par chemin
+# dans la fonction (Q-E6 : un fichier lu par chemin serait invisible à
+# l'invalidation du graphe ; le câblage du graphe est PR2). Les artefacts
+# épinglés EGSS / NAF→A17 sont injectables par paramètre (défaut : les
+# artefacts réels, même posture que mapper_activites_a17).
+#
+# Construction — UNE réutilisation, aucune seconde agrégation : les trois
+# builders communaux existants (éco T3, chômage T5, effectifs via
+# agreger_effectifs_travail — JAMAIS le chaînon T1-T6 : le builder LQ-Flores
+# s'arrête sur la totalité du run dès qu'une cellule K existe, le chemin
+# dortoir/effectifs la propage commune par commune — découplage D5, et
+# rp_emploi / flores_a38 ne sont pas requis ici), le mapping A17 existant
+# pour la structure, puis decliner_aux_niveaux appliqué à chaque jeu de
+# mesures (il somme déjà au niveau, NA inclus) et les quatre blocs joints
+# sur `code`.
+#
+# Complétion des communes (Q-E3/D2) : chaque table communale est complétée
+# aux communes de la base EPCI fournie avant déclinaison. Une commune
+# absente d'une source à COMPTES INCONNUS (Flores, RP chômage) entre avec
+# des comptes NA : ses agrégats deviennent NA — jamais une somme partielle
+# sur les seuls membres présents (une somme partielle ne serait plus la
+# somme déclarée). Une commune absente du snapshot SIRENE entre à 0 : le
+# snapshot ne porte que des cellules observées, l'absence y EST un zéro
+# d'établissements (pas un inconnu), donc les sommes restent complètes.
+# Une commune de source hors de la base fournie est un refus nommant le
+# code (les reshapes joignent déjà la base : un tel code est une rupture
+# de contrat, jamais un agrégat fantôme).
+#
+# Le drapeau K (`effectifs_salaries_k_contamine`) suit les comptes : toute
+# cellule Flores en portée (mesure effectifs_salaries, secteurs ≠ _T) au
+# statut K lève le drapeau de sa commune ; le decliner le SOMME comme une
+# mesure, donc un niveau contenant un membre K le porte — c'est lui qui
+# donne le Statut `suppressed` (Q-E2) là où une absence donne
+# `not_available` (ressources_economie.R). `chomage` ne porte que les
+# comptes `2` / `1T2` publiés du RP — jamais `actifs_occupes`, jamais la
+# somme recalculée (D7). Les deux dénominateurs « total d'établissements »
+# restent des faits distincts (D6) : `n_etablissements` (éco, non-mappés
+# inclus) et `etab_total_mappe` (structure, Σ des 17 postes) — jamais
+# aliasés. Sortie : une ligne par territoire (communes de la base, leurs
+# EPCI, leurs départements, « 53 »), colonnes code/type/epci/departement +
+# les comptes, triée par bloc de type puis code.
+construire_agregats_economie <- function(donnees, base_epci,
+                                         artefact = artefact_egss(),
+                                         correspondance = artefact_naf_a17()) {
+  manquantes <- setdiff(c("sirene_snapshot", "flores_a88", "rp_chomage"),
+                        names(donnees))
+  if (length(manquantes)) {
+    stop("Agregats économie — élément(s) absent(s) des donnees : ",
+         paste(manquantes, collapse = ", "),
+         " (rp_emploi et flores_a38 ne sont pas requis : les ressources v2 ",
+         "ne lisent ni le dortoir ni la LQ-Flores).", call. = FALSE)
+  }
+  colonnes_base <- setdiff(c("CODGEO", "EPCI", "DEP"), names(base_epci))
+  if (length(colonnes_base)) {
+    stop("Agregats économie — colonne(s) absente(s) de la base EPCI fournie : ",
+         paste(colonnes_base, collapse = ", "), ".", call. = FALSE)
+  }
+  if (anyNA(base_epci$CODGEO) || anyNA(base_epci$DEP) ||
+      anyDuplicated(base_epci$CODGEO)) {
+    stop(paste0("Agregats économie — la base EPCI fournie doit porter un ",
+                "CODGEO unique non manquant par commune et un DEP non ",
+                "manquant."),
+         call. = FALSE)
+  }
+
+  # Complétion aux communes de la base (voir l'en-tête) : une ligne par
+  # commune de la base, les comptes absents valant le remplissage nommé
+  # colonne par colonne (NA par défaut) — les lignes présentes gardent
+  # leurs comptes, y compris leurs NA (un K reste un NA, jamais un 0).
+  completer_communes <- function(table, remplissage = list()) {
+    communes_base <- unique(as.character(base_epci$CODGEO))
+    hors_base <- setdiff(unique(as.character(table$commune)), communes_base)
+    if (length(hors_base)) {
+      stop("Agregats économie — commune(s) hors de la base EPCI fournie : ",
+           paste(hors_base, collapse = ", "),
+           " (les tables de sources joignent déjà la base ; un code hors ",
+           "base est une rupture de contrat, jamais un agrégat fantôme).",
+           call. = FALSE)
+    }
+    complete <- dplyr::left_join(
+      tibble::tibble(commune = communes_base), table, by = "commune")
+    for (colonne in names(remplissage)) {
+      complete[[colonne]] <- ifelse(
+        is.na(complete[[colonne]]), remplissage[[colonne]],
+        complete[[colonne]])
+    }
+    complete
+  }
+
+  # Éco (T3) : seuls les comptes survivent — la part communale et la
+  # partition 100 %/partiel restent dans la table green v1.
+  eco_communes <- construire_eco_activites_economie(
+    donnees$sirene_snapshot, artefact)$table
+  eco <- completer_communes(
+    eco_communes[c("commune", "n_eco", "n_etablissements")],
+    remplissage = list(n_eco = 0, n_etablissements = 0))
+
+  # Chômage (T5) : chômeurs et population active PUBLIÉE (1T2) — la colonne
+  # actifs_occupes du pivot RP ne traverse jamais (D7).
+  chomage_communes <- construire_chomage_economie(donnees$rp_chomage)$table
+  chomage <- completer_communes(
+    chomage_communes[c("commune", "chomeurs", "population_active")])
+
+  # Effectifs au lieu de travail (Flores A88) : la somme des divisions
+  # (mesure effectifs_salaries, ≠ _T), NA préservé sur cellule K — plus le
+  # drapeau K par commune, derivé des mêmes lignes en portée (statut
+  # d'observation requis : sans lui, un K serait invisible).
+  flores <- donnees$flores_a88
+  if (!"statut_observation" %in% names(flores)) {
+    stop("Agregats économie — colonne statut_observation absente de ",
+         "flores_a88 : sans elle, une cellule K (non diffusée) serait ",
+         "indistinguable d'une absence de commune.", call. = FALSE)
+  }
+  travail <- agreger_effectifs_travail(flores)
+  contamines <- flores %>%
+    dplyr::filter(.data$measure == "effectifs_salaries",
+                  .data$activity_code != "_T") %>%
+    dplyr::group_by(.data$commune) %>%
+    dplyr::summarise(
+      effectifs_salaries_k_contamine = as.numeric(
+        any(.data$statut_observation %in% "K")),
+      .groups = "drop")
+  effectifs_communes <- dplyr::left_join(
+    dplyr::transmute(travail, commune,
+                     effectifs_salaries = .data$workplace),
+    contamines, by = "commune")
+  effectifs <- completer_communes(
+    effectifs_communes,
+    remplissage = list(effectifs_salaries_k_contamine = 0))
+
+  # Structure A17 : l'agrégation par activité puis le mapping officiel
+  # existants, pivotés commune × poste (un poste absent = 0 — le snapshot
+  # ne porte que des cellules observées), les 17 clés toujours présentes
+  # (un poste sans aucun établissement breton reste une colonne à 0), le
+  # total mappé en colonne propre (D6 : distinct de n_etablissements).
+  cles_a17 <- names(VOCABULAIRE_NA17_OFFICIEL)
+  colonnes_etab <- paste0("etab_", cles_a17)
+  mappe <- mapper_activites_a17(
+    agreger_sirene_par_activite(donnees$sirene_snapshot),
+    correspondance)$mappe
+  if (nrow(mappe)) {
+    large <- tidyr::pivot_wider(
+      mappe, id_cols = "commune", names_from = "activity_code",
+      values_from = "n", values_fill = 0)
+  } else {
+    large <- tibble::tibble(commune = character())
+  }
+  for (cle in cles_a17) {
+    if (!cle %in% names(large)) {
+      large[[cle]] <- if (nrow(large)) 0 else numeric(0)
+    }
+  }
+  names(large)[match(cles_a17, names(large))] <- colonnes_etab
+  large$etab_total_mappe <- rowSums(large[, colonnes_etab, drop = FALSE])
+  remplissage_structure <- stats::setNames(
+    as.list(rep(0, length(colonnes_etab) + 1L)),
+    c(colonnes_etab, "etab_total_mappe"))
+  structure <- completer_communes(
+    large[c("commune", colonnes_etab, "etab_total_mappe")],
+    remplissage = remplissage_structure)
+
+  # Une déclinaison par jeu de mesures (l'UNIQUE mécanique d'agrégation,
+  # partagée avec les agreger_* v1 jusqu'à leur retrait en PR3), puis la
+  # jointure des comptes sur `code`. Les quatre blocs portent les mêmes
+  # codes par construction (mêmes communes complétées) : un écart serait
+  # une incohérence interne — refus bruyant, jamais un NA de jointure
+  # silencieux.
+  blocs <- list(
+    decliner_aux_niveaux(effectifs, base_epci,
+                         c("effectifs_salaries",
+                           "effectifs_salaries_k_contamine")),
+    decliner_aux_niveaux(chomage, base_epci,
+                         c("chomeurs", "population_active")),
+    decliner_aux_niveaux(eco, base_epci, c("n_eco", "n_etablissements")),
+    decliner_aux_niveaux(structure, base_epci,
+                         c(colonnes_etab, "etab_total_mappe"))
+  )
+  for (bloc in blocs) {
+    codes <- as.character(bloc$code)
+    if (anyNA(codes) || anyDuplicated(codes)) {
+      stop(paste0("Agregats économie — code(s) manquant(s) ou en double ",
+                  "dans un bloc décliné par niveau : une déclinaison ne ",
+                  "peut pas porter le même territoire deux fois."),
+           call. = FALSE)
+    }
+  }
+  codes_ref <- as.character(blocs[[1]]$code)
+  for (bloc in blocs[-1]) {
+    if (!setequal(as.character(bloc$code), codes_ref)) {
+      stop(paste0("Agregats économie — les blocs de comptes ne portent ",
+                  "pas les mêmes territoires (communes complétées ",
+                  "incohérentes entre sources)."),
+           call. = FALSE)
+    }
+  }
+  agregats <- Reduce(function(a, b) dplyr::full_join(a, b, by = "code"), blocs)
+  agregats$code <- as.character(agregats$code)
+
+  # Identité du territoire : le type se lit dans l'appartenance à la base
+  # (commune ∈ CODGEO, EPCI ∈ EPCI, département ∈ DEP, « 53 » = région) —
+  # disjoints par construction en Bretagne. epci/departement portent
+  # l'appartenance des communes ; NA aux niveaux qui n'en ont pas un seul
+  # (un EPCI peut chevaucher plusieurs départements).
+  communes_base <- unique(as.character(base_epci$CODGEO))
+  epcis_base <- unique(as.character(base_epci$EPCI))
+  epcis_base <- epcis_base[!is.na(epcis_base)]
+  deps_base <- unique(as.character(base_epci$DEP))
+  type <- ifelse(
+    agregats$code %in% communes_base, "commune",
+    ifelse(agregats$code %in% epcis_base, "epci",
+           ifelse(agregats$code %in% deps_base, "departement",
+                  ifelse(agregats$code == "53", "region", NA_character_))))
+  if (anyNA(type)) {
+    stop(paste0("Agregats économie — type de territoire indéterminable ",
+                "pour le(s) code(s) : ",
+                paste(agregats$code[is.na(type)], collapse = ", "), "."),
+         call. = FALSE)
+  }
+  epci_par_code <- stats::setNames(as.character(base_epci$EPCI),
+                                   as.character(base_epci$CODGEO))
+  dep_par_code <- stats::setNames(as.character(base_epci$DEP),
+                                  as.character(base_epci$CODGEO))
+  agregats$type <- type
+  agregats$epci <- ifelse(
+    type == "commune", unname(epci_par_code[agregats$code]),
+    ifelse(type == "epci", agregats$code, NA_character_))
+  agregats$departement <- ifelse(
+    type == "commune", unname(dep_par_code[agregats$code]),
+    ifelse(type == "departement", agregats$code, NA_character_))
+
+  agregats <- dplyr::select(
+    agregats, "code", "type", "epci", "departement",
+    "effectifs_salaries", "effectifs_salaries_k_contamine",
+    "chomeurs", "population_active", "n_eco", "n_etablissements",
+    dplyr::all_of(colonnes_etab), "etab_total_mappe")
+  agregats <- agregats[order(match(agregats$type, REFERENCE_V2_TYPES),
+                             agregats$code), , drop = FALSE]
+  rownames(agregats) <- NULL
+  agregats
+}
+
 # publier_economie -------------------------------------------------------------
 # LE seam de publication de T8 : le chaînon analytique T1-T6 → payload →
 # publish, câblé par T8 (plan economie-analytical-phase, todo 8). Il consomme
