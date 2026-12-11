@@ -82,6 +82,15 @@ function filterSlice(slice: Slice): Slice {
 /** The documents this editor emitted lately, to recognise their echo coming back as `modelValue`. */
 const emisRecemment: string[] = []
 
+/**
+ * Tick synchrone de sélection (#1400 r3) : chaque transaction l'incrémente, et
+ * chaque computed d'état de boîte le lit. Sans lui, ces computed ne dépendent
+ * que du `reactiveState` de Tiptap/Vue, invalidé par un débounce en double
+ * `requestAnimationFrame` — quand rAF ne tourne pas (fenêtre occluse ou en
+ * arrière-plan, panneau intégré), la boîte ne suit jamais le curseur.
+ */
+const selTick = ref(0)
+
 const editor = useEditor({
   content: props.modelValue as JSONContent,
   extensions: extensionsCahier(),
@@ -98,6 +107,7 @@ const editor = useEditor({
   },
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
+  onTransaction: () => { selTick.value++ },
   onUpdate: ({ editor: ed }) => {
     const json = ed.getJSON()
     emisRecemment.push(JSON.stringify(json))
@@ -129,16 +139,16 @@ onBeforeUnmount(() => { editor.value?.destroy() })
 
 function chain() { return editor.value?.chain().focus() }
 
-const inTable = computed(() => (editor.value ? dansTableau(editor.value) : false))
-const canUndo = computed(() => editor.value?.can().undo() ?? false)
-const canRedo = computed(() => editor.value?.can().redo() ?? false)
-const isBold = computed(() => editor.value?.isActive('bold') ?? false)
-const isItalic = computed(() => editor.value?.isActive('italic') ?? false)
-const isUnderline = computed(() => editor.value?.isActive('underline') ?? false)
-const isBullet = computed(() => editor.value?.isActive('bulletList') ?? false)
-const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
-const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
-const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
+const inTable = computed(() => { void selTick.value; return editor.value ? dansTableau(editor.value) : false })
+const canUndo = computed(() => { void selTick.value; return editor.value?.can().undo() ?? false })
+const canRedo = computed(() => { void selTick.value; return editor.value?.can().redo() ?? false })
+const isBold = computed(() => { void selTick.value; return editor.value?.isActive('bold') ?? false })
+const isItalic = computed(() => { void selTick.value; return editor.value?.isActive('italic') ?? false })
+const isUnderline = computed(() => { void selTick.value; return editor.value?.isActive('underline') ?? false })
+const isBullet = computed(() => { void selTick.value; return editor.value?.isActive('bulletList') ?? false })
+const isOrdered = computed(() => { void selTick.value; return editor.value?.isActive('orderedList') ?? false })
+const textColor = computed(() => { void selTick.value; return (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null })
+const highlightColor = computed(() => { void selTick.value; return (editor.value?.getAttributes('highlight')?.color as string | null) ?? null })
 /**
  * La valeur d'un attribut `textStyle` à la sélection (#1400) : sur une étendue,
  * la valeur commune à tous les textes — `null` dès que les valeurs (ou
@@ -153,10 +163,11 @@ const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?
  * Sans texte adjacent stylé — texte ordinaire — la valeur reste vide : aucune
  * police n'est inventée pour le rendu par défaut.
  *
- * Les lectures passent par `ed.state`, dont le getter Tiptap/Vue suit le
- * `reactiveState` débouncé : ces computed se réévaluent sur chaque transaction.
+ * La réévaluation vient du tick synchrone `selTick` (chaque transaction), pas
+ * seulement du `reactiveState` débouncé en double rAF de Tiptap/Vue (#1400 r3).
  */
 function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | null {
+  void selTick.value
   const ed = editor.value
   if (!ed) return null
   const normalisee = (v: string | null | undefined): string | null =>
@@ -192,6 +203,7 @@ const fontFamily = computed(() => textStyleAttrSurSelection('fontFamily'))
  * Sans paragraphe touché (titre, Figure…), l'état est mélangé : rien n'est pressé.
  */
 const lineHeightState = computed((): { lineHeight: string | null; mixed: boolean } => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return { lineHeight: null, mixed: true }
   const sel = ed.state.selection
@@ -215,6 +227,7 @@ const lineHeightState = computed((): { lineHeight: string | null; mixed: boolean
 const lineHeight = computed(() => lineHeightState.value.lineHeight)
 const lineHeightMixed = computed(() => lineHeightState.value.mixed)
 const textAlign = computed(() => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return 'left'
   const attrs = ['paragraph', 'heading', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
@@ -356,11 +369,13 @@ function findFigureSelection(ed: Editor | undefined): { node: PMNode; pos: numbe
   return null
 }
 const isFigure = computed(() => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return false
   return Boolean(findFigureSelection(ed))
 })
 const figureAttrs = computed(() => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return null
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null

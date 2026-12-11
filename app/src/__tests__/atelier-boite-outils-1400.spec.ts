@@ -118,9 +118,11 @@ describe('Boîte à outils — police courante (#1400)', () => {
       ] }],
     }
     const { wrapper, vm, ed } = await monterEditeur(docMots)
+    // `settle()` sans frames rAF : seul le tick synchrone de transaction (#1400 r3)
+    // peut rendre la valeur à jour ici — le débounce double-rAF de Tiptap non.
     const curseur = async (pos: number) => {
       ed.commands.setTextSelection({ from: pos, to: pos })
-      await settleFrames()
+      await settle()
       return vm.toolbarState.fontFamily as string | null
     }
     expect(await curseur(3)).toBe(FIRA) // dans « Alpha »
@@ -270,7 +272,7 @@ describe('Boîte à outils — interligne (#1400)', () => {
   })
 
   it('dans l’éditeur : l’interligne s’applique aux paragraphes de la sélection, se lit et se retire', async () => {
-    const settleLh = settleFrames
+    const settleLh = settle
     const { wrapper, vm, ed, doc } = await monterEditeur(docTexte())
     const paras = () => (doc.value.content as any[]).map((p) => p.attrs?.lineHeight ?? null)
 
