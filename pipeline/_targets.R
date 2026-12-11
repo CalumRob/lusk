@@ -290,29 +290,21 @@ symbole_ns <- function(piece, paquet = "lusk") {
 # grappe_theme ------------------------------------------------------------------
 # La grappe d'UN thème - construite depuis SON descripteur : download (mode
 # full/cron préservé, idempotent) -> fichiers du cache brut (fraîcheur par
-# contenu) -> construire -> vintages -> [compute] -> [raccordement].
+# contenu) -> construire -> vintages -> [raccordement].
 # Depuis #1354 aucune publication n'est câblée ici (payloads, métadonnées,
 # rapports) : le graphe ne produit plus que des faits et leurs verrous.
-# Les seams se dispatchent sur les TRAITS du descripteur, jamais sur les noms
-# de thèmes :
-#   - `publier` (issue #97) : un thème qui l'expose n'a PAS de target compute
-#     ici : son seam produit le payload lui-même (sans écriture depuis #1354) ;
-#   - `forme_commune_v2` (#1361 PR3) : un thème qui le déclare TRUE n'a pas
-#     de target compute non plus — ses faits vivent dans les formes communes
-#     v2 (forme_<resource>), le payload v1 est retiré ; défaut FALSE (champ
-#     absent = payload classique, thèmes historiques inchangés) ;
-#   - la SIGNATURE de `vintages` (issue #19) : le cache atteint le builder
-#     qui le déclare (vintages_habitat lit la date de pull des DPE sur le
-#     mtime du cache) - le même dispatch sur formals().
+# #1362 PR3 : la branche payload classique est retirée — plus AUCUN thème
+# du graphe n'a de target payload_<thème> ici : les thèmes `publier`
+# (Mobilité, issue #97) produisent leur payload par leur seam propre
+# (sans écriture depuis #1354), les thèmes `forme_commune_v2` (Habitat
+# #1361, Démographie #1359, Économie #1360, Milieux #1362) publient des
+# formes communes v2 (grappe_formes_communes). Le dispatch restant est
+# celui de la SIGNATURE de `vintages` (issue #19) : le cache atteint le
+# builder qui le déclare (vintages_habitat lit la date de pull des DPE sur
+# le mtime du cache) - dispatch sur formals(), jamais sur les noms.
 grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
                          cache = CACHE_RUN) {
   nom <- theme$theme
-  fichier_epci_geo_api_sym <- as.name("fichier_epci_geo_api")
-  classes_densite_sym <- as.name("classes_densite")
-  classes_littoral_sym <- as.name("classes_littoral")
-  reference_canonique_sym <- as.name("reference_canonique")  # #1056
-  theme_c <- as.name(paste0("theme_", nom))   # le constructeur du descripteur
-  theme_descripteur <- bquote(.(theme_c)())
   construire <- symbole_ns(theme$construire_donnees)
   vintages_fn <- symbole_ns(theme$vintages)
   manifeste <- as.name(paste0("manifeste_", nom))
@@ -321,7 +313,6 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   fichiers <- as.name(paste0("fichiers_", nom))
   brut <- as.name(paste0("brut_", nom))
   vintages <- as.name(paste0("vintages_table_", nom))
-  payload <- as.name(paste0("payload_", nom))
 
   # vintages : le builder du thème prend le cache seulement s'il le déclare -
   # le dispatch sur la signature, à l'identique de run_pipeline (Démographie
@@ -372,42 +363,6 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
     ),
     tar_target_raw(as.character(vintages), appel_vintages)
   )
-
-  # compute : le payload de la fiche. Un thème qui expose `publier` (issue
-  # #97 - Mobilité, Programmes) n'a PAS de target compute : son seam
-  # produit le payload lui-même (sans écriture depuis #1354) — dispatch PAR
-  # TRAIT (is.function(theme$publier)), jamais un nom de thème. Même dispatch
-  # pour le trait `forme_commune_v2` (#1361 PR3 — Habitat ; #1359 PR3 —
-  # Démographie ; #1360 PR3 — Économie, le seam `publier` retiré dans le
-  # même commit que le trait) : le thème v2 n'a
-  # PAS de target payload, ses ressources sont publiées comme formes communes
-  # (grappe_formes_communes) ; le trait absent vaut FALSE (isTRUE), donc les
-  # thèmes historiques — et les descripteurs jouets des tests — gardent leur
-  # payload. Le descripteur est reconstruit par son constructeur
-  # (theme_<slug>(), la convention des modules de thème) - le corps du
-  # constructeur référence TOUTES les pièces du thème : le hash transitif des
-  # imports couvre chacune, sans liste déclarée à maintenir.
-  if (!is.function(theme$publier) && !isTRUE(theme$forme_commune_v2)) {
-    grappe <- c(grappe, list(
-      tar_target_raw(
-        as.character(payload),
-        bquote({
-          .(fichier_epci_geo_api_sym)
-          .(classes_densite_sym)
-          .(classes_littoral_sym)
-          compute_payload(.(brut), theme = .(theme_descripteur),
-                          vintages = .(vintages),
-                          classes_densite = .(classes_densite_sym),
-                          classes_littoral = .(classes_littoral_sym),
-                          noms_epci_geo_api = lire_noms_epci_geo_api(
-                            .(fichier_epci_geo_api_sym)),
-                          # #1056 : la référence est la dimension canonique
-                          # partagée, jamais le miroir des faits du thème.
-                          reference = .(reference_canonique_sym))
-        })
-      )
-    ))
-  }
 
   # LE RACCORDEMENT NATIONAL (#728) : les pins versionnés du package (enveloppe,
   # matrice OD dirigée et population) sont suivis par contenu. Le target valide
@@ -508,17 +463,17 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # tests de graphe #1360 PR2). Les cibles relais que nomment les symboles
 # supplémentaires sont créées par le site de câblage du thème
 # (`entrees_agregats_economie` ci-dessous pour l'économie).
-# Les targets payload v1 d'habitat, de démographie et d'économie
-# n'existent plus : leurs descripteurs déclarent le trait
-# `forme_commune_v2` et `grappe_theme` les saute (#1361 PR3, #1359 PR3,
-# #1360 PR3 — pour l'économie, trait et suppression du seam `publier` sont
-# atomiques, cf. theme_economie()). Milieux garde son payload classique
-# jusqu'à PR3 (#1362) : ses formes v2 sont câblées À CÔTÉ, sans entrée
-# supplémentaire — l'agrégateur ne lit que `brut_milieux`, dont les
-# entrées du manifeste (archives OCS-GE/patchs, base EPCI) sont déjà
-# suivies par `fichiers_milieux`, exactement comme pour payload_milieux
-# (deux lectures géométriques hors manifeste préexistantes ne le sont
-# pas, cf. design #1362 §2.3). Aucune cible de publication en base.
+# Les targets payload v1 d'habitat, de démographie, d'économie et de
+# milieux n'existent plus : leurs descripteurs déclarent le trait
+# `forme_commune_v2` (#1361 PR3, #1359 PR3, #1360 PR3 — pour l'économie,
+# trait et suppression du seam `publier` sont atomiques, cf.
+# theme_economie() ; #1362 PR3 pour milieux, dernier thème classique —
+# la branche payload de grappe_theme est retirée dans le même commit).
+# Pour milieux (sans entrée supplémentaire) : l'agrégateur ne lit que
+# `brut_milieux`, dont les entrées du manifeste (archives OCS-GE/patchs,
+# base EPCI) sont déjà suivies par `fichiers_milieux` (deux lectures
+# géométriques hors manifeste préexistantes ne le sont pas, cf. design
+# #1362 §2.3). Aucune cible de publication en base.
 # Chaque grappe n'est câblée que quand son slug est dans le run
 # (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
 # restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
@@ -1100,13 +1055,11 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
 # Les entrées du manifeste (archives OCS-GE et leurs patchs
 # correctifs M2 — dont le refus bruyant d'une archive patch attendue
 # absente —, base EPCI, série historique, CONSOENAF) sont suivies par
-# `fichiers_milieux`, comme pour `payload_milieux` ; deux lectures
-# hors manifeste préexistantes (communes_limites.geojson,
-# table_passage_annuelle_2025.zip) ne sont PAS suivies par targets
-# (design #1362 §2.3, hors périmètre de PR2, inchangées ici). Le
-# descripteur ne déclare pas encore le trait `forme_commune_v2` :
-# payload_milieux reste câblé jusqu'à PR3 ; aucune cible de
-# publication en base.
+# `fichiers_milieux` ; deux lectures hors manifeste préexistantes
+# (communes_limites.geojson, table_passage_annuelle_2025.zip) ne sont PAS
+# suivies par targets (design #1362 §2.3, inchangées). #1362 PR3 : le
+# descripteur déclare le trait `forme_commune_v2` — payload_milieux est
+# absent PAR LE TRAIT ; aucune cible de publication en base.
 grappes_milieux_formes <- if ("milieux" %in% names(THEMES_RUN)) {
   grappe_formes_communes("milieux",
                          as.name("construire_territoires_milieux"),

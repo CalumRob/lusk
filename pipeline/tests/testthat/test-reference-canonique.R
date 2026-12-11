@@ -132,30 +132,14 @@ test_that("un frame 1 200 communes se classe sans faillir et garde 1 200 faits",
   expect_true(all(cm$littoral_code %in% c("C", "NC")))
 })
 
-# Chaque thème publie la MÊME projection de référence, quelle que soit la table
-# de faits qui l'a précédée (la référence est injectée au seam de publication).
-test_that("tous les thèmes publient une référence octet-pour-octet identique", {
-  base <- base_epci_canonique_1056()
-  reference <- reference_territoires_canonique(
-    base,
-    classes_densite = classes_densite_canonique_1056(),
-    classes_littoral = littoral_canonique_1056()
-  )
-
-  # Le chemin de payload restant (compute_payload partagé — Milieux) reçoit
-  # la même dimension canonique et la publie telle quelle. #1359 PR3 :
-  # Démographie n'a plus de payload v1 (trait forme_commune_v2, comme
-  # Habitat #1361 PR3) — son chemin compute_payload est retiré d'ici.
-  # #1360 PR3 : même retrait pour Économie — son assembleur propre (seam
-  # `publier`) est supprimé avec le payload ; la référence canonique
-  # elle-même est inchangée et reste assertée via le producteur restant.
-  p2 <- compute_payload(
-    communes_fixture_milieux_ocsge(), theme = theme_milieux(),
-    classes_littoral = littoral_canonique_1056(), reference = reference
-  )
-
-  expect_identical(p2$territoires, reference)
-})
+# Chaque producteur de payload publie la MÊME projection de référence,
+# quelle que soit la table de faits qui l'a précédée (la référence est
+# injectée au seam de publication). #1362 PR3 : le chemin compute_payload
+# partagé (Milieux, dernier thème classique) est supprimé avec lui — son
+# assertion part d'ici ; la preuve « la référence injectée est publiée
+# telle quelle » vit sur le producteur restant, Mobilité
+# (construire_payload_mobilite, test ci-dessous « publie la même
+# référence canonique »).
 
 # Fail closed : un désaccord entre squelette et classification est bruyant.
 test_that("un désaccord squelette/classification échoue fort", {
@@ -194,15 +178,11 @@ test_that("un désaccord squelette/classification échoue fort", {
 test_that("chaque producteur de payload échoue fort sans référence canonique", {
   msg <- "[Rr]éférence territoriale canonique absente"
 
-  # #1359 PR3 : Démographie n'a plus de producteur de payload — le chemin
-  # compute_payload est représenté par Milieux (thème obligatoire explicite,
-  # plus de défaut démographie dans compute_payload/compute_payload_test).
-  # #1360 PR3 : Économie n'a plus de producteur de payload non plus (seam
-  # `publier` retiré) — ses deux assertions partent avec lui ; Milieux et
-  # Mobilité restent les représentants fail-closed.
-  expect_error(compute_payload(
-    communes_fixture_milieux_ocsge(), theme = theme_milieux()
-  ), msg)
+  # #1359 PR3 : Démographie n'a plus de producteur de payload.
+  # #1360 PR3 : Économie non plus (seam `publier` retiré).
+  # #1362 PR3 : Milieux non plus (dernier thème classique retiré) — le
+  # chemin compute_payload est supprimé ; Mobilité reste le seul
+  # représentant fail-closed (les trois assertions ci-dessous).
   expect_error(
     construire_payload_mobilite(
       NULL, base_epci_canonique_1056(), vintages_mobilite()

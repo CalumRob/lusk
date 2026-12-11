@@ -125,31 +125,6 @@ reference_cache_seam_test <- function(cache, noms_epci_geo_api = NULL) {
   ))
 }
 
-# #1359 PR3 : plus de défaut démographie — le thème est une entrée
-# obligatoire (Démographie n'a plus de payload v1) ; les appelants passent
-# explicitement theme_milieux() (thème classique restant).
-compute_payload_test <- function(data, theme,
-                                 vintages = NULL, noms_epci_geo_api = NULL,
-                                 classes_densite = NULL,
-                                 classes_littoral = NULL) {
-  territoires <- theme$construire_territoires(data)
-  if (!is.null(noms_epci_geo_api)) {
-    territoires <- appliquer_noms_epci_geo_api(territoires, noms_epci_geo_api)
-  }
-  territoires <- appliquer_classifications_communales(
-    territoires,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral
-  )
-  compute_payload(
-    data, theme = theme, vintages = vintages,
-    noms_epci_geo_api = noms_epci_geo_api,
-    classes_densite = classes_densite,
-    classes_littoral = classes_littoral,
-    reference = reference_territoires_theme_test(territoires)
-  )
-}
-
 construire_payload_mobilite_test <- function(analytiques, base_epci, vintages,
                                              noms_epci_geo_api = NULL,
                                              classes_densite = NULL,

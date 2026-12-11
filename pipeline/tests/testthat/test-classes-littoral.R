@@ -290,12 +290,10 @@ test_that("chaque producteur de thème conserve la classification littorale", {
   # payload de thème. L'assertion habitat est retirée avec lui.
   # #1360 PR3 : même retrait pour Économie (trait `forme_commune_v2`, seam
   # `publier` retiré) — la classification littorale vit dans la référence
-  # partagée, couverte ci-dessus. Le payload Milieux (dernier thème
-  # classique) reste le véhicule de cette assertion générique.
-  expect_littoral(compute_payload_test(
-    communes_fixture_milieux_ocsge(), theme = theme_milieux(),
-    classes_littoral = source
-  )$territoires)
+  # partagée, couverte ci-dessus. #1362 PR3 : Milieux n'a plus de payload
+  # (dernier thème classique retiré, compute_payload supprimé) — sa
+  # branche part aussi ; la classification reste prouvée sur la référence
+  # partagée ci-dessus et par la référence canonique.
 })
 
 test_that("les métadonnées littorales portent la licence, le millésime, l'empreinte et les limites", {

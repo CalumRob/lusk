@@ -358,7 +358,9 @@ construire_agregats_economie <- function(donnees, base_epci,
 # (le seam de publication #97) sont ATOMIQUES : sans le trait,
 # `grappe_theme` créerait un target `payload_economie` appelant
 # `compute_payload(brut_economie, theme = theme_economie(), …)` — un
-# descripteur qui ne colle plus au chemin classique. Avec le trait, aucun
+# descripteur qui ne colle plus au chemin classique (#1362 PR3 :
+# compute_payload et la branche payload de grappe_theme sont depuis
+# supprimés). Avec le trait, aucun
 # target payload n'existe pour ce thème, comme habitat et démographie ;
 # la publication des quatre ressources reste la commande explicite
 # `publish <id>` de l'owner (jamais une cible du graphe).
