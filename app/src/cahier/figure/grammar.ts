@@ -32,11 +32,11 @@ import type { CohortIndexMap } from './modelePartage'
 export { indexCohorts } from './modelePartage'
 export type { CohortIndexMap } from './modelePartage'
 import {
-  PRESETS_PALETTES_CATEGORIELLES,
   couleursEchelle,
   ECHELLE_COULEUR_DEFAUT,
   echelleEffective,
   milieuEchelle,
+  paletteCategorielleParDefaut,
   typeEchelle,
 } from './echellesCouleur'
 import { attributReference, categoriesReference, indexReference, type CategorieReference } from './referencesCouleur'
@@ -259,16 +259,25 @@ export interface EchelleNumerique {
 }
 
 /**
- * La couleur d'une valeur sur une rampe de 2 ou 3 teintes.
+ * La couleur d'une valeur sur une chaîne d'arrêts (#1391).
  * `fraction` est la place du milieu (0–1) ; `t` la place de la valeur.
- * Séquentielle : de la première à la dernière teinte. Divergente : bas → milieu
- * → haut, le milieu toujours à `fraction` (un seul côté quand il est en bout).
+ * Séquentielle : les arrêts à places égales, de la première à la dernière.
+ * Divergente (3 arrêts) : bas → milieu → haut, le milieu toujours à
+ * `fraction` (un seul côté quand il est en bout). Sans kind explicite, la
+ * lecture historique s'applique : 3 teintes = divergente, le reste =
+ * séquentielle à places égales.
  */
-export function couleurAuRang(palette: readonly string[], fraction: number, t: number): string {
+export function couleurAuRang(
+  palette: readonly string[],
+  fraction: number,
+  t: number,
+  kind?: FigureColourScaleKind,
+): string {
   if (palette.length === 0) return '#888888'
   const p = clamp01(t)
   if (palette.length === 1) return palette[0]!
-  if (palette.length === 2) return interpolateColors(palette, p)
+  const divergente = kind ? kind === 'divergente' : palette.length === 3
+  if (!divergente || palette.length === 2) return interpolateColors(palette, p)
   const f = clamp01(fraction)
   if (f <= 0) return interpolateColors([palette[1]!, palette[2]!], p)
   if (f >= 1) return interpolateColors([palette[0]!, palette[1]!], p)
@@ -315,10 +324,10 @@ export function echelleNumerique(
   const fraction = centerFraction ?? 0.5
   const classes = etendueNulle ? 1 : scale.classes
   const bounds = classBounds(min, max, classes, center)
-  const ramp = rampeContinu(palette, centerFraction)
+  const ramp = rampeContinu(palette, kind === 'divergente' ? centerFraction : null)
   const colors = scale.mode === 'continu'
     ? ramp
-    : Array.from({ length: classes }, (_, i) => couleurAuRang(palette, fraction, (i + 0.5) / classes))
+    : Array.from({ length: classes }, (_, i) => couleurAuRang(palette, fraction, (i + 0.5) / classes, kind))
   const milieuInterieur = centerFraction !== null && centerFraction > 0 && centerFraction < 1
   const ticks = etendueNulle
     ? [min]
@@ -366,7 +375,7 @@ export function computeNumericColourScale(
   const echelle = echelleNumerique(min, max, scale)
   const palette = couleursEchelle(echelleEffective(scale))
   const colorFor = (value: number): string => couleurAuRang(
-    palette, echelle.centerFraction ?? 0.5, max === min ? 0.5 : (value - min) / (max - min),
+    palette, echelle.centerFraction ?? 0.5, max === min ? 0.5 : (value - min) / (max - min), echelle.kind,
   )
 
   // Classes: a point wears the colour of its class (the legend's swatch);
@@ -610,7 +619,7 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
     const presentes = categoriesReference(colourReference, reference, level)
       .filter((categorie) => [...colourCategoryByKey.values()].some((v) => v.key === categorie.key))
     if (presentes.length) {
-      const palette = PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
+      const palette = paletteCategorielleParDefaut().colors
       const personnalisees = spec.colours?.categories ?? {}
       const couleurDe = new Map(presentes.map((categorie, rang) => [
         categorie.key,
@@ -693,7 +702,7 @@ export function recolourFigure(model: FigureModel, spec: CahierFigureSpec): Figu
   // celui d'origine, inchangé.
   const sourceCouleur = spec.encodings.colour
   if (sourceCouleur && 'kind' in sourceCouleur && model.points.some((p) => p.colourKey !== undefined)) {
-    const palette = PRESETS_PALETTES_CATEGORIELLES.flatMap((preset) => preset.colors)
+    const palette = paletteCategorielleParDefaut().colors
     const personnalisees = spec.colours?.categories ?? {}
     const rangDe = new Map(model.legend.entries.filter((e) => e.key !== 'series').map((e, i) => [e.key, i]))
     const couleurDe = (key: string) => personnalisees[key] ?? palette[(rangDe.get(key) ?? 0) % Math.max(1, palette.length)]

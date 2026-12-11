@@ -11,10 +11,13 @@ import { isRecord } from '@/payload/semanticRows'
 
 import {
   FIGURE_ALIGNMENTS, FIGURE_BAR_NAME_SOURCES, FIGURE_BAR_ORIENTATIONS, FIGURE_BAR_SORTS,
-  FIGURE_COLOUR_SCALE_CLASSES,
+  FIGURE_COLOUR_SCALE_CLASSES, FIGURE_COLOUR_SCALE_KINDS,
   FIGURE_COLOUR_SCALE_MODES, FIGURE_LEVELS, FIGURE_MARKS, type FigureLevel, type FigureMark,
 } from './figure/types'
-import { IDS_PRESETS_ECHELLES, PRESET_PERSONNALISE, typeEchelleDepuisPreset } from './figure/echellesCouleur'
+import {
+  IDS_PRESETS_ECHELLES, IDS_PRESETS_HISTORIQUES, MAX_ARRETS_SEQUENTIELLE,
+  PRESET_CHAINE, PRESET_PERSONNALISE, presetEchelle, typeEchelleDepuisPreset,
+} from './figure/echellesCouleur'
 import { attributReference } from './figure/referencesCouleur'
 
 export const CAHIER_SCHEMA_VERSION = 3 as const
@@ -217,18 +220,40 @@ const isColourScaleCenter = (value: unknown): boolean => {
 }
 
 const figureColourScaleInvalidPath = (value: unknown): string | null => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['preset', 'mode', 'classes', 'colors', 'center'])) return 'scale'
+  if (!isRecord(value) || !hasOnlyKeys(value, ['preset', 'kind', 'mode', 'classes', 'colors', 'center'])) return 'scale'
   if (typeof value.preset !== 'string' || !IDS_PRESETS_ECHELLES.includes(value.preset)) return 'scale.preset'
   if (typeof value.mode !== 'string' || !(FIGURE_COLOUR_SCALE_MODES as readonly string[]).includes(value.mode)) return 'scale.mode'
   if (!(FIGURE_COLOUR_SCALE_CLASSES as readonly unknown[]).includes(value.classes)) return 'scale.classes'
-  if (value.preset === PRESET_PERSONNALISE) {
-    if (!Array.isArray(value.colors) || (value.colors.length !== 2 && value.colors.length !== 3) || !value.colors.every(isCssColor)) return 'scale.colors'
-  } else if (value.colors !== undefined) {
-    return 'scale.colors'
+  const kindValide = typeof value.kind === 'string' && (FIGURE_COLOUR_SCALE_KINDS as readonly string[]).includes(value.kind)
+  const chaineForme = (kind: string): boolean =>
+    Array.isArray(value.colors)
+    && value.colors.every(isCssColor)
+    && (kind === 'divergente'
+      ? value.colors.length === 3
+      : value.colors.length >= 2 && value.colors.length <= MAX_ARRETS_SEQUENTIELLE)
+  if ((IDS_PRESETS_HISTORIQUES as readonly string[]).includes(value.preset)) {
+    // Préréglage historique (#1391 migration) : aucun arrêt stocké, kind s'il
+    // est porté doit dire le kind historique — sinon refusé.
+    if (value.colors !== undefined) return 'scale.colors'
+    if (value.kind !== undefined && (!kindValide || value.kind !== presetEchelle(value.preset)?.kind)) return 'scale.kind'
+  } else if (value.preset === PRESET_CHAINE) {
+    // Chaîne explicite (#1391) : kind porté, arrêts comptés selon le kind.
+    if (!kindValide) return 'scale.kind'
+    if (!chaineForme(value.kind as string)) return 'scale.colors'
+  } else if (value.preset === PRESET_PERSONNALISE) {
+    // Forme historique des teintes libres : sans kind, 2 = séquentielle et
+    // 3 = divergente (l'ancienne règle) ; avec kind, la forme de la chaîne.
+    if (value.kind !== undefined) {
+      if (!kindValide) return 'scale.kind'
+      if (!chaineForme(value.kind as string)) return 'scale.colors'
+    } else if (!Array.isArray(value.colors) || (value.colors.length !== 2 && value.colors.length !== 3) || !value.colors.every(isCssColor)) {
+      return 'scale.colors'
+    }
   }
   const divergente = typeEchelleDepuisPreset(
     value.preset,
     Array.isArray(value.colors) ? value.colors : undefined,
+    value.kind,
   ) === 'divergente'
   if (value.center !== undefined) {
     if (!divergente || !isColourScaleCenter(value.center)) return 'scale.center'

@@ -95,12 +95,22 @@ export type FigureColourScaleCenter =
   | { kind: 'value'; value: number }
 
 export interface FigureColourScale {
-  /** Identifiant d'un préréglage du module des échelles, ou « personnalise ». */
+  /**
+   * Identifiant du module des échelles : « chaine » pour une chaîne d'arrêts
+   * explicite (#1391), « personnalise » et les préréglages historiques
+   * (`terracotta`, `corail-indigo`…) lus en migration, résolus en chaînes.
+   */
   preset: string
+  /** Le kind d'une chaîne explicite ; absent = déduit du préréglage historique. */
+  kind?: FigureColourScaleKind
   mode: FigureColourScaleMode
   /** Nombre de classes (bornes inclusives) ; utilisé en mode classes. */
   classes: FigureColourScaleClasses
-  /** 2 couleurs (séquentielle) ou 3 (divergente) pour le préréglage « personnalise ». */
+  /**
+   * Les arrêts ordonnés de la chaîne : ≥ 2 en séquentielle (au plus 5),
+   * exactement 3 en divergente (bas, centre, haut). Absent seulement pour
+   * les préréglages historiques, résolus à la lecture.
+   */
   colors?: string[]
   /** Centre d'une divergente ; absent = milieu de l'étendue montrée. */
   center?: FigureColourScaleCenter
