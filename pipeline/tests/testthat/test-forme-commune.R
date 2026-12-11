@@ -605,6 +605,50 @@ test_that("reader refusals on tampered files and wrong target order", {
   expect_error(lire_forme_commune(p, ordre_mini, types_mini), "incomplet")
 })
 
+# --- Garde « le SQL n'énumère ni types ni Ensembles » (#1399 PR2, revue S1) --
+# Normalisation préalable : commentaires -- retirés, blancs collapsés,
+# minuscules — un CHECK multi-lignes (style des CHECK de `cell`), un
+# ALTER ... ADD CHECK ou un INSERT en milieu de ligne ne peuvent pas
+# échapper au motif. Verdict : un CHECK (inline ou ALTER) mentionnant
+# territory_type ou la colonne slug set_id (mot entier : source_set_ids
+# ne compte pas), ou un INSERT semant territory/target_set n'importe où.
+sql_v2_normalise <- function(sql) {
+  sans_commentaires <- gsub("--[^\n]*", "", sql, perl = TRUE)
+  tolower(gsub("\\s+", " ", sans_commentaires, perl = TRUE))
+}
+
+sql_v2_check_interdit <- function(sql_normalise) {
+  positions <- gregexpr("\\bcheck\\b", sql_normalise, perl = TRUE)[[1]]
+  if (length(positions) == 1L && positions[[1]] == -1L) return(FALSE)
+  caracteres <- strsplit(sql_normalise, "", fixed = TRUE)[[1]]
+  for (pos in positions) {
+    suite <- caracteres[seq.int(pos, length(caracteres))]
+    ouvrante_rel <- match("(", suite)
+    if (is.na(ouvrante_rel)) next
+    debut <- pos + ouvrante_rel - 1L
+    profondeur <- 0L
+    fin <- length(caracteres)
+    for (i in seq.int(debut, length(caracteres))) {
+      if (caracteres[[i]] == "(") profondeur <- profondeur + 1L
+      if (caracteres[[i]] == ")") {
+        profondeur <- profondeur - 1L
+        if (profondeur == 0L) { fin <- i; break }
+      }
+    }
+    expression <- substr(sql_normalise, debut, fin)
+    if (grepl("territory_type|\\bset_id\\b", expression, perl = TRUE)) {
+      return(TRUE)
+    }
+  }
+  FALSE
+}
+
+sql_v2_interdit_liste <- function(sql) {
+  norm <- sql_v2_normalise(sql)
+  grepl("\\binsert into (territory|target_set)\\b", norm, perl = TRUE) ||
+    sql_v2_check_interdit(norm)
+}
+
 test_that("v2-schema.sql seeds cellule_status and declares the §1 tables", {
   chemin <- system.file("extdata", "v2-schema.sql", package = "lusk")
   if (!nzchar(chemin)) chemin <- file.path("inst", "extdata", "v2-schema.sql")
@@ -672,11 +716,33 @@ test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
   # serait une seconde copie à garder égale ; ce contrôle la refuse.
   expect_true(grepl("UNIQUE (territory_type, territory_id)", sql,
                     fixed = TRUE))
-  lignes_sql <- readLines(chemin, warn = FALSE)
-  expect_false(any(grepl("\\bCHECK\\b", lignes_sql) &
-                     grepl("territory_type|\\bset_id\\b", lignes_sql)))
-  expect_false(any(grepl("^\\s*INSERT INTO (territory|target_set)\\b",
-                          lignes_sql, perl = TRUE)))
+  # Garde durcie (revue S1) : texte normalisé (commentaires retirés,
+  # blancs collapsés, minuscules), tout CHECK — inline ou ALTER — sur le
+  # type ou le slug, et tout INSERT de territoires/Ensembles, refusés.
+  expect_false(sql_v2_interdit_liste(sql))
+})
+
+test_that("la garde SQL types/Ensembles attrape ses contournements (revue S1)", {
+  # CHECK multi-lignes (le style des CHECK de `cell`) :
+  expect_true(sql_v2_interdit_liste(paste0(
+    "CREATE TABLE territory (territory_type text,\n",
+    "  CHECK (territory_type IN ('aav', 'uu')));")))
+  # ALTER ... ADD CHECK en minuscules :
+  expect_true(sql_v2_interdit_liste(
+    "alter table target_set add constraint x check (set_id <> '');"))
+  # INSERT en milieu de ligne, minuscules ou non :
+  expect_true(sql_v2_interdit_liste(
+    "select 1; insert into territory values (0, 'aav');"))
+  expect_true(sql_v2_interdit_liste(
+    "INSERT INTO target_set (target_set_id, set_id) VALUES (1, 'aav');"))
+  # Contrôles négatifs : source_set_ids n'est pas la colonne slug, et un
+  # commentaire nommant le motif ne compte pas (retiré à la normalisation).
+  expect_false(sql_v2_interdit_liste(paste0(
+    "CREATE TABLE cell (source_set_ids smallint[],\n",
+    "  CHECK (cardinality(source_set_ids) >= 1));")))
+  expect_false(sql_v2_interdit_liste(paste0(
+    "-- CHECK (territory_type IN ('aav')) interdit ici\n",
+    "CREATE TABLE t (a text);")))
 })
 
 test_that("R's status words are the app's CELLULE_STATUSES", {

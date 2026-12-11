@@ -357,8 +357,10 @@ le sidecar seul.
 `publish-reference` publie la référence à huit Ensembles et aux lignes
 zonage en une transaction : territoires insérés dans l'ordre des
 positions (membres en positions, format 2), `target_set` upserté par slug
-(ids préservés pour les survivants, ids frais pour les nouveaux Ensembles
-— jamais réutilisés), puis `reference_info`. Le chemin rapide compare la
+(ids préservés pour les survivants ; ids frais alloués en `max+1` sous
+le verrou pour les nouveaux Ensembles, sans réutiliser dans la même
+transaction l'id d'un slug qui vient de disparaître), puis
+`reference_info`. Le chemin rapide compare la
 version et les comptes vivants (territoires, membres, Ensembles) à ceux
 du fichier — comptes dérivés du fichier, les types zonage comptent comme
 les autres. **Un niveau qu'aucune ressource ne sert encore est accepté**
@@ -372,8 +374,8 @@ Le schéma (`v2-schema.sql`) n'énumère ni les types ni les Ensembles :
 `territory_type` est un `text` libre sous `UNIQUE (territory_type,
 territory_id)`, `target_set.set_id` un slug libre — la liste fermée vit
 uniquement dans `REFERENCE_V2_TYPES` / `REFERENCE_V2_SETS_REQUIS` (le
-contrôle sans base de `test-forme-commune.R` refuse toute seconde liste
-SQL).
+contrôle sans base de `test-forme-commune.R` refuse tout `CHECK` sur le
+type ou le slug et tout `INSERT` de territoires ou d'Ensembles).
 
 L'API v2 sert les huit Ensembles par slug sur `GET /api/v2/targets/{set}`
 (jeu inconnu — `ze` compris, qui n'est pas un niveau — en 404

@@ -11,6 +11,7 @@ The exact file → publish → API round trip against a local PostgreSQL is PR3.
 
 import copy
 import os
+import re
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -450,6 +451,30 @@ def test_targets_zonage_sets_carry_the_per_type_contract():
                       "uu_id", "uu_category_code", "bv_id",
                       "bv_category_code", "ze_id"):
             assert member[field] is None, (set_id, field)
+
+
+def test_member_fields_pin_the_v2_schema_territory_columns():
+    # #1399 PR2 revue S2 — choix Python (pas un test R lisant le tuple
+    # Python) : le DDL est l'artefact dont les deux côtés dépendent déjà,
+    # et le test R `test-forme-commune.R` épingle DDL ↔
+    # REFERENCE_V2_COLONNES ; égalité transitive Python ↔ DDL ferme donc
+    # Python ↔ R sans coupler cette suite à la syntaxe R (dont
+    # COLONNES_APPARTENANCES est composé côté descripteur). `_MEMBER_FIELDS`
+    # doit égaler les colonnes `territory` du schéma moins l'identité
+    # positionnelle (reference_position, jamais servie comme membre).
+    schema_path = (Path(__file__).resolve().parents[2] / "pipeline" / "inst"
+                   / "extdata" / "v2-schema.sql")
+    schema = schema_path.read_text(encoding="utf-8")
+    sans_commentaires = "\n".join(
+        ligne for ligne in schema.splitlines()
+        if not ligne.strip().startswith("--"))
+    bloc = re.search(r"CREATE TABLE territory \((.*?)\);",
+                     sans_commentaires, re.S).group(1)
+    bloc = re.sub(r"UNIQUE\s*\([^)]*\)", "", bloc)
+    colonnes = [entree.strip().split()[0]
+                for entree in bloc.split(",") if entree.strip()]
+    assert colonnes[0] == "reference_position"
+    assert list(v2_reads._MEMBER_FIELDS) == colonnes[1:]
 
 
 def test_targets_ze_is_not_a_territory_level():
