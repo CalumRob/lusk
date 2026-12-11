@@ -476,11 +476,12 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 #     publication en base n'est PAS une cible : `publish` reste une commande
 #     explicite de l'owner, pour que `tar_make()` n'écrive jamais en base
 #     (même discipline que `forme_reference_territoires` ci-dessus).
-# Habitat (#1361) et Démographie (#1359) ont exactement cette forme — seuls
-# le slug (préfixes des cibles), le SYMBOLE de l'agrégateur couche 1
-# (`construire_territoires_habitat` / `build_territoires`, tous deux un
-# argument : le brut du thème) et le registre des ressources varient. Une
-# seule grappe paramétrée par ces trois faits : aucun second mécanisme.
+# Habitat (#1361), Démographie (#1359) et Milieux (#1362 PR2) ont exactement
+# cette forme — seuls le slug (préfixes des cibles), le SYMBOLE de
+# l'agrégateur couche 1 (`construire_territoires_habitat` /
+# `build_territoires` / `construire_territoires_milieux`, tous un argument :
+# le brut du thème) et le registre des ressources varient. Une seule grappe
+# paramétrée par ces trois faits : aucun second mécanisme.
 # Économie (#1360 PR2, Q-E6) : son agrégateur couche 1b a besoin, outre le
 # brut, de la base EPCI et des artefacts épinglés EGSS / NAF→A17 — des
 # entrées SUPPLÉMENTAIRES NOMMÉES (`entrees_agregateur`, liste nommée de
@@ -497,7 +498,13 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # n'existent plus : leurs descripteurs déclarent le trait
 # `forme_commune_v2` et `grappe_theme` les saute (#1361 PR3, #1359 PR3,
 # #1360 PR3 — pour l'économie, trait et suppression du seam `publier` sont
-# atomiques, cf. theme_economie()). Aucune cible de publication en base.
+# atomiques, cf. theme_economie()). Milieux garde son payload classique
+# jusqu'à PR3 (#1362) : ses formes v2 sont câblées À CÔTÉ, sans entrée
+# supplémentaire — l'agrégateur ne lit que `brut_milieux`, dont les
+# entrées du manifeste (archives OCS-GE/patchs, base EPCI) sont déjà
+# suivies par `fichiers_milieux`, exactement comme pour payload_milieux
+# (deux lectures géométriques hors manifeste préexistantes ne le sont
+# pas, cf. design #1362 §2.3). Aucune cible de publication en base.
 # Chaque grappe n'est câblée que quand son slug est dans le run
 # (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
 # restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
@@ -1069,6 +1076,31 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
   list()
 }
 
+# #1362 PR2 : les formes communes milieux, même grappe partagée —
+# seulement quand milieux est dans le run. Agrégateur couche 1 :
+# `construire_territoires_milieux(brut_milieux)` — la sortie couche 1
+# existante de theme_milieux.R, appelée par symbole sur le seul brut,
+# aucun nouveau calcul, aucune entrée supplémentaire tracée : les
+# lectures de cache impliquées vivent en amont, dans
+# `construire_donnees_milieux` (la construction de `brut_milieux`).
+# Les entrées du manifeste (archives OCS-GE et leurs patchs
+# correctifs M2 — dont le refus bruyant d'une archive patch attendue
+# absente —, base EPCI, série historique, CONSOENAF) sont suivies par
+# `fichiers_milieux`, comme pour `payload_milieux` ; deux lectures
+# hors manifeste préexistantes (communes_limites.geojson,
+# table_passage_annuelle_2025.zip) ne sont PAS suivies par targets
+# (design #1362 §2.3, hors périmètre de PR2, inchangées ici). Le
+# descripteur ne déclare pas encore le trait `forme_commune_v2` :
+# payload_milieux reste câblé jusqu'à PR3 ; aucune cible de
+# publication en base.
+grappes_milieux_formes <- if ("milieux" %in% names(THEMES_RUN)) {
+  grappe_formes_communes("milieux",
+                         as.name("construire_territoires_milieux"),
+                         RESSOURCES_MILIEUX)
+} else {
+  list()
+}
+
 # `paste0("verif_", character(0))` recyclerait le préfixe en une cible
 # « verif_ » inexistante (#1109) : un thème sans verrou n'a AUCUNE dépendance
 # de ce type. Le même helper sert au thème Programmes du run complet.
@@ -1141,6 +1173,7 @@ list(
   grappes_habitat_formes,
   grappes_demographie_formes,
   grappes_economie_formes,
+  grappes_milieux_formes,
   verifications,
   publication_programmes
 )
