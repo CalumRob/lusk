@@ -86,6 +86,11 @@ ZONAGES_APPARTENANCE <- list(
     # territoire) — une seule déclaration, pilote lignes zonage du
     # producteur, contrat du validateur et intégrité typée.
     niveau = "aav",
+    # Feuille zonage (#1399) : la même base épinglée porte la liste des
+    # zones (code → libellé), l'en-tête à la ligne 6 comme la composition.
+    feuille_zones = "AAV2020",
+    colonne_libelle_zone = "LIBAAV2020",
+    skip_zones = 5L,
     format_code = "^[0-9]{3}$",
     domaine_categorie = c("11", "12", "13", "20", "30"),
     code_requis = FALSE,
@@ -120,6 +125,9 @@ ZONAGES_APPARTENANCE <- list(
     colonne_sortie_id = "uu_id",
     colonne_sortie_categorie = "uu_category_code",
     niveau = "uu",
+    feuille_zones = "UU2020",
+    colonne_libelle_zone = "LIBUU2020",
+    skip_zones = 5L,
     format_code = "^[0-9]{5}$",
     domaine_categorie = c("B", "C", "H", "I"),
     code_requis = FALSE,
@@ -154,6 +162,9 @@ ZONAGES_APPARTENANCE <- list(
     colonne_sortie_id = "bv_id",
     colonne_sortie_categorie = "bv_category_code",
     niveau = "bv",
+    feuille_zones = "BV2022",
+    colonne_libelle_zone = "LIBBV2022",
+    skip_zones = 5L,
     format_code = FORMAT_CODE_COMMUNE,
     domaine_categorie = c("00", "11", "12", "20"),
     code_requis = TRUE,
@@ -190,6 +201,9 @@ ZONAGES_APPARTENANCE <- list(
     colonne_sortie_categorie = NA_character_,
     # ZE : appartenance communale seulement, aucun niveau (#1399).
     niveau = NA_character_,
+    feuille_zones = NA_character_,
+    colonne_libelle_zone = NA_character_,
+    skip_zones = NA_integer_,
     format_code = "^[0-9]{4}$",
     domaine_categorie = character(0),
     code_requis = TRUE,
@@ -260,8 +274,11 @@ MANIFEST_APPARTENANCES <- tibble::tibble(
 # ajouter un pour fabriquer un fixture. La preuve sur les épingles réelles
 # est celle de PR3 ; les erreurs d'identité du seam (fichier absent,
 # empreinte fausse) sont couvertes ici même.
-lire_appartenance <- function(descripteur, cache,
-                              sha256 = descripteur$sha256) {
+# L'extraction du membre xlsx du zip épinglé : LE seam d'accès aux octets,
+# partagé composition (#1397) et feuilles zonage (#1399) — une seule
+# vérification d'empreinte, une seule extraction jamais-écraser.
+extraire_membre_appartenance <- function(descripteur, cache,
+                                         sha256 = descripteur$sha256) {
   chemin_zip <- file.path(cache, descripteur$fichier)
   if (!file.exists(chemin_zip)) {
     stop("Appartenance ", descripteur$id, " introuvable : fichier épinglé ",
@@ -286,6 +303,12 @@ lire_appartenance <- function(descripteur, cache,
     stop("Appartenance ", descripteur$id, " invalide : membre ",
          descripteur$membre, " absent du zip épinglé.", call. = FALSE)
   }
+  chemin_xlsx
+}
+
+lire_appartenance <- function(descripteur, cache,
+                              sha256 = descripteur$sha256) {
+  chemin_xlsx <- extraire_membre_appartenance(descripteur, cache, sha256)
   readxl::read_excel(chemin_xlsx, sheet = descripteur$feuille,
                      skip = descripteur$skip, col_types = "text")
 }
@@ -296,6 +319,136 @@ lire_appartenances <- function(cache) {
   stats::setNames(
     lapply(ZONAGES_APPARTENANCE, function(d) lire_appartenance(d, cache)),
     vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"))
+}
+
+# lire_zones_appartenance --------------------------------------------------------
+# Le seam xlsx des feuilles ZONAGE (#1399) : même zip épinglé, même
+# vérification d'empreinte (via `extraire_membre_appartenance()`), autre
+# feuille du même classeur — la liste des zones du zonage (code, libellé).
+# Un zonage sans niveau (ZE) n'a pas de feuille zonage à lire : refus nommé.
+lire_zones_appartenance <- function(descripteur, cache,
+                                    sha256 = descripteur$sha256) {
+  if (is.na(descripteur$niveau)) {
+    stop("Appartenance ", descripteur$id, " : zonage sans niveau, aucune ",
+         "feuille zonage (#1399) — seul un niveau se lit ainsi.",
+         call. = FALSE)
+  }
+  chemin_xlsx <- extraire_membre_appartenance(descripteur, cache, sha256)
+  readxl::read_excel(chemin_xlsx, sheet = descripteur$feuille_zones,
+                     skip = descripteur$skip_zones, col_types = "text")
+}
+
+# Les feuilles zonage brutes des seuls zonages-niveaux, nommées par id.
+lire_zones_appartenances <- function(cache) {
+  zonages_niveau <- Filter(function(d) !is.na(d$niveau), ZONAGES_APPARTENANCE)
+  stats::setNames(
+    lapply(zonages_niveau, function(d) lire_zones_appartenance(d, cache)),
+    vapply(zonages_niveau, `[[`, "", "id"))
+}
+
+# normaliser_zones_appartenance --------------------------------------------------
+# LE normaliseur pur d'une feuille zonage : aucune lecture de fichier. La
+# feuille est NATIONALE (AAV 700 lignes dont le hors `000`, UU 2 568, BV
+# 1 707 — constat sur les fichiers réels) : seules les zones RETENUES (≥1
+# commune membre de la référence, calculées par l'appelant) sortent, dans
+# l'ordre du code. Le code sentinelle hors de l'AAV (`000`) est écarté par
+# la règle du descripteur, jamais publié comme zone. Un code retenu absent
+# de la feuille est une épingle cassée — refus nommé. Les lignes
+# entièrement vides (fin de feuille) sont écartées ; tout le reste se
+# valide (format du descripteur, doublon, libellé non vide).
+normaliser_zones_appartenance <- function(brut, descripteur, codes_retenus) {
+  prefixe <- paste0("Zones ", descripteur$id, " invalides : ")
+  echouer <- function(...) stop(prefixe, ..., call. = FALSE)
+  if (!is.data.frame(brut)) {
+    echouer("feuille zonage brute attendue (tableau de la feuille).")
+  }
+  requis <- c(descripteur$colonne_code, descripteur$colonne_libelle_zone)
+  manquantes <- setdiff(requis, names(brut))
+  if (length(manquantes) > 0L) {
+    echouer("colonne(s) absente(s) : ", paste(manquantes, collapse = ", "), ".")
+  }
+  codes_retenus <- unique(trimws(as.character(codes_retenus)))
+  codes_retenus <- codes_retenus[!is.na(codes_retenus) & nzchar(codes_retenus)]
+  if (length(codes_retenus) == 0L) {
+    echouer("aucun code zonage retenu (aucune commune membre).")
+  }
+  codes <- trimws(as.character(brut[[descripteur$colonne_code]]))
+  libelles <- trimws(as.character(brut[[descripteur$colonne_libelle_zone]]))
+  vide <- (is.na(codes) | !nzchar(codes)) & (is.na(libelles) | !nzchar(libelles))
+  codes <- codes[!vide]
+  libelles <- libelles[!vide]
+  if (anyDuplicated(codes)) {
+    echouer("code zonage en doublon : ",
+            paste(unique(codes[duplicated(codes)]), collapse = ", "), ".")
+  }
+  mal_formes <- codes[!grepl(descripteur$format_code, codes)]
+  if (length(mal_formes) > 0L) {
+    echouer("code zonage mal formé : ",
+            paste(unique(mal_formes), collapse = ", "), ".")
+  }
+  sans_libelle <- is.na(libelles) | !nzchar(libelles)
+  if (any(sans_libelle)) {
+    echouer("libellé zonage absent pour : ",
+            paste(codes[sans_libelle], collapse = ", "), ".")
+  }
+  # État hors : le sentinelle du fichier n'est jamais une zone publiée.
+  est_hors <- appartenance_hors(descripteur, codes)
+  codes <- codes[!est_hors]
+  libelles <- libelles[!est_hors]
+  absents <- setdiff(codes_retenus, codes)
+  if (length(absents) > 0L) {
+    echouer("code(s) retenu(s) absent(s) de la feuille zonage : ",
+            paste(sort(absents), collapse = ", "),
+            " — une épingle sans sa zone est cassée.")
+  }
+  retenus <- codes %in% codes_retenus
+  ordre <- order(codes[retenus], method = "radix")
+  tibble::tibble(code = codes[retenus][ordre],
+                 libelle = libelles[retenus][ordre])
+}
+
+# ajouter_zones_reference ----------------------------------------------------------
+# Les lignes zonage du squelette (#1399), UNE boucle sur le descripteur :
+# pour chaque zonage-niveau, les codes retenus sont ceux portés par les
+# communes du squelette APRÈS classifications (colonne de sortie du
+# descripteur) — le périmètre breton est dérivé des membres, jamais d'un
+# filtre départemental sur la feuille (la feuille ne porte pas de DEP).
+# Chaque ligne zonage porte code/nom/type ; tout le reste (département,
+# EPCI, classifications, appartenances) est NA — contrat du validateur.
+# Une entrée brute absente pour un zonage-niveau est un refus nommé.
+ajouter_zones_reference <- function(squelette, bruts_zones) {
+  if (!is.list(bruts_zones) || is.data.frame(bruts_zones)) {
+    stop("Zones de référence invalides : liste des feuilles zonage attendue.",
+         call. = FALSE)
+  }
+  for (d in ZONAGES_APPARTENANCE) {
+    if (is.na(d$niveau)) next
+    if (!(d$id %in% names(bruts_zones))) {
+      stop("Zones de référence invalides : feuille zonage absente pour ",
+           d$id, " — un niveau sans sa feuille ne se construit pas.",
+           call. = FALSE)
+    }
+    if (!(d$colonne_sortie_id %in% names(squelette) &&
+          "type" %in% names(squelette))) {
+      stop("Zones de référence invalides (", d$id, ") : colonne « ",
+           d$colonne_sortie_id, " » absente du squelette — appliquer les ",
+           "appartenances avant les zones.", call. = FALSE)
+    }
+    retenus <- unique(as.character(
+      squelette[[d$colonne_sortie_id]][squelette$type == "commune"]))
+    zones <- normaliser_zones_appartenance(bruts_zones[[d$id]], d, retenus)
+    lignes <- stats::setNames(
+      lapply(squelette, function(colonne) {
+        rep(NA_character_, nrow(zones))
+      }), names(squelette))
+    lignes$code <- zones$code
+    lignes$nom <- zones$libelle
+    lignes$type <- d$niveau
+    squelette <- dplyr::bind_rows(
+      squelette,
+      tibble::as_tibble(lignes, .name_repair = "minimal"))
+  }
+  squelette
 }
 
 # normaliser_appartenance ---------------------------------------------------------

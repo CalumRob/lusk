@@ -576,3 +576,141 @@ test_that("le seam xlsx refuse un fichier épinglé absent ou une empreinte faus
   # Le seam borné des tests désactive le pin EXPLICITEMENT, jamais par défaut.
   expect_error(lire_appartenance(d, cache, sha256 = NULL), "membre|zip|Excel|sheet")
 })
+
+# --- Feuilles zonage (#1399 PR1) -------------------------------------------------
+# Fixtures en forme RÉELLE des feuilles zonage INSEE (skip=5 lu) : colonnes
+# code + LIBxxx + tranches + NB_COM, la ligne hors AAV 000 (« Commune hors
+# attraction des villes »), une zone non bretonne présente dans la feuille
+# nationale mais hors périmètre retenu, et un code BV corse 2A004.
+
+brut_zones1399 <- function(id) {
+  d <- descripteur_appartenance(id)
+  brut <- switch(id,
+    aav2020 = tibble::tibble(
+      AAV2020 = c("000", "042", "520", "999"),
+      LIBAAV2020 = c("Commune hors attraction des villes", "Brest",
+                     "Lamballe", "Zone lointaine (fixture)"),
+      TAAV2017 = c("0", "5", "4", "1"),
+      TDAAV2017 = c("00", "50", "42", "10"),
+      NB_COM = c("8897", "100", "20", "3")),
+    uu2020 = tibble::tibble(
+      UU2020 = c("22351", "29301", "75001"),
+      LIBUU2020 = c("Lamballe", "Brest", "Paris (fixture)"),
+      TUU2017 = c("2", "1", "1"),
+      TDUU2017 = c("21", "11", "11"),
+      TYPE_UU2020 = c("3", "4", "4"),
+      NB_COM = c("6", "30", "300")),
+    bv2022 = tibble::tibble(
+      BV2022 = c("22001", "22119", "29019", "2A004", "75001"),
+      LIBBV2022 = c("Allineuc", "Lamballe", "Brest", "Ajaccio (fixture)",
+                    "Paris (fixture)"),
+      TYPE_BV2022 = c("11", "2", "3", "2", "3"),
+      NB_COM = c("4", "8", "12", "9", "40")))
+  brut
+}
+
+test_that("le descripteur déclare le niveau et la feuille zonage de chaque géographie", {
+  par_id <- stats::setNames(ZONAGES_APPARTENANCE,
+                            vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"))
+  expect_identical(par_id$aav2020$niveau, "aav")
+  expect_identical(par_id$uu2020$niveau, "uu")
+  expect_identical(par_id$bv2022$niveau, "bv")
+  expect_identical(par_id$ze2020$niveau, NA_character_)
+  expect_identical(par_id$aav2020$feuille_zones, "AAV2020")
+  expect_identical(par_id$uu2020$feuille_zones, "UU2020")
+  expect_identical(par_id$bv2022$feuille_zones, "BV2022")
+  expect_identical(par_id$aav2020$colonne_libelle_zone, "LIBAAV2020")
+  expect_identical(par_id$uu2020$colonne_libelle_zone, "LIBUU2020")
+  expect_identical(par_id$bv2022$colonne_libelle_zone, "LIBBV2022")
+  # Un seul niveau par type de la référence, porté par le descripteur.
+  niveaux <- vapply(ZONAGES_APPARTENANCE, function(d) d$niveau, NA_character_)
+  expect_identical(niveaux[!is.na(niveaux)], c("aav", "uu", "bv"))
+})
+
+test_that("normaliser_zones_appartenance retient les codes membres, écarte le hors", {
+  aav <- normaliser_zones_appartenance(
+    brut_zones1399("aav2020"), descripteur_appartenance("aav2020"),
+    c("520", "042"))
+  # Tri par code, hors 000 écarté, zone non retenue (999) absente.
+  expect_identical(aav$code, c("042", "520"))
+  expect_identical(aav$libelle, c("Brest", "Lamballe"))
+
+  bv <- normaliser_zones_appartenance(
+    brut_zones1399("bv2022"), descripteur_appartenance("bv2022"),
+    c("2A004", "22001"))
+  expect_identical(bv$code, c("22001", "2A004"))
+  expect_identical(bv$libelle, c("Allineuc", "Ajaccio (fixture)"))
+
+  # Un code retenu absent de la feuille : épingle cassée, refus nommé.
+  expect_error(normaliser_zones_appartenance(
+    brut_zones1399("uu2020"), descripteur_appartenance("uu2020"), "35401"),
+    "absent\\(s\\) de la feuille zonage")
+  # Doublon, libellé vide, code mal formé : refus.
+  brut_doublon <- brut_zones1399("aav2020")
+  brut_doublon$AAV2020[[4]] <- "042"
+  expect_error(normaliser_zones_appartenance(
+    brut_doublon, descripteur_appartenance("aav2020"), "042"),
+    "en doublon")
+  brut_vide <- brut_zones1399("bv2022")
+  brut_vide$LIBBV2022[[1]] <- ""
+  expect_error(normaliser_zones_appartenance(
+    brut_vide, descripteur_appartenance("bv2022"), "22001"),
+    "libellé zonage absent")
+  brut_malforme <- brut_zones1399("uu2020")
+  brut_malforme$UU2020[[1]] <- "2235"
+  expect_error(normaliser_zones_appartenance(
+    brut_malforme, descripteur_appartenance("uu2020"), "22351"),
+    "mal formé")
+  # Colonne de libellé absente : refus.
+  expect_error(normaliser_zones_appartenance(
+    brut_zones1399("bv2022")[, "BV2022", drop = FALSE],
+    descripteur_appartenance("bv2022"), "22001"),
+    "colonne")
+})
+
+test_that("ajouter_zones_reference pose les lignes zonage du squelette classifié", {
+  squelette <- tibble::tibble(
+    code = c("22001", "22002", "29001", "29083", "53"),
+    nom = c("Allineuc", "Andel", "Brest", "Île-de-Sein", "Bretagne"),
+    type = c("commune", "commune", "commune", "commune", "region"),
+    departement = c("22", "22", "29", "29", NA),
+    epci = c("200000001", "200000001", NA, NA, NA),
+    aav_id = c("520", NA, "042", NA, NA),
+    uu_id = c("22351", NA, "29301", NA, NA),
+    bv_id = c("22001", "22119", "29019", "22001", NA),
+    ze_id = c("5305", "5305", "5303", "5303", NA)
+  )
+  bruts <- list(aav2020 = brut_zones1399("aav2020"),
+                uu2020 = brut_zones1399("uu2020"),
+                bv2022 = brut_zones1399("bv2022"))
+  avec_zones <- ajouter_zones_reference(squelette, bruts)
+  zonages <- avec_zones[avec_zones$type %in% c("aav", "uu", "bv"), ]
+  expect_identical(paste(zonages$type, zonages$code),
+                   c("aav 042", "aav 520", "uu 22351", "uu 29301",
+                     "bv 22001", "bv 22119", "bv 29019"))
+  expect_identical(zonages$nom,
+                   c("Brest", "Lamballe", "Lamballe", "Brest",
+                     "Allineuc", "Lamballe", "Brest"))
+  # Contrat : département/EPCI NULL, appartenances NULL sur les zonages.
+  expect_true(all(is.na(zonages$departement)))
+  expect_true(all(is.na(zonages$epci)))
+  expect_true(all(is.na(zonages$aav_id)))
+  expect_true(all(is.na(zonages$bv_id)))
+  # Aucune ligne ZE : la ZE n'est pas un niveau.
+  expect_false(any(avec_zones$type == "ze"))
+  # Feuille absente pour un niveau : refus nommé.
+  expect_error(ajouter_zones_reference(squelette, bruts["aav2020"]),
+               "feuille zonage absente")
+})
+
+test_that("le lecteur zonage refuse un zonage sans niveau et un zip absent", {
+  cache <- tempfile("cache-zones-")
+  dir.create(cache, recursive = TRUE)
+  on.exit(unlink(cache, recursive = TRUE), add = TRUE)
+  expect_error(lire_zones_appartenance(descripteur_appartenance("ze2020"),
+                                       cache),
+               "sans niveau")
+  expect_error(lire_zones_appartenance(descripteur_appartenance("bv2022"),
+                                       cache),
+               "introuvable")
+})
