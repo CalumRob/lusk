@@ -5,6 +5,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
+import fs from 'node:fs'
+import path from 'node:path'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import { valeurPoliceNormalisee } from '@/cahier/fonts'
@@ -264,6 +266,25 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
     })
     expect(idxPolice).toBe(idxTaille + 1)
   })
+
+  it('le panneau taille suit son bouton dans le flux principal, avant la section Figure (#1400 r5)', async () => {
+    const w = monterToolbar({ isFigure: true })
+    await w.find('[aria-label="Taille du texte"]').trigger('click')
+    const panel = w.find('[data-taille-option="10"]').element.closest('.ed-panel') as HTMLElement
+    const main = w.find('.ed-toolbar__main').element
+    expect(panel.parentElement).toBe(main)
+    const enfants = [...main.children]
+    const idxPanel = enfants.indexOf(panel)
+    const idxGroupe = enfants.findIndex((el) => el.querySelector?.('[aria-label="Taille du texte"]'))
+    expect(idxPanel).toBe(idxGroupe + 1)
+    expect(w.find('.ed-toolbar__context--figure').element.contains(panel)).toBe(false)
+    // Grille fixe : 5 colonnes, donc deux rangées pour les 10 tailles.
+    const grille = panel.querySelector('.ed-size-grid')
+    expect(grille).not.toBeNull()
+    expect(grille!.querySelectorAll('[data-taille-option]')).toHaveLength(10)
+    const src = fs.readFileSync(path.resolve(__dirname, '../atelier/EditorToolbar.vue'), 'utf8')
+    expect(src).toMatch(/\.ed-size-grid\s*\{[^}]*grid-template-columns:\s*repeat\(5/)
+  })
 })
 
 describe('Boîte à outils — interligne (#1400)', () => {
@@ -277,6 +298,19 @@ describe('Boîte à outils — interligne (#1400)', () => {
     expect(bouton.attributes('title')).toBe('Interligne')
     expect(bouton.classes()).toContain('ed-btn')
     expect(bouton.find('svg').exists()).toBe(true)
+  })
+
+  it('le panneau interligne suit son groupe dans le flux principal, avant la section Figure (#1400 r5)', async () => {
+    const w = monterToolbar({ isFigure: true })
+    await w.find('[aria-label="Interligne"]').trigger('click')
+    const panel = w.find('[data-interligne-option="1.5"]').element.closest('.ed-panel') as HTMLElement
+    const main = w.find('.ed-toolbar__main').element
+    expect(panel.parentElement).toBe(main)
+    const enfants = [...main.children]
+    const idxPanel = enfants.indexOf(panel)
+    const idxGroupe = enfants.findIndex((el) => el.querySelector?.('[aria-label="Justifier"]'))
+    expect(idxPanel).toBe(idxGroupe + 1)
+    expect(w.find('.ed-toolbar__context--figure').element.contains(panel)).toBe(false)
   })
 
   it('le panneau énumère l’échelle, marque la valeur courante et émet le choix', async () => {

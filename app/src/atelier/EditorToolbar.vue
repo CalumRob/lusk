@@ -430,6 +430,13 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn" :aria-pressed="ouvert === 'fontSize'" aria-haspopup="true" :aria-expanded="ouvert === 'fontSize'" :title="TAILLE_TEXTE_LABEL" :aria-label="TAILLE_TEXTE_LABEL" @mousedown.prevent @click="basculer('fontSize')"><ALargeSmall :size="16" /></button>
       </div>
 
+      <div v-if="ouvert === 'fontSize'" class="ed-panel" role="group" :aria-label="TAILLE_TEXTE_LABEL">
+        <span class="ed-panel__label">{{ TAILLE_TEXTE_LABEL }}</span>
+        <div class="ed-size-grid">
+          <button v-for="px in TAILLES_TEXTE" :key="px" type="button" class="ed-btn ed-btn--text" :data-taille-option="px" :aria-pressed="tailleCourante === px" :title="tailleTexteLabel(px)" :aria-label="tailleTexteLabel(px)" @mousedown.prevent @click="pick(() => emit('setFontSize', px))">{{ px }}</button>
+        </div>
+      </div>
+
       <div class="ed-group ed-font" :aria-label="POLICE_LABEL">
         <select class="ed-font__select" :value="fontFamily ?? ''" :title="POLICE_LABEL" :aria-label="POLICE_LABEL" @change="onFontFamilyChange">
           <option value="" :style="{ fontFamily: 'inherit' }"></option>
@@ -443,6 +450,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'right'" title="Aligner à droite" aria-label="Aligner à droite" @mousedown.prevent @click="emit('setTextAlign', 'right')"><AlignRight :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'justify'" title="Justifier" aria-label="Justifier" @mousedown.prevent @click="emit('setTextAlign', 'justify')"><AlignJustify :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="ouvert === 'lineHeight'" aria-haspopup="true" :aria-expanded="ouvert === 'lineHeight'" :title="INTERLIGNE_LABEL" :aria-label="INTERLIGNE_LABEL" @mousedown.prevent @click="basculer('lineHeight')"><LetterText :size="16" /></button>
+      </div>
+
+      <div v-if="ouvert === 'lineHeight'" class="ed-panel" role="group" :aria-label="INTERLIGNE_LABEL">
+        <span class="ed-panel__label">{{ INTERLIGNE_LABEL }}</span>
+        <div class="ed-group">
+          <button type="button" class="ed-btn ed-btn--text" data-interligne-option="" :aria-pressed="!lineHeightMixed && !lineHeight" :title="interligneLabel(null)" :aria-label="interligneLabel(null)" @mousedown.prevent @click="pick(() => emit('setLineHeight', null))">{{ INTERLIGNE_AUCUNE_LABEL }}</button>
+          <button v-for="lh in INTERLIGNES" :key="lh" type="button" class="ed-btn ed-btn--text" :data-interligne-option="lh" :aria-pressed="!lineHeightMixed && lineHeight === lh" :title="interligneLabel(lh)" :aria-label="interligneLabel(lh)" @mousedown.prevent @click="pick(() => emit('setLineHeight', lh))">{{ lh.replace('.', ',') }}</button>
+        </div>
       </div>
 
       <div class="ed-group">
@@ -837,21 +852,6 @@ const encodingLabel = (enc: FigureEncoding): string => {
       </div>
     </div>
 
-    <div v-if="ouvert === 'fontSize'" class="ed-panel" role="group" :aria-label="TAILLE_TEXTE_LABEL">
-      <span class="ed-panel__label">{{ TAILLE_TEXTE_LABEL }}</span>
-      <div class="ed-group">
-        <button v-for="px in TAILLES_TEXTE" :key="px" type="button" class="ed-btn ed-btn--text" :data-taille-option="px" :aria-pressed="tailleCourante === px" :title="tailleTexteLabel(px)" :aria-label="tailleTexteLabel(px)" @mousedown.prevent @click="pick(() => emit('setFontSize', px))">{{ px }}</button>
-      </div>
-    </div>
-
-    <div v-if="ouvert === 'lineHeight'" class="ed-panel" role="group" :aria-label="INTERLIGNE_LABEL">
-      <span class="ed-panel__label">{{ INTERLIGNE_LABEL }}</span>
-      <div class="ed-group">
-        <button type="button" class="ed-btn ed-btn--text" data-interligne-option="" :aria-pressed="!lineHeightMixed && !lineHeight" :title="interligneLabel(null)" :aria-label="interligneLabel(null)" @mousedown.prevent @click="pick(() => emit('setLineHeight', null))">{{ INTERLIGNE_AUCUNE_LABEL }}</button>
-        <button v-for="lh in INTERLIGNES" :key="lh" type="button" class="ed-btn ed-btn--text" :data-interligne-option="lh" :aria-pressed="!lineHeightMixed && lineHeight === lh" :title="interligneLabel(lh)" :aria-label="interligneLabel(lh)" @mousedown.prevent @click="pick(() => emit('setLineHeight', lh))">{{ lh.replace('.', ',') }}</button>
-      </div>
-    </div>
-
     <div v-if="ouvert === 'table'" class="ed-panel" role="group" aria-label="Insérer un tableau">
       <span class="ed-panel__label">Insérer un tableau</span>
       <label class="ed-pop__row">Lignes <input type="number" min="1" max="10" v-model.number="rows" /></label>
@@ -979,6 +979,11 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-font__select { min-height: 32px; max-width: 160px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-font__select option { font-size: 14px; }
 .ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
+/* Panneau ouvert depuis le flux principal : sa propre rangée, sous son bouton (#1400 r5). */
+.ed-toolbar__main > .ed-panel { flex: 1 1 100%; }
+/* Tailles du texte : grille fixe 5 colonnes = deux rangées dans les 210 px de la boîte (#1400 r5). */
+.ed-size-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 210px; max-width: 100%; }
+.ed-size-grid .ed-btn { min-width: 0; padding: 0 2px; }
 .ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-panel--colors { align-items: flex-start; }
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }
@@ -1022,6 +1027,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
   .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }
   .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-panel { flex: 0 0 auto; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); padding: 0 0 0 8px; max-width: 320px; }
+  .ed-toolbar__main > .ed-panel { flex: 0 0 auto; }
   .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-btn { min-height: 44px; min-width: 44px; }
   .ed-scale { width: 100%; }
