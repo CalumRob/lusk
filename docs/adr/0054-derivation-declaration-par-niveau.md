@@ -37,39 +37,53 @@ lies is worse than none.
    territorial reference) to how that level's figure was obtained. No
    default anywhere in code, no inheritance between levels.
 2. **Closed vocabulary — four terms, named for their inputs:**
-   - `source` — the source publishes at this level; the figure is the
-     source's for this territory. **Gloss (settles design-note finding
-     D3, #1360):** summation over the resource's own *coordinate cells*
-     (NAF divisions, APET × establishment-size band, age brackets) is the
-     resource's **definition**, present at every level, and is **not** a
-     derivation. The field answers "where did *this territory's* figure
-     come from", not "what arithmetic ran last". Hence `effectifs_salaries`
-     at commune is `source` even though the producer sums divisions.
+   - `source` — the source **publishes this figure for this territory**.
+     **Gloss (settles design-note finding D3, #1360, amended in review):**
+     summation over the resource's own *coordinate cells* (NAF divisions,
+     APET × establishment-size band, age brackets — axes of the **same**
+     territory) is the resource's **definition**, present at every level,
+     and is **not** a derivation. The field answers "where did *this
+     territory's* figure come from", not "what arithmetic ran last".
+     Hence `effectifs_salaries` at commune is `source` even though the
+     producer sums divisions.
    - `sum` — sum over the member **communes** of that territory's figure.
      Never over an intermediate level: a département is a sum of
      communes, not of EPCIs.
    - `weighted_mean` — mean over member communes with the **declared
      weight** (`weight` required, e.g. `population`).
-   - `repool` — recomputed from a **declared finer grain** (`grain`
-     required) because the statistic does not compose: `prix_m2` from raw
-     DVF transactions (`dvf_transactions`) at every aggregated level,
-     AEDAR presets from address rows (`address_rows`).
-   One declaration of the vocabulary in code (`MODES_DERIVATION` in
-   `forme_commune.R`), consumed by the validator; an invented term, a
+   - `repool` — recomputed from a **declared finer row grain** (`grain`
+     required) at **every** level where the producer calculates the
+     figure from finer rows than the territory, commune included:
+     `prix_m2` from raw DVF transactions (`dvf_transactions`) — a source
+     publishes transactions, not commune medians — AEDAR presets from
+     address rows (`address_rows`). Rows are a finer observation grain;
+     cells are an axis of the same territory. The two are different.
+   One table in code (`DERIVATIONS_MODES` in `forme_commune.R`: mode →
+   required/forbidden fields) drives the validator, the JSON reader and
+   the builder helpers — no second list anywhere; an invented term, a
    `weighted_mean` without a weight, or a `repool` without a grain fails.
-3. **Completeness is machine-checked.** `ecrire_forme_commune()` refuses
-   a descriptor that fills a level without declaring its derivation
-   there, and refuses a declaration for a level outside the filled set.
-   The check runs against the types of the actual targets (always
-   supplied by the graph and by `publish`, and again on the DB reader),
-   never guessed from codes. This is the property a default cannot have,
-   and it replaces audit-by-discipline.
+3. **Completeness is machine-checked, unconditionally.**
+   `ecrire_forme_commune()` refuses a descriptor that fills a level
+   without declaring its derivation there, and refuses a declaration for
+   a level outside the filled set. The target types are a **required**
+   argument at every entry point (`types_cibles`, no default): a caller
+   that omits the context fails loudly (missing argument), never
+   silently skips the check. In production the types come from the
+   reference itself (the graph's jeu, `publish`'s live DB reference,
+   the DB reader's set membership) — never guessed from codes, never
+   merely asserted by the caller where a reference is available. This
+   is the property a default cannot have, and it replaces
+   audit-by-discipline.
 4. **No value changes in this slice.** The audit of the 14 existing
    resources (habitat 7, démographie 7) declares what the code does
    today: démographie and the habitat RP stock are pipeline sums of
    communes (`source` at commune, `sum` above); `prix_m2` and the two
-   DPE resources re-pool rows at aggregated levels (`repool`); no
-   current resource uses `weighted_mean`. `prix_m2` is the standing
+   DPE resources re-pool rows at **every** level, commune included
+   (`repool` — the source publishes transactions/DPE rows, not figures
+   per territory); no current resource uses `weighted_mean`. The
+   builder helpers declare only the levels the resource actually fills
+   (passed from its jeu), so a future type is opted into per resource,
+   never inherited by all. `prix_m2` is the standing
    counter-example that justifies the no-default rule and belongs in
    every future producer's review checklist.
 5. **One helper per derivation.** Resources needing the same derivation
@@ -108,6 +122,7 @@ lies is worse than none.
   commune included — while the RP/démographie sums include them at
   département/région. Fixing it would change published values, which
   this declaration slice forbids; it needs its own owner decision.
-- The two DPE resources declare `repool` although weights compose: the
-  producer genuinely re-sums DPE rows per territory rather than summing
-  commune weights, and the declaration states today's mechanism.
+- The two DPE resources (and `prix_m2`) declare `repool` at commune too:
+  the producer genuinely calculates their figures from finer rows
+  (DPE diagnostics, DVF transactions) at every level, and the
+  declaration states today's mechanism.

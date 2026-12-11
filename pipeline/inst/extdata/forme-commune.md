@@ -93,15 +93,19 @@ déclaration dans le code : `MODES_DERIVATION`, `forme_commune.R`) :
 
 | mode | sens |
 |---|---|
-| `source` | la source publie à ce niveau ; le chiffre est celui de la source pour ce territoire |
+| `source` | la source **publie ce chiffre pour ce territoire** |
 | `sum` | somme des chiffres des **communes membres** du territoire — jamais d'un niveau intermédiaire : un département est la somme de ses communes, pas de ses EPCI |
 | `weighted_mean` | moyenne sur les communes membres, pondérée par le poids déclaré (`weight`, requis) |
-| `repool` | recalculé depuis un grain plus fin déclaré (`grain`, requis) parce que la statistique ne se compose pas : `prix_m2` depuis les transactions DVF brutes, presets AEDAR depuis les lignes d'adresses (`address_rows`) |
+| `repool` | recalculé depuis un grain de lignes plus fin déclaré (`grain`, requis), à **tous les niveaux** où le producteur calcule depuis des lignes plus fines que le territoire, commune comprise : `prix_m2` depuis les transactions DVF brutes, presets AEDAR depuis les lignes d'adresses (`address_rows`) |
 
-Précision de lecture (`source`) : la sommation sur les cellules-coordonnées
-propres de la ressource (divisions NAF, APET × tranche d'effectifs,
-tranches d'âge) est la **définition** de la ressource, présente à tous les
-niveaux, et n'est pas une dérivation. Le champ répond à « d'où vient le
+Précision de lecture (`source` vs `repool`) : la sommation sur les
+cellules-coordonnées propres de la ressource (divisions NAF, APET ×
+tranche d'effectifs, tranches d'âge — des axes du **même** territoire)
+est la **définition** de la ressource, présente à tous les niveaux, et
+n'est pas une dérivation. Un chiffre calculé depuis un grain de **lignes**
+plus fin que le territoire (transactions, diagnostics) est `repool` à
+tous les niveaux, commune comprise : des lignes sont une observation
+plus fine, pas un axe du territoire. Le champ répond à « d'où vient le
 chiffre de ce territoire », pas à « quelle arithmétique a tourné en dernier ».
 
 Règles :
@@ -109,11 +113,14 @@ Règles :
 - **Aucun défaut, aucune héritage.** Chaque niveau rempli déclare son
   mode ; `weight` accompagne `weighted_mean` et lui seul, `grain`
   accompagne `repool` et lui seul — tout autre champ est refusé.
-- **Complétude machine-vérifiée.** `ecrire_forme_commune()` refuse un
-  descripteur qui remplit un niveau sans le déclarer, ou qui déclare un
-  niveau hors du jeu (contrôle contre les types des cibles, toujours
-  passés par le graphe et par `publish`). Un niveau rempli ne peut pas
-  passer en silence — c'est la propriété qu'un défaut ne peut pas avoir.
+- **Complétude machine-vérifiée, inconditionnelle.** `ecrire_forme_commune()`
+  refuse un descripteur qui remplit un niveau sans le déclarer, ou qui
+  déclare un niveau hors du jeu. Les types des cibles sont un argument
+  **requis** (aucun défaut) à tous les points d'entrée : les omettre est
+  un refus bruyant, jamais un passage silencieux. En production ils
+  viennent de la référence elle-même (le jeu du graphe, la référence
+  vivante de `publish`). Un niveau rempli ne peut pas passer en silence —
+  c'est la propriété qu'un défaut ne peut pas avoir.
 - Une ressource qui ne remplit aucun niveau déclare un objet vide et
   publie `not_available` partout.
 - L'ordre canonique des niveaux dans le descripteur est l'ordre des types
@@ -125,12 +132,14 @@ Règles :
 
 Audit des 14 ressources actuelles (#1407) : démographie (7) et stock RP
 habitat (4) = `source` en commune, `sum` aux autres niveaux (le graphe
-somme les comptes communaux, les ratios restent des ratios de
-Composantes) ; DPE habitat (2) et `prix_m2` = `source` en commune,
-`repool` aux niveaux agrégés (grains `dpe_rows` / `dvf_transactions`) —
-le producteur recalcule depuis les lignes/points, il ne somme pas les
-communes. Aucune ressource actuelle ne déclare `weighted_mean` : le mode
-existe dans le vocabulaire, pas encore dans les faits.
+somme les comptes communaux publiés, les ratios restent des ratios de
+Composantes) ; DPE habitat (2) et `prix_m2` = `repool` à **tous** les
+niveaux, commune comprise (grains `dpe_rows` / `dvf_transactions`) — la
+source publie des lignes, pas des figures par territoire. Aucune
+ressource actuelle ne déclare `weighted_mean` : le mode existe dans le
+vocabulaire, pas encore dans les faits. Un futur niveau (zonage, #1399)
+n'entre dans la déclaration d'une ressource que si elle le remplit :
+aucune déclaration héritée de l'univers des types.
 
 ## La forme canonique en mémoire : alignée
 
