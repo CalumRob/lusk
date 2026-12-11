@@ -1121,7 +1121,7 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
                c("cible", "activite", "numerateur", "denominateur",
                  "statut", "jeu"))
   bloc_22002 <- structure$cellules[structure$cellules$cible == "22002", ]
-  expect_length(nrow(bloc_22002), 17L)
+  expect_equal(nrow(bloc_22002), 17L)
   expect_true(all(bloc_22002$statut == "suppressed"))
   expect_true(all(is.na(bloc_22002$numerateur)))
   de_22001 <- structure$cellules[structure$cellules$cible == "22001" &
