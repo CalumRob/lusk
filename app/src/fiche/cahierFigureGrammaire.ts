@@ -386,6 +386,8 @@ export interface CahierTooltipRow {
   tone?: CahierTooltipTone
   icon?: Component
   markerColor?: string
+  /** Anneau autour du glyphe (le point focal garde son anneau dans l'infobulle, #1391 retour). */
+  markerRing?: string
   marker?: 'dot' | 'slash'
   /** Attached below this focal row, one type step smaller, with no glyph of its own. */
   comparison?: CahierTooltipComparison | null

@@ -392,3 +392,82 @@ describe('Bloc Figure — parties communes', () => {
     wrapper.unmount()
   })
 })
+
+describe('infobulle du Nuage — rangées X/Y compactes et valeur de Couleur (#1391 retour)', () => {
+  async function infobulle(figure: CahierFigureSpec, extra: Record<string, unknown> = {}) {
+    const wrapper = monte(figure, 'figure-infobulle', extra)
+    await wrapper.get('svg.cahier-scatter-svg').trigger('focus')
+    return wrapper
+  }
+  const lignes = (wrapper: ReturnType<typeof monte>) =>
+    wrapper.get('[role="tooltip"]').findAll('.cahier-figure-tooltip-row')
+  const libelles = (wrapper: ReturnType<typeof monte>) =>
+    lignes(wrapper).map((row) => row.get('.cahier-figure-tooltip-label').text())
+
+  it('sans encodage Couleur : deux rangées X et Y seulement, libellés courts', async () => {
+    const wrapper = await infobulle(spec())
+    expect(libelles(wrapper)).toEqual(['X', 'Y'])
+    expect(wrapper.get('[role="tooltip"]').text()).not.toContain('Valeur absente')
+    wrapper.unmount()
+  })
+
+  it('Couleur numérique : troisième rangée, glyphe à la couleur du point, valeur formatée avec unité', async () => {
+    const wrapper = await infobulle(spec({ encodings: { x: xCell, y: yCell, colour: yCell } }))
+    const rows = lignes(wrapper)
+    expect(libelles(wrapper)).toEqual(['X', 'Y', ''])
+    const troisieme = rows[2]!
+    // Valeur de couleur formatée comme les axes, avec son unité.
+    expect(troisieme.find('dd').text()).toContain('%')
+    // Le glyphe porte la couleur réelle du premier point tracé.
+    const fillPoint = wrapper.findAll('.cahier-scatter-points circle')[0]!.attributes('fill')
+    expect(fillPoint).toBeTruthy()
+    const glyphe = troisieme.get('.cahier-figure-tooltip-marker')
+    expect(glyphe.attributes('style')).toContain(fillPoint!)
+    wrapper.unmount()
+  })
+
+  it('Couleur par référence : la troisième rangée dit la catégorie résolue du point', async () => {
+    const referenceRef = [
+      { territoire: '22001', type: 'commune', nom: 'Commune A', epci: '200000001', departement: '22', classe_densite_code: '7', classe_densite_libelle_public: 'Rural dispersé' },
+      { territoire: '22002', type: 'commune', nom: 'Commune B', epci: '200000001', departement: '22', classe_densite_code: '1', classe_densite_libelle_public: 'Grande ville' },
+      { territoire: '29001', type: 'commune', nom: 'Commune C', epci: null, departement: '29', classe_densite_code: '5', classe_densite_libelle_public: 'Bourgs ruraux' },
+      { territoire: '200000001', type: 'epci', nom: 'EPCI X', departement: '22' },
+    ] as any
+    const wrapper = await infobulle(
+      spec({ encodings: { x: xCell, y: yCell, colour: { kind: 'reference', attribute: 'classe-densite' } } }),
+      { reference: referenceRef },
+    )
+    const rows = lignes(wrapper)
+    expect(rows).toHaveLength(3)
+    expect(rows[2]!.find('dd').text()).toBe('Rural dispersé')
+    const fillPoint = wrapper.findAll('.cahier-scatter-points circle')[0]!.attributes('fill')
+    expect(rows[2]!.get('.cahier-figure-tooltip-marker').attributes('style')).toContain(fillPoint!)
+    wrapper.unmount()
+  })
+
+  it('valeur de Couleur absente pour le point : absence honnête, glyphe non rempli', async () => {
+    const couleurCell = { resource: 'chomage', coordinates: {} }
+    const cohortsCouleur: AdmittedCohort[] = [
+      ...cohorts,
+      {
+        key: `${cellKey(couleurCell)}|commune`, cell: couleurCell, level: 'commune',
+        availability: { status: 'available' },
+        values: [{ territory: '22002', type: 'commune', nom: 'Commune B', value: 9, status: 'measured', sources: [insee] }],
+      } as AdmittedCohort,
+    ]
+    const discoveryCouleur = [
+      ...discovery,
+      { resource_id: 'chomage', label: 'Chômage', unit: '%', sources: [], shapes: [], target_kinds: [], fields: [], intents: [], direction: 'none', allowed_levels: ['commune'], theme_id: '', indicator_id: 'chomage' },
+    ] as any
+    const wrapper = await infobulle(
+      spec({ encodings: { x: xCell, y: yCell, colour: couleurCell } }),
+      { cohorts: cohortsCouleur, discovery: discoveryCouleur },
+    )
+    const rows = lignes(wrapper)
+    expect(rows).toHaveLength(3)
+    expect(rows[2]!.find('dd').text()).toBe('Valeur absente.')
+    expect(rows[2]!.get('.cahier-figure-tooltip-marker').classes())
+      .toContain('cahier-figure-tooltip-marker--slash')
+    wrapper.unmount()
+  })
+})

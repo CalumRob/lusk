@@ -30,9 +30,9 @@ import type { PositionDeplacement } from '@/cahier/content'
 import {
   FIGURE_COMMANDES_LABEL, FIGURE_LEGENDE_LABEL, FIGURE_LEGENDE_LIBELLE_LABEL, FIGURE_MARQUE_NON_RENDUE_TEXT,
   FIGURE_RETABLIR_LABEL, FIGURE_RETIRER_LABEL,
-  FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
+  FIGURE_ENCODING_COURT_LABELS, FIGURE_REASON_ABSENT, FIGURE_SANS_SOURCE_TEXT, FIGURE_SOURCES_CHARGEMENT_TEXT, FIGURE_SOUS_TITRE_LABEL,
   FIGURE_SOUS_TITRE_PLACEHOLDER, FIGURE_TITRE_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL,
-  FIGURE_Y_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
+  FIGURE_X_SHORT_LABEL, FIGURE_Y_LABEL, FIGURE_Y_SHORT_LABEL, SOURCES_LABEL, figurePlotLabel, figureTitreAxeLabel,
 } from '../content'
 import { sourceEvidence } from './sources'
 import type { Territoire } from '@/payload/types'
@@ -131,13 +131,44 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => modele.value.points.m
 
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire = territoires.value.get(point.key)
+  const xTexte = valeur(point.x, modele.value.axes.x?.unit ?? null)
+  const yTexte = valeur(point.y, modele.value.axes.y?.unit ?? null)
+  const rows: CahierScatterTooltipContent['rows'][number][] = [
+    { label: FIGURE_X_SHORT_LABEL, ariaLabel: `${FIGURE_X_LABEL} : ${xTexte}`, value: xTexte, tone: 'neutral' },
+    { label: FIGURE_Y_SHORT_LABEL, ariaLabel: `${FIGURE_Y_LABEL} : ${yTexte}`, value: yTexte, tone: 'neutral' },
+  ]
+  // Troisième rangée quand une Couleur est encodée (#1391 retour) : le glyphe
+  // porte le remplissage réel du point ; sans valeur, l'absence honnête et
+  // le glyphe non rempli. Le focal garde son anneau.
+  if (props.figure.encodings.colour) {
+    const mp = modele.value.points.find((p) => p.key === point.key)
+    const legende = modele.value.colourLegend
+    const titreCouleur = legende?.title ?? FIGURE_ENCODING_COURT_LABELS.colour
+    const anneau = mp?.isFocal ? { markerRing: 'var(--accent-primary)' } : {}
+    if (mp?.colourValue !== undefined && Number.isFinite(mp.colourValue)) {
+      const texte = valeur(mp.colourValue, legende?.unit ?? null)
+      rows.push({
+        label: '', ariaLabel: `${titreCouleur} : ${texte}`, value: texte, tone: 'neutral',
+        marker: 'dot', markerColor: mp.fill ?? point.fill, ...anneau,
+      })
+    } else if (mp?.colourKey) {
+      const entree = modele.value.legend.entries.find((e) => e.key === mp.colourKey)
+      const libelle = entree?.label ?? mp.colourKey
+      rows.push({
+        label: '', ariaLabel: libelle, value: libelle, tone: 'neutral',
+        marker: 'dot', markerColor: mp.fill ?? entree?.color ?? point.fill, ...anneau,
+      })
+    } else {
+      rows.push({
+        label: '', ariaLabel: `${titreCouleur} : ${FIGURE_REASON_ABSENT}`, value: FIGURE_REASON_ABSENT,
+        tone: 'neutral', marker: 'slash',
+      })
+    }
+  }
   return {
     title: territoire?.nom ?? point.key,
     subtitle: NOMS_TYPES[modele.value.level],
-    rows: [
-      { label: FIGURE_X_LABEL, value: valeur(point.x, modele.value.axes.x?.unit ?? null), tone: 'neutral' },
-      { label: FIGURE_Y_LABEL, value: valeur(point.y, modele.value.axes.y?.unit ?? null), tone: 'neutral' },
-    ],
+    rows,
   }
 }
 

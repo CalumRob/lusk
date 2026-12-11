@@ -311,6 +311,9 @@ export const CAHIER_TERRITOIRE_RESULTATS_LABEL = 'Résultats'
 export const CAHIER_TERRITOIRE_AUCUN_RESULTAT_TEXT = 'Aucun résultat trouvé.'
 export const FIGURE_X_LABEL = 'Axe des abscisses'
 export const FIGURE_Y_LABEL = 'Axe des ordonnées'
+/** Libellés courts des rangées d'infobulle du Nuage (#1391 retour) ; le nom complet reste en aria. */
+export const FIGURE_X_SHORT_LABEL = 'X'
+export const FIGURE_Y_SHORT_LABEL = 'Y'
 export const FIGURE_RECHERCHE_INDISPONIBLE_TEXT =
   'Les variables publiées sont indisponibles : la figure ne peut pas être ajoutée.'
 export const FIGURE_REFERENCE_INDISPONIBLE_TEXT =
