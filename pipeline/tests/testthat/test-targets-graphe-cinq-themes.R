@@ -45,10 +45,11 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # et Mobilité (qui EXPOSENT publier) n'en ont pas — leur seam produit le
   # payload, le même dispatch que run_pipeline. #1361 PR3 : Habitat déclare
   # le trait `forme_commune_v2` — son payload v1 est retiré du graphe (ses
-  # faits vivent dans les formes forme_<id>), les autres payloads restent.
-  expect_true(all(c("payload_demographie",
-                    "payload_milieux") %in% noms))
-  expect_false("payload_habitat" %in% noms)
+  # faits vivent dans les formes forme_<id>). #1359 PR3 : Démographie
+  # déclare le même trait — payload_demographie est retiré à son tour, le
+  # payload Milieux (dernier thème classique) reste câblé.
+  expect_true("payload_milieux" %in% noms)
+  expect_false(any(c("payload_demographie", "payload_habitat") %in% noms))
   expect_false(any(c("payload_economie", "payload_mobilite") %in% noms))
 
   # Issue #890 : la génération planifiée des modèles de lecture est retirée du
@@ -305,11 +306,12 @@ test_that("démographie v2 (#1359 PR2) : agregats_demographie et les 7 forme_<id
 
   # L'intermédiaire partagé + une cible de fichier par ressource du registre
   # démographie (PR1) : le graphe les génère toutes quand démographie est
-  # sélectionnée. Le payload v1 démographie est INCHANGÉ en PR2 — son
-  # retrait est PR3 (trait `forme_commune_v2`).
+  # sélectionnée. #1359 PR3 : le trait `forme_commune_v2` du descripteur
+  # démographie retire le target payload_demographie (même mécanique
+  # qu'habitat #1361 PR3) ; les formes v2 restent câblées.
   expect_true(all(c("agregats_demographie",
                     paste0("forme_", RESSOURCES_DEMOGRAPHIE)) %in% noms))
-  expect_true("payload_demographie" %in% noms)
+  expect_false("payload_demographie" %in% noms)
 
   # Dépendances (même lecture que le bloc habitat ci-dessus).
   reseau <- reseau_graphe()
@@ -457,9 +459,9 @@ test_that("les seams se dispatchent sur les traits du descripteur, jamais sur le
 
   # #1041 : la classification littorale est réellement CÂBLÉE dans les
   # commandes, pas seulement nommée dans le manifeste. Tous les producteurs de
-  # référence la reçoivent.
-  for (cible in c("payload_demographie",
-                  "payload_milieux")) {
+  # référence la reçoivent. #1359 PR3 : le payload démographie est retiré
+  # (trait v2) — Milieux est le payload classique restant à câbler.
+  for (cible in c("payload_milieux")) {
     expect_true(grepl("classes_littoral", commande(cible), fixed = TRUE),
                 info = cible)
   }
