@@ -235,17 +235,78 @@ describe('CahierGroupedVerticalBarChart', () => {
       expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__segment')).toHaveLength(0)
     })
 
-    it('the segment legend unions every visible series, honours segmentOrder, and shows the hatch', () => {
+    it('the segment legend unions positive kinds over every visible series, honours segmentOrder, and renders the hatch from the chart pattern itself', () => {
       const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: stackedFigure } })
       const legend = wrapper.get('[aria-label="Modes"]')
       // Union over both series (c exists only on the south series), listed
-      // kinds first in segmentOrder, then the unlisted declared 'zero'.
+      // kinds first in segmentOrder. The declared zero-valued 'zero' segment
+      // is excluded by the primitive — from the legend as from the drawing.
       expect(legend.findAll('.cahier-figure-legend-item').map((item) => item.get('.cahier-figure-legend-label').text()))
-        .toEqual(['B hatch', 'A', 'C only compared', 'Zero'])
-      const hatchMark = [...legend.element.querySelectorAll('i')].find((el) => (el.getAttribute('style') ?? '').includes('repeating-linear-gradient'))
-      expect(hatchMark).toBeDefined()
-      // Hatch lines in the north series colour over the pale segment colour.
-      expect(hatchMark!.getAttribute('style')).toContain('#356a83')
+        .toEqual(['B hatch', 'A', 'C only compared'])
+      // Single hatch definition: the legend swatch is a mini rect filled with
+      // the very <pattern> the bars use — no CSS gradient imitation anywhere.
+      const hatchRect = [...legend.element.querySelectorAll('svg rect')].find((el) => (el.getAttribute('fill') ?? '').includes('hatch-'))
+      expect(hatchRect).toBeDefined()
+      expect(hatchRect!.getAttribute('fill')).toMatch(/^url\(#.+hatch-\d+\)$/)
+      expect(legend.html()).not.toContain('repeating-linear-gradient')
+      const patternId = hatchRect!.getAttribute('fill')!.slice(5, -1)
+      expect(wrapper.get(`pattern[id="${patternId}"]`).html()).toContain('#356a83')
+    })
+
+    it('an all-zero or all-null segments array draws no bar and no legend kinds (stacked mode, no plain fallback)', () => {
+      const allZero: CahierGroupedVerticalBarFigureData = {
+        ...figure,
+        segmentLegendLabel: 'Modes',
+        series: [{
+          ...figure.series[0]!, values: [5, 5],
+          segments: [
+            [{ key: 'a', label: 'A', value: 0, color: '#111111' }, { key: 'b', label: 'B', value: null, color: '#222222' }],
+            [{ key: 'c', label: 'C', value: 0, color: '#333333', pattern: 'hatch' }],
+          ],
+        }],
+      }
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: allZero } })
+      expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__segment')).toHaveLength(0)
+      expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(0)
+      expect(wrapper.find('pattern').exists()).toBe(false)
+      expect(wrapper.find('[aria-label="Modes"]').exists()).toBe(false)
+    })
+
+    it('negative segments are omitted like zeros; only positive kinds are drawn and legended', () => {
+      const withNegative: CahierGroupedVerticalBarFigureData = {
+        ...figure,
+        segmentLegendLabel: 'Modes',
+        series: [{
+          ...figure.series[0]!, values: [5, 5],
+          segments: [
+            [{ key: 'neg', label: 'Negative', value: -3, color: '#111111' }, { key: 'pos', label: 'Positive', value: 5, color: '#222222' }],
+            [{ key: 'pos', label: 'Positive', value: 5, color: '#222222' }],
+          ],
+        }],
+      }
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: withNegative } })
+      expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__segment').map((rect) => rect.attributes('data-segment-key')))
+        .toEqual(['pos', 'pos'])
+      expect(wrapper.find('[aria-label="Modes"]').text()).toBe('Positive')
+    })
+
+    it('in stacked mode the drawn total is the sum of positive segments — the series value is ignored', () => {
+      const mismatch: CahierGroupedVerticalBarFigureData = {
+        ...figure,
+        series: [{
+          ...figure.series[0]!, values: [999, 999],
+          segments: [
+            [{ key: 'a', label: 'A', value: 6, color: '#111111' }, { key: 'b', label: 'B', value: 4, color: '#222222' }],
+            [{ key: 'a', label: 'A', value: 10, color: '#111111' }],
+          ],
+        }],
+      }
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: mismatch } })
+      const heights = wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__segment')
+        .map((rect) => Number(rect.attributes('height')))
+      // Domain is built from segment sums (10), so the 6+4 stack fills the 216-unit plot.
+      expect(heights[0]! + heights[1]!).toBeCloseTo(216, 3)
+      expect(wrapper.findAll('.cahier-figure-tick-label--y').map((tick) => tick.text())).not.toContain('999')
     })
 
     it('no segment legend without the label, and none at all on the plain unstacked path', () => {

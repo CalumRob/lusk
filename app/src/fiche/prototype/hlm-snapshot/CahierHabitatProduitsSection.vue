@@ -165,11 +165,12 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
     {
       key: 'focal', label: props.evidence.focalName, color: FOCAL,
       values: props.evidence.firstLettings.map((row) => row.focalShare),
+      // Every kind is passed with its projection-computed share points; the
+      // chart primitive omits zero segments from drawing and legend itself.
       segments: props.evidence.firstLettings.map((row) => row.entryKinds
-        .filter((kind) => kind.focalCount > 0)
         .map((kind) => ({
           key: kind.key, label: kind.label,
-          value: row.focalShare * kind.focalShareOfProduct / 100,
+          value: kind.focalSharePoints,
           ...segmentStyle('focal', kind.key),
         }))),
     },
@@ -178,10 +179,9 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
       values: props.evidence.firstLettings.map((row) => row.comparisonShare),
       ranks: props.evidence.firstLettings.map((row) => row.rank),
       segments: props.evidence.firstLettings.map((row) => row.comparisonShare === null ? null : row.entryKinds
-        .filter((kind) => (kind.comparisonCount ?? 0) > 0)
         .map((kind) => ({
           key: kind.key, label: kind.label,
-          value: row.comparisonShare! * (kind.comparisonShareOfProduct ?? 0) / 100,
+          value: kind.comparisonSharePoints,
           ...segmentStyle('comparison', kind.key),
         }))),
     }] : []),
@@ -195,7 +195,7 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
   replaceRows: true,
   categoryRows: props.evidence.firstLettings.map((row) => [
     {
-      label: HABITAT_PRODUITS_COPY.rows.misesEnLocation,
+      label: HABITAT_PRODUITS_COPY.rows.entrees,
       value: percent(row.focalShare),
       tone: 'neutral' as const,
       markerColor: FOCAL,
@@ -205,8 +205,7 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
     },
     // Per-kind rows (focal-present kinds only): count · share of the product's
     // own entries, comparison in the same form, and no rank on a segment.
-    ...ENTRY_KIND_ORDER
-      .map((kindKey) => row.entryKinds.find((kind) => kind.key === kindKey)!)
+    ...row.entryKinds
       .filter((kind) => kind.focalCount > 0)
       .map((kind): CahierTooltipRow => ({
         label: kind.label,

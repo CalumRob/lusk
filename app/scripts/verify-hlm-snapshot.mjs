@@ -133,6 +133,27 @@ try {
       const name = route.replace('/', '-')
       if (evidence) await cloud.screenshot({ path: resolve(evidence, `${name}-${size.width}-comparison.png`) })
 
+      // Section 2 stacked entries figure: rendered proof at this viewport —
+      // segments drawn with positive size (no slivers), the entry-kind legend
+      // lists the kinds present, and the figure fits the viewport width.
+      const flux = page.locator('.produits-flux-cell')
+      await flux.locator('.cahier-grouped-vertical-bar-chart__segment').first().waitFor({ state: 'attached' })
+      const segmentCount = await flux.locator('.cahier-grouped-vertical-bar-chart__segment').count()
+      assert(segmentCount > 0, 'stacked entry-kind segments must render')
+      const kindItems = await flux.locator('[aria-label="Modes d’entrée"] .cahier-figure-legend-item').count()
+      assert(kindItems >= 3, 'entry-kind legend must list the kinds present in the bars')
+      const fluxBox = await flux.boundingBox()
+      assert(fluxBox && fluxBox.x >= -1 && fluxBox.x + fluxBox.width <= size.width + 1,
+        'entries figure must fit inside the viewport width')
+      const segmentBoxes = await flux.locator('.cahier-grouped-vertical-bar-chart__segment')
+        .evaluateAll((rects) => rects.map((rect) => {
+          const box = rect.getBoundingClientRect()
+          return { w: box.width, h: box.height }
+        }))
+      assert(segmentBoxes.every((box) => box.w > 0 && box.h > 0),
+        'every drawn segment must have positive size (zero segments omitted, no slivers)')
+      if (evidence) await flux.screenshot({ path: resolve(evidence, `${name}-${size.width}-entries.png`) })
+
       if (memberLabel) {
         const selectedGroup = page.locator('.page-heading button[aria-label^="Comparaison :"]')
         const selectedLabel = await selectedGroup.getAttribute('aria-label')

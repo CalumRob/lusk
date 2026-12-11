@@ -78,12 +78,46 @@ const ROWS = fixture.communes as unknown as Record<string, CommuneRow>
 interface Aggregation {
   /** Stock 2025 counts by product group (GROUPS order). */
   groups: number[]
-  /** First lettings 2015–2024 (last two cohort bins) by product group. */
+  /** Entries into the social park 2015–2024 (LOCAT cohorts, last two bins) by product group. */
   recent: number[]
   /** Entries 2015–2024 by product group × entry kind (ENTRY_KIND_ORDER). */
   entryKinds: number[][]
   /** Total social park by year, 2012–2025. */
   stock: number[]
+}
+
+/**
+ * Entry kinds of one commune, failing loudly on a fixture without them.
+ * A commune with 2015–2024 entries (last two `h` cohort bins) must carry
+ * `k`, and its kind sums must reconcile with those cohorts — silently
+ * rendering empty segments would hide a broken fixture regeneration.
+ */
+function entryKindRowsOf(code: string, row: CommuneRow): readonly (readonly number[])[] {
+  const recentBins = row.h.slice(-2)
+  const hasRecentEntries = recentBins.flat().some((value) => value > 0)
+  if (!row.k) {
+    if (hasRecentEntries) {
+      throw new Error(
+        `produits-data.json: commune ${code} has 2015–2024 entries (h cohorts) but no entry-kind k arrays — ` +
+        'regenerate with the builder --augment-entry step (see app/scripts/build-habitat-produits-fixture.py).',
+      )
+    }
+    return GROUPS.map(() => ENTRY_KIND_ORDER.map(() => 0))
+  }
+  if (row.k.length !== GROUPS.length) {
+    throw new Error(`produits-data.json: commune ${code} has ${row.k.length} entry-kind groups, expected ${GROUPS.length} (k).`)
+  }
+  row.k.forEach((perKind, gi) => {
+    const expected = (recentBins[0]?.[gi] ?? 0) + (recentBins[1]?.[gi] ?? 0)
+    const total = perKind.reduce((sum, value) => sum + value, 0)
+    if (perKind.length !== ENTRY_KIND_ORDER.length || total !== expected) {
+      throw new Error(
+        `produits-data.json: commune ${code} group ${GROUPS[gi]} entry kinds sum to ${total}, ` +
+        `but its 2015–2024 h cohorts total ${expected} (k does not reconcile with h).`,
+      )
+    }
+  })
+  return row.k
 }
 
 function aggregate(codes: readonly string[]): Aggregation {
@@ -96,7 +130,7 @@ function aggregate(codes: readonly string[]): Aggregation {
     if (!row) continue
     row.g.forEach((value, i) => { groups[i]! += value })
     row.h.slice(-2).forEach((bin) => bin.forEach((value, i) => { recent[i]! += value }))
-    row.k?.forEach((perGroup, gi) => perGroup.forEach((value, ki) => { entryKinds[gi]![ki]! += value }))
+    entryKindRowsOf(code, row).forEach((perGroup, gi) => perGroup.forEach((value, ki) => { entryKinds[gi]![ki]! += value }))
     row.s.forEach((value, i) => { stock[i]! += value })
   }
   return { groups, recent, stock, entryKinds }
@@ -237,7 +271,7 @@ function trajectory(focal: Aggregation, peers: readonly Aggregation[], units: re
   return points
 }
 
-/** Share of a product among the 2015–2024 first lettings still in stock (the recent cohorts). */
+/** Share of a product among the dwellings entered into the social park in 2015–2024 (by LOCAT year) still in stock. */
 function recentShareOf(agg: Aggregation, key: HabitatProduitKey): number | null {
   const total = sum(agg.recent)
   return total > 0 ? 100 * (agg.recent[GROUPS.indexOf(key)] ?? 0) / total : null
@@ -251,16 +285,26 @@ function entryKindEvidenceFor(
   const gi = GROUPS.indexOf(key)
   const focalTotal = focal.recent[gi] ?? 0
   const comparisonTotal = peer ? (peer.recent[gi] ?? 0) : 0
+  const focalProductShare = recentShareOf(focal, key) ?? 0
+  const comparisonProductShare = peer ? recentShareOf(peer, key) : null
   return ENTRY_KIND_ORDER.map((kindKey, ki) => {
     const focalCount = focal.entryKinds[gi]?.[ki] ?? 0
     const comparisonCount = peer ? (peer.entryKinds[gi]?.[ki] ?? 0) : null
+    const focalShareOfProduct = share(focalCount, focalTotal)
+    const comparisonShareOfProduct = peer ? share(comparisonCount ?? 0, comparisonTotal) : null
     return {
       key: kindKey,
       label: HABITAT_PRODUITS_COPY.entryKinds[kindKey],
       focalCount,
-      focalShareOfProduct: share(focalCount, focalTotal),
+      focalShareOfProduct,
       comparisonCount,
-      comparisonShareOfProduct: peer ? share(comparisonCount ?? 0, comparisonTotal) : null,
+      comparisonShareOfProduct,
+      // Segment heights (share points of all entries) are computed here, in
+      // the projection — renderers only paint ready values.
+      focalSharePoints: focalProductShare * focalShareOfProduct / 100,
+      comparisonSharePoints: comparisonProductShare !== null && comparisonShareOfProduct !== null
+        ? comparisonProductShare * comparisonShareOfProduct / 100
+        : null,
     }
   })
 }

@@ -364,7 +364,7 @@ describe('First lettings figure — share of 2015–2024 first lettings per prod
     const rows = tooltip.findAll('.cahier-figure-tooltip-row')
     // Total + neuve/acquisition/autre (Saint-Malo PLAI has no réentrée, so no such row).
     expect(rows).toHaveLength(4)
-    expect(rows[0]!.get('dt').text()).toBe('Mises en location 2015–2024')
+    expect(rows[0]!.get('dt').text()).toBe('Entrées 2015–2024')
     expect(rows[0]!.get('dd').text()).toBe('23,3 %')
     expect(rows[0]!.get('.cahier-figure-tooltip-row-comparison').text()).toContain('Groupe comparé')
     expect(rows[0]!.get('.cahier-figure-tooltip-comparison-rank').text()).toMatch(RANK_TEXT)
@@ -460,7 +460,10 @@ describe('Entries by entry kind — fixture k, hierarchy outcomes, stacked bars 
     const figure = figureOf(wrapper)
     const focal = figure.series.find((series) => series.key === 'focal')!
     const segments = focal.segments![0]!
-    expect(segments.map((segment) => segment.value)).toEqual([expect.closeTo(2.5, 6), expect.closeTo(80, 6)])
+    // The projection supplies every kind's share-points (zeros included); the
+    // primitive omits the zero rects when drawing (asserted above via DOM).
+    expect(segments.map((segment) => segment.key)).toEqual(['neuve', 'acquisition', 'reentree', 'autre'])
+    expect(segments.map((segment) => segment.value)).toEqual([expect.closeTo(2.5, 6), 0, expect.closeTo(80, 6), 0])
     expect(focal.values[0]).toBeCloseTo(82.5, 6)
     // Tooltip: total row first (ranked), then the two present kinds, unranked.
     await wrapper.findAll('.produits-flux-cell .cahier-grouped-vertical-bar-chart__category-hitbox')[0]!.trigger('mouseenter')
@@ -468,7 +471,7 @@ describe('Entries by entry kind — fixture k, hierarchy outcomes, stacked bars 
     expect(tooltip.get('strong').text()).toBe('HLM avant 1977')
     const rows = tooltip.findAll('.cahier-figure-tooltip-row')
     expect(rows.map((row) => row.get('dt').text()))
-      .toEqual(['Mises en location 2015–2024', 'Construction neuve', 'Réentrée après restructuration'])
+      .toEqual(['Entrées 2015–2024', 'Construction neuve', 'Réentrée après restructuration'])
     expect(rows[0]!.get('dd').text()).toBe('82,5 %')
     expect(rows[1]!.get('dd').text()).toBe('1 · 3 %')
     expect(rows[2]!.get('dd').text()).toBe('32 · 97 %')
@@ -488,8 +491,10 @@ describe('Entries by entry kind — fixture k, hierarchy outcomes, stacked bars 
     const focal = figure.series.find((series) => series.key === 'focal')!
     const pre77Index = PRODUCT_KEYS.indexOf('hlm_avant_1977')
     expect(focal.values[pre77Index]).toBeCloseTo(100 * 122 / 3749, 6)
-    expect(focal.segments![pre77Index]).toHaveLength(1)
-    expect(focal.segments![pre77Index]![0]!.value).toBeCloseTo(focal.values[pre77Index]!, 6)
+    // Prop carries all four kinds (zeros included); the DOM drew exactly one rect above.
+    expect(focal.segments![pre77Index]).toHaveLength(4)
+    expect(focal.segments![pre77Index]!.map((segment) => segment.value))
+      .toEqual([0, 0, expect.closeTo(focal.values[pre77Index]!, 6), 0])
     wrapper.unmount()
   })
 
@@ -523,13 +528,19 @@ describe('Entries by entry kind — fixture k, hierarchy outcomes, stacked bars 
     const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
     const legend = wrapper.findComponent(CahierGroupedVerticalBarChart).findComponent(CahierFigureLegend)
     expect(legend.exists()).toBe(true)
-    const entries = legend.props('entries') as readonly { key: string; label: string; markBackground?: string }[]
+    const entries = legend.props('entries') as readonly { key: string; label: string; markBackground?: string; markPatternId?: string }[]
     expect(legend.props('label')).toBe('Modes d’entrée')
     expect(entries.map((entry) => entry.key)).toEqual(['neuve', 'acquisition', 'reentree', 'autre'])
     expect(entries.map((entry) => entry.label))
       .toEqual(['Construction neuve', 'Acquisition', 'Réentrée après restructuration', 'Autre / ambigu'])
-    // Réentrée exists only on a compared bar for Saint-Malo, yet it is legended, hatched.
-    expect(entries.find((entry) => entry.key === 'reentree')!.markBackground).toContain('repeating-linear-gradient')
+    // Réentrée exists only on a compared bar for Saint-Malo, yet it is legended —
+    // hatched with the chart's own SVG pattern (single definition), never a CSS gradient.
+    const reentreeEntry = entries.find((entry) => entry.key === 'reentree')!
+    expect(reentreeEntry.markPatternId).toBeDefined()
+    expect(reentreeEntry.markBackground).toBeUndefined()
+    const hatchRect = wrapper.findComponent(CahierGroupedVerticalBarChart).find('svg.cahier-figure-legend-mark--pattern rect')
+    expect(hatchRect.attributes('fill')).toBe(`url(#${reentreeEntry.markPatternId})`)
+    expect(wrapper.findComponent(CahierGroupedVerticalBarChart).html()).not.toContain('repeating-linear-gradient')
     const markColors = legend.props('markColors') as Record<string, string>
     expect(markColors.neuve).toBe('var(--cahier-theme-strong)')
     expect(markColors.acquisition).toContain('55%')
@@ -545,12 +556,68 @@ describe('Entries by entry kind — fixture k, hierarchy outcomes, stacked bars 
     wrapper.unmount()
   })
 
-  it('390px layout contract (source level, jsdom has no layout): one column below 760px, the plot fluid, the tooltip capped to the viewport', () => {
+  it('the figure description enumerates all four entry kinds from the copy labels and qualifies the réentrée proxy', () => {
+    const wrapper = mount(CahierHabitatProduitsSection, { props: { evidence: twoPeerSection() } })
+    const description = figureOf(wrapper).description ?? ''
+    for (const label of ['construction neuve', 'acquisition', 'réentrée après restructuration', 'autre / ambigu']) {
+      expect(description).toContain(label)
+    }
+    expect(description).toContain('proxy : bâtiment d’avant 2015 réinscrit au moins 10 ans après achèvement')
+    wrapper.unmount()
+  })
+
+  it('the projection supplies ready segment share-points: Pont-Croix pré-77 is [2.5, 0, 80, 0] and every product’s kinds sum to its share', () => {
+    const pre77 = section('commune', '29218').evidence!.firstLettings.find((row) => row.key === 'hlm_avant_1977')!
+    expect(pre77.entryKinds.map((kind) => kind.focalSharePoints))
+      .toEqual([expect.closeTo(2.5, 6), 0, expect.closeTo(80, 6), 0])
+    for (const row of section('commune', '35288').evidence!.firstLettings) {
+      expect(row.entryKinds.reduce((total, kind) => total + kind.focalSharePoints, 0)).toBeCloseTo(row.focalShare, 6)
+    }
+  })
+
+  it.each([
+    ['epci', '200072452', [271, 85, 6, 17], 379],
+    ['departement', '35', [14_865, 437, 249, 158], 15_709],
+  ] as const)('aggregate stacked sums (%s %s): entry kinds sum to the recent totals of every product', (type, code, kindTotals, recentTotal) => {
+    const evidence = section(type, code).evidence!
+    const rows = evidence.firstLettings
+    const summed = [0, 0, 0, 0]
+    for (const row of rows) {
+      row.entryKinds.forEach((kind, ki) => { summed[ki]! += kind.focalCount })
+      expect(row.entryKinds.reduce((total, kind) => total + kind.focalSharePoints, 0)).toBeCloseTo(row.focalShare, 6)
+      // Independent recomputation from the fixture members of this territory.
+      const codes = membersOf(type, code).map((commune) => commune.code)
+      const fixtureRows = produitsFixture.communes as unknown as Record<string, { h: number[][] }>
+      const recent = codes.reduce((total, memberCode) => {
+        const h = fixtureRows[memberCode]!.h
+        const gi = GROUPS.indexOf(row.key)
+        return total + h[4]![gi]! + h[5]![gi]!
+      }, 0)
+      expect(row.entryKinds.reduce((total, kind) => total + kind.focalCount, 0)).toBe(recent)
+    }
+    expect(summed).toEqual([...kindTotals])
+    expect(summed.reduce((a, b) => a + b, 0)).toBe(recentTotal)
+  })
+
+  it('runtime guard: a commune with recent entries but no k — or an unreconciled k — throws instead of rendering empty bars', () => {
+    const rows = produitsFixture.communes as unknown as Record<string, { k?: number[][] }>
+    const row = rows['35288']!
+    const saved = row.k
+    try {
+      delete row.k
+      expect(() => section('commune', '35288')).toThrow(/35288.*no entry-kind k/)
+      row.k = saved!.map((perKind, gi) => gi === 0 ? [0, 0, 0, 0] : perKind)
+      expect(() => section('commune', '35288')).toThrow(/does not reconcile/)
+    } finally {
+      row.k = saved
+    }
+    expect(section('commune', '35288').evidence).toBeDefined()
+  })
+
+  it('390px: honest existence scan only (jsdom cannot prove layout) — the single-column media exists; rendered proof is in verify-hlm-snapshot.mjs', () => {
     const sectionSource = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'hlm-snapshot', 'CahierHabitatProduitsSection.vue'), 'utf8')
-    expect(sectionSource).toMatch(/@media \(max-width: 760px\) \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
-    const chartSource = readFileSync(join(process.cwd(), 'src', 'fiche', 'prototype', 'CahierGroupedVerticalBarChart.vue'), 'utf8')
-    expect(chartSource).toMatch(/\.cahier-grouped-vertical-bar-chart__svg \{ display: block; width: 100%;/)
-    expect(chartSource).toContain('width: min(320px, calc(100vw - 32px))')
+    expect(sectionSource).toContain('@media (max-width: 760px)')
+    expect(sectionSource).toContain('grid-template-columns: minmax(0, 1fr)')
   })
 })
 

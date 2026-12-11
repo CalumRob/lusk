@@ -157,6 +157,12 @@
   border-radius: 50%;
 }
 
+.cahier-figure-legend-mark--pattern {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+}
+
 .cahier-figure-legend-mark--square {
   width: 8px;
   height: 8px;

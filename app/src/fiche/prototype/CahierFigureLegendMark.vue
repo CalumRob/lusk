@@ -42,6 +42,16 @@ function markStyle(): Record<string, string> | undefined {
     :stroke-width="2.5"
     aria-hidden="true"
   />
+  <!-- Patterned mark: a mini rect filled with the chart's own SVG pattern (one hatch definition). -->
+  <svg
+    v-else-if="entry.markPatternId"
+    class="cahier-figure-legend-mark cahier-figure-legend-mark--pattern"
+    width="8"
+    height="8"
+    aria-hidden="true"
+  >
+    <rect width="8" height="8" rx="4" :fill="`url(#${entry.markPatternId})`" />
+  </svg>
   <i
     v-else
     class="cahier-figure-legend-mark"

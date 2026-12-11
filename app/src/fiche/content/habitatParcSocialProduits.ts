@@ -1,7 +1,7 @@
 /**
  * THROWAWAY #1039 — typed Habitat evidence for the second Cahier section: product
- * composition with published rents (donut), indexed stock, and the first-letting
- * share per product.
+ * composition with published rents (donut), indexed stock, and the share of
+ * dwellings entered into the social park per product, split by entry kind.
  */
 import type { ContentSectionBase, ContentSource, TextBlock } from './themeContent'
 import type { ComparisonRank } from './territoryFacts'
@@ -67,6 +67,13 @@ export interface HabitatEntryKindEvidence {
   focalShareOfProduct: number
   comparisonCount: number | null
   comparisonShareOfProduct: number | null
+  /**
+   * This kind's contribution to the product's share of ALL entries, in
+   * percentage points — the stacked segment height. Computed by the
+   * projection; a product's kind values sum to its share.
+   */
+  focalSharePoints: number
+  comparisonSharePoints: number | null
 }
 
 /**

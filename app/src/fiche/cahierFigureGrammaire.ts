@@ -209,7 +209,10 @@ export interface CahierGroupedVerticalBarCategory {
   axisLabel: string
 }
 
-/** One stacked segment of a grouped bar; segment values must sum to the series total. */
+/**
+ * One stacked segment of a grouped bar. Only finite values > 0 are drawn or
+ * legended; 0, null and negative values are omitted by the chart itself.
+ */
 export interface CahierGroupedBarSegment {
   key: string
   label: string
@@ -227,8 +230,15 @@ export interface CahierGroupedVerticalBarSeries {
   values: readonly (number | null)[]
   /**
    * Opt-in stacked segments per category (same order as values), drawn
-   * bottom→top in array order and summing to the category total. Absent or
-   * empty keeps the plain single-rect bar. Zero/null segments are omitted.
+   * bottom→top in array order. Per-category contract:
+   * - a null/undefined entry keeps the plain single-rect bar at `values[i]`;
+   * - an array entry (even empty) puts that bar in stacked mode: only finite
+   *   segment values > 0 are drawn, the drawn height is their SUM and the
+   *   series value is ignored for drawing and for the value-axis domain in
+   *   that mode; an empty or all-non-positive array draws no bar at all.
+   * The shared readings (tooltip, accessible labels) keep reading `values`,
+   * so a stacked caller must keep `values[i]` equal to the sum of its
+   * positive segments.
    */
   segments?: readonly (readonly CahierGroupedBarSegment[] | null)[]
   /** A mode/category glyph the product already owns; otherwise the chart falls back to a colour dot. */
@@ -257,7 +267,11 @@ export interface CahierGroupedVerticalBarFigureData {
   categoryRows?: readonly (readonly CahierTooltipRow[] | null)[]
   /** With `categoryRows`: the category's own rows replace the series rows instead of following them. */
   replaceRows?: boolean
-  /** Legend label for stacked segment kinds; rendered only when a visible series carries segments. */
+  /**
+   * Legend label for stacked segment kinds; rendered when a visible series
+   * declares any segment. Legend kinds are the union of segment keys having
+   * at least one finite value > 0 on a visible series.
+   */
   segmentLegendLabel?: string
   /**
    * Canonical stack order (bottom→top) of segment keys for the legend. Keys
@@ -417,6 +431,12 @@ export interface FigureLegendEntry {
   tone?: string
   /** Optional composite mark fill (e.g. the bike protected+shared gradient). */
   markBackground?: string
+  /**
+   * Id of an SVG `<pattern>` defined in the same document (e.g. a chart's
+   * hatch `<defs>`): the legend mark renders a mini rect filled with that very
+   * pattern — the single pattern definition — instead of a CSS imitation.
+   */
+  markPatternId?: string
   /** A supported layer keeps its toggle even when its observations are unavailable. */
   persistentToggle?: boolean
 }

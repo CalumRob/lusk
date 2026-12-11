@@ -52,7 +52,16 @@ const categoryCount = computed(() => props.figure.categories.length)
 const visibleSeries = computed(() => visibleGroupedBarSeries(props.figure, props.hiddenSeriesKeys))
 const seriesCount = computed(() => visibleSeries.value.length)
 const finiteValues = computed(() => visibleSeries.value.flatMap((series) =>
-  series.values.flatMap((value) => value === null || !Number.isFinite(value) ? [] : [value]),
+  series.values.flatMap((value, categoryIndex) => {
+    // Stacked mode: the drawn height is the sum of positive segments, so the
+    // axis domain reads that sum, not the series value (grammar contract).
+    const segments = series.segments?.[categoryIndex]
+    const effective = segments === null || segments === undefined
+      ? value
+      : segments.reduce((total, segment) => total + (segment.value !== null && segment.value !== undefined
+        && Number.isFinite(segment.value) && segment.value > 0 ? segment.value : 0), 0)
+    return effective === null || effective === undefined || !Number.isFinite(effective) ? [] : [effective]
+  }),
 ))
 const yDomain = computed(() => cahierIntegerYAxisScale(finiteValues.value))
 const yTickLabels = computed(() => yDomain.value.ticks.map(formatAxisTick))
@@ -96,11 +105,15 @@ function barHeight(value: number): number {
  * null = no segments declared here, so the plain single-rect bar applies;
  * [] = stacked bar with nothing positive to draw (zero-height: no sliver).
  */
+function isDrawnSegment(segment: CahierGroupedBarSegment): boolean {
+  return segment.value !== null && segment.value !== undefined
+    && Number.isFinite(segment.value) && segment.value > 0
+}
+
 function positiveSegments(series: CahierGroupedVerticalBarSeries, categoryIndex: number): readonly CahierGroupedBarSegment[] | null {
   const segments = series.segments?.[categoryIndex]
   if (segments === null || segments === undefined) return null
-  return segments.filter((segment) => segment.value !== null && segment.value !== undefined
-    && Number.isFinite(segment.value) && segment.value > 0)
+  return segments.filter(isDrawnSegment)
 }
 
 function segmentBase(segments: readonly CahierGroupedBarSegment[], index: number): number {
@@ -108,36 +121,41 @@ function segmentBase(segments: readonly CahierGroupedBarSegment[], index: number
 }
 
 const hatchIdPrefix = useId()
-interface HatchPattern { key: string; base: string; line: string }
+interface HatchPattern { key: string; id: string; base: string; line: string }
 const hatchPatterns = computed<HatchPattern[]>(() => {
   const patterns = new Map<string, HatchPattern>()
   for (const series of visibleSeries.value) {
     for (const segments of series.segments ?? []) {
       for (const segment of segments ?? []) {
-        if (segment.pattern !== 'hatch') continue
+        if (segment.pattern !== 'hatch' || !isDrawnSegment(segment)) continue
         const key = `${series.key}:${segment.key}`
-        if (!patterns.has(key)) patterns.set(key, { key, base: segment.color, line: series.color })
+        if (!patterns.has(key)) patterns.set(key, { key, id: '', base: segment.color, line: series.color })
       }
     }
   }
-  return [...patterns.values()]
+  return [...patterns.values()].map((pattern, index) => ({ ...pattern, id: `${hatchIdPrefix}-hatch-${index}` }))
 })
+function hatchPatternFor(seriesKey: string, segmentKey: string): HatchPattern | undefined {
+  return hatchPatterns.value.find((pattern) => pattern.key === `${seriesKey}:${segmentKey}`)
+}
 function hatchPatternId(series: CahierGroupedVerticalBarSeries, segment: CahierGroupedBarSegment): string {
-  const index = hatchPatterns.value.findIndex((pattern) => pattern.key === `${series.key}:${segment.key}`)
-  return `url(#${hatchIdPrefix}-hatch-${index})`
+  return `url(#${hatchPatternFor(series.key, segment.key)?.id ?? `${hatchIdPrefix}-hatch--1`})`
 }
 
 const segmentLegend = computed(() => {
   const label = props.figure.segmentLegendLabel
   if (!label) return null
-  // Union across every visible series (first occurrence wins for colour and
-  // label, so the focal family's tints lead): a kind carried only by a
-  // compared series still gets its legend entry.
-  const byKey = new Map<string, { segment: CahierGroupedBarSegment; seriesColor: string }>()
+  // Union across every visible series of kinds with a drawn (positive)
+  // segment — the primitive itself excludes zero/null segments here, never
+  // relying on the caller to pre-filter. First drawn occurrence wins for
+  // colour and label, so the focal family's tints lead; a hatched kind
+  // references that very occurrence's SVG pattern (single hatch definition).
+  const byKey = new Map<string, { segment: CahierGroupedBarSegment; seriesKey: string }>()
   for (const series of visibleSeries.value) {
     for (const segments of series.segments ?? []) {
       for (const segment of segments ?? []) {
-        if (!byKey.has(segment.key)) byKey.set(segment.key, { segment, seriesColor: series.color })
+        if (!isDrawnSegment(segment)) continue
+        if (!byKey.has(segment.key)) byKey.set(segment.key, { segment, seriesKey: series.key })
       }
     }
   }
@@ -151,15 +169,15 @@ const segmentLegend = computed(() => {
     }
     return rank(a.segment.key) - rank(b.segment.key)
   })
-  const entries: FigureLegendEntry[] = ordered.map(({ segment, seriesColor }) => ({
-    key: segment.key,
-    label: segment.label,
-    marker: 'dot' as const,
-    ...(segment.pattern === 'hatch'
-      // Hatch lines in the series colour over the pale segment colour, as in the bar.
-      ? { markBackground: `repeating-linear-gradient(45deg, transparent 0 2px, ${seriesColor} 2px 3px)` }
-      : {}),
-  }))
+  const entries: FigureLegendEntry[] = ordered.map(({ segment, seriesKey }) => {
+    const pattern = segment.pattern === 'hatch' ? hatchPatternFor(seriesKey, segment.key) : undefined
+    return {
+      key: segment.key,
+      label: segment.label,
+      marker: 'dot' as const,
+      ...(pattern ? { markPatternId: pattern.id } : {}),
+    }
+  })
   const markColors = Object.fromEntries(ordered.map(({ segment }) => [segment.key, segment.color]))
   return { label, entries, markColors }
 })
@@ -255,8 +273,8 @@ function categoryHitboxStyle(index: number): Record<string, string> {
           <line class="cahier-grouped-vertical-bar-chart__baseline cahier-figure-baseline" aria-hidden="true" :x1="figureGeometry.margin.left" :x2="figureGeometry.width - figureGeometry.margin.right" :y1="plotBottom" :y2="plotBottom" />
           <defs v-if="hatchPatterns.length" aria-hidden="true">
             <pattern
-              v-for="(pattern, patternIndex) in hatchPatterns"
-              :id="`${hatchIdPrefix}-hatch-${patternIndex}`"
+              v-for="pattern in hatchPatterns"
+              :id="pattern.id"
               width="5"
               height="5"
               patternUnits="userSpaceOnUse"
@@ -338,7 +356,7 @@ function categoryHitboxStyle(index: number): Record<string, string> {
 .cahier-grouped-vertical-bar-chart__plot { position: relative; width: 100%; }
 .cahier-grouped-vertical-bar-chart__svg { display: block; width: 100%; height: auto; overflow: visible; }
 .cahier-grouped-vertical-bar-chart__grid line { stroke: color-mix(in srgb, var(--cahier-theme) 17%, transparent); stroke-width: 1; }
-.cahier-grouped-vertical-bar-chart__bar { fill-opacity: 0.78; shape-rendering: crispEdges; }
+.cahier-grouped-vertical-bar-chart__bar,
 .cahier-grouped-vertical-bar-chart__segment { fill-opacity: 0.78; shape-rendering: crispEdges; }
 .cahier-grouped-vertical-bar-chart__hitboxes { position: absolute; inset: 0; }
 .cahier-grouped-vertical-bar-chart__category-hitbox { position: absolute; display: block; margin: 0; padding: 0; border: 0; background: transparent; cursor: help; }

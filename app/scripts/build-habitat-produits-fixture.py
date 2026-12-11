@@ -6,7 +6,9 @@ rules produced the committed fixture, and can regenerate it when the real inputs
 are placed locally. It READS raw source data under ``pipeline/data/raw`` (the repo
 default) and NEVER writes to pipeline data: its only write is the committed fixture
 JSON under ``app/src/fiche/prototype/hlm-snapshot/``. It NEVER downloads, is NOT
-wired into tests or CI, and is NOT run by the pipeline (no R, no ``renv``).
+wired into CI or the app test suite (its pure entry-kind logic has a hand-run
+unit test, ``test_build_habitat_produits_entry.py``), and is NOT run by the
+pipeline (no R, no ``renv``).
 Run by hand only, from this directory:
 
     python scripts/build-habitat-produits-fixture.py              # reads pipeline/data/raw
@@ -17,7 +19,9 @@ script exits loudly printing the full expected paths before touching any library
 
   <data-dir>/rpls/2025/rpls-logements-2025.parquet
       One row per dwelling still in the 2025 RPLS stock. Needs: a commune code,
-      a financing code + convention flag, and the first-letting year (LOCAT).
+      a financing code + convention flag, and the year of entry into the social
+      park (LOCAT — reset on restructuring/acquisition; see CONTEXT.md
+      « Entrée dans le parc social (LOCAT) »).
   <data-dir>/sdes/rpls/agregats-communaux-2025.csv
       1 Jan 2025 commune aggregates: the ``nb_ls_*`` financing-count columns.
   <data-dir>/sdes/rpls/series-stock-2012-2025.csv
@@ -58,10 +62,11 @@ against the producer workbook before treating a regeneration as authoritative):
 
 ENTRY-KIND AUGMENTATION (``--augment-entry``, run after any regeneration):
 
-Adds per-commune ``k`` arrays — dwellings first let in 2015–2024 by product
-group × entry kind, order [construction neuve, acquisition, réentrée après
-restructuration (stricte), autre/ambigu] — from a hand-fetched DiDo extract
-(never downloaded here, not in tests/CI):
+Adds per-commune ``k`` arrays — dwellings entered into the social park in
+2015–2024 (by LOCAT year) by product group × entry kind, order
+[construction neuve, acquisition, réentrée après restructuration (stricte),
+autre/ambigu] — from a hand-fetched DiDo extract (never downloaded here; not
+run by CI or the app test suite):
 
   --entry-extract <bretagne_2015plus.csv>
       RPLS detailed dwellings, millésime 2025-01, filters REG_CODE=eq:53 +
@@ -75,7 +80,7 @@ Entry-kind hierarchy (mutually exclusive, applied in this order; report
 E:/Temp/opencode/1039-new-supply.md §1.2):
   1. Acquisition — ORIGINE in {2, 3} (acquisition avec/sans travaux).
   2. Construction neuve (broad) — otherwise CONSTRUCT >= 2015 (building
-     completed since 2015, whenever first let; not CONSTRUCT == LOCAT).
+     completed since 2015, whenever the dwelling entered; not CONSTRUCT == LOCAT).
   3. Réentrée après restructuration (strict) — otherwise CONSTRUCT <= 2014
      AND LOCAT == PATRIMOINE AND LOCAT − CONSTRUCT >= 10.
   4. Autre/ambigu — everything else.
@@ -83,6 +88,14 @@ Product groups reuse group_of() above. Verified before writing: per commune
 and group, Σ kinds == h[2015-2019] + h[2020-2024] of the committed fixture,
 and regional kind totals are neuve 30 909 / acquisition 1 488 /
 réentrée 478 / autre 543 (33 418 dwellings).
+
+REGENERATION NEVER DROPS ``k`` SILENTLY: a plain regeneration (no
+``--entry-extract``) carries the committed fixture's ``k`` arrays over ONLY
+when every commune's ``h`` cohorts are identical to the committed fixture's
+(preserve-and-validate: kind sums re-checked against ``h`` and regional
+totals re-checked); any ``h`` drift fails loudly naming the commune. Pass
+``--entry-extract <csv>`` to rebuild ``k`` from the extract in the same run
+(after reviewing ``h`` drift), or run ``--augment-entry`` afterwards.
 
 The committed fixture is the source of truth for the prototype; this script is a
 reproducibility aid, not a producer-owned pipeline.
@@ -123,7 +136,7 @@ COL = {
     "commune": "codcom",
     "financement": "finan",
     "convention": "conventionne",  # 1 = conventionne, 0 = non-conventionne
-    "letting_year": "locat",
+    "locat_year": "locat",
     "aggregate_commune": "codcom",
     "stock_commune": "codcom",
     "stock_year": "annee",
@@ -159,9 +172,9 @@ def group_of(financement: int, conventionne: bool) -> str | None:
     return None
 
 
-def cohort_of(letting_year: int | None) -> str | None:
-    """RECONSTRUCTED LOCAT-year -> cohort era bins (see header)."""
-    year = 2025 if letting_year is None else int(letting_year)
+def cohort_of(locat_year: int | None) -> str | None:
+    """RECONSTRUCTED LOCAT-year (entry into the social park) -> cohort era bins (see header)."""
+    year = 2025 if locat_year is None else int(locat_year)
     if year < 1977:
         return "avant-1977"
     if year <= 1999:
@@ -174,7 +187,7 @@ def cohort_of(letting_year: int | None) -> str | None:
         return "2015-2019"
     if year <= 2024:
         return "2020-2024"
-    return None  # first let in 2025+ is out of the six published cohorts
+    return None  # entered the social park in 2025+ is out of the six published cohorts
 
 
 def derive(paths: dict[str, Path]) -> dict:
@@ -185,7 +198,7 @@ def derive(paths: dict[str, Path]) -> dict:
     rows = con.execute(
         f"""
         SELECT {COL['commune']} AS commune, {COL['financement']} AS finan,
-               {COL['convention']} AS conv, {COL['letting_year']} AS locat
+               {COL['convention']} AS conv, {COL['locat_year']} AS locat
         FROM read_parquet('{paths['dwelling_parquet']}')
         """
     ).fetchall()
@@ -223,9 +236,9 @@ def derive(paths: dict[str, Path]) -> dict:
             "cohorts": COHORTS,
             "years": YEARS,
             "stockSource": "SDES RPLS aggregate commune totals, official media files, vintage verified from content",
-            "cohortSource": "Local RPLS 2025 dwelling parquet; first-letting year (LOCAT)",
+            "cohortSource": "Local RPLS 2025 dwelling parquet; year of entry into the social park (LOCAT, reset on restructuring/acquisition)",
             "eraBoundary": 2008,
-            "caveat": "Cohorts are surviving 2025 stock by first-letting year, not production. Stock line is the total social park present each 1 January.",
+            "caveat": "Cohorts are surviving 2025 stock by year of entry into the social park (LOCAT), not production. Stock line is the total social park present each 1 January.",
         },
         "communes": dict(sorted(communes.items())),
     }
@@ -261,18 +274,14 @@ def comparable(fixture: dict) -> dict:
 
     The free-text meta strings (``purpose`` / ``stockSource`` / ``cohortSource`` /
     ``caveat``) are RECONSTRUCTED prose (see header) and are excluded here; every
-    commune's ``g``/``h``/``s`` arrays and the group/cohort/year metadata are not.
+    commune's ``g``/``h``/``s``/``k`` arrays and the group/cohort/year metadata
+    are not — ``k`` is included so a regeneration that drops or alters the
+    entry kinds is detected, never compared away.
     """
     meta = fixture["meta"]
-    # ``k`` (entry kinds) is added afterwards by --augment-entry and verified
-    # there against h; raw regeneration neither produces nor compares it.
-    communes = {
-        code: {key: value for key, value in row.items() if key != "k"}
-        for code, row in fixture["communes"].items()
-    }
     return {
         "meta": {key: meta[key] for key in ("groups", "cohorts", "years", "eraBoundary") if key in meta},
-        "communes": communes,
+        "communes": fixture["communes"],
     }
 
 
@@ -347,6 +356,12 @@ def augment_entry_kinds(fixture: dict, extract_path: Path) -> dict:
         per_group = kinds.setdefault(row["DEPCOM"], [[0] * len(ENTRY_KIND_ORDER) for _ in GROUPS])
         per_group[GROUPS.index(group)][ENTRY_KIND_ORDER.index(kind)] += 1
         totals[kind] += 1
+    # Scope check before any total or mutation: extract communes the fixture
+    # does not know are a loud failure, not a silent partial write.
+    extra = sorted(set(kinds) - set(fixture["communes"]))
+    if extra:
+        print(f"ERROR: entry extract communes absent from the fixture: {extra[:10]}", file=sys.stderr)
+        raise SystemExit(2)
     if totals != EXPECTED_KIND_TOTALS:
         print(f"ERROR: regional entry-kind totals drifted: {totals} != {EXPECTED_KIND_TOTALS}", file=sys.stderr)
         raise SystemExit(2)
@@ -359,11 +374,71 @@ def augment_entry_kinds(fixture: dict, extract_path: Path) -> dict:
                       f"{sum(per_group[gi])} != {expected}", file=sys.stderr)
                 raise SystemExit(2)
         commune["k"] = per_group
-    extra = sorted(set(kinds) - set(fixture["communes"]))
-    if extra:
-        print(f"ERROR: entry extract communes absent from the fixture: {extra[:10]}", file=sys.stderr)
-        raise SystemExit(2)
     print(f"Entry kinds verified: {totals} (33 418 dwellings); k reconciles with h on every commune.")
+    return fixture
+
+
+def preserve_entry_kinds(fixture: dict, existing: dict | None) -> dict:
+    """Carry ``k`` from the committed fixture into a regenerated one — or fail loudly.
+
+    Preservation is allowed ONLY when every commune's ``h`` cohorts are
+    identical to the committed fixture's; the carried ``k`` is then
+    re-validated (per-commune/group sums vs ``h``, regional totals). Any
+    drift, any missing ``k``, or no committed fixture at all fails naming
+    the cause instead of silently writing a k-less fixture (which the app
+    now rejects at runtime). Rebuild ``k`` with ``--entry-extract`` or
+    ``--augment-entry`` after reviewing an intentional ``h`` change.
+    """
+    if existing is None:
+        print("ERROR: regeneration has no committed fixture to preserve entry kinds (k) from; "
+              "refusing to write a k-less fixture. Pass --entry-extract <bretagne_2015plus.csv> "
+              "to build k from the DiDo extract in the same run.", file=sys.stderr)
+        raise SystemExit(2)
+    old_communes = existing["communes"]
+    new_communes = fixture["communes"]
+    if set(new_communes) != set(old_communes):
+        only_new = sorted(set(new_communes) - set(old_communes))[:5]
+        only_old = sorted(set(old_communes) - set(new_communes))[:5]
+        print(f"ERROR: regenerated commune set differs from the committed fixture "
+              f"(only regenerated: {only_new}; only committed: {only_old}); refusing to preserve k "
+              "across a changed commune set. Rebuild k with --entry-extract/--augment-entry after review.",
+              file=sys.stderr)
+        raise SystemExit(2)
+    totals = {kind: 0 for kind in ENTRY_KIND_ORDER}
+    for code in sorted(new_communes):
+        new_h = new_communes[code]["h"]
+        old_row = old_communes[code]
+        if new_h != old_row["h"]:
+            for ci, cohort in enumerate(COHORTS):
+                for gi, group in enumerate(GROUPS):
+                    if new_h[ci][gi] != old_row["h"][ci][gi]:
+                        print(f"ERROR: h cohort drift for commune {code}, cohort {cohort}, group {group}: "
+                              f"regenerated {new_h[ci][gi]} != committed {old_row['h'][ci][gi]}; "
+                              "refusing to preserve k across drifted h. Rebuild k with "
+                              "--entry-extract/--augment-entry after reviewing the source change.",
+                              file=sys.stderr)
+                        raise SystemExit(2)
+            print(f"ERROR: h cohort drift for commune {code}; refusing to preserve k.", file=sys.stderr)
+            raise SystemExit(2)
+        kept = old_row.get("k")
+        if kept is None:
+            print(f"ERROR: committed fixture commune {code} has no entry-kind k arrays to preserve; "
+                  "run --augment-entry first (see header).", file=sys.stderr)
+            raise SystemExit(2)
+        for gi, group in enumerate(GROUPS):
+            expected = new_h[4][gi] + new_h[5][gi]
+            if sum(kept[gi]) != expected:
+                print(f"ERROR: preserved k disagrees with h for {code} group {group}: "
+                      f"{sum(kept[gi])} != {expected}", file=sys.stderr)
+                raise SystemExit(2)
+            for ki, kind in enumerate(ENTRY_KIND_ORDER):
+                totals[kind] += kept[gi][ki]
+        new_communes[code]["k"] = kept
+    if totals != EXPECTED_KIND_TOTALS:
+        print(f"ERROR: preserved entry-kind regional totals drifted: {totals} != {EXPECTED_KIND_TOTALS}; "
+              "rebuild k with --entry-extract/--augment-entry.", file=sys.stderr)
+        raise SystemExit(2)
+    print(f"Entry kinds preserved from the committed fixture and re-validated: {totals}.")
     return fixture
 
 
@@ -372,7 +447,9 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--augment-entry", action="store_true",
                         help="only add entry-kind k arrays from --entry-extract to the committed fixture")
-    parser.add_argument("--entry-extract", type=Path, default=DEFAULT_ENTRY_EXTRACT)
+    parser.add_argument("--entry-extract", type=Path, default=None,
+                        help="DiDo entry extract: with --augment-entry defaults to the documented scratch "
+                             "extract; during regeneration, builds k from it instead of preserving")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
                         help="committed fixture to compare against before writing (read-only)")
@@ -384,7 +461,7 @@ def main() -> None:
             print(f"ERROR: committed fixture to augment is absent: {args.output}", file=sys.stderr)
             raise SystemExit(2)
         fixture = json.loads(args.output.read_text(encoding="utf-8"))
-        fixture = augment_entry_kinds(fixture, args.entry_extract)
+        fixture = augment_entry_kinds(fixture, args.entry_extract or DEFAULT_ENTRY_EXTRACT)
         args.output.write_text(json.dumps(fixture, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
         print(f"Wrote {len(fixture['communes'])} communes with entry kinds to {args.output}")
         return
@@ -399,6 +476,17 @@ def main() -> None:
         print(f"WARNING: baseline fixture absent at {args.baseline}; per-commune comparison skipped.",
               file=sys.stderr)
     fixture = derive(paths)
+    # k is never dropped silently: rebuild it from the extract when one is
+    # supplied, otherwise preserve-and-validate the committed fixture's k
+    # (only when h is identical — see preserve_entry_kinds). This runs before
+    # verify() so the baseline comparison includes k field-by-field.
+    if args.entry_extract is not None:
+        fixture = augment_entry_kinds(fixture, args.entry_extract)
+    else:
+        existing = baseline
+        if existing is None and args.output.is_file():
+            existing = json.loads(args.output.read_text(encoding="utf-8"))
+        fixture = preserve_entry_kinds(fixture, existing)
     verify(fixture, baseline=baseline, allow_drift=args.allow_drift)
     args.output.write_text(json.dumps(fixture, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"Wrote {len(fixture['communes'])} communes to {args.output}")
