@@ -45,7 +45,7 @@ not converge, and that the real decision is the set of accepted colours.
    `{ preset: 'chaine', kind, mode, classes, colors[], center? }`:
    sequential = ≥ 2 stops (the picker caps at 5), diverging = exactly 3
    (bas → centre → haut). Sampling is unchanged — OKLab interpolation,
-   classes 3–10 (centre always a class bound) or continuous 24 stops,
+   classed (centre always a class bound) or continuous 24 stops,
    centre rule milieu / zéro / valeur — and one source still feeds the
    toolbar strip, the legend and the marks. Switching kind keeps the
    first/last stops and inserts (or drops) the warm-grey centre. The
