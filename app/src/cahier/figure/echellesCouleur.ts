@@ -232,11 +232,9 @@ export function echellePersonnalisee(colors: readonly string[], base?: FigureCol
   const previous = base ? echelleEffective(base) : ECHELLE_COULEUR_DEFAUT
   const kind: FigureColourScaleKind = base?.kind === 'divergente' || base?.kind === 'sequentielle'
     ? base.kind
-    : colors.length === 3 && previous.kind === 'divergente'
+    : colors.length === 3
       ? 'divergente'
-      : colors.length === 3 && !base
-        ? 'divergente'
-        : previous.kind
+      : 'sequentielle'
   return echelleAvecArrets(colors, kind, previous)
 }
 
