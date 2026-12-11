@@ -124,22 +124,51 @@ v2t_territoire <- function() {
   for (colonne_app in COLONNES_APPARTENANCES) {
     territoire[[colonne_app]] <- appartenances[[colonne_app]]
   }
-  territoire
+  # #1399 revue : les lignes zonage des codes portés par les communes
+  # ci-dessus — dont le bv 22001, même code nu que la commune 22001
+  # (l'identité est le couple (type, id)). NULL partout ailleurs.
+  zones <- data.frame(
+    reference_position = 6:12,
+    territory_type = c("aav", "aav", "uu", "uu", "bv", "bv", "bv"),
+    territory_id = c("042", "520", "22351", "29301", "22001", "22119",
+                     "29019"),
+    name = c("Aire de Brest (fixture tier-2)", "Aire de Lamballe (fixture tier-2)",
+             "Unité de Lamballe (fixture tier-2)", "Unité de Brest (fixture tier-2)",
+             "Bassin d'Allineuc (fixture tier-2)", "Bassin de Lamballe (fixture tier-2)",
+             "Bassin de Brest (fixture tier-2)"),
+    department_id = NA_character_, epci_id = NA_character_,
+    density_class_code = NA_character_, littoral_code = NA_character_,
+    stringsAsFactors = FALSE)
+  for (colonne_app in COLONNES_APPARTENANCES) {
+    zones[[colonne_app]] <- NA_character_
+  }
+  rbind(territoire, zones)
 }
 
-v2t_tous <- c("22001", "22002", "29001", "200000001", "22", "53")
+v2t_tous <- c("22001", "22002", "29001", "200000001", "22", "53",
+              "042", "520", "22351", "29301", "22001", "22119", "29019")
 v2t_communes <- c("22001", "22002", "29001")
 
 # Les types alignés sur v2t_tous (l'écrivain les exige désormais, #1407 fix).
 v2t_types_tous <- c("commune", "commune", "commune", "epci",
-                    "departement", "region")
+                    "departement", "region", "aav", "aav", "uu", "uu",
+                    "bv", "bv", "bv")
 v2t_types_pour <- function(ordre) {
-  unname(stats::setNames(v2t_types_tous, v2t_tous)[ordre])
+  if (identical(ordre, v2t_tous)) return(v2t_types_tous)
+  if (identical(ordre, v2t_communes)) return(rep("commune", 3L))
+  stop("v2t_types_pour : ordre hors des jeux du fixture tier-2")
 }
 
+# Les huit jeux du fixture, membres en POSITIONS (format 2, #1399).
 v2t_ensembles <- function() {
-  list(list(set_id = "tous_territoires", membres = v2t_tous),
-       list(set_id = "communes", membres = v2t_communes))
+  list(list(set_id = "tous_territoires", membres = 0:12),
+       list(set_id = "communes", membres = 0:2),
+       list(set_id = "epci", membres = 3L),
+       list(set_id = "departements", membres = 4L),
+       list(set_id = "region", membres = 5L),
+       list(set_id = "aav", membres = 6:7),
+       list(set_id = "uu", membres = 8:9),
+       list(set_id = "bv", membres = 10:12))
 }
 
 v2t_version <- function(source_id, vintage_id, observation_date = NA,
@@ -213,7 +242,7 @@ v2t_verifier <- function(con, res, ordre, types_cibles = NULL) {
 # (8 territoires : une île sans EPCI, un EPCI de pluralité « 29 » portée
 # telle quelle par le producteur — l'adaptateur ne recalcule rien).
 v2t_reference_mini <- function(nom_22001 = "Allineuc") {
-  tibble::tibble(
+  mini_base <- tibble::tibble(
     territoire = c("29001", "53", "22002", "29", "29083",
                    "200000001", "22001", "22"),
     type = c("commune", "region", "commune", "departement", "commune",
@@ -233,11 +262,26 @@ v2t_reference_mini <- function(nom_22001 = "Allineuc") {
     bv_category_code = c("00", NA, "20", NA, "00", NA, "11", NA),
     ze_id = c("5303", NA, "5305", NA, "5303", NA, "5305", NA)
   )
+  # #1399 revue : les lignes zonage des codes portés par les communes —
+  # dont le bv 22001, même code nu que la commune 22001.
+  lignes_zones <- tibble::tibble(
+    territoire = c("042", "520", "29301", "22351",
+                   "29019", "22119", "22001", "29083"),
+    type = c("aav", "aav", "uu", "uu", "bv", "bv", "bv", "bv"),
+    nom = paste0("Zonage fixture tier-2 ", territoire),
+    departement = NA_character_, epci = NA_character_,
+    classe_densite_code = NA_character_,
+    littoral_code = NA_character_,
+    aav_id = NA_character_, aav_category_code = NA_character_,
+    uu_id = NA_character_, uu_category_code = NA_character_,
+    bv_id = NA_character_, bv_category_code = NA_character_,
+    ze_id = NA_character_)
+  dplyr::bind_rows(mini_base, lignes_zones)
 }
 
 v2t_fichier_reference <- function(repertoire, nom_22001 = "Allineuc") {
   mini <- v2t_reference_mini(nom_22001)
-  mini$nom[mini$territoire == "22001"] <- nom_22001
+  mini$nom[mini$territoire == "22001" & mini$type == "commune"] <- nom_22001
   ecrire_reference_v2(reference_v2_depuis_canonique(mini),
                       repertoire = repertoire)
 }
@@ -297,20 +341,21 @@ test_that("valeur simple et composable : aller-retour exact en base", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   plain <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = c(10.5, 20.25, 30, NA_real_, 40, 1/3),
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(10.5, 20.25, 30, NA_real_, 40, 1/3, rep(NA_real_, 7)),
     statut = c("measured", "measured", "measured", "suppressed",
-               "measured", "measured")))
+               "measured", "measured", rep("not_available", 7))))
   r1 <- ecrire_forme_commune(plain, v2t_desc_complet(v2t_desc(unit = "hab/km²")),
                              v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin, hash_attendu = r1$hash)
   v2t_verifier(s$con, r1, v2t_tous)
 
   comp <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous,
-    numerateur = c(12.5, 0, NA_real_, NA_real_, 7, 100),
-    denominateur = c(50, 30, NA_real_, NA_real_, 35, 1000),
+    cible = v2t_tous, type = v2t_types_tous,
+    numerateur = c(12.5, 0, NA_real_, NA_real_, 7, 100, rep(NA_real_, 7)),
+    denominateur = c(50, 30, NA_real_, NA_real_, 35, 1000, rep(NA_real_, 7)),
     statut = c("measured", "measured", "suppressed", "not_available",
-               "measured", "measured")))
+               "measured", "measured", rep("not_available", 7))))
   r2 <- ecrire_forme_commune(
     comp, v2t_desc_complet(v2t_desc("part_passoires", composable = TRUE)),
     v2t_tous, v2t_types_tous, rep)
@@ -328,10 +373,16 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
   axes <- list(list(name = "classe_dpe", keys = c("A", "B", "C")))
   dist <- tibble::tibble(
     cible = rep(v2t_tous, 3),
+    type = rep(v2t_types_tous, 3),
     classe_dpe = rep(c("A", "B", "C"), each = length(v2t_tous)),
-    valeur = c(as.numeric(1:17), NA_real_),
-    statut = c(rep("measured", 17), "not_available"))
-  dist <- v2t_avec_jeu(dist, jeu = c(rep(2L, 17), 1L))
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7),
+               as.numeric(7:12), rep(NA_real_, 7),
+               as.numeric(13:17), NA_real_, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7),
+               rep("measured", 6), rep("not_available", 7),
+               rep("measured", 5), "not_available",
+               rep("not_available", 7)))
+  dist <- v2t_avec_jeu(dist, jeu = c(rep(2L, 31), 1L, rep(2L, 7)))
   r <- ecrire_forme_commune(
     dist,
     v2t_desc_complet(v2t_desc("distribution_dpe", axes = axes),
@@ -369,8 +420,9 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   base <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = as.numeric(1:6),
-    statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   nb_ressources <- function() {
     as.integer(DBI::dbGetQuery(s$con,
                                "SELECT count(*)::int n FROM resource")$n)
@@ -412,9 +464,10 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
   s2 <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s2), add = TRUE)
   DBI::dbExecute(s2$con, "DELETE FROM cellule_status WHERE label = 'suppressed'")
   supp <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = c(1, 2, NA_real_, 4, 5, 6),
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(1, 2, NA_real_, 4, 5, 6, rep(NA_real_, 7)),
     statut = c("measured", "measured", "suppressed", "measured",
-               "measured", "measured")))
+               "measured", "measured", rep("not_available", 7))))
   r2 <- ecrire_forme_commune(supp, v2t_desc_complet(), v2t_tous, v2t_types_tous, v2t_repertoire())
   expect_error(publier_forme_v2(s2$con, r2$chemin), "cellule_status|Statut")
 })
@@ -423,7 +476,9 @@ test_that("chemin rapide idempotent, et rollback par republication", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(valeurs, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   avant <- DBI::dbGetQuery(s$con,
@@ -448,7 +503,9 @@ test_that("un échec en pleine transaction laisse les lignes vivantes intactes",
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(valeurs, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # r2 exige une NOUVELLE version de source : si la transaction échoue, ses
@@ -483,8 +540,9 @@ test_that("chemin rapide exige aussi target_set_id et reference_version égaux",
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   cellules <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = as.numeric(1:6),
-    statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # Même hash et même descripteur, mais ligne resource falsifiée en base :
@@ -509,7 +567,9 @@ test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(valeurs, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # Jeu orphelin (aucun membre) au prochain id libre vu depuis les membres :
@@ -534,19 +594,23 @@ test_that("bords float8 : -0, 5e-324, xmax, 1e308, 1/3 identiques après base", 
   rep <- v2t_repertoire()
   bords <- c(-0.0, 5e-324, .Machine$double.xmax, 1e308, 1/3, 2.5)
   cellules <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = bords, statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(bords, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(v2t_desc("bords_float")),
                              v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   lu <- v2t_verifier(s$con, r1, v2t_tous)
-  expect_identical(lu$forme$valeurs[1, ], bords)
+  expect_identical(lu$forme$valeurs[1, ], c(bords, rep(NA_real_, 7)))
 })
 
 test_that("publishes concurrents sérialisés : le second attend le verrou, les deux réussissent", {
   s <- nouveau_schema_v2t(); on.exit(supprimer_schema_v2t(s))
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(valeurs, rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   rA <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   src_b <- v2t_version("source_concurrente", "v2")
   rB <- ecrire_forme_commune(
@@ -643,7 +707,8 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
   expect_identical(lu$territoires, attendu$territoires)
   expect_identical(lu$descripteur$sets, attendu$descripteur$sets)
   expect_true(is.na(lu$territoires$epci_id[
-    lu$territoires$territory_id == "29083"]))
+    lu$territoires$territory_id == "29083" &
+      lu$territoires$territory_type == "commune"]))
   # Les sept appartenances (#1397 PR2) : aller-retour fichier ↔ base
   # identique, tranche comprise — commune codée, commune hors AAV/UU
   # (codes NA, catégories portées), non-commune à NA partout.
@@ -663,9 +728,9 @@ test_that("publish-reference : aller-retour exact, dry-run, chemin rapide", {
   expect_identical(as.character(info$version),
                    attendu$descripteur$reference_version)
   expect_identical(as.integer(DBI::dbGetQuery(
-    s$con, "SELECT count(*)::int n FROM territory")$n), 8L)
+    s$con, "SELECT count(*)::int n FROM territory")$n), 16L)
   expect_identical(as.integer(DBI::dbGetQuery(
-    s$con, "SELECT count(*)::int n FROM target_set")$n), 5L)
+    s$con, "SELECT count(*)::int n FROM target_set")$n), 8L)
   expect_identical(as.integer(DBI::dbGetQuery(
     s$con, "SELECT count(*)::int n FROM target_set_member")$n),
     sum(vapply(attendu$descripteur$sets, function(j) length(j$membres), 0L)))
@@ -713,7 +778,7 @@ test_that("publish-reference : les refus laissent la référence vivante intacte
 
   faux_m <- v2t_fichier_reference_falsifie(
     f1, function(d) {
-      d$sets[[2]]$members <- c(d$sets[[2]]$members, "99999"); d
+      d$sets[[2]]$members <- c(d$sets[[2]]$members, 99999L); d
     }, file.path(rep, "faux-membre"))
   expect_error(publier_reference_v2(s$con, faux_m$chemin,
                                     faux_m$descripteur_chemin),
@@ -723,7 +788,7 @@ test_that("publish-reference : les refus laissent la référence vivante intacte
   # Garde des slugs : un jeu hors fichier référencé par une ligne
   # resource (construit ici : id frais, un membre, une ressource).
   extra_id <- v2_prochain_id(s$con, "target_set", "target_set_id")
-  expect_identical(extra_id, 6L)
+  expect_identical(extra_id, 9L)
   DBI::dbExecute(s$con, sprintf(paste0(
     "INSERT INTO target_set (target_set_id, set_id) ",
     "VALUES (%d, 'ancien_jeu')"), extra_id))
@@ -786,7 +851,9 @@ test_that("changement de version : la ressource publiée est périmée, intacte"
   max_avant <- max(map_avant)
 
   cellules <- v2t_avec_jeu(tibble::tibble(
-    cible = v2t_tous, valeur = as.numeric(1:6), statut = rep("measured", 6)))
+    cible = v2t_tous, type = v2t_types_tous,
+    valeur = c(as.numeric(1:6), rep(NA_real_, 7)),
+    statut = c(rep("measured", 6), rep("not_available", 7))))
   r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   ligne_resource <- function() DBI::dbGetQuery(s$con, paste0(
@@ -807,7 +874,7 @@ test_that("changement de version : la ressource publiée est périmée, intacte"
                                as.character(ids_apres$set_id))
   expect_identical(unname(map_apres[names(map_avant)]), unname(map_avant))
   nouveaux <- setdiff(names(map_apres), names(map_avant))
-  expect_setequal(nouveaux, c("epci", "departements", "region"))
+  expect_length(nouveaux, 0L)
   expect_true(all(map_apres[nouveaux] > max_avant))
   expect_identical(anyDuplicated(unname(map_apres)), 0L)
   expect_identical(lire_reference_publiee_v2(s$con),
@@ -845,13 +912,12 @@ test_that("publish-reference : ids pré-positionnés hors ordre, lecture canoniq
   membres_par_slug <- stats::setNames(
     lapply(canon$descripteur$sets, `[[`, "membres"),
     vapply(canon$descripteur$sets, `[[`, "", "set_id"))
-  position_de <- stats::setNames(canon$territoires$reference_position,
-                                 canon$territoires$territory_id)
+  # Les membres sont des positions (format 2) : portées telles quelles.
   lignes_pre <- do.call(rbind, lapply(pre, function(p) {
     m <- membres_par_slug[[p$set_id]]
     data.frame(target_set_id = as.integer(p$target_set_id),
                set_position = seq.int(0L, length(m) - 1L),
-               reference_position = as.integer(unname(position_de[m])),
+               reference_position = as.integer(m),
                stringsAsFactors = FALSE)
   }))
   rownames(lignes_pre) <- NULL
@@ -1003,7 +1069,7 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
   expect_identical(pop$descripteur$axes,
                    list(list(name = "annee",
                              keys = c("1968", "2017", "2023"))))
-  expect_named(pop$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  expect_named(pop$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
   for (id in c("evolution_population", "taux_solde_naturel",
                "taux_solde_migratoire")) {
     cellules <- resultats[[id]]$cellules
@@ -1088,7 +1154,7 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
   eff <- resultats$effectifs_salaries
   expect_false(eff$descripteur$composable)
   expect_length(eff$descripteur$axes, 0L)
-  expect_named(eff$cellules, c("cible", "valeur", "statut", "jeu"))
+  expect_named(eff$cellules, c("cible", "type", "valeur", "statut", "jeu"))
   cellule_eff <- function(code) eff$cellules[eff$cellules$cible == code, ]
   expect_identical(cellule_eff("22001")$statut, "measured")
   expect_equal(cellule_eff("22001")$valeur, 2)
@@ -1118,7 +1184,7 @@ test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exac
                    list(list(name = "activite",
                              keys = names(VOCABULAIRE_NA17_OFFICIEL))))
   expect_named(structure$cellules,
-               c("cible", "activite", "numerateur", "denominateur",
+               c("cible", "type", "activite", "numerateur", "denominateur",
                  "statut", "jeu"))
   bloc_22002 <- structure$cellules[structure$cellules$cible == "22002", ]
   expect_equal(nrow(bloc_22002), 17L)
