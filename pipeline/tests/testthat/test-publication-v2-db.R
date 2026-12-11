@@ -1,6 +1,6 @@
 # Publication v2 en base (#1356 PR2) — palier 2 opt-in : PostgreSQL LOCAL
 # uniquement (127.0.0.1/localhost, base lusk_it_*), activé par LUSK_V2_TEST_DB=1.
-# Chaque test crée un schéma v2t_1397_<aléatoire> dans lusk_it_v2, y installe
+# Chaque test crée un schéma v2t_1407_<aléatoire> dans lusk_it_v2, y installe
 # v2-schema.sql via installer_schema_v2(), charge la référence fixture par
 # charger_reference_v2() (helper-reference-v2.R), publie des Formes communes
 # synthétiques construites en test avec l'écrivain, puis exige l'égalité
@@ -64,7 +64,7 @@ v2t_schemas <- list()
 
 nouveau_schema_v2t <- function(avec_fixture = TRUE) {
   v2_garde_locale()
-  schema <- paste0("v2t_1397_", gsub("[^a-z0-9]", "",
+  schema <- paste0("v2t_1407_", gsub("[^a-z0-9]", "",
                                 tolower(basename(tempfile("")))))
   admin <- v2_connexion_test("public")
   on.exit(DBI::dbDisconnect(admin))
@@ -158,10 +158,22 @@ v2t_avec_jeu <- function(df, jeu = 1L) {
 v2t_desc <- function(resource_id = "densite", composable = FALSE,
                      axes = list(), valid_combinations = NULL,
                      target_set = "tous_territoires",
-                     reference_version = "test-v1", unit = "%") {
+                     reference_version = "test-v1", unit = "%",
+                     derivation = NULL) {
+  # Dérivation par défaut (#1407) : complète pour le jeu nommé — un jeu
+  # communal seul ne déclare que le niveau commune.
+  if (is.null(derivation)) {
+    derivation <- if (identical(target_set, "communes")) {
+      list(commune = list(mode = "source"))
+    } else {
+      list(commune = list(mode = "source"), epci = list(mode = "sum"),
+           departement = list(mode = "sum"), region = list(mode = "sum"))
+    }
+  }
   list(resource_id = resource_id, unit = unit, composable = composable,
        axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = reference_version)
+       target_set = target_set, reference_version = reference_version,
+       derivation = derivation)
 }
 
 v2t_desc_complet <- function(base = v2t_desc(), sources = v2t_dpe,
@@ -860,7 +872,7 @@ test_that("publish-reference : ids pré-positionnés hors ordre, lecture canoniq
 
 test_that("publish-reference refuse un schéma non installé, sans aucun DDL", {
   v2_garde_locale()
-  schema <- paste0("v2t_1397_", gsub("[^a-z0-9]", "",
+  schema <- paste0("v2t_1407_", gsub("[^a-z0-9]", "",
                                 tolower(basename(tempfile("")))))
   admin <- v2_connexion_test("public")
   DBI::dbExecute(admin, DBI::SQL(paste0("CREATE SCHEMA ",

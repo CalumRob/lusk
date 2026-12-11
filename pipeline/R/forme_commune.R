@@ -176,7 +176,14 @@ valider_derivation_forme <- function(derivation) {
     }
     norm[[niveau]] <- entree_norm
   }
-  norm
+  # Ordre canonique des niveaux : l'ordre des types de la référence, puis
+  # les autres (futurs zonages) par ordre alphabétique. Le JSON stocké en
+  # base (jsonb) ne préserve pas l'ordre des clés d'objet — sans cette
+  # canonicalisation, la forme relue en base ne serait jamais identique à
+  # la forme fichier.
+  connus <- REFERENCE_V2_TYPES[REFERENCE_V2_TYPES %in% niveaux]
+  autres <- sort(setdiff(niveaux, REFERENCE_V2_TYPES))
+  norm[c(connus, autres)]
 }
 
 # Descripteur de base : champs exacts, axes bien formés, blocs de combinaisons

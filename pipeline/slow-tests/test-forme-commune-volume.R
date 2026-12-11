@@ -52,7 +52,13 @@ test_that("aligned forme at 1/10 AEDAR scale: write, read, publish, read back", 
     valid_combinations = list(
       list(typequ = typequs, measure = mesures),
       list(typequ = "ensemble", measure = synthese)),
-    target_set = "tous_territoires", reference_version = "slow-v1")
+    target_set = "tous_territoires", reference_version = "slow-v1",
+    # Dérivation (#1407) : fixture de volume sans types de cibles — la
+    # structure est déclarée, la complétude n'y est pas jugée.
+    derivation = list(commune = list(mode = "source"),
+                      epci = list(mode = "repool", grain = "address_rows"),
+                      departement = list(mode = "repool", grain = "address_rows"),
+                      region = list(mode = "repool", grain = "address_rows")))
   forme <- list(
     descripteur = c(descripteur,
                     list(sources = sources, source_sets = list(1L, c(1L, 2L)))),
