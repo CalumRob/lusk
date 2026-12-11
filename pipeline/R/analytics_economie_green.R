@@ -178,18 +178,3 @@ construire_eco_activites_economie <- function(snapshot, artefact) {
   )
 }
 
-# persister_eco_activites_economie -----------------------------------------------
-# Persiste l'artefact analytique sous le dossier Économie/Emploi des données
-# processées (data/processed/economie/, gitignoré — JAMAIS public/) : la table
-# `eco_activites_economie.rds` (commune × part, la persistance du todo 3) et son
-# rapport de suppression `eco_activites_economie_suppression.rds` (même forme de
-# sidecar que sirene_snapshot_exclusions.rds — la suppression reste visible,
-# jamais silencieuse).
-persister_eco_activites_economie <- function(resultat,
-                                             sortie = "data/processed/economie") {
-  if (!dir.exists(sortie)) dir.create(sortie, recursive = TRUE)
-  readr::write_rds(resultat$table, file.path(sortie, "eco_activites_economie.rds"))
-  readr::write_rds(resultat$suppression,
-                   file.path(sortie, "eco_activites_economie_suppression.rds"))
-  invisible(resultat)
-}

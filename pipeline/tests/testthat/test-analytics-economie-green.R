@@ -258,21 +258,3 @@ test_that("le schéma de la table : commune × 1 part, colonnes du contrat", {
   expect_equal(d$n_eco, d$n_eco_100 + d$n_eco_partial)
 })
 
-test_that("persister_eco_activites_economie : table + rapport de suppression sous data/processed/economie/", {
-  sortie <- tempfile("green-")
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  res <- construire_green_fixture()
-
-  persister_eco_activites_economie(res, sortie = sortie)
-
-  expect_true(file.exists(file.path(sortie, "eco_activites_economie.rds")))
-  expect_true(file.exists(file.path(sortie, "eco_activites_economie_suppression.rds")))
-  expect_identical(readr::read_rds(file.path(sortie, "eco_activites_economie.rds")),
-                   res$table)
-  expect_identical(readr::read_rds(file.path(sortie, "eco_activites_economie_suppression.rds")),
-                   res$suppression)
-  # la cible par défaut est le dossier Économie/Emploi des données processées
-  # (data/ étant gitignoré, seul le chemin est vérifié — jamais public/)
-  expect_match(as.character(formals(persister_eco_activites_economie)$sortie),
-               "data/processed/economie")
-})

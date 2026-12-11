@@ -142,25 +142,19 @@ test_that("tous les thèmes publient une référence octet-pour-octet identique"
     classes_littoral = littoral_canonique_1056()
   )
 
-  # Les DEUX chemins de payload restants (compute_payload partagé — Milieux,
-  # et seam publier d'Économie) reçoivent la même dimension canonique et la
-  # publient telle quelle. #1359 PR3 : Démographie n'a plus de payload v1
-  # (trait forme_commune_v2, comme Habitat #1361 PR3) — son chemin
-  # compute_payload est retiré d'ici ; la référence canonique elle-même est
-  # inchangée et reste assertée ci-dessous via les deux producteurs restants.
+  # Le chemin de payload restant (compute_payload partagé — Milieux) reçoit
+  # la même dimension canonique et la publie telle quelle. #1359 PR3 :
+  # Démographie n'a plus de payload v1 (trait forme_commune_v2, comme
+  # Habitat #1361 PR3) — son chemin compute_payload est retiré d'ici.
+  # #1360 PR3 : même retrait pour Économie — son assembleur propre (seam
+  # `publier`) est supprimé avec le payload ; la référence canonique
+  # elle-même est inchangée et reste assertée via le producteur restant.
   p2 <- compute_payload(
     communes_fixture_milieux_ocsge(), theme = theme_milieux(),
     classes_littoral = littoral_canonique_1056(), reference = reference
   )
-  # Le thème Économie a son propre assembleur de payload (seam publier).
-  p3 <- construire_payload_economie(
-    fixture_analytiques_economie(), base_epci_economie, vintages_economie(),
-    classes_littoral = littoral_canonique_1056(), reference = reference
-  )
 
   expect_identical(p2$territoires, reference)
-  expect_identical(p3$territoires, reference)
-  expect_identical(p2$territoires, p3$territoires)
 })
 
 # Fail closed : un désaccord entre squelette et classification est bruyant.
@@ -203,24 +197,20 @@ test_that("chaque producteur de payload échoue fort sans référence canonique"
   # #1359 PR3 : Démographie n'a plus de producteur de payload — le chemin
   # compute_payload est représenté par Milieux (thème obligatoire explicite,
   # plus de défaut démographie dans compute_payload/compute_payload_test).
+  # #1360 PR3 : Économie n'a plus de producteur de payload non plus (seam
+  # `publier` retiré) — ses deux assertions partent avec lui ; Milieux et
+  # Mobilité restent les représentants fail-closed.
   expect_error(compute_payload(
     communes_fixture_milieux_ocsge(), theme = theme_milieux()
   ), msg)
-  expect_error(
-    construire_payload_economie(
-      fixture_analytiques_economie(), base_epci_economie, vintages_economie()
-    ),
-    msg
-  )
   expect_error(
     construire_payload_mobilite(
       NULL, base_epci_canonique_1056(), vintages_mobilite()
     ),
     msg
   )
-  # Les seams publier valident AVANT toute lecture du cache : un base XLSX
-  # manquant ne peut pas produire une référence de repli silencieuse.
-  expect_error(publier_economie(list()), msg)
+  # Le seam publier Mobilité valide AVANT toute lecture du cache : un base
+  # XLSX manquant ne peut pas produire une référence de repli silencieuse.
   expect_error(publier_mobilite(list()), msg)
 })
 

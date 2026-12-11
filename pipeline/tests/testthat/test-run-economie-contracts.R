@@ -1,9 +1,10 @@
 # test-run-economie-contracts ---------------------------------------------------
 # Le test de bout en bout de la phase source-table du thème Économie/Emploi
 # (plan economie-pipeline-contracts, todo 8) : le run complet « télécharger →
-# extraire → normaliser → profiler » des TROIS familles de sources — SIRENE
-# (sirene_snapshot, extrait régional data.bretagne.bzh depuis le todo 9),
-# Flores (flores_a38 + flores_a88) et RP Emploi (rp_emploi) — avec la couture
+# extraire → normaliser → profiler » des familles de sources restantes —
+# SIRENE (sirene_snapshot, extrait régional data.bretagne.bzh depuis le
+# todo 9) et Flores (flores_a38 + flores_a88). #1360 PR3 : RP Emploi
+# (rp_emploi) a quitté le thème (décision Q-E5) — avec la couture
 # de téléchargement MOCKÉE (les fixtures des normalisateurs sont le seam
 # d'entrée, jamais le réseau : ni ZIP national SIRENE 2,7 Go, ni RP 988 Mo),
 # la référence EPCI partagée MOCKÉE (lire_epci — la base des EPCI est une
@@ -11,9 +12,9 @@
 # + le profilage RÉELS.
 #
 # Ce que le run source-table doit prouver (acceptance du todo 8) :
-#   - les QUATRE tables du contrat sont produites et persistées sous
+#   - les TROIS tables du contrat sont produites et persistées sous
 #     data/processed/economie/ avec leurs comptes connus (5 lignes SIRENE,
-#     37 A38, 22 A88, 12 RP — les comptes verrouillés par le profilage, todo 7) ;
+#     37 A38, 22 A88 — les comptes verrouillés par le profilage, todo 7) ;
 #   - la preuve profilée sort (un <id>-profil.json par table) ;
 #   - AUCUN artefact de fiche n'est produit : publish() n'est jamais appelé,
 #     aucun fichier indicateurs/histoires/territoires/apercu/vintages/rapport
@@ -120,11 +121,6 @@ fabriquer_telechargement_contrats <- function(corrompre = NULL) {
                          LIB_MOD = unname(dictionnaire_a88_contrats)),
           file.path(d, "DS_FLORES_A88_2024_metadata.csv"), delim = ";"
         )
-      } else if (id == "rp_emploi") {
-        file.copy(
-          fixture_contrats("rp-emploi-fixture.csv"),
-          file.path(d, "DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP_2023_data.csv")
-        )
       } else {
         stop("Fixture de téléchargement inconnue : ", id, call. = FALSE)
       }
@@ -137,24 +133,21 @@ fabriquer_telechargement_contrats <- function(corrompre = NULL) {
 
 # executer_phase_sources --------------------------------------------------------
 # LE run source-table, dans la forme que l'orchestration future aura : les
-# trois fragments de manifeste passent par la couture de téléchargement (mockée
-# ici), les trois builders transforment le cache brut en tables normalisées
+# fragments de manifeste passent par la couture de téléchargement (mockée
+# ici), les builders transforment le cache brut en tables normalisées
 # (extraction + normalisation + persistance RÉELLES sous `sortie`), le
 # profilage produit la preuve (les <id>-profil.json sous sortie/profil/).
-# Retour : les quatre listes {table, exclusions} + le rapport profilé + la
-# sortie — tout ce que le contrat doit vérifier.
+# Retour : les trois listes {table, exclusions} + le rapport profilé + la
+# sortie — tout ce que le contrat doit vérifier. #1360 PR3 : le fragment
+# RP Emploi et son builder ont quitté le run (décision Q-E5).
 executer_phase_sources <- function(cache, sortie) {
   download_sources(MANIFEST_ECONOMIE_SIRENE, cache = cache, mode = "full")
   download_sources(MANIFEST_ECONOMIE_FLORES, cache = cache, mode = "full")
-  download_sources(MANIFEST_ECONOMIE_RP, cache = cache, mode = "full")
 
   sirene <- construire_sirene_normalise(
     cache = cache, sortie = file.path(sortie, "sirene_snapshot.rds")
   )
   flores <- construire_donnees_brut_flores(cache = cache, sortie = sortie)
-  rp <- construire_donnees_brut_emploi_rp(
-    cache = cache, sortie = file.path(sortie, "rp_emploi.rds")
-  )
 
   tables <- list(
     sirene_snapshot = list(
@@ -162,8 +155,7 @@ executer_phase_sources <- function(cache, sortie) {
       exclusions = readRDS(file.path(sortie, "sirene_snapshot_exclusions.rds"))
     ),
     flores_a38 = flores$flores_a38,
-    flores_a88 = flores$flores_a88,
-    rp_emploi = rp
+    flores_a88 = flores$flores_a88
   )
 
   profil <- profil_economie(tables, reference_contrats,
@@ -174,10 +166,10 @@ executer_phase_sources <- function(cache, sortie) {
 # Les comptes du contrat (verrouillés par le profilage, todo 7 ; todo 9 :
 # SIRENE régional, diffusion non retenue) --------------------------------------
 lignes_attendu <- c(
-  sirene_snapshot = 5, flores_a38 = 37, flores_a88 = 22, rp_emploi = 12
+  sirene_snapshot = 5, flores_a38 = 37, flores_a88 = 22
 )
 
-test_that("la phase source-table de bout en bout : quatre tables + preuves profilées, aucun artefact de fiche", {
+test_that("la phase source-table de bout en bout : trois tables + preuves profilées, aucun artefact de fiche", {
   racine <- tempfile("eco-run-")
   cache <- file.path(racine, "raw")
   sortie <- tempfile("processed-eco-")
@@ -191,24 +183,22 @@ test_that("la phase source-table de bout en bout : quatre tables + preuves profi
 
   res <- executer_phase_sources(cache, sortie)
 
-  # les quatre tables du contrat, chacune avec SES comptes (jamais fusionnées)
-  expect_named(res$tables, c("sirene_snapshot", "flores_a38", "flores_a88",
-                             "rp_emploi"))
+  # les trois tables du contrat, chacune avec SES comptes (jamais fusionnées)
+  expect_named(res$tables, c("sirene_snapshot", "flores_a38", "flores_a88"))
   for (id in names(lignes_attendu)) {
     expect_equal(nrow(res$tables[[id]]$table), unname(lignes_attendu[[id]]),
                  info = id)
   }
   # la preuve profilée : une section par table, dans l'ordre du contrat
-  expect_named(res$profil, c("sirene_snapshot", "flores_a38", "flores_a88",
-                             "rp_emploi"))
+  expect_named(res$profil, c("sirene_snapshot", "flores_a38", "flores_a88"))
 
-  # la sortie est EXACTEMENT l'artefact source-table : les quatre .rds + le
+  # la sortie est EXACTEMENT l'artefact source-table : les trois .rds + le
   # rapport d'exclusions SIRENE + un <id>-profil.json par table — rien d'autre
   attendus <- c(
-    "flores_a38.rds", "flores_a88.rds", "rp_emploi.rds",
+    "flores_a38.rds", "flores_a88.rds",
     "sirene_snapshot.rds", "sirene_snapshot_exclusions.rds",
     "profil/flores_a38-profil.json", "profil/flores_a88-profil.json",
-    "profil/rp_emploi-profil.json", "profil/sirene_snapshot-profil.json"
+    "profil/sirene_snapshot-profil.json"
   )
   expect_setequal(list.files(sortie, recursive = TRUE), attendus)
 
@@ -227,8 +217,6 @@ test_that("la phase source-table de bout en bout : quatre tables + preuves profi
                lignes_attendu[["flores_a38"]])
   expect_equal(nrow(readRDS(file.path(sortie, "flores_a88.rds"))),
                lignes_attendu[["flores_a88"]])
-  expect_equal(nrow(readRDS(file.path(sortie, "rp_emploi.rds"))),
-               lignes_attendu[["rp_emploi"]])
 })
 
 test_that("un second run ne duplique aucune ligne (idempotence)", {
@@ -268,8 +256,10 @@ test_that("une source invalide arrête le run avant la preuve profilée (pas de 
   on.exit(unlink(c(racine, sortie), recursive = TRUE), add = TRUE)
 
   local_mocked_bindings(
-    # le « téléchargement » RP produit un fichier invalide (non-zip)
-    download_sources = fabriquer_telechargement_contrats(corrompre = "rp_emploi"),
+    # le « téléchargement » Flores A88 produit un fichier invalide (non-zip)
+    # (#1360 PR3 : la source corrompue du test était rp_emploi, quittée —
+    # le même chemin d'échec est exercé sur Flores)
+    download_sources = fabriquer_telechargement_contrats(corrompre = "flores_a88"),
     lire_epci = function(chemin) reference_contrats,
     .package = "lusk"
   )
@@ -277,7 +267,7 @@ test_that("une source invalide arrête le run avant la preuve profilée (pas de 
   # le run s'arrête bruyamment sur la source invalide...
   expect_error(
     executer_phase_sources(cache, sortie),
-    "DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP_2023_data.csv"
+    "DS_FLORES_A88_2024_data.csv|zip|introuvable|illisible"
   )
 
   # ...AVANT la preuve profilée : le profilage n'a jamais tourné, aucun

@@ -54,7 +54,9 @@ VINTAGE_BASIS_PAR_ID <- c(
   sirene_snapshot = "declaree",
   flores_a38 = "declaree",
   flores_a88 = "declaree",
-  rp_emploi = "declaree",
+  # #1360 PR3 : rp_emploi a quitté le thème (décision Q-E5) — son entrée du
+  # registre part avec sa source (le registre couvre exactement les ids
+  # des manifestes, test-source-basis.R).
   rp_chomage = "declaree",
   # Habitat
   logements = "declaree",

@@ -917,3 +917,24 @@ test_that("identité : l'EPCI transdépartemental prend son département de plur
   expect_equal(valeur_agregats_v2(agregats, "200000099", "type"), "epci")
   expect_equal(valeur_agregats_v2(agregats, "200000099", "n_etablissements"), 13)
 })
+
+test_that("decliner_aux_niveaux : une commune sans EPCI (île) n'entre dans aucun EPCI, mais reste en département/région (#1360 PR3)", {
+  # Le fait survit de test-analytics-economie-territoires.R (porté ici sous
+  # la mécanique partagée que construire_agregats_economie consomme) : les
+  # versions valeur (`agreger_*_territoires`) et histoire de ce fichier sont
+  # supprimées avec la chaîne v1 ; le decliner, lui, reste la seule
+  # agrégation par niveau des comptes v2.
+  base_ile <- tibble::tibble(
+    CODGEO = c("22016", "22001"), LIBGEO = c("Île-de-Bréhat", "Commune A1"),
+    EPCI = c(NA_character_, "200000001"), LIBEPCI = c(NA_character_, "EPCI X"),
+    DEP = c("22", "22"), REG = "53")
+  table <- tibble::tibble(commune = c("22016", "22001"), n = c(10, 5))
+  decline <- decliner_aux_niveaux(table, base_ile, "n")
+  valeur <- function(code) decline$n[decline$code == code]
+  # commune île telle quelle ; l'EPCI X ne somme que 22001 (jamais l'île)
+  expect_equal(valeur("22016"), 10)
+  expect_equal(valeur("200000001"), 5)
+  # département et région incluent l'île
+  expect_equal(valeur("22"), 15)
+  expect_equal(valeur("53"), 15)
+})

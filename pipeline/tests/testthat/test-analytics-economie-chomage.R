@@ -39,11 +39,13 @@
 # commune). Le recensement lisse la collecte sur cinq années : la valeur 2023
 # est une moyenne quinquennale, pas un point conjoncturel.
 #
-# ⚠️ Le fichier ACT4/ACT5 déjà ingéré (rp_emploi, DS_RP_TD_ACTIVITE_
-# PCSACTIVITY_COMP) ne porte AUCUN chômage — vérifié sur le fichier réel le
-# 2026-08-05 : EMPSTA_ENQ n'y expose que "1". Le chômage vit dans UNE source
-# sœur (DS_RP_EMPLOI_LR_PRINC) : rp_chomage reste SA table, jamais fusionnée
-# avec rp_emploi. Le réseau n'entre jamais dans la boucle de test.
+# ⚠️ Le fichier ACT4/ACT5 de l'emploi au lieu de résidence
+# (DS_RP_TD_ACTIVITE_PCSACTIVITY_COMP) ne porte AUCUN chômage — vérifié sur
+# le fichier réel le 2026-08-05 : EMPSTA_ENQ n'y expose que "1". Le chômage
+# vit dans UNE source dédiée (DS_RP_EMPLOI_LR_PRINC) : rp_chomage reste SA
+# table, jamais fusionnée avec l'emploi au lieu de résidence. (#1360 PR3 :
+# l'ancienne source rp_emploi a quitté le thème, décision Q-E5.) Le réseau
+# n'entre jamais dans la boucle de test.
 
 # chargement du fixture : le lecteur PARTAGÉ (lire_csv_long, filter.R) lit les
 # vrais fichiers long INSEE — le fixture doit donc se lire à l'identique. Il
@@ -129,10 +131,11 @@ test_that("le vérificateur rejette un contrat qui labellise la mesure comme ch�
 })
 
 test_that("le vérificateur rejette un contrat au mauvais id, à la mauvaise URL ou aux dates incohérentes", {
-  # id dupliqué sur le contrat Flores/RP existant — les sources restent
-  # indépendantes
+  # id faux (celui d'une autre famille de sources) — les sources restent
+  # indépendantes (#1360 PR3 : rp_emploi a quitté le thème, l'id témoin
+  # reste « un autre id », ici flores_a88)
   mauvais_id <- MANIFEST_ECONOMIE_CHOMAGE
-  mauvais_id$id <- "rp_emploi"
+  mauvais_id$id <- "flores_a88"
   expect_true(any(grepl("id", verifier_contrat_rp_chomage(mauvais_id))))
 
   # URL non officielle
@@ -232,8 +235,8 @@ test_that("assembler_chomage : l'enveloppe du contrat, Bretagne seulement, aucun
   expect_setequal(b$departement, c("22", "29", "35", "56"))
 
   # l'enveloppe du contrat : commune | departement | concept | measure | value |
-  # source | vintage — le même squelette que rp_emploi (sans colonne secteur :
-  # le chômage n'a pas de dimension sectorielle)
+  # source | vintage — sans colonne secteur : le chômage n'a pas de dimension
+  # sectorielle
   expect_named(b, c("commune", "departement", "concept", "measure",
                     "value", "source", "vintage"))
 
@@ -384,29 +387,6 @@ test_that("le schéma de la table : commune × 1 taux, colonnes du contrat, dét
   expect_equal(anyDuplicated(d1$commune), 0L)
   expect_equal(d1$commune, sort(d1$commune))
   expect_identical(d1, d2)
-})
-
-test_that("persister_chomage_economie : table + rapport de suppression sous data/processed/economie/", {
-  sortie <- tempfile("chomage-")
-  on.exit(unlink(sortie, recursive = TRUE), add = TRUE)
-  res <- construire_chomage_economie(
-    normaliser_chomage(charger_fixture_chomage(), epci_chomage_mini)$table
-  )
-
-  persister_chomage_economie(res, sortie = sortie)
-
-  expect_true(file.exists(file.path(sortie, "chomage_economie.rds")))
-  expect_true(file.exists(file.path(sortie, "chomage_economie_suppression.rds")))
-  expect_identical(readr::read_rds(file.path(sortie, "chomage_economie.rds")),
-                   res$table)
-  expect_identical(
-    readr::read_rds(file.path(sortie, "chomage_economie_suppression.rds")),
-    res$suppression
-  )
-  # la cible par défaut est le dossier Économie/Emploi des données processées
-  # (data/ étant gitignoré, seul le chemin est vérifié — jamais public/)
-  expect_match(as.character(formals(persister_chomage_economie)$sortie),
-               "data/processed/economie")
 })
 
 # Le verrou « données réelles » (la table rp_chomage et le taux sur les 1202

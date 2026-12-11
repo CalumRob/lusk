@@ -360,11 +360,12 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
   )
 
   # compute : le payload de la fiche. Un thème qui expose `publier` (issue
-  # #97 - Économie, Mobilité, Programmes) n'a PAS de target compute : son seam
+  # #97 - Mobilité, Programmes) n'a PAS de target compute : son seam
   # produit le payload lui-même (sans écriture depuis #1354) — dispatch PAR
   # TRAIT (is.function(theme$publier)), jamais un nom de thème. Même dispatch
   # pour le trait `forme_commune_v2` (#1361 PR3 — Habitat ; #1359 PR3 —
-  # Démographie) : le thème.v2 n'a
+  # Démographie ; #1360 PR3 — Économie, le seam `publier` retiré dans le
+  # même commit que le trait) : le thème v2 n'a
   # PAS de target payload, ses ressources sont publiées comme formes communes
   # (grappe_formes_communes) ; le trait absent vaut FALSE (isTRUE), donc les
   # thèmes historiques — et les descripteurs jouets des tests — gardent leur
@@ -492,11 +493,11 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # tests de graphe #1360 PR2). Les cibles relais que nomment les symboles
 # supplémentaires sont créées par le site de câblage du thème
 # (`entrees_agregats_economie` ci-dessous pour l'économie).
-# Les targets payload v1 d'habitat et de démographie n'existent plus : leurs
-# descripteurs déclarent le trait `forme_commune_v2` et `grappe_theme` les
-# saute (#1361 PR3, #1359 PR3). Économie garde son seam `publier` jusqu'à
-# PR3 : payload_economie reste absent pour cette raison-là, ses formes v2
-# sont câblées à côté (aucune cible de publication en base).
+# Les targets payload v1 d'habitat, de démographie et d'économie
+# n'existent plus : leurs descripteurs déclarent le trait
+# `forme_commune_v2` et `grappe_theme` les saute (#1361 PR3, #1359 PR3,
+# #1360 PR3 — pour l'économie, trait et suppression du seam `publier` sont
+# atomiques, cf. theme_economie()). Aucune cible de publication en base.
 # Chaque grappe n'est câblée que quand son slug est dans le run
 # (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
 # restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
@@ -694,26 +695,19 @@ VERIFICATIONS_RUN <- list(
          verifier = verifier_milieux_histoires_reel,
          sur_brut = TRUE)
   ),
+  # #1360 PR3 : sept verrous économie à l'origine ; quatre sont retirés
+  # avec leur sujet supprimé — dortoir (Q-E5), LQ SIRENE, LQ-Flores et
+  # rangs (Q-E4, l'app les calcule depuis structure_etablissements).
+  # economie_chomage et economie_eco_activites restent inchangés (leurs
+  # builders couche 1b survivent) ; economie_e2e est retravaillé sur les
+  # agregats v2 (plus de payload à compter).
   economie = list(
-    list(slug = "economie_dortoir",
-         verifier = verifier_dortoir_economie_reel,
-         sur_brut = TRUE),
     list(slug = "economie_chomage",
          verifier = verifier_chomage_economie_reel,
-         sur_brut = TRUE),
-    list(slug = "economie_lq_flores",
-         verifier = verifier_lq_flores_reel,
-         sur_brut = TRUE),
-    list(slug = "economie_lq",
-         verifier = verifier_lq_economie_reel,
          sur_brut = TRUE),
     list(slug = "economie_eco_activites",
          verifier = verifier_eco_activites_economie_reel,
          sur_brut = TRUE),
-    list(slug = "economie_rangs",
-         verifier = verifier_rangs_economie_reel,
-         sur_brut = TRUE,
-         args = list(base_epci = "epci")),
     list(slug = "economie_e2e",
          verifier = verifier_economie_e2e_reel,
          sur_brut = TRUE,
@@ -1058,8 +1052,9 @@ grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
 # nommées (Q-E6) sont les cibles tracées de `entrees_agregats_economie`
 # ci-dessus (base EPCI lue depuis le fichier extrait partagé, artefacts
 # épinglés construits depuis leurs fichiers inst/extdata suivis par
-# contenu). Le seam `publier` et l'absence de payload_economie sont
-# inchangés jusqu'à PR3 ; aucune cible de publication en base.
+# contenu). #1360 PR3 : le descripteur déclare `forme_commune_v2` et le
+# seam `publier` est retiré — payload_economie est absent PAR LE TRAIT ;
+# aucune cible de publication en base.
 grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
   c(entrees_agregats_economie(),
     grappe_formes_communes(

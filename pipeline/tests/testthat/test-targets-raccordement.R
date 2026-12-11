@@ -73,9 +73,10 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
   noms_verifs <- vapply(verifs, function(t) t$name, character(1))
   verif <- verifs[[which(noms_verifs == "verif_mobilite_raccordement")]]
   # La cible de publication est retirée (#1354) : le verrou lit le Parquet
-  # commis et figé, par un chemin littéral.
+  # commis et figé, par un chemin littéral — jamais une cible fichier_payload.
   expect_true(any(grepl("indicateurs_mobilite.parquet",
                         deparse(verif$command$expr), fixed = TRUE)))
+  expect_false(any(grepl("^fichier_payload_", noms_verifs)))
 
   published_owners <- names(Filter(function(registry) {
     any(vapply(registry, function(entry) "published" %in% unlist(entry$args),
@@ -84,24 +85,11 @@ test_that("structure : le trait câble les épingles et la cible de calcul", {
   expect_identical(published_owners, "mobilite")
 })
 
-test_that("structure : published est un chemin littéral, sans cible de publication", {
-  env <- pieces_graphe_raccordement()
-  env$VERIFICATIONS_RUN$economie <- list(list(
-    slug = "economie_published_fixture",
-    verifier = verifier_rangs_economie_reel,
-    args = list(payload = "published")
-  ))
-
-  sortie <- tempfile("sortie-struct-")
-  verifs <- env$verifications_theme(theme = theme_economie(),
-                                    cache = tempfile("cache-struct-"),
-                                    sortie = sortie)
-  noms_verifs <- vapply(verifs, function(t) t$name, character(1))
-  expect_false(any(grepl("^fichier_payload_", noms_verifs)))
-  verif <- verifs[[which(noms_verifs == "verif_economie_published_fixture")]]
-  expect_true(any(grepl("indicateurs_economie.parquet",
-                        deparse(verif$command$expr), fixed = TRUE)))
-})
+# #1360 PR3 revue (S1) : l'ancienne branche synthétique économie de ce
+# fichier assertait le chemin littéral `indicateurs_economie.parquet` —
+# l'artefact du payload v1 supprimé. La mécanique « published » (chemin
+# littéral, jamais de cible fichier_payload_) est couverte ci-dessus par
+# le cas réel Mobilité, seul propriétaire du sentinel dans le registre.
 
 test_that("structure : le mode cron pose cue = never, le mode full non", {
   env <- pieces_graphe_raccordement()

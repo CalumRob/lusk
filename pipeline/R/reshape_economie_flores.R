@@ -39,8 +39,8 @@
 #
 # La table est la perspective « lieu de travail » du marché du travail :
 # le concept est une CONSTANTE (CONCEPT_FLORES) — jamais dérivée des données,
-# donc jamais relabellée en emploi au lieu de résidence (contraire au contrat,
-# cf. la table rp_emploi du todo 6). Aucune jointure à SIRENE, aucun code NAF
+# donc jamais relabellée en emploi au lieu de résidence (contraire au contrat).
+# Aucune jointure à SIRENE, aucun code NAF
 # ni table de passage, aucun grain primaire choisi : chaque nomenclature garde
 # SA classification, SES tranches, SON vintage. Le lecteur CSV partagé
 # (lire_csv_long) et la base des EPCI bretonne (lire_epci — LE référentiel, la

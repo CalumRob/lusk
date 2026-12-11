@@ -59,8 +59,9 @@ test_that("sans verrou mais avec digest, le vintage publié vient du run", {
 
 test_that("les publications millésimées gardent leur vintage exact", {
   cache <- cache_vide()
-  # RP 2023
-  v <- vintages_depuis_manifest(MANIFEST_ECONOMIE_RP, cache = cache)
+  # RP 2023 (#1360 PR3 : le fragment RP témoin est désormais rp_chomage —
+  # rp_emploi, l'ancien témoin, a quitté le thème, même millésime 2023)
+  v <- vintages_depuis_manifest(MANIFEST_ECONOMIE_CHOMAGE, cache = cache)
   expect_equal(v$version, "2023")
   expect_equal(v$date_reference, "2023-01-01")
   # DVF 2025 (le millésime est dans l'URL, pas l'horloge)

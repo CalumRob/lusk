@@ -44,9 +44,10 @@ verifier_non_derivee <- function(parquet, json, nom) {
 # payload_producteur_fixture ----------------------------------------------------
 # Fixture seam des tests : les thèmes sans Parquet de faits thématique sont
 # produits par leurs builders avec les fixtures d'entrée déjà présentes dans
-# testthat (Démographie et Habitat, formes v2 uniquement, refusent
-# bruyamment ci-dessous depuis #1359/#1361 PR3). Mobilité reste l'unique
-# exception avec ses Parquets conservés (#619). Programmes reprend ses deux
+# testthat (Démographie, Habitat et Économie, formes v2 uniquement,
+# refusent bruyamment ci-dessous depuis #1359/#1361/#1360 PR3). Mobilité
+# reste l'unique exception avec ses Parquets conservés (#619). Programmes
+# reprend ses deux
 # Parquets d'entrée conservés puis appelle le vrai builder des faits ;
 # aucun ancien JSON numérique ni RDS de secours.
 payload_producteur_fixture <- function(
@@ -70,8 +71,12 @@ payload_producteur_fixture <- function(
     # appel direct reste un refus bruyant, jamais un trou silencieux.
     habitat = stop("Habitat payload retired (#1361 PR3): v2 formes only",
                    call. = FALSE),
-    economie = construire_payload_economie_test(
-      fixture_analytiques_economie(), base_epci_economie, vintages_economie()),
+    # #1360 PR3 : Économie n'a plus de payload v1 (trait `forme_commune_v2`,
+    # le seam `publier` est retiré). Les scans génériques qui bouclent sur
+    # les thèmes excluent donc explicitement economie ; un appel direct
+    # reste un refus bruyant, jamais un trou silencieux.
+    economie = stop("Economie payload retired (#1360 PR3): v2 formes only",
+                    call. = FALSE),
     milieux = compute_payload_test(
       communes_fixture_milieux_ocsge(), theme=theme_milieux()),
     mobilite = list(

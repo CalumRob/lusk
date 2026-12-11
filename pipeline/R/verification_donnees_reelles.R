@@ -515,45 +515,6 @@ verifier_milieux_histoires_reel <- function(donnees) {
   invisible(TRUE)
 }
 
-# verifier_dortoir_economie_reel -----------------------------------------------
-# Verrou du bloc converti de test-analytics-economie-dormitory.R : le ratio
-# dortoir sur les tables réelles (flores_a88 × rp_emploi, les tables
-# normalisées du BRUT du thème) — 100 % des 1202 communes calculables, la
-# distribution verrouillée à la construction (304 dortoirs profonds, 55 pôles
-# d'emploi, 6 communes sous le plancher), et l'Histoire ne se déclenche
-# JAMAIS sur la majorité (médiane ~0,3).
-verifier_dortoir_economie_reel <- function(donnees) {
-  res <- construire_dortoir_economie(donnees$flores_a88, donnees$rp_emploi)
-  d <- res$table
-
-  verifier_egale(nrow(d), 1202L, "dortoir — les 1202 communes")
-  verifier_egale(sum(!is.na(d$ratio)), 1202L,
-                 "dortoir — un ratio calculable pour chaque commune")
-  verifier_vrai(all(d$workplace > 0),
-                "dortoir", "un effectif au lieu de travail nul")
-  verifier_vrai(all(d$resident > 0),
-                "dortoir", "un actif résident nul")
-
-  # la distribution réelle verrouillée (évidence 2026-08-05)
-  verifier_egale(sum(d$classification == "dortoir-profond", na.rm = TRUE), 304L,
-                 "dortoir — les dortoirs profonds")
-  verifier_egale(sum(d$classification == "pole-emploi", na.rm = TRUE), 55L,
-                 "dortoir — les pôles d'emploi")
-  verifier_egale(sum(is.na(d$classification)), 6L,
-                 "dortoir — les communes sous le plancher")
-  verifier_egale(nrow(res$suppression), 6L,
-                 "dortoir — le rapport de suppression")
-  verifier_vrai(all(grepl("plancher", res$suppression$motif)),
-                "dortoir", "une suppression hors motif gate D")
-
-  verifier_vrai(sum(d$classification != "equilibre", na.rm = TRUE) / nrow(d) < 0.5,
-                "dortoir", "l'Histoire se déclenche sur la majorité des communes")
-  verifier_vrai(median(d$ratio) < 0.5 && median(d$ratio) > 0.2,
-                "dortoir", "la médiane réelle du ratio hors [0,2 ; 0,5[")
-
-  invisible(TRUE)
-}
-
 # verifier_chomage_economie_reel -----------------------------------------------
 # Verrou des blocs convertis de test-analytics-economie-chomage.R : la table
 # rp_chomage réelle (1202 communes × 3 mesures, aucun doublon, le concept
@@ -595,210 +556,6 @@ verifier_chomage_economie_reel <- function(donnees) {
   invisible(TRUE)
 }
 
-# verifier_lq_flores_reel -------------------------------------------------------
-# Verrou des blocs convertis de test-analytics-economie-lq-flores.R : les
-# tables Flores réelles passent la MÊME fonction (les deux grains natifs) —
-# 48 821 lignes A88 / 109 413 A38, 1202 communes, les 6 communes sous le
-# plancher gate D (min 2 salariés) TOUTES comptées, 1196 retenues, des LQ
-# continues, finies, positives.
-verifier_lq_flores_reel <- function(donnees) {
-  # 2026-11-18 : la livraison Flores rechargée le 2026-08-27 en géographie 2026
-  # diffuse des zéros EXPLICITES pour les cellules vides (la livraison 2025 les
-  # omettait) — 209 148 lignes A88 / 872 652 A38, contre 48 821 / 109 413. Les
-  # artefacts aval sont inchangés : 22 616 et 16 019 cellules de LQ, les mêmes
-  # six communes sous le plancher, 1 196 communes retenues.
-  verifier_egale(nrow(donnees$flores_a88), 209148L,
-                 "Flores A88 — le compte réel des lignes")
-  verifier_egale(dplyr::n_distinct(donnees$flores_a88$commune), 1202L,
-                 "Flores A88 — les 1202 communes")
-
-  res <- calculer_lq_emploi_flores(donnees$flores_a88, "A88")
-  verifier_egale(nrow(res$suppression), 6L,
-                 "Flores A88 — les communes sous le plancher")
-  verifier_egale(min(res$suppression$n_total), 2L,
-                 "Flores A88 — le minimum observé (2 salariés)")
-  verifier_egale(sort(res$suppression$commune),
-                 c("22057", "22169", "22350", "35026", "35325", "56025"),
-                 "Flores A88 — les six communes supprimées")
-  verifier_egale(dplyr::n_distinct(res$lq$commune), 1196L,
-                 "Flores A88 — les communes retenues")
-  verifier_vrai(all(is.finite(res$lq$lq)) && all(res$lq$lq > 0),
-                "Flores A88", "une LQ non finie ou non positive")
-  verifier_vrai(any(res$lq$lq < 1) && any(res$lq$lq > 1),
-                "Flores A88", "des LQ toutes égales à 1")
-
-  verifier_egale(nrow(donnees$flores_a38), 872652L,
-                 "Flores A38 — le compte réel des lignes")
-  verifier_egale(dplyr::n_distinct(donnees$flores_a38$commune), 1202L,
-                 "Flores A38 — les 1202 communes")
-  res38 <- calculer_lq_emploi_flores(donnees$flores_a38, "A38")
-  verifier_egale(nrow(res38$suppression), 6L,
-                 "Flores A38 — les mêmes six communes sous le plancher")
-  verifier_egale(min(res38$suppression$n_total), 2L,
-                 "Flores A38 — le minimum observé")
-  verifier_egale(dplyr::n_distinct(res38$lq$commune), 1196L,
-                 "Flores A38 — les communes retenues")
-  verifier_vrai(all(is.finite(res38$lq$lq)) && all(res38$lq$lq > 0),
-                "Flores A38", "une LQ non finie ou non positive")
-
-  invisible(TRUE)
-}
-
-# PLANCHER_CODES_OBSERVES_A17 ---------------------------------------------------
-# Le plancher de POSTES A17 distincts observés dans la table LQ réelle (issue
-# #428, parent #154) : 12. La réalité verrouillée 2026-08-21 observe 16 postes
-# sur les 17 du vocabulaire officiel (seul C2 — cokéfaction et raffinage —
-# n'a aucun établissement dans le tissu productif breton,
-# docs/research/naf-grain-lq.md) ; un repli A10 observerait ≤ 10 codes et une
-# jointure partiellement cassée en perdrait davantage. Le plancher laisse une
-# marge de quatre postes à la dérive d'époque du stock et déclenche sur tout
-# effondrement du mapping. C'est la défense en profondeur CÔTÉ MANQUE : côté
-# trop, la règle de vocabulaire refuse déjà tout code hors A17.
-PLANCHER_CODES_OBSERVES_A17 <- 12L
-
-# SEUIL_EPAISSEUR_MEDIANE_LQ ----------------------------------------------------
-# L'épaisseur médiane de cellule (le n d'une cellule commune × activité) que
-# la LQ réelle doit atteindre (issue #428) : 8. La recherche empirique mesure
-# une médiane de 13 au grain A17 décidé (docs/research/naf-grain-lq.md),
-# contre 2 en sous-classe, 2 en classe, 2 en groupe, 3 en division/A88 et 6 à
-# A38 : 8 sépare STRICTEMENT l'A17 de toute autre granularité mesurée — un
-# retour au grain fin ou un autre agrégat fait échouer le verrou bruyamment —
-# tandis que la marge sous la médiane réelle (13 − 8) tolère la dérive
-# d'époque du stock SIRENE.
-SEUIL_EPAISSEUR_MEDIANE_LQ <- 8
-
-# verifier_forme_lq_a17 ---------------------------------------------------------
-# Les RÈGLES de forme de la LQ Économie au grain A17 (issue #428 — le pattern
-# « dé-magic-number » remplace les comptes figés d'antan : 135 784 cellules,
-# 835 390 lignes de M, 695 codes APET) :
-#   - VOCABULAIRE : les codes portés par la table sont un sous-ensemble du
-#     vocabulaire FERMÉ des 17 postes A17 officiels (VOCABULAIRE_NA17_OFFICIEL,
-#     l'artefact épinglé #426). Le tripwire du bypass bas-niveau : les
-#     sous-classes APET (« NN.NNL ») de l'ancien chemin sans mapper sont hors
-#     vocabulaire — la règle échoue en les nommant ;
-#   - PLANCHER de codes distincts observés (PLANCHER_CODES_OBSERVES_A17) :
-#     l'effondrement du mapping (tout vers un poste, ou perdu) échoue ;
-#   - ÉPAISSEUR médiane de cellule ≥ SEUIL_EPAISSEUR_MEDIANE_LQ : la régression
-#     au grain fin (médiane 2 en sous-classe vs 13 à A17) échoue ;
-#   - la SANITÉ de la LQ continue reste verrouillée : finie, positive, jamais
-#     toutes ≡ 1.
-verifier_forme_lq_a17 <- function(lq, verrou,
-                                  plancher_codes = PLANCHER_CODES_OBSERVES_A17,
-                                  seuil_epaisseur = SEUIL_EPAISSEUR_MEDIANE_LQ) {
-  inconnus <- sort(unique(setdiff(lq$activity_code,
-                                  names(VOCABULAIRE_NA17_OFFICIEL))))
-  verifier_vrai(length(inconnus) == 0L, verrou, paste0(
-    "code(s) hors du vocabulaire officiel des 17 postes A17 : ",
-    paste(inconnus, collapse = ", "),
-    " — le grain n'est plus A17 (bypass du mapper ou jointure cassée)."))
-
-  observes <- dplyr::n_distinct(lq$activity_code)
-  verifier_vrai(observes >= plancher_codes, verrou, sprintf(paste0(
-    "%d poste(s) A17 observé(s), sous le plancher de %d — le mapping est ",
-    "effondré."), observes, plancher_codes))
-
-  epaisseur <- stats::median(lq$n)
-  verifier_vrai(epaisseur >= seuil_epaisseur, verrou, sprintf(paste0(
-    "l'épaisseur médiane de cellule (%g établissements) est sous le seuil %g ",
-    "— retour au grain fin (médiane 13 à A17, 2 en sous-classe)."),
-    epaisseur, seuil_epaisseur))
-
-  verifier_vrai(all(is.finite(lq$lq)) && all(lq$lq > 0),
-                verrou, "une LQ non finie ou non positive")
-  verifier_vrai(any(lq$lq < 1) && any(lq$lq > 1),
-                verrou, "des LQ toutes égales à 1")
-
-  invisible(TRUE)
-}
-
-# verifier_exclusions_a17 -------------------------------------------------------
-# La règle du RAPPORT D'EXCLUSION (issue #428) — le tripwire de la jointure
-# cassée : exactement l'ensemble connu, découvert sur la vraie table
-# (2026-08-21) — « 00.00Z », l'inconnue qui n'est pas une activité NAF
-# officielle, porteuse d'UN SEUL établissement — et un motif qui nomme
-# l'artefact épinglé. TOUT autre code exclu (une sous-classe post-2008 absente
-# de la correspondance épinglée, un code corrompu) échoue bruyamment ici.
-verifier_exclusions_a17 <- function(exclusions, verrou) {
-  # 2026-11-18 : la coupe SIRENE 2026-10 ne porte plus AUCUN code hors
-  # correspondance (« 00.00Z » a disparu de l'export). La règle est donc
-  # « aucun code inconnu » — un ensemble vide est le meilleur cas, pas une
-  # anomalie ; « 00.00Z » reste le seul code toléré, et il ne porte alors qu'un
-  # établissement. Tout autre code (sous-classe post-2008 absente de
-  # l'artefact épinglé, code corrompu) échoue toujours bruyamment.
-  codes <- sort(unique(exclusions$activity_code))
-  inconnus <- setdiff(codes, "00.00Z")
-  verifier_vrai(length(inconnus) == 0L, verrou,
-                paste("un code exclu hors « 00.00Z » :",
-                      paste(inconnus, collapse = ", ")))
-  if ("00.00Z" %in% codes) {
-    verifier_egale(sum(exclusions$n[exclusions$activity_code == "00.00Z"]), 1L,
-                   paste(verrou,
-                         "— l'inconnue 00.00Z ne porte qu'un seul établissement"))
-  }
-  verifier_vrai(all(grepl("naf2_na17_2008", exclusions$motif)),
-                verrou, "un motif hors artefact épinglé naf2_na17_2008")
-  invisible(TRUE)
-}
-
-# verifier_forme_sidecar_m ------------------------------------------------------
-# La règle du SIDECAR M (issue #428) : aligné sur l'univers EXACT des cellules
-# retenues de la LQ — le croisement complet communes × activités, une ligne
-# par cellule, les zéros explicites compris — et strictement binaire. La règle
-# remplace le compte magique 835 390 (le compte du grain fin d'antan).
-verifier_forme_sidecar_m <- function(m, lq, verrou) {
-  verifier_egale(
-    nrow(m),
-    dplyr::n_distinct(lq$commune) * dplyr::n_distinct(lq$activity_code),
-    paste(verrou, "— le croisement complet commune × activité"))
-  verifier_vrai(all(m$m %in% c(0, 1)),
-                verrou, "une valeur de matrice hors {0, 1}")
-  invisible(TRUE)
-}
-
-# verifier_lq_economie_reel -----------------------------------------------------
-# Verrou du bloc converti de test-analytics-economie-lq.R : la vraie table
-# sirene_snapshot (181 481 lignes, 1202 communes) passe par LE CHAÎNON LIVRÉ
-# (construire_analytique_lq_economie — agrégation → MAPPING A17 + rapport
-# d'exclusion → plancher → Balassa → histoires → M), JAMAIS par un
-# re-enchaînement bas-niveau qui contournerait le mapper : l'ancien verrou
-# figeait ainsi le grain sous-classe abandonné (135 784 cellules / 695 codes
-# APET) pendant que la production calculait en A17 (#427, parent #154).
-# Depuis l'issue #428, ce que le verrou asserte sont des RÈGLES au grain A17
-# (verifier_forme_lq_a17, verifier_exclusions_a17, verifier_forme_sidecar_m)
-# plus les contrats réels conservés (les comptes du snapshot source, 0
-# suppression au plancher gate D, les histoires 1202 × TOP_N).
-verifier_lq_economie_reel <- function(donnees) {
-  snapshot <- donnees$sirene_snapshot
-
-  # 2026-11-18 : la coupe SIRENE régionale est passée au millésime 2026-10
-  # (dernier traitement observé 2026-09-30) — 182 247 établissements actifs.
-  verifier_egale(nrow(snapshot), 182247L, "LQ Économie — le compte réel du snapshot")
-  verifier_egale(dplyr::n_distinct(snapshot$commune), 1202L,
-                 "LQ Économie — les 1202 communes")
-
-  sortie <- tempfile("verif-lq-economie-")
-  dir.create(sortie)
-  analytique <- construire_analytique_lq_economie(snapshot, sortie = sortie)
-
-  verifier_forme_lq_a17(analytique$lq, "LQ Économie — le grain A17")
-  verifier_exclusions_a17(analytique$exclusions, "LQ Économie")
-
-  # le plancher gate D sur la vraie table : 0 suppression (minimum observé :
-  # 10 établissements/commune), les 1202 communes retenues
-  verifier_egale(nrow(analytique$suppression), 0L,
-                 "LQ Économie — aucune commune sous le plancher")
-  verifier_egale(dplyr::n_distinct(analytique$lq$commune), 1202L,
-                 "LQ Économie — les communes retenues")
-
-  verifier_egale(nrow(analytique$histoires), 1202L * TOP_N_SPECIALISATIONS_LQ,
-                 "LQ Économie — les 5 lignes d'Histoire par commune")
-
-  verifier_forme_sidecar_m(analytique$m, analytique$lq,
-                           "LQ Économie — la matrice M sidecar")
-
-  invisible(TRUE)
-}
-
 # verifier_eco_activites_economie_reel -----------------------------------------
 # Verrou du bloc converti de test-analytics-economie-green.R : la part des
 # éco-activités sur les 1202 communes réelles — 0 suppression (le minimum
@@ -829,151 +586,103 @@ verifier_eco_activites_economie_reel <- function(donnees) {
   invisible(TRUE)
 }
 
-# verifier_rangs_economie_reel --------------------------------------------------
-# Verrou des blocs convertis de test-analytics-economie-ranks.R : les
-# rangs-en-contexte des quatre indicateurs sur les tables réelles — des
-# ordinaux (entiers ≥ 1, 1 = meilleur) ou NA, les îles sans EPCI portant
-# rang_epci = NA (jamais un rang inventé, ADR-0021), la région et les
-# départements ne se classant que parmi leurs pairs. `base_epci` est le
-# chemin du référentiel partagé extrait (fichier_epci_extrait), lu par
-# lire_epci — jamais un chemin en dur.
-verifier_rangs_economie_reel <- function(donnees, base_epci) {
-  base <- lire_epci(base_epci)
-
-  verifier_ordinaux <- function(r, verrou) {
-    verifier_vrai(all(is.na(r$rang_reg) |
-                        (r$rang_reg >= 1 & r$rang_reg == floor(r$rang_reg))),
-                  verrou, "un rang régional non ordinal")
-    verifier_vrai(all(is.na(r$rang_dep)),
-                  verrou, "une commune classée au niveau département")
-    verifier_vrai(all(is.na(r$rang_epci[!r$commune %in% ILES_SANS_EPCI]) |
-                        (r$rang_epci[!r$commune %in% ILES_SANS_EPCI] >= 1 &
-                           r$rang_epci[!r$commune %in% ILES_SANS_EPCI] ==
-                           floor(r$rang_epci[!r$commune %in% ILES_SANS_EPCI]))),
-                  verrou, "un rang EPCI non ordinal")
-    verifier_egale(sort(unique(r$commune[is.na(r$rang_epci)])),
-                   ILES_SANS_EPCI, paste(verrou, "— les îles sans EPCI"))
-  }
-
-  # LQ (SIRENE) : 1202 communes, une ligne par cellule commune × activité
-  lq <- construire_analytique_lq_economie(donnees$sirene_snapshot)$lq
-  r <- attacher_rangs_lq(lq, base)
-  verifier_egale(nrow(r), nrow(lq), "rangs LQ — une ligne par cellule")
-  verifier_egale(dplyr::n_distinct(r$commune), 1202L,
-                 "rangs LQ — les 1202 communes")
-  verifier_ordinaux(r, "rangs LQ")
-
-  # LQ d'emploi (A88) : 1196 communes retenues (1202 − 6 sous le plancher)
-  lq_emploi <- calculer_lq_emploi_flores(donnees$flores_a88, "A88")$lq
-  r_emploi <- attacher_rangs_lq_emploi(lq_emploi, base)
-  verifier_egale(dplyr::n_distinct(r_emploi$commune), 1196L,
-                 "rangs LQ d'emploi — les 1196 communes retenues")
-  verifier_egale(nrow(r_emploi), nrow(lq_emploi),
-                 "rangs LQ d'emploi — une ligne par cellule")
-  verifier_ordinaux(r_emploi, "rangs LQ d'emploi")
-
-  # score vert : 1202 communes, 0 suppression
-  eco <- construire_eco_activites_economie(
-    donnees$sirene_snapshot, artefact_egss())$table
-  r_eco <- attacher_rangs_eco_activites(eco, base)
-  verifier_egale(nrow(r_eco), 1202L, "rangs score vert — les 1202 communes")
-  verifier_ordinaux(r_eco, "rangs score vert")
-
-  # chômage : 1202 communes, une ligne par commune
-  r_chomage <- attacher_rangs_chomage(
-    construire_chomage_economie(donnees$rp_chomage)$table, base)
-  verifier_egale(nrow(r_chomage), 1202L, "rangs chômage — les 1202 communes")
-  verifier_egale(anyDuplicated(r_chomage$commune), 0L,
-                 "rangs chômage — aucune ligne en double")
-  verifier_ordinaux(r_chomage, "rangs chômage")
-
-  invisible(TRUE)
-}
-
 # verifier_economie_e2e_reel ----------------------------------------------------
-# Verrou du bloc converti de test-analytics-economie-e2e.R (T10) : le chaînon
-# analytique complet sur les tables réelles — les comptes verrouillés des
-# tables normalisées, des artefacts analytiques T1-T6 (la LQ Économie aux
-# RÈGLES du grain A17 depuis l'issue #428 ; les autres artefacts aux comptes
-# de leurs runs) et du payload publié (les trois clés de l'issue #131, une
-# ligne par territoire). La stabilité octet-pour-octet entre deux runs reste la
-# hors de la portée d'un target (un target est un run unique). Les
-# artefacts analytiques sont écrits dans un répertoire TEMPORAIRE (jamais la
-# sortie analytique du run — pas de course avec publie_economie).
+# Verrou du bout en bout Économie sur les tables réelles, retravaillé en
+# #1360 PR3 : l'ancien verrou rejouait la chaîne analytique T1-T6 complète
+# puis comptait le payload v1 (1 268 territoires × 3 clés). Cette chaîne et
+# ce payload sont supprimés avec le seam `publier` ; le verrou asserte
+# désormais l'intermédiaire v2 dont les quatre formes sont composées —
+# `construire_agregats_economie` sur les tables normalisées réelles :
+# les comptes verrouillés des tables sources (SIRENE, Flores A38/A88, RP
+# Chômage — rp_emploi a quitté le thème, décision Q-E5), les 1 268 codes
+# (1 202 communes, 61 EPCI,
+# 4 départements, 1 région), les composantes des quatre ressources
+# présentes et finies, le tripwire d'exclusions A17 sur le snapshot réel
+# (tout code APET hors de la correspondance épinglée au-delà de l'inconnue
+# déclarée « 00.00Z » échoue bruyamment — revue PR3 S2 : l'ancien Σ A17 =
+# total mappé était tautologique, le total ÉTANT cette somme par
+# construction), et les ratios recomposés depuis les composantes
+# (chômage, éco-activités) dans [0, 1]. Les formes elles-mêmes sont prouvées
+# par le round-trip tier-2 et les tests de graphe (le verrou ne reçoit que
+# le brut du thème et le chemin de la base EPCI, jamais la référence v2).
 verifier_economie_e2e_reel <- function(donnees, base_epci) {
   comptes_normalises <- c(
     sirene_snapshot = 182247L, flores_a38 = 872652L, flores_a88 = 209148L,
-    rp_emploi = 7212L, rp_chomage = 1202L * 3L
+    rp_chomage = 1202L * 3L
   )
   for (nom in names(comptes_normalises)) {
     verifier_egale(nrow(donnees[[nom]]), unname(comptes_normalises[[nom]]),
                    paste("Économie e2e — la table normalisée", nom))
   }
 
-  base <- lire_epci(base_epci)
-  sortie_analytiques <- tempfile("verif-economie-")
-  dir.create(sortie_analytiques)
-  analytiques <- construire_analytiques_economie(
-    donnees, base, artefact_egss(), sortie = sortie_analytiques)
+  agregats <- construire_agregats_economie(donnees, lire_epci(base_epci))
 
-  # issue #428 — la LQ Économie n'y est plus un compte magique (135 784
-  # cellules au grain sous-classe d'antan) : elle passe par les RÈGLES du
-  # grain A17 ; les autres artefacts gardent leurs comptes verrouillés.
-  comptes_analytiques <- c(
-    lq_emploi_a88 = 22616L,
-    eco_activites_economie = 1202L, dormitory_economie = 1202L,
-    chomage_economie = 1202L
-  )
-  tables_analytiques <- list(
-    lq_emploi_a88 = analytiques$lq_emploi_a88,
-    eco_activites_economie = analytiques$eco_activites,
-    dormitory_economie = analytiques$dortoir,
-    chomage_economie = analytiques$chomage
-  )
-  for (nom in names(comptes_analytiques)) {
-    verifier_egale(nrow(tables_analytiques[[nom]]),
-                   unname(comptes_analytiques[[nom]]),
-                   paste("Économie e2e — l'artefact analytique", nom))
-  }
-  verifier_forme_lq_a17(analytiques$lq, "Économie e2e — la LQ Économie")
-  verifier_egale(nrow(analytiques$lq_emploi_a38), 16019L,
-                 "Économie e2e — l'artefact support lq_emploi_a38")
-  verifier_egale(nrow(analytiques$histoires_lq), 1202L * TOP_N_SPECIALISATIONS_LQ,
-                 "Économie e2e — l'artefact support histoires_lq")
-  verifier_forme_sidecar_m(analytiques$m, analytiques$lq,
-                           "Économie e2e — l'artefact support m_economie")
+  # les 1 268 territoires de la référence, un code par ligne
+  verifier_egale(nrow(agregats), 1268L,
+                 "Économie e2e — les territoires des agregats")
+  verifier_egale(anyDuplicated(agregats$code), 0L,
+                 "Économie e2e — aucun doublon de code")
+  verifier_egale(sum(agregats$type == "commune"), 1202L,
+                 "Économie e2e — les communes")
+  verifier_egale(sum(agregats$type == "epci"), 61L,
+                 "Économie e2e — les EPCI")
+  verifier_egale(sum(agregats$type == "departement"), 4L,
+                 "Économie e2e — les départements")
+  verifier_egale(sum(agregats$type == "region"), 1L,
+                 "Économie e2e — la région")
 
-  # #1057 : la référence est une entrée OBLIGATOIRE du payload. Le référentiel
-  # canonique se construit depuis les mêmes épingles du cache que le run —
-  # jamais depuis les lignes de faits du thème vérifié.
-  reference <- reference_territoires_canonique_du_cache(
-    dirname(dirname(base_epci))
-  )
-  payload <- construire_payload_economie(analytiques, base,
-                                         vintages_economie(),
-                                         reference = reference)
-  comptes_payload <- c(
-    indicateurs = 1268L * 3L, territoires = 1268L, apercu = 0L
-  )
-  verifier_egale(nrow(payload$indicateurs),
-                 unname(comptes_payload[["indicateurs"]]),
-                 "Économie e2e — le payload indicateurs")
-  # #1374 : la table des histoires est retirée du payload avec la résolution
-  # des stories ; la règle « une lecture par territoire porteur » portait sur
-  # cette table, elle part avec elle.
-  verifier_egale(nrow(payload$territoires),
-                 unname(comptes_payload[["territoires"]]),
-                 "Économie e2e — le payload territoires")
-  verifier_egale(nrow(payload$apercu),
-                 unname(comptes_payload[["apercu"]]),
-                 "Économie e2e — le payload apercu (vide par gating)")
-  verifier_egale(sort(unique(payload$indicateurs$key)),
-                 c("chomage", "eco_activites", "effectifs_salaries"),
-                 "Économie e2e — les trois clés publiées")
-  for (cle in c("effectifs_salaries", "chomage", "eco_activites")) {
-    verifier_egale(sum(payload$indicateurs$key == cle), 1268L,
-                   paste("Économie e2e — la clé", cle, "sur 1268 territoires"))
+  # les composantes des quatre ressources sont présentes
+  colonnes_etab <- paste0("etab_", names(VOCABULAIRE_NA17_OFFICIEL))
+  colonnes_comptes <- c("effectifs_salaries", "effectifs_salaries_k_contamine",
+                        "chomeurs", "population_active",
+                        "n_eco", "n_etablissements",
+                        colonnes_etab, "etab_total_mappe")
+  verifier_vrai(all(colonnes_comptes %in% names(agregats)),
+                "Économie e2e", "une composante des ressources absente des agregats")
+  comptes <- agregats[, colonnes_comptes, drop = FALSE]
+  verifier_vrai(all(vapply(comptes, function(colonne) all(is.finite(colonne)),
+                           logical(1))),
+                "Économie e2e", "un compte non fini dans les agregats réels")
+  verifier_vrai(all(unlist(comptes, use.names = FALSE) >= 0),
+                "Économie e2e", "un compte négatif dans les agregats réels")
+
+  # Tripwire d'exclusions A17 sur le snapshot réel (règle de l'ancien
+  # verifier_exclusions_a17, réhébergée ici — revue PR3 S2) : le mapper est
+  # rejoué sur la vraie table (même implémentation que la couche 1b, jamais
+  # recopiée) et tout code APET exclu au-delà de l'inconnue déclarée
+  # « 00.00Z » échoue en le nommant — une coupe SIRENE introduisant des
+  # sous-classes absentes de la correspondance épinglée ne doit jamais
+  # disparaître en silence des comptes structure. « 00.00Z », si elle est
+  # présente, ne porte qu'UN établissement (constat 2026-08-21) ; absente
+  # (coupe 2026-10), le meilleur cas est l'ensemble vide.
+  exclusions <- mapper_activites_a17(
+    agreger_sirene_par_activite(donnees$sirene_snapshot))$exclusions
+  codes_exclus <- sort(unique(exclusions$activity_code))
+  inconnus <- setdiff(codes_exclus, "00.00Z")
+  verifier_vrai(length(inconnus) == 0L, "Économie e2e — exclusions A17",
+                paste0("code(s) APET hors correspondance NAF rév. 2 → A17 ",
+                       "épinglée : ", paste(inconnus, collapse = ", "),
+                       " — coupe SIRENE ou artefact à réviser, jamais ",
+                       "une chute silencieuse hors de la structure"))
+  if ("00.00Z" %in% codes_exclus) {
+    verifier_egale(sum(exclusions$n[exclusions$activity_code == "00.00Z"]), 1L,
+                   "Économie e2e — l'inconnue 00.00Z ne porte qu'un seul établissement")
   }
+  verifier_vrai(all(grepl("naf2_na17_2008", exclusions$motif)),
+                "Économie e2e — exclusions A17",
+                "un motif d'exclusion hors artefact épinglé naf2_na17_2008")
+
+  # les ratios se recomposent depuis les composantes, dans [0, 1]
+  verifier_vrai(all(agregats$population_active > 0),
+                "Économie e2e", "une population active nulle dans les agregats réels")
+  taux_chomage <- agregats$chomeurs / agregats$population_active
+  verifier_vrai(all(taux_chomage >= 0 & taux_chomage <= 1),
+                "Économie e2e", "un taux de chômage recomposé hors [0, 1]")
+  verifier_vrai(all(agregats$n_etablissements > 0),
+                "Économie e2e", "un nombre d'établissements nul dans les agregats réels")
+  part_eco <- agregats$n_eco / agregats$n_etablissements
+  verifier_vrai(all(part_eco >= 0 & part_eco <= 1),
+                "Économie e2e", "une part éco recomposée hors [0, 1]")
 
   invisible(TRUE)
 }

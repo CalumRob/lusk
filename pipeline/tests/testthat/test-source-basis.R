@@ -65,7 +65,8 @@ test_that("les publications millésimées gardent leur base declaree", {
   b <- VINTAGE_BASIS_PAR_ID
   # RP 2023, DVF 2025, BPE 2025, les années OCS-GE : VINTAGE DÉCLARÉE.
   expect_equal(b[["serie_historique"]], "declaree")
-  expect_equal(b[["rp_emploi"]], "declaree")
+  # #1360 PR3 : rp_emploi a quitté les manifestes (Q-E5) — le registre ne
+  # le porte plus (couverture exacte assertée ci-dessus).
   expect_equal(b[["bpe_b316"]], "declaree")
   expect_equal(b[["dvf_2025_dep22"]], "declaree")
   expect_equal(b[["dvf_2025_dep56"]], "declaree")
