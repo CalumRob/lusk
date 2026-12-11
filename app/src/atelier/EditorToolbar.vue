@@ -842,7 +842,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
                       <span>{{ cat.label }}</span>
                     </button>
                   </div>
-                  <PanneauAncre :ouvert="isFigure && ouvert === 'figureCategory' && categorieOuverte" :ancre="declencheur" @fermer="ouvert = ''">
+                  <PanneauAncre :ouvert="Boolean(isFigure && ouvert === 'figureCategory' && categorieOuverte)" :ancre="declencheur" @fermer="ouvert = ''">
                   <div v-if="isFigure && ouvert === 'figureCategory' && categorieOuverte" class="ed-panel ed-panel--colors" role="group" :aria-label="FIGURE_COULEUR_CATEGORIE_LABEL">
                     <div class="ed-swatches">
                       <button v-for="c in COULEURS_PREDEFINIES" :key="c.value" type="button" class="ed-swatch" :style="{ background: c.value, outline: (figureCategories || []).find(x => x.key === categorieOuverte)?.color === c.value ? '2px solid var(--accent-primary, #b3261e)' : 'none' }" :title="c.label" :aria-label="`${FIGURE_COULEUR_CATEGORIE_LABEL} : ${c.label}`" @mousedown.prevent @click="pick(() => emit('setFigureCategoryColor', categorieOuverte as string, c.value))" />
