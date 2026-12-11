@@ -981,8 +981,8 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
 /* Panneau ouvert depuis le flux principal : sa propre rangée, sous son bouton (#1400 r5). */
 .ed-toolbar__main > .ed-panel { flex: 1 1 100%; }
-/* Tailles du texte : grille fixe 5 colonnes = deux rangées dans les 210 px de la boîte (#1400 r5). */
-.ed-size-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 210px; max-width: 100%; }
+/* Tailles du texte : grille fixe 5 colonnes = deux rangées, à la largeur du panneau (#1400 r5, r7). */
+.ed-size-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; }
 .ed-size-grid .ed-btn { min-width: 0; padding: 0 2px; font-size: 11px; line-height: 1.2; }
 .ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-panel--colors { align-items: flex-start; }
