@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
+  ALargeSmall,
   AlignCenter, AlignJustify, AlignLeft, AlignRight,
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
   Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
-  Italic, LayoutGrid, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
-  Plus, Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
+  Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
+  Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
 import type { CahierFigureSpec, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
@@ -18,6 +19,7 @@ import BlocRepere from '@/cahier/figure/repere/BlocRepere.vue'
 import { valeurRepereParDefaut } from '@/cahier/figure/repere/libelle'
 import type { FigureRepere } from '@/cahier/figure/repere/types'
 import {
+  INTERLIGNE_AUCUNE_LABEL, INTERLIGNE_LABEL, POLICE_LABEL, TAILLE_TEXTE_LABEL, interligneLabel, interligneValeurLabel, tailleTexteLabel,
   FIGURE_CHOISIR_LABEL,
   FIGURE_CATEGORIES_LABEL, FIGURE_CLASSES_LABEL, FIGURE_CLASSES_NOMBRE_LABEL, FIGURE_CONTINU_LABEL,
   FIGURE_COULEUR_CATEGORIE_LABEL, FIGURE_COULEUR_REPERE_LABEL,
@@ -49,7 +51,7 @@ import {
 } from '@/cahier/figure/echellesCouleur'
 import { couleurAuRang, echelleNumerique } from '@/cahier/figure/grammar'
 import EchelleCouleurBar from '@/cahier/figure/EchelleCouleurBar.vue'
-import { PADDINGS_CELLULE } from '@/cahier/document'
+import { INTERLIGNES, PADDINGS_CELLULE } from '@/cahier/document'
 import { POLICES_DECLAREES } from '@/cahier/fonts'
 
 const props = defineProps<{
@@ -66,6 +68,8 @@ const props = defineProps<{
   highlightColor?: string | null
   fontSize?: string | null
   fontFamily?: string | null
+  lineHeight?: string | null
+  lineHeightMixed?: boolean
   textAlign?: string
   isFigure?: boolean
   figureAttrs?: Record<string, unknown> | null
@@ -90,9 +94,9 @@ const emit = defineEmits<{
   insertFigure: []; insertImage: []
   setTextColor: [color: string | null]
   setHighlight: [color: string | null]
-  stepFontSize: [delta: number]
   setFontSize: [px: number]
   setFontFamily: [family: string | null]
+  setLineHeight: [lineHeight: string | null]
   setTextAlign: [align: string]
   setFigureAttr: [name: string, value: unknown]
   setFigureMarkColor: [color: string | null]
@@ -114,8 +118,13 @@ const categorieOuverte = ref<string | null>(null)
 const isPhone = ref(false)
 let mediaQuery: MediaQueryList | null = null
 function syncPhone() { isPhone.value = typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches }
-onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhone(); mediaQuery.addEventListener('change', syncPhone) })
-onBeforeUnmount(() => mediaQuery?.removeEventListener('change', syncPhone))
+const toolbarRoot = ref<HTMLElement | null>(null)
+/** Un clic hors de la boîte referme son panneau ouvert (#1400) : les panneaux vivent dans la boîte, tout le reste est « dehors ». */
+function onDocumentClick(ev: MouseEvent) {
+  if (!toolbarRoot.value?.contains(ev.target as Node)) ouvert.value = ''
+}
+onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhone(); mediaQuery.addEventListener('change', syncPhone); document.addEventListener('click', onDocumentClick) })
+onBeforeUnmount(() => { mediaQuery?.removeEventListener('change', syncPhone); document.removeEventListener('click', onDocumentClick) })
 const rows = ref(2)
 const cols = ref(2)
 function basculerFigurePanneau() {
@@ -371,14 +380,13 @@ function onBorderSide(side: 'borderTop' | 'borderRight' | 'borderBottom' | 'bord
   emit('setCell', side, (ev.target as HTMLInputElement).checked)
 }
 
-const fontSizeLabel = computed(() => {
+/** L'échelle de tailles du panneau (#1400 r2), dans le clamp 10–72 px de `setFontSize`. */
+const TAILLES_TEXTE = [10, 12, 14, 16, 18, 20, 24, 28, 36, 48] as const
+/** La taille posée à la sélection, ou rien quand elle n'est pas posée/mélangée. */
+const tailleCourante = computed(() => {
   const m = String(props.fontSize || '').match(/^(\d+(?:\.\d+)?)px$/)
-  return m ? String(Math.round(Number(m[1]))) : '16'
+  return m ? Math.round(Number(m[1])) : null
 })
-function onFontSizeInput(ev: Event) {
-  const v = Number((ev.target as HTMLInputElement).value)
-  if (Number.isFinite(v) && v > 0) emit('setFontSize', v)
-}
 
 function onFontFamilyChange(ev: Event) {
   const v = (ev.target as HTMLSelectElement).value
@@ -399,7 +407,7 @@ const encodingLabel = (enc: FigureEncoding): string => {
 </script>
 
 <template>
-  <div class="ed-toolbar" role="toolbar" aria-label="Mise en forme" @keydown.escape="ouvert = ''">
+  <div ref="toolbarRoot" class="ed-toolbar" role="toolbar" aria-label="Mise en forme" @keydown.escape="ouvert = ''">
     <div class="ed-toolbar__main">
       <div class="ed-group">
         <button type="button" class="ed-btn" :aria-pressed="isBold" title="Gras" aria-label="Gras" @mousedown.prevent @click="emit('bold')"><Bold :size="16" /></button>
@@ -418,15 +426,20 @@ const encodingLabel = (enc: FigureEncoding): string => {
         </button>
       </div>
 
-      <div class="ed-group ed-size" aria-label="Taille du texte">
-        <button type="button" class="ed-btn" title="Réduire la taille" aria-label="Réduire la taille" @mousedown.prevent @click="emit('stepFontSize', -1)"><Minus :size="14" /></button>
-        <input class="ed-size__input" type="number" min="10" max="72" :value="fontSizeLabel" title="Taille du texte" aria-label="Taille du texte" @change="onFontSizeInput" />
-        <button type="button" class="ed-btn" title="Augmenter la taille" aria-label="Augmenter la taille" @mousedown.prevent @click="emit('stepFontSize', 1)"><Plus :size="14" /></button>
+      <div class="ed-group">
+        <button type="button" class="ed-btn" :aria-pressed="ouvert === 'fontSize'" aria-haspopup="true" :aria-expanded="ouvert === 'fontSize'" :title="TAILLE_TEXTE_LABEL" :aria-label="TAILLE_TEXTE_LABEL" @mousedown.prevent @click="basculer('fontSize')"><ALargeSmall :size="16" /></button>
       </div>
 
-      <div class="ed-group ed-font" aria-label="Police">
-        <select class="ed-font__select" :value="fontFamily ?? ''" title="Police" aria-label="Police" @change="onFontFamilyChange">
-          <option value="" :style="{ fontFamily: 'inherit' }">Police</option>
+      <div v-if="ouvert === 'fontSize'" class="ed-panel" role="group" :aria-label="TAILLE_TEXTE_LABEL">
+        <span class="ed-panel__label">{{ TAILLE_TEXTE_LABEL }}</span>
+        <div class="ed-size-grid">
+          <button v-for="px in TAILLES_TEXTE" :key="px" type="button" class="ed-btn ed-btn--text" :data-taille-option="px" :aria-pressed="tailleCourante === px" :title="tailleTexteLabel(px)" :aria-label="tailleTexteLabel(px)" @mousedown.prevent @click="pick(() => emit('setFontSize', px))">{{ px }}</button>
+        </div>
+      </div>
+
+      <div class="ed-group ed-font" :aria-label="POLICE_LABEL">
+        <select class="ed-font__select" :value="fontFamily ?? ''" :title="POLICE_LABEL" :aria-label="POLICE_LABEL" @change="onFontFamilyChange">
+          <option value="" :style="{ fontFamily: 'inherit' }"></option>
           <option v-for="p in POLICES_DECLAREES" :key="p.id" :value="p.cssValue" :style="{ fontFamily: p.cssValue }">{{ p.label }}</option>
         </select>
       </div>
@@ -436,6 +449,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'center'" title="Centrer" aria-label="Centrer" @mousedown.prevent @click="emit('setTextAlign', 'center')"><AlignCenter :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'right'" title="Aligner à droite" aria-label="Aligner à droite" @mousedown.prevent @click="emit('setTextAlign', 'right')"><AlignRight :size="16" /></button>
         <button type="button" class="ed-btn" :aria-pressed="textAlign === 'justify'" title="Justifier" aria-label="Justifier" @mousedown.prevent @click="emit('setTextAlign', 'justify')"><AlignJustify :size="16" /></button>
+        <button type="button" class="ed-btn" :aria-pressed="ouvert === 'lineHeight'" aria-haspopup="true" :aria-expanded="ouvert === 'lineHeight'" :title="INTERLIGNE_LABEL" :aria-label="INTERLIGNE_LABEL" @mousedown.prevent @click="basculer('lineHeight')"><LetterText :size="16" /></button>
+      </div>
+
+      <div v-if="ouvert === 'lineHeight'" class="ed-panel" role="group" :aria-label="INTERLIGNE_LABEL">
+        <span class="ed-panel__label">{{ INTERLIGNE_LABEL }}</span>
+        <div class="ed-group">
+          <button type="button" class="ed-btn ed-btn--text" data-interligne-option="" :aria-pressed="!lineHeightMixed && !lineHeight" :title="interligneLabel(null)" :aria-label="interligneLabel(null)" @mousedown.prevent @click="pick(() => emit('setLineHeight', null))">{{ INTERLIGNE_AUCUNE_LABEL }}</button>
+          <button v-for="lh in INTERLIGNES" :key="lh" type="button" class="ed-btn ed-btn--text" :data-interligne-option="lh" :aria-pressed="!lineHeightMixed && lineHeight === lh" :title="interligneLabel(lh)" :aria-label="interligneLabel(lh)" @mousedown.prevent @click="pick(() => emit('setLineHeight', lh))">{{ interligneValeurLabel(lh) }}</button>
+        </div>
       </div>
 
       <div class="ed-group">
@@ -954,11 +976,14 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-btn--danger { color: var(--red, #b3261e); }
 .ed-btn--color { flex-direction: column; gap: 2px; padding-top: 4px; padding-bottom: 3px; }
 .ed-color-bar { width: 16px; height: 3px; border-radius: 1px; display: block; }
-.ed-size { gap: 2px; }
-.ed-size__input { width: 48px; min-height: 32px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-font__select { min-height: 32px; max-width: 160px; border: 1px solid var(--editorial-page-border-color, #ddd); background: transparent; color: inherit; font-size: 13px; padding: 0 4px; box-sizing: border-box; }
 .ed-font__select option { font-size: 14px; }
 .ed-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 0; border-top: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); }
+/* Panneau ouvert depuis le flux principal : sa propre rangée, sous son bouton (#1400 r5). */
+.ed-toolbar__main > .ed-panel { flex: 1 1 100%; }
+/* Tailles du texte : grille fixe 5 colonnes = deux rangées, à la largeur du panneau (#1400 r5, r7). */
+.ed-size-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.ed-size-grid .ed-btn { min-width: 0; padding: 0 2px; font-size: 11px; line-height: 1.2; }
 .ed-panel__label { font-size: 12px; font-weight: 700; color: var(--editorial-muted, var(--muted, #666)); }
 .ed-panel--colors { align-items: flex-start; }
 .ed-color-group { display: grid; gap: 4px; min-width: 120px; }
@@ -1002,9 +1027,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
   .ed-toolbar { border-left: 0; border-right: 0; border-bottom: 0; display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 8px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; max-height: 60vh; }
   .ed-toolbar__main, .ed-toolbar__context { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-panel { flex: 0 0 auto; border-top: 0; border-left: 1px solid color-mix(in srgb, var(--editorial-page-border-color, #ddd) 60%, transparent); padding: 0 0 0 8px; max-width: 320px; }
+  .ed-toolbar__main > .ed-panel { flex: 0 0 auto; }
   .ed-group { flex-wrap: nowrap; flex: 0 0 auto; }
   .ed-btn { min-height: 44px; min-width: 44px; }
-  .ed-size__input { min-height: 44px; }
   .ed-scale { width: 100%; }
 }
 </style>

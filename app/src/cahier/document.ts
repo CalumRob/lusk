@@ -44,6 +44,9 @@ export type PaddingCellule = (typeof PADDINGS_CELLULE)[number]
 export const ALIGNEMENTS_VERTICAUX_CELLULE = ['top', 'middle', 'bottom'] as const
 export type AlignementVerticalCellule = (typeof ALIGNEMENTS_VERTICAUX_CELLULE)[number]
 export const ALIGNEMENTS_TEXTE = ['left', 'center', 'right', 'justify'] as const
+/** L'échelle fermée des interlignes posables sur un paragraphe (#1400) ; absent = hérité. */
+export const INTERLIGNES = ['1', '1.15', '1.3', '1.5', '2'] as const
+export type Interligne = (typeof INTERLIGNES)[number]
 export const ALIGNEMENTS_IMAGE = ['full', 'half', 'third'] as const
 export const LARGEURS_FIGURE = ['full', 'two-thirds', 'half', 'third'] as const
 export type LargeurFigure = (typeof LARGEURS_FIGURE)[number]
@@ -372,9 +375,11 @@ function validateInlineNodes(nodes: unknown, path: string, allowHardBreak = true
 function validateParagraph(node: Record<string, unknown>, path: string): string | null {
   if (!hasOnlyKeys(node, ['type', 'attrs', 'content'])) return invalid(path)
   if (node.attrs !== undefined) {
-    if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['textAlign'])) return invalid(`${path}.attrs`)
+    if (!isRecord(node.attrs) || !hasOnlyKeys(node.attrs, ['textAlign', 'lineHeight'])) return invalid(`${path}.attrs`)
     const ta = node.attrs.textAlign
     if (ta !== undefined && ta !== null && !['left', 'center', 'right', 'justify'].includes(String(ta))) return invalid(`${path}.attrs.textAlign`)
+    const lh = node.attrs.lineHeight
+    if (lh !== undefined && lh !== null && (typeof lh !== 'string' || !(INTERLIGNES as readonly string[]).includes(lh))) return invalid(`${path}.attrs.lineHeight`)
   }
   if (node.content === undefined) return null
   return validateInlineNodes(node.content, `${path}.content`)

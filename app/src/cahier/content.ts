@@ -118,6 +118,29 @@ export function detailSuppressionCahier(nombrePages: number): string {
 export const SUPPRIMER_LABEL = 'Supprimer'
 export const ANNULER_LABEL = 'Annuler'
 
+/* ---------------------------------------------- Boîte à outils (#1400) */
+
+/** Le nom de la boîte de police : jamais la valeur affichée, seulement son nom accessible. */
+export const POLICE_LABEL = 'Police'
+export const TAILLE_TEXTE_LABEL = 'Taille du texte'
+export const INTERLIGNE_LABEL = 'Interligne'
+export const INTERLIGNE_AUCUNE_LABEL = 'Aucune'
+
+/** Une taille du texte nommée pour les technologies d'assistance (« Taille du texte : 20 »). */
+export function tailleTexteLabel(px: number): string {
+  return `${TAILLE_TEXTE_LABEL} : ${px}`
+}
+
+/** La valeur d'un interligne à l'écran, virgule française (« 1,5 »). */
+export function interligneValeurLabel(valeur: string): string {
+  return valeur.replace('.', ',')
+}
+
+/** Un interligne nommé (« Interligne : 1,5 »), virgule française à l'écran. */
+export function interligneLabel(valeur: string | null): string {
+  return valeur === null ? `${INTERLIGNE_LABEL} : ${INTERLIGNE_AUCUNE_LABEL}` : `${INTERLIGNE_LABEL} : ${interligneValeurLabel(valeur)}`
+}
+
 
 /* ---------------------------------------------------- Déplacement (Bloc/Page) */
 

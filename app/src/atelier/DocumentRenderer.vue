@@ -4,7 +4,7 @@
  * Used by Apercu and must never import @tiptap/* or prosemirror-*.
  */
 import { computed, defineComponent, h, ref, type PropType } from 'vue'
-import { styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigure } from '@/cahier/document'
+import { INTERLIGNES, styleDeCellule, type CahierDocument, type CahierNode, type HauteurFigure } from '@/cahier/document'
 import type { CahierFigureSpec } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
 import { composeFigure } from '@/cahier/figure/grammar'
@@ -104,11 +104,15 @@ const CahierDocNodes = defineComponent({
     })
     const block = (n: any, i: number): any => {
       if (!n) return null
-      const ta = n.attrs?.textAlign && n.attrs.textAlign !== 'left' ? { textAlign: n.attrs.textAlign } : {}
+      const ta: Record<string, string> = n.attrs?.textAlign && n.attrs.textAlign !== 'left' ? { textAlign: String(n.attrs.textAlign) } : {}
       switch (n.type) {
         case 'paragraph': {
           const children = inline(n.content)
-          return h('p', { key: i, style: ta }, children.length > 0 ? children : [h('br')])
+          // L'interligne posé (#1400) se rend comme dans Modifier ; absent, rien n'est ajouté.
+          const style: Record<string, string> = { ...ta }
+          const lh = n.attrs?.lineHeight
+          if (lh && (INTERLIGNES as readonly string[]).includes(String(lh))) style.lineHeight = String(lh)
+          return h('p', { key: i, style }, children.length > 0 ? children : [h('br')])
         }
         case 'heading': {
           const level = Number(n.attrs?.level) === 3 ? 'h3' : 'h2'

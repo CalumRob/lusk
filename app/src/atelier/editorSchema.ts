@@ -19,6 +19,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state'
 import {
   ALIGNEMENTS_TEXTE,
   ALIGNEMENTS_VERTICAUX_CELLULE,
+  INTERLIGNES,
   DEFAUTS_CELLULE,
   NIVEAUX_TITRE as NIVEAUX_TITRE_DOC,
   NOMS_NOEUDS_TEXTE_FIGURE,
@@ -102,6 +103,9 @@ declare module '@tiptap/core' {
       setHighlight: (color: string | null) => ReturnType
       unsetHighlight: () => ReturnType
     }
+    cahierLineHeight: {
+      setLineHeight: (lineHeight: string | null) => ReturnType
+    }
     cahierTable: {
       scinderColonnes: () => ReturnType
       scinderLignes: () => ReturnType
@@ -170,6 +174,25 @@ export const TextAlignExt = Extension.create({
           },
         },
       },
+      {
+        // L'interligne (#1400) : attribut de paragraphe seulement, échelle fermée
+        // du schéma ; absent ou `null` = hauteur héritée, rendu inchangé.
+        types: ['paragraph'],
+        attributes: {
+          lineHeight: {
+            default: null,
+            parseHTML: (element: HTMLElement) => {
+              const v = element.style.lineHeight
+              return v && (INTERLIGNES as readonly string[]).includes(v) ? v : null
+            },
+            renderHTML: (attributes: Record<string, unknown>) => {
+              const v = attributes.lineHeight
+              if (!v || !(INTERLIGNES as readonly string[]).includes(String(v))) return {}
+              return { style: `line-height: ${String(v)}` }
+            },
+          },
+        },
+      },
     ]
   },
   addCommands() {
@@ -180,6 +203,10 @@ export const TextAlignExt = Extension.create({
       },
       unsetTextAlign: () => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
         return TEXT_ALIGN_TYPES.some((type) => commands.updateAttributes(type, { textAlign: null }))
+      },
+      setLineHeight: (lineHeight: string | null) => ({ commands }: { commands: { updateAttributes: (type: string, attrs: Record<string, unknown>) => boolean } }) => {
+        if (lineHeight !== null && !(INTERLIGNES as readonly string[]).includes(lineHeight)) return false
+        return commands.updateAttributes('paragraph', { lineHeight })
       },
     } as any
   },

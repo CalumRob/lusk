@@ -20,6 +20,7 @@ import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/bro
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
+import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
@@ -81,6 +82,15 @@ function filterSlice(slice: Slice): Slice {
 /** The documents this editor emitted lately, to recognise their echo coming back as `modelValue`. */
 const emisRecemment: string[] = []
 
+/**
+ * Tick synchrone de sélection (#1400 r3) : chaque transaction l'incrémente, et
+ * chaque computed d'état de boîte le lit. Sans lui, ces computed ne dépendent
+ * que du `reactiveState` de Tiptap/Vue, invalidé par un débounce en double
+ * `requestAnimationFrame` — quand rAF ne tourne pas (fenêtre occluse ou en
+ * arrière-plan, panneau intégré), la boîte ne suit jamais le curseur.
+ */
+const selTick = ref(0)
+
 const editor = useEditor({
   content: props.modelValue as JSONContent,
   extensions: extensionsCahier(),
@@ -97,6 +107,7 @@ const editor = useEditor({
   },
   onBeforeCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = true },
   onCreate: ({ editor: ed }) => { (ed.storage as any).figureTextAuto.suppress = false; syncFigureDefaults(ed) },
+  onTransaction: () => { selTick.value++ },
   onUpdate: ({ editor: ed }) => {
     const json = ed.getJSON()
     emisRecemment.push(JSON.stringify(json))
@@ -128,19 +139,159 @@ onBeforeUnmount(() => { editor.value?.destroy() })
 
 function chain() { return editor.value?.chain().focus() }
 
-const inTable = computed(() => (editor.value ? dansTableau(editor.value) : false))
-const canUndo = computed(() => editor.value?.can().undo() ?? false)
-const canRedo = computed(() => editor.value?.can().redo() ?? false)
-const isBold = computed(() => editor.value?.isActive('bold') ?? false)
-const isItalic = computed(() => editor.value?.isActive('italic') ?? false)
-const isUnderline = computed(() => editor.value?.isActive('underline') ?? false)
-const isBullet = computed(() => editor.value?.isActive('bulletList') ?? false)
-const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
-const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
-const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
-const fontSize = computed(() => (editor.value?.getAttributes('textStyle')?.fontSize as string | null) ?? null)
-const fontFamily = computed(() => (editor.value?.getAttributes('textStyle')?.fontFamily as string | null) ?? null)
+const inTable = computed(() => { void selTick.value; return editor.value ? dansTableau(editor.value) : false })
+const canUndo = computed(() => { void selTick.value; return editor.value?.can().undo() ?? false })
+const canRedo = computed(() => { void selTick.value; return editor.value?.can().redo() ?? false })
+const isBold = computed(() => { void selTick.value; return editor.value?.isActive('bold') ?? false })
+const isItalic = computed(() => { void selTick.value; return editor.value?.isActive('italic') ?? false })
+const isUnderline = computed(() => { void selTick.value; return editor.value?.isActive('underline') ?? false })
+const isBullet = computed(() => { void selTick.value; return editor.value?.isActive('bulletList') ?? false })
+const isOrdered = computed(() => { void selTick.value; return editor.value?.isActive('orderedList') ?? false })
+/**
+ * Scan unique de la sélection (#1400 r8) : police, taille, couleurs et
+ * interligne en une seule traversée pilotée par le tick synchrone `selTick`
+ * (r3, sans rAF). Dès qu'un attribut diverge entre les nœuds touchés, on cesse
+ * de le résoudre (plus de `getComputedStyle` pour lui) ; la traversée s'arrête
+ * dès que tout a divergé. Uniforme → la valeur commune ; mélangé → `null`
+ * (police/couleurs/tailles), interligne mélangé signalé à part.
+ *
+ * Au curseur fermé (r2/r4) : marques stockées divergentes d'abord (choix
+ * explicite dans la boîte), sinon texte adjacent de gauche puis de droite —
+ * un clic sur la première lettre d'un mot stylé pose le curseur *avant* ce
+ * mot, où `getAttributes` rendrait les marques précédentes. Sans marque de
+ * police, la police *rendue* (style computé de l'élément au curseur) rattachée
+ * aux polices déclarées ; hors registre → vide. Sur une étendue, chaque texte
+ * se résout marque → rendu pour la police, aux marques seules pour le reste.
+ */
+
+/** L'élément DOM portant un nœud de texte (son parent s'il est textuel). */
+function elementDeNoeudDom(dom: Node | null | undefined): Element | null {
+  if (!dom) return null
+  return dom.nodeType === 1 ? (dom as Element) : dom.parentElement
+}
+
+/**
+ * La police déclarée réellement rendue sur un élément, ou `null`. Le style
+ * computé d'abord ; à défaut (arbre détaché des tests, où le computé ne
+ * cascade pas), le `font-family` inline en remontant les ancêtres.
+ */
+function policeCalculeePourElement(el: Element | null): string | null {
+  if (!el) return null
+  let stack = window.getComputedStyle(el).fontFamily ?? ''
+  for (let n: Element | null = el; !stack && n; n = n.parentElement) {
+    stack = (n as HTMLElement).style?.fontFamily ?? ''
+  }
+  return policeDeclareeDepuisValeur(stack)?.cssValue ?? null
+}
+interface ScanSelection {
+  fontFamily: string | null
+  fontSize: string | null
+  textColor: string | null
+  highlightColor: string | null
+  lineHeight: string | null
+  lineHeightMixed: boolean
+}
+
+const scanSelection = computed((): ScanSelection => {
+  void selTick.value
+  const ed = editor.value
+  if (!ed) return { fontFamily: null, fontSize: null, textColor: null, highlightColor: null, lineHeight: null, lineHeightMixed: true }
+  const attrMarque = (marks: readonly Mark[], type: string, attr: string): string | null => {
+    const mark = marks.find((m) => m.type.name === type)
+    return (mark?.attrs?.[attr] as string | null | undefined) ?? null
+  }
+  const normalisee = (type: string, attr: string, v: string | null): string | null =>
+    type === 'textStyle' && attr === 'fontFamily' ? valeurPoliceNormalisee(v) : v
+  const duNoeud = (node: PMNode | null | undefined, type: string, attr: string): string | null =>
+    node?.isText ? normalisee(type, attr, attrMarque(node.marks, type, attr)) : null
+  const interligneDe = (node: PMNode): string | null => {
+    const v = node.attrs.lineHeight as string | null | undefined
+    return v == null ? null : String(v)
+  }
+  const sel = ed.state.selection
+  if (sel.empty) {
+    const $from = sel.$from
+    const auCurseur = (type: string, attr: string): string | null => {
+      const stockee = normalisee(type, attr, (ed.getAttributes(type)?.[attr] as string | null | undefined) ?? null)
+      const tete = normalisee(type, attr, attrMarque($from.marks(), type, attr))
+      if (stockee !== tete) return stockee
+      return duNoeud($from.nodeBefore, type, attr) ?? duNoeud($from.nodeAfter, type, attr) ?? stockee
+    }
+    const marquePolice = auCurseur('textStyle', 'fontFamily')
+    let police: string | null
+    if (marquePolice) police = policeDeclareeDepuisValeur(marquePolice)?.cssValue ?? null
+    else {
+      let el: Element | null = null
+      try { el = elementDeNoeudDom(ed.view.domAtPos($from.pos).node) } catch { el = null }
+      police = policeCalculeePourElement(el)
+    }
+    let interligne: string | null = null
+    let interligneMelange = true
+    for (let d = $from.depth; d > 0; d--) {
+      const node = $from.node(d)
+      if (node.type.name === 'paragraph') { interligne = interligneDe(node); interligneMelange = false; break }
+    }
+    return {
+      fontFamily: police,
+      fontSize: auCurseur('textStyle', 'fontSize'),
+      textColor: auCurseur('textStyle', 'color'),
+      highlightColor: auCurseur('highlight', 'color'),
+      lineHeight: interligne,
+      lineHeightMixed: interligneMelange,
+    }
+  }
+  type Cle = 'fontFamily' | 'fontSize' | 'textColor' | 'highlightColor' | 'lineHeight'
+  const diverge: Record<Cle, boolean> = { fontFamily: false, fontSize: false, textColor: false, highlightColor: false, lineHeight: false }
+  const resolu: Record<Cle, string | null | undefined> = { fontFamily: undefined, fontSize: undefined, textColor: undefined, highlightColor: undefined, lineHeight: undefined }
+  const toutDivergent = () => diverge.fontFamily && diverge.fontSize && diverge.textColor && diverge.highlightColor && diverge.lineHeight
+  const note = (cle: Cle, valeur: string | null) => {
+    if (diverge[cle]) return
+    if (resolu[cle] === undefined) resolu[cle] = valeur
+    else if (resolu[cle] !== valeur) diverge[cle] = true
+  }
+  const walk = (node: PMNode, pos: number): void => {
+    if (toutDivergent()) return
+    const fin = pos + node.nodeSize
+    if (fin <= sel.from || pos >= sel.to) return
+    if (node.type.name === 'paragraph' && !diverge.lineHeight) note('lineHeight', interligneDe(node))
+    if (node.isText) {
+      if (!diverge.textColor) note('textColor', attrMarque(node.marks, 'textStyle', 'color'))
+      if (!diverge.highlightColor) note('highlightColor', attrMarque(node.marks, 'highlight', 'color'))
+      if (!diverge.fontSize) note('fontSize', attrMarque(node.marks, 'textStyle', 'fontSize'))
+      if (!diverge.fontFamily) {
+        const marqueBrute = attrMarque(node.marks, 'textStyle', 'fontFamily')
+        let valeur: string | null
+        if (marqueBrute !== null) valeur = policeDeclareeDepuisValeur(marqueBrute)?.cssValue ?? null
+        else {
+          let el: Element | null = null
+          try { el = elementDeNoeudDom(ed.view.nodeDOM(pos)) } catch { el = null }
+          if (!el) { try { el = elementDeNoeudDom(ed.view.domAtPos(pos).node) } catch { el = null } }
+          valeur = policeCalculeePourElement(el)
+        }
+        note('fontFamily', valeur)
+      }
+      return
+    }
+    node.forEach((child, offset) => { if (!toutDivergent()) walk(child, pos + 1 + offset) })
+  }
+  walk(ed.state.doc, 0)
+  return {
+    fontFamily: diverge.fontFamily ? null : (resolu.fontFamily ?? null),
+    fontSize: diverge.fontSize ? null : (resolu.fontSize ?? null),
+    textColor: diverge.textColor ? null : (resolu.textColor ?? null),
+    highlightColor: diverge.highlightColor ? null : (resolu.highlightColor ?? null),
+    lineHeight: diverge.lineHeight ? null : (resolu.lineHeight ?? null),
+    lineHeightMixed: diverge.lineHeight || resolu.lineHeight === undefined,
+  }
+})
+const fontFamily = computed(() => scanSelection.value.fontFamily)
+const fontSize = computed(() => scanSelection.value.fontSize)
+const textColor = computed(() => scanSelection.value.textColor)
+const highlightColor = computed(() => scanSelection.value.highlightColor)
+const lineHeight = computed(() => scanSelection.value.lineHeight)
+const lineHeightMixed = computed(() => scanSelection.value.lineHeightMixed)
 const textAlign = computed(() => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return 'left'
   const attrs = ['paragraph', 'heading', 'figureTitle', 'figureSubtitle', 'figureAxisX', 'figureAxisY', 'figureLegend', 'figureSource']
@@ -282,11 +433,13 @@ function findFigureSelection(ed: Editor | undefined): { node: PMNode; pos: numbe
   return null
 }
 const isFigure = computed(() => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return false
   return Boolean(findFigureSelection(ed))
 })
 const figureAttrs = computed(() => {
+  void selTick.value
   const ed = editor.value
   if (!ed) return null
   return (findFigureSelection(ed)?.node?.attrs ?? null) as Record<string, unknown> | null
@@ -410,13 +563,6 @@ function setFontSizePx(px: number) {
   const clamped = Math.max(10, Math.min(72, Math.round(px)))
   ;(editor.value?.chain().focus() as any).setFontSize(`${clamped}px`).run()
 }
-function stepFontSize(delta: number) {
-  const current = String(fontSize.value || '').trim()
-  const m = current.match(/^(\d+(?:\.\d+)?)px$/)
-  const base = m ? Number(m[1]) : 16
-  setFontSizePx(base + delta)
-}
-
 const toolbarState = computed(() => ({
   editor: editor.value,
   inTable: inTable.value,
@@ -431,6 +577,8 @@ const toolbarState = computed(() => ({
   highlightColor: highlightColor.value,
   fontSize: fontSize.value,
   fontFamily: fontFamily.value,
+  lineHeight: lineHeight.value,
+  lineHeightMixed: lineHeightMixed.value,
   textAlign: textAlign.value,
   isFigure: isFigure.value,
   figureAttrs: figureAttrs.value,
@@ -470,8 +618,8 @@ const toolbarActions = {
   setTextColor: (color: string | null) => (editor.value?.chain().focus() as any).setTextColor(color).run(),
   setHighlight: (color: string | null) => (editor.value?.chain().focus() as any).setHighlight(color).run(),
   setFontSize: (px: number) => setFontSizePx(px),
-  stepFontSize: (delta: number) => stepFontSize(delta),
   setFontFamily: (family: string | null) => (editor.value?.chain().focus() as any).setFontFamily(family).run(),
+  setLineHeight: (lh: string | null) => editor.value?.chain().focus().setLineHeight(lh).run(),
   setTextAlign: (align: string) => (editor.value?.chain().focus() as any).setTextAlign(align).run(),
   setFigureAttr: (name: string, value: unknown) => {
     const ed = editor.value
@@ -623,6 +771,8 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         :highlight-color="highlightColor"
         :font-size="fontSize"
         :font-family="fontFamily"
+        :line-height="lineHeight"
+        :line-height-mixed="lineHeightMixed"
         :text-align="textAlign"
         :is-figure="isFigure"
         :figure-attrs="figureAttrs"
@@ -658,9 +808,9 @@ defineExpose({ insertFigure, editor, isPhone, toolbarState, toolbarActions })
         @insert-image="toolbarActions.insertImage()"
         @set-text-color="(v) => toolbarActions.setTextColor(v)"
         @set-highlight="(v) => toolbarActions.setHighlight(v)"
-        @step-font-size="(d) => toolbarActions.stepFontSize(d)"
         @set-font-size="(v) => toolbarActions.setFontSize(v)"
         @set-font-family="(v) => toolbarActions.setFontFamily(v)"
+        @set-line-height="(v) => toolbarActions.setLineHeight(v)"
         @set-text-align="(v) => toolbarActions.setTextAlign(v)"
         @set-figure-attr="(name: string, value: unknown) => toolbarActions.setFigureAttr(name, value)"
         @set-figure-mark-color="(v: string | null) => toolbarActions.setFigureMarkColor(v)"
