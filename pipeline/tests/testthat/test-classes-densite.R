@@ -102,7 +102,7 @@ test_that("la publication refuse une jointure communale ambiguë", {
   )
 })
 
-test_that("la référence de payload conserve les classes et la provenance séparée", {
+test_that("la référence territoriale conserve les classes et la provenance séparée", {
   source <- tibble::tibble(
     CODGEO = c("22001", "22002", "29001", "29002"),
     DENS7 = c("1", "2", "6", "7"),
@@ -113,22 +113,29 @@ test_that("la référence de payload conserve les classes et la provenance sépa
       "Rural à habitat très dispersé"
     )
   )
-  payload <- compute_payload_test(load_fixture(), classes_densite = source)
+  # #1359 PR3 : Démographie n'a plus de payload — la classification se lit
+  # au niveau de la référence construite sur les agregats démographie (la
+  # même projection que compute_payload produisait dans sa table
+  # territoires : reference_territoires sur la table classée).
+  territoires <- appliquer_classifications_communales(
+    build_territoires(load_fixture()), classes_densite = source
+  )
+  reference <- reference_territoires(territoires)
 
-  expect_named(payload$territoires, c(
+  expect_named(reference, c(
     "territoire", "type", "nom", "departement", "epci",
     "classe_densite_code", "classe_densite_libelle_insee",
     "classe_densite_libelle_public"
   ))
   expect_equal(
-    payload$territoires$classe_densite_code[payload$territoires$type == "commune"],
+    reference$classe_densite_code[reference$type == "commune"],
     c("1", "2", "6", "7")
   )
-  expect_true(all(is.na(payload$territoires$classe_densite_code[payload$territoires$type != "commune"])))
+  expect_true(all(is.na(reference$classe_densite_code[reference$type != "commune"])))
 
   # L'écriture de publication v1 est retirée (#1354) : le sidecar est produit
   # par sa fonction producteur et vérifié directement.
-  sidecar <- metadata_reference_territoriale(payload$territoires)
+  sidecar <- metadata_reference_territoriale(reference)
   expect_equal(sidecar$territory_reference_label, "Référentiel territorial — classes de densité communale")
   expect_equal(sidecar$density_classes[["7"]][["code"]], "7")
 })

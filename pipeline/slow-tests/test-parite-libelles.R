@@ -16,8 +16,8 @@ test_that("parité bidirectionnelle métadonnées épinglées ↔ faits producte
 
   # #1361 PR3 : Habitat n'a plus de payload producteur (v2 formes) — exclu
   # explicitement du scan payload↔métadonnées v1, comme dans le test par
-  # défaut de même nom.
-  for (theme in setdiff(slugs_themes_app(), "habitat")) {
+  # défaut de même nom. #1359 PR3 : même exclusion pour Démographie.
+  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie"))) {
     indicateurs <- lire_indicateurs_producteur_fixture(theme, racine_public)
     meta <- lire_metadata_app(theme)
 

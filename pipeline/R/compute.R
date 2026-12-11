@@ -7,8 +7,8 @@
 # Tout ce qui diffère d'un thème à l'autre (la table INDICATEURS_<theme>, la
 # construction des territoires, les constructeurs d'indicateurs, les scalaires
 # de classement, le calcul de l'Histoire, les validations spécifiques) vit
-# dans le module du thème (theme_demographie.R) et arrive via le descripteur
-# theme_demographie().
+# dans le module du thème (theme_<thème>.R) et arrive via le descripteur
+# theme_<thème>().
 
 # departement_pluralite -------------------------------------------------------
 # La règle d'attribution d'un EPCI à cheval sur plusieurs départements
@@ -213,7 +213,7 @@ groupes_comparaison <- function(territoires) {
 # compute_ranks : le scalaire classé par indicateur est la valeur elle-même,
 # sauf pour les indicateurs multi-valeurs du thème, qui déclarent leur scalaire
 # (issue #13 — `scalaires` : une liste nommée de fonctions, fournie par le
-# module du thème ; ex. structure_age classée par la part des moins de 20 ans).
+# module du thème ; ex. conso_enaf_annuel classée par sa part consommée).
 # `directions` : la déclaration par clé de la désirabilité (ADR-0015) — une
 # liste nommée clé -> "low" (la plus petite valeur est la meilleure : iso_*,
 # part de passoires, chômage) ; une clé non déclarée est high-is-good.
@@ -275,8 +275,8 @@ compute_ranks <- function(territoires, indicateurs, scalaires = list(),
 # `indicateurs_table` SA table déclarative — tout vient du descripteur.
 # Issue #17 : la colonne nullable `n` (le nombre d'observations des indicateurs
 # d'échantillon — DVF/DPE) est portée si (et seulement si) les tables
-# d'indicateurs du thème la déclarent — `any_of` : Démographie (pas de n)
-# garde exactement son contrat, Habitat la publie.
+# d'indicateurs du thème la déclarent — `any_of` : un thème sans `n`
+# garde exactement son contrat, un thème qui la déclare la publie.
 assembler_indicateurs <- function(territoires, indicateurs, rangs,
                                   theme, indicateurs_table, vintages) {
   tampons_par_cle <- indicateurs_table %>%
@@ -465,16 +465,20 @@ verifier_horloges_vintage <- function(indicateurs) {
 # référence déclarée). Issue #13 : les vérifications de VALEUR propres au
 # thème (densité positive, parts qui somment à 1...) sont déclarées par le
 # thème et exécutées après les vérifications génériques.
+# #1359 PR3 : plus de défaut démographie — les tables déclaratives du thème
+# (`indicateurs`, `vintages`, `apercu`) sont des entrées OBLIGATOIRES,
+# passées explicitement par chaque producteur (compute_payload ci-dessous,
+# Économie, Mobilité). Démographie n'a plus de payload v1 à valider.
 validate_payload <- function(payload,
-                             indicateurs = INDICATEURS_DEMOGRAPHIE,
-                             vintages = vintages_demographie(),
+                             indicateurs,
+                             vintages,
                              validations = list(),
-                             apercu = APERCU_DEMOGRAPHIE) {
+                             apercu) {
   ind <- payload$indicateurs
   ref <- payload$territoires
 
   # 1. pas de ligne en double (territoire × key × detail × sex) — issue #390 :
-  # structure_age porte désormais une colonne `sex` (F / M), donc la clé
+  # un indicateur éclaté par sexe porte une colonne `sex` (F / M), donc la clé
   # d'unicité inclut `sex` quand il est présent (sinon l'ancienne clé).
   cles_dup <- c("territoire", "key", "detail")
   if ("sex" %in% names(ind)) cles_dup <- c(cles_dup, "sex")
@@ -490,8 +494,8 @@ validate_payload <- function(payload,
   # lignes VARIABLE par territoire — la LQ commune × activité n'a pas un nombre
   # fixe de lignes par commune (une ligne par cellule observée). La clé reste
   # déclarée et présente, seule l'égalité exacte est levée pour elle ; les
-  # autres clés gardent leur multiplicité entière (comportement inchangé pour
-  # Démographie/Habitat, qui ne déclarent jamais NA).
+  # autres clés gardent leur multiplicité entière (comportement inchangé
+  # pour les clés à multiplicité fixe).
   declares <- stats::setNames(indicateurs$multiplicite, indicateurs$key)
   comptes <- table(ind$territoire, ind$key)
   non_declarees <- setdiff(colnames(comptes), names(declares))
@@ -709,14 +713,16 @@ validate_payload <- function(payload,
 
 # compute_payload -------------------------------------------------------------
 # LE SEAM. Données filtrées (forme du fixture) -> payload de la fiche.
-# `theme` est le descripteur du thème (issue #13) : par défaut Démographie —
-# tout (constructeurs, scalaires, Histoire, validations, table des indicateurs)
-# en vient. `vintages` est la table des vintages (issue #9) : chaque indicateur
+# `theme` est le descripteur du thème (issue #13) : entrée OBLIGATOIRE —
+# #1359 PR3 retire l'ancien défaut Démographie (le thème n'a plus de payload
+# v1, ses faits sont publiés comme formes communes v2) ; tout (constructeurs,
+# scalaires, validations, table des indicateurs) vient du descripteur passé.
+# `vintages` est la table des vintages (issue #9) : chaque indicateur
 # est estampillé depuis le vintage de sa source de référence déclarée — plus de
 # tampon de fraîcheur du thème. Par défaut les vintages du thème (sa table
-# réelle) ; run_pipeline() les passe explicitement. Pure : fixture + thème +
+# réelle) ; le graphe les passe explicitement. Pure : fixture + thème +
 # table -> payload.
-compute_payload <- function(data, theme = theme_demographie(),
+compute_payload <- function(data, theme,
                             vintages = NULL,
                             noms_epci_geo_api = NULL,
                             classes_densite = NULL,

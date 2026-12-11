@@ -52,8 +52,9 @@ test_that("aucun label de source producteur ne porte un id d'artefact du pipelin
 
   # #1361 PR3 : Habitat n'a plus de payload producteur v1 à scanner (ses
   # faits sont des formes communes v2, descripteur fermé) — exclusion
-  # explicite, jamais un trou silencieux dans le scan.
-  producteurs <- lapply(setdiff(slugs_themes_app(), "habitat"), function(theme) {
+  # explicite, jamais un trou silencieux dans le scan. #1359 PR3 : même
+  # exclusion pour Démographie.
+  producteurs <- lapply(setdiff(slugs_themes_app(), c("habitat", "demographie")), function(theme) {
     stats::setNames(list(lire_indicateurs_producteur_fixture(theme, racine_public)),
                     paste(theme, "indicateurs", sep = "/"))
   })

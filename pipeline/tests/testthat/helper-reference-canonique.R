@@ -109,7 +109,10 @@ reference_cache_seam_test <- function(cache, noms_epci_geo_api = NULL) {
   ))
 }
 
-compute_payload_test <- function(data, theme = theme_demographie(),
+# #1359 PR3 : plus de défaut démographie — le thème est une entrée
+# obligatoire (Démographie n'a plus de payload v1) ; les appelants passent
+# explicitement theme_milieux() (thème classique restant).
+compute_payload_test <- function(data, theme,
                                  vintages = NULL, noms_epci_geo_api = NULL,
                                  classes_densite = NULL,
                                  classes_littoral = NULL) {

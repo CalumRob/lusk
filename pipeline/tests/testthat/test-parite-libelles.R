@@ -17,9 +17,12 @@
 test_that("indicator_labels du fichier épinglé == la colonne libelle du registre (le pipeline déclare la vocabulaire)", {
   # #1361 PR3 : Habitat n'a plus de registre pipeline INDICATEURS_HABITAT —
   # ses libellés sont app-owned (le descripteur v2 est facts-only, testé dans
-  # test-ressources-habitat-v2.R). Exclusion explicite, jamais un skip muet :
-  # la parité registre↔JSON ne porte que sur les thèmes encore en payload v1.
-  for (theme in setdiff(slugs_themes_app(), "habitat")) {
+  # test-ressources-habitat-v2.R). #1359 PR3 : même retrait pour Démographie
+  # (INDICATEURS_DEMOGRAPHIE supprimé, descripteur v2 facts-only testé dans
+  # test-ressources-demographie-v2.R). Exclusions explicites, jamais un skip
+  # muet : la parité registre↔JSON ne porte que sur les thèmes encore en
+  # payload v1.
+  for (theme in setdiff(slugs_themes_app(), c("habitat", "demographie"))) {
     meta <- lire_metadata_app(theme)
     registre <- get(paste0("INDICATEURS_", toupper(theme)))
     libelles_registre <- stats::setNames(registre$libelle, registre$key)
