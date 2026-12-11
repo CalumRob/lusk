@@ -19,8 +19,8 @@ import {
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { paletteCategorielleFigure } from '../couleurFigure'
-import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../grammar'
-import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../modelePartage'
+import type { ComposeFigureInput, FigureLegendEntry, FigureModel } from '../core/types'
+import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../core/cohortes'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 import type { FigureRepereAxis } from '../repere/types'
 import { FIGURE_ALIGNEMENT_DEFAUT } from '../types'

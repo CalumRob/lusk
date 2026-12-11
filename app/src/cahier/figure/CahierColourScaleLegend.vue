@@ -6,7 +6,7 @@
  * texte de légende éditable de la Figure, jamais une seconde copie ici.
  */
 import EchelleCouleurBar from './EchelleCouleurBar.vue'
-import type { FigureColourLegend } from './grammar'
+import type { FigureColourLegend } from './core/types'
 
 const props = defineProps<{ legend: FigureColourLegend }>()
 </script>
