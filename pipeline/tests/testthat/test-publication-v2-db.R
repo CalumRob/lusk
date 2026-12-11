@@ -1019,6 +1019,126 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
                    sort(RESSOURCES_DEMOGRAPHIE))
 })
 
+test_that("économie (#1360 PR2) : les 4 formes du producteur, aller-retour exact fichier contre base", {
+  s <- nouveau_schema_v2t(avec_fixture = FALSE); on.exit(supprimer_schema_v2t(s))
+  rep <- v2t_repertoire()
+
+  # Même composition que les cibles agregats_economie / forme_<id> du
+  # graphe (PR2) : l'agrégateur couche 1b sur le fixture layer-1 partagé
+  # (`donnees_economie_v2_agregats` + `base_epci_economie`,
+  # helper-fixture-economie.R — celui des tests PR1), les artefacts
+  # épinglés explicites, le jeu lu dans le fichier de référence mini (via
+  # lire_reference_v2_jeu), la table des vintages du thème, le builder de
+  # chaque ressource PAR SYMBOLE, puis l'écrivain unique. La référence
+  # mini couvre exactement les 9 territoires du fixture (4 communes,
+  # 2 EPCI, 2 départements, région) et vient du seam partagé
+  # `reference_v2_theme_test` : les agregats économie ne portent pas
+  # `nom` (PR1 les a restreints aux comptes), le squelette PARTAGÉ le
+  # dérive de la même base EPCI (poids n_etablissements, celui de
+  # construire_agregats_economie) — aucun fixture de référence propre à
+  # ce fichier.
+  agregats <- construire_agregats_economie(
+    donnees_economie_v2_agregats(), base_epci_economie,
+    artefact_egss(), artefact_naf_a17())
+  communes_ref <- dplyr::transmute(
+    base_epci_economie,
+    code = CODGEO, nom = LIBGEO, departement = DEP, epci = EPCI,
+    nom_epci = LIBEPCI,
+    n_etablissements = agregats$n_etablissements[match(CODGEO,
+                                                       agregats$code)])
+  territoires_ref <- squelette_territoires(communes_ref,
+                                           poids = "n_etablissements")
+  expect_identical(sort(as.character(territoires_ref$code)),
+                   sort(as.character(agregats$code)))
+  f_ref <- reference_v2_theme_test(territoires_ref, repertoire = rep)
+  publier_reference_v2(s$con, f_ref$chemin, f_ref$descripteur_chemin,
+                       hash_attendu = f_ref$hash)
+  jeu <- lire_reference_v2_jeu(f_ref$chemin)
+  vintages <- vintages_economie()
+
+  builders <- list(
+    effectifs_salaries = ressource_effectifs_salaries,
+    chomage = ressource_chomage,
+    eco_activites = ressource_eco_activites,
+    structure_etablissements = ressource_structure_etablissements
+  )
+  # Chaque ressource réelle du producteur : fichier relu contre base relue —
+  # forme alignée identique (identical()), descripteur canoniquement égal,
+  # hash de contenu égal, reference_version égale (v2t_verifier, l'égalité
+  # §7 du fichier). Les refus/idempotence/rollback sont prouvés par le
+  # palier fondation ci-dessus — pas dupliqués ici.
+  resultats <- list()
+  for (id in RESSOURCES_ECONOMIE) {
+    res <- builders[[id]](agregats, jeu, vintages)
+    resultats[[id]] <- res
+    recu <- ecrire_forme_commune(res$cellules, res$descripteur,
+                                 jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
+    expect_identical(recu$resource_id, id)
+    publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
+    v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
+  }
+
+  # Les faits économie propres à ce palier, au-delà de l'égalité
+  # fichier ↔ base (les nombres sont ceux épinglés bout-en-bout en PR1
+  # sur le même fixture) :
+  # - `effectifs_salaries` est la ressource VALEUR sans axe ; le K Flores
+  #   (29002, NA + drapeau) est `suppressed` SANS nombre, la commune
+  #   absente de Flores (22002, NA sans K) est `not_available` sans
+  #   nombre — la distinction Q-E2 survit à l'aller-retour ;
+  eff <- resultats$effectifs_salaries
+  expect_false(eff$descripteur$composable)
+  expect_length(eff$descripteur$axes, 0L)
+  expect_named(eff$cellules, c("cible", "valeur", "statut", "jeu"))
+  cellule_eff <- function(code) eff$cellules[eff$cellules$cible == code, ]
+  expect_identical(cellule_eff("22001")$statut, "measured")
+  expect_equal(cellule_eff("22001")$valeur, 2)
+  expect_identical(cellule_eff("29002")$statut, "suppressed")
+  expect_true(is.na(cellule_eff("29002")$valeur))
+  expect_identical(cellule_eff("22002")$statut, "not_available")
+  expect_true(is.na(cellule_eff("22002")$valeur))
+
+  # - le plancher communal `eco_activites` (22002 : 1/4 < 5) est
+  #   `suppressed` SANS nombres en commune, mais ses comptes vivent dans
+  #   l'EPCI mesuré (5/14, Q-E1/D1) ;
+  eco <- resultats$eco_activites
+  eco_22002 <- eco$cellules[eco$cellules$cible == "22002", ]
+  expect_identical(eco_22002$statut, "suppressed")
+  expect_true(is.na(eco_22002$numerateur) && is.na(eco_22002$denominateur))
+  eco_epci <- eco$cellules[eco$cellules$cible == "200000001", ]
+  expect_identical(eco_epci$statut, "measured")
+  expect_equal(eco_epci$numerateur, 5)
+  expect_equal(eco_epci$denominateur, 14)
+
+  # - `structure_etablissements` porte l'axe `activite` (17 codes A17
+  #   verbatim du descripteur) : le total mappé 4 de 22002 y est
+  #   `suppressed` sur les 17 clés sans nombres, 22001 y mesure DE = 4/9
+  #   et les clés absentes à 0 (C2 mesuré à 0) ;
+  structure <- resultats$structure_etablissements
+  expect_identical(structure$descripteur$axes,
+                   list(list(name = "activite",
+                             keys = names(VOCABULAIRE_NA17_OFFICIEL))))
+  expect_named(structure$cellules,
+               c("cible", "activite", "numerateur", "denominateur",
+                 "statut", "jeu"))
+  bloc_22002 <- structure$cellules[structure$cellules$cible == "22002", ]
+  expect_equal(nrow(bloc_22002), 17L)
+  expect_true(all(bloc_22002$statut == "suppressed"))
+  expect_true(all(is.na(bloc_22002$numerateur)))
+  de_22001 <- structure$cellules[structure$cellules$cible == "22001" &
+                                   structure$cellules$activite == "DE", ]
+  expect_equal(de_22001$numerateur, 4)
+  expect_equal(de_22001$denominateur, 9)
+  c2_22001 <- structure$cellules[structure$cellules$cible == "22001" &
+                                   structure$cellules$activite == "C2", ]
+  expect_identical(c2_22001$statut, "measured")
+  expect_equal(c2_22001$numerateur, 0)
+
+  publiees <- DBI::dbGetQuery(s$con, paste0(
+    "SELECT resource_id FROM resource ORDER BY resource_id"))
+  expect_identical(as.character(publiees$resource_id),
+                   sort(RESSOURCES_ECONOMIE))
+})
+
 test_that("aucun schéma v2t_* ne survit au fichier", {
   v2_garde_locale()
   admin <- v2_connexion_test("public")

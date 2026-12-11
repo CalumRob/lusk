@@ -195,9 +195,13 @@ completer_communes_agregats_economie <- function(table, base_epci,
 # construire_donnees_economie et `base_epci` la base des EPCI fournie en
 # ARGUMENT (la forme de lire_epci : CODGEO/LIBGEO/EPCI/LIBEPCI/DEP) — jamais lue par chemin
 # dans la fonction (Q-E6 : un fichier lu par chemin serait invisible à
-# l'invalidation du graphe ; le câblage du graphe est PR2). Les artefacts
+# l'invalidation du graphe). Les artefacts
 # épinglés EGSS / NAF→A17 sont injectables par paramètre (défaut : les
-# artefacts réels, même posture que mapper_activites_a17).
+# artefacts réels, même posture que mapper_activites_a17) ; le graphe
+# targets (PR2) les passe toujours EXPLICITEMENT depuis ses cibles tracées
+# (`entrees_agregats_economie` dans _targets.R : fichiers inst/extdata en
+# cibles format = "file", artefacts construits sur ces chemins) — les
+# défauts ne servent qu'aux appelants hors graphe (tests), jamais au run.
 #
 # Construction — UNE réutilisation, aucune seconde agrégation : les trois
 # builders communaux existants (éco T3, chômage T5, effectifs via
