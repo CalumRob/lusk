@@ -95,7 +95,7 @@ déclaration dans le code : `MODES_DERIVATION`, `forme_commune.R`) :
 | mode | sens |
 |---|---|
 | `source` | la source **publie ce chiffre pour ce territoire** |
-| `sum` | somme des chiffres des **communes membres** du territoire — jamais d'un niveau intermédiaire : un département est la somme de ses communes, pas de ses EPCI |
+| `sum` | somme des chiffres des **communes membres** du territoire — jamais d'un niveau intermédiaire : un département est la somme de ses communes, pas de ses EPCI (les deux cas du `sum` — suppression vs non-couverture — sont énoncés juste après le tableau) |
 | `weighted_mean` | moyenne sur les communes membres, pondérée par le poids déclaré (`weight`, requis) |
 | `repool` | recalculé depuis un grain de lignes plus fin déclaré (`grain`, requis), à **tous les niveaux** où le producteur calcule depuis des lignes plus fines que le territoire, commune comprise : `prix_m2` depuis les transactions DVF brutes, presets AEDAR depuis les lignes d'adresses (`address_rows`) |
 
@@ -108,6 +108,30 @@ plus fin que le territoire (transactions, diagnostics) est `repool` à
 tous les niveaux, commune comprise : des lignes sont une observation
 plus fine, pas un axe du territoire. Le champ répond à « d'où vient le
 chiffre de ce territoire », pas à « quelle arithmétique a tourné en dernier ».
+
+**Les deux cas du `sum` (décision owner A, #1362).** Une commune membre
+peut ne pas porter de chiffre publié au niveau commune pour deux
+raisons opposées, et le `sum` les traite à l'inverse :
+
+- une commune **supprimée** au niveau commune (secret, seuils) **contribue
+  toujours** ses comptes à l'agrégat — la suppression protège la cellule
+  publiée, pas la somme ;
+- une commune **non couverte** par la source (absente du fichier source —
+  Île-de-Sein et Île-Molène dans le fichier Cerema des consommations
+  Milieux) **ne contribue rien et est exclue** de la somme : ni comptée 0,
+  ni un poison. Chez elle, la cellule est `not_available` ;
+- une valeur **inconnue dans la source** (commune couverte, cellule vide)
+  rend l'agrégat **manquant** (`not_available`) : aucune somme partielle
+  sur des valeurs manquantes de la source.
+
+Un agrégat qui exclut des communes non couvertes est **`measured`** : le
+chiffre est honnête pour les communes qu'il couvre. Il n'existe pas de
+statut « partiel ». La complétude est récupérable depuis les cellules
+membres : le lecteur compare les communes membres qui portent une valeur
+(statut `measured` ou `suppressed`) avec l'appartenance du jeu pour ce
+territoire, et voit exactement quelles communes le total couvre — c'est
+la voie de lecture prévue (côté application). Le producteur n'ajoute
+**aucun champ de couverture** à la Forme ni au descripteur.
 
 Règles :
 

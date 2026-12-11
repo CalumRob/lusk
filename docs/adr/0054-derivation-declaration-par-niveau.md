@@ -3,7 +3,9 @@
 - **Status:** accepted — owner decision, 2026-12-11 (relaxation of
   ADR-0053 decision 3); foundation slice #1407. **Amended 2026-12-11
   by #1399 (Law A, decision 3 + 7 below)** — a level is filled when it
-  carries a fact; zonage levels join `tous_territoires`.
+  carries a fact; zonage levels join `tous_territoires`. **Amended
+  2026-12-11 by #1362 (decision 8 below)** — `sum` reads "sum over
+  member communes covered by the source".
 - **Amends:** ADR-0053 decision 3 (the pipeline may now compute zonage
   levels by sum or weighted mean of communes) and decision 5 (the
   descriptor gains a `derivation` field). Everything else in ADR-0053
@@ -113,6 +115,29 @@ lies is worse than none.
    union. Territorial identity is the pair (type, id) everywhere — a
    BV code is its pole commune's code, verbatim, no prefix (owner
    decision 2026-12-11, option C).
+8. **Amendment — the two cases of `sum` (#1362, owner decision A,
+   2026-12-11).** Decision 2's `sum` ("sum over the member communes")
+   is read as **sum over member communes covered by the source**:
+   - a commune **suppressed** at commune level (secrecy, floors) still
+     **contributes** its counts to the aggregate — suppression protects
+     the published cell, not the sum;
+   - a commune **not covered** by the source (absent from the source
+     file — Île-de-Sein and Île-Molène in Cerema's consumption file)
+     **contributes nothing and is excluded** from the sum, neither
+     counted as 0 nor poisoning it; its own cell is `not_available`;
+   - an **unknown value inside the source** (a covered commune with an
+     empty value) makes the aggregate **missing**.
+   An aggregate that excludes uncovered communes is still `measured`:
+   the figure is honest for what it covers, and there is no "partial"
+   status. Completeness is recoverable from the member cells — a
+   reader compares the member communes carrying a value (status
+   `measured` or `suppressed`) with the set's membership for that
+   territory and sees exactly which members the total covers; that is
+   the intended recovery path (app-side reading). The producer adds
+   **no coverage field** to the Forme or the descriptor. Stated once
+   in `pipeline/inst/extdata/forme-commune.md` (§ « La dérivation par
+   niveau »); implemented once, in the milieux aggregation
+   (`agreger_territoires_milieux`).
 
 ## Considered options
 
