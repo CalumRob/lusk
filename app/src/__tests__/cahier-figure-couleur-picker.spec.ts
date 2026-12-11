@@ -61,7 +61,10 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
       `Début — ${atomePale('#57726F')}`, `Fin — ${atomeForte('#57726F')}`,
     ])
     expect(arretes[0]!.attributes('title')).toBe(`Début — ${atomePale('#57726F')}`)
-    expect(w.find('[data-ajouter-arret]').text()).toContain('Ajouter un arrêt')
+    const ajouter = w.find('[data-ajouter-arret]')
+    expect(ajouter.text()).toContain('Ajouter un arrêt')
+    expect(ajouter.attributes('disabled')).toBeUndefined()
+    expect(ajouter.find('svg').exists()).toBe(true)
     expect(w.find('[data-retirer-arret]').exists()).toBe(false)
   })
 
@@ -115,7 +118,11 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
       colors: ['#ffffff', '#dddddd', '#aaaaaa', '#555555', '#000000'],
     }))
     await ouvrirPanneau(cinq)
-    expect(cinq.find('[data-ajouter-arret]').exists()).toBe(false)
+    // Au plafond, la rangée reste visible mais désactivée, limite nommée.
+    const ajouterCinq = cinq.find('[data-ajouter-arret]')
+    expect(ajouterCinq.exists()).toBe(true)
+    expect(ajouterCinq.attributes('disabled')).toBeDefined()
+    expect(ajouterCinq.attributes('title')).toBe('Maximum : 5 arrêts')
     expect(cinq.findAll('[data-retirer-arret]')).toHaveLength(3)
   })
 

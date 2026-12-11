@@ -6,7 +6,7 @@ import {
   AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart,
   ArrowDownWideNarrow, ArrowUpNarrowWide,
   Baseline, Bold, ChartBar, ChartColumn, ChartScatter, ChevronDown, ChevronRight, Columns3, Combine, Database, Eye, GripVertical, Highlighter, Image as ImageIcon,
-  Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop,
+  Italic, LayoutGrid, LetterText, List, ListOrdered, Minus, PaintBucket, Palette, PanelBottom, PanelLeft, PanelRight, PanelTop, Plus,
   Redo2, Rows3, Split, Square, Table as TableIcon, Trash2, Underline, Undo2,
 } from 'lucide-vue-next'
 import type { Editor } from '@tiptap/core'
@@ -27,7 +27,7 @@ import {
   FIGURE_PERSONNALISE_LABEL, FIGURE_TEINTES_PANEL_LABEL,
   FIGURE_TEINTES_LABEL, FIGURE_TEINTE_BAS_LABEL,
   FIGURE_TEINTE_DEBUT_LABEL, FIGURE_TEINTE_FIN_LABEL, FIGURE_TEINTE_HAUT_LABEL,
-  FIGURE_AJOUTER_ARRET_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
+  FIGURE_AJOUTER_ARRET_LABEL, FIGURE_ARRETS_MAX_LABEL, FIGURE_RETIRER_ARRET_LABEL, FIGURE_TEINTE_ARRET_LABEL,
   FIGURE_ENCODING_COURT_LABELS, FIGURE_MILIEU_LABEL, FIGURE_MILIEU_ETENDUE_LABEL, FIGURE_MILIEU_VALEUR_LABEL, FIGURE_MILIEU_ZERO_LABEL,
   FIGURE_REGLAGES_AVANCES_LABEL, FIGURE_RETIRER_VARIABLE_LABEL,
   FIGURE_SECTION_AFFICHER_LABEL, FIGURE_SECTION_COULEURS_LABEL,
@@ -734,13 +734,15 @@ const encodingLabel = (enc: FigureEncoding): string => {
                       </div>
                     </div>
                     <button
-                      v-if="!echelleDivergente && teintesPerso.length < MAX_ARRETS_SEQUENTIELLE"
+                      v-if="!echelleDivergente"
                       type="button"
-                      class="ed-btn ed-btn--text ed-arret__ajouter"
+                      class="ed-btn ed-arret__ajouter"
                       data-ajouter-arret
+                      :disabled="teintesPerso.length >= MAX_ARRETS_SEQUENTIELLE"
+                      :title="teintesPerso.length >= MAX_ARRETS_SEQUENTIELLE ? FIGURE_ARRETS_MAX_LABEL : undefined"
                       @mousedown.prevent
                       @click="ajouterArret"
-                    >{{ FIGURE_AJOUTER_ARRET_LABEL }}</button>
+                    ><Plus :size="16" aria-hidden="true" />{{ FIGURE_AJOUTER_ARRET_LABEL }}</button>
                   </template>
                   <template v-else>
                     <div class="ed-presets ed-presets--strips">
@@ -1074,7 +1076,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-arret__stop { justify-content: flex-start; }
 .ed-arret__stop[aria-expanded="true"] { background: color-mix(in srgb, var(--accent-primary, #b3261e) 12%, transparent); border-color: color-mix(in srgb, var(--accent-primary, #b3261e) 30%, transparent); }
 .ed-arret__retirer { color: var(--editorial-muted, var(--muted, #666)); }
-.ed-arret__ajouter { justify-self: start; }
+/* Rangée pleine largeur sous Fin (#1391 retour) : même poids visuel que les
+   autres boutons de la boîte, jamais un simple lien texte. */
+.ed-arret__ajouter { width: 100%; justify-content: flex-start; gap: 6px; border: 1px solid var(--editorial-page-border-color, #ddd); margin-top: 2px; }
 .ed-classes__rang { display: flex; align-items: center; gap: 8px; }
 .ed-classes__bouton { border: 1px solid var(--editorial-page-border-color, #ddd); min-width: 52px; justify-content: space-between; }
 .ed-panel--classes { width: 100%; }

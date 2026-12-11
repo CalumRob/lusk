@@ -357,7 +357,9 @@ export const FIGURE_TEINTE_MILIEU_LABEL = 'Milieu'
 export const FIGURE_TEINTE_HAUT_LABEL = 'Haut'
 /** L'arrêt médian d'une séquentielle composée (#1391). */
 export const FIGURE_TEINTE_ARRET_LABEL = 'Arrêt'
-export const FIGURE_AJOUTER_ARRET_LABEL = '+ Ajouter un arrêt'
+export const FIGURE_AJOUTER_ARRET_LABEL = 'Ajouter un arrêt'
+/** Infobulle du bouton d'ajout quand le plafond d'arrêts est atteint (#1391 retour). */
+export const FIGURE_ARRETS_MAX_LABEL = 'Maximum : 5 arrêts'
 export const FIGURE_RETIRER_ARRET_LABEL = 'Retirer l’arrêt'
 /** Les trois niveaux d'un atome de couleur (#1391). */
 export const FIGURE_ATOME_PALE_LABEL = 'Pâle'
