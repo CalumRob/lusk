@@ -58,6 +58,11 @@ test_that("construire_donnees_milieux : le builder assemble les communes bretonn
   expect_equal(communes$naf11art25[communes$code == "29002"], 7.5)
   # la commune sans donnée garde sa consommation NA (jamais un 0 inventé)
   expect_true(is.na(communes$naf11art25[communes$code == "29003"]))
+  # le fixture Cerema couvre les 5 communes de sa base : toutes couvertes,
+  # 29003 comprise (présente au fichier, à cellules vides — couverte mais
+  # inconnue, jamais « hors couverture », #1362)
+  expect_true(all(communes$consoenaf_couvert))
+  expect_true(communes$consoenaf_couvert[communes$code == "29003"])
 })
 
 test_that("construire_territoires_milieux : le squelette partagé — communes + EPCIs + départements + région", {

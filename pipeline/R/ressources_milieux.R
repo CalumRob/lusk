@@ -190,7 +190,12 @@ cellules_part_milieux <- function(jeu_reference, st, jeu, axe = NULL,
 # commune, `sum` de communes au-dessus (derivation_somme_communes, le
 # helper partagé) : aucune part n'est sommée en ratios, les parts
 # publiées sont des ratios de Composantes dont numérateur et
-# dénominateur sont eux-mêmes des sommes de communes.
+# dénominateur sont eux-mêmes des sommes de communes. Le `sum` se lit
+# « somme des communes couvertes par la source » (décision owner A,
+# #1362 — forme-commune.md § dérivation) : une commune absente du
+# fichier Cerema (Île-de-Sein, Île-Molène) est exclue des totaux et
+# `not_available` chez elle ; les totaux mesurés le sont pour ce
+# qu'ils couvrent.
 
 # --- Les ressources -------------------------------------------------------------
 
@@ -259,9 +264,13 @@ colonnes_conso_annuelles_milieux <- function(agregats) {
 # champs natifs naf{AA}art{AA+1}, déjà convertis m² -> ha au reshape),
 # publiée comme valeur seule — un total de surface n'a pas de
 # dénominateur à pooler (précédent `population` démographie). Une cellule
-# vide au fichier reste NA (not_available) — jamais un 0 inventé — et un
-# membre NA empoisonne ses niveaux via les sommes de l'intermédiaire
-# (M6 : aucune somme partielle, précédent Q-E3 économie).
+# vide au fichier reste NA (not_available) — jamais un 0 inventé. Les
+# niveaux sont les sommes de l'intermédiaire : somme des communes
+# COUVERTES par la source (décision owner A, #1362 — une commune hors
+# couverture est exclue et `not_available` chez elle, un membre COUVERT
+# à NA empoisonne toujours son niveau, précédent Q-E3 économie). Les
+# builders ne tranchent que l'intermédiaire — la règle vit une seule
+# fois, dans agreger_territoires_milieux.
 ressource_conso_enaf_annuel <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   mapping <- colonnes_conso_annuelles_milieux(agregats)

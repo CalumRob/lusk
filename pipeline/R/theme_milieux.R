@@ -187,6 +187,18 @@ normaliser_consoenaf <- function(table_conso) {
 # d'ADR-0014, jamais les populations embarquées de CONSOENAF) et calcule la
 # consommation de la FENÊTRE (les annuels re-sommés sur les deux millésimes
 # dérivés de la série — la règle des deux horloges, jamais codée en dur).
+# La table des communes PART DE LA BASE DES EPCI (les 1 202 communes
+# bretonnes — le référentiel) : Cerema et la série sont jointes À GAUCHE
+# (#1362, preuve données réelles). Le fichier Cerema ne couvre pas toutes
+# les communes de la base (Île-de-Sein 29083, sans EPCI, et Île-Molène
+# 29084 sur le run réel) : l'ancien inner_join les faisait disparaître de
+# TOUTE la table, OCS-GE compris. Une commune hors couverture Cerema
+# garde donc sa ligne — identité, population et états OCS-GE comme les
+# autres — avec des colonnes de consommation NA *parce que la source ne
+# la couvre pas*, et `consoenaf_couvert` FALSE (la présence au fichier,
+# jamais la présence d'une valeur : une commune présente à cellules
+# vides est couverte, inconnue — TRUE). Une commune de Cerema hors base
+# tombe à la jointure gauche, comme avant à l'interne.
 # Depuis l'issue #237 (spec #225), amendé par #243 : quand les HUIT archives
 # d'état OCS-GE du manifeste sont présentes dans le cache, la table porte EN
 # PLUS les états d'artificialisation par commune (artif_m2 / artif_m3 + les
@@ -240,22 +252,49 @@ construire_donnees_milieux <- function(cache = "data/raw",
     conso$conso_fenetre <- 0
   }
 
-  communes <- conso %>%
-    dplyr::inner_join(base_epci, by = c("code" = "CODGEO")) %>%
-    dplyr::left_join(serie, by = "code") %>%
+  colonnes_conso <- conso_en_m2(names(conso))
+  # Les seules colonnes Cerema de la table (l'identité vient de la base,
+  # jamais des champs embarqués du fichier) : la surface communale
+  # (surfcom2025, porté tel quel) + les consommations converties + la
+  # consommation de fenêtre. Jointes à gauche sur la base : une commune
+  # absente du fichier garde NA partout ici — jamais un 0 inventé.
+  conso_cerema <- conso %>%
     dplyr::transmute(
       code = code,
+      surfcom2025 = as.double(surfcom2025),
+      dplyr::across(dplyr::all_of(colonnes_conso), ~ .x),
+      conso_fenetre = conso_fenetre
+    )
+
+  communes <- base_epci %>%
+    dplyr::transmute(
+      code = CODGEO,
       nom = LIBGEO,
       departement = DEP,
       epci = EPCI,
       nom_epci = LIBEPCI,
+      # la couverture de la source Cerema (#1362) : TRUE ssi la commune est
+      # PRÉSENTE au fichier (après le filtre Bretagne du reshape) — la
+      # distinction « hors couverture » / « inconnue dans la source » que
+      # l'agrégation consomme (agreger_territoires_milieux).
+      consoenaf_couvert = CODGEO %in% conso$code
+    ) %>%
+    dplyr::left_join(conso_cerema, by = "code") %>%
+    dplyr::left_join(serie, by = "code") %>%
+    dplyr::transmute(
+      code = code,
+      nom = nom,
+      departement = departement,
+      epci = epci,
+      nom_epci = nom_epci,
+      consoenaf_couvert = consoenaf_couvert,
       # la surface communale : le champ surfcom2025 du fichier, une MESURE du
       # référentiel en m² — portée telle quelle, jamais convertie (le décor,
       # ADR-0014) ; elle s'agrège avec les consommations pour que le scalaire
       # classé — la part de surface consommée — se lise sur les totaux du
       # niveau de territoire (#172).
-      surfcom2025 = as.double(surfcom2025),
-      dplyr::across(dplyr::all_of(conso_en_m2(names(conso))), ~ .x),
+      surfcom2025 = surfcom2025,
+      dplyr::across(dplyr::all_of(colonnes_conso), ~ .x),
       # les colonnes de l'Histoire (#174) : la consommation de la fenêtre
       # (re-sommée sur les annuels) et les populations aux deux bornes de la
       # série historique
@@ -1066,26 +1105,42 @@ estampille_span <- function(couples, manifest = MANIFEST_MILIEUX) {
 # propres valeurs ; EPCI / département / région = la somme des lignes de leurs
 # communes), PLUS les colonnes de l'Histoire (#174) : la consommation de la
 # fenêtre et les populations aux deux bornes (pop_debut / pop_fin), agrégées
-# de la même façon, rejointes sur le squelette partagé par code. La somme est
-# naïve (comme Démographie/Habitat) : une commune à consommation NA rend le
-# total de son niveau NA — un total incomplet n'est JAMAIS publié comme s'il
-# était complet (le fichier Cerema remplit 0,0 — le NA est l'exception honnête,
-# jamais un 0 inventé). La surface d'un niveau, elle, est la somme des
-# surfaces de ses communes (le dénominateur du scalaire classé, #172). Les
-# deux MILLÉSIMES de la fenêtre sont des constantes du run : la table des
+# de la même façon, rejointes sur le squelette partagé par code.
+#
+# LA COUVERTURE DE LA SOURCE (décision owner A, #1362 — une seule
+# implémentation, ici, jamais par builder) : le `sum` d'ADR-0054 se lit
+# « somme des communes membres COUVERTES par la source » pour les mesures
+# de consommation Cerema (annuels, totaux de période, naf21art25,
+# surfcom2025, conso_fenetre — toutes les colonnes du motif conso_en_m2
+# plus la surface et la fenêtre) :
+#   - une commune HORS couverture (`consoenaf_couvert` FALSE — absente du
+#     fichier) est EXCLUE de la somme : ni comptée 0, ni un poison. Le
+#     total publié est la somme des communes couvertes, `measured` pour
+#     ce qu'il couvre (aucun statut « partiel » — forme-commune.md) ;
+#   - une commune COUVERTE à valeur NA (inconnue DANS la source) rend
+#     toujours le total de son niveau NA (économie Q-E3 : aucune somme
+#     partielle sur des valeurs manquantes de la source couverte).
+# Un niveau sans AUCUNE commune couverte porte NA sur ces colonnes
+# (la somme d'un ensemble vide couvert n'est pas 0). Les populations et
+# les états OCS-GE (couverts partout) somment TOUTES les communes
+# membres, inchangés. Colonne `consoenaf_couvert` absente (tables
+# anciennes ou fabriquées à la main) : toutes les communes sont tenues
+# pour couvertes — le comportement historique.
+#
+# Depuis l'issue #237 (spec #225), quand la table des communes porte les états
+# OCS-GE, les DEUX mesures d'état (artif_m2 / artif_m3, en m² — l'unité
+# native de l'ingestion ; la conversion en hectares se fait au payload,
+# #238) s'agrègent de la même façon : la somme naïve des membres, NA propagé
+# (une commune sans donnée rend son niveau NA, jamais un 0 inventé). flux_net
+# a QUITTÉ la table (le DIFF est sorti — amendement #243). Et la fenêtre
+# OCS-GE du territoire (periode_artif) dérive des couples (département ->
+# millésimes) distincts de ses membres (le couple du département pour un
+# territoire mono-département, le SPAN pour un EPCI transfrontalier, les
+# quatre fenêtres pour la région — construire_periode_artif).
+# Les millésimes de population (millesime_debut/fin, RP 2017/2023) restent
+# INTACTS — ce sont les deux horloges de la spec, jamais confondues.
+# Les deux MILLÉSIMES de la fenêtre sont des constantes du run : la table des
 # territoires les porte (pour l'Histoire), sans les sommer.
-  # Depuis l'issue #237 (spec #225), quand la table des communes porte les états
-  # OCS-GE, les DEUX mesures d'état (artif_m2 / artif_m3, en m² — l'unité
-  # native de l'ingestion ; la conversion en hectares se fait au payload,
-  # #238) s'agrègent de la même façon : la somme naïve des membres, NA propagé
-  # (une commune sans donnée rend son niveau NA, jamais un 0 inventé). flux_net
-  # a QUITTÉ la table (le DIFF est sorti — amendement #243). Et la fenêtre
-  # OCS-GE du territoire (periode_artif) dérive des couples (département ->
-  # millésimes) distincts de ses membres (le couple du département pour un
-  # territoire mono-département, le SPAN pour un EPCI transfrontalier, les
-  # quatre fenêtres pour la région — construire_periode_artif).
-  # Les millésimes de population (millesime_debut/fin, RP 2017/2023) restent
-  # INTACTS — ce sont les deux horloges de la spec, jamais confondues.
 agreger_territoires_milieux <- function(communes, squelette) {
   base <- communes %>%
     dplyr::mutate(dplyr::across(c(departement, epci), as.character))
@@ -1098,29 +1153,47 @@ agreger_territoires_milieux <- function(communes, squelette) {
   colonnes_artif <- intersect(c("artif_m2", "artif_m3"), names(base))
   toutes <- c(colonnes_mesure, colonnes_artif)
 
-  mesures <- dplyr::bind_rows(
-    base[c("code", toutes)],
-    base %>%
-      dplyr::group_by(epci) %>%
-      dplyr::summarise(
-        dplyr::across(dplyr::all_of(toutes), sum),
-        .groups = "drop"
-      ) %>%
-      dplyr::rename(code = epci),
-    base %>%
-      dplyr::group_by(departement) %>%
-      dplyr::summarise(
-        dplyr::across(dplyr::all_of(toutes), sum),
-        .groups = "drop"
-      ) %>%
-      dplyr::rename(code = departement),
-    base %>%
-      dplyr::summarise(
-        dplyr::across(dplyr::all_of(toutes), sum),
-        .groups = "drop"
-      ) %>%
-      dplyr::mutate(code = "53")
-  )
+  # les deux familles de sommes (voir le commentaire de tête) : les
+  # mesures Cerema par-dessus les communes couvertes, les autres
+  # (populations, états) par-dessus tous les membres
+  colonnes_couvertes <- intersect(
+    c(colonnes_conso, "surfcom2025", "conso_fenetre"), toutes)
+  colonnes_autres <- setdiff(toutes, colonnes_couvertes)
+  couvert <- if ("consoenaf_couvert" %in% names(base)) {
+    base$consoenaf_couvert %in% TRUE
+  } else {
+    rep(TRUE, nrow(base))
+  }
+  base_couverte <- base[couvert, , drop = FALSE]
+
+  sommer <- function(df, colonnes, par = NULL) {
+    if (!is.null(par)) df <- dplyr::group_by(df, .data[[par]])
+    df %>%
+      dplyr::summarise(dplyr::across(dplyr::all_of(colonnes), sum),
+                       .groups = "drop")
+  }
+  sommer_niveaux <- function(df, colonnes) {
+    dplyr::bind_rows(
+      df[c("code", colonnes)],
+      sommer(df, colonnes, "epci") %>% dplyr::rename(code = epci),
+      sommer(df, colonnes, "departement") %>%
+        dplyr::rename(code = departement),
+      sommer(df, colonnes) %>% dplyr::mutate(code = "53")
+    )
+  }
+
+  mesures <- sommer_niveaux(base, colonnes_autres)
+  if (nrow(base_couverte) > 0L) {
+    # un niveau sans commune couverte n'a pas de ligne ici -> NA joint —
+    # jamais le 0 d'une somme vide
+    mesures <- dplyr::left_join(
+      mesures, sommer_niveaux(base_couverte, colonnes_couvertes), by = "code")
+  } else {
+    for (colonne in colonnes_couvertes) {
+      mesures[[colonne]] <- NA_real_
+    }
+  }
+  mesures <- mesures[c("code", toutes)]
 
   territoires <- dplyr::left_join(squelette, mesures, by = "code")
   # les millésimes de la fenêtre : des constantes du run — la première valeur
