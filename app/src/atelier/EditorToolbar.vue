@@ -1081,9 +1081,9 @@ const encodingLabel = (enc: FigureEncoding): string => {
 .ed-arret__retirer { color: var(--editorial-muted, var(--muted, #666)); }
 .ed-arret__ajouter { justify-self: start; }
 .ed-atomes { display: grid; gap: 3px; width: 100%; min-width: 0; box-sizing: border-box; padding: 6px; border: 1px solid var(--editorial-page-border-color, #ddd); }
-.ed-atomes__cols, .ed-atomes__famille { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
-.ed-atomes__cols { grid-template-columns: 84px repeat(3, minmax(0, 1fr)); font-size: 10px; color: var(--editorial-muted, var(--muted, #666)); }
-.ed-atomes__cols span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-atomes__cols, .ed-atomes__famille { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 4px; min-width: 0; }
+.ed-atomes__cols { grid-template-columns: 58px repeat(3, minmax(0, 1fr)); font-size: 9px; color: var(--editorial-muted, var(--muted, #666)); }
+.ed-atomes__cols span { overflow: visible; white-space: nowrap; }
 .ed-atomes__famille-label { font-size: 11px; color: var(--editorial-muted, var(--muted, #666)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-atomes__teintes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .ed-atomes__neutres { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
