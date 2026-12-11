@@ -20,7 +20,7 @@ import {
   FIGURE_TITRE_VIDE, PLURIELS_NIVEAUX,
 } from '../../content'
 import { computeNumericColourScale } from '../core/echelleNumerique'
-import { domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../core/cohortes'
+import { cellulesLiees, domaineIncluantZero, indexCohorts, resolveCohortValue, sourcesOfCells } from '../core/cohortes'
 import type { CohortIndexMap } from '../core/cohortes'
 import type {
   ComposeFigureInput, FigureAxis, FigureColourLegend, FigureLegendEntry, FigureModel,
@@ -213,7 +213,7 @@ export function composeFigureNuage(input: ComposeFigureInput): FigureModel {
   const titleOverride = spec.texts.title
   const subtitleTexte = spec.texts.subtitle?.trim() || null
   const legende = spec.texts.legend?.trim() || PLURIELS_NIVEAUX[level]
-  const sources = sourcesOfCells(cellulesDuNuage(spec), level, cohorts)
+  const sources = sourcesOfCells(cellulesLiees(spec), level, cohorts)
 
   let colourLegend: FigureColourLegend | undefined
   const legendEntries: FigureLegendEntry[] = []

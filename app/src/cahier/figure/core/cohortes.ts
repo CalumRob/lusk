@@ -1,7 +1,8 @@
 /**
  * Le noyau « cohortes » des Figures (#1369, rangé sous `core/` en #1375) :
  * l'index des cohortes, la résolution d'une valeur de Cellule, les sources
- * servies d'un ensemble de Cellules et le domaine d'un axe. Nuage et Barres
+ * servies d'un ensemble de Cellules, le domaine d'un axe et le routage des
+ * Cellules liées (`cellulesLiees`, sur `spec.bars` seul). Nuage et Barres
  * les lisent par ce seul module, jamais par une copie.
  */
 
@@ -12,6 +13,8 @@ import {
   FIGURE_REASON_ABSENT, FIGURE_REASON_MISSING_ROW, FIGURE_REASON_NOT_ACQUIRED,
   FIGURE_REASON_PUBLICATION, FIGURE_REASON_SHAPE,
 } from '../../content'
+import { cellulesDesBarres } from '../barres/modele'
+import { cellulesDuNuage } from '../nuage/modele'
 import type { CahierFigureSpec, FigureCell, FigureLevel } from '../types'
 
 /** La résolution d'une Cellule : sa valeur, ou la raison de son absence. */
@@ -59,6 +62,17 @@ export function resolveCohortValue(
     return { value: null, reason: celluleStatusReason(row.status) ?? FIGURE_REASON_ABSENT }
   }
   return { value: row.value, reason: null }
+}
+
+/**
+ * Toutes les Cellules liées d'une Figure, dans un ordre stable, sans doublon.
+ * Le routage se fait sur `spec.bars` seul, comme avant le découpage (#1375) :
+ * le compositeur Nuage et `figureSources` lisent donc les mêmes Cellules,
+ * même pour une spec portant `bars` sans `mark: 'bar'`.
+ */
+export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
+  if (spec.bars) return cellulesDesBarres(spec.bars)
+  return cellulesDuNuage(spec)
 }
 
 /** Toutes les sources servies par les cohortes de ces Cellules, à ce niveau. */

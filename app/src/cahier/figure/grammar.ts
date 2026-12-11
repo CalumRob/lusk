@@ -15,14 +15,14 @@ import type { AdmittedCohort, CohortSource } from '@/atelier/types'
 import { declaredSourceFrom, sourceIdentity, uniqueSources } from '@/fiche/content/sourceRegister'
 import type { ThemeMetadata } from '@/payload/types'
 
-import { cellulesDesBarres, composeFigureBarres, sourcesDesBarres } from './barres/modele'
-import { sourcesOfCells } from './core/cohortes'
+import { composeFigureBarres, sourcesDesBarres } from './barres/modele'
+import { cellulesLiees, sourcesOfCells } from './core/cohortes'
 import type { ComposeFigureInput, FigureModel } from './core/types'
 import type { FigureDiscoveryResource } from './discovery'
-import { cellulesDuNuage, composeFigureNuage } from './nuage/modele'
+import { composeFigureNuage } from './nuage/modele'
 import type { CahierFigureSpec } from './types'
 
-export { indexCohorts } from './core/cohortes'
+export { cellulesLiees, indexCohorts } from './core/cohortes'
 export type { CohortIndexMap } from './core/cohortes'
 export type {
   ComposeFigureInput, FigureAxis, FigureColourBand, FigureColourLegend, FigureLegendEntry,
@@ -48,12 +48,6 @@ export function composeFigure(input: ComposeFigureInput): FigureModel {
   return composeFigureNuage(input)
 }
 
-/** Toutes les Cellules liées d'une Figure, dans un ordre stable, sans doublon. */
-export function cellulesLiees(spec: CahierFigureSpec): NonNullable<CahierFigureSpec['encodings']['x']>[] {
-  if (spec.bars) return cellulesDesBarres(spec.bars)
-  return cellulesDuNuage(spec)
-}
-
 /** Les sources servies d'une Figure seule, pour la page Sources du Cahier. */
 export function figureSources(
   spec: CahierFigureSpec,
@@ -61,7 +55,7 @@ export function figureSources(
 ): CohortSource[] {
   if (spec.bars) return sourcesDesBarres(spec, cohorts)
   const byKey = new Map(cohorts.map((cohort) => [cohort.key, cohort]))
-  return sourcesOfCells(cellulesDuNuage(spec), spec.rows.level, byKey)
+  return sourcesOfCells(cellulesLiees(spec), spec.rows.level, byKey)
 }
 
 /**
