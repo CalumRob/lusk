@@ -67,9 +67,13 @@ deps_par_territoire <- function(agregats, jeu_reference) {
                    as.character(communes$code)))
   # split() écarte les communes sans EPCI (epci NA) : elles n'appartiennent
   # à aucun EPCI et ne créent aucun jeu fantôme.
-  deps_epci <- lapply(
+  deps_epci_bruts <- lapply(
     split(as.character(communes$departement), as.character(communes$epci)),
     function(dd) sort(unique(dd)))
+  deps_epci <- stats::setNames(
+    deps_epci_bruts,
+    cle_territoire(rep("epci", length(deps_epci_bruts)),
+                   names(deps_epci_bruts)))
   tous_deps <- sort(unique(as.character(communes$departement)))
   cles_jeu <- cle_territoire(jeu_reference$types_cibles,
                              jeu_reference$ordre_cibles)
@@ -80,8 +84,9 @@ deps_par_territoire <- function(agregats, jeu_reference) {
       return(unname(dep_commune[cles_jeu[[i]]]))
     }
     if (identical(type_cible, "departement")) return(cible)
-    if (type_cible == "epci" && cible %in% names(deps_epci)) {
-      return(deps_epci[[cible]])
+    cle_cible <- cles_jeu[[i]]
+    if (type_cible == "epci" && cle_cible %in% names(deps_epci)) {
+      return(deps_epci[[cle_cible]])
     }
     tous_deps
   })

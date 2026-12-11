@@ -111,8 +111,11 @@ REFERENCE_V2_REPERTOIRE_ID <- "reference_territoires"
 # ordre : le descripteur peut les déclarer dans n'importe quel ordre, et la
 # version les suit dans l'ordre déclaré. L'union `tous_territoires` inclut
 # les zonages comme les autres types (décision propriétaire 2026-12-11).
-REFERENCE_V2_SETS_REQUIS <- c("tous_territoires", "communes", "epci",
-                              "departements", "region", "aav", "uu", "bv")
+# Dérivés des types et de leurs slugs (une seule énumération des slugs :
+# REFERENCE_V2_SLUG_PAR_TYPE) — jamais re-listés ici.
+REFERENCE_V2_SETS_REQUIS <- c("tous_territoires",
+                              unname(REFERENCE_V2_SLUG_PAR_TYPE[
+                                REFERENCE_V2_TYPES]))
 
 # --- Flux canonique et version ------------------------------------------------
 
@@ -514,15 +517,15 @@ normaliser_territoires_reference <- function(territoires) {
                   ", epci_id requis NA)"))
     codes_communes <- appartenances[[d$colonne_sortie_id]][est_commune]
     ids_zonage <- id[type == d$niveau]
-    pendants <- id[est_commune]
-    pendants <- pendants[!is.na(codes_communes) &
-                           !(codes_communes %in% ids_zonage)]
-    if (length(pendants)) {
+    # Les communes (ids) dont le code ne désigne aucun zonage du type.
+    i_pendantes <- which(!is.na(codes_communes) &
+                           !(codes_communes %in% ids_zonage))
+    if (length(i_pendantes)) {
+      communes_pendantes <- id[est_commune][i_pendantes]
       fail_reference_v2("code ", d$etiquette_code,
                         " ne désignant aucun zonage du fichier : ",
-                        paste(paste0(pendants, "→", codes_communes[
-                          !is.na(codes_communes) &
-                            !(codes_communes %in% ids_zonage)]),
+                        paste(paste0(communes_pendantes, "→",
+                                     codes_communes[i_pendantes]),
                               collapse = ", "))
     }
     orphelins <- setdiff(ids_zonage, codes_communes)
@@ -903,13 +906,14 @@ ecrire_reference_v2 <- function(reference,
                   file.path(repertoire_res, "courant.txt"))
   comptes <- table(factor(canon$territoires$territory_type,
                           levels = REFERENCE_V2_TYPES))
+  comptes_texte <- paste(vapply(
+    REFERENCE_V2_TYPES, function(type) {
+      paste0(unname(REFERENCE_V2_SLUG_PAR_TYPE[[type]]), "=",
+             comptes[[type]])
+    }, ""), collapse = ", ")
   cat("reference ", substr(d$reference_version, 1, 12),
-      " : ", nrow(canon$territoires), " territoires (communes=",
-      comptes[["commune"]], ", epci=", comptes[["epci"]],
-      ", departements=", comptes[["departement"]],
-      ", region=", comptes[["region"]],
-      ", aav=", comptes[["aav"]], ", uu=", comptes[["uu"]],
-      ", bv=", comptes[["bv"]], "), ",
+      " : ", nrow(canon$territoires), " territoires (",
+      comptes_texte, "), ",
       length(d$sets), " ensembles\n", sep = "")
   list(chemin = final, descripteur_chemin = final_json, hash = hash,
        reference_version = d$reference_version,

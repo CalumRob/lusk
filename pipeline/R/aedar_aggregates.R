@@ -311,8 +311,8 @@ project_aedar_territory_summary <- function(facts,source,
   # Index the fact rows once. The legacy projector filtered the complete fact
   # table once per territory (298k × 1268 scans); direct row indices keep the
   # same first-seen territory order without materializing a territory data.frame.
-  row_key <- paste(facts$territory_type,facts$territory_id,sep="\r")
-  key_order <- paste(keys$territory_type,keys$territory_id,sep="\r")
+  row_key <- cle_territoire(facts$territory_type,facts$territory_id)
+  key_order <- cle_territoire(keys$territory_type,keys$territory_id)
   groupes <- split(seq_len(nrow(facts)),match(row_key,key_order))
   underlying_columns <- unique(bindings$underlying)
   n_bindings <- nrow(bindings)
@@ -1348,7 +1348,7 @@ validate_aedar_territory_reference <- function(facts, reference_pairs) {
   projected <- unique(facts[required])
   published <- unique(reference_pairs[required])
   published <- published[published$territory_type %in% AEDAR_AGGREGATE_LEVELS,,drop=FALSE]
-  key <- function(x) paste(x$territory_type,x$territory_id,sep="\r")
+  key <- function(x) cle_territoire(x$territory_type,x$territory_id)
   if (any(!key(projected) %in% key(published)))
     stop("AEDAR territory type/id pairs do not exist in published territory_reference",call.=FALSE)
   # The producer reads all four canonical level resources and validates every
