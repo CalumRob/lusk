@@ -65,7 +65,72 @@ JSON, faits seuls :
   (un numérateur et un dénominateur peuvent venir de deux sources) : chaque
   entrée est la liste triée des index dans `sources` d'un jeu utilisé ;
 - `reference_version` — la version de la Référence territoriale vivante sur
-  laquelle les listes sont alignées.
+  laquelle les listes sont alignées ;
+- `derivation` — la déclaration de dérivation par niveau de territoire :
+  pour chaque niveau rempli, comment le chiffre de ce niveau a été obtenu
+  (voir la section suivante). Requis, sans valeur par défaut.
+
+## La dérivation par niveau (#1407, ADR-0054)
+
+Depuis que la relaxation d'ADR-0053 décision 3 permet au pipeline de
+calculer les niveaux zonage (somme ou moyenne pondérée de communes), un
+chiffre publié ne dit plus sa provenance par sa seule présence. Le champ
+`derivation` du descripteur déclare, **par niveau**, comment le chiffre
+de ce niveau a été obtenu. Un niveau = un type de territoire de la
+Référence (`commune`, `epci`, `departement`, `region` aujourd'hui).
+
+```json
+"derivation": {
+  "commune":     {"mode": "source"},
+  "epci":        {"mode": "sum"},
+  "departement": {"mode": "repool", "grain": "dvf_transactions"},
+  "region":      {"mode": "weighted_mean", "weight": "population"}
+}
+```
+
+Vocabulaire fermé — quatre modes, nommés pour leurs entrées (une seule
+déclaration dans le code : `MODES_DERIVATION`, `forme_commune.R`) :
+
+| mode | sens |
+|---|---|
+| `source` | la source publie à ce niveau ; le chiffre est celui de la source pour ce territoire |
+| `sum` | somme des chiffres des **communes membres** du territoire — jamais d'un niveau intermédiaire : un département est la somme de ses communes, pas de ses EPCI |
+| `weighted_mean` | moyenne sur les communes membres, pondérée par le poids déclaré (`weight`, requis) |
+| `repool` | recalculé depuis un grain plus fin déclaré (`grain`, requis) parce que la statistique ne se compose pas : `prix_m2` depuis les transactions DVF brutes, presets AEDAR depuis les lignes d'adresses (`address_rows`) |
+
+Précision de lecture (`source`) : la sommation sur les cellules-coordonnées
+propres de la ressource (divisions NAF, APET × tranche d'effectifs,
+tranches d'âge) est la **définition** de la ressource, présente à tous les
+niveaux, et n'est pas une dérivation. Le champ répond à « d'où vient le
+chiffre de ce territoire », pas à « quelle arithmétique a tourné en dernier ».
+
+Règles :
+
+- **Aucun défaut, aucune héritage.** Chaque niveau rempli déclare son
+  mode ; `weight` accompagne `weighted_mean` et lui seul, `grain`
+  accompagne `repool` et lui seul — tout autre champ est refusé.
+- **Complétude machine-vérifiée.** `ecrire_forme_commune()` refuse un
+  descripteur qui remplit un niveau sans le déclarer, ou qui déclare un
+  niveau hors du jeu (contrôle contre les types des cibles, toujours
+  passés par le graphe et par `publish`). Un niveau rempli ne peut pas
+  passer en silence — c'est la propriété qu'un défaut ne peut pas avoir.
+- Une ressource qui ne remplit aucun niveau déclare un objet vide et
+  publie `not_available` partout.
+- L'ordre canonique des niveaux dans le descripteur est l'ordre des types
+  de la Référence (les futurs niveaux ensuite, alphabétiques) : le JSON
+  stocké en base (`jsonb`) ne préserve pas l'ordre des clés, la
+  canonicalisation rend la forme relue identique à la forme fichier.
+- Le champ est servi **verbatim** par l'API v2 (fait de la ressource,
+  stocké dans le descripteur publié) — jamais recalculé côté serveur.
+
+Audit des 14 ressources actuelles (#1407) : démographie (7) et stock RP
+habitat (4) = `source` en commune, `sum` aux autres niveaux (le graphe
+somme les comptes communaux, les ratios restent des ratios de
+Composantes) ; DPE habitat (2) et `prix_m2` = `source` en commune,
+`repool` aux niveaux agrégés (grains `dpe_rows` / `dvf_transactions`) —
+le producteur recalcule depuis les lignes/points, il ne somme pas les
+communes. Aucune ressource actuelle ne déclare `weighted_mean` : le mode
+existe dans le vocabulaire, pas encore dans les faits.
 
 ## La forme canonique en mémoire : alignée
 

@@ -326,6 +326,27 @@ def test_catalogue_shape_is_verbatim_descriptor_plus_row_facts():
     }
 
 
+def test_derivation_is_served_verbatim_from_the_stored_descriptor():
+    # #1407 : la déclaration de dérivation par niveau vit dans le
+    # descripteur stocké et ressort telle quelle (catalogue comme
+    # values) — l'API ne la recalcule ni ne la complète jamais.
+    derivation = {
+        "commune": {"mode": "source"},
+        "epci": {"mode": "repool", "grain": "dvf_transactions"},
+        "departement": {"mode": "weighted_mean", "weight": "population"},
+        "region": {"mode": "sum"},
+    }
+    world = build_world()
+    world["resources"]["densite"]["descriptor"]["derivation"] = derivation
+    reader, _conn, _world = make_reader(world)
+    body = reader.catalogue()
+    densite = next(e for e in body["resources"]
+                   if e["descriptor"]["resource_id"] == "densite")
+    assert densite["descriptor"]["derivation"] == derivation
+    prepared = reader.resolve_values("densite")
+    assert prepared.descriptor["derivation"] == derivation
+
+
 def test_catalogue_keeps_a_stale_resource_listed_with_its_old_version():
     world = build_world()
     world["resources"]["densite"]["reference_version"] = "ref-old"
