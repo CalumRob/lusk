@@ -168,6 +168,96 @@ describe('CahierGroupedVerticalBarChart', () => {
     expect(wrapper.findAll('.cahier-figure-tick-label--y').map((tick) => tick.text())).toEqual(['0', '5', '9'])
   })
 
+  describe('opt-in stacked segments (#1039)', () => {
+    const heightOf = (rect: { attributes: (name: string) => string | undefined }) =>
+      Number(rect.attributes('height'))
+    const yOf = (rect: { attributes: (name: string) => string | undefined }) =>
+      Number(rect.attributes('y'))
+
+    const stackedFigure: CahierGroupedVerticalBarFigureData = {
+      ...figure,
+      segmentLegendLabel: 'Modes',
+      segmentOrder: ['b', 'a', 'c'],
+      series: [
+        {
+          key: 'north', label: 'North group', color: '#356a83', values: [10, 0],
+          segments: [
+            [
+              { key: 'a', label: 'A', value: 4, color: '#111111' },
+              { key: 'b', label: 'B hatch', value: 6, color: '#eeeeee', pattern: 'hatch' },
+              { key: 'zero', label: 'Zero', value: 0, color: '#222222' },
+            ],
+            [],
+          ],
+        },
+        {
+          key: 'south', label: 'South group', color: '#a94b65', values: [5, 5],
+          segments: [
+            [{ key: 'c', label: 'C only compared', value: 5, color: '#333333' }],
+            [{ key: 'a', label: 'A', value: 5, color: '#444444' }],
+          ],
+        },
+      ],
+    }
+
+    it('draws segments bottom→top summing to the total, omits zero segments and empty stacked bars', () => {
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: stackedFigure } })
+      const segments = wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__segment')
+      // North/Early: a+b (zero omitted); North/Late: [] draws nothing; South: one per category.
+      expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(0)
+      expect(segments.map((s) => `${s.attributes('data-series-key')}/${s.attributes('data-category-key')}/${s.attributes('data-segment-key')}`))
+        .toEqual(['north/early/a', 'north/early/b', 'south/early/c', 'south/late/a'])
+      const [a, b] = segments
+      // 640×300 base geometry, domain 0–10 over a 216-unit plot: a=4u under b=6u.
+      expect(heightOf(a!)).toBeCloseTo(86.4, 3)
+      expect(heightOf(b!)).toBeCloseTo(129.6, 3)
+      expect(yOf(b!)).toBeCloseTo(yOf(a!) - heightOf(b!), 6)
+      expect(heightOf(a!) + heightOf(b!)).toBeCloseTo(216, 3)
+    })
+
+    it('hatches the patterned segment from its own pattern definition', () => {
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: stackedFigure } })
+      const b = wrapper.get('[data-segment-key="b"]')
+      expect(b.attributes('fill')).toMatch(/^url\(#.+hatch-0\)$/)
+      const pattern = wrapper.get('pattern')
+      expect(pattern.attributes('width')).toBe('5')
+      expect(pattern.html()).toContain('#eeeeee')
+      expect(pattern.html()).toContain('#356a83')
+    })
+
+    it('a null segments entry falls back to the plain bar; an empty entry draws nothing', () => {
+      const mixed: CahierGroupedVerticalBarFigureData = {
+        ...figure,
+        series: [{ ...figure.series[0]!, values: [2, 5], segments: [null, []] }],
+      }
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: mixed } })
+      expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(1)
+      expect(wrapper.findAll('rect.cahier-grouped-vertical-bar-chart__segment')).toHaveLength(0)
+    })
+
+    it('the segment legend unions every visible series, honours segmentOrder, and shows the hatch', () => {
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: stackedFigure } })
+      const legend = wrapper.get('[aria-label="Modes"]')
+      // Union over both series (c exists only on the south series), listed
+      // kinds first in segmentOrder, then the unlisted declared 'zero'.
+      expect(legend.findAll('.cahier-figure-legend-item').map((item) => item.get('.cahier-figure-legend-label').text()))
+        .toEqual(['B hatch', 'A', 'C only compared', 'Zero'])
+      const hatchMark = [...legend.element.querySelectorAll('i')].find((el) => (el.getAttribute('style') ?? '').includes('repeating-linear-gradient'))
+      expect(hatchMark).toBeDefined()
+      // Hatch lines in the north series colour over the pale segment colour.
+      expect(hatchMark!.getAttribute('style')).toContain('#356a83')
+    })
+
+    it('no segment legend without the label, and none at all on the plain unstacked path', () => {
+      const noLabel: CahierGroupedVerticalBarFigureData = { ...stackedFigure, segmentLegendLabel: undefined }
+      const wrapper = mount(CahierGroupedVerticalBarChart, { props: { figure: noLabel } })
+      expect(wrapper.find('[aria-label="Modes"]').exists()).toBe(false)
+      const plain = mount(CahierGroupedVerticalBarChart, { props: { figure: { ...stackedFigure, segmentLegendLabel: 'Modes', series: figure.series } } })
+      expect(plain.find('[aria-label="Modes"]').exists()).toBe(false)
+      expect(plain.findAll('rect.cahier-grouped-vertical-bar-chart__bar')).toHaveLength(4)
+    })
+  })
+
   it('supports signed values as bars extending from the zero baseline', () => {
     const signedFigure: CahierGroupedVerticalBarFigureData = {
       ...figure,

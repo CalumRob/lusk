@@ -209,12 +209,28 @@ export interface CahierGroupedVerticalBarCategory {
   axisLabel: string
 }
 
+/** One stacked segment of a grouped bar; segment values must sum to the series total. */
+export interface CahierGroupedBarSegment {
+  key: string
+  label: string
+  value: number | null
+  color: string
+  /** Diagonal hatch over the segment colour (e.g. a restructured-stock segment). */
+  pattern?: 'hatch'
+}
+
 export interface CahierGroupedVerticalBarSeries {
   key: string
   label: string
   color: string
   /** One value per category, in the same order; null means unavailable. */
   values: readonly (number | null)[]
+  /**
+   * Opt-in stacked segments per category (same order as values), drawn
+   * bottom→top in array order and summing to the category total. Absent or
+   * empty keeps the plain single-rect bar. Zero/null segments are omitted.
+   */
+  segments?: readonly (readonly CahierGroupedBarSegment[] | null)[]
   /** A mode/category glyph the product already owns; otherwise the chart falls back to a colour dot. */
   icon?: Component
   /** This series is a compared layer drawn for a focal series key and attached under its tooltip row. */
@@ -241,6 +257,14 @@ export interface CahierGroupedVerticalBarFigureData {
   categoryRows?: readonly (readonly CahierTooltipRow[] | null)[]
   /** With `categoryRows`: the category's own rows replace the series rows instead of following them. */
   replaceRows?: boolean
+  /** Legend label for stacked segment kinds; rendered only when a visible series carries segments. */
+  segmentLegendLabel?: string
+  /**
+   * Canonical stack order (bottom→top) of segment keys for the legend. Keys
+   * present in the data but unlisted keep encounter order after the listed
+   * ones; listed keys with no segment anywhere are omitted.
+   */
+  segmentOrder?: readonly string[]
 }
 
 export interface CahierFigureTickOptions {

@@ -55,10 +55,17 @@ export const HABITAT_PRODUITS_COPY = {
   figures: {
     composition: 'Le parc par type de logement social',
     stock: 'Le parc depuis 2012',
-    firstLettings: 'Les nouveaux logements, plus ou moins sociaux',
+    firstLettings: 'Entrées dans le parc locatif social, 2015–2024',
   },
-  /** Value axis of the first-letting figure. It has no x title: the categories are the products. */
-  firstLettingsYAxisTitle: 'Mises en location 2015–24 (%)',
+  /** Value axis of the entries figure; the period is in the figure title. No x title. */
+  firstLettingsYAxisTitle: 'Part des entrées (%)',
+  /** Entry-kind labels of the stacked entries figure, in stack order (bottom→top). */
+  entryKinds: {
+    neuve: 'Construction neuve',
+    acquisition: 'Acquisition',
+    reentree: 'Réentrée après restructuration',
+    autre: 'Autre / ambigu',
+  },
   /** Row labels of the section-2 tooltips (the facts come from the projection, the words from here). */
   rows: {
     logements: 'Logements',
@@ -68,9 +75,9 @@ export const HABITAT_PRODUITS_COPY = {
   },
   /** Stock index axes and the legends of the section-2 figures. */
   axes: { stockX: 'Année', stockY: 'Indice (2012 = 100)' },
-  legends: { stock: 'Séries de l’indice', products: 'Produits', rings: 'Anneaux' },
+  legends: { stock: 'Séries de l’indice', products: 'Produits', rings: 'Anneaux', entryKinds: 'Modes d’entrée' },
   descriptions: {
-    firstLettings: 'Part des logements mis en location en 2015–2024, par produit, parmi les logements de chaque territoire mis en location sur la période.',
+    firstLettings: 'Part des entrées dans le parc locatif social en 2015–2024, par produit et par mode d’entrée (construction neuve, acquisition, réentrée après restructuration), parmi les entrées de chaque territoire sur la période. Le produit lu est le financement initial du logement.',
   },
   /** The section's argument, then the survivor caveat folded into the second paragraph. */
   prose: [

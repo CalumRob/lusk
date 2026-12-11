@@ -22,7 +22,8 @@ import CahierEvidenceSource from '../CahierEvidenceSource.vue'
 import CahierGroupedVerticalBarChart from '../CahierGroupedVerticalBarChart.vue'
 import CahierLineChart from '../CahierLineChart.vue'
 import CahierProse from '../CahierProse.vue'
-import { AXIS_PRODUIT_LABELS, PRODUIT_LABELS } from './produitsSection'
+import { AXIS_PRODUIT_LABELS, ENTRY_KIND_ORDER, PRODUIT_LABELS } from './produitsSection'
+import type { HabitatEntryKindKey } from '@/fiche/content/habitatParcSocialProduits'
 import { PRODUIT_COLORS } from './produitsColors'
 
 const props = defineProps<{ evidence: HabitatParcProduitsEvidence }>()
@@ -139,7 +140,23 @@ function describeProduct(key: string): CahierDonutReading | null {
   return { title: segment.label, rows }
 }
 
-// ---- Bottom-right: the share of first lettings 2015–2024, per product (rent order) ---------
+// ---- Bottom-right: entries 2015–2024 per product, stacked by entry kind ------------------
+// Segment tints derive from each family's own colour with color-mix (no new
+// hex): neuve full saturation, acquisition mid tint, réentrée pale + hatch,
+// autre neutral pale shared by both families.
+function segmentStyle(family: 'focal' | 'comparison', kind: HabitatEntryKindKey): { color: string; pattern?: 'hatch' } {
+  const base = family === 'focal' ? FOCAL : COMPARISON
+  switch (kind) {
+    case 'neuve': return { color: base }
+    case 'acquisition': return { color: `color-mix(in oklab, ${base} 55%, var(--paper))` }
+    case 'reentree': return { color: `color-mix(in oklab, ${base} 25%, var(--paper))`, pattern: 'hatch' as const }
+    case 'autre': return { color: 'color-mix(in oklab, var(--editorial-muted) 45%, var(--paper))' }
+  }
+}
+
+const kindCountShare = (count: number, shareOfProduct: number): string =>
+  `${integer.format(count)} · ${percent(shareOfProduct)}`
+
 const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
   categories: props.evidence.firstLettings.map((row) => ({
     key: row.key, label: PRODUIT_LABELS[row.key], axisLabel: AXIS_PRODUIT_LABELS[row.key],
@@ -148,14 +165,30 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
     {
       key: 'focal', label: props.evidence.focalName, color: FOCAL,
       values: props.evidence.firstLettings.map((row) => row.focalShare),
+      segments: props.evidence.firstLettings.map((row) => row.entryKinds
+        .filter((kind) => kind.focalCount > 0)
+        .map((kind) => ({
+          key: kind.key, label: kind.label,
+          value: row.focalShare * kind.focalShareOfProduct / 100,
+          ...segmentStyle('focal', kind.key),
+        }))),
     },
     ...(hasComparison.value ? [{
       key: 'comparison', label: GROUPE_COMPARE_LABEL, color: COMPARISON, comparisonFor: 'focal',
       values: props.evidence.firstLettings.map((row) => row.comparisonShare),
       ranks: props.evidence.firstLettings.map((row) => row.rank),
+      segments: props.evidence.firstLettings.map((row) => row.comparisonShare === null ? null : row.entryKinds
+        .filter((kind) => (kind.comparisonCount ?? 0) > 0)
+        .map((kind) => ({
+          key: kind.key, label: kind.label,
+          value: row.comparisonShare! * (kind.comparisonShareOfProduct ?? 0) / 100,
+          ...segmentStyle('comparison', kind.key),
+        }))),
     }] : []),
   ],
   yAxisTitle: HABITAT_PRODUITS_COPY.firstLettingsYAxisTitle,
+  segmentLegendLabel: HABITAT_PRODUITS_COPY.legends.entryKinds,
+  segmentOrder: ENTRY_KIND_ORDER,
   description: HABITAT_PRODUITS_COPY.descriptions.firstLettings,
   formatValue: percent,
   formatAxisTick: (value) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(value),
@@ -170,6 +203,20 @@ const firstLettingFigure = computed<CahierGroupedVerticalBarFigureData>(() => ({
         ? comparisonReading(percent(row.comparisonShare), row.rank)
         : null,
     },
+    // Per-kind rows (focal-present kinds only): count · share of the product's
+    // own entries, comparison in the same form, and no rank on a segment.
+    ...ENTRY_KIND_ORDER
+      .map((kindKey) => row.entryKinds.find((kind) => kind.key === kindKey)!)
+      .filter((kind) => kind.focalCount > 0)
+      .map((kind): CahierTooltipRow => ({
+        label: kind.label,
+        value: kindCountShare(kind.focalCount, kind.focalShareOfProduct),
+        tone: 'neutral' as const,
+        markerColor: segmentStyle('focal', kind.key).color,
+        comparison: hasComparison.value && kind.comparisonShareOfProduct !== null
+          ? comparisonReading(kindCountShare(kind.comparisonCount ?? 0, kind.comparisonShareOfProduct), null)
+          : null,
+      })),
   ]),
 }))
 

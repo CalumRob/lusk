@@ -6,6 +6,8 @@
  */
 import type {
   HabitatCompositionEvidence,
+  HabitatEntryKindEvidence,
+  HabitatEntryKindKey,
   HabitatFirstLettingEvidence,
   HabitatParcProduitsSection,
   HabitatProduitKey,
@@ -67,7 +69,10 @@ const SOURCES: readonly ContentSource[] = [{
 
 const PROSE: readonly TextBlock[] = HABITAT_PRODUITS_COPY.prose.map((paragraph) => [text(paragraph)])
 
-interface CommuneRow { g: number[]; h: number[][]; s: number[] }
+/** Entry-kind order everywhere: fixture `k` columns and chart stack bottom→top. */
+export const ENTRY_KIND_ORDER: readonly HabitatEntryKindKey[] = ['neuve', 'acquisition', 'reentree', 'autre']
+
+interface CommuneRow { g: number[]; h: number[][]; s: number[]; k?: number[][] }
 const ROWS = fixture.communes as unknown as Record<string, CommuneRow>
 
 interface Aggregation {
@@ -75,6 +80,8 @@ interface Aggregation {
   groups: number[]
   /** First lettings 2015–2024 (last two cohort bins) by product group. */
   recent: number[]
+  /** Entries 2015–2024 by product group × entry kind (ENTRY_KIND_ORDER). */
+  entryKinds: number[][]
   /** Total social park by year, 2012–2025. */
   stock: number[]
 }
@@ -83,14 +90,16 @@ function aggregate(codes: readonly string[]): Aggregation {
   const groups = GROUPS.map(() => 0)
   const stock = YEARS.map(() => 0)
   const recent = GROUPS.map(() => 0)
+  const entryKinds = GROUPS.map(() => ENTRY_KIND_ORDER.map(() => 0))
   for (const code of codes) {
     const row = ROWS[code]
     if (!row) continue
     row.g.forEach((value, i) => { groups[i]! += value })
     row.h.slice(-2).forEach((bin) => bin.forEach((value, i) => { recent[i]! += value }))
+    row.k?.forEach((perGroup, gi) => perGroup.forEach((value, ki) => { entryKinds[gi]![ki]! += value }))
     row.s.forEach((value, i) => { stock[i]! += value })
   }
-  return { groups, recent, stock }
+  return { groups, recent, stock, entryKinds }
 }
 const share = (value: number, total: number): number => total > 0 ? 100 * value / total : 0
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
@@ -234,9 +243,32 @@ function recentShareOf(agg: Aggregation, key: HabitatProduitKey): number | null 
   return total > 0 ? 100 * (agg.recent[GROUPS.indexOf(key)] ?? 0) / total : null
 }
 
+function entryKindEvidenceFor(
+  focal: Aggregation,
+  peer: Aggregation | null,
+  key: HabitatProduitKey,
+): readonly HabitatEntryKindEvidence[] {
+  const gi = GROUPS.indexOf(key)
+  const focalTotal = focal.recent[gi] ?? 0
+  const comparisonTotal = peer ? (peer.recent[gi] ?? 0) : 0
+  return ENTRY_KIND_ORDER.map((kindKey, ki) => {
+    const focalCount = focal.entryKinds[gi]?.[ki] ?? 0
+    const comparisonCount = peer ? (peer.entryKinds[gi]?.[ki] ?? 0) : null
+    return {
+      key: kindKey,
+      label: HABITAT_PRODUITS_COPY.entryKinds[kindKey],
+      focalCount,
+      focalShareOfProduct: share(focalCount, focalTotal),
+      comparisonCount,
+      comparisonShareOfProduct: peer ? share(comparisonCount ?? 0, comparisonTotal) : null,
+    }
+  })
+}
+
 /**
- * The first-letting figure, per product: its share of the territory's dwellings first let in
- * 2015–2024, with the served rank of that share among the same-level peers (1 = largest).
+ * The entries figure, per product: its share of the territory's dwellings entered in
+ * 2015–2024, with the served rank of that share among the same-level peers
+ * (1 = largest), split by entry kind (segments sum to the product's entries).
  */
 function firstLettings(
   focal: Aggregation,
@@ -249,6 +281,7 @@ function firstLettings(
     focalShare: recentShareOf(focal, key) ?? 0,
     comparisonShare: peer ? recentShareOf(peer, key) : null,
     rank: servedRank(recentShareOf(focal, key), units.map((unit) => recentShareOf(unit, key))),
+    entryKinds: entryKindEvidenceFor(focal, peer, key),
   }))
 }
 

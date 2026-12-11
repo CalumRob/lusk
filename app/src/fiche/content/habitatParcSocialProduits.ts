@@ -56,10 +56,24 @@ export interface HabitatStockPointEvidence {
   totalRank: ComparisonRank | null
 }
 
+/** Mode of entry into the social park (RPLS LOCAT cohort), stacked in the entries figure. */
+export type HabitatEntryKindKey = 'neuve' | 'acquisition' | 'reentree' | 'autre'
+
+export interface HabitatEntryKindEvidence {
+  key: HabitatEntryKindKey
+  label: string
+  focalCount: number
+  /** Share of this product's own 2015–2024 entries, in %. */
+  focalShareOfProduct: number
+  comparisonCount: number | null
+  comparisonShareOfProduct: number | null
+}
+
 /**
- * One product of the first-letting figure: its share of the territory's dwellings first let
- * in 2015–2024 (among those still in stock on 1 January 2025), and the served rank of that
- * share among the same-level peers (1 = largest, the focal excluded).
+ * One product of the entries figure: its share of the territory's dwellings entered
+ * in 2015–2024 (among those still in stock on 1 January 2025), the served rank of
+ * that share among the same-level peers (1 = largest, the focal excluded), and the
+ * entry-kind split of those entries (segments sum to the product's entries).
  */
 export interface HabitatFirstLettingEvidence {
   key: HabitatProduitKey
@@ -67,6 +81,7 @@ export interface HabitatFirstLettingEvidence {
   focalShare: number
   comparisonShare: number | null
   rank: ComparisonRank | null
+  entryKinds: readonly HabitatEntryKindEvidence[]
 }
 
 export interface HabitatParcProduitsEvidence {

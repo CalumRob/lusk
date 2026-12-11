@@ -56,6 +56,34 @@ against the producer workbook before treating a regeneration as authoritative):
     ``loymoy_*`` / ``nb_ls_*`` columns of the same aggregate and is documented
     here for provenance but intentionally not rewritten by this script.
 
+ENTRY-KIND AUGMENTATION (``--augment-entry``, run after any regeneration):
+
+Adds per-commune ``k`` arrays — dwellings first let in 2015–2024 by product
+group × entry kind, order [construction neuve, acquisition, réentrée après
+restructuration (stricte), autre/ambigu] — from a hand-fetched DiDo extract
+(never downloaded here, not in tests/CI):
+
+  --entry-extract <bretagne_2015plus.csv>
+      RPLS detailed dwellings, millésime 2025-01, filters REG_CODE=eq:53 +
+      LOCAT=gte:2015 (SDES DiDo filtered API, datafile
+      f3c2f2cb-8fb1-40fd-8733-964247744c9a). Default:
+      <repo-parent>/1039-new-supply-scratch/bretagne_2015plus.csv.
+      Required columns: DEPCOM, FINAN_CODE, CONV, LOCAT, PATRIMOINE,
+      CONSTRUCT, ORIGINE. Exits loudly listing the path when absent.
+
+Entry-kind hierarchy (mutually exclusive, applied in this order; report
+E:/Temp/opencode/1039-new-supply.md §1.2):
+  1. Acquisition — ORIGINE in {2, 3} (acquisition avec/sans travaux).
+  2. Construction neuve (broad) — otherwise CONSTRUCT >= 2015 (building
+     completed since 2015, whenever first let; not CONSTRUCT == LOCAT).
+  3. Réentrée après restructuration (strict) — otherwise CONSTRUCT <= 2014
+     AND LOCAT == PATRIMOINE AND LOCAT − CONSTRUCT >= 10.
+  4. Autre/ambigu — everything else.
+Product groups reuse group_of() above. Verified before writing: per commune
+and group, Σ kinds == h[2015-2019] + h[2020-2024] of the committed fixture,
+and regional kind totals are neuve 30 909 / acquisition 1 488 /
+réentrée 478 / autre 543 (33 418 dwellings).
+
 The committed fixture is the source of truth for the prototype; this script is a
 reproducibility aid, not a producer-owned pipeline.
 """
@@ -63,6 +91,7 @@ reproducibility aid, not a producer-owned pipeline.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -235,9 +264,15 @@ def comparable(fixture: dict) -> dict:
     commune's ``g``/``h``/``s`` arrays and the group/cohort/year metadata are not.
     """
     meta = fixture["meta"]
+    # ``k`` (entry kinds) is added afterwards by --augment-entry and verified
+    # there against h; raw regeneration neither produces nor compares it.
+    communes = {
+        code: {key: value for key, value in row.items() if key != "k"}
+        for code, row in fixture["communes"].items()
+    }
     return {
         "meta": {key: meta[key] for key in ("groups", "cohorts", "years", "eraBoundary") if key in meta},
-        "communes": fixture["communes"],
+        "communes": communes,
     }
 
 
@@ -270,15 +305,89 @@ def verify(fixture: dict, baseline: dict | None = None, allow_drift: bool = Fals
     return differences
 
 
+ENTRY_KIND_ORDER = ["neuve", "acquisition", "reentree", "autre"]
+EXPECTED_KIND_TOTALS = {"neuve": 30_909, "acquisition": 1_488, "reentree": 478, "autre": 543}
+DEFAULT_ENTRY_EXTRACT = REPO_ROOT.parent / "1039-new-supply-scratch" / "bretagne_2015plus.csv"
+
+
+def entry_kind(origine: int, construct: int, locat: int, patrimoine: int) -> str:
+    """Entry-kind hierarchy (see header): acquisition, then broad new-build,
+    then strict re-entry after restructuring, then autre/ambigu."""
+    if origine in (2, 3):
+        return "acquisition"
+    if construct >= 2015:
+        return "neuve"
+    if construct <= 2014 and locat == patrimoine and locat - construct >= 10:
+        return "reentree"
+    return "autre"
+
+
+def augment_entry_kinds(fixture: dict, extract_path: Path) -> dict:
+    """Add per-commune ``k`` (group × entry kind, 2015–2024) from the extract."""
+    if not extract_path.is_file():
+        print("ERROR: entry-kind extract is absent (fetched by hand from the SDES DiDo API; "
+              "this script never downloads):", file=sys.stderr)
+        print(f"  expected: {extract_path}", file=sys.stderr)
+        raise SystemExit(2)
+    with extract_path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    needed = {"DEPCOM", "FINAN_CODE", "CONV", "LOCAT", "PATRIMOINE", "CONSTRUCT", "ORIGINE"}
+    if not rows or not needed <= set(rows[0]):
+        print(f"ERROR: entry extract lacks columns {sorted(needed - set(rows[0] if rows else []))}: {extract_path}",
+              file=sys.stderr)
+        raise SystemExit(2)
+    kinds: dict[str, list[list[int]]] = {}
+    totals = {kind: 0 for kind in ENTRY_KIND_ORDER}
+    for row in rows:
+        group = group_of(int(row["FINAN_CODE"]), row["CONV"].strip() == "1")
+        if group is None:
+            print(f"ERROR: unmapped FINAN_CODE {row['FINAN_CODE']!r} in entry extract", file=sys.stderr)
+            raise SystemExit(2)
+        kind = entry_kind(int(row["ORIGINE"]), int(row["CONSTRUCT"]), int(row["LOCAT"]), int(row["PATRIMOINE"]))
+        per_group = kinds.setdefault(row["DEPCOM"], [[0] * len(ENTRY_KIND_ORDER) for _ in GROUPS])
+        per_group[GROUPS.index(group)][ENTRY_KIND_ORDER.index(kind)] += 1
+        totals[kind] += 1
+    if totals != EXPECTED_KIND_TOTALS:
+        print(f"ERROR: regional entry-kind totals drifted: {totals} != {EXPECTED_KIND_TOTALS}", file=sys.stderr)
+        raise SystemExit(2)
+    for code, commune in fixture["communes"].items():
+        per_group = kinds.get(code, [[0] * len(ENTRY_KIND_ORDER) for _ in GROUPS])
+        for gi in range(len(GROUPS)):
+            expected = commune["h"][4][gi] + commune["h"][5][gi]
+            if sum(per_group[gi]) != expected:
+                print(f"ERROR: entry-kind sum disagrees with h cohorts for {code} group {GROUPS[gi]}: "
+                      f"{sum(per_group[gi])} != {expected}", file=sys.stderr)
+                raise SystemExit(2)
+        commune["k"] = per_group
+    extra = sorted(set(kinds) - set(fixture["communes"]))
+    if extra:
+        print(f"ERROR: entry extract communes absent from the fixture: {extra[:10]}", file=sys.stderr)
+        raise SystemExit(2)
+    print(f"Entry kinds verified: {totals} (33 418 dwellings); k reconciles with h on every commune.")
+    return fixture
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--augment-entry", action="store_true",
+                        help="only add entry-kind k arrays from --entry-extract to the committed fixture")
+    parser.add_argument("--entry-extract", type=Path, default=DEFAULT_ENTRY_EXTRACT)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE,
                         help="committed fixture to compare against before writing (read-only)")
     parser.add_argument("--allow-drift", action="store_true",
                         help="write even if the payload differs from --baseline (after review)")
     args = parser.parse_args()
+    if args.augment_entry:
+        if not args.output.is_file():
+            print(f"ERROR: committed fixture to augment is absent: {args.output}", file=sys.stderr)
+            raise SystemExit(2)
+        fixture = json.loads(args.output.read_text(encoding="utf-8"))
+        fixture = augment_entry_kinds(fixture, args.entry_extract)
+        args.output.write_text(json.dumps(fixture, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        print(f"Wrote {len(fixture['communes'])} communes with entry kinds to {args.output}")
+        return
     paths = {name: args.data_dir / rel for name, rel in INPUTS.items()}
     missing = {name: path for name, path in paths.items() if not path.is_file()}
     if missing:
