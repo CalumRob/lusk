@@ -81,10 +81,12 @@ denominateur_taux_demographie <- function(population_precedente, population) {
 # Le long d'une ressource composable sans axe ou à un axe à clé unique :
 # une ligne par cible dans l'ordre du jeu. Numérateur et dénominateur
 # arrivent déjà alignés sur les lignes réindexées du jeu.
-cellules_part_demographie <- function(ordre_cibles, numerateur, denominateur,
+cellules_part_demographie <- function(jeu_reference, numerateur, denominateur,
                                       axe = NULL, cle = NULL) {
   st <- statut_part(numerateur, denominateur)
-  bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
+  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                     type = jeu_reference$types_cibles,
+                     stringsAsFactors = FALSE)
   if (!is.null(axe)) bloc[[axe]] <- cle
   bloc$numerateur <- st$numerateur
   bloc$denominateur <- st$denominateur
@@ -113,14 +115,14 @@ ressource_densite <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   colonnes_requises(agregats, c("population", "superficie_km2"), "densite")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_demographie(
-      ordre, lignes$population, lignes$superficie_km2),
+      jeu_reference, lignes$population, lignes$superficie_km2),
     descripteur = descripteur_ressource(
       "densite", "hab/km²", TRUE, list(), jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -133,7 +135,7 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   colonnes_requises(agregats, COLS_STRUCTURE_AGE_SEXE, "structure_age")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   cles <- sub("^age_", "", COLS_STRUCTURE_AGE)
   denominateur <- rowSums(lignes[, COLS_STRUCTURE_AGE_SEXE, drop = FALSE])
   blocs <- list()
@@ -143,7 +145,9 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
       b <- b + 1L
       st <- statut_part(
         lignes[[paste0(COLS_STRUCTURE_AGE[i], "_", sexe)]], denominateur)
-      bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
+      bloc <- data.frame(cible = ordre,
+                         type = jeu_reference$types_cibles,
+                         stringsAsFactors = FALSE)
       bloc$tranche <- cles[i]
       bloc$sexe <- sexe
       bloc$numerateur <- st$numerateur
@@ -161,7 +165,7 @@ ressource_structure_age <- function(agregats, jeu_reference, vintages) {
            list(name = "sexe", keys = SEXES_STRUCTURE_AGE)),
       jeu_reference,
       sources_depuis_vintages("age_detail", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -173,10 +177,10 @@ ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, c("population", COL_POP_DEBUT),
                     "evolution_population")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_demographie(
-      ordre,
+      jeu_reference,
       as.numeric(lignes$population) - as.numeric(lignes[[COL_POP_DEBUT]]),
       lignes[[COL_POP_DEBUT]],
       axe = "periode", cle = CLE_PERIODE_EVOLUTION_LONGUE),
@@ -185,7 +189,7 @@ ressource_evolution_population <- function(agregats, jeu_reference, vintages) {
       list(list(name = "periode", keys = CLE_PERIODE_EVOLUTION_LONGUE)),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -196,14 +200,14 @@ ressource_taille_menages <- function(agregats, jeu_reference, vintages) {
   colonnes_requises(agregats, c("population_menages", "menages"),
                     "taille_menages")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_demographie(
-      ordre, lignes$population_menages, lignes$menages),
+      jeu_reference, lignes$population_menages, lignes$menages),
     descripteur = descripteur_ressource(
       "taille_menages", "pers./ménage", TRUE, list(), jeu_reference,
       sources_depuis_vintages("menages", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -217,10 +221,10 @@ ressource_taux_solde_naturel <- function(agregats, jeu_reference, vintages) {
                       "naissances", "deces"),
                     "taux_solde_naturel")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_demographie(
-      ordre,
+      jeu_reference,
       as.numeric(lignes$naissances) - as.numeric(lignes$deces),
       denominateur_taux_demographie(lignes$population_precedente,
                                     lignes$population),
@@ -230,7 +234,7 @@ ressource_taux_solde_naturel <- function(agregats, jeu_reference, vintages) {
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -244,11 +248,11 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
                       "naissances", "deces"),
                     "taux_solde_migratoire")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   solde_naturel <- as.numeric(lignes$naissances) - as.numeric(lignes$deces)
   list(
     cellules = cellules_part_demographie(
-      ordre,
+      jeu_reference,
       (as.numeric(lignes$population) -
          as.numeric(lignes$population_precedente)) - solde_naturel,
       denominateur_taux_demographie(lignes$population_precedente,
@@ -259,7 +263,7 @@ ressource_taux_solde_migratoire <- function(agregats, jeu_reference, vintages) {
       list(list(name = "periode", keys = CLE_PERIODE_TRAJECTOIRE)),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -298,11 +302,13 @@ ressource_population <- function(agregats, jeu_reference, vintages) {
                       "population_precedente"),
                     "population")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   mapping <- colonnes_population_par_annee(agregats)
   blocs <- Map(function(cle, colonne) {
     st <- statut_valeur_demographie(lignes[[colonne]])
-    bloc <- data.frame(cible = ordre, stringsAsFactors = FALSE)
+    bloc <- data.frame(cible = ordre,
+                       type = jeu_reference$types_cibles,
+                       stringsAsFactors = FALSE)
     bloc$annee <- cle
     bloc$valeur <- st$valeur
     bloc$statut <- st$statut
@@ -316,6 +322,6 @@ ressource_population <- function(agregats, jeu_reference, vintages) {
       list(list(name = "annee", keys = names(mapping))),
       jeu_reference,
       sources_depuis_vintages("serie_historique", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }

@@ -118,7 +118,7 @@ test_that("mix_logements : composantes du stock, dénominateur total répété",
 
   recu <- ronde_habitat_v2(res, fx$jeu)
   expect_equal(recu$lignes, 3L)
-  expect_equal(recu$elements, 3L * 11L)
+  expect_equal(recu$elements, 3L * 14L)
 })
 
 test_that("statut : les quatre parts sur les résidences principales", {
@@ -173,7 +173,7 @@ test_that("part_passoires : numérateur F+G, dénominateur dpe_n, suppression < 
   res <- ressource_part_passoires(fx$agregats, fx$jeu, fx$vintages)
 
   expect_named(res$cellules,
-               c("cible", "numerateur", "denominateur", "statut", "jeu"))
+               c("cible", "type", "numerateur", "denominateur", "statut", "jeu"))
   expect_length(res$descripteur$axes, 0L)
   expect_true(res$descripteur$composable)
 
@@ -247,7 +247,7 @@ test_that("prix_m2 : valeur seule, pool puis années, suppression par coordonné
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee",
                              keys = c("pool", as.character(ANNEE_DVF)))))
-  expect_named(res$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  expect_named(res$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
 
   pool_a1 <- cellule_habitat_v2(res, "22001", "annee", "pool")
   expect_equal(pool_a1$valeur, 525)
@@ -441,15 +441,57 @@ test_that("deps_par_territoire : départements contributeurs, jamais la pluralit
     departement = c("22", "29", "35", "29", "22", NA),
     epci = c("200000001", "200000001", "200000002", NA, NA, NA)
   )
-  ordre <- c("22001", "29001", "35001", "200000001", "22", "53", "99999")
-  deps <- deps_par_territoire(agregats, ordre)
-  expect_identical(deps$`22001`, "22")
+  jeu <- list(
+    ordre_cibles = c("22001", "29001", "35001", "200000001", "22", "53",
+                     "99999"),
+    types_cibles = c("commune", "commune", "commune", "epci",
+                     "departement", "region", "commune"),
+    reference_version = "test-v1")
+  deps <- deps_par_territoire(agregats, jeu)
+  expect_identical(deps[[cle_territoire("commune", "22001")]], "22")
   # L'EPCI couvre 22 et 29 : les deux, pas sa pluralité (29).
-  expect_identical(deps$`200000001`, c("22", "29"))
-  expect_identical(deps$`22`, "22")
+  expect_identical(deps[[cle_territoire("epci", "200000001")]], c("22", "29"))
+  expect_identical(deps[[cle_territoire("departement", "22")]], "22")
   # Région et cible absente des agregats : tous les départements présents.
-  expect_identical(deps$`53`, c("22", "29", "35"))
-  expect_identical(deps$`99999`, c("22", "29", "35"))
+  expect_identical(deps[[cle_territoire("region", "53")]], c("22", "29", "35"))
+  expect_identical(deps[[cle_territoire("commune", "99999")]],
+                   c("22", "29", "35"))
+})
+
+test_that("helpers partagés (#1399) : niveaux calculés sur les agregats, couple exigé", {
+  jeu <- list(
+    ordre_cibles = c("22001", "200000001", "22", "53", "22001"),
+    types_cibles = c("commune", "epci", "departement", "region", "bv"),
+    reference_version = "test-v1")
+  agregats <- tibble::tibble(
+    code = c("22001", "200000001", "22", "53"),
+    type = c("commune", "epci", "departement", "region"),
+    valeur = c(1, 2, 3, 4))
+  # Le bv 22001 du jeu (même code nu que la commune) n'est PAS calculé :
+  # aucun niveau hérité de l'univers du jeu — loi A côté producteur.
+  expect_identical(niveaux_calcules_agregats(agregats, jeu),
+                   c("commune", "epci", "departement", "region"))
+  # Une ligne bv dans les agregats : le niveau entre, dans l'ordre
+  # canonique des types (après region).
+  agregats_bv <- rbind(agregats, tibble::tibble(
+    code = "22001", type = "bv", valeur = 9))
+  expect_identical(niveaux_calcules_agregats(agregats_bv, jeu),
+                   c("commune", "epci", "departement", "region", "bv"))
+  # Sans colonne type : refus bruyant des deux helpers.
+  sans_type <- agregats[, c("code", "valeur")]
+  expect_error(lignes_par_cibles(sans_type, jeu), "sans colonne « type »")
+  expect_error(niveaux_calcules_agregats(sans_type, jeu),
+               "sans colonne « type »")
+  # Couple hors jeu et couple en double : refus nommant le couple.
+  agregats_hors <- rbind(agregats, tibble::tibble(
+    code = "99999", type = "commune", valeur = 1))
+  expect_error(lignes_par_cibles(agregats_hors, jeu), "hors du jeu")
+  agregats_doublon <- rbind(agregats, agregats[1, ])
+  expect_error(lignes_par_cibles(agregats_doublon, jeu), "en double")
+  # Jeu à couple en double : refus de valider_jeu_reference.
+  jeu_doublon <- jeu
+  jeu_doublon$types_cibles[5] <- "commune"
+  expect_error(valider_jeu_reference(jeu_doublon), "en doublon")
 })
 
 test_that("dénominateurs nuls et cible absente : not_available dense, jamais fabriqués", {
@@ -829,6 +871,37 @@ test_that("compléments migrés des indicateurs v1 : agrégats de stock et prix"
   }
 })
 
+test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages not_available", {
+  # Préalable au re-épinglage ci-dessous : les trois builders épinglés sur
+  # le jeu SANS zonages (cibles d'origine) et sur le jeu complet — lignes
+  # historiques identiques, lignes zonage toutes not_available sans
+  # nombres, dérivation identique (aucun niveau zonage déclaré).
+  fx <- habitat_v2_fixture()
+  garde <- !(fx$jeu$types_cibles %in% c("aav", "uu", "bv"))
+  jeu_sans <- list(ordre_cibles = fx$jeu$ordre_cibles[garde],
+                   types_cibles = fx$jeu$types_cibles[garde],
+                   reference_version = fx$jeu$reference_version)
+  builders <- list(mix_logements = ressource_mix_logements,
+                   prix_m2 = ressource_prix_m2,
+                   distribution_dpe = ressource_distribution_dpe)
+  for (id in names(builders)) {
+    res_sans <- builders[[id]](fx$agregats, jeu_sans, fx$vintages)
+    res_avec <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)
+    lignes_admin <- res_avec$cellules$type %in%
+      c("commune", "epci", "departement", "region")
+    expect_identical(res_avec$cellules[lignes_admin, , drop = FALSE],
+                     res_sans$cellules, info = id)
+    expect_identical(res_avec$descripteur$derivation,
+                     res_sans$descripteur$derivation, info = id)
+    lignes_zonage <- res_avec$cellules[!lignes_admin, , drop = FALSE]
+    expect_true(all(lignes_zonage$statut == "not_available"), info = id)
+    num <- lignes_zonage$numerateur
+    if (!is.null(num)) expect_true(all(is.na(num)), info = id)
+    val <- lignes_zonage$valeur
+    if (!is.null(val)) expect_true(all(is.na(val)), info = id)
+  }
+})
+
 test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descripteur masqué, version structurelle (#1359, #1397)", {
   # Avant #1397 PR1, trois hashes combinés (parquet + descripteur) épinglaient
   # les formes AVANT le déménagement des helpers génériques habitat ->
@@ -851,15 +924,19 @@ test_that("mix_logements/prix_m2/distribution_dpe : épingles parquet + descript
   # #1407 : le champ derivation entre dans le descripteur — les masques
   # bougent (fait nouveau déclaré), les octets parquet des trois formes
   # sont inchangés (aucune valeur émise n'a bougé).
+  # #1399 PR1 : le jeu du fixture gagne les trois cibles zonage (dense
+  # not_available, preuve ci-dessus) — les octets parquet bougent par ces
+  # seules colonnes ajoutées ; les descripteurs masqués ne changent pas
+  # (même dérivation, mêmes sources — la version reste structurelle).
   epingles <- list(
     mix_logements = list(
-      parquet = "8f54fe9b13d24f981e5bd67e3c80cf0d076741942fc527cc75531e0be6488c37",
+      parquet = "f02826a8f89c372467645b334fd290d5ed3bf1af061f92353b2257a001cb550d",
       masque = "f17012ed00021ca1358fb5beba36086fe0891e29deda01e1d97b2f774bc80a2e"),
     prix_m2 = list(
-      parquet = "7f9903b193c25e82531f3a9c5c0c6cbf7785e8b56600e736535a50192f579f5d",
+      parquet = "3d01e4ee1a70d1bc56bfbf997f323ccd34012dee688e0012978a733b6defef7a",
       masque = "7b7c968164ea072254173c4f69b143f0d839fc44167dfcf53ae67f80387ebbb6"),
     distribution_dpe = list(
-      parquet = "cca41dc89446f22869ec85a48167634d686717ef856f946e7adf5bf7c322e832",
+      parquet = "733c587946780994ba114a06139419ee8563121365b9abd81d7df80c0f406152",
       masque = "15e5991ea3080253c53fe30d54a4bae92597f576c083b6b3082aedddbdf33d32"))
   for (id in names(builders)) {
     res <- builders[[id]](fx$agregats, fx$jeu, fx$vintages)

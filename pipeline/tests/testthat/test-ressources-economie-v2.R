@@ -137,7 +137,7 @@ test_that("effectifs_salaries : valeur Flores sommée par niveau, jamais moyenn�
                c(115L, 97L, 108L, 97L, 114L, 105L, 233L, 115L))
   expect_false(res$descripteur$composable)
   expect_length(res$descripteur$axes, 0L)
-  expect_named(res$cellules, c("cible", "valeur", "statut", "jeu"))
+  expect_named(res$cellules, c("cible", "type", "valeur", "statut", "jeu"))
 
   # 100/200/300/50 (test-analytics-economie-territoires.R) : EPCI X = 300,
   # Y = 350, départements 300/350, région 650.
@@ -162,7 +162,7 @@ test_that("chomage : Σ chômeurs / Σ actifs publiés 1T2, jamais la moyenne de
   expect_identical(res$descripteur$unit, "%")
   expect_true(res$descripteur$composable)
   expect_length(res$descripteur$axes, 0L)
-  expect_named(res$cellules, c("cible", "numerateur", "denominateur",
+  expect_named(res$cellules, c("cible", "type", "numerateur", "denominateur",
                                "statut", "jeu"))
 
   # Communes (territoires) : 1/10, 9/30, 5/20, 2/10.
@@ -183,6 +183,7 @@ test_that("chomage : Σ chômeurs / Σ actifs publiés 1T2, jamais la moyenne de
   # Le cas run-pipeline (fixture_analytiques_economie : EPCI X = 3/20),
   # reconstruit en lignes d'agregats : 22001 2/10 + 22002 1/10.
   agregats <- tibble::tibble(code = c("22001", "22002", "200000001"),
+                             type = c("commune", "commune", "epci"),
                              chomeurs = c(2, 1, 3),
                              population_active = c(10, 10, 20))
   jeu <- list(ordre_cibles = agregats$code,
@@ -271,6 +272,7 @@ test_that("structure_etablissements : la LQ Balassa v1 se redérive côté lectu
   structure <- etab_colonnes_v2(codes, az = c(2, 4, 6, 12), gz = c(3, 1, 2, 6),
                                 oq = c(5, 5, 2, 12))
   agregats <- structure
+  agregats$type <- c("commune", "commune", "commune", "region")
   jeu <- list(ordre_cibles = codes,
               types_cibles = c("commune", "commune", "commune", "region"),
               reference_version = "test-v1")
@@ -417,6 +419,7 @@ agregats_economie_v2_bords <- function() {
   dplyr::bind_cols(
     tibble::tibble(
       code = codes,
+      type = c(rep("commune", 4L), "epci"),
       effectifs_salaries = c(0, 2, NA_real_, NA_real_, NA_real_),
       effectifs_salaries_k_contamine = c(0, 0, 1, 0, 1),
       chomeurs = c(0, NA_real_, 5, NA_real_, NA_real_),

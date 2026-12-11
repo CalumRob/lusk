@@ -126,8 +126,10 @@ statut_effectifs_economie <- function(valeur, k_contamine) {
 # une ligne par cible dans l'ordre du jeu. Numérateur, dénominateur et
 # statut arrivent déjà calculés (statut_part partagé, avec ou sans son
 # plancher optionnel) et alignés sur les lignes réindexées du jeu.
-cellules_part_economie <- function(ordre_cibles, st, axe = NULL, cle = NULL) {
-  bloc <- data.frame(cible = ordre_cibles, stringsAsFactors = FALSE)
+cellules_part_economie <- function(jeu_reference, st, axe = NULL, cle = NULL) {
+  bloc <- data.frame(cible = jeu_reference$ordre_cibles,
+                     type = jeu_reference$types_cibles,
+                     stringsAsFactors = FALSE)
   if (!is.null(axe)) bloc[[axe]] <- cle
   bloc$numerateur <- st$numerateur
   bloc$denominateur <- st$denominateur
@@ -163,12 +165,13 @@ ressource_effectifs_salaries <- function(agregats, jeu_reference, vintages) {
                     c("effectifs_salaries", "effectifs_salaries_k_contamine"),
                     "effectifs_salaries")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   st <- statut_effectifs_economie(lignes$effectifs_salaries,
                                   lignes$effectifs_salaries_k_contamine)
   list(
     cellules = data.frame(
       cible = ordre,
+      type = jeu_reference$types_cibles,
       valeur = st$valeur,
       statut = st$statut,
       jeu = 1L,
@@ -177,7 +180,7 @@ ressource_effectifs_salaries <- function(agregats, jeu_reference, vintages) {
     descripteur = descripteur_ressource(
       "effectifs_salaries", "salariés", FALSE, list(), jeu_reference,
       sources_depuis_vintages("flores_a88", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -189,14 +192,14 @@ ressource_chomage <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   colonnes_requises(agregats, c("chomeurs", "population_active"), "chomage")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_economie(
-      ordre, statut_part(lignes$chomeurs, lignes$population_active)),
+      jeu_reference, statut_part(lignes$chomeurs, lignes$population_active)),
     descripteur = descripteur_ressource(
       "chomage", "%", TRUE, list(), jeu_reference,
       sources_depuis_vintages("rp_chomage", vintages), list(1L),
-      derivation_somme_communes(niveaux_remplis_jeu(jeu_reference)))
+      derivation_somme_communes(niveaux_calcules_agregats(agregats, jeu_reference)))
   )
 }
 
@@ -209,17 +212,17 @@ ressource_eco_activites <- function(agregats, jeu_reference, vintages) {
   jeu_reference <- valider_jeu_reference(jeu_reference)
   colonnes_requises(agregats, c("n_eco", "n_etablissements"), "eco_activites")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   list(
     cellules = cellules_part_economie(
-      ordre,
+      jeu_reference,
       statut_part(lignes$n_eco, lignes$n_etablissements,
                   seuil = SEUIL_ETABLISSEMENTS_GREEN,
                   en_commune = jeu_reference$types_cibles == "commune")),
     descripteur = descripteur_ressource(
       "eco_activites", "%", TRUE, list(), jeu_reference,
       sources_depuis_vintages("sirene_snapshot", vintages), list(1L),
-      derivation_repool(niveaux_remplis_jeu(jeu_reference),
+      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference),
                         GRAIN_SIRENE_ETABLISSEMENTS))
   )
 }
@@ -245,10 +248,10 @@ ressource_structure_etablissements <- function(agregats, jeu_reference,
   colonnes_requises(agregats, c(colonnes, "etab_total_mappe"),
                     "structure_etablissements")
   ordre <- jeu_reference$ordre_cibles
-  lignes <- lignes_par_cibles(agregats, ordre)
+  lignes <- lignes_par_cibles(agregats, jeu_reference)
   blocs <- Map(function(cle, colonne) {
     cellules_part_economie(
-      ordre,
+      jeu_reference,
       statut_part(lignes[[colonne]], lignes$etab_total_mappe,
                   seuil = SEUIL_PLANCHER_COMMUNES_LQ,
                   en_commune = jeu_reference$types_cibles == "commune"),
@@ -261,7 +264,7 @@ ressource_structure_etablissements <- function(agregats, jeu_reference,
       list(list(name = "activite", keys = cles)),
       jeu_reference,
       sources_depuis_vintages("sirene_snapshot", vintages), list(1L),
-      derivation_repool(niveaux_remplis_jeu(jeu_reference),
+      derivation_repool(niveaux_calcules_agregats(agregats, jeu_reference),
                         GRAIN_SIRENE_ETABLISSEMENTS))
   )
 }
