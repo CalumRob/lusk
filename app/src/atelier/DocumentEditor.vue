@@ -20,6 +20,7 @@ import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/bro
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
+import { valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
@@ -139,21 +140,45 @@ const isOrdered = computed(() => editor.value?.isActive('orderedList') ?? false)
 const textColor = computed(() => (editor.value?.getAttributes('textStyle')?.color as string | null) ?? null)
 const highlightColor = computed(() => (editor.value?.getAttributes('highlight')?.color as string | null) ?? null)
 /**
- * La valeur d'un attribut `textStyle` à la sélection (#1400) : au curseur,
- * les marques en vigueur ; sur une étendue, la valeur commune à tous les
- * textes — `null` dès que les valeurs (ou l'absence) se mélangent, car
- * `getAttributes` seul ne tranche pas les mélanges.
+ * La valeur d'un attribut `textStyle` à la sélection (#1400) : sur une étendue,
+ * la valeur commune à tous les textes — `null` dès que les valeurs (ou
+ * l'absence) se mélangent, car `getAttributes` seul ne tranche pas les mélanges.
+ *
+ * Au curseur fermé (#1400 r2), les marques de gauche ne suffisent pas : un clic
+ * sur la première lettre d'un mot stylé pose le curseur *avant* ce mot, et
+ * `getAttributes` y rend les marques du texte précédent (sans police). On lit
+ * donc les deux voisins : à défaut de marques stockées divergentes (le clic a
+ * recopié celles de la position ; un choix explicite dans la boîte, lui, les
+ * diverge), la valeur posée vient du texte adjacent de gauche, sinon de droite.
+ * Sans texte adjacent stylé — texte ordinaire — la valeur reste vide : aucune
+ * police n'est inventée pour le rendu par défaut.
+ *
+ * Les lectures passent par `ed.state`, dont le getter Tiptap/Vue suit le
+ * `reactiveState` débouncé : ces computed se réévaluent sur chaque transaction.
  */
 function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | null {
   const ed = editor.value
   if (!ed) return null
-  const { from, to } = ed.state.selection
-  if (from === to) return (ed.getAttributes('textStyle')?.[attr] as string | null) ?? null
+  const normalisee = (v: string | null | undefined): string | null =>
+    attr === 'fontFamily' ? valeurPoliceNormalisee(v) : (v ?? null)
+  const valeurDesMarques = (marks: readonly Mark[]): string | null => {
+    const mark = marks.find((m) => m.type.name === 'textStyle')
+    return normalisee(mark?.attrs?.[attr] as string | null | undefined)
+  }
+  const valeurDuNoeud = (node: PMNode | null | undefined): string | null =>
+    node?.isText ? valeurDesMarques(node.marks) : null
+  const sel = ed.state.selection
+  if (sel.empty) {
+    const $from = sel.$from
+    const stockee = normalisee(ed.getAttributes('textStyle')?.[attr] as string | null | undefined)
+    const tete = valeurDesMarques($from.marks())
+    if (stockee !== tete) return stockee
+    return valeurDuNoeud($from.nodeBefore) ?? valeurDuNoeud($from.nodeAfter) ?? stockee
+  }
   const valeurs = new Set<string | null>()
-  ed.state.doc.nodesBetween(from, to, (node) => {
+  ed.state.doc.nodesBetween(sel.from, sel.to, (node) => {
     if (!node.isText) return true
-    const mark = node.marks.find((m) => m.type.name === 'textStyle')
-    valeurs.add((mark?.attrs?.[attr] as string | null | undefined) ?? null)
+    valeurs.add(valeurDesMarques(node.marks))
     return true
   })
   if (valeurs.size !== 1) return null

@@ -380,8 +380,8 @@ function onBorderSide(side: 'borderTop' | 'borderRight' | 'borderBottom' | 'bord
   emit('setCell', side, (ev.target as HTMLInputElement).checked)
 }
 
-/** L'échelle de tailles du panneau (#1400), dans le clamp 10–72 px de `setFontSize`. */
-const TAILLES_TEXTE = [12, 14, 16, 18, 20, 24, 28, 36, 48, 72] as const
+/** L'échelle de tailles du panneau (#1400 r2), dans le clamp 10–72 px de `setFontSize`. */
+const TAILLES_TEXTE = [10, 12, 14, 16, 18, 20, 24, 28, 36, 48] as const
 /** La taille posée à la sélection, ou rien quand elle n'est pas posée/mélangée. */
 const tailleCourante = computed(() => {
   const m = String(props.fontSize || '').match(/^(\d+(?:\.\d+)?)px$/)

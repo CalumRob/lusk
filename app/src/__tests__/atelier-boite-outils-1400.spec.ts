@@ -7,6 +7,7 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
+import { valeurPoliceNormalisee } from '@/cahier/fonts'
 import DocumentRenderer from '@/atelier/DocumentRenderer.vue'
 import { documentInvalidPath, INTERLIGNES } from '@/cahier/document'
 import { convertLegacyCahier } from '@/cahier/conversion'
@@ -35,6 +36,13 @@ function monterToolbar(extra: Record<string, unknown> = {}) {
 async function settle() {
   for (let i = 0; i < 3; i++) await nextTick()
   await new Promise((r) => setTimeout(r, 0))
+}
+
+/** Laisse passer le `reactiveState` débouncé (double rAF) de Tiptap/Vue avant de lire l'état de la boîte. */
+async function settleFrames() {
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)))
+  for (let i = 0; i < 4; i++) await frame()
+  await settle()
 }
 
 const FIRA = 'var(--font-fira-code)'
@@ -86,16 +94,64 @@ describe('Boîte à outils — police courante (#1400)', () => {
     const { wrapper, vm, ed } = await monterEditeur(docTexte())
     // Alpha seul (positions 1–6) : Fira Code.
     ed.commands.setTextSelection({ from: 1, to: 6 })
-    await settle()
+    await settleFrames()
     expect(vm.toolbarState.fontFamily).toBe(FIRA)
     // Tout le document : Fira + Headline + aucune → vide.
     ed.commands.setTextSelection({ from: 1, to: 19 })
-    await settle()
+    await settleFrames()
     expect(vm.toolbarState.fontFamily).toBeNull()
     // Curseur dans « Gamma », sans police : vide.
     ed.commands.setTextSelection({ from: 15, to: 15 })
-    await settle()
+    await settleFrames()
     expect(vm.toolbarState.fontFamily).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('le curseur fermé suit la police du mot touché, y compris à sa première lettre (#1400 r2)', async () => {
+    const docMots = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [
+        { type: 'text', text: 'Alpha', marks: [{ type: 'textStyle', attrs: { fontFamily: FIRA, fontSize: '20px' } }] },
+        { type: 'text', text: ' bravo ' },
+        { type: 'text', text: 'cidre', marks: [{ type: 'textStyle', attrs: { fontFamily: HEADLINE } }] },
+        { type: 'text', text: ' delta' },
+      ] }],
+    }
+    const { wrapper, vm, ed } = await monterEditeur(docMots)
+    const curseur = async (pos: number) => {
+      ed.commands.setTextSelection({ from: pos, to: pos })
+      await settleFrames()
+      return vm.toolbarState.fontFamily as string | null
+    }
+    expect(await curseur(3)).toBe(FIRA) // dans « Alpha »
+    expect(vm.toolbarState.fontSize).toBe('20px')
+    expect(await curseur(8)).toBeNull() // dans « bravo » (sans police)
+    expect(await curseur(14)).toBe(HEADLINE) // dans « cidre »
+    expect(await curseur(13)).toBe(HEADLINE) // juste avant le « c » de « cidre » : le clic sur sa première lettre
+    expect(await curseur(1)).toBe(FIRA) // début de « Alpha »
+    expect(await curseur(6)).toBe(FIRA) // fin de « Alpha », avant l'espace
+    expect(await curseur(19)).toBeNull() // début de « delta »
+    wrapper.unmount()
+  })
+
+  it('une police écrite « Fira Code, monospace » se rattache à l’option déclarée (#1400 r2)', async () => {
+    expect(valeurPoliceNormalisee('var(--font-fira-code)')).toBe(FIRA)
+    expect(valeurPoliceNormalisee('"Fira Code", monospace')).toBe(FIRA)
+    expect(valeurPoliceNormalisee('Fira Code')).toBe(FIRA)
+    expect(valeurPoliceNormalisee('var(--font-mozilla-headline)')).toBe(HEADLINE)
+    expect(valeurPoliceNormalisee('Comic Sans MS')).toBe('Comic Sans MS')
+    expect(valeurPoliceNormalisee(null)).toBeNull()
+
+    const docBrute = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [
+        { type: 'text', text: 'Alpha brut', marks: [{ type: 'textStyle', attrs: { fontFamily: '"Fira Code", monospace' } }] },
+      ] }],
+    }
+    const { wrapper, vm, ed } = await monterEditeur(docBrute)
+    ed.commands.setTextSelection({ from: 3, to: 3 })
+    await settleFrames()
+    expect(vm.toolbarState.fontFamily).toBe(FIRA)
     wrapper.unmount()
   })
 })
@@ -113,7 +169,7 @@ describe('Boîte à outils — taille du texte en panneau (#1400)', () => {
     expect(bouton.find('svg').exists()).toBe(true)
     await bouton.trigger('click')
     const options = w.findAll('[data-taille-option]')
-    expect(options.map((o) => o.attributes('data-taille-option'))).toEqual(['12', '14', '16', '18', '20', '24', '28', '36', '48', '72'])
+    expect(options.map((o) => o.attributes('data-taille-option'))).toEqual(['10', '12', '14', '16', '18', '20', '24', '28', '36', '48'])
     expect(options.find((o) => o.attributes('data-taille-option') === '20')!.attributes('aria-pressed')).toBe('true')
     expect(options.find((o) => o.attributes('data-taille-option') === '24')!.attributes('aria-pressed')).toBe('false')
     await options.find((o) => o.attributes('data-taille-option') === '24')!.trigger('click')
@@ -214,17 +270,18 @@ describe('Boîte à outils — interligne (#1400)', () => {
   })
 
   it('dans l’éditeur : l’interligne s’applique aux paragraphes de la sélection, se lit et se retire', async () => {
+    const settleLh = settleFrames
     const { wrapper, vm, ed, doc } = await monterEditeur(docTexte())
     const paras = () => (doc.value.content as any[]).map((p) => p.attrs?.lineHeight ?? null)
 
     // Curseur dans Alpha : aucune valeur posée → « Aucune », non mélangé.
     ed.commands.setTextSelection({ from: 3, to: 3 })
-    await settle()
+    await settleLh()
     expect(vm.toolbarState.lineHeight).toBeNull()
     expect(vm.toolbarState.lineHeightMixed).toBe(false)
 
     vm.toolbarActions.setLineHeight('1.5')
-    await settle()
+    await settleLh()
     expect(paras()).toEqual(['1.5', null, null])
     expect(vm.toolbarState.lineHeight).toBe('1.5')
     expect(documentInvalidPath(doc.value)).toBeNull()
@@ -234,18 +291,18 @@ describe('Boîte à outils — interligne (#1400)', () => {
 
     // Sélection à cheval sur Alpha (1.5) et Beta (rien) : mélangé.
     ed.commands.setTextSelection({ from: 1, to: 10 })
-    await settle()
+    await settleLh()
     expect(vm.toolbarState.lineHeightMixed).toBe(true)
     expect(vm.toolbarState.lineHeight).toBeNull()
 
     // Le choix s’applique aux deux paragraphes touchés.
     vm.toolbarActions.setLineHeight('2')
-    await settle()
+    await settleLh()
     expect(paras()).toEqual(['2', '2', null])
 
     // « Aucune » retire l’attribut des paragraphes de la sélection.
     vm.toolbarActions.setLineHeight(null)
-    await settle()
+    await settleLh()
     expect(paras()).toEqual([null, null, null])
     expect(vm.toolbarState.lineHeight).toBeNull()
     expect(vm.toolbarState.lineHeightMixed).toBe(false)
