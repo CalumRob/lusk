@@ -1,7 +1,9 @@
 # ADR-0054: Per-level derivation declaration — no default, completeness checked
 
 - **Status:** accepted — owner decision, 2026-12-11 (relaxation of
-  ADR-0053 decision 3); foundation slice #1407.
+  ADR-0053 decision 3); foundation slice #1407. **Amended 2026-12-11
+  by #1399 (Law A, decision 3 + 7 below)** — a level is filled when it
+  carries a fact; zonage levels join `tous_territoires`.
 - **Amends:** ADR-0053 decision 3 (the pipeline may now compute zonage
   levels by sum or weighted mean of communes) and decision 5 (the
   descriptor gains a `derivation` field). Everything else in ADR-0053
@@ -62,18 +64,26 @@ lies is worse than none.
    required/forbidden fields) drives the validator, the JSON reader and
    the builder helpers — no second list anywhere; an invented term, a
    `weighted_mean` without a weight, or a `repool` without a grain fails.
-3. **Completeness is machine-checked, unconditionally.**
-   `ecrire_forme_commune()` refuses a descriptor that fills a level
-   without declaring its derivation there, and refuses a declaration for
-   a level outside the filled set. The target types are a **required**
-   argument at every entry point (`types_cibles`, no default): a caller
-   that omits the context fails loudly (missing argument), never
-   silently skips the check. In production the types come from the
-   reference itself (the graph's jeu, `publish`'s live DB reference,
-   the DB reader's set membership) — never guessed from codes, never
-   merely asserted by the caller where a reference is available. This
-   is the property a default cannot have, and it replaces
-   audit-by-discipline.
+3. **Completeness is machine-checked, unconditionally — Law A
+   (#1399, owner decision 2026-12-11).** A level is **filled when it
+   carries a fact**: it has at least one cell whose status is not
+   `not_available`. `ecrire_forme_commune()` refuses a descriptor that
+   fills a level without declaring its derivation there, and refuses a
+   declaration for a level that is not a type present in the set. A
+   declared level whose cells are all `not_available` is **admitted**:
+   the rule exists, the data is absent. The check reads the cells
+   themselves and stays unconditional; `types_cibles` stays required.
+   The target types are a **required** argument at every entry point
+   (`types_cibles`, no default): a caller that omits the context fails
+   loudly (missing argument), never silently skips the check. In
+   production the types come from the reference itself (the graph's
+   jeu, `publish`'s live DB reference, the DB reader's set membership)
+   — never guessed from codes, never merely asserted by the caller
+   where a reference is available. This is the property a default
+   cannot have, and it replaces audit-by-discipline. (Before #1399,
+   "filled" meant "present in the target set" — with zonage types
+   joining `tous_territoires`, that would have made every resource
+   declare levels it does not compute.)
 4. **No value changes in this slice.** The audit of the 14 existing
    resources (habitat 7, démographie 7) declares what the code does
    today: démographie and the habitat RP stock are pipeline sums of
@@ -81,9 +91,11 @@ lies is worse than none.
    DPE resources re-pool rows at **every** level, commune included
    (`repool` — the source publishes transactions/DPE rows, not figures
    per territory); no current resource uses `weighted_mean`. The
-   builder helpers declare only the levels the resource actually fills
-   (passed from its jeu), so a future type is opted into per resource,
-   never inherited by all. `prix_m2` is the standing
+   builder helpers declare only the levels the resource actually
+   **computes** (the types of the jeu targets its agregats rows cover,
+   matched on the (type, code) pair — `niveaux_calcules_agregats()`,
+   #1399), never every type of the set, so a future type is opted into
+   per resource, never inherited by all. `prix_m2` is the standing
    counter-example that justifies the no-default rule and belongs in
    every future producer's review checklist.
 5. **One helper per derivation.** Resources needing the same derivation
@@ -93,6 +105,14 @@ lies is worse than none.
 6. **Served verbatim.** The descriptor is stored as JSON in v2 and
    served unchanged by API v2: a fact of the resource, not a presentation
    choice. The API does not recompute or default it.
+7. **Zonages join the union (#1399, owner decision 2026-12-11).** The
+   AAV/UU/BV types are members of `tous_territoires` like any other
+   type, and the resulting forme growth (≈30 %: 1,268 → ≈1,655 targets)
+   is accepted as-is. No size measurement gate, no threshold, no
+   fallback onto the explicit administrative sets: the union means the
+   union. Territorial identity is the pair (type, id) everywhere — a
+   BV code is its pole commune's code, verbatim, no prefix (owner
+   decision 2026-12-11, option C).
 
 ## Considered options
 
@@ -104,12 +124,17 @@ lies is worse than none.
 - **Open vocabulary (free text).** Rejected: unsearchable and
   unvalidatable; four terms cover every audited case, and a fifth case
   should visibly fail until the vocabulary is amended here.
+- **An `absent` derivation mode for declared-but-empty levels
+  (option B, #1399).** Rejected by the owner: Law A admits a declared
+  level whose cells are all `not_available` without a new term — the
+  vocabulary stays at four modes.
 
 ## Consequences
 
-- Every future producer declares its levels or cannot be written;
-  futures levels (zonage, #1399) are refused until declared — loud, by
-  design.
+- Every future producer declares the levels it fills or cannot be
+  written; a level it does not compute (zonage before opt-in, #1399)
+  publishes `not_available` there, undeclared — by Law A, not by
+  inheritance.
 - Descriptor content hashes change once (new field); emitted values are
   unchanged by this slice (the habitat parquet pins are the proof).
 - Level-key order is canonicalised in the descriptor, because the stored

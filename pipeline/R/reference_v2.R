@@ -24,12 +24,13 @@
 #     department_id, epci_id, density_class_code, littoral_code, puis les
 #     sept colonnes d'appartenances géographiques (#1397 PR1 ; la table
 #     `territory` de v2-schema.sql porte exactement ces colonnes, PR2).
-#   - Descripteur JSON : format_version, reference_version,
-#     territory_count, sets (chaque jeu : set_id + membres dans l'ordre du
-#     jeu), sources (les neuf entrées de provenance, §sources_reference_v2).
-#   - Ordre canonique : blocs de type (commune, epci, departement, region)
-#     puis territory_id en collation C — égal à l'ordre du producteur
-#     canonique actuel et à l'export #1353 (preuve PR3).
+#   - Descripteur JSON : format_version (2 depuis #1399), reference_version,
+#     territory_count, sets (chaque jeu : set_id + membres = positions de
+#     référence dans l'ordre du jeu), sources (les neuf entrées de
+#     provenance, §sources_reference_v2).
+#   - Ordre canonique : blocs de type (commune, epci, departement, region,
+#     aav, uu, bv) puis territory_id en collation C — égal à l'ordre du
+#     producteur canonique actuel et à l'export #1353 (preuve PR3).
 #   - Version : SHA-256 hex du flux textuel canonique (§version_canonique_
 #     reference) — fonction des seuls faits, jamais des octets Parquet.
 #     La version v1 `ec2d980c…` (32 hex, ancien publieur supprimé) n'est
@@ -43,6 +44,10 @@
 # AAV (11/12/13/20/30), son statut UU (B/C/H/I), sa catégorie BV
 # (00/11/12/20) et ses codes BV/ZE ; le code AAV/UU est NULL exactement dans
 # l'état hors (30 / H). Les non-communes portent NA partout.
+# Niveaux zonage (#1399 PR1) : l'identité est le couple (type, id) —
+# cle_territoire() en est l'unique fabrique ; les lignes aav/uu/bv portent
+# le code zonage verbatim et NULL partout ailleurs (département/EPCI
+# inclus), chaque commune membre désignant la ligne de SON type.
 
 fail_reference_v2 <- function(...) stop("Référence v2 : ", ..., call. = FALSE)
 
