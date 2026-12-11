@@ -10,7 +10,8 @@
 # hors des deux zonages à état hors (29083).
 U1397 <- c("22001", "22002", "29001", "29083")
 
-brut1397 <- function(id, codes, communautes = U1397, categories = NULL) {
+brut1397 <- function(id, codes, communautes = U1397, categories = NULL,
+                     departements = substr(communautes, 1L, 2L)) {
   d <- descripteur_appartenance(id)
   brut <- tibble::tibble(
     CODGEO = communautes,
@@ -20,6 +21,7 @@ brut1397 <- function(id, codes, communautes = U1397, categories = NULL) {
   if (!is.na(d$colonne_categorie)) {
     brut[[d$colonne_categorie]] <- categories
   }
+  brut[[d$colonne_departement]] <- departements
   brut
 }
 
@@ -148,18 +150,20 @@ test_that("le normaliseur produit le crosswalk de chaque zonage, hors normalisé
 })
 
 test_that("le BV accepte les codes communaux corses (2A/2B), pas seulement les chiffres", {
-  # Un regex chiffres-seuls rejeterait 15 codes BV réels (constat #1397).
-  communes_corsea <- c("2A004", "22001")
+  # Un regex chiffres-seuls rejeterait 15 codes BV réels (constat #1397) :
+  # ce sont des codes de communes-pôles (colonne BV2022), pas des communes
+  # sources — les communes sources restent bretonnes, dans le champ.
+  communes_bretonnes <- c("22001", "22002")
   bv <- normaliser_appartenance(
-    brut1397("bv2022", c("2A004", "22001"), communautes = communes_corsea,
+    brut1397("bv2022", c("2A004", "22001"), communautes = communes_bretonnes,
              categories = c("00", "11")),
-    descripteur_appartenance("bv2022"), communes_corsea)
+    descripteur_appartenance("bv2022"), communes_bretonnes)
   expect_identical(bv$bv_id, c("2A004", "22001"))
 
   expect_error(normaliser_appartenance(
-    brut1397("bv2022", c("2C004", "22001"), communautes = communes_corsea,
+    brut1397("bv2022", c("2C004", "22001"), communautes = communes_bretonnes,
              categories = c("00", "11")),
-    descripteur_appartenance("bv2022"), communes_corsea),
+    descripteur_appartenance("bv2022"), communes_bretonnes),
     "mal formé")
 })
 
@@ -185,8 +189,10 @@ test_that("le normaliseur refuse source vide, doublon, colonne absente, fantôme
   expect_error(normaliser_appartenance(sans_categorie, d_aav, U1397),
                "absente")
 
+  # Fantôme breton : département dans le champ, code absent de l'univers
+  # épinglé — un vrai désaccord d'univers, pas une ligne nationale écartée.
   fantome <- brut1397("ze2020", c("5305", "5305", "5303", "5303"),
-                      communautes = c("22001", "22002", "29001", "99999"))
+                      communautes = c("22001", "22002", "29001", "29999"))
   expect_error(normaliser_appartenance(fantome, d_ze, U1397),
                "hors de l'univers")
 
@@ -240,6 +246,148 @@ test_that("le normaliseur refuse codes mal formés, catégories inventées et ho
     brut1397("uu2020", c("22351", "22000", "29301", "29000"),
              categories = c("H", "H", "C", "H")),
     descripteur_appartenance("uu2020"), U1397), "désaccord")
+})
+
+test_that("les fichiers nationaux sont restreints à la Bretagne avant les refus d'univers", {
+  # Les quatre bases INSEE sont nationales (34 875 communes) ; le lecteur
+  # historique (lire_epci) filtre DEP %in% DEPT_BRETAGNE en tête. Hors champ
+  # = écarté et compté, jamais un fantôme.
+  expect_true(all(vapply(
+    ZONAGES_APPARTENANCE, function(d) identical(d$colonne_departement, "DEP"),
+    TRUE)))
+
+  codes_nationaux <- c(aav2020 = "042", uu2020 = "22351", bv2022 = "01004",
+                       ze2020 = "5305")
+  categories_nationales <- c(aav2020 = "20", uu2020 = "B", bv2022 = "00")
+  for (d in ZONAGES_APPARTENANCE) {
+    brut <- bruts_valides1397()[[d$id]]
+    extra <- tibble::tibble(
+      CODGEO = c("01001", "2A004"),
+      code = codes_nationaux[[d$id]]
+    )
+    names(extra)[[2L]] <- d$colonne_code
+    if (!is.na(d$colonne_categorie)) {
+      extra[[d$colonne_categorie]] <- categories_nationales[[d$id]]
+    }
+    extra[[d$colonne_departement]] <- c("01", "2A")
+    brut_national <- rbind(brut, extra[, names(brut), drop = FALSE])
+
+    normalise <- normaliser_appartenance(brut_national, d, U1397)
+    expect_identical(normalise$code_commune, U1397)
+    expect_identical(attr(normalise, "n_lignes_hors_portee"), 2L)
+
+    # Même couverture exacte qu'en breton pur : aucune ligne inventée.
+    expect_identical(
+      normalise$code_commune,
+      normaliser_appartenance(brut, d, U1397)$code_commune)
+  }
+
+  # Fixture bretonne pure : rien n'est écarté, le compte le dit.
+  expect_identical(
+    attr(normaliser_appartenance(bruts_valides1397()$ze2020,
+                                 descripteur_appartenance("ze2020"), U1397),
+         "n_lignes_hors_portee"),
+    0L)
+})
+
+test_that("un code breton absent de l'univers épinglé reste un refus nommé", {
+  # Après restriction au champ, un code en département breton mais hors de
+  # l'épingle est un désaccord d'univers (commune créée/fusionnée depuis le
+  # pin) : refus bruyant, codes nommés — jamais écarté silencieusement.
+  fantome_breton <- brut1397(
+    "ze2020", c("5305", "5305", "5303", "5303", "5305"),
+    communautes = c(U1397, "29999"))
+  expect_error(
+    normaliser_appartenance(fantome_breton,
+                            descripteur_appartenance("ze2020"), U1397),
+    "hors de l'univers épinglé : 29999")
+
+  # La colonne département est requise comme les autres : sans elle, pas de
+  # restriction possible — refus, jamais un repli sur le préfixe du code.
+  sans_dep <- brut1397("ze2020", c("5305", "5305", "5303", "5303"))
+  sans_dep$DEP <- NULL
+  expect_error(
+    normaliser_appartenance(sans_dep, descripteur_appartenance("ze2020"),
+                            U1397),
+    "absente")
+})
+
+test_that("la colonne DEP déclarée décide du champ, pas le préfixe du CODGEO", {
+  # Discordance 1 : code d'apparence bretonne, DEP hors Bretagne → écarté
+  # et compté. Un lecteur qui préfixait le CODGEO le garderait et refuserait
+  # un fantôme ; la colonne déclarée tranche.
+  faux_breton <- brut1397(
+    "ze2020", c("5305", "5305", "5303", "5303", "5305"),
+    communautes = c(U1397, "22099"),
+    departements = c("22", "22", "29", "29", "01"))
+  normalise <- normaliser_appartenance(
+    faux_breton, descripteur_appartenance("ze2020"), U1397)
+  expect_identical(normalise$code_commune, U1397)
+  expect_identical(attr(normalise, "n_lignes_hors_portee"), 1L)
+
+  # Discordance 2 (sens aigu) : DEP breton, CODGEO hors univers → gardé par
+  # le filtre de champ, puis refusé comme fantôme. Un lecteur préfixe
+  # l'écarterait silencieusement ; la colonne le tire DANS le champ.
+  breton_dep <- brut1397(
+    "ze2020", c("5305", "5305", "5303", "5303", "5305"),
+    communautes = c(U1397, "01001"),
+    departements = c("22", "22", "29", "29", "22"))
+  expect_error(
+    normaliser_appartenance(breton_dep,
+                            descripteur_appartenance("ze2020"), U1397),
+    "hors de l'univers épinglé : 01001")
+})
+
+test_that("une ligne hors champ mal formée est écartée comptée, jamais refusée", {
+  # « Filtrer d'abord » est délibéré (miroir de lire_epci) : le lecteur ne
+  # doit pas être otage de la qualité des lignes nationales hors Bretagne.
+  # Un réordonnancement qui validerait avant de restreindre casserait ce
+  # test — c'est le but : l'intention est enregistrée, pas accidentelle.
+  pourri_hors_champ <- brut1397(
+    "aav2020", c("042", "000", "042", "000", "42"),
+    communautes = c(U1397, "ABCDE"),
+    categories = c("20", "30", "12", "30", "99"),
+    departements = c("22", "22", "29", "29", "01"))
+  normalise <- normaliser_appartenance(
+    pourri_hors_champ, descripteur_appartenance("aav2020"), U1397)
+  expect_identical(normalise$code_commune, U1397)
+  expect_identical(attr(normalise, "n_lignes_hors_portee"), 1L)
+})
+
+test_that("le compte hors champ survit à l'assemblage du crosswalk large", {
+  # Chemin de production : construire → assembler → jointures. Sans collecte
+  # explicite, left_join perdrait l'attribut unitaire et l'écart redeviendrait
+  # silencieux sur le vrai chemin.
+  codes_nationaux <- c(aav2020 = "042", uu2020 = "22351", bv2022 = "01004",
+                       ze2020 = "5305")
+  categories_nationales <- c(aav2020 = "20", uu2020 = "B", bv2022 = "00")
+  bruts_nationaux <- bruts_valides1397()
+  for (d in ZONAGES_APPARTENANCE) {
+    extra <- tibble::tibble(
+      CODGEO = c("01001", "2A004"),
+      code = codes_nationaux[[d$id]]
+    )
+    names(extra)[[2L]] <- d$colonne_code
+    if (!is.na(d$colonne_categorie)) {
+      extra[[d$colonne_categorie]] <- categories_nationales[[d$id]]
+    }
+    extra[[d$colonne_departement]] <- c("01", "2A")
+    bruts_nationaux[[d$id]] <- rbind(bruts_nationaux[[d$id]],
+                                     extra[, names(bruts_nationaux[[d$id]]),
+                                           drop = FALSE])
+  }
+
+  large <- construire_crosswalk_appartenances(bruts_nationaux, U1397)
+  expect_identical(large$code_commune, U1397)
+  expect_identical(
+    attr(large, "n_lignes_hors_portee"),
+    c(aav2020 = 2L, uu2020 = 2L, bv2022 = 2L, ze2020 = 2L))
+
+  # Breton pur : compteurs nommés à zéro, jamais un attribut absent.
+  expect_identical(
+    attr(construire_crosswalk_appartenances(bruts_valides1397(), U1397),
+         "n_lignes_hors_portee"),
+    c(aav2020 = 0L, uu2020 = 0L, bv2022 = 0L, ze2020 = 0L))
 })
 
 test_that("le normaliseur refuse un code blanc (épingle cassée) et une catégorie absente", {
