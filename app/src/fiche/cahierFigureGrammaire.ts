@@ -17,11 +17,11 @@ export type CahierFigureGeometry = {
   }
 }
 
-/** Cadre de lecture commun aux figures du Cahier. */
+/** Cadre de lecture commun aux figures du Cahier. Marges resserrées (#1391 retour) : le rail gauche sert le titre tourné et les graduations sans vide, le bas laisse les graduations X puis le titre d'axe proches. */
 export const CAHIER_FIGURE_GEOMETRY = {
   width: 820,
   height: 340,
-  margin: { top: 38, right: 26, bottom: 58, left: 88 },
+  margin: { top: 38, right: 26, bottom: 44, left: 64 },
 } as const
 
 export const CAHIER_FIGURE_RAIL = {
@@ -52,7 +52,7 @@ export function deriveCahierFigureGeometry(
 /** Summary plots reserve a wider left rail for readable group labels. */
 export const CAHIER_SUMMARY_PLOT_FRAME = {
   width: CAHIER_FIGURE_GEOMETRY.width,
-  margin: { top: 38, right: 26, bottom: 58, left: 220 },
+  margin: { top: 38, right: 26, bottom: 44, left: 220 },
 } as const
 
 function percent(value: number, total: number): string {
@@ -110,7 +110,7 @@ export const CAHIER_MAP_LAYOUT_STYLE = {
 export const CAHIER_FIGURE_AXIS = {
   width: 1,
   tickLength: 7,
-  xLabelOffset: 22,
+  xLabelOffset: 10,
   /**
    * Compact ramp labels: the y tick line box (11 px × 1.2) is centred on
    * `tick + yLabelBaseline`, so its bottom edge sits ~10.6 px below the plot.
@@ -124,7 +124,8 @@ export const CAHIER_FIGURE_AXIS = {
    * (`CahierGroupedVerticalBarChart.vue`), never the ramp's 14 px clearance.
    */
   xLabelOffsetGrouped: 8,
-  yLabelOffset: 0,
+  /** Le bord droit des graduations Y s'arrête juste avant le trait des graduations (7), jamais sur l'axe (#1391 retour). */
+  yLabelOffset: 7,
   yLabelBaseline: 4,
 } as const
 

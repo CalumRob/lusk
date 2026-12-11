@@ -21,8 +21,8 @@ describe('Cahier figure axes geometry', () => {
     })
 
     const [xAxis, yAxis] = wrapper.findAll('.cahier-figure-axis')
-    expect(yAxis?.attributes('x1')).toBe('88')
-    expect(wrapper.find('.cahier-figure-tick').attributes()).toMatchObject({ x1: '81', x2: '88' })
+    expect(yAxis?.attributes('x1')).toBe('64')
+    expect(wrapper.find('.cahier-figure-tick').attributes()).toMatchObject({ x1: '57', x2: '64' })
 
     await wrapper.setProps({ geometry: measuredGeometry })
 

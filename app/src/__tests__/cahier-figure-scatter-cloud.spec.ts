@@ -191,16 +191,16 @@ describe('scatter geometry (shared)', () => {
   })
 
   it('keeps the plot margins and steps the height down on narrow plots', () => {
-    expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 38, right: 26, bottom: 58, left: 88 } })
+    expect(scatterGeometry(440)).toEqual({ width: 440, height: 300, margin: { top: 38, right: 26, bottom: 44, left: 64 } })
     expect(scatterGeometry(760).height).toBe(340)
   })
 
   it('derives the rotated title box from the plot geometry for every Hauteur (#1328)', () => {
-    for (const [height, plotHeight] of [[240, 144], [340, 244], [480, 384]] as const) {
+    for (const [height, plotHeight] of [[240, 158], [340, 258], [480, 398]] as const) {
       const box = scatterAxisTitleGeometry(height)
       expect(box).toEqual({
         plotHeight,
-        bottomMargin: 58,
+        bottomMargin: 44,
         centreFromTop: 38 + plotHeight / 2,
       })
     }
@@ -503,12 +503,12 @@ describe('CahierScatterCloud (shared, domain-neutral)', () => {
 
     expect(lines.length).toBeGreaterThan(1)
     expect(title.attributes('data-line-count')).toBe(String(lines.length))
-    expect(Number(title.attributes('data-title-width'))).toBeLessThanOrEqual(200)
+    expect(Number(title.attributes('data-title-width'))).toBeLessThanOrEqual(206)
     expect(lines.every((line) => line.text().length > 0)).toBe(true)
 
     const style = wrapper.get('.cahier-figure-frame').attributes('style') ?? ''
     const left = Number(/--cahier-figure-grid-left:\s*([\d.]+)%/u.exec(style)?.[1])
-    expect(left).toBeGreaterThan(88 / 440 * 100)
+    expect(left).toBeGreaterThan(64 / 440 * 100)
     wrapper.unmount()
   })
 

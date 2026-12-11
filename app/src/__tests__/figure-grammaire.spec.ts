@@ -58,16 +58,16 @@ describe('figureGrammaire — le socle géométrique du Cahier', () => {
     expect(CAHIER_FIGURE_GEOMETRY).toEqual({
       width: 820,
       height: 340,
-      margin: { top: 38, right: 26, bottom: 58, left: 88 },
+      margin: { top: 38, right: 26, bottom: 44, left: 64 },
     })
   })
 
   it('dérive la grille ECharts des mêmes marges que le SVG', () => {
     expect(CAHIER_FIGURE_GRID).toEqual({
-      left: '10.73%',
+      left: '7.80%',
       right: '3.17%',
       top: '11.18%',
-      bottom: '17.06%',
+      bottom: '12.94%',
     })
   })
 
@@ -75,10 +75,10 @@ describe('figureGrammaire — le socle géométrique du Cahier', () => {
     expect(CAHIER_FIGURE_AXIS).toEqual({
       width: 1,
       tickLength: 7,
-      xLabelOffset: 22,
+      xLabelOffset: 10,
       xLabelOffsetAccess: 14,
       xLabelOffsetGrouped: 8,
-      yLabelOffset: 0,
+      yLabelOffset: 7,
       yLabelBaseline: 4,
     })
   })

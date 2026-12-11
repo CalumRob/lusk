@@ -292,7 +292,8 @@ const repere = computed(() => props.bars.repere)
 
 function yNom(index: number): number {
   if (horizontale.value) return centre(index) + 4 - (lignesNom(index).length - 1) * (INTERLIGNE / 2)
-  return marges.value.top + zone.value.hauteur + 22
+  // Même resserrement que les graduations X du cadre partagé (#1391 retour).
+  return marges.value.top + zone.value.hauteur + 18
 }
 function xNom(index: number): number {
   return horizontale.value ? marges.value.left - 14 : centre(index)
