@@ -58,8 +58,12 @@ cache_milieux <- function() {
 }
 
 payload_milieux_test <- function(cache) {
+  # la table persistée va dans un fichier temporaire, jamais dans l'arbre
+  # du dépôt (un test ne réécrit pas un fichier suivi par git, #1362 revue)
+  sortie <- tempfile(fileext = ".rds")
+  on.exit(unlink(sortie), add = TRUE)
   compute_payload(
-    construire_donnees_milieux(cache), theme = theme_milieux(),
+    construire_donnees_milieux(cache, sortie = sortie), theme = theme_milieux(),
     vintages = vintages_milieux(), reference = reference_cache_seam_test(cache))
 }
 
