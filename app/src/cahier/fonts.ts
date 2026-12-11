@@ -18,8 +18,39 @@ function clePolice(valeur: string): string {
   let v = valeur.trim()
   const varMatch = v.match(/^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/i)
   if (varMatch) v = varMatch[1]!
-  else v = v.split(',')[0]!.trim().replace(/^["']+|["']+$/g, '')
+  else {
+    v = v.split(',')[0]!.trim().replace(/^["']+|["']+$/g, '')
+    // Fragment résiduel d'un `var(--font-x)` au milieu d'une pile (« var(--font-x »).
+    v = v.replace(/^var\(/i, '').replace(/\)$/, '').trim().replace(/^["']+|["']+$/g, '')
+  }
   return v.toLowerCase().replace(/^--?font-/, '').replace(/[\s_-]+/g, ' ').trim()
+}
+
+function policePourCle(cle: string): PoliceDeclaree | undefined {
+  if (!cle) return undefined
+  return POLICES_DECLAREES.find((p) =>
+    [p.cssValue, p.label, p.token].some((src) => {
+      const k = clePolice(src)
+      // Égalité, ou préfixe sur un mot entier (« Mozilla Text Variable » → Mozilla Text).
+      return cle === k || cle.startsWith(k + ' ') || k.startsWith(cle + ' ')
+    }))
+}
+
+/**
+ * La police déclarée qu'une valeur ou une pile de polices désigne (#1400 r4),
+ * ou `null` : la valeur entière d'abord, puis chaque famille de la pile de
+ * gauche à droite — les piles rendues (« Mozilla Text Variable », sans-serif)
+ * se rattachent ainsi à leur police déclarée.
+ */
+export function policeDeclareeDepuisValeur(valeur: string | null | undefined): PoliceDeclaree | null {
+  if (!valeur?.trim()) return null
+  const directe = policePourCle(clePolice(valeur))
+  if (directe) return directe
+  for (const segment of valeur.split(',')) {
+    const trouvee = policePourCle(clePolice(segment))
+    if (trouvee) return trouvee
+  }
+  return null
 }
 
 /**
@@ -30,7 +61,5 @@ function clePolice(valeur: string): string {
  */
 export function valeurPoliceNormalisee(valeur: string | null | undefined): string | null {
   if (!valeur?.trim()) return null
-  const cle = clePolice(valeur)
-  const trouvee = POLICES_DECLAREES.find((p) => clePolice(p.cssValue) === cle || clePolice(p.label) === cle || clePolice(p.token) === cle)
-  return trouvee ? trouvee.cssValue : valeur.trim()
+  return policeDeclareeDepuisValeur(valeur)?.cssValue ?? valeur.trim()
 }

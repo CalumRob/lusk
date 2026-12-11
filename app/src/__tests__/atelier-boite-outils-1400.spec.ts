@@ -143,6 +143,11 @@ describe('Boîte à outils — police courante (#1400)', () => {
     expect(valeurPoliceNormalisee('var(--font-mozilla-headline)')).toBe(HEADLINE)
     expect(valeurPoliceNormalisee('Comic Sans MS')).toBe('Comic Sans MS')
     expect(valeurPoliceNormalisee(null)).toBeNull()
+    // Les piles réellement rendues par les tokens (variables) se rattachent aussi.
+    expect(valeurPoliceNormalisee('"Mozilla Text Variable", sans-serif')).toBe('var(--font-mozilla-text)')
+    expect(valeurPoliceNormalisee('"Mozilla Headline Variable", sans-serif')).toBe(HEADLINE)
+    expect(valeurPoliceNormalisee('"Fira Code Variable", ui-monospace, monospace')).toBe(FIRA)
+    expect(valeurPoliceNormalisee('var(--font-fira-code), monospace')).toBe(FIRA)
 
     const docBrute = {
       type: 'doc',
@@ -155,6 +160,57 @@ describe('Boîte à outils — police courante (#1400)', () => {
     await settleFrames()
     expect(vm.toolbarState.fontFamily).toBe(FIRA)
     wrapper.unmount()
+  })
+
+  it('sans marque, la boîte montre la police réellement rendue au curseur (#1400 r4)', async () => {
+    const TEXT = 'var(--font-mozilla-text)'
+    const docRendu = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Alpha ordinaire bravo.' }] },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Titre rendu' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'cidre marque', marks: [{ type: 'textStyle', attrs: { fontFamily: FIRA } }] }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'delta meme pile.' }] },
+      ],
+    }
+    const { wrapper, vm, ed } = await monterEditeur(docRendu)
+    // Seam DOM explicite : happy-dom ne cascade pas les styles sur l'arbre PM
+    // détaché (et PM remplace ses nœuds) — on double `getComputedStyle`, que le
+    // code lit en premier, par paragraphe (texte de l'élément).
+    const piles: Record<string, string> = {
+      Alpha: '"Mozilla Text Variable", sans-serif',
+      Titre: '"Mozilla Headline Variable", sans-serif',
+      cidre: '"Mozilla Text Variable", sans-serif', // sous la marque Fira : la marque gagne
+      delta: '"Fira Code Variable", ui-monospace, monospace',
+    }
+    const vraiComputed = window.getComputedStyle.bind(window)
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element) => {
+      const texte = el.textContent ?? ''
+      const cle = Object.keys(piles).find((k) => texte.startsWith(k))
+      return cle ? ({ fontFamily: piles[cle] } as CSSStyleDeclaration) : vraiComputed(el)
+    })
+    const curseur = async (pos: number) => {
+      ed.commands.setTextSelection({ from: pos, to: pos })
+      await settle()
+      return vm.toolbarState.fontFamily as string | null
+    }
+    try {
+    expect(await curseur(3)).toBe(TEXT) // paragraphe ordinaire → police rendue du corps
+    expect(await curseur(30)).toBe(HEADLINE) // titre dont la pile rendue est Headline
+    expect(await curseur(48)).toBe(FIRA) // dans le mot marqué, malgré la pile Text du paragraphe
+    // Étendue mixte : paragraphe Text + paragraphe marqué Fira → vide.
+    ed.commands.setTextSelection({ from: 1, to: 60 })
+    await settle()
+    expect(vm.toolbarState.fontFamily).toBeNull()
+    // Étendue de deux paragraphes qui résolvent vers la même police (marque Fira +
+    // pile rendue Fira) → Fira Code.
+    ed.commands.setTextSelection({ from: 44, to: 70 })
+    await settle()
+    expect(vm.toolbarState.fontFamily).toBe(FIRA)
+    } finally {
+      spy.mockRestore()
+      wrapper.unmount()
+    }
   })
 })
 

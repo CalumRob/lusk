@@ -20,7 +20,7 @@ import { changerBarres, type ChangementBarres } from '@/cahier/figure/barres/bro
 import type { FigureRepere, FigureRepereAxis } from '@/cahier/figure/repere/types'
 import type { FigureContext } from './FigureNodeView.vue'
 import { NOMS_MARQUES, NOMS_NOEUDS, nextFigureId, type CahierDocument } from '@/cahier/document'
-import { valeurPoliceNormalisee } from '@/cahier/fonts'
+import { policeDeclareeDepuisValeur, valeurPoliceNormalisee } from '@/cahier/fonts'
 import type { CahierFigureSpec, FigureColours, FigureDisplay, FigureEncoding } from '@/cahier/figure/types'
 import { RÔLE_PAR_NOEUD, textesParDefautDeFigure, type NomNoeudTexteFigure } from '@/cahier/figure/defaultTexts'
 import { FIGURE_BARRES_LEGENDE_TITRE_VARIABLE_LABEL, FIGURE_BARRES_NON_DISPONIBLE_LABEL, FIGURE_BARRES_SOURCE_TERRITOIRE_LABEL } from '@/cahier/content'
@@ -160,12 +160,37 @@ const highlightColor = computed(() => { void selTick.value; return (editor.value
  * donc les deux voisins : à défaut de marques stockées divergentes (le clic a
  * recopié celles de la position ; un choix explicite dans la boîte, lui, les
  * diverge), la valeur posée vient du texte adjacent de gauche, sinon de droite.
- * Sans texte adjacent stylé — texte ordinaire — la valeur reste vide : aucune
- * police n'est inventée pour le rendu par défaut.
+ *
+ * Sans marque de police (#1400 r4), la boîte montre la police *rendue* : le
+ * `font-family` computé de l'élément DOM au curseur (ou de chaque texte de
+ * l'étendue), rattaché aux polices déclarées — une police hors registre rend
+ * la boîte vide. Sur une étendue, tous les textes doivent résoudre vers la
+ * même police déclarée, par marque ou par rendu, sinon vide aussi.
  *
  * La réévaluation vient du tick synchrone `selTick` (chaque transaction), pas
- * seulement du `reactiveState` débouncé en double rAF de Tiptap/Vue (#1400 r3).
+ * seulement du `reactiveState` débouncé en double rAF de Tiptap/Vue (#1400 r3) ;
+ * les lectures de style computé ont lieu dans ces computed, au fil du curseur.
  */
+
+/** L'élément DOM portant un nœud de texte (son parent s'il est textuel). */
+function elementDeNoeudDom(dom: Node | null | undefined): Element | null {
+  if (!dom) return null
+  return dom.nodeType === 1 ? (dom as Element) : dom.parentElement
+}
+
+/**
+ * La police déclarée réellement rendue sur un élément, ou `null`. Le style
+ * computé d'abord ; à défaut (arbre détaché des tests, où le computé ne
+ * cascade pas), le `font-family` inline en remontant les ancêtres.
+ */
+function policeCalculeePourElement(el: Element | null): string | null {
+  if (!el) return null
+  let stack = window.getComputedStyle(el).fontFamily ?? ''
+  for (let n: Element | null = el; !stack && n; n = n.parentElement) {
+    stack = (n as HTMLElement).style?.fontFamily ?? ''
+  }
+  return policeDeclareeDepuisValeur(stack)?.cssValue ?? null
+}
 function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | null {
   void selTick.value
   const ed = editor.value
@@ -183,13 +208,23 @@ function textStyleAttrSurSelection(attr: 'fontFamily' | 'fontSize'): string | nu
     const $from = sel.$from
     const stockee = normalisee(ed.getAttributes('textStyle')?.[attr] as string | null | undefined)
     const tete = valeurDesMarques($from.marks())
-    if (stockee !== tete) return stockee
-    return valeurDuNoeud($from.nodeBefore) ?? valeurDuNoeud($from.nodeAfter) ?? stockee
+    const marque = stockee !== tete ? stockee : (valeurDuNoeud($from.nodeBefore) ?? valeurDuNoeud($from.nodeAfter) ?? stockee)
+    if (attr !== 'fontFamily') return marque
+    if (marque) return policeDeclareeDepuisValeur(marque)?.cssValue ?? null
+    let el: Element | null = null
+    try { el = elementDeNoeudDom(ed.view.domAtPos($from.pos).node) } catch { el = null }
+    return policeCalculeePourElement(el)
   }
   const valeurs = new Set<string | null>()
-  ed.state.doc.nodesBetween(sel.from, sel.to, (node) => {
+  ed.state.doc.nodesBetween(sel.from, sel.to, (node, pos) => {
     if (!node.isText) return true
-    valeurs.add(valeurDesMarques(node.marks))
+    const marque = valeurDesMarques(node.marks)
+    if (attr !== 'fontFamily') { valeurs.add(marque); return true }
+    if (marque) { valeurs.add(policeDeclareeDepuisValeur(marque)?.cssValue ?? null); return true }
+    let el: Element | null = null
+    try { el = elementDeNoeudDom(ed.view.nodeDOM(pos)) } catch { el = null }
+    if (!el) { try { el = elementDeNoeudDom(ed.view.domAtPos(pos).node) } catch { el = null } }
+    valeurs.add(policeCalculeePourElement(el))
     return true
   })
   if (valeurs.size !== 1) return null
