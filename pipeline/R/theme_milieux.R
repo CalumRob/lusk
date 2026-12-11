@@ -1155,9 +1155,10 @@ theme_milieux <- function() {
     construire_donnees = construire_donnees_milieux,
     construire_territoires = construire_territoires_milieux,
     # #1362 PR3 : les faits du thème sont publiés comme formes communes v2
-    # (ADR-0053) — `grappe_theme` saute le target payload_<thème> quand ce
-    # trait est TRUE (défaut FALSE pour les thèmes historiques : champ
-    # absent, isTRUE le lit FALSE).
+    # (ADR-0053). La branche payload classique de `grappe_theme` est
+    # supprimée (aucun thème n'a de target payload) : ce trait est
+    # DÉCLARATIF — asserté par les tests de forme exacte, non lu par le
+    # dispatch de production.
     forme_commune_v2 = TRUE
   )
 }

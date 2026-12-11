@@ -182,7 +182,7 @@ test_that("chaque producteur de payload échoue fort sans référence canonique"
   # #1360 PR3 : Économie non plus (seam `publier` retiré).
   # #1362 PR3 : Milieux non plus (dernier thème classique retiré) — le
   # chemin compute_payload est supprimé ; Mobilité reste le seul
-  # représentant fail-closed (les trois assertions ci-dessous).
+  # représentant fail-closed (les deux assertions ci-dessous).
   expect_error(
     construire_payload_mobilite(
       NULL, base_epci_canonique_1056(), vintages_mobilite()

@@ -356,7 +356,7 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
     ),
     # construire : le builder du thème, appelé par son SYMBOLE — un
     # changement de corps invalide tout l'aval même sans changement d'entrées
-    # (Q2) ; un changement de compute, lui, ne le touche pas (Q1).
+    # (Q2).
     tar_target_raw(
       as.character(brut),
       bquote({ .(fichiers); .(construire)(cache = .(cache)) })
@@ -467,8 +467,10 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # milieux n'existent plus : leurs descripteurs déclarent le trait
 # `forme_commune_v2` (#1361 PR3, #1359 PR3, #1360 PR3 — pour l'économie,
 # trait et suppression du seam `publier` sont atomiques, cf.
-# theme_economie() ; #1362 PR3 pour milieux, dernier thème classique —
-# la branche payload de grappe_theme est retirée dans le même commit).
+# theme_economie()). La branche payload classique de grappe_theme est
+# supprimée (#1362 PR3, milieux dernier thème classique) : le trait est
+# DÉCLARATIF depuis — asserté par les tests de forme exacte, non lu par
+# le dispatch de production.
 # Pour milieux (sans entrée supplémentaire) : l'agrégateur ne lit que
 # `brut_milieux`, dont les entrées du manifeste (archives OCS-GE/patchs,
 # base EPCI) sont déjà suivies par `fichiers_milieux` (deux lectures
@@ -1034,8 +1036,10 @@ grappes_demographie_formes <- if ("demographie" %in% names(THEMES_RUN)) {
 # ci-dessus (base EPCI lue depuis le fichier extrait partagé, artefacts
 # épinglés construits depuis leurs fichiers inst/extdata suivis par
 # contenu). #1360 PR3 : le descripteur déclare `forme_commune_v2` et le
-# seam `publier` est retiré — payload_economie est absent PAR LE TRAIT ;
-# aucune cible de publication en base.
+# seam `publier` est retiré — payload_economie est absent (la branche
+# payload classique est supprimée en #1362 PR3 ; le trait, déclaratif,
+# n'est plus lu par le dispatch de production) ; aucune cible de
+# publication en base.
 grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
   c(entrees_agregats_economie(),
     grappe_formes_communes(
@@ -1063,8 +1067,10 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
 # `fichiers_milieux` ; deux lectures hors manifeste préexistantes
 # (communes_limites.geojson, table_passage_annuelle_2025.zip) ne sont PAS
 # suivies par targets (design #1362 §2.3, inchangées). #1362 PR3 : le
-# descripteur déclare le trait `forme_commune_v2` — payload_milieux est
-# absent PAR LE TRAIT ; aucune cible de publication en base.
+# descripteur déclare le trait `forme_commune_v2` (DÉCLARATIF, asserté
+# par les tests — la branche payload classique est supprimée, plus aucun
+# dispatch ne le lit) — payload_milieux est absent ; aucune cible de
+# publication en base.
 grappes_milieux_formes <- if ("milieux" %in% names(THEMES_RUN)) {
   grappe_formes_communes("milieux",
                          as.name("construire_territoires_milieux"),

@@ -146,3 +146,41 @@ test_that("la garde « toute commune a un état > 0 » : un état nul ou NA sur 
   aucun$artif_m3 <- NA_real_
   expect_no_error(verifier_etats_milieux_positifs(aucun))
 })
+
+# Le verrou agregats sur fixture (#1362 PR3 + revue S2) ------------------------
+# verifier_milieux_agregats_reel reçoit le BRUT du thème : un brut à la main
+# (même forme que test-theme-milieux-couverture.R) suffit à exercer la
+# garde de présence — sans colonnes annuelles naf*, le verrou échoue
+# bruyamment, jamais par vacuité (all(logical(0))).
+
+test_that("verifier_milieux_agregats_reel : sans colonnes annuelles, échec bruyant (jamais par vacuité)", {
+  brut_valide <- tibble::tibble(
+    code = c("22001", "29083", "29084"),
+    nom = c("Commune A", "Île de Sein", "Île Molène"),
+    departement = c("22", "29", "29"),
+    epci = c("200000001", NA_character_, "200000099"),
+    nom_epci = c("EPCI X", NA_character_, "EPCI Y"),
+    naf11art12 = c(10, 5, 7),
+    naf11art25 = c(1000, 500, 700),
+    naf21art25 = c(100, 50, 70),
+    surfcom2025 = c(1000000, 800000, 900000),
+    conso_fenetre = c(400, 200, 280),
+    pop_debut = c(1000, 100, 200),
+    pop_fin = c(1100, 110, 210),
+    millesime_debut = 2017L,
+    millesime_fin = 2023L,
+    artif_m2 = c(200, 50, 60),
+    artif_m3 = c(300, 55, 65)
+  )
+  expect_no_error(verifier_milieux_agregats_reel(brut_valide))
+
+  sans_annuelles <- brut_valide
+  sans_annuelles$naf11art12 <- NULL
+  expect_error(verifier_milieux_agregats_reel(sans_annuelles),
+               "aucune colonne annuelle")
+
+  sans_total <- brut_valide
+  sans_total$naf21art25 <- NULL
+  expect_error(verifier_milieux_agregats_reel(sans_total),
+               "naf21art25 est absente")
+})

@@ -10,8 +10,10 @@
 # (les builders de sources assemblés en une liste nommée) et la construction
 # des agregats (`construire_agregats_economie`, la couche 1b v2 lue par les
 # quatre builders de ressources_economie.R), plus le trait
-# `forme_commune_v2 = TRUE` qui retire le target payload v1 de
-# `grappe_theme`. Le seam de publication `publier` (issue #97) et toute la
+# `forme_commune_v2 = TRUE` DÉCLARATIF (la branche payload classique de
+# `grappe_theme` est supprimée en #1362 PR3 — plus aucun dispatch ne le
+# lit ; il reste asserté par les tests de forme exacte). Le seam de
+# publication `publier` (issue #97) et toute la
 # chaîne v1 (indicateurs, rangs, directions, validations, aperçu, Histoire
 # top-5, payload) sont supprimés dans le MÊME commit que l'ajout du trait :
 # sans lui, `grappe_theme` créerait un target `payload_economie` appelant

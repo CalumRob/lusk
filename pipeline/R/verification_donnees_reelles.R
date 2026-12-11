@@ -522,9 +522,20 @@ verifier_milieux_agregats_reel <- function(donnees) {
 
   # les consommations ne sont jamais négatives (annuels + total de la
   # fenêtre publiée) — un NA reste légitime (commune hors couverture ou
-  # inconnue dans la source), jamais un négatif
+  # inconnue dans la source), jamais un négatif. Les colonnes vérifiées
+  # sont assertées PRÉSENTES et non vides AVANT les all() : sans cela, un
+  # agregat sans colonnes annuelles passerait par vacuité (all(logical(0))).
   annuelles <- conso_annuelles_fenetre(names(territoires), 0L, Inf)
+  verifier_vrai(length(annuelles) > 0L,
+                "Milieux — agregats",
+                "aucune colonne annuelle naf* dans les agregats")
+  verifier_vrai("naf21art25" %in% names(territoires),
+                "Milieux — agregats",
+                "la colonne naf21art25 est absente des agregats")
   valeurs <- as.numeric(as.matrix(territoires[, annuelles, drop = FALSE]))
+  verifier_vrai(length(valeurs) > 0L,
+                "Milieux — agregats",
+                "aucune valeur de consommation annuelle dans les agregats")
   verifier_vrai(all(is.na(valeurs) | valeurs >= 0),
                 "Milieux — agregats",
                 "une consommation annuelle négative dans les agregats")

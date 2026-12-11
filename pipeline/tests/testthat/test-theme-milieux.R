@@ -17,7 +17,9 @@ test_that("theme_milieux() : le descripteur porte exactement la forme v2 + le tr
   expect_identical(d$vintages, vintages_milieux)
   expect_identical(d$construire_donnees, construire_donnees_milieux)
   expect_identical(d$construire_territoires, construire_territoires_milieux)
-  # Le trait qui retire le target payload_milieux de grappe_theme (#1362 PR3).
+  # Le trait DÉCLARATIF (#1362 PR3) : la branche payload classique est
+  # supprimée de grappe_theme — aucun dispatch ne le lit, les tests seuls
+  # l'assertent.
   expect_true(isTRUE(d$forme_commune_v2))
   # Aucune pièce payload v1 ne subsiste dans le descripteur.
   expect_false(any(c("indicateurs", "apercu", "construire_indicateurs",

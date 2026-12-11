@@ -52,9 +52,10 @@ test_that("le graphe câble les cinq thèmes depuis leurs descripteurs — aucun
   # payload_economie) : payload_economie reste absent, MAIS désormais par
   # le trait, plus par le seam — et aucune cible du seam publier économie
   # ne subsiste dans les commandes. #1362 PR3 : Milieux déclare le même
-  # trait (dernier thème classique) — payload_milieux est absent PAR LE
-  # TRAIT et la branche payload classique de grappe_theme est retirée dans
-  # le même commit : aucun des cinq thèmes n'a de target payload_<thème>.
+  # trait DÉCLARATIF (dernier thème classique) — payload_milieux est
+  # absent car la branche payload classique de grappe_theme est supprimée
+  # dans le même commit (plus aucun dispatch ne lit le trait) : aucun des
+  # cinq thèmes n'a de target payload_<thème>.
   expect_false(any(c("payload_demographie", "payload_habitat",
                      "payload_economie", "payload_milieux") %in% noms))
   expect_false("payload_mobilite" %in% noms)
@@ -792,9 +793,10 @@ test_that("milieux v2 (#1362 PR2) : agregats_milieux et les 3 forme_<id> câblé
 
   # L'intermédiaire couche 1b + une cible de fichier par ressource du
   # registre milieux (PR1), seulement quand milieux est sélectionné.
-  # #1362 PR3 : le descripteur déclare le trait `forme_commune_v2` —
-  # payload_milieux est absent PAR LE TRAIT (dernier thème classique
-  # retiré) ; les formes v2 sont le seul chemin de faits du thème.
+  # #1362 PR3 : le descripteur déclare le trait `forme_commune_v2`
+  # (DÉCLARATIF — la branche payload classique est supprimée, plus aucun
+  # dispatch ne le lit) — payload_milieux est absent (dernier thème
+  # classique retiré) ; les formes v2 sont le seul chemin de faits.
   expect_true(all(c("agregats_milieux",
                     paste0("forme_", RESSOURCES_MILIEUX)) %in% noms))
   expect_false("payload_milieux" %in% noms)
