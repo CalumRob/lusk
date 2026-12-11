@@ -111,7 +111,8 @@ test_that("artif_par_habitant : stocks m² / populations du bracket, axe etat M2
   expect_identical(res$descripteur$axes,
                    list(list(name = "etat", keys = c("M2", "M3"))))
   expect_named(res$cellules,
-               c("cible", "etat", "numerateur", "denominateur", "statut", "jeu"))
+               c("cible", "type", "etat", "numerateur", "denominateur",
+                 "statut", "jeu"))
 
   # Communes (ports directs de test-contract-payload-milieux.R, valeurs M2
   # corrigées par le patch depuis #1362) : numérateur m² ET dénominateur
@@ -135,7 +136,13 @@ test_that("artif_par_habitant : stocks m² / populations du bracket, axe etat M2
   expect_equal(cellule_milieux_v2(res, "35001", "etat", "M2")$denominateur, 4800)
   expect_equal(cellule_milieux_v2(res, "56001", "etat", "M2")$numerateur, 600)
   expect_equal(cellule_milieux_v2(res, "56001", "etat", "M3")$numerateur, 600)
-  expect_true(all(res$cellules$statut == "measured"))
+  # Aucune cible administrative sans fait mesuré ; zonages (#1399) denses
+  # not_available.
+  admin_milieux <- c("commune", "epci", "departement", "region")
+  expect_true(all(res$cellules$statut[res$cellules$type %in% admin_milieux] ==
+                    "measured"))
+  expect_true(all(res$cellules$statut[!res$cellules$type %in% admin_milieux] ==
+                    "not_available"))
 
   # Agrégats : les stocks somment, l'intensité se lit sur la population du
   # niveau — EPCI Z transfrontalier (35001 + 56001), région (7 communes).
@@ -164,7 +171,7 @@ test_that("conso_enaf_annuel : série annuelle ha 2011-2024, NA propagé aux niv
   expect_false(res$descripteur$composable)
   expect_identical(res$descripteur$axes,
                    list(list(name = "annee", keys = as.character(2011:2024))))
-  expect_named(res$cellules, c("cible", "annee", "valeur", "statut", "jeu"))
+  expect_named(res$cellules, c("cible", "type", "annee", "valeur", "statut", "jeu"))
   expect_true(all(res$cellules$jeu == 1L))
 
   # 22001 : les 14 annuels vérifiés à la main (naf{AA}art{AA+1} / 10 000).
@@ -206,7 +213,7 @@ test_that("part_surface_consoenaf : naf21art25 verbatim / surfcom2025 en ha (por
   expect_true(res$descripteur$composable)
   expect_length(res$descripteur$axes, 0L)
   expect_named(res$cellules,
-               c("cible", "numerateur", "denominateur", "statut", "jeu"))
+               c("cible", "type", "numerateur", "denominateur", "statut", "jeu"))
 
   # 22001 : numérateur 233202 m² = 23,3202 ha (colonne publiée verbatim,
   # déjà convertie au reshape) ; dénominateur 50311729 m² / 10 000 =
@@ -279,6 +286,45 @@ test_that("les descripteurs ne portent que des faits (champs exacts, sources)", 
   }
 })
 
+test_that("preuve #1399 : les cibles historiques sont inchangées, les zonages not_available", {
+  # Même preuve que les autres thèmes, sur les 3 builders milieux : le jeu
+  # historique (cibles du fixture) contre le même jeu étendu aux trois
+  # zonages — le bv 22001 partage son code nu avec la commune 22001.
+  # Lignes administratives identiques, zonages not_available sans nombres,
+  # dérivation inchangée et sans entrée zonage (artif reste repool
+  # ocsge_polygons aux seuls niveaux calculés).
+  fx <- milieux_v2_fixture()
+  # Le jeu du fixture porte déjà les zonages (helper partagé #1399) : le
+  # jeu « historique » est le même jeu sans les cibles aav/uu/bv.
+  garde <- !(fx$jeu$types_cibles %in% c("aav", "uu", "bv"))
+  jeu_sans <- list(ordre_cibles = fx$jeu$ordre_cibles[garde],
+                   types_cibles = fx$jeu$types_cibles[garde],
+                   reference_version = fx$jeu$reference_version)
+  for (id in names(builders_milieux_v2)) {
+    res_sans <- builders_milieux_v2[[id]](fx$agregats, jeu_sans, fx$vintages)
+    res_avec <- builders_milieux_v2[[id]](fx$agregats, fx$jeu, fx$vintages)
+    lignes_admin <- res_avec$cellules$type %in%
+      c("commune", "epci", "departement", "region")
+    lignes_hist <- res_avec$cellules[lignes_admin, , drop = FALSE]
+    rownames(lignes_hist) <- NULL
+    expect_identical(lignes_hist, res_sans$cellules, info = id)
+    expect_identical(res_avec$descripteur$derivation,
+                     res_sans$descripteur$derivation, info = id)
+    expect_false(any(c("aav", "uu", "bv") %in%
+                       names(res_avec$descripteur$derivation)), info = id)
+    lignes_zonage <- res_avec$cellules[!lignes_admin, , drop = FALSE]
+    expect_true(all(lignes_zonage$statut == "not_available"), info = id)
+    for (colonne in c("numerateur", "valeur")) {
+      if (colonne %in% names(lignes_zonage)) {
+        expect_true(all(is.na(lignes_zonage[[colonne]])), info = id)
+      }
+    }
+    if ("denominateur" %in% names(lignes_zonage)) {
+      expect_true(all(is.na(lignes_zonage$denominateur)), info = id)
+    }
+  }
+})
+
 test_that("derivation : repool ocsge_polygons pour l'état, source/sum pour les consommations (#1407/ADR-0054)", {
   fx <- milieux_v2_fixture()
   repool <- list(
@@ -296,8 +342,8 @@ test_that("derivation : repool ocsge_polygons pour l'état, source/sum pour les 
     canon <- ronde_milieux_v2(res, fx$jeu)$forme
     expect_identical(canon$descripteur$derivation, attendues[[id]], info = id)
   }
-  # Les helpers ne déclarent que les niveaux réellement remplis du jeu
-  # (niveaux_remplis_jeu) : un jeu commune-seule ne déclare que commune —
+  # Les helpers ne déclarent que les niveaux réellement calculés
+  # (niveaux_calcules_agregats, loi A #1399) : un jeu commune-seule ne déclare que commune —
   # aucun niveau hérité de l'univers des types (un futur zonage #1399
   # n'entre que si la ressource le remplit).
   lignes <- fx$agregats$code %in% c("22001", "35001")
@@ -523,16 +569,18 @@ test_that("deps_par_territoire : une commune sans EPCI ne crée aucun jeu fantô
     epci = c(NA_character_, "200000001", "200000003", "200000003",
              NA_character_, NA_character_, NA_character_, NA_character_)
   )
-  deps <- deps_par_territoire(agregats, agregats$code)
+  jeu <- list(ordre_cibles = agregats$code, types_cibles = agregats$type,
+              reference_version = "test-v1")
+  deps <- deps_par_territoire(agregats, jeu)
   # L'île (22016, sans EPCI) n'entre dans AUCUN EPCI…
   expect_false("NA" %in% names(deps))
-  expect_identical(deps$`200000003`, c("35", "56"))
-  expect_identical(deps$`200000001`, "22")
+  expect_identical(deps[[cle_territoire("epci", "200000003")]], c("35", "56"))
+  expect_identical(deps[[cle_territoire("epci", "200000001")]], "22")
   # …mais son département compte à la région ; le département se désigne
   # lui-même.
-  expect_identical(deps$`53`, c("22", "35", "56"))
-  expect_identical(deps$`22`, "22")
-  expect_identical(deps$`22016`, "22")
+  expect_identical(deps[[cle_territoire("region", "53")]], c("22", "35", "56"))
+  expect_identical(deps[[cle_territoire("departement", "22")]], "22")
+  expect_identical(deps[[cle_territoire("commune", "22016")]], "22")
 })
 
 test_that("codes doublés ou hors jeu et colonnes manquantes : refus bruyant (Q-M7)", {
