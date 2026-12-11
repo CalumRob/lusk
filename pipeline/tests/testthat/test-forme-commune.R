@@ -666,6 +666,17 @@ test_that("v2-schema.sql territory carries REFERENCE_V2_COLONNES (#1397 PR2)", {
   expect_false(grepl("\\bCHECK\\b", bloc))
   # La tranche appartenances vient de l'unique déclaration (#1397).
   expect_identical(REFERENCE_V2_COLONNES[-(1:8)], COLONNES_APPARTENANCES)
+  # #1399 PR2 : le SQL n'énumère ni les types ni les Ensembles — la liste
+  # fermée vit dans REFERENCE_V2_TYPES / REFERENCE_V2_SETS_REQUIS (R), le
+  # schéma porte le couple UNIQUE et des colonnes libres. Une liste SQL
+  # serait une seconde copie à garder égale ; ce contrôle la refuse.
+  expect_true(grepl("UNIQUE (territory_type, territory_id)", sql,
+                    fixed = TRUE))
+  lignes_sql <- readLines(chemin, warn = FALSE)
+  expect_false(any(grepl("\\bCHECK\\b", lignes_sql) &
+                     grepl("territory_type|\\bset_id\\b", lignes_sql)))
+  expect_false(any(grepl("^\\s*INSERT INTO (territory|target_set)\\b",
+                          lignes_sql, perl = TRUE)))
 })
 
 test_that("R's status words are the app's CELLULE_STATUSES", {
