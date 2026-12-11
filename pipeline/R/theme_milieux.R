@@ -1,27 +1,24 @@
 # theme_milieux ---------------------------------------------------------------
-# Le module du thème Milieux (issue #171, ADR-0014) : le cinquième bloc de la
-# fiche, l'axe terre. Le TRACEUR (#171) a prouvé la machinerie partagée
-# (download/compute/publish) pour Milieux : l'ingestion CONSOENAF (le
-# manifeste, le reshape m² -> ha, le filtre Bretagne), la table des territoires
-# via le squelette partagé, et un payload squelettique publiable. Depuis le
-# pivot (#239, ADR-0017), l'indicateur livre SES DEUX clés — l'état
-# artificialisé par habitant aux deux millésimes OCS-GE (artif_par_habitant,
-# m²/hab, DEUX lignes par territoire, échelle libre — la figure « Intensité
-# état ») et la série annuelle 2011-2024 (conso_enaf_annuel, une ligne par
-# année, classée sur la PART de la surface du territoire consommée — jamais
-# les hectares bruts, ADR-0014). La fenêtre (conso_enaf_fenetre, #172) et la
-# trajectoire ZAN (trajectoire_zan, #173) sont mortes avec les flux
-# CONSOENAF : leurs figures quittent la fiche, la story porte la trajectoire
-# (#63). L'Histoire « Se densifier, s'étaler, ou s'en aller » (#174, pivotée
-# par #238) vit ici : la lecture du territoire contre sa terre en STOCK à
-# chaque millésime (jamais en flux), sur la règle des TROIS HORLOGES (la
-# population, les états OCS-GE, la série annuelle — nommées séparément,
-# jamais confondues).
+# Le module du thème Milieux (issue #171, ADR-0014) : l'axe terre. La couche 1
+# (sources -> intermédiaire territorial large) vit ici : l'ingestion
+# CONSOENAF (le manifeste, le reshape m² -> ha, le filtre Bretagne), la
+# table des communes (construire_donnees_milieux — l'assembleur, avec
+# l'ingestion des états OCS-GE quand les archives sont au cache) et la
+# table des territoires (le squelette partagé + agreger_territoires_milieux),
+# sortie couche 1b `agregats_milieux` que les builders v2
+# (ressources_milieux.R) composent en Formes communes. Sur la règle des
+# TROIS HORLOGES (ADR-0014/0017 : la population, les états OCS-GE, la série
+# annuelle — nommées séparément, jamais confondues) : la lecture du
+# territoire contre sa terre se fait en STOCK à chaque millésime (jamais en
+# flux), côté app — aucun rang, aucune classification, aucune Histoire
+# n'est calculée ici (#1362 PR3 : le payload classique v1 et la fonction
+# d'Histoire sont retirés, derniers de la série ; les faits restent dans
+# les agregats).
 #
 # Ce qui vit ici, ce qui ne vit pas ici :
 #   - le manifeste CONCATÉNÉ du thème (manifest_milieux.R) : la source
 #     CONSOENAF + la base des EPCI partagée + la série historique du
-#     recensement (la source partagée de la population de l'Histoire, #174) ;
+#     recensement (la source partagée de la population du bracket, #174) ;
 #   - la construction des données : le lecteur du CSV (lire_consoenaf), le
 #     reshape (normaliser_consoenaf — l'anomalie d'unité m²/ha, le filtre
 #     Bretagne), le lecteur de la population (lire_serie_historique_pop — la
@@ -34,18 +31,9 @@
 #     territoires, compute.R) avec le poids du thème — la consommation totale
 #     d'ENAF (comme Démographie pèse par la population et Habitat par les
 #     logements, Milieux pèse par les hectares consommés) ; la surface
-#     s'agrège avec les consommations (le scalaire classé se lit sur les
-#     totaux du niveau) ;
-#   - la table déclarative INDICATEURS_MILIEUX (les DEUX clés de l'indicateur,
-#     pivotées par #239 : l'état M2/M3 + la série annuelle KEPT) et
-#     l'APERCU_<theme> vide (le gating par thème, ADR-0007) ;
-#   - l'Histoire du thème (retirée du payload en #1374) : compute_histoires_milieux
-#     reste la fonction des quatre lectures
-#     « Se densifier, s'étaler, ou s'en aller » (issue #174, pivotées par
-#     #238 sur les états OCS-GE — ADR-0017 : la terre se lit en STOCK à
-#     chaque millésime, jamais en flux ; les deux horloges sont nommées
-#     séparément, periode_pop pour la population, periode_artif pour les
-#     états).
+#     s'agrège avec les consommations ;
+#   - les vintages du thème (vintages_milieux, la projection du manifeste)
+#     et le descripteur v2 (theme_milieux, trait `forme_commune_v2`).
 # Ce qui N'y vit PAS : aucune modification de la machinerie partagée.
 
 # NOM_FICHIER_SERIE_HISTORIQUE -------------------------------------------------
@@ -87,13 +75,13 @@ conso_en_m2 <- function(noms) {
 }
 
 # lire_serie_historique_pop ----------------------------------------------------
-# Le lecteur de la population de l'Histoire (#174) : lit le CSV long de la
+# Le lecteur de la population du bracket (#174) : lit le CSV long de la
 # SÉRIE HISTORIQUE du recensement (la source partagée — la même que le thème
 # Démographie ; la règle de source d'ADR-0014 : la population vient TOUJOURS
 # de là, jamais des champs embarqués de CONSOENAF), ne garde que les lignes
 # communes (GEO_OBJECT == "COM") de la mesure résidente (RP_MEASURE == "POP")
 # au statut valide (OBS_STATUS == "A" — les doublons K/W tombent), puis
-# dérive la FENÊTRE de l'Histoire : les DEUX millésimes RP les plus récents
+# dérive la FENÊTRE du bracket : les DEUX millésimes RP les plus récents
 # présents dans la donnée (aujourd'hui 2017 et 2023). La règle des deux
 # horloges (ADR-0014) : la fenêtre n'est JAMAIS codée en dur — elle glisse
 # automatiquement quand l'INSEE publie un nouveau recensement dans la série.
@@ -182,7 +170,7 @@ normaliser_consoenaf <- function(table_conso) {
 # partagée (lire_epci — le référentiel commun des noms réels LIBGEO/LIBEPCI et
 # de l'appartenance EPCI/département ; la même règle que Démographie/Habitat :
 # l'identité vient du référentiel partagé, jamais des champs embarqués du
-# fichier), puis JOINT la population de l'Histoire (#174) sur la SÉRIE
+# fichier), puis JOINT la population du bracket (#174) sur la SÉRIE
 # HISTORIQUE du recensement (la source partagée — la règle de source
 # d'ADR-0014, jamais les populations embarquées de CONSOENAF) et calcule la
 # consommation de la FENÊTRE (les annuels re-sommés sur les deux millésimes
@@ -223,7 +211,7 @@ construire_donnees_milieux <- function(cache = "data/raw",
 
   # la série historique du recensement est partagée entre les thèmes (le même
   # id/URL que Démographie) : le manifeste du thème la télécharge, on l'extrait
-  # ici (idempotent) pour lire la population de l'Histoire — la fenêtre dérive
+  # ici (idempotent) pour lire la population du bracket — la fenêtre dérive
   # des deux millésimes RP les plus récents de la donnée (la règle des deux
   # horloges, ADR-0014)
   zip_serie <- MANIFEST_MILIEUX$fichier[MANIFEST_MILIEUX$id == "serie_historique"]
@@ -290,12 +278,11 @@ construire_donnees_milieux <- function(cache = "data/raw",
       consoenaf_couvert = consoenaf_couvert,
       # la surface communale : le champ surfcom2025 du fichier, une MESURE du
       # référentiel en m² — portée telle quelle, jamais convertie (le décor,
-      # ADR-0014) ; elle s'agrège avec les consommations pour que le scalaire
-      # classé — la part de surface consommée — se lise sur les totaux du
-      # niveau de territoire (#172).
+      # ADR-0014) ; elle s'agrège avec les consommations (le dénominateur
+      # de la part de surface v2, #172/#1362).
       surfcom2025 = surfcom2025,
       dplyr::across(dplyr::all_of(colonnes_conso), ~ .x),
-      # les colonnes de l'Histoire (#174) : la consommation de la fenêtre
+      # les colonnes du bracket (#174) : la consommation de la fenêtre
       # (re-sommée sur les annuels) et les populations aux deux bornes de la
       # série historique
       conso_fenetre = conso_fenetre,
@@ -308,8 +295,8 @@ construire_donnees_milieux <- function(cache = "data/raw",
   # les états OCS-GE (issue #237, spec #225, amendé par #243) : quand les HUIT
   # archives d'état du manifeste sont présentes dans le cache, la table des
   # communes porte les états d'artificialisation par commune (artif_m2 /
-  # artif_m3 en m² — l'unité native de l'ingestion, la conversion en hectares
-  # se fait au payload #238 — et les millésimes OCS-GE renommés
+  # artif_m3 en m² — l'unité native de l'ingestion — et les millésimes
+  # OCS-GE renommés
   # millesime_ocsge_debut/fin, la collision de noms avec la population résolue
   # dans rattacher_ocsge_communes). Archives absentes -> la table de base
   # inchangée (le chemin rétro-compatible).
@@ -779,8 +766,7 @@ decouper_id_ocsge <- function(ids) {
 # jointure). flux_net a QUITTÉ la table (le DIFF est sorti — amendement #243).
 # Persiste la table par commune sous data/processed/milieux/ (idempotent) et
 # la retourne. Le RACCORD des états OCS-GE dans la table des communes du thème
-# (la jointure au payload, les deux horloges de population) est la suite de la
-# spec (#225 — ticket payload).
+# (les deux horloges de population) est la suite de la spec (#225).
 #
 # L'AGRÉGATION est découpée PAR DÉPARTEMENT (vérifié à la première livraison
 # réelle, 2026-08-08) : chaque archive est découpée par département — mais les
@@ -910,7 +896,7 @@ archives_ocsge_presentes <- function(cache) {
 
 # rattacher_ocsge_communes ------------------------------------------------------
 # Le RACCORD des états OCS-GE dans la table des communes du thème (issue #237,
-# spec #225 — la jointure au payload) : joint les valeurs par commune de
+# spec #225) : joint les valeurs par commune de
 # l'ingestion (#234, construire_donnees_ocsge) sur la table des communes, par
 # code INSEE. Depuis l'amendement #243, le builder porte les millésimes OCS-GE
 # sous LEUR PROPRE NOM (millesime_ocsge_debut / millesime_ocsge_fin — la
@@ -992,118 +978,12 @@ construire_ocsge_milieux <- function(cache, communes, sortie) {
 # thème ajoute SES colonnes d'agrégation : les consommations d'ENAF (toutes les
 # colonnes du reshape, déjà en hectares), sommées par niveau de territoire.
 
-# construire_periode_artif ------------------------------------------------------
-# La fenêtre OCS-GE d'un territoire depuis les couples (département ->
-# millésimes) DISTINCTS de ses membres — la règle « la fenêtre dérive de la
-# donnée » (spec #225, jamais codée en dur) :
-#   - aucun couple (aucun membre porteur de donnée OCS-GE) -> NA ;
-#   - un couple unique -> « 2021-2025 » : un territoire mono-département
-#     homogène dit sa paire simplement, sans parenthèses ;
-#   - plusieurs couples -> le SPAN avec les dates par département, trié par
-#     code de département : « 2020-2023 (35) · 2022-2024 (56) ». Le mélange
-#     est DIT, jamais aplati : un EPCI transfrontalier est honnête sur ses
-#     deux horloges (les départements de ses communes), la région sur ses
-#     quatre (story #8 et #9 de la spec).
-construire_periode_artif <- function(departements, millesime_debut,
-                                     millesime_fin) {
-  combos <- unique(data.frame(
-    departement = as.character(departements),
-    millesime_debut = as.integer(millesime_debut),
-    millesime_fin = as.integer(millesime_fin),
-    stringsAsFactors = FALSE
-  ))
-  combos <- combos[!is.na(combos$millesime_debut) & !is.na(combos$millesime_fin),
-                   , drop = FALSE]
-  if (nrow(combos) == 0) return(NA_character_)
-  combos <- combos[order(combos$departement), , drop = FALSE]
-  paires <- paste0(combos$millesime_debut, "-", combos$millesime_fin)
-  if (nrow(combos) == 1) return(paires)
-  paste0(paires, " (", combos$departement, ")", collapse = " · ")
-}
-
-# construire_couples_ocsge ------------------------------------------------------
-# Les couples (département -> millésimes) DISTINCTS d'un territoire en chaîne
-# MACHINE (le pendant de construire_periode_artif pour la table des
-# territoires, #243) : « 22:2021:2025|56:2022:2024 », triée par code de
-# département. C'est le format que la table des territoires porte (jamais une
-# chaîne d'affichage re-parsée) pour que les constructeurs d'indicateurs
-# puissent reconstruire les couples d'un territoire — l'ESTAMPILLE des
-# territoires multi-fenêtres (l'EPCI transfrontalier, la région) se construit
-# depuis SES couples, jamais un couple unique inventé.
-construire_couples_ocsge <- function(departements, millesime_debut,
-                                     millesime_fin) {
-  combos <- unique(data.frame(
-    departement = as.character(departements),
-    millesime_debut = as.integer(millesime_debut),
-    millesime_fin = as.integer(millesime_fin),
-    stringsAsFactors = FALSE
-  ))
-  combos <- combos[!is.na(combos$millesime_debut) & !is.na(combos$millesime_fin),
-                   , drop = FALSE]
-  if (nrow(combos) == 0) return(NA_character_)
-  combos <- combos[order(combos$departement), , drop = FALSE]
-  paste0(combos$departement, ":", combos$millesime_debut, ":",
-         combos$millesime_fin, collapse = "|")
-}
-
-# couples_ocsge_vers_table ------------------------------------------------------
-# La table des couples (département, m2, m3) depuis la chaîne machine portée
-# par la table des territoires (le format construit par construire_couples_ocsge
-# — « 22:2021:2025|56:2022:2024 », jamais une chaîne d'affichage). Une chaîne
-# NA -> la table vide (le territoire sans donnée OCS-GE).
-couples_ocsge_vers_table <- function(chaine) {
-  if (is.na(chaine)) {
-    return(tibble::tibble(departement = character(),
-                          m2 = integer(), m3 = integer()))
-  }
-  morceaux <- strsplit(chaine, "|", fixed = TRUE)[[1]]
-  do.call(rbind, lapply(morceaux, function(m) {
-    parts <- strsplit(m, ":", fixed = TRUE)[[1]]
-    tibble::tibble(departement = parts[1],
-                   m2 = as.integer(parts[2]),
-                   m3 = as.integer(parts[3]))
-  }))
-}
-
-# estampille_span ---------------------------------------------------------------
-# L'estampille CONSTRUITE par le thème pour un territoire multi-fenêtres (l'EPCI
-# transfrontalier, la région — #243) : ses faits de vintage sont le SPAN de ses
-# couples, jamais une archive unique (le span dit le mélange, il ne l'aplatit
-# pas). Les quatre faits sont construits depuis le manifeste — rien d'inventé :
-#   - vintage_source  : le produit OCS-GE « surfaces artificialisées » (le
-#     préfixe commun des huit archives, extrait de la source du manifeste) ;
-#   - vintage_version : la fenêtre span du territoire (la MÊME convention que
-#     periode_artif : « 2020-2023 (35) · 2022-2024 (56) ») ;
-#   - vintage_date_reference : la plus ANCIENNE référence d'état du span (le
-#     premier état de la fenêtre) ;
-#   - vintage_date_publication : la plus RÉCENTE publication du span.
-estampille_span <- function(couples, manifest = MANIFEST_MILIEUX) {
-  ids <- c(paste0("ocsge_artificialisation_", couples$departement, "_",
-                  couples$m2),
-           paste0("ocsge_artificialisation_", couples$departement, "_",
-                  couples$m3))
-  lignes <- manifest[manifest$id %in% ids, ]
-  span <- construire_periode_artif(couples$departement, couples$m2, couples$m3)
-  # le PRODUIT : le préfixe commun des huit archives, extrait de la source du
-  # manifeste (« IGN — OCS GE « surfaces artificialisées » v2.0 (Nouvelle
-  # Génération) » — la partie avant la précision départementale « — {Nom}
-  # ({dep}), millésime {mill} »)
-  produit <- sub(" — [^—]*\\([0-9]{2}\\), millésime [0-9]{4}$", "",
-                 lignes$source[1])
-  tibble::tibble(
-    vintage_source = produit,
-    vintage_version = span,
-    vintage_date_reference = min(lignes$date_reference),
-    vintage_date_publication = max(lignes$date_publication)
-  )
-}
-
 # agreger_territoires_milieux : la part du thème — les colonnes de consommation
 # (le motif conso_en_m2 — la même source de vérité que le reshape) et la
 # surface communale (surfcom2025, en m² — une mesure du référentiel, jamais
 # convertie), agrégées par niveau de territoire (une ligne par commune = ses
 # propres valeurs ; EPCI / département / région = la somme des lignes de leurs
-# communes), PLUS les colonnes de l'Histoire (#174) : la consommation de la
+# communes), PLUS les colonnes du bracket (#174) : la consommation de la
 # fenêtre et les populations aux deux bornes (pop_debut / pop_fin), agrégées
 # de la même façon, rejointes sur le squelette partagé par code.
 #
@@ -1129,25 +1009,25 @@ estampille_span <- function(couples, manifest = MANIFEST_MILIEUX) {
 #
 # Depuis l'issue #237 (spec #225), quand la table des communes porte les états
 # OCS-GE, les DEUX mesures d'état (artif_m2 / artif_m3, en m² — l'unité
-# native de l'ingestion ; la conversion en hectares se fait au payload,
-# #238) s'agrègent de la même façon : la somme naïve des membres, NA propagé
-# (une commune sans donnée rend son niveau NA, jamais un 0 inventé). flux_net
-# a QUITTÉ la table (le DIFF est sorti — amendement #243). Et la fenêtre
-# OCS-GE du territoire (periode_artif) dérive des couples (département ->
-# millésimes) distincts de ses membres (le couple du département pour un
-# territoire mono-département, le SPAN pour un EPCI transfrontalier, les
-# quatre fenêtres pour la région — construire_periode_artif).
+# native de l'ingestion) s'agrègent de la même façon : la somme naïve des
+# membres, NA propagé (une commune sans donnée rend son niveau NA, jamais
+# un 0 inventé). flux_net a QUITTÉ la table (le DIFF est sorti —
+# amendement #243). #1362 PR3 : la fenêtre OCS-GE en chaîne (periode_artif,
+# construite pour le payload v1) n'est plus dérivée — la provenance par
+# département × millésime voyage dans les JEUX DE SOURCES v2 des builders,
+# jamais dans les agregats ; seuls les stocks et les populations restent.
 # Les millésimes de population (millesime_debut/fin, RP 2017/2023) restent
 # INTACTS — ce sont les deux horloges de la spec, jamais confondues.
 # Les deux MILLÉSIMES de la fenêtre sont des constantes du run : la table des
-# territoires les porte (pour l'Histoire), sans les sommer.
+# territoires les porte (pour le verrou données réelles et les tests),
+# sans les sommer.
 agreger_territoires_milieux <- function(communes, squelette) {
   base <- communes %>%
     dplyr::mutate(dplyr::across(c(departement, epci), as.character))
   colonnes_conso <- conso_en_m2(names(base))
-  # les mesures agrégées du thème : les consommations + la surface (le
-  # scalaire classé, #172) + la consommation de fenêtre et les populations de
-  # l'Histoire (#174) + les états OCS-GE quand la table les porte (#237)
+  # les mesures agrégées du thème : les consommations + la surface (#172) +
+  # la consommation de fenêtre et les populations du bracket (#174) + les
+  # états OCS-GE quand la table les porte (#237)
   colonnes_mesure <- c(colonnes_conso, "surfcom2025",
                        "conso_fenetre", "pop_debut", "pop_fin")
   colonnes_artif <- intersect(c("artif_m2", "artif_m3"), names(base))
@@ -1197,7 +1077,7 @@ agreger_territoires_milieux <- function(communes, squelette) {
 
   territoires <- dplyr::left_join(squelette, mesures, by = "code")
   # les millésimes de la fenêtre : des constantes du run — la première valeur
-  # non manquante des communes (la même paire partout), portées pour l'Histoire
+  # non manquante des communes (la même paire partout), portées telles quelles
   # (la fenêtre de POPULATION — jamais les millésimes OCS-GE, les deux horloges
   # de la spec #225 ne sont jamais confondues)
   territoires$millesime_debut <-
@@ -1205,73 +1085,6 @@ agreger_territoires_milieux <- function(communes, squelette) {
   territoires$millesime_fin <-
     stats::na.omit(unique(communes$millesime_fin))[1]
 
-  # la fenêtre OCS-GE par territoire (issue #237) : dérivée des couples
-  # (département -> millésimes) distincts des membres — calculée SEULEMENT si
-  # la table des communes porte les millésimes OCS-GE (le chemin
-  # rétro-compatible ne crée pas la colonne). Depuis l'issue #239, le bloc
-  # porte AUSSI le couple UNIQUE de chaque territoire (millesime_ocsge_debut /
-  # millesime_ocsge_fin) — le détail des deux lignes de l'indicateur
-  # artif_par_habitant : un territoire MONO-fenêtre porte son couple (l'année
-  # de ses états), un territoire multi-fenêtres (le span de l'EPCI
-  # transfrontalier, les quatre fenêtres de la région) ou sans donnée porte
-  # NA — jamais un couple inventé.
-  if ("millesime_ocsge_debut" %in% names(base)) {
-    combos <- base %>%
-      dplyr::select(code, departement, epci,
-                    m2 = millesime_ocsge_debut, m3 = millesime_ocsge_fin) %>%
-      dplyr::filter(!is.na(m2) & !is.na(m3))
-    periode_communes <- combos %>%
-      dplyr::group_by(code) %>%
-      dplyr::summarise(
-        periode_artif = construire_periode_artif(departement, m2, m3),
-        couples_ocsge = construire_couples_ocsge(departement, m2, m3),
-        millesime_ocsge_debut = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m2), NA_integer_),
-        millesime_ocsge_fin = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m3), NA_integer_),
-        .groups = "drop"
-      )
-    periode_epci <- combos %>%
-      dplyr::filter(!is.na(epci)) %>%
-      dplyr::group_by(code = epci) %>%
-      dplyr::summarise(
-        periode_artif = construire_periode_artif(departement, m2, m3),
-        couples_ocsge = construire_couples_ocsge(departement, m2, m3),
-        millesime_ocsge_debut = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m2), NA_integer_),
-        millesime_ocsge_fin = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m3), NA_integer_),
-        .groups = "drop"
-      )
-    periode_dep <- combos %>%
-      dplyr::group_by(code = departement) %>%
-      dplyr::summarise(
-        periode_artif = construire_periode_artif(departement, m2, m3),
-        couples_ocsge = construire_couples_ocsge(departement, m2, m3),
-        millesime_ocsge_debut = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m2), NA_integer_),
-        millesime_ocsge_fin = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m3), NA_integer_),
-        .groups = "drop"
-      )
-    periode_region <- combos %>%
-      dplyr::summarise(
-        periode_artif = construire_periode_artif(departement, m2, m3),
-        couples_ocsge = construire_couples_ocsge(departement, m2, m3),
-        millesime_ocsge_debut = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m2), NA_integer_),
-        millesime_ocsge_fin = dplyr::if_else(
-          dplyr::n_distinct(m2, m3) == 1L, dplyr::first(m3), NA_integer_),
-        .groups = "drop"
-      ) %>%
-      dplyr::mutate(code = "53")
-    territoires <- dplyr::left_join(
-      territoires,
-      dplyr::bind_rows(periode_communes, periode_epci, periode_dep,
-                       periode_region),
-      by = "code"
-    )
-  }
   territoires
 }
 
@@ -1290,561 +1103,36 @@ construire_territoires_milieux <- function(donnees) {
   agreger_territoires_milieux(communes, squelette)
 }
 
-# INDICATEURS_MILIEUX -----------------------------------------------------------
-# La table déclarative des indicateurs du thème (issue #9) : chaque clé du
-# payload y est déclarée avec ses sources (ids du manifeste), sa source de
-# référence (l'id qui l'estampille — les vintages) et sa multiplicité. Les
-# DEUX clés du thème, pivotées par #239 sur les états OCS-GE (ADR-0017) :
-#   - artif_par_habitant : l'état artificialisé par habitant aux deux
-#     millésimes OCS-GE (M2/M3), en m²/hab — DEUX lignes par territoire,
-#     detail = le millésime de l'état (le nom « M2 »/« M3 » pour un span
-#     multi-dépt). Sa source de référence est le composant SIGNATURE de
-#     l'indicateur — l'état artificialisé (les archives d'état OCS-GE), jamais
-#     le dénominateur partagé de population (la règle ADR-0009) :
-#     ocsge_artificialisation_22_2025, l'archive de l'état FINAL du 22 (la
-#     première des HUIT archives du manifeste — une clé ne porte qu'UNE source
-#     de référence ; les huit archives partagent le même produit, la source de
-#     référence est déclarée, jamais inférée).
-#   - conso_enaf_annuel : la série annuelle 2011-2024, en hectares (les champs
-#     natifs naf{AA}art{AA+1}) — 14 lignes par territoire, detail = l'année
-#     (la multiplicité, comme structure_age pour Démographie) (#172, KEPT par
-#     #239 — la seule horloge annuelle).
-# La fenêtre (conso_enaf_fenetre) et la trajectoire ZAN (trajectoire_zan)
-# sont mortes avec les flux CONSOENAF : leurs clés quittent le payload (#63 —
-# la story porte la trajectoire). La clé squelettique du traceur (conso_enaf,
-# le total 2011-2025) n'est PAS dans la spec v1 de l'indicateur.
-INDICATEURS_MILIEUX <- tibble::tibble(
-  key = c("artif_par_habitant", "conso_enaf_annuel"),
-  libelle = c(
-    "Intensité état",
-    "Consommation d’ENAF — série annuelle"
-  ),
-  sources = list(
-    c("ocsge_artificialisation_22_2021", "ocsge_artificialisation_22_2025",
-      "ocsge_artificialisation_29_2021", "ocsge_artificialisation_29_2024",
-      "ocsge_artificialisation_35_2020", "ocsge_artificialisation_35_2023",
-      "ocsge_artificialisation_56_2022", "ocsge_artificialisation_56_2024",
-      "serie_historique"),
-    "consoenaf"
-  ),
-  source_reference = c("ocsge_artificialisation_22_2025", "consoenaf"),
-  multiplicite = c(2L, 14L)
-)
-
-# APERCU_MILIEUX ----------------------------------------------------------------
-# La table déclarative des clés de l'Aperçu du thème (issue #32, ADR-0007) :
-# VIDE — le gating par thème. Milieux ne déclare aucune clé aujourd'hui (la
-# spec #165 exclut l'Aperçu du v1), la table `apercu` du payload d'un run
-# Milieux est présente mais vide (jamais un « under construction »).
-APERCU_MILIEUX <- tibble::tibble(
-  key = character(),
-  libelle = character(),
-  multiplicite = integer()
-)
-
-# Les constructeurs d'indicateurs ----------------------------------------------
-# Mêmes entrées (la table des territoires), mêmes sorties : une table longue
-# code, key, detail, value, unit. Chaque clé de l'indicateur (#239) est un
-# petit module pur. Une valeur vide reste NA — jamais un 0 inventé.
-
-# intensite_artif_par_habitant --------------------------------------------------
-# L'intensité d'état (m²/habitant) aux DEUX millésimes OCS-GE — la SEULE
-# source de vérité du calcul par habitant, partagée par l'indicateur
-# artif_par_habitant et l'Histoire (compute_histoires_milieux) : jamais une
-# seconde formule. Le bracket de population (ADR-0017) : la population du
-# millésime qui BORNE l'état — RP 2017 (pop_debut) pour l'état initial M2,
-# RP 2023 (pop_fin) pour l'état final M3 — jamais interpolée. Les états
-# arrivent en m² (l'unité native de la table des territoires) : la valeur
-# par habitant est m² / population. Un état NA (fenêtre incomplète) ou une
-# population absente rend l'intensité NA — jamais un 0 inventé.
-intensite_artif_par_habitant <- function(artif_m2, pop_debut, artif_m3, pop_fin) {
-  list(
-    artif_m2_par_habitant = artif_m2 / pop_debut,
-    artif_m3_par_habitant = artif_m3 / pop_fin
-  )
-}
-
-# detail_etats_artif ------------------------------------------------------------
-# Le détail des DEUX lignes de l'état par habitant : le MILLÉSIME de l'état
-# (l'année M2 / l'année M3) quand le territoire porte un couple OCS-GE
-# UNIQUE, le NOM de l'état (« M2 » / « M3 ») sinon — un territoire
-# multi-fenêtres (l'EPCI transfrontalier, la région dont la fenêtre est un
-# span) n'a pas de paire unique, un territoire sans donnée n'a pas de
-# millésime : jamais une année inventée (spec #225). Le couple unique est
-# porté par la table des territoires (millesime_ocsge_debut / _fin,
-# agreger_territoires_milieux — NA pour le span), jamais re-parsé d'une
-# chaîne d'affichage.
-detail_etats_artif <- function(territoires) {
-  list(
-    m2 = ifelse(is.na(territoires$millesime_ocsge_debut), "M2",
-                as.character(territoires$millesime_ocsge_debut)),
-    m3 = ifelse(is.na(territoires$millesime_ocsge_fin), "M3",
-                as.character(territoires$millesime_ocsge_fin))
-  )
-}
-
-# indicator_artif_par_habitant : l'état artificialisé par habitant (m²/hab)
-# aux DEUX millésimes OCS-GE — la figure « Intensité état » (issue #239, spec
-# #225, ADR-0017), DEUX lignes par territoire (la multiplicité de la clé) :
-# la ligne M2 puis la ligne M3, detail = le millésime de l'état (l'année pour
-# une fenêtre unique, « M2 »/« M3 » pour le span — detail_etats_artif), value
-# = l'intensité d'état calculée par la source de vérité partagée
-# (intensite_artif_par_habitant — le MÊME calcul que l'Histoire, jamais une
-# seconde formule). DEPUIS #243, chaque ligne porte SA source de référence :
-#   - un territoire mono-couple : l'archive du département × le millésime de
-#     LA LIGNE (Rennes 2020 -> ocsge_artificialisation_35_2020, 2023 ->
-#     35_2023) — jamais l'archive uniforme du passé qui faisait dire à Rennes
-#     « Côtes-d'Armor (22), millésime 2025 » ;
-#   - un territoire multi-fenêtres (l'EPCI transfrontalier, la région) : le
-#     SPAN de ses fenêtres (la MÊME convention que periode_artif : « 2020-2023
-#     (35) · 2022-2024 (56) ») — jamais un couple unique inventé — et son
-#     estampille CONSTRUITE par le thème depuis ses couples (estampille_span —
-#     le produit, la fenêtre span, la référence la plus ancienne, la
-#     publication la plus récente ; les lignes mono-couple portent NA et sont
-#     estampillées par la machinerie partagée depuis la table des vintages).
-# La colonne source_reference reste dans le payload pour les lignes qui en
-# portent une (la garde d'estampille lit les refs par ligne du payload).
-# Chemin rétro-compatible (cache sans archives OCS-GE, #237) : la table ne
-# porte pas les états — les DEUX lignes restent publiées, toutes NA (le
-# contrat de multiplicité tient, jamais une valeur inventée).
-indicator_artif_par_habitant <- function(territoires) {
-  if (!"artif_m2" %in% names(territoires)) {
-    return(tibble::tibble(
-      code = rep(territoires$code, each = 2L),
-      key = "artif_par_habitant",
-      detail = rep(c("M2", "M3"), nrow(territoires)),
-      value = NA_real_,
-      unit = "m²/hab"
-    ))
-  }
-  intensite <- intensite_artif_par_habitant(
-    territoires$artif_m2, territoires$pop_debut,
-    territoires$artif_m3, territoires$pop_fin
-  )
-  details <- detail_etats_artif(territoires)
-
-  # la source de référence PAR LIGNE (issue #243) : l'archive du département
-  # × le millésime de la ligne pour une fenêtre unique (millesime_ocsge_debut
-  # / _fin non NA), le SPAN pour un territoire multi-fenêtres (periode_artif —
-  # la ref par ligne d'un span est le span lui-même, jamais une archive).
-  mono <- !is.na(territoires$millesime_ocsge_debut)
-  ref_debut <- ifelse(mono,
-                      paste0("ocsge_artificialisation_", territoires$departement,
-                             "_", territoires$millesime_ocsge_debut),
-                      territoires$periode_artif)
-  ref_fin <- ifelse(mono,
-                    paste0("ocsge_artificialisation_", territoires$departement,
-                           "_", territoires$millesime_ocsge_fin),
-                    territoires$periode_artif)
-
-  # Typed source membership for each state, assembled from the machine couples
-  # held by the territory producer (never parsed back from display windows).
-  components_json <- vapply(seq_len(nrow(territoires)), function(i) {
-    couples <- couples_ocsge_vers_table(territoires$couples_ocsge[[i]])
-    jsonlite::toJSON(list(
-      M2=as.character(paste0("ocsge_artificialisation_",couples$departement,"_",couples$m2)),
-      M3=as.character(paste0("ocsge_artificialisation_",couples$departement,"_",couples$m3))
-    ),auto_unbox=FALSE,null="null")
-  },character(1))
-
-  # l'estampille des lignes-span : construite par le thème depuis les couples
-  # du territoire (estampille_span — le produit, la fenêtre span, les dates du
-  # manifeste) ; les lignes mono-couple portent NA (la machinerie partagée
-  # estampille depuis la table des vintages — jamais une seconde formule).
-  span <- !is.na(territoires$periode_artif) & !mono
-  v_source <- rep(NA_character_, nrow(territoires))
-  v_version <- rep(NA_character_, nrow(territoires))
-  v_reference <- rep(NA_character_, nrow(territoires))
-  v_publication <- rep(NA_character_, nrow(territoires))
-  if (any(span)) {
-    for (i in which(span)) {
-      est <- estampille_span(couples_ocsge_vers_table(territoires$couples_ocsge[i]))
-      v_source[i] <- est$vintage_source
-      v_version[i] <- est$vintage_version
-      v_reference[i] <- est$vintage_date_reference
-      v_publication[i] <- est$vintage_date_publication
-    }
-  }
-
-  tibble::tibble(
-    code = rep(territoires$code, each = 2L),
-    key = "artif_par_habitant",
-    state_role = rep(c("M2", "M3"), nrow(territoires)),
-    detail = as.vector(rbind(details$m2, details$m3)),
-    value = as.vector(rbind(intensite$artif_m2_par_habitant,
-                            intensite$artif_m3_par_habitant)),
-    unit = "m²/hab",
-    source_reference = as.vector(rbind(ref_debut, ref_fin)),
-    source_components = as.vector(rbind(components_json, components_json)),
-    vintage_source = rep(v_source, each = 2L),
-    vintage_version = rep(v_version, each = 2L),
-    vintage_date_reference = rep(v_reference, each = 2L),
-    vintage_date_publication = rep(v_publication, each = 2L)
-  )
-}
-
-# indicator_conso_enaf_annuel : la série annuelle 2011-2024 — les 14 champs
-# natifs naf{AA}art{AA+1} (chaque colonne = UNE année : naf11art12 = 2011, ...
-# naf24art25 = 2024), pivotés en 14 lignes par territoire, detail = l'année
-# (la multiplicité de la clé). La liste des colonnes se construit depuis la
-# plage d'années — jamais un sous-ensemble implicite : une colonne manquante
-# (une dérive de forme du fichier) échoue fort au lieu de publier une série
-# amputée. KEPT par #239 : la seule horloge annuelle de la fiche.
-indicator_conso_enaf_annuel <- function(territoires) {
-  annees <- 2011:2024
-  colonnes <- paste0("naf", substr(annees, 3, 4), "art", substr(annees + 1, 3, 4))
-  territoires %>%
-    dplyr::select(code, dplyr::all_of(colonnes)) %>%
-    tidyr::pivot_longer(
-      cols = dplyr::all_of(colonnes),
-      names_to = "champ",
-      values_to = "value"
-    ) %>%
-    dplyr::mutate(
-      key = "conso_enaf_annuel",
-      detail = paste0("20", substr(champ, 4, 5)),
-      unit = "ha"
-    ) %>%
-    dplyr::select(code, key, detail, value, unit)
-}
-
-# construire_indicateurs_milieux : le thème déclare SES constructeurs — la
-# liste nommée des tables longues que compute_payload() assemble. Les DEUX
-# clés du pivot (issue #239) : l'état par habitant (artif_par_habitant) et la
-# série annuelle (conso_enaf_annuel). La fenêtre (conso_enaf_fenetre) et la
-# trajectoire ZAN (trajectoire_zan) sont mortes avec les flux CONSOENAF :
-# leurs constructeurs sont supprimés (#63).
-construire_indicateurs_milieux <- function(territoires) {
-  list(
-    artif_par_habitant = indicator_artif_par_habitant(territoires),
-    conso_enaf_annuel = indicator_conso_enaf_annuel(territoires)
-  )
-}
-
-# Les scalaires de classement du thème -----------------------------------------
-# Le scalaire classé par indicateur : la valeur elle-même pour les clés
-# scalaires, le scalaire déclaré pour les multi-valeurs (issue #13 — ex.
-# structure_age classée par la part des moins de 20 ans). Pour Milieux
-# (#239) :
-#   - conso_enaf_annuel garde SON scalaire d'origine (KEPT) : la PART de la
-#     surface du territoire consommée sur la fenêtre 2021-2025 — jamais les
-#     hectares bruts (une grande commune a plus de terre ; ADR-0014) ; ses
-#     14 lignes partagent le rang du territoire (comme structure_age réplique
-#     le rang de la part des moins de 20 ans sur ses 7 tranches) ;
-#   - artif_par_habitant est ÉCHELLE LIBRE par construction (le m²/habitant
-#     est déjà par habitant — aucune normalisation de surface) : le scalaire
-#     classé est l'état à M3 lui-même, et les DEUX lignes du territoire
-#     partagent le rang de cet état final (le même motif multi-détails que la
-#     série annuelle).
-
-# part_surface_consoenaf : la part de la surface du territoire consommée sur
-# la fenêtre 2021-2025. La consommation publiée est en hectares (naf21art25,
-# convertie au reshape) ; la surface est la mesure du référentiel en m²
-# (surfcom2025, jamais convertie — le décor) : on repasse la consommation en
-# m² (x 10 000) avant de diviser. Un territoire à fenêtre incomplète (NA)
-# porte une part NA — jamais un 0 inventé, jamais un rang fabriqué.
-part_surface_consoenaf <- function(territoires) {
-  territoires$naf21art25 * 10000 / territoires$surfcom2025
-}
-
-# intensite_etat_m3 : le scalaire classé de l'indicateur artif_par_habitant —
-# l'intensité d'état à M3 (m²/hab), la valeur de l'état final publiée TEL QUE
-# (échelle libre par construction : déjà par habitant, aucune normalisation de
-# surface). Les DEUX lignes du territoire partagent le rang de cet état final.
-# Chemin rétro-compatible (sans états OCS-GE) : tout NA — aucun rang fabriqué.
-intensite_etat_m3 <- function(territoires) {
-  if (!"artif_m2" %in% names(territoires)) {
-    return(rep(NA_real_, nrow(territoires)))
-  }
-  intensite_artif_par_habitant(
-    territoires$artif_m2, territoires$pop_debut,
-    territoires$artif_m3, territoires$pop_fin
-  )$artif_m3_par_habitant
-}
-
-scalaires_milieux <- list(
-  artif_par_habitant = intensite_etat_m3,
-  conso_enaf_annuel = part_surface_consoenaf
-)
-
-# compute_histoires_milieux -----------------------------------------------------
-# L'Histoire « Se densifier, s'étaler, ou s'en aller » (issue #174, pivotée
-# par #238 — ADR-0017) : la lecture du territoire contre sa terre, re-keyée
-# des flux CONSOENAF vers les ÉTATS OCS-GE. Deux forces, chacune lue par le
-# SIGNE seul (seuil 0, la règle des quadrants d'ADR-0011) :
-#   - le Δpopulation  = pop_fin - pop_debut — les populations de la SÉRIE
-#     HISTORIQUE du recensement aux DEUX millésimes de la fenêtre (la règle
-#     de source d'ADR-0014 : jamais les populations embarquées de CONSOENAF) ;
-#   - la trajectoire par habitant = le ratio M3/M2 des états OCS-GE par
-#     habitant (trajectoire_artif_par_habitant = artif_m3_par_habitant /
-#     artif_m2_par_habitant). L'intensité d'état (m²/habitant) à CHAQUE état
-#     se lit sur la population du millésime qui BORNE l'état — RP 2017 pour
-#     l'état initial (pop_debut), RP 2023 pour l'état final (pop_fin) — le
-#     bracket, jamais interpolé (ADR-0017).
-# Les quatre lectures, une par territoire, exactement une (déterministe :
-# même territoire + mêmes données -> même lecture, toujours), les quatre
-# quadrants du plan (Δpopulation × trajectoire), zéro compte négatif (la
-# convention des quadrants d'ADR-0011, la même que Démographie) :
-#   grandir-en-se-densifiant               Δpop > 0, trajectoire < 1
-#       (la population grandit plus vite que la terre artificialisée)
-#   grandir-en-setalant                    Δpop > 0, trajectoire > 1
-#   sen-aller-et-consommer-quand-meme      Δpop <= 0, trajectoire > 1
-#   les-departs-laissent-la-place-a-la-renaturation  Δpop <= 0,
-#       trajectoire < 1 — la renaturation doit être MESURÉE (artif_m3 <
-#       artif_m2) : avec population en baisse, une trajectoire < 1 REQUIERT
-#       artif_m3 < artif_m2 (la propriété est prouvée par le fixture). Sans
-#       la propriété — le point dégénéré Δpop == 0 ET trajectoire == 1 (la
-#       terre n'a pas bougé) — PAS de lecture, jamais une lecture inventée.
-# Une force NA (état incomplet, population absente de la série) rend la
-# lecture NA — jamais une lecture inventée. L'INVARIANT (ADR-0017) :
-# sign(ratio − 1) = sign(delta) où delta = artif_m3_par_habitant −
-# artif_m2_par_habitant — le dénominateur du ratio (le M2 par habitant) est
-# toujours positif : la classification et le graphe quadrant (x = le taux
-# annuel pour mille #306, y = delta) ne peuvent jamais se contredire.
-# La force POPULATION du quadrant est un TAUX annuel pour mille habitants
-# (taux_variation_population, ‰/an — l'amendement #306 d'ADR-0017) : la
-# convention INSEE de Démographie (delta / durée / population moyenne x 1000,
-# population moyenne = (pop_debut + pop_fin) / 2), jamais la variation brute,
-# jamais un absolu annualisé (le « ×100 hab/an » de #264, amendé). Le delta
-# brut RESTE publié (le prose le cite) ; la classification lit le signe seul
-# du delta — identique pour le compte et pour le taux, rien ne bouge en aval.
-# Les DEUX fenêtres, nommées séparément (les deux horloges, jamais
-# confondues) : periode_pop, la paire RP de la série historique (« 2017-2023 »,
-# jamais codée en dur) ; periode_artif, la fenêtre des états OCS-GE du
-# territoire (le couple du département, le SPAN pour un EPCI transfrontalier,
-# les quatre fenêtres pour la région — construite par #237). Les états sont
-# publiés en HECTARES (la conversion ÷ 10 000 de la table des territoires en
-# m² — l'unité native de l'ingestion — la même discipline documentée que
-# CONSOENAF). Chemin rétro-compatible (cache sans archives OCS-GE, #237) : la
-# table ne porte pas les états — le schéma du pivot reste publié, tout NA,
-# jamais une lecture inventée.
-compute_histoires_milieux <- function(territoires) {
-  base <- territoires %>%
-    dplyr::mutate(
-      delta_population = pop_fin - pop_debut,
-      # la fenêtre de population : la paire de millésimes RP de la série
-      # historique — jamais codée en dur (les deux horloges, ADR-0017)
-      periode_pop = paste0(millesime_debut, "-", millesime_fin),
-      # le taux annuel pour mille de la Story (#306, amendement d'ADR-0017) :
-      # la force population du quadrant est un TAUX (‰/an), le registre
-      # Démographie — jamais la variation brute, jamais un absolu annualisé
-      # (le « ×100 hab/an » de #264, amendé par #306). La formule est la
-      # la convention INSEE de la trajectoire démographique : taux = delta /
-      # durée / population moyenne x 1000, avec population moyenne = le
-      # bracket (pop_debut + pop_fin) / 2. La durée dérive des DEUX
-      # millésimes de la série (jamais codée en dur) ; une population moyenne
-      # nulle (les deux bornes à 0 — le 0 réel des villages détruits) rend le
-      # taux NA — jamais une division par zéro, jamais un taux inventé.
-      population_moyenne = (pop_debut + pop_fin) / 2,
-      taux_variation_population = dplyr::if_else(
-        population_moyenne == 0, NA_real_,
-        delta_population / (millesime_fin - millesime_debut) /
-          population_moyenne * 1000
-      )
-    )
-
-  if (!"artif_m2" %in% names(base)) {
-    return(base %>%
-      dplyr::transmute(
-        territoire = code,
-        type = type,
-        theme = "milieux",
-        story_key = "se-densifier-setaler-ou-sen-aller",
-        periode_pop = periode_pop,
-        periode_artif = NA_character_,
-        delta_population = delta_population,
-        taux_variation_population = taux_variation_population,
-        artif_m2 = NA_real_,
-        artif_m3 = NA_real_,
-        artif_m2_par_habitant = NA_real_,
-        artif_m3_par_habitant = NA_real_,
-        trajectoire_artif_par_habitant = NA_real_,
-        classification = NA_character_
-      ))
-  }
-
-  # l'intensité d'état (m²/habitant) aux deux millésimes — la SEULE source de
-  # vérité du calcul par habitant (intensite_artif_par_habitant), la MÊME que
-  # l'indicateur artif_par_habitant (jamais une seconde formule) : la
-  # population du millésime qui BORNE l'état (le bracket, ADR-0017 : RP 2017
-  # pour l'état initial, RP 2023 pour l'état final — jamais interpolé). Un
-  # état NA rend l'intensité NA.
-  intensite <- intensite_artif_par_habitant(
-    base$artif_m2, base$pop_debut, base$artif_m3, base$pop_fin
-  )
-  base$artif_m2_par_habitant <- intensite$artif_m2_par_habitant
-  base$artif_m3_par_habitant <- intensite$artif_m3_par_habitant
-
-  base %>%
-    dplyr::mutate(
-      # les états en hectares (m² -> ha, ÷ 10 000 — la conversion documentée,
-      # testée ; jamais silencieusement trustée)
-      artif_m2 = artif_m2 / 10000,
-      artif_m3 = artif_m3 / 10000,
-      # la trajectoire : le ratio M3/M2 par habitant — la seconde force de la
-      # lecture. Algébriquement = croissance de la terre ÷ croissance de la
-      # population. L'état est un STOCK strictement positif quand il est publié
-      # (la garde verifier_etats_milieux_positifs, amendement #243) : le
-      # dénominateur (le M2 par habitant) est positif partout où le ratio est
-      # défini, et sign(ratio − 1) = sign(delta) par construction (l'invariant
-      # ADR-0017, vérifié sur la donnée réelle).
-      trajectoire_artif_par_habitant =
-        artif_m3_par_habitant / artif_m2_par_habitant,
-      classification = dplyr::case_when(
-        # une force NA (état incomplet, population absente) -> lecture NA,
-        # jamais inventée
-        is.na(delta_population) |
-          is.na(trajectoire_artif_par_habitant) ~ NA_character_,
-        delta_population > 0 &
-          trajectoire_artif_par_habitant > 1 ~ "grandir-en-setalant",
-        delta_population > 0 ~ "grandir-en-se-densifiant",
-        trajectoire_artif_par_habitant > 1 ~
-          "sen-aller-et-consommer-quand-meme",
-        # Δpop <= 0 et trajectoire <= 1 : la lecture « renaturation » exige
-        # la renaturation MESURÉE (artif_m3 < artif_m2) — sans la propriété
-        # (le point dégénéré terre immobile), PAS de lecture
-        artif_m3 < artif_m2 ~
-          "les-departs-laissent-la-place-a-la-renaturation",
-        TRUE ~ NA_character_
-      )
-    ) %>%
-    dplyr::transmute(
-      territoire = code,
-      type = type,
-      theme = "milieux",
-      story_key = "se-densifier-setaler-ou-sen-aller",
-      # les deux fenêtres, nommées séparément : la paire RP de la série (la
-      # date du titre du Story, jamais codée en dur) et la fenêtre des états
-      # OCS-GE du territoire (construite par #237 — le couple du département,
-      # le SPAN pour le transfrontalier, les quatre fenêtres pour la région)
-      periode_pop = periode_pop,
-      periode_artif = periode_artif,
-      delta_population = delta_population,
-      taux_variation_population = taux_variation_population,
-      artif_m2 = artif_m2,
-      artif_m3 = artif_m3,
-      artif_m2_par_habitant = artif_m2_par_habitant,
-      artif_m3_par_habitant = artif_m3_par_habitant,
-      trajectoire_artif_par_habitant = trajectoire_artif_par_habitant,
-      classification = classification
-    )
-}
-
 # verifier_etats_milieux_positifs -----------------------------------------------
 # La garde « toute commune a un état > 0 » (amendement #243, ADR-0017),
-# déplacée de la table `histoires` du payload (retirée en #1374) vers la
-# fonction qui produit ses faits : l'état est un STOCK — une commune bâtie n'a
-# jamais 0, et le produit millésimé couvre tout le département (une commune
-# sans état est une corruption). Chemin rétro-compatible (cache sans archives
-# OCS-GE) : AUCUN état publié -> rien à vérifier. Dès qu'au moins une commune
-# porte un état, TOUTES les communes doivent porter les DEUX états,
-# strictement positifs. Appelée par verifier_milieux_histoires_reel et par ses
-# tests.
-verifier_etats_milieux_positifs <- function(histoires) {
-  communes <- histoires[histoires$type == "commune", , drop = FALSE]
+# portée sur les AGREGATS (sortie de construire_territoires_milieux —
+# #1362 PR3 : elle ne lit plus la table d'Histoire, retirée avec le
+# payload) : l'état est un STOCK — une commune bâtie n'a jamais 0, et le
+# produit millésimé couvre tout le département (une commune sans état est
+# une corruption). Chemin rétro-compatible (cache sans archives OCS-GE) :
+# AUCUN état publié -> rien à vérifier. Dès qu'au moins une commune porte
+# un état, TOUTES les communes doivent porter les DEUX états, strictement
+# positifs. Appelée par le verrou données réelles (verifier_milieux_agregats_reel)
+# et par ses tests. Le stock géométrique NUL reste un fait `measured` côté
+# builders v2 (Q-M6) — cette garde est un verrou sur données réelles,
+# jamais un Statut.
+verifier_etats_milieux_positifs <- function(agregats) {
+  communes <- agregats[agregats$type == "commune", , drop = FALSE]
   if (nrow(communes) == 0L || all(is.na(communes$artif_m2))) {
     return(invisible(TRUE))
   }
   defectueuses <- is.na(communes$artif_m2) | is.na(communes$artif_m3) |
     communes$artif_m2 <= 0 | communes$artif_m3 <= 0
   if (any(defectueuses)) {
-    stop("Payload invalide : des communes sans état artificialisé ",
+    stop("Milieux invalide : des communes sans état artificialisé ",
          "strictement positif (le stock n'est jamais 0, une commune bâtie ",
          "a toujours de la terre artificialisée) — le bug flux-et-état ou ",
          "un désalignement COG : ",
-         paste(utils::head(communes$territoire[defectueuses], 5),
+         paste(utils::head(communes$code[defectueuses], 5),
                collapse = ", "), ".", call. = FALSE)
   }
   invisible(TRUE)
 }
-
-# construire_apercu_milieux -----------------------------------------------------
-# Les stats de base de l'onglet Aperçu (ADR-0007) : AUCUNE aujourd'hui — le
-# gating par thème (APERCU_MILIEUX vide). Retourne la liste vide ; la table
-# `apercu` du payload reste présente et vide (la forme du contrat).
-construire_apercu_milieux <- function(territoires) {
-  list()
-}
-
-# validations_milieux -----------------------------------------------------------
-# Les vérifications de valeur propres au thème (point 7) : déclarées ici,
-# exécutées par validate_payload() après ses vérifications génériques. Depuis
-# le pivot (#239, ADR-0017) : la série annuelle KEPT (#172) et l'état par
-# habitant (artif_par_habitant). L'invariant ratio/delta et la garde « toute
-# commune a un état > 0 » portaient sur la table histoires retirée (#1374) :
-# ils vivent désormais sur la donnée réelle (verifier_milieux_histoires_reel,
-# verifier_etats_milieux_positifs).
-validations_milieux <- list(
-  # la consommation d'ENAF annuelle est un total non négatif (une valeur NA —
-  # commune sans donnée, total de niveau incomplet — est un cas légitime,
-  # jamais une corruption ; une valeur négative est un fichier qui dérive)
-  function(payload) {
-    conso <- payload$indicateurs$value[
-      payload$indicateurs$key == "conso_enaf_annuel"]
-    if (any(!is.na(conso) & conso < 0)) {
-      stop("Payload invalide : une consommation d'ENAF négative.",
-           call. = FALSE)
-    }
-    invisible(payload)
-  },
-  # l'intensité d'état (m²/hab) est non négative — une surface artificialisée
-  # par habitant négative est un fichier qui dérive (le NA — état incomplet —
-  # est un cas légitime)
-  function(payload) {
-    intensite <- payload$indicateurs$value[
-      payload$indicateurs$key == "artif_par_habitant"]
-    if (any(!is.na(intensite) & intensite < 0)) {
-      stop("Payload invalide : une intensité d'état (m²/hab) négative.",
-           call. = FALSE)
-    }
-    invisible(payload)
-  },
-  # les sources de référence PAR LIGNE de l'état (issue #243) : chaque ligne
-  # d'état porte SA source de référence, et elle est soit un id du manifeste
-  # (le couple département × millésime de la ligne — vérifié contre la table
-  # des vintages par la garde générique), soit un SPAN de fenêtres (l'EPCI
-  # transfrontalier, la région — pas d'id, des faits de vintage CONSTRUITS par
-  # le thème). La construction du span est vérifiée ICI, jamais par la garde
-  # générique : le span EST le version de l'estampille (la même chaîne que la
-  # ref), le produit est le produit OCS-GE, la référence et la publication
-  # sont des dates présentes — une dérive de la construction échoue fort.
-  function(payload) {
-    etat <- payload$indicateurs[
-      payload$indicateurs$key == "artif_par_habitant", ]
-    if (!"source_reference" %in% names(etat)) {
-      return(invisible(payload))  # chemin rétro-compatible (sans refs par ligne)
-    }
-    if (any(is.na(etat$source_reference))) {
-      stop("Payload invalide : une ligne d'état sans source de référence ",
-           "par ligne.", call. = FALSE)
-    }
-    v <- vintages_milieux()
-    span <- !etat$source_reference %in% v$id
-    if (any(span)) {
-      if (any(etat$vintage_version[span] != etat$source_reference[span])) {
-        stop("Payload invalide : une estampille span ne porte pas sa fenêtre ",
-             "(le version d'un territoire multi-dépt est SON span — jamais un ",
-             "couple unique).", call. = FALSE)
-      }
-      if (any(!grepl("^IGN — OCS GE « surfaces artificialisées »",
-                     etat$vintage_source[span]))) {
-        stop("Payload invalide : une estampille span ne cite pas le produit ",
-             "OCS-GE.", call. = FALSE)
-      }
-      if (any(is.na(etat$vintage_date_reference[span]) |
-              is.na(etat$vintage_date_publication[span]) |
-              !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                     etat$vintage_date_reference[span]) |
-              !grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-                     etat$vintage_date_publication[span]))) {
-        stop("Payload invalide : une estampille span sans ses deux dates ",
-             "(la référence la plus ancienne, la publication la plus récente).",
-             call. = FALSE)
-      }
-    }
-    invisible(payload)
-  }
-)
 
 # vintages_milieux --------------------------------------------------------------
 # Le builder de vintages du thème : la projection générique depuis le manifeste
@@ -1852,36 +1140,6 @@ validations_milieux <- list(
 # SA publication, aucun alignement.
 vintages_milieux <- function() {
   vintages_depuis_manifest(MANIFEST_MILIEUX)
-}
-
-# MEMBRES_DESCRIPTEUR_MILIEUX ---------------------------------------------------
-# Les membres requis du descripteur — le contrat de FORME du thème (ce que la
-# machinerie partagée consomme : theme, manifest, indicateurs, apercu,
-# vintages, construire_donnees, construire_territoires, construire_indicateurs,
-# construire_apercu, scalaires, compute_histoires, validations, et — depuis
-# l'amendement #243 — retire_vintages, les ids retirés du manifeste du thème
-# que le run retire de la table partagée des vintages). La même idée que
-# verifier_contrat_milieux : un descripteur incomplet échoue FORT, en nommant
-# le membre fautif.
-MEMBRES_DESCRIPTEUR_MILIEUX <- c(
-  "theme", "manifest", "indicateurs", "apercu", "vintages",
-  "construire_donnees", "construire_territoires", "construire_indicateurs",
-  "construire_apercu", "scalaires", "compute_histoires", "validations",
-  "retire_vintages"
-)
-
-# verifier_descripteur_milieux --------------------------------------------------
-# La validation de FORME du descripteur : tout membre requis manquant fait
-# échouer la validation bruyamment, en nommant le membre fautif. Exécutée par
-# theme_milieux() sur son propre résultat (la construction échoue si le
-# descripteur est cassé) et par les tests sur des fixtures négatives.
-verifier_descripteur_milieux <- function(descripteur) {
-  manquants <- setdiff(MEMBRES_DESCRIPTEUR_MILIEUX, names(descripteur))
-  if (length(manquants) > 0) {
-    stop("Descripteur Milieux invalide — membre(s) requis manquant(s) : ",
-         paste(manquants, collapse = ", "), ".", call. = FALSE)
-  }
-  invisible(TRUE)
 }
 
 # theme_milieux ---------------------------------------------------------------
