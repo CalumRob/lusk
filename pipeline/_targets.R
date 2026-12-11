@@ -500,10 +500,11 @@ grappe_theme <- function(theme = THEMES_RUN[[1L]], mode = MODE_RUN,
 # #1360 PR3 — pour l'économie, trait et suppression du seam `publier` sont
 # atomiques, cf. theme_economie()). Milieux garde son payload classique
 # jusqu'à PR3 (#1362) : ses formes v2 sont câblées À CÔTÉ, sans entrée
-# supplémentaire — l'agrégateur ne lit que `brut_milieux`, dont la
-# construction (construire_donnees_milieux, archives OCS-GE/patchs,
-# géométrie, base EPCI) est déjà suivie par `fichiers_milieux`, exactement
-# comme pour payload_milieux. Aucune cible de publication en base.
+# supplémentaire — l'agrégateur ne lit que `brut_milieux`, dont les
+# entrées du manifeste (archives OCS-GE/patchs, base EPCI) sont déjà
+# suivies par `fichiers_milieux`, exactement comme pour payload_milieux
+# (deux lectures géométriques hors manifeste préexistantes ne le sont
+# pas, cf. design #1362 §2.3). Aucune cible de publication en base.
 # Chaque grappe n'est câblée que quand son slug est dans le run
 # (`"<slug>" %in% names(THEMES_RUN)`, assemblage en bas de script) : un run
 # restreint aux autres thèmes ne traîne ni l'intermédiaire ni les formes.
@@ -1079,15 +1080,16 @@ grappes_economie_formes <- if ("economie" %in% names(THEMES_RUN)) {
 # seulement quand milieux est dans le run. Agrégateur couche 1 :
 # `construire_territoires_milieux(brut_milieux)` — la sortie couche 1
 # existante de theme_milieux.R, appelée par symbole sur le seul brut,
-# aucun nouveau calcul, aucune entrée supplémentaire tracée : toutes
-# les lectures de cache impliquées en amont (archives OCS-GE et leurs
-# patchs correctifs M2 — dont le refus bruyant d'une archive patch
-# attendue absente —, référentiel géométrique communes_limites,
-# table de passage COG, base EPCI, série historique) vivent dans
-# `construire_donnees_milieux`, c.-à-d. la construction de
-# `brut_milieux` suivie par `fichiers_milieux` — les mêmes entrées
-# tracées qui alimentent aujourd'hui `payload_milieux` (design #1362
-# §2.1/§2.3), réutilisées telles quelles, jamais dupliquées. Le
+# aucun nouveau calcul, aucune entrée supplémentaire tracée : les
+# lectures de cache impliquées vivent en amont, dans
+# `construire_donnees_milieux` (la construction de `brut_milieux`).
+# Les entrées du manifeste (archives OCS-GE et leurs patchs
+# correctifs M2 — dont le refus bruyant d'une archive patch attendue
+# absente —, base EPCI, série historique, CONSOENAF) sont suivies par
+# `fichiers_milieux`, comme pour `payload_milieux` ; deux lectures
+# hors manifeste préexistantes (communes_limites.geojson,
+# table_passage_annuelle_2025.zip) ne sont PAS suivies par targets
+# (design #1362 §2.3, hors périmètre de PR2, inchangées ici). Le
 # descripteur ne déclare pas encore le trait `forme_commune_v2` :
 # payload_milieux reste câblé jusqu'à PR3 ; aucune cible de
 # publication en base.
