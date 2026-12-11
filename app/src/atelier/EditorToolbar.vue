@@ -129,8 +129,10 @@ function capturerDeclencheur(ev: MouseEvent): void {
   const bouton = (ev.target as HTMLElement).closest?.('[data-popover]')
   if (bouton) declencheur.value = bouton as HTMLElement
 }
-/** Un clic hors de la boîte referme son panneau ouvert (#1400) : les panneaux vivent dans la boîte, tout le reste est « dehors ». */
+/** Un clic hors de la boîte referme son panneau ouvert (#1400) ; les panneaux téléportés au body sont « dans la boîte » pour ce clic. */
 function onDocumentClick(ev: MouseEvent) {
+  const cible = ev.target as HTMLElement
+  if (cible.closest?.('.panneau-ancre')) return
   if (!toolbarRoot.value?.contains(ev.target as Node)) ouvert.value = ''
 }
 onMounted(() => { mediaQuery = window.matchMedia('(max-width: 760px)'); syncPhone(); mediaQuery.addEventListener('change', syncPhone); document.addEventListener('click', onDocumentClick) })

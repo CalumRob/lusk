@@ -3,8 +3,8 @@
  * d'arrêts, grille d'atomes dépliée sous la rangée, ensembles catégoriels
  * en rangées sans nom visible.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DOMWrapper, mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
@@ -24,8 +24,14 @@ function specNuage(scale?: FigureColourScale): CahierFigureSpec {
   }
 }
 
+const hotes: HTMLElement[] = []
+const montages: Array<{ unmount: () => void }> = []
 function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
-  return mount(EditorToolbar, {
+  const hote = document.createElement('div')
+  document.body.appendChild(hote)
+  hotes.push(hote)
+  const wrapper = mount(EditorToolbar, {
+    attachTo: hote,
     props: {
       editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
       isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
@@ -34,7 +40,23 @@ function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
       ...extra,
     },
   })
+  montages.push(wrapper)
+  return wrapper
 }
+
+/** Les panneaux sont téléportés au body (#1391 retour) : on les lit dans le document. */
+function panneauFindAll(sel: string) {
+  return [...document.querySelectorAll(sel)].map((el) => new DOMWrapper(el as HTMLElement))
+}
+function panneauFind(sel: string) {
+  const el = document.querySelector(sel)
+  if (!el) throw new Error(`panneau introuvable : ${sel}`)
+  return new DOMWrapper(el as HTMLElement)
+}
+afterEach(() => {
+  montages.splice(0).forEach((w) => w.unmount())
+  hotes.splice(0).forEach((h) => h.remove())
+})
 
 async function ouvrirPanneau(w: ReturnType<typeof monter>) {
   await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
@@ -53,26 +75,26 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
   it('montre Séquentielle | Divergente et les rangées Début / Fin de la chaîne par défaut (Marque)', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
-    expect(w.find('[data-echelle-kind="sequentielle"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('false')
-    const arretes = w.findAll('[data-arret]')
+    expect(panneauFind('[data-echelle-kind="sequentielle"]').attributes('aria-pressed')).toBe('true')
+    expect(panneauFind('[data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('false')
+    const arretes = panneauFindAll('[data-arret]')
     // La rangée porte la valeur courante de l'arrêt, infobulle et nom accessible.
     expect(arretes.map((b) => b.attributes('aria-label'))).toEqual([
       `Début — ${atomePale('#57726F')}`, `Fin — ${atomeForte('#57726F')}`,
     ])
     expect(arretes[0]!.attributes('title')).toBe(`Début — ${atomePale('#57726F')}`)
-    const ajouter = w.find('[data-ajouter-arret]')
+    const ajouter = panneauFind('[data-ajouter-arret]')
     expect(ajouter.text()).toContain('Ajouter un arrêt')
     expect(ajouter.attributes('disabled')).toBeUndefined()
     expect(ajouter.find('svg').exists()).toBe(true)
-    expect(w.find('[data-retirer-arret]').exists()).toBe(false)
+    expect(panneauFindAll('[data-retirer-arret]')).toHaveLength(0)
   })
 
   it('cliquer l’arrêt déplie la grille d’atomes sous sa rangée ; un atome remplace l’arrêt dans la chaîne', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
-    await w.find('[data-arret="0"]').trigger('click')
-    const grille = w.find('.ed-atomes')
+    await panneauFind('[data-arret="0"]').trigger('click')
+    const grille = panneauFind('.ed-atomes')
     expect(grille.exists()).toBe(true)
     // Aucun nom visible dans la grille (#1391 retour propriétaire) : ni les
     // familles ni les niveaux ne s'affichent ; tout est porté par les
@@ -95,7 +117,7 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
   it('« + Ajouter un arrêt » insère avant Fin (grille ouverte sur le nouvel arrêt), retirable, plafond 5', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
-    await w.find('[data-ajouter-arret]').trigger('click')
+    await panneauFind('[data-ajouter-arret]').trigger('click')
     const trois = derniereEchelle(w)
     expect(trois.colors).toHaveLength(3)
     expect(trois.colors[0]).toBe(atomePale('#57726F'))
@@ -104,13 +126,13 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(trois.colors[1]).not.toBe(trois.colors[2])
 
     await w.setProps({ figureAttrs: { spec: specNuage(trois) } })
-    expect(w.find('[data-arret="1"]').attributes('aria-expanded')).toBe('true')
-    expect(w.findAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
+    expect(panneauFind('[data-arret="1"]').attributes('aria-expanded')).toBe('true')
+    expect(panneauFindAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
       `Début — ${trois.colors[0]}`, `Arrêt — ${trois.colors[1]}`, `Fin — ${trois.colors[2]}`,
     ])
     // Le titre de l'arrêt suit sa valeur courante après alimentation par le parent.
-    expect(w.find('[data-arret="1"]').attributes('title')).toBe(`Arrêt — ${trois.colors[1]}`)
-    await w.find('[data-retirer-arret="1"]').trigger('click')
+    expect(panneauFind('[data-arret="1"]').attributes('title')).toBe(`Arrêt — ${trois.colors[1]}`)
+    await panneauFind('[data-retirer-arret="1"]').trigger('click')
     expect(derniereEchelle(w).colors).toEqual([atomePale('#57726F'), atomeForte('#57726F')])
 
     const cinq = monter(specNuage({
@@ -119,11 +141,11 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     }))
     await ouvrirPanneau(cinq)
     // Au plafond, la rangée reste visible mais désactivée, limite nommée.
-    const ajouterCinq = cinq.find('[data-ajouter-arret]')
+    const ajouterCinq = panneauFind('[data-ajouter-arret]')
     expect(ajouterCinq.exists()).toBe(true)
     expect(ajouterCinq.attributes('disabled')).toBeDefined()
     expect(ajouterCinq.attributes('title')).toBe('Maximum : 5 arrêts')
-    expect(cinq.findAll('[data-retirer-arret]')).toHaveLength(3)
+    expect(panneauFindAll('[data-retirer-arret]')).toHaveLength(3)
   })
 
   it('nombre de classes : bouton « 5 » ouvrant le panneau 3–10 + ∞, choix 10 émis et panneau refermé (#1391 retour)', async () => {
@@ -136,30 +158,30 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
     expect(w.text()).not.toContain('Rendu')
     await bouton.trigger('click')
     expect(bouton.attributes('aria-expanded')).toBe('true')
-    const options = w.findAll('[data-classes-option]')
+    const options = panneauFindAll('[data-classes-option]')
     expect(options.map((o) => o.attributes('data-classes-option'))).toEqual(['3', '4', '5', '6', '7', '8', '9', '10', 'infini'])
-    expect(w.find('[data-classes-option="5"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-classes-option="10"]').attributes('aria-pressed')).toBe('false')
-    expect(w.find('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('false')
-    expect(w.find('[data-classes-option="infini"]').text()).toBe('∞')
-    await w.find('[data-classes-option="10"]').trigger('click')
+    expect(panneauFind('[data-classes-option="5"]').attributes('aria-pressed')).toBe('true')
+    expect(panneauFind('[data-classes-option="10"]').attributes('aria-pressed')).toBe('false')
+    expect(panneauFind('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('false')
+    expect(panneauFind('[data-classes-option="infini"]').text()).toBe('∞')
+    await panneauFind('[data-classes-option="10"]').trigger('click')
     expect(derniereEchelle(w)).toMatchObject({ mode: 'classes', classes: 10 })
-    expect(w.find('[data-classes-option="10"]').exists()).toBe(false)
+    expect(panneauFindAll('[data-classes-option="10"]')).toHaveLength(0)
   })
 
   it('∞ applique le continu et se marque ; un nombre depuis ∞ revient aux classes', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
     await w.find('[data-classes-bouton]').trigger('click')
-    await w.find('[data-classes-option="infini"]').trigger('click')
+    await panneauFind('[data-classes-option="infini"]').trigger('click')
     expect(derniereEchelle(w)).toMatchObject({ mode: 'continu' })
-    expect(w.find('[data-classes-option="infini"]').exists()).toBe(false)
+    expect(panneauFindAll('[data-classes-option="infini"]')).toHaveLength(0)
 
     await w.setProps({ figureAttrs: { spec: specNuage(derniereEchelle(w)) } })
     expect(w.find('[data-classes-bouton]').text()).toContain('∞')
     await w.find('[data-classes-bouton]').trigger('click')
-    expect(w.find('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('true')
-    await w.find('[data-classes-option="5"]').trigger('click')
+    expect(panneauFind('[data-classes-option="infini"]').attributes('aria-pressed')).toBe('true')
+    await panneauFind('[data-classes-option="5"]').trigger('click')
     expect(derniereEchelle(w)).toMatchObject({ mode: 'classes', classes: 5 })
   })
 
@@ -175,8 +197,8 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
   it('la dernière tuile « Personnalisé… » ouvre la pipette native pour cet arrêt', async () => {
     const w = monter(specNuage())
     await ouvrirPanneau(w)
-    await w.find('[data-arret="1"]').trigger('click')
-    const personnalise = w.find('.ed-atomes__personnalise')
+    await panneauFind('[data-arret="1"]').trigger('click')
+    const personnalise = panneauFind('.ed-atomes__personnalise')
     expect(personnalise.text()).toContain('Personnalisé…')
     const pipette = personnalise.find('input[type="color"]')
     expect(pipette.exists()).toBe(true)
@@ -188,8 +210,8 @@ describe('sélecteur en chaîne — séquentielle (#1391)', () => {
   it('une figure historique terracotta s’affiche en rangées de sa chaîne migrée', async () => {
     const w = monter(specNuage({ preset: 'terracotta', mode: 'classes', classes: 5 }))
     await ouvrirPanneau(w)
-    await w.find('[data-arret="0"]').trigger('click')
-    const mobilitePale = w.find('[data-atome="habitat-pale"]')
+    await panneauFind('[data-arret="0"]').trigger('click')
+    const mobilitePale = panneauFind('[data-atome="habitat-pale"]')
     expect(mobilitePale.exists()).toBe(true)
     await mobilitePale.trigger('click')
     expect(derniereEchelle(w).colors).toEqual([valeurAtome('habitat', 'pale'), atomeForte('#C98F6E')])
@@ -203,14 +225,14 @@ describe('sélecteur en chaîne — divergente (#1391)', () => {
       colors: ['#000000', '#cdccc7', '#ffffff'], center: { kind: 'milieu' },
     }))
     await ouvrirPanneau(w)
-    expect(w.find('[data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('true')
-    expect(w.findAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
+    expect(panneauFind('[data-echelle-kind="divergente"]').attributes('aria-pressed')).toBe('true')
+    expect(panneauFindAll('[data-arret]').map((b) => b.attributes('aria-label'))).toEqual([
       'Bas — #000000', 'Centre — #cdccc7', 'Haut — #ffffff',
     ])
-    expect(w.find('[data-ajouter-arret]').exists()).toBe(false)
-    expect(w.find('[data-retirer-arret]').exists()).toBe(false)
-    await w.find('[data-arret="1"]').trigger('click')
-    const grisChaud = w.find('.ed-atomes [data-atome="neutres-gris-chaud"]')
+    expect(panneauFindAll('[data-ajouter-arret]')).toHaveLength(0)
+    expect(panneauFindAll('[data-retirer-arret]')).toHaveLength(0)
+    await panneauFind('[data-arret="1"]').trigger('click')
+    const grisChaud = panneauFind('.ed-atomes [data-atome="neutres-gris-chaud"]')
     expect(grisChaud.attributes('aria-label')).toBe('Gris chaud — #cdccc7')
     expect(grisChaud.attributes('title')).toBe('Gris chaud — #cdccc7')
     await grisChaud.trigger('click')
@@ -229,18 +251,18 @@ describe('sélecteur catégoriel — cinq rangées sans nom visible (#1391)', ()
     ]
     const w = monter(specNuage(), { figureColourType: 'categoriel', figureCategories: categories })
     await ouvrirPanneau(w)
-    const bandes = w.findAll('[data-palette-categorielle]')
+    const bandes = panneauFindAll('[data-palette-categorielle]')
     expect(bandes).toHaveLength(5)
     for (const bande of bandes) expect(bande.text()).toBe('')
-    expect(w.find('[data-palette-categorielle="pale10-alterne"]').attributes('aria-pressed')).toBe('true')
-    expect(w.find('[data-palette-categorielle="actuelle"]').attributes('aria-pressed')).toBe('false')
+    expect(panneauFind('[data-palette-categorielle="pale10-alterne"]').attributes('aria-pressed')).toBe('true')
+    expect(panneauFind('[data-palette-categorielle="actuelle"]').attributes('aria-pressed')).toBe('false')
     // Infobulles : les couleurs de l'ensemble sur sa rangée, l'hexadécimal de
     // chaque catégorie sur sa pastille des « Catégories ».
-    expect(w.find('[data-palette-categorielle="pale10-alterne"]').attributes('title'))
+    expect(panneauFind('[data-palette-categorielle="pale10-alterne"]').attributes('title'))
       .toContain(`Pâle alterné, 10 couleurs — ${pale10.colors.join(' ')}`)
     const boutonsCate = w.findAll('.ed-btn--category')
     expect(boutonsCate[0]!.attributes('title')).toBe(`A — ${categories[0]!.color}`)
-    await w.find('[data-palette-categorielle="pale8-alterne"]').trigger('click')
+    await panneauFind('[data-palette-categorielle="pale8-alterne"]').trigger('click')
     const pale8 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale8-alterne')!
     expect((w.emitted('setFigureColours')!.at(-1)![0] as any)).toEqual({
       scale: null,

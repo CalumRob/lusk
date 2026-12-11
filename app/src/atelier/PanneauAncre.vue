@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
  * Panneau ancré de la boîte à outils (#1391 retour propriétaire) : un seul
- * mécanisme pour tous les panneaux de l'EditorToolbar. Le panneau reste
- * dans le flux DOM de la boîte (fermeture, Échap et focus inchangés) mais
- * se pose en surimpression fixe, à droite de son déclencheur, entièrement
- * dans le viewport — bascule à gauche ou au-dessus quand la droite ne
- * suffit pas (barre téléphone pleine largeur), jamais rogné par le
- * défilement du slot.
+ * mécanisme pour tous les panneaux de l'EditorToolbar. Le panneau est
+ * téléporté au `<body>` (contexte d'empilement racine, jeton `--z-popover`
+ * sous les dialogues natifs) et se pose en surimpression fixe, à droite de
+ * son déclencheur, entièrement dans le viewport — bascule à gauche ou
+ * au-dessus quand la droite ne suffit pas (barre téléphone pleine largeur,
+ * panneau de classes imbriqué), jamais rogné par le défilement du slot ni
+ * peint sous le contenu de la page.
  *
  * Choix de comportement : sur défilement extérieur (slot ou page) le
  * panneau se referme ; sur redimensionnement de la fenêtre il se replace.
@@ -82,23 +83,25 @@ function surEchap(): void {
 </script>
 
 <template>
-  <div
-    v-if="ouvert"
-    ref="el"
-    class="panneau-ancre"
-    :class="{ 'panneau-ancre--large': large }"
-    :style="stylePos"
-    tabindex="-1"
-    @keydown.escape.stop="surEchap"
-  >
-    <slot />
-  </div>
+  <Teleport to="body">
+    <div
+      v-if="ouvert"
+      ref="el"
+      class="panneau-ancre"
+      :class="{ 'panneau-ancre--large': large }"
+      :style="stylePos"
+      tabindex="-1"
+      @keydown.escape.stop="surEchap"
+    >
+      <slot />
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .panneau-ancre {
   position: fixed;
-  z-index: 300;
+  z-index: var(--z-popover, 1300);
   width: max-content;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);

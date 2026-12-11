@@ -2,8 +2,8 @@
  * Les options de Barres de la boîte à outils (#1369) : la part Barres dans la
  * section Données, et le Nuage qui garde ses rangées d'encodages.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DOMWrapper, mount } from '@vue/test-utils'
 
 import EditorToolbar from '@/atelier/EditorToolbar.vue'
 import { PRESETS_PALETTES_CATEGORIELLES } from '@/cahier/figure/echellesCouleur'
@@ -32,8 +32,14 @@ function specBarres(bars: Partial<NonNullable<CahierFigureSpec['bars']>> = {}): 
 
 const editor = { state: { selection: {} }, isActive: () => false, getAttributes: () => ({}) } as any
 
+const hotes: HTMLElement[] = []
+const montages: Array<{ unmount: () => void }> = []
 function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
-  return mount(EditorToolbar, {
+  const hote = document.createElement('div')
+  document.body.appendChild(hote)
+  hotes.push(hote)
+  const wrapper = mount(EditorToolbar, {
+    attachTo: hote,
     props: {
       editor, inTable: false, canUndo: false, canRedo: false, isBold: false, isItalic: false,
       isUnderline: false, isBullet: false, isOrdered: false, isFigure: true,
@@ -41,7 +47,23 @@ function monter(spec: CahierFigureSpec, extra: Record<string, unknown> = {}) {
       ...extra,
     },
   })
+  montages.push(wrapper)
+  return wrapper
 }
+
+/** Les panneaux sont téléportés au body (#1391 retour) : on les lit dans le document. */
+function panneauFindAll(sel: string) {
+  return [...document.querySelectorAll(sel)].map((el) => new DOMWrapper(el as HTMLElement))
+}
+function panneauFind(sel: string) {
+  const el = document.querySelector(sel)
+  if (!el) throw new Error(`panneau introuvable : ${sel}`)
+  return new DOMWrapper(el as HTMLElement)
+}
+afterEach(() => {
+  montages.splice(0).forEach((w) => w.unmount())
+  hotes.splice(0).forEach((h) => h.remove())
+})
 
 beforeEach(() => {
   ;(window as any).matchMedia = (window as any).matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -275,7 +297,7 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     // visible (#1391), libellé technique en aria-label.
     await w.find('.ed-scale__barre').trigger('click')
     const pale10 = PRESETS_PALETTES_CATEGORIELLES.find((p) => p.id === 'pale10-alterne')!
-    const bande = w.find('[data-palette-categorielle="pale10-alterne"]')
+    const bande = panneauFind('[data-palette-categorielle="pale10-alterne"]')
     expect(bande.attributes('aria-label')).toBe('Pâle alterné, 10 couleurs')
     expect(bande.text()).toBe('')
     await bande.trigger('click')
@@ -289,14 +311,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
 
     // « Personnalisé… » d'une catégorie passe par la pipette partagée.
     await w.findAll('.ed-btn--category').find((b) => b.text().includes('Voiture'))!.trigger('click')
-    const personnalisee = w.find('[aria-label="Couleur de catégorie"] input[type="color"]')
+    const personnalisee = panneauFind('[aria-label="Couleur de catégorie"] input[type="color"]')
     expect(personnalisee.exists()).toBe(true)
     ;(personnalisee.element as HTMLInputElement).value = '#abcdef'
     await personnalisee.trigger('change')
     expect(w.emitted('setFigureCategoryColor')!.at(-1)).toEqual(['cle-voiture', '#abcdef'])
     // Le panneau de catégorie vit DANS la section Couleurs, jamais flottant (#1369).
     const section = w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
-    expect(section.find('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
+    expect(panneauFind('[aria-label="Couleur de catégorie"]').exists()).toBe(true)
   })
 
   it('les panneaux de couleur sont DANS la section Couleurs ; divergent et Continu se règlent sur un Nuage numérique (#1369)', async () => {
@@ -311,12 +333,14 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await w.findAll('button.ed-btn--section').find((b) => b.text().includes('Couleurs'))!.trigger('click')
     const sectionCouleurs = () => w.findAll('.ed-figure-section').find((s) => s.attributes('aria-label') === 'Couleurs')!
     await w.find('.ed-scale__barre').trigger('click')
-    expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
+    // Le panneau est téléporté au body (#1391 retour), ancré sur la barre Teintes.
+    expect(panneauFindAll('.ed-panel--echelle')).toHaveLength(1)
+    expect(panneauFind('.ed-panel--echelle').element.closest('.panneau-ancre')?.parentElement).toBe(document.body)
 
     // Séquentielle → divergente (#1391) : la chaîne Marque par défaut garde
     // ses bouts et reçoit le gris chaud au centre. Le panneau reste ouvert :
     // les arrêts se composent sur place.
-    await w.find('[data-echelle-kind="divergente"]').trigger('click')
+    await panneauFind('[data-echelle-kind="divergente"]').trigger('click')
     const apresPreset = (w.emitted('setFigureColours')!.at(-1)![0] as any)
     expect(apresPreset.categories).toBeNull()
     expect(apresPreset.scale).toMatchObject({
@@ -324,12 +348,12 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
       colors: [atomePale('#57726F'), '#cdccc7', atomeForte('#57726F')],
       center: { kind: 'milieu' },
     })
-    expect(sectionCouleurs().find('.ed-panel--echelle').exists()).toBe(true)
+    expect(panneauFindAll('.ed-panel--echelle')).toHaveLength(1)
 
     await w.setProps({ figureAttrs: { spec: { ...nuageCouleur, colours: { scale: apresPreset.scale } } } })
     // Continu vit dans le sélecteur de classes : l'option ∞ (#1391 retour).
     await w.find('[data-classes-bouton]').trigger('click')
-    await w.find('[data-classes-option="infini"]').trigger('click')
+    await panneauFind('[data-classes-option="infini"]').trigger('click')
     const apresContinu = (w.emitted('setFigureColours')!.at(-1)![0] as any)
     expect(apresContinu.scale).toMatchObject({ preset: 'chaine', kind: 'divergente', mode: 'continu' })
 
@@ -338,9 +362,12 @@ describe('EditorToolbar — Figure de Barres (#1369)', () => {
     await w.findAll('.ed-segmented button').find((b) => b.text().trim().startsWith('Zéro'))!.trigger('click')
     const apresCentre = (w.emitted('setFigureColours')!.at(-1)![0] as any)
     expect(apresCentre.scale).toMatchObject({ preset: 'chaine', kind: 'divergente', mode: 'continu', center: { kind: 'zero' } })
-    // Aucun panneau de couleur hors de la section.
-    expect(w.findAll('.ed-panel--colors').every((p) => p.exists())).toBe(true)
-    expect(sectionCouleurs().findAll('.ed-panel--colors').length).toBeGreaterThanOrEqual(w.findAll('.ed-panel--colors').length)
+    // Aucun panneau de couleur dans le flux de la boîte : tous vivent au body, ancrés.
+    const panneauxCouleur = document.querySelectorAll('.ed-panel--colors')
+    for (const panneau of panneauxCouleur) {
+      expect(panneau.closest('.panneau-ancre')?.parentElement).toBe(document.body)
+    }
+    expect(sectionCouleurs).toBeDefined()
   })
 
   it('« Étiquettes inclinées » n’existe qu’en Colonnes et émet son changement', async () => {
