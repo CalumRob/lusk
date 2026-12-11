@@ -298,11 +298,13 @@ ressource_type <- function(agregats, jeu_reference, vintages) {
 # territoire : le chiffre se calcule depuis un grain de lignes plus fin
 # que le territoire, donc repool ("dpe_rows") à TOUS les niveaux, commune
 # comprise (même mécanisme que prix_m2, bien que les poids se composent).
-# Constat d'audit (#1407, non corrigé ici — la correction changerait des
-# valeurs publiées) : etendre_points écarte les communes sans EPCI avant
-# l'extension, donc les DPE (et DVF) des communes-îles ne contribuent à
-# AUCUN niveau, commune comprise, alors que les sommes RP/démographie les
-# incluent aux niveaux département/région.
+# Constat d'audit (#1407), corrigé par #1410 : etendre_points écartait les
+# communes sans EPCI avant l'extension, donc les DPE (et DVF) des
+# communes-îles ne contribuaient à AUCUN niveau, commune comprise, alors
+# que les sommes RP/démographie les incluent aux niveaux
+# département/région. Le filtre ne vaut plus que pour la branche EPCI :
+# l'île garde commune/département/région, sans ligne EPCI inventée. La
+# dérivation ci-dessus (repool à tous les niveaux) ne change pas.
 
 # part_passoires : numérateur `dpe_fg_n` (poids F+G), dénominateur
 # `dpe_n` (tous les poids) — les paires brutes de l'intermédiaire, la

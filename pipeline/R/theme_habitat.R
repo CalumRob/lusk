@@ -132,6 +132,16 @@ agreger_territoires_habitat <- function(communes, squelette) {
 # communes (celui du squelette). Une ligne dont la commune est inconnue du
 # référentiel (hors Bretagne, ou commune non couverte) tombe — la garde du
 # schéma, comme la jointure EPCI côté Démographie.
+#
+# Issue #1410 : le filtre « sans EPCI » ne vaut que pour la BRANCHE EPCI.
+# Une commune connue sans EPCI (les trois îles bretonnes — la base INSEE les
+# code « ZZZZZZZZZ », normalisé en NA par lire_epci) garde ses lignes
+# commune / département / région et ne produit AUCUNE ligne EPCI — jamais
+# d'EPCI fantôme, jamais de groupe NA. Filtrer sur `epci` avant le pivot
+# (l'ancien geste) jetait ces points à TOUS les niveaux, commune comprise.
+# La commune inconnue se reconnaît, elle, à son `departement` NA après la
+# jointure (toute commune du référentiel breton porte un département) : ce
+# filtre-là — et lui seul — fait tomber la ligne, garde du schéma conservée.
 etendre_points <- function(points, communes, colonne_commune) {
   liens <- communes %>%
     dplyr::transmute(
@@ -140,14 +150,32 @@ etendre_points <- function(points, communes, colonne_commune) {
       departement = as.character(departement),
       region = "53"
     )
-  points %>%
+  joints <- points %>%
     dplyr::left_join(liens, by = colonne_commune) %>%
-    dplyr::filter(!is.na(epci)) %>%
+    dplyr::filter(!is.na(departement))
+
+  # Les niveaux qui existent pour TOUTE commune connue : commune,
+  # département, région — inconditionnels.
+  sans_epci <- joints %>%
+    dplyr::select(-epci) %>%
     tidyr::pivot_longer(
-      cols = dplyr::all_of(c(colonne_commune, "epci", "departement", "region")),
+      cols = dplyr::all_of(c(colonne_commune, "departement", "region")),
       names_to = "niveau",
       values_to = "territoire"
-    ) %>%
+    )
+
+  # La branche EPCI, seulement sur les lignes qui portent un EPCI : une
+  # commune sans EPCI y contribue simplement par zéro ligne.
+  epci <- joints %>%
+    dplyr::filter(!is.na(epci)) %>%
+    dplyr::select(-dplyr::all_of(c(colonne_commune, "departement", "region"))) %>%
+    tidyr::pivot_longer(
+      cols = "epci",
+      names_to = "niveau",
+      values_to = "territoire"
+    )
+
+  dplyr::bind_rows(sans_epci, epci) %>%
     dplyr::select(-niveau)
 }
 
