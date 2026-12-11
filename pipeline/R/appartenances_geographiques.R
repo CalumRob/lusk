@@ -16,9 +16,12 @@
 # règle hors.
 #
 # Les quatre feuilles de composition sont NATIONALES (34 875 communes) :
-# le normaliseur restreint d'abord les lignes à DEPT_BRETAGNE (colonne DEP,
-# même geste que lire_epci()) et compte les lignes écartées
-# (attribut `n_lignes_hors_portee`). Après cette restriction seulement, un
+# le normaliseur restreint d'abord les lignes à DEPT_BRETAGNE (colonne DEP
+# déclarée — jamais le préfixe du CODGEO — même geste que lire_epci()) et
+# compte les lignes écartées : attribut `n_lignes_hors_portee` sur le
+# crosswalk unitaire, vecteur nommé par zonage sur le crosswalk large
+# assemblé (collecté avant les jointures, qui perdent les attributs).
+# Après cette restriction seulement, un
 # code breton absent de l'univers épinglé est un vrai désaccord d'univers
 # (commune créée ou fusionnée depuis l'épingle) — refus bruyant, codes
 # nommés, miroir des `surnumeraires` de la référence canonique.
@@ -290,10 +293,13 @@ lire_appartenances <- function(cache) {
 # normaliser_appartenance ---------------------------------------------------------
 # LE normaliseur pur d'un zonage : aucune lecture de fichier, aucun réseau.
 # La base brute est NATIONALE : elle est d'abord restreinte aux départements
-# bretons (colonne département du descripteur, `DEP %in% DEPT_BRETAGNE`,
-# même geste que `lire_epci()`) et le nombre de lignes écartées est porté
-# par l'attribut `n_lignes_hors_portee` du crosswalk — jamais un écart
-# silencieux. Les refus qui suivent ne voient que le champ ainsi restreint :
+# bretons (colonne département déclarée du descripteur,
+# `DEP %in% DEPT_BRETAGNE`, même geste que `lire_epci()`) et le nombre de
+# lignes écartées est porté par l'attribut `n_lignes_hors_portee` du
+# crosswalk — repris en vecteur nommé par l'assembleur sur le crosswalk
+# large, jamais un écart silencieux, pas même hors champ mal formé (la
+# restriction précède délibérément tout refus de ligne). Les refus qui
+# suivent ne voient que le champ ainsi restreint :
 # un code en département breton absent de l'univers épinglé reste un
 # fantôme refusé (vrai désaccord d'univers), une ligne hors Bretagne ne
 # l'est jamais. Valide ensuite la base ainsi restreinte contre l'univers
@@ -311,11 +317,8 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
   if (!is.data.frame(brut)) {
     echouer("base brute attendue (tableau de la feuille de composition).")
   }
-  requis <- c(descripteur$colonne_commune, descripteur$colonne_code)
-  if (!is.null(descripteur$colonne_departement) &&
-      !is.na(descripteur$colonne_departement)) {
-    requis <- c(requis, descripteur$colonne_departement)
-  }
+  requis <- c(descripteur$colonne_commune, descripteur$colonne_departement,
+              descripteur$colonne_code)
   if (!is.na(descripteur$colonne_categorie)) {
     requis <- c(requis, descripteur$colonne_categorie)
   }
@@ -333,12 +336,8 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
   # Restriction au champ AVANT tout refus d'univers (miroir de
   # `dplyr::filter(DEP %in% DEPT_BRETAGNE)` dans `lire_epci()`) : les lignes
   # nationales hors Bretagne sont le cas normal du fichier, pas des
-  # fantômes. Le compte écarté voyage en attribut du crosswalk produit.
-  if (is.null(descripteur$colonne_departement) ||
-      is.na(descripteur$colonne_departement)) {
-    echouer("colonne département absente du descripteur : restriction ",
-            "impossible sur une base nationale.")
-  }
+  # fantômes. Le compte écarté voyage en attribut du crosswalk produit,
+  # puis en vecteur nommé sur le crosswalk large assemblé.
   departements <- trimws(as.character(
     brut[[descripteur$colonne_departement]]))
   dans_le_champ <- departements %in% DEPT_BRETAGNE
@@ -436,12 +435,28 @@ normaliser_appartenance <- function(brut, descripteur, communes) {
 # assembler_crosswalk_appartenances ----------------------------------------------
 # Les quatre crosswalks de zonage en UN crosswalk large (code_commune + les
 # sept colonnes), sur le même univers communal. Un désaccord d'univers entre
-# zonages est un refus, pas une jointure approximative.
+# zonages est un refus, pas une jointure approximative. Les comptes de
+# lignes hors champ des crosswalks unitaires sont collectés AVANT les
+# jointures (left_join ne conserve pas les attributs) et rattachés au
+# crosswalk large en vecteur nommé par zonage, attribut
+# `n_lignes_hors_portee` — l'écart national reste visible sur le chemin de
+# production, jamais silencieux. Un crosswalk sans attribut (assemblage
+# manuel) compte NA : inconnu, pas zéro inventé.
 assembler_crosswalk_appartenances <- function(crosswalks) {
   if (!is.list(crosswalks) || length(crosswalks) == 0L) {
     stop("Crosswalk appartenances invalide : aucun crosswalk de zonage.",
          call. = FALSE)
   }
+  noms <- names(crosswalks)
+  if (is.null(noms) || any(!nzchar(noms))) {
+    noms <- as.character(seq_along(crosswalks))
+  }
+  comptes_hors_portee <- stats::setNames(
+    vapply(crosswalks, function(cw) {
+      compte <- attr(cw, "n_lignes_hors_portee")
+      if (is.null(compte)) NA_integer_ else as.integer(compte)
+    }, integer(1)),
+    noms)
   large <- crosswalks[[1L]]
   for (cw in crosswalks[-1L]) {
     if (!setequal(cw$code_commune, large$code_commune)) {
@@ -450,6 +465,7 @@ assembler_crosswalk_appartenances <- function(crosswalks) {
     }
     large <- dplyr::left_join(large, cw, by = "code_commune")
   }
+  attr(large, "n_lignes_hors_portee") <- comptes_hors_portee
   large
 }
 
@@ -457,6 +473,8 @@ assembler_crosswalk_appartenances <- function(crosswalks) {
 # Le crosswalk large complet : normalise chaque base brute (liste nommée par
 # id de descripteur) sur l'univers épinglé et assemble. Une source absente
 # de la liste est un refus nommé — jamais un zonage silencieusement sauté.
+# La liste assemblée est nommée par id de zonage : c'est ce nommage qui
+# étiquette les comptes hors champ portés par le crosswalk large.
 construire_crosswalk_appartenances <- function(bruts, communes) {
   manquantes <- setdiff(
     vapply(ZONAGES_APPARTENANCE, `[[`, "", "id"), names(bruts))
@@ -464,9 +482,11 @@ construire_crosswalk_appartenances <- function(bruts, communes) {
     stop("Crosswalk appartenances invalide : base(s) brute(s) absente(s) : ",
          paste(manquantes, collapse = ", "), ".", call. = FALSE)
   }
-  assembler_crosswalk_appartenances(lapply(ZONAGES_APPARTENANCE, function(d) {
-    normaliser_appartenance(bruts[[d$id]], d, communes)
-  }))
+  assembler_crosswalk_appartenances(stats::setNames(
+    lapply(ZONAGES_APPARTENANCE, function(d) {
+      normaliser_appartenance(bruts[[d$id]], d, communes)
+    }),
+    vapply(ZONAGES_APPARTENANCE, `[[`, "", "id")))
 }
 
 # publier_appartenances ------------------------------------------------------------

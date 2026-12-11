@@ -312,6 +312,84 @@ test_that("un code breton absent de l'univers épinglé reste un refus nommé", 
     "absente")
 })
 
+test_that("la colonne DEP déclarée décide du champ, pas le préfixe du CODGEO", {
+  # Discordance 1 : code d'apparence bretonne, DEP hors Bretagne → écarté
+  # et compté. Un lecteur qui préfixait le CODGEO le garderait et refuserait
+  # un fantôme ; la colonne déclarée tranche.
+  faux_breton <- brut1397(
+    "ze2020", c("5305", "5305", "5303", "5303", "5305"),
+    communautes = c(U1397, "22099"),
+    departements = c("22", "22", "29", "29", "01"))
+  normalise <- normaliser_appartenance(
+    faux_breton, descripteur_appartenance("ze2020"), U1397)
+  expect_identical(normalise$code_commune, U1397)
+  expect_identical(attr(normalise, "n_lignes_hors_portee"), 1L)
+
+  # Discordance 2 (sens aigu) : DEP breton, CODGEO hors univers → gardé par
+  # le filtre de champ, puis refusé comme fantôme. Un lecteur préfixe
+  # l'écarterait silencieusement ; la colonne le tire DANS le champ.
+  breton_dep <- brut1397(
+    "ze2020", c("5305", "5305", "5303", "5303", "5305"),
+    communautes = c(U1397, "01001"),
+    departements = c("22", "22", "29", "29", "22"))
+  expect_error(
+    normaliser_appartenance(breton_dep,
+                            descripteur_appartenance("ze2020"), U1397),
+    "hors de l'univers épinglé : 01001")
+})
+
+test_that("une ligne hors champ mal formée est écartée comptée, jamais refusée", {
+  # « Filtrer d'abord » est délibéré (miroir de lire_epci) : le lecteur ne
+  # doit pas être otage de la qualité des lignes nationales hors Bretagne.
+  # Un réordonnancement qui validerait avant de restreindre casserait ce
+  # test — c'est le but : l'intention est enregistrée, pas accidentelle.
+  pourri_hors_champ <- brut1397(
+    "aav2020", c("042", "000", "042", "000", "42"),
+    communautes = c(U1397, "ABCDE"),
+    categories = c("20", "30", "12", "30", "99"),
+    departements = c("22", "22", "29", "29", "01"))
+  normalise <- normaliser_appartenance(
+    pourri_hors_champ, descripteur_appartenance("aav2020"), U1397)
+  expect_identical(normalise$code_commune, U1397)
+  expect_identical(attr(normalise, "n_lignes_hors_portee"), 1L)
+})
+
+test_that("le compte hors champ survit à l'assemblage du crosswalk large", {
+  # Chemin de production : construire → assembler → jointures. Sans collecte
+  # explicite, left_join perdrait l'attribut unitaire et l'écart redeviendrait
+  # silencieux sur le vrai chemin.
+  codes_nationaux <- c(aav2020 = "042", uu2020 = "22351", bv2022 = "01004",
+                       ze2020 = "5305")
+  categories_nationales <- c(aav2020 = "20", uu2020 = "B", bv2022 = "00")
+  bruts_nationaux <- bruts_valides1397()
+  for (d in ZONAGES_APPARTENANCE) {
+    extra <- tibble::tibble(
+      CODGEO = c("01001", "2A004"),
+      code = codes_nationaux[[d$id]]
+    )
+    names(extra)[[2L]] <- d$colonne_code
+    if (!is.na(d$colonne_categorie)) {
+      extra[[d$colonne_categorie]] <- categories_nationales[[d$id]]
+    }
+    extra[[d$colonne_departement]] <- c("01", "2A")
+    bruts_nationaux[[d$id]] <- rbind(bruts_nationaux[[d$id]],
+                                     extra[, names(bruts_nationaux[[d$id]]),
+                                           drop = FALSE])
+  }
+
+  large <- construire_crosswalk_appartenances(bruts_nationaux, U1397)
+  expect_identical(large$code_commune, U1397)
+  expect_identical(
+    attr(large, "n_lignes_hors_portee"),
+    c(aav2020 = 2L, uu2020 = 2L, bv2022 = 2L, ze2020 = 2L))
+
+  # Breton pur : compteurs nommés à zéro, jamais un attribut absent.
+  expect_identical(
+    attr(construire_crosswalk_appartenances(bruts_valides1397(), U1397),
+         "n_lignes_hors_portee"),
+    c(aav2020 = 0L, uu2020 = 0L, bv2022 = 0L, ze2020 = 0L))
+})
+
 test_that("le normaliseur refuse un code blanc (épingle cassée) et une catégorie absente", {
   # BV/ZE : un code absent n'est jamais un NULL légitime.
   expect_error(normaliser_appartenance(
