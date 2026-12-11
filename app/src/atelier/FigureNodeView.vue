@@ -11,7 +11,7 @@ import { setFigureAttrs } from './figureAttrs'
 import { definirLibelleBarre } from '@/cahier/figure/barres/brouillon'
 import type { CahierFigureSpec, FigureDisplay } from '@/cahier/figure/types'
 import type { FigureModel, FigurePoint, FigureTerritory } from '@/cahier/figure/grammar'
-import { composeFigure, recolourFigure } from '@/cahier/figure/grammar'
+import { composeFigure, lignesInfobulleNuage, recolourFigure } from '@/cahier/figure/grammar'
 import { figureReadLevel, figureReads } from '@/cahier/figure/read'
 import { cohortKey } from '@/atelier/figureReadPlan'
 import CahierScatterCloud from '@/cahier/figure/marks/CahierScatterCloud.vue'
@@ -19,7 +19,7 @@ import CahierBarChart from '@/cahier/figure/marks/CahierBarChart.vue'
 import CahierColourScaleLegend from '@/cahier/figure/CahierColourScaleLegend.vue'
 import { CAHIER_SCATTER_HEIGHTS, scatterAxisTitleGeometry, type CahierScatterPoint, type CahierScatterTooltipContent, type ScatterTitleBox } from '@/cahier/figure/marks/cahierScatterGeometry'
 import { NOMS_TYPES } from '@/fiche/onglets'
-import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, FIGURE_X_LABEL, FIGURE_Y_LABEL, figurePlotLabel } from '@/cahier/content'
+import { FIGURE_COMMANDES_LABEL, FIGURE_VALEURS_CHARGEMENT_TEXT, figurePlotLabel } from '@/cahier/content'
 
 interface AttrsFigure {
   spec: CahierFigureSpec | null
@@ -226,11 +226,6 @@ watch(
 )
 
 const territoires = computed(() => new Map((modele.value?.points ?? []).map((point) => [point.key, point.territory])))
-const nombre = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
-function valeur(value: number, unite: string | null): string {
-  const texte = nombre.format(value)
-  return unite ? `${texte} ${unite}` : texte
-}
 
 const markColor = computed(() => spec.value?.colours?.mark ?? 'var(--cahier-theme-strong)')
 /**
@@ -258,14 +253,13 @@ const scatterPoints = computed<CahierScatterPoint[]>(() => (modele.value?.points
 })))
 function describe(point: CahierScatterPoint): CahierScatterTooltipContent {
   const territoire: FigureTerritory | undefined = territoires.value.get(point.key)
-  const axes = modele.value?.axes
   return {
     title: territoire?.nom ?? point.key,
     subtitle: modele.value ? NOMS_TYPES[modele.value.level] ?? '' : '',
-    rows: [
-      { label: FIGURE_X_LABEL, value: valeur(point.x, axes?.x?.unit ?? null), tone: 'neutral' },
-      { label: FIGURE_Y_LABEL, value: valeur(point.y, axes?.y?.unit ?? null), tone: 'neutral' },
-    ],
+    // Même constructeur qu'en Aperçu (CahierFigure) : les lectures ne divergent jamais.
+    rows: modele.value
+      ? lignesInfobulleNuage(modele.value, Boolean(spec.value?.encodings.colour), point)
+      : [],
   }
 }
 const domainKey = computed(() => JSON.stringify(spec.value?.encodings ?? {}))
