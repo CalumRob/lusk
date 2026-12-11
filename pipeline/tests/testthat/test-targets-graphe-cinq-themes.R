@@ -228,7 +228,7 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
                              "(agregats_habitat,jeu,vintages_table_habitat)"),
                       cmd, fixed = TRUE), info = id)
     expect_true(grepl(
-      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,types_cibles=jeu$types_cibles)$chemin",
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
       cmd, fixed = TRUE), info = id)
   }
 
@@ -288,9 +288,10 @@ test_that("les commandes forme habitat du graphe s'exécutent — builder par sy
     res <- builders[[id]](agregats, jeu,
                           environnement$vintages_table_habitat)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
-                                 jeu$ordre_cibles,
+                                 jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
-    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles)
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles,
+                                       jeu$types_cibles)
     expect_identical(forme_graphe, recu$forme, info = id)
     expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
   }
@@ -383,7 +384,7 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
                              "(agregats_demographie,jeu,vintages_table_demographie)"),
                       cmd, fixed = TRUE), info = id)
     expect_true(grepl(
-      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,types_cibles=jeu$types_cibles)$chemin",
+      "ecrire_forme_commune(r$cellules,r$descripteur,jeu$ordre_cibles,jeu$types_cibles)$chemin",
       cmd, fixed = TRUE), info = id)
   }
 
@@ -439,9 +440,10 @@ test_that("les commandes forme démographie du graphe s'exécutent — builder p
     res <- builders[[id]](agregats, jeu,
                           environnement$vintages_table_demographie)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
-                                 jeu$ordre_cibles,
+                                 jeu$ordre_cibles, jeu$types_cibles,
                                  repertoire = tempfile("formes-directes-"))
-    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles)
+    forme_graphe <- lire_forme_commune(chemin, jeu$ordre_cibles,
+                                       jeu$types_cibles)
     expect_identical(forme_graphe, recu$forme, info = id)
     expect_identical(forme_graphe$descripteur$resource_id, id, info = id)
   }

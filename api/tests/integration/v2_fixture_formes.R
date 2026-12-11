@@ -126,9 +126,18 @@ avec_jeu <- function(df, jeu = 1L) {
 desc_base <- function(resource_id, composable = FALSE, axes = list(),
                       valid_combinations = NULL,
                       target_set = "tous_territoires", unit = "%") {
+  # Dérivation requise (#1407) : complète pour le jeu nommé — le jeu
+  # `communes` ne déclare que le niveau commune.
+  derivation <- if (identical(target_set, "communes")) {
+    list(commune = list(mode = "source"))
+  } else {
+    list(commune = list(mode = "source"), epci = list(mode = "sum"),
+         departement = list(mode = "sum"), region = list(mode = "sum"))
+  }
   list(resource_id = resource_id, unit = unit, composable = composable,
        axes = axes, valid_combinations = valid_combinations,
-       target_set = target_set, reference_version = version_ref)
+       target_set = target_set, reference_version = version_ref,
+       derivation = derivation)
 }
 desc_complet <- function(base, sources = src_dpe, source_sets = list(1L)) {
   c(base, list(sources = sources, source_sets = source_sets))
@@ -306,8 +315,12 @@ membre_attendu <- function(id) {
 
 ressources <- list()
 for (spec in specs) {
+  # Les types viennent de la référence fixture elle-même (jamais devinés
+  # depuis les codes) — l'écrivain les exige désormais (#1407 fix).
+  types_spec <- territoire$territory_type[
+    match(spec$ordre, territoire$territory_id)]
   res <- ecrire_forme_commune(spec$cellules, spec$descripteur,
-                              spec$ordre, repertoire)
+                              spec$ordre, types_spec, repertoire)
   ressources[[length(ressources) + 1L]] <- list(
     resource_id = res$resource_id,
     content_hash = res$hash,

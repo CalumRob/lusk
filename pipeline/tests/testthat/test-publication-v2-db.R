@@ -130,6 +130,13 @@ v2t_territoire <- function() {
 v2t_tous <- c("22001", "22002", "29001", "200000001", "22", "53")
 v2t_communes <- c("22001", "22002", "29001")
 
+# Les types alignés sur v2t_tous (l'écrivain les exige désormais, #1407 fix).
+v2t_types_tous <- c("commune", "commune", "commune", "epci",
+                    "departement", "region")
+v2t_types_pour <- function(ordre) {
+  unname(stats::setNames(v2t_types_tous, v2t_tous)[ordre])
+}
+
 v2t_ensembles <- function() {
   list(list(set_id = "tous_territoires", membres = v2t_tous),
        list(set_id = "communes", membres = v2t_communes))
@@ -188,8 +195,9 @@ v2t_repertoire <- function() {
 
 # Égalité §7 : forme alignée du fichier contre forme alignée relue en base —
 # identical() sur la forme entière, descripteur canoniquement égal, hash égal.
-v2t_verifier <- function(con, res, ordre) {
-  attendu <- lire_forme_commune(res$chemin, ordre)
+v2t_verifier <- function(con, res, ordre, types_cibles = NULL) {
+  if (is.null(types_cibles)) types_cibles <- v2t_types_pour(ordre)
+  attendu <- lire_forme_commune(res$chemin, ordre, types_cibles)
   lu <- lire_ressource_v2(con, res$resource_id)
   expect_identical(lu$forme, attendu)
   desc_fichier <- jsonlite::fromJSON(res$descripteur_chemin,
@@ -293,7 +301,7 @@ test_that("valeur simple et composable : aller-retour exact en base", {
     statut = c("measured", "measured", "measured", "suppressed",
                "measured", "measured")))
   r1 <- ecrire_forme_commune(plain, v2t_desc_complet(v2t_desc(unit = "hab/km²")),
-                             v2t_tous, rep)
+                             v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin, hash_attendu = r1$hash)
   v2t_verifier(s$con, r1, v2t_tous)
 
@@ -305,7 +313,7 @@ test_that("valeur simple et composable : aller-retour exact en base", {
                "measured", "measured")))
   r2 <- ecrire_forme_commune(
     comp, v2t_desc_complet(v2t_desc("part_passoires", composable = TRUE)),
-    v2t_tous, rep)
+    v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r2$chemin)
   lu <- v2t_verifier(s$con, r2, v2t_tous)
   mesure <- lu$forme$statuts[1, ] == "measured"
@@ -329,7 +337,7 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
     v2t_desc_complet(v2t_desc("distribution_dpe", axes = axes),
                      sources = v2t_sources2,
                      source_sets = list(c(1L, 2L), 1L)),
-    v2t_tous, rep)
+    v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r$chemin)
   v2t_verifier(s$con, r, v2t_tous)
   coord <- DBI::dbGetQuery(s$con,
@@ -349,7 +357,7 @@ test_that("axe préfixé en base, jeu de sources combiné, sous-ensemble", {
   r2 <- ecrire_forme_commune(
     sous,
     v2t_desc_complet(v2t_desc("densite_communes", target_set = "communes")),
-    v2t_communes, rep)
+    v2t_communes, v2t_types_pour(v2t_communes), rep)
   publier_forme_v2(s$con, r2$chemin)
   v2t_verifier(s$con, r2, v2t_communes)
   card <- DBI::dbGetQuery(s$con,
@@ -370,16 +378,16 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
   r <- ecrire_forme_commune(
     base,
     v2t_desc_complet(v2t_desc(reference_version = "test-vX")),
-    v2t_tous, rep)
+    v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin), "référence")
   expect_equal(nb_ressources(), 0)
   r <- ecrire_forme_commune(
     base,
     v2t_desc_complet(v2t_desc("inconnu_set", target_set = "pas_un_jeu")),
-    v2t_tous, rep)
+    v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin), "Ensemble de cibles inconnu")
   expect_equal(nb_ressources(), 0)
-  r <- ecrire_forme_commune(base, v2t_desc_complet(), v2t_tous, rep)
+  r <- ecrire_forme_commune(base, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   expect_error(publier_forme_v2(s$con, r$chemin,
                                 hash_attendu = paste(rep("0", 64), collapse = "")),
                "hash")
@@ -407,7 +415,7 @@ test_that("refus : référence, jeu inconnu, hash, statut, mot absent de la base
     cible = v2t_tous, valeur = c(1, 2, NA_real_, 4, 5, 6),
     statut = c("measured", "measured", "suppressed", "measured",
                "measured", "measured")))
-  r2 <- ecrire_forme_commune(supp, v2t_desc_complet(), v2t_tous, v2t_repertoire())
+  r2 <- ecrire_forme_commune(supp, v2t_desc_complet(), v2t_tous, v2t_types_tous, v2t_repertoire())
   expect_error(publier_forme_v2(s2$con, r2$chemin), "cellule_status|Statut")
 })
 
@@ -416,7 +424,7 @@ test_that("chemin rapide idempotent, et rollback par republication", {
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
-  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   avant <- DBI::dbGetQuery(s$con,
     "SELECT content_hash, published_at::text p FROM resource WHERE resource_id = 'densite'")
@@ -427,7 +435,7 @@ test_that("chemin rapide idempotent, et rollback par republication", {
   expect_identical(as.character(apres$p), as.character(avant$p))
   v2t_verifier(s$con, r1, v2t_tous)
 
-  r2 <- ecrire_forme_commune(mk(as.numeric(101:106)), v2t_desc_complet(), v2t_tous, rep)
+  r2 <- ecrire_forme_commune(mk(as.numeric(101:106)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_ressource_v2("densite", hash = r2$hash, repertoire = rep, con = s$con)
   v2t_verifier(s$con, r2, v2t_tous)
   publier_ressource_v2("densite", hash = r1$hash, repertoire = rep, con = s$con)
@@ -441,14 +449,14 @@ test_that("un échec en pleine transaction laisse les lignes vivantes intactes",
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
-  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # r2 exige une NOUVELLE version de source : si la transaction échoue, ses
   # entrées de dictionnaire ne doivent pas survivre au rollback.
   nouvelle <- v2t_version("nouvelle_source", "v1")
   r2 <- ecrire_forme_commune(mk(as.numeric(201:206)),
                              v2t_desc_complet(sources = nouvelle),
-                             v2t_tous, rep)
+                             v2t_tous, v2t_types_tous, rep)
   nb_versions <- function() as.integer(DBI::dbGetQuery(
     s$con, "SELECT count(*)::int n FROM source_version")$n)
   nb_sets <- function() as.integer(DBI::dbGetQuery(
@@ -477,7 +485,7 @@ test_that("chemin rapide exige aussi target_set_id et reference_version égaux",
   cellules <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = as.numeric(1:6),
     statut = rep("measured", 6)))
-  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, rep)
+  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # Même hash et même descripteur, mais ligne resource falsifiée en base :
   # le chemin rapide ne doit pas court-circuiter.
@@ -502,7 +510,7 @@ test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
-  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
+  r1 <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   # Jeu orphelin (aucun membre) au prochain id libre vu depuis les membres :
   # l'ancien calcul (max sur la jointure des membres) le réallouerait.
@@ -513,7 +521,7 @@ test_that("un jeu orphelin sans membre ne fait jamais réutiliser son id", {
     mk(as.numeric(11:16)),
     v2t_desc_complet(v2t_desc("autre_ressource"), sources = v2t_sources2,
                      source_sets = list(c(1L, 2L))),
-    v2t_tous, rep)
+    v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r2$chemin)
   v2t_verifier(s$con, r2, v2t_tous)
   reste <- as.integer(DBI::dbGetQuery(s$con, sprintf(
@@ -528,7 +536,7 @@ test_that("bords float8 : -0, 5e-324, xmax, 1e308, 1/3 identiques après base", 
   cellules <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = bords, statut = rep("measured", 6)))
   r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(v2t_desc("bords_float")),
-                             v2t_tous, rep)
+                             v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   lu <- v2t_verifier(s$con, r1, v2t_tous)
   expect_identical(lu$forme$valeurs[1, ], bords)
@@ -539,12 +547,12 @@ test_that("publishes concurrents sérialisés : le second attend le verrou, les 
   rep <- v2t_repertoire()
   mk <- function(valeurs) v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = valeurs, statut = rep("measured", 6)))
-  rA <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, rep)
+  rA <- ecrire_forme_commune(mk(as.numeric(1:6)), v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   src_b <- v2t_version("source_concurrente", "v2")
   rB <- ecrire_forme_commune(
     mk(as.numeric(21:26)),
     v2t_desc_complet(v2t_desc("concurrente_b"), sources = src_b),
-    v2t_tous, rep)
+    v2t_tous, v2t_types_tous, rep)
   # Connexion 1 : transaction ouverte qui tient le verrou de publication.
   con1 <- v2_connexion_test(s$schema)
   on.exit(try(DBI::dbDisconnect(con1), silent = TRUE), add = TRUE)
@@ -779,7 +787,7 @@ test_that("changement de version : la ressource publiée est périmée, intacte"
 
   cellules <- v2t_avec_jeu(tibble::tibble(
     cible = v2t_tous, valeur = as.numeric(1:6), statut = rep("measured", 6)))
-  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, rep)
+  r1 <- ecrire_forme_commune(cellules, v2t_desc_complet(), v2t_tous, v2t_types_tous, rep)
   publier_forme_v2(s$con, r1$chemin)
   ligne_resource <- function() DBI::dbGetQuery(s$con, paste0(
     "SELECT resource_id, target_set_id, content_hash, ",
@@ -926,10 +934,10 @@ test_that("habitat (#1361 PR2) : les 7 formes du producteur, aller-retour exact 
   for (id in RESSOURCES_HABITAT) {
     res <- builders[[id]](agregats, jeu, vintages)
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
-                                 jeu$ordre_cibles, repertoire = rep)
+                                 jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
     expect_identical(recu$resource_id, id)
     publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
-    v2t_verifier(s$con, recu, jeu$ordre_cibles)
+    v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
   }
 
   publiees <- DBI::dbGetQuery(s$con, paste0(
@@ -979,10 +987,10 @@ test_that("démographie (#1359 PR2) : les 7 formes du producteur, aller-retour e
     res <- builders[[id]](agregats, jeu, vintages)
     resultats[[id]] <- res
     recu <- ecrire_forme_commune(res$cellules, res$descripteur,
-                                 jeu$ordre_cibles, repertoire = rep)
+                                 jeu$ordre_cibles, jeu$types_cibles, repertoire = rep)
     expect_identical(recu$resource_id, id)
     publier_forme_v2(s$con, recu$chemin, hash_attendu = recu$hash)
-    v2t_verifier(s$con, recu, jeu$ordre_cibles)
+    v2t_verifier(s$con, recu, jeu$ordre_cibles, jeu$types_cibles)
   }
 
   # Les faits démographie propres à ce palier, au-delà de l'égalité

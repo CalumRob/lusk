@@ -479,33 +479,31 @@ slot_suffixe <- function(cond) {
 # aux jeux utilisés (ordre de première apparition ligne par ligne), index
 # remappés.
 valider_forme_commune <- function(forme, descripteur, ordre_cibles,
-                                  types_cibles = NULL) {
+                                  types_cibles) {
   ordre_cibles <- valider_ordre_cibles(ordre_cibles)
   nb <- length(ordre_cibles)
-  # Complétude de la dérivation (#1407) : quand les types des cibles sont
-  # fournis (le graphe et publish les passent toujours), chaque niveau
-  # rempli doit être déclaré et aucun niveau déclaré ne doit être hors du
-  # jeu — c'est la propriété qu'un défaut ne peut pas avoir. Sans types,
-  # seule la structure est jugée (valider_derivation_forme).
-  if (!is.null(types_cibles)) {
-    if (!is.character(types_cibles) || length(types_cibles) != nb ||
-        anyNA(types_cibles) || any(!nzchar(types_cibles))) {
-      fail_forme("types_cibles : un type par cible, aligné sur l'ordre des cibles")
-    }
-    niveaux_remplis <- unique(types_cibles)
-    niveaux_declares <- names(descripteur$derivation)
-    manquants <- setdiff(niveaux_remplis, niveaux_declares)
-    if (length(manquants)) {
-      fail_forme("derivation incomplète : niveau(x) rempli(s) sans ",
-                 "déclaration de dérivation : ",
-                 paste(manquants, collapse = ", "),
-                 " — déclarer chaque niveau, aucun défaut n'est appliqué")
-    }
-    en_trop <- setdiff(niveaux_declares, niveaux_remplis)
-    if (length(en_trop)) {
-      fail_forme("derivation : niveau(x) déclaré(s) hors du jeu : ",
-                 paste(en_trop, collapse = ", "))
-    }
+  # Complétude de la dérivation (#1407) : INCONDITIONNELLE — types_cibles
+  # est requis (aucun défaut), chaque niveau rempli doit être déclaré et
+  # aucun niveau déclaré ne doit être hors du jeu. C'est la propriété
+  # qu'un défaut ne peut pas avoir ; un appelant qui omet le contexte
+  # échoue bruyamment (argument manquant), jamais en silence.
+  if (!is.character(types_cibles) || length(types_cibles) != nb ||
+      anyNA(types_cibles) || any(!nzchar(types_cibles))) {
+    fail_forme("types_cibles : un type par cible, aligné sur l'ordre des cibles")
+  }
+  niveaux_remplis <- unique(types_cibles)
+  niveaux_declares <- names(descripteur$derivation)
+  manquants <- setdiff(niveaux_remplis, niveaux_declares)
+  if (length(manquants)) {
+    fail_forme("derivation incomplète : niveau(x) rempli(s) sans ",
+               "déclaration de dérivation : ",
+               paste(manquants, collapse = ", "),
+               " — déclarer chaque niveau, aucun défaut n'est appliqué")
+  }
+  en_trop <- setdiff(niveaux_declares, niveaux_remplis)
+  if (length(en_trop)) {
+    fail_forme("derivation : niveau(x) déclaré(s) hors du jeu : ",
+               paste(en_trop, collapse = ", "))
   }
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   if (!is.list(forme) || is.data.frame(forme)) {
@@ -717,7 +715,7 @@ valider_forme_commune <- function(forme, descripteur, ordre_cibles,
 # `source_sets` (liste de vecteurs d'index dans `sources`, éventuellement
 # nommée — alors `jeu` est le nom). `jeu` entier = index dans `source_sets`.
 pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
-                                 types_cibles = NULL) {
+                                 types_cibles) {
   if (!is.data.frame(cellules) || nrow(cellules) < 1L) {
     fail_forme("les cellules longues doivent être un tableau non vide")
   }
@@ -838,7 +836,7 @@ pivoter_forme_longue <- function(cellules, descripteur_complet, ordre_cibles,
 # valeurs | numerateurs+denominators (matrices ou listes de lignes),
 # statuts, source_set_indexes. La provenance vient du descripteur complet.
 forme_alignee_depuis_tableau <- function(cellules, descripteur_complet,
-                                         ordre_cibles, types_cibles = NULL) {
+                                         ordre_cibles, types_cibles) {
   descripteur <- descripteur_complet$base
   noms_axes <- vapply(descripteur$axes, `[[`, "", "name")
   if (is.null(descripteur_complet$sources) ||
@@ -899,9 +897,8 @@ lignes_matrice <- function(m) {
 }
 
 ecrire_forme_commune <- function(cellules, descripteur = NULL,
-                                 ordre_cibles = NULL,
-                                 repertoire = file.path("data", "formes_communes"),
-                                 types_cibles = NULL) {
+                                 ordre_cibles = NULL, types_cibles,
+                                 repertoire = file.path("data", "formes_communes")) {
   if (is.list(cellules) && !is.data.frame(cellules) &&
       "statuts" %in% names(cellules)) {
     # Forme alignée directe (liste canonique ou brute).
@@ -1089,7 +1086,7 @@ jeux_depuis_json <- function(jeux_desc) {
   })
 }
 
-lire_forme_commune <- function(chemin, ordre_cibles, types_cibles = NULL) {
+lire_forme_commune <- function(chemin, ordre_cibles, types_cibles) {
   if (!file.exists(chemin)) fail_forme("Forme commune introuvable : ", chemin)
   ordre_cibles <- valider_ordre_cibles(ordre_cibles)
   chemin_desc <- sub("\\.parquet$", ".descriptor.json", chemin)

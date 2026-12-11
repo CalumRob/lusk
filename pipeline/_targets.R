@@ -511,7 +511,7 @@ grappe_formes_communes <- function(slug, agregateur, ressources) {
           r <- .(builder)(.(agregats), jeu, .(vintages))
           ecrire_forme_commune(r$cellules, r$descripteur,
                                jeu$ordre_cibles,
-                               types_cibles = jeu$types_cibles)$chemin
+                               jeu$types_cibles)$chemin
         }),
         format = "file"
       )

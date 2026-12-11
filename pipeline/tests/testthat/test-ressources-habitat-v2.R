@@ -45,7 +45,8 @@ ronde_habitat_v2 <- function(res, jeu) {
                                jeu$ordre_cibles,
                                repertoire = tempfile("formes-habitat-"),
                                types_cibles = jeu$types_cibles)
-  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles),
+  expect_identical(lire_forme_commune(recu$chemin, jeu$ordre_cibles,
+                                      jeu$types_cibles),
                    recu$forme)
   recu
 }
